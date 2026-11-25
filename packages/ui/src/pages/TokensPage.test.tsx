@@ -32,12 +32,16 @@ type StoredToken = Record<string, unknown> & { id: string; name: string };
 
 let stored: StoredToken[];
 let requests: Array<{ method: string; path: string }>;
+let createdBodies: Array<{ name: string; expiresAt?: string }>;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let client: QueryClient;
 let owner: Awaited<ReturnType<typeof buildUser>>['entity'];
 
-const buildStoredTokenRow = async (name: string): Promise<StoredToken> => {
-  const { entity } = await buildToken({ name, ownerModel: 'User' }, { user: owner });
+const buildStoredTokenRow = async (name: string, expiresAt?: string): Promise<StoredToken> => {
+  const { entity } = await buildToken(
+    { name, ownerModel: 'User', expiresAt: expiresAt ? new Date(expiresAt) : null },
+    { user: owner },
+  );
   const { keyHash: _keyHash, ...token } = entity.__serialize() as StoredToken;
   return { ...token, lastUsedAt: null };
 };
@@ -58,6 +62,7 @@ beforeEach(async () => {
   owner = (await buildUser()).entity;
   stored = [];
   requests = [];
+  createdBodies = [];
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const intercept = async (input: RequestInfo | URL) => {
     const request = input as Request;
@@ -67,8 +72,9 @@ beforeEach(async () => {
       return Response.json({ data: stored });
     }
     if (request.method === 'POST' && path === '/api/v1/me/tokens') {
-      const { name } = (await request.json()) as { name: string };
-      const token = await buildStoredTokenRow(name);
+      const body = (await request.json()) as { name: string; expiresAt?: string };
+      createdBodies.push(body);
+      const token = await buildStoredTokenRow(body.name, body.expiresAt);
       stored.push(token);
       return Response.json({ data: { ...token, key: KEY } }, { status: 201 });
     }
@@ -123,6 +129,33 @@ describe('TokensPage', () => {
     fireEvent.click(screen.getByRole('button', { name: "I've saved it" }));
     expect(screen.queryByText('This will never be shown again.')).toBeNull();
     expect(screen.queryByText(KEY)).toBeNull();
+  });
+
+  it('a token created to expire in 7 days carries that expiry; one left on Never carries none', async () => {
+    renderPage();
+    await screen.findByText('No API tokens created yet');
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Create token/i })[0]);
+    fireEvent.change(screen.getByLabelText('Token Name'), { target: { value: 'Short lived' } });
+    fireEvent.change(screen.getByLabelText('Expires'), { target: { value: '7' } });
+    const before = Date.now();
+    fireEvent.click(screen.getByRole('button', { name: 'Create Token' }));
+
+    await waitFor(() => expect(createdBodies).toHaveLength(1));
+    const expiresAt = Date.parse(createdBodies[0]?.expiresAt ?? '');
+    const sevenDays = 7 * 86_400_000;
+    expect(expiresAt).toBeGreaterThanOrEqual(before + sevenDays);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + sevenDays);
+    await screen.findByText(new Date(expiresAt).toLocaleDateString());
+
+    fireEvent.click(screen.getByRole('button', { name: "I've saved it" }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Create token/i })[0]);
+    expect((screen.getByLabelText('Expires') as HTMLSelectElement).value).toBe('never');
+    fireEvent.change(screen.getByLabelText('Token Name'), { target: { value: 'Forever' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Token' }));
+
+    await waitFor(() => expect(createdBodies).toHaveLength(2));
+    expect(createdBodies[1]).not.toHaveProperty('expiresAt');
   });
 
   it('a delete answered with 204 removes the row and settles without an error', async () => {

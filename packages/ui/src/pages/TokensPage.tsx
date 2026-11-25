@@ -109,6 +109,15 @@ const TokenSection = ({
       ),
     },
     {
+      key: 'expiresAt',
+      label: 'Expires',
+      render: (item: Token) => (
+        <span className="text-muted-foreground">
+          {item.expiresAt ? new Date(item.expiresAt).toLocaleDateString() : 'Never'}
+        </span>
+      ),
+    },
+    {
       key: 'actions',
       label: '',
       render: (item: Token) => (
@@ -126,7 +135,7 @@ const TokenSection = ({
     },
   ];
 
-  const handleCreate = (body: Pick<MeCreateTokenData['body'], 'name' | 'role'>) => {
+  const handleCreate = (body: Pick<MeCreateTokenData['body'], 'name' | 'role' | 'expiresAt'>) => {
     createMutation.mutate(
       { body },
       { onSuccess: (response) => setRevealedKey(response.data?.key ?? null) },
