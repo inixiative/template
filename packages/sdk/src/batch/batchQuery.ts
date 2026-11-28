@@ -7,7 +7,8 @@
 import type { QueryKey } from '@tanstack/react-query';
 import type { Client } from '@template/sdk/generated/client';
 import { client } from '@template/sdk/generated/client.gen';
-import { serializeBracketQuery } from '@template/shared/bracketQuery';
+import openApiSpec from '@template/sdk/openapi.gen.json';
+import { bracketQueryString } from '@template/shared/bracketQuery';
 
 export type BatchQuery = {
   readonly path: string;
@@ -16,23 +17,29 @@ export type BatchQuery = {
 
 type GetRequest = Parameters<Client['get']>[0];
 
-const pathOfGetRequest = (request: GetRequest): string =>
-  client.buildUrl({
-    baseUrl: '',
-    url: request.url,
-    path: request.path,
-    query: request.query,
-    querySerializer: (query) => serializeBracketQuery(query).toString(),
-  });
+type SpecPaths = { readonly [url: string]: { readonly get?: { readonly operationId?: string } } };
+
+const getOperationIdOfUrl = (url: string): string | undefined =>
+  (openApiSpec.paths as SpecPaths)[url]?.get?.operationId;
+
+const operationIdOfQueryKey = (queryKey: QueryKey): unknown => {
+  const [first] = queryKey;
+  return typeof first === 'object' && first !== null && '_id' in first ? first._id : undefined;
+};
 
 const recordingClient = (record: (request: GetRequest) => void): Client =>
   new Proxy(client, {
     get: (target, property, receiver) => {
-      if (property !== 'get') return Reflect.get(target, property, receiver);
-      return (request: GetRequest) => {
-        record(request);
-        return Promise.resolve({ data: undefined });
-      };
+      if (property === 'get') {
+        return (request: GetRequest) => {
+          record(request);
+          return Promise.resolve({ data: undefined });
+        };
+      }
+      if (typeof property === 'string' && property !== 'getConfig') {
+        throw new Error(`batchQuery takes a GET SDK function; it called client.${property}`);
+      }
+      return Reflect.get(target, property, receiver);
     },
   });
 
@@ -41,13 +48,22 @@ export const batchQuery = <TOptions extends object>(
   queryKeyOf: (options: TOptions) => QueryKey,
   options: TOptions,
 ): BatchQuery => {
-  let path: string | undefined;
-  void sdkFunction({
-    ...options,
-    client: recordingClient((request) => {
-      path = pathOfGetRequest(request);
-    }),
+  let request: GetRequest | undefined;
+  void sdkFunction({ ...options, client: recordingClient((recorded) => (request = recorded)) });
+  if (!request) throw new Error('batchQuery takes a GET SDK function');
+
+  const queryKey = queryKeyOf(options);
+  const operationId = getOperationIdOfUrl(request.url);
+  if (operationIdOfQueryKey(queryKey) !== operationId) {
+    throw new Error(`batchQuery: the query key is not ${operationId}'s (${request.url})`);
+  }
+
+  const path = client.buildUrl({
+    baseUrl: '',
+    url: request.url,
+    path: request.path,
+    query: request.query,
+    querySerializer: bracketQueryString,
   });
-  if (path === undefined) throw new Error('batchQuery takes a GET SDK function');
-  return { path, queryKey: queryKeyOf(options) };
+  return { path, queryKey };
 };

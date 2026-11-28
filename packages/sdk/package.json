@@ -10,8 +10,7 @@
     "./openapi.gen.json": "./openapi.gen.json",
     "./lenses": "./src/lenses/index.ts",
     "./lenses/*": "./src/lenses/*",
-    "./*": "./src/*",
-    "./batch": "./src/batch/index.ts"
+    "./*": "./src/*"
   },
   "scripts": {
     "typecheck": "bun check",

@@ -1,11 +1,6 @@
+export { MASTER_DATA_GC_TIME, MASTER_DATA_QUERIES, MASTER_DATA_STALE_TIME } from './registry';
 export {
-  MASTER_DATA_GC_TIME,
-  MASTER_DATA_QUERIES,
-  MASTER_DATA_STALE_TIME,
-  type MasterDataKey,
-} from './registry';
-export {
-  MasterDataPreloader,
+  MasterDataPrefetcher,
   useContactInfo,
   useInquiryInfo,
   useSegmentInfo,

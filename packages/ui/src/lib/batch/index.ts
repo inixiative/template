@@ -1,5 +1,3 @@
-export {
-  type AuthenticatedBatchSenderOptions,
-  makeAuthenticatedBatchSender,
-} from './makeAuthenticatedBatchSender';
-export { type UseBatchQueriesOptions, useBatchQueries } from './useBatchQueries';
+export { apiBatchQuery } from './apiBatchQuery';
+export { makeAuthenticatedBatchResultsFetcher } from './makeAuthenticatedBatchResultsFetcher';
+export { usePrefetchBatchQueries } from './usePrefetchBatchQueries';

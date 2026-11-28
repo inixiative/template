@@ -24,6 +24,7 @@ import {
   storedTokenExpiry,
 } from '@template/ui/lib/auth/token';
 import type { EmailAuthMethod } from '@template/ui/lib/auth/types';
+import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData';
 import type { ApiWebsocket } from '@template/ui/lib/ws/createApiWebsocket';
 import { useAppStore } from '@template/ui/store';
 import { createTestStore } from '@template/ui/test';
@@ -257,6 +258,9 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
   const seedCache = () => {
     client.setQueryData(privateKey, { secret: true });
     client.setQueryData(ownerScopedAuthProviderKey, [{ id: 'ap-disabled', enabled: false }]);
+    client
+      .getQueryCache()
+      .build(client, { queryKey: masterKey, meta: MASTER_DATA_QUERIES.contact.meta });
     client.setQueryData(masterKey, { catalog: true });
     client.getQueryCache().build(client, { queryKey: publicMetaKey, meta: { public: true } });
     client.setQueryData(publicMetaKey, { banner: 'ok' });

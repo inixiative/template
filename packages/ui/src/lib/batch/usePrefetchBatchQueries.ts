@@ -5,20 +5,18 @@
  * @uses primitive:sdk
  */
 import { hashKey, useQueryClient } from '@tanstack/react-query';
-import { type BatchQuery, fetchAndSeedBatchQueries } from '@template/sdk';
-import { makeAuthenticatedBatchSender } from '@template/ui/lib/batch/makeAuthenticatedBatchSender';
+import { type PrefetchableBatchQuery, prefetchBatchQueries } from '@template/sdk';
+import { makeAuthenticatedBatchResultsFetcher } from '@template/ui/lib/batch/makeAuthenticatedBatchResultsFetcher';
 import { useAppStore } from '@template/ui/store';
 import { useEffect } from 'react';
 
-export type UseBatchQueriesOptions = {
-  enabled?: boolean;
-  staleTime?: number;
-  gcTime?: number;
-};
-
-export const useBatchQueries = (
-  queries: readonly BatchQuery[],
-  { enabled = true, staleTime, gcTime }: UseBatchQueriesOptions = {},
+export const usePrefetchBatchQueries = (
+  queries: readonly PrefetchableBatchQuery[],
+  {
+    enabled = true,
+    staleTime,
+    gcTime,
+  }: { enabled?: boolean; staleTime?: number; gcTime?: number } = {},
 ): void => {
   const queryClient = useQueryClient();
   const spoofUserEmail = useAppStore((state) => state.auth.spoofUserEmail);
@@ -27,8 +25,8 @@ export const useBatchQueries = (
   // biome-ignore lint/correctness/useExhaustiveDependencies: queriesHash stands for queries, which is a new array every render
   useEffect(() => {
     if (!enabled) return;
-    void fetchAndSeedBatchQueries(queryClient, queries, {
-      send: makeAuthenticatedBatchSender({ spoofUserEmail }),
+    void prefetchBatchQueries(queryClient, queries, {
+      fetchBatchResults: makeAuthenticatedBatchResultsFetcher({ spoofUserEmail }),
       staleTime,
       gcTime,
     });
