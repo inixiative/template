@@ -14,21 +14,24 @@ import type {
   SpaceReadManyIntegrationsResponse,
 } from '@template/sdk';
 import { settingResourceKindsOf, settingsIn } from '@template/shared/settings';
-import { Button, Page, SkeletonStatus, skeletonAttributes } from '@template/ui/components';
+import {
+  Button,
+  type Column,
+  Page,
+  SkeletonStatus,
+  skeletonAttributes,
+  Table,
+} from '@template/ui/components';
 import { CreateIntegrationModal } from '@template/ui/components/settings/CreateIntegrationModal';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import {
   createOptimisticListTarget,
-  useInfiniteDataQuery,
-  useInfiniteScrollTrigger,
   useOptimisticMutation,
+  useOwnerIntegrations,
   useSectionOpen,
 } from '@template/ui/hooks';
 import { invalidateUnfinishedActiveFlow } from '@template/ui/lib/flows/invalidateUnfinishedActiveFlow';
-import {
-  type IntegrationListQuery,
-  integrationContextQueries,
-} from '@template/ui/lib/integrationContextQueries';
+import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import {
   customIntegration,
   type IntegrationProvider,
@@ -40,7 +43,7 @@ import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 
 type Integration =
   | MeReadManyIntegrationsResponse['data'][number]
@@ -49,20 +52,11 @@ type Integration =
 
 type ProviderStatus = 'connected' | 'notConnected' | 'disabled';
 
-const statusBadges: Record<ProviderStatus, { label: string }> = {
-  connected: { label: 'Connected' },
-  notConnected: { label: 'Not connected' },
-  disabled: { label: 'Disabled' },
+const statusLabels: Record<ProviderStatus, string> = {
+  connected: 'Connected',
+  notConnected: 'Not connected',
+  disabled: 'Disabled',
 };
-
-const PROVIDER_SECTION_PAGE_SIZE = 100;
-
-const integrationListQueryForProvider = (
-  provider: IntegrationProvider | null,
-): IntegrationListQuery => ({
-  searchFields: { provider: { equals: provider } },
-  pageSize: PROVIDER_SECTION_PAGE_SIZE,
-});
 
 export type IntegrationConnectFlowProps = {
   context: AuthenticatedContext;
@@ -85,193 +79,164 @@ const everyProviderFitsEveryOwner: ProviderFitsOwner = () => true;
 type IntegrationsPageProps = {
   connectFlows?: IntegrationConnectFlows;
   providerFitsOwner?: ProviderFitsOwner;
+  actions?: ReactNode;
+  onOpenIntegration?: (integration: Integration) => void;
 };
 
-type IntegrationProviderSectionProps = {
-  context: AuthenticatedContext;
-  ownership?: MyMembershipOwnership;
+const columns: Column<IntegrationProvider | null>[] = [
+  { key: 'integration', label: 'Integration' },
+  { key: 'status', label: 'Status' },
+  { key: 'added', label: 'Added' },
+  { key: 'actions', label: <span className="sr-only">Actions</span> },
+];
+
+const actionCellClassName = 'w-px whitespace-nowrap px-2 py-1 text-right';
+
+type IntegrationProviderRowsProps = {
   provider: IntegrationProvider | null;
-  label: string;
-  icon: string;
-  actionLabel: string;
-  actionAriaLabel: string;
+  integrations: Integration[];
+  isLoading: boolean;
+  isError: boolean;
   canConnect: boolean;
-  showStatus: boolean;
   canManage: boolean;
   hasIntegrationSettings: boolean;
   sectionId: string;
   renderConnect: (close: () => void) => ReactNode;
   onDelete: (integration: Integration) => void;
+  onOpenIntegration?: (integration: Integration) => void;
 };
 
-const IntegrationProviderSection = ({
-  context,
-  ownership,
+const IntegrationProviderRows = ({
   provider,
-  label,
-  icon,
-  actionLabel,
-  actionAriaLabel,
+  integrations,
+  isLoading,
+  isError,
   canConnect,
-  showStatus,
   canManage,
   hasIntegrationSettings,
   sectionId,
   renderConnect,
   onDelete,
-}: IntegrationProviderSectionProps) => {
+  onOpenIntegration,
+}: IntegrationProviderRowsProps) => {
   const [isConnectOpen, setConnectOpen] = useSectionOpen(sectionId);
   const [openSettingsIntegrationId, setOpenSettingsIntegrationId] = useState<string | null>(null);
-  const integrationQueries = integrationContextQueries(context, ownership);
-  const providerListQuery = integrationListQueryForProvider(provider);
-
-  const providerIntegrations = useInfiniteDataQuery<Integration>({
-    queryKey: integrationQueries.readManyQueryKey(providerListQuery),
-    queryFn: async (pageParam) => {
-      const page = pageParam + 1;
-      const { data, pagination } = await integrationQueries.readMany({
-        query: { ...providerListQuery, page },
-      });
-      return {
-        data,
-        total: pagination.total,
-        nextPage: page < (pagination.totalPages ?? 0) ? page : undefined,
-      };
-    },
-  });
-
-  const sentinelRef = useInfiniteScrollTrigger({
-    onLoadMore: providerIntegrations.fetchNextPage,
-    hasMore: providerIntegrations.hasNextPage,
-    isLoading: providerIntegrations.isFetchingNextPage,
-  });
-
-  const enabled = canConnect && !providerIntegrations.isError;
+  const enabled = canConnect && !isError;
+  const { label, icon } = provider ? integrationProviders[provider] : customIntegration;
   const status =
-    statusBadges[
-      (providerIntegrations.total ?? 0) > 0 ? 'connected' : enabled ? 'notConnected' : 'disabled'
-    ];
-  const slug = provider ?? 'custom';
-
-  const integrations = providerIntegrations.data;
-  const connectButton = (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={!enabled}
-      aria-label={actionAriaLabel}
-      onClick={() => setConnectOpen(true)}
-    >
-      <Icon icon="lucide:plus" className="h-4 w-4" />
-      {integrations.length > 0 ? null : <span className="sr-only">{actionLabel}</span>}
-    </Button>
-  );
-  const statusText = showStatus && !providerIntegrations.isError && (
-    <>
-      <SkeletonStatus isLoading={providerIntegrations.isLoading} />
-      <span
-        className="font-mono text-[11px] text-muted-foreground"
-        {...skeletonAttributes(providerIntegrations.isLoading)}
-      >
-        {status.label}
-      </span>
-    </>
-  );
+    statusLabels[integrations.length > 0 ? 'connected' : enabled ? 'notConnected' : 'disabled'];
   const connectPanel = isConnectOpen && enabled && renderConnect(() => setConnectOpen(false));
-  const errorText = providerIntegrations.isError && (
-    <p role="alert" className="px-3 pb-2 text-xs text-destructive">
-      {label} integrations could not be loaded.
-    </p>
-  );
-
-  if (integrations.length === 0)
-    return (
-      <div
-        data-testid={`provider-${slug}`}
-        className={connectPanel ? 'col-span-full rounded-md border' : 'rounded-md border'}
-      >
-        <div className="flex h-11 items-center gap-2.5 pl-3 pr-1">
-          <Icon icon={icon} className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-sm">{label}</span>
-          {statusText}
-          {connectButton}
-        </div>
-        {errorText}
-        {connectPanel}
-      </div>
-    );
 
   return (
-    <div data-testid={`provider-${slug}`} className="order-first col-span-full rounded-md border">
-      <div className="flex h-10 items-center gap-2.5 border-b bg-muted/30 pl-3 pr-1">
-        <Icon icon={icon} className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="text-sm font-medium">{label}</span>
-        <span className="font-mono text-[11px] text-muted-foreground">
-          {providerIntegrations.total ?? integrations.length}
-        </span>
-        <span className="flex-1" />
-        {statusText}
-        {connectButton}
-      </div>
-      {errorText}
-      <div className="max-h-80 overflow-y-auto" data-testid={`integrations-${slug}`}>
-        <ul className="divide-y">
-          {integrations.map((integration) => (
-            <li key={integration.id} className="px-3">
-              <div className="flex h-9 items-center gap-3">
-                <p className="min-w-0 truncate text-sm">{integration.name}</p>
-                <span className="flex-1" />
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  {new Date(integration.createdAt).toLocaleDateString()}
-                </span>
-                {hasIntegrationSettings ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Settings for ${integration.name}`}
-                    onClick={() =>
-                      setOpenSettingsIntegrationId((current) =>
-                        current === integration.id ? null : integration.id,
-                      )
-                    }
-                  >
-                    <Icon icon="lucide:settings" className="h-4 w-4" />
-                  </Button>
-                ) : null}
-                {canManage && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Delete ${integration.name}`}
-                    onClick={() => onDelete(integration)}
-                  >
-                    <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
-                  </Button>
-                )}
-              </div>
-              {hasIntegrationSettings && openSettingsIntegrationId === integration.id ? (
-                <div className="pb-3">
-                  <SettingTreeView
-                    target={{
-                      model: 'Integration',
-                      id: integration.id,
-                      record: integration as unknown as HydratedRecord,
-                      integrationProvider: integration.provider ?? undefined,
-                    }}
-                    title={`${integration.name} settings`}
-                  />
-                </div>
+    <>
+      <tr className="bg-muted/20">
+        <th scope="rowgroup" className="w-full max-w-0 px-4 py-1.5 text-left font-normal">
+          <div className="flex h-7 items-center gap-2.5">
+            <Icon icon={icon} className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate text-sm font-medium">{label}</span>
+            {integrations.length > 0 ? (
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {integrations.length}
+                <span className="sr-only"> connected</span>
+              </span>
+            ) : null}
+          </div>
+        </th>
+        <td className="px-4 py-1.5">
+          {provider && !isError && (
+            <span
+              className="font-mono text-[11px] text-muted-foreground"
+              {...skeletonAttributes(isLoading)}
+            >
+              {status}
+            </span>
+          )}
+        </td>
+        <td />
+        <td className={actionCellClassName}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!enabled}
+            aria-label={provider ? `Connect ${label}` : 'Add custom'}
+            onClick={() => setConnectOpen(true)}
+          >
+            <Icon icon="lucide:plus" className="h-4 w-4" />
+          </Button>
+        </td>
+      </tr>
+      {integrations.map((integration) => (
+        <Fragment key={integration.id}>
+          <tr data-testid="integration-row" className="transition-colors hover:bg-muted/40">
+            <td className="w-full max-w-0 py-1 pl-11 pr-4">
+              {onOpenIntegration ? (
+                <button
+                  type="button"
+                  className="block max-w-full truncate text-sm hover:underline"
+                  onClick={() => onOpenIntegration(integration)}
+                >
+                  {integration.name}
+                </button>
+              ) : (
+                <span className="block truncate text-sm">{integration.name}</span>
+              )}
+            </td>
+            <td />
+            <td className="whitespace-nowrap px-4 py-1 font-mono text-[11px] text-muted-foreground">
+              {new Date(integration.createdAt).toLocaleDateString()}
+            </td>
+            <td className={actionCellClassName}>
+              {hasIntegrationSettings ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Settings for ${integration.name}`}
+                  onClick={() =>
+                    setOpenSettingsIntegrationId((current) =>
+                      current === integration.id ? null : integration.id,
+                    )
+                  }
+                >
+                  <Icon icon="lucide:settings" className="h-4 w-4" />
+                </Button>
               ) : null}
-            </li>
-          ))}
-        </ul>
-        <div ref={sentinelRef} aria-hidden="true" />
-        {providerIntegrations.isFetchingNextPage && (
-          <p className="px-3 py-2 font-mono text-[11px] text-muted-foreground">Loading more...</p>
-        )}
-      </div>
-      {connectPanel}
-    </div>
+              {canManage && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Delete ${integration.name}`}
+                  onClick={() => onDelete(integration)}
+                >
+                  <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
+                </Button>
+              )}
+            </td>
+          </tr>
+          {hasIntegrationSettings && openSettingsIntegrationId === integration.id ? (
+            <tr>
+              <td colSpan={columns.length} className="pb-3 pl-11 pr-4">
+                <SettingTreeView
+                  target={{
+                    model: 'Integration',
+                    id: integration.id,
+                    record: integration as unknown as HydratedRecord,
+                    integrationProvider: integration.provider ?? undefined,
+                  }}
+                  title={`${integration.name} settings`}
+                />
+              </td>
+            </tr>
+          ) : null}
+        </Fragment>
+      ))}
+      {connectPanel ? (
+        <tr>
+          <td colSpan={columns.length} className="px-4 pb-3">
+            {connectPanel}
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 };
 
@@ -283,6 +248,7 @@ type IntegrationOwnerSectionProps = {
   sectionKey: string;
   title?: string;
   description?: string;
+  onOpenIntegration?: (integration: Integration) => void;
 };
 
 const IntegrationOwnerSection = ({
@@ -293,6 +259,7 @@ const IntegrationOwnerSection = ({
   sectionKey,
   title,
   description,
+  onOpenIntegration,
 }: IntegrationOwnerSectionProps) => {
   const queryClient = useQueryClient();
   const permissions = useAppStore((state) => state.permissions);
@@ -304,6 +271,9 @@ const IntegrationOwnerSection = ({
           .length > 0,
     );
   const integrationQueries = integrationContextQueries(context, ownership);
+  const ownerIntegrations = useOwnerIntegrations(context, Boolean(ownership?.ownedByMyMembership));
+  const integrationsOfProvider = (provider: IntegrationProvider | null) =>
+    ownerIntegrations.integrations.filter((integration) => integration.provider === provider);
   const canManage =
     ownership?.ownedByMyMembership ||
     permissions.check(...permissionCheckTargetForTenantContext(context), 'manage');
@@ -311,14 +281,11 @@ const IntegrationOwnerSection = ({
   const refreshIntegrations = () =>
     queryClient.invalidateQueries({ queryKey: integrationQueries.readManyQueryKey() });
 
-  const integrationListQueryKeyForProvider = (provider: IntegrationProvider | null) =>
-    integrationQueries.readManyQueryKey(integrationListQueryForProvider(provider));
-
   const createMutation = useOptimisticMutation({
     mutationFn: integrationQueries.create.mutationFn,
-    targets: (variables) => [
+    targets: [
       createOptimisticListTarget<Integration>({
-        queryKey: integrationListQueryKeyForProvider(variables?.body.provider ?? null),
+        queryKey: ownerIntegrations.queryKey,
         operation: 'create',
       }),
     ],
@@ -326,12 +293,12 @@ const IntegrationOwnerSection = ({
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: integrationQueries.delete.mutationFn,
-    targets: [...integrationProviderValues, null].map((provider) =>
+    targets: [
       createOptimisticListTarget<Integration>({
-        queryKey: integrationListQueryKeyForProvider(provider),
+        queryKey: ownerIntegrations.queryKey,
         operation: 'delete',
       }),
-    ),
+    ],
   });
 
   const handleCreate = (body: Pick<MeCreateIntegrationData['body'], 'name' | 'provider'>) => {
@@ -363,63 +330,52 @@ const IntegrationOwnerSection = ({
     });
   };
 
-  const providerSections = (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
-      {integrationProviderValues
-        .filter((provider) => providerFitsOwner(provider, integrationQueries.owner.ownerModel))
-        .map((provider) => {
-          const { label, icon } = integrationProviders[provider];
-          return (
-            <IntegrationProviderSection
-              key={provider}
-              context={context}
-              ownership={ownership}
-              provider={provider}
-              label={label}
-              icon={icon}
-              actionLabel="Connect"
-              actionAriaLabel={`Connect ${label}`}
-              canConnect={canConnectProvider(provider)}
-              showStatus
-              canManage={canManage}
-              hasIntegrationSettings={hasIntegrationSettings(provider)}
-              sectionId={`${sectionIdPrefix}connect-${provider}`}
-              renderConnect={renderConnect(provider)}
-              onDelete={handleDelete}
-            />
-          );
-        })}
-      <IntegrationProviderSection
-        context={context}
-        ownership={ownership}
-        provider={null}
-        label={customIntegration.label}
-        icon={customIntegration.icon}
-        actionLabel="Add custom"
-        actionAriaLabel="Add custom"
-        canConnect={canManage}
-        showStatus={false}
-        canManage={canManage}
-        hasIntegrationSettings={hasIntegrationSettings(null)}
-        sectionId={`${sectionIdPrefix}add-custom`}
-        renderConnect={renderConnect(null)}
-        onDelete={handleDelete}
-      />
-    </div>
+  const fittingProviders = integrationProviderValues.filter((provider) =>
+    providerFitsOwner(provider, integrationQueries.owner.ownerModel),
   );
+  const providers = [
+    ...fittingProviders.filter((provider) => integrationsOfProvider(provider).length > 0),
+    ...fittingProviders.filter((provider) => integrationsOfProvider(provider).length === 0),
+    null,
+  ];
 
-  return title ? (
+  return (
     <section className="space-y-2" data-testid={`integrations-section-${sectionKey}`}>
-      <div className="flex items-baseline gap-2 border-b pb-1.5">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {description ? (
-          <span className="truncate text-xs text-muted-foreground">{description}</span>
-        ) : null}
-      </div>
-      {providerSections}
+      {title ? (
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          {description ? (
+            <span className="truncate text-xs text-muted-foreground">{description}</span>
+          ) : null}
+        </div>
+      ) : null}
+      <SkeletonStatus isLoading={ownerIntegrations.isLoading} />
+      {ownerIntegrations.isError ? (
+        <p role="alert" className="text-xs text-destructive">
+          Integrations could not be loaded.
+        </p>
+      ) : null}
+      <Table
+        columns={columns}
+        data={providers}
+        keyExtractor={(provider) => provider ?? 'custom'}
+        renderItemRows={(provider) => (
+          <IntegrationProviderRows
+            provider={provider}
+            integrations={integrationsOfProvider(provider)}
+            isLoading={ownerIntegrations.isLoading}
+            isError={ownerIntegrations.isError}
+            canConnect={provider ? canConnectProvider(provider) : canManage}
+            canManage={canManage}
+            hasIntegrationSettings={hasIntegrationSettings(provider)}
+            sectionId={`${sectionIdPrefix}${provider ? `connect-${provider}` : 'add-custom'}`}
+            renderConnect={renderConnect(provider)}
+            onDelete={handleDelete}
+            onOpenIntegration={onOpenIntegration}
+          />
+        )}
+      />
     </section>
-  ) : (
-    providerSections
   );
 };
 
@@ -428,6 +384,8 @@ const personalContext: AuthenticatedContext = { type: 'user' };
 export const IntegrationsPage = ({
   connectFlows = {},
   providerFitsOwner = everyProviderFitsEveryOwner,
+  actions,
+  onOpenIntegration,
 }: IntegrationsPageProps) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
@@ -440,13 +398,18 @@ export const IntegrationsPage = ({
   );
 
   return (
-    <Page title="Integrations" description="Connect the services this workspace works with">
+    <Page
+      title="Integrations"
+      description="Connect the services this workspace works with"
+      actions={actions}
+    >
       {tenant ? (
         <div className="space-y-8">
           <IntegrationOwnerSection
             context={personalContext}
             connectFlows={connectFlows}
             providerFitsOwner={providerFitsOwner}
+            onOpenIntegration={onOpenIntegration}
             sectionKey="personal"
             title="Personal"
             description="Services connected to your own account."
@@ -457,6 +420,7 @@ export const IntegrationsPage = ({
               ownership={{ ownedByMyMembership: true }}
               connectFlows={connectFlows}
               providerFitsOwner={providerFitsOwner}
+              onOpenIntegration={onOpenIntegration}
               sectionKey="member"
               title={`Yours in ${tenant.name}`}
               description={`Services connected as you within ${tenant.name}. Only you and its owners see them.`}
@@ -466,6 +430,7 @@ export const IntegrationsPage = ({
             context={context}
             connectFlows={connectFlows}
             providerFitsOwner={providerFitsOwner}
+            onOpenIntegration={onOpenIntegration}
             sectionKey="tenant"
             title={`${tenant.name}'s integrations`}
             description={`Services connected for all of ${tenant.name}.`}
@@ -476,6 +441,7 @@ export const IntegrationsPage = ({
           context={context}
           connectFlows={connectFlows}
           providerFitsOwner={providerFitsOwner}
+          onOpenIntegration={onOpenIntegration}
           sectionKey="user"
         />
       )}
