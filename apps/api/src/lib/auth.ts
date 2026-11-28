@@ -4,7 +4,7 @@
  * @partOf feature:auth
  * @uses infrastructure:prisma, infrastructure:redis, primitive:appEvents
  */
-import { dbRunningBulkWritesAsAndReturn, redisClient, redisNamespace } from '@template/db';
+import { dbAcceptingCreateManyAndUpdateMany, redisClient, redisNamespace } from '@template/db';
 import { passwordLength } from '@template/shared/auth/passwordLength';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
@@ -15,7 +15,7 @@ import { allowedCorsOrigins } from '#/middleware/corsMiddleware';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
 
 export const auth = betterAuth({
-  database: prismaAdapter(dbRunningBulkWritesAsAndReturn, {
+  database: prismaAdapter(dbAcceptingCreateManyAndUpdateMany, {
     provider: 'postgresql',
   }),
 

@@ -504,8 +504,6 @@ db.currentScopeId()         // Get current scope ID
 db.isInTxn()            // Check if in transaction
 ```
 
-Libraries that call `createMany`/`updateMany` themselves (BetterAuth's adapter) get `dbRunningBulkWritesAsAndReturn` instead of `db`: the same client, with both run as their `AndReturn` variants ([HOOKS.md](HOOKS.md#libraries-that-call-createmany-or-updatemany)).
-
 ---
 
 ## Transactions

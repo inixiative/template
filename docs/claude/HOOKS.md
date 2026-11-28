@@ -794,12 +794,11 @@ The mutation lifecycle wraps these Prisma operations:
 
 ### Libraries that call createMany or updateMany
 
-Our code calls the `AndReturn` variants (`no-direct-bulk-writes.sh`). A library that writes through a db we hand it, such as BetterAuth's Prisma adapter, calls `createMany`/`updateMany` itself, so it gets `dbRunningBulkWritesAsAndReturn` (`packages/db/src/dbRunningBulkWritesAsAndReturn.ts`) instead of `db`:
+Our code calls the `AndReturn` variants (`no-direct-bulk-writes.sh`). A library that writes through a db we hand it, such as BetterAuth's Prisma adapter, calls `createMany`/`updateMany` itself, so it gets `dbAcceptingCreateManyAndUpdateMany` (`packages/db/src/dbAcceptingCreateManyAndUpdateMany.ts`) instead of `db`:
 
-- It is the same `db`, read on every access, so it follows the open transaction like `db` does.
-- `createMany` runs as `createManyAndReturn` and `updateMany` as `updateManyAndReturn`, so every hook runs and sees the rows (`previous[]` too); the caller gets `{ count }`.
-- Every other operation passes through unchanged. The plain `db` still refuses both.
-- Each bulk write reads its rows back, and `updateMany` also reads the rows before it. Hand it to libraries whose bulk writes touch a few rows (auth), not to a bulk importer.
+- `createMany` runs as `createManyAndReturn` and `updateMany` as `updateManyAndReturn`, in the open transaction like any `db` write, so every hook runs and sees the rows; the caller gets `{ count }`.
+- Every other operation passes through unchanged, and the plain `db` still blocks both.
+- Each write reads its rows back, and `updateMany` also reads the rows before it. Hand it to libraries whose bulk writes touch a few rows (auth), not to a bulk importer.
 
 ---
 
