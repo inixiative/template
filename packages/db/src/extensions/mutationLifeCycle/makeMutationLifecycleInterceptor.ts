@@ -36,7 +36,7 @@ export type MutationArgs = {
   update?: unknown;
 };
 
-export type MutationParams = {
+type MutationParams = {
   model: Prisma.ModelName;
   operation: string;
   args: MutationArgs;

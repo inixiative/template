@@ -48,8 +48,12 @@ import { publishKeys } from '@template/db/redis/cache/transactionOverlay/publish
 import { registerTestTracker } from '@template/db/test/testTracker';
 import type { RuntimeDelegate } from '@template/db/utils/delegates';
 import { hasDeletedAt } from '@template/db/utils/fieldMetadata';
-import { modelDelegate } from '@template/db/utils/modelDelegate';
-import { isAccessorName, toModelName } from '@template/db/utils/modelNames';
+import {
+  type AccessorName,
+  isAccessorName,
+  toAccessor,
+  toModelName,
+} from '@template/db/utils/modelNames';
 import { LogScope, log } from '@template/shared/logger';
 import { incrementCounter } from '@template/shared/telemetry';
 import {
@@ -93,8 +97,18 @@ const drainFinally = async (openTransaction: OpenTransaction | null): Promise<vo
   }
 };
 
+const parsePositiveInt = (raw: string | undefined): number | undefined => {
+  if (!raw || !/^\d+$/.test(raw)) return undefined;
+  const value = Number.parseInt(raw, 10);
+  return value > 0 ? value : undefined;
+};
+
 const createClient = (): Db => {
-  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+  const max = parsePositiveInt(process.env.DB_POOL_MAX);
+  const adapter = new PrismaPg({
+    connectionString: process.env.DATABASE_URL,
+    ...(max !== undefined ? { max } : {}),
+  });
   const prisma = new PrismaClient({ adapter, log: [], transactionOptions: { timeout: 30_000 } });
   // You would add read replicas here via additional $extends
   return prisma
@@ -109,7 +123,8 @@ const dbMethods = {
     return __raw;
   },
 
-  delegate: (model: string): RuntimeDelegate => modelDelegate(db, model),
+  delegate: (model: string): RuntimeDelegate =>
+    (db as unknown as Record<AccessorName, RuntimeDelegate>)[toAccessor(model)],
 
   scope: async <T>(
     scopeId: string | undefined,
@@ -390,10 +405,8 @@ export const runInTransactionContext = <T>(openTransaction: OpenTransaction, fn:
 // is still reliable; db.raw skips the whole life cycle.
 const HOOKED_MUTATION_OPS = new Set([
   'create',
-  'createMany',
   'createManyAndReturn',
   'update',
-  'updateMany',
   'updateManyAndReturn',
   'upsert',
   'delete',
