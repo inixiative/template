@@ -109,7 +109,7 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
       key: 'status',
       label: 'Status',
       render: (inq: Row) => <InquiryStatusBadge inquiry={inq} />,
-      skeleton: <Badge>pending</Badge>,
+      skeleton: <Badge tone="muted">pending</Badge>,
     },
     {
       key: 'sentAt',

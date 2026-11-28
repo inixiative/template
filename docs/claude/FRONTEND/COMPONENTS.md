@@ -188,7 +188,7 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 ```typescript
 const columns = [
   { key: 'name', label: 'Name', skeleton: <SkeletonText width="10rem" /> },
-  { key: 'status', label: 'Status', render: (row) => <StatusBadge row={row} />, skeleton: <Badge>pending</Badge> },
+  { key: 'status', label: 'Status', render: (row) => <StatusBadge row={row} />, skeleton: <Badge tone="muted">pending</Badge> },
   { key: 'actions', label: '', render: (row) => <RowActions row={row} />, skeleton: <ActionButtonsSkeleton /> },
 ];
 <Table columns={columns} data={query.data?.data ?? []} keyExtractor={(row) => row.id} isLoading={query.isLoading} />
@@ -252,7 +252,20 @@ const { data, isFetching } = useQuery({
 
 ### Others
 
-`Badge` (`variant`, or `tone`: `primary`, `tertiary`, `quaternary`, `warning`, `muted` for a tinted, rounded status badge with a dot), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`, `ThemeSelector` (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector)).
+`Badge` (`variant`, or `tone` for a tinted, rounded status badge with a dot; see below), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`, `ThemeSelector` (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector)).
+
+A status is always a `Badge` with a `tone`, never its own component or class string. Each tone is one theme colour token, and means the same thing everywhere:
+
+| Tone | Token | Means | For example |
+|------|-------|-------|-------------|
+| `primary` | `--primary` | live, on, in flight | enabled, online, sent |
+| `success` | `--success` | finished well | approved, succeeded |
+| `warning` | `--warning` | needs attention, or in progress | changes requested, required, provisioning |
+| `destructive` | `--destructive` | failed or refused | denied, failed |
+| `muted` | `--muted-foreground` | off, ended, or not started | draft, canceled, expired, disabled |
+| `tertiary`, `quaternary` | `--tertiary`, `--quaternary` | a category beside the states above | granted |
+
+A model's statuses map to tones in one record beside its badge (`inquiryStatusTones` in `InquiryStatusBadge`), and the badge's column skeleton is a toned `Badge` too (`<Badge tone="muted">pending</Badge>`), so it is as tall as the loaded one.
 
 ## Settings
 

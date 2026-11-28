@@ -152,7 +152,7 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
               </CardDescription>
             </div>
             {status && (
-              <Badge variant={status.enabled ? 'default' : 'secondary'}>
+              <Badge tone={status.enabled ? 'primary' : status.required ? 'warning' : 'muted'}>
                 {status.enabled ? 'Enabled' : status.required ? 'Required' : 'Off'}
               </Badge>
             )}
