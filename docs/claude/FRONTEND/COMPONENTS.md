@@ -254,18 +254,18 @@ const { data, isFetching } = useQuery({
 
 `Badge` (`variant`, or `tone` for a tinted, rounded status badge with a dot; see below), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`, `ThemeSelector` (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector)).
 
-A status is always a `Badge` with a `tone`, never its own component or class string. Each tone is one theme colour token, and means the same thing everywhere:
+A status is always a `Badge` with a `tone`, never its own component or class string. Each tone tints with the theme token of its name (`muted` is `--muted-foreground`); `success`, `warning` and `destructive` take their text from that colour's `-4` shade (`--error-4` for `destructive`), the high-contrast end in both themes. A tone means the same thing everywhere:
 
-| Tone | Token | Means | For example |
-|------|-------|-------|-------------|
-| `primary` | `--primary` | live, on, in flight | enabled, online, sent |
-| `success` | `--success` | finished well | approved, succeeded |
-| `warning` | `--warning` | needs attention, or in progress | changes requested, required, provisioning |
-| `destructive` | `--destructive` | failed or refused | denied, failed |
-| `muted` | `--muted-foreground` | off, ended, or not started | draft, canceled, expired, disabled |
-| `tertiary`, `quaternary` | `--tertiary`, `--quaternary` | a category beside the states above | granted |
+| Tone | Means |
+|------|-------|
+| `primary` | live, on, in flight (enabled, online, sent) |
+| `success` | finished well (approved, succeeded) |
+| `warning` | needs attention, or in progress (changes requested, required, provisioning) |
+| `destructive` | failed or refused (denied, failed) |
+| `muted` | off, ended, or not started (draft, canceled, expired, disabled) |
+| `tertiary`, `quaternary` | a category beside the states above (granted) |
 
-A model's statuses map to tones in one record beside its badge (`inquiryStatusTones` in `InquiryStatusBadge`), and the badge's column skeleton is a toned `Badge` too (`<Badge tone="muted">pending</Badge>`), so it is as tall as the loaded one.
+A model's statuses map to tones in one private record beside its badge (`inquiryStatusTones` in `InquiryStatusBadge`); its column skeleton is a toned `Badge`, so heights match.
 
 ## Settings
 
