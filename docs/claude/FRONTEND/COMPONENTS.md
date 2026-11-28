@@ -35,12 +35,12 @@ Components are organized by **domain** (not technical type):
 
 ```
 packages/ui/src/components/
-├── auth/              # Login/SignUp/ForgotPassword/ResetPassword forms, AuthPageShell, AuthCard, FormErrorAlert, NewPasswordFields, AuthNoticeCard
+├── auth/              # Login/SignUp/ForgotPassword/ResetPassword forms, AuthPageShell, AuthCard, NewPasswordFields, AuthNoticeCard
 ├── flows/             # FlowBanner (see FLOWS.md)
 ├── inquiries/         # InquirySourceControls, InquiryTargetControls
 ├── layout/            # AppShell, Sidebar, TenantContextSelector, Header, Breadcrumbs, Modal, drawers
 ├── organizations/     # CreateOrganizationModal
-├── primitives/        # Base UI (Button, Input, Card, Table, Select, …)
+├── primitives/        # Base UI (Button, Input, Card, Table, Select, FormErrorAlert, …)
 ├── settings/          # Settings modals and cards
 ├── users/             # InviteUserModal
 └── utility/           # ErrorBoundary, NotFound, Unauthorized, Toaster, SecretRevealModal, …

@@ -7,6 +7,7 @@ export * from './Card';
 export * from './CopyButton';
 export * from './DropdownMenu';
 export * from './EmptyState';
+export * from './FormErrorAlert';
 export * from './Input';
 export * from './Label';
 export * from './List';

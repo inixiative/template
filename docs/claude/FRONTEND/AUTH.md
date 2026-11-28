@@ -103,7 +103,7 @@ Pages are thin; the forms own their state and read the store directly (no prop d
 | `packages/ui/src/components/auth/ForgotPasswordForm.tsx` | calls `auth.requestPasswordReset` and always shows the same "check your email" notice, so the page never says whether an account exists |
 | `packages/ui/src/components/auth/ResetPasswordForm.tsx` | calls `auth.resetPassword` (`{ status: 'passwordReset' | 'linkInvalid' }`); a missing token or `INVALID_TOKEN` shows the invalid-link notice with a way to request a new one |
 
-The pages share `AuthPageShell` (the gradient background and app-name heading); every card on them is an `AuthCard` (the one card frame for login, sign-up, forgot and reset password and two-factor verification); the forms share `FormErrorAlert` (a `role="alert"` box, also used by the security settings cards), `NewPasswordFields` (the new and confirm `PasswordInput` pair, shared with Change password; both forms call `assertNewPasswordsMatch`, which throws, and show the error like any other) and `AuthNoticeCard` (an `AuthCard` with one action, for the success and invalid-link notices). The `lib/auth` functions turn a BetterAuth error into a thrown `Error` with `throwBetterAuthError`.
+The pages share `AuthPageShell` (the gradient background and app-name heading); every card on them is an `AuthCard` (the one card frame for login, sign-up, forgot and reset password and two-factor verification); the forms share the `FormErrorAlert` primitive (a `role="alert"` box, also used by the security settings cards), `NewPasswordFields` (the new and confirm `PasswordInput` pair, shared with Change password; both forms call `assertNewPasswordsMatch`, which throws, and show the error like any other) and `AuthNoticeCard` (an `AuthCard` with one action, for the success and invalid-link notices). The `lib/auth` functions turn a BetterAuth error into a thrown `Error` with `throwBetterAuthError`.
 
 App routes only mount them:
 
@@ -273,7 +273,7 @@ cd packages/ui && bun run test
 - `packages/ui/src/hooks/useAuthProviders.ts`
 - `packages/ui/src/hooks/useAuthStrategy/` — embed strategy context (`AuthStrategyProvider`, `useAuthStrategy`)
 - `packages/ui/src/pages/{LoginPage,SignUpPage,ForgotPasswordPage,ResetPasswordPage,TwoFactorPage,AuthCallbackPage}.tsx`
-- `packages/ui/src/components/auth/` — `LoginForm`, `SignUpForm`, `ForgotPasswordForm`, `ResetPasswordForm`, `TotpEnrollForm`, `TwoFactorVerifyForm`, `AuthPageShell`, `AuthCard`, `FormErrorAlert`, `NewPasswordFields`, `AuthNoticeCard`, `AuthDivider`, `SocialAuthButton`
+- `packages/ui/src/components/auth/` — `LoginForm`, `SignUpForm`, `ForgotPasswordForm`, `ResetPasswordForm`, `TotpEnrollForm`, `TwoFactorVerifyForm`, `AuthPageShell`, `AuthCard`, `NewPasswordFields`, `AuthNoticeCard`, `AuthDivider`, `SocialAuthButton`
 - `packages/ui/src/guards/{authGuard,appGuards}.ts`
 - `packages/ui/src/store/slices/auth.ts`, `packages/ui/src/store/types/auth.ts`
 - `packages/ui/src/lib/routeRedirect.ts`, `packages/ui/src/lib/searchParams.ts`

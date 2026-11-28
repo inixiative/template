@@ -12,8 +12,8 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { meTwoFactorVerify, meTwoFactorVerifyPasskeyOptions } from '@template/sdk';
 import type { TwoFactorMethod } from '@template/shared/auth/twoFactor';
-import { FormErrorAlert } from '@template/ui/components/auth/FormErrorAlert';
 import { Button } from '@template/ui/components/primitives/Button';
+import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
 import { TWO_FACTOR_METHOD_LABELS } from '@template/ui/lib/auth/twoFactor';

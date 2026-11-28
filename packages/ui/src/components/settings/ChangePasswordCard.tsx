@@ -15,8 +15,8 @@ import {
   Input,
   Label,
 } from '@template/ui/components';
-import { FormErrorAlert } from '@template/ui/components/auth/FormErrorAlert';
 import { NewPasswordFields } from '@template/ui/components/auth/NewPasswordFields';
+import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { assertNewPasswordsMatch } from '@template/ui/lib/auth/assertNewPasswordsMatch';
 import { changePassword } from '@template/ui/lib/auth/changePassword';
 import { describeError } from '@template/ui/lib/describeError';

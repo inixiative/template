@@ -7,8 +7,8 @@
 
 import { AuthCard } from '@template/ui/components/auth/AuthCard';
 import { AuthNoticeCard } from '@template/ui/components/auth/AuthNoticeCard';
-import { FormErrorAlert } from '@template/ui/components/auth/FormErrorAlert';
 import { Button } from '@template/ui/components/primitives/Button';
+import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
 import { type DescribedError, describeError } from '@template/ui/lib/describeError';

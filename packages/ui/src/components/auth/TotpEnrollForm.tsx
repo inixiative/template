@@ -5,10 +5,10 @@
  * @uses none
  */
 import { useMutation } from '@tanstack/react-query';
-import { FormErrorAlert } from '@template/ui/components/auth/FormErrorAlert';
 import { QrCodeSvg } from '@template/ui/components/auth/QrCodeSvg';
 import { Button } from '@template/ui/components/primitives/Button';
 import { CopyButton } from '@template/ui/components/primitives/CopyButton';
+import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
 import { describeError } from '@template/ui/lib/describeError';

@@ -7,8 +7,8 @@
 import { Icon } from '@iconify/react';
 import { useSearch } from '@tanstack/react-router';
 import { AuthCard } from '@template/ui/components/auth/AuthCard';
-import { FormErrorAlert } from '@template/ui/components/auth/FormErrorAlert';
 import { Button } from '@template/ui/components/primitives/Button';
+import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
 import { useAuthProviders } from '@template/ui/hooks';

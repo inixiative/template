@@ -22,7 +22,6 @@ import {
   meTwoFactorTotpStart,
 } from '@template/sdk';
 import { BackupCodesRevealModal } from '@template/ui/components/auth/BackupCodesRevealModal';
-import { FormErrorAlert } from '@template/ui/components/auth/FormErrorAlert';
 import type { TotpSetupState } from '@template/ui/components/auth/TotpEnrollForm';
 import { Badge } from '@template/ui/components/primitives/Badge';
 import { Button } from '@template/ui/components/primitives/Button';
@@ -33,6 +32,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@template/ui/components/primitives/Card';
+import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
 import { BackupCodesSection } from '@template/ui/components/settings/BackupCodesSection';

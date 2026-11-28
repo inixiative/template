@@ -3,7 +3,6 @@ export * from './AuthNoticeCard';
 export * from './AuthPageShell';
 export * from './BackupCodesRevealModal';
 export * from './ForgotPasswordForm';
-export * from './FormErrorAlert';
 export * from './LoginForm';
 export * from './QrCodeSvg';
 export * from './ResetPasswordForm';

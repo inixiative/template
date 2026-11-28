@@ -8,9 +8,9 @@
 import { passwordLength } from '@template/shared/auth/passwordLength';
 import { AuthCard } from '@template/ui/components/auth/AuthCard';
 import { AuthNoticeCard } from '@template/ui/components/auth/AuthNoticeCard';
-import { FormErrorAlert } from '@template/ui/components/auth/FormErrorAlert';
 import { NewPasswordFields } from '@template/ui/components/auth/NewPasswordFields';
 import { Button } from '@template/ui/components/primitives/Button';
+import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { assertNewPasswordsMatch } from '@template/ui/lib/auth/assertNewPasswordsMatch';
 import { describeError } from '@template/ui/lib/describeError';
 import { useAppStore } from '@template/ui/store';
