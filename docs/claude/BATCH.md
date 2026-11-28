@@ -61,6 +61,8 @@ The Batch API allows clients to:
 - Security validations (no nested batches, absolute URLs blocked)
 - Configurable timeouts based on request count
 
+Frontend reads batch through `batchQuery` and `useBatchQueries`, each read keeping its own React Query cache entry: [API_CLIENT.md § Batched Queries](FRONTEND/API_CLIENT.md#batched-queries-batchquery-usebatchqueries-makebatchedqueryfn).
+
 ---
 
 ## Basic Usage

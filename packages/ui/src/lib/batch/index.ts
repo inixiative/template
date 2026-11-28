@@ -1,6 +1,5 @@
 export {
-  type BatchQueryDescriptor,
-  type ExecuteBatchQueriesOptions,
-  type ExecuteBatchQueriesResult,
-  executeBatchQueries,
-} from './executeBatchQueries';
+  type AuthenticatedBatchSenderOptions,
+  makeAuthenticatedBatchSender,
+} from './makeAuthenticatedBatchSender';
+export { type UseBatchQueriesOptions, useBatchQueries } from './useBatchQueries';

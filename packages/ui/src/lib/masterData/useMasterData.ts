@@ -4,69 +4,42 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { type QueryFunctionContext, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   contactInfo,
   inquiryInfo,
+  makeBatchedQueryFn,
   segmentInfo,
   settingInfo,
   webhookSubscriptionInfo,
 } from '@template/sdk';
 import type { SettingCatalog } from '@template/shared/settings';
 import { apiQuery } from '@template/ui/lib/apiQuery';
-import {
-  inFlightMasterDataPreload,
-  preloadMasterData,
-} from '@template/ui/lib/masterData/preloadMasterData';
+import { useBatchQueries } from '@template/ui/lib/batch/useBatchQueries';
 import {
   MASTER_DATA_GC_TIME,
+  MASTER_DATA_QUERIES,
   MASTER_DATA_STALE_TIME,
   type MasterDataKey,
-  masterDataEntryFor,
 } from '@template/ui/lib/masterData/registry';
 import type { SdkFunction } from '@template/ui/lib/sdkTypes';
-import { useAppStore } from '@template/ui/store';
-import { useEffect } from 'react';
 
-/**
- * Triggers the batched `/api/v1/*\/info` master-data preload once on authenticated mount.
- * Safe under React StrictMode (concurrent mounts share one in-flight batch request).
- */
-export const usePreloadMasterData = (enabled = true): void => {
-  const queryClient = useQueryClient();
-  const spoofUserEmail = useAppStore((state) => state.auth.spoofUserEmail);
+const masterDataQueries = Object.values(MASTER_DATA_QUERIES);
 
-  useEffect(() => {
-    if (!enabled) return;
-    void preloadMasterData(queryClient, { spoofUserEmail });
-  }, [enabled, queryClient, spoofUserEmail]);
-};
-
-/**
- * Render as a sibling before `<Outlet />` in authenticated layouts so its effect fires before
- * child route queries mount and deduplicates initial `/info` requests into one batch call.
- */
 export const MasterDataPreloader = ({ enabled = true }: { enabled?: boolean }) => {
-  usePreloadMasterData(enabled);
+  useBatchQueries(masterDataQueries, {
+    enabled,
+    staleTime: MASTER_DATA_STALE_TIME,
+    gcTime: MASTER_DATA_GC_TIME,
+  });
   return null;
 };
 
 const useMasterDataQuery = <TFn extends SdkFunction>(key: MasterDataKey, fn: TFn) => {
   const queryClient = useQueryClient();
-  const { queryKey } = masterDataEntryFor(key);
-  const fallback = apiQuery(fn);
-
   return useQuery({
-    queryKey,
-    queryFn: async (context: QueryFunctionContext) => {
-      const inFlight = inFlightMasterDataPreload(queryClient);
-      if (inFlight) {
-        await inFlight;
-        const seeded = queryClient.getQueryData<Awaited<ReturnType<typeof fallback>>>(queryKey);
-        if (seeded !== undefined) return seeded;
-      }
-      return fallback(context);
-    },
+    queryKey: MASTER_DATA_QUERIES[key].queryKey,
+    queryFn: makeBatchedQueryFn(queryClient, apiQuery(fn)),
     staleTime: MASTER_DATA_STALE_TIME,
     gcTime: MASTER_DATA_GC_TIME,
   });

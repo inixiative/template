@@ -1,19 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  type BatchQuery,
   contactInfoQueryKey,
+  fetchAndSeedBatchQueries,
   inquiryInfoQueryKey,
   segmentInfoQueryKey,
   settingInfoQueryKey,
   webhookSubscriptionInfoQueryKey,
 } from '@template/sdk';
 import {
-  MASTER_DATA_ENTRIES,
+  type AuthenticatedBatchSenderOptions,
+  makeAuthenticatedBatchSender,
+} from '@template/ui/lib/batch';
+import {
+  MASTER_DATA_GC_TIME,
+  MASTER_DATA_QUERIES,
+  MASTER_DATA_STALE_TIME,
+  type MasterDataKey,
   MasterDataPreloader,
-  preloadMasterData,
   useContactInfo,
   useInquiryInfo,
-  usePreloadMasterData,
   useSegmentInfo,
   useSettingCatalog,
   useSettingInfo,
@@ -21,6 +28,32 @@ import {
 } from '@template/ui/lib/masterData';
 import { render, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+
+const masterDataQueries = Object.values(MASTER_DATA_QUERIES);
+
+const namesOf = (queries: BatchQuery[]): MasterDataKey[] =>
+  queries.map(
+    (query) =>
+      (Object.keys(MASTER_DATA_QUERIES) as MasterDataKey[]).find(
+        (key) => MASTER_DATA_QUERIES[key] === query,
+      ) as MasterDataKey,
+  );
+
+const preloadMasterData = async (
+  queryClient: QueryClient,
+  options: AuthenticatedBatchSenderOptions,
+) => {
+  const result = await fetchAndSeedBatchQueries(queryClient, masterDataQueries, {
+    send: makeAuthenticatedBatchSender(options),
+    staleTime: MASTER_DATA_STALE_TIME,
+    gcTime: MASTER_DATA_GC_TIME,
+  });
+  return {
+    loaded: namesOf(result.loaded),
+    failed: namesOf(result.failed),
+    skipped: namesOf(result.skipped),
+  };
+};
 
 const jsonResponse = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -109,7 +142,7 @@ describe('masterData batch preloader', () => {
     expect(requestedBodies).toEqual([
       {
         strategy: 'allowFailures',
-        requests: [MASTER_DATA_ENTRIES.map((entry) => ({ method: 'GET', path: entry.path }))],
+        requests: [masterDataQueries.map((query) => ({ method: 'GET', path: query.path }))],
       },
     ]);
 
@@ -197,7 +230,8 @@ describe('masterData batch preloader', () => {
     resolveBatch?.(allSuccessBatchResponse());
 
     const [r1, r2] = await Promise.all([first, second]);
-    expect(r1).toEqual(r2);
+    expect(r1.loaded).toEqual(['contact', 'inquiry', 'segment', 'setting', 'webhookSubscription']);
+    expect(r2.skipped).toEqual(['contact', 'inquiry', 'segment', 'setting', 'webhookSubscription']);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -273,19 +307,25 @@ describe('masterData batch preloader', () => {
     });
   });
 
-  it('usePreloadMasterData skips network when enabled is false and fires once when enabled', async () => {
+  it('MasterDataPreloader skips network when enabled is false and fires once when enabled', async () => {
     fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () =>
       allSuccessBatchResponse()) as unknown as typeof fetch);
 
     const queryClient = makeQueryClient();
-    const { rerender } = renderHook(({ enabled }) => usePreloadMasterData(enabled), {
-      initialProps: { enabled: false },
-      wrapper: wrapperFor(queryClient),
-    });
+    const Wrapper = wrapperFor(queryClient);
+    const { rerender } = render(
+      <Wrapper>
+        <MasterDataPreloader enabled={false} />
+      </Wrapper>,
+    );
 
     expect(fetchSpy).toHaveBeenCalledTimes(0);
 
-    rerender({ enabled: true });
+    rerender(
+      <Wrapper>
+        <MasterDataPreloader enabled />
+      </Wrapper>,
+    );
     await waitFor(() =>
       expect(queryClient.getQueryData(contactInfoQueryKey())).toEqual({
         data: samplePayloads.contact,

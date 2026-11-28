@@ -5,61 +5,32 @@
  * @uses primitive:sdk
  */
 import {
+  type BatchQuery,
+  batchQuery,
+  contactInfo,
   contactInfoQueryKey,
+  inquiryInfo,
   inquiryInfoQueryKey,
+  segmentInfo,
   segmentInfoQueryKey,
+  settingInfo,
   settingInfoQueryKey,
+  webhookSubscriptionInfo,
   webhookSubscriptionInfoQueryKey,
 } from '@template/sdk';
-import type { BatchQueryDescriptor } from '@template/ui/lib/batch/executeBatchQueries';
 
 export const MASTER_DATA_STALE_TIME = Number.POSITIVE_INFINITY;
 export const MASTER_DATA_GC_TIME = Number.POSITIVE_INFINITY;
 
-export type MasterDataEntry = BatchQueryDescriptor;
-
-/**
- * Static-per-deploy `/api/v1/<model>/info` catalogs preloaded together on authenticated mount
- * via `POST /api/v1/batch/execute` (`strategy: 'allowFailures'`). Each entry keeps its own SDK
- * query key and fallback fetch hook (R-2026-11-18-10).
- */
-export const MASTER_DATA_ENTRIES = [
-  {
-    key: 'contact',
-    path: '/api/v1/contact/info',
-    queryKey: contactInfoQueryKey(),
-  },
-  {
-    key: 'inquiry',
-    path: '/api/v1/inquiry/info',
-    queryKey: inquiryInfoQueryKey(),
-  },
-  {
-    key: 'segment',
-    path: '/api/v1/segment/info',
-    queryKey: segmentInfoQueryKey(),
-  },
-  {
-    key: 'setting',
-    path: '/api/v1/setting/info',
-    queryKey: settingInfoQueryKey(),
-  },
-  {
-    key: 'webhookSubscription',
-    path: '/api/v1/webhookSubscription/info',
-    queryKey: webhookSubscriptionInfoQueryKey(),
-  },
+export const MASTER_DATA_QUERIES = {
+  contact: batchQuery(contactInfo, contactInfoQueryKey, {}),
+  inquiry: batchQuery(inquiryInfo, inquiryInfoQueryKey, {}),
+  segment: batchQuery(segmentInfo, segmentInfoQueryKey, {}),
+  setting: batchQuery(settingInfo, settingInfoQueryKey, {}),
+  webhookSubscription: batchQuery(webhookSubscriptionInfo, webhookSubscriptionInfoQueryKey, {}),
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific /api/v1/<model>/info catalogs below
   // ==========================================================================
-] as const satisfies readonly MasterDataEntry[];
+} as const satisfies Record<string, BatchQuery>;
 
-export type MasterDataKey = (typeof MASTER_DATA_ENTRIES)[number]['key'];
-
-export const masterDataEntryFor = (key: MasterDataKey): MasterDataEntry => {
-  const entry = MASTER_DATA_ENTRIES.find((candidate) => candidate.key === key);
-  if (!entry) {
-    throw new Error(`Unknown master-data catalog key '${key}'`);
-  }
-  return entry;
-};
+export type MasterDataKey = keyof typeof MASTER_DATA_QUERIES;
