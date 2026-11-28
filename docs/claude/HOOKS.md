@@ -782,15 +782,24 @@ The mutation lifecycle wraps these Prisma operations:
 |-----------|-----------|-------|
 | `create` | ✅ | |
 | `createManyAndReturn` | ✅ | |
-| `createMany` | ✅ | Runs as `createManyAndReturn`, returns `{ count }` |
+| `createMany` | ❌ | Throws - use `createManyAndReturn` |
 | `update` | ✅ | Fetches `previous` automatically |
 | `updateManyAndReturn` | ✅ | Fetches `previous[]` automatically |
-| `updateMany` | ✅ | Runs as `updateManyAndReturn` (fetches `previous[]`), returns `{ count }` |
+| `updateMany` | ❌ | Throws - use `updateManyAndReturn` |
 | `upsert` | ✅ | Fetches `previous` if exists |
 | `delete` | ✅ | Fetches `previous` automatically |
 | `deleteMany` | ✅ | Fetches `previous[]` automatically |
 
-`createMany`/`updateMany` don't return rows, and hooks need `result` (webhooks, cache invalidation), so the extension runs them as their `AndReturn` variants and hands back only the count. Libraries that call them (BetterAuth's adapter) run our hooks with the plain `db`.
+`createMany`/`updateMany` are disabled because they don't return records, breaking hooks that need `result` (webhooks, cache invalidation).
+
+### Libraries that call createMany or updateMany
+
+Our code calls the `AndReturn` variants (`no-direct-bulk-writes.sh`). A library that writes through a db we hand it, such as BetterAuth's Prisma adapter, calls `createMany`/`updateMany` itself, so it gets `dbRunningBulkWritesAsAndReturn` (`packages/db/src/dbRunningBulkWritesAsAndReturn.ts`) instead of `db`:
+
+- It is the same `db`, read on every access, so it follows the open transaction like `db` does.
+- `createMany` runs as `createManyAndReturn` and `updateMany` as `updateManyAndReturn`, so every hook runs and sees the rows (`previous[]` too); the caller gets `{ count }`.
+- Every other operation passes through unchanged. The plain `db` still refuses both.
+- Each bulk write reads its rows back, and `updateMany` also reads the rows before it. Hand it to libraries whose bulk writes touch a few rows (auth), not to a bulk importer.
 
 ---
 
