@@ -4,7 +4,12 @@
  * @partOf primitive:sdk
  * @uses none
  */
-import type { QueryClient, QueryFunction, QueryMeta } from '@tanstack/react-query';
+import {
+  hashKey,
+  type QueryClient,
+  type QueryFunction,
+  type QueryMeta,
+} from '@tanstack/react-query';
 import type { BatchQuery } from '@template/sdk/batch/batchQuery';
 import type { BatchExecuteResponse } from '@template/sdk/generated/types.gen';
 
@@ -43,7 +48,7 @@ const needsFetching = (
   const cachedQuery = queryClient
     .getQueryCache()
     .build(queryClient, { queryKey: query.queryKey, meta: query.meta });
-  if (cachedQuery.state.fetchStatus === 'fetching') return false;
+  if (cachedQuery.state.fetchStatus !== 'idle') return false;
   const configured =
     staleTime ?? queryClient.defaultQueryOptions({ queryKey: query.queryKey }).staleTime;
   return cachedQuery.isStaleByTime(
@@ -56,9 +61,12 @@ export const prefetchBatchQueries = async (
   queries: readonly PrefetchableBatchQuery[],
   { fetchBatchResults, staleTime, gcTime }: PrefetchBatchQueriesOptions,
 ): Promise<void> => {
+  for (const query of queries) {
+    if (query.meta) queryClient.setQueryDefaults(query.queryKey, { meta: query.meta });
+  }
   const pending = queries.filter(
     (query, index) =>
-      queries.findIndex((other) => other.path === query.path) === index &&
+      queries.findIndex((other) => hashKey(other.queryKey) === hashKey(query.queryKey)) === index &&
       needsFetching(queryClient, query, staleTime),
   );
   if (pending.length === 0) return;

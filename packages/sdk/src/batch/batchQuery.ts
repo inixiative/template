@@ -4,7 +4,7 @@
  * @partOf primitive:sdk
  * @uses primitive:shared
  */
-import type { QueryKey } from '@tanstack/react-query';
+import { hashKey, type QueryKey } from '@tanstack/react-query';
 import type { Client } from '@template/sdk/generated/client';
 import { client } from '@template/sdk/generated/client.gen';
 import openApiSpec from '@template/sdk/openapi.gen.json';
@@ -22,10 +22,22 @@ type SpecPaths = { readonly [url: string]: { readonly get?: { readonly operation
 const getOperationIdOfUrl = (url: string): string | undefined =>
   (openApiSpec.paths as SpecPaths)[url]?.get?.operationId;
 
-const operationIdOfQueryKey = (queryKey: QueryKey): unknown => {
-  const [first] = queryKey;
-  return typeof first === 'object' && first !== null && '_id' in first ? first._id : undefined;
+type QueryKeyParams = {
+  _id?: unknown;
+  _infinite?: unknown;
+  path?: unknown;
+  query?: unknown;
+  headers?: unknown;
 };
+
+const paramsOfQueryKey = (queryKey: QueryKey): QueryKeyParams => {
+  const [first] = queryKey;
+  return typeof first === 'object' && first !== null ? first : {};
+};
+
+const sameRequestInputs = (params: QueryKeyParams, options: QueryKeyParams): boolean =>
+  hashKey([params.path, params.query, params.headers]) ===
+  hashKey([options.path, options.query, options.headers]);
 
 const recordingClient = (record: (request: GetRequest) => void): Client =>
   new Proxy(client, {
@@ -53,9 +65,13 @@ export const batchQuery = <TOptions extends object>(
   if (!request) throw new Error('batchQuery takes a GET SDK function');
 
   const queryKey = queryKeyOf(options);
+  const params = paramsOfQueryKey(queryKey);
   const operationId = getOperationIdOfUrl(request.url);
-  if (operationIdOfQueryKey(queryKey) !== operationId) {
+  if (params._id !== operationId || params._infinite) {
     throw new Error(`batchQuery: the query key is not ${operationId}'s (${request.url})`);
+  }
+  if (!sameRequestInputs(params, options)) {
+    throw new Error(`batchQuery: the query key was not built from these options (${request.url})`);
   }
 
   const path = client.buildUrl({

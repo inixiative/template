@@ -8,6 +8,7 @@ import {
   contactInfoQueryKey,
   inquiryInfoQueryKey,
   meReadManyOrganizations,
+  meReadManyOrganizationsInfiniteQueryKey,
   meReadManyOrganizationsQueryKey,
   organizationReadManyArtifacts,
   organizationReadManyArtifactsQueryKey,
@@ -82,6 +83,20 @@ describe('batchQuery', () => {
     );
   });
 
+  it('refuses an infinite query key, whose cache entry holds pages, not one response', () => {
+    expect(() =>
+      batchQuery(meReadManyOrganizations, meReadManyOrganizationsInfiniteQueryKey, {}),
+    ).toThrow("the query key is not meReadManyOrganizations's");
+  });
+
+  it('refuses a key function that ignores its options', () => {
+    expect(() =>
+      batchQuery(meReadManyOrganizations, () => meReadManyOrganizationsQueryKey(), {
+        query: { pageSize: 1000 },
+      }),
+    ).toThrow('the query key was not built from these options');
+  });
+
   it('refuses a non-GET SDK function before any request is made', () => {
     expect(() =>
       batchQuery(contactDelete, () => contactInfoQueryKey(), { path: { id: 'contact-1' } }),
@@ -135,7 +150,25 @@ describe('prefetchBatchQueries', () => {
     expect(queryClient.getQueryData(organizations.queryKey)).toEqual(listBody);
   });
 
-  it('sends a path once and skips entries already fetching', async () => {
+  it('keeps a query meta as its default, so a later fetch without it does not drop it', async () => {
+    const queryClient = new QueryClient();
+    const query = { ...withOwnFetch(contact, { count: 0 }), meta: { public: true } };
+    await prefetchBatchQueries(queryClient, [query], {
+      fetchBatchResults: async () => [{ status: 200, body: { data: {} } }],
+    });
+
+    await queryClient.fetchQuery({
+      queryKey: contact.queryKey,
+      queryFn: async () => ({ data: {} }),
+      staleTime: 0,
+    });
+
+    expect(queryClient.getQueryCache().find({ queryKey: contact.queryKey })?.meta).toEqual({
+      public: true,
+    });
+  });
+
+  it('sends a query once and skips entries already fetching', async () => {
     const queryClient = new QueryClient();
     const batch = heldBatch();
     const query = withOwnFetch(organizations, { count: 0 });
