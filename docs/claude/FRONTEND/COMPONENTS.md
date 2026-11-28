@@ -258,9 +258,9 @@ A status is always a `Badge` with a `tone`, never its own component or class str
 
 | Tone | Means |
 |------|-------|
-| `primary` | live, on, in flight (enabled, online, sent) |
+| `primary` | live, on, or under way as normal (enabled, online, sent) |
 | `success` | finished well (approved, succeeded) |
-| `warning` | needs attention, or in progress (changes requested, required, provisioning) |
+| `warning` | needs someone's attention, or not usable until a change finishes (changes requested, required, provisioning, restarting) |
 | `destructive` | failed or refused (denied, failed) |
 | `muted` | off, ended, or not started (draft, canceled, expired, disabled) |
 | `tertiary`, `quaternary` | a category beside the states above (granted) |
