@@ -1,0 +1,5 @@
+# Per-violation exemptions for Object.fromEntries on Web-API iterables (URLSearchParams, Headers) with no lodash-es equivalent.
+# One per line: <file>:<key>\t<reason>. An entry that no longer matches fails.
+apps/api/src/middleware/error/toAppError.ts:toAppError: Object.fromEntries	Converts filtered Fetch Headers entries into a plain header record
+packages/sdk/src/batch/batchQuery.ts:headersOfRequest: Object.fromEntries	Converts merged Fetch Headers entries into a plain header record
+packages/ui/src/hooks/useSyncTenantContextWithUrlAndAuthorizeRoute/urlSync.ts:applySearchParamUpdates: Object.fromEntries	Converts URLSearchParams iterable into a plain query record

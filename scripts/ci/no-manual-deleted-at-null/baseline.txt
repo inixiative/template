@@ -1,0 +1,32 @@
+# Violations of the no-manual-deleted-at-null rule that predate it: reported, not failed.
+# One per line: <file>\t<key>. Fix the code and delete its line; never add lines by hand.
+# Written by `bun scripts/ci/rules/lib/noManualDeletedAtNull.ts --write-baseline` when the rule landed; rewriting it to absorb new violations defeats the fence.
+apps/api/src/hooks/emailVersioning/hook.ts	walkUp:emailComponent.findMany
+apps/api/src/hooks/emailVersioning/hook.ts	walkUp:emailTemplate.findMany
+apps/api/src/hooks/fullDelegate/hook.ts	registerFullDelegateTakesNoRoleOrEntitlementsHook:entitlement.updateManyAndReturn
+apps/api/src/jobs/handlers/planEmailDeliveries.ts	planEmailDeliveries:contact.findMany
+apps/api/src/jobs/handlers/recomputeEmailDependents.ts	directDependentsOf:where
+apps/api/src/lib/permissions/changeEntitlements.ts	changeEntitlements:entitlement.updateManyAndReturn
+apps/api/src/lib/twoFactor/resetUserTwoFactor.ts	resetUserTwoFactor:passkey.updateManyAndReturn
+apps/api/src/modules/inquiry/services/transferSpace/index.ts	transferSpaceService:spaceUser.updateManyAndReturn:user.organizationUsers.none
+apps/api/src/modules/me/controllers/meReadManyOrganizations.ts	meReadManyOrganizationsController:paginate:organizationUsers
+apps/api/src/modules/me/controllers/meReadManySegmentMemberships.ts	meReadManySegmentMembershipsController:paginate:segment
+apps/api/src/modules/me/controllers/meReadManySpaces.ts	meReadManySpacesController:paginate:spaceUsers
+apps/api/src/modules/organization/controllers/organizationReadManySegmentMemberships.ts	organizationReadManySegmentMembershipsController:paginate:segment
+apps/api/src/modules/projectIntegration/services/fetchOtherOnePerProjectLink.ts	fetchOtherOnePerProjectLink:projectIntegration.findFirst:integration
+apps/api/src/modules/segment/services/fetchHealthyDynamicSegmentsInDependencyOrder.ts	fetchHealthyDynamicSegmentsInDependencyOrder:segment.findMany
+apps/api/src/modules/space/controllers/spaceReadManySegmentMemberships.ts	spaceReadManySegmentMembershipsController:paginate:segment
+apps/api/src/modules/user/controllers/userReadManySegmentMemberships.ts	userReadManySegmentMembershipsController:paginate:segment
+apps/api/src/modules/user/services/find.ts	organizationUsersOf:organizationUser.findMany:organization
+apps/api/src/modules/user/services/find.ts	spaceUsersOf:spaceUser.findMany:space
+apps/api/src/modules/user/services/redactUser.ts	redactUser:contact.findMany
+apps/api/src/modules/user/services/redactUser.ts	redactUser:organizationUser.updateManyAndReturn
+apps/api/src/modules/user/services/redactUser.ts	redactUser:passkey.updateManyAndReturn
+apps/api/src/modules/user/services/redactUser.ts	redactUser:spaceUser.updateManyAndReturn
+apps/api/src/modules/user/services/redactUser.ts	redactUser:tagAttachment.updateManyAndReturn
+apps/api/src/modules/user/services/redactUser.ts	redactUser:token.updateManyAndReturn
+apps/api/src/modules/user/services/redactUser.ts	redactUser:twoFactor.findFirst
+packages/db/src/entitlements/targetEntitlements.ts	includeTargetEntitlements:includeTargetEntitlements
+packages/email/src/render/owner.ts	ownerWhere:ownerWhere
+packages/email/src/render/recomputeAndStoreMissingComponentSlugs.ts	fetchRowAndMissingComponentSlugs:where
+packages/email/src/render/saveScopedRow.ts	saveScopedRow:findFirst
