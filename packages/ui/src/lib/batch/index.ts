@@ -1,3 +1,3 @@
 export { apiBatchQuery } from './apiBatchQuery';
-export { makeAuthenticatedBatchResultsFetcher } from './makeAuthenticatedBatchResultsFetcher';
+export { fetchBatchResults } from './fetchBatchResults';
 export { usePrefetchBatchQueries } from './usePrefetchBatchQueries';

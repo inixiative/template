@@ -6,7 +6,7 @@
  */
 import { hashKey, useQueryClient } from '@tanstack/react-query';
 import { type PrefetchableBatchQuery, prefetchBatchQueries } from '@template/sdk';
-import { makeAuthenticatedBatchResultsFetcher } from '@template/ui/lib/batch/makeAuthenticatedBatchResultsFetcher';
+import { fetchBatchResults } from '@template/ui/lib/batch/fetchBatchResults';
 import { useAppStore } from '@template/ui/store';
 import { useEffect } from 'react';
 
@@ -22,11 +22,11 @@ export const usePrefetchBatchQueries = (
   const spoofUserEmail = useAppStore((state) => state.auth.spoofUserEmail);
   const queriesHash = hashKey(queries.map((query) => query.queryKey));
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: queriesHash stands for queries, which is a new array every render
+  // biome-ignore lint/correctness/useExhaustiveDependencies: queriesHash stands for queries, a new array every render; spoofUserEmail re-runs the batch for the new acting user
   useEffect(() => {
     if (!enabled) return;
     void prefetchBatchQueries(queryClient, queries, {
-      fetchBatchResults: makeAuthenticatedBatchResultsFetcher({ spoofUserEmail }),
+      fetchBatchResults,
       staleTime,
       gcTime,
     });

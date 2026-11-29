@@ -8,7 +8,7 @@ import {
   settingInfoQueryKey,
   webhookSubscriptionInfoQueryKey,
 } from '@template/sdk';
-import { makeAuthenticatedBatchResultsFetcher } from '@template/ui/lib/batch';
+import { fetchBatchResults } from '@template/ui/lib/batch';
 import {
   MASTER_DATA_GC_TIME,
   MASTER_DATA_QUERIES,
@@ -26,9 +26,9 @@ import type { ReactNode } from 'react';
 
 const masterDataQueries = Object.values(MASTER_DATA_QUERIES);
 
-const prefetchMasterData = (queryClient: QueryClient, token: string) =>
+const prefetchMasterData = (queryClient: QueryClient) =>
   prefetchBatchQueries(queryClient, masterDataQueries, {
-    fetchBatchResults: makeAuthenticatedBatchResultsFetcher({ token }),
+    fetchBatchResults,
     staleTime: MASTER_DATA_STALE_TIME,
     gcTime: MASTER_DATA_GC_TIME,
   });
@@ -150,7 +150,7 @@ describe('master data batch prefetch', () => {
     }) as unknown as typeof fetch);
 
     const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient, 'jwt-test');
+    await prefetchMasterData(queryClient);
 
     expect(requestedUrls).toEqual(['POST /api/v1/batch/execute']);
     expect(requestedBodies).toEqual([
@@ -203,7 +203,7 @@ describe('master data batch prefetch', () => {
       if (query) queryClient.setQueryData(query.queryKey, { data: payload });
     }
 
-    await prefetchMasterData(queryClient, 'jwt-test');
+    await prefetchMasterData(queryClient);
     expect(fetchSpy).toHaveBeenCalledTimes(0);
   });
 
@@ -217,8 +217,8 @@ describe('master data batch prefetch', () => {
     );
 
     const queryClient = makeQueryClient();
-    const first = prefetchMasterData(queryClient, 'jwt-test');
-    const second = prefetchMasterData(queryClient, 'jwt-test');
+    const first = prefetchMasterData(queryClient);
+    const second = prefetchMasterData(queryClient);
 
     await waitFor(() => expect(resolveBatch).toBeDefined());
     resolveBatch?.(allSuccessBatchResponse());
@@ -235,7 +235,7 @@ describe('master data batch prefetch', () => {
     fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(routedFetch(calls, segmentFailsBatch));
 
     const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient, 'jwt-test');
+    await prefetchMasterData(queryClient);
 
     expect(queryClient.getQueryData<{ data: unknown }>(segmentInfoQueryKey())?.data).toEqual(
       samplePayloads.segment,
@@ -259,7 +259,7 @@ describe('master data batch prefetch', () => {
     );
 
     const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient, 'jwt-test');
+    await prefetchMasterData(queryClient);
 
     expect(queryClient.getQueryData<{ data: unknown }>(contactInfoQueryKey())?.data).toEqual(
       samplePayloads.contact,
@@ -282,7 +282,7 @@ describe('master data batch prefetch', () => {
     }) as unknown as typeof fetch);
 
     const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient, 'expired-jwt');
+    await prefetchMasterData(queryClient);
 
     expect(queryClient.getQueryData(contactInfoQueryKey())).toBeUndefined();
   });
@@ -364,11 +364,11 @@ describe('master data batch prefetch', () => {
       allSuccessBatchResponse()) as unknown as typeof fetch);
 
     const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient, 'jwt-1');
+    await prefetchMasterData(queryClient);
     queryClient.clear();
     expect(queryClient.getQueryData(contactInfoQueryKey())).toBeUndefined();
 
-    await prefetchMasterData(queryClient, 'jwt-2');
+    await prefetchMasterData(queryClient);
     expect(queryClient.getQueryData(contactInfoQueryKey())).toEqual({
       data: samplePayloads.contact,
     });

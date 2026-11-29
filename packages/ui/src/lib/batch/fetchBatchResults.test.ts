@@ -1,14 +1,21 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { makeAuthenticatedBatchResultsFetcher } from '@template/ui/lib/batch';
+import { clearToken, setToken } from '@template/ui/lib/auth/token';
+import { fetchBatchResults } from '@template/ui/lib/batch';
+import { useAppStore } from '@template/ui/store';
 
-describe('makeAuthenticatedBatchResultsFetcher', () => {
+const setSpoofUserEmail = (spoofUserEmail: string | null) =>
+  useAppStore.setState((state) => ({ auth: { ...state.auth, spoofUserEmail } }));
+
+describe('fetchBatchResults', () => {
   let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>> | undefined;
 
   afterEach(() => {
     fetchSpy?.mockRestore();
+    clearToken();
+    setSpoofUserEmail(null);
   });
 
-  it('posts the paths as one allowFailures round with the caller credentials and returns that round', async () => {
+  it('posts the paths as one allowFailures round with the signed-in JWT and spoof header, and returns that round', async () => {
     const requests: Request[] = [];
     const round = [{ status: 200, body: { data: [] } }];
     fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (input: RequestInfo | URL) => {
@@ -29,10 +36,8 @@ describe('makeAuthenticatedBatchResultsFetcher', () => {
       });
     }) as unknown as typeof fetch);
 
-    const fetchBatchResults = makeAuthenticatedBatchResultsFetcher({
-      token: 'jwt-test',
-      spoofUserEmail: 'target@example.test',
-    });
+    setToken('jwt-test', new Date(Date.now() + 60_000));
+    setSpoofUserEmail('target@example.test');
 
     expect(await fetchBatchResults(['/api/v1/me/organizations'])).toEqual(round);
     const [request] = requests;
@@ -45,12 +50,10 @@ describe('makeAuthenticatedBatchResultsFetcher', () => {
     });
   });
 
-  it('returns nothing when the batch itself is refused', async () => {
+  it('rejects when the batch itself is refused', async () => {
     fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () =>
       Response.json({ error: 'Unauthorized' }, { status: 401 })) as unknown as typeof fetch);
 
-    expect(
-      await makeAuthenticatedBatchResultsFetcher({ token: 'expired' })(['/api/v1/me']),
-    ).toBeUndefined();
+    expect(fetchBatchResults(['/api/v1/me'])).rejects.toBeDefined();
   });
 });

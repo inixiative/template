@@ -334,7 +334,7 @@ const { isAvailable, isChecking } = useValidateUniqueness('organization', 'slug'
 
 ### Batched Queries (`apiBatchQuery`, `usePrefetchBatchQueries`)
 
-**Location:** `packages/sdk/src/batch/` (`batchQuery`, `prefetchBatchQueries`: no transport, no auth), `packages/ui/src/lib/batch/` (`apiBatchQuery`, `makeAuthenticatedBatchResultsFetcher`, `usePrefetchBatchQueries`), `packages/ui/src/lib/masterData/` (the first user).
+**Location:** `packages/sdk/src/batch/` (`batchQuery`, `prefetchBatchQueries`: no transport, no auth), `packages/ui/src/lib/batch/` (`apiBatchQuery`, `fetchBatchResults`, `usePrefetchBatchQueries`), `packages/ui/src/lib/masterData/` (the first user).
 
 A page that needs several reads at once prefetches them as one `POST /api/v1/batch/execute` (`strategy: 'allowFailures'`), and each read still owns its own React Query cache entry, invalidation and fallback fetch (R-2026-11-18-10). The batch only prefetches: React Query does the rest.
 
@@ -351,7 +351,7 @@ const { data } = useQuery(integrations);
 - **`apiBatchQuery(sdkFunction, queryKeyOf, options)`** returns `{ path, queryKey, queryFn }`: the path and key from the SDK's `batchQuery`, and `queryFn: apiQuery(sdkFunction)`, so the batched path, the key and the fallback fetch all come from one SDK function. Spread it into `useQuery`, adding `meta`, `staleTime` and the like beside it.
 - **`batchQuery(sdkFunction, queryKeyOf, options)`** (SDK) runs the SDK function against a recording client, so the path (path parameters, `bracketQueryString` query) is built as a real call builds it. It throws for a non-GET function before any request, for a key function that is not the SDK function's own (the key's `_id` against the spec's `operationId` for that URL, infinite keys refused), and for a key not built from the same options.
 - **`prefetchBatchQueries(queryClient, queries, { fetchBatchResults, staleTime, gcTime })`** (SDK) registers each query's `meta` as its query default, skips each query that is fresh by `staleTime` (default: the client's) or already fetching or paused, sends the rest as one batch, and runs `prefetchQuery` for each, answered by its batch entry when that is a 2xx `{ data: object | array }` and by its own `queryFn` otherwise. A hook that mounts while the batch is in flight joins that fetch through React Query's own dedupe; after the batch answers once, every later run of that query (a refetch, an invalidate, a retry) uses its own `queryFn`. Never throws. `staleTime: 0` refreshes every query in one batch.
-- **`usePrefetchBatchQueries(queries, { enabled, staleTime, gcTime })`** calls it on mount with `makeAuthenticatedBatchResultsFetcher`. Call it in a component rendered before the ones whose queries it carries (a sibling before `<Outlet />`): effects run in render order among siblings and children first, so a hook above the readers would let each reader's own fetch start first and the batch then skips it.
+- **`usePrefetchBatchQueries(queries, { enabled, staleTime, gcTime })`** calls it on mount with `fetchBatchResults`, which sends `POST /api/v1/batch/execute` through `apiMutation`, so the batch carries the same JWT and spoof header as every other request and the API applies them to each inner request. Call it in a component rendered before the ones whose queries it carries (a sibling before `<Outlet />`): effects run in render order among siblings and children first, so a hook above the readers would let each reader's own fetch start first and the batch then skips it.
 
 Master data is the first user: `MASTER_DATA_QUERIES` in `registry.ts` holds the static-per-deploy `/api/v1/<model>/info` catalogs (`contact`, `inquiry`, `segment`, `setting`, `webhookSubscription`, with a `TEMPLATE ABOVE` extension marker), each marked `meta: { public: true }` so logout and spoof keep them. `<MasterDataPrefetcher />` (mounted before `<Outlet />` in `apps/{web,admin,superadmin}/app/routes/_authenticated.tsx`) prefetches them with infinite `staleTime` and `gcTime`, and each reader hook (`useContactInfo`, `useInquiryInfo`, `useSegmentInfo`, `useSettingInfo`, `useWebhookSubscriptionInfo`) is `useQuery` over its entry.
 
@@ -363,14 +363,14 @@ Run from `packages/ui` (requires `bunfig.toml` for happy-dom preload):
 cd packages/ui && bun run test
 ```
 
-Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `queryCapabilitiesFromOpenApi.test.ts`, `buildFilterQuery.test.ts`, `dataStatePersistence.test.ts`, `useInfiniteDataQuery.test.ts`, `useInfiniteScrollTrigger.test.ts`, `Pagination.test.ts`, `useOptimisticMutation.test.ts`, `makeAuthenticatedApiFetch.test.ts`, `masterData.test.tsx`, `makeAuthenticatedBatchResultsFetcher.test.ts`; SDK batch helpers in `packages/sdk/src/batch/batch.test.ts`; bracket encoding in `@template/shared/bracketQuery`.
+Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `queryCapabilitiesFromOpenApi.test.ts`, `buildFilterQuery.test.ts`, `dataStatePersistence.test.ts`, `useInfiniteDataQuery.test.ts`, `useInfiniteScrollTrigger.test.ts`, `Pagination.test.ts`, `useOptimisticMutation.test.ts`, `makeAuthenticatedApiFetch.test.ts`, `masterData.test.tsx`, `fetchBatchResults.test.ts`; SDK batch helpers in `packages/sdk/src/batch/batch.test.ts`; bracket encoding in `@template/shared/bracketQuery`.
 
 ## Key Files
 
 - `packages/sdk/src/` — generated client
 - `packages/ui/src/lib/{apiQuery,apiMutation,makeAuthenticatedApiFetch,makeContextQueries,queryCapabilitiesFromOpenApi}.ts`
 - `packages/sdk/src/batch/{batchQuery,prefetchBatchQueries}.ts`
-- `packages/ui/src/lib/batch/{apiBatchQuery,makeAuthenticatedBatchResultsFetcher,usePrefetchBatchQueries}.ts`
+- `packages/ui/src/lib/batch/{apiBatchQuery,fetchBatchResults,usePrefetchBatchQueries}.ts`
 - `packages/ui/src/lib/masterData/{registry,useMasterData}.ts`
 - `packages/ui/src/hooks/useOptimisticMutation.ts`
 - `packages/ui/src/hooks/{useListSearchFilterAndOrderState,usePaginatedData,useInfiniteData,useInfiniteDataQuery,useInfiniteScrollTrigger,useScrollState,useSectionHash}.ts`
