@@ -4,7 +4,8 @@
  * @partOf primitive:sdk, primitive:batch
  * @uses primitive:shared
  */
-import { hashKey, type QueryKey } from '@tanstack/react-query';
+import type { QueryKey } from '@tanstack/react-query';
+import * as generatedQueries from '@template/sdk/generated/@tanstack/react-query.gen';
 import { type Client, mergeHeaders } from '@template/sdk/generated/client';
 import { client } from '@template/sdk/generated/client.gen';
 import type { BatchExecuteData } from '@template/sdk/generated/types.gen';
@@ -48,22 +49,9 @@ const headersOfRequest = (request: GetRequest): Record<string, string> | undefin
   return headers.length > 0 ? Object.fromEntries(headers) : undefined;
 };
 
-type QueryKeyParams = {
-  _id?: unknown;
-  _infinite?: unknown;
-  path?: unknown;
-  query?: unknown;
-  headers?: unknown;
+const queryKeyBuilders = generatedQueries as unknown as {
+  readonly [name: string]: ((options: object) => QueryKey) | undefined;
 };
-
-const paramsOfQueryKey = (queryKey: QueryKey): QueryKeyParams => {
-  const [first] = queryKey;
-  return typeof first === 'object' && first !== null ? first : {};
-};
-
-const isQueryKeyBuiltFromOptions = (params: QueryKeyParams, options: QueryKeyParams): boolean =>
-  hashKey([params.path, params.query, params.headers]) ===
-  hashKey([options.path, options.query, options.headers]);
 
 const makeRequestRecordingClient = (record: (request: GetRequest) => void): Client =>
   new Proxy(client, {
@@ -83,7 +71,6 @@ const makeRequestRecordingClient = (record: (request: GetRequest) => void): Clie
 
 export const batchQuery = <TOptions extends object>(
   sdkFunction: (options: TOptions & { client: Client }) => unknown,
-  queryKeyOf: (options: TOptions) => QueryKey,
   options: TOptions,
 ): BatchQuery => {
   let request: GetRequest | undefined;
@@ -93,15 +80,9 @@ export const batchQuery = <TOptions extends object>(
   });
   if (!request) throw new Error('batchQuery takes a GET SDK function');
 
-  const queryKey = queryKeyOf(options);
-  const params = paramsOfQueryKey(queryKey);
   const operationId = operationIdOfUrl(request.url);
-  if (params._id !== operationId || params._infinite) {
-    throw new Error(`batchQuery: the query key is not ${operationId}'s (${request.url})`);
-  }
-  if (!isQueryKeyBuiltFromOptions(params, options)) {
-    throw new Error(`batchQuery: the query key was not built from these options (${request.url})`);
-  }
+  const queryKeyOf = queryKeyBuilders[`${operationId}QueryKey`];
+  if (!queryKeyOf) throw new Error(`batchQuery: no query key for ${request.url}`);
 
   const path = client.buildUrl({
     baseUrl: '',
@@ -111,5 +92,5 @@ export const batchQuery = <TOptions extends object>(
     querySerializer: bracketQueryString,
   });
   const headers = headersOfRequest(request);
-  return { path, ...(headers && { headers }), queryKey };
+  return { path, ...(headers && { headers }), queryKey: queryKeyOf(options) };
 };

@@ -11,8 +11,7 @@ import { apiQuery } from '@template/ui/lib/apiQuery';
 
 export const apiBatchQuery = <TOptions extends object, TResult>(
   sdkFunction: (options: TOptions & { client: Client }) => Promise<TResult>,
-  queryKeyOf: Parameters<typeof batchQuery<TOptions>>[1],
   options: TOptions,
 ) => {
-  return { ...batchQuery(sdkFunction, queryKeyOf, options), queryFn: apiQuery(sdkFunction) };
+  return { ...batchQuery(sdkFunction, options), queryFn: apiQuery(sdkFunction) };
 };

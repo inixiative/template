@@ -7,11 +7,9 @@ import {
   settingInfoQueryKey,
   webhookSubscriptionInfoQueryKey,
 } from '@template/sdk';
-import { prefetchBatchQueries } from '@template/ui/lib/batch';
+import { prefetchBatchQueries, usePrefetchBatchQueries } from '@template/ui/lib/batch';
 import {
-  MASTER_DATA_GC_TIME,
   MASTER_DATA_QUERIES,
-  MASTER_DATA_STALE_TIME,
   MasterDataPrefetcher,
   useContactInfo,
   useInquiryInfo,
@@ -21,16 +19,13 @@ import {
   useWebhookSubscriptionInfo,
 } from '@template/ui/lib/masterData';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
-import { render, renderHook, waitFor } from '@testing-library/react';
+import { cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 const masterDataQueries = Object.values(MASTER_DATA_QUERIES);
 
 const prefetchMasterData = (queryClient: QueryClient) =>
-  prefetchBatchQueries(queryClient, masterDataQueries, {
-    staleTime: MASTER_DATA_STALE_TIME,
-    gcTime: MASTER_DATA_GC_TIME,
-  });
+  prefetchBatchQueries(queryClient, masterDataQueries);
 
 const jsonResponse = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -105,6 +100,7 @@ describe('master data batch prefetch', () => {
   });
 
   afterEach(() => {
+    cleanup();
     fetchSpy?.mockRestore();
   });
 
@@ -203,6 +199,34 @@ describe('master data batch prefetch', () => {
       <QueryClientProvider client={queryClient}>
         <MasterDataPrefetcher />
         <ChildReader />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(getByTestId('contact-keys').textContent).toBe('email'));
+    expect(calls).toEqual(['POST /api/v1/batch/execute']);
+  });
+
+  it('a MasterDataPrefetcher in a parent above its readers still answers them with one batch', async () => {
+    const calls: string[] = [];
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
+      routedFetch(calls, allSuccessBatchResponse),
+    );
+
+    const ChildReader = () => {
+      const { data } = useContactInfo();
+      return <div data-testid="contact-keys">{Object.keys(data?.data?.types ?? {}).join(',')}</div>;
+    };
+    const Layout = ({ children }: { children: ReactNode }) => {
+      usePrefetchBatchQueries(masterDataQueries);
+      return <>{children}</>;
+    };
+
+    const queryClient = makeQueryClient();
+    const { getByTestId } = render(
+      <QueryClientProvider client={queryClient}>
+        <Layout>
+          <ChildReader />
+        </Layout>
       </QueryClientProvider>,
     );
 

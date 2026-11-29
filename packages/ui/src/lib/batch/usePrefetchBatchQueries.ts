@@ -10,23 +10,18 @@ import {
   prefetchBatchQueries,
 } from '@template/ui/lib/batch/prefetchBatchQueries';
 import { useAppStore } from '@template/ui/store';
-import { useEffect } from 'react';
+import { useRef } from 'react';
 
 export const usePrefetchBatchQueries = (
   queries: readonly PrefetchableBatchQuery[],
-  {
-    enabled = true,
-    staleTime,
-    gcTime,
-  }: { enabled?: boolean; staleTime?: number; gcTime?: number } = {},
+  { enabled = true }: { enabled?: boolean } = {},
 ): void => {
   const queryClient = useQueryClient();
   const spoofUserEmail = useAppStore((state) => state.auth.spoofUserEmail);
-  const queriesHash = hashKey(queries.map((query) => query.queryKey));
+  const prefetchedBatchHash = useRef<string | undefined>(undefined);
+  const batchHash = hashKey([spoofUserEmail, queries.map((query) => query.queryKey)]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: queriesHash stands for queries, a new array every render; spoofUserEmail re-runs the batch for the new acting user
-  useEffect(() => {
-    if (!enabled) return;
-    void prefetchBatchQueries(queryClient, queries, { staleTime, gcTime });
-  }, [enabled, queryClient, spoofUserEmail, staleTime, gcTime, queriesHash]);
+  if (!enabled || prefetchedBatchHash.current === batchHash) return;
+  prefetchedBatchHash.current = batchHash;
+  void prefetchBatchQueries(queryClient, queries);
 };

@@ -6,31 +6,27 @@
  */
 import {
   contactInfo,
-  contactInfoQueryKey,
   inquiryInfo,
-  inquiryInfoQueryKey,
   segmentInfo,
-  segmentInfoQueryKey,
   settingInfo,
-  settingInfoQueryKey,
   webhookSubscriptionInfo,
-  webhookSubscriptionInfoQueryKey,
 } from '@template/sdk';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 
-export const MASTER_DATA_STALE_TIME = Number.POSITIVE_INFINITY;
-export const MASTER_DATA_GC_TIME = Number.POSITIVE_INFINITY;
-
-const publicCatalog = { public: true };
+const staticPublicCatalog = {
+  meta: { public: true },
+  staleTime: Number.POSITIVE_INFINITY,
+  gcTime: Number.POSITIVE_INFINITY,
+};
 
 export const MASTER_DATA_QUERIES = {
-  contact: { ...apiBatchQuery(contactInfo, contactInfoQueryKey, {}), meta: publicCatalog },
-  inquiry: { ...apiBatchQuery(inquiryInfo, inquiryInfoQueryKey, {}), meta: publicCatalog },
-  segment: { ...apiBatchQuery(segmentInfo, segmentInfoQueryKey, {}), meta: publicCatalog },
-  setting: { ...apiBatchQuery(settingInfo, settingInfoQueryKey, {}), meta: publicCatalog },
+  contact: { ...apiBatchQuery(contactInfo, {}), ...staticPublicCatalog },
+  inquiry: { ...apiBatchQuery(inquiryInfo, {}), ...staticPublicCatalog },
+  segment: { ...apiBatchQuery(segmentInfo, {}), ...staticPublicCatalog },
+  setting: { ...apiBatchQuery(settingInfo, {}), ...staticPublicCatalog },
   webhookSubscription: {
-    ...apiBatchQuery(webhookSubscriptionInfo, webhookSubscriptionInfoQueryKey, {}),
-    meta: publicCatalog,
+    ...apiBatchQuery(webhookSubscriptionInfo, {}),
+    ...staticPublicCatalog,
   },
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific /api/v1/<model>/info catalogs below

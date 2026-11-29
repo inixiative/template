@@ -3,7 +3,6 @@ import { onlineManager, QueryClient, QueryObserver } from '@tanstack/react-query
 import {
   batchQuery,
   contactInfo,
-  contactInfoQueryKey,
   meReadManyOrganizations,
   meReadManyOrganizationsQueryKey,
 } from '@template/sdk';
@@ -76,8 +75,8 @@ const withOwnFetch = (
 });
 
 describe('prefetchBatchQueries', () => {
-  const organizations = batchQuery(meReadManyOrganizations, meReadManyOrganizationsQueryKey, {});
-  const contact = batchQuery(contactInfo, contactInfoQueryKey, {});
+  const organizations = batchQuery(meReadManyOrganizations, {});
+  const contact = batchQuery(contactInfo, {});
 
   it('sends one batch, seeds each success into its own entry, and lets a 5xx entry fetch on its own', async () => {
     const queryClient = new QueryClient();
@@ -163,14 +162,14 @@ describe('prefetchBatchQueries', () => {
     expect(queryClient.getQueryState<unknown, unknown>(organizations.queryKey)?.error).toEqual({});
   });
 
-  it('skips fresh entries and refetches stale ones in one batch when staleTime is 0', async () => {
+  it("skips an entry fresh by the query's own staleTime and refetches it once stale", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(organizations.queryKey, ownBody);
     const sentPaths = answerBatches((paths) => paths.map(() => ({ status: 200, body: listBody })));
     const query = withOwnFetch(organizations, { count: 0 });
 
-    await prefetchBatchQueries(queryClient, [query], { staleTime: 60_000 });
-    await prefetchBatchQueries(queryClient, [query], { staleTime: 0 });
+    await prefetchBatchQueries(queryClient, [{ ...query, staleTime: 60_000 }]);
+    await prefetchBatchQueries(queryClient, [{ ...query, staleTime: 0 }]);
 
     expect(sentPaths).toEqual([[organizations.path]]);
     expect(queryClient.getQueryData(organizations.queryKey)).toEqual(listBody);
@@ -193,16 +192,16 @@ describe('prefetchBatchQueries', () => {
   it('keeps a gcTime shorter than the default', async () => {
     const queryClient = new QueryClient();
     answerBatches(() => [{ status: 200, body: listBody }]);
-    await prefetchBatchQueries(queryClient, [withOwnFetch(organizations, { count: 0 })], {
-      gcTime: 1000,
-    });
+    await prefetchBatchQueries(queryClient, [
+      { ...withOwnFetch(organizations, { count: 0 }), gcTime: 1000 },
+    ]);
 
     expect(queryClient.getQueryCache().find({ queryKey: organizations.queryKey })?.gcTime).toBe(
       1000,
     );
   });
 
-  it('sends nothing while offline, and sends the batch once the browser is back online', async () => {
+  it('sends nothing while offline, and sends one batch once the browser is back online', async () => {
     const queryClient = new QueryClient();
     queryClient.mount();
     const batch = holdBatches();
@@ -210,14 +209,18 @@ describe('prefetchBatchQueries', () => {
     try {
       const prefetching = prefetchBatchQueries(queryClient, [
         withOwnFetch(organizations, { count: 0 }),
+        withOwnFetch(contact, { count: 0 }),
       ]);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(batch.sentPaths).toEqual([]);
 
       onlineManager.setOnline(true);
-      await batch.releaseWhenSent([{ status: 200, body: listBody }]);
+      await batch.releaseWhenSent([
+        { status: 200, body: listBody },
+        { status: 200, body: listBody },
+      ]);
       await prefetching;
-      expect(batch.sentPaths).toEqual([[organizations.path]]);
+      expect(batch.sentPaths).toEqual([[organizations.path, contact.path]]);
       expect(queryClient.getQueryData(organizations.queryKey)).toEqual(listBody);
     } finally {
       onlineManager.setOnline(true);
@@ -225,15 +228,15 @@ describe('prefetchBatchQueries', () => {
     }
   });
 
-  it('sends a query once and skips entries already fetching', async () => {
+  it('sends a query once, and a second prefetch of it while in flight waits on that one fetch', async () => {
     const queryClient = new QueryClient();
     const batch = holdBatches();
     const query = withOwnFetch(organizations, { count: 0 });
 
     const first = prefetchBatchQueries(queryClient, [query, query]);
-    await prefetchBatchQueries(queryClient, [query]);
+    const second = prefetchBatchQueries(queryClient, [query]);
     await batch.releaseWhenSent([{ status: 200, body: listBody }]);
-    await first;
+    await Promise.all([first, second]);
 
     expect(batch.sentPaths).toEqual([[organizations.path]]);
   });
@@ -264,9 +267,9 @@ describe('prefetchBatchQueries', () => {
     const batch = holdBatches();
     const calls = { count: 0 };
 
-    const prefetching = prefetchBatchQueries(queryClient, [withOwnFetch(organizations, calls)], {
-      staleTime: 0,
-    });
+    const prefetching = prefetchBatchQueries(queryClient, [
+      { ...withOwnFetch(organizations, calls), staleTime: 0 },
+    ]);
     const invalidating = queryClient.invalidateQueries({
       queryKey: organizations.queryKey,
       refetchType: 'all',
@@ -306,7 +309,7 @@ describe('prefetchBatchQueries', () => {
         }).subscribe(() => {})
       : () => {};
 
-    const prefetching = prefetchBatchQueries(queryClient, [query], { staleTime: 0 });
+    const prefetching = prefetchBatchQueries(queryClient, [{ ...query, staleTime: 0 }]);
     const invalidating = queryClient.invalidateQueries({
       queryKey: organizations.queryKey,
       refetchType: 'all',

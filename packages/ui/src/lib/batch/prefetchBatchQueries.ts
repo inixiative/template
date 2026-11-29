@@ -4,22 +4,19 @@
  * @partOf primitive:ui, primitive:batch
  * @uses primitive:sdk
  */
-import {
-  hashKey,
-  type QueryClient,
-  type QueryFunction,
-  type QueryMeta,
-} from '@tanstack/react-query';
-import type { BatchQuery } from '@template/sdk';
+import type { FetchQueryOptions, QueryClient, QueryFunction } from '@tanstack/react-query';
+import type { BatchQuery, BatchSubrequest } from '@template/sdk';
 import {
   type BatchEntryResponse,
   fetchBatchResults,
 } from '@template/ui/lib/batch/fetchBatchResults';
 
-export type PrefetchableBatchQuery = BatchQuery & {
-  readonly queryFn: QueryFunction;
-  readonly meta?: QueryMeta;
-};
+export type PrefetchableBatchQuery = BatchQuery & { readonly queryFn: QueryFunction } & Pick<
+    FetchQueryOptions,
+    'meta' | 'staleTime' | 'gcTime'
+  >;
+
+type BatchAnswer = BatchEntryResponse | undefined;
 
 const isSeedableBatchEntry = (response: BatchEntryResponse) =>
   response.status >= 200 &&
@@ -33,54 +30,41 @@ const isSeedableBatchEntry = (response: BatchEntryResponse) =>
 const isRefusedByItsRoute = (response: BatchEntryResponse) =>
   response.status >= 400 && response.status < 500;
 
-const isUncachedOrStale = (
-  queryClient: QueryClient,
-  query: PrefetchableBatchQuery,
-  staleTime?: number,
-): boolean => {
-  const cachedQuery = queryClient.getQueryCache().find({ queryKey: query.queryKey, exact: true });
-  if (!cachedQuery) return true;
-  if (cachedQuery.state.fetchStatus !== 'idle') return false;
-  const configured =
-    staleTime ?? queryClient.defaultQueryOptions({ queryKey: query.queryKey }).staleTime;
-  return cachedQuery.isStaleByTime(
-    typeof configured === 'function' ? configured(cachedQuery) : configured,
-  );
+const makeBatchJoiner = () => {
+  let waiting: { request: BatchSubrequest; answer: (response: BatchAnswer) => void }[] = [];
+  const sendWaiting = async () => {
+    const sending = waiting;
+    waiting = [];
+    const answers = await fetchBatchResults(sending.map(({ request }) => request));
+    for (const [index, { answer }] of sending.entries()) answer(answers[index]);
+  };
+  return (request: BatchSubrequest) =>
+    new Promise<BatchAnswer>((answer) => {
+      // why: a timer, not a microtask, so fetches React Query resumes together (back online) share one batch.
+      if (waiting.length === 0) setTimeout(sendWaiting, 0);
+      waiting.push({ request, answer });
+    });
 };
 
 export const prefetchBatchQueries = async (
   queryClient: QueryClient,
   queries: readonly PrefetchableBatchQuery[],
-  { staleTime, gcTime }: { staleTime?: number; gcTime?: number } = {},
 ): Promise<void> => {
-  const seenQueryHashes = new Set<string>();
-  const pending = queries.filter((query) => {
-    const queryHash = hashKey(query.queryKey);
-    if (seenQueryHashes.has(queryHash)) return false;
-    seenQueryHashes.add(queryHash);
-    return isUncachedOrStale(queryClient, query, staleTime);
-  });
-  if (pending.length === 0) return;
-
-  let isBatchSettled = false;
-  let batchResults: ReturnType<typeof fetchBatchResults> | undefined;
-  const fetchBatchResultsOnce = () => {
-    batchResults ??= fetchBatchResults(pending);
-    return batchResults;
-  };
+  const joinBatch = makeBatchJoiner();
+  let isSettled = false;
 
   await Promise.all(
-    pending.map((query, index) => {
-      let isAnsweredByBatch = false;
+    queries.map((query) => {
+      let hasJoinedBatch = false;
       return queryClient.prefetchQuery({
         queryKey: query.queryKey,
         meta: query.meta,
-        staleTime: 0,
-        ...(gcTime !== undefined && { gcTime }),
+        staleTime: query.staleTime,
+        gcTime: query.gcTime,
         queryFn: async (context) => {
-          if (isBatchSettled || isAnsweredByBatch) return query.queryFn(context);
-          isAnsweredByBatch = true;
-          const response = (await fetchBatchResultsOnce())?.[index];
+          if (isSettled || hasJoinedBatch) return query.queryFn(context);
+          hasJoinedBatch = true;
+          const response = await joinBatch(query);
           context.signal.throwIfAborted();
           if (response && isSeedableBatchEntry(response)) return response.body;
           if (response && isRefusedByItsRoute(response)) throw response.body || {};
@@ -89,6 +73,5 @@ export const prefetchBatchQueries = async (
       });
     }),
   );
-  isBatchSettled = true;
-  batchResults = undefined;
+  isSettled = true;
 };
