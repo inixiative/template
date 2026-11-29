@@ -240,6 +240,8 @@ TODO: Document frontend conventions
 
 **Skeleton** is the one word for what a component draws while its data loads (shadcn's term): `skeletonAttributes`, `data-skeleton`, `SkeletonText`, `SkeletonSized`, `SkeletonStatus`, `Column.skeleton`, `List.skeletonItem`, `Table.skeletonItemRows`, `ActionButtonsSkeleton`. A list row is `ListRow`, for real and skeleton items alike. Never "mask" (field vocabulary: hide a value, keep that it changed) and never "placeholder" (the optimistic placeholder row; an input's `placeholder`). See [COMPONENTS.md § Loading states](FRONTEND/COMPONENTS.md#loading-states).
 
+**Tone** is the one word for a status badge's colour (`Badge` `tone`); a status-to-tone map is `<model>StatusTones` (`inquiryStatusTones`); `variant` is for badges that are not a status. See [COMPONENTS.md § Others](FRONTEND/COMPONENTS.md#others).
+
 ### Styles
 
 TODO: Tailwind conventions

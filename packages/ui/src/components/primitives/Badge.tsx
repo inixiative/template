@@ -31,7 +31,9 @@ const badgeToneClassNames = {
   primary: 'bg-[hsl(var(--primary)/0.12)] text-[hsl(var(--primary))]',
   tertiary: 'bg-[hsl(var(--tertiary)/0.12)] text-[hsl(var(--tertiary))]',
   quaternary: 'bg-[hsl(var(--quaternary)/0.12)] text-[hsl(var(--quaternary))]',
-  warning: 'bg-[hsl(var(--warning)/0.12)] text-[hsl(var(--warning))]',
+  success: 'bg-[hsl(var(--success)/0.12)] text-[hsl(var(--success-4))]',
+  warning: 'bg-[hsl(var(--warning)/0.12)] text-[hsl(var(--warning-4))]',
+  destructive: 'bg-[hsl(var(--destructive)/0.12)] text-[hsl(var(--error-4))]',
   muted: 'bg-[hsl(var(--muted-foreground)/0.12)] text-[hsl(var(--muted-foreground))]',
 };
 

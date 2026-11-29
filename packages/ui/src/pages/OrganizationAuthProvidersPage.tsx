@@ -124,9 +124,9 @@ export const OrganizationAuthProvidersPage = () => {
     {
       key: 'status',
       label: 'Status',
-      skeleton: <Badge>Disabled</Badge>,
+      skeleton: <Badge tone="muted">Disabled</Badge>,
       render: (item: AuthProvider) => (
-        <Badge variant={item.enabled ? 'default' : 'secondary'}>
+        <Badge tone={item.enabled ? 'primary' : 'muted'}>
           {item.enabled ? 'Enabled' : 'Disabled'}
         </Badge>
       ),

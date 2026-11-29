@@ -188,7 +188,7 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 ```typescript
 const columns = [
   { key: 'name', label: 'Name', skeleton: <SkeletonText width="10rem" /> },
-  { key: 'status', label: 'Status', render: (row) => <StatusBadge row={row} />, skeleton: <Badge>pending</Badge> },
+  { key: 'status', label: 'Status', render: (row) => <StatusBadge row={row} />, skeleton: <Badge tone="muted">pending</Badge> },
   { key: 'actions', label: '', render: (row) => <RowActions row={row} />, skeleton: <ActionButtonsSkeleton /> },
 ];
 <Table columns={columns} data={query.data?.data ?? []} keyExtractor={(row) => row.id} isLoading={query.isLoading} />
@@ -252,7 +252,20 @@ const { data, isFetching } = useQuery({
 
 ### Others
 
-`Badge` (`variant`, or `tone`: `primary`, `tertiary`, `quaternary`, `warning`, `muted` for a tinted, rounded status badge with a dot), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`, `ThemeSelector` (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector)).
+`Badge` (`variant`, or `tone` for a tinted, rounded status badge with a dot; see below), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`, `ThemeSelector` (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector)).
+
+A status is always a `Badge` with a `tone`, never its own component or class string. Each tone tints with the theme token of its name (`muted` is `--muted-foreground`); `success`, `warning` and `destructive` take their text from that colour's `-4` shade (`--error-4` for `destructive`), the high-contrast end in both themes. A tone means the same thing everywhere:
+
+| Tone | Means |
+|------|-------|
+| `primary` | live, on, or under way as normal (enabled, online, sent) |
+| `success` | finished well (approved, succeeded) |
+| `warning` | needs someone's attention, or not usable until a change finishes (changes requested, required, provisioning, restarting) |
+| `destructive` | failed or refused (denied, failed) |
+| `muted` | off, ended, or not started (draft, canceled, expired, disabled) |
+| `tertiary`, `quaternary` | a category beside the states above (granted) |
+
+A model's statuses map to tones in one private record beside its badge (`inquiryStatusTones` in `InquiryStatusBadge`); its column skeleton is a toned `Badge`, so heights match.
 
 ## Settings
 
