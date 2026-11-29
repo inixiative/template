@@ -38,7 +38,7 @@ export const fetchSettingResourceKinds = async (
   if (resource.resourceModel === 'IntegrationFamily' && resource.resourceIntegrationFamilyId) {
     const integrationFamily = await db.integrationFamily.findUniqueOrThrow({
       where: { id: resource.resourceIntegrationFamilyId },
-      select: { integrationFamily: true },
+      select: { key: true },
     });
     return settingResourceKindsOf('IntegrationFamily', integrationFamily);
   }

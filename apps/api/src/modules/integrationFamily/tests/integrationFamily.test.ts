@@ -11,8 +11,11 @@ import {
   createIntegration,
   createIntegrationFamily,
   createOrganizationUser,
+  createProject,
+  createProjectIntegration,
   createUser,
 } from '@template/db/test';
+import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
 import { integrationRouter } from '#/modules/integration';
 import { integrationFamilyRouter } from '#/modules/integrationFamily';
 import { meRouter } from '#/modules/me';
@@ -21,7 +24,6 @@ import { createTestApp } from '#tests/createTestApp';
 import { del, get, parseSuccessBody, patch, post } from '#tests/utils/request';
 
 type IntegrationFamilyRead = IntegrationFamily & {
-  integrations: Integration[];
   providers: string[];
 };
 
@@ -82,7 +84,7 @@ describe('IntegrationFamily', () => {
 
       const families = await db.integrationFamily.findMany({ where: { userId: user.id } });
       expect(families).toHaveLength(1);
-      expect(families[0]).toMatchObject({ integrationFamily: 'github', ownerModel: 'User' });
+      expect(families[0]).toMatchObject({ key: 'github', ownerModel: 'User' });
     });
 
     it('keeps one family per owner: an organization gets its own', async () => {
@@ -99,7 +101,7 @@ describe('IntegrationFamily', () => {
       expect(family).toMatchObject({
         ownerModel: 'Organization',
         organizationId: organization.id,
-        integrationFamily: 'google',
+        key: 'google',
       });
     });
 
@@ -109,17 +111,66 @@ describe('IntegrationFamily', () => {
       expect(slack.body?.integrationFamilyId).toBeNull();
     });
 
-    it("refuses an integrationFamilyId on a catalog provider: its family is the catalog's", async () => {
-      const { entity: family } = await createIntegrationFamily({
+    it('refuses a catalog provider in a family the catalog does not name for it', async () => {
+      const { entity: atlassian } = await createIntegrationFamily({
+        ownerModel: 'User',
+        userId: user.id,
+        key: 'atlassian',
+      });
+      const drive = await connect('/api/v1/me/integrations', {
+        name: 'Drive',
+        provider: 'drive',
+        integrationFamilyId: atlassian.id,
+      });
+      const slack = await connect('/api/v1/me/integrations', {
+        name: 'Slack',
+        provider: 'slack',
+        integrationFamilyId: atlassian.id,
+      });
+      expect(drive.response.status).toBe(422);
+      expect(slack.response.status).toBe(422);
+    });
+
+    it('accepts a catalog provider naming the family the catalog names', async () => {
+      const { entity: google } = await createIntegrationFamily({
+        ownerModel: 'User',
+        userId: user.id,
+        key: 'google',
+      });
+      const drive = await connect('/api/v1/me/integrations', {
+        name: 'Drive',
+        provider: 'drive',
+        integrationFamilyId: google.id,
+      });
+      expect(drive.response.status).toBe(201);
+      expect(drive.body?.integrationFamilyId).toBe(google.id);
+    });
+
+    it('checks a nested integrationFamily connect the same way', async () => {
+      const { entity: other } = await createUser();
+      const { entity: theirs } = await createIntegrationFamily({
+        ownerModel: 'User',
+        userId: other.id,
+      });
+      const { entity: mine } = await createIntegrationFamily({
         ownerModel: 'User',
         userId: user.id,
       });
-      const refused = await connect('/api/v1/me/integrations', {
-        name: 'Drive',
-        provider: 'drive',
-        integrationFamilyId: family.id,
-      });
-      expect(refused.response.status).toBe(422);
+      const nestedCreate = (name: string, integrationFamilyId: string, provider?: 'slack') =>
+        db.integration.create({
+          data: {
+            name,
+            provider,
+            ownerModel: 'User',
+            user: { connect: { id: user.id } },
+            integrationFamily: { connect: { id: integrationFamilyId } },
+          },
+        });
+
+      const joined = await nestedCreate('Nested mine', mine.id);
+      expect(joined.integrationFamilyId).toBe(mine.id);
+      await expect(nestedCreate('Nested theirs', theirs.id)).rejects.toThrow('same owner');
+      await expect(nestedCreate('Nested slack', mine.id, 'slack')).rejects.toThrow('catalog names');
     });
 
     it("lets a custom integration join its owner's family", async () => {
@@ -171,7 +222,7 @@ describe('IntegrationFamily', () => {
       const { entity: family } = await createIntegrationFamily({
         ownerModel: 'User',
         userId: user.id,
-        integrationFamily: 'atlassian',
+        key: 'atlassian',
       });
       await expect(
         db.integration.update({
@@ -213,6 +264,65 @@ describe('IntegrationFamily', () => {
       expect(revived.deletedAt).toBeNull();
     });
 
+    describe('with a one-per-project provider', () => {
+      beforeEach(() => {
+        INTEGRATION_ONE_PER.drive = ['project'];
+      });
+      afterEach(() => {
+        delete INTEGRATION_ONE_PER.drive;
+      });
+
+      it("reviving a family leaves a member's link removed when its project linked another since", async () => {
+        const first = await connect('/api/v1/me/integrations', {
+          name: 'Drive',
+          provider: 'drive',
+        });
+        const familyId = first.body?.integrationFamilyId ?? '';
+        const { entity: project } = await createProject({ ownerModel: 'User', userId: user.id });
+        const { entity: oldLink } = await createProjectIntegration({
+          projectId: project.id,
+          integrationId: first.body?.id ?? '',
+        });
+        const { entity: untouchedProject } = await createProject({
+          ownerModel: 'User',
+          userId: user.id,
+        });
+        const { entity: untouchedLink } = await createProjectIntegration({
+          projectId: untouchedProject.id,
+          integrationId: first.body?.id ?? '',
+        });
+
+        await fetch(del(`/api/v1/integrationFamily/${familyId}`));
+        const { entity: replacement } = await createIntegration({
+          name: 'Drive elsewhere',
+          provider: 'drive',
+          ownerModel: 'User',
+          userId: user.id,
+        });
+        const { entity: newLink } = await createProjectIntegration({
+          projectId: project.id,
+          integrationId: replacement.id,
+        });
+
+        await db.withDeleted(() =>
+          db.integrationFamily.update({ where: { id: familyId }, data: { deletedAt: null } }),
+        );
+        const links = await db.withDeleted(() =>
+          db.projectIntegration.findMany({
+            where: { id: { in: [oldLink.id, newLink.id, untouchedLink.id] } },
+          }),
+        );
+        const deletedAtOf = (id: string) => links.find((link) => link.id === id)?.deletedAt;
+        const revivedMember = await db.integration.findUnique({
+          where: { id: first.body?.id ?? '' },
+        });
+        expect(revivedMember?.deletedAt).toBeNull();
+        expect(deletedAtOf(oldLink.id)).not.toBeNull();
+        expect(deletedAtOf(newLink.id)).toBeNull();
+        expect(deletedAtOf(untouchedLink.id)).toBeNull();
+      });
+    });
+
     it('removing a member leaves its family', async () => {
       const drive = await connect('/api/v1/me/integrations', { name: 'Drive', provider: 'drive' });
       await fetch(del(`/api/v1/integration/${drive.body?.id}`));
@@ -224,7 +334,7 @@ describe('IntegrationFamily', () => {
   });
 
   describe('GET /integrationFamily/:id', () => {
-    it("reads the family with its members and the catalog's products this app offers", async () => {
+    it("reads the family with the catalog's products this app offers, never its members", async () => {
       const githubUser = await connect('/api/v1/me/integrations', {
         name: 'Me on GitHub',
         provider: 'githubUser',
@@ -234,11 +344,24 @@ describe('IntegrationFamily', () => {
       );
       const { data } = await parseSuccessBody<IntegrationFamilyRead>(response);
       expect(response.status).toBe(200);
-      expect(data.integrationFamily).toBe('github');
-      expect(data.integrations.map((integration) => integration.id)).toEqual([
-        githubUser.body?.id ?? '',
-      ]);
+      expect(data.key).toBe('github');
+      expect(data).not.toHaveProperty('integrations');
       expect(data.providers).toEqual(['githubOrganization', 'githubUser']);
+    });
+
+    it("lists a family's members through the owner's integrations route", async () => {
+      const githubUser = await connect('/api/v1/me/integrations', {
+        name: 'Me on GitHub',
+        provider: 'githubUser',
+      });
+      await connect('/api/v1/me/integrations', { name: 'Slack', provider: 'slack' });
+      const response = await fetch(
+        get(
+          `/api/v1/me/integrations?searchFields[integrationFamilyId][equals]=${githubUser.body?.integrationFamilyId}`,
+        ),
+      );
+      const { data } = await parseSuccessBody<Integration[]>(response);
+      expect(data.map((integration) => integration.id)).toEqual([githubUser.body?.id ?? '']);
     });
 
     it("refuses another person's family", async () => {

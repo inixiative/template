@@ -11,9 +11,16 @@ import { integrationFamilyRead, integrationFamilyReadQueryKey } from '@template/
 import { Button, Page, SkeletonStatus } from '@template/ui/components';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import {
+  type IntegrationListQuery,
+  integrationContextQueries,
+} from '@template/ui/lib/integrationContextQueries';
 import { integrationProviders } from '@template/ui/lib/integrationProviders';
 import { useAppStore } from '@template/ui/store';
+import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { countBy, startCase } from 'lodash-es';
+
+const membershipOwnerModels: string[] = ['OrganizationUser', 'SpaceUser'];
 
 export type IntegrationFamilyPageProps = {
   integrationFamilyId: string;
@@ -32,7 +39,24 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
     throwOnError: false,
   });
   const integrationFamily = familyQuery.data?.data;
-  const integrationsPerProvider = countBy(integrationFamily?.integrations ?? [], 'provider');
+
+  const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
+  const memberQueries = integrationFamily
+    ? integrationContextQueries(context, {
+        ownedByMyMembership: membershipOwnerModels.includes(integrationFamily.ownerModel),
+      })
+    : undefined;
+  const memberListQuery: IntegrationListQuery = {
+    pageSize: 1000,
+    searchFields: { integrationFamilyId: { equals: integrationFamilyId } },
+  };
+  const membersQuery = useQuery({
+    queryKey: memberQueries?.readManyQueryKey(memberListQuery) ?? ['integrationFamilyMembers'],
+    queryFn: async () => (await memberQueries?.readMany({ query: memberListQuery }))?.data ?? [],
+    enabled: memberQueries?.owner.ownerModel === integrationFamily?.ownerModel,
+    throwOnError: false,
+  });
+  const integrationsPerProvider = countBy(membersQuery.data ?? [], 'provider');
 
   const backToIntegrations = (
     <Button
@@ -57,9 +81,7 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
 
   return (
     <Page
-      title={
-        integrationFamily ? startCase(integrationFamily.integrationFamily) : 'Integration family'
-      }
+      title={integrationFamily ? startCase(integrationFamily.key) : 'Integration family'}
       description="Settings every integration in this family shares"
       actions={backToIntegrations}
     >
@@ -99,7 +121,7 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
               model: 'IntegrationFamily',
               id: integrationFamily.id,
               record: integrationFamily as unknown as HydratedRecord,
-              integrationFamily: integrationFamily.integrationFamily,
+              integrationFamilyKey: integrationFamily.key,
             }}
             title="Family settings"
             hideWhenEmpty={false}

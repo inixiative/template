@@ -7,7 +7,7 @@
 import { registerFactory } from '@template/db/test/factory';
 
 const integrationFamilyFactory = registerFactory('IntegrationFamily', {
-  defaults: () => ({ integrationFamily: 'google' }),
+  defaults: () => ({ key: 'google' as const }),
 });
 
 export const buildIntegrationFamily = integrationFamilyFactory.build;

@@ -11,8 +11,9 @@ import { registerValidateEntitlementLensHook } from '#/hooks/entitlementLens/hoo
 import { registerCarriedOwnerKeysHook } from '#/hooks/falsePolymorphism/carriedOwnerKeysHook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
-import { registerIntegrationFamilyOwnerHook } from '#/hooks/integrationFamilyOwner/hook';
+import { registerIntegrationFamilyMembershipHook } from '#/hooks/integrationFamilyMembership/hook';
 import { registerMemberSelfGrantHook } from '#/hooks/memberSelfGrant/hook';
+import { registerOnePerProjectLinkOnReviveHook } from '#/hooks/onePerProjectLinkOnRevive/hook';
 import { registerOrderedListHook } from '#/hooks/orderedList/hook';
 import { registerOwnerRootArtifactHook } from '#/hooks/ownerRootArtifact/hook';
 import { registerPreventHardDeleteHook } from '#/hooks/preventHardDelete/hook';
@@ -45,10 +46,11 @@ export const registerHooks = () => {
   registerContactRulesHook();
   registerCronJobSyncHook();
   registerImmutableFieldsHook();
-  registerIntegrationFamilyOwnerHook();
+  registerIntegrationFamilyMembershipHook();
   registerOrderedListHook();
   registerPreventHardDeleteHook();
   registerProjectIntegrationOwnerHook();
+  registerOnePerProjectLinkOnReviveHook();
   registerProjectIntegrationResourceHook();
   registerRuleReferenceHook();
   registerRuleReferenceTargetHook();

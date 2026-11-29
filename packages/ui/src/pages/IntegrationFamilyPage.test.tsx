@@ -16,6 +16,8 @@ const initialState = useAppStore.getState();
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let familyResponse: Response;
 let settingListRequests: string[];
+let memberListRequests: URLSearchParams[];
+let storedMembers: Record<string, unknown>[];
 
 const renderPage = (integrationFamilyId: string) =>
   render(
@@ -29,7 +31,7 @@ const renderPage = (integrationFamilyId: string) =>
 const storedFamily = async () => {
   const { entity: owner } = await buildUser();
   const { entity: integrationFamily } = await buildIntegrationFamily({
-    integrationFamily: 'github',
+    key: 'github',
     ownerModel: 'User',
     userId: owner.id,
   });
@@ -43,19 +45,23 @@ const storedFamily = async () => {
         integrationFamilyId: integrationFamily.id,
       })
     ).entity.__serialize();
-  return {
-    ...integrationFamily.__serialize(),
-    integrations: [await member('Me'), await member('Me at work')],
-    providers: ['githubOrganization', 'githubUser'],
-  };
+  storedMembers = [await member('Me'), await member('Me at work')];
+  useAppStore.setState((state) => ({
+    auth: { ...state.auth, user: owner.__serialize(), isAuthenticated: true },
+    tenant: { ...state.tenant, context: { type: 'user' } },
+  }));
+  return { ...integrationFamily.__serialize(), providers: ['githubOrganization', 'githubUser'] };
 };
 
 beforeEach(() => {
   settingListRequests = [];
+  memberListRequests = [];
+  storedMembers = [];
   familyResponse = Response.json({ message: 'Not found' }, { status: 404 });
   const intercept = async (input: RequestInfo | URL) => {
     const request = input as Request;
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     if (path === '/api/v1/setting/info')
       return Response.json({
         data: {
@@ -66,6 +72,13 @@ beforeEach(() => {
     if (path.endsWith('/settings')) {
       settingListRequests.push(path);
       return Response.json({ data: [] });
+    }
+    if (path === '/api/v1/me/integrations') {
+      memberListRequests.push(url.searchParams);
+      return Response.json({
+        data: storedMembers,
+        pagination: { page: 1, pageSize: 1000, total: storedMembers.length, totalPages: 1 },
+      });
     }
     if (path.startsWith('/api/v1/integrationFamily/')) return familyResponse.clone();
     return Response.json({ message: 'Unexpected request' }, { status: 400 });
@@ -96,6 +109,7 @@ describe('IntegrationFamilyPage', () => {
     expect(within(githubUser).getByText('2')).toBeTruthy();
     expect(githubOrganization.dataset.active).toBe('false');
     expect(githubOrganization.textContent).toBe('');
+    expect(memberListRequests[0]?.get('searchFields[integrationFamilyId][equals]')).toBe(family.id);
   });
 
   it("renders the family's own setting tree, not a member's", async () => {

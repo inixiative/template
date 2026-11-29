@@ -81,9 +81,9 @@ export const SettingTreeView = ({
     () =>
       settingResourceKindsOf(queries.resourceModel, {
         provider: target?.integrationProvider,
-        integrationFamily: target?.integrationFamily,
+        key: target?.integrationFamilyKey,
       }),
-    [queries.resourceModel, target?.integrationProvider, target?.integrationFamily],
+    [queries.resourceModel, target?.integrationProvider, target?.integrationFamilyKey],
   );
 
   const listQueryParams = useMemo(() => (path ? { path } : undefined), [path]);

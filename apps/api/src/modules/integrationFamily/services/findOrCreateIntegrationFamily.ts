@@ -4,9 +4,9 @@
  * @partOf feature:integrations
  * @uses infrastructure:prisma
  */
-import type { IntegrationFamily as IntegrationFamilyKey } from '@inixiative/integrations/contracts';
 import { db, polymorphicKeyColumns } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
+import type { IntegrationFamilyKey } from '@template/db/generated/client/enums';
 import { pick } from 'lodash-es';
 import { fetchOnePerOwnerRowForUpdate } from '#/modules/integration/services/fetchOnePerOwnerRowForUpdate';
 
@@ -15,15 +15,15 @@ type IntegrationOwner = Pick<Integration, 'ownerModel'> &
 
 export const findOrCreateIntegrationFamily = async (
   owner: IntegrationOwner,
-  integrationFamily: IntegrationFamilyKey,
+  key: IntegrationFamilyKey,
 ): Promise<IntegrationFamily> => {
   const row = {
-    integrationFamily,
+    key,
     ...pick(owner, [
       'ownerModel',
       ...polymorphicKeyColumns('IntegrationFamily', 'ownerModel', owner.ownerModel),
     ]),
-  } as Pick<IntegrationFamily, 'integrationFamily' | 'ownerModel'>;
+  } as Pick<IntegrationFamily, 'key' | 'ownerModel'>;
 
   const existing = await fetchOnePerOwnerRowForUpdate<IntegrationFamily>('IntegrationFamily', row);
   if (!existing) return db.integrationFamily.create({ data: row });

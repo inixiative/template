@@ -4,9 +4,7 @@
  * @partOf feature:integrations
  * @uses primitive:routeTemplates
  */
-
 import { providersInIntegrationFamily } from '@inixiative/integrations/catalog/providersInIntegrationFamily';
-import type { IntegrationFamily } from '@inixiative/integrations/contracts';
 import { Provider } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
@@ -14,17 +12,15 @@ import { integrationFamilyReadRoute } from '#/modules/integrationFamily/routes/i
 
 const offeredProviders = new Set<string>(Object.values(Provider));
 
+const isOfferedProvider = (key: string): key is Provider => offeredProviders.has(key);
+
 export const integrationFamilyReadController = makeController(
   integrationFamilyReadRoute,
   async (c, respond) => {
     const integrationFamily = contextResource<'integrationFamily'>(c);
-    const integrations = await c.get('db').integration.findMany({
-      where: { integrationFamilyId: integrationFamily.id },
-      orderBy: { createdAt: 'asc' },
-    });
-    const providers = providersInIntegrationFamily(
-      integrationFamily.integrationFamily as IntegrationFamily,
-    ).flatMap(({ key }) => (offeredProviders.has(key) ? [key as Provider] : []));
-    return respond.ok({ ...integrationFamily, integrations, providers });
+    const providers = providersInIntegrationFamily(integrationFamily.key)
+      .map(({ key }) => key)
+      .filter(isOfferedProvider);
+    return respond.ok({ ...integrationFamily, providers });
   },
 );

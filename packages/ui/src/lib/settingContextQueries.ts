@@ -5,7 +5,7 @@
  * @uses primitive:sdk
  */
 import type { QueryKey } from '@tanstack/react-query';
-import type { HydratedRecord } from '@template/db';
+import type { HydratedRecord, IntegrationFamilyKey } from '@template/db';
 import {
   integrationFamilyReadManySettings,
   integrationFamilyReadManySettingsQueryKey,
@@ -61,7 +61,7 @@ export type SettingExplicitTarget = {
   id: string;
   record?: HydratedRecord;
   integrationProvider?: IntegrationProvider;
-  integrationFamily?: string;
+  integrationFamilyKey?: IntegrationFamilyKey;
 };
 
 const deleteSetting = mutation({

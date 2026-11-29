@@ -9,17 +9,17 @@ import { castArray } from 'lodash-es';
 import { CREATE_ACTIONS } from '#/hooks/shared/hookRows';
 import {
   type IntegrationFamilyMemberRow,
-  validateIntegrationFamilyOwner,
-} from '#/modules/integrationFamily/validations/validateIntegrationFamilyOwner';
+  validateIntegrationFamilyMembership,
+} from '#/modules/integrationFamily/validations/validateIntegrationFamilyMembership';
 
-export const registerIntegrationFamilyOwnerHook = () => {
+export const registerIntegrationFamilyMembershipHook = () => {
   registerDbHook(
-    'integrationFamilyOwner:create',
+    'integrationFamilyMembership:create',
     'Integration',
     HookTiming.before,
     CREATE_ACTIONS,
     async ({ args }) => {
-      await validateIntegrationFamilyOwner(
+      await validateIntegrationFamilyMembership(
         castArray(
           (args as { data: IntegrationFamilyMemberRow | IntegrationFamilyMemberRow[] }).data,
         ),
@@ -28,13 +28,13 @@ export const registerIntegrationFamilyOwnerHook = () => {
   );
 
   registerDbHook(
-    'integrationFamilyOwner:upsert',
+    'integrationFamilyMembership:upsert',
     'Integration',
     HookTiming.before,
     [DbAction.upsert],
     async ({ args }) => {
       const { create } = args as { create?: IntegrationFamilyMemberRow };
-      if (create) await validateIntegrationFamilyOwner([create]);
+      if (create) await validateIntegrationFamilyMembership([create]);
     },
   );
 };
