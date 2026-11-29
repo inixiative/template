@@ -16,7 +16,7 @@ test('a refused write never carries the secret value in its error', async () => 
   ).catch((caught: unknown) => caught);
 
   expect(error).toBeInstanceOf(ApiError);
-  expect((error as ApiError).detail).toContain('[REDACTED]');
+  expect((error as ApiError).detail).toContain('[redacted]');
   expect(JSON.stringify(error)).not.toContain('placeholder-secret-value-42');
   expect(String((error as ApiError).message)).not.toContain('placeholder-secret-value-42');
   expect(infisicalRecorder.isQueueEmpty()).toBe(true);
