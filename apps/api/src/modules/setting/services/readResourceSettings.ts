@@ -21,7 +21,7 @@ import type { SettingListQuery } from '#/modules/setting/schemas/settingSchemas'
 import type { AppEnv } from '#/types/appEnv';
 
 /**
- * Shared reader for all 8 parent-scoped `GET /.../settings` routes.
+ * Shared reader for every parent-scoped `GET /.../settings` routes.
  * Parent `read` access is enforced on the route via `validatePermission('read')`;
  * raw not-deleted rows for `(resourceModel, resourceId)` are cached in Redis via `fetchThroughCache`
  * (invalidated automatically by `cacheKeysByModel.Setting`), then filtered in memory per key

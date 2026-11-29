@@ -84,6 +84,7 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | Flow | hard-on-tombstone | - | - | - | - | - | - | - | - | - | - | - | yes |
 | Inquiry | soft, close-on-parent-delete | yes | sourceModel, targetModel | - | - | - | - | immutable-override | yes | - | - | - | yes |
 | Integration | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |
+| IntegrationFamily | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |
 | IntegrationRecord | soft | - | recordModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | IntegrationResource | soft | yes | - | - | - | - | - | - | - | - | yes | - | yes |
 | JobOutbox | - | - | - | - | - | - | - | - | - | - | - | - | - |

@@ -43,6 +43,7 @@ const baseAuditLog = {
   subjectProjectIntegrationResourceId: null,
   subjectSettingId: null,
   subjectProjectIntegrationId: null,
+  subjectIntegrationFamilyId: null,
   subjectArtifactId: null,
   subjectArtifactPlacementId: null,
   subjectArtifactPermissionId: null,
