@@ -64,12 +64,6 @@ const writeBucketCredentials = async (
   ) {
     throw new Error('Storage buckets require matching endpoint, region and URL style');
   }
-  // why: apps/api/src/lib/storage reads one key pair for both buckets.
-  if (system.accessKeyId !== user.accessKeyId || system.secretAccessKey !== user.secretAccessKey) {
-    throw new Error(
-      'Railway issued different keys for the system and user buckets; the storage client reads one key pair',
-    );
-  }
   const forcePathStyle = system.urlStyle?.toLowerCase() === 'path' ? 'true' : 'false';
 
   await setSecretAsync(
@@ -119,6 +113,22 @@ const writeBucketCredentials = async (
     infisicalEnvironment,
     'STORAGE_BUCKET_USER',
     user.bucket,
+    '/api',
+  );
+  if (system.accessKeyId === user.accessKeyId && system.secretAccessKey === user.secretAccessKey)
+    return;
+  await setSecretAsync(
+    infisicalProjectId,
+    infisicalEnvironment,
+    'STORAGE_USER_ACCESS_KEY_ID',
+    user.accessKeyId,
+    '/api',
+  );
+  await setSecretAsync(
+    infisicalProjectId,
+    infisicalEnvironment,
+    'STORAGE_USER_SECRET_ACCESS_KEY',
+    user.secretAccessKey,
     '/api',
   );
 };

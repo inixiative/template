@@ -13,6 +13,13 @@ const s3 = createS3Client({
   region: required('STORAGE_REGION'),
   accessKeyId: required('STORAGE_ACCESS_KEY_ID'),
   secretAccessKey: required('STORAGE_SECRET_ACCESS_KEY'),
+  userCredentials:
+    process.env.STORAGE_USER_ACCESS_KEY_ID || process.env.STORAGE_USER_SECRET_ACCESS_KEY
+      ? {
+          accessKeyId: required('STORAGE_USER_ACCESS_KEY_ID'),
+          secretAccessKey: required('STORAGE_USER_SECRET_ACCESS_KEY'),
+        }
+      : undefined,
   forcePathStyle: process.env.STORAGE_FORCE_PATH_STYLE === 'true',
   buckets: {
     system: required('STORAGE_BUCKET_SYSTEM'),

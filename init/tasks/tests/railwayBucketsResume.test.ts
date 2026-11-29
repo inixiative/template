@@ -39,7 +39,7 @@ describe('Railway Buckets Resume Scenario', () => {
 
   afterEach(clearQueues);
 
-  test('waits for credentials Railway has not made yet, then stores both buckets', async () => {
+  test('stores one shared key pair when both buckets come back with the same keys', async () => {
     railwayRecorder.queueMany('http', [
       'environmentConfig.read.bucketsCreated',
       'environmentConfig.read.bucketsCreated',
@@ -50,6 +50,30 @@ describe('Railway Buckets Resume Scenario', () => {
     infisicalRecorder.queueMany(
       'http',
       Array.from({ length: 7 }, () => 'secrets.set.ok'),
+    );
+
+    const { setupRailwayBuckets } = await import(`../railwayBucketsSetup?real=${Date.now()}`);
+    await setupRailwayBuckets();
+
+    expect(config.mocks.markComplete).toHaveBeenCalledWith(
+      'railwayBuckets',
+      'storeProdCredentials',
+    );
+    expect(railwayRecorder.isQueueEmpty()).toBe(true);
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
+  }, 60_000);
+
+  test('stores a separate user key pair when Railway keyed the user bucket on its own', async () => {
+    railwayRecorder.queueMany('http', [
+      'environmentConfig.read.bucketsCreated',
+      'environmentConfig.read.bucketsCreated',
+      'bucketCredentials.read.notReady',
+      'bucketCredentials.read.systemBucket',
+      'bucketCredentials.read.userBucketOwnKeys',
+    ]);
+    infisicalRecorder.queueMany(
+      'http',
+      Array.from({ length: 9 }, () => 'secrets.set.ok'),
     );
 
     const { setupRailwayBuckets } = await import(`../railwayBucketsSetup?real=${Date.now()}`);
