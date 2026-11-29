@@ -7,7 +7,7 @@
 import type { IntegrationCreateManyProjectIntegrationsData } from '@template/sdk';
 import type { ProjectResourceSpec } from '@template/shared/integrations/projectResourceSpecs';
 import type { ProjectRecord } from '@template/ui/lib/projectContextQueries';
-import { groupBy, isPlainObject } from 'lodash-es';
+import { compact, groupBy, isPlainObject } from 'lodash-es';
 
 export const CREATE_NEW_PROJECT = '__new__';
 export const SKIP_RESOURCE = '__skip__';
@@ -228,6 +228,118 @@ export const buildProjectSelectOptions = (params: {
   ];
 };
 
+type NewProjectDraft = {
+  defaultName: string;
+  fallbackName: string;
+  integrationResourceId: string;
+  isIdentity: boolean;
+};
+
+type ExistingProjectResourceUpdate = {
+  projectId: string;
+  integrationResourceId: string;
+  isIdentity: boolean;
+};
+
+type ClassifiedResourceChange = {
+  unlinkId?: string;
+  newProjectDraft?: NewProjectDraft;
+  existingUpdate?: ExistingProjectResourceUpdate;
+};
+
+const classifyResourceChange = (
+  resource: MappedIntegrationResource,
+  params: {
+    specsByKind: Readonly<Record<string, ProjectResourceSpec>>;
+    assignments: Readonly<Record<string, ResourceProjectAssignment>>;
+    existingByResourceId: Readonly<Record<string, readonly ExistingResourceAssignment[]>>;
+    projectIntegrationsTruncated: boolean;
+  },
+): ClassifiedResourceChange | null => {
+  const { specsByKind, assignments, existingByResourceId, projectIntegrationsTruncated } = params;
+  const primaryAssignment = existingByResourceId[resource.id]?.[0];
+  const current = defaultAssignmentFor(
+    resource.id,
+    existingByResourceId,
+    projectIntegrationsTruncated,
+  );
+  const selected = resolveResourceAssignment(
+    assignments,
+    resource.id,
+    existingByResourceId,
+    projectIntegrationsTruncated,
+  );
+  const changed =
+    (!primaryAssignment && selected.projectSelection !== SKIP_RESOURCE) ||
+    selected.projectSelection !== current.projectSelection ||
+    selected.isIdentity !== current.isIdentity;
+  if (!changed) return null;
+
+  // Only unlink the row's own displayed assignment so links from other projects remain intact.
+  const unlinkId =
+    primaryAssignment && primaryAssignment.projectId !== selected.projectSelection
+      ? primaryAssignment.id
+      : undefined;
+
+  if (selected.projectSelection === SKIP_RESOURCE) return { unlinkId };
+
+  if (selected.projectSelection === CREATE_NEW_PROJECT) {
+    const spec = specsByKind[resource.kind];
+    if (!spec) return { unlinkId };
+    return {
+      unlinkId,
+      newProjectDraft: {
+        defaultName: defaultProjectNameFor(resource, spec),
+        fallbackName: resource.name,
+        integrationResourceId: resource.id,
+        isIdentity: selected.isIdentity,
+      },
+    };
+  }
+
+  return {
+    unlinkId,
+    existingUpdate: {
+      projectId: selected.projectSelection,
+      integrationResourceId: resource.id,
+      isIdentity: selected.isIdentity,
+    },
+  };
+};
+
+const buildNewProjectEntries = (
+  drafts: readonly NewProjectDraft[],
+): IntegrationCreateManyProjectIntegrationsData['body'] => {
+  const defaultNameCounts = groupBy(drafts, 'defaultName');
+  return drafts.map((draft) => ({
+    project: {
+      name:
+        (defaultNameCounts[draft.defaultName]?.length ?? 0) > 1
+          ? draft.fallbackName
+          : draft.defaultName,
+    },
+    projectIntegrationResources: [
+      {
+        integrationResourceId: draft.integrationResourceId,
+        isIdentity: draft.isIdentity,
+      },
+    ],
+  }));
+};
+
+const buildExistingProjectEntries = (
+  updates: readonly ExistingProjectResourceUpdate[],
+): IntegrationCreateManyProjectIntegrationsData['body'] =>
+  Object.entries(groupBy(updates, 'projectId')).map(([projectId, projectIntegrationResources]) => ({
+    projectId,
+    projectIntegrationResources: projectIntegrationResources.map(
+      ({ integrationResourceId, isIdentity }) => ({
+        integrationResourceId,
+        isIdentity,
+      }),
+    ),
+  }));
+
 export const buildIntegrationProjectsSavePlan = (params: {
   mappedResources: readonly MappedIntegrationResource[];
   specsByKind: Readonly<Record<string, ProjectResourceSpec>>;
@@ -235,103 +347,19 @@ export const buildIntegrationProjectsSavePlan = (params: {
   existingByResourceId: Readonly<Record<string, readonly ExistingResourceAssignment[]>>;
   projectIntegrationsTruncated: boolean;
 }): IntegrationProjectsSavePlan => {
-  const {
-    mappedResources,
-    specsByKind,
-    assignments,
-    existingByResourceId,
-    projectIntegrationsTruncated,
-  } = params;
-  const projectIntegrationResourceIdsToDelete: string[] = [];
-  const newProjectDrafts: {
-    defaultName: string;
-    fallbackName: string;
-    integrationResourceId: string;
-    isIdentity: boolean;
-  }[] = [];
-  const existingResourceUpdates: {
-    projectId: string;
-    integrationResourceId: string;
-    isIdentity: boolean;
-  }[] = [];
-
-  for (const resource of mappedResources) {
-    const primaryAssignment = existingByResourceId[resource.id]?.[0];
-    const current = defaultAssignmentFor(
-      resource.id,
-      existingByResourceId,
-      projectIntegrationsTruncated,
-    );
-    const selected = resolveResourceAssignment(
-      assignments,
-      resource.id,
-      existingByResourceId,
-      projectIntegrationsTruncated,
-    );
-    const changed =
-      (!primaryAssignment && selected.projectSelection !== SKIP_RESOURCE) ||
-      selected.projectSelection !== current.projectSelection ||
-      selected.isIdentity !== current.isIdentity;
-    if (!changed) continue;
-
-    // Only unlink the row's own displayed assignment so links from other projects remain intact.
-    if (primaryAssignment && primaryAssignment.projectId !== selected.projectSelection) {
-      projectIntegrationResourceIdsToDelete.push(primaryAssignment.id);
-    }
-
-    if (selected.projectSelection === SKIP_RESOURCE) continue;
-
-    if (selected.projectSelection === CREATE_NEW_PROJECT) {
-      const spec = specsByKind[resource.kind];
-      if (!spec) continue;
-      newProjectDrafts.push({
-        defaultName: defaultProjectNameFor(resource, spec),
-        fallbackName: resource.name,
-        integrationResourceId: resource.id,
-        isIdentity: selected.isIdentity,
-      });
-      continue;
-    }
-
-    existingResourceUpdates.push({
-      projectId: selected.projectSelection,
-      integrationResourceId: resource.id,
-      isIdentity: selected.isIdentity,
-    });
-  }
-
-  const defaultNameCounts = groupBy(newProjectDrafts, 'defaultName');
-  const newProjectEntries: IntegrationCreateManyProjectIntegrationsData['body'] =
-    newProjectDrafts.map((draft) => ({
-      project: {
-        name:
-          (defaultNameCounts[draft.defaultName]?.length ?? 0) > 1
-            ? draft.fallbackName
-            : draft.defaultName,
-      },
-      projectIntegrationResources: [
-        {
-          integrationResourceId: draft.integrationResourceId,
-          isIdentity: draft.isIdentity,
-        },
-      ],
-    }));
-
-  const groupedExistingEntries: IntegrationCreateManyProjectIntegrationsData['body'] =
-    Object.entries(groupBy(existingResourceUpdates, 'projectId')).map(
-      ([projectId, projectIntegrationResources]) => ({
-        projectId,
-        projectIntegrationResources: projectIntegrationResources.map(
-          ({ integrationResourceId, isIdentity }) => ({
-            integrationResourceId,
-            isIdentity,
-          }),
-        ),
-      }),
-    );
+  const changes = compact(
+    params.mappedResources.map((resource) => classifyResourceChange(resource, params)),
+  );
+  const projectIntegrationResourceIdsToDelete = compact(changes.map((change) => change.unlinkId));
+  const newProjectEntries = buildNewProjectEntries(
+    compact(changes.map((change) => change.newProjectDraft)),
+  );
+  const existingProjectEntries = buildExistingProjectEntries(
+    compact(changes.map((change) => change.existingUpdate)),
+  );
 
   return {
     projectIntegrationResourceIdsToDelete,
-    payload: [...newProjectEntries, ...groupedExistingEntries],
+    payload: [...newProjectEntries, ...existingProjectEntries],
   };
 };

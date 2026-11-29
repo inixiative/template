@@ -8,8 +8,9 @@ import { db } from '@template/db';
 import type { Integration, ProjectIntegration } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions/client';
 import { makeError } from '#/lib/errors';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import type { ProjectIntegrationResourceUpsertInput } from '#/modules/integration/schemas/integrationProjectIntegrationSchemas';
+import { validateNoOtherIdentityResource } from '#/modules/projectIntegrationResource/validations/validateNoOtherIdentityResource';
 
 export type UpsertProjectIntegrationResourcesOptions = {
   clearRevivedIdentity?: boolean;
@@ -57,43 +58,28 @@ export const upsertProjectIntegrationResources = async (
         integrationResourceId: resource.id,
       };
       const candidateIsIdentity = resourceInput.isIdentity ?? false;
-      if (
-        !(await holdsOnRecord(
-          permix,
-          'projectIntegrationResource',
-          {
-            id: '',
-            ...resourcePair,
-            projectIntegrationId: projectIntegration.id,
-            isIdentity: candidateIsIdentity,
-          },
-          'create',
-        ))
-      ) {
-        throw makeError({ status: 403, message: 'Access denied' });
-      }
+      await validateRecordPermission(
+        permix,
+        'projectIntegrationResource',
+        {
+          id: '',
+          ...resourcePair,
+          projectIntegrationId: projectIntegration.id,
+          isIdentity: candidateIsIdentity,
+        },
+        'create',
+      );
 
-      const conflictingIdentity =
-        resourceInput.isIdentity !== false
-          ? await db.projectIntegrationResource.findFirst({
-              where: {
-                projectIntegrationId: projectIntegration.id,
-                isIdentity: true,
-                integrationResourceId: { not: resource.id },
-              },
-            })
-          : null;
-      if (resourceInput.isIdentity === true && conflictingIdentity) {
-        throw makeError({
-          status: 409,
-          message: 'Project already has an identity resource for this Integration',
-        });
-      }
+      const hasConflictingIdentity = await validateNoOtherIdentityResource(
+        projectIntegration.id,
+        resource.id,
+        resourceInput.isIdentity,
+      );
 
       const updateIsIdentity: { isIdentity?: boolean } = {};
       if (resourceInput.isIdentity !== undefined) {
         updateIsIdentity.isIdentity = resourceInput.isIdentity;
-      } else if (conflictingIdentity) {
+      } else if (hasConflictingIdentity) {
         updateIsIdentity.isIdentity = false;
       }
 

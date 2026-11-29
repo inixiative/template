@@ -8,8 +8,7 @@ import { db, type Prisma } from '@template/db';
 import type { Project } from '@template/db/generated/client/client';
 import type { ProjectOwnerModel } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
-import { makeError } from '#/lib/errors';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 
 export type ProjectOwnerFields = {
   ownerModel: ProjectOwnerModel;
@@ -29,8 +28,6 @@ export const createProject = async (
   input: CreateProjectInput,
 ): Promise<Project> => {
   const data = { ...input, ...owner };
-  if (!(await holdsOnRecord(permix, 'project', { id: '', ...data }, 'create'))) {
-    throw makeError({ status: 403, message: 'Access denied' });
-  }
+  await validateRecordPermission(permix, 'project', { id: '', ...data }, 'create');
   return db.project.create({ data });
 };
