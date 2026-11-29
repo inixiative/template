@@ -533,6 +533,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **API Client Wrappers** - `apiQuery()` for GET requests unwraps nested `data.data` for clean usage. `apiMutation()` for mutations returns full response enabling optimistic update patterns. Both handle auth headers (JWT/token) and spoof headers (`x-spoof-user-email`) automatically
 
+- ✅ **Batched Queries** - `apiBatchQuery()` builds a read's batch path, query key and fallback fetch from one generated SDK function; `usePrefetchBatchQueries()` prefetches a page's reads as one `POST /api/v1/batch/execute`, each keeping its own cache entry, invalidation and fallback. Master-data `/info` catalogs load this way on sign-in. [Learn more: API_CLIENT.md](docs/claude/FRONTEND/API_CLIENT.md#batched-queries-apibatchquery-useprefetchbatchqueries)
+
 - ✅ **Route Guards** - `redirectToLoginUnlessAuthenticated()` redirects unauthenticated users to `/login?redirectTo=currentPath`. `redirectAuthenticatedUserAwayFromPublicPage()` redirects authenticated users away from login/signup. Guards preserve context params across redirects. Execute in route `beforeLoad` for instant feedback before component renders
 
 - ✅ **Vite Build System** - Lightning-fast HMR during development, optimized production builds with tree-shaking and code splitting. Supports workspace dependency hot reload via Turborepo watch mode

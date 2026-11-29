@@ -18,6 +18,7 @@
     "./bracketQuery": "./src/lib/bracketQuery/index.ts",
     "./bracketQuery/*": "./src/lib/bracketQuery/*.ts",
     "./batchInterpolation": "./src/lib/batchInterpolation/index.ts",
+    "./batchInterpolation/*": "./src/lib/batchInterpolation/*.ts",
     "./errors": "./src/errors/index.ts",
     "./auth/*": "./src/auth/*.ts",
     "./integrations/*": "./src/integrations/*.ts",
