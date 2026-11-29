@@ -1,4 +1,3 @@
-import { ApiError } from '@inixiative/api-client';
 import {
   createPlanetScaleRoleWhenBranchReady,
   ensurePlanetScaleBranch,
@@ -39,7 +38,6 @@ import {
   markComplete,
   setError,
 } from '../utils/progressTracking';
-import { retryWithTimeout } from '../utils/retry';
 
 type SetupResult = {
   databaseName: string;
@@ -144,23 +142,12 @@ export const setupPlanetScale = async (
 
     if (!(await isComplete('planetscale', 'renameProductionBranch'))) {
       await onStepComplete?.('Waiting for cluster to initialize...');
-      // why: infra's branch wait throws on a 404, and a new database's main branch can 404 briefly.
-      await retryWithTimeout(
-        () =>
-          renamePlanetScaleBranch(planetscale, {
-            organization,
-            database: databaseName,
-            branch: 'main',
-            newName: 'prod',
-          }),
-        {
-          maxRetries: 20,
-          delayMs: 3000,
-          retryCondition: (error) =>
-            error instanceof ApiError && error.code === 'provider_not_found',
-          timeoutMessage: 'PlanetScale main branch did not appear within a minute',
-        },
-      );
+      await renamePlanetScaleBranch(planetscale, {
+        organization,
+        database: databaseName,
+        branch: 'main',
+        newName: 'prod',
+      });
       await markComplete('planetscale', 'renameProductionBranch');
       await onStepComplete?.();
     }
