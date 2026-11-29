@@ -14,7 +14,7 @@ import {
   buildProjectIntegration,
   buildProjectIntegrationResource,
 } from '@template/db/test';
-import type { ProjectResourceSpec } from '@template/shared/integrations';
+import type { ProjectResourceSpec } from '@template/shared/integrations/projectResourceSpecs';
 import { IntegrationProjectsSetup } from '@template/ui/components/projects/IntegrationProjectsSetup';
 import type { ProjectRecord } from '@template/ui/lib/projectContextQueries';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -198,7 +198,7 @@ describe('IntegrationProjectsSetup', () => {
     expect(createReq?.body).toEqual([
       {
         project: { name: 'web-app' },
-        resources: [{ integrationResourceId: repoNew.id, isIdentity: true }],
+        projectIntegrationResources: [{ integrationResourceId: repoNew.id, isIdentity: true }],
       },
     ]);
   });
@@ -299,7 +299,7 @@ describe('IntegrationProjectsSetup', () => {
     expect(createReq?.body).toEqual([
       {
         projectId: existingProject.id,
-        resources: [
+        projectIntegrationResources: [
           { integrationResourceId: repoA.id, isIdentity: false },
           { integrationResourceId: repoB.id, isIdentity: true },
         ],

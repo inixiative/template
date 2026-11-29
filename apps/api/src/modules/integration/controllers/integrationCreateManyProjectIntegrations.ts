@@ -14,11 +14,11 @@ export const integrationCreateManyProjectIntegrationsController = makeController
   async (c, respond) => {
     const permix = c.get('permix');
     const integration = contextResource<'integration'>(c);
-    const items = c.req.valid('json');
+    const entries = c.req.valid('json');
     const projectIntegrations = await createManyIntegrationProjectIntegrations(
       permix,
       integration.id,
-      items,
+      entries,
     );
     return respond.created(projectIntegrations);
   },

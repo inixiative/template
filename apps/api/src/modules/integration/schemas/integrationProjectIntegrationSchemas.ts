@@ -13,19 +13,23 @@ import { uuidV7Schema } from '@template/shared/utils';
 import { sanitizeRequestSchema } from '#/lib/routeTemplates/utils/sanitizeRequestSchema';
 import { projectCreateBodySchema } from '#/modules/project/schemas/projectSchemas';
 
-export const integrationCreateProjectIntegrationResourceItemSchema = z.object({
+export const projectIntegrationResourceUpsertSchema = z.object({
   integrationResourceId: uuidV7Schema,
   isIdentity: z.boolean().optional(),
 });
 
-export const integrationCreateProjectIntegrationItemSchema = z.object({
+export type ProjectIntegrationResourceUpsertInput = z.infer<
+  typeof projectIntegrationResourceUpsertSchema
+>;
+
+export const integrationCreateProjectIntegrationSchema = z.object({
   projectId: uuidV7Schema.optional(),
   project: sanitizeRequestSchema(projectCreateBodySchema).optional(),
-  resources: z.array(integrationCreateProjectIntegrationResourceItemSchema).max(200).optional(),
+  projectIntegrationResources: z.array(projectIntegrationResourceUpsertSchema).max(200).optional(),
 });
 
-export type IntegrationCreateProjectIntegrationItem = z.infer<
-  typeof integrationCreateProjectIntegrationItemSchema
+export type IntegrationCreateProjectIntegrationInput = z.infer<
+  typeof integrationCreateProjectIntegrationSchema
 >;
 
 export const integrationProjectIntegrationResponseSchema = ProjectIntegrationScalarSchema.extend({

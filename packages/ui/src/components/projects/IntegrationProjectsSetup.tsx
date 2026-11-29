@@ -5,12 +5,11 @@
  * @uses primitive:sdk, primitive:ui
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { IntegrationCreateManyProjectIntegrationsData } from '@template/sdk';
+import { isProjectCompatibleWithIntegration } from '@template/shared/integrations/projectIntegrationOwner';
 import {
-  isProjectCompatibleWithIntegration,
   type ProjectResourceSpec,
   projectResourceSpecsFor,
-} from '@template/shared/integrations';
+} from '@template/shared/integrations/projectResourceSpecs';
 import {
   Button,
   Card,
@@ -22,6 +21,17 @@ import {
   Select,
   SkeletonText,
 } from '@template/ui/components/primitives';
+import {
+  applyResourceAssignment,
+  buildIntegrationProjectsSavePlan,
+  buildProjectSelectOptions,
+  defaultProjectNameFor,
+  indexExistingAssignments,
+  type ResourceProjectAssignment,
+  resolveNextIsIdentity,
+  resolveResourceAssignment,
+  SKIP_RESOURCE,
+} from '@template/ui/components/projects/integrationProjectsAssignments';
 import { describeError } from '@template/ui/lib/describeError';
 import {
   type IntegrationSummaryRecord,
@@ -31,24 +41,8 @@ import {
   type ProjectRecord,
   projectIntegrationResourceDeleteMutationFn,
 } from '@template/ui/lib/projectContextQueries';
-import { groupBy, isPlainObject, keyBy } from 'lodash-es';
+import { keyBy } from 'lodash-es';
 import { useEffect, useMemo, useState } from 'react';
-
-const CREATE_NEW_PROJECT = '__new__';
-const SKIP_RESOURCE = '__skip__';
-
-type ResourceProjectAssignment = {
-  projectSelection: string;
-  isIdentity: boolean;
-};
-
-type ExistingResourceAssignment = {
-  id: string;
-  integrationResourceId: string;
-  projectId: string;
-  projectName: string;
-  isIdentity: boolean;
-};
 
 export type IntegrationProjectsSetupIntegration = Pick<
   IntegrationSummaryRecord,
@@ -64,17 +58,6 @@ export type IntegrationProjectsSetupProps = {
   onComplete?: () => void;
   onSkip?: () => void;
 };
-
-const defaultProjectNameFor = (
-  resource: { name: string; metadata?: unknown },
-  spec: ProjectResourceSpec,
-): string =>
-  spec.defaultProjectName({
-    name: resource.name,
-    metadata: isPlainObject(resource.metadata)
-      ? (resource.metadata as Record<string, unknown>)
-      : null,
-  });
 
 export const IntegrationProjectsSetup = ({
   integration,
@@ -126,7 +109,7 @@ export const IntegrationProjectsSetup = ({
     [projects, integration],
   );
 
-  const mappedIntegrationResources = useMemo(
+  const mappedResources = useMemo(
     () =>
       (resourcesQuery.data?.data ?? []).filter(
         (resource) => resource.status === 'tracked' && Boolean(specsByKind[resource.kind]),
@@ -135,24 +118,15 @@ export const IntegrationProjectsSetup = ({
   );
 
   const mappedResourceIds = useMemo(
-    () => new Set(mappedIntegrationResources.map((resource) => resource.id)),
-    [mappedIntegrationResources],
+    () => new Set(mappedResources.map((resource) => resource.id)),
+    [mappedResources],
   );
 
-  const existingAssignmentsByResourceId = useMemo(() => {
-    const flattened: ExistingResourceAssignment[] = (
-      projectIntegrationsQuery.data?.data ?? []
-    ).flatMap((projectIntegration) =>
-      projectIntegration.projectIntegrationResources.map((projectIntegrationResource) => ({
-        id: projectIntegrationResource.id,
-        integrationResourceId: projectIntegrationResource.integrationResourceId,
-        projectId: projectIntegration.projectId,
-        projectName: projectIntegration.project.name,
-        isIdentity: projectIntegrationResource.isIdentity,
-      })),
-    );
-    return groupBy(flattened, 'integrationResourceId');
-  }, [projectIntegrationsQuery.data]);
+  const loadedProjectIntegrations = projectIntegrationsQuery.data?.data ?? [];
+  const existingByResourceId = useMemo(
+    () => indexExistingAssignments(loadedProjectIntegrations),
+    [loadedProjectIntegrations],
+  );
 
   const projectIntegrationsTruncated =
     (projectIntegrationsQuery.data?.pagination?.totalPages ?? 1) > 1;
@@ -163,69 +137,17 @@ export const IntegrationProjectsSetup = ({
   const isLoading = resourcesQuery.isLoading || projectIntegrationsQuery.isLoading;
   const queryError = resourcesQuery.error ?? projectIntegrationsQuery.error;
 
-  const defaultAssignmentFor = (integrationResourceId: string): ResourceProjectAssignment => {
-    const primaryAssignment = existingAssignmentsByResourceId[integrationResourceId]?.[0];
-    if (primaryAssignment) {
-      return {
-        projectSelection: primaryAssignment.projectId,
-        isIdentity: primaryAssignment.isIdentity,
-      };
-    }
-    if (projectIntegrationsTruncated) {
-      return { projectSelection: SKIP_RESOURCE, isIdentity: false };
-    }
-    return { projectSelection: CREATE_NEW_PROJECT, isIdentity: true };
-  };
-
-  const assignmentFor = (integrationResourceId: string): ResourceProjectAssignment =>
-    assignments[integrationResourceId] ?? defaultAssignmentFor(integrationResourceId);
-
   const setAssignment = (integrationResourceId: string, next: ResourceProjectAssignment) =>
-    setAssignments((prev) => {
-      const updated: Record<string, ResourceProjectAssignment> = {
-        ...prev,
-        [integrationResourceId]: next,
-      };
-      if (
-        next.isIdentity &&
-        next.projectSelection !== CREATE_NEW_PROJECT &&
-        next.projectSelection !== SKIP_RESOURCE
-      ) {
-        for (const other of mappedIntegrationResources) {
-          if (other.id === integrationResourceId) continue;
-          const otherAssignment = prev[other.id] ?? defaultAssignmentFor(other.id);
-          if (
-            otherAssignment.projectSelection === next.projectSelection &&
-            otherAssignment.isIdentity
-          ) {
-            updated[other.id] = { ...otherAssignment, isIdentity: false };
-          }
-        }
-      }
-      return updated;
-    });
-
-  const hasOtherIdentityForProject = (
-    integrationResourceId: string,
-    projectId: string,
-  ): boolean => {
-    const inMappedResources = mappedIntegrationResources.some((other) => {
-      if (other.id === integrationResourceId) return false;
-      const otherAssignment = assignmentFor(other.id);
-      return otherAssignment.projectSelection === projectId && otherAssignment.isIdentity;
-    });
-    if (inMappedResources) return true;
-
-    const loadedProjectIntegration = (projectIntegrationsQuery.data?.data ?? []).find(
-      (projectIntegration) => projectIntegration.projectId === projectId,
+    setAssignments((prev) =>
+      applyResourceAssignment({
+        assignments: prev,
+        integrationResourceId,
+        next,
+        mappedResources,
+        existingByResourceId,
+        projectIntegrationsTruncated,
+      }),
     );
-    return (loadedProjectIntegration?.projectIntegrationResources ?? []).some(
-      (resourceLink) =>
-        resourceLink.isIdentity &&
-        resourceLink.integrationResourceId !== integrationResourceId &&
-        !mappedResourceIds.has(resourceLink.integrationResourceId),
-    );
-  };
 
   const handleSaveProjects = async () => {
     setPending(true);
@@ -233,83 +155,13 @@ export const IntegrationProjectsSetup = ({
     setErrorMessage('');
     let mutated = false;
     try {
-      const projectIntegrationResourceIdsToDelete: string[] = [];
-      const newProjectDrafts: {
-        defaultName: string;
-        fallbackName: string;
-        integrationResourceId: string;
-        isIdentity: boolean;
-      }[] = [];
-      const existingResourceUpdates: {
-        projectId: string;
-        integrationResourceId: string;
-        isIdentity: boolean;
-      }[] = [];
-
-      for (const resource of mappedIntegrationResources) {
-        const existingAssignments = existingAssignmentsByResourceId[resource.id] ?? [];
-        const primaryAssignment = existingAssignments[0];
-        const current = defaultAssignmentFor(resource.id);
-        const selected = assignmentFor(resource.id);
-        const changed =
-          (!primaryAssignment && selected.projectSelection !== SKIP_RESOURCE) ||
-          selected.projectSelection !== current.projectSelection ||
-          selected.isIdentity !== current.isIdentity;
-        if (!changed) continue;
-
-        // Only unlink the row's own displayed assignment so links from other projects remain intact.
-        if (primaryAssignment && primaryAssignment.projectId !== selected.projectSelection) {
-          projectIntegrationResourceIdsToDelete.push(primaryAssignment.id);
-        }
-
-        if (selected.projectSelection === SKIP_RESOURCE) continue;
-
-        if (selected.projectSelection === CREATE_NEW_PROJECT) {
-          const spec = specsByKind[resource.kind];
-          if (!spec) continue;
-          newProjectDrafts.push({
-            defaultName: defaultProjectNameFor(resource, spec),
-            fallbackName: resource.name,
-            integrationResourceId: resource.id,
-            isIdentity: selected.isIdentity,
-          });
-          continue;
-        }
-
-        existingResourceUpdates.push({
-          projectId: selected.projectSelection,
-          integrationResourceId: resource.id,
-          isIdentity: selected.isIdentity,
-        });
-      }
-
-      const defaultNameCounts = groupBy(newProjectDrafts, 'defaultName');
-      const newProjectItems: IntegrationCreateManyProjectIntegrationsData['body'] =
-        newProjectDrafts.map((draft) => ({
-          project: {
-            name:
-              (defaultNameCounts[draft.defaultName]?.length ?? 0) > 1
-                ? draft.fallbackName
-                : draft.defaultName,
-          },
-          resources: [
-            {
-              integrationResourceId: draft.integrationResourceId,
-              isIdentity: draft.isIdentity,
-            },
-          ],
-        }));
-
-      const groupedExistingItems: IntegrationCreateManyProjectIntegrationsData['body'] =
-        Object.entries(groupBy(existingResourceUpdates, 'projectId')).map(
-          ([projectId, resources]) => ({
-            projectId,
-            resources: resources.map(({ integrationResourceId, isIdentity }) => ({
-              integrationResourceId,
-              isIdentity,
-            })),
-          }),
-        );
+      const { projectIntegrationResourceIdsToDelete, payload } = buildIntegrationProjectsSavePlan({
+        mappedResources,
+        specsByKind,
+        assignments,
+        existingByResourceId,
+        projectIntegrationsTruncated,
+      });
 
       for (const projectIntegrationResourceId of projectIntegrationResourceIdsToDelete) {
         await projectIntegrationResourceDeleteMutationFn({
@@ -317,11 +169,6 @@ export const IntegrationProjectsSetup = ({
         });
         mutated = true;
       }
-
-      const payload: IntegrationCreateManyProjectIntegrationsData['body'] = [
-        ...newProjectItems,
-        ...groupedExistingItems,
-      ];
 
       if (payload.length > 0) {
         await integrationCreateManyProjectIntegrationsMutationFn({
@@ -366,12 +213,6 @@ export const IntegrationProjectsSetup = ({
     }
   };
 
-  const resolveNextIsIdentity = (integrationResourceId: string, projectSelection: string) => {
-    if (projectSelection === CREATE_NEW_PROJECT) return true;
-    if (projectSelection === SKIP_RESOURCE) return false;
-    return !hasOtherIdentityForProject(integrationResourceId, projectSelection);
-  };
-
   const singleSpec = specs.length === 1 ? specs[0] : undefined;
   const sectionHeading = singleSpec ? `${singleSpec.pluralLabel} as projects` : 'Set up projects';
 
@@ -399,22 +240,27 @@ export const IntegrationProjectsSetup = ({
         )}
         {!isLoading && !queryError && (resourcesTruncated || projectIntegrationsTruncated) && (
           <p className="text-sm text-muted-foreground">
-            Showing the first 100 items. Unlinked defaults are set to Skip to avoid duplicating
+            Showing the first 100 resources. Unlinked defaults are set to Skip to avoid duplicating
             projects on later pages.
           </p>
         )}
-        {!isLoading && !queryError && mappedIntegrationResources.length === 0 && (
+        {!isLoading && !queryError && mappedResources.length === 0 && (
           <p className="text-sm text-muted-foreground">No resources available yet.</p>
         )}
         {!isLoading &&
           !queryError &&
-          mappedIntegrationResources.map((resource) => {
+          mappedResources.map((resource) => {
             const spec = specsByKind[resource.kind];
             if (!spec) return null;
             const defaultName = defaultProjectNameFor(resource, spec);
-            const selected = assignmentFor(resource.id);
-            const existingResourceAssignments = existingAssignmentsByResourceId[resource.id] ?? [];
-            const additionalProjectCount = Math.max(0, existingResourceAssignments.length - 1);
+            const selected = resolveResourceAssignment(
+              assignments,
+              resource.id,
+              existingByResourceId,
+              projectIntegrationsTruncated,
+            );
+            const existingAssignments = existingByResourceId[resource.id] ?? [];
+            const additionalProjectCount = Math.max(0, existingAssignments.length - 1);
             const selectId = `integration-project-target-${resource.id}`;
             return (
               <div key={resource.id} className="flex flex-wrap items-center gap-3">
@@ -428,28 +274,23 @@ export const IntegrationProjectsSetup = ({
                     onChange={(projectSelection) =>
                       setAssignment(resource.id, {
                         projectSelection,
-                        isIdentity: resolveNextIsIdentity(resource.id, projectSelection),
+                        isIdentity: resolveNextIsIdentity({
+                          integrationResourceId: resource.id,
+                          projectSelection,
+                          assignments,
+                          mappedResources,
+                          mappedResourceIds,
+                          existingByResourceId,
+                          loadedProjectIntegrations,
+                          projectIntegrationsTruncated,
+                        }),
                       })
                     }
-                    options={[
-                      { value: CREATE_NEW_PROJECT, label: `New project: ${defaultName}` },
-                      ...compatibleProjects.map((project) => ({
-                        value: project.id,
-                        label: project.name,
-                      })),
-                      ...existingResourceAssignments
-                        .filter(
-                          (assignment) =>
-                            !compatibleProjects.some(
-                              (project) => project.id === assignment.projectId,
-                            ),
-                        )
-                        .map((assignment) => ({
-                          value: assignment.projectId,
-                          label: assignment.projectName,
-                        })),
-                      { value: SKIP_RESOURCE, label: 'Skip' },
-                    ]}
+                    options={buildProjectSelectOptions({
+                      defaultName,
+                      compatibleProjects,
+                      existingAssignments,
+                    })}
                   />
                   {additionalProjectCount > 0 && (
                     <p className="mt-1 text-xs text-muted-foreground">
@@ -484,9 +325,7 @@ export const IntegrationProjectsSetup = ({
         )}
         <div className="flex gap-2">
           <Button
-            disabled={
-              pending || isLoading || Boolean(queryError) || mappedIntegrationResources.length === 0
-            }
+            disabled={pending || isLoading || Boolean(queryError) || mappedResources.length === 0}
             onClick={() => void handleSaveProjects()}
           >
             Save projects

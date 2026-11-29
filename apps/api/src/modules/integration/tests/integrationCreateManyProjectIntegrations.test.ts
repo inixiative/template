@@ -145,11 +145,11 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
       [
         {
           project: { name: 'kingdom', description: 'From GitHub repo' },
-          resources: [{ integrationResourceId: repoA.id, isIdentity: true }],
+          projectIntegrationResources: [{ integrationResourceId: repoA.id, isIdentity: true }],
         },
         {
           projectId: existingProject.id,
-          resources: [{ integrationResourceId: repoB.id, isIdentity: false }],
+          projectIntegrationResources: [{ integrationResourceId: repoB.id, isIdentity: false }],
         },
       ],
     );
@@ -301,7 +301,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
       [
         {
           projectId: organizationProject.id,
-          resources: [{ integrationResourceId: repoA.id, isIdentity: true }],
+          projectIntegrationResources: [{ integrationResourceId: repoA.id, isIdentity: true }],
         },
       ],
     );
@@ -315,7 +315,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
       [
         {
           projectId: organizationProject.id,
-          resources: [{ integrationResourceId: repoA.id }],
+          projectIntegrationResources: [{ integrationResourceId: repoA.id }],
         },
       ],
     );
@@ -335,7 +335,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
       [
         {
           projectId: organizationProject.id,
-          resources: [{ integrationResourceId: repoB.id, isIdentity: true }],
+          projectIntegrationResources: [{ integrationResourceId: repoB.id, isIdentity: true }],
         },
       ],
     );
@@ -349,7 +349,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
       [
         {
           projectId: organizationProject.id,
-          resources: [{ integrationResourceId: repoB.id, isIdentity: false }],
+          projectIntegrationResources: [{ integrationResourceId: repoB.id, isIdentity: false }],
         },
       ],
     );
@@ -363,7 +363,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
       [
         {
           projectId: organizationProject.id,
-          resources: [
+          projectIntegrationResources: [
             { integrationResourceId: repoB.id, isIdentity: true },
             { integrationResourceId: repoA.id, isIdentity: false },
           ],
@@ -393,7 +393,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
       [
         {
           projectId: memberProject.id,
-          resources: [{ integrationResourceId: repoA.id, isIdentity: true }],
+          projectIntegrationResources: [{ integrationResourceId: repoA.id, isIdentity: true }],
         },
       ],
     );
@@ -469,7 +469,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
       ).status,
     ).toBe(422);
 
-    // Two isIdentity resources in one item -> 422
+    // Two isIdentity resources in one entry -> 422
     expect(
       (
         await request(
@@ -479,7 +479,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
           [
             {
               projectId: organizationProject.id,
-              resources: [
+              projectIntegrationResources: [
                 { integrationResourceId: repoA.id, isIdentity: true },
                 { integrationResourceId: repoB.id, isIdentity: true },
               ],
@@ -499,7 +499,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
           [
             {
               projectId: organizationProject.id,
-              resources: [{ integrationResourceId: otherRepo.id }],
+              projectIntegrationResources: [{ integrationResourceId: otherRepo.id }],
             },
           ],
         )
@@ -516,7 +516,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
           [
             {
               projectId: organizationProject.id,
-              resources: [{ integrationResourceId: untrackedRepo.id }],
+              projectIntegrationResources: [{ integrationResourceId: untrackedRepo.id }],
             },
           ],
         )

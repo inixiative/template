@@ -7,7 +7,7 @@
 import { createRoute } from '#/lib/routeTemplates';
 import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
-  integrationCreateProjectIntegrationItemSchema,
+  integrationCreateProjectIntegrationSchema,
   integrationProjectIntegrationResponseSchema,
 } from '#/modules/integration/schemas/integrationProjectIntegrationSchemas';
 import { Modules } from '#/modules/modules';
@@ -17,8 +17,8 @@ export const integrationCreateManyProjectIntegrationsRoute = createRoute({
   submodel: Modules.projectIntegration,
   many: true,
   description:
-    'Links this Integration (and optional IntegrationResources, with at most one isIdentity resource per link) to existing Projects or newly created Projects in a single transaction.',
+    'Links this Integration (and optional ProjectIntegrationResources, with at most one isIdentity resource per link) to existing Projects or newly created Projects in a single transaction.',
   middleware: [validatePermission('operate')],
-  bodySchema: integrationCreateProjectIntegrationItemSchema,
+  bodySchema: integrationCreateProjectIntegrationSchema,
   responseSchema: integrationProjectIntegrationResponseSchema,
 });

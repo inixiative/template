@@ -8,7 +8,7 @@ import type { ProjectIntegration } from '@template/db/generated/client/client';
 import {
   type OwnerScopeBoundary,
   projectIntegrationOwnerViolation,
-} from '@template/shared/integrations';
+} from '@template/shared/integrations/projectIntegrationOwner';
 import { uniq } from 'lodash-es';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
