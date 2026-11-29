@@ -85,7 +85,7 @@ const runPlanetscale = async (): Promise<void> => {
     if (!config.infisical.projectId) {
       throw new Error('Infisical projectId missing from config — run --section=infisical first.');
     }
-    const { setSecretAsync } = await import('./tasks/infisicalSetup');
+    const { setSecretAsync } = await import('./api/setSecretAsync');
     await setSecretAsync(config.infisical.projectId, 'root', 'PLANETSCALE_TOKEN_ID', tokenId);
     await setSecretAsync(config.infisical.projectId, 'root', 'PLANETSCALE_TOKEN', token);
     await updateConfigField('planetscale', 'tokenId', tokenId);
@@ -113,7 +113,7 @@ const runRailway = async (): Promise<void> => {
     if (!config.infisical.projectId) {
       throw new Error('Infisical projectId missing from config — run --section=infisical first.');
     }
-    const { setSecretAsync } = await import('./tasks/infisicalSetup');
+    const { setSecretAsync } = await import('./api/setSecretAsync');
     await setSecretAsync(config.infisical.projectId, 'root', 'RAILWAY_API_TOKEN', apiToken);
   }
 

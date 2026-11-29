@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { infisicalApi } from '../../api/infisical';
-import { infisicalRailwayApi } from '../../api/infisicalRailway';
-import { railwayApi } from '../../api/railway';
-import { createMockConfig, defaultConfig } from '../../tests/mocks';
+import { infisicalRecorder } from '../../api/infisicalRecorder';
+import { railwayRecorder } from '../../api/railwayRecorder';
+import { createMockConfig, createMockSystem, defaultConfig } from '../../tests/mocks';
 import type { ProjectConfig } from '../../utils/fetchProjectConfig';
 
 const config = createMockConfig();
+const system = createMockSystem();
 
 const cloneDefaultConfig = (): ProjectConfig => structuredClone(defaultConfig);
 const liveProjectName = process.env.PROJECT_NAME ?? cloneDefaultConfig().project.name;
@@ -68,44 +68,50 @@ const seedRailwayResumeState = (missingActions: string[]) => {
     Object.keys(defaultConfig.railway.progress).filter((key) => !missingActions.includes(key)),
   );
 
-  // fetchProjectEnvironments runs unconditionally (line 118 in railwaySetup.ts)
-  railwayApi.vcr.queue('fetchProjectEnvironments', 'default');
+  // the environment list runs on every setup
+  railwayRecorder.queue('http', 'environments.list.default');
 };
 
-/** Queue the 4 fetchSecret fixtures for the final return block in railwaySetup */
+/** The workspace token read and the existing Infisical connection, before the service syncs */
+const queueRailwayConnection = () => {
+  infisicalRecorder.queueMany('http', ['secrets.read.masked', 'railwayConnections.list.existing']);
+};
+
+/** The four secret reads the final return block makes */
 const queueFinalGetSecrets = () => {
-  infisicalApi.vcr.queue('fetchSecret', 'prodApiUrl');
-  infisicalApi.vcr.queue('fetchSecret', 'stagingApiUrl');
-  infisicalApi.vcr.queue('fetchSecret', 'prodRedisUrl');
-  infisicalApi.vcr.queue('fetchSecret', 'stagingRedisUrl');
+  infisicalRecorder.queueMany('http', [
+    'secrets.read.masked',
+    'secrets.read.masked',
+    'secrets.read.redisUrl',
+    'secrets.read.redisUrl',
+  ]);
+};
+
+const clearQueues = () => {
+  railwayRecorder.clearQueues();
+  infisicalRecorder.clearQueues();
+  config.clearAll();
+  system.clearAll();
 };
 
 config.install();
+system.install();
 
 describe('Railway Resume Scenario', () => {
   beforeEach(() => {
-    railwayApi.vcr.clearQueues();
-    infisicalApi.vcr.clearQueues();
-    infisicalRailwayApi.vcr.clearQueues();
-    config.clearAll();
+    clearQueues();
 
     seedRailwayResumeState(['storeStagingRedisUrl']);
-    railwayApi.vcr.queue('fetchRedisUrl', 'staging');
-    // storeStagingRedisUrl step calls setSecretAsync
-    infisicalApi.vcr.queue('setSecret', 'stagingRedisUrl');
-    // fetchOrCreateRailwayConnectionId() runs unconditionally at line 414 (resolvedConnectionId)
-    railwayApi.vcr.queue('fetchRailwayWorkspaceToken', 'default');
-    infisicalRailwayApi.vcr.queue('createRailwayConnection', 'default');
-    // final return block: 4 fetchSecret calls
+    // Railway's rendered variables come from the CLI (the API reads them unrendered)
+    system.stubExec('railway variables list', {
+      stdout: JSON.stringify({ REDIS_URL: 'redis://MASKED:MASKED@redis.railway.internal:6379' }),
+    });
+    infisicalRecorder.queue('http', 'secrets.set.ok');
+    queueRailwayConnection();
     queueFinalGetSecrets();
   });
 
-  afterEach(() => {
-    railwayApi.vcr.clearQueues();
-    infisicalApi.vcr.clearQueues();
-    infisicalRailwayApi.vcr.clearQueues();
-    config.clearAll();
-  });
+  afterEach(clearQueues);
 
   test('resumes only the missing staging Redis URL step', async () => {
     const { setupRailway } = await import(`../railwaySetup?real=${Date.now()}`);
@@ -118,23 +124,19 @@ describe('Railway Resume Scenario', () => {
     expect(result.prodRedisUrl).toEqual(expect.any(String));
     expect(result.stagingRedisUrl).toEqual(expect.any(String));
 
-    // All VCR cassettes consumed
-    expect(infisicalApi.vcr.isQueueEmpty()).toBe(true);
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
+    expect(railwayRecorder.isQueueEmpty()).toBe(true);
   }, 60_000);
 
   test('resumes only the missing prod API deployment step', async () => {
-    railwayApi.vcr.clearQueues();
-    infisicalApi.vcr.clearQueues();
-    infisicalRailwayApi.vcr.clearQueues();
-    config.clearAll();
+    clearQueues();
 
     seedRailwayResumeState(['ensureProdApiDeployment']);
-    // fetchOrCreateRailwayConnectionId() runs before ensureProdApiDeployment in the code flow
-    railwayApi.vcr.queue('fetchRailwayWorkspaceToken', 'default');
-    infisicalRailwayApi.vcr.queue('createRailwayConnection', 'default');
-    railwayApi.vcr.queue('fetchLatestDeployment', 'null');
-    railwayApi.vcr.queue('triggerServiceDeployment', 'default');
-    // final return block: 4 fetchSecret calls
+    queueRailwayConnection();
+    railwayRecorder.queueMany('http', [
+      'serviceInstances.read.noDeployment',
+      'serviceInstances.deployLatestCommit.ok',
+    ]);
     queueFinalGetSecrets();
 
     const { setupRailway } = await import(`../railwaySetup?real=${Date.now()}`);
@@ -150,7 +152,8 @@ describe('Railway Resume Scenario', () => {
     expect(result.prodApiUrl).toEqual(expect.any(String));
     expect(result.stagingApiUrl).toEqual(expect.any(String));
 
-    // All VCR cassettes consumed — no setSecret calls happened
-    expect(infisicalApi.vcr.isQueueEmpty()).toBe(true);
+    // every cassette consumed: the deployment was made and no secret was written
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
+    expect(railwayRecorder.isQueueEmpty()).toBe(true);
   }, 60_000);
 });

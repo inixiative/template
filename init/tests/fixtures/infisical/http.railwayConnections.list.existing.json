@@ -1,0 +1,12 @@
+{
+  "version": "http",
+  "status": 200,
+  "body": {
+    "appConnections": [
+      {
+        "id": "0f6f4b1e-8c1e-4d36-9a57-5d1d3c3a2f10",
+        "name": "template-railway"
+      }
+    ]
+  }
+}

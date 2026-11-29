@@ -1,10 +1,20 @@
+import { ApiError } from '@inixiative/api-client';
+import {
+  ensureInfisicalVercelConnection,
+  ensureInfisicalVercelSync,
+  ensureVercelProject,
+  type VercelEnvironmentTarget,
+  vercelOperations,
+} from '@inixiative/infra';
 import { githubApi } from '../api/github';
-import { infisicalVercelApi } from '../api/infisicalVercel';
-import { vercelApi } from '../api/vercel';
+import { infisicalClient } from '../api/infisicalClient';
+import { setSecretAsync } from '../api/setSecretAsync';
+import { vercelClient } from '../api/vercelClient';
+import { vercelCliToken } from '../api/vercelCliToken';
 import { updateConfigField, updateConfigFields } from '../utils/configHelpers';
+import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { isComplete, markComplete, setError } from '../utils/progressTracking';
-import { setSecretAsync } from './infisicalSetup';
 
 const buildVercelProductionUrl = (projectName: string, teamSlug: string): string => {
   return `https://${projectName}-${teamSlug}.vercel.app`;
@@ -17,6 +27,60 @@ const buildVercelBranchUrl = (
 ): string => {
   return `https://${projectName}-git-${branchName}-${teamSlug}.vercel.app`;
 };
+
+type VercelAppSyncInput = {
+  infisicalProjectId: string;
+  connectionId: string;
+  syncName: string;
+  infisicalEnvironment: string;
+  infisicalSecretPath: string;
+  vercelProjectId: string;
+  vercelProjectName: string;
+  vercelEnvironment: VercelEnvironmentTarget;
+  vercelTeamId: string;
+};
+
+const ensureVercelAppSync = (input: VercelAppSyncInput) =>
+  ensureInfisicalVercelSync(infisicalClient, {
+    projectId: input.infisicalProjectId,
+    connectionId: input.connectionId,
+    name: input.syncName,
+    description: `Sync ${input.infisicalEnvironment} secrets to Vercel ${input.vercelEnvironment} for ${input.vercelProjectName}`,
+    environment: input.infisicalEnvironment,
+    secretPath: input.infisicalSecretPath,
+    destinationConfig: {
+      app: input.vercelProjectId,
+      appName: input.vercelProjectName,
+      env: input.vercelEnvironment,
+      teamId: input.vercelTeamId,
+    },
+  });
+
+const configureVercelRootDirectory = (projectId: string, teamId: string, rootDirectory: string) =>
+  vercelOperations['projects.update'](vercelClient, { idOrName: projectId, teamId, rootDirectory });
+
+const createVercelStagingEnvironment = async (projectId: string, teamId: string) => {
+  try {
+    await vercelOperations['customEnvironments.create'](vercelClient, {
+      idOrName: projectId,
+      teamId,
+      slug: 'staging',
+      description: 'Staging environment',
+      branchMatcher: { type: 'equals', pattern: 'main' },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'vercel_custom_environment_limit') return;
+    throw error;
+  }
+};
+
+const linkVercelProjectToGitHub = (projectId: string, teamId: string, repo: string) =>
+  vercelOperations['projects.link'](vercelClient, {
+    idOrName: projectId,
+    teamId,
+    type: 'github',
+    repo,
+  });
 
 /**
  * Setup Vercel projects for web, admin, and superadmin apps
@@ -48,7 +112,9 @@ export const setupVercel = async (
     // Vercel Hobby + private org repo, manual `vercel --prod` workflow).
     const gitConnect = projectConfig.features.gitConnectFrontend.enabled;
     let vercelToken = '';
-    const teamSlug = (await vercelApi.listTeams()).find((team) => team.id === teamId)?.slug;
+    const teamSlug = (await vercelOperations['teams.list'](vercelClient, {})).find(
+      (team) => team.id === teamId,
+    )?.slug;
 
     if (!teamSlug) {
       throw new Error(
@@ -99,16 +165,13 @@ export const setupVercel = async (
         throw new Error('GITHUB_NOT_CONNECTED');
       }
 
-      // Check what GitHub integrations Vercel knows about
-      await vercelApi.checkGitHubIntegration();
-
       await markComplete('vercel', 'promptedForGithub');
       await syncConfig();
     }
 
     // Step 5: Store Vercel API token in Infisical
     if (!(await isComplete('vercel', 'storeVercelToken'))) {
-      vercelToken = await vercelApi.fetchVercelToken();
+      vercelToken = await vercelCliToken();
       await setSecretAsync(infisicalProjectId, 'root', 'VERCEL_API_TOKEN', vercelToken);
       await markComplete('vercel', 'storeVercelToken');
       await syncConfig();
@@ -117,15 +180,16 @@ export const setupVercel = async (
     // Step 6: Ensure Vercel connection exists in Infisical
     if (!connectionId || !(await isComplete('vercel', 'createInfisicalConnection'))) {
       if (!vercelToken) {
-        vercelToken = await vercelApi.fetchVercelToken();
+        vercelToken = await vercelCliToken();
       }
 
       if (!connectionId) {
-        connectionId = await infisicalVercelApi.createVercelConnection(
-          infisicalProjectId,
-          vercelToken,
-          `${projectName}-vercel-connection`,
-        );
+        const connection = await ensureInfisicalVercelConnection(infisicalClient, {
+          projectId: infisicalProjectId,
+          name: `${projectName}-vercel-connection`,
+          apiToken: vercelToken,
+        });
+        connectionId = connection.id;
         await updateConfigField('vercel', 'connectionId', connectionId);
       }
 
@@ -138,8 +202,10 @@ export const setupVercel = async (
     // Step 7: Create web project (idempotent — finds existing by name on retry)
     if (webEnabled && !(await isComplete('vercel', 'createWebProject'))) {
       const webProjectName = `${projectName}-web`;
-      const existing = await vercelApi.fetchProject(webProjectName, teamId);
-      const webProject = existing ?? (await vercelApi.createProject(webProjectName, teamId));
+      const webProject = await ensureVercelProject(vercelClient, {
+        name: webProjectName,
+        teamId,
+      });
 
       webProjectId = webProject.id;
       await updateConfigField('vercel', 'webProjectId', webProjectId);
@@ -149,9 +215,7 @@ export const setupVercel = async (
 
     // Step 8: Configure Web root directory
     if (webEnabled && !(await isComplete('vercel', 'configureWebRootDirectory'))) {
-      await vercelApi.updateProjectSettings(webProjectId, teamId, {
-        rootDirectory: 'apps/web',
-      });
+      await configureVercelRootDirectory(webProjectId, teamId, 'apps/web');
 
       await markComplete('vercel', 'configureWebRootDirectory');
       await syncConfig();
@@ -163,15 +227,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createWebStagingEnvironment'))
     ) {
-      try {
-        await vercelApi.createCustomEnvironment(webProjectId, teamId, 'Staging', 'main');
-      } catch (error) {
-        // Gracefully handle if custom environments not available (Hobby plan)
-        if (error instanceof Error && error.message.includes('Cannot create more than')) {
-        } else {
-          throw error;
-        }
-      }
+      await createVercelStagingEnvironment(webProjectId, teamId);
 
       await markComplete('vercel', 'createWebStagingEnvironment');
       await syncConfig();
@@ -179,12 +235,10 @@ export const setupVercel = async (
 
     // Step 10: Link Web project to GitHub
     if (webEnabled && gitConnect && !(await isComplete('vercel', 'linkWebGitHub'))) {
-      await vercelApi.linkGitHub(
+      await linkVercelProjectToGitHub(
         webProjectId,
-        projectConfig.project.organization,
-        projectConfig.project.name,
-        'main',
         teamId,
+        `${projectConfig.project.organization}/${projectConfig.project.name}`,
       );
 
       await markComplete('vercel', 'linkWebGitHub');
@@ -203,7 +257,7 @@ export const setupVercel = async (
 
     // Step 12: Create Infisical sync for Web → production
     if (webEnabled && !(await isComplete('vercel', 'createWebInfisicalSyncProd'))) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-prod-web`,
@@ -225,7 +279,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createWebInfisicalSyncStaging'))
     ) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-staging-web`,
@@ -247,7 +301,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createWebInfisicalSyncPreview'))
     ) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-preview-web`,
@@ -284,8 +338,10 @@ export const setupVercel = async (
     // Step 15: Create admin project (idempotent — finds existing by name on retry)
     if (adminEnabled && !(await isComplete('vercel', 'createAdminProject'))) {
       const adminProjectName = `${projectName}-admin`;
-      const existing = await vercelApi.fetchProject(adminProjectName, teamId);
-      const adminProject = existing ?? (await vercelApi.createProject(adminProjectName, teamId));
+      const adminProject = await ensureVercelProject(vercelClient, {
+        name: adminProjectName,
+        teamId,
+      });
 
       adminProjectId = adminProject.id;
       await updateConfigField('vercel', 'adminProjectId', adminProjectId);
@@ -295,9 +351,7 @@ export const setupVercel = async (
 
     // Step 16: Configure Admin root directory
     if (adminEnabled && !(await isComplete('vercel', 'configureAdminRootDirectory'))) {
-      await vercelApi.updateProjectSettings(adminProjectId, teamId, {
-        rootDirectory: 'apps/admin',
-      });
+      await configureVercelRootDirectory(adminProjectId, teamId, 'apps/admin');
 
       await markComplete('vercel', 'configureAdminRootDirectory');
       await syncConfig();
@@ -309,15 +363,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createAdminStagingEnvironment'))
     ) {
-      try {
-        await vercelApi.createCustomEnvironment(adminProjectId, teamId, 'Staging', 'main');
-      } catch (error) {
-        // Gracefully handle if custom environments not available (Hobby plan)
-        if (error instanceof Error && error.message.includes('Cannot create more than')) {
-        } else {
-          throw error;
-        }
-      }
+      await createVercelStagingEnvironment(adminProjectId, teamId);
 
       await markComplete('vercel', 'createAdminStagingEnvironment');
       await syncConfig();
@@ -325,12 +371,10 @@ export const setupVercel = async (
 
     // Step 18: Link Admin project to GitHub
     if (adminEnabled && gitConnect && !(await isComplete('vercel', 'linkAdminGitHub'))) {
-      await vercelApi.linkGitHub(
+      await linkVercelProjectToGitHub(
         adminProjectId,
-        projectConfig.project.organization,
-        projectConfig.project.name,
-        'main',
         teamId,
+        `${projectConfig.project.organization}/${projectConfig.project.name}`,
       );
 
       await markComplete('vercel', 'linkAdminGitHub');
@@ -348,7 +392,7 @@ export const setupVercel = async (
 
     // Step 20: Create Infisical sync for Admin → production
     if (adminEnabled && !(await isComplete('vercel', 'createAdminInfisicalSyncProd'))) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-prod-admin`,
@@ -370,7 +414,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createAdminInfisicalSyncStaging'))
     ) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-staging-admin`,
@@ -392,7 +436,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createAdminInfisicalSyncPreview'))
     ) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-preview-admin`,
@@ -429,9 +473,10 @@ export const setupVercel = async (
     // Step 23: Create superadmin project (idempotent — finds existing by name on retry)
     if (superadminEnabled && !(await isComplete('vercel', 'createSuperadminProject'))) {
       const superadminProjectName = `${projectName}-superadmin`;
-      const existing = await vercelApi.fetchProject(superadminProjectName, teamId);
-      const superadminProject =
-        existing ?? (await vercelApi.createProject(superadminProjectName, teamId));
+      const superadminProject = await ensureVercelProject(vercelClient, {
+        name: superadminProjectName,
+        teamId,
+      });
 
       superadminProjectId = superadminProject.id;
       await updateConfigField('vercel', 'superadminProjectId', superadminProjectId);
@@ -441,9 +486,7 @@ export const setupVercel = async (
 
     // Step 24: Configure Superadmin root directory
     if (superadminEnabled && !(await isComplete('vercel', 'configureSuperadminRootDirectory'))) {
-      await vercelApi.updateProjectSettings(superadminProjectId, teamId, {
-        rootDirectory: 'apps/superadmin',
-      });
+      await configureVercelRootDirectory(superadminProjectId, teamId, 'apps/superadmin');
 
       await markComplete('vercel', 'configureSuperadminRootDirectory');
       await syncConfig();
@@ -455,15 +498,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createSuperadminStagingEnvironment'))
     ) {
-      try {
-        await vercelApi.createCustomEnvironment(superadminProjectId, teamId, 'Staging', 'main');
-      } catch (error) {
-        // Gracefully handle if custom environments not available (Hobby plan)
-        if (error instanceof Error && error.message.includes('Cannot create more than')) {
-        } else {
-          throw error;
-        }
-      }
+      await createVercelStagingEnvironment(superadminProjectId, teamId);
 
       await markComplete('vercel', 'createSuperadminStagingEnvironment');
       await syncConfig();
@@ -471,12 +506,10 @@ export const setupVercel = async (
 
     // Step 26: Link Superadmin project to GitHub
     if (superadminEnabled && gitConnect && !(await isComplete('vercel', 'linkSuperadminGitHub'))) {
-      await vercelApi.linkGitHub(
+      await linkVercelProjectToGitHub(
         superadminProjectId,
-        projectConfig.project.organization,
-        projectConfig.project.name,
-        'main',
         teamId,
+        `${projectConfig.project.organization}/${projectConfig.project.name}`,
       );
 
       await markComplete('vercel', 'linkSuperadminGitHub');
@@ -498,7 +531,7 @@ export const setupVercel = async (
 
     // Step 28: Create Infisical sync for Superadmin → production
     if (superadminEnabled && !(await isComplete('vercel', 'createSuperadminInfisicalSyncProd'))) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-prod-superadmin`,
@@ -520,7 +553,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createSuperadminInfisicalSyncStaging'))
     ) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-staging-superadmin`,
@@ -542,7 +575,7 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createSuperadminInfisicalSyncPreview'))
     ) {
-      await infisicalVercelApi.ensureVercelSync({
+      await ensureVercelAppSync({
         infisicalProjectId,
         connectionId,
         syncName: `${projectName}-preview-superadmin`,
@@ -607,8 +640,7 @@ export const setupVercel = async (
       await syncConfig();
     }
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    await setError('vercel', errorMessage);
+    await setError('vercel', errorMessage(error));
     await syncConfig();
     throw error;
   }

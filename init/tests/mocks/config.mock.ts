@@ -348,6 +348,7 @@ export const createMockConfig = (overrides?: Partial<ProjectConfig>) => {
   });
 
   const mockUpdateConfigField = mock(async () => {});
+  const mockUpdateConfigFields = mock(async () => {});
   const mockClearError = mock(async () => {});
   const mockSetError = mock(async () => {});
   const mockClearProgress = mock(async (section: string) => {
@@ -356,6 +357,7 @@ export const createMockConfig = (overrides?: Partial<ProjectConfig>) => {
 
   const configHelperMocks = {
     updateConfigField: mockUpdateConfigField,
+    updateConfigFields: mockUpdateConfigFields,
   };
 
   const progressTrackingMocks = {

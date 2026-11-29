@@ -1,4 +1,12 @@
-import { planetscaleApi } from '../api/planetscale';
+import {
+  createPlanetScaleRoleWhenBranchReady,
+  ensurePlanetScaleBranch,
+  ensurePlanetScaleDatabase,
+  planetscaleRoleConnectionUrl,
+  renamePlanetScaleBranch,
+} from '@inixiative/infra';
+import { makePlanetScaleServiceClient } from '../api/makePlanetScaleServiceClient';
+import { errorMessage } from '../utils/errorMessage';
 import { execFileAsync } from '../utils/exec';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 
@@ -15,13 +23,14 @@ const initPrismaMigrationTable = async (connectionString: string): Promise<void>
     });
   } catch (error) {
     throw new Error(
-      `Failed to initialize Prisma migration table: ${error instanceof Error ? error.message : String(error)}`,
+      `Failed to initialize Prisma migration table: ${errorMessage(error, String(error))}`,
     );
   }
 };
 
+import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
-import { delay } from '../utils/delay';
 import {
   clearError,
   clearProgress,
@@ -29,8 +38,6 @@ import {
   markComplete,
   setError,
 } from '../utils/progressTracking';
-import { retryWithTimeout } from '../utils/retry';
-import { fetchSecretOrThrow, setSecretAsync } from './infisicalSetup';
 
 type SetupResult = {
   databaseName: string;
@@ -88,8 +95,6 @@ export const setupPlanetScale = async (
     // Variables to hold intermediate results
     let organization = config.planetscale.organization;
     const region = config.planetscale.region;
-    let _database = config.planetscale.database;
-    const _tokenId = config.planetscale.tokenId;
 
     // Step 0: Store organization and mark selected
     if (!(await isComplete('planetscale', 'selectOrg'))) {
@@ -117,157 +122,68 @@ export const setupPlanetScale = async (
       throw new Error('Service token required but not provided. Please restart setup.');
     }
 
-    // Suppressed for TUI: console.log(`\nSetting up PlanetScale database: ${databaseName}`);
-    // Suppressed for TUI: console.log(`  Organization: ${organization}`);
-    // Step 3: Create or get database
-    // NOTE: Database is created with single-node plan (non-HA) for development.
-    // IMPORTANT: Before production launch, upgrade to multi-replica plan for HA:
-    //   pscale database upgrade-plan <database> --org <org> --plan multi
-    //   This provides Primary + 2 replicas with 99.99% SLA
-    let _dbResult: Awaited<ReturnType<typeof planetscaleApi.fetchDatabase>> | undefined;
-    if (!(await isComplete('planetscale', 'createDB'))) {
-      try {
-        _dbResult = await planetscaleApi.createDatabase(organization, databaseName, region);
-      } catch (error) {
-        // Database might already exist
-        if (error instanceof Error && error.message.includes('already exists')) {
-          _dbResult = await planetscaleApi.fetchDatabase(organization, databaseName);
-        } else {
-          throw error;
-        }
-      }
-      _database = databaseName;
+    const planetscale = await makePlanetScaleServiceClient(infisicalProjectId);
 
-      // Save database name to config immediately so it shows in UI
+    // why: PS-5 is single-node (non-HA); run `pscale database upgrade-plan --plan multi` before launch.
+    if (!(await isComplete('planetscale', 'createDB'))) {
+      await ensurePlanetScaleDatabase(planetscale, {
+        organization,
+        name: databaseName,
+        region,
+        clusterSize: 'PS-5',
+        kind: 'postgresql',
+        replicas: 0,
+      });
+
       await updateConfigField('planetscale', 'database', databaseName);
       await markComplete('planetscale', 'createDB');
       await onStepComplete?.();
-    } else {
-      // Database already created, just fetch it
-      _dbResult = await planetscaleApi.fetchDatabase(organization, databaseName);
     }
 
-    // Step 4: Wait for database initial provisioning
-    // Give PlanetScale time to initialize (branch renaming has its own retry logic)
-    await onStepComplete?.('Waiting for database to initialize...');
-    await delay(5000);
-
-    // Step 5: Rename main branch to prod
-    // This preserves the production status and PS-5 cluster assignment
     if (!(await isComplete('planetscale', 'renameProductionBranch'))) {
-      try {
-        await retryWithTimeout(
-          () => planetscaleApi.renameBranch(organization, databaseName, 'main', 'prod'),
-          {
-            maxRetries: 100,
-            delayMs: 3000,
-            retryCondition: (error) => {
-              const msg = error.message.toLowerCase();
-              return (
-                msg.includes('still initializing') ||
-                msg.includes('not ready') ||
-                msg.includes('cluster is not ready')
-              );
-            },
-            timeoutMessage:
-              'Branch rename timed out after 5 minutes - cluster not fully initialized',
-            onRetry: async (attempt, maxRetries) => {
-              await onStepComplete?.(`Waiting for cluster... attempt ${attempt}/${maxRetries}`);
-            },
-          },
-        );
-      } catch (error) {
-        // If 'main' branch not found, it was already renamed to 'prod' in a previous run
-        const msg = error instanceof Error ? error.message.toLowerCase() : '';
-        if (msg.includes('not found') || msg.includes('does not exist')) {
-          // Verify 'prod' branch exists to confirm rename already happened
-          await planetscaleApi.fetchBranch(organization, databaseName, 'prod');
-        } else {
-          throw error;
-        }
-      }
+      await onStepComplete?.('Waiting for cluster to initialize...');
+      await renamePlanetScaleBranch(planetscale, {
+        organization,
+        database: databaseName,
+        branch: 'main',
+        newName: 'prod',
+      });
       await markComplete('planetscale', 'renameProductionBranch');
       await onStepComplete?.();
     }
 
-    // Step 6: Create staging branch (from prod)
-    let _stagingBranch: Awaited<ReturnType<typeof planetscaleApi.fetchBranch>> | undefined;
     if (!(await isComplete('planetscale', 'createStagingBranch'))) {
-      try {
-        _stagingBranch = await retryWithTimeout(
-          () => planetscaleApi.createBranch(organization, databaseName, 'staging', 'prod'),
-          {
-            maxRetries: 100,
-            delayMs: 3000,
-            retryCondition: (error) => {
-              const msg = error.message.toLowerCase();
-              return (
-                msg.includes('still initializing') ||
-                msg.includes('not ready') ||
-                msg.includes('cluster is not ready')
-              );
-            },
-            timeoutMessage:
-              'Staging branch creation timed out after 5 minutes - cluster not fully initialized',
-            onRetry: async (attempt, maxRetries) => {
-              await onStepComplete?.(`Waiting for cluster... attempt ${attempt}/${maxRetries}`);
-            },
-          },
-        );
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('already exists')) {
-          _stagingBranch = await planetscaleApi.fetchBranch(organization, databaseName, 'staging');
-        } else {
-          throw error;
-        }
-      }
+      await onStepComplete?.('Waiting for cluster to initialize...');
+      await ensurePlanetScaleBranch(planetscale, {
+        organization,
+        database: databaseName,
+        name: 'staging',
+        parentBranch: 'prod',
+      });
       await markComplete('planetscale', 'createStagingBranch');
       await onStepComplete?.();
-    } else {
-      // Staging branch already created, just fetch it
-      _stagingBranch = await planetscaleApi.fetchBranch(organization, databaseName, 'staging');
     }
 
-    // Step 7+8: Create roles and store connection strings atomically
-    // IMPORTANT: Role creation returns a one-time connection string that cannot be
-    // retrieved again. We must create the role AND store the string in a single atomic
-    // step. If we marked createProdRole complete separately, a crash before storing
-    // the connection string would leave us permanently stuck.
+    // why: a role's password is shown once, so creating it and storing its URL are one step.
+    const createRoleConnectionUrlOrThrow = async (branch: string, roleName: string) => {
+      const role = await createPlanetScaleRoleWhenBranchReady(planetscale, {
+        organization,
+        database: databaseName,
+        branch,
+        name: roleName,
+      });
+      const connectionUrl = planetscaleRoleConnectionUrl(role);
+      if (!connectionUrl)
+        throw new Error(`PlanetScale role ${roleName} came back without a password.`);
+      return connectionUrl;
+    };
+
     if (!(await isComplete('planetscale', 'storeProdConnectionString'))) {
       await onStepComplete?.('Creating production role...');
-      const productionPassword = await retryWithTimeout(
-        () =>
-          planetscaleApi.createRole(
-            organization,
-            databaseName,
-            'prod',
-            `${configProjectName}-production-init`,
-          ),
-        {
-          maxRetries: 100,
-          delayMs: 3000,
-          retryCondition: (error) => {
-            const msg = error.message.toLowerCase();
-            return (
-              msg.includes('still initializing') ||
-              msg.includes('not ready') ||
-              msg.includes('cluster is not ready')
-            );
-          },
-          timeoutMessage:
-            'Production role creation timed out after 5 minutes - cluster not fully initialized',
-          onRetry: async (attempt, maxRetries) => {
-            await onStepComplete?.(`Creating production role... attempt ${attempt}/${maxRetries}`);
-          },
-        },
+      const prodConnectionString = await createRoleConnectionUrlOrThrow(
+        'prod',
+        `${configProjectName}-production-init`,
       );
-
-      const prodConnectionString = productionPassword.connection_strings.general;
-      if (!prodConnectionString) {
-        throw new Error(
-          'Production connection string is empty. Check production role creation output.',
-        );
-      }
 
       await onStepComplete?.('Storing prod connection string in Infisical...');
       await setSecretAsync(
@@ -284,37 +200,10 @@ export const setupPlanetScale = async (
 
     if (!(await isComplete('planetscale', 'storeStagingConnectionString'))) {
       await onStepComplete?.('Creating staging role...');
-      const stagingPassword = await retryWithTimeout(
-        () =>
-          planetscaleApi.createRole(
-            organization,
-            databaseName,
-            'staging',
-            `${configProjectName}-staging-init`,
-          ),
-        {
-          maxRetries: 100,
-          delayMs: 3000,
-          retryCondition: (error) => {
-            const msg = error.message.toLowerCase();
-            return (
-              msg.includes('still initializing') ||
-              msg.includes('not ready') ||
-              msg.includes('cluster is not ready')
-            );
-          },
-          timeoutMessage:
-            'Staging role creation timed out after 5 minutes - cluster not fully initialized',
-          onRetry: async (attempt, maxRetries) => {
-            await onStepComplete?.(`Creating staging role... attempt ${attempt}/${maxRetries}`);
-          },
-        },
+      const stagingConnectionString = await createRoleConnectionUrlOrThrow(
+        'staging',
+        `${configProjectName}-staging-init`,
       );
-
-      const stagingConnectionString = stagingPassword.connection_strings.general;
-      if (!stagingConnectionString) {
-        throw new Error('Staging connection string is empty. Check staging role creation output.');
-      }
 
       await onStepComplete?.('Storing staging connection string in Infisical...');
       await setSecretAsync(
@@ -346,9 +235,7 @@ export const setupPlanetScale = async (
         await markComplete('planetscale', 'initProdMigrationTable');
         await onStepComplete?.();
       } catch (error) {
-        throw new Error(
-          `Failed to initialize prod migration table: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        );
+        throw new Error(`Failed to initialize prod migration table: ${errorMessage(error)}`);
       }
     }
 
@@ -367,9 +254,7 @@ export const setupPlanetScale = async (
         await markComplete('planetscale', 'initStagingMigrationTable');
         await onStepComplete?.();
       } catch (error) {
-        throw new Error(
-          `Failed to initialize staging migration table: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        );
+        throw new Error(`Failed to initialize staging migration table: ${errorMessage(error)}`);
       }
     }
 
@@ -410,7 +295,7 @@ export const setupPlanetScale = async (
       },
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+    const errorMsg = errorMessage(error);
     await setError('planetscale', errorMsg);
     throw error;
   }

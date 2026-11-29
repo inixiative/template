@@ -38,7 +38,7 @@ const databaseUrls: Record<string, string> = {
   staging: databaseUrl(databaseNames.staging),
 };
 
-mock.module('../infisicalSetup', () => ({
+mock.module('../../api/fetchSecretOrThrow', () => ({
   fetchSecretOrThrow: async (_key: string, options: { environment: string }) =>
     databaseUrls[options.environment],
 }));

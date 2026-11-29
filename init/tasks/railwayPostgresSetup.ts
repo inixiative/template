@@ -1,9 +1,14 @@
-import { railwayApi } from '../api/railway';
+import { railwayOperations } from '@inixiative/infra';
+import { fetchRailwayServiceVolume } from '../api/fetchRailwayServiceVolume';
+import { railwayClient } from '../api/railwayClient';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
+import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, isComplete, markComplete, setError } from '../utils/progressTracking';
+import { addRailwayDatabaseWithCli } from '../utils/railwayCli/addRailwayDatabaseWithCli';
+import { fetchRailwayVariableWhenSet } from '../utils/railwayCli/fetchRailwayVariableWhenSet';
 import { retryWithTimeout } from '../utils/retry';
-import { setSecretAsync } from './infisicalSetup';
 
 // Match Redis provisioning retry shape — Railway returns "provisioning" /
 // "deploying" errors while the database service is being created.
@@ -17,14 +22,21 @@ const provisioningRetry = (label: string, timeoutLabel: string) => ({
   timeoutMessage: `${label} ${timeoutLabel}`,
 });
 
-// fetchPostgresUrl polls until DATABASE_URL appears in service variables.
-const urlRetry = (label: string) => ({
-  maxRetries: 60,
-  delayMs: 5000,
-  retryCondition: (error: Error) =>
-    error.message.toLowerCase().includes('not found in service variables'),
-  timeoutMessage: `${label} did not expose DATABASE_URL within 5 minutes`,
-});
+const fetchPostgresUrlWhenSet = (projectId: string, serviceId: string, environmentName: string) =>
+  fetchRailwayVariableWhenSet({
+    projectId,
+    serviceId,
+    environmentName,
+    names: ['DATABASE_PRIVATE_URL', 'DATABASE_URL'],
+    attempts: 60,
+    delayMs: 5000,
+  });
+
+const renameRailwayService = (serviceId: string, name: string) =>
+  railwayOperations['services.rename'](railwayClient, { serviceId, name });
+
+const renameRailwayVolume = (volumeId: string, name: string) =>
+  railwayOperations['volumes.rename'](railwayClient, { volumeId, name });
 
 // volumeRetry: Railway populates the volume async after service creation.
 const volumeRetry = (label: string) => ({
@@ -39,7 +51,7 @@ const fetchVolume = async (
   serviceName: string,
   label: string,
 ): Promise<{ id: string; name: string }> => {
-  const volume = await railwayApi.fetchServiceVolume(projectId, serviceName);
+  const volume = await fetchRailwayServiceVolume(projectId, serviceName);
   if (!volume)
     throw new Error(`${label} volume not found yet. Retry once Railway finishes provisioning.`);
   return volume;
@@ -80,10 +92,11 @@ export const setupRailwayPostgres = async (onStepComplete?: () => Promise<void>)
     if (!(await isComplete('railwayPostgres', 'ensureProdPostgresService'))) {
       if (!prodServiceId) {
         const pg = await retryWithTimeout(
-          () => railwayApi.createPostgres(projectId, prodEnvironmentId, 'prod'),
+          () =>
+            addRailwayDatabaseWithCli({ projectId, environmentName: 'prod', database: 'postgres' }),
           provisioningRetry('Prod Postgres', 'provisioning timed out after 5 minutes'),
         );
-        prodServiceId = pg.id;
+        prodServiceId = pg;
         await updateConfigField('railwayPostgres', 'prodServiceId', prodServiceId);
       }
       await markComplete('railwayPostgres', 'ensureProdPostgresService');
@@ -105,24 +118,21 @@ export const setupRailwayPostgres = async (onStepComplete?: () => Promise<void>)
 
     if (!(await isComplete('railwayPostgres', 'renameProdPostgresService'))) {
       if (!prodServiceId) throw new Error('Prod Postgres service ID missing');
-      await railwayApi.renameService(prodServiceId, `${project}-prod-postgres`);
+      await renameRailwayService(prodServiceId, `${project}-prod-postgres`);
       await markComplete('railwayPostgres', 'renameProdPostgresService');
       await onStepComplete?.();
     }
 
     if (!(await isComplete('railwayPostgres', 'renameProdPostgresVolume'))) {
       if (!prodVolumeId) throw new Error('Prod Postgres volume ID missing');
-      await railwayApi.renameVolume(prodVolumeId, `${project}-prod-postgres-data`);
+      await renameRailwayVolume(prodVolumeId, `${project}-prod-postgres-data`);
       await markComplete('railwayPostgres', 'renameProdPostgresVolume');
       await onStepComplete?.();
     }
 
     if (!(await isComplete('railwayPostgres', 'storeProdPostgresUrl'))) {
       if (!prodServiceId) throw new Error('Prod Postgres service ID missing');
-      const url = await retryWithTimeout(
-        () => railwayApi.fetchPostgresUrl(prodServiceId, prodEnvironmentId, 'prod', projectId),
-        urlRetry('Prod Postgres'),
-      );
+      const url = await fetchPostgresUrlWhenSet(projectId, prodServiceId, 'prod');
       await setSecretAsync(infisicalProjectId, 'prod', 'DATABASE_URL', url, '/api');
       await markComplete('railwayPostgres', 'storeProdPostgresUrl');
       await onStepComplete?.();
@@ -135,10 +145,15 @@ export const setupRailwayPostgres = async (onStepComplete?: () => Promise<void>)
         throw new Error('Staging env missing despite staging being enabled');
       if (!stagingServiceId) {
         const pg = await retryWithTimeout(
-          () => railwayApi.createPostgres(projectId, stagingEnvironmentId, 'staging'),
+          () =>
+            addRailwayDatabaseWithCli({
+              projectId,
+              environmentName: 'staging',
+              database: 'postgres',
+            }),
           provisioningRetry('Staging Postgres', 'provisioning timed out after 5 minutes'),
         );
-        stagingServiceId = pg.id;
+        stagingServiceId = pg;
         await updateConfigField('railwayPostgres', 'stagingServiceId', stagingServiceId);
       }
       await markComplete('railwayPostgres', 'ensureStagingPostgresService');
@@ -160,14 +175,14 @@ export const setupRailwayPostgres = async (onStepComplete?: () => Promise<void>)
 
     if (stagingEnabled && !(await isComplete('railwayPostgres', 'renameStagingPostgresService'))) {
       if (!stagingServiceId) throw new Error('Staging Postgres service ID missing');
-      await railwayApi.renameService(stagingServiceId, `${project}-staging-postgres`);
+      await renameRailwayService(stagingServiceId, `${project}-staging-postgres`);
       await markComplete('railwayPostgres', 'renameStagingPostgresService');
       await onStepComplete?.();
     }
 
     if (stagingEnabled && !(await isComplete('railwayPostgres', 'renameStagingPostgresVolume'))) {
       if (!stagingVolumeId) throw new Error('Staging Postgres volume ID missing');
-      await railwayApi.renameVolume(stagingVolumeId, `${project}-staging-postgres-data`);
+      await renameRailwayVolume(stagingVolumeId, `${project}-staging-postgres-data`);
       await markComplete('railwayPostgres', 'renameStagingPostgresVolume');
       await onStepComplete?.();
     }
@@ -176,11 +191,7 @@ export const setupRailwayPostgres = async (onStepComplete?: () => Promise<void>)
       if (!stagingServiceId) throw new Error('Staging Postgres service ID missing');
       if (!stagingEnvironmentId)
         throw new Error('Staging env missing despite staging being enabled');
-      const url = await retryWithTimeout(
-        () =>
-          railwayApi.fetchPostgresUrl(stagingServiceId, stagingEnvironmentId, 'staging', projectId),
-        urlRetry('Staging Postgres'),
-      );
+      const url = await fetchPostgresUrlWhenSet(projectId, stagingServiceId, 'staging');
       await setSecretAsync(infisicalProjectId, 'staging', 'DATABASE_URL', url, '/api');
       await markComplete('railwayPostgres', 'storeStagingPostgresUrl');
       await onStepComplete?.();
@@ -188,7 +199,7 @@ export const setupRailwayPostgres = async (onStepComplete?: () => Promise<void>)
 
     await updateConfigField('railwayPostgres', 'configProjectName', config.project.name);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error, String(error));
     await setError('railwayPostgres', message);
     throw error;
   }

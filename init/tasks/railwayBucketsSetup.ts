@@ -1,26 +1,29 @@
-import { railwayApi } from '../api/railway';
+import type { ApiError } from '@inixiative/api-client';
+import { ensureRailwayBucket, railwayOperations } from '@inixiative/infra';
+import { railwayClient } from '../api/railwayClient';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
+import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, isComplete, markComplete, setError } from '../utils/progressTracking';
-import { retryWithTimeout } from '../utils/retry';
-import { setSecretAsync } from './infisicalSetup';
 
-const ensureBucketRetry = (label: string) => ({
-  maxRetries: 20,
-  delayMs: 3000,
-  retryCondition: (error: Error) => {
-    const msg = error.message.toLowerCase();
-    return msg.includes('provisioning') || msg.includes('deploying') || msg.includes('rate limit');
-  },
-  timeoutMessage: `${label} provisioning timed out after 1 minute`,
-});
+const ensureBucketRetry = { attempts: 20, delayMs: () => 3000 };
 
-const credentialsRetry = (label: string) => ({
-  maxRetries: 60,
-  delayMs: 5000,
-  retryCondition: (error: Error) => error.message.toLowerCase().includes('credentials not ready'),
-  timeoutMessage: `${label} did not expose S3 credentials within 5 minutes`,
-});
+const credentialsRetry = {
+  attempts: 60,
+  retryOn: (error: ApiError) => error.code === 'provider_temporarily_unavailable',
+  delayMs: () => 5000,
+};
+
+const ensureBucket = (projectId: string, name: string) =>
+  ensureRailwayBucket(railwayClient, { projectId, name }, { retry: ensureBucketRetry });
+
+const fetchBucketCredentials = (bucketId: string, environmentId: string, projectId: string) =>
+  railwayOperations['bucketCredentials.read'](
+    railwayClient,
+    { bucketId, environmentId, projectId },
+    { retry: credentialsRetry },
+  );
 
 const writeBucketCredentials = async (
   infisicalProjectId: string,
@@ -30,14 +33,12 @@ const writeBucketCredentials = async (
   railwayEnvironmentId: string,
   railwayProjectId: string,
 ): Promise<void> => {
-  const system = await retryWithTimeout(
-    () => railwayApi.fetchBucketCredentials(systemBucketId, railwayEnvironmentId, railwayProjectId),
-    credentialsRetry(`${infisicalEnvironment} system bucket`),
+  const system = await fetchBucketCredentials(
+    systemBucketId,
+    railwayEnvironmentId,
+    railwayProjectId,
   );
-  const user = await retryWithTimeout(
-    () => railwayApi.fetchBucketCredentials(userBucketId, railwayEnvironmentId, railwayProjectId),
-    credentialsRetry(`${infisicalEnvironment} user bucket`),
-  );
+  const user = await fetchBucketCredentials(userBucketId, railwayEnvironmentId, railwayProjectId);
 
   // System + user buckets share account-level credentials (endpoint, region, keys).
   // Bucket names differ — one per bucket. urlStyle is path|virtual; map to STORAGE_FORCE_PATH_STYLE.
@@ -134,10 +135,7 @@ export const setupRailwayBuckets = async (onStepComplete?: () => Promise<void>):
 
     if (!(await isComplete('railwayBuckets', 'ensureProdSystemBucket'))) {
       if (!prodSystemBucketId) {
-        const bucket = await retryWithTimeout(
-          () => railwayApi.ensureBucket(projectId, `${project}-prod-system`),
-          ensureBucketRetry('Prod system bucket'),
-        );
+        const bucket = await ensureBucket(projectId, `${project}-prod-system`);
         prodSystemBucketId = bucket.id;
         await updateConfigField('railwayBuckets', 'prodSystemServiceId', prodSystemBucketId);
       }
@@ -147,10 +145,7 @@ export const setupRailwayBuckets = async (onStepComplete?: () => Promise<void>):
 
     if (!(await isComplete('railwayBuckets', 'ensureProdUserBucket'))) {
       if (!prodUserBucketId) {
-        const bucket = await retryWithTimeout(
-          () => railwayApi.ensureBucket(projectId, `${project}-prod-user`),
-          ensureBucketRetry('Prod user bucket'),
-        );
+        const bucket = await ensureBucket(projectId, `${project}-prod-user`);
         prodUserBucketId = bucket.id;
         await updateConfigField('railwayBuckets', 'prodUserServiceId', prodUserBucketId);
       }
@@ -178,10 +173,7 @@ export const setupRailwayBuckets = async (onStepComplete?: () => Promise<void>):
       if (!stagingEnvironmentId)
         throw new Error('Staging env missing despite staging being enabled');
       if (!stagingSystemBucketId) {
-        const bucket = await retryWithTimeout(
-          () => railwayApi.ensureBucket(projectId, `${project}-staging-system`),
-          ensureBucketRetry('Staging system bucket'),
-        );
+        const bucket = await ensureBucket(projectId, `${project}-staging-system`);
         stagingSystemBucketId = bucket.id;
         await updateConfigField('railwayBuckets', 'stagingSystemServiceId', stagingSystemBucketId);
       }
@@ -191,10 +183,7 @@ export const setupRailwayBuckets = async (onStepComplete?: () => Promise<void>):
 
     if (stagingEnabled && !(await isComplete('railwayBuckets', 'ensureStagingUserBucket'))) {
       if (!stagingUserBucketId) {
-        const bucket = await retryWithTimeout(
-          () => railwayApi.ensureBucket(projectId, `${project}-staging-user`),
-          ensureBucketRetry('Staging user bucket'),
-        );
+        const bucket = await ensureBucket(projectId, `${project}-staging-user`);
         stagingUserBucketId = bucket.id;
         await updateConfigField('railwayBuckets', 'stagingUserServiceId', stagingUserBucketId);
       }
@@ -221,7 +210,7 @@ export const setupRailwayBuckets = async (onStepComplete?: () => Promise<void>):
 
     await updateConfigField('railwayBuckets', 'configProjectName', config.project.name);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error, String(error));
     await setError('railwayBuckets', message);
     throw error;
   }

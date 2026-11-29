@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { githubApi } from '../../api/github';
-import { infisicalVercelApi } from '../../api/infisicalVercel';
-import { vercelApi } from '../../api/vercel';
+import { infisicalRecorder } from '../../api/infisicalRecorder';
+import { vercelRecorder } from '../../api/vercelRecorder';
 import { createMockConfig, defaultConfig } from '../../tests/mocks';
 import type { ProjectConfig } from '../../utils/fetchProjectConfig';
 
@@ -16,8 +16,8 @@ config.install();
 
 describe('Vercel Bootstrap Resume Scenario', () => {
   beforeEach(() => {
-    infisicalVercelApi.vcr.clearQueues();
-    vercelApi.vcr.clearQueues();
+    infisicalRecorder.clearQueues();
+    vercelRecorder.clearQueues();
     githubApi.vcr.clearQueues();
     config.clearAll();
 
@@ -52,15 +52,18 @@ describe('Vercel Bootstrap Resume Scenario', () => {
       ),
     );
 
-    // listTeams runs unconditionally (line 51 in vercelSetup.ts)
-    vercelApi.vcr.queue('listTeams', 'default');
-    // createInfisicalConnection not complete → createVercelConnection
-    infisicalVercelApi.vcr.queue('createVercelConnection', 'default');
+    // the team list runs on every setup
+    vercelRecorder.queue('http', 'teams.list.default');
+    // createInfisicalConnection: none exists yet, so one is created
+    infisicalRecorder.queueMany('http', [
+      'vercelConnections.list.none',
+      'vercelConnections.create.default',
+    ]);
   });
 
   afterEach(() => {
-    infisicalVercelApi.vcr.clearQueues();
-    vercelApi.vcr.clearQueues();
+    infisicalRecorder.clearQueues();
+    vercelRecorder.clearQueues();
     githubApi.vcr.clearQueues();
     config.clearAll();
   });
@@ -71,7 +74,7 @@ describe('Vercel Bootstrap Resume Scenario', () => {
 
     await setupVercel(liveTeamId, 'Template Team', syncConfigMock);
 
-    // createVercelConnection was called — verified by config update
+    // the created connection's id was recorded
     expect(config.mocks.updateConfigField).toHaveBeenCalledWith(
       'vercel',
       'connectionId',
@@ -80,7 +83,7 @@ describe('Vercel Bootstrap Resume Scenario', () => {
     expect(config.mocks.markComplete).toHaveBeenCalledWith('vercel', 'createInfisicalConnection');
 
     // No other API calls happened — VCR would throw if they did (no cassettes queued)
-    expect(infisicalVercelApi.vcr.isQueueEmpty()).toBe(true);
-    expect(vercelApi.vcr.isQueueEmpty()).toBe(true);
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
+    expect(vercelRecorder.isQueueEmpty()).toBe(true);
   }, 60_000);
 });

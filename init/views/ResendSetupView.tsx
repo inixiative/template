@@ -1,13 +1,14 @@
+import { resendOperations } from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useMemo, useState } from 'react';
-import { fetchResendDomain } from '../api/resend';
+import { makeResendClient } from '../api/makeResendClient';
 import { StepProgress } from '../components/StepProgress';
 import {
   confirmResendDnsSetup,
   type DnsVerificationResult,
-  ensureResendDomain,
+  ensureResendSendingDomain,
   fetchInfisicalProjectIdOrThrow,
   fetchStoredResendApiKeyOrThrow,
   storeResendApiKey,
@@ -16,6 +17,7 @@ import {
 import { resendProgressItems } from '../tasks/resendSteps';
 import { updateConfigField } from '../utils/configHelpers';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig, type ProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, clearProgress, setError } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
@@ -107,8 +109,10 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
 
       // If we already have the domainId, fetch directly (avoids upsert round-trip)
       const domain = storedDomainId
-        ? await fetchResendDomain(apiKey, storedDomainId)
-        : await ensureResendDomain(projectId, currentFromAddress);
+        ? await resendOperations['domains.read'](makeResendClient(apiKey), {
+            domainId: storedDomainId,
+          })
+        : await ensureResendSendingDomain(projectId, currentFromAddress);
 
       setFromAddress(currentFromAddress);
       setDnsRecords(
@@ -122,7 +126,7 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
       await syncConfig();
       setViewState('dns-records');
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Failed to load domain details';
+      const message = errorMessage(cause, 'Failed to load domain details');
       await setError('resend', message);
       await syncConfig();
       setViewState('status');
@@ -178,7 +182,11 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
 
       if (!updatedProgress.addDomain) {
         setActiveAction('Registering domain with Resend...');
-        const domain = await ensureResendDomain(projectId, nextFromAddress, apiKey || undefined);
+        const domain = await ensureResendSendingDomain(
+          projectId,
+          nextFromAddress,
+          apiKey || undefined,
+        );
         setFromAddress(nextFromAddress);
         setDnsRecords(
           domain.records.map((record) => ({
@@ -195,7 +203,7 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
         setViewState('dns-records');
       }
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Resend setup failed';
+      const message = errorMessage(cause, 'Resend setup failed');
       await setError('resend', message);
       await syncConfig();
       setViewState('status');
@@ -293,7 +301,7 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
         // Stay on dns-records view so user can see what's failing and retry
       }
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Failed to confirm DNS';
+      const message = errorMessage(cause, 'Failed to confirm DNS');
       await setError('resend', message);
       await syncConfig();
       setViewState('status');

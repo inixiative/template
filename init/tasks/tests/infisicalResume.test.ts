@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { infisicalApi } from '../../api/infisical';
+import { infisicalRecorder } from '../../api/infisicalRecorder';
 import { createMockConfig, defaultConfig } from '../../tests/mocks';
 import type { ProjectConfig } from '../../utils/fetchProjectConfig';
 
@@ -13,7 +13,7 @@ config.install();
 
 describe('Infisical Resume Scenario', () => {
   beforeEach(() => {
-    infisicalApi.vcr.clearQueues();
+    infisicalRecorder.clearQueues();
     config.clearAll();
 
     config.setConfig({
@@ -91,22 +91,30 @@ describe('Infisical Resume Scenario', () => {
       'ensureStagingWebhookSigningKeys',
     ]);
 
-    // renameEnv not complete → fetchProject (dev already renamed to root in recorded fixture)
-    infisicalApi.vcr.queue('fetchProject', 'withDevEnv');
-    // createStagingAdminEnvImport not complete → createSecretImport
-    infisicalApi.vcr.queue('createSecretImport', 'stagingAdmin');
-    // 3 always-run setSecretAsync calls (NODE_ENV, ENVIRONMENT×2)
-    infisicalApi.vcr.queue('setSecret', 'nodeEnv');
-    infisicalApi.vcr.queue('setSecret', 'envProd');
-    infisicalApi.vcr.queue('setSecret', 'envStaging');
-    // Encryption-keys step always iterates (no isComplete guard) so we can
-    // detect newly-added ENCRYPTED_MODELS prefixes (AUTH_PROVIDER_SECRETS,
-    // JWKS_PRIVATE_KEY, TWO_FACTOR_SECRET) × 2 envs × 2 keys (VERSION, KEY_CURRENT).
-    for (let i = 0; i < 12; i++) infisicalApi.vcr.queue('fetchSecret', 'prodApiUrl');
+    // renameEnv: the project already has root, so nothing is renamed
+    infisicalRecorder.queue('http', 'projects.read.renamedRootEnv');
+    // createStagingAdminEnvImport: no import yet, so one is created
+    infisicalRecorder.queueMany('http', [
+      'secretImports.list.none',
+      'secretImports.create.stagingAdmin',
+    ]);
+    // the always-run NODE_ENV and ENVIRONMENT×2 writes
+    infisicalRecorder.queueMany('http', ['secrets.set.ok', 'secrets.set.ok', 'secrets.set.ok']);
+    // webhook keys are re-read every run; a masked value is not a key, so each env's pair is rewritten
+    for (let i = 0; i < 2; i++) {
+      infisicalRecorder.queueMany('http', [
+        'secrets.read.masked',
+        'secrets.read.masked',
+        'secrets.set.ok',
+        'secrets.set.ok',
+      ]);
+    }
+    // encryption keys always re-read: 3 ENCRYPTED_MODELS prefixes × 2 envs × (VERSION, KEY_CURRENT)
+    for (let i = 0; i < 12; i++) infisicalRecorder.queue('http', 'secrets.read.masked');
   });
 
   afterEach(() => {
-    infisicalApi.vcr.clearQueues();
+    infisicalRecorder.clearQueues();
     config.clearAll();
   });
 
@@ -115,7 +123,7 @@ describe('Infisical Resume Scenario', () => {
 
     await setupInfisical('org-123');
 
-    // createFolder not called — if it were, VCR would throw (no cassette queued)
+    // no folder call: VCR throws on a request with no cassette queued
 
     expect(config.mocks.markComplete).toHaveBeenCalledWith('infisical', 'renameEnv');
     expect(config.mocks.markComplete).toHaveBeenCalledWith(
@@ -138,6 +146,6 @@ describe('Infisical Resume Scenario', () => {
     );
 
     // All VCR cassettes consumed — no extra setSecret/fetchSecret calls happened
-    expect(infisicalApi.vcr.isQueueEmpty()).toBe(true);
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
   }, 60_000);
 });
