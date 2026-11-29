@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
+import {
+  childRelations,
+  parentRelations,
+  reviveGraphCycle,
+  reviveOrder,
+} from '#/hooks/softDeleteCascade/childRelations';
 
 describe('childRelations', () => {
   it('a polymorphic arm reaches only the rows of its own arm, though a deeper arm shares its keys', () => {
@@ -19,5 +24,39 @@ describe('childRelations', () => {
       ({ model }) => model === 'SpaceUser',
     );
     expect(spaceUsers?.arm).toEqual({});
+  });
+
+  it('parentRelations exposes all non-exempt parents for a multi-parent model', () => {
+    const parentModels = parentRelations('ProjectIntegration')
+      .map((parent) => parent.parentModel)
+      .sort();
+    expect(parentModels).toEqual(['Integration', 'Project']);
+  });
+
+  it('reviveOrder places all parents before their multi-parent children', () => {
+    const order = reviveOrder();
+    expect(order.indexOf('ProjectIntegration')).toBeGreaterThan(order.indexOf('Integration'));
+    expect(order.indexOf('ProjectIntegration')).toBeGreaterThan(order.indexOf('Project'));
+    expect(order.indexOf('IntegrationResource')).toBeGreaterThan(order.indexOf('Integration'));
+    expect(order.indexOf('ProjectIntegrationResource')).toBeGreaterThan(
+      order.indexOf('IntegrationResource'),
+    );
+    expect(order.indexOf('ProjectIntegrationResource')).toBeGreaterThan(order.indexOf('Project'));
+
+    expect(order.indexOf('SpaceUser')).toBeGreaterThan(order.indexOf('OrganizationUser'));
+    expect(order.indexOf('SpaceUser')).toBeGreaterThan(order.indexOf('Space'));
+    expect(order.indexOf('Artifact')).toBeGreaterThan(order.indexOf('SpaceUser'));
+    expect(order.indexOf('ArtifactPermission')).toBeGreaterThan(order.indexOf('Artifact'));
+  });
+
+  it('reviveOrder excludes SKIP_REVIVE, HARD_DELETE_ON_TOMBSTONE, and CLOSE_ON_PARENT_DELETE models', () => {
+    const order = reviveOrder();
+    expect(order).not.toContain('Token');
+    expect(order).not.toContain('Session');
+    expect(order).not.toContain('Inquiry');
+  });
+
+  it('reviveGraphCycle reports an acyclic revivable schema graph', () => {
+    expect(reviveGraphCycle()).toBeNull();
   });
 });

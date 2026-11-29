@@ -50,6 +50,7 @@ export const registerHooks = () => {
   registerRuleReferenceTargetHook();
   registerSegmentConditionsHook();
   registerValidateSegmentMemberIsCustomerOfSegmentOwnerHook();
+  // why: softDeleteCascade must precede ownerRootArtifact so revived owners restore their original root artifacts before repair runs.
   registerSoftDeleteCascadeHook();
   registerOwnerRootArtifactHook();
   registerArtifactTreeHook();

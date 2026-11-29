@@ -4,19 +4,29 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { fieldOf } from '@inixiative/field-map';
+import { fieldOf, hasColumn, isScalarField } from '@inixiative/field-map';
 import {
   HARD_DELETE_ON_TOMBSTONE,
   hasDeletedAt,
   isHardDeletedOnTombstone,
   isModelName,
   modelNames,
+  SINGLETON_ON_REVIVE,
+  type SingletonOnReviveRule,
   SKIP_REVIVE,
   SOFT_DELETE_MODEL_SET,
   SOFT_DELETE_MODELS,
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
+import {
+  fieldsRefusedAfterCreate,
+  immutableFieldsForModel,
+} from '#/hooks/immutableFields/registry';
+import {
+  childRelations,
+  isRevivableModel,
+  reviveGraphCycle,
+} from '#/hooks/softDeleteCascade/childRelations';
 import {
   CLOSE_ON_PARENT_DELETE,
   isClosedOnParentDelete,
@@ -92,6 +102,84 @@ export const closeOnParentDeleteViolations = (
       );
   });
 
+export const singletonOnReviveViolations = (
+  registry: Record<string, SingletonOnReviveRule | undefined> = SINGLETON_ON_REVIVE,
+): string[] => {
+  const violations: string[] = [];
+
+  for (const [model, rule] of Object.entries(registry)) {
+    if (!rule) continue;
+    if (!isModelName(model)) {
+      violations.push(
+        `${model} is listed in SINGLETON_ON_REVIVE but is not a model in the schema.`,
+      );
+      continue;
+    }
+    if (!hasDeletedAt(model)) {
+      violations.push(
+        `${model} is listed in SINGLETON_ON_REVIVE but has no deletedAt column; it is never revived by the cascade.`,
+      );
+      continue;
+    }
+    if (!isRevivableModel(model)) {
+      violations.push(
+        `${model} is listed in SINGLETON_ON_REVIVE but is never revived (listed in HARD_DELETE_ON_TOMBSTONE, SKIP_REVIVE, or CLOSE_ON_PARENT_DELETE).`,
+      );
+      continue;
+    }
+
+    const idField = fieldOf(prismaMap, model, 'id');
+    if (!idField || !isScalarField(idField)) {
+      violations.push(
+        `${model} is listed in SINGLETON_ON_REVIVE but has no scalar id column for per-row demotion.`,
+      );
+    }
+
+    if (!rule.scopeFields.length) {
+      violations.push(`${model} has a SINGLETON_ON_REVIVE rule with no scopeFields.`);
+    }
+    for (const scopeField of rule.scopeFields) {
+      const def = fieldOf(prismaMap, model, scopeField);
+      if (!def || !hasColumn(def)) {
+        violations.push(
+          `${model}.${scopeField} in SINGLETON_ON_REVIVE.scopeFields is not a column field on ${model}.`,
+        );
+      }
+    }
+
+    const singletonDef = fieldOf(prismaMap, model, rule.singletonField);
+    if (!singletonDef || !hasColumn(singletonDef)) {
+      violations.push(
+        `${model}.${rule.singletonField} in SINGLETON_ON_REVIVE.singletonField is not a column field on ${model}.`,
+      );
+    } else if (
+      immutableFieldsForModel(model).includes(rule.singletonField) ||
+      fieldsRefusedAfterCreate(model).includes(rule.singletonField)
+    ) {
+      violations.push(
+        `${model}.${rule.singletonField} in SINGLETON_ON_REVIVE.singletonField is immutable or refused after create and cannot be demoted on revive.`,
+      );
+    }
+
+    if (Object.is(rule.singletonValue, rule.demotedValue)) {
+      violations.push(
+        `${model}.${rule.singletonField} in SINGLETON_ON_REVIVE has identical singletonValue and demotedValue.`,
+      );
+    }
+  }
+
+  return violations;
+};
+
+export const reviveGraphCycleViolations = (): string[] => {
+  const cycle = reviveGraphCycle();
+  return cycle
+    ? [
+        `Revivable soft-delete cascade graph contains a cycle (${cycle.join(' -> ')}); exempt the non-owning edge in CASCADE_EXEMPT so topological revival is acyclic.`,
+      ]
+    : [];
+};
+
 export const unclassifiedChildViolations = (
   parents: readonly string[] = SOFT_DELETE_MODELS,
 ): string[] =>
@@ -114,6 +202,8 @@ export const validateDeleteBehavior = () => {
     ...hardDeleteOnTombstoneViolations(),
     ...skipReviveViolations(),
     ...closeOnParentDeleteViolations(),
+    ...singletonOnReviveViolations(),
+    ...reviveGraphCycleViolations(),
   ];
   if (violations.length)
     throw new Error(
