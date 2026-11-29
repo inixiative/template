@@ -8,7 +8,7 @@ import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
 import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import type { BetterAuthClient } from '@template/ui/store/types/auth';
 
-export const exchangeOneTimeTokenForJwt = async (
+export const signInWithOneTimeToken = async (
   client: BetterAuthClient,
   oneTimeToken: string,
 ): Promise<void> => {

@@ -149,7 +149,7 @@ const { providers, isLoading, error } = useAuthProviders();
 **Location:** `packages/ui/src/pages/AuthCallbackPage.tsx`, mounted by `apps/{web,admin,superadmin}/app/routes/_public/auth.callback.tsx`.
 
 1. Read `ott` from the URL fragment, then strip the fragment with `history.replaceState`.
-2. `auth.completeOAuthSignIn(ott)` → `exchangeOneTimeTokenForJwt` (`client.oneTimeToken.verify`) → `storeJwtHandoff(data)` (the API has already deleted the handshake session), then, as `signIn` does, clears authenticated queries, hydrates `/me` and syncs the websocket once 2FA is satisfied.
+2. `auth.completeOAuthSignIn(ott)` → `signInWithOneTimeToken` (`client.oneTimeToken.verify`) → `storeJwtHandoff(data)` (the API has already deleted the handshake session), then, as `signIn` does, clears authenticated queries, hydrates `/me` and syncs the websocket once 2FA is satisfied.
 3. Navigate to `localStorage.authRedirectTo` (then remove it) or `/dashboard`.
 4. On failure: log, then navigate to `/login?error=<message>`.
 
