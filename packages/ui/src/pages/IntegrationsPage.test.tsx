@@ -230,7 +230,7 @@ describe('IntegrationsPage', () => {
     expect(await within(providerItem('slack')).findByText('Not connected')).toBeTruthy();
   });
 
-  it('reads every provider section from one list request per owner', async () => {
+  it('reads every provider section from one list request per owner across tabs', async () => {
     const organization = (await buildOrganization()).entity.__serialize();
     const membershipId = joinOrganization(organization);
     setTenantContextAndStubManagePermission(
@@ -242,16 +242,10 @@ describe('IntegrationsPage', () => {
     ];
     renderPage();
     await screen.findByText('Engineering');
-    await waitFor(() => expect(listRequests()).toHaveLength(2));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
+    expect(providerItems(sectionElement('tenant')).length).toBe(
+      integrationProviderValues.length + 1,
+    );
     expect(listRequests()).toEqual([
-      {
-        method: 'GET',
-        path: `/api/v1/organizationUser/${membershipId}/integrations`,
-        page: 1,
-        pageSize: 1000,
-      },
       {
         method: 'GET',
         path: `/api/v1/organization/${organization.id}/integrations`,
@@ -259,7 +253,26 @@ describe('IntegrationsPage', () => {
         pageSize: 1000,
       },
     ]);
-    expect(providerItems(sectionElement('tenant')).length).toBe(
+
+    fireEvent.click(screen.getByRole('tab', { name: `Yours in ${organization.name}` }));
+    await waitFor(() => expect(listRequests()).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(listRequests()).toEqual([
+      {
+        method: 'GET',
+        path: `/api/v1/organization/${organization.id}/integrations`,
+        page: 1,
+        pageSize: 1000,
+      },
+      {
+        method: 'GET',
+        path: `/api/v1/organizationUser/${membershipId}/integrations`,
+        page: 1,
+        pageSize: 1000,
+      },
+    ]);
+    expect(providerItems(sectionElement('member')).length).toBe(
       integrationProviderValues.length + 1,
     );
   });
@@ -506,6 +519,7 @@ describe('IntegrationsPage', () => {
         provider !== 'slack' || ownerModel === 'Organization',
     });
     await waitFor(() => expect(providerItem('slack', sectionElement('tenant'))).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: `Yours in ${organization.name}` }));
     expect(providerOrder('member')).not.toContain('slack');
     expect(providerOrder('member')).toContain('linear');
   });
@@ -542,6 +556,13 @@ describe('IntegrationsPage', () => {
     renderPage();
     await waitForOwnerListRequest();
 
+    expect(
+      ownerSection('tenant')
+        .getByRole('button', { name: 'Connect Slack' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('tab', { name: `Yours in ${organization.name}` }));
     await waitFor(() =>
       expect(
         ownerSection('member')
@@ -549,11 +570,6 @@ describe('IntegrationsPage', () => {
           .hasAttribute('disabled'),
       ).toBe(false),
     );
-    expect(
-      ownerSection('tenant')
-        .getByRole('button', { name: 'Connect Slack' })
-        .hasAttribute('disabled'),
-    ).toBe(true);
   });
 
   it('lists connected providers first, then the rest, then Custom, each once', async () => {
@@ -586,7 +602,9 @@ describe('IntegrationsPage', () => {
       },
     });
     await waitFor(() =>
-      expect(ownerSection('member').getByText(`Yours in ${organization.name}`)).toBeTruthy(),
+      expect(
+        screen.getByRole('tab', { name: `Yours in ${organization.name}`, selected: true }),
+      ).toBeTruthy(),
     );
     fireEvent.change(await screen.findByLabelText('Integration name'), {
       target: { value: 'Mine here' },
@@ -597,7 +615,7 @@ describe('IntegrationsPage', () => {
         `/api/v1/organizationUser/${membershipId}/integrations`,
       ),
     );
-    expect([...seenOwnerModels].sort()).toEqual(['Organization', 'OrganizationUser']);
+    expect([...seenOwnerModels].sort()).toEqual(['OrganizationUser']);
 
     view.unmount();
     requests.length = 0;
@@ -611,5 +629,42 @@ describe('IntegrationsPage', () => {
         `/api/v1/organization/${organization.id}/integrations`,
       ),
     );
+  });
+
+  it('switches between space and space-membership tabs on a space page', async () => {
+    const organization = (await buildOrganization()).entity.__serialize();
+    const space = (await buildSpace({ organizationId: organization.id })).entity.__serialize();
+    const spaceUserId = '0195f7a2-0000-7000-8000-00000000b002';
+    useAppStore.setState((state) => ({
+      auth: {
+        ...state.auth,
+        spaceUsers: {
+          [space.id]: {
+            id: spaceUserId,
+            spaceId: space.id,
+            organizationId: organization.id,
+            userId: owner.id,
+          },
+        } as unknown as typeof state.auth.spaceUsers,
+      },
+    }));
+    setTenantContextAndStubManagePermission(
+      { type: 'space', organization, space } as unknown as TenantContext,
+      true,
+    );
+    stored[`/api/v1/space/${space.id}/integrations`] = [
+      await buildStoredIntegrationRow('Space repo', 'github'),
+    ];
+    stored[`/api/v1/spaceUser/${spaceUserId}/integrations`] = [
+      await buildStoredIntegrationRow('My space repo', 'github'),
+    ];
+
+    renderPage();
+    await screen.findByText('Space repo');
+    expect(screen.queryByText('My space repo')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: `Yours in ${space.name}` }));
+    await screen.findByText('My space repo');
+    expect(screen.queryByText('Space repo')).toBeNull();
   });
 });

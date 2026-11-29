@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useLocation } from '@tanstack/react-router';
 import type { HydratedRecord, IntegrationOwnerModel } from '@template/db';
 import type {
   MeCreateIntegrationData,
@@ -21,6 +22,8 @@ import {
   SkeletonStatus,
   skeletonAttributes,
   Table,
+  Tabs,
+  tabElementId,
 } from '@template/ui/components';
 import { CreateIntegrationModal } from '@template/ui/components/settings/CreateIntegrationModal';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
@@ -43,7 +46,7 @@ import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 
 type Integration =
   | MeReadManyIntegrationsResponse['data'][number]
@@ -348,6 +351,8 @@ const IntegrationOwnerSection = ({
             <span className="truncate text-xs text-muted-foreground">{description}</span>
           ) : null}
         </div>
+      ) : description ? (
+        <p className="text-xs text-muted-foreground">{description}</p>
       ) : null}
       <SkeletonStatus isLoading={ownerIntegrations.isLoading} />
       {ownerIntegrations.isError ? (
@@ -379,6 +384,11 @@ const IntegrationOwnerSection = ({
   );
 };
 
+type TenantTab = 'tenant' | 'member';
+
+const tabForHash = (hash: string): TenantTab | null =>
+  hash.startsWith('member-') ? 'member' : hash ? 'tenant' : null;
+
 export const IntegrationsPage = ({
   connectFlows = {},
   providerFitsOwner = everyProviderFitsEveryOwner,
@@ -394,6 +404,14 @@ export const IntegrationsPage = ({
         ? Boolean(state.auth.organizationUsers?.[context.organization.id])
         : false,
   );
+  const { hash } = useLocation();
+  const [selectedTab, setSelectedTab] = useState<TenantTab>(() => tabForHash(hash) ?? 'tenant');
+  useEffect(() => {
+    const hashTab = tabForHash(hash);
+    if (hashTab) setSelectedTab(hashTab);
+  }, [hash]);
+
+  const activeTab: TenantTab = hasMembership ? selectedTab : 'tenant';
 
   return (
     <Page
@@ -402,19 +420,42 @@ export const IntegrationsPage = ({
       actions={actions}
     >
       {tenant ? (
-        <div className="space-y-8">
-          {hasMembership ? (
-            <IntegrationOwnerSection
-              context={context}
-              ownership={{ ownedByMyMembership: true }}
-              connectFlows={connectFlows}
-              providerFitsOwner={providerFitsOwner}
-              onOpenIntegration={onOpenIntegration}
-              sectionKey="member"
-              title={`Yours in ${tenant.name}`}
-              description={`Services connected as you within ${tenant.name}. Only you and its owners see them.`}
+        hasMembership ? (
+          <div className="space-y-4">
+            <Tabs
+              tabs={[
+                { id: 'tenant', label: `${tenant.name}'s integrations` },
+                { id: 'member', label: `Yours in ${tenant.name}` },
+              ]}
+              activeTab={activeTab}
+              onTabChange={(tabId) => setSelectedTab(tabId as TenantTab)}
             />
-          ) : null}
+            <div role="tabpanel" aria-labelledby={tabElementId(activeTab)}>
+              {activeTab === 'member' ? (
+                <IntegrationOwnerSection
+                  key="member"
+                  context={context}
+                  ownership={{ ownedByMyMembership: true }}
+                  connectFlows={connectFlows}
+                  providerFitsOwner={providerFitsOwner}
+                  onOpenIntegration={onOpenIntegration}
+                  sectionKey="member"
+                  description={`Services connected as you within ${tenant.name}. Only you and its owners see them.`}
+                />
+              ) : (
+                <IntegrationOwnerSection
+                  key="tenant"
+                  context={context}
+                  connectFlows={connectFlows}
+                  providerFitsOwner={providerFitsOwner}
+                  onOpenIntegration={onOpenIntegration}
+                  sectionKey="tenant"
+                  description={`Services connected for all of ${tenant.name}.`}
+                />
+              )}
+            </div>
+          </div>
+        ) : (
           <IntegrationOwnerSection
             context={context}
             connectFlows={connectFlows}
@@ -424,7 +465,7 @@ export const IntegrationsPage = ({
             title={`${tenant.name}'s integrations`}
             description={`Services connected for all of ${tenant.name}.`}
           />
-        </div>
+        )
       ) : (
         <IntegrationOwnerSection
           context={context}
