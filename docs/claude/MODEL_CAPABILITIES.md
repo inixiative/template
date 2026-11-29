@@ -85,15 +85,15 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | Inquiry | soft, close-on-parent-delete | yes | sourceModel, targetModel | - | - | - | - | immutable-override | yes | - | - | - | yes |
 | Integration | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |
 | IntegrationRecord | soft | - | recordModel | - | - | - | - | immutable-override | yes | - | - | - | - |
-| IntegrationResource | soft | yes | - | - | - | - | - | - | - | - | - | - | yes |
+| IntegrationResource | soft | yes | - | - | - | - | - | - | - | - | yes | - | yes |
 | JobOutbox | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | Jwks | - | - | - | - | - | yes | - | sensitive | - | - | - | - | - |
 | Organization | soft | yes | - | - | - | - | - | - | - | - | yes | - | yes |
 | OrganizationUser | soft | yes | - | - | - | - | - | - | - | - | yes | - | yes |
 | Passkey | soft, skip-revive | yes | - | User (userId) | - | - | - | noop, immutable-override | - | - | - | - | - |
-| Project | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | - | - | yes |
-| ProjectIntegration | soft | yes | - | Project (projectId) | - | - | - | immutable-override | - | - | - | - | yes |
-| ProjectIntegrationResource | soft | yes | - | - | - | - | - | - | - | - | - | - | yes |
+| Project | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |
+| ProjectIntegration | soft | yes | - | Project (projectId) | - | - | - | immutable-override | - | - | yes | - | yes |
+| ProjectIntegrationResource | soft, singleton-on-revive | yes | - | - | - | - | - | immutable-override | yes | - | yes | - | yes |
 | ResourceBinding | soft, cascade-exempt | - | sourceModel, resourceModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | RuleReference | hard-on-tombstone, regen-on-revive, cascade-exempt | - | sourceModel, targetModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | Segment | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | yes | - | - | yes |
