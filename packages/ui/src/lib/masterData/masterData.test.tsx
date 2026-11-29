@@ -157,7 +157,7 @@ describe('master data batch prefetch', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('MasterDataPrefetcher makes no request while disabled and fetches once when enabled', async () => {
+  it('MasterDataPrefetcher sends one batch however often it re-renders', async () => {
     fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () =>
       allSuccessBatchResponse()) as unknown as typeof fetch);
 
@@ -165,14 +165,12 @@ describe('master data batch prefetch', () => {
     const Wrapper = wrapperFor(queryClient);
     const { rerender } = render(
       <Wrapper>
-        <MasterDataPrefetcher enabled={false} />
+        <MasterDataPrefetcher />
       </Wrapper>,
     );
-    expect(fetchSpy).toHaveBeenCalledTimes(0);
-
     rerender(
       <Wrapper>
-        <MasterDataPrefetcher enabled />
+        <MasterDataPrefetcher />
       </Wrapper>,
     );
     await waitFor(() =>

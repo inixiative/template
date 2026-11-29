@@ -11,8 +11,8 @@ import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData/registry';
 
 const masterDataQueries = Object.values(MASTER_DATA_QUERIES);
 
-export const MasterDataPrefetcher = ({ enabled = true }: { enabled?: boolean }) => {
-  usePrefetchBatchQueries(masterDataQueries, { enabled });
+export const MasterDataPrefetcher = () => {
+  usePrefetchBatchQueries(masterDataQueries);
   return null;
 };
 

@@ -175,6 +175,16 @@ describe('prefetchBatchQueries', () => {
     expect(queryClient.getQueryData(organizations.queryKey)).toEqual(listBody);
   });
 
+  it("leaves an entry fresh by the client's default staleTime when the query sets none", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } });
+    queryClient.setQueryData(organizations.queryKey, ownBody);
+    const sentPaths = answerBatches(() => [{ status: 200, body: listBody }]);
+
+    await prefetchBatchQueries(queryClient, [withOwnFetch(organizations, { count: 0 })]);
+
+    expect(sentPaths).toEqual([]);
+  });
+
   it("puts a query's meta on its own entry only, never on a sibling key it partly matches", async () => {
     const queryClient = new QueryClient();
     const query = { ...withOwnFetch(organizations, { count: 0 }), meta: { public: true } };

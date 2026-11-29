@@ -10,6 +10,7 @@ import {
   type BatchEntryResponse,
   fetchBatchResults,
 } from '@template/ui/lib/batch/fetchBatchResults';
+import { isUndefined, omitBy } from 'lodash-es';
 
 export type PrefetchableBatchQuery = BatchQuery & { readonly queryFn: QueryFunction } & Pick<
     FetchQueryOptions,
@@ -35,7 +36,7 @@ const makeBatchJoiner = () => {
   const sendWaiting = async () => {
     const sending = waiting;
     waiting = [];
-    const answers = await fetchBatchResults(sending.map(({ request }) => request));
+    const answers = await fetchBatchResults(sending.map(({ request }) => request)).catch(() => []);
     for (const [index, { answer }] of sending.entries()) answer(answers[index]);
   };
   return (request: BatchSubrequest) =>
@@ -58,9 +59,11 @@ export const prefetchBatchQueries = async (
       let hasJoinedBatch = false;
       return queryClient.prefetchQuery({
         queryKey: query.queryKey,
-        meta: query.meta,
-        staleTime: query.staleTime,
-        gcTime: query.gcTime,
+        // why: an explicit undefined would replace the client's default staleTime and gcTime.
+        ...omitBy(
+          { meta: query.meta, staleTime: query.staleTime, gcTime: query.gcTime },
+          isUndefined,
+        ),
         queryFn: async (context) => {
           if (isSettled || hasJoinedBatch) return query.queryFn(context);
           hasJoinedBatch = true;
