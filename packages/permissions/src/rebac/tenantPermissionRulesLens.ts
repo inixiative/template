@@ -10,7 +10,7 @@ import type { BindableOwnerModel } from '@template/db/registries/polymorphicAxis
 import { type ModelName, resourceOfModel } from '@template/db/utils/modelNames';
 import { modelsHeldUnderTenant } from '@template/db/utils/tenantRowsAbove';
 import { schemaMap } from '@template/permissions/rebac/schema';
-import { mapValues, memoize } from 'lodash-es';
+import { mapKeys, mapValues, memoize, pick, pickBy } from 'lodash-es';
 
 const root = 'TenantPermissionRules';
 
@@ -62,11 +62,12 @@ const resourcesATenantMayExtend: Partial<
 export const tenantPermissionRulesLens = (tenantModel: BindableOwnerModel): LensNarrowing => ({
   parent: everyResourceAndAction,
   root: {
-    relations: Object.fromEntries(
-      modelsHeldUnderTenant(tenantModel).flatMap((model) => {
-        const narrowing = resourcesATenantMayExtend[model];
-        return narrowing ? [[resourceOfModel(model), narrowing]] : [];
-      }),
+    relations: mapKeys(
+      pickBy(
+        pick(resourcesATenantMayExtend, modelsHeldUnderTenant(tenantModel)),
+        (narrowing): narrowing is { picks?: string[]; omits?: string[] } => narrowing !== undefined,
+      ),
+      (_, model) => resourceOfModel(model),
     ),
   },
 });

@@ -32,10 +32,12 @@ const organizationUsersOf = (userId: string): Promise<OrganizationUserWithEntitl
   fetchThroughCache(
     cacheKey('user', userId, ['organizationUsers']),
     () =>
-      db.organizationUser.findMany({
-        where: { userId, organization: { deletedAt: null } },
-        include: includeTargetEntitlements('OrganizationUser'),
-      }),
+      db.withoutDeleted(() =>
+        db.organizationUser.findMany({
+          where: { userId, organization: {} },
+          include: includeTargetEntitlements('OrganizationUser'),
+        }),
+      ),
     USER_CACHE_TTL,
   );
 
@@ -43,10 +45,12 @@ const spaceUsersOf = (userId: string): Promise<SpaceUserWithEntitlements[]> =>
   fetchThroughCache(
     cacheKey('user', userId, ['spaceUsers']),
     () =>
-      db.spaceUser.findMany({
-        where: { userId, space: { deletedAt: null } },
-        include: includeTargetEntitlements('SpaceUser'),
-      }),
+      db.withoutDeleted(() =>
+        db.spaceUser.findMany({
+          where: { userId, space: {} },
+          include: includeTargetEntitlements('SpaceUser'),
+        }),
+      ),
     USER_CACHE_TTL,
   );
 

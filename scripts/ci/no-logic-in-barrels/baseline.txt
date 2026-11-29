@@ -1,8 +1,0 @@
-# Violations of the no-logic-in-barrels rule that predate it: reported, not failed.
-# One per line: <file>\t<key>. Fix the code and delete its line; never add lines by hand.
-# Written by `bun scripts/ci/rules/lib/noLogicInBarrels.ts --write-baseline` when the rule landed; rewriting it to absorb new violations defeats the fence.
-apps/api/src/jobs/handlers/index.ts	const isValidHandlerName
-apps/api/src/lib/storage/index.ts	const required
-packages/shared/src/artifact/index.ts	const canContain
-packages/shared/src/artifact/index.ts	const isContainerKind
-packages/shared/src/artifact/index.ts	const isRootKind

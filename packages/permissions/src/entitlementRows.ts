@@ -14,6 +14,7 @@ import {
   type EntitlementEntry,
   wellFormedEntitlements,
 } from '@template/permissions/client';
+import { keyBy, mapValues } from 'lodash-es';
 
 /** A row as stored, written, or serialized to a client: what the transformer reads. */
 export type EntitlementFields = {
@@ -38,7 +39,7 @@ export const toEntitlementEntry = (row: EntitlementFields): EntitlementEntry => 
     ...(row.sourcePath ? { path: row.sourcePath } : {}),
   },
   ...(row.where != null ? { where: row.where as Condition } : {}),
-  actions: Object.fromEntries(row.actions.map((action) => [action, true])),
+  actions: mapValues(keyBy(row.actions), () => true),
 });
 
 /** Two rows grant the same thing: same resource, anchor and path, `where` and actions. A lens is not part of it. */

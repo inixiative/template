@@ -4,27 +4,28 @@
  * @partOf infrastructure:observability
  * @uses none
  */
+import { keyBy, mapValues } from 'lodash-es';
 import { z } from 'zod';
 
 const samplingEnvironment = z.object({
   OTEL_TRACES_SAMPLER_ARG: z.coerce.number().min(0).max(1).default(1),
 });
 
-export const parseOtlpHeaders = (value = ''): Record<string, string> =>
-  Object.fromEntries(
-    value
-      .split(',')
-      .filter(Boolean)
-      .map((entry) => {
-        const separator = entry.indexOf('=');
-        if (separator < 1) throw new Error('OTLP headers must use key=value pairs');
-        const key = entry.slice(0, separator).trim();
-        const decoded = decodeURIComponent(entry.slice(separator + 1).trim());
-        if (!/^[a-zA-Z0-9-]+$/.test(key) || /[\r\n]/.test(decoded))
-          throw new Error('Invalid OTLP header');
-        return [key, decoded];
-      }),
-  );
+export const parseOtlpHeaders = (value = ''): Record<string, string> => {
+  const entries = value
+    .split(',')
+    .filter(Boolean)
+    .map((entry) => {
+      const separator = entry.indexOf('=');
+      if (separator < 1) throw new Error('OTLP headers must use key=value pairs');
+      const key = entry.slice(0, separator).trim();
+      const decoded = decodeURIComponent(entry.slice(separator + 1).trim());
+      if (!/^[a-zA-Z0-9-]+$/.test(key) || /[\r\n]/.test(decoded))
+        throw new Error('Invalid OTLP header');
+      return { key, value: decoded };
+    });
+  return mapValues(keyBy(entries, 'key'), 'value');
+};
 
 export const resolveOtlpEndpoint = (
   endpoint: string,

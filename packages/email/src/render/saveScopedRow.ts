@@ -49,7 +49,7 @@ export const saveScopedRow = async <Model extends keyof ScopedEmailRow>(
   const data = { ...input, ...scope } as Partial<Row>;
   const keptData = omit(data, 'id') as Partial<Row>;
 
-  const notDeleted = await delegate.findFirst({ where: { ...naturalKey, deletedAt: null } });
+  const notDeleted = await db.withoutDeleted(() => delegate.findFirst({ where: naturalKey }));
   if (notDeleted)
     return delegate.update({ where: { id: notDeleted.id }, data: keptData as Partial<Row> });
 

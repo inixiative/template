@@ -44,67 +44,69 @@ export const redactUser = async (c: Context<AppEnv>, userId: string) => {
     for (const space of spaces) await emitAppEvent('space.deleted', { space });
   }
 
-  // Tokens keep their audit trail: tombstoned, never revived.
-  await db.token.updateManyAndReturn({
-    where: { userId, deletedAt: null },
-    data: { deletedAt: now },
-  });
-
-  const twoFactor = await db.twoFactor.findFirst({
-    where: { userId, deletedAt: null },
-    select: { id: true },
-  });
-  if (twoFactor) {
-    await db.twoFactor.update({
-      where: { id: twoFactor.id },
-      data: {
-        encryptedTotpSecret: null,
-        encryptedTotpSecretMetadata: Prisma.DbNull,
-        encryptedTotpSecretKeyVersion: null,
-        totpVerifiedAt: null,
-        backupCodeHashes: [],
-        backupCodesGeneratedAt: null,
-        deletedAt: now,
-      },
+  await db.withoutDeleted(async () => {
+    // Tokens keep their audit trail: tombstoned, never revived.
+    await db.token.updateManyAndReturn({
+      where: { userId },
+      data: { deletedAt: now },
     });
-  }
-  await db.passkey.updateManyAndReturn({
-    where: { userId, deletedAt: null },
-    data: { name: '[DELETED]', deletedAt: now },
-  });
-  await Promise.all([clearPendingTotpSetup(userId), clearPendingWebAuthnChallenges(userId)]);
 
-  // Ephemeral auth state — hard delete.
-  await db.account.deleteMany({ where: { userId } });
+    const twoFactor = await db.twoFactor.findFirst({
+      where: { userId },
+      select: { id: true },
+    });
+    if (twoFactor) {
+      await db.twoFactor.update({
+        where: { id: twoFactor.id },
+        data: {
+          encryptedTotpSecret: null,
+          encryptedTotpSecretMetadata: Prisma.DbNull,
+          encryptedTotpSecretKeyVersion: null,
+          totpVerifiedAt: null,
+          backupCodeHashes: [],
+          backupCodesGeneratedAt: null,
+          deletedAt: now,
+        },
+      });
+    }
+    await db.passkey.updateManyAndReturn({
+      where: { userId },
+      data: { name: '[DELETED]', deletedAt: now },
+    });
+    await Promise.all([clearPendingTotpSetup(userId), clearPendingWebAuthnChallenges(userId)]);
+
+    // Members, attachments — soft delete. (AuthProvider is org-scoped.)
+    await db.organizationUser.updateManyAndReturn({
+      where: { userId },
+      data: { deletedAt: now },
+    });
+    await db.spaceUser.updateManyAndReturn({
+      where: { userId },
+      data: { deletedAt: now },
+    });
+    await db.tagAttachment.updateManyAndReturn({
+      where: { resourceUserId: userId },
+      data: { deletedAt: now },
+    });
+
+    // Contacts: per-type redact via the registry, then soft-delete.
+    const contacts = await db.contact.findMany({
+      where: { userId },
+      select: { id: true, type: true, value: true },
+    });
+    for (const c of contacts) {
+      const def = ContactRegistry[c.type as ContactType];
+      const scrubbed = def.redact(c.id, c.value as never);
+      await db.contact.update({
+        where: { id: c.id },
+        data: { value: scrubbed as Prisma.InputJsonValue, deletedAt: now },
+      });
+    }
+  });
+
+  // Ephemeral auth state — hard delete (including any already soft-deleted Account credentials).
+  await db.withDeleted(() => db.account.deleteMany({ where: { userId } }));
   await db.webhookSubscription.deleteMany({ where: { userId, ownerModel: 'User' } });
-
-  // Members, attachments — soft delete. (AuthProvider is org-scoped.)
-  await db.organizationUser.updateManyAndReturn({
-    where: { userId, deletedAt: null },
-    data: { deletedAt: now },
-  });
-  await db.spaceUser.updateManyAndReturn({
-    where: { userId, deletedAt: null },
-    data: { deletedAt: now },
-  });
-  await db.tagAttachment.updateManyAndReturn({
-    where: { resourceUserId: userId, deletedAt: null },
-    data: { deletedAt: now },
-  });
-
-  // Contacts: per-type redact via the registry, then soft-delete.
-  const contacts = await db.contact.findMany({
-    where: { userId, deletedAt: null },
-    select: { id: true, type: true, value: true },
-  });
-  for (const c of contacts) {
-    const def = ContactRegistry[c.type as ContactType];
-    const scrubbed = def.redact(c.id, c.value as never);
-    await db.contact.update({
-      where: { id: c.id },
-      data: { value: scrubbed as Prisma.InputJsonValue, deletedAt: now },
-    });
-  }
 
   await rotateUserJwts(userId);
   await db.user.update({

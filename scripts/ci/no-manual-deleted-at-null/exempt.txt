@@ -2,3 +2,4 @@
 # One per line: <file>:<key>\t<reason>. An entry that no longer matches fails.
 apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts:tombstoneChildren:updateManyAndReturn	Cascades tombstones only to currently not-deleted children inside softDeleteCascade
 apps/api/src/hooks/webhooks/parties.ts:fetchWebhookPartiesThroughRelation:findMany:AND.OR	Explicit OR union matching either not-deleted rows or rows tombstoned at the batch timestamps inside db.withDeleted
+packages/db/src/entitlements/targetEntitlements.ts:includeTargetEntitlements:includeTargetEntitlements	Guarantees hydrated target entitlements never load tombstoned grants even when read inside db.withDeleted (e.g. admin routes)

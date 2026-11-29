@@ -90,9 +90,7 @@ export const fetchWebhookPartiesByRow = async (
   rows: WebhookRow[],
 ): Promise<[WebhookModel, Record<string, Party[]>][]> => {
   if (isWebhookModel(model)) {
-    return [
-      [model, Object.fromEntries(rows.map((row) => [row.id, webhookPartiesOfRow(model, row)]))],
-    ];
+    return [[model, mapValues(keyBy(rows, 'id'), (row) => webhookPartiesOfRow(model, row))]];
   }
   const refs = (webhookRelatedModels[model] ?? []).filter(
     (ref): ref is FalsePolymorphismRef => isFalsePolymorphismRef(ref) && isWebhookModel(ref.model),
