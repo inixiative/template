@@ -8,16 +8,13 @@ import { modelOf } from '@inixiative/field-map';
 import {
   hasDeletedAt,
   isArmColumns,
-  isHardDeletedOnTombstone,
-  isSkippedOnRevive,
   type ModelName,
   modelNames,
   polymorphismConfigForModel,
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { groupBy, uniq } from 'lodash-es';
+import { groupBy, mapValues } from 'lodash-es';
 import { CASCADE_EXEMPT } from '#/hooks/softDeleteCascade/cascadeExempt';
-import { isClosedOnParentDelete } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 
 export type ChildRelation = {
   model: string;
@@ -100,79 +97,13 @@ const parentRelationsByChild = (): Record<string, ParentRelation[]> => {
       },
     }));
   });
-  const grouped = groupBy(edges, 'childModel');
-  return Object.fromEntries(
-    Object.entries(grouped).map(([childModel, items]) => [
-      childModel,
-      items.map((item) => item.relation),
-    ]),
-  );
+  return mapValues(groupBy(edges, 'childModel'), (items) => items.map((item) => item.relation));
 };
 
 export const parentRelations = (model: string): ParentRelation[] => {
   if (!parentCache) parentCache = parentRelationsByChild();
   return parentCache[model] ?? [];
 };
-
-export const isRevivableModel = (model: string): boolean =>
-  hasDeletedAt(model) &&
-  !isHardDeletedOnTombstone(model) &&
-  !isSkippedOnRevive(model) &&
-  !isClosedOnParentDelete(model);
-
-const revivableChildModels = (model: string): string[] =>
-  uniq(
-    childRelations(model)
-      .map((child) => child.model)
-      .filter(isRevivableModel),
-  ).sort();
-
-type ReviveGraph = {
-  order: readonly string[];
-  cycle: readonly string[] | null;
-};
-
-let reviveGraphCache: ReviveGraph | undefined;
-
-// Single cached 3-color DFS over all revivable models: computes both the global
-// parents-before-children topological order (reverse post-order) and any cycle (including
-// self-relations) in one pass.
-const reviveGraph = (): ReviveGraph => {
-  if (reviveGraphCache) return reviveGraphCache;
-
-  const nodes = modelNames.filter(isRevivableModel).sort();
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const postOrder: string[] = [];
-  let cycle: readonly string[] | null = null;
-
-  const visit = (node: string, path: string[]): void => {
-    visiting.add(node);
-    for (const next of revivableChildModels(node)) {
-      if (cycle) return;
-      if (visiting.has(next)) {
-        cycle = [...path.slice(path.indexOf(next)), next];
-        return;
-      }
-      if (!visited.has(next)) visit(next, [...path, next]);
-    }
-    visiting.delete(node);
-    visited.add(node);
-    postOrder.push(node);
-  };
-
-  for (const node of nodes) {
-    if (cycle) break;
-    if (!visited.has(node)) visit(node, [node]);
-  }
-
-  reviveGraphCache = { order: postOrder.reverse(), cycle };
-  return reviveGraphCache;
-};
-
-export const reviveOrder = (): readonly string[] => reviveGraph().order;
-
-export const reviveGraphCycle = (): readonly string[] | null => reviveGraph().cycle;
 
 // Parked (Aron, 2026-07-11): this is a latent generic schema-graph walker
 // (write-time twin of whereWalker's query traversal). On a third traversal

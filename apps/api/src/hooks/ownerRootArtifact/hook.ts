@@ -8,7 +8,7 @@ import { DbAction, db, type HookOptions, HookTiming, registerDbHook } from '@tem
 import { ArtifactKind, ArtifactOwnerModel } from '@template/db/generated/client/enums';
 import { sortBy, uniqBy } from 'lodash-es';
 import { changedPairs, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
-import { runAfterReviveCascade } from '#/hooks/softDeleteCascade/cascade';
+import { runAfterReviveCascade } from '#/hooks/softDeleteCascade/reviveCascade';
 import {
   artifactOwner,
   ownerColumns,

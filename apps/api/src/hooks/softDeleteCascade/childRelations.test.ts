@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import {
-  childRelations,
-  parentRelations,
-  reviveGraphCycle,
-  reviveOrder,
-} from '#/hooks/softDeleteCascade/childRelations';
+import { childRelations, parentRelations } from '#/hooks/softDeleteCascade/childRelations';
+import { reviveGraphCycle, reviveOrder } from '#/hooks/softDeleteCascade/reviveGraph';
 
 describe('childRelations', () => {
   it('a polymorphic arm reaches only the rows of its own arm, though a deeper arm shares its keys', () => {

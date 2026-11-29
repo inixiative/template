@@ -22,15 +22,12 @@ import {
   fieldsRefusedAfterCreate,
   immutableFieldsForModel,
 } from '#/hooks/immutableFields/registry';
-import {
-  childRelations,
-  isRevivableModel,
-  reviveGraphCycle,
-} from '#/hooks/softDeleteCascade/childRelations';
+import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
 import {
   CLOSE_ON_PARENT_DELETE,
   isClosedOnParentDelete,
 } from '#/hooks/softDeleteCascade/closeOnParentDelete';
+import { isRevivableModel, reviveGraphCycle } from '#/hooks/softDeleteCascade/reviveGraph';
 
 const optionalForeignKey = (model: string, fromFields: readonly string[]): boolean => {
   return fromFields.every((name) => fieldOf(prismaMap, model, name)?.isRequired !== true);
