@@ -1,9 +1,8 @@
-import { resendOperations } from '@inixiative/infra';
+import { makeBearerClient, RESEND_API_URL, resendOperations } from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useMemo, useState } from 'react';
-import { makeResendClient } from '../api/makeResendClient';
 import { StepProgress } from '../components/StepProgress';
 import {
   confirmResendDnsSetup,
@@ -109,9 +108,12 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
 
       // If we already have the domainId, fetch directly (avoids upsert round-trip)
       const domain = storedDomainId
-        ? await resendOperations['domains.read'](makeResendClient(apiKey), {
-            domainId: storedDomainId,
-          })
+        ? await resendOperations['domains.read'](
+            makeBearerClient({ baseUrl: RESEND_API_URL, token: async () => apiKey }),
+            {
+              domainId: storedDomainId,
+            },
+          )
         : await ensureResendSendingDomain(projectId, currentFromAddress);
 
       setFromAddress(currentFromAddress);

@@ -1,5 +1,4 @@
-import { railwayOperations } from '@inixiative/infra/railway';
-import { fetchAllRailwayNodes } from './fetchAllRailwayNodes';
+import { fetchAllRailwayNodes, railwayOperations } from '@inixiative/infra/railway';
 import { railwayClient } from './railwayClient';
 
 export const fetchRailwayServiceVolume = async (projectId: string, serviceName: string) => {

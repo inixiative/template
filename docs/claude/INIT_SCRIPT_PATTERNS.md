@@ -412,7 +412,7 @@ await railwayOperations['bucketCredentials.read'](
 ```
 
    `retry` never repeats a non-idempotent operation (a create), so a create is never sent twice.
-3. **`retryWithTimeout` (`init/utils/retry.ts`)** only around the Railway CLI calls that remain (`railway add -d redis|postgres`), whose failures are CLI output, not `ApiError`s. `fetchRailwayVariableWhenSet` polls `railway variables list` until a variable is set.
+3. **A poll in init** when the answer is a value that is not there yet, not an error: `fetchRailwayVariableWhenSet` (`init/api/`) reads `variables.read` until `REDIS_URL` or `DATABASE_URL` is set. `retryWithTimeout` (`init/utils/retry.ts`) wraps a service only where infra does not wait yet: PlanetScale's `renamePlanetScaleBranch` is retried on `provider_not_found` for a minute, because a new database's `main` branch can 404 before it exists.
 
 Branch on `ApiError.code`, never on message text: `provider_temporarily_unavailable`, `provider_rate_limited`, `vercel_custom_environment_limit`, `github_not_installed`, `github_login_connection_required`, `conflict`. The full table is in `@inixiative/infra`'s verbs doc.
 
@@ -466,16 +466,11 @@ export const listWorkspaces = async (): Promise<RailwayWorkspace[]> => {
 - Use `stdout.trim()` instead of `.trim()` on the result
 - Always `await` the async call
 
-**The CLI calls that remain** (§11 says why each one has no API operation yet) live in `init/utils/railwayCli/` and run through `execFileAsync`, which passes arguments without a shell:
-
-```typescript
-await execFileAsync('railway', ['whoami', '--json'], { encoding: 'utf-8' });
-await execFileAsync('railway', ['add', '-d', 'redis', '--json'], railwayCliOptions(projectId));
-```
+**The CLI calls that remain** are `gh` (`init/api/github.ts`) and the prerequisite checks (`init/utils/checkPrerequisites.ts`); everything else is an `@inixiative/infra` operation (§11).
 
 **Rule:** If you see `execSync` anywhere in `init/`, it's a bug. Convert to async immediately.
 
-**Rule:** A secret never goes in a command's arguments, where a process listing and a failed command's message both show it. Hand it on stdin with `execFileWithInput` (`init/utils/exec.ts`), pass a connection string through `env`, and send provider requests through `@inixiative/infra` rather than `curl`.
+**Rule:** A secret never goes in a command's arguments, where a process listing and a failed command's message both show it. Pass a connection string through `env`, and send provider requests through `@inixiative/infra` rather than `curl`.
 
 ### 11. Provider Calls Go Through `@inixiative/infra`
 
@@ -491,26 +486,19 @@ await execFileAsync('railway', ['add', '-d', 'redis', '--json'], railwayCliOptio
 | Client | Credential |
 |---|---|
 | `infisicalClient` | `fetchInfisicalCliToken` (a logged-in `infisical` CLI) |
-| `railwayClient` | `fetchRailwayUserToken`: `RAILWAY_USER_TOKEN` in Infisical root, else the `railway login` token in `~/.railway/config.json` (stored on first read) |
+| `railwayClient` | `railwayUserToken` (`fetchRailwayUserToken`, recorded): `RAILWAY_USER_TOKEN` in Infisical root, else the `railway login` token in `~/.railway/config.json` (stored on first read). It lists the user's workspaces with `userWorkspaces.list` |
 | `vercelClient` | `vercelCliToken` (`fetchVercelCliToken`, a logged-in `vercel` CLI) |
 | `planetscaleCliClient` | `fetchPlanetScaleCliToken` (a logged-in `pscale` CLI): organizations and regions before a service token exists |
 | `makePlanetScaleServiceClient(infisicalProjectId)` | the `PLANETSCALE_TOKEN_ID` / `PLANETSCALE_TOKEN` service token in Infisical root |
-| `makeCloudflareClient(apiToken)`, `makeResendClient(apiKey)` | the token the user pasted |
+| Cloudflare, Resend: `makeBearerClient({ baseUrl, token: async () => pasted })` inline | the token the user pasted |
 
 Each recorded client is `makeBearerClient({ baseUrl, token: recordedToken(recorder, source), send: recordedSend(recorder) })` (§17). Secrets go through `fetchSecretOrThrow` and `setSecretAsync` (`init/api/`), which are Infisical's `secrets.read` and `secrets.set`.
 
-**CLI use that remains**, each because infra 0.3.1 has no operation for it:
+Railway databases (`ensureRailwayDatabase`) deploy Railway's Redis and Postgres templates and name the service; environments are `environments.create` (staging duplicates prod), `environments.rename` and `environments.delete`; `variables.read` answers rendered values. Cloudflare Pages env sync reads Infisical with `secrets.list`, imports included.
 
-| Call | Why it is still the CLI |
-|---|---|
-| `railway whoami --json` (`fetchRailwayWorkspacesWithCli`) | `workspaces.list` reads `apiToken.workspaces`, which refuses a `railway login` token (`Not Authorized`) |
-| `railway environment new staging --duplicate <prod>` | no `environments.create` |
-| `railway environment delete production` | no `environments.delete` (only a project made by an older init has one; new projects are created with `defaultEnvironmentName: 'prod'`) |
-| `railway environment link` + `railway add -d redis\|postgres` | no operation deploys Railway's database templates |
-| `railway variables list --json` | `variables.read` answers unrendered values (`${{REDIS_PASSWORD}}`), not the URLs to store |
-| `infisical secrets --plain` (Cloudflare Pages env sync) | no `secrets.list` |
-| `gh api /orgs/<org>/installations` (`init/api/github.ts`) | GitHub operations wait on FEAT-034 |
-| `checkPrerequisites.ts` | local login and install checks |
+**CLI use that remains:** `gh api /orgs/<org>/installations` (`init/api/github.ts`; GitHub operations wait on FEAT-034) and `checkPrerequisites.ts` (local login and install checks).
+
+**An existing sync with other settings** is `ApiError('conflict')` naming the fields; `explainSyncConflict(syncName)` (`init/utils/`) turns it into what to change in Infisical (for `syncOptions.disableSecretDeletion`: turn on "Disable Secret Deletion", then continue).
 
 ### 12. Token Input Flow with Proper State Management
 
@@ -918,7 +906,7 @@ const handleAction = async () => {
 
 **Pattern:** Provider task tests use `bun:test`, `mock.module(...)`, and `@inixiative/vcr` (`createVcrRecorder`, see [TESTING.md](TESTING.md#vcr-external-services)). The seam is api-client's `send`: each recorded client (`infisicalClient`, `railwayClient`, `vercelClient`, the PlanetScale clients) is built with `send: recordedSend(<provider>Recorder)`, which under `NODE_ENV=test` is `createVcrFetch(recorder, 'http')` and otherwise `fetch`. `recordedToken(recorder, source)` answers a placeholder while the recorder replays, so no CLI login is read in a replayed test.
 
-Every request a client sends takes the next cassette from its recorder's one `http` queue, in call order. Name a cassette after the operation it answers: `infisicalRecorder.queue('http', 'secrets.read.masked')` replays `init/tests/fixtures/infisical/http.secrets.read.masked.json`, an HTTP response (`{ "status": 200, "body": { "secret": { "secretValue": "MASKED" } } }`; a Railway body is GraphQL's `{ "data": … }`). Reset with `clearQueues()` and check consumption with `isQueueEmpty()`. The remaining Railway CLI calls are stubbed with `createMockSystem().stubExec(...)`.
+Every request a client sends takes the next cassette from its recorder's one `http` queue, in call order. Name a cassette after the operation it answers: `infisicalRecorder.queue('http', 'secrets.read.masked')` replays `init/tests/fixtures/infisical/http.secrets.read.masked.json`, an HTTP response (`{ "status": 200, "body": { "secret": { "secretValue": "MASKED" } } }`; a Railway body is GraphQL's `{ "data": … }`). Reset with `clearQueues()` and check consumption with `isQueueEmpty()`. Local commands (the migration-table script) are stubbed with `createMockSystem().stubExec(...)`.
 
 **Why:**
 - ✅ Fast, deterministic task coverage without live provider calls
@@ -986,8 +974,7 @@ init/
 │   ├── fetchProjectConfig.ts   # Config reader (cache-busted)
 │   ├── prompts.ts            # ⭐ Composable prompt system
 │   ├── progressTracking.ts  # markComplete/isComplete helpers
-│   ├── checkPrerequisites.ts# CLI/session check helpers
-│   └── railwayCli/           # The Railway CLI calls infra has no operation for (§11)
+│   └── checkPrerequisites.ts# CLI/session check helpers
 ├── api/                       # infra clients, recorders, secret helpers, init-side compositions
 │   ├── infisicalClient.ts
 │   ├── fetchSecretOrThrow.ts

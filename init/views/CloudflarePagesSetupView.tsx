@@ -1,10 +1,14 @@
-import { type CloudflareAccount, cloudflareOperations } from '@inixiative/infra';
+import {
+  CLOUDFLARE_API_URL,
+  type CloudflareAccount,
+  cloudflareOperations,
+  makeBearerClient,
+} from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { makeCloudflareClient } from '../api/makeCloudflareClient';
 import { StepProgress } from '../components/StepProgress';
 import { setupCloudflarePages } from '../tasks/cloudflarePagesSetup';
 import { cloudflarePagesProgressItems } from '../tasks/cloudflarePagesSteps';
@@ -39,7 +43,10 @@ export const CloudflarePagesSetupView: React.FC<Props> = ({ onComplete, onCancel
     const cleaned = raw.trim();
     if (!cleaned) return setError('API token cannot be empty');
     setError(null);
-    const cloudflare = makeCloudflareClient(cleaned);
+    const cloudflare = makeBearerClient({
+      baseUrl: CLOUDFLARE_API_URL,
+      token: async () => cleaned,
+    });
     try {
       await cloudflareOperations['tokens.verify'](cloudflare, {});
       const accs = await cloudflareOperations['accounts.list'](cloudflare, {});

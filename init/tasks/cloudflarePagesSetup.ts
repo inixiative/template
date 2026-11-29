@@ -1,14 +1,16 @@
 import {
+  CLOUDFLARE_API_URL,
   type CloudflarePagesEnvVars,
   cloudflareOperations,
   ensureCloudflarePagesProject,
+  infisicalOperations,
+  makeBearerClient,
 } from '@inixiative/infra';
 import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
-import { makeCloudflareClient } from '../api/makeCloudflareClient';
+import { infisicalClient } from '../api/infisicalClient';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
 import { errorMessage } from '../utils/errorMessage';
-import { execFileAsync } from '../utils/exec';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, isComplete, markComplete, setError } from '../utils/progressTracking';
 
@@ -37,7 +39,10 @@ export const setupCloudflarePages = async (
 
   try {
     const config = await fetchProjectConfig();
-    const cloudflare = makeCloudflareClient(apiToken);
+    const cloudflare = makeBearerClient({
+      baseUrl: CLOUDFLARE_API_URL,
+      token: async () => apiToken,
+    });
     const project = config.project.name;
     const githubOwner = config.project.organization;
     const githubRepo = config.project.name;
@@ -177,19 +182,15 @@ const fetchEnvVars = async (
   env: 'prod' | 'staging',
   path: string,
 ): Promise<CloudflarePagesEnvVars> => {
+  const { secrets, imports } = await infisicalOperations['secrets.list'](infisicalClient, {
+    projectId,
+    environment: env,
+    secretPath: path,
+    includeImports: true,
+  });
   const result: Record<string, string> = {};
-  // Use infisical CLI to dump secrets (exec is already available in init utils).
-  const { stdout } = await execFileAsync(
-    'infisical',
-    ['secrets', `--projectId=${projectId}`, `--env=${env}`, `--path=${path}`, '--plain'],
-    { timeout: 15000 },
-  );
-  for (const line of stdout.split('\n')) {
-    const eq = line.indexOf('=');
-    if (eq === -1) continue;
-    const key = line.slice(0, eq).trim();
-    const value = line.slice(eq + 1).trim();
-    if (key.startsWith('VITE_')) result[key] = value;
+  for (const secret of [...imports.flatMap((secretImport) => secretImport.secrets), ...secrets]) {
+    if (secret.secretKey.startsWith('VITE_')) result[secret.secretKey] = secret.secretValue;
   }
   // Always inject the API_URL as VITE_API_URL too if not already present —
   // FE apps need it to call the backend.

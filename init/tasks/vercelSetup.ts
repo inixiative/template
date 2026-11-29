@@ -3,7 +3,6 @@ import {
   ensureInfisicalVercelConnection,
   ensureInfisicalVercelSync,
   ensureVercelProject,
-  type VercelEnvironmentTarget,
   vercelOperations,
 } from '@inixiative/infra';
 import { githubApi } from '../api/github';
@@ -13,6 +12,7 @@ import { vercelClient } from '../api/vercelClient';
 import { vercelCliToken } from '../api/vercelCliToken';
 import { updateConfigField, updateConfigFields } from '../utils/configHelpers';
 import { errorMessage } from '../utils/errorMessage';
+import { explainSyncConflict } from '../utils/explainSyncConflict';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { isComplete, markComplete, setError } from '../utils/progressTracking';
 
@@ -28,37 +28,6 @@ const buildVercelBranchUrl = (
   return `https://${projectName}-git-${branchName}-${teamSlug}.vercel.app`;
 };
 
-type VercelAppSyncInput = {
-  infisicalProjectId: string;
-  connectionId: string;
-  syncName: string;
-  infisicalEnvironment: string;
-  infisicalSecretPath: string;
-  vercelProjectId: string;
-  vercelProjectName: string;
-  vercelEnvironment: VercelEnvironmentTarget;
-  vercelTeamId: string;
-};
-
-const ensureVercelAppSync = (input: VercelAppSyncInput) =>
-  ensureInfisicalVercelSync(infisicalClient, {
-    projectId: input.infisicalProjectId,
-    connectionId: input.connectionId,
-    name: input.syncName,
-    description: `Sync ${input.infisicalEnvironment} secrets to Vercel ${input.vercelEnvironment} for ${input.vercelProjectName}`,
-    environment: input.infisicalEnvironment,
-    secretPath: input.infisicalSecretPath,
-    destinationConfig: {
-      app: input.vercelProjectId,
-      appName: input.vercelProjectName,
-      env: input.vercelEnvironment,
-      teamId: input.vercelTeamId,
-    },
-  });
-
-const configureVercelRootDirectory = (projectId: string, teamId: string, rootDirectory: string) =>
-  vercelOperations['projects.update'](vercelClient, { idOrName: projectId, teamId, rootDirectory });
-
 const createVercelStagingEnvironment = async (projectId: string, teamId: string) => {
   try {
     await vercelOperations['customEnvironments.create'](vercelClient, {
@@ -73,14 +42,6 @@ const createVercelStagingEnvironment = async (projectId: string, teamId: string)
     throw error;
   }
 };
-
-const linkVercelProjectToGitHub = (projectId: string, teamId: string, repo: string) =>
-  vercelOperations['projects.link'](vercelClient, {
-    idOrName: projectId,
-    teamId,
-    type: 'github',
-    repo,
-  });
 
 /**
  * Setup Vercel projects for web, admin, and superadmin apps
@@ -215,7 +176,11 @@ export const setupVercel = async (
 
     // Step 8: Configure Web root directory
     if (webEnabled && !(await isComplete('vercel', 'configureWebRootDirectory'))) {
-      await configureVercelRootDirectory(webProjectId, teamId, 'apps/web');
+      await vercelOperations['projects.update'](vercelClient, {
+        idOrName: webProjectId,
+        teamId,
+        rootDirectory: 'apps/web',
+      });
 
       await markComplete('vercel', 'configureWebRootDirectory');
       await syncConfig();
@@ -235,11 +200,12 @@ export const setupVercel = async (
 
     // Step 10: Link Web project to GitHub
     if (webEnabled && gitConnect && !(await isComplete('vercel', 'linkWebGitHub'))) {
-      await linkVercelProjectToGitHub(
-        webProjectId,
+      await vercelOperations['projects.link'](vercelClient, {
+        idOrName: webProjectId,
         teamId,
-        `${projectConfig.project.organization}/${projectConfig.project.name}`,
-      );
+        type: 'github',
+        repo: `${projectConfig.project.organization}/${projectConfig.project.name}`,
+      });
 
       await markComplete('vercel', 'linkWebGitHub');
       await syncConfig();
@@ -257,17 +223,19 @@ export const setupVercel = async (
 
     // Step 12: Create Infisical sync for Web → production
     if (webEnabled && !(await isComplete('vercel', 'createWebInfisicalSyncProd'))) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-prod-web`,
-        infisicalEnvironment: 'prod',
-        infisicalSecretPath: '/web',
-        vercelProjectId: webProjectId,
-        vercelProjectName: `${projectName}-web`,
-        vercelEnvironment: 'production',
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-prod-web`,
+        environment: 'prod',
+        secretPath: '/web',
+        destinationConfig: {
+          app: webProjectId,
+          appName: `${projectName}-web`,
+          env: 'production',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-prod-web`));
 
       await markComplete('vercel', 'createWebInfisicalSyncProd');
       await syncConfig();
@@ -279,17 +247,19 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createWebInfisicalSyncStaging'))
     ) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-staging-web`,
-        infisicalEnvironment: 'staging',
-        infisicalSecretPath: '/web',
-        vercelProjectId: webProjectId,
-        vercelProjectName: `${projectName}-web`,
-        vercelEnvironment: 'preview',
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-staging-web`,
+        environment: 'staging',
+        secretPath: '/web',
+        destinationConfig: {
+          app: webProjectId,
+          appName: `${projectName}-web`,
+          env: 'preview',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-staging-web`));
 
       await markComplete('vercel', 'createWebInfisicalSyncStaging');
       await syncConfig();
@@ -301,17 +271,19 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createWebInfisicalSyncPreview'))
     ) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-preview-web`,
-        infisicalEnvironment: 'staging', // Use staging secrets for preview
-        infisicalSecretPath: '/web',
-        vercelProjectId: webProjectId,
-        vercelProjectName: `${projectName}-web`,
-        vercelEnvironment: 'preview', // Vercel preview environment
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-preview-web`,
+        environment: 'staging',
+        secretPath: '/web',
+        destinationConfig: {
+          app: webProjectId,
+          appName: `${projectName}-web`,
+          env: 'preview',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-preview-web`));
 
       await markComplete('vercel', 'createWebInfisicalSyncPreview');
       await syncConfig();
@@ -351,7 +323,11 @@ export const setupVercel = async (
 
     // Step 16: Configure Admin root directory
     if (adminEnabled && !(await isComplete('vercel', 'configureAdminRootDirectory'))) {
-      await configureVercelRootDirectory(adminProjectId, teamId, 'apps/admin');
+      await vercelOperations['projects.update'](vercelClient, {
+        idOrName: adminProjectId,
+        teamId,
+        rootDirectory: 'apps/admin',
+      });
 
       await markComplete('vercel', 'configureAdminRootDirectory');
       await syncConfig();
@@ -371,11 +347,12 @@ export const setupVercel = async (
 
     // Step 18: Link Admin project to GitHub
     if (adminEnabled && gitConnect && !(await isComplete('vercel', 'linkAdminGitHub'))) {
-      await linkVercelProjectToGitHub(
-        adminProjectId,
+      await vercelOperations['projects.link'](vercelClient, {
+        idOrName: adminProjectId,
         teamId,
-        `${projectConfig.project.organization}/${projectConfig.project.name}`,
-      );
+        type: 'github',
+        repo: `${projectConfig.project.organization}/${projectConfig.project.name}`,
+      });
 
       await markComplete('vercel', 'linkAdminGitHub');
       await syncConfig();
@@ -392,17 +369,19 @@ export const setupVercel = async (
 
     // Step 20: Create Infisical sync for Admin → production
     if (adminEnabled && !(await isComplete('vercel', 'createAdminInfisicalSyncProd'))) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-prod-admin`,
-        infisicalEnvironment: 'prod',
-        infisicalSecretPath: '/admin',
-        vercelProjectId: adminProjectId,
-        vercelProjectName: `${projectName}-admin`,
-        vercelEnvironment: 'production',
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-prod-admin`,
+        environment: 'prod',
+        secretPath: '/admin',
+        destinationConfig: {
+          app: adminProjectId,
+          appName: `${projectName}-admin`,
+          env: 'production',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-prod-admin`));
 
       await markComplete('vercel', 'createAdminInfisicalSyncProd');
       await syncConfig();
@@ -414,17 +393,19 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createAdminInfisicalSyncStaging'))
     ) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-staging-admin`,
-        infisicalEnvironment: 'staging',
-        infisicalSecretPath: '/admin',
-        vercelProjectId: adminProjectId,
-        vercelProjectName: `${projectName}-admin`,
-        vercelEnvironment: 'preview',
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-staging-admin`,
+        environment: 'staging',
+        secretPath: '/admin',
+        destinationConfig: {
+          app: adminProjectId,
+          appName: `${projectName}-admin`,
+          env: 'preview',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-staging-admin`));
 
       await markComplete('vercel', 'createAdminInfisicalSyncStaging');
       await syncConfig();
@@ -436,17 +417,19 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createAdminInfisicalSyncPreview'))
     ) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-preview-admin`,
-        infisicalEnvironment: 'staging', // Use staging secrets for preview
-        infisicalSecretPath: '/admin',
-        vercelProjectId: adminProjectId,
-        vercelProjectName: `${projectName}-admin`,
-        vercelEnvironment: 'preview', // Vercel preview environment
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-preview-admin`,
+        environment: 'staging',
+        secretPath: '/admin',
+        destinationConfig: {
+          app: adminProjectId,
+          appName: `${projectName}-admin`,
+          env: 'preview',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-preview-admin`));
 
       await markComplete('vercel', 'createAdminInfisicalSyncPreview');
       await syncConfig();
@@ -486,7 +469,11 @@ export const setupVercel = async (
 
     // Step 24: Configure Superadmin root directory
     if (superadminEnabled && !(await isComplete('vercel', 'configureSuperadminRootDirectory'))) {
-      await configureVercelRootDirectory(superadminProjectId, teamId, 'apps/superadmin');
+      await vercelOperations['projects.update'](vercelClient, {
+        idOrName: superadminProjectId,
+        teamId,
+        rootDirectory: 'apps/superadmin',
+      });
 
       await markComplete('vercel', 'configureSuperadminRootDirectory');
       await syncConfig();
@@ -506,11 +493,12 @@ export const setupVercel = async (
 
     // Step 26: Link Superadmin project to GitHub
     if (superadminEnabled && gitConnect && !(await isComplete('vercel', 'linkSuperadminGitHub'))) {
-      await linkVercelProjectToGitHub(
-        superadminProjectId,
+      await vercelOperations['projects.link'](vercelClient, {
+        idOrName: superadminProjectId,
         teamId,
-        `${projectConfig.project.organization}/${projectConfig.project.name}`,
-      );
+        type: 'github',
+        repo: `${projectConfig.project.organization}/${projectConfig.project.name}`,
+      });
 
       await markComplete('vercel', 'linkSuperadminGitHub');
       await syncConfig();
@@ -531,17 +519,19 @@ export const setupVercel = async (
 
     // Step 28: Create Infisical sync for Superadmin → production
     if (superadminEnabled && !(await isComplete('vercel', 'createSuperadminInfisicalSyncProd'))) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-prod-superadmin`,
-        infisicalEnvironment: 'prod',
-        infisicalSecretPath: '/superadmin',
-        vercelProjectId: superadminProjectId,
-        vercelProjectName: `${projectName}-superadmin`,
-        vercelEnvironment: 'production',
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-prod-superadmin`,
+        environment: 'prod',
+        secretPath: '/superadmin',
+        destinationConfig: {
+          app: superadminProjectId,
+          appName: `${projectName}-superadmin`,
+          env: 'production',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-prod-superadmin`));
 
       await markComplete('vercel', 'createSuperadminInfisicalSyncProd');
       await syncConfig();
@@ -553,17 +543,19 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createSuperadminInfisicalSyncStaging'))
     ) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-staging-superadmin`,
-        infisicalEnvironment: 'staging',
-        infisicalSecretPath: '/superadmin',
-        vercelProjectId: superadminProjectId,
-        vercelProjectName: `${projectName}-superadmin`,
-        vercelEnvironment: 'preview',
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-staging-superadmin`,
+        environment: 'staging',
+        secretPath: '/superadmin',
+        destinationConfig: {
+          app: superadminProjectId,
+          appName: `${projectName}-superadmin`,
+          env: 'preview',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-staging-superadmin`));
 
       await markComplete('vercel', 'createSuperadminInfisicalSyncStaging');
       await syncConfig();
@@ -575,17 +567,19 @@ export const setupVercel = async (
       stagingEnabled &&
       !(await isComplete('vercel', 'createSuperadminInfisicalSyncPreview'))
     ) {
-      await ensureVercelAppSync({
-        infisicalProjectId,
-        connectionId,
-        syncName: `${projectName}-preview-superadmin`,
-        infisicalEnvironment: 'staging', // Use staging secrets for preview
-        infisicalSecretPath: '/superadmin',
-        vercelProjectId: superadminProjectId,
-        vercelProjectName: `${projectName}-superadmin`,
-        vercelEnvironment: 'preview', // Vercel preview environment
-        vercelTeamId: teamId,
-      });
+      await ensureInfisicalVercelSync(infisicalClient, {
+        projectId: infisicalProjectId,
+        connectionId: connectionId,
+        name: `${projectName}-preview-superadmin`,
+        environment: 'staging',
+        secretPath: '/superadmin',
+        destinationConfig: {
+          app: superadminProjectId,
+          appName: `${projectName}-superadmin`,
+          env: 'preview',
+          teamId: teamId,
+        },
+      }).catch(explainSyncConflict(`${projectName}-preview-superadmin`));
 
       await markComplete('vercel', 'createSuperadminInfisicalSyncPreview');
       await syncConfig();

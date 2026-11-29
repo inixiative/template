@@ -50,12 +50,9 @@ describe('PlanetScale Resume Scenario', () => {
     ]);
 
     infisicalRecorder.queueMany('http', [
-      // the service token id the PlanetScale client is made with
       'secrets.read.masked',
-      // the initProdMigrationTable and initStagingMigrationTable steps
       'secrets.read.prodDatabaseUrl',
       'secrets.read.stagingDatabaseUrl',
-      // the final return reads both again
       'secrets.read.prodDatabaseUrl',
       'secrets.read.stagingDatabaseUrl',
     ]);
@@ -77,7 +74,6 @@ describe('PlanetScale Resume Scenario', () => {
     const { setupPlanetScale } = await import('../planetscaleSetup');
     await setupPlanetScale('test-org');
 
-    // every cassette consumed, and no PlanetScale call made on resume
     expect(infisicalRecorder.isQueueEmpty()).toBe(true);
     expect(planetscaleRecorder.isQueueEmpty()).toBe(true);
 

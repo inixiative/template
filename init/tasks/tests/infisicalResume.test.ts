@@ -91,16 +91,12 @@ describe('Infisical Resume Scenario', () => {
       'ensureStagingWebhookSigningKeys',
     ]);
 
-    // renameEnv: the project already has root, so nothing is renamed
     infisicalRecorder.queue('http', 'projects.read.renamedRootEnv');
-    // createStagingAdminEnvImport: no import yet, so one is created
     infisicalRecorder.queueMany('http', [
       'secretImports.list.none',
       'secretImports.create.stagingAdmin',
     ]);
-    // the always-run NODE_ENV and ENVIRONMENT×2 writes
     infisicalRecorder.queueMany('http', ['secrets.set.ok', 'secrets.set.ok', 'secrets.set.ok']);
-    // webhook keys are re-read every run; a masked value is not a key, so each env's pair is rewritten
     for (let i = 0; i < 2; i++) {
       infisicalRecorder.queueMany('http', [
         'secrets.read.masked',
@@ -109,7 +105,6 @@ describe('Infisical Resume Scenario', () => {
         'secrets.set.ok',
       ]);
     }
-    // encryption keys always re-read: 3 ENCRYPTED_MODELS prefixes × 2 envs × (VERSION, KEY_CURRENT)
     for (let i = 0; i < 12; i++) infisicalRecorder.queue('http', 'secrets.read.masked');
   });
 
@@ -122,8 +117,6 @@ describe('Infisical Resume Scenario', () => {
     const { setupInfisical } = await import(`../infisicalSetup?real=${Date.now()}`);
 
     await setupInfisical('org-123');
-
-    // no folder call: VCR throws on a request with no cassette queued
 
     expect(config.mocks.markComplete).toHaveBeenCalledWith('infisical', 'renameEnv');
     expect(config.mocks.markComplete).toHaveBeenCalledWith(

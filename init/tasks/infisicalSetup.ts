@@ -97,10 +97,14 @@ export const setupInfisical = async (
     // Step 2: Create project
     if (!(await isComplete('infisical', 'createProject'))) {
       const project = await ensureInfisicalProject(infisicalClient, { name: configProjectName });
-      const sluggedProject = await infisicalOperations['projects.update'](infisicalClient, {
-        projectId: project.id,
-        slug: infisicalProjectSlug(configProjectName),
-      }).catch(() => project);
+      const slug = infisicalProjectSlug(configProjectName);
+      const sluggedProject =
+        project.slug === slug
+          ? project
+          : await infisicalOperations['projects.update'](infisicalClient, {
+              projectId: project.id,
+              slug,
+            });
       projectId = sluggedProject.id;
       projectSlug = sluggedProject.slug;
 

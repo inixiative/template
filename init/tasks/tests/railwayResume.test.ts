@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { infisicalRecorder } from '../../api/infisicalRecorder';
 import { railwayRecorder } from '../../api/railwayRecorder';
-import { createMockConfig, createMockSystem, defaultConfig } from '../../tests/mocks';
+import { createMockConfig, defaultConfig } from '../../tests/mocks';
 import type { ProjectConfig } from '../../utils/fetchProjectConfig';
 
 const config = createMockConfig();
-const system = createMockSystem();
 
 const cloneDefaultConfig = (): ProjectConfig => structuredClone(defaultConfig);
 const liveProjectName = process.env.PROJECT_NAME ?? cloneDefaultConfig().project.name;
@@ -68,16 +67,13 @@ const seedRailwayResumeState = (missingActions: string[]) => {
     Object.keys(defaultConfig.railway.progress).filter((key) => !missingActions.includes(key)),
   );
 
-  // the environment list runs on every setup
   railwayRecorder.queue('http', 'environments.list.default');
 };
 
-/** The workspace token read and the existing Infisical connection, before the service syncs */
 const queueRailwayConnection = () => {
   infisicalRecorder.queueMany('http', ['secrets.read.masked', 'railwayConnections.list.existing']);
 };
 
-/** The four secret reads the final return block makes */
 const queueFinalGetSecrets = () => {
   infisicalRecorder.queueMany('http', [
     'secrets.read.masked',
@@ -91,21 +87,16 @@ const clearQueues = () => {
   railwayRecorder.clearQueues();
   infisicalRecorder.clearQueues();
   config.clearAll();
-  system.clearAll();
 };
 
 config.install();
-system.install();
 
 describe('Railway Resume Scenario', () => {
   beforeEach(() => {
     clearQueues();
 
     seedRailwayResumeState(['storeStagingRedisUrl']);
-    // Railway's rendered variables come from the CLI (the API reads them unrendered)
-    system.stubExec('railway variables list', {
-      stdout: JSON.stringify({ REDIS_URL: 'redis://MASKED:MASKED@redis.railway.internal:6379' }),
-    });
+    railwayRecorder.queue('http', 'variables.read.redisUrl');
     infisicalRecorder.queue('http', 'secrets.set.ok');
     queueRailwayConnection();
     queueFinalGetSecrets();
@@ -152,7 +143,6 @@ describe('Railway Resume Scenario', () => {
     expect(result.prodApiUrl).toEqual(expect.any(String));
     expect(result.stagingApiUrl).toEqual(expect.any(String));
 
-    // every cassette consumed: the deployment was made and no secret was written
     expect(infisicalRecorder.isQueueEmpty()).toBe(true);
     expect(railwayRecorder.isQueueEmpty()).toBe(true);
   }, 60_000);

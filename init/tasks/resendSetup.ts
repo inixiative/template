@@ -1,7 +1,12 @@
 import { resolveMx, resolveTxt } from 'node:dns/promises';
-import { ensureResendDomain, type ResendDomain, resendOperations } from '@inixiative/infra';
+import {
+  ensureResendDomain,
+  makeBearerClient,
+  RESEND_API_URL,
+  type ResendDomain,
+  resendOperations,
+} from '@inixiative/infra';
 import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
-import { makeResendClient } from '../api/makeResendClient';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
@@ -62,7 +67,8 @@ export const ensureResendSendingDomain = async (
   fromAddress: string,
   apiKey?: string,
 ): Promise<ResendDomain> => {
-  const resend = makeResendClient(apiKey ?? (await fetchStoredResendApiKeyOrThrow(projectId)));
+  const resendApiKey = apiKey ?? (await fetchStoredResendApiKeyOrThrow(projectId));
+  const resend = makeBearerClient({ baseUrl: RESEND_API_URL, token: async () => resendApiKey });
   const result = await ensureResendDomain(resend, {
     name: domainNameOfAddressOrThrow(fromAddress),
   });
@@ -141,7 +147,8 @@ export const confirmResendDnsSetup = async (
     throw new Error('No domain ID found. Register the domain first.');
   }
 
-  const resend = makeResendClient(await fetchStoredResendApiKeyOrThrow(infisicalProjectId));
+  const resendApiKey = await fetchStoredResendApiKeyOrThrow(infisicalProjectId);
+  const resend = makeBearerClient({ baseUrl: RESEND_API_URL, token: async () => resendApiKey });
 
   // Step 1: Check DNS locally (instant, no API call)
   onProgress?.('Checking DNS records locally...');

@@ -1,8 +1,10 @@
+import { railwayOperations } from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { railwayClient } from '../api/railwayClient';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { ActionSpinner } from '../components/ActionSpinner';
 import { type Organization, OrgSelector } from '../components/OrgSelector';
@@ -15,7 +17,6 @@ import { useConfig } from '../utils/configState';
 import type { ProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, clearProgress, setError } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
-import { fetchRailwayWorkspacesWithCli } from '../utils/railwayCli/fetchRailwayWorkspacesWithCli';
 
 type ViewState = 'status' | 'workspace-select' | 'token-input' | 'github-prompt';
 type SetupState = 'new' | 'stale' | 'incomplete' | 'complete';
@@ -75,7 +76,7 @@ export const RailwaySetupView: React.FC<RailwaySetupViewProps> = ({ onComplete, 
   useEffect(() => {
     const init = async () => {
       try {
-        const railwayWorkspaces = await fetchRailwayWorkspacesWithCli();
+        const railwayWorkspaces = await railwayOperations['userWorkspaces.list'](railwayClient, {});
         // Convert Railway workspaces to Organization format for OrgSelector
         setWorkspaces(
           railwayWorkspaces.map((workspace) => ({

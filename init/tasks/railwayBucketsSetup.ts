@@ -7,7 +7,12 @@ import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, isComplete, markComplete, setError } from '../utils/progressTracking';
 
-const ensureBucketRetry = { attempts: 20, delayMs: () => 3000 };
+const bucketProvisioningRetry = {
+  attempts: 20,
+  retryOn: (error: ApiError) =>
+    error.code === 'provider_temporarily_unavailable' || error.code === 'provider_rate_limited',
+  delayMs: () => 3000,
+};
 
 const credentialsRetry = {
   attempts: 60,
@@ -16,7 +21,7 @@ const credentialsRetry = {
 };
 
 const ensureBucket = (projectId: string, name: string) =>
-  ensureRailwayBucket(railwayClient, { projectId, name }, { retry: ensureBucketRetry });
+  ensureRailwayBucket(railwayClient, { projectId, name }, { retry: bucketProvisioningRetry });
 
 const fetchBucketCredentials = (bucketId: string, environmentId: string, projectId: string) =>
   railwayOperations['bucketCredentials.read'](

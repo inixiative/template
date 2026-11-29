@@ -52,9 +52,7 @@ describe('Vercel Bootstrap Resume Scenario', () => {
       ),
     );
 
-    // the team list runs on every setup
     vercelRecorder.queue('http', 'teams.list.default');
-    // createInfisicalConnection: none exists yet, so one is created
     infisicalRecorder.queueMany('http', [
       'vercelConnections.list.none',
       'vercelConnections.create.default',
@@ -74,7 +72,6 @@ describe('Vercel Bootstrap Resume Scenario', () => {
 
     await setupVercel(liveTeamId, 'Template Team', syncConfigMock);
 
-    // the created connection's id was recorded
     expect(config.mocks.updateConfigField).toHaveBeenCalledWith(
       'vercel',
       'connectionId',

@@ -1,26 +1,27 @@
-import { delay } from '../delay';
-import { fetchRailwayRenderedVariablesWithCli } from './fetchRailwayRenderedVariablesWithCli';
+import { railwayOperations } from '@inixiative/infra/railway';
+import { delay } from '../utils/delay';
+import { railwayClient } from './railwayClient';
 
 export const fetchRailwayVariableWhenSet = async ({
   projectId,
+  environmentId,
   serviceId,
-  environmentName,
   names,
   attempts,
   delayMs,
 }: {
   projectId: string;
+  environmentId: string;
   serviceId: string;
-  environmentName: string;
   names: string[];
   attempts: number;
   delayMs: number;
 }): Promise<string> => {
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const variables = await fetchRailwayRenderedVariablesWithCli({
+    const variables = await railwayOperations['variables.read'](railwayClient, {
       projectId,
+      environmentId,
       serviceId,
-      environmentName,
     });
     const value = names.map((name) => variables[name]).find(Boolean);
     if (value) return value;
