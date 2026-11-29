@@ -124,6 +124,9 @@ const IntegrationProviderRows = ({
 }: IntegrationProviderRowsProps) => {
   const [isConnectOpen, setConnectOpen] = useSectionOpen(sectionId);
   const [openSettingsIntegrationId, setOpenSettingsIntegrationId] = useState<string | null>(null);
+  const navigateKeepingSearchParams = useAppStore(
+    (state) => state.navigation.navigateKeepingSearchParams,
+  );
   const enabled = canConnect && !isError;
   const { label, icon } = provider ? integrationProviders[provider] : customIntegration;
   const status =
@@ -189,6 +192,22 @@ const IntegrationProviderRows = ({
               {new Date(integration.createdAt).toLocaleDateString()}
             </td>
             <td className={actionCellClassName}>
+              {integration.integrationFamilyId ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Family settings for ${integration.name}`}
+                  title="Family settings"
+                  onClick={() =>
+                    navigateKeepingSearchParams(
+                      `/settings/integrations/families/${integration.integrationFamilyId}`,
+                      'context',
+                    )
+                  }
+                >
+                  <Icon icon="lucide:network" className="h-4 w-4" />
+                </Button>
+              ) : null}
               {hasIntegrationSettings ? (
                 <Button
                   variant="ghost"
@@ -270,7 +289,7 @@ const IntegrationOwnerSection = ({
   const hasIntegrationSettings = (provider: IntegrationProvider | null) =>
     Boolean(
       catalog &&
-        settingsIn(catalog.trees.Integration, settingResourceKindsOf('Integration', provider))
+        settingsIn(catalog.trees.Integration, settingResourceKindsOf('Integration', { provider }))
           .length > 0,
     );
   const integrationQueries = integrationContextQueries(context, ownership);

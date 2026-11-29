@@ -40,6 +40,7 @@ export const SETTING_TREES = {
   },
   Integration: { __read: 'read', __manage: 'manage' },
   ProjectIntegration: { __read: 'read', __manage: 'manage' },
+  IntegrationFamily: { __read: 'read', __manage: 'manage' },
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific branches and `field:value` kinds below
   // ==========================================================================

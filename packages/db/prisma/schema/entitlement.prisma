@@ -47,6 +47,7 @@ model Entitlement {
   sourceProjectIntegrationResourceId String? @db.VarChar(36)
   sourceSettingId             String?                  @db.VarChar(36)
   sourceProjectIntegrationId  String?                  @db.VarChar(36)
+  sourceIntegrationFamilyId   String?                  @db.VarChar(36)
 
   targetModel              EntitlementTargetModel
   targetId                 String                 @db.VarChar(36)
@@ -76,6 +77,7 @@ model Entitlement {
   sourceProjectIntegrationResource ProjectIntegrationResource? @relation("EntitlementSource", fields: [sourceProjectIntegrationResourceId], references: [id], onDelete: SetNull)
   sourceSetting             Setting?             @relation("EntitlementSource", fields: [sourceSettingId], references: [id], onDelete: SetNull)
   sourceProjectIntegration  ProjectIntegration?  @relation("EntitlementSource", fields: [sourceProjectIntegrationId], references: [id], onDelete: SetNull)
+  sourceIntegrationFamily   IntegrationFamily?   @relation("EntitlementSource", fields: [sourceIntegrationFamilyId], references: [id], onDelete: SetNull)
 
   targetToken            Token?            @relation("EntitlementTarget", fields: [targetTokenId], references: [id], onDelete: Cascade)
   targetIntegration      Integration?      @relation("EntitlementTarget", fields: [targetIntegrationId], references: [id], onDelete: Cascade)
@@ -111,6 +113,7 @@ model Entitlement {
   @@index([sourceProjectIntegrationResourceId])
   @@index([sourceSettingId])
   @@index([sourceProjectIntegrationId])
+  @@index([sourceIntegrationFamilyId])
   @@index([targetTokenId])
   @@index([targetIntegrationId])
   @@index([targetOrganizationId, targetUserId, targetSpaceId])
@@ -137,6 +140,7 @@ enum EntitlementResourceModel {
   ProjectIntegrationResource
   Setting
   ProjectIntegration
+  IntegrationFamily
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific rebac resources below

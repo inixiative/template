@@ -4,14 +4,18 @@
  * @partOf feature:integrations
  * @uses primitive:authz, infrastructure:prisma, infrastructure:redis
  */
+import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import { db, type EntitlementInput, type Prisma, polymorphicKeyColumns } from '@template/db';
 import type { Integration } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions';
 import { isIntegrationOnePer } from '@template/shared/integrations/integrationOnePer';
-import { omit, orderBy, pick } from 'lodash-es';
+import { omit, pick } from 'lodash-es';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
+import { fetchOnePerOwnerRowForUpdate } from '#/modules/integration/services/fetchOnePerOwnerRowForUpdate';
 import { validateIntegrationConfiguration } from '#/modules/integration/validations/validateIntegrationConfiguration';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
+import { findOrCreateIntegrationFamily } from '#/modules/integrationFamily/services/findOrCreateIntegrationFamily';
+import { validateIntegrationFamilyChoice } from '#/modules/integrationFamily/validations/validateIntegrationFamilyChoice';
 import { fetchOtherOnePerProjectLink } from '#/modules/projectIntegration/services/fetchOtherOnePerProjectLink';
 
 type IntegrationCreate = Prisma.IntegrationUncheckedCreateInput & {
@@ -20,11 +24,22 @@ type IntegrationCreate = Prisma.IntegrationUncheckedCreateInput & {
 
 export const createIntegration = (
   writer: Permix,
-  { entitlements = [], ...row }: IntegrationCreate,
+  { entitlements = [], ...input }: IntegrationCreate,
 ) =>
   db.txn(async () => {
-    validateIntegrationConfiguration(row);
-    await validateIntegrationRole(writer, row);
+    validateIntegrationConfiguration(input);
+    validateIntegrationFamilyChoice(input);
+    await validateIntegrationRole(writer, input);
+
+    const catalogIntegrationFamily = findProvider(input.provider)?.integrationFamily;
+    const row = catalogIntegrationFamily
+      ? {
+          ...input,
+          integrationFamilyId: (
+            await findOrCreateIntegrationFamily(input, catalogIntegrationFamily)
+          ).id,
+        }
+      : input;
 
     const grantEntitlements = async (integration: Integration) => ({
       ...integration,
@@ -43,18 +58,9 @@ export const createIntegration = (
       'ownerModel',
       ...polymorphicKeyColumns('Integration', 'ownerModel', row.ownerModel),
     ];
-    const ownersRows = await db.withDeleted(() =>
-      db.findForUpdate<Pick<Integration, 'id' | 'provider' | 'deletedAt'>>(
-        'Integration',
-        pick(row, ownerColumns),
-        { upserting: true },
-      ),
-    );
-    const [existing] = orderBy(
-      ownersRows,
-      [(found) => found.deletedAt !== null, 'deletedAt'],
-      ['asc', 'desc'],
-    );
+    const existing = await fetchOnePerOwnerRowForUpdate<
+      Pick<Integration, 'id' | 'provider' | 'deletedAt'>
+    >('Integration', pick(row, ownerColumns));
     if (!existing) return grantEntitlements(await db.integration.create({ data: row }));
 
     const revivedLinks =
@@ -74,7 +80,10 @@ export const createIntegration = (
     const integration = await db.withDeleted(() =>
       db.integration.update({
         where: { id: existing.id },
-        data: { ...omit(row, ownerColumns), ...(existing.deletedAt ? { deletedAt: null } : {}) },
+        data: {
+          ...omit(row, [...ownerColumns, 'integrationFamilyId']),
+          ...(existing.deletedAt ? { deletedAt: null } : {}),
+        },
       }),
     );
     if (linksOnTakenProjects.length)

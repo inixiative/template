@@ -26,6 +26,7 @@ export const AUDIT_ENABLED_MODELS: AuditSubjectModel[] = [
   AuditSubjectModel.ProjectIntegrationResource,
   AuditSubjectModel.Setting,
   AuditSubjectModel.ProjectIntegration,
+  AuditSubjectModel.IntegrationFamily,
   AuditSubjectModel.Artifact,
   AuditSubjectModel.ArtifactPlacement,
   AuditSubjectModel.ArtifactPermission,

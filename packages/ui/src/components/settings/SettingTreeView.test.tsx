@@ -114,6 +114,7 @@ const fullCatalog: SettingCatalog = {
     Project: { __read: 'read', __manage: 'manage', general: { defaultTimezone } },
     Integration: { __read: 'read', __manage: 'manage', general: { featureEnabled } },
     ProjectIntegration: { __read: 'read', __manage: 'manage', general: { featureEnabled } },
+    IntegrationFamily: { __read: 'read', __manage: 'manage' },
   },
 };
 

@@ -76,6 +76,7 @@ const catalog: SettingCatalog = {
       },
     },
     ProjectIntegration: emptyTree,
+    IntegrationFamily: emptyTree,
   },
 };
 

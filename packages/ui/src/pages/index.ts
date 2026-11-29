@@ -3,6 +3,7 @@ export * from './AuthCallbackPage';
 export * from './ForgotPasswordPage';
 export * from './HomePage';
 export * from './InquiriesPage';
+export * from './IntegrationFamilyPage';
 export * from './IntegrationsPage';
 export * from './LoginPage';
 export * from './OrganizationAuthProvidersPage';

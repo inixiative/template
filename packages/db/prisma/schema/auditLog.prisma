@@ -88,6 +88,8 @@ model AuditLog {
   subjectSetting                      Setting?                    @relation("AuditLogSubjectSetting", fields: [subjectSettingId], references: [id], onDelete: SetNull)
   subjectProjectIntegrationId         String?                     @db.VarChar(36)
   subjectProjectIntegration           ProjectIntegration?         @relation("AuditLogSubjectProjectIntegration", fields: [subjectProjectIntegrationId], references: [id], onDelete: SetNull)
+  subjectIntegrationFamilyId          String?                     @db.VarChar(36)
+  subjectIntegrationFamily            IntegrationFamily?          @relation("AuditLogSubjectIntegrationFamily", fields: [subjectIntegrationFamilyId], references: [id], onDelete: SetNull)
   subjectArtifactId                   String?                     @db.VarChar(36)
   subjectArtifact                     Artifact?                   @relation(fields: [subjectArtifactId], references: [id], onDelete: SetNull)
   subjectArtifactPlacementId          String?                     @db.VarChar(36)
@@ -143,6 +145,7 @@ model AuditLog {
   @@index([subjectProjectIntegrationResourceId])
   @@index([subjectSettingId])
   @@index([subjectProjectIntegrationId])
+  @@index([subjectIntegrationFamilyId])
   @@index([subjectArtifactId])
   @@index([subjectArtifactPlacementId])
   @@index([subjectArtifactPermissionId])
@@ -180,6 +183,7 @@ enum AuditSubjectModel {
   ProjectIntegrationResource
   Setting
   ProjectIntegration
+  IntegrationFamily
   Artifact
   ArtifactPlacement
   ArtifactPermission

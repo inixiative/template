@@ -31,7 +31,12 @@ describe('GET /api/v1/me/integrations', () => {
     const seq = nextFactorySequenceNumber();
     names = [`Mine A ${seq}`, `Mine B ${seq}`, `Mine C ${seq}`];
     for (const name of names) {
-      await createIntegration({ name, provider: 'github', ownerModel: 'User', userId: user.id });
+      await createIntegration({
+        name,
+        provider: 'githubUser',
+        ownerModel: 'User',
+        userId: user.id,
+      });
     }
     customName = `Custom ${seq}`;
     await createIntegration({
@@ -124,13 +129,13 @@ describe('GET /api/v1/me/integrations', () => {
 
   it('filters by provider', async () => {
     const response = await fetch(
-      get('/api/v1/me/integrations?searchFields[provider][equals]=github&pageSize=2'),
+      get('/api/v1/me/integrations?searchFields[provider][equals]=githubUser&pageSize=2'),
     );
     const { data, pagination } = await parseSuccessBody<Integration[]>(response);
 
     expect(response.status).toBe(200);
     expect(data).toHaveLength(2);
-    expect(data.every((integration) => integration.provider === 'github')).toBe(true);
+    expect(data.every((integration) => integration.provider === 'githubUser')).toBe(true);
     expect(pagination?.total).toBe(3);
   });
 

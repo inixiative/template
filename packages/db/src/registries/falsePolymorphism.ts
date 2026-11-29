@@ -95,6 +95,21 @@ export const PolymorphismRegistry = {
     ],
   },
 
+  IntegrationFamily: {
+    axes: [
+      {
+        field: 'ownerModel',
+        fkMap: {
+          User: ['userId'],
+          OrganizationUser: ['organizationId', 'userId'],
+          Organization: ['organizationId'],
+          Space: ['organizationId', 'spaceId'],
+          SpaceUser: ['organizationId', 'spaceId', 'userId'],
+        },
+      },
+    ],
+  },
+
   TagAttachment: {
     axes: [
       {
@@ -222,6 +237,7 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['targetProjectIntegrationResourceId'],
           Setting: ['targetSettingId'],
           ProjectIntegration: ['targetProjectIntegrationId'],
+          IntegrationFamily: ['targetIntegrationFamilyId'],
         },
       },
     ],
@@ -252,6 +268,7 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['sourceProjectIntegrationResourceId'],
           Setting: ['sourceSettingId'],
           ProjectIntegration: ['sourceProjectIntegrationId'],
+          IntegrationFamily: ['sourceIntegrationFamilyId'],
         },
       },
       {
@@ -367,6 +384,7 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['subjectProjectIntegrationResourceId'],
           Setting: ['subjectSettingId'],
           ProjectIntegration: ['subjectProjectIntegrationId'],
+          IntegrationFamily: ['subjectIntegrationFamilyId'],
           Artifact: ['subjectArtifactId'],
           ArtifactPlacement: ['subjectArtifactPlacementId'],
           ArtifactPermission: ['subjectArtifactPermissionId'],
@@ -391,6 +409,7 @@ export const PolymorphismRegistry = {
           Project: ['resourceProjectId'],
           Integration: ['resourceIntegrationId'],
           ProjectIntegration: ['resourceProjectIntegrationId'],
+          IntegrationFamily: ['resourceIntegrationFamilyId'],
         },
       },
     ],

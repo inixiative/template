@@ -11,6 +11,7 @@ import { registerValidateEntitlementLensHook } from '#/hooks/entitlementLens/hoo
 import { registerCarriedOwnerKeysHook } from '#/hooks/falsePolymorphism/carriedOwnerKeysHook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
+import { registerIntegrationFamilyOwnerHook } from '#/hooks/integrationFamilyOwner/hook';
 import { registerMemberSelfGrantHook } from '#/hooks/memberSelfGrant/hook';
 import { registerOrderedListHook } from '#/hooks/orderedList/hook';
 import { registerOwnerRootArtifactHook } from '#/hooks/ownerRootArtifact/hook';
@@ -44,6 +45,7 @@ export const registerHooks = () => {
   registerContactRulesHook();
   registerCronJobSyncHook();
   registerImmutableFieldsHook();
+  registerIntegrationFamilyOwnerHook();
   registerOrderedListHook();
   registerPreventHardDeleteHook();
   registerProjectIntegrationOwnerHook();

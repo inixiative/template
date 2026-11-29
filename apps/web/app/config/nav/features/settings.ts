@@ -48,6 +48,15 @@ export const settingsItem: NavItem = {
       icon: 'lucide:plug',
       access: (permissions, context) =>
         permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+      items: [
+        {
+          label: 'Integration family',
+          path: '/families/:id',
+          alias: true,
+          access: (permissions, context) =>
+            permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+        },
+      ],
     },
     {
       label: 'Auth Providers',

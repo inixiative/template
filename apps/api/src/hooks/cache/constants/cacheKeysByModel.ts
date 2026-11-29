@@ -16,6 +16,7 @@ export const cacheKeysByModel: CacheKeysByModel = {
   Token: (r) => [cacheKey('token', { keyHash: r.keyHash }), cacheKey('token', r.id)],
 
   Integration: (r) => [cacheKey('integration', r.id)],
+  IntegrationFamily: (r) => [cacheKey('integrationFamily', r.id)],
 
   IntegrationResource: (r) => [cacheKey('integrationResource', r.id)],
 

@@ -36,7 +36,15 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
   },
   Integration: {
     ...polymorphismImmutableFields.Integration,
-    refuse: [...(polymorphismImmutableFields.Integration?.refuse ?? []), 'provider'],
+    refuse: [
+      ...(polymorphismImmutableFields.Integration?.refuse ?? []),
+      'provider',
+      'integrationFamilyId',
+    ],
+  },
+  IntegrationFamily: {
+    ...polymorphismImmutableFields.IntegrationFamily,
+    refuse: [...(polymorphismImmutableFields.IntegrationFamily?.refuse ?? []), 'integrationFamily'],
   },
   ProjectIntegration: {
     refuse: ['projectId', 'integrationId'],
