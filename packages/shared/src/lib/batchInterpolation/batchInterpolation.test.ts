@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   decodePercentEncodedBatchReferences,
   escapeBatchInterpolation,
+  escapeBatchReferencesInUrlValue,
   tokenizeBatchInterpolation,
 } from '@template/shared/batchInterpolation';
 
@@ -135,5 +136,50 @@ describe('decodePercentEncodedBatchReferences', () => {
   it('leaves every other encoding alone', () => {
     const path = '/api/v1/search?q=a%2Fb%20c%3C%3Cnot-a-reference%3E%3E';
     expect(decodePercentEncodedBatchReferences(path)).toBe(path);
+  });
+});
+
+describe('escapeBatchReferencesInUrlValue', () => {
+  const textTheRouteReceives = (value: string) =>
+    decodeURIComponent(
+      literalText(
+        decodePercentEncodedBatchReferences(
+          encodeURIComponent(escapeBatchReferencesInUrlValue(value)),
+        ),
+      ),
+    );
+
+  it('reaches the route as the text it was, references and stray brackets alike', () => {
+    for (const sample of [
+      'plain',
+      'a<<b',
+      'x >> y',
+      'tom<<x>>',
+      '<<0.0.id',
+      'a \\<< b',
+      '<<0.0.body.data.id>>',
+      '\\<<0.0.id>>',
+      '<<0.0.a\\>>',
+      'before <<0.0.a>> between <<1.2.b.c>> after',
+    ]) {
+      expect(textTheRouteReceives(sample)).toBe(sample);
+    }
+  });
+
+  it("round-trips random text built from the grammar's characters", () => {
+    let seed = 20261129;
+    const nextRandom = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const alphabet = ['<', '>', '\\', 'a', '.', '0', '%'];
+    for (let sample = 0; sample < 5000; sample++) {
+      const length = Math.floor(nextRandom() * 14);
+      let text = '';
+      for (let index = 0; index < length; index++) {
+        text += alphabet[Math.floor(nextRandom() * alphabet.length)];
+      }
+      expect(textTheRouteReceives(text)).toBe(text);
+    }
   });
 });

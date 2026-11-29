@@ -5,13 +5,21 @@
  * @uses primitive:shared
  */
 import { hashKey, type QueryKey } from '@tanstack/react-query';
-import type { Client } from '@template/sdk/generated/client';
+import { type Client, mergeHeaders } from '@template/sdk/generated/client';
 import { client } from '@template/sdk/generated/client.gen';
 import openApiSpec from '@template/sdk/openapi.gen.json';
+import {
+  escapeBatchInterpolation,
+  escapeBatchReferencesInUrlValue,
+} from '@template/shared/batchInterpolation';
 import { bracketQueryString } from '@template/shared/bracketQuery';
 
-export type BatchQuery = {
+export type BatchSubrequest = {
   readonly path: string;
+  readonly headers?: Record<string, string>;
+};
+
+export type BatchQuery = BatchSubrequest & {
   readonly queryKey: QueryKey;
 };
 
@@ -19,8 +27,24 @@ type GetRequest = Parameters<Client['get']>[0];
 
 type SpecPaths = { readonly [url: string]: { readonly get?: { readonly operationId?: string } } };
 
-const getOperationIdOfUrl = (url: string): string | undefined =>
+const operationIdOfUrl = (url: string): string | undefined =>
   (openApiSpec.paths as SpecPaths)[url]?.get?.operationId;
+
+const escapeBatchReferencesInUrlValues = (value: unknown): unknown => {
+  if (typeof value === 'string') return escapeBatchReferencesInUrlValue(value);
+  if (Array.isArray(value)) return value.map(escapeBatchReferencesInUrlValues);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, escapeBatchReferencesInUrlValues(entry)]),
+  );
+};
+
+const headersOfRequest = (request: GetRequest): Record<string, string> | undefined => {
+  const headers = [...mergeHeaders(request.headers).entries()].map(
+    ([name, value]) => [name, escapeBatchInterpolation(value)] as const,
+  );
+  return headers.length > 0 ? Object.fromEntries(headers) : undefined;
+};
 
 type QueryKeyParams = {
   _id?: unknown;
@@ -66,7 +90,7 @@ export const batchQuery = <TOptions extends object>(
 
   const queryKey = queryKeyOf(options);
   const params = paramsOfQueryKey(queryKey);
-  const operationId = getOperationIdOfUrl(request.url);
+  const operationId = operationIdOfUrl(request.url);
   if (params._id !== operationId || params._infinite) {
     throw new Error(`batchQuery: the query key is not ${operationId}'s (${request.url})`);
   }
@@ -77,9 +101,10 @@ export const batchQuery = <TOptions extends object>(
   const path = client.buildUrl({
     baseUrl: '',
     url: request.url,
-    path: request.path,
-    query: request.query,
+    path: escapeBatchReferencesInUrlValues(request.path) as GetRequest['path'],
+    query: escapeBatchReferencesInUrlValues(request.query) as GetRequest['query'],
     querySerializer: bracketQueryString,
   });
-  return { path, queryKey };
+  const headers = headersOfRequest(request);
+  return { path, ...(headers && { headers }), queryKey };
 };

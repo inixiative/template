@@ -3,12 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   contactInfoQueryKey,
   inquiryInfoQueryKey,
-  prefetchBatchQueries,
   segmentInfoQueryKey,
   settingInfoQueryKey,
   webhookSubscriptionInfoQueryKey,
 } from '@template/sdk';
-import { fetchBatchResults } from '@template/ui/lib/batch';
+import { prefetchBatchQueries } from '@template/ui/lib/batch';
 import {
   MASTER_DATA_GC_TIME,
   MASTER_DATA_QUERIES,
@@ -28,7 +27,6 @@ const masterDataQueries = Object.values(MASTER_DATA_QUERIES);
 
 const prefetchMasterData = (queryClient: QueryClient) =>
   prefetchBatchQueries(queryClient, masterDataQueries, {
-    fetchBatchResults,
     staleTime: MASTER_DATA_STALE_TIME,
     gcTime: MASTER_DATA_GC_TIME,
   });
