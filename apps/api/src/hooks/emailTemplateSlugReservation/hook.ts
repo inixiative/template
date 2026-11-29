@@ -7,6 +7,7 @@
 import { DbAction, db, type HookOptions, HookTiming, registerDbHook } from '@template/db';
 import type { EmailOwnerModel, EmailTemplate } from '@template/db/generated/client/client';
 import { castArray, groupBy, isPlainObject } from 'lodash-es';
+import { WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
 type TemplateWrite = Partial<Pick<EmailTemplate, 'id' | 'slug' | 'ownerModel' | 'deletedAt'>>;
@@ -78,13 +79,7 @@ export const registerEmailTemplateSlugReservationHook = () => {
     'emailTemplateSlugReservation',
     'EmailTemplate',
     HookTiming.before,
-    [
-      DbAction.create,
-      DbAction.createManyAndReturn,
-      DbAction.update,
-      DbAction.updateManyAndReturn,
-      DbAction.upsert,
-    ],
+    WRITE_ACTIONS,
     async (options) => {
       const notDeleted = rowsAfterWrite(options).filter(
         (row): row is TemplateWrite & { slug: string } =>

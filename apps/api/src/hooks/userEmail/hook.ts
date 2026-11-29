@@ -4,21 +4,13 @@
  * @partOf feature:users
  * @uses infrastructure:prisma, primitive:errors, primitive:shared
  */
-import { DbAction, type HookOptions, HookTiming, registerDbHook } from '@template/db';
+import { type HookOptions, HookTiming, registerDbHook } from '@template/db';
 import { emailAddressSchema } from '@template/shared/contact';
 import { isPlainObject } from 'lodash-es';
-import { rowsBeingWritten } from '#/hooks/shared/hookRows';
+import { rowsBeingWritten, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => isPlainObject(value);
-
-const WRITE_ACTIONS = [
-  DbAction.create,
-  DbAction.createManyAndReturn,
-  DbAction.update,
-  DbAction.updateManyAndReturn,
-  DbAction.upsert,
-];
 
 // Only a write that names `email` is judged, so an unrelated update to a user with a legacy
 // malformed address still goes through.

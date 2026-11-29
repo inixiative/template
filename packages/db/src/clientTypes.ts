@@ -55,6 +55,7 @@ export type DbMethods = {
   currentScopeContext: () => ScopeContext | null;
   isInTxn: () => boolean;
   cacheOverlay: () => CacheOverlay | null;
+  transactionState: () => Map<symbol, unknown> | null;
   findForUpdate: <T = unknown>(
     model: string,
     where: Record<string, unknown>,
@@ -101,4 +102,5 @@ export type OpenTransaction = {
   settled: boolean;
   bridgedContext: BridgedContext;
   cacheOverlay: CacheOverlay;
+  transactionState: Map<symbol, unknown>;
 };

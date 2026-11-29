@@ -13,10 +13,21 @@ import {
   polymorphismConfigForModel,
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { groupBy, mapValues } from 'lodash-es';
 import { CASCADE_EXEMPT } from '#/hooks/softDeleteCascade/cascadeExempt';
 
 export type ChildRelation = {
   model: string;
+  field: string;
+  hasDeletedAt: boolean;
+  fromFields: readonly string[];
+  toFields: readonly string[];
+  arm: Record<string, string>;
+};
+
+export type ParentRelation = {
+  parentModel: string;
+  field: string;
   hasDeletedAt: boolean;
   fromFields: readonly string[];
   toFields: readonly string[];
@@ -36,10 +47,10 @@ const armOf = (
   return axis ? { [axis.field]: parent } : {};
 };
 
-const cache = new Map<string, ChildRelation[]>();
+const childCache = new Map<string, ChildRelation[]>();
 
 export const childRelations = (model: string): ChildRelation[] => {
-  const cached = cache.get(model);
+  const cached = childCache.get(model);
   if (cached) return cached;
 
   const children = modelNames.flatMap((child) =>
@@ -55,6 +66,7 @@ export const childRelations = (model: string): ChildRelation[] => {
       return [
         {
           model: child,
+          field,
           hasDeletedAt: hasDeletedAt(child),
           fromFields: def.fromFields,
           toFields: def.toFields,
@@ -64,8 +76,33 @@ export const childRelations = (model: string): ChildRelation[] => {
     }),
   );
 
-  cache.set(model, children);
+  childCache.set(model, children);
   return children;
+};
+
+let parentCache: Record<string, ParentRelation[]> | undefined;
+
+const parentRelationsByChild = (): Record<string, ParentRelation[]> => {
+  const edges = modelNames.flatMap((parentModel) => {
+    const parentHasDeletedAt = hasDeletedAt(parentModel);
+    return childRelations(parentModel).map((child) => ({
+      childModel: child.model,
+      relation: {
+        parentModel,
+        field: child.field,
+        hasDeletedAt: parentHasDeletedAt,
+        fromFields: child.fromFields,
+        toFields: child.toFields,
+        arm: child.arm,
+      },
+    }));
+  });
+  return mapValues(groupBy(edges, 'childModel'), (items) => items.map((item) => item.relation));
+};
+
+export const parentRelations = (model: string): ParentRelation[] => {
+  if (!parentCache) parentCache = parentRelationsByChild();
+  return parentCache[model] ?? [];
 };
 
 // Parked (Aron, 2026-07-11): this is a latent generic schema-graph walker

@@ -5,26 +5,56 @@
  */
 import {
   DbAction,
+  db,
   type HookOptions,
   isNoOpUpdate,
   type ManyAction,
+  type ModelName,
   NOOP_FIELDS,
   type SingleAction,
 } from '@template/db';
-import { castArray, isPlainObject, keyBy } from 'lodash-es';
+import { castArray, chunk, isPlainObject, keyBy } from 'lodash-es';
 
 export type HookRow = Record<string, unknown>;
 type HookEntityRow = HookRow & { id?: string; deletedAt?: Date | null };
 
+const HOOK_FETCH_CHUNK_SIZE = 2_000;
+
+export const CREATE_ACTIONS: DbAction[] = [DbAction.create, DbAction.createManyAndReturn];
+
+export const UPDATE_ACTIONS: DbAction[] = [DbAction.update, DbAction.updateManyAndReturn];
+
+export const UPDATE_AND_UPSERT_ACTIONS: DbAction[] = [...UPDATE_ACTIONS, DbAction.upsert];
+
+export const WRITE_ACTIONS: DbAction[] = [...CREATE_ACTIONS, ...UPDATE_AND_UPSERT_ACTIONS];
+
 export const ALL_MUTATION_ACTIONS: DbAction[] = [
-  DbAction.create,
-  DbAction.update,
+  ...WRITE_ACTIONS,
   DbAction.delete,
-  DbAction.upsert,
-  DbAction.createManyAndReturn,
-  DbAction.updateManyAndReturn,
   DbAction.deleteMany,
 ];
+
+// Chunked id lookup under the default deletion scope (restores the scope even if the caller
+// opened db.withDeleted, so hooks rely on the deletion scope rather than hand-writing deletedAt).
+export const fetchRowsById = async <T extends { id: string }>(
+  model: ModelName,
+  ids: string[],
+  select: Record<string, true>,
+): Promise<Record<string, T>> => {
+  if (!ids.length) return {};
+  return db.withoutDeleted(async () => {
+    const rows: T[] = [];
+    for (const batch of chunk(ids, HOOK_FETCH_CHUNK_SIZE)) {
+      rows.push(
+        ...((await db.delegate(model).findMany({
+          where: { id: { in: batch } },
+          select,
+        })) as T[]),
+      );
+    }
+    return keyBy(rows, 'id');
+  });
+};
 
 export const isManyAction = (action: DbAction): action is ManyAction =>
   action === DbAction.createManyAndReturn ||

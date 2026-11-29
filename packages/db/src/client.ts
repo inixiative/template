@@ -165,6 +165,7 @@ const dbMethods = {
               settled: false,
               bridgedContext,
               cacheOverlay: newCacheOverlay(),
+              transactionState: new Map(),
             };
             opened = openTransaction;
             scope.openTransaction = openTransaction;
@@ -323,6 +324,9 @@ const dbMethods = {
   isInTxn: (): boolean => !!store.getStore()?.openTransaction,
 
   cacheOverlay: (): CacheOverlay | null => store.getStore()?.openTransaction?.cacheOverlay ?? null,
+
+  transactionState: (): Map<symbol, unknown> | null =>
+    store.getStore()?.openTransaction?.transactionState ?? null,
 
   // Raw SELECT * FOR NO KEY UPDATE (the lock an UPDATE takes): other lockers, updaters and deleters of
   // the row wait, inserts of rows that reference it do not. `changesKey: true` takes FOR UPDATE.
