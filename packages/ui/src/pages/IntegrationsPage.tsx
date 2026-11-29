@@ -311,7 +311,7 @@ const IntegrationOwnerSection = ({
   const canConnectProvider = (provider: IntegrationProvider) =>
     canManage && (Boolean(connectFlows[provider]) || integrationProviders[provider].directConnect);
 
-  const sectionIdPrefix = sectionKey === 'tenant' || sectionKey === 'user' ? '' : `${sectionKey}-`;
+  const sectionIdPrefix = sectionKey === 'member' ? 'member-' : '';
 
   const renderConnect = (provider: IntegrationProvider | null) => (close: () => void) => {
     const connectFlow = provider ? connectFlows[provider] : undefined;
@@ -379,8 +379,6 @@ const IntegrationOwnerSection = ({
   );
 };
 
-const personalContext: AuthenticatedContext = { type: 'user' };
-
 export const IntegrationsPage = ({
   connectFlows = {},
   providerFitsOwner = everyProviderFitsEveryOwner,
@@ -405,15 +403,6 @@ export const IntegrationsPage = ({
     >
       {tenant ? (
         <div className="space-y-8">
-          <IntegrationOwnerSection
-            context={personalContext}
-            connectFlows={connectFlows}
-            providerFitsOwner={providerFitsOwner}
-            onOpenIntegration={onOpenIntegration}
-            sectionKey="personal"
-            title="Personal"
-            description="Services connected to your own account."
-          />
           {hasMembership ? (
             <IntegrationOwnerSection
               context={context}

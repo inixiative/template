@@ -129,6 +129,19 @@ const sectionElement = (sectionKey: string) =>
 const providerOrder = (sectionKey: string) =>
   providerItems(sectionElement(sectionKey)).map((item) => item.dataset.key);
 
+const joinOrganization = (organization: { id: string }) => {
+  const membershipId = '0195f7a2-0000-7000-8000-00000000a001';
+  useAppStore.setState((state) => ({
+    auth: {
+      ...state.auth,
+      organizationUsers: {
+        [organization.id]: { id: membershipId, organizationId: organization.id, userId: owner.id },
+      } as unknown as typeof state.auth.organizationUsers,
+    },
+  }));
+  return membershipId;
+};
+
 const listRequests = () =>
   requests.filter((request): request is ListRequest => request.method === 'GET');
 
@@ -219,18 +232,26 @@ describe('IntegrationsPage', () => {
 
   it('reads every provider section from one list request per owner', async () => {
     const organization = (await buildOrganization()).entity.__serialize();
+    const membershipId = joinOrganization(organization);
     setTenantContextAndStubManagePermission(
       { type: 'organization', organization } as unknown as TenantContext,
       true,
     );
-    stored['/api/v1/me/integrations'] = [await buildStoredIntegrationRow('Engineering', 'github')];
+    stored[`/api/v1/organization/${organization.id}/integrations`] = [
+      await buildStoredIntegrationRow('Engineering', 'github'),
+    ];
     renderPage();
     await screen.findByText('Engineering');
     await waitFor(() => expect(listRequests()).toHaveLength(2));
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(listRequests()).toEqual([
-      { method: 'GET', path: '/api/v1/me/integrations', page: 1, pageSize: 1000 },
+      {
+        method: 'GET',
+        path: `/api/v1/organizationUser/${membershipId}/integrations`,
+        page: 1,
+        pageSize: 1000,
+      },
       {
         method: 'GET',
         path: `/api/v1/organization/${organization.id}/integrations`,
@@ -238,7 +259,7 @@ describe('IntegrationsPage', () => {
         pageSize: 1000,
       },
     ]);
-    expect(providerItems(sectionElement('personal')).length).toBe(
+    expect(providerItems(sectionElement('tenant')).length).toBe(
       integrationProviderValues.length + 1,
     );
   });
@@ -299,7 +320,7 @@ describe('IntegrationsPage', () => {
     expect(listRequests()).toHaveLength(1);
   });
 
-  it('lists the integrations of the current context, with your personal ones on every tenant page', async () => {
+  it('shows your own integrations only on the personal page, and a tenant page only its member and tenant ones', async () => {
     const organization = (await buildOrganization()).entity.__serialize();
     const space = (await buildSpace({ organizationId: organization.id })).entity.__serialize();
     stored['/api/v1/me/integrations'] = [await buildStoredIntegrationRow('My notes', 'notion')];
@@ -312,7 +333,6 @@ describe('IntegrationsPage', () => {
 
     renderPage();
     await screen.findByText('My notes');
-    expect(screen.queryByText('Personal')).toBeNull();
 
     act(() =>
       setTenantContextAndStubManagePermission(
@@ -321,9 +341,8 @@ describe('IntegrationsPage', () => {
       ),
     );
     await waitFor(() => expect(ownerSection('tenant').getByText('Company')).toBeTruthy());
-    expect(ownerSection('personal').getByText('Personal')).toBeTruthy();
-    expect(ownerSection('personal').getByText('My notes')).toBeTruthy();
-    expect(ownerSection('tenant').queryByText('My notes')).toBeNull();
+    expect(screen.queryByText('My notes')).toBeNull();
+    expect(screen.queryByText('Personal')).toBeNull();
 
     act(() =>
       setTenantContextAndStubManagePermission(
@@ -333,7 +352,7 @@ describe('IntegrationsPage', () => {
     );
     await waitFor(() => expect(ownerSection('tenant').getByText('Workspace')).toBeTruthy());
     expect(screen.queryByText('Company')).toBeNull();
-    expect(ownerSection('personal').getByText('My notes')).toBeTruthy();
+    expect(screen.queryByText('My notes')).toBeNull();
 
     expect([...new Set(listRequests().map((request) => request.path))]).toEqual([
       '/api/v1/me/integrations',
@@ -475,26 +494,9 @@ describe('IntegrationsPage', () => {
     );
   });
 
-  it('gives each owner section on a tenant page its own connect links', async () => {
-    const organization = (await buildOrganization()).entity.__serialize();
-    setTenantContextAndStubManagePermission(
-      { type: 'organization', organization } as unknown as TenantContext,
-      true,
-    );
-    renderPage({ entry: '/settings/integrations#personal-connect-linear' });
-    await screen.findByLabelText('Integration name');
-    fireEvent.change(screen.getByLabelText('Integration name'), { target: { value: 'Mine' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-
-    await waitFor(() =>
-      expect(requests.find((request) => request.method === 'POST')?.path).toBe(
-        '/api/v1/me/integrations',
-      ),
-    );
-  });
-
   it('offers only the providers that fit the owner each section is for', async () => {
     const organization = (await buildOrganization()).entity.__serialize();
+    joinOrganization(organization);
     setTenantContextAndStubManagePermission(
       { type: 'organization', organization } as unknown as TenantContext,
       true,
@@ -504,8 +506,8 @@ describe('IntegrationsPage', () => {
         provider !== 'slack' || ownerModel === 'Organization',
     });
     await waitFor(() => expect(providerItem('slack', sectionElement('tenant'))).toBeTruthy());
-    expect(providerOrder('personal')).not.toContain('slack');
-    expect(providerOrder('personal')).toContain('linear');
+    expect(providerOrder('member')).not.toContain('slack');
+    expect(providerOrder('member')).toContain('linear');
   });
 
   it('rechecks the active flow once a connect flow finishes', async () => {
@@ -530,18 +532,19 @@ describe('IntegrationsPage', () => {
     );
   });
 
-  it('keeps your personal integrations manageable on a tenant page you cannot manage', async () => {
+  it('keeps your membership integrations manageable on a tenant page you cannot manage', async () => {
     const organization = (await buildOrganization()).entity.__serialize();
+    joinOrganization(organization);
     setTenantContextAndStubManagePermission(
       { type: 'organization', organization } as unknown as TenantContext,
-      ['user'],
+      false,
     );
     renderPage();
     await waitForOwnerListRequest();
 
     await waitFor(() =>
       expect(
-        ownerSection('personal')
+        ownerSection('member')
           .getByRole('button', { name: 'Connect Slack' })
           .hasAttribute('disabled'),
       ).toBe(false),
@@ -569,19 +572,7 @@ describe('IntegrationsPage', () => {
 
   it('connects through your membership from its own link, and through the tenant from the plain one', async () => {
     const organization = (await buildOrganization()).entity.__serialize();
-    const membershipId = '0195f7a2-0000-7000-8000-00000000a001';
-    useAppStore.setState((state) => ({
-      auth: {
-        ...state.auth,
-        organizationUsers: {
-          [organization.id]: {
-            id: membershipId,
-            organizationId: organization.id,
-            userId: owner.id,
-          },
-        } as unknown as typeof state.auth.organizationUsers,
-      },
-    }));
+    const membershipId = joinOrganization(organization);
     setTenantContextAndStubManagePermission(
       { type: 'organization', organization } as unknown as TenantContext,
       true,
@@ -606,7 +597,7 @@ describe('IntegrationsPage', () => {
         `/api/v1/organizationUser/${membershipId}/integrations`,
       ),
     );
-    expect([...seenOwnerModels].sort()).toEqual(['Organization', 'OrganizationUser', 'User']);
+    expect([...seenOwnerModels].sort()).toEqual(['Organization', 'OrganizationUser']);
 
     view.unmount();
     requests.length = 0;
