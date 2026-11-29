@@ -197,19 +197,19 @@ describe('SINGLETON_ON_REVIVE and revive-graph validation', () => {
   it('refuses invalid scopeFields, invalid or immutable singletonField, and identical singletonValue and demotedValue', () => {
     expect(
       singletonOnReviveViolations({
-        OrganizationUser: {
+        ProjectIntegrationResource: {
           scopeFields: [],
-          singletonField: 'role',
-          singletonValue: 'owner',
-          demotedValue: 'member',
+          singletonField: 'isIdentity',
+          singletonValue: true,
+          demotedValue: false,
         },
       }).join('\n'),
     ).toContain('no scopeFields');
 
     expect(
       singletonOnReviveViolations({
-        ProjectIntegration: {
-          scopeFields: ['integrationId'],
+        ProjectIntegrationResource: {
+          scopeFields: ['projectIntegrationId'],
           singletonField: 'projectId',
           singletonValue: 'a',
           demotedValue: 'b',
@@ -218,7 +218,7 @@ describe('SINGLETON_ON_REVIVE and revive-graph validation', () => {
     ).toContain('immutable or refused after create');
 
     const violations = singletonOnReviveViolations({
-      OrganizationUser: {
+      ProjectIntegrationResource: {
         scopeFields: ['notAField'],
         singletonField: 'alsoNotAField',
         singletonValue: true,

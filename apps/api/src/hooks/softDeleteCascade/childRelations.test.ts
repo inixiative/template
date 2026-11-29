@@ -23,10 +23,10 @@ describe('childRelations', () => {
   });
 
   it('parentRelations exposes all non-exempt parents for a multi-parent model', () => {
-    const parentModels = parentRelations('ProjectIntegration')
+    const parentModels = parentRelations('ProjectIntegrationResource')
       .map((parent) => parent.parentModel)
       .sort();
-    expect(parentModels).toEqual(['Integration', 'Project']);
+    expect(parentModels).toEqual(['IntegrationResource', 'Project', 'ProjectIntegration']);
   });
 
   it('reviveOrder places all parents before their multi-parent children', () => {
@@ -35,9 +35,11 @@ describe('childRelations', () => {
     expect(order.indexOf('ProjectIntegration')).toBeGreaterThan(order.indexOf('Project'));
     expect(order.indexOf('IntegrationResource')).toBeGreaterThan(order.indexOf('Integration'));
     expect(order.indexOf('ProjectIntegrationResource')).toBeGreaterThan(
+      order.indexOf('ProjectIntegration'),
+    );
+    expect(order.indexOf('ProjectIntegrationResource')).toBeGreaterThan(
       order.indexOf('IntegrationResource'),
     );
-    expect(order.indexOf('ProjectIntegrationResource')).toBeGreaterThan(order.indexOf('Project'));
 
     expect(order.indexOf('SpaceUser')).toBeGreaterThan(order.indexOf('OrganizationUser'));
     expect(order.indexOf('SpaceUser')).toBeGreaterThan(order.indexOf('Space'));
