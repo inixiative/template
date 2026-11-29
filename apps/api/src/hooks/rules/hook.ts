@@ -15,6 +15,7 @@ import {
 } from '@template/db';
 import { castArray, mapValues, without } from 'lodash-es';
 import { RulesRegistry, ruleForModel } from '#/hooks/rules/registry';
+import { CREATE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
 const evaluate = (rule: Condition, row: Record<string, unknown>): boolean | string => {
@@ -41,7 +42,8 @@ const processCreateArgs = (args: unknown, model: ModelName): void => {
   const data = (args as Record<string, unknown>)?.data ?? (args as Record<string, unknown>)?.create;
   if (!data || typeof data !== 'object') return;
   for (const row of castArray(data) as Record<string, unknown>[]) {
-    const defaulted = withDiscriminatorDefaults(model, row);
+    const projected = applyWriteDataOverPreviousRow(undefined, row, { model });
+    const defaulted = withDiscriminatorDefaults(model, projected);
     validateRules(defaulted, model);
     const [conflict] = dualPolymorphismIdConflicts(model, defaulted);
     if (conflict) throw makeError({ status: 422, message: conflict });
@@ -69,7 +71,7 @@ export const registerRulesHook = () => {
     'rules:create',
     models,
     HookTiming.before,
-    [DbAction.create, DbAction.createManyAndReturn],
+    CREATE_ACTIONS,
     async ({ model, args }) => {
       processCreateArgs(args, model);
     },

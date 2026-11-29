@@ -5,6 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import { z } from '@hono/zod-openapi';
+import { batchLimits } from '@template/shared/utils';
 import { actionRoute } from '#/lib/routeTemplates';
 import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { batchExecutionStrategyEnum, batchStatusEnum } from '#/modules/batch/constants';
@@ -50,14 +51,18 @@ export const batchExecuteRoute = actionRoute({
   middleware: [validateAuthenticatedMiddleware],
   bodySchema: batchExecuteBodySchema,
   bodyRefinement: ({ requests }: z.infer<typeof batchExecuteBodySchema>, ctx) => {
-    if (requests.some((round) => round.length > 50))
+    if (requests.some((round) => round.length > batchLimits.requestsPerRound))
       ctx.addIssue({
         code: 'custom',
         path: ['requests'],
-        message: 'Maximum 50 requests per round',
+        message: `Maximum ${batchLimits.requestsPerRound} requests per round`,
       });
-    if (requests.flat().length > 100)
-      ctx.addIssue({ code: 'custom', path: ['requests'], message: 'Maximum 100 total requests' });
+    if (requests.flat().length > batchLimits.requestsPerBatch)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['requests'],
+        message: `Maximum ${batchLimits.requestsPerBatch} total requests`,
+      });
   },
   responseSchema: batchExecuteResponseSchema,
   description: 'Execute multiple API requests in batches with interpolation support',

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { db, revive } from '@template/db';
 import {
+  ArtifactKind,
+  ArtifactOwnerModel,
   ContactOwnerModel,
   InquiryResourceModel,
   InquiryStatus,
@@ -9,9 +11,16 @@ import {
   cleanupTouchedTables,
   createContact,
   createInquiry,
+  createIntegration,
+  createIntegrationResource,
   createOrganization,
+  createOrganizationUser,
+  createProject,
+  createProjectIntegration,
+  createProjectIntegrationResource,
   createSession,
   createSpace,
+  createSpaceUser,
   createUser,
 } from '@template/db/test';
 
@@ -148,5 +157,230 @@ describe('softDeleteCascade hook', () => {
       db.user.update({ where: { id: user.id }, data: { deletedAt: null } }),
     );
     expect(await db.session.findUnique({ where: { id: session.id } })).toBeNull();
+  });
+
+  it('multi-parent guard: reviving one parent does not revive a child whose other parent is tombstoned', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: user } = await createUser();
+    await createOrganizationUser({}, { organization, user });
+
+    const t1 = new Date('2026-06-01T00:00:00.000Z');
+    const t2 = new Date('2026-06-02T00:00:00.000Z');
+    await db.organization.update({ where: { id: organization.id }, data: { deletedAt: t1 } });
+    await db.user.update({ where: { id: user.id }, data: { deletedAt: t2 } });
+
+    await reviveOrg(organization.id);
+
+    const after = await db.withDeleted(() =>
+      db.organizationUser.findUniqueOrThrow({
+        where: { organizationId_userId: { organizationId: organization.id, userId: user.id } },
+      }),
+    );
+    expect(after.deletedAt).toEqual(t1);
+  });
+
+  it('revives Space, OrganizationUser, SpaceUser, and original owner root artifacts in topological order without duplicating roots', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: user } = await createUser();
+    const { entity: organizationUser } = await createOrganizationUser({}, { organization, user });
+    const { entity: space } = await createSpace({}, { organization });
+    await createSpaceUser({}, { organization, organizationUser, space, user });
+
+    const fetchOwnerRootArtifacts = async () =>
+      db.artifact.findMany({
+        where: {
+          kind: ArtifactKind.root,
+          OR: [
+            { ownerModel: ArtifactOwnerModel.Organization, organizationId: organization.id },
+            { ownerModel: ArtifactOwnerModel.Space, spaceId: space.id },
+            {
+              ownerModel: ArtifactOwnerModel.OrganizationUser,
+              organizationId: organization.id,
+              userId: user.id,
+            },
+            { ownerModel: ArtifactOwnerModel.SpaceUser, spaceId: space.id, userId: user.id },
+          ],
+        },
+        select: { id: true, ownerModel: true },
+        orderBy: { ownerModel: 'asc' },
+      });
+
+    const before = await fetchOwnerRootArtifacts();
+    expect(before).toHaveLength(4);
+
+    await tombstoneOrg(organization.id);
+    await reviveOrg(organization.id);
+
+    const spaceUser = await db.spaceUser.findUnique({
+      where: {
+        organizationId_spaceId_userId: {
+          organizationId: organization.id,
+          spaceId: space.id,
+          userId: user.id,
+        },
+      },
+    });
+    expect(spaceUser?.deletedAt).toBeNull();
+    expect(await fetchOwnerRootArtifacts()).toEqual(before);
+  });
+
+  it('diamond Integration revive revives ProjectIntegrationResource when Project is not-deleted, and leaves it tombstoned when Project is deleted', async () => {
+    const { entity: user } = await createUser();
+    const { entity: integration } = await createIntegration({
+      ownerModel: 'User',
+      userId: user.id,
+    });
+    const { entity: project } = await createProject({ ownerModel: 'User' }, { user });
+    const { entity: projectIntegration } = await createProjectIntegration(
+      {},
+      { project, integration },
+    );
+    const { entity: resource } = await createIntegrationResource({}, { integration });
+    const { entity: link } = await createProjectIntegrationResource(
+      { isIdentity: true },
+      { project, integrationResource: resource, projectIntegration },
+    );
+
+    // Not-deleted Project: diamond revive revives ProjectIntegration, IntegrationResource, and ProjectIntegrationResource with isIdentity intact.
+    await db.integration.update({ where: { id: integration.id }, data: { deletedAt: new Date() } });
+    await revive(db.integration, { id: integration.id });
+
+    const revived = await db.projectIntegrationResource.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+    expect(revived.deletedAt).toBeNull();
+    expect(revived.isIdentity).toBe(true);
+
+    // Deleted Project: reviving Integration revives IntegrationResource, but keeps ProjectIntegration and ProjectIntegrationResource tombstoned.
+    const t1 = new Date('2026-07-01T00:00:00.000Z');
+    const t2 = new Date('2026-07-02T00:00:00.000Z');
+    await db.integration.update({ where: { id: integration.id }, data: { deletedAt: t1 } });
+    await db.project.update({ where: { id: project.id }, data: { deletedAt: t2 } });
+
+    await revive(db.integration, { id: integration.id });
+
+    expect(
+      (
+        await db.withDeleted(() =>
+          db.integrationResource.findUniqueOrThrow({ where: { id: resource.id } }),
+        )
+      ).deletedAt,
+    ).toBeNull();
+    expect(
+      (
+        await db.withDeleted(() =>
+          db.projectIntegration.findUniqueOrThrow({ where: { id: projectIntegration.id } }),
+        )
+      ).deletedAt,
+    ).toEqual(t1);
+    expect(
+      (
+        await db.withDeleted(() =>
+          db.projectIntegrationResource.findUniqueOrThrow({ where: { id: link.id } }),
+        )
+      ).deletedAt,
+    ).toEqual(t1);
+  });
+
+  it('singleton-aware revive demotes colliding ProjectIntegrationResource.isIdentity instead of crashing, while preserving non-colliding singletons', async () => {
+    const { entity: user } = await createUser();
+    const { entity: integration } = await createIntegration({
+      ownerModel: 'User',
+      userId: user.id,
+    });
+    const { entity: project } = await createProject({ ownerModel: 'User' }, { user });
+    const { entity: projectIntegration } = await createProjectIntegration(
+      {},
+      { project, integration },
+    );
+    const { entity: resourceA } = await createIntegrationResource({}, { integration });
+    const { entity: resourceB } = await createIntegrationResource({}, { integration });
+    const { entity: linkA } = await createProjectIntegrationResource(
+      { isIdentity: true },
+      { project, integrationResource: resourceA, projectIntegration },
+    );
+    const { entity: linkB } = await createProjectIntegrationResource(
+      { isIdentity: false },
+      { project, integrationResource: resourceB, projectIntegration },
+    );
+
+    // Tombstone resourceA (takes linkA with isIdentity: true), promote linkB to identity,
+    // then revive resourceA — linkA must revive cleanly demoted to isIdentity: false.
+    await db.integrationResource.update({
+      where: { id: resourceA.id },
+      data: { deletedAt: new Date() },
+    });
+    await db.projectIntegrationResource.update({
+      where: { id: linkB.id },
+      data: { isIdentity: true },
+    });
+
+    await revive(db.integrationResource, { id: resourceA.id });
+
+    const revivedA = await db.projectIntegrationResource.findUniqueOrThrow({
+      where: { id: linkA.id },
+    });
+    const keptB = await db.projectIntegrationResource.findUniqueOrThrow({
+      where: { id: linkB.id },
+    });
+    expect(revivedA.deletedAt).toBeNull();
+    expect(revivedA.isIdentity).toBe(false);
+    expect(keptB.deletedAt).toBeNull();
+    expect(keptB.isIdentity).toBe(true);
+
+    // Same-batch collision: two tombstoned rows with the same deletedAt both carry isIdentity: true.
+    // Reviving their shared parent keeps one as identity (lowest id) and demotes the other.
+    const sameDeletedAt = new Date('2026-08-01T00:00:00.000Z');
+    await db.integration.update({
+      where: { id: integration.id },
+      data: { deletedAt: sameDeletedAt },
+    });
+    await db.withDeleted(() =>
+      db.projectIntegrationResource.update({
+        where: { id: linkA.id },
+        data: { isIdentity: true },
+      }),
+    );
+
+    await revive(db.integration, { id: integration.id });
+
+    const afterBatch = await db.projectIntegrationResource.findMany({
+      where: { projectIntegrationId: projectIntegration.id },
+      orderBy: { id: 'asc' },
+    });
+    expect(afterBatch).toHaveLength(2);
+    expect(afterBatch.map((row) => row.isIdentity)).toEqual([true, false]);
+  });
+
+  it('refuses ProjectIntegrationResource writes with select/omit or under a tombstoned parent when projectIntegrationId is null', async () => {
+    const { entity: user } = await createUser();
+    const { entity: integration } = await createIntegration({
+      ownerModel: 'User',
+      userId: user.id,
+    });
+    const { entity: project } = await createProject({ ownerModel: 'User' }, { user });
+    const { entity: resource } = await createIntegrationResource({}, { integration });
+    const { entity: link } = await createProjectIntegrationResource(
+      {},
+      { project, integrationResource: resource },
+    );
+
+    await expect(
+      db.projectIntegrationResource.update({
+        where: { id: link.id },
+        data: { isIdentity: false },
+        select: { id: true },
+      }),
+    ).rejects.toThrow('may not pass select or omit');
+
+    await db.project.update({ where: { id: project.id }, data: { deletedAt: new Date() } });
+    await expect(
+      db.withDeleted(() =>
+        db.projectIntegrationResource.update({
+          where: { id: link.id },
+          data: { deletedAt: null },
+        }),
+      ),
+    ).rejects.toThrow(`Project ${project.id} not found`);
   });
 });

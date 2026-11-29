@@ -22,6 +22,7 @@ export * from './noopFields';
 export * from './orderedList';
 export * from './parentEdges';
 export * from './sensitiveFields';
+export * from './singletonOnRevive';
 export * from './skipRevive';
 export * from './softDeleteModels';
 export * from './webhook';

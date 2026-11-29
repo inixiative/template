@@ -7,6 +7,7 @@
 import { pickColumns } from '@inixiative/field-map';
 import type { OpenTransaction } from '@template/db/clientTypes';
 import { assertNoNestedWrites } from '@template/db/extensions/assertNoNestedWrites';
+import { assertWritesReturnFullRows } from '@template/db/extensions/assertWritesReturnFullRows';
 import {
   DbAction,
   executeHooks,
@@ -58,6 +59,7 @@ export const makeMutationLifecycleInterceptor =
     const openTransaction = openTransactionForPrismaQueryOrThrow(model, operation, params);
     if (!openTransaction) return query(args);
     assertNoNestedWrites(model, args);
+    assertWritesReturnFullRows(model, args);
     const hookOptions = { model, operation, action, args } as HookOptions;
     const where = args.where as Record<string, unknown>;
     if (fetchPreviousRecords)

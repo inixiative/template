@@ -4,14 +4,10 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { cn } from '@template/ui/lib/utils';
+import { type Tab, Tabs } from '@template/ui/components/primitives/Tabs';
 import { useState } from 'react';
 
-export type SettingsTab = {
-  id: string;
-  label: string;
-  icon?: React.ComponentType<{ className?: string }>;
-};
+export type SettingsTab = Tab;
 
 export type SettingsLayoutProps = {
   title: string;
@@ -49,28 +45,12 @@ export const SettingsLayout = ({
           {description && <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>}
         </div>
         <div className="mx-auto w-full max-w-6xl px-6 pt-6 lg:px-10">
-          <div className="flex gap-6">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleTabChange(tab.id)}
-                  className={cn(
-                    'flex items-center gap-2 px-1 pb-3 border-b-2 transition-colors text-sm font-medium',
-                    isActive
-                      ? 'border-primary text-foreground'
-                      : 'border-transparent text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {Icon && <Icon className="h-4 w-4" />}
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+          <Tabs
+            tabs={tabs}
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            className="border-b-0"
+          />
         </div>
       </div>
       <div className="flex-1 overflow-y-auto">

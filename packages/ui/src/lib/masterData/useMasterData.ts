@@ -4,85 +4,25 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { type QueryFunctionContext, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  contactInfo,
-  inquiryInfo,
-  segmentInfo,
-  settingInfo,
-  webhookSubscriptionInfo,
-} from '@template/sdk';
+import { useQuery } from '@tanstack/react-query';
 import type { SettingCatalog } from '@template/shared/settings';
-import { apiQuery } from '@template/ui/lib/apiQuery';
-import {
-  inFlightMasterDataPreload,
-  preloadMasterData,
-} from '@template/ui/lib/masterData/preloadMasterData';
-import {
-  MASTER_DATA_GC_TIME,
-  MASTER_DATA_STALE_TIME,
-  type MasterDataKey,
-  masterDataEntryFor,
-} from '@template/ui/lib/masterData/registry';
-import type { SdkFunction } from '@template/ui/lib/sdkTypes';
-import { useAppStore } from '@template/ui/store';
-import { useEffect } from 'react';
+import { usePrefetchBatchQueries } from '@template/ui/lib/batch/usePrefetchBatchQueries';
+import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData/registry';
 
-/**
- * Triggers the batched `/api/v1/*\/info` master-data preload once on authenticated mount.
- * Safe under React StrictMode (concurrent mounts share one in-flight batch request).
- */
-export const usePreloadMasterData = (enabled = true): void => {
-  const queryClient = useQueryClient();
-  const spoofUserEmail = useAppStore((state) => state.auth.spoofUserEmail);
+const masterDataQueries = Object.values(MASTER_DATA_QUERIES);
 
-  useEffect(() => {
-    if (!enabled) return;
-    void preloadMasterData(queryClient, { spoofUserEmail });
-  }, [enabled, queryClient, spoofUserEmail]);
-};
-
-/**
- * Render as a sibling before `<Outlet />` in authenticated layouts so its effect fires before
- * child route queries mount and deduplicates initial `/info` requests into one batch call.
- */
-export const MasterDataPreloader = ({ enabled = true }: { enabled?: boolean }) => {
-  usePreloadMasterData(enabled);
+export const MasterDataPrefetcher = () => {
+  usePrefetchBatchQueries(masterDataQueries);
   return null;
 };
 
-const useMasterDataQuery = <TFn extends SdkFunction>(key: MasterDataKey, fn: TFn) => {
-  const queryClient = useQueryClient();
-  const { queryKey } = masterDataEntryFor(key);
-  const fallback = apiQuery(fn);
+export const useContactInfo = () => useQuery(MASTER_DATA_QUERIES.contact);
 
-  return useQuery({
-    queryKey,
-    queryFn: async (context: QueryFunctionContext) => {
-      const inFlight = inFlightMasterDataPreload(queryClient);
-      if (inFlight) {
-        await inFlight;
-        const seeded = queryClient.getQueryData<Awaited<ReturnType<typeof fallback>>>(queryKey);
-        if (seeded !== undefined) return seeded;
-      }
-      return fallback(context);
-    },
-    staleTime: MASTER_DATA_STALE_TIME,
-    gcTime: MASTER_DATA_GC_TIME,
-  });
-};
+export const useInquiryInfo = () => useQuery(MASTER_DATA_QUERIES.inquiry);
 
-export const useContactInfo = () =>
-  useMasterDataQuery('contact', (opts: Parameters<typeof contactInfo>[0]) => contactInfo(opts));
+export const useSegmentInfo = () => useQuery(MASTER_DATA_QUERIES.segment);
 
-export const useInquiryInfo = () =>
-  useMasterDataQuery('inquiry', (opts: Parameters<typeof inquiryInfo>[0]) => inquiryInfo(opts));
-
-export const useSegmentInfo = () =>
-  useMasterDataQuery('segment', (opts: Parameters<typeof segmentInfo>[0]) => segmentInfo(opts));
-
-export const useSettingInfo = () =>
-  useMasterDataQuery('setting', (opts: Parameters<typeof settingInfo>[0]) => settingInfo(opts));
+export const useSettingInfo = () => useQuery(MASTER_DATA_QUERIES.setting);
 
 export const useSettingCatalog = () => {
   const query = useSettingInfo();
@@ -90,7 +30,4 @@ export const useSettingCatalog = () => {
   return { ...query, catalog };
 };
 
-export const useWebhookSubscriptionInfo = () =>
-  useMasterDataQuery('webhookSubscription', (opts: Parameters<typeof webhookSubscriptionInfo>[0]) =>
-    webhookSubscriptionInfo(opts),
-  );
+export const useWebhookSubscriptionInfo = () => useQuery(MASTER_DATA_QUERIES.webhookSubscription);

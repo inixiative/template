@@ -7,10 +7,9 @@
 
 import { contextResource } from '#/lib/context/contextResource';
 import { makeError } from '#/lib/errors';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
 import { makeController } from '#/lib/utils/makeController';
 import { projectCreateProjectIntegrationRoute } from '#/modules/project/routes/projectCreateProjectIntegration';
-import { validateNoOtherOnePerProjectLink } from '#/modules/projectIntegration/validations/validateNoOtherOnePerProjectLink';
+import { upsertProjectIntegration } from '#/modules/projectIntegration/services/upsertProjectIntegration';
 
 export const projectCreateProjectIntegrationController = makeController(
   projectCreateProjectIntegrationRoute,
@@ -22,21 +21,8 @@ export const projectCreateProjectIntegrationController = makeController(
     const integration = await db.integration.findFirst({ where: { id: integrationId } });
     if (!integration) throw makeError({ status: 404, message: 'Integration not found' });
 
-    const pair = { projectId: project.id, integrationId: integration.id };
-    if (
-      !(await holdsOnRecord(c.get('permix'), 'projectIntegration', { id: '', ...pair }, 'create'))
-    )
-      throw makeError({ status: 403, message: 'Access denied' });
-
-    const linked = await db.txn(async () => {
-      await validateNoOtherOnePerProjectLink(project.id, integration);
-      return db.withDeleted(() =>
-        db.projectIntegration.upsert({
-          where: { projectId_integrationId: pair },
-          create: pair,
-          update: { deletedAt: null },
-        }),
-      );
+    const linked = await upsertProjectIntegration(c.get('permix'), integration, {
+      projectId: project.id,
     });
 
     return respond.created(linked);

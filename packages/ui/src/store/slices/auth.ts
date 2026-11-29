@@ -15,29 +15,14 @@ import { signUp as signUpFn } from '@template/ui/lib/auth/signUp';
 import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
 import { clearToken, fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import type { AuthMethod } from '@template/ui/lib/auth/types';
-import { MASTER_DATA_ENTRIES } from '@template/ui/lib/masterData/registry';
 import type { AppStore } from '@template/ui/store/types';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 import { createAuthClient } from 'better-auth/client';
 import { oneTimeTokenClient } from 'better-auth/client/plugins';
 import type { StateCreator } from 'zustand';
 
-const MASTER_DATA_QUERY_IDS: ReadonlySet<string> = new Set(
-  MASTER_DATA_ENTRIES.map(
-    (entry) => (entry.queryKey[0] as { _id?: string } | undefined)?._id,
-  ).filter((id): id is string => Boolean(id)),
-);
-
 const clearAuthenticatedQueries = (queryClient: QueryClient | null): void => {
-  queryClient?.removeQueries({
-    predicate: (query) => {
-      if (query.meta?.public === true) return false;
-      const first = query.queryKey[0];
-      const id =
-        typeof first === 'object' && first !== null ? (first as { _id?: unknown })._id : undefined;
-      return !(typeof id === 'string' && MASTER_DATA_QUERY_IDS.has(id));
-    },
-  });
+  queryClient?.removeQueries({ predicate: (query) => query.meta?.public !== true });
 };
 
 export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, get) => {

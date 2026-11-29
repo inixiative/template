@@ -6,7 +6,6 @@
  */
 import {
   assertRuleReferencesExist,
-  DbAction,
   type HookOptions,
   HookTiming,
   RuleReferenceError,
@@ -21,17 +20,9 @@ import {
   RULE_REFERENCE_SURFACES,
   type RuleReferenceReading,
 } from '#/hooks/ruleReference/surfaces';
-import type { HookRow } from '#/hooks/shared/hookRows';
+import { type HookRow, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 
 type SourceRow = HookRow & { id: string };
-
-const WRITE_ACTIONS = [
-  DbAction.create,
-  DbAction.createManyAndReturn,
-  DbAction.update,
-  DbAction.updateManyAndReturn,
-  DbAction.upsert,
-];
 
 const UNREFERENCED: { references: RuleReference[]; judged: RuleReferenceReading } = {
   references: [],
@@ -93,22 +84,7 @@ const assertChangedRuleReferencesExist = async (
   }
 };
 
-const assertWritesReturnFullRows = ({ model, args }: HookOptions): void => {
-  const { select, omit } = (args ?? {}) as { select?: unknown; omit?: unknown };
-  if (select !== undefined || omit !== undefined)
-    throw new Error(
-      `${model} carries a rule column: its writes return full rows, so a write may not pass select or omit`,
-    );
-};
-
 export const registerRuleReferenceHook = () => {
-  registerDbHook(
-    'ruleReference:fullRows',
-    Object.keys(RULE_REFERENCE_SURFACES),
-    HookTiming.before,
-    WRITE_ACTIONS,
-    async (options: HookOptions) => assertWritesReturnFullRows(options),
-  );
   registerDbHook(
     'ruleReference',
     Object.keys(RULE_REFERENCE_SURFACES),

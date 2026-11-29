@@ -14,13 +14,14 @@
   },
   "scripts": {
     "typecheck": "bun check",
-    "test": "bun test src/lenses/",
+    "test": "bun test src/lenses/ src/batch/",
     "generate:sdk": "OPENAPI_SPEC_PATH=./openapi.gen.json openapi-ts -f openapiTs.config.ts"
   },
   "dependencies": {
     "@hey-api/client-fetch": "^0.13.1",
     "@inixiative/field-map": "^0.1.2",
-    "@inixiative/json-rules": "^4.8.0"
+    "@inixiative/json-rules": "^4.8.0",
+    "@template/shared": "workspace:*"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.97.3",
