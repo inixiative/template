@@ -7,16 +7,17 @@ import {
   ensureRailwayService,
   ensureRailwayServiceDomain,
   fetchRailwayProjectByName,
+  fetchRailwayServiceVolume,
   railwayOperations,
 } from '@inixiative/infra';
 import { fetchRailwayEnvironments } from '../api/fetchRailwayEnvironments';
-import { fetchRailwayServiceVolume } from '../api/fetchRailwayServiceVolume';
 import { fetchRailwayVariableWhenSet } from '../api/fetchRailwayVariableWhenSet';
 import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
 import { infisicalClient } from '../api/infisicalClient';
 import { railwayClient } from '../api/railwayClient';
 import { railwayUserToken } from '../api/railwayUserToken';
 import { setSecretAsync } from '../api/setSecretAsync';
+import { verifyRailwayServiceGitHubSource } from '../api/verifyRailwayServiceGitHubSource';
 import { updateConfigField, updateConfigFields } from '../utils/configHelpers';
 import { errorMessage } from '../utils/errorMessage';
 import { explainSyncConflict } from '../utils/explainSyncConflict';
@@ -56,34 +57,35 @@ const WORKER_SERVICE_CONFIG = {
   startCommand: 'bun run --cwd apps/api start:worker',
 };
 
+const RAILWAY_DEPLOY_BRANCH = 'main';
+
 const connectServiceToGitHubAndVerify = async (
+  projectId: string,
   serviceId: string,
   environmentId: string,
   githubRepo: string,
-  organization: string,
-  configProjectName: string,
 ): Promise<void> => {
-  const fetchSourceRepo = async () =>
-    (await railwayOperations['serviceInstances.read'](railwayClient, { serviceId, environmentId }))
-      .sourceRepo;
-  if (!(await fetchSourceRepo())) {
+  const source = {
+    projectId,
+    serviceId,
+    environmentId,
+    repo: githubRepo,
+    branch: RAILWAY_DEPLOY_BRANCH,
+  };
+  if (!(await verifyRailwayServiceGitHubSource(source))) {
     await connectRailwayServiceToGitHub(railwayClient, {
       serviceId,
       environmentId,
       repo: githubRepo,
-      branch: 'main',
+      branch: RAILWAY_DEPLOY_BRANCH,
     });
   }
 
-  if (!(await fetchSourceRepo())) {
+  if (!(await verifyRailwayServiceGitHubSource(source))) {
     throw new Error(
       'GitHub connection failed. Please ensure:\n' +
         '  1. Railway GitHub App is installed on your GitHub account\n' +
-        '  2. Railway has access to the repository: ' +
-        organization +
-        '/' +
-        configProjectName +
-        '\n' +
+        `  2. Railway has access to the repository: ${githubRepo}\n` +
         '  3. Visit https://github.com/settings/installations to grant access',
     );
   }
@@ -311,10 +313,11 @@ export const setupRailway = async (
     // Step 5: Capture prod Redis volume ID
     if (!(await isComplete('railway', 'captureProdRedisVolume'))) {
       if (!prodRedisVolumeId) {
-        const volume = await fetchRailwayServiceVolume(
+        const volume = await fetchRailwayServiceVolume(railwayClient, {
           projectId,
-          `${configProjectName}-prod-redis`,
-        );
+          environmentId: prodEnv.id,
+          serviceId: prodRedisServiceId,
+        });
         if (!volume) {
           throw new Error(
             'Prod Redis volume not found yet. Retry once Railway finishes provisioning.',
@@ -361,10 +364,11 @@ export const setupRailway = async (
     // Step 9: Capture staging Redis volume ID
     if (stagingEnabled && !(await isComplete('railway', 'captureStagingRedisVolume'))) {
       if (!stagingRedisVolumeId) {
-        const volume = await fetchRailwayServiceVolume(
+        const volume = await fetchRailwayServiceVolume(railwayClient, {
           projectId,
-          `${configProjectName}-staging-redis`,
-        );
+          environmentId: stagingEnv.id,
+          serviceId: stagingRedisServiceId,
+        });
         if (!volume) {
           throw new Error(
             'Staging Redis volume not found yet. Retry once Railway finishes provisioning.',
@@ -545,13 +549,7 @@ export const setupRailway = async (
 
     // Step 18: Connect prod API to GitHub
     if (!(await isComplete('railway', 'connectProdApiGithub'))) {
-      await connectServiceToGitHubAndVerify(
-        prodApiServiceId,
-        prodEnv.id,
-        githubRepo,
-        config.project.organization,
-        configProjectName,
-      );
+      await connectServiceToGitHubAndVerify(projectId, prodApiServiceId, prodEnv.id, githubRepo);
       await markComplete('railway', 'connectProdApiGithub');
       await onStepComplete?.();
     }
@@ -624,11 +622,10 @@ export const setupRailway = async (
     // Step 24: Connect staging API to GitHub
     if (stagingEnabled && !(await isComplete('railway', 'connectStagingApiGithub'))) {
       await connectServiceToGitHubAndVerify(
+        projectId,
         stagingApiServiceId,
         stagingEnv.id,
         githubRepo,
-        config.project.organization,
-        configProjectName,
       );
       await markComplete('railway', 'connectStagingApiGithub');
       await onStepComplete?.();
@@ -725,13 +722,7 @@ export const setupRailway = async (
 
     // Step 32: Connect prod Worker to GitHub
     if (!(await isComplete('railway', 'connectProdWorkerGithub'))) {
-      await connectServiceToGitHubAndVerify(
-        prodWorkerServiceId,
-        prodEnv.id,
-        githubRepo,
-        config.project.organization,
-        configProjectName,
-      );
+      await connectServiceToGitHubAndVerify(projectId, prodWorkerServiceId, prodEnv.id, githubRepo);
       await markComplete('railway', 'connectProdWorkerGithub');
       await onStepComplete?.();
     }
@@ -804,11 +795,10 @@ export const setupRailway = async (
     // Step 38: Connect staging Worker to GitHub
     if (stagingEnabled && !(await isComplete('railway', 'connectStagingWorkerGithub'))) {
       await connectServiceToGitHubAndVerify(
+        projectId,
         stagingWorkerServiceId,
         stagingEnv.id,
         githubRepo,
-        config.project.organization,
-        configProjectName,
       );
       await markComplete('railway', 'connectStagingWorkerGithub');
       await onStepComplete?.();

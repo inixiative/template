@@ -41,6 +41,8 @@ describe('Railway Buckets Resume Scenario', () => {
 
   test('waits for credentials Railway has not made yet, then stores both buckets', async () => {
     railwayRecorder.queueMany('http', [
+      'environmentConfig.read.bucketsCreated',
+      'environmentConfig.read.bucketsCreated',
       'bucketCredentials.read.notReady',
       'bucketCredentials.read.systemBucket',
       'bucketCredentials.read.userBucket',

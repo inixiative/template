@@ -1,5 +1,8 @@
-import { ensureRailwayDatabase, railwayOperations } from '@inixiative/infra';
-import { fetchRailwayServiceVolume } from '../api/fetchRailwayServiceVolume';
+import {
+  ensureRailwayDatabase,
+  fetchRailwayServiceVolume,
+  railwayOperations,
+} from '@inixiative/infra';
 import { fetchRailwayVariableWhenSet } from '../api/fetchRailwayVariableWhenSet';
 import { railwayClient } from '../api/railwayClient';
 import { setSecretAsync } from '../api/setSecretAsync';
@@ -28,11 +31,10 @@ const volumeRetry = (label: string) => ({
 });
 
 const fetchVolume = async (
-  projectId: string,
-  serviceName: string,
+  scope: { projectId: string; environmentId: string; serviceId: string },
   label: string,
 ): Promise<{ id: string; name: string }> => {
-  const volume = await fetchRailwayServiceVolume(projectId, serviceName);
+  const volume = await fetchRailwayServiceVolume(railwayClient, scope);
   if (!volume)
     throw new Error(`${label} volume not found yet. Retry once Railway finishes provisioning.`);
   return volume;
@@ -88,7 +90,11 @@ export const setupRailwayPostgres = async (onStepComplete?: () => Promise<void>)
     if (!(await isComplete('railwayPostgres', 'captureProdPostgresVolume'))) {
       if (!prodVolumeId) {
         const volume = await retryWithTimeout(
-          () => fetchVolume(projectId, `${project}-prod-postgres`, 'Prod Postgres'),
+          () =>
+            fetchVolume(
+              { projectId, environmentId: prodEnvironmentId, serviceId: prodServiceId },
+              'Prod Postgres',
+            ),
           volumeRetry('Prod Postgres'),
         );
         prodVolumeId = volume.id;
@@ -138,7 +144,11 @@ export const setupRailwayPostgres = async (onStepComplete?: () => Promise<void>)
     if (stagingEnabled && !(await isComplete('railwayPostgres', 'captureStagingPostgresVolume'))) {
       if (!stagingVolumeId) {
         const volume = await retryWithTimeout(
-          () => fetchVolume(projectId, `${project}-staging-postgres`, 'Staging Postgres'),
+          () =>
+            fetchVolume(
+              { projectId, environmentId: stagingEnvironmentId, serviceId: stagingServiceId },
+              'Staging Postgres',
+            ),
           volumeRetry('Staging Postgres'),
         );
         stagingVolumeId = volume.id;

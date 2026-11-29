@@ -1,5 +1,9 @@
 import type { ApiError } from '@inixiative/api-client';
-import { ensureRailwayBucket, railwayOperations } from '@inixiative/infra';
+import {
+  ensureRailwayBucket,
+  ensureRailwayBucketInstance,
+  railwayOperations,
+} from '@inixiative/infra';
 import { railwayClient } from '../api/railwayClient';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
@@ -38,6 +42,14 @@ const writeBucketCredentials = async (
   railwayEnvironmentId: string,
   railwayProjectId: string,
 ): Promise<void> => {
+  await ensureRailwayBucketInstance(railwayClient, {
+    bucketId: systemBucketId,
+    environmentId: railwayEnvironmentId,
+  });
+  await ensureRailwayBucketInstance(railwayClient, {
+    bucketId: userBucketId,
+    environmentId: railwayEnvironmentId,
+  });
   const system = await fetchBucketCredentials(
     systemBucketId,
     railwayEnvironmentId,
@@ -45,8 +57,19 @@ const writeBucketCredentials = async (
   );
   const user = await fetchBucketCredentials(userBucketId, railwayEnvironmentId, railwayProjectId);
 
-  // System + user buckets share account-level credentials (endpoint, region, keys).
-  // Bucket names differ — one per bucket. urlStyle is path|virtual; map to STORAGE_FORCE_PATH_STYLE.
+  if (
+    system.endpoint !== user.endpoint ||
+    system.region !== user.region ||
+    system.urlStyle !== user.urlStyle
+  ) {
+    throw new Error('Storage buckets require matching endpoint, region and URL style');
+  }
+  // why: apps/api/src/lib/storage reads one key pair for both buckets.
+  if (system.accessKeyId !== user.accessKeyId || system.secretAccessKey !== user.secretAccessKey) {
+    throw new Error(
+      'Railway issued different keys for the system and user buckets; the storage client reads one key pair',
+    );
+  }
   const forcePathStyle = system.urlStyle?.toLowerCase() === 'path' ? 'true' : 'false';
 
   await setSecretAsync(
