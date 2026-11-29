@@ -1,6 +1,8 @@
 // Database client with scope/transaction methods
 export { db } from './client';
 export type { Db, FinallyFn, FindForUpdateOptions } from './clientTypes';
+// The same db for libraries that call createMany/updateMany, which db blocks: each runs as its AndReturn variant
+export { dbAcceptingCreateManyAndUpdateMany } from './dbAcceptingCreateManyAndUpdateMany';
 // Entitlement rows and the entries they hold
 export * from './entitlements';
 // Mutation lifecycle hooks

@@ -72,7 +72,7 @@ business logic is `services`; `handlers` are jobs and frontend event handlers. Z
 - uses a metaphor only its author reads (`settle`, `shadow`, `trip`, `sweep`);
 - says something the code does not do (a clientIp that returns a rate-limit bucket address, now `clientRateLimitBucketAddress`);
 - is a bare verb, a bare noun or a past participle (`collect`, `registry`, `built`);
-- abbreviates a model or concept (Ref for Relationship, `orgId`). `Nav` is accepted.
+- abbreviates a model or concept (Ref for Relationship, `orgId`). Accepted: `Nav`, `org` in frontend URL segments (never in identifiers), and `txn` for the db transaction client (`db.txn`) (R-2026-11-28-01).
 
 ### Field vocabulary
 
@@ -239,6 +239,8 @@ TODO: Document frontend conventions
 | Context | `<Name>Context` | `AuthContext.tsx` |
 
 **Skeleton** is the one word for what a component draws while its data loads (shadcn's term): `skeletonAttributes`, `data-skeleton`, `SkeletonText`, `SkeletonSized`, `SkeletonStatus`, `Column.skeleton`, `List.skeletonItem`, `Table.skeletonItemRows`, `ActionButtonsSkeleton`. A list row is `ListRow`, for real and skeleton items alike. Never "mask" (field vocabulary: hide a value, keep that it changed) and never "placeholder" (the optimistic placeholder row; an input's `placeholder`). See [COMPONENTS.md § Loading states](FRONTEND/COMPONENTS.md#loading-states).
+
+**Tone** is the one word for a status badge's colour (`Badge` `tone`); a status-to-tone map is `<model>StatusTones` (`inquiryStatusTones`); `variant` is for badges that are not a status. See [COMPONENTS.md § Others](FRONTEND/COMPONENTS.md#others).
 
 ### Styles
 

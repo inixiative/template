@@ -79,7 +79,7 @@ Use `lodash-es` (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `ke
 | `validate*` | Guards |
 | `get*` | Accessors |
 | `is*` | Boolean checks |
-| `txn` | Not `transaction` |
+| `txn` | The db transaction client, not `transaction` (accepted abbreviations: NAMING.md) |
 
 ### Variable Prefixes
 

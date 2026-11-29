@@ -122,7 +122,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
               key: 'status',
               label: 'Status',
               render: (inq: Inquiry) => <InquiryStatusBadge inquiry={inq} />,
-              skeleton: <Badge>pending</Badge>,
+              skeleton: <Badge tone="muted">pending</Badge>,
             },
             {
               key: 'source',
@@ -187,7 +187,7 @@ type AdminAllInquiryCells = {
 
 const adminAllInquirySkeletonCells: AdminAllInquiryCells = {
   type: <SkeletonText width="10rem" />,
-  status: <Badge>pending</Badge>,
+  status: <Badge tone="muted">pending</Badge>,
   source: <SkeletonText width="12rem" />,
   target: <SkeletonText width="12rem" />,
   sentAt: <SkeletonText width="5.5rem" />,

@@ -28,16 +28,6 @@ export const INQUIRY_TYPE_LABELS: Record<InquiryType, string> = {
   changeEntitlements: 'Permission Request',
 };
 
-export const INQUIRY_STATUS_BADGE_CLASSES: Record<InquiryStatus | 'expired', string> = {
-  draft: 'bg-gray-100 text-gray-700',
-  sent: 'bg-blue-100 text-blue-700',
-  changesRequested: 'bg-yellow-100 text-yellow-700',
-  approved: 'bg-green-100 text-green-700',
-  denied: 'bg-red-100 text-red-700',
-  canceled: 'bg-gray-100 text-gray-700',
-  expired: 'bg-gray-100 text-gray-700',
-};
-
 export const INQUIRY_TERMINAL_STATUSES: InquiryStatus[] = ['approved', 'denied', 'canceled'];
 
 export const isInquiryClosedOrExpired = (inq: {

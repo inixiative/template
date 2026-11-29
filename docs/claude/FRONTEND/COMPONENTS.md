@@ -35,12 +35,12 @@ Components are organized by **domain** (not technical type):
 
 ```
 packages/ui/src/components/
-├── auth/              # LoginForm, SignUpForm, AuthDivider, SocialAuthButton
+├── auth/              # Login/SignUp/ForgotPassword/ResetPassword forms, AuthPageShell, AuthCard, NewPasswordFields, AuthNoticeCard
 ├── flows/             # FlowBanner (see FLOWS.md)
 ├── inquiries/         # InquirySourceControls, InquiryTargetControls
 ├── layout/            # AppShell, Sidebar, TenantContextSelector, Header, Breadcrumbs, Modal, drawers
 ├── organizations/     # CreateOrganizationModal
-├── primitives/        # Base UI (Button, Input, Card, Table, Select, …)
+├── primitives/        # Base UI (Button, Input, Card, Table, Select, FormErrorAlert, …)
 ├── settings/          # Settings modals and cards
 ├── users/             # InviteUserModal
 └── utility/           # ErrorBoundary, NotFound, Unauthorized, Toaster, SecretRevealModal, …
@@ -188,7 +188,7 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 ```typescript
 const columns = [
   { key: 'name', label: 'Name', skeleton: <SkeletonText width="10rem" /> },
-  { key: 'status', label: 'Status', render: (row) => <StatusBadge row={row} />, skeleton: <Badge>pending</Badge> },
+  { key: 'status', label: 'Status', render: (row) => <StatusBadge row={row} />, skeleton: <Badge tone="muted">pending</Badge> },
   { key: 'actions', label: '', render: (row) => <RowActions row={row} />, skeleton: <ActionButtonsSkeleton /> },
 ];
 <Table columns={columns} data={query.data?.data ?? []} keyExtractor={(row) => row.id} isLoading={query.isLoading} />
@@ -252,7 +252,20 @@ const { data, isFetching } = useQuery({
 
 ### Others
 
-`Badge` (`variant`, or `tone`: `primary`, `tertiary`, `quaternary`, `warning`, `muted` for a tinted, rounded status badge with a dot), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`, `ThemeSelector` (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector)).
+`Badge` (`variant`, or `tone` for a tinted, rounded status badge with a dot; see below), `Breadcrumb`, `CopyButton` (`value`, `label?`), `Pagination`, `ThemeSelector` (see [THEME_LAYOUT.md](THEME_LAYOUT.md#themeselector)).
+
+A status is always a `Badge` with a `tone`, never its own component or class string. Each tone tints with the theme token of its name (`muted` is `--muted-foreground`); `success`, `warning` and `destructive` take their text from that colour's `-4` shade (`--error-4` for `destructive`), the high-contrast end in both themes. A tone means the same thing everywhere:
+
+| Tone | Means |
+|------|-------|
+| `primary` | live, on, or under way as normal (enabled, online, sent) |
+| `success` | finished well (approved, succeeded) |
+| `warning` | needs someone's attention, or not usable until a change finishes (changes requested, required, provisioning, restarting) |
+| `destructive` | failed or refused (denied, failed) |
+| `muted` | off, ended, or not started (draft, canceled, expired, disabled) |
+| `tertiary`, `quaternary` | a category beside the states above (granted) |
+
+A model's statuses map to tones in one private record beside its badge (`inquiryStatusTones` in `InquiryStatusBadge`); its column skeleton is a toned `Badge`, so heights match.
 
 ## Settings
 
@@ -281,7 +294,7 @@ export const ProfilePage = () => {
 - `ProfileFormCard` - Name / slug form shared by the three profile pages; `showThemeSelector` adds the theme picker
 - `CreateTokenModal` - Token creation modal (API tokens are managed by `TokensPage`, which shows a new key once in `SecretRevealModal`)
 - `CreateWebhookModal` - Webhook subscription creation (managed by `WebhooksPage`)
-- `CreateIntegrationModal` - Connect flow for one provider, or a custom integration when `provider` is `null`; it is mounted only while its section is open. Integrations are managed by `IntegrationsPage`: one section per provider in `lib/integrationProviders.ts` plus a Custom section (provider `null`), each its own `searchFields[provider]` query of 100 that infinite-scrolls on overflow (`useInfiniteDataQuery` + `useInfiniteScrollTrigger`); a provider's status comes from its section's total. On an organization or space page there are up to three owner sections: Personal (your own account, read through the `user` context), Yours in the tenant (your membership, `ownedByMyMembership`) and the tenant's own. Each connect opens through `useSectionOpen`, so `#connect-<provider>` (tenant or personal-only page), `#member-connect-<provider>` and `#personal-connect-<provider>` link straight to it (custom: `#add-custom`, `#member-add-custom`, `#personal-add-custom`); a link opens nothing when that owner can't connect the provider. A fork passes `connectFlows` for its own connect UIs and `providerFitsOwner(provider, ownerModel)` to offer a provider only to the owners it fits; a finished connect flow rechecks the active flow with `invalidateUnfinishedActiveFlow` (`lib/flows/`), the same helper the `MutationCache` uses
+- `CreateIntegrationModal` - Connect flow for one provider, or a custom integration when `provider` is `null`; it is mounted only while its section is open. Integrations are managed by `IntegrationsPage`: one `Table` per owner section, with one item per provider in `lib/integrationProviders.ts` plus a Custom item (provider `null`), each drawn as rows (`renderItemRows`): the provider's row (status, Connect), then a row per integration it holds. Connected providers lead, then the rest. The provider catalog is known before the list loads, so the page draws its real provider rows at once and only the status is a skeleton until it does. Integrations are grouped from one list request per owner (`useOwnerIntegrations`, 1000 a page, every page loaded), never one request per provider: a fork's longer catalog would exceed the API rate limit; a provider's status comes from whether the owner holds an integration of it. The personal page shows your own account's integrations. An organization or space page shows only that tenant's: two tabs (`Tabs` primitive) when you are a member — the tenant's own and Yours in the tenant (your membership, `ownedByMyMembership`) — or just the tenant's own otherwise; never your personal ones (R-2026-11-29-01). Each connect opens through `useSectionOpen`, so `#connect-<provider>` (the page's own owner) and `#member-connect-<provider>` (which also selects the Yours tab) link straight to it (custom: `#add-custom`, `#member-add-custom`); a link opens nothing when that owner can't connect the provider. A fork passes `connectFlows` for its own connect UIs and `providerFitsOwner(provider, ownerModel)` to offer a provider only to the owners it fits; a finished connect flow rechecks the active flow with `invalidateUnfinishedActiveFlow` (`lib/flows/`), the same helper the `MutationCache` uses
 - `AuthProviderModal` - Auth provider configuration modal (managed by `OrganizationAuthProvidersPage`)
 - `SettingsLayout` - tabbed settings container; exported, not mounted by any app route
 
@@ -291,7 +304,7 @@ export const ProfilePage = () => {
 - `InviteUserModal` (`components/users/`) - `isOpen`, `onClose`, `onSubmit(email, role)`, optional `title` and `roles`.
 - `SecretRevealModal` (`components/utility/`) - shows a secret once with a copy button.
 
-**Pages** (`packages/ui/src/pages/`): `LoginPage`, `SignUpPage`, `AuthCallbackPage`, `HomePage`, `OrganizationsPage`, `OrganizationUsersPage`, `OrganizationSpacesPage`, `OrganizationProfilePage`, `SpaceProfilePage`, `UserProfilePage`, `ProfilePage`, `TokensPage`, `WebhooksPage`, `IntegrationsPage`, `OrganizationAuthProvidersPage`, `SegmentsPage`, inquiry pages (`InquiriesPage`, `AdminInquiriesPage`, `SpaceTransferInquiryPage`, `SpaceUpdateInquiryPage`, invitation / application / transfer list pages).
+**Pages** (`packages/ui/src/pages/`): `LoginPage`, `SignUpPage`, `ForgotPasswordPage`, `ResetPasswordPage`, `TwoFactorPage`, `AuthCallbackPage`, `HomePage`, `OrganizationsPage`, `OrganizationUsersPage`, `OrganizationSpacesPage`, `OrganizationProfilePage`, `SpaceProfilePage`, `UserProfilePage`, `ProfilePage`, `TokensPage`, `WebhooksPage`, `IntegrationsPage`, `OrganizationAuthProvidersPage`, `SegmentsPage`, inquiry pages (`InquiriesPage`, `AdminInquiriesPage`, `SpaceTransferInquiryPage`, `SpaceUpdateInquiryPage`, invitation / application / transfer list pages).
 
 A page that offers an inquiry action gates it with `useCanActOnInquiry`, or, when it checks per option (the invite form's roles), with `canActOnRecordIfPresent` on the record `inquiryRecordForPermissionCheck` builds (`packages/ui/src/lib/inquiries/inquiryRecordForPermissionCheck.ts`). Never hand-roll the inquiry record: `db:Inquiry` gates on `sourceModel` and `targetModel`, and a record without them shows the action to superadmins only. See `docs/claude/INQUIRIES.md#usecanactoninquiry`.
 
