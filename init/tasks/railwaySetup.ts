@@ -159,7 +159,12 @@ export const setupRailway = async (
 
     // Step 2: Store Railway user token in Infisical
     if (!(await isComplete('railway', 'storeRailwayToken'))) {
-      await railwayUserToken();
+      await setSecretAsync(
+        infisicalProjectId,
+        'root',
+        'RAILWAY_USER_TOKEN',
+        await railwayUserToken(),
+      );
       await markComplete('railway', 'storeRailwayToken');
       await onStepComplete?.();
     }

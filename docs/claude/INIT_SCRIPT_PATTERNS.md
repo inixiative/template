@@ -412,7 +412,7 @@ await railwayOperations['bucketCredentials.read'](
 ```
 
    `retry` never repeats a non-idempotent operation (a create), so a create is never sent twice.
-3. **A poll in init** when the answer is a value that is not there yet, not an error: `fetchRailwayVariableWhenSet` (`init/api/`) reads `variables.read` until `REDIS_URL` or `DATABASE_URL` is set. `retryWithTimeout` (`init/utils/retry.ts`) wraps a service only where infra does not wait yet: PlanetScale's `renamePlanetScaleBranch` is retried on `provider_not_found` for a minute, because a new database's `main` branch can 404 before it exists.
+3. **A poll in init** when the answer is a value that is not there yet, not an error: `fetchRailwayVariableWhenSet` (`init/api/`) reads `variables.read` until `REDIS_URL` or `DATABASE_URL` is set. PlanetScale's branch wait keeps waiting while a just-created branch answers 404.
 
 Branch on `ApiError.code`, never on message text: `provider_temporarily_unavailable`, `provider_rate_limited`, `vercel_custom_environment_limit`, `github_not_installed`, `github_login_connection_required`, `conflict`. The full table is in `@inixiative/infra`'s verbs doc.
 
@@ -486,7 +486,7 @@ export const listWorkspaces = async (): Promise<RailwayWorkspace[]> => {
 | Client | Credential |
 |---|---|
 | `infisicalClient` | `fetchInfisicalCliToken` (a logged-in `infisical` CLI) |
-| `railwayClient` | `railwayUserToken` (`fetchRailwayUserToken`, recorded): `RAILWAY_USER_TOKEN` in Infisical root, else the `railway login` token in `~/.railway/config.json` (stored on first read). It lists the user's workspaces with `userWorkspaces.list` |
+| `railwayClient` | `railwayUserToken` (`fetchRailwayCliToken`, recorded): the `railway login` token in `~/.railway/config.json`, refreshed through `railway whoami` near expiry. It lists the user's workspaces with `userWorkspaces.list` |
 | `vercelClient` | `vercelCliToken` (`fetchVercelCliToken`, a logged-in `vercel` CLI) |
 | `planetscaleCliClient` | `fetchPlanetScaleCliToken` (a logged-in `pscale` CLI): organizations and regions before a service token exists |
 | `makePlanetScaleServiceClient(infisicalProjectId)` | the `PLANETSCALE_TOKEN_ID` / `PLANETSCALE_TOKEN` service token in Infisical root |
