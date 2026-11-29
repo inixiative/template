@@ -18,6 +18,10 @@ import {
 import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
 import { integrationRouter } from '#/modules/integration';
 import { integrationFamilyRouter } from '#/modules/integrationFamily';
+import {
+  type IntegrationFamilyMemberRow,
+  validateIntegrationFamilyMembership,
+} from '#/modules/integrationFamily/validations/validateIntegrationFamilyMembership';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { createTestApp } from '#tests/createTestApp';
@@ -156,21 +160,30 @@ describe('IntegrationFamily', () => {
         ownerModel: 'User',
         userId: user.id,
       });
-      const nestedCreate = (name: string, integrationFamilyId: string, provider?: 'slack') =>
-        db.integration.create({
-          data: {
-            name,
+      const nested = (integrationFamilyId: string, provider?: 'slack') =>
+        validateIntegrationFamilyMembership([
+          {
+            name: 'Nested',
             provider,
             ownerModel: 'User',
             user: { connect: { id: user.id } },
             integrationFamily: { connect: { id: integrationFamilyId } },
-          },
-        });
+          } as IntegrationFamilyMemberRow,
+        ]);
 
-      const joined = await nestedCreate('Nested mine', mine.id);
-      expect(joined.integrationFamilyId).toBe(mine.id);
-      await expect(nestedCreate('Nested theirs', theirs.id)).rejects.toThrow('same owner');
-      await expect(nestedCreate('Nested slack', mine.id, 'slack')).rejects.toThrow('catalog names');
+      await expect(nested(mine.id)).resolves.toBeUndefined();
+      await expect(nested(theirs.id)).rejects.toThrow('same owner');
+      await expect(nested(mine.id, 'slack')).rejects.toThrow('catalog names');
+      await expect(
+        validateIntegrationFamilyMembership([
+          {
+            name: 'Nested create',
+            ownerModel: 'User',
+            userId: user.id,
+            integrationFamily: { create: {} },
+          },
+        ]),
+      ).rejects.toThrow('nested create');
     });
 
     it("lets a custom integration join its owner's family", async () => {
