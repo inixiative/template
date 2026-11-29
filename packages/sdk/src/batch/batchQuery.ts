@@ -1,12 +1,13 @@
 /**
  * @atlas
  * @kind utils
- * @partOf primitive:sdk
+ * @partOf primitive:sdk, primitive:batch
  * @uses primitive:shared
  */
 import { hashKey, type QueryKey } from '@tanstack/react-query';
 import { type Client, mergeHeaders } from '@template/sdk/generated/client';
 import { client } from '@template/sdk/generated/client.gen';
+import type { BatchExecuteData } from '@template/sdk/generated/types.gen';
 import openApiSpec from '@template/sdk/openapi.gen.json';
 import {
   escapeBatchInterpolation,
@@ -14,10 +15,10 @@ import {
 } from '@template/shared/batchInterpolation';
 import { bracketQueryString } from '@template/shared/bracketQuery';
 
-export type BatchSubrequest = {
-  readonly path: string;
-  readonly headers?: Record<string, string>;
-};
+export type BatchSubrequest = Pick<
+  BatchExecuteData['body']['requests'][number][number],
+  'path' | 'headers'
+>;
 
 export type BatchQuery = BatchSubrequest & {
   readonly queryKey: QueryKey;
@@ -34,6 +35,7 @@ const escapeBatchReferencesInUrlValues = (value: unknown): unknown => {
   if (typeof value === 'string') return escapeBatchReferencesInUrlValue(value);
   if (Array.isArray(value)) return value.map(escapeBatchReferencesInUrlValues);
   if (typeof value !== 'object' || value === null) return value;
+  if (Object.getPrototypeOf(value) !== Object.prototype) return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [key, escapeBatchReferencesInUrlValues(entry)]),
   );
@@ -59,11 +61,11 @@ const paramsOfQueryKey = (queryKey: QueryKey): QueryKeyParams => {
   return typeof first === 'object' && first !== null ? first : {};
 };
 
-const sameRequestInputs = (params: QueryKeyParams, options: QueryKeyParams): boolean =>
+const isQueryKeyBuiltFromOptions = (params: QueryKeyParams, options: QueryKeyParams): boolean =>
   hashKey([params.path, params.query, params.headers]) ===
   hashKey([options.path, options.query, options.headers]);
 
-const recordingClient = (record: (request: GetRequest) => void): Client =>
+const makeRequestRecordingClient = (record: (request: GetRequest) => void): Client =>
   new Proxy(client, {
     get: (target, property, receiver) => {
       if (property === 'get') {
@@ -85,7 +87,10 @@ export const batchQuery = <TOptions extends object>(
   options: TOptions,
 ): BatchQuery => {
   let request: GetRequest | undefined;
-  void sdkFunction({ ...options, client: recordingClient((recorded) => (request = recorded)) });
+  void sdkFunction({
+    ...options,
+    client: makeRequestRecordingClient((recorded) => (request = recorded)),
+  });
   if (!request) throw new Error('batchQuery takes a GET SDK function');
 
   const queryKey = queryKeyOf(options);
@@ -94,7 +99,7 @@ export const batchQuery = <TOptions extends object>(
   if (params._id !== operationId || params._infinite) {
     throw new Error(`batchQuery: the query key is not ${operationId}'s (${request.url})`);
   }
-  if (!sameRequestInputs(params, options)) {
+  if (!isQueryKeyBuiltFromOptions(params, options)) {
     throw new Error(`batchQuery: the query key was not built from these options (${request.url})`);
   }
 

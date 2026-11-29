@@ -12,6 +12,7 @@ import {
   type PrefetchableBatchQuery,
   prefetchBatchQueries,
 } from '@template/ui/lib/batch/prefetchBatchQueries';
+import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 
 const listBody = { data: [{ id: 'org-1' }], pagination: { total: 1, page: 1 } };
 const ownBody = { data: [{ id: 'own-fetch' }], pagination: { total: 1, page: 1 } };
@@ -22,22 +23,6 @@ afterEach(() => {
   fetchSpy?.mockRestore();
   fetchSpy = undefined;
 });
-
-const batchResponseFor = (round: readonly BatchEntryResponse[]) =>
-  Response.json({
-    data: {
-      batch: [round],
-      summary: {
-        totalRounds: 1,
-        completedRounds: 1,
-        totalRequests: round.length,
-        successfulRequests: round.length,
-        failedRequests: 0,
-        strategy: 'allowFailures',
-        status: 'success',
-      },
-    },
-  });
 
 const pathsOfBatchRequest = async (input: RequestInfo | URL) => {
   const request = input instanceof Request ? input : new Request(input);
@@ -50,7 +35,7 @@ const answerBatches = (answer: (paths: string[]) => BatchEntryResponse[]) => {
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (input: RequestInfo | URL) => {
     const paths = await pathsOfBatchRequest(input);
     sentPaths.push(paths);
-    return batchResponseFor(answer(paths));
+    return batchExecuteResponse(answer(paths));
   }) as unknown as typeof fetch);
   return sentPaths;
 };
@@ -65,7 +50,7 @@ const holdBatches = () => {
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (input: RequestInfo | URL) => {
     sentPaths.push(await pathsOfBatchRequest(input));
     const answered = new Promise<Response>((resolve) => {
-      release = (entries) => resolve(batchResponseFor(entries));
+      release = (entries) => resolve(batchExecuteResponse(entries));
     });
     markSent();
     return answered;
@@ -137,6 +122,36 @@ describe('prefetchBatchQueries', () => {
     await prefetchBatchQueries(queryClient, [withOwnFetch(organizations, calls)]);
 
     expect(calls.count).toBe(1);
+  });
+
+  it('never seeds { data: null } or a body without data; those queries fetch on their own', async () => {
+    const queryClient = new QueryClient();
+    const nullCalls = { count: 0 };
+    const emptyCalls = { count: 0 };
+    answerBatches(() => [
+      { status: 200, body: { data: null } },
+      { status: 200, body: {} },
+    ]);
+
+    await prefetchBatchQueries(queryClient, [
+      withOwnFetch(organizations, nullCalls),
+      withOwnFetch(contact, emptyCalls),
+    ]);
+
+    expect([nullCalls.count, emptyCalls.count]).toEqual([1, 1]);
+    expect(queryClient.getQueryData(organizations.queryKey)).toEqual(ownBody);
+  });
+
+  it('falls back when the batch answers 200 in a shape it does not recognise', async () => {
+    const queryClient = new QueryClient();
+    const calls = { count: 0 };
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () =>
+      Response.json({ data: { batch: null } })) as unknown as typeof fetch);
+
+    await prefetchBatchQueries(queryClient, [withOwnFetch(organizations, calls)]);
+
+    expect(calls.count).toBe(1);
+    expect(queryClient.getQueryData(organizations.queryKey)).toEqual(ownBody);
   });
 
   it('a 4xx entry with no body is an empty error, as hey-api throws for a lone request', async () => {

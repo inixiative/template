@@ -94,22 +94,31 @@ const referenceString = (
   context: InterpolationContext,
 ): string => String(referenceValue(reference, context));
 
+type TokenEncoders = {
+  encodeText?: (text: string) => string;
+  encodeResolved?: (resolved: string) => string;
+};
+
+const unchanged = (value: string) => value;
+
 const renderTokens = (
   tokens: BatchInterpolationToken[],
   context: InterpolationContext,
-  encodeResolved: (resolved: string) => string = (resolved) => resolved,
+  { encodeText = unchanged, encodeResolved = unchanged }: TokenEncoders = {},
 ): string =>
   tokens
     .map((token) =>
-      token.kind === 'text' ? token.value : encodeResolved(referenceString(token, context)),
+      token.kind === 'text'
+        ? encodeText(token.value)
+        : encodeResolved(referenceString(token, context)),
     )
     .join('');
 
 const interpolateString = (
   value: string,
   context: InterpolationContext,
-  encodeResolved?: (resolved: string) => string,
-): string => renderTokens(tokenizeBatchInterpolation(value), context, encodeResolved);
+  encoders?: TokenEncoders,
+): string => renderTokens(tokenizeBatchInterpolation(value), context, encoders);
 
 const DOT_SEGMENTS = ['.', '..'];
 
@@ -119,8 +128,15 @@ const encodeResolvedPathValue = (resolved: string): string => {
   return encodeURIComponent(resolved);
 };
 
+// why: escaped brackets come back from the tokenizer as raw text, and the URL parser reads a raw backslash before them as '/'.
+const encodeEscapedBracketsInPathText = (text: string): string =>
+  text.replace(/\\*(?:<<|>>)/g, (run) => encodeURIComponent(run));
+
 const interpolatePath = (path: string, context: InterpolationContext): string =>
-  interpolateString(decodePercentEncodedBatchReferences(path), context, encodeResolvedPathValue);
+  interpolateString(decodePercentEncodedBatchReferences(path), context, {
+    encodeText: encodeEscapedBracketsInPathText,
+    encodeResolved: encodeResolvedPathValue,
+  });
 
 const interpolateHeaders = (
   headers: Record<string, string>,

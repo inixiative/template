@@ -70,20 +70,12 @@ export const makeAuthenticatedApiFetch = <
     if (options?.spoofUserEmail) headers['x-spoof-user-email'] = options.spoofUserEmail;
 
     const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    // hey-api's default querySerializer (and even style:'form' explode)
-    // throws on any nested object/array — pathSerializer.gen.ts:118.
-    // Bracket-encode nested filter shapes like
-    // searchFields = { targetModel: { in: ['admin'] } } as
-    // searchFields[targetModel][in]=admin. Output for flat params matches
-    // hey-api's default exactly.
-    const querySerializer = bracketQueryString;
-
     let routeTemplate: string | undefined;
     const scopedClient = createClient({
       baseUrl,
       headers,
       throwOnError,
-      querySerializer,
+      querySerializer: bracketQueryString,
       fetch: ((request: RequestInfo | URL, init?: RequestInit) =>
         telemetryFetch(
           request instanceof Request && !init ? request : new Request(request, init),
@@ -118,7 +110,7 @@ export const makeAuthenticatedApiFetch = <
     const mergedOptions = {
       ...((vars ?? {}) as Record<string, unknown>),
       baseUrl,
-      querySerializer,
+      querySerializer: bracketQueryString,
       client: scopedClient,
       throwOnError,
     } as unknown as RequestOptionsFor<TVariables>;

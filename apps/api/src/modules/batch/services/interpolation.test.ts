@@ -354,7 +354,18 @@ describe('interpolation', () => {
         { method: 'GET', path: '/api/v1/search?q=%5C%3C%3C0.0.id%5C%3E%3E' },
         context,
       );
-      expect(request.path).toBe('/api/v1/search?q=<<0.0.id>>');
+      expect(request.path).toBe('/api/v1/search?q=%3C%3C0.0.id%3E%3E');
+    });
+
+    it('keeps a backslash before an escaped reference in a path segment, never turning it into a slash', () => {
+      const request = interpolateRequest(
+        { method: 'GET', path: '/api/v1/organization/%5C%5C%5C%3C%3C0.0.id%5C%3E%3E/artifacts' },
+        context,
+      );
+      expect(request.path).toBe('/api/v1/organization/%5C%3C%3C0.0.id%3E%3E/artifacts');
+      expect(decodeURIComponent(new URL(request.path, 'http://batch').pathname)).toBe(
+        '/api/v1/organization/\\<<0.0.id>>/artifacts',
+      );
     });
 
     it('resolves a percent-encoded reference in a path and leaves other encodings alone', () => {

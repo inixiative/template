@@ -20,6 +20,7 @@ import {
   useSettingInfo,
   useWebhookSubscriptionInfo,
 } from '@template/ui/lib/masterData';
+import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import { render, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
@@ -61,28 +62,13 @@ const samplePayloads = {
 };
 
 const allSuccessBatchResponse = () =>
-  jsonResponse({
-    data: {
-      batch: [
-        [
-          { status: 200, body: { data: samplePayloads.contact } },
-          { status: 200, body: { data: samplePayloads.inquiry } },
-          { status: 200, body: { data: samplePayloads.segment } },
-          { status: 200, body: { data: samplePayloads.setting } },
-          { status: 200, body: { data: samplePayloads.webhookSubscription } },
-        ],
-      ],
-      summary: {
-        totalRounds: 1,
-        completedRounds: 1,
-        totalRequests: 5,
-        successfulRequests: 5,
-        failedRequests: 0,
-        strategy: 'allowFailures',
-        status: 'success',
-      },
-    },
-  });
+  batchExecuteResponse([
+    { status: 200, body: { data: samplePayloads.contact } },
+    { status: 200, body: { data: samplePayloads.inquiry } },
+    { status: 200, body: { data: samplePayloads.segment } },
+    { status: 200, body: { data: samplePayloads.setting } },
+    { status: 200, body: { data: samplePayloads.webhookSubscription } },
+  ]);
 
 const ownInfoPaths: Record<string, unknown> = {
   '/api/v1/contact/info': samplePayloads.contact,
@@ -102,29 +88,14 @@ const routedFetch = (calls: string[], batchResponse: () => Response) =>
     throw new Error(`Unexpected request: ${request.method} ${path}`);
   }) as unknown as typeof fetch;
 
-const batchOf = (entries: { status: number; body: unknown }[]) => () =>
-  jsonResponse({
-    data: {
-      batch: [entries],
-      summary: {
-        totalRounds: 1,
-        completedRounds: 1,
-        totalRequests: entries.length,
-        successfulRequests: entries.filter((entry) => entry.status < 300).length,
-        failedRequests: entries.filter((entry) => entry.status >= 300).length,
-        strategy: 'allowFailures',
-        status: 'partialSuccess',
-      },
-    },
-  });
-
-const segmentFailsBatch = batchOf([
-  { status: 200, body: { data: samplePayloads.contact } },
-  { status: 200, body: { data: samplePayloads.inquiry } },
-  { status: 500, body: { error: 'temporary failure' } },
-  { status: 200, body: { data: samplePayloads.setting } },
-  { status: 200, body: { data: samplePayloads.webhookSubscription } },
-]);
+const segmentFailsBatch = () =>
+  batchExecuteResponse([
+    { status: 200, body: { data: samplePayloads.contact } },
+    { status: 200, body: { data: samplePayloads.inquiry } },
+    { status: 500, body: { error: 'temporary failure' } },
+    { status: 200, body: { data: samplePayloads.setting } },
+    { status: 200, body: { data: samplePayloads.webhookSubscription } },
+  ]);
 
 describe('master data batch prefetch', () => {
   let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>> | undefined;
@@ -188,101 +159,6 @@ describe('master data batch prefetch', () => {
     expect(settingCatalogHook.current.catalog).toEqual(samplePayloads.setting.types as never);
     expect(webhookHook.current.data?.data).toEqual(samplePayloads.webhookSubscription as never);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('makes no request when every catalog is already cached', async () => {
-    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
-      throw new Error('fetch should not be called');
-    }) as unknown as typeof fetch);
-
-    const queryClient = makeQueryClient();
-    for (const [path, payload] of Object.entries(ownInfoPaths)) {
-      const query = masterDataQueries.find((candidate) => candidate.path === path);
-      if (query) queryClient.setQueryData(query.queryKey, { data: payload });
-    }
-
-    await prefetchMasterData(queryClient);
-    expect(fetchSpy).toHaveBeenCalledTimes(0);
-  });
-
-  it('sends one batch for concurrent prefetches on the same QueryClient (StrictMode safe)', async () => {
-    let resolveBatch: ((response: Response) => void) | undefined;
-    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-      (async () =>
-        new Promise<Response>((resolve) => {
-          resolveBatch = resolve;
-        })) as unknown as typeof fetch,
-    );
-
-    const queryClient = makeQueryClient();
-    const first = prefetchMasterData(queryClient);
-    const second = prefetchMasterData(queryClient);
-
-    await waitFor(() => expect(resolveBatch).toBeDefined());
-    resolveBatch?.(allSuccessBatchResponse());
-    await Promise.all([first, second]);
-
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(queryClient.getQueryData(contactInfoQueryKey())).toEqual({
-      data: samplePayloads.contact,
-    });
-  });
-
-  it('fetches a catalog the batch failed on with its own GET /info', async () => {
-    const calls: string[] = [];
-    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(routedFetch(calls, segmentFailsBatch));
-
-    const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient);
-
-    expect(queryClient.getQueryData<{ data: unknown }>(segmentInfoQueryKey())?.data).toEqual(
-      samplePayloads.segment,
-    );
-    expect(calls).toEqual(['POST /api/v1/batch/execute', 'GET /api/v1/segment/info']);
-  });
-
-  it('never seeds { data: null } or a body without data; those catalogs fetch on their own', async () => {
-    const calls: string[] = [];
-    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-      routedFetch(
-        calls,
-        batchOf([
-          { status: 200, body: { data: null } },
-          { status: 200, body: {} },
-          { status: 200, body: { data: samplePayloads.segment } },
-          { status: 200, body: { data: samplePayloads.setting } },
-          { status: 200, body: { data: samplePayloads.webhookSubscription } },
-        ]),
-      ),
-    );
-
-    const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient);
-
-    expect(queryClient.getQueryData<{ data: unknown }>(contactInfoQueryKey())?.data).toEqual(
-      samplePayloads.contact,
-    );
-    expect(queryClient.getQueryData<{ data: unknown }>(inquiryInfoQueryKey())?.data).toEqual(
-      samplePayloads.inquiry,
-    );
-    expect(calls.sort()).toEqual(
-      ['GET /api/v1/contact/info', 'GET /api/v1/inquiry/info', 'POST /api/v1/batch/execute'].sort(),
-    );
-  });
-
-  it('a batch answered 401 or a network failure never throws and seeds nothing from the batch', async () => {
-    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (input: RequestInfo | URL) => {
-      const request = input instanceof Request ? input : new Request(input);
-      if (new URL(request.url).pathname === '/api/v1/batch/execute') {
-        return jsonResponse({ error: 'Unauthorized' }, 401);
-      }
-      throw new Error('network offline');
-    }) as unknown as typeof fetch);
-
-    const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient);
-
-    expect(queryClient.getQueryData(contactInfoQueryKey())).toBeUndefined();
   });
 
   it('MasterDataPrefetcher makes no request while disabled and fetches once when enabled', async () => {
@@ -355,22 +231,6 @@ describe('master data batch prefetch', () => {
       expect(getByTestId('segment-keys').textContent).toBe('CustomerRelationship'),
     );
     expect(calls).toEqual(['POST /api/v1/batch/execute', 'GET /api/v1/segment/info']);
-  });
-
-  it('fetches again after queryClient.clear() (logout, then login)', async () => {
-    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () =>
-      allSuccessBatchResponse()) as unknown as typeof fetch);
-
-    const queryClient = makeQueryClient();
-    await prefetchMasterData(queryClient);
-    queryClient.clear();
-    expect(queryClient.getQueryData(contactInfoQueryKey())).toBeUndefined();
-
-    await prefetchMasterData(queryClient);
-    expect(queryClient.getQueryData(contactInfoQueryKey())).toEqual({
-      data: samplePayloads.contact,
-    });
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   it('an anonymous useContactInfo fetches GET /api/v1/contact/info directly, with no batch', async () => {

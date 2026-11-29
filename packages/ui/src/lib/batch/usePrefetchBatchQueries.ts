@@ -1,7 +1,7 @@
 /**
  * @atlas
  * @kind hook
- * @partOf primitive:ui
+ * @partOf primitive:ui, primitive:batch
  * @uses primitive:sdk
  */
 import { hashKey, useQueryClient } from '@tanstack/react-query';

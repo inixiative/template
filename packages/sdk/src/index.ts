@@ -4,7 +4,6 @@
  * @partOf primitive:sdk
  */
 
-// Hand-written batch helpers: one batch request seeding each query's own cache entry.
 export * from './batch';
 // Generated SDK surface (regenerated into src/generated on every `generate:sdk`; git-ignored).
 export * from './generated';

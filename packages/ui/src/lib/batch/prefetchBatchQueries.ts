@@ -1,7 +1,7 @@
 /**
  * @atlas
  * @kind utils
- * @partOf primitive:ui
+ * @partOf primitive:ui, primitive:batch
  * @uses primitive:sdk
  */
 import {
@@ -16,8 +16,8 @@ import {
   fetchBatchResults,
 } from '@template/ui/lib/batch/fetchBatchResults';
 
-export type PrefetchableBatchQuery<TData = unknown> = BatchQuery & {
-  readonly queryFn: QueryFunction<TData>;
+export type PrefetchableBatchQuery = BatchQuery & {
+  readonly queryFn: QueryFunction;
   readonly meta?: QueryMeta;
 };
 
@@ -65,7 +65,7 @@ export const prefetchBatchQueries = async (
   let isBatchSettled = false;
   let batchResults: ReturnType<typeof fetchBatchResults> | undefined;
   const fetchBatchResultsOnce = () => {
-    batchResults ??= fetchBatchResults(pending.map(({ path, headers }) => ({ path, headers })));
+    batchResults ??= fetchBatchResults(pending);
     return batchResults;
   };
 

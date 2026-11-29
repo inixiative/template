@@ -1,8 +1,8 @@
 /**
  * @atlas
  * @kind constructor
- * @constructs batchQuery
- * @partOf primitive:ui
+ * @constructs queryOptions
+ * @partOf primitive:ui, primitive:batch
  * @uses primitive:sdk
  */
 import { batchQuery } from '@template/sdk';
