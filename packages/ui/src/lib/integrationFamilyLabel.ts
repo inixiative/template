@@ -7,5 +7,7 @@
 import type { IntegrationFamilyKey } from '@template/db';
 import { integrationFamilyName } from '@template/ui/lib/integrationFamilyName';
 
-export const integrationFamilyLabel = (family: { key: IntegrationFamilyKey; createdAt: string }) =>
-  `${integrationFamilyName(family.key)} · set up ${new Date(family.createdAt).toLocaleDateString()}`;
+export const integrationFamilyLabel = (family: { key: IntegrationFamilyKey; name: string }) => {
+  const keyName = integrationFamilyName(family.key);
+  return family.name === keyName ? family.name : `${family.name} (${keyName})`;
+};

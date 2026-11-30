@@ -37,7 +37,8 @@ describe('default integration families', () => {
       userId: organizationUser.userId,
     });
 
-    expect(await familiesOf({ ownerModel: 'User', userId: user.id })).toHaveLength(1);
+    const [userFamily] = await familiesOf({ ownerModel: 'User', userId: user.id });
+    expect(userFamily?.name).toBe('inixiative');
     expect(
       await familiesOf({ ownerModel: 'Organization', organizationId: organization.id }),
     ).toHaveLength(1);

@@ -7,7 +7,7 @@
 import { Icon } from '@iconify/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { IntegrationFamilyKey } from '@template/db/generated/client/enums';
-import { Button, Label, Page, Select, SkeletonStatus } from '@template/ui/components';
+import { Button, Input, Label, Page, Select, SkeletonStatus } from '@template/ui/components';
 import { useOwnerIntegrationFamilies } from '@template/ui/hooks';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import { integrationFamilyName } from '@template/ui/lib/integrationFamilyName';
@@ -42,6 +42,8 @@ const IntegrationFamilyOwnerSection = ({
   );
   const owned = useOwnerIntegrationFamilies(context, Boolean(ownership?.ownedByMyMembership));
   const keySelectId = useId();
+  const nameInputId = useId();
+  const [name, setName] = useState('');
   const [key, setKey] = useState<IntegrationFamilyKey>(IntegrationFamilyKey.google);
   const canManage =
     ownership?.ownedByMyMembership ||
@@ -49,8 +51,11 @@ const IntegrationFamilyOwnerSection = ({
 
   const setUp = useMutation({
     throwOnError: false,
-    mutationFn: () => owned.create({ body: { key } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: owned.queryKey }),
+    mutationFn: () => owned.create({ body: { key, name: name.trim() } }),
+    onSuccess: () => {
+      setName('');
+      return queryClient.invalidateQueries({ queryKey: owned.queryKey });
+    },
   });
 
   return (
@@ -92,7 +97,7 @@ const IntegrationFamilyOwnerSection = ({
           className="flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            setUp.mutate();
+            if (name.trim()) setUp.mutate();
           }}
         >
           <div className="space-y-1">
@@ -104,7 +109,16 @@ const IntegrationFamilyOwnerSection = ({
               options={integrationFamilyKeyOptions}
             />
           </div>
-          <Button type="submit" size="sm" disabled={setUp.isPending}>
+          <div className="space-y-1">
+            <Label htmlFor={nameInputId}>Name</Label>
+            <Input
+              id={nameInputId}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={`Our ${integrationFamilyName(key)}`}
+            />
+          </div>
+          <Button type="submit" size="sm" disabled={setUp.isPending || !name.trim()}>
             <Icon icon="lucide:plus" className="mr-1.5 h-4 w-4" />
             Set up family
           </Button>
@@ -112,7 +126,7 @@ const IntegrationFamilyOwnerSection = ({
       ) : null}
       {setUp.isError ? (
         <p role="alert" className="text-xs text-destructive">
-          The family could not be set up.
+          The family could not be set up. Its name must be new among this owner's families.
         </p>
       ) : null}
     </section>

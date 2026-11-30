@@ -35,7 +35,7 @@ beforeEach(async () => {
     const request = input as Request;
     const path = new URL(request.url).pathname;
     if (path === '/api/v1/me/integrationFamilies' && request.method === 'POST') {
-      const body = (await request.json()) as { key: 'google' | 'github' };
+      const body = (await request.json()) as { key: 'google' | 'github'; name: string };
       createdFamilies.push(body);
       const { entity } = await buildIntegrationFamily({
         ...body,
@@ -96,8 +96,12 @@ describe('IntegrationFamiliesPage', () => {
     await screen.findByText('No families set up yet.');
 
     fireEvent.change(screen.getByLabelText('Family'), { target: { value: 'github' } });
+    expect(screen.getByRole('button', { name: 'Set up family' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Acme org' } });
     fireEvent.click(screen.getByRole('button', { name: 'Set up family' }));
-    await waitFor(() => expect(createdFamilies).toEqual([{ key: 'github' }]));
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    await waitFor(() => expect(createdFamilies).toEqual([{ key: 'github', name: 'Acme org' }]));
+    expect(await screen.findByText('Acme org (GitHub)')).toBeTruthy();
   });
 });

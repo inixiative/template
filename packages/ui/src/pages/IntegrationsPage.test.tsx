@@ -505,6 +505,7 @@ describe('IntegrationsPage', () => {
         target: { value: 'Acme' },
       });
       expect(screen.getByRole('button', { name: 'Connect' }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('option', { name: `${second.name} (GitHub)` })).toBeTruthy();
       fireEvent.change(screen.getByLabelText('Family'), { target: { value: second.id } });
       fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
       await waitFor(() =>

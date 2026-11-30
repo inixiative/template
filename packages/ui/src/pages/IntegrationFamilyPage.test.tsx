@@ -33,6 +33,7 @@ const storedFamily = async () => {
   const { entity: owner } = await buildUser();
   const { entity: integrationFamily } = await buildIntegrationFamily({
     key: 'github',
+    name: 'Acme GitHub',
     ownerModel: 'User',
     userId: owner.id,
   });
@@ -107,7 +108,7 @@ describe('IntegrationFamilyPage', () => {
     familyResponse = Response.json({ data: family });
     renderPage(family.id);
 
-    await waitFor(() => expect(screen.getByText('GitHub')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Acme GitHub')).toBeTruthy());
     const products = within(screen.getByRole('list', { name: 'Products in this family' }));
     const githubUser = screen.getByTestId('integration-family-product-githubUser');
     const githubOrganization = screen.getByTestId('integration-family-product-githubOrganization');

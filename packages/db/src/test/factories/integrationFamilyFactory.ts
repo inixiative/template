@@ -4,10 +4,10 @@
  * @partOf infrastructure:prisma, primitive:testFactories
  * @uses none
  */
-import { registerFactory } from '@template/db/test/factory';
+import { nextFactorySequenceNumber, registerFactory } from '@template/db/test/factory';
 
 const integrationFamilyFactory = registerFactory('IntegrationFamily', {
-  defaults: () => ({ key: 'google' as const }),
+  defaults: () => ({ key: 'google' as const, name: `Family ${nextFactorySequenceNumber()}` }),
 });
 
 export const buildIntegrationFamily = integrationFamilyFactory.build;

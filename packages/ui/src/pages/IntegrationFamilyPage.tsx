@@ -121,10 +121,12 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
 
   return (
     <Page
-      title={
-        integrationFamily ? integrationFamilyName(integrationFamily.key) : 'Integration family'
+      title={integrationFamily ? integrationFamily.name : 'Integration family'}
+      description={
+        integrationFamily
+          ? `${integrationFamilyName(integrationFamily.key)}: the access these products share, and the settings every one of them reads`
+          : undefined
       }
-      description="The access these products share, and the settings every one of them reads"
       actions={backToFamilies}
     >
       <SkeletonStatus isLoading={familyQuery.isLoading} />

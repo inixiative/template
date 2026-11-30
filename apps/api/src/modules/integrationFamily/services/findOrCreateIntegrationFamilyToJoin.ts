@@ -10,6 +10,7 @@ import { db, polymorphicKeyColumns } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
 import { pick } from 'lodash-es';
 import { makeError } from '#/lib/errors';
+import { fetchFreeIntegrationFamilyName } from '#/modules/integrationFamily/services/fetchFreeIntegrationFamilyName';
 
 type NewIntegration = Pick<Integration, 'ownerModel'> &
   Partial<
@@ -47,5 +48,6 @@ export const findOrCreateIntegrationFamilyToJoin = async (
       status: 422,
       message: `${integration.provider} signs in through the ${key} integration family; set up a ${key} family for this owner first`,
     });
-  return (await db.integrationFamily.create({ data: owner })).id;
+  const name = await fetchFreeIntegrationFamilyName(owner);
+  return (await db.integrationFamily.create({ data: { ...owner, name } })).id;
 };

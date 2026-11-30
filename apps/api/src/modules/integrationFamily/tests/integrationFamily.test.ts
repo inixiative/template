@@ -12,6 +12,7 @@ import {
   createIntegrationFamily,
   createOrganizationUser,
   createUser,
+  nextFactorySequenceNumber,
 } from '@template/db/test';
 import { integrationRouter } from '#/modules/integration';
 import { integrationFamilyRouter } from '#/modules/integrationFamily';
@@ -30,8 +31,12 @@ describe('IntegrationFamily', () => {
   let user: User;
   let organization: Organization;
 
-  const setUpFamily = async (path: string, key: IntegrationFamily['key']) => {
-    const response = await fetch(post(path, { key }));
+  const setUpFamily = async (
+    path: string,
+    key: IntegrationFamily['key'],
+    name = `${key} ${nextFactorySequenceNumber()}`,
+  ) => {
+    const response = await fetch(post(path, { key, name }));
     expect(response.status).toBe(201);
     return (await parseSuccessBody<IntegrationFamily>(response)).data;
   };
@@ -101,6 +106,51 @@ describe('IntegrationFamily', () => {
     });
   });
 
+  describe('names', () => {
+    it("keeps a family's name unique among its owner's live families, and renames it", async () => {
+      const first = await setUpFamily('/api/v1/me/integrationFamilies', 'github', 'Acme');
+      const duplicate = await fetch(
+        post('/api/v1/me/integrationFamilies', { key: 'google', name: 'Acme' }),
+      );
+      const elsewhere = await fetch(
+        post(`/api/v1/organization/${organization.id}/integrationFamilies`, {
+          key: 'github',
+          name: 'Acme',
+        }),
+      );
+      const unnamed = await fetch(post('/api/v1/me/integrationFamilies', { key: 'github' }));
+      expect(duplicate.status).toBe(409);
+      expect(elsewhere.status).toBe(201);
+      expect(unnamed.status).toBe(422);
+
+      const renamed = await fetch(
+        patch(`/api/v1/integrationFamily/${first.id}`, { name: 'Acme org' }),
+      );
+      const { data } = await parseSuccessBody<IntegrationFamily>(renamed);
+      expect(renamed.status).toBe(200);
+      expect(data.name).toBe('Acme org');
+      const keyChange = await fetch(
+        patch(`/api/v1/integrationFamily/${first.id}`, { name: 'Acme', key: 'google' }),
+      );
+      expect(keyChange.status).toBe(422);
+
+      await fetch(del(`/api/v1/integrationFamily/${first.id}`));
+      await setUpFamily('/api/v1/me/integrationFamilies', 'github', 'Acme org');
+    });
+
+    it("refuses renaming another person's family", async () => {
+      const { entity: other } = await createUser();
+      const { entity: family } = await createIntegrationFamily({
+        ownerModel: 'User',
+        userId: other.id,
+      });
+      const refused = await fetch(
+        patch(`/api/v1/integrationFamily/${family.id}`, { name: 'Mine' }),
+      );
+      expect(refused.status).toBe(403);
+    });
+  });
+
   describe('connecting a member', () => {
     it("attaches to the owner's only family of the provider's key", async () => {
       const github = await setUpFamily('/api/v1/me/integrationFamilies', 'github');
@@ -155,7 +205,20 @@ describe('IntegrationFamily', () => {
       expect(confluence.body?.integrationFamilyId).toBe(jira.body?.integrationFamilyId ?? '');
       const families = await db.integrationFamily.findMany({ where: { userId: user.id } });
       expect(families).toHaveLength(1);
-      expect(families[0]).toMatchObject({ key: 'atlassian', ownerModel: 'User' });
+      expect(families[0]).toMatchObject({
+        key: 'atlassian',
+        ownerModel: 'User',
+        name: 'Atlassian',
+      });
+    });
+
+    it("names an automatic family after the catalog family, de-duplicated among the owner's names", async () => {
+      await setUpFamily('/api/v1/me/integrationFamilies', 'google', 'Atlassian');
+      const jira = await connect('/api/v1/me/integrations', { name: 'Jira', provider: 'jira' });
+      const family = await db.integrationFamily.findUniqueOrThrow({
+        where: { id: jira.body?.integrationFamilyId ?? '' },
+      });
+      expect(family).toMatchObject({ key: 'atlassian', name: 'Atlassian 2' });
     });
 
     it('asks which family for a grouping-only product when the owner has several', async () => {

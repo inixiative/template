@@ -20,4 +20,8 @@ export const integrationFamilyCreateBodySchema = IntegrationFamilyScalarInputSch
   spaceId: true,
 });
 
+export const integrationFamilyUpdateBodySchema = IntegrationFamilyScalarInputSchema.pick({
+  name: true,
+});
+
 export const integrationFamilyReadResponseSchema = IntegrationFamilyScalarSchema;

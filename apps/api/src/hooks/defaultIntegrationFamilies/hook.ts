@@ -4,6 +4,8 @@
  * @partOf feature:integrations
  * @uses infrastructure:prisma
  */
+
+import { integrationFamilyDefinition } from '@inixiative/integrations/catalog/integrationFamilyDefinition';
 import {
   DbAction,
   db,
@@ -33,6 +35,7 @@ export const registerDefaultIntegrationFamiliesHook = () => {
           data: owners.flatMap((owner) =>
             DEFAULT_INTEGRATION_FAMILIES.map((key) => ({
               key,
+              name: integrationFamilyDefinition(key)?.name ?? key,
               ownerModel,
               ...polymorphicArmKeys('IntegrationFamily', 'ownerModel', ownerModel, owner),
             })),
