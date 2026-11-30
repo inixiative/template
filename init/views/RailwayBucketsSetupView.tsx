@@ -6,6 +6,7 @@ import { setupRailwayBuckets } from '../tasks/railwayBucketsSetup';
 import { railwayBucketsProgressItems } from '../tasks/railwayBucketsSteps';
 import { updateConfigField } from '../utils/configHelpers';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import { clearError, clearProgress } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
 
@@ -40,7 +41,7 @@ export const RailwayBucketsSetupView: React.FC<RailwayBucketsSetupViewProps> = (
       await setupRailwayBuckets(syncConfig);
       await syncConfig();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e, String(e)));
       await syncConfig();
     } finally {
       setRunning(false);

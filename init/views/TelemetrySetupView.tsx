@@ -11,6 +11,7 @@ import { useState } from 'react';
 import type { TelemetrySetupInput } from '../tasks/telemetrySettings';
 import { setupTelemetry } from '../tasks/telemetrySetup';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import { prompt } from '../utils/prompts';
 
 export const TelemetrySetupView = ({
@@ -38,7 +39,7 @@ export const TelemetrySetupView = ({
       await syncConfig();
       setStep('done');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Monitoring setup failed');
+      setError(errorMessage(cause, 'Monitoring setup failed'));
       setStep('mode');
     } finally {
       setRunning(false);

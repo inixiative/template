@@ -1,6 +1,26 @@
-import { infisicalRailwayApi } from '../api/infisicalRailway';
-import { railwayApi } from '../api/railway';
+import { ApiError } from '@inixiative/api-client';
+import {
+  connectRailwayServiceToGitHub,
+  ensureInfisicalRailwayConnection,
+  ensureInfisicalRailwaySync,
+  ensureRailwayDatabase,
+  ensureRailwayService,
+  ensureRailwayServiceDomain,
+  fetchRailwayProjectByName,
+  fetchRailwayServiceVolume,
+  railwayOperations,
+} from '@inixiative/infra';
+import { fetchRailwayEnvironments } from '../api/fetchRailwayEnvironments';
+import { fetchRailwayVariableWhenSet } from '../api/fetchRailwayVariableWhenSet';
+import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { infisicalClient } from '../api/infisicalClient';
+import { railwayClient } from '../api/railwayClient';
+import { railwayUserToken } from '../api/railwayUserToken';
+import { setSecretAsync } from '../api/setSecretAsync';
+import { verifyRailwayServiceGitHubSource } from '../api/verifyRailwayServiceGitHubSource';
 import { updateConfigField, updateConfigFields } from '../utils/configHelpers';
+import { errorMessage } from '../utils/errorMessage';
+import { explainSyncConflict } from '../utils/explainSyncConflict';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import {
   clearError,
@@ -9,8 +29,6 @@ import {
   markComplete,
   setError,
 } from '../utils/progressTracking';
-import { retryWithTimeout } from '../utils/retry';
-import { fetchSecretOrThrow, setSecretAsync } from './infisicalSetup';
 
 type SetupResult = {
   projectId: string;
@@ -39,28 +57,35 @@ const WORKER_SERVICE_CONFIG = {
   startCommand: 'bun run --cwd apps/api start:worker',
 };
 
+const RAILWAY_DEPLOY_BRANCH = 'main';
+
 const connectServiceToGitHubAndVerify = async (
+  projectId: string,
   serviceId: string,
   environmentId: string,
   githubRepo: string,
-  organization: string,
-  configProjectName: string,
 ): Promise<void> => {
-  const isAlreadyConnected = await railwayApi.isServiceConnectedToGitHub(serviceId, environmentId);
-  if (!isAlreadyConnected) {
-    await railwayApi.connectServiceToGitHub(serviceId, environmentId, githubRepo, 'main');
+  const source = {
+    projectId,
+    serviceId,
+    environmentId,
+    repo: githubRepo,
+    branch: RAILWAY_DEPLOY_BRANCH,
+  };
+  if (!(await verifyRailwayServiceGitHubSource(source))) {
+    await connectRailwayServiceToGitHub(railwayClient, {
+      serviceId,
+      environmentId,
+      repo: githubRepo,
+      branch: RAILWAY_DEPLOY_BRANCH,
+    });
   }
 
-  const isConnected = await railwayApi.isServiceConnectedToGitHub(serviceId, environmentId);
-  if (!isConnected) {
+  if (!(await verifyRailwayServiceGitHubSource(source))) {
     throw new Error(
       'GitHub connection failed. Please ensure:\n' +
         '  1. Railway GitHub App is installed on your GitHub account\n' +
-        '  2. Railway has access to the repository: ' +
-        organization +
-        '/' +
-        configProjectName +
-        '\n' +
+        `  2. Railway has access to the repository: ${githubRepo}\n` +
         '  3. Visit https://github.com/settings/installations to grant access',
     );
   }
@@ -136,14 +161,28 @@ export const setupRailway = async (
 
     // Step 2: Store Railway user token in Infisical
     if (!(await isComplete('railway', 'storeRailwayToken'))) {
-      await railwayApi.fetchRailwayUserToken(); // This will upload to Infisical if not already there
+      await setSecretAsync(
+        infisicalProjectId,
+        'root',
+        'RAILWAY_USER_TOKEN',
+        await railwayUserToken(),
+      );
       await markComplete('railway', 'storeRailwayToken');
       await onStepComplete?.();
     }
 
     // Step 3: Create Railway project
     if (!(await isComplete('railway', 'createProject'))) {
-      const project = await railwayApi.createProject(workspaceId, configProjectName);
+      const project =
+        (await fetchRailwayProjectByName(railwayClient, {
+          workspaceId,
+          name: configProjectName,
+        })) ??
+        (await railwayOperations['projects.create'](railwayClient, {
+          workspaceId,
+          name: configProjectName,
+          defaultEnvironmentName: 'prod',
+        }));
       projectId = project.id;
 
       await updateConfigField('railway', 'projectId', projectId);
@@ -152,19 +191,26 @@ export const setupRailway = async (
     }
 
     // Get existing environments first to check what needs to be created
-    let environments = await railwayApi.fetchProjectEnvironments(projectId);
+    let environments = await fetchRailwayEnvironments(projectId);
     let prodEnv = environments.find((env) => env.name === 'prod');
     let stagingEnv = environments.find((env) => env.name === 'staging');
 
     // Step 3a: Ensure "prod" environment exists
     if (!(await isComplete('railway', 'ensureProdEnvironment'))) {
+      const legacyProductionEnv = environments.find((env) => env.name === 'production');
+      if (!prodEnv && legacyProductionEnv) {
+        await railwayOperations['environments.rename'](railwayClient, {
+          environmentId: legacyProductionEnv.id,
+          name: 'prod',
+        });
+        environments = await fetchRailwayEnvironments(projectId);
+        prodEnv = environments.find((env) => env.name === 'prod');
+      }
       if (!prodEnv) {
-        try {
-          prodEnv = await railwayApi.createEnvironment(projectId, 'prod');
-        } catch (_error) {
-          environments = await railwayApi.fetchProjectEnvironments(projectId);
-          prodEnv = environments.find((env) => env.name === 'prod');
-        }
+        prodEnv = await railwayOperations['environments.create'](railwayClient, {
+          projectId,
+          name: 'prod',
+        });
       }
 
       if (!prodEnv) {
@@ -191,17 +237,16 @@ export const setupRailway = async (
     if (!(await isComplete('railway', 'deleteLegacyProductionEnvironment'))) {
       const productionEnv = environments.find((env) => env.name === 'production');
       if (productionEnv) {
-        try {
-          await railwayApi.deleteEnvironment(projectId, 'production');
-        } catch (_error) {
-          // Ignore if already deleted
-        }
+        // why: main treated a failed delete of the leftover environment as already gone.
+        await railwayOperations['environments.delete'](railwayClient, {
+          environmentId: productionEnv.id,
+        }).catch(() => undefined);
       }
 
       await markComplete('railway', 'deleteLegacyProductionEnvironment');
       await onStepComplete?.();
 
-      environments = await railwayApi.fetchProjectEnvironments(projectId);
+      environments = await fetchRailwayEnvironments(projectId);
       prodEnv = environments.find((env) => env.name === 'prod');
       stagingEnv = environments.find((env) => env.name === 'staging');
     }
@@ -209,12 +254,11 @@ export const setupRailway = async (
     // Step 3d: Ensure "staging" environment exists
     if (stagingEnabled && !(await isComplete('railway', 'ensureStagingEnvironment'))) {
       if (!stagingEnv) {
-        try {
-          stagingEnv = await railwayApi.createEnvironment(projectId, 'staging', prodEnv?.id);
-        } catch (_error) {
-          environments = await railwayApi.fetchProjectEnvironments(projectId);
-          stagingEnv = environments.find((env) => env.name === 'staging');
-        }
+        stagingEnv = await railwayOperations['environments.create'](railwayClient, {
+          projectId,
+          name: 'staging',
+          sourceEnvironmentId: prodEnv?.id,
+        });
       }
 
       if (!stagingEnv) {
@@ -253,18 +297,12 @@ export const setupRailway = async (
     // Step 4: Ensure prod Redis service exists
     if (!(await isComplete('railway', 'ensureProdRedisService'))) {
       if (!prodRedisServiceId) {
-        const prodRedis = await retryWithTimeout(
-          () => railwayApi.createRedis(projectId, prodEnv.id, prodEnv.name),
-          {
-            maxRetries: 100,
-            delayMs: 3000,
-            retryCondition: (error) => {
-              const msg = error.message.toLowerCase();
-              return msg.includes('provisioning') || msg.includes('deploying');
-            },
-            timeoutMessage: 'Prod Redis provisioning timed out after 5 minutes',
-          },
-        );
+        const prodRedis = await ensureRailwayDatabase(railwayClient, {
+          projectId,
+          environmentId: prodEnv.id,
+          database: 'redis',
+          name: `${configProjectName}-prod-redis`,
+        });
         prodRedisServiceId = prodRedis.id;
         await updateConfigField('railway', 'prodRedisServiceId', prodRedisServiceId);
       }
@@ -275,10 +313,11 @@ export const setupRailway = async (
     // Step 5: Capture prod Redis volume ID
     if (!(await isComplete('railway', 'captureProdRedisVolume'))) {
       if (!prodRedisVolumeId) {
-        const volume = await railwayApi.fetchServiceVolume(
+        const volume = await fetchRailwayServiceVolume(railwayClient, {
           projectId,
-          `${configProjectName}-prod-redis`,
-        );
+          environmentId: prodEnv.id,
+          serviceId: prodRedisServiceId,
+        });
         if (!volume) {
           throw new Error(
             'Prod Redis volume not found yet. Retry once Railway finishes provisioning.',
@@ -292,24 +331,16 @@ export const setupRailway = async (
       await onStepComplete?.();
     }
 
-    // Step 6: Rename prod Redis service
-    if (!(await isComplete('railway', 'renameProdRedisService'))) {
-      if (!prodRedisServiceId) {
-        throw new Error('Prod Redis service not found. Retry Railway setup.');
-      }
-
-      await railwayApi.renameService(prodRedisServiceId, `${configProjectName}-prod-redis`);
-      await markComplete('railway', 'renameProdRedisService');
-      await onStepComplete?.();
-    }
-
     // Step 7: Rename prod Redis volume
     if (!(await isComplete('railway', 'renameProdRedisVolume'))) {
       if (!prodRedisVolumeId) {
         throw new Error('Prod Redis volume not found. Retry Railway setup.');
       }
 
-      await railwayApi.renameVolume(prodRedisVolumeId, `${configProjectName}-prod-redis-data`);
+      await railwayOperations['volumes.rename'](railwayClient, {
+        volumeId: prodRedisVolumeId,
+        name: `${configProjectName}-prod-redis-data`,
+      });
       await markComplete('railway', 'renameProdRedisVolume');
       await onStepComplete?.();
     }
@@ -317,18 +348,12 @@ export const setupRailway = async (
     // Step 8: Ensure staging Redis service exists
     if (stagingEnabled && !(await isComplete('railway', 'ensureStagingRedisService'))) {
       if (!stagingRedisServiceId) {
-        const stagingRedis = await retryWithTimeout(
-          () => railwayApi.createRedis(projectId, stagingEnv.id, stagingEnv.name),
-          {
-            maxRetries: 100,
-            delayMs: 3000,
-            retryCondition: (error) => {
-              const msg = error.message.toLowerCase();
-              return msg.includes('provisioning') || msg.includes('deploying');
-            },
-            timeoutMessage: 'Staging Redis provisioning timed out after 5 minutes',
-          },
-        );
+        const stagingRedis = await ensureRailwayDatabase(railwayClient, {
+          projectId,
+          environmentId: stagingEnv.id,
+          database: 'redis',
+          name: `${configProjectName}-staging-redis`,
+        });
         stagingRedisServiceId = stagingRedis.id;
         await updateConfigField('railway', 'stagingRedisServiceId', stagingRedisServiceId);
       }
@@ -339,10 +364,11 @@ export const setupRailway = async (
     // Step 9: Capture staging Redis volume ID
     if (stagingEnabled && !(await isComplete('railway', 'captureStagingRedisVolume'))) {
       if (!stagingRedisVolumeId) {
-        const volume = await railwayApi.fetchServiceVolume(
+        const volume = await fetchRailwayServiceVolume(railwayClient, {
           projectId,
-          `${configProjectName}-staging-redis`,
-        );
+          environmentId: stagingEnv.id,
+          serviceId: stagingRedisServiceId,
+        });
         if (!volume) {
           throw new Error(
             'Staging Redis volume not found yet. Retry once Railway finishes provisioning.',
@@ -356,42 +382,30 @@ export const setupRailway = async (
       await onStepComplete?.();
     }
 
-    // Step 10: Rename staging Redis service
-    if (stagingEnabled && !(await isComplete('railway', 'renameStagingRedisService'))) {
-      if (!stagingRedisServiceId) {
-        throw new Error('Staging Redis service not found. Retry Railway setup.');
-      }
-
-      await railwayApi.renameService(stagingRedisServiceId, `${configProjectName}-staging-redis`);
-      await markComplete('railway', 'renameStagingRedisService');
-      await onStepComplete?.();
-    }
-
     // Step 11: Rename staging Redis volume
     if (stagingEnabled && !(await isComplete('railway', 'renameStagingRedisVolume'))) {
       if (!stagingRedisVolumeId) {
         throw new Error('Staging Redis volume not found. Retry Railway setup.');
       }
 
-      await railwayApi.renameVolume(
-        stagingRedisVolumeId,
-        `${configProjectName}-staging-redis-data`,
-      );
+      await railwayOperations['volumes.rename'](railwayClient, {
+        volumeId: stagingRedisVolumeId,
+        name: `${configProjectName}-staging-redis-data`,
+      });
       await markComplete('railway', 'renameStagingRedisVolume');
       await onStepComplete?.();
     }
 
     // Step 12: Store prod Redis URL in Infisical
     if (!(await isComplete('railway', 'storeProdRedisUrl'))) {
-      const prodRedisUrl = await retryWithTimeout(
-        () => railwayApi.fetchRedisUrl(prodRedisServiceId, prodEnv.id, prodEnv.name, projectId),
-        {
-          maxRetries: 60,
-          delayMs: 2000,
-          retryCondition: (error) => error.message.toLowerCase().includes('redis_url not found'),
-          timeoutMessage: 'Prod Redis URL not available after waiting 2 minutes',
-        },
-      );
+      const prodRedisUrl = await fetchRailwayVariableWhenSet({
+        projectId,
+        environmentId: prodEnv.id,
+        serviceId: prodRedisServiceId,
+        names: ['REDIS_URL'],
+        attempts: 60,
+        delayMs: 2000,
+      });
       await setSecretAsync(infisicalProjectId, 'prod', 'REDIS_URL', prodRedisUrl, '/api');
       await markComplete('railway', 'storeProdRedisUrl');
       await onStepComplete?.();
@@ -399,21 +413,14 @@ export const setupRailway = async (
 
     // Step 13: Store staging Redis URL in Infisical
     if (stagingEnabled && !(await isComplete('railway', 'storeStagingRedisUrl'))) {
-      const stagingRedisUrl = await retryWithTimeout(
-        () =>
-          railwayApi.fetchRedisUrl(
-            stagingRedisServiceId,
-            stagingEnv.id,
-            stagingEnv.name,
-            projectId,
-          ),
-        {
-          maxRetries: 60,
-          delayMs: 2000,
-          retryCondition: (error) => error.message.toLowerCase().includes('redis_url not found'),
-          timeoutMessage: 'Staging Redis URL not available after waiting 2 minutes',
-        },
-      );
+      const stagingRedisUrl = await fetchRailwayVariableWhenSet({
+        projectId,
+        environmentId: stagingEnv.id,
+        serviceId: stagingRedisServiceId,
+        names: ['REDIS_URL'],
+        attempts: 60,
+        delayMs: 2000,
+      });
       await setSecretAsync(infisicalProjectId, 'staging', 'REDIS_URL', stagingRedisUrl, '/api');
       await markComplete('railway', 'storeStagingRedisUrl');
       await onStepComplete?.();
@@ -426,12 +433,23 @@ export const setupRailway = async (
         return connectionId;
       }
 
-      const railwayWorkspaceToken = await railwayApi.fetchRailwayWorkspaceToken();
-      connectionId = await infisicalRailwayApi.createRailwayConnection(
-        infisicalProjectId,
-        railwayWorkspaceToken,
-        `${configProjectName}-railway`,
-      );
+      const railwayWorkspaceToken = await fetchSecretOrThrow('RAILWAY_WORKSPACE_TOKEN', {
+        projectId: infisicalProjectId,
+        environment: 'root',
+      }).catch((error: unknown) => {
+        if (!(error instanceof ApiError) || error.code !== 'provider_not_found') throw error;
+        throw new Error(
+          'Railway workspace token not found. Create one at https://railway.com/account/tokens ' +
+            'and add it to Infisical root environment as RAILWAY_WORKSPACE_TOKEN',
+        );
+      });
+      const connection = await ensureInfisicalRailwayConnection(infisicalClient, {
+        projectId: infisicalProjectId,
+        name: `${configProjectName}-railway`,
+        method: 'team-token',
+        apiToken: railwayWorkspaceToken,
+      });
+      connectionId = connection.id;
       return connectionId;
     };
 
@@ -439,9 +457,15 @@ export const setupRailway = async (
       serviceId: string,
       environmentId: string,
     ): Promise<void> => {
-      const latestDeployment = await railwayApi.fetchLatestDeployment(serviceId, environmentId);
+      const { latestDeployment } = await railwayOperations['serviceInstances.read'](railwayClient, {
+        serviceId,
+        environmentId,
+      });
       if (!latestDeployment) {
-        await railwayApi.triggerServiceDeployment(serviceId, environmentId);
+        await railwayOperations['serviceInstances.deployLatestCommit'](railwayClient, {
+          serviceId,
+          environmentId,
+        });
       }
     };
 
@@ -465,13 +489,11 @@ export const setupRailway = async (
     // Step 14: Ensure prod API service exists
     if (!(await isComplete('railway', 'ensureProdApiService'))) {
       if (!prodApiServiceId) {
-        const prodApiService = await railwayApi.createService(
+        prodApiServiceId = await ensureRailwayService(railwayClient, {
           projectId,
-          prodEnv.id,
-          'prod',
-          `${configProjectName}-prod-api`,
-        );
-        prodApiServiceId = prodApiService.id;
+          environmentId: prodEnv.id,
+          name: `${configProjectName}-prod-api`,
+        });
         await updateConfigField('railway', 'prodApiServiceId', prodApiServiceId);
       }
       await markComplete('railway', 'ensureProdApiService');
@@ -495,43 +517,39 @@ export const setupRailway = async (
 
     // Step 16: Ensure prod API service sync before GitHub connect
     if (!(await isComplete('railway', 'createInfisicalSyncProd'))) {
-      await infisicalRailwayApi.ensureRailwaySync({
-        infisicalProjectId,
+      await ensureInfisicalRailwaySync(infisicalClient, {
+        projectId: infisicalProjectId,
         connectionId: resolvedConnectionId,
-        syncName: `${configProjectName}-prod-api-service-sync`,
-        infisicalEnvironment: 'prod',
-        infisicalSecretPath: '/api',
-        railwayProjectId: projectId,
-        railwayProjectName: configProjectName,
-        railwayEnvironmentId: prodEnv.id,
-        railwayEnvironmentName: 'prod',
-        railwayServiceId: prodApiServiceId,
-        railwayServiceName: `${configProjectName}-prod-api`,
-      });
+        name: `${configProjectName}-prod-api-service-sync`,
+        environment: 'prod',
+        secretPath: '/api',
+        destinationConfig: {
+          projectId: projectId,
+          projectName: configProjectName,
+          environmentId: prodEnv.id,
+          environmentName: 'prod',
+          serviceId: prodApiServiceId,
+          serviceName: `${configProjectName}-prod-api`,
+        },
+      }).catch(explainSyncConflict(`${configProjectName}-prod-api-service-sync`));
       await markComplete('railway', 'createInfisicalSyncProd');
       await onStepComplete?.();
     }
 
     // Step 17: Configure prod API service instance
     if (!(await isComplete('railway', 'configureProdApiService'))) {
-      await railwayApi.updateServiceInstanceConfig(
-        prodApiServiceId,
-        prodEnv.id,
-        API_SERVICE_CONFIG,
-      );
+      await railwayOperations['serviceInstances.update'](railwayClient, {
+        serviceId: prodApiServiceId,
+        environmentId: prodEnv.id,
+        update: API_SERVICE_CONFIG,
+      });
       await markComplete('railway', 'configureProdApiService');
       await onStepComplete?.();
     }
 
     // Step 18: Connect prod API to GitHub
     if (!(await isComplete('railway', 'connectProdApiGithub'))) {
-      await connectServiceToGitHubAndVerify(
-        prodApiServiceId,
-        prodEnv.id,
-        githubRepo,
-        config.project.organization,
-        configProjectName,
-      );
+      await connectServiceToGitHubAndVerify(projectId, prodApiServiceId, prodEnv.id, githubRepo);
       await markComplete('railway', 'connectProdApiGithub');
       await onStepComplete?.();
     }
@@ -546,13 +564,11 @@ export const setupRailway = async (
     // Step 20: Ensure staging API service exists
     if (stagingEnabled && !(await isComplete('railway', 'ensureStagingApiService'))) {
       if (!stagingApiServiceId) {
-        const stagingApiService = await railwayApi.createService(
+        stagingApiServiceId = await ensureRailwayService(railwayClient, {
           projectId,
-          stagingEnv.id,
-          'staging',
-          `${configProjectName}-staging-api`,
-        );
-        stagingApiServiceId = stagingApiService.id;
+          environmentId: stagingEnv.id,
+          name: `${configProjectName}-staging-api`,
+        });
         await updateConfigField('railway', 'stagingApiServiceId', stagingApiServiceId);
       }
       await markComplete('railway', 'ensureStagingApiService');
@@ -573,30 +589,32 @@ export const setupRailway = async (
 
     // Step 22: Ensure staging API service sync before GitHub connect
     if (stagingEnabled && !(await isComplete('railway', 'createInfisicalSyncStagingApi'))) {
-      await infisicalRailwayApi.ensureRailwaySync({
-        infisicalProjectId,
+      await ensureInfisicalRailwaySync(infisicalClient, {
+        projectId: infisicalProjectId,
         connectionId: resolvedConnectionId,
-        syncName: `${configProjectName}-staging-api-service-sync`,
-        infisicalEnvironment: 'staging',
-        infisicalSecretPath: '/api',
-        railwayProjectId: projectId,
-        railwayProjectName: configProjectName,
-        railwayEnvironmentId: stagingEnv.id,
-        railwayEnvironmentName: 'staging',
-        railwayServiceId: stagingApiServiceId,
-        railwayServiceName: `${configProjectName}-staging-api`,
-      });
+        name: `${configProjectName}-staging-api-service-sync`,
+        environment: 'staging',
+        secretPath: '/api',
+        destinationConfig: {
+          projectId: projectId,
+          projectName: configProjectName,
+          environmentId: stagingEnv.id,
+          environmentName: 'staging',
+          serviceId: stagingApiServiceId,
+          serviceName: `${configProjectName}-staging-api`,
+        },
+      }).catch(explainSyncConflict(`${configProjectName}-staging-api-service-sync`));
       await markComplete('railway', 'createInfisicalSyncStagingApi');
       await onStepComplete?.();
     }
 
     // Step 23: Configure staging API service instance
     if (stagingEnabled && !(await isComplete('railway', 'configureStagingApiService'))) {
-      await railwayApi.updateServiceInstanceConfig(
-        stagingApiServiceId,
-        stagingEnv.id,
-        API_SERVICE_CONFIG,
-      );
+      await railwayOperations['serviceInstances.update'](railwayClient, {
+        serviceId: stagingApiServiceId,
+        environmentId: stagingEnv.id,
+        update: API_SERVICE_CONFIG,
+      });
       await markComplete('railway', 'configureStagingApiService');
       await onStepComplete?.();
     }
@@ -604,11 +622,10 @@ export const setupRailway = async (
     // Step 24: Connect staging API to GitHub
     if (stagingEnabled && !(await isComplete('railway', 'connectStagingApiGithub'))) {
       await connectServiceToGitHubAndVerify(
+        projectId,
         stagingApiServiceId,
         stagingEnv.id,
         githubRepo,
-        config.project.organization,
-        configProjectName,
       );
       await markComplete('railway', 'connectStagingApiGithub');
       await onStepComplete?.();
@@ -623,7 +640,10 @@ export const setupRailway = async (
 
     // Step 26: Store prod API URL in Infisical (creates domain if needed)
     if (!(await isComplete('railway', 'storeProdApiUrl'))) {
-      const prodApiUrl = await railwayApi.ensureServiceDomain(prodApiServiceId, prodEnv.id);
+      const prodApiUrl = `https://${await ensureRailwayServiceDomain(railwayClient, {
+        serviceId: prodApiServiceId,
+        environmentId: prodEnv.id,
+      })}`;
       await setSecretAsync(infisicalProjectId, 'prod', 'API_URL', prodApiUrl, '/');
       await setSecretAsync(infisicalProjectId, 'prod', 'VITE_API_URL', prodApiUrl, '/');
       await markComplete('railway', 'storeProdApiUrl');
@@ -632,10 +652,10 @@ export const setupRailway = async (
 
     // Step 27: Store staging API URL in Infisical (creates domain if needed)
     if (stagingEnabled && !(await isComplete('railway', 'storeStagingApiUrl'))) {
-      const stagingApiUrl = await railwayApi.ensureServiceDomain(
-        stagingApiServiceId,
-        stagingEnv.id,
-      );
+      const stagingApiUrl = `https://${await ensureRailwayServiceDomain(railwayClient, {
+        serviceId: stagingApiServiceId,
+        environmentId: stagingEnv.id,
+      })}`;
       await setSecretAsync(infisicalProjectId, 'staging', 'API_URL', stagingApiUrl, '/');
       await setSecretAsync(infisicalProjectId, 'staging', 'VITE_API_URL', stagingApiUrl, '/');
       await markComplete('railway', 'storeStagingApiUrl');
@@ -645,13 +665,11 @@ export const setupRailway = async (
     // Step 28: Ensure prod Worker service exists
     if (!(await isComplete('railway', 'ensureProdWorkerService'))) {
       if (!prodWorkerServiceId) {
-        const prodWorkerService = await railwayApi.createService(
+        prodWorkerServiceId = await ensureRailwayService(railwayClient, {
           projectId,
-          prodEnv.id,
-          'prod',
-          `${configProjectName}-prod-worker`,
-        );
-        prodWorkerServiceId = prodWorkerService.id;
+          environmentId: prodEnv.id,
+          name: `${configProjectName}-prod-worker`,
+        });
         await updateConfigField('railway', 'prodWorkerServiceId', prodWorkerServiceId);
       }
       await markComplete('railway', 'ensureProdWorkerService');
@@ -672,43 +690,39 @@ export const setupRailway = async (
 
     // Step 30: Ensure prod Worker service sync before GitHub connect
     if (!(await isComplete('railway', 'createInfisicalSyncProdWorker'))) {
-      await infisicalRailwayApi.ensureRailwaySync({
-        infisicalProjectId,
+      await ensureInfisicalRailwaySync(infisicalClient, {
+        projectId: infisicalProjectId,
         connectionId: resolvedConnectionId,
-        syncName: `${configProjectName}-prod-worker-service-sync`,
-        infisicalEnvironment: 'prod',
-        infisicalSecretPath: '/api',
-        railwayProjectId: projectId,
-        railwayProjectName: configProjectName,
-        railwayEnvironmentId: prodEnv.id,
-        railwayEnvironmentName: 'prod',
-        railwayServiceId: prodWorkerServiceId,
-        railwayServiceName: `${configProjectName}-prod-worker`,
-      });
+        name: `${configProjectName}-prod-worker-service-sync`,
+        environment: 'prod',
+        secretPath: '/api',
+        destinationConfig: {
+          projectId: projectId,
+          projectName: configProjectName,
+          environmentId: prodEnv.id,
+          environmentName: 'prod',
+          serviceId: prodWorkerServiceId,
+          serviceName: `${configProjectName}-prod-worker`,
+        },
+      }).catch(explainSyncConflict(`${configProjectName}-prod-worker-service-sync`));
       await markComplete('railway', 'createInfisicalSyncProdWorker');
       await onStepComplete?.();
     }
 
     // Step 31: Configure prod Worker service instance
     if (!(await isComplete('railway', 'configureProdWorkerService'))) {
-      await railwayApi.updateServiceInstanceConfig(
-        prodWorkerServiceId,
-        prodEnv.id,
-        WORKER_SERVICE_CONFIG,
-      );
+      await railwayOperations['serviceInstances.update'](railwayClient, {
+        serviceId: prodWorkerServiceId,
+        environmentId: prodEnv.id,
+        update: WORKER_SERVICE_CONFIG,
+      });
       await markComplete('railway', 'configureProdWorkerService');
       await onStepComplete?.();
     }
 
     // Step 32: Connect prod Worker to GitHub
     if (!(await isComplete('railway', 'connectProdWorkerGithub'))) {
-      await connectServiceToGitHubAndVerify(
-        prodWorkerServiceId,
-        prodEnv.id,
-        githubRepo,
-        config.project.organization,
-        configProjectName,
-      );
+      await connectServiceToGitHubAndVerify(projectId, prodWorkerServiceId, prodEnv.id, githubRepo);
       await markComplete('railway', 'connectProdWorkerGithub');
       await onStepComplete?.();
     }
@@ -723,13 +737,11 @@ export const setupRailway = async (
     // Step 34: Ensure staging Worker service exists
     if (stagingEnabled && !(await isComplete('railway', 'ensureStagingWorkerService'))) {
       if (!stagingWorkerServiceId) {
-        const stagingWorkerService = await railwayApi.createService(
+        stagingWorkerServiceId = await ensureRailwayService(railwayClient, {
           projectId,
-          stagingEnv.id,
-          'staging',
-          `${configProjectName}-staging-worker`,
-        );
-        stagingWorkerServiceId = stagingWorkerService.id;
+          environmentId: stagingEnv.id,
+          name: `${configProjectName}-staging-worker`,
+        });
         await updateConfigField('railway', 'stagingWorkerServiceId', stagingWorkerServiceId);
       }
       await markComplete('railway', 'ensureStagingWorkerService');
@@ -750,30 +762,32 @@ export const setupRailway = async (
 
     // Step 36: Ensure staging Worker service sync before GitHub connect
     if (stagingEnabled && !(await isComplete('railway', 'createInfisicalSyncStagingWorker'))) {
-      await infisicalRailwayApi.ensureRailwaySync({
-        infisicalProjectId,
+      await ensureInfisicalRailwaySync(infisicalClient, {
+        projectId: infisicalProjectId,
         connectionId: resolvedConnectionId,
-        syncName: `${configProjectName}-staging-worker-service-sync`,
-        infisicalEnvironment: 'staging',
-        infisicalSecretPath: '/api',
-        railwayProjectId: projectId,
-        railwayProjectName: configProjectName,
-        railwayEnvironmentId: stagingEnv.id,
-        railwayEnvironmentName: 'staging',
-        railwayServiceId: stagingWorkerServiceId,
-        railwayServiceName: `${configProjectName}-staging-worker`,
-      });
+        name: `${configProjectName}-staging-worker-service-sync`,
+        environment: 'staging',
+        secretPath: '/api',
+        destinationConfig: {
+          projectId: projectId,
+          projectName: configProjectName,
+          environmentId: stagingEnv.id,
+          environmentName: 'staging',
+          serviceId: stagingWorkerServiceId,
+          serviceName: `${configProjectName}-staging-worker`,
+        },
+      }).catch(explainSyncConflict(`${configProjectName}-staging-worker-service-sync`));
       await markComplete('railway', 'createInfisicalSyncStagingWorker');
       await onStepComplete?.();
     }
 
     // Step 37: Configure staging Worker service instance
     if (stagingEnabled && !(await isComplete('railway', 'configureStagingWorkerService'))) {
-      await railwayApi.updateServiceInstanceConfig(
-        stagingWorkerServiceId,
-        stagingEnv.id,
-        WORKER_SERVICE_CONFIG,
-      );
+      await railwayOperations['serviceInstances.update'](railwayClient, {
+        serviceId: stagingWorkerServiceId,
+        environmentId: stagingEnv.id,
+        update: WORKER_SERVICE_CONFIG,
+      });
       await markComplete('railway', 'configureStagingWorkerService');
       await onStepComplete?.();
     }
@@ -781,11 +795,10 @@ export const setupRailway = async (
     // Step 38: Connect staging Worker to GitHub
     if (stagingEnabled && !(await isComplete('railway', 'connectStagingWorkerGithub'))) {
       await connectServiceToGitHubAndVerify(
+        projectId,
         stagingWorkerServiceId,
         stagingEnv.id,
         githubRepo,
-        config.project.organization,
-        configProjectName,
       );
       await markComplete('railway', 'connectStagingWorkerGithub');
       await onStepComplete?.();
@@ -837,7 +850,7 @@ export const setupRailway = async (
       stagingRedisUrl,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+    const errorMsg = errorMessage(error);
     if (errorMsg !== 'GITHUB_SETUP_REQUIRED') {
       await setError('railway', errorMsg);
     }

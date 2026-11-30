@@ -17,7 +17,7 @@
   - [8. Always Fetch from Source, Never Trust Props](#8-always-fetch-from-source-never-trust-props)
   - [9. Retry Logic for Async Initialization](#9-retry-logic-for-async-initialization)
   - [10. Async Exec for Smooth Animations](#10-async-exec-for-smooth-animations)
-  - [11. Railway CLI vs GraphQL API](#11-railway-cli-vs-graphql-api)
+  - [11. Provider Calls Go Through `@inixiative/infra`](#11-provider-calls-go-through-inixiativeinfra)
   - [12. Token Input Flow with Proper State Management](#12-token-input-flow-with-proper-state-management)
   - [13. Atomic Progress Flags + Idempotent API Calls](#13-atomic-progress-flags--idempotent-api-calls)
   - [14. OrgSelector Always Requires onCancel](#14-orgselector-always-requires-oncancel)
@@ -381,7 +381,7 @@ if (!(await isComplete('planetscale', 'configureDB'))) {
   const latestConfig = await fetchProjectConfig();
   const orgName = latestConfig.planetscale.organization;
   const dbName = latestConfig.planetscale.database;
-  await updateDatabaseSettings(orgName, dbName, { ... });
+  await ensurePlanetScaleDatabase(planetscale, { organization: orgName, name: dbName, ... });
 }
 ```
 
@@ -392,88 +392,31 @@ if (!(await isComplete('planetscale', 'configureDB'))) {
 
 ### 9. Retry Logic for Async Initialization
 
-**Pattern:** Wrap operations that depend on async resource provisioning in retry logic with exponential backoff and timeout.
+**Pattern:** Wait for a provider to finish provisioning with the machinery that already does it, in this order:
 
-**Why:**
-- ✅ Handles async cloud provisioning (databases take 30-60s to initialize)
-- ✅ Better UX than manual retries or cryptic "not ready" errors
-- ✅ Configurable timeouts prevent infinite loops
-- ✅ Specific retry conditions avoid retrying non-retryable errors
+1. **The infra service waits for you.** PlanetScale's `renamePlanetScaleBranch`, `ensurePlanetScaleBranch` and `createPlanetScaleRoleWhenBranchReady` read the branch until it is `ready` (every 3 s, for 5 min) before they write. A wait that runs out is `ApiError('provider_temporarily_unavailable')` with `providerStatus` 408.
+2. **api-client's `retry` option** for an idempotent operation that answers "not yet": `{ attempts, retryOn, delayMs }` in the call's options. Railway bucket credentials (`bucketCredentials.read`) answer `provider_temporarily_unavailable` until Railway has made them:
 
-**When to use:**
-- Database/cluster provisioning (PlanetScale, Render, AWS RDS)
-- Branch creation after database creation
-- Role/password creation on new branches
-- API calls that depend on resource state transitions
-
-**Implementation:**
 ```typescript
-// utils/retry.ts
-export const retryWithTimeout = async <T>(
-  operation: () => Promise<T>,
-  options: {
-    maxRetries: number;
-    delayMs: number;
-    retryCondition: (error: Error) => boolean;
-    timeoutMessage: string;
-  }
-): Promise<T> => {
-  const { maxRetries, delayMs, retryCondition, timeoutMessage } = options;
-
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await operation();
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
-      if (!retryCondition(error)) throw error;
-
-      if (attempt >= maxRetries) {
-        throw new Error(`${timeoutMessage}: ${error.message}`);
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
-  }
-
-  throw new Error('Unreachable'); // TypeScript exhaustiveness
-};
-```
-
-**Usage Example:**
-```typescript
-// Rename branch with 5-minute timeout (100 retries × 3s = 300s)
-await retryWithTimeout(
-  () => renameBranch(organization, databaseName, 'main', 'prod'),
+await railwayOperations['bucketCredentials.read'](
+  railwayClient,
+  { bucketId, environmentId, projectId },
   {
-    maxRetries: 100,
-    delayMs: 3000,
-    retryCondition: (error) => {
-      const msg = error.message.toLowerCase();
-      return msg.includes('still initializing') ||
-             msg.includes('not ready') ||
-             msg.includes('cluster is not ready');
+    retry: {
+      attempts: 60,
+      retryOn: (error) => error.code === 'provider_temporarily_unavailable',
+      delayMs: () => 5000,
     },
-    timeoutMessage: 'Branch rename timed out after 5 minutes - cluster not fully initialized'
-  }
+  },
 );
 ```
 
-**Common retry conditions:**
-- PlanetScale: `'still initializing'`, `'not ready'`, `'cluster is not ready'`
-- Render: `'provisioning'`, `'deploying'`, `'starting'`
-- General: `'temporarily unavailable'`, `'503'`, `'429'` (rate limit)
+   `retry` never repeats a non-idempotent operation (a create), so a create is never sent twice.
+3. **A poll in init** when the answer is a value that is not there yet, not an error: `fetchRailwayVariableWhenSet` (`init/api/`) reads `variables.read` until `REDIS_URL` or `DATABASE_URL` is set. PlanetScale's branch wait keeps waiting while a just-created branch answers 404.
 
-**Best practices:**
-- Use 3-5 second delays (balance between responsiveness and API load)
-- Set reasonable timeouts (5 minutes for databases, 1 minute for branches)
-- Make retry conditions specific (don't retry auth errors, validation errors, etc.)
-- Include timeout message with context for debugging
+Branch on `ApiError.code`, never on message text: `provider_temporarily_unavailable`, `provider_rate_limited`, `vercel_custom_environment_limit`, `github_not_installed`, `github_login_connection_required`, `conflict`. The full table is in `@inixiative/infra`'s verbs doc.
 
-**What NOT to retry:**
-- Authentication errors (401, 403)
-- Validation errors (400, 422)
-- Resource not found (404)
-- Conflict errors (409) unless explicitly handling race conditions
+**What NOT to retry:** authentication (`provider_authentication_expired`, `provider_access_denied`), refusals (`invalid_request`, `provider_failed` with a 4xx), `provider_not_found`, `conflict`.
 
 ### 10. Async Exec for Smooth Animations
 
@@ -523,38 +466,39 @@ export const listWorkspaces = async (): Promise<RailwayWorkspace[]> => {
 - Use `stdout.trim()` instead of `.trim()` on the result
 - Always `await` the async call
 
-**Convert ALL CLI calls:**
-```typescript
-// PlanetScale
-await execAsync('pscale org list --format json', { encoding: 'utf-8' });
-await execAsync('pscale region list --org ${org} --format json', { encoding: 'utf-8' });
-await execAsync('pscale branch create ${db} ${branch} --org ${org} --format json', { encoding: 'utf-8' });
+**The CLI calls that remain** are `gh` (`init/api/github.ts`) and the prerequisite checks (`init/utils/checkPrerequisites.ts`); everything else is an `@inixiative/infra` operation (§11).
 
-// Railway
-await execAsync('railway whoami --json', { encoding: 'utf-8' });
-await execAsync('railway environment link ${env}', { encoding: 'utf-8', cwd: process.cwd() });
-await execAsync('railway add --service "${name}" --json', { encoding: 'utf-8', cwd: process.cwd() });
+**Rule:** If you see `execSync` anywhere in `init/`, it's a bug. Convert to async immediately.
 
-// Infisical
-await execAsync('infisical org list --format json', { encoding: 'utf-8' });
-```
+**Rule:** A secret never goes in a command's arguments, where a process listing and a failed command's message both show it. Pass a connection string through `env`, and send provider requests through `@inixiative/infra` rather than `curl`.
 
-**Rule:** If you see `execSync` anywhere in `init/api/`, it's a bug. Convert to async immediately.
+### 11. Provider Calls Go Through `@inixiative/infra`
 
-**Rule:** A secret never goes in a command's arguments, where a process listing and a failed command's message both show it. Hand it on stdin with `execFileWithInput` (`init/utils/exec.ts`; Infisical reads `KEY=@/dev/stdin`), pass a connection string through `env`, and call HTTP APIs with `fetch` rather than `curl`.
-
-### 11. Railway CLI vs GraphQL API
-
-**Pattern:** Use Railway CLI commands for simple queries, GraphQL API for mutations.
+**Pattern:** `init/` owns no provider API code. Every call to Infisical, Railway, Vercel, PlanetScale, Cloudflare or Resend is an `@inixiative/infra` operation, `<provider>Operations['<key>'](client, input, options?)`, or one of its services (`ensureInfisicalProject`, `ensureInfisicalRailwaySync`, `ensureVercelProject`, `ensurePlanetScaleDatabase`, `ensureRailwayService`, `connectRailwayServiceToGitHub`, …). A failure is an `ApiError` from `@inixiative/api-client`.
 
 **Why:**
-- ✅ CLI is more reliable for auth (uses local session)
-- ✅ No need to manage API tokens for read-only operations
-- ✅ Consistent with how other services work (Infisical, PlanetScale)
+- ✅ One implementation per provider call, shared with Kingdom and Chorus (`R-2026-11-29-02`)
+- ✅ Typed errors with stable codes instead of parsing CLI output or message text
+- ✅ `send` is one seam for recording (VCR), so every provider is replayable in tests
 
-**When to use each:**
-- **CLI**: Workspace/org listing, read-only queries, session checks
-- **GraphQL API**: Creating resources, updating config, deployments
+**Clients** live in `init/api/`, one file each:
+
+| Client | Credential |
+|---|---|
+| `infisicalClient` | `fetchInfisicalCliToken` (a logged-in `infisical` CLI) |
+| `railwayClient` | `railwayUserToken` (`fetchRailwayCliToken`, recorded): the `railway login` token in `~/.railway/config.json`, refreshed through `railway whoami` near expiry. It lists the user's workspaces with `userWorkspaces.list` |
+| `vercelClient` | `vercelCliToken` (`fetchVercelCliToken`, a logged-in `vercel` CLI) |
+| `planetscaleCliClient` | `fetchPlanetScaleCliToken` (a logged-in `pscale` CLI): organizations and regions before a service token exists |
+| `makePlanetScaleServiceClient(infisicalProjectId)` | the `PLANETSCALE_TOKEN_ID` / `PLANETSCALE_TOKEN` service token in Infisical root |
+| Cloudflare, Resend: `makeBearerClient({ baseUrl, token: async () => pasted })` inline | the token the user pasted |
+
+Each recorded client is `makeBearerClient({ baseUrl, token: recordedToken(recorder, source), send: recordedSend(recorder) })` (§17). Secrets go through `fetchSecretOrThrow` and `setSecretAsync` (`init/api/`), which are Infisical's `secrets.read` and `secrets.set`.
+
+Railway databases (`ensureRailwayDatabase`) deploy Railway's Redis and Postgres templates and name the service; environments are `environments.create` (staging duplicates prod), `environments.rename` and `environments.delete`; `variables.read` answers rendered values. Cloudflare Pages env sync reads Infisical with `secrets.list`, imports included.
+
+**CLI use that remains:** `gh api /orgs/<org>/installations` (`init/api/github.ts`; GitHub operations wait on FEAT-034) and `checkPrerequisites.ts` (local login and install checks).
+
+**An existing sync with other settings** is `ApiError('conflict')` naming the fields; `explainSyncConflict(syncName)` (`init/utils/`) turns it into what to change in Infisical (for `syncOptions.disableSecretDeletion`: turn on "Disable Secret Deletion", then continue).
 
 ### 12. Token Input Flow with Proper State Management
 
@@ -650,86 +594,22 @@ A flow that collects several tokens and only stores them uses `TokenInputView` (
 - ✅ If a step can partially succeed, split it before marking progress
 - ❌ Don't store umbrella flags like "create passwords" or "configure everything" when they hide multiple remote writes
 
-**Implementation:**
+**Implementation:** reach for the infra `ensure*` service, which lists and creates only what is missing:
+
 ```typescript
-// ❌ Bad: Fails if resource already exists
-export const createRailwayConnection = async (
-  infisicalProjectId: string,
-  railwayApiToken: string,
-  connectionName: string
-): Promise<string> => {
-  const response = await fetch('https://app.infisical.com/api/v1/app-connections/railway', {
-    method: 'POST',
-    body: JSON.stringify({ name: connectionName, ... })
-  });
+// ❌ Bad: a create on every run fails the second time
+await infisicalOperations['railwayConnections.create'](infisicalClient, input);
 
-  if (!response.ok) {
-    throw new Error(`Failed to create connection: ${await response.text()}`);
-  }
-
-  return response.json().appConnection.id;
-};
-
-// ✅ Good: Idempotent - returns existing if already created
-export const createRailwayConnection = async (
-  infisicalProjectId: string,
-  railwayApiToken: string,
-  connectionName: string
-): Promise<string> => {
-  const response = await fetch('https://app.infisical.com/api/v1/app-connections/railway', {
-    method: 'POST',
-    body: JSON.stringify({ name: connectionName, ... })
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-
-    // If connection already exists, find and return its ID
-    if (errorText.includes('already exists')) {
-      const connections = await listRailwayConnections(infisicalProjectId);
-      const existing = connections.find(conn => conn.name === connectionName);
-      if (existing) {
-        return existing.id;  // Return existing instead of failing
-      }
-    }
-
-    throw new Error(`Failed to create connection: ${errorText}`);
-  }
-
-  return response.json().appConnection.id;
-};
+// ✅ Good: finds the connection by name, creates it only when missing
+const connection = await ensureInfisicalRailwayConnection(infisicalClient, {
+  projectId: infisicalProjectId,
+  name: `${projectName}-railway`,
+  method: 'team-token',
+  apiToken: railwayWorkspaceToken,
+});
 ```
 
-**Railway and Vercel syncs never delete** (`syncOptions.disableSecretDeletion: true`, checked on existing syncs too). Infisical's default removes destination variables the source doesn't hold, so one set only on the destination, an encryption key included, is lost on the next successful sync. The cost: removing a secret from Infisical does not remove it from the destination. The check runs only while a sync's setup step is incomplete; turn the option on by hand for a project already set up.
-
-**Pattern for sync creation:**
-```typescript
-export const createRailwaySync = async (
-  projectId: string,
-  syncName: string,
-  config: SyncConfig
-): Promise<void> => {
-  const response = await fetch('https://app.infisical.com/api/v1/secret-syncs/railway', {
-    method: 'POST',
-    body: JSON.stringify({
-      name: syncName,
-      ...config,
-      syncOptions: { ...config.syncOptions, disableSecretDeletion: true },
-    })
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-
-    // If sync already exists, silently skip - this makes setup idempotent
-    if (errorText.includes('already exists')) {
-      return;  // Success - sync exists
-    }
-
-    throw new Error(`Failed to create sync: ${errorText}`);
-  }
-};
-```
+**Railway and Vercel syncs never delete.** `ensureInfisicalRailwaySync` and `ensureInfisicalVercelSync` create a sync with `syncOptions.disableSecretDeletion: true` and accept an existing one only when it has it (`ApiError('conflict')` otherwise; a Vercel sync whose branch drifted is replaced). Infisical's default removes destination variables the source doesn't hold, so one set only on the destination, an encryption key included, is lost on the next successful sync. The cost: removing a secret from Infisical does not remove it from the destination. The check runs only while a sync's setup step is incomplete; turn the option on by hand for a project already set up.
 
 **When to make operations idempotent:**
 - ✅ Resource creation (projects, services, connections, syncs)
@@ -739,26 +619,12 @@ export const createRailwaySync = async (
 
 **Alternative pattern - check before create:**
 ```typescript
-// Option 2: Check existence before attempting creation
-export const ensureRailwayConnection = async (...): Promise<string> => {
-  // Try to find existing
-  const connections = await listRailwayConnections(projectId);
-  const existing = connections.find(conn => conn.name === connectionName);
-
-  if (existing) {
-    return existing.id;  // Already exists
-  }
-
-  // Create new
-  const response = await fetch(...);
-  return response.json().appConnection.id;
-};
+const project =
+  (await fetchRailwayProjectByName(railwayClient, { workspaceId, name })) ??
+  (await railwayOperations['projects.create'](railwayClient, { workspaceId, name }));
 ```
 
-**Choose approach based on API:**
-- **Catch error pattern**: When API doesn't provide list endpoint
-- **Check-then-create pattern**: When list endpoint is available and efficient
-- **Both**: Catch error + check list (safest, handles race conditions)
+**Choose approach based on API:** the infra `ensure*` services check then create. When none fits, compose the operations the same way in the task (`fetchRailwayProjectByName(...) ?? railwayOperations['projects.create'](...)`) rather than catching a create's error.
 
 ### 14. OrgSelector Always Requires onCancel
 
@@ -1038,7 +904,9 @@ const handleAction = async () => {
 
 ### 17. Bun-Native Resume Tests with VCR Fixtures
 
-**Pattern:** Provider task tests use `bun:test`, `mock.module(...)`, and `@inixiative/vcr` (`createVcrRecorder`, see [TESTING.md](TESTING.md#vcr-external-services)). The `init/api/*` clients (all but `cloudflare` and `resend`) own a `VcrRecorder` (`vcr`); tests queue cassettes with `api.vcr.queue(method, fixture)`, reset with `clearQueues()`, and verify consumption with `isQueueEmpty()`.
+**Pattern:** Provider task tests use `bun:test`, `mock.module(...)`, and `@inixiative/vcr` (`createVcrRecorder`, see [TESTING.md](TESTING.md#vcr-external-services)). The seam is api-client's `send`: each recorded client (`infisicalClient`, `railwayClient`, `vercelClient`, the PlanetScale clients) is built with `send: recordedSend(<provider>Recorder)`, which under `NODE_ENV=test` is `createVcrFetch(recorder, 'http')` and otherwise `fetch`. `recordedToken(recorder, source)` answers a placeholder while the recorder replays, so no CLI login is read in a replayed test.
+
+Every request a client sends takes the next cassette from its recorder's one `http` queue, in call order. Name a cassette after the operation it answers: `infisicalRecorder.queue('http', 'secrets.read.masked')` replays `init/tests/fixtures/infisical/http.secrets.read.masked.json`, an HTTP response (`{ "status": 200, "body": { "secret": { "secretValue": "MASKED" } } }`; a Railway body is GraphQL's `{ "data": … }`). Reset with `clearQueues()` and check consumption with `isQueueEmpty()`. Local commands (the migration-table script) are stubbed with `createMockSystem().stubExec(...)`.
 
 **Why:**
 - ✅ Fast, deterministic task coverage without live provider calls
@@ -1055,14 +923,14 @@ init/
 │   ├── railwayResume.test.ts
 │   └── vercelBootstrapResume.test.ts
 └── tests/
-    ├── fixtures/              # One folder per provider client (github, infisical, planetscale, railway, vercel, …)
+    ├── fixtures/              # One folder per recorder (github, infisical, planetscale, railway, vercel): http.<operation key>.<case>.json
     └── mocks/                 # config.mock.ts, system.mock.ts
 ```
 
 **Testing guidance:**
 - Unit test pure helpers directly
 - Use task-level resume tests for provider workflows
-- Record sanitized cassettes, then replay them by queueing them per call
+- Record sanitized cassettes, then replay them by queueing them in call order
 - Mock module boundaries, not internal implementation details
 
 ---
@@ -1099,7 +967,7 @@ init/
 ├── tasks/                     # Business logic
 │   ├── projectConfig.ts      # Project rename logic
 │   ├── launch.ts             # Launch preflight + launched flag update
-│   ├── infisicalSetup.ts     # Infisical API calls
+│   ├── infisicalSetup.ts     # Infisical project, folders, imports, secrets
 │   └── ...                   # Other task logic
 ├── utils/
 │   ├── configState.tsx       # ⭐ Root config context
@@ -1107,8 +975,9 @@ init/
 │   ├── prompts.ts            # ⭐ Composable prompt system
 │   ├── progressTracking.ts  # markComplete/isComplete helpers
 │   └── checkPrerequisites.ts# CLI/session check helpers
-├── api/                       # Service API clients
-│   ├── infisical.ts
+├── api/                       # infra clients, recorders, secret helpers, init-side compositions
+│   ├── infisicalClient.ts
+│   ├── fetchSecretOrThrow.ts
 │   └── ...
 ├── tasks/tests/               # Bun-native provider resume tests
 ├── tests/fixtures/            # Sanitized provider fixtures
@@ -1238,6 +1107,7 @@ import { RenderSetupView } from './views/RenderSetupView';
 6. **Show all steps upfront** - User sees full picture, not streaming logs
 7. **No console logs in tasks** - TUI handles all output
 8. **Always fetch from source** - Infisical for secrets, config for metadata
-9. **Retry async operations** - Handle cloud provisioning delays gracefully
+9. **Retry async operations** - Infra services wait; api-client `retry` for idempotent "not yet"
+10. **Provider calls are infra operations** - No provider API code in `init/`
 
 See `InfisicalSetupView.tsx` and `PlanetScaleSetupView.tsx` for complete reference implementations.

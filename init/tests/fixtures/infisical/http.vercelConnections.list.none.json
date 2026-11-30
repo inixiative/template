@@ -1,0 +1,7 @@
+{
+  "version": "http",
+  "status": 200,
+  "body": {
+    "appConnections": []
+  }
+}

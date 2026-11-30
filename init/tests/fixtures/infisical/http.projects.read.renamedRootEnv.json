@@ -1,0 +1,29 @@
+{
+  "version": "http",
+  "status": 200,
+  "body": {
+    "project": {
+      "id": "7a89b462-5b84-4040-afe2-26dc978ef5e4",
+      "name": "template",
+      "slug": "template",
+      "orgId": "8a62097b-1c14-4f0e-98fe-b743fdaf2ab4",
+      "environments": [
+        {
+          "id": "d85c0e66-c584-4f71-a8f9-b5a963325875",
+          "name": "Root",
+          "slug": "root"
+        },
+        {
+          "id": "09b58872-877a-42fa-b690-04af9ddeefe9",
+          "name": "Staging",
+          "slug": "staging"
+        },
+        {
+          "id": "7833de7f-142c-4604-94c5-87e6e418678f",
+          "name": "Production",
+          "slug": "prod"
+        }
+      ]
+    }
+  }
+}

@@ -8,11 +8,21 @@ const required = (name: string): string => {
   return value;
 };
 
+const userBucketCredentials = () => {
+  if (!process.env.STORAGE_USER_ACCESS_KEY_ID && !process.env.STORAGE_USER_SECRET_ACCESS_KEY)
+    return undefined;
+  return {
+    accessKeyId: required('STORAGE_USER_ACCESS_KEY_ID'),
+    secretAccessKey: required('STORAGE_USER_SECRET_ACCESS_KEY'),
+  };
+};
+
 const s3 = createS3Client({
   endpoint: required('STORAGE_ENDPOINT'),
   region: required('STORAGE_REGION'),
   accessKeyId: required('STORAGE_ACCESS_KEY_ID'),
   secretAccessKey: required('STORAGE_SECRET_ACCESS_KEY'),
+  userCredentials: userBucketCredentials(),
   forcePathStyle: process.env.STORAGE_FORCE_PATH_STYLE === 'true',
   buckets: {
     system: required('STORAGE_BUCKET_SYSTEM'),

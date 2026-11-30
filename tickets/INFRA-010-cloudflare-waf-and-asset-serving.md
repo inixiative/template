@@ -26,7 +26,7 @@ Add Cloudflare as a front-layer for WAF rules, DDoS protection, and asset servin
 
 ### 1. Cloudflare Account and Zone Setup
 
-- [ ] Add Cloudflare API client (`init/api/cloudflare.ts`) with VCR pattern
+- [ ] Add the Cloudflare operations it needs to `@inixiative/infra` (`cloudflareOperations`) and call them from `init/` with a recorded `send`
 - [ ] Authenticate via Cloudflare API token (stored in Infisical)
 - [ ] Create or select Cloudflare zone for project domain
 - [ ] Configure DNS records pointing to Vercel and Railway origins

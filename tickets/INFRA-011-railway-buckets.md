@@ -351,7 +351,7 @@ The init wizard has a dedicated `Railway Buckets Setup` action (sibling to `Rail
 - `init/tasks/railwayBucketsSetup.ts` — task logic
 - `init/tasks/railwayBucketsSteps.ts` — progress summary groups
 - `init/views/RailwayBucketsSetupView.tsx` — TUI view
-- `init/api/railway.ts` — `getProjectBuckets`, `ensureBucket`, `createBucket`, `getBucketCredentials` methods
+- `@inixiative/infra` — `ensureRailwayBucket` and the `buckets.list`, `buckets.create`, `bucketCredentials.read` operations (`init/tasks/railwayBucketsSetup.ts` calls them)
 - `init/utils/fetchProjectConfig.ts` + `init/utils/progressTracking.ts` — config schema + progress action types
 
 ### Provisioning is fully automated via Railway's GraphQL API
@@ -448,7 +448,7 @@ Plus a setup step to create the CI test buckets before tests run.
 
 - [x] Add `railwayBuckets` config schema (`init/utils/fetchProjectConfig.ts`)
 - [x] Add `RailwayBucketsAction` progress types (`init/utils/progressTracking.ts`)
-- [x] Add bucket detection + credential fetch methods to `railwayApi` (`init/api/railway.ts`)
+- [x] Bucket detection + credential fetch (now `ensureRailwayBucket` and `bucketCredentials.read` in `@inixiative/infra`)
 - [x] `railwayBucketsSetup.ts` task — detect bucket services, capture credentials, write to Infisical
 - [x] `railwayBucketsSteps.ts` — progress summaries (mirrors `railwayPostgresSteps.ts`)
 - [x] `RailwayBucketsSetupView.tsx` — TUI view with manual-creation instructions
