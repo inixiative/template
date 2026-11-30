@@ -41,6 +41,7 @@ import {
   waitForElementToBeRemoved,
   within,
 } from '@testing-library/react';
+import { useState } from 'react';
 
 const initialState = useAppStore.getState();
 
@@ -804,5 +805,28 @@ describe('IntegrationsPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: `Yours in ${space.name}` }));
     await screen.findByText('My space repo');
     expect(screen.queryByText('Space repo')).toBeNull();
+  });
+
+  it('mounts stateful connect flows as React components without violating hook order', async () => {
+    const StatefulConnectFlow = ({ onClose }: { onClose: () => void }) => {
+      const [clicks, setClicks] = useState(0);
+      return (
+        <div>
+          <button type="button" onClick={() => setClicks((count) => count + 1)}>
+            Stateful flow ({clicks})
+          </button>
+          <button type="button" onClick={onClose}>
+            Close stateful flow
+          </button>
+        </div>
+      );
+    };
+    renderPage({ connectFlows: { githubOrganization: StatefulConnectFlow } });
+    await waitForOwnerListRequest();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
+    const action = await screen.findByRole('button', { name: 'Stateful flow (0)' });
+    fireEvent.click(action);
+    expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
   });
 });

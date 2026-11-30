@@ -350,8 +350,8 @@ const IntegrationOwnerSection = ({
   const sectionIdPrefix = sectionKey === 'member' ? 'member-' : '';
 
   const renderConnect = (provider: IntegrationProvider | null) => (close: () => void) => {
-    const connectFlow = provider ? connectFlows[provider] : undefined;
-    if (!connectFlow) {
+    const ConnectFlow = provider ? connectFlows[provider] : undefined;
+    if (!ConnectFlow) {
       const key = findProvider(provider)?.integrationFamily;
       const familiesOfKey = ownerIntegrationFamilies.integrationFamilies.filter(
         (integrationFamily) => integrationFamily.key === key,
@@ -391,16 +391,18 @@ const IntegrationOwnerSection = ({
         />
       );
     }
-    return connectFlow({
-      context,
-      ownership,
-      onClose: close,
-      onConnected: () => {
-        close();
-        void refreshIntegrations();
-        invalidateUnfinishedActiveFlow(queryClient);
-      },
-    });
+    return (
+      <ConnectFlow
+        context={context}
+        ownership={ownership}
+        onClose={close}
+        onConnected={() => {
+          close();
+          void refreshIntegrations();
+          invalidateUnfinishedActiveFlow(queryClient);
+        }}
+      />
+    );
   };
 
   const fittingProviders = integrationProviderValues.filter((provider) =>
