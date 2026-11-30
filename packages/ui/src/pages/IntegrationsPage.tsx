@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { findProvider } from '@inixiative/integrations/catalog/findProvider';
+import { providerAuthenticatesThroughIntegrationFamily } from '@inixiative/integrations/catalog/providerAuthenticatesThroughIntegrationFamily';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
 import type { HydratedRecord, IntegrationOwnerModel } from '@template/db';
@@ -356,12 +357,17 @@ const IntegrationOwnerSection = ({
         (integrationFamily) => integrationFamily.key === key,
       );
       if (key && ownerIntegrationFamilies.isLoading) return <SkeletonStatus isLoading />;
-      if (provider && key && !familiesOfKey.length)
+      if (
+        provider &&
+        key &&
+        !familiesOfKey.length &&
+        providerAuthenticatesThroughIntegrationFamily(provider)
+      )
         return (
           <div className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
             <span>
-              {integrationProviders[provider].label} shares the access of a{' '}
-              {integrationFamilyName(key)} family. Set one up first.
+              {integrationProviders[provider].label} signs in through a {integrationFamilyName(key)}{' '}
+              family. Set one up first.
             </span>
             <Button
               size="sm"

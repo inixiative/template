@@ -4,6 +4,7 @@ import { registerAuditLogHook } from '#/hooks/auditLog/hook';
 import { registerClearCacheHook } from '#/hooks/cache/hook';
 import { registerContactRulesHook } from '#/hooks/contactRules/hook';
 import { registerCronJobSyncHook } from '#/hooks/cronJobSync/hook';
+import { registerDefaultIntegrationFamiliesHook } from '#/hooks/defaultIntegrationFamilies/hook';
 import { registerEmailTemplateSlugReservationHook } from '#/hooks/emailTemplateSlugReservation/hook';
 import { registerEmailVersioningHook } from '#/hooks/emailVersioning/hook';
 import { registerEntitlementChangeRequestsHook } from '#/hooks/entitlementChangeRequests/hook';
@@ -57,6 +58,7 @@ export const registerHooks = () => {
   // why: softDeleteCascade must precede ownerRootArtifact so revived owners restore their original root artifacts before repair runs.
   registerSoftDeleteCascadeHook();
   registerOwnerRootArtifactHook();
+  registerDefaultIntegrationFamiliesHook();
   registerArtifactTreeHook();
   registerTagOwnerCategoryHook();
   registerUserEmailAddressValidationHook();

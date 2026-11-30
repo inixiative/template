@@ -12,7 +12,7 @@ import { omit, orderBy, pick } from 'lodash-es';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
 import { validateIntegrationConfiguration } from '#/modules/integration/validations/validateIntegrationConfiguration';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
-import { fetchIntegrationFamilyIdToJoin } from '#/modules/integrationFamily/services/fetchIntegrationFamilyIdToJoin';
+import { findOrCreateIntegrationFamilyToJoin } from '#/modules/integrationFamily/services/findOrCreateIntegrationFamilyToJoin';
 import { fetchOtherOnePerProjectLink } from '#/modules/projectIntegration/services/fetchOtherOnePerProjectLink';
 
 type IntegrationCreate = Prisma.IntegrationUncheckedCreateInput & {
@@ -26,7 +26,7 @@ export const createIntegration = (
   db.txn(async () => {
     validateIntegrationConfiguration(input);
     await validateIntegrationRole(writer, input);
-    const row = { ...input, integrationFamilyId: await fetchIntegrationFamilyIdToJoin(input) };
+    const row = { ...input, integrationFamilyId: await findOrCreateIntegrationFamilyToJoin(input) };
 
     const grantEntitlements = async (integration: Integration) => ({
       ...integration,

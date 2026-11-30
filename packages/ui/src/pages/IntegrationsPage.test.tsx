@@ -458,6 +458,23 @@ describe('IntegrationsPage', () => {
       );
     });
 
+    it('connects a grouping-only product with no family; the server sets one up', async () => {
+      renderPage();
+      await waitForOwnerListRequest();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Jira' }));
+      fireEvent.change(await screen.findByLabelText('Integration name'), {
+        target: { value: 'Tickets' },
+      });
+      expect(screen.queryByRole('button', { name: /Set up a/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      await waitFor(() =>
+        expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+          body: { name: 'Tickets', provider: 'jira' },
+        }),
+      );
+    });
+
     it("joins the owner's only family of its key without asking", async () => {
       const google = await familyOf('google');
       storedFamilies['/api/v1/me/integrationFamilies'] = [google];

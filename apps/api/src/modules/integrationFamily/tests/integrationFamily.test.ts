@@ -135,7 +135,7 @@ describe('IntegrationFamily', () => {
       expect(named.body?.integrationFamilyId).toBe(chosen.id);
     });
 
-    it('asks to set up a family first when the owner has none of the key', async () => {
+    it('asks to set up a family first for a product that signs in through it', async () => {
       await setUpFamily(`/api/v1/organization/${organization.id}/integrationFamilies`, 'google');
       const refused = await connect('/api/v1/me/integrations', {
         name: 'Drive',
@@ -143,6 +143,27 @@ describe('IntegrationFamily', () => {
       });
       expect(refused.response.status).toBe(422);
       expect(await refused.response.text()).toContain('set up a google family');
+    });
+
+    it('creates the family for a grouping-only product when the owner has none, then reuses it', async () => {
+      const jira = await connect('/api/v1/me/integrations', { name: 'Jira', provider: 'jira' });
+      const confluence = await connect('/api/v1/me/integrations', {
+        name: 'Confluence',
+        provider: 'confluence',
+      });
+      expect(jira.response.status).toBe(201);
+      expect(confluence.body?.integrationFamilyId).toBe(jira.body?.integrationFamilyId ?? '');
+      const families = await db.integrationFamily.findMany({ where: { userId: user.id } });
+      expect(families).toHaveLength(1);
+      expect(families[0]).toMatchObject({ key: 'atlassian', ownerModel: 'User' });
+    });
+
+    it('asks which family for a grouping-only product when the owner has several', async () => {
+      await setUpFamily('/api/v1/me/integrationFamilies', 'atlassian');
+      await setUpFamily('/api/v1/me/integrationFamilies', 'atlassian');
+      const refused = await connect('/api/v1/me/integrations', { name: 'Jira', provider: 'jira' });
+      expect(refused.response.status).toBe(422);
+      expect(await refused.response.text()).toContain('choose one with integrationFamilyId');
     });
 
     it('leaves a provider the catalog puts in no family out of every family', async () => {
