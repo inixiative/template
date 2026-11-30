@@ -44,6 +44,13 @@ export type S3StorageConfig = {
   buckets: { system: string; user: string };
 };
 
+const tagQuery = (tagSet: { Key?: string; Value?: string }[] | undefined) => {
+  if (!tagSet?.length) return undefined;
+  return new URLSearchParams(
+    tagSet.map(({ Key, Value }): [string, string] => [Key ?? '', Value ?? '']),
+  ).toString();
+};
+
 const makeS3Clients = (config: S3StorageConfig) => {
   const systemCredentials = {
     accessKeyId: config.accessKeyId,
@@ -58,15 +65,17 @@ const makeS3Clients = (config: S3StorageConfig) => {
     });
   const system = createS3ClientWithCredentials(systemCredentials);
   const userCredentials = config.userCredentials;
-  const separateCredentials =
-    !!userCredentials &&
-    (userCredentials.accessKeyId !== config.accessKeyId ||
-      userCredentials.secretAccessKey !== config.secretAccessKey);
-  const user =
-    separateCredentials && userCredentials
-      ? createS3ClientWithCredentials(userCredentials)
-      : system;
-  return { system, user, separateCredentials };
+  if (!userCredentials) return { system, user: system, separateCredentials: false };
+  if (
+    userCredentials.accessKeyId === config.accessKeyId &&
+    userCredentials.secretAccessKey === config.secretAccessKey
+  )
+    return { system, user: system, separateCredentials: false };
+  return {
+    system,
+    user: createS3ClientWithCredentials(userCredentials),
+    separateCredentials: true,
+  };
 };
 
 export const createS3Client = (config: S3StorageConfig): StorageClient => {
@@ -150,11 +159,7 @@ export const createS3Client = (config: S3StorageConfig): StorageClient => {
             ContentDisposition: source.ContentDisposition,
             ContentEncoding: source.ContentEncoding,
             ContentLanguage: source.ContentLanguage,
-            Tagging: tags.TagSet?.length
-              ? new URLSearchParams(
-                  tags.TagSet.map(({ Key, Value }): [string, string] => [Key ?? '', Value ?? '']),
-                ).toString()
-              : undefined,
+            Tagging: tagQuery(tags.TagSet),
           }),
         );
       } finally {
