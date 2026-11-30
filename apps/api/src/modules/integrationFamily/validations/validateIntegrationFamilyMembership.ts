@@ -12,7 +12,7 @@ import {
   sideKeyColumns,
 } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
-import { uniq } from 'lodash-es';
+import { keyBy, mapValues, uniq } from 'lodash-es';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
@@ -25,11 +25,9 @@ const familySelect: Record<string, true> = {
   id: true,
   key: true,
   ownerModel: true,
-  ...Object.fromEntries(
-    sideKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel')).map((column) => [
-      column,
-      true,
-    ]),
+  ...mapValues(
+    keyBy(sideKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel'))),
+    () => true as const,
   ),
 };
 
