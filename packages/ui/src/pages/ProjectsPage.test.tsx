@@ -57,6 +57,7 @@ const testCatalog: SettingCatalog = {
       },
     },
     Integration: emptyTree,
+    IntegrationFamily: emptyTree,
     ProjectIntegration: {
       ...emptyTree,
       general: {

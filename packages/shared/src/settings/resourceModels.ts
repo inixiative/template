@@ -15,6 +15,7 @@ export const SETTING_RESOURCE_MODELS = [
   'Project',
   'Integration',
   'ProjectIntegration',
+  'IntegrationFamily',
 ] as const;
 
 export type SettingResourceModelName = (typeof SETTING_RESOURCE_MODELS)[number];

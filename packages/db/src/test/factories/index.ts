@@ -20,6 +20,7 @@ export * from './fileVersionFactory';
 export * from './flowFactory';
 export * from './inquiryFactory';
 export * from './integrationFactory';
+export * from './integrationFamilyFactory';
 export * from './integrationRecordFactory';
 export * from './integrationResourceFactory';
 export * from './jobOutboxFactory';

@@ -56,6 +56,7 @@
   - [**FK fields are automatically immutable**](#fk-fields-are-automatically-immutable)
   - [Why Strip Instead of Throw?](#why-strip-instead-of-throw)
 - [Supported Operations](#supported-operations)
+  - [Libraries that call createMany or updateMany](#libraries-that-call-createmany-or-updatemany)
 - [Limitations](#limitations)
   - [Rules: Nested Updates Skip Validation](#rules-nested-updates-skip-validation)
   - [Rules: updateManyAndReturn Validates After](#rules-updatemanyandreturn-validates-after)
@@ -131,6 +132,8 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `orderedList` | Dense `[1..N]` position columns + soft-delete sentinels + bulk re-densify (registry-driven) |
 | `ownerRootArtifact` | Eagerly provisions an `ArtifactKind.root` container whenever a `User`, `Organization`, `Space`, `OrganizationUser`, or `SpaceUser` is created (not soft-deleted) or revived ([ARTIFACTS.md](ARTIFACTS.md)) |
 | `preventHardDelete` | Blocks `delete` / `deleteMany` on models that should only be soft-deleted |
+| `defaultIntegrationFamilies` | Creates one family of each `DEFAULT_INTEGRATION_FAMILIES` key for every new integration owner (`User`, `Organization`, `OrganizationUser`, `Space`, `SpaceUser`) (`apps/api/src/hooks/defaultIntegrationFamilies/hook.ts`) |
+| `integrationFamilyMembership` | Refuses an `Integration` create or upsert whose family (`integrationFamilyId` or a nested `integrationFamily: { connect }`) is missing, has another owner (owner model and every `polymorphicKeyColumns` key must match), or is not the family the catalog names for the integration's provider (`apps/api/src/hooks/integrationFamilyMembership/hook.ts`) |
 | `projectIntegrationOwner` | Enforces tenant-boundary ownership (same organization, same user for personal, same space for space-scoped integrations) on `ProjectIntegration` creates and upserts (`apps/api/src/hooks/projectIntegrationOwner/hook.ts`) |
 | `projectIntegrationResource` | Cross-table consistency check on `ProjectIntegrationResource` writes delegating to `validateProjectIntegrationResources` (verifies `Project`, `IntegrationResource`, and optional `ProjectIntegration` belong to the same `Project` and `Integration` under the default deletion scope; immutability and `isIdentity` rules live in `immutableFields` and `rules`) (`apps/api/src/hooks/projectIntegrationResource/hook.ts`) |
 | `ruleReference` | Keeps `RuleReference` edges in step with each rule-bearing column (`RULE_REFERENCE_SURFACES`, `apps/api/src/hooks/ruleReference/surfaces.ts`: email templates and components, segment `conditions`, `Entitlement.where` read through `entitlementWhereLens`, which names the entitled record by id) |

@@ -17,6 +17,9 @@ model Integration {
 
   provider Provider?
 
+  integrationFamilyId String?            @db.VarChar(36)
+  integrationFamily   IntegrationFamily? @relation(fields: [integrationFamilyId], references: [id], onDelete: Restrict)
+
   configuration Json?
 
   // A delegate: its permissions, capped live by its direct owner
@@ -60,6 +63,7 @@ model Integration {
   @@index([organizationId])
   @@index([spaceId])
   @@index([provider])
+  @@index([integrationFamilyId])
 }
 
 enum IntegrationOwnerModel {
@@ -81,5 +85,6 @@ enum Provider {
   anthropic
   openai
   archive
-  github
+  githubUser
+  githubOrganization
 }

@@ -118,6 +118,9 @@ export const schemaMap: SchemaMap = {
       }),
     },
     'db:Integration': { actions: { ...integrationAdministering, ...integrationAccess } },
+    'db:IntegrationFamily': {
+      actions: { ...omit(integrationAdministering, 'delegateFull'), ...integrationAccess },
+    },
     'db:IntegrationResource': {
       actions: {
         manage: { rel: 'integration', action: 'manage' },

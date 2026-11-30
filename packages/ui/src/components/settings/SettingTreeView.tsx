@@ -78,8 +78,12 @@ export const SettingTreeView = ({
   );
 
   const kinds = useMemo<SettingResourceKinds>(
-    () => settingResourceKindsOf(queries.resourceModel, target?.integrationProvider),
-    [queries.resourceModel, target?.integrationProvider],
+    () =>
+      settingResourceKindsOf(queries.resourceModel, {
+        provider: target?.integrationProvider,
+        key: target?.integrationFamilyKey,
+      }),
+    [queries.resourceModel, target?.integrationProvider, target?.integrationFamilyKey],
   );
 
   const listQueryParams = useMemo(() => (path ? { path } : undefined), [path]);

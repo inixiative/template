@@ -24,6 +24,7 @@ model OrganizationUser {
   spaceUsers         SpaceUser[]
   tokens             Token[]
   integrations       Integration[]
+  integrationFamilies IntegrationFamily[]
   projects           Project[]
   settings           Setting[]
   emailTemplates     EmailTemplate[]

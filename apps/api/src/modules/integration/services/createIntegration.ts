@@ -12,6 +12,8 @@ import { omit, orderBy, pick } from 'lodash-es';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
 import { validateIntegrationConfiguration } from '#/modules/integration/validations/validateIntegrationConfiguration';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
+import { findOrCreateIntegrationFamilyIdToJoin } from '#/modules/integrationFamily/services/findOrCreateIntegrationFamilyIdToJoin';
+import { validateKeptIntegrationFamily } from '#/modules/integrationFamily/validations/validateKeptIntegrationFamily';
 import { fetchOtherOnePerProjectLink } from '#/modules/projectIntegration/services/fetchOtherOnePerProjectLink';
 
 type IntegrationCreate = Prisma.IntegrationUncheckedCreateInput & {
@@ -20,11 +22,11 @@ type IntegrationCreate = Prisma.IntegrationUncheckedCreateInput & {
 
 export const createIntegration = (
   writer: Permix,
-  { entitlements = [], ...row }: IntegrationCreate,
+  { entitlements = [], ...input }: IntegrationCreate,
 ) =>
   db.txn(async () => {
-    validateIntegrationConfiguration(row);
-    await validateIntegrationRole(writer, row);
+    validateIntegrationConfiguration(input);
+    await validateIntegrationRole(writer, input);
 
     const grantEntitlements = async (integration: Integration) => ({
       ...integration,
@@ -35,18 +37,27 @@ export const createIntegration = (
       ),
     });
 
-    if (!isIntegrationOnePer(row.provider, 'owner'))
-      return grantEntitlements(await db.integration.create({ data: row }));
+    const createJoiningItsFamily = async () =>
+      grantEntitlements(
+        await db.integration.create({
+          data: {
+            ...input,
+            integrationFamilyId: await findOrCreateIntegrationFamilyIdToJoin(input),
+          },
+        }),
+      );
+
+    if (!isIntegrationOnePer(input.provider, 'owner')) return createJoiningItsFamily();
 
     const ownerColumns = [
       'provider',
       'ownerModel',
-      ...polymorphicKeyColumns('Integration', 'ownerModel', row.ownerModel),
+      ...polymorphicKeyColumns('Integration', 'ownerModel', input.ownerModel),
     ];
     const ownersRows = await db.withDeleted(() =>
-      db.findForUpdate<Pick<Integration, 'id' | 'provider' | 'deletedAt'>>(
+      db.findForUpdate<Pick<Integration, 'id' | 'provider' | 'deletedAt' | 'integrationFamilyId'>>(
         'Integration',
-        pick(row, ownerColumns),
+        pick(input, ownerColumns),
         { upserting: true },
       ),
     );
@@ -55,10 +66,11 @@ export const createIntegration = (
       [(found) => found.deletedAt !== null, 'deletedAt'],
       ['asc', 'desc'],
     );
-    if (!existing) return grantEntitlements(await db.integration.create({ data: row }));
+    if (!existing) return createJoiningItsFamily();
+    await validateKeptIntegrationFamily(existing, input);
 
     const revivedLinks =
-      existing.deletedAt && isIntegrationOnePer(row.provider, 'project')
+      existing.deletedAt && isIntegrationOnePer(input.provider, 'project')
         ? await db.withDeleted(() =>
             db.projectIntegration.findMany({
               where: { integrationId: existing.id, deletedAt: existing.deletedAt },
@@ -74,7 +86,10 @@ export const createIntegration = (
     const integration = await db.withDeleted(() =>
       db.integration.update({
         where: { id: existing.id },
-        data: { ...omit(row, ownerColumns), ...(existing.deletedAt ? { deletedAt: null } : {}) },
+        data: {
+          ...omit(input, [...ownerColumns, 'integrationFamilyId']),
+          ...(existing.deletedAt ? { deletedAt: null } : {}),
+        },
       }),
     );
     if (linksOnTakenProjects.length)

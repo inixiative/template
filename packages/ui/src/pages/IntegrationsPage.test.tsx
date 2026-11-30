@@ -12,7 +12,13 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router';
-import { buildIntegration, buildOrganization, buildSpace, buildUser } from '@template/db/test';
+import {
+  buildIntegration,
+  buildIntegrationFamily,
+  buildOrganization,
+  buildSpace,
+  buildUser,
+} from '@template/db/test';
 import { flowReadQueryKeyFor } from '@template/ui/lib/flows/flowReadQueryOptions';
 import {
   type IntegrationProvider,
@@ -48,6 +54,7 @@ type ListRequest = { method: 'GET'; path: string; page: number; pageSize: number
 type ApiRequest = ListRequest | { method: 'POST' | 'DELETE'; path: string; body?: unknown };
 
 let stored: Record<string, StoredIntegration[]>;
+let storedFamilies: Record<string, Record<string, unknown>[]>;
 let requests: ApiRequest[];
 let permissionChecks: Array<{ model: string; id: unknown; action: unknown }>;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
@@ -151,6 +158,7 @@ const waitForOwnerListRequest = () =>
 beforeEach(async () => {
   owner = (await buildUser()).entity;
   stored = {};
+  storedFamilies = {};
   requests = [];
   permissionChecks = [];
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -164,6 +172,13 @@ beforeEach(async () => {
           guide: {},
           types: { trees: { Integration: { __read: 'read', __manage: 'manage' } } },
         },
+      });
+    }
+    if (request.method === 'GET' && path.endsWith('/integrationFamilies')) {
+      const families = storedFamilies[path] ?? [];
+      return Response.json({
+        data: families,
+        pagination: { page: 1, pageSize: 1000, total: families.length, totalPages: 1 },
       });
     }
     if (request.method === 'GET' && path.endsWith('/integrations')) {
@@ -219,15 +234,46 @@ afterEach(() => {
 
 describe('IntegrationsPage', () => {
   it('renders every catalog provider with its own status', async () => {
-    stored['/api/v1/me/integrations'] = [await buildStoredIntegrationRow('Engineering', 'github')];
+    stored['/api/v1/me/integrations'] = [
+      await buildStoredIntegrationRow('Engineering', 'githubOrganization'),
+    ];
     renderPage();
     await screen.findByText('Engineering');
 
-    for (const label of ['Slack', 'Microsoft Teams', 'Linear', 'Notion', 'GitHub', 'Archive']) {
+    for (const label of [
+      'Slack',
+      'Microsoft Teams',
+      'Linear',
+      'Notion',
+      'GitHub user',
+      'GitHub organization',
+      'Archive',
+    ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
-    expect(within(providerItem('github')).getByText('Connected')).toBeTruthy();
+    expect(within(providerItem('githubOrganization')).getByText('Connected')).toBeTruthy();
     expect(await within(providerItem('slack')).findByText('Not connected')).toBeTruthy();
+  });
+
+  it("links a family member to its family's settings page, and leaves the rest unlinked", async () => {
+    const navigateKeepingSearchParams = spyOn(
+      useAppStore.getState().navigation,
+      'navigateKeepingSearchParams',
+    );
+    const integrationFamilyId = '0195f7a2-0000-7000-8000-00000000f001';
+    stored['/api/v1/me/integrations'] = [
+      { ...(await buildStoredIntegrationRow('Drive', 'drive')), integrationFamilyId },
+      await buildStoredIntegrationRow('Team chat', 'slack'),
+    ];
+    renderPage();
+    await screen.findByText('Drive');
+
+    expect(screen.queryByRole('button', { name: 'Family settings for Team chat' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Family settings for Drive' }));
+    expect(navigateKeepingSearchParams).toHaveBeenCalledWith(
+      `/settings/integrations/families/${integrationFamilyId}`,
+      'context',
+    );
   });
 
   it('reads every provider section from one list request per owner across tabs', async () => {
@@ -238,7 +284,7 @@ describe('IntegrationsPage', () => {
       true,
     );
     stored[`/api/v1/organization/${organization.id}/integrations`] = [
-      await buildStoredIntegrationRow('Engineering', 'github'),
+      await buildStoredIntegrationRow('Engineering', 'githubOrganization'),
     ];
     renderPage();
     await screen.findByText('Engineering');
@@ -279,11 +325,13 @@ describe('IntegrationsPage', () => {
 
   it('marks providers disabled when the actor cannot manage the owner', async () => {
     setTenantContextAndStubManagePermission({ type: 'user' }, false);
-    stored['/api/v1/me/integrations'] = [await buildStoredIntegrationRow('Engineering', 'github')];
+    stored['/api/v1/me/integrations'] = [
+      await buildStoredIntegrationRow('Engineering', 'githubOrganization'),
+    ];
     renderPage();
     await screen.findByText('Engineering');
 
-    expect(within(providerItem('github')).getByText('Connected')).toBeTruthy();
+    expect(within(providerItem('githubOrganization')).getByText('Connected')).toBeTruthy();
     expect(await within(providerItem('slack')).findByText('Disabled')).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: 'Connect Slack' }) as HTMLButtonElement).disabled,
@@ -296,8 +344,8 @@ describe('IntegrationsPage', () => {
 
   it('groups each integration under its provider', async () => {
     stored['/api/v1/me/integrations'] = [
-      await buildStoredIntegrationRow('Frontend repo', 'github'),
-      await buildStoredIntegrationRow('Backend repo', 'github'),
+      await buildStoredIntegrationRow('Frontend repo', 'githubOrganization'),
+      await buildStoredIntegrationRow('Backend repo', 'githubOrganization'),
       await buildStoredIntegrationRow('Team chat', 'slack'),
       await buildStoredIntegrationRow('Legacy', null),
     ];
@@ -305,7 +353,7 @@ describe('IntegrationsPage', () => {
     await screen.findByText('Team chat');
     await screen.findByText('Legacy');
 
-    const github = within(providerItem('github'));
+    const github = within(providerItem('githubOrganization'));
     expect(github.getByText('Frontend repo')).toBeTruthy();
     expect(github.getByText('Backend repo')).toBeTruthy();
     expect(github.queryByText('Team chat')).toBeNull();
@@ -318,7 +366,10 @@ describe('IntegrationsPage', () => {
     const repos: StoredIntegration[] = [];
     for (let index = 1; index <= 102; index++) {
       repos.push(
-        await buildStoredIntegrationRow(`Repo ${String(index).padStart(3, '0')}`, 'github'),
+        await buildStoredIntegrationRow(
+          `Repo ${String(index).padStart(3, '0')}`,
+          'githubOrganization',
+        ),
       );
     }
     stored['/api/v1/me/integrations'] = [
@@ -328,7 +379,9 @@ describe('IntegrationsPage', () => {
     renderPage();
     await screen.findByText('Repo 102', {}, { timeout: 5_000 });
 
-    expect(within(providerItem('github')).getAllByTestId('integration-row')).toHaveLength(102);
+    expect(
+      within(providerItem('githubOrganization')).getAllByTestId('integration-row'),
+    ).toHaveLength(102);
     expect(within(providerItem('slack')).getAllByTestId('integration-row')).toHaveLength(1);
     expect(listRequests()).toHaveLength(1);
   });
@@ -382,6 +435,87 @@ describe('IntegrationsPage', () => {
     expect(permissionChecks.every((check) => check.action === 'manage')).toBe(true);
   });
 
+  describe('a family product', () => {
+    const familyOf = async (key: 'google' | 'github') =>
+      (
+        await buildIntegrationFamily({ key, ownerModel: 'User', userId: owner.id })
+      ).entity.__serialize();
+
+    it('sends you to set up a family when the owner has none of its key', async () => {
+      const navigateKeepingSearchParams = spyOn(
+        useAppStore.getState().navigation,
+        'navigateKeepingSearchParams',
+      );
+      renderPage();
+      await waitForOwnerListRequest();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Set up a Google family' }));
+      expect(screen.queryByLabelText('Integration name')).toBeNull();
+      expect(navigateKeepingSearchParams).toHaveBeenCalledWith(
+        '/settings/integrations/families',
+        'context',
+      );
+    });
+
+    it('connects a grouping-only product with no family; the server sets one up', async () => {
+      renderPage();
+      await waitForOwnerListRequest();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Jira' }));
+      fireEvent.change(await screen.findByLabelText('Integration name'), {
+        target: { value: 'Tickets' },
+      });
+      expect(screen.queryByRole('button', { name: /Set up a/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      await waitFor(() =>
+        expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+          body: { name: 'Tickets', provider: 'jira' },
+        }),
+      );
+    });
+
+    it("joins the owner's only family of its key without asking", async () => {
+      const google = await familyOf('google');
+      storedFamilies['/api/v1/me/integrationFamilies'] = [google];
+      renderPage();
+      await waitForOwnerListRequest();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
+      await waitFor(() => expect(screen.getByLabelText('Integration name')).toBeTruthy());
+      expect(screen.queryByLabelText('Family')).toBeNull();
+      fireEvent.change(screen.getByLabelText('Integration name'), { target: { value: 'Docs' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      await waitFor(() =>
+        expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+          body: { name: 'Docs', provider: 'drive', integrationFamilyId: google.id },
+        }),
+      );
+    });
+
+    it('asks which family when the owner has several of its key', async () => {
+      const first = await familyOf('github');
+      const second = await familyOf('github');
+      storedFamilies['/api/v1/me/integrationFamilies'] = [first, second];
+      renderPage();
+      await waitForOwnerListRequest();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
+      fireEvent.change(await screen.findByLabelText('Integration name'), {
+        target: { value: 'Acme' },
+      });
+      expect(screen.getByRole('button', { name: 'Connect' }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('option', { name: `${second.name} (GitHub)` })).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('Family'), { target: { value: second.id } });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      await waitFor(() =>
+        expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+          body: { name: 'Acme', provider: 'githubOrganization', integrationFamilyId: second.id },
+        }),
+      );
+    });
+  });
+
   it("connect opens the provider's create flow and lists the new integration under it", async () => {
     renderPage();
     await waitForOwnerListRequest();
@@ -432,7 +566,7 @@ describe('IntegrationsPage', () => {
   it("a provider's own connect flow replaces the generic one and refreshes the list", async () => {
     renderPage({
       connectFlows: {
-        github: ({ onConnected }) => (
+        githubOrganization: ({ onConnected }) => (
           <button type="button" onClick={onConnected}>
             Finish GitHub
           </button>
@@ -441,12 +575,16 @@ describe('IntegrationsPage', () => {
     });
     await waitForOwnerListRequest();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
     expect(screen.queryByLabelText('Integration name')).toBeNull();
-    stored['/api/v1/me/integrations'] = [await buildStoredIntegrationRow('Platform', 'github')];
+    stored['/api/v1/me/integrations'] = [
+      await buildStoredIntegrationRow('Platform', 'githubOrganization'),
+    ];
     fireEvent.click(screen.getByRole('button', { name: 'Finish GitHub' }));
 
-    await waitFor(() => expect(within(providerItem('github')).getByText('Platform')).toBeTruthy());
+    await waitFor(() =>
+      expect(within(providerItem('githubOrganization')).getByText('Platform')).toBeTruthy(),
+    );
     expect(screen.queryByRole('button', { name: 'Finish GitHub' })).toBeNull();
   });
 
@@ -529,7 +667,7 @@ describe('IntegrationsPage', () => {
     const invalidate = spyOn(client, 'invalidateQueries');
     renderPage({
       connectFlows: {
-        github: ({ onConnected }) => (
+        githubOrganization: ({ onConnected }) => (
           <button type="button" onClick={onConnected}>
             Finish GitHub
           </button>
@@ -538,7 +676,7 @@ describe('IntegrationsPage', () => {
     });
     await waitForOwnerListRequest();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
     fireEvent.click(screen.getByRole('button', { name: 'Finish GitHub' }));
 
     await waitFor(() =>
@@ -653,10 +791,10 @@ describe('IntegrationsPage', () => {
       true,
     );
     stored[`/api/v1/space/${space.id}/integrations`] = [
-      await buildStoredIntegrationRow('Space repo', 'github'),
+      await buildStoredIntegrationRow('Space repo', 'githubOrganization'),
     ];
     stored[`/api/v1/spaceUser/${spaceUserId}/integrations`] = [
-      await buildStoredIntegrationRow('My space repo', 'github'),
+      await buildStoredIntegrationRow('My space repo', 'githubOrganization'),
     ];
 
     renderPage();

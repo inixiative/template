@@ -5,6 +5,8 @@
  * @uses primitive:sdk, primitive:authz
  */
 import { Icon } from '@iconify/react';
+import { findProvider } from '@inixiative/integrations/catalog/findProvider';
+import { providerAuthenticatesThroughIntegrationFamily } from '@inixiative/integrations/catalog/providerAuthenticatesThroughIntegrationFamily';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
 import type { HydratedRecord, IntegrationOwnerModel } from '@template/db';
@@ -14,6 +16,7 @@ import type {
   OrganizationReadManyIntegrationsResponse,
   SpaceReadManyIntegrationsResponse,
 } from '@template/sdk';
+import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 import { settingResourceKindsOf, settingsIn } from '@template/shared/settings';
 import {
   Button,
@@ -30,11 +33,13 @@ import { SettingTreeView } from '@template/ui/components/settings/SettingTreeVie
 import {
   createOptimisticListTarget,
   useOptimisticMutation,
+  useOwnerIntegrationFamilies,
   useOwnerIntegrations,
   useSectionOpen,
 } from '@template/ui/hooks';
 import { invalidateUnfinishedActiveFlow } from '@template/ui/lib/flows/invalidateUnfinishedActiveFlow';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
+import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import {
   customIntegration,
   type IntegrationProvider,
@@ -124,6 +129,9 @@ const IntegrationProviderRows = ({
 }: IntegrationProviderRowsProps) => {
   const [isConnectOpen, setConnectOpen] = useSectionOpen(sectionId);
   const [openSettingsIntegrationId, setOpenSettingsIntegrationId] = useState<string | null>(null);
+  const navigateKeepingSearchParams = useAppStore(
+    (state) => state.navigation.navigateKeepingSearchParams,
+  );
   const enabled = canConnect && !isError;
   const { label, icon } = provider ? integrationProviders[provider] : customIntegration;
   const status =
@@ -189,6 +197,22 @@ const IntegrationProviderRows = ({
               {new Date(integration.createdAt).toLocaleDateString()}
             </td>
             <td className={actionCellClassName}>
+              {integration.integrationFamilyId ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Family settings for ${integration.name}`}
+                  title="Family settings"
+                  onClick={() =>
+                    navigateKeepingSearchParams(
+                      `/settings/integrations/families/${integration.integrationFamilyId}`,
+                      'context',
+                    )
+                  }
+                >
+                  <Icon icon="lucide:network" className="h-4 w-4" />
+                </Button>
+              ) : null}
               {hasIntegrationSettings ? (
                 <Button
                   variant="ghost"
@@ -270,11 +294,18 @@ const IntegrationOwnerSection = ({
   const hasIntegrationSettings = (provider: IntegrationProvider | null) =>
     Boolean(
       catalog &&
-        settingsIn(catalog.trees.Integration, settingResourceKindsOf('Integration', provider))
+        settingsIn(catalog.trees.Integration, settingResourceKindsOf('Integration', { provider }))
           .length > 0,
     );
   const integrationQueries = integrationContextQueries(context, ownership);
   const ownerIntegrations = useOwnerIntegrations(context, Boolean(ownership?.ownedByMyMembership));
+  const ownerIntegrationFamilies = useOwnerIntegrationFamilies(
+    context,
+    Boolean(ownership?.ownedByMyMembership),
+  );
+  const navigateKeepingSearchParams = useAppStore(
+    (state) => state.navigation.navigateKeepingSearchParams,
+  );
   const integrationsOfProvider = (provider: IntegrationProvider | null) =>
     ownerIntegrations.integrations.filter((integration) => integration.provider === provider);
   const canManage =
@@ -304,7 +335,9 @@ const IntegrationOwnerSection = ({
     ],
   });
 
-  const handleCreate = (body: Pick<MeCreateIntegrationData['body'], 'name' | 'provider'>) => {
+  const handleCreate = (
+    body: Pick<MeCreateIntegrationData['body'], 'name' | 'provider' | 'integrationFamilyId'>,
+  ) => {
     createMutation.mutate({ body });
   };
 
@@ -319,7 +352,44 @@ const IntegrationOwnerSection = ({
   const renderConnect = (provider: IntegrationProvider | null) => (close: () => void) => {
     const connectFlow = provider ? connectFlows[provider] : undefined;
     if (!connectFlow) {
-      return <CreateIntegrationModal provider={provider} onClose={close} onSubmit={handleCreate} />;
+      const key = findProvider(provider)?.integrationFamily;
+      const familiesOfKey = ownerIntegrationFamilies.integrationFamilies.filter(
+        (integrationFamily) => integrationFamily.key === key,
+      );
+      if (key && ownerIntegrationFamilies.isLoading) return <SkeletonStatus isLoading />;
+      if (
+        provider &&
+        key &&
+        !familiesOfKey.length &&
+        providerAuthenticatesThroughIntegrationFamily(provider)
+      )
+        return (
+          <div className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
+            <span>
+              {integrationProviders[provider].label} signs in through a {integrationFamilyName(key)}{' '}
+              family. Set one up first.
+            </span>
+            <Button
+              size="sm"
+              onClick={() =>
+                navigateKeepingSearchParams('/settings/integrations/families', 'context')
+              }
+            >
+              Set up a {integrationFamilyName(key)} family
+            </Button>
+          </div>
+        );
+      return (
+        <CreateIntegrationModal
+          provider={provider}
+          integrationFamilyChoices={familiesOfKey.map((integrationFamily) => ({
+            value: integrationFamily.id,
+            label: integrationFamilyLabel(integrationFamily),
+          }))}
+          onClose={close}
+          onSubmit={handleCreate}
+        />
+      );
     }
     return connectFlow({
       context,

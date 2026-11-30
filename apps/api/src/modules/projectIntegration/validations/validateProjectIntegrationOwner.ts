@@ -10,6 +10,7 @@ import {
   projectIntegrationOwnerViolation,
 } from '@template/shared/integrations/projectIntegrationOwner';
 import { uniq } from 'lodash-es';
+import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
@@ -22,37 +23,9 @@ const OWNER_BOUNDARY_SELECT = {
   userId: true,
 } as const;
 
-type RelationConnectInput = {
-  connect?: { id?: string };
-  create?: unknown;
-  connectOrCreate?: unknown;
-};
-
 export type ProjectIntegrationCreateRow = Partial<ProjectIntegration> & {
   project?: RelationConnectInput;
   integration?: RelationConnectInput;
-};
-
-const extractRelationId = (
-  directId: string | undefined,
-  nested: RelationConnectInput | undefined,
-  fieldLabel: 'projectId' | 'integrationId',
-): string | undefined => {
-  if (typeof directId === 'string' && directId.length > 0) return directId;
-  if (!nested) return undefined;
-  if (nested.create !== undefined || nested.connectOrCreate !== undefined) {
-    throw makeError({
-      status: 422,
-      message: `ProjectIntegration requires an existing ${fieldLabel}; nested create/connectOrCreate is not allowed`,
-    });
-  }
-  if (typeof nested.connect?.id === 'string' && nested.connect.id.length > 0) {
-    return nested.connect.id;
-  }
-  throw makeError({
-    status: 422,
-    message: `ProjectIntegration ${fieldLabel} must reference an existing record by id`,
-  });
 };
 
 const validateProjectIntegrationPair = (
@@ -81,8 +54,18 @@ export const validateProjectIntegrationOwner = async (
 ): Promise<void> => {
   const pending: { projectId: string; integrationId: string }[] = [];
   for (const row of rows) {
-    const projectId = extractRelationId(row.projectId, row.project, 'projectId');
-    const integrationId = extractRelationId(row.integrationId, row.integration, 'integrationId');
+    const projectId = extractRelationId(
+      'ProjectIntegration',
+      row.projectId,
+      row.project,
+      'projectId',
+    );
+    const integrationId = extractRelationId(
+      'ProjectIntegration',
+      row.integrationId,
+      row.integration,
+      'integrationId',
+    );
     if (projectId && integrationId) pending.push({ projectId, integrationId });
   }
   if (!pending.length) return;

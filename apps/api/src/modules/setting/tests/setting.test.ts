@@ -114,6 +114,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
       expect(Object.keys(data.guide).length).toBeGreaterThan(0);
       expect(Object.keys(data.types.trees).sort()).toEqual([
         'Integration',
+        'IntegrationFamily',
         'Organization',
         'OrganizationUser',
         'Project',

@@ -4,6 +4,7 @@ import { registerAuditLogHook } from '#/hooks/auditLog/hook';
 import { registerClearCacheHook } from '#/hooks/cache/hook';
 import { registerContactRulesHook } from '#/hooks/contactRules/hook';
 import { registerCronJobSyncHook } from '#/hooks/cronJobSync/hook';
+import { registerDefaultIntegrationFamiliesHook } from '#/hooks/defaultIntegrationFamilies/hook';
 import { registerEmailTemplateSlugReservationHook } from '#/hooks/emailTemplateSlugReservation/hook';
 import { registerEmailVersioningHook } from '#/hooks/emailVersioning/hook';
 import { registerEntitlementChangeRequestsHook } from '#/hooks/entitlementChangeRequests/hook';
@@ -11,6 +12,7 @@ import { registerValidateEntitlementLensHook } from '#/hooks/entitlementLens/hoo
 import { registerCarriedOwnerKeysHook } from '#/hooks/falsePolymorphism/carriedOwnerKeysHook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
+import { registerIntegrationFamilyMembershipHook } from '#/hooks/integrationFamilyMembership/hook';
 import { registerMemberSelfGrantHook } from '#/hooks/memberSelfGrant/hook';
 import { registerOrderedListHook } from '#/hooks/orderedList/hook';
 import { registerOwnerRootArtifactHook } from '#/hooks/ownerRootArtifact/hook';
@@ -44,6 +46,7 @@ export const registerHooks = () => {
   registerContactRulesHook();
   registerCronJobSyncHook();
   registerImmutableFieldsHook();
+  registerIntegrationFamilyMembershipHook();
   registerOrderedListHook();
   registerPreventHardDeleteHook();
   registerProjectIntegrationOwnerHook();
@@ -55,6 +58,7 @@ export const registerHooks = () => {
   // why: softDeleteCascade must precede ownerRootArtifact so revived owners restore their original root artifacts before repair runs.
   registerSoftDeleteCascadeHook();
   registerOwnerRootArtifactHook();
+  registerDefaultIntegrationFamiliesHook();
   registerArtifactTreeHook();
   registerTagOwnerCategoryHook();
   registerUserEmailAddressValidationHook();

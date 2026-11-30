@@ -43,6 +43,7 @@ model User {
   cronJobsCreated                 CronJob[]
   webhookSubscriptions            WebhookSubscription[]
   integrations                    Integration[]
+  integrationFamilies IntegrationFamily[]
   projects                        Project[]
   contacts                        Contact[]
   tagAttachments                  TagAttachment[]

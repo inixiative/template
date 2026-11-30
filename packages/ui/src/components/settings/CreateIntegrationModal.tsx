@@ -5,17 +5,22 @@
  * @uses primitive:sdk
  */
 import type { MeCreateIntegrationData } from '@template/sdk';
-import { Button, Input, Label, Modal } from '@template/ui/components';
+import { Button, Input, Label, Modal, Select } from '@template/ui/components';
+import type { SelectOption } from '@template/ui/lib/enumOptions';
 import {
   type IntegrationProvider,
   integrationProviders,
 } from '@template/ui/lib/integrationProviders';
 import { memo, useState } from 'react';
 
-type CreateIntegrationFormData = Pick<MeCreateIntegrationData['body'], 'name' | 'provider'>;
+type CreateIntegrationFormData = Pick<
+  MeCreateIntegrationData['body'],
+  'name' | 'provider' | 'integrationFamilyId'
+>;
 
 type CreateIntegrationModalProps = {
   provider: IntegrationProvider | null;
+  integrationFamilyChoices?: readonly SelectOption[];
   onClose: () => void;
   onSubmit: (data: CreateIntegrationFormData) => void;
 };
@@ -35,8 +40,12 @@ const customCopy = {
 };
 
 export const CreateIntegrationModal = memo(
-  ({ provider, onClose, onSubmit }: CreateIntegrationModalProps) => {
+  ({ provider, integrationFamilyChoices = [], onClose, onSubmit }: CreateIntegrationModalProps) => {
     const [name, setName] = useState('');
+    const [integrationFamilyId, setIntegrationFamilyId] = useState(
+      integrationFamilyChoices.length === 1 ? (integrationFamilyChoices[0]?.value ?? '') : '',
+    );
+    const asksForFamily = integrationFamilyChoices.length > 1;
     const trimmedName = name.trim();
     const copy = provider ? providerCopy(integrationProviders[provider].label) : customCopy;
 
@@ -47,8 +56,12 @@ export const CreateIntegrationModal = memo(
 
     const handleSubmit = (e: React.FormEvent) => {
       e.preventDefault();
-      if (!trimmedName) return;
-      onSubmit({ name: trimmedName, provider });
+      if (!trimmedName || (asksForFamily && !integrationFamilyId)) return;
+      onSubmit({
+        name: trimmedName,
+        provider,
+        ...(integrationFamilyId ? { integrationFamilyId } : {}),
+      });
       close();
     };
 
@@ -67,11 +80,29 @@ export const CreateIntegrationModal = memo(
             <p className="text-xs text-muted-foreground">{copy.hint}</p>
           </div>
 
+          {asksForFamily ? (
+            <div className="space-y-2">
+              <Label htmlFor="integration-family">Family</Label>
+              <Select
+                id="integration-family"
+                value={integrationFamilyId}
+                onChange={setIntegrationFamilyId}
+                options={[
+                  { value: '', label: 'Choose the family it shares access with', disabled: true },
+                  ...integrationFamilyChoices,
+                ]}
+              />
+            </div>
+          ) : null}
+
           <div className="flex justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!trimmedName}>
+            <Button
+              type="submit"
+              disabled={!trimmedName || (asksForFamily && !integrationFamilyId)}
+            >
               {copy.submit}
             </Button>
           </div>

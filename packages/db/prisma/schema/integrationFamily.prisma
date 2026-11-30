@@ -1,0 +1,58 @@
+// ============================================================================
+// INTEGRATION FAMILY - Products of one vendor an owner connects together
+// ============================================================================
+// One vendor's shared access, set up before its products (`key`, mirrored from
+// @inixiative/integrations the way `Provider` is). An owner may hold several of one key;
+// `name` tells them apart and is unique per owner, as `Integration.name` is.
+// Members point at it through `Integration.integrationFamilyId`, checked by the
+// `integrationFamilyMembership` hook; the soft-delete cascade removes and revives them with it.
+
+model IntegrationFamily {
+  id                   String          @id @default(dbgenerated("uuidv7()")) @db.VarChar(36)
+  sourceEntitlements   Entitlement[]   @relation("EntitlementSource")
+  targetRuleReferences RuleReference[] @relation("RuleReferenceTarget")
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  deletedAt            DateTime?
+
+  name String
+
+  key IntegrationFamilyKey
+
+  // Owner (fake polymorphism: User, OrganizationUser, Organization, Space, or SpaceUser)
+  ownerModel     IntegrationOwnerModel
+  userId         String?               @db.VarChar(36)
+  organizationId String?               @db.VarChar(36)
+  spaceId        String?               @db.VarChar(36)
+
+  user             User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization     Organization?     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationUser OrganizationUser? @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+  space            Space?            @relation(fields: [organizationId, spaceId], references: [organizationId, id], onDelete: Cascade)
+  spaceUser        SpaceUser?        @relation(fields: [organizationId, spaceId, userId], references: [organizationId, spaceId, userId], onDelete: Cascade)
+
+  integrations       Integration[]
+  settings           Setting[]
+  auditLogsAsSubject AuditLog[]    @relation("AuditLogSubjectIntegrationFamily")
+
+  // ==========================================================================
+  // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below
+  // ==========================================================================
+
+  @@unique([userId, name], where: raw("\"ownerModel\" = 'User' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_user_name_key")
+  @@unique([organizationId, userId, name], where: raw("\"ownerModel\" = 'OrganizationUser' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_orguser_name_key")
+  @@unique([organizationId, name], where: raw("\"ownerModel\" = 'Organization' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_organization_name_key")
+  @@unique([spaceId, name], where: raw("\"ownerModel\" = 'Space' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_space_name_key")
+  @@unique([spaceId, userId, name], where: raw("\"ownerModel\" = 'SpaceUser' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_spaceuser_name_key")
+  @@index([ownerModel])
+  @@index([userId])
+  @@index([organizationId])
+  @@index([spaceId])
+}
+
+enum IntegrationFamilyKey {
+  google
+  github
+  atlassian
+  inixiative
+}

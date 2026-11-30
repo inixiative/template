@@ -34,6 +34,7 @@ model Space {
   tokens                          Token[]
   webhookSubscriptions            WebhookSubscription[]
   integrations                    Integration[]
+  integrationFamilies IntegrationFamily[]
   projects                        Project[]
   contacts                        Contact[]
   tagAttachments                  TagAttachment[]

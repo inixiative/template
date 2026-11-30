@@ -31,6 +31,7 @@ model SpaceUser {
   user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokens             Token[]
   integrations       Integration[]
+  integrationFamilies IntegrationFamily[]
   projects           Project[]
   settings           Setting[]
   emailTemplates     EmailTemplate[]
