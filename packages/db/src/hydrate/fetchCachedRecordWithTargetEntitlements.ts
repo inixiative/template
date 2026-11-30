@@ -22,7 +22,7 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 import type { HydratedRecord } from '@template/db/hydrate/types';
 import { cacheKey, fetchManyThroughCache, fetchThroughCache } from '@template/db/redis';
 import { type AccessorName, toModelName } from '@template/db/utils/modelNames';
-import { memoize } from 'lodash-es';
+import { keyBy, mapValues, memoize } from 'lodash-es';
 
 const DEFAULT_TTL = 60 * 60; // 1 hour
 
@@ -77,10 +77,7 @@ const cacheKeyOfLoadedRow = (
   row: HydratedRecord,
   columns: readonly string[],
 ): string =>
-  cacheKey(
-    accessor,
-    Object.fromEntries(columns.map((column) => [column, String(row[column])])) as Identifier,
-  );
+  cacheKey(accessor, mapValues(keyBy(columns), (column) => String(row[column])) as Identifier);
 
 export const fetchCachedRecordWithTargetEntitlements = async <T extends HydratedRecord>(
   accessor: AccessorName,

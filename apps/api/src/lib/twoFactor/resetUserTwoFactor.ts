@@ -26,10 +26,12 @@ export const resetUserTwoFactor = async (userId: string): Promise<void> => {
         },
       });
     }
-    await db.passkey.updateManyAndReturn({
-      where: { userId, deletedAt: null },
-      data: { deletedAt: new Date() },
-    });
+    await db.withoutDeleted(() =>
+      db.passkey.updateManyAndReturn({
+        where: { userId },
+        data: { deletedAt: new Date() },
+      }),
+    );
     await db.user.update({ where: { id: userId }, data: { twoFactorEnabled: false } });
     await rotateUserJwts(userId);
   });

@@ -121,7 +121,7 @@ export const planEmailDeliveries = makeJob<PlanEmailDeliveriesPayload>(async (_c
   }
 
   const contactRows = await db.contact.findMany({
-    where: { userId: { in: plan.map((p) => p.recipient.id) }, type: 'email', deletedAt: null },
+    where: { userId: { in: plan.map((p) => p.recipient.id) }, type: 'email' },
     orderBy: { position: 'asc' },
     select: { id: true, userId: true },
   });

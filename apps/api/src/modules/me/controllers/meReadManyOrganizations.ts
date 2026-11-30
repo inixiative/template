@@ -28,11 +28,8 @@ export const meReadManyOrganizationsController = makeController(
       c,
       db.organization,
       {
-        // Not-deleted-row scope on the member row itself (caller where subtrees are outside
-        // paginate's injected scope) — a soft-deleted organizationUser must not keep
-        // the org visible.
         where: {
-          organizationUsers: { some: { userId: user.id, deletedAt: null } },
+          organizationUsers: { some: { userId: user.id } },
         },
         include: {
           organizationUsers: {

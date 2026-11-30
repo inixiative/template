@@ -12,7 +12,7 @@ import {
   registerDbHook,
   withDiscriminatorDefaults,
 } from '@template/db';
-import { castArray } from 'lodash-es';
+import { castArray, keyBy, mapValues } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 
 type TagRow = Partial<Prisma.TagGetPayload<Record<string, never>>> & Record<string, unknown>;
@@ -22,7 +22,7 @@ const ownerKeyFields = [
   ...new Set(Object.values(PolymorphismRegistry.Tag?.axes[0]?.fkMap ?? {}).flat()),
 ];
 
-const ownerSelect: Record<string, true> = Object.fromEntries(ownerKeyFields.map((k) => [k, true]));
+const ownerSelect: Record<string, true> = mapValues(keyBy(ownerKeyFields), () => true as const);
 
 type CategoryOwner = { ownerModel: string } & Record<string, unknown>;
 

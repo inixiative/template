@@ -118,10 +118,12 @@ export const changeEntitlements = (
       const added = uncovered(kept, written);
 
       if (removed.length)
-        await db.entitlement.updateManyAndReturn({
-          where: { id: { in: tombstonedIds }, deletedAt: null },
-          data: { deletedAt: new Date() },
-        });
+        await db.withoutDeleted(() =>
+          db.entitlement.updateManyAndReturn({
+            where: { id: { in: tombstonedIds } },
+            data: { deletedAt: new Date() },
+          }),
+        );
       if (added.length)
         await db.entitlement.createManyAndReturn({
           data: toEntitlementCreateData(

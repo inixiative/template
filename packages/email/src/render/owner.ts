@@ -18,6 +18,7 @@ import {
 } from '@template/db/registries/wherePolymorphicSideIsOneOf';
 import type { OwnerScope } from '@template/email/render/types';
 import type { EmailLensOwner } from '@template/email/rules/scopeEmailLens';
+import { keyBy, mapValues } from 'lodash-es';
 
 export const parentOwner = (owner: EmailOwnerModel): EmailOwnerModel | null => {
   switch (owner) {
@@ -52,12 +53,11 @@ const tierOwnerKeys = (
 ): OwnerKeys => {
   const identified = ownerKindsTheArmIdentifies(model, 'ownerModel', tier).map(({ kind }) => kind);
   const carried = polymorphicKeyColumns(model, 'ownerModel', tier);
-  return Object.fromEntries(
-    (Object.keys(BIND_NAME_BY_OWNER_MODEL) as BindableOwnerModel[]).flatMap((kind) => {
-      const bindName = BIND_NAME_BY_OWNER_MODEL[kind];
-      if (identified.includes(kind)) return [[kind, ctx[bindName] ?? null]];
-      return carried.includes(bindName) ? [] : [[kind, null]];
-    }),
+  const kinds = (Object.keys(BIND_NAME_BY_OWNER_MODEL) as BindableOwnerModel[]).filter(
+    (kind) => identified.includes(kind) || !carried.includes(BIND_NAME_BY_OWNER_MODEL[kind]),
+  );
+  return mapValues(keyBy(kinds), (kind) =>
+    identified.includes(kind) ? (ctx[BIND_NAME_BY_OWNER_MODEL[kind]] ?? null) : null,
   );
 };
 
@@ -67,7 +67,6 @@ export const ownerWhere = (
   tier: EmailOwnerModel = ctx.ownerModel,
 ) => ({
   locale: ctx.locale,
-  deletedAt: null,
   ownerModel: tier,
   ...wherePolymorphicSideIsOneOf(model, 'ownerModel', [
     { ownerKeys: tierOwnerKeys(model, ctx, tier) },

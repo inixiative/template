@@ -17,11 +17,11 @@ export const recomputeAndStoreMissingComponentSlugs = (
 ): Promise<boolean> =>
   db.txn(async () => {
     const fetchRowAndMissingComponentSlugs = async () => {
-      const where = { id, deletedAt: null };
-      const row =
+      const row = await db.withoutDeleted(async () =>
         model === 'EmailTemplate'
-          ? await db.emailTemplate.findFirst({ where })
-          : await db.emailComponent.findFirst({ where });
+          ? await db.emailTemplate.findFirst({ where: { id } })
+          : await db.emailComponent.findFirst({ where: { id } }),
+      );
       if (!row) return { row, computed: [], unchanged: true };
       const computed = await fetchMissingComponentSlugs(row.mjml, (slugs) =>
         fetchComponentsThroughOwnerCascade(slugs, ownerScopeOfRow(row)),

@@ -14,7 +14,7 @@ Scope is the outgoing diff: `git diff origin/<default-branch>...HEAD` plus anyth
 Before anything the diff adds counts as new, prove nothing already does its job: in this repository,
 in template and the sibling forks, and in the `@inixiative/*` libraries it touches.
 
-- Inventory first. Search by concept, not only by name: `bunx atlas query`, `git grep` on the verbs and nouns it deals in, the callers of the thing it wraps, the library's `docs/VERBS.md`.
+- Inventory first. Search by concept, not only by name: `bunx atlas query`, `git grep` on the verbs and nouns it deals in, the callers of the thing it wraps, **sibling controllers and services writing the same models** (not only `utils/`/`lib/` modules), and the library's `docs/VERBS.md`.
 - "It doesn't fit" needs evidence: express the case on the existing primitive and run it, with output. A subagent's "nothing fits" is a claim until you reproduce what it rests on.
 - A new thing next to an old thing that does the same job is parallel machinery. Use the existing one, or extend it, and delete the new one. If neither fits, the diff must say why and show the bridge you tried (AI/ENTRYPOINT.md §4).
 - The same job done in two repositories: one owns it, the others consume it.
@@ -26,7 +26,7 @@ Every name the diff adds or changes is read against `docs/claude/NAMING.md` § T
 
 - Look up the vocabulary first: the verb table, the field vocabulary, the side names, and the library's `docs/VERBS.md` for anything that is a library operation. Use the word that already means this; add a row only when the operation is genuinely new, and say so in the PR.
 - Look up the name: search for the concept. If the codebase already has a name for this thing, use it; a second name for one concept is the same failure as a second implementation.
-- Read the name as a short sentence: does it say what the code does, to what, and that it does I/O, throws or writes? Rename anything that describes its mechanism, uses a metaphor, or says something the code does not do.
+- Read the name as a short sentence: does it say what the code does, to what, and that it does I/O, throws or writes? Rename anything that describes its mechanism, uses a vague metaphor (`stamp`), uses generic filler (`item`, `data`, `helper`) when an actual model or column name exists (`projectIntegration`, `projectIntegrationResource`, `deletedAt`), or says something the code does not do.
 - Retired names stay retired: when a rename lands, the old name may not come back in code or docs.
 
 ## 3. Adversarial review
@@ -52,6 +52,7 @@ Distinct from §1 (code-level duplicates across repo/libs), §3 (correctness/sec
 Each comes from a correction he has given more than once (`~/code/inixiative/FEEDBACK-LOG.md`).
 
 - **Overbuild and underbuild:** surface that earns nothing goes; a foreseen need is built whole (§0.3).
+- **Layer placement & decomposition:** check every new or grown file against `docs/claude/STYLE.md` § Atomic Files & Layer Placement — UI-only `.tsx` components (pure state/diff/validation logic extracted to sibling `.ts`), lifecycle-only hooks (domain validators under `modules/<model>/validations/`), per-model service composition for multi-model writes, and concept splits for multi-concept files (~150–200+ lines).
 - **Defensive-code theater:** no catch-and-rethrow, no hand-built error the error handler already maps, no re-checking a library's contract; a guard lives once, in the primitive.
 - **Special cases:** a carve-out for one input is a missing general rule. Restate the case another way; if it behaves differently, fix the rule.
 - **Backwards compatibility:** none. No aliases, dual-accept or transitional code; a one-off data fix is a throwaway script.

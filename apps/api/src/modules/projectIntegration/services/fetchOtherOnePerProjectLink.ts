@@ -18,7 +18,7 @@ export const fetchOtherOnePerProjectLink = async (
     where: {
       projectId,
       integrationId: { not: integration.id },
-      integration: { provider: integration.provider, deletedAt: null },
+      integration: { provider: integration.provider },
     },
     select: { integrationId: true },
   });
