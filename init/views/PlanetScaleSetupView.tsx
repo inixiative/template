@@ -1,18 +1,21 @@
+import { fetchPlanetScaleEnabledRegions, type PlanetScaleRegion } from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { type PlanetScaleRegion, planetscaleApi } from '../api/planetscale';
+import { fetchPlanetScaleOrganizations } from '../api/fetchPlanetScaleOrganizations';
+import { planetscaleCliClient } from '../api/planetscaleCliClient';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { ActionSpinner } from '../components/ActionSpinner';
 import { type Organization, OrgSelector } from '../components/OrgSelector';
 import { StepProgress } from '../components/StepProgress';
 import { useAsyncAction } from '../components/useAsyncAction';
-import { setSecretAsync } from '../tasks/infisicalSetup';
 import { setupPlanetScale } from '../tasks/planetscaleSetup';
 import { planetScaleProgressItems } from '../tasks/planetscaleSteps';
 import { updateConfigField } from '../utils/configHelpers';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig, type ProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, clearProgress, markComplete, setError } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
@@ -106,7 +109,7 @@ export const PlanetScaleSetupView: React.FC<PlanetScaleSetupViewProps> = ({
   useEffect(() => {
     const init = async () => {
       try {
-        const orgs = await planetscaleApi.listOrganizations();
+        const orgs = await fetchPlanetScaleOrganizations();
         setOrganizations(orgs);
       } catch (_err) {
         setOrganizations([]);
@@ -181,14 +184,13 @@ export const PlanetScaleSetupView: React.FC<PlanetScaleSetupViewProps> = ({
           // Need to select region
           setLoadingRegions(true);
           try {
-            const availableRegions = await planetscaleApi.listRegions(existingOrg);
+            const availableRegions = await fetchPlanetScaleEnabledRegions(planetscaleCliClient, {
+              organization: existingOrg,
+            });
             setRegions(availableRegions);
             setViewState('region-select');
           } catch (err) {
-            await setError(
-              'planetscale',
-              err instanceof Error ? err.message : 'Failed to load regions',
-            );
+            await setError('planetscale', errorMessage(err, 'Failed to load regions'));
             await syncConfig();
             setViewState('status');
           } finally {
@@ -254,11 +256,13 @@ export const PlanetScaleSetupView: React.FC<PlanetScaleSetupViewProps> = ({
 
     // Load regions for this org
     try {
-      const availableRegions = await planetscaleApi.listRegions(selectedOrg.name);
+      const availableRegions = await fetchPlanetScaleEnabledRegions(planetscaleCliClient, {
+        organization: selectedOrg.name,
+      });
       setRegions(availableRegions);
       setViewState('region-select');
     } catch (err) {
-      await setError('planetscale', err instanceof Error ? err.message : 'Failed to load regions');
+      await setError('planetscale', errorMessage(err, 'Failed to load regions'));
       await syncConfig();
       setViewState('status');
     } finally {

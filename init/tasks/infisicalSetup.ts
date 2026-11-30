@@ -1,8 +1,18 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
+import {
+  ensureInfisicalFolder,
+  ensureInfisicalProject,
+  ensureInfisicalSecretImport,
+  infisicalOperations,
+  infisicalProjectSlug,
+  renameInfisicalEnvironment,
+} from '@inixiative/infra';
 import { ENCRYPTED_MODELS } from '../../packages/db/src/lib/encryption/registry';
-import { infisicalApi, infisicalSecretArgument, toInfisicalSlug } from '../api/infisical';
+import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { infisicalClient } from '../api/infisicalClient';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
-import { execFileAsync, execFileWithInput } from '../utils/exec';
+import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import {
   clearError,
@@ -67,17 +77,11 @@ export const setupInfisical = async (
 
     // Step 1: Select organization
     if (!(await isComplete('infisical', 'selectOrg'))) {
-      // Suppressed for TUI: console.log('  • Selecting organization...');
-      const response = await infisicalApi.fetchOrganization(selectedOrgId);
-
-      // Handle nested response structure (API returns { organization: {...} })
-      const selectedOrg =
-        (response as unknown as { organization?: typeof response }).organization || response;
-      const _orgName = selectedOrg.name || 'Unknown';
-      const orgSlug = selectedOrg.slug || selectedOrgId;
-
-      organizationId = selectedOrg.id || selectedOrgId;
-      organizationSlug = orgSlug;
+      const selectedOrg = await infisicalOperations['organizations.read'](infisicalClient, {
+        organizationId: selectedOrgId,
+      });
+      organizationId = selectedOrg.id;
+      organizationSlug = selectedOrg.slug;
 
       // Update config with org details
       await updateConfigField('infisical', 'organizationId', organizationId);
@@ -92,23 +96,17 @@ export const setupInfisical = async (
 
     // Step 2: Create project
     if (!(await isComplete('infisical', 'createProject'))) {
-      // Suppressed for TUI: console.log('  • Creating project...');
-      const project = await infisicalApi.upsertProject(configProjectName);
-      projectId = project.id;
-
-      // Try to update project slug to match project name
-      try {
-        await infisicalApi.updateProjectSlug(projectId, toInfisicalSlug(configProjectName));
-        // Suppressed for TUI: console.log(`    ✓ Updated slug to: ${configProjectName}`);
-      } catch (_error) {
-        // Suppressed for TUI: console.log('    ⚠ Could not update slug (may already be correct)');
-      }
-
-      // Get final project details to capture actual slug
-      const finalProjectDetails = await infisicalApi.fetchProject(projectId);
-      projectSlug =
-        (finalProjectDetails as unknown as { workspace?: { slug: string } }).workspace?.slug ||
-        project.slug;
+      const project = await ensureInfisicalProject(infisicalClient, { name: configProjectName });
+      const slug = infisicalProjectSlug(configProjectName);
+      const sluggedProject =
+        project.slug === slug
+          ? project
+          : await infisicalOperations['projects.update'](infisicalClient, {
+              projectId: project.id,
+              slug,
+            });
+      projectId = sluggedProject.id;
+      projectSlug = sluggedProject.slug;
 
       // Update config with project details
       await updateConfigField('infisical', 'projectId', projectId);
@@ -124,31 +122,12 @@ export const setupInfisical = async (
 
     // Step 3: Rename dev environment to root
     if (!(await isComplete('infisical', 'renameEnv'))) {
-      // Suppressed for TUI: console.log('  • Renaming dev → root...');
-      try {
-        // Get full project details to find dev environment ID
-        const projectDetails = await infisicalApi.fetchProject(projectId);
-        const workspace = (
-          projectDetails as unknown as {
-            workspace?: { environments?: Array<{ slug: string; id: string }> };
-          }
-        ).workspace;
-        const devEnv = workspace?.environments?.find(
-          (e: { slug: string; id: string }) => e.slug === 'dev',
-        );
-
-        if (devEnv) {
-          await infisicalApi.updateEnvironment(projectId, devEnv.id, {
-            name: 'Root',
-            slug: 'root',
-          });
-          // Suppressed for TUI: console.log('    ✓ Renamed dev → root');
-        } else {
-          // Suppressed for TUI: console.log('    ⚠ Dev environment not found (may already be renamed)');
-        }
-      } catch (_error) {
-        // Suppressed for TUI: console.log('    ⚠ Could not rename dev environment:', error instanceof Error ? error.message : error);
-      }
+      await renameInfisicalEnvironment(infisicalClient, {
+        projectId,
+        fromSlug: 'dev',
+        name: 'Root',
+        slug: 'root',
+      });
 
       await markComplete('infisical', 'renameEnv');
       await onStepComplete?.();
@@ -165,7 +144,12 @@ export const setupInfisical = async (
       if (!stagingEnabled && step.environment === 'staging') continue;
       if (await isComplete('infisical', step.action)) continue;
 
-      await infisicalApi.createFolder(projectId, step.environment, step.app, '/');
+      await ensureInfisicalFolder(infisicalClient, {
+        projectId,
+        environment: step.environment,
+        name: step.app,
+        path: '/',
+      });
       await markComplete('infisical', step.action);
       await onStepComplete?.();
     }
@@ -178,13 +162,13 @@ export const setupInfisical = async (
       if (!stagingEnabled && step.destinationEnvironment === 'staging') continue;
       if (await isComplete('infisical', step.action)) continue;
 
-      await infisicalApi.createSecretImport(
+      await ensureInfisicalSecretImport(infisicalClient, {
         projectId,
-        step.destinationEnvironment,
-        step.destinationPath,
-        step.sourceEnvironment,
-        step.sourcePath,
-      );
+        environment: step.destinationEnvironment,
+        path: step.destinationPath,
+        sourceEnvironment: step.sourceEnvironment,
+        sourcePath: step.sourcePath,
+      });
       await markComplete('infisical', step.action);
       await onStepComplete?.();
     }
@@ -360,7 +344,7 @@ export const setupInfisical = async (
 
     return { projectId, organizationId };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+    const errorMsg = errorMessage(error);
     // Suppressed for TUI: console.error('\n❌ Infisical setup failed:', errorMsg);
     await setError('infisical', errorMsg);
     throw error;
@@ -372,62 +356,4 @@ export const setupInfisical = async (
  */
 export const generateSecretAsync = async (length = 32): Promise<string> => {
   return randomBytes(length).toString('hex');
-};
-
-/**
- * Get a secret using Infisical CLI (VCR-backed in tests)
- */
-export const fetchSecretOrThrow = async (
-  key: string,
-  options?: {
-    projectId?: string;
-    environment?: string;
-    path?: string;
-  },
-): Promise<string> => {
-  const realFn = async (): Promise<string> => {
-    const args = ['secrets', 'get', key];
-    if (options?.projectId) args.push(`--projectId=${options.projectId}`);
-    if (options?.environment) args.push(`--env=${options.environment}`);
-    if (options?.path) args.push(`--path=${options.path}`);
-    args.push('--plain');
-    const { stdout } = await execFileAsync('infisical', args);
-    return stdout.trim();
-  };
-
-  if (process.env.NODE_ENV === 'test') {
-    return infisicalApi.vcr.capture('fetchSecret', realFn);
-  }
-  return realFn();
-};
-
-/**
- * Set a secret using Infisical CLI (VCR-backed in tests)
- */
-export const setSecretAsync = async (
-  projectId: string,
-  environment: string,
-  key: string,
-  value: string,
-  path: string = '/',
-): Promise<void> => {
-  const realFn = async (): Promise<void> => {
-    await execFileWithInput(
-      'infisical',
-      [
-        'secrets',
-        'set',
-        `--projectId=${projectId}`,
-        `--env=${environment}`,
-        `--path=${path}`,
-        infisicalSecretArgument(key),
-      ],
-      value,
-    );
-  };
-
-  if (process.env.NODE_ENV === 'test') {
-    return infisicalApi.vcr.capture('setSecret', realFn);
-  }
-  return realFn();
 };

@@ -158,12 +158,10 @@ const defaultConfig: ProjectConfig = {
       storeStagingEnvironmentIdSecret: false,
       ensureProdRedisService: false,
       captureProdRedisVolume: false,
-      renameProdRedisService: false,
       renameProdRedisVolume: false,
       storeProdRedisUrl: false,
       ensureStagingRedisService: false,
       captureStagingRedisVolume: false,
-      renameStagingRedisService: false,
       renameStagingRedisVolume: false,
       storeStagingRedisUrl: false,
       createInfisicalConnection: false,
@@ -271,12 +269,10 @@ const defaultConfig: ProjectConfig = {
     progress: {
       ensureProdPostgresService: false,
       captureProdPostgresVolume: false,
-      renameProdPostgresService: false,
       renameProdPostgresVolume: false,
       storeProdPostgresUrl: false,
       ensureStagingPostgresService: false,
       captureStagingPostgresVolume: false,
-      renameStagingPostgresService: false,
       renameStagingPostgresVolume: false,
       storeStagingPostgresUrl: false,
     },
@@ -348,6 +344,7 @@ export const createMockConfig = (overrides?: Partial<ProjectConfig>) => {
   });
 
   const mockUpdateConfigField = mock(async () => {});
+  const mockUpdateConfigFields = mock(async () => {});
   const mockClearError = mock(async () => {});
   const mockSetError = mock(async () => {});
   const mockClearProgress = mock(async (section: string) => {
@@ -356,6 +353,7 @@ export const createMockConfig = (overrides?: Partial<ProjectConfig>) => {
 
   const configHelperMocks = {
     updateConfigField: mockUpdateConfigField,
+    updateConfigFields: mockUpdateConfigFields,
   };
 
   const progressTrackingMocks = {

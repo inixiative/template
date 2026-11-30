@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { infisicalApi } from '../../api/infisical';
+import { infisicalRecorder } from '../../api/infisicalRecorder';
 
 const liveProjectId = process.env.INFISICAL_PROJECT_ID ?? 'proj-123';
 const liveTokenId = process.env.PLANETSCALE_TOKEN_ID ?? 'pscale_tkid_test123';
@@ -17,33 +17,34 @@ const liveRegion = process.env.PLANETSCALE_REGION ?? 'us-east';
 
 describe('TokenInputView - setSecretAsync via VCR', () => {
   beforeEach(() => {
-    infisicalApi.vcr.clearQueues();
+    infisicalRecorder.clearQueues();
   });
 
   afterEach(() => {
-    infisicalApi.vcr.clearQueues();
+    infisicalRecorder.clearQueues();
   });
 
   test('setSecretAsync stores tokens in Infisical', async () => {
-    infisicalApi.vcr.queue('setSecret', 'tokenId');
-    infisicalApi.vcr.queue('setSecret', 'token');
+    infisicalRecorder.queueMany('http', ['secrets.set.ok', 'secrets.set.ok']);
 
     // Cache-bust to avoid mock.module pollution from other test files
-    const { setSecretAsync } = await import(`../../tasks/infisicalSetup?v=${Date.now()}`);
+    const { setSecretAsync } = await import(`../../api/setSecretAsync?v=${Date.now()}`);
 
     await setSecretAsync(liveProjectId, 'root', 'PLANETSCALE_TOKEN_ID', liveTokenId);
     await setSecretAsync(liveProjectId, 'root', 'PLANETSCALE_TOKEN', liveToken);
 
-    expect(infisicalApi.vcr.isQueueEmpty()).toBe(true);
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
   }, 60_000);
 
   test('multiple token fields are stored independently', async () => {
-    infisicalApi.vcr.queue('setSecret', 'org');
-    infisicalApi.vcr.queue('setSecret', 'region');
-    infisicalApi.vcr.queue('setSecret', 'tokenId');
-    infisicalApi.vcr.queue('setSecret', 'token');
+    infisicalRecorder.queueMany('http', [
+      'secrets.set.ok',
+      'secrets.set.ok',
+      'secrets.set.ok',
+      'secrets.set.ok',
+    ]);
 
-    const { setSecretAsync } = await import(`../../tasks/infisicalSetup?v=${Date.now()}`);
+    const { setSecretAsync } = await import(`../../api/setSecretAsync?v=${Date.now()}`);
 
     const tokens = [
       { key: 'PLANETSCALE_ORGANIZATION', env: 'root', value: liveOrg },
@@ -56,24 +57,23 @@ describe('TokenInputView - setSecretAsync via VCR', () => {
       await setSecretAsync(liveProjectId, t.env, t.key, t.value);
     }
 
-    expect(infisicalApi.vcr.isQueueEmpty()).toBe(true);
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
   }, 60_000);
 });
 
 describe('TokenInputView - fetchSecretOrThrow via VCR', () => {
   beforeEach(() => {
-    infisicalApi.vcr.clearQueues();
+    infisicalRecorder.clearQueues();
   });
 
   afterEach(() => {
-    infisicalApi.vcr.clearQueues();
+    infisicalRecorder.clearQueues();
   });
 
   test('fetchSecretOrThrow returns values from VCR fixtures', async () => {
-    infisicalApi.vcr.queue('fetchSecret', 'planetscaleTokenId');
-    infisicalApi.vcr.queue('fetchSecret', 'planetscaleToken');
+    infisicalRecorder.queueMany('http', ['secrets.read.masked', 'secrets.read.masked']);
 
-    const { fetchSecretOrThrow } = await import(`../../tasks/infisicalSetup?v=${Date.now()}`);
+    const { fetchSecretOrThrow } = await import(`../../api/fetchSecretOrThrow?v=${Date.now()}`);
 
     const tokenId = await fetchSecretOrThrow('PLANETSCALE_TOKEN_ID', {
       projectId: liveProjectId,
@@ -86,6 +86,6 @@ describe('TokenInputView - fetchSecretOrThrow via VCR', () => {
 
     expect(tokenId).toEqual(expect.any(String));
     expect(token).toEqual(expect.any(String));
-    expect(infisicalApi.vcr.isQueueEmpty()).toBe(true);
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
   }, 60_000);
 });

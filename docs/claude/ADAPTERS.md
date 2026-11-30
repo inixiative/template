@@ -126,6 +126,8 @@ The `__` prefix is the template-wide convention for **internal/private** items (
 | Storage | `apps/api/src/lib/storage/` | `resolveAdapterForEnvironmentOrThrow` | s3 (only) |
 | Email | `packages/email/src/client/` | direct factory | console, resend |
 
+**Storage credentials.** `STORAGE_ACCESS_KEY_ID` / `STORAGE_SECRET_ACCESS_KEY` open both buckets. When the user bucket has its own key pair (Railway can issue one per bucket), set `STORAGE_USER_ACCESS_KEY_ID` / `STORAGE_USER_SECRET_ACCESS_KEY` too: the user bucket then uses them, and a copy between the buckets streams the object through (read with one pair, write with the other) because S3's server-side copy runs as one credential. Set both or neither. Init's Railway Buckets setup stores the user pair only when Railway's keys for the two buckets differ.
+
 Email uses a direct factory (`createConsoleClient`/`createResendClient`) instead of `resolveAdapterForEnvironmentOrThrow` because consumers pick the provider explicitly per email (different tenant orgs can have different API keys). Storage and errorReporter pick once per environment — hence the router.
 
 ---
@@ -148,5 +150,5 @@ If none apply, skip the abstraction — just import the library directly. Adapte
 - **Don't return a direct provider from `index.ts`.** Wrap through `resolveAdapterForEnvironmentOrThrow` for env-keyed selection, even if all envs map to the same provider today. The seam is the point.
 - **Don't add a `noop` adapter as a registered provider.** Mocks belong at the interface level via `vi.mock()`. A `noop` adapter in the production registry is dishonest — production code could accidentally select it.
 - **Don't include auth/permission logic in adapters.** Adapters are mechanical — they sign URLs, send bytes, talk to APIs. Policy (who can call what) lives at the route/middleware layer where permix is wired.
-- **Don't use a `Map<config, client>` singleton when there's only one config.** That pattern (see `packages/email/src/client/resend.ts`) exists because email supports per-tenant API keys. For single-config adapters (storage, errorReporter), a plain `let __client = null` module-level singleton is correct.
+- **Don't use a `Map<config, client>` singleton when there's only one config.** That pattern (see `packages/email/src/client/resend.ts`) exists because email supports per-tenant API keys. For single-config adapters (errorReporter), a plain `let __client = null` module-level singleton is correct. Storage builds its clients once, in `apps/api/src/lib/storage/index.ts`, because it may hold one per bucket (below).
 - **Don't mix concerns into a single file.** Interface in `types.ts`, providers in `client/`, wiring in `index.ts`. Three files minimum, even for a single-provider module.

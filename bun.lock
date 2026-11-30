@@ -5,6 +5,8 @@
     "": {
       "name": "template",
       "dependencies": {
+        "@inixiative/api-client": "^0.2.8",
+        "@inixiative/infra": "^0.3.6",
         "@inixiative/json-rules": "^4.8.0",
         "@inixiative/vcr": "^0.1.0",
         "ink": "^6.8.0",
@@ -668,11 +670,15 @@
 
     "@img/sharp-win32-x64": ["@img/sharp-win32-x64@0.35.5", "", { "os": "win32", "cpu": "x64" }, "sha512-x76eH0vEiHlcMQu8Y8IenntaACtddpT6W0wmXtWrnKcnKI7ME5DdgqhAD6SEWOEl1v2zDvkZDhFA9KnURwpfqg=="],
 
+    "@inixiative/api-client": ["@inixiative/api-client@0.2.8", "", {}, "sha512-CdRg90sQafMLtKQhDxvc6jow0FX4LSAWbzJNNEa2M3lakCdP9Vg/eSIxwZxMSrFJOio6UH6lWh3UhsZeRsKEWA=="],
+
     "@inixiative/atlas": ["@inixiative/atlas@0.5.1", "", { "dependencies": { "@inixiative/json-rules": "^4.2.0" }, "bin": { "atlas": "bin/atlas.ts" } }, "sha512-S3Ix+XxwIB6aa9797JpOBk00owFLhxZ6CnEL/JdI3UhEWsvj7V5qcEgOy4E7GocDD3mKNsl78DNqQVJ62n24Gg=="],
 
     "@inixiative/config": ["@inixiative/config@0.5.256", "", { "peerDependencies": { "@biomejs/biome": ">=2.5.0", "tsup": ">=8.5.0", "typescript": ">=6.0.0" }, "optionalPeers": ["@biomejs/biome", "tsup", "typescript"], "bin": { "inixiative-config": "dist/cli.js" } }, "sha512-8jE5CTtGy/4KpSVYxfoAjWf3L/oYyjBkXi7bMxEuGbSR7QX0Zm6gMwvJM8BQIYmWL8pnqnGMypJmf+GeDLQ+iQ=="],
 
     "@inixiative/field-map": ["@inixiative/field-map@0.1.2", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-mOwd1xs26s/0kKWbE/+6WWkQKw+zfXHdqGQhFf0B35laaYertFS1FF1TH8/8i/RnYmjLW33BkBsjg78yBpXOsw=="],
+
+    "@inixiative/infra": ["@inixiative/infra@0.3.6", "", { "dependencies": { "@inixiative/api-client": "^0.2.8" }, "peerDependencies": { "zod": "^4.3.6" } }, "sha512-esoWrcRKEM/mdkOdNdZfwonr0Z8OHnMP+1jAqswGoq4MP+pbvl3/XuESnDHP5onDKy14bHsRbctptjBZXsUXeQ=="],
 
     "@inixiative/integrations": ["@inixiative/integrations@0.3.0", "", { "dependencies": { "@inixiative/signet": "^0.29.0", "jose": "^6.2.3" }, "peerDependencies": { "zod": "^4.3.6" } }, "sha512-PSe/rIGUSgQHeqY1Kj5UDKyOteE4jzWDhV40jptK235mxOhLHm/WGxAHE3y+UqzaK4OCfum3VnsTRdVESvvnnQ=="],
 
