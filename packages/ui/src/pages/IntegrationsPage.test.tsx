@@ -12,7 +12,13 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router';
-import { buildIntegration, buildOrganization, buildSpace, buildUser } from '@template/db/test';
+import {
+  buildIntegration,
+  buildIntegrationFamily,
+  buildOrganization,
+  buildSpace,
+  buildUser,
+} from '@template/db/test';
 import { flowReadQueryKeyFor } from '@template/ui/lib/flows/flowReadQueryOptions';
 import {
   type IntegrationProvider,
@@ -48,6 +54,7 @@ type ListRequest = { method: 'GET'; path: string; page: number; pageSize: number
 type ApiRequest = ListRequest | { method: 'POST' | 'DELETE'; path: string; body?: unknown };
 
 let stored: Record<string, StoredIntegration[]>;
+let storedFamilies: Record<string, Record<string, unknown>[]>;
 let requests: ApiRequest[];
 let permissionChecks: Array<{ model: string; id: unknown; action: unknown }>;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
@@ -151,6 +158,7 @@ const waitForOwnerListRequest = () =>
 beforeEach(async () => {
   owner = (await buildUser()).entity;
   stored = {};
+  storedFamilies = {};
   requests = [];
   permissionChecks = [];
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -164,6 +172,13 @@ beforeEach(async () => {
           guide: {},
           types: { trees: { Integration: { __read: 'read', __manage: 'manage' } } },
         },
+      });
+    }
+    if (request.method === 'GET' && path.endsWith('/integrationFamilies')) {
+      const families = storedFamilies[path] ?? [];
+      return Response.json({
+        data: families,
+        pagination: { page: 1, pageSize: 1000, total: families.length, totalPages: 1 },
       });
     }
     if (request.method === 'GET' && path.endsWith('/integrations')) {
@@ -418,6 +433,69 @@ describe('IntegrationsPage', () => {
     });
     expect(permissionChecks).toContainEqual({ model: 'space', id: space.id, action: 'manage' });
     expect(permissionChecks.every((check) => check.action === 'manage')).toBe(true);
+  });
+
+  describe('a family product', () => {
+    const familyOf = async (key: 'google' | 'github') =>
+      (
+        await buildIntegrationFamily({ key, ownerModel: 'User', userId: owner.id })
+      ).entity.__serialize();
+
+    it('sends you to set up a family when the owner has none of its key', async () => {
+      const navigateKeepingSearchParams = spyOn(
+        useAppStore.getState().navigation,
+        'navigateKeepingSearchParams',
+      );
+      renderPage();
+      await waitForOwnerListRequest();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Set up a Google family' }));
+      expect(screen.queryByLabelText('Integration name')).toBeNull();
+      expect(navigateKeepingSearchParams).toHaveBeenCalledWith(
+        '/settings/integrations/families',
+        'context',
+      );
+    });
+
+    it("joins the owner's only family of its key without asking", async () => {
+      const google = await familyOf('google');
+      storedFamilies['/api/v1/me/integrationFamilies'] = [google];
+      renderPage();
+      await waitForOwnerListRequest();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
+      await waitFor(() => expect(screen.getByLabelText('Integration name')).toBeTruthy());
+      expect(screen.queryByLabelText('Family')).toBeNull();
+      fireEvent.change(screen.getByLabelText('Integration name'), { target: { value: 'Docs' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      await waitFor(() =>
+        expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+          body: { name: 'Docs', provider: 'drive', integrationFamilyId: google.id },
+        }),
+      );
+    });
+
+    it('asks which family when the owner has several of its key', async () => {
+      const first = await familyOf('github');
+      const second = await familyOf('github');
+      storedFamilies['/api/v1/me/integrationFamilies'] = [first, second];
+      renderPage();
+      await waitForOwnerListRequest();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
+      fireEvent.change(await screen.findByLabelText('Integration name'), {
+        target: { value: 'Acme' },
+      });
+      expect(screen.getByRole('button', { name: 'Connect' }).hasAttribute('disabled')).toBe(true);
+      fireEvent.change(screen.getByLabelText('Family'), { target: { value: second.id } });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      await waitFor(() =>
+        expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+          body: { name: 'Acme', provider: 'githubOrganization', integrationFamilyId: second.id },
+        }),
+      );
+    });
   });
 
   it("connect opens the provider's create flow and lists the new integration under it", async () => {

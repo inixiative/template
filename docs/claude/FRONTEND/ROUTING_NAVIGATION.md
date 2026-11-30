@@ -7,6 +7,7 @@
 - [Routing](#routing)
   - [File-Based Routes](#file-based-routes)
   - [Routes With Children](#routes-with-children)
+  - [Integration families navigation](#integration-families-navigation)
   - [Segments navigation](#segments-navigation)
   - [Guards](#guards)
 - [Navigation](#navigation)
@@ -78,6 +79,10 @@ Rule:
   Equivalent flat form: `bots.index.tsx` + `bots.$id.tsx` (no `bots.tsx`).
 
 Never leave a `bots.tsx` with a `component` sitting above children. A component-less parent is only for shared layout or redirects (e.g. `settings.tsx` and `segments.tsx` redirect to a default child) and renders children via TanStack's default `<Outlet/>`.
+
+### Integration families navigation
+
+Integrations has one child in the sidebar, **Families** (`/settings/integrations/families`, `IntegrationFamiliesPage`), in user, organization and space contexts (web, admin; superadmin user context). It lists the owner's families, with the membership's own beside the tenant's, and sets one up by key. Each family's page (`/settings/integrations/families/:id`, `IntegrationFamilyPage`) is a nav alias under it: the family's products, "Add product", and the family's settings. `settings/integrations/index.tsx` holds the Integrations page, per the rule above, so the families routes are its siblings. Connecting a family product from Integrations joins the owner's only family of its key, asks with a picker when there are several, and links to Families when there is none (FEAT-034, R-2026-11-29-04).
 
 ### Segments navigation
 

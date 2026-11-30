@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { buildIntegration, buildIntegrationFamily, buildUser } from '@template/db/test';
 import { IntegrationFamilyPage } from '@template/ui/pages/IntegrationFamilyPage';
 import { useAppStore } from '@template/ui/store';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const initialState = useAppStore.getState();
 
@@ -18,6 +18,7 @@ let familyResponse: Response;
 let settingListRequests: string[];
 let memberListRequests: URLSearchParams[];
 let storedMembers: Record<string, unknown>[];
+let createdMembers: unknown[];
 
 const renderPage = (integrationFamilyId: string) =>
   render(
@@ -50,13 +51,14 @@ const storedFamily = async () => {
     auth: { ...state.auth, user: owner.__serialize(), isAuthenticated: true },
     tenant: { ...state.tenant, context: { type: 'user' } },
   }));
-  return { ...integrationFamily.__serialize(), providers: ['githubOrganization', 'githubUser'] };
+  return integrationFamily.__serialize();
 };
 
 beforeEach(() => {
   settingListRequests = [];
   memberListRequests = [];
   storedMembers = [];
+  createdMembers = [];
   familyResponse = Response.json({ message: 'Not found' }, { status: 404 });
   const intercept = async (input: RequestInfo | URL) => {
     const request = input as Request;
@@ -72,6 +74,11 @@ beforeEach(() => {
     if (path.endsWith('/settings')) {
       settingListRequests.push(path);
       return Response.json({ data: [] });
+    }
+    if (path === '/api/v1/me/integrations' && request.method === 'POST') {
+      const body = await request.json();
+      createdMembers.push(body);
+      return Response.json({ data: { id: 'new', ...body } }, { status: 201 });
     }
     if (path === '/api/v1/me/integrations') {
       memberListRequests.push(url.searchParams);
@@ -100,7 +107,7 @@ describe('IntegrationFamilyPage', () => {
     familyResponse = Response.json({ data: family });
     renderPage(family.id);
 
-    await waitFor(() => expect(screen.getByText('Github')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('GitHub')).toBeTruthy());
     const products = within(screen.getByRole('list', { name: 'Products in this family' }));
     const githubUser = screen.getByTestId('integration-family-product-githubUser');
     const githubOrganization = screen.getByTestId('integration-family-product-githubOrganization');
@@ -110,6 +117,21 @@ describe('IntegrationFamilyPage', () => {
     expect(githubOrganization.dataset.active).toBe('false');
     expect(githubOrganization.textContent).toBe('');
     expect(memberListRequests[0]?.get('searchFields[integrationFamilyId][equals]')).toBe(family.id);
+  });
+
+  it('adds a product into this family', async () => {
+    const family = await storedFamily();
+    familyResponse = Response.json({ data: family });
+    renderPage(family.id);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add GitHub organization' }));
+    fireEvent.change(screen.getByLabelText('Integration name'), { target: { value: 'Acme' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() =>
+      expect(createdMembers).toEqual([
+        { name: 'Acme', provider: 'githubOrganization', integrationFamilyId: family.id },
+      ]),
+    );
   });
 
   it("renders the family's own setting tree, not a member's", async () => {

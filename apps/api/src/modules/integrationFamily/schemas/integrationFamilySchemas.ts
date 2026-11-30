@@ -4,12 +4,20 @@
  * @partOf feature:integrations
  * @uses none
  */
-import { z } from '@hono/zod-openapi';
-import { IntegrationFamilyScalarSchema } from '@template/db';
-import { Provider } from '@template/db/generated/client/enums';
+import { IntegrationFamilyScalarInputSchema, IntegrationFamilyScalarSchema } from '@template/db';
 
-export const integrationFamilyReadResponseSchema = IntegrationFamilyScalarSchema.extend({
-  providers: z
-    .array(z.nativeEnum(Provider))
-    .describe("The catalog's products in this family that this app offers, in catalog order."),
+export const INTEGRATION_FAMILY_IMMUTABLE_FIELDS = [
+  'ownerModel',
+  'userId',
+  'organizationId',
+  'spaceId',
+] as const;
+
+export const integrationFamilyCreateBodySchema = IntegrationFamilyScalarInputSchema.omit({
+  ownerModel: true,
+  userId: true,
+  organizationId: true,
+  spaceId: true,
 });
+
+export const integrationFamilyReadResponseSchema = IntegrationFamilyScalarSchema;

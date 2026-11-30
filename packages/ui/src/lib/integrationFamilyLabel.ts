@@ -1,0 +1,11 @@
+/**
+ * @atlas
+ * @kind utils
+ * @partOf primitive:ui
+ * @uses none
+ */
+import type { IntegrationFamilyKey } from '@template/db';
+import { integrationFamilyName } from '@template/ui/lib/integrationFamilyName';
+
+export const integrationFamilyLabel = (family: { key: IntegrationFamilyKey; createdAt: string }) =>
+  `${integrationFamilyName(family.key)} · set up ${new Date(family.createdAt).toLocaleDateString()}`;

@@ -1,10 +1,10 @@
 // ============================================================================
 // INTEGRATION FAMILY - Products of one vendor an owner connects together
 // ============================================================================
-// One per owner per catalog family (`key`, mirrored from @inixiative/integrations the way
-// `Provider` is). Its members point at it through
-// `Integration.integrationFamilyId`; the owner match is the `integrationFamilyOwner`
-// hook, and the soft-delete cascade removes and revives the members with it.
+// One vendor's shared access, set up before its products (`key`, mirrored from
+// @inixiative/integrations the way `Provider` is). An owner may hold several of one key.
+// Members point at it through `Integration.integrationFamilyId`, checked by the
+// `integrationFamilyMembership` hook; the soft-delete cascade removes and revives them with it.
 
 model IntegrationFamily {
   id                   String          @id @default(dbgenerated("uuidv7()")) @db.VarChar(36)
@@ -36,11 +36,6 @@ model IntegrationFamily {
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below
   // ==========================================================================
 
-  @@unique([userId, key], where: raw("\"ownerModel\" = 'User' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_user_key")
-  @@unique([organizationId, userId, key], where: raw("\"ownerModel\" = 'OrganizationUser' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_orguser_key")
-  @@unique([organizationId, key], where: raw("\"ownerModel\" = 'Organization' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_organization_key")
-  @@unique([spaceId, key], where: raw("\"ownerModel\" = 'Space' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_space_key")
-  @@unique([spaceId, userId, key], where: raw("\"ownerModel\" = 'SpaceUser' AND \"deletedAt\" IS NULL"), map: "IntegrationFamily_spaceuser_key")
   @@index([ownerModel])
   @@index([userId])
   @@index([organizationId])

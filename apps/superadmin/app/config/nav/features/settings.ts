@@ -19,7 +19,14 @@ export const settingsItem: NavItem = {
       label: 'Integrations',
       path: '/integrations',
       icon: 'lucide:plug',
-      items: [{ label: 'Integration family', path: '/families/:id', alias: true }],
+      items: [
+        {
+          label: 'Families',
+          path: '/families',
+          icon: 'lucide:network',
+          items: [{ label: 'Integration family', path: '/:id', alias: true }],
+        },
+      ],
     },
   ],
 };

@@ -50,11 +50,20 @@ export const settingsItem: NavItem = {
         permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
       items: [
         {
-          label: 'Integration family',
-          path: '/families/:id',
-          alias: true,
+          label: 'Families',
+          path: '/families',
+          icon: 'lucide:network',
           access: (permissions, context) =>
             permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+          items: [
+            {
+              label: 'Integration family',
+              path: '/:id',
+              alias: true,
+              access: (permissions, context) =>
+                permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+            },
+          ],
         },
       ],
     },

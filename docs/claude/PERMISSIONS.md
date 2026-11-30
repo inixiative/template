@@ -359,7 +359,7 @@ Every kind under O1, for the owner and an admin of O1:
 | M1 | read, delete | nothing |
 | SM1 | read, delete | nothing |
 
-**Integration families** (`db:IntegrationFamily`, FEAT-034) take the same owner rules, `integrationAdministering` without `delegateFull` (a family is not a delegate: no role, no `full`, no tokens) plus `integrationAccess`, so each row of the tables above holds for a family of that owner. A member reaches its family upward through the family's own owner, never the other way: holding an integration grants nothing on its family, and `manage` on a family is its owner's. Families are written by `createIntegration` on the member's create, under the `create` already checked for the member.
+**Integration families** (`db:IntegrationFamily`, FEAT-034) take the same owner rules, `integrationAdministering` without `delegateFull` (a family is not a delegate: no role, no `full`, no tokens) plus `integrationAccess`, so each row of the tables above holds for a family of that owner. A member reaches its family upward through the family's own owner, never the other way: holding an integration grants nothing on its family, and `manage` on a family is its owner's. A family is set up on its owner's `integrationFamilies` create route, which checks `create` on a pseudo family under the owner (`validateSubmodelPermission('create')`), so it takes `integrationAdministering.create` as an integration does.
 
 ### Creating an Integration
 

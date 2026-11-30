@@ -5,6 +5,7 @@
  * @uses primitive:sdk, primitive:authz
  */
 import { Icon } from '@iconify/react';
+import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
 import type { HydratedRecord, IntegrationOwnerModel } from '@template/db';
@@ -30,11 +31,14 @@ import { SettingTreeView } from '@template/ui/components/settings/SettingTreeVie
 import {
   createOptimisticListTarget,
   useOptimisticMutation,
+  useOwnerIntegrationFamilies,
   useOwnerIntegrations,
   useSectionOpen,
 } from '@template/ui/hooks';
 import { invalidateUnfinishedActiveFlow } from '@template/ui/lib/flows/invalidateUnfinishedActiveFlow';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
+import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
+import { integrationFamilyName } from '@template/ui/lib/integrationFamilyName';
 import {
   customIntegration,
   type IntegrationProvider,
@@ -294,6 +298,13 @@ const IntegrationOwnerSection = ({
     );
   const integrationQueries = integrationContextQueries(context, ownership);
   const ownerIntegrations = useOwnerIntegrations(context, Boolean(ownership?.ownedByMyMembership));
+  const ownerIntegrationFamilies = useOwnerIntegrationFamilies(
+    context,
+    Boolean(ownership?.ownedByMyMembership),
+  );
+  const navigateKeepingSearchParams = useAppStore(
+    (state) => state.navigation.navigateKeepingSearchParams,
+  );
   const integrationsOfProvider = (provider: IntegrationProvider | null) =>
     ownerIntegrations.integrations.filter((integration) => integration.provider === provider);
   const canManage =
@@ -323,7 +334,9 @@ const IntegrationOwnerSection = ({
     ],
   });
 
-  const handleCreate = (body: Pick<MeCreateIntegrationData['body'], 'name' | 'provider'>) => {
+  const handleCreate = (
+    body: Pick<MeCreateIntegrationData['body'], 'name' | 'provider' | 'integrationFamilyId'>,
+  ) => {
     createMutation.mutate({ body });
   };
 
@@ -338,7 +351,39 @@ const IntegrationOwnerSection = ({
   const renderConnect = (provider: IntegrationProvider | null) => (close: () => void) => {
     const connectFlow = provider ? connectFlows[provider] : undefined;
     if (!connectFlow) {
-      return <CreateIntegrationModal provider={provider} onClose={close} onSubmit={handleCreate} />;
+      const key = findProvider(provider)?.integrationFamily;
+      const familiesOfKey = ownerIntegrationFamilies.integrationFamilies.filter(
+        (integrationFamily) => integrationFamily.key === key,
+      );
+      if (key && ownerIntegrationFamilies.isLoading) return <SkeletonStatus isLoading />;
+      if (provider && key && !familiesOfKey.length)
+        return (
+          <div className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
+            <span>
+              {integrationProviders[provider].label} shares the access of a{' '}
+              {integrationFamilyName(key)} family. Set one up first.
+            </span>
+            <Button
+              size="sm"
+              onClick={() =>
+                navigateKeepingSearchParams('/settings/integrations/families', 'context')
+              }
+            >
+              Set up a {integrationFamilyName(key)} family
+            </Button>
+          </div>
+        );
+      return (
+        <CreateIntegrationModal
+          provider={provider}
+          integrationFamilyChoices={familiesOfKey.map((integrationFamily) => ({
+            value: integrationFamily.id,
+            label: integrationFamilyLabel(integrationFamily),
+          }))}
+          onClose={close}
+          onSubmit={handleCreate}
+        />
+      );
     }
     return connectFlow({
       context,
