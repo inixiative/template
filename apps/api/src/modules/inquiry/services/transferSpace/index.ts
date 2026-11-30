@@ -47,7 +47,7 @@ export const transferSpaceService: InquiryService<
     await db.spaceUser.updateManyAndReturn({
       where: {
         spaceId,
-        user: { organizationUsers: { none: { organizationId, deletedAt: null } } },
+        user: { organizationUsers: { none: { organizationId } } },
       },
       data: { deletedAt: transferredAt },
     });

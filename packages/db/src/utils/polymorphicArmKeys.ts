@@ -7,6 +7,7 @@
 import { isArmColumns } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { type ModelRelation, relationsOfModel } from '@template/db/utils/prismaMapRelations';
+import { invert, mapValues } from 'lodash-es';
 
 type Row = Record<string, unknown>;
 
@@ -48,9 +49,7 @@ export const polymorphicArmKeys = (
   value: string,
   row: Row,
 ): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(polymorphicArmColumns(model, axisField, value)).map(([rowColumn, armColumn]) => [
-      armColumn,
-      row[rowColumn] as string,
-    ]),
+  mapValues(
+    invert(polymorphicArmColumns(model, axisField, value)),
+    (rowColumn) => row[rowColumn] as string,
   );

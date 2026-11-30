@@ -18,7 +18,7 @@ import {
 
 export const fetchHealthyDynamicSegmentsInDependencyOrder = async (): Promise<Segment[]> => {
   const dynamic = await db.segment.findMany({
-    where: { deletedAt: null, type: SegmentType.dynamic },
+    where: { type: SegmentType.dynamic },
   });
   const sound = await filterSegmentsWithoutRuleIssues(dynamic.filter(isReconcilableDynamicSegment));
   const byOwner = groupBy(sound, (segment) => `${segment.ownerModel}:${segmentOwnerId(segment)}`);

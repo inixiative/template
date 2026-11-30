@@ -15,6 +15,7 @@ import {
   escapeBatchReferencesInUrlValue,
 } from '@template/shared/batchInterpolation';
 import { bracketQueryString } from '@template/shared/bracketQuery';
+import { mapValues } from 'lodash-es';
 
 export type BatchSubrequest = Pick<
   BatchExecuteData['body']['requests'][number][number],
@@ -37,9 +38,7 @@ const escapeBatchReferencesInUrlValues = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(escapeBatchReferencesInUrlValues);
   if (typeof value !== 'object' || value === null) return value;
   if (Object.getPrototypeOf(value) !== Object.prototype) return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [key, escapeBatchReferencesInUrlValues(entry)]),
-  );
+  return mapValues(value as Record<string, unknown>, escapeBatchReferencesInUrlValues);
 };
 
 const headersOfRequest = (request: GetRequest): Record<string, string> | undefined => {

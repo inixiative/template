@@ -11,6 +11,7 @@ import {
   polymorphicKeyColumnOrThrow,
   polymorphicKeyColumns,
 } from '@template/db';
+import { keyBy, mapValues } from 'lodash-es';
 import type { ValidatedContext } from '#/lib/context/validatedRequestData';
 import { makeError } from '#/lib/errors';
 import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
@@ -32,11 +33,9 @@ const sharedWithOwnerWhere = (owner: OwnerRef): Prisma.ArtifactPermissionWhereIn
   const columns = ownerColumns(owner);
   const directGrantee = {
     granteeModel: owner.ownerModel,
-    ...Object.fromEntries(
-      polymorphicKeyColumns('ArtifactPermission', 'granteeModel', owner.ownerModel).map((key) => [
-        key,
-        columns[GRANTEE_KEY_TO_OWNER_FIELD[key as keyof typeof GRANTEE_KEY_TO_OWNER_FIELD]]!,
-      ]),
+    ...mapValues(
+      keyBy(polymorphicKeyColumns('ArtifactPermission', 'granteeModel', owner.ownerModel)),
+      (key) => columns[GRANTEE_KEY_TO_OWNER_FIELD[key as keyof typeof GRANTEE_KEY_TO_OWNER_FIELD]]!,
     ),
   } as Prisma.ArtifactPermissionWhereInput;
 

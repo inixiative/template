@@ -4,6 +4,7 @@
  * @uses infrastructure:prisma
  */
 import { ATTRIBUTE_MODELS, type ModelName, relationsOfModel, toModelName } from '@template/db';
+import { mapKeys, mapValues } from 'lodash-es';
 import { polymorphismImmutableFields } from '#/hooks/falsePolymorphism/toImmutableFields';
 
 // Fields that should never be modified on any model
@@ -68,23 +69,20 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
 
 export const ImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOverride>> = {
   ...baseImmutableFieldsOverrides,
-  ...Object.fromEntries(
-    Object.entries(ATTRIBUTE_MODELS).map(([accessor, config]) => {
-      const modelName = toModelName(accessor);
-      const existing = baseImmutableFieldsOverrides[modelName];
-      return [
-        modelName,
-        {
-          ...existing,
-          refuse: [
-            ...new Set([
-              ...(existing?.refuse ?? []),
-              ...(config.locatorField ? [config.locatorField] : []),
-            ]),
-          ],
-        },
-      ];
-    }),
+  ...mapValues(
+    mapKeys(ATTRIBUTE_MODELS, (_, accessor) => toModelName(accessor)),
+    (config, modelName) => {
+      const existing = baseImmutableFieldsOverrides[modelName as ModelName];
+      return {
+        ...existing,
+        refuse: [
+          ...new Set([
+            ...(existing?.refuse ?? []),
+            ...(config.locatorField ? [config.locatorField] : []),
+          ]),
+        ],
+      };
+    },
   ),
 };
 

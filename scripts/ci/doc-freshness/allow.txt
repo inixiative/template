@@ -78,3 +78,4 @@ docs/claude/TESTING.md	Subscription
 docs/claude/ZUSTAND.md	hydrateTheme
 docs/claude/ZUSTAND.md	hydrateSettings
 docs/claude/FRONTEND/API_CLIENT.md	usePrefetchQuery
+docs/claude/INIT_SCRIPT_PATTERNS.md	providerStatus

@@ -28,17 +28,21 @@ const embeddingTemplates = async (
     for (const slug of frontier) {
       if (seen.has(slug)) continue;
       seen.add(slug);
-      const [components, owned] = await Promise.all([
-        db.emailComponent.findMany({
-          where: {
-            OR: ownerCascade(ctx.ownerModel).map((tier) => ownerWhere('EmailComponent', ctx, tier)),
-            componentSlugs: { has: slug },
-          },
-        }),
-        db.emailTemplate.findMany({
-          where: { ...ownerWhere('EmailTemplate', ctx), componentSlugs: { has: slug } },
-        }),
-      ]);
+      const [components, owned] = await db.withoutDeleted(() =>
+        Promise.all([
+          db.emailComponent.findMany({
+            where: {
+              OR: ownerCascade(ctx.ownerModel).map((tier) =>
+                ownerWhere('EmailComponent', ctx, tier),
+              ),
+              componentSlugs: { has: slug },
+            },
+          }),
+          db.emailTemplate.findMany({
+            where: { ...ownerWhere('EmailTemplate', ctx), componentSlugs: { has: slug } },
+          }),
+        ]),
+      );
       next.push(...components.map((component) => component.slug));
       templates.push(...owned);
     }

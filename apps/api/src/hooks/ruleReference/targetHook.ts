@@ -15,7 +15,7 @@ import {
   polymorphismConfigForModel,
   registerDbHook,
 } from '@template/db';
-import { castArray, groupBy, keyBy, map, uniq } from 'lodash-es';
+import { castArray, groupBy, keyBy, map, mapValues, uniq } from 'lodash-es';
 import type { HookRow } from '#/hooks/shared/hookRows';
 
 // An edge row that names another row on one false-polymorphic axis and keeps a copy of that row's
@@ -45,7 +45,7 @@ const stampEdges = async (edge: NamingEdge, model: string, flipped: HookRow[]) =
       where: {
         [edge.axis]: model,
         [edge.id]: { in: map(rows, 'id') as string[] },
-        ...Object.fromEntries(columns.map((column) => [column, { not: null }])),
+        ...mapValues(keyBy(columns), () => ({ not: null })),
       },
       data: { [edge.stamp]: stamp === '0' ? null : new Date(Number(stamp)) },
     });

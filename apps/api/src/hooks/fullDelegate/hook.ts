@@ -81,14 +81,15 @@ export const registerFullDelegateTakesNoRoleOrEntitlementsHook = () => {
         (row) => row.full === true && row.deletedAt == null,
       );
       if (!full.length) return;
-      await db.entitlement.updateManyAndReturn({
-        where: {
-          targetModel: model as EntitlementTargetModel,
-          targetId: { in: full.map((row) => row.id as string) },
-          deletedAt: null,
-        },
-        data: { deletedAt: new Date() },
-      });
+      await db.withoutDeleted(() =>
+        db.entitlement.updateManyAndReturn({
+          where: {
+            targetModel: model as EntitlementTargetModel,
+            targetId: { in: full.map((row) => row.id as string) },
+          },
+          data: { deletedAt: new Date() },
+        }),
+      );
     },
   );
 };

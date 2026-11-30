@@ -49,7 +49,7 @@ import { walkConditionTree } from '@template/email/rules/walkConditionTree';
 import { type LensPathWalk, walkLensPath } from '@template/email/rules/walkLensPath';
 import type { RuleLens, RuleReference, RuleVocabulary } from '@template/shared/rules';
 import { notDeleted } from '@template/shared/rules';
-import { mapValues, omit, pick, pickBy, startCase } from 'lodash-es';
+import { keyBy, mapValues, omit, pick, pickBy, startCase } from 'lodash-es';
 
 export const OPAQUE_SLOT = 'opaque';
 export const EMAIL_MAP_NAME = 'email';
@@ -124,12 +124,9 @@ const RECIPIENT_NARROWING_BY_SENDER: Record<ProviderModel, ModelNarrowing> = {
 export const defaultRecipientNarrowing = (sender: EmailLensOwner): ModelNarrowing | undefined =>
   sender ? RECIPIENT_NARROWING_BY_SENDER[sender.ownerModel] : undefined;
 
-const referenceableSources = Object.fromEntries(
-  RULE_REFERENCEABLE_MODELS.map((model) => [
-    model,
-    { sources: { id: 'name' in prismaMap.models[model].fields ? { label: 'name' } : true } },
-  ]),
-);
+const referenceableSources = mapValues(keyBy(RULE_REFERENCEABLE_MODELS), (model) => ({
+  sources: { id: 'name' in prismaMap.models[model].fields ? { label: 'name' } : true },
+}));
 
 const scalarPicks = (fields: LensModelEntry['fields']): ModelNarrowing => ({
   picks: Object.entries(fields)
@@ -230,8 +227,8 @@ const relation = (model: string, relationName: string, isList: boolean): FieldMa
 });
 
 const SYSTEM_FIELDS: Record<string, ScalarType> = {
-  ...Object.fromEntries(SYSTEM_TOKENS.map(({ name, kind }) => [name, kind])),
-  ...Object.fromEntries(RAIL_PROVIDED_SYSTEM_FIELDS.map((name) => [name, 'String'])),
+  ...mapValues(keyBy(SYSTEM_TOKENS, 'name'), 'kind'),
+  ...mapValues(keyBy(RAIL_PROVIDED_SYSTEM_FIELDS), () => 'String' as const),
 };
 
 export const systemFieldsSlotLens = (): Lens =>
@@ -500,7 +497,10 @@ export const narrowEmailLens = (
   narrow: (root: ScopeRoot, slot: RuleLens) => RuleLens,
 ): EmailLens => ({
   ...lens,
-  ...Object.fromEntries(emailSlotLenses(lens).map(([root, slot]) => [root, narrow(root, slot)])),
+  ...mapValues(
+    keyBy(emailSlotLenses(lens), ([root]) => root),
+    ([root, slot]) => narrow(root, slot),
+  ),
 });
 
 export type EmailSurface = Lens & { narrowing: Omit<LensNarrowing, 'parent'> };
