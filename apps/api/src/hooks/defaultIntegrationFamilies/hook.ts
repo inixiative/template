@@ -5,7 +5,6 @@
  * @uses infrastructure:prisma
  */
 
-import { integrationFamilyDefinition } from '@inixiative/integrations/catalog/integrationFamilyDefinition';
 import {
   DbAction,
   db,
@@ -16,6 +15,7 @@ import {
 } from '@template/db';
 import { IntegrationOwnerModel } from '@template/db/generated/client/enums';
 import { DEFAULT_INTEGRATION_FAMILIES } from '@template/shared/integrations/defaultIntegrationFamilies';
+import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 import { CREATE_ACTIONS, changedPairs } from '#/hooks/shared/hookRows';
 
 export const registerDefaultIntegrationFamiliesHook = () => {
@@ -35,7 +35,7 @@ export const registerDefaultIntegrationFamiliesHook = () => {
           data: owners.flatMap((owner) =>
             DEFAULT_INTEGRATION_FAMILIES.map((key) => ({
               key,
-              name: integrationFamilyDefinition(key)?.name ?? key,
+              name: integrationFamilyName(key),
               ownerModel,
               ...polymorphicArmKeys('IntegrationFamily', 'ownerModel', ownerModel, owner),
             })),

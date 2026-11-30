@@ -16,6 +16,7 @@ import type {
   OrganizationReadManyIntegrationsResponse,
   SpaceReadManyIntegrationsResponse,
 } from '@template/sdk';
+import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 import { settingResourceKindsOf, settingsIn } from '@template/shared/settings';
 import {
   Button,
@@ -39,7 +40,6 @@ import {
 import { invalidateUnfinishedActiveFlow } from '@template/ui/lib/flows/invalidateUnfinishedActiveFlow';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
-import { integrationFamilyName } from '@template/ui/lib/integrationFamilyName';
 import {
   customIntegration,
   type IntegrationProvider,

@@ -14,6 +14,7 @@ import {
   createUser,
   nextFactorySequenceNumber,
 } from '@template/db/test';
+import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
 import { integrationRouter } from '#/modules/integration';
 import { integrationFamilyRouter } from '#/modules/integrationFamily';
 import {
@@ -292,7 +293,9 @@ describe('IntegrationFamily', () => {
         ]);
 
       await expect(nested(mine.id)).resolves.toBeUndefined();
-      await expect(nested(theirs.id)).rejects.toThrow('same owner');
+      await expect(nested(theirs.id)).rejects.toThrow(
+        "is not one of this owner's integration families",
+      );
       await expect(nested(mine.id, 'slack')).rejects.toThrow('catalog names');
       await expect(
         validateIntegrationFamilyMembership([
@@ -345,7 +348,44 @@ describe('IntegrationFamily', () => {
           userId: user.id,
           integrationFamilyId: family.id,
         }),
-      ).rejects.toThrow('same owner');
+      ).rejects.toThrow("is not one of this owner's integration families");
+    });
+  });
+
+  describe('a one-per-owner provider in a family', () => {
+    beforeEach(() => {
+      INTEGRATION_ONE_PER.jira = ['owner'];
+    });
+    afterEach(() => {
+      delete INTEGRATION_ONE_PER.jira;
+    });
+
+    it('connecting it again keeps its family, even when the owner now has several', async () => {
+      const first = await connect('/api/v1/me/integrations', { name: 'Jira', provider: 'jira' });
+      const other = await setUpFamily('/api/v1/me/integrationFamilies', 'atlassian');
+      const again = await connect('/api/v1/me/integrations', { name: 'Jira', provider: 'jira' });
+      const moved = await connect('/api/v1/me/integrations', {
+        name: 'Jira',
+        provider: 'jira',
+        integrationFamilyId: other.id,
+      });
+      expect(again.response.status).toBe(201);
+      expect(again.body?.id).toBe(first.body?.id ?? '');
+      expect(again.body?.integrationFamilyId).toBe(first.body?.integrationFamilyId ?? '');
+      expect(moved.response.status).toBe(422);
+      expect(await moved.response.text()).toContain('its family cannot change');
+    });
+
+    it('refuses reviving it while its family is removed', async () => {
+      const first = await connect('/api/v1/me/integrations', { name: 'Jira', provider: 'jira' });
+      await fetch(del(`/api/v1/integrationFamily/${first.body?.integrationFamilyId}`));
+      const refused = await connect('/api/v1/me/integrations', { name: 'Jira', provider: 'jira' });
+      expect(refused.response.status).toBe(422);
+      expect(await refused.response.text()).toContain('is removed');
+      const stored = await db.withDeleted(() =>
+        db.integration.findUniqueOrThrow({ where: { id: first.body?.id ?? '' } }),
+      );
+      expect(stored.deletedAt).not.toBeNull();
     });
   });
 

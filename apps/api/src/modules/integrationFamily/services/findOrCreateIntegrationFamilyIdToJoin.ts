@@ -17,7 +17,7 @@ type NewIntegration = Pick<Integration, 'ownerModel'> &
     Pick<Integration, 'provider' | 'integrationFamilyId' | 'userId' | 'organizationId' | 'spaceId'>
   >;
 
-export const findOrCreateIntegrationFamilyToJoin = async (
+export const findOrCreateIntegrationFamilyIdToJoin = async (
   integration: NewIntegration,
 ): Promise<string | null> => {
   if (integration.integrationFamilyId) return integration.integrationFamilyId;

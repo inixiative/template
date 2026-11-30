@@ -13,6 +13,7 @@ import {
   integrationFamilyReadQueryKey,
   type MeCreateIntegrationData,
 } from '@template/sdk';
+import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 import { Button, Page, SkeletonStatus } from '@template/ui/components';
 import { CreateIntegrationModal } from '@template/ui/components/settings/CreateIntegrationModal';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
@@ -22,7 +23,6 @@ import {
   integrationContextQueries,
 } from '@template/ui/lib/integrationContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
-import { integrationFamilyName } from '@template/ui/lib/integrationFamilyName';
 import {
   type IntegrationProvider,
   integrationProviders,

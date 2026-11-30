@@ -33,17 +33,19 @@ const familySelect: Record<string, true> = {
   ),
 };
 
+const notAmongOwnersFamilies = (integrationFamilyId: string) =>
+  makeError({
+    status: 422,
+    message: `Integration family ${integrationFamilyId} is not one of this owner's integration families`,
+  });
+
 const validateMember = (row: IntegrationFamilyMemberRow, family: IntegrationFamily) => {
   const sameOwner =
     row.ownerModel === family.ownerModel &&
     polymorphicKeyColumns('IntegrationFamily', 'ownerModel', family.ownerModel).every(
       (column) => row[column as keyof Integration] === family[column as keyof IntegrationFamily],
     );
-  if (!sameOwner)
-    throw makeError({
-      status: 422,
-      message: 'An integration and its integration family must have the same owner',
-    });
+  if (!sameOwner) throw notAmongOwnersFamilies(family.id);
   if (row.provider && findProvider(row.provider)?.integrationFamily !== family.key)
     throw makeError({
       status: 422,
@@ -76,11 +78,7 @@ export const validateIntegrationFamilyMembership = async (
 
   for (const { row, integrationFamilyId } of members) {
     const family = familiesById[integrationFamilyId];
-    if (!family)
-      throw makeError({
-        status: 422,
-        message: `Integration family ${integrationFamilyId} not found`,
-      });
+    if (!family) throw notAmongOwnersFamilies(integrationFamilyId);
     validateMember(row, family);
   }
 };

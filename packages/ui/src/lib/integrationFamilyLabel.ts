@@ -5,7 +5,7 @@
  * @uses none
  */
 import type { IntegrationFamilyKey } from '@template/db';
-import { integrationFamilyName } from '@template/ui/lib/integrationFamilyName';
+import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 
 export const integrationFamilyLabel = (family: { key: IntegrationFamilyKey; name: string }) => {
   const keyName = integrationFamilyName(family.key);
