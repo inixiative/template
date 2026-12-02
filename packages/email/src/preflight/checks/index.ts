@@ -1,4 +1,5 @@
 import type { PreflightCheck } from '../types';
+import { buttonsHaveLinks } from './buttonsHaveLinks';
 import { imagesHaveAlt } from './imagesHaveAlt';
 import { preheaderPresent } from './preheaderPresent';
 import { renderWarningFindings } from './renderWarningFindings';
@@ -7,6 +8,7 @@ import { subjectPresent } from './subjectPresent';
 import { unresolvedLensPaths } from './unresolvedLensPaths';
 import { unsubscribeLinkPresent } from './unsubscribeLinkPresent';
 
+export { buttonsHaveLinks } from './buttonsHaveLinks';
 export { imagesHaveAlt } from './imagesHaveAlt';
 export { preheaderPresent } from './preheaderPresent';
 export { renderWarningFindings } from './renderWarningFindings';
@@ -19,8 +21,11 @@ export const ALL_PREFLIGHT_CHECKS: readonly PreflightCheck[] = [
   subjectPresent,
   preheaderPresent,
   unsubscribeLinkPresent,
+  buttonsHaveLinks,
   imagesHaveAlt,
   unresolvedLensPaths,
   renderWarningFindings,
   spamTriggerPhrases,
 ];
+
+export const SOURCE_LOCATED_CHECKS: readonly PreflightCheck[] = [buttonsHaveLinks];

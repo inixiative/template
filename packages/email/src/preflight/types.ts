@@ -8,11 +8,17 @@ import type { EmailLens } from '@template/email/rules/emailLens';
 
 export type PreflightSeverity = 'error' | 'warning';
 
+export type PreflightSourceRange = { from: number; to: number };
+
+export type PreflightTarget = 'subject' | 'previewText' | 'email';
+
 export type PreflightFinding = {
   code: string;
   severity: PreflightSeverity;
   message: string;
   location?: string;
+  ranges?: PreflightSourceRange[];
+  target?: PreflightTarget;
 };
 
 export type PreflightInput = {
@@ -23,6 +29,8 @@ export type PreflightInput = {
   renderWarnings: readonly string[];
   lens?: EmailLens;
   tokenUnresolvedSeverity?: PreflightSeverity;
+  unsubscribeSeverity?: PreflightSeverity;
+  sourceMjml?: string;
 };
 
 export type PreflightCheck = (
