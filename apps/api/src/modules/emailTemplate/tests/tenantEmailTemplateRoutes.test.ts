@@ -80,6 +80,16 @@ describe('tenant email template routes', () => {
     ]);
   });
 
+  it('preflight locates a field used only in the subject on the subject', async () => {
+    const { data } = await parseSuccessBody<{ findings: Finding[] }>(
+      await adminFetch(
+        post(orgPath('/preflight'), { mjml: CLEAN, subject: 'Hi {{recipient.notAColumn}}' }),
+      ),
+    );
+    const unresolved = data.findings.find((finding) => finding.code === 'token.unresolved');
+    expect(unresolved?.target).toBe('subject');
+  });
+
   it('preview renders the draft with its inbox line', async () => {
     const { data } = await parseSuccessBody<{
       subject: string;
@@ -172,6 +182,59 @@ describe('tenant email template routes', () => {
         )
       ).status,
     ).toBe(403);
+  });
+
+  it("keeps a member's own emails from the organization's admins and viewers", async () => {
+    const { entity: member, context } = await createOrganizationUser(
+      { role: 'member' },
+      { organization: org },
+    );
+    const { entity: viewer } = await createOrganizationUser(
+      { role: 'viewer' },
+      { organization: org },
+    );
+    const { entity: memberRow } = await createEmailTemplate({
+      slug: slug(),
+      ownerModel: 'OrganizationUser',
+      organizationId: org.id,
+      userId: context.user.id,
+      locale: 'en',
+      mjml: CLEAN,
+    });
+    const rowPath = `/api/v1/emailTemplate/${memberRow.id}`;
+    const fetchAs = (user: User, organizationUser: OrganizationUser) =>
+      createTestApp({ mockUser: user, mockOrganizationUsers: [organizationUser], mount }).fetch;
+    const viewerUser = await testDb.user.findUniqueOrThrow({ where: { id: viewer.userId } });
+
+    expect((await adminFetch(get(rowPath))).status).toBe(403);
+    expect((await adminFetch(patch(rowPath, { name: 'Read it' }))).status).toBe(403);
+    expect((await fetchAs(viewerUser, viewer)(get(rowPath))).status).toBe(403);
+    expect((await fetchAs(context.user, member)(get(rowPath))).status).toBe(200);
+  });
+
+  it('refuses a slug outside the slug pattern and treats an inherited object key as an unknown slug', async () => {
+    const draft = { name: 'Bad', subject: 'Hi', mjml: CLEAN };
+    expect((await adminFetch(post(orgPath(), { ...draft, slug: 'Bad Slug!/..' }))).status).toBe(
+      422,
+    );
+    expect(
+      (await adminFetch(post(orgPath('/preview'), { mjml: CLEAN, slug: 'constructor' }))).status,
+    ).toBe(200);
+  });
+
+  it('lists its emails in every locale', async () => {
+    const created = await adminFetch(
+      post(orgPath(), {
+        slug: slug(),
+        locale: 'fr',
+        name: 'Bienvenue',
+        subject: 'Salut',
+        mjml: CLEAN,
+      }),
+    );
+    const { data: french } = await parseSuccessBody<EmailTemplate>(created);
+    const { data } = await parseSuccessBody<LibraryRow[]>(await adminFetch(get(orgPath())));
+    expect(data.map((row) => row.id)).toContain(french.id);
   });
 
   it('a user authors their own emails at /me', async () => {

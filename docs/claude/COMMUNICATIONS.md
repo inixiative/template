@@ -438,9 +438,10 @@ marketing`) without an unsubscribe link is an error in preflight; other kinds ge
 save still enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email.
 Email content errors (`isEmailContentError`) map to 422 in the error handler.
 
-**Located findings.** `runPreflight` checks the expanded email; given `sourceMjml` (the draft the
-editor sent) it maps each finding back onto that source (`locatePreflightFindings`): a token or rule
-reading an unresolved field gets the range of every place it is read (through loop bindings too); a
+**Located findings.** `runPreflight` checks the expanded email; given the `draft` (the body and subject
+as the author wrote them) it maps each finding back onto that draft (`locatePreflightFindings`): a
+token or rule reading an unresolved field gets the range of every place it is read in the body
+(through loop bindings too), or the subject as its target when only the subject reads it; a
 button with no link (`buttonsHaveLinks`, MJML's own attribute inheritance: the tag, `mj-class`,
 `mj-button` default, `mj-all`) gets its tag's range when the same tag is in the source, otherwise
 the finding stays email-level. Locating never adds or drops a finding.

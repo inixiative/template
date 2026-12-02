@@ -34,14 +34,18 @@ const sliceOf = (source: string) => (range: { from: number; to: number } | undef
 describe('locating preflight findings', () => {
   it('reports exactly the same findings with and without locating; only ranges and targets are added', async () => {
     const plain = await runPreflight(await preflightInput(DRAFT));
-    const located = await runPreflight(await preflightInput(DRAFT, { sourceMjml: DRAFT }));
+    const located = await runPreflight(
+      await preflightInput(DRAFT, { draft: { mjml: DRAFT, subject: '' } }),
+    );
 
     expect(located.findings.map(withoutPlacement)).toEqual(plain.findings.map(withoutPlacement));
     expect(located.summary).toEqual(plain.summary);
   });
 
   it('places each finding where it is, or on its target', async () => {
-    const { findings } = await runPreflight(await preflightInput(DRAFT, { sourceMjml: DRAFT }));
+    const { findings } = await runPreflight(
+      await preflightInput(DRAFT, { draft: { mjml: DRAFT, subject: '' } }),
+    );
     const byCode = (code: string) => findings.filter((finding) => finding.code === code);
 
     expect(
@@ -63,7 +67,9 @@ describe('locating preflight findings', () => {
       .replace('{{#component:footer}}', '')
       .replace('{{/component:footer}}', '');
     const plain = await runPreflight(await preflightInput(expanded));
-    const located = await runPreflight(await preflightInput(expanded, { sourceMjml: draft }));
+    const located = await runPreflight(
+      await preflightInput(expanded, { draft: { mjml: draft, subject: '' } }),
+    );
 
     expect(located.findings.map(withoutPlacement)).toEqual(plain.findings.map(withoutPlacement));
     const button = located.findings.find((finding) => finding.code === 'button.href.missing');
@@ -72,7 +78,9 @@ describe('locating preflight findings', () => {
 
   it('locates a field read inside a nested rule and inside a datetime token', async () => {
     const draft = `<mjml><mj-body><mj-section><mj-column><mj-text>{{#if rule={"all":[{"field":"recipient.notAColumn","operator":"notEmpty"}]}}}yes{{/if}}</mj-text><mj-text>On {{datetime recipient.notAColumn}}</mj-text></mj-column></mj-section></mj-body></mjml>`;
-    const { findings } = await runPreflight(await preflightInput(draft, { sourceMjml: draft }));
+    const { findings } = await runPreflight(
+      await preflightInput(draft, { draft: { mjml: draft, subject: '' } }),
+    );
     const unresolved = findings.find((finding) => finding.code === 'token.unresolved');
 
     expect(unresolved?.ranges?.map(sliceOf(draft))).toEqual([
@@ -91,10 +99,9 @@ describe('locating preflight findings', () => {
     };
 
     const [located] = locatePreflightFindings([finding], {
-      sourceMjml: draft,
+      draft: { mjml: draft, subject: '' },
       checkedMjml: draft,
-      subject: '',
-      sourceFindings: [],
+      draftFindings: [],
     });
 
     expect(located?.ranges?.map(sliceOf(draft))).toEqual(['{{m.notAColumn}}']);
@@ -104,7 +111,10 @@ describe('locating preflight findings', () => {
     const mjml =
       '<mjml><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>';
     const { findings } = await runPreflight(
-      await preflightInput(mjml, { subject: 'Hi {{recipient.notAColumn}}', sourceMjml: mjml }),
+      await preflightInput(mjml, {
+        subject: 'Hi {{recipient.notAColumn}}',
+        draft: { mjml, subject: 'Hi {{recipient.notAColumn}}' },
+      }),
     );
 
     expect(findings.find((finding) => finding.code === 'token.unresolved')?.target).toBe('subject');
@@ -126,10 +136,9 @@ describe('locating preflight findings', () => {
 
     expect(
       locatePreflightFindings([fromExpanded, unknownField], {
-        sourceMjml: DRAFT,
+        draft: { mjml: DRAFT, subject: '' },
         checkedMjml: `x${DRAFT}`,
-        subject: '',
-        sourceFindings: [],
+        draftFindings: [],
       }),
     ).toEqual([
       { ...fromExpanded, ranges: undefined, target: 'email' },
@@ -145,20 +154,20 @@ describe('locating preflight findings', () => {
       ranges: [{ from: 2, to: 13 }],
     };
     const sameTag = { ...finding, ranges: [{ from: 0, to: 11 }] };
-    const context = { checkedMjml: 'xx<mj-button>', subject: '' };
+    const context = { checkedMjml: 'xx<mj-button>' };
 
     expect(
       locatePreflightFindings([finding], {
         ...context,
-        sourceMjml: '<mj-button>',
-        sourceFindings: [sameTag],
+        draft: { mjml: '<mj-button>', subject: '' },
+        draftFindings: [sameTag],
       }),
     ).toEqual([sameTag]);
     expect(
       locatePreflightFindings([finding], {
         ...context,
-        sourceMjml: '<mj-button css-class="a">',
-        sourceFindings: [{ ...finding, ranges: [{ from: 0, to: 25 }] }],
+        draft: { mjml: '<mj-button css-class="a">', subject: '' },
+        draftFindings: [{ ...finding, ranges: [{ from: 0, to: 25 }] }],
       })[0]?.target,
     ).toBe('email');
   });

@@ -30,8 +30,11 @@ export type PreflightInput = {
   lens?: EmailLens;
   tokenUnresolvedSeverity?: PreflightSeverity;
   unsubscribeSeverity?: PreflightSeverity;
-  sourceMjml?: string;
+  draft?: PreflightDraft;
 };
+
+// The email as its author wrote it, before components expand and fields interpolate.
+export type PreflightDraft = { mjml: string; subject: string };
 
 export type PreflightCheck = (
   input: PreflightInput,

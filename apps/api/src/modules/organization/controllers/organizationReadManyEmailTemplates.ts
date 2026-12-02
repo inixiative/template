@@ -19,7 +19,7 @@ export const organizationReadManyEmailTemplatesController = makeController(
     const db = c.get('db');
     const owner = emailOwnerOfOrganization(contextResource<'organization'>(c));
     const { data, pagination } = await paginate(c, db.emailTemplate, {
-      where: ownerCascadeWhere('EmailTemplate', { ...owner, locale: 'en' }),
+      where: ownerCascadeWhere('EmailTemplate', owner),
       orderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
     });
     return respond.ok(emailTemplateLibraryRows(data, owner), { pagination });

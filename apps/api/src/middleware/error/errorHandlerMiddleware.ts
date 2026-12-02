@@ -88,7 +88,7 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
     );
 
   if (isEmailContentError(err))
-    return respondAppError(c, makeError({ status: 422, message: (err as Error).message }));
+    return respondAppError(c, makeError({ status: 422, message: err.message }));
 
   if (err instanceof AttributeValidationError)
     return respondAppError(

@@ -4,20 +4,24 @@
  * @partOf feature:email
  * @uses feature:email
  */
-import { scanTags } from '@template/email/render/authoring';
+import { scanTags, type TagAttribute, tagAttributes } from '@template/email/render/authoring';
 import { emailDirectiveEnd } from '@template/ui/lib/email/emailDirectiveEnd';
 import { EMAIL_EDITOR_PARAGRAPH_STYLE } from '@template/ui/lib/email/emailEditorParagraphStyle';
 
 const EDITABLE_TAGS = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'a']);
 
-const QUOTED_ATTRIBUTE = /\s([a-zA-Z-:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const TAG_HEAD = /^<[a-zA-Z0-9]+/;
 
 const hasOnlyEditorAttributes = (openTag: string, name: string): boolean => {
-  const attributes = [...openTag.matchAll(QUOTED_ATTRIBUTE)].map((match) => ({
-    name: (match[1] ?? '').toLowerCase(),
-    value: match[2] ?? match[3] ?? '',
-  }));
-  if (!/^<[a-zA-Z0-9]+\s*\/?>$/.test(openTag.replace(QUOTED_ATTRIBUTE, ''))) return false;
+  const head = TAG_HEAD.exec(openTag);
+  if (!head) return false;
+  const attributes = tagAttributes(openTag);
+  const end = attributes.at(-1)?.to ?? head[0].length;
+  if (!/^\s*\/?>$/.test(openTag.slice(end))) return false;
+  const isWrittenAsTheEditorWritesIt = (attribute: TagAttribute) =>
+    openTag.slice(attribute.from, attribute.to).trimStart() ===
+    `${attribute.name}="${attribute.value}"`;
+  if (!attributes.every(isWrittenAsTheEditorWritesIt)) return false;
   if (name === 'a') return attributes.every((attribute) => attribute.name === 'href');
   if (name === 'p') {
     return attributes.every(

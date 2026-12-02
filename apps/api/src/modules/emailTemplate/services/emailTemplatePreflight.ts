@@ -20,17 +20,17 @@ export const emailTemplatePreflight = async (
   input: EmailTemplatePreflightInput,
   { isLocated = true }: { isLocated?: boolean } = {},
 ): Promise<EmailTemplatePreflightResult> => {
-  const draft = await renderEmailDraft(input);
+  const rendered = await renderEmailDraft(input);
   const result = await runPreflight({
-    mjml: draft.expandedMjml,
-    subject: draft.subject,
-    html: draft.html,
-    fieldPaths: collectConditionFieldPaths(`${draft.expandedMjml}\n${input.subject ?? ''}`),
-    renderWarnings: draft.renderWarnings,
-    lens: draft.lens,
+    mjml: rendered.expandedMjml,
+    subject: rendered.subject,
+    html: rendered.html,
+    fieldPaths: collectConditionFieldPaths(`${rendered.expandedMjml}\n${input.subject ?? ''}`),
+    renderWarnings: rendered.renderWarnings,
+    lens: rendered.lens,
     tokenUnresolvedSeverity: input.slug ? 'error' : 'warning',
     unsubscribeSeverity: input.kind === 'marketing' ? 'error' : 'warning',
-    sourceMjml: isLocated ? input.mjml : undefined,
+    draft: isLocated ? { mjml: input.mjml, subject: input.subject ?? '' } : undefined,
   });
-  return { ...result, renderWarnings: draft.renderWarnings };
+  return { ...result, renderWarnings: rendered.renderWarnings };
 };

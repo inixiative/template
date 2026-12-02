@@ -4,17 +4,13 @@
  * @partOf feature:email
  * @uses none
  */
-import { tagAttributePattern } from '@template/email/render/tagAttributePattern';
+import { tagAttributes } from '@template/email/render/tagAttributes';
 import { escape as escapeHtml } from 'lodash-es';
 
 export const writeTagAttribute = (openTag: string, name: string, value: string | null): string => {
-  const pattern = tagAttributePattern(name);
-  if (value === null) return openTag.replace(pattern, '');
-  const attribute = `${name}="${escapeHtml(value)}"`;
-  if (pattern.test(openTag))
-    return openTag.replace(pattern, (_match, space: string) => `${space}${attribute}`);
-  const isSelfClosing = openTag.endsWith('/>');
-  const closeAt = isSelfClosing ? openTag.length - 2 : openTag.length - 1;
-  const head = openTag.slice(0, closeAt).replace(/\s+$/, '');
-  return `${head} ${attribute}${isSelfClosing ? ' />' : '>'}`;
+  const written = value === null ? '' : ` ${name}="${escapeHtml(value)}"`;
+  const existing = tagAttributes(openTag).find((attribute) => attribute.name === name);
+  if (existing) return openTag.slice(0, existing.from) + written + openTag.slice(existing.to);
+  const end = openTag.search(/\s*\/?>$/);
+  return openTag.slice(0, end) + written + openTag.slice(end);
 };

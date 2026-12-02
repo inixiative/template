@@ -76,6 +76,7 @@ export {
   type SystemToken,
   type SystemTokenName,
 } from '@template/email/render/systemTokens';
+export { type TagAttribute, tagAttributes } from '@template/email/render/tagAttributes';
 export { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';
 export { VOID_TAGS } from '@template/email/render/voidTags';
 export { writeTagAttribute } from '@template/email/render/writeTagAttribute';

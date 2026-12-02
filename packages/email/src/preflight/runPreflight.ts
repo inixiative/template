@@ -8,6 +8,7 @@ import { ALL_PREFLIGHT_CHECKS, SOURCE_LOCATED_CHECKS } from '@template/email/pre
 import { locatePreflightFindings } from '@template/email/preflight/locatePreflightFindings';
 import type {
   PreflightCheck,
+  PreflightDraft,
   PreflightFinding,
   PreflightInput,
   PreflightResult,
@@ -37,15 +38,15 @@ const runChecks = async (
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
 };
 
-const sourceFindingsOf = (
-  input: PreflightInput & { sourceMjml: string },
+const draftFindingsOf = (
+  input: PreflightInput & { draft: PreflightDraft },
   checks: readonly PreflightCheck[],
   checked: PreflightFinding[],
 ): Promise<PreflightFinding[]> | PreflightFinding[] =>
-  input.sourceMjml === input.mjml
+  input.draft.mjml === input.mjml
     ? checked
     : runChecks(
-        { ...input, mjml: input.sourceMjml },
+        { ...input, mjml: input.draft.mjml },
         SOURCE_LOCATED_CHECKS.filter((check) => checks.includes(check)),
       );
 
@@ -54,15 +55,14 @@ export const runPreflight = async (
   checks: readonly PreflightCheck[] = ALL_PREFLIGHT_CHECKS,
 ): Promise<PreflightResult> => {
   const checked = await runChecks(input, checks);
-  const { sourceMjml } = input;
+  const { draft } = input;
   const findings =
-    sourceMjml === undefined
+    draft === undefined
       ? checked
       : locatePreflightFindings(checked, {
-          sourceMjml,
+          draft,
           checkedMjml: input.mjml,
-          subject: input.subject,
-          sourceFindings: await sourceFindingsOf({ ...input, sourceMjml }, checks, checked),
+          draftFindings: await draftFindingsOf({ ...input, draft }, checks, checked),
         });
   return {
     findings,

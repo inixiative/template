@@ -6,6 +6,7 @@
  */
 import { PREFLIGHT_FIELD_CODES } from '@template/email/preflight/preflightFieldCodes';
 import type {
+  PreflightDraft,
   PreflightFinding,
   PreflightSourceRange,
   PreflightTarget,
@@ -21,10 +22,9 @@ const TARGET_BY_CODE: Record<string, PreflightTarget> = {
 };
 
 export type LocatePreflightFindingsContext = {
-  sourceMjml: string;
+  draft: PreflightDraft;
   checkedMjml: string;
-  subject: string;
-  sourceFindings: PreflightFinding[];
+  draftFindings: PreflightFinding[];
 };
 
 const indexFieldOccurrences = (source: string): Map<string, PreflightSourceRange[]> => {
@@ -66,7 +66,7 @@ const sourceTwinRanges = (
   const twin = sourceSame[checkedSame.indexOf(finding)];
   const isSameElement =
     sliceOf(context.checkedMjml, finding.ranges?.[0]) ===
-    sliceOf(context.sourceMjml, twin?.ranges?.[0]);
+    sliceOf(context.draft.mjml, twin?.ranges?.[0]);
   return isSameElement && twin?.ranges?.length ? twin.ranges : null;
 };
 
@@ -74,10 +74,10 @@ export const locatePreflightFindings = (
   findings: PreflightFinding[],
   context: LocatePreflightFindingsContext,
 ): PreflightFinding[] => {
-  const sourceFields = indexFieldOccurrences(context.sourceMjml);
-  const subjectFields = indexFieldOccurrences(context.subject);
+  const sourceFields = indexFieldOccurrences(context.draft.mjml);
+  const subjectFields = indexFieldOccurrences(context.draft.subject);
   const checkedByCode = groupBy(findings, 'code');
-  const sourceByCode = groupBy(context.sourceFindings, 'code');
+  const sourceByCode = groupBy(context.draftFindings, 'code');
 
   return findings.map((finding): PreflightFinding => {
     const target = TARGET_BY_CODE[finding.code];

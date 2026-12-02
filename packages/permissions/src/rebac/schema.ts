@@ -27,6 +27,7 @@ import {
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerActions,
+  ownerPrivateActions,
   rowIsThereAnd,
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
@@ -109,13 +110,12 @@ export const schemaMap: SchemaMap = {
     'db:Segment': {
       actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
     },
-    // Email templates and components: the owner walk; default and admin rows carry no owner key,
-    // so only a superadmin reaches them.
+    // Default and admin rows match no owner arm, so only a superadmin reaches them.
     'db:EmailTemplate': {
-      actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
+      actions: { ...ownerPrivateActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
     },
     'db:EmailComponent': {
-      actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
+      actions: { ...ownerPrivateActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
     },
     'db:SegmentMember': {
       actions: chainedStandardActions({
