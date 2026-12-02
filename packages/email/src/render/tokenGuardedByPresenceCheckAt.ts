@@ -16,10 +16,7 @@ const guardedPathOf = (rule: unknown): string | null => {
   return typeof field === 'string' ? field : null;
 };
 
-export const readTokenGuardedByPresenceCheck = (
-  source: string,
-  at: number,
-): GuardedToken | null => {
+export const tokenGuardedByPresenceCheckAt = (source: string, at: number): GuardedToken | null => {
   const block = parseIfBlock(source, at);
   if (!block || block.branches.length !== 2) return null;
   const [then, otherwise] = block.branches;

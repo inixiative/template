@@ -9,7 +9,7 @@ import {
   type BlockSpan,
   decodeHtmlEntities,
   parseBlockSpans,
-  readTagAttribute,
+  tagAttributeValue,
 } from '@template/email/render/authoring';
 import {
   type BlockSpansByStart,
@@ -76,7 +76,7 @@ const leafBlock = (mjml: string, child: MjmlChild, placement: Placement): EmailB
       ...base,
       kind: 'button',
       label: decodeHtmlEntities(inner.trim()),
-      href: readTagAttribute(openTag, 'href') ?? '',
+      href: tagAttributeValue(openTag, 'href') ?? '',
       openTagRange,
       innerRange: { from: child.openEnd, to: child.closeStart },
     };
@@ -86,9 +86,9 @@ const leafBlock = (mjml: string, child: MjmlChild, placement: Placement): EmailB
       ...base,
       kind: 'image',
       openTagRange,
-      src: readTagAttribute(openTag, 'src') ?? '',
-      alt: readTagAttribute(openTag, 'alt') ?? '',
-      href: readTagAttribute(openTag, 'href') ?? '',
+      src: tagAttributeValue(openTag, 'src') ?? '',
+      alt: tagAttributeValue(openTag, 'alt') ?? '',
+      href: tagAttributeValue(openTag, 'href') ?? '',
     };
   }
   if (child.name === 'mj-divider') return { ...base, kind: 'divider' };

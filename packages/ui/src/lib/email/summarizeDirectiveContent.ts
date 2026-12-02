@@ -6,9 +6,9 @@
  */
 import {
   decodeHtmlEntities,
+  fieldTokenAt,
   IF,
   parseIfBlock,
-  readFieldToken,
 } from '@template/email/render/authoring';
 import { fieldLabel } from '@template/ui/lib/email/fieldLabel';
 
@@ -41,7 +41,7 @@ const replaceFieldTokensWithLabels = (source: string): string => {
   let out = '';
   let at = 0;
   while (at < source.length) {
-    const token = readFieldToken(source, at);
+    const token = fieldTokenAt(source, at);
     if (token) {
       out += fieldLabel(token.expr);
       at += token.length;

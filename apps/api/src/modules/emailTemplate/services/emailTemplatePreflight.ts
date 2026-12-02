@@ -14,14 +14,12 @@ import {
 
 export type EmailTemplatePreflightInput = EmailDraftInput & { kind?: CommunicationKind };
 
-export type EmailTemplatePreflightResult = PreflightResult & { renderWarnings: string[] };
-
 export const emailTemplatePreflight = async (
   input: EmailTemplatePreflightInput,
   { isLocated = true }: { isLocated?: boolean } = {},
-): Promise<EmailTemplatePreflightResult> => {
+): Promise<PreflightResult> => {
   const rendered = await renderEmailDraft(input);
-  const result = await runPreflight({
+  return runPreflight({
     mjml: rendered.expandedMjml,
     subject: rendered.subject,
     html: rendered.html,
@@ -32,5 +30,4 @@ export const emailTemplatePreflight = async (
     unsubscribeSeverity: input.kind === 'marketing' ? 'error' : 'warning',
     draft: isLocated ? { mjml: input.mjml, subject: input.subject ?? '' } : undefined,
   });
-  return { ...result, renderWarnings: rendered.renderWarnings };
 };

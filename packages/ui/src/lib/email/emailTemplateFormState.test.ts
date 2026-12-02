@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { emailTemplateFormState } from '@template/ui/lib/email/emailTemplateFormState';
+import type { EmailTemplateListRow } from '@template/ui/lib/email/emailTemplateListRow';
 import { EMPTY_EMAIL_TEMPLATE_FORM_STATE } from '@template/ui/lib/email/emptyEmailTemplateFormState';
 import { isSameEmailTemplateDraftContent } from '@template/ui/lib/email/isSameEmailTemplateDraftContent';
 
@@ -21,7 +22,9 @@ const saved = {
 
 describe('emailTemplateFormState', () => {
   it('keeps only the fields the form edits', () => {
-    expect(emailTemplateFormState({ ...saved, tier: 'own' } as typeof saved)).toEqual(saved);
+    expect(emailTemplateFormState({ ...saved, ownership: 'own' } as EmailTemplateListRow)).toEqual(
+      saved,
+    );
   });
 
   it('starts a new draft as an activity email with a writable skeleton', () => {

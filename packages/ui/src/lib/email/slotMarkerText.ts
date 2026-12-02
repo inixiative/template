@@ -4,5 +4,7 @@
  * @partOf feature:email
  * @uses none
  */
+import { slotTag } from '@template/email/render/authoring';
+
 export const slotMarkerText = (slotName: string, isDefault: boolean): string =>
-  isDefault ? `{{#slot:${slotName}:default}}` : `{{#slot:${slotName}}}`;
+  `{{#${slotTag(slotName, isDefault)}}}`;

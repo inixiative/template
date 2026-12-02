@@ -27,7 +27,7 @@ const template = (id: string) => ({
   kind: 'activity',
   subject: 'Hi',
   mjml: '<mjml />',
-  tier: 'own',
+  ownership: 'own',
 });
 
 const jsonResponse = (body: unknown) =>

@@ -1,7 +1,7 @@
 import type { PreflightCheck } from '../types';
 import { buttonsHaveLinks } from './buttonsHaveLinks';
 import { imagesHaveAlt } from './imagesHaveAlt';
-import { preheaderPresent } from './preheaderPresent';
+import { previewTextPresent } from './previewTextPresent';
 import { renderWarningFindings } from './renderWarningFindings';
 import { spamTriggerPhrases } from './spamTriggerPhrases';
 import { subjectPresent } from './subjectPresent';
@@ -10,7 +10,7 @@ import { unsubscribeLinkPresent } from './unsubscribeLinkPresent';
 
 export { buttonsHaveLinks } from './buttonsHaveLinks';
 export { imagesHaveAlt } from './imagesHaveAlt';
-export { preheaderPresent } from './preheaderPresent';
+export { previewTextPresent } from './previewTextPresent';
 export { renderWarningFindings } from './renderWarningFindings';
 export { SPAM_TRIGGER_PHRASES, spamTriggerPhrases } from './spamTriggerPhrases';
 export { subjectPresent } from './subjectPresent';
@@ -19,7 +19,7 @@ export { unsubscribeLinkPresent } from './unsubscribeLinkPresent';
 
 export const ALL_PREFLIGHT_CHECKS: readonly PreflightCheck[] = [
   subjectPresent,
-  preheaderPresent,
+  previewTextPresent,
   unsubscribeLinkPresent,
   buttonsHaveLinks,
   imagesHaveAlt,

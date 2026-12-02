@@ -37,7 +37,6 @@ const RENDER_WARNING = COMPLETE.replace(
 type Body = {
   findings: { code: string; location?: string; message: string; severity: 'error' | 'warning' }[];
   summary: { errors: number; warnings: number };
-  renderWarnings: string[];
 };
 
 describe('emailTemplatePreflight', () => {
@@ -47,7 +46,6 @@ describe('emailTemplatePreflight', () => {
     expect(result).toEqual({
       findings: [],
       summary: { errors: 0, warnings: 0 },
-      renderWarnings: [],
     });
   });
 
@@ -56,7 +54,7 @@ describe('emailTemplatePreflight', () => {
 
     expect(result.findings.map((finding) => finding.code)).toEqual([
       'subject.missing',
-      'preheader.missing',
+      'previewText.missing',
       'unsubscribe.missing',
       'image.alt.missing',
       'token.unresolved',
@@ -81,9 +79,6 @@ describe('emailTemplatePreflight', () => {
       subject: 'Your weekly digest',
     });
 
-    expect(result.renderWarnings).toEqual([
-      '{{#each recipient.contacts}} did not resolve to an array',
-    ]);
     expect(result.findings.filter((finding) => finding.code === 'render.warning')).toEqual([
       {
         code: 'render.warning',
@@ -171,7 +166,7 @@ describe("emailTemplatePreflight — rules are judged through the owner's lens",
   it('a membership rule over a tag the owner can see is a clean preflight, with a lens-shaped sample recipient', async () => {
     const { entity: tag } = await createTag();
     const result = await emailTemplatePreflight({ mjml: taggedDraft(tag.id), subject: 'Digest' });
-    expect(result.renderWarnings).toEqual([]);
+    expect(result.findings).toEqual([]);
   });
 
   it("a tag outside the owner's view is reported as a rule the draft cannot evaluate", async () => {
@@ -192,8 +187,10 @@ describe("emailTemplatePreflight — rules are judged through the owner's lens",
       ownerModel: 'Organization',
       organizationId: mine.id,
     });
-    expect(result.renderWarnings).toEqual([
-      `rule names a Tag that no longer resolves: ${theirTag.id}`,
-    ]);
+    expect(
+      result.findings
+        .filter((finding) => finding.code === 'render.warning')
+        .map((finding) => finding.message),
+    ).toEqual([`rule names a Tag that no longer resolves: ${theirTag.id}`]);
   });
 });

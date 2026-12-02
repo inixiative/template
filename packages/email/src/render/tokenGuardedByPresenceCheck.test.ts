@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { canGuardToken } from '@template/email/render/canGuardToken';
 import { isGuardFallbackText } from '@template/email/render/isGuardFallbackText';
-import { readTokenGuardedByPresenceCheck } from '@template/email/render/readTokenGuardedByPresenceCheck';
 import { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';
+import { tokenGuardedByPresenceCheckAt } from '@template/email/render/tokenGuardedByPresenceCheckAt';
 
 const GUARDED =
   '{{#if rule={"all":[{"field":"recipient.firstName","operator":"exists"},{"field":"recipient.firstName","operator":"notEmpty"}]}}}{{recipient.firstName}}{{else}}there{{/if}}';
@@ -18,7 +18,7 @@ describe('tokenGuardedByPresenceCheck', () => {
 
   it('reads back exactly what it writes', () => {
     const written = tokenGuardedByPresenceCheck('data.mission.name', 'your mission');
-    expect(readTokenGuardedByPresenceCheck(`Hi ${written}!`, 3)).toEqual({
+    expect(tokenGuardedByPresenceCheckAt(`Hi ${written}!`, 3)).toEqual({
       path: 'data.mission.name',
       fallback: 'your mission',
       end: 3 + written.length,
@@ -56,7 +56,7 @@ describe('isGuardFallbackText', () => {
   });
 });
 
-describe('readTokenGuardedByPresenceCheck', () => {
+describe('tokenGuardedByPresenceCheckAt', () => {
   it('reads nothing that the writer would not write', () => {
     const entity = GUARDED.replace('there', 'friends &amp; family');
     const loopBinding = GUARDED.replaceAll('recipient.firstName', 'item.name');
@@ -73,6 +73,6 @@ describe('readTokenGuardedByPresenceCheck', () => {
       '{"field":"recipient.firstName","operator":"notEmpty"},{"field":"recipient.firstName","operator":"exists"}',
     );
     for (const source of [entity, loopBinding, otherBody, existsOnly, reordered])
-      expect(readTokenGuardedByPresenceCheck(source, 0)).toBeNull();
+      expect(tokenGuardedByPresenceCheckAt(source, 0)).toBeNull();
   });
 });

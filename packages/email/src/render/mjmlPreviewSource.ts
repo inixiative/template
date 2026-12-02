@@ -9,7 +9,7 @@ import { scanTags } from '@template/email/render/scanTags';
 
 const COMMENT = /<!--[\s\S]*?-->/g;
 
-export const readMjmlPreviewSource = (mjml: string): string => {
+export const mjmlPreviewSource = (mjml: string): string => {
   const tags = scanTags(maskHtmlComments(mjml)).filter((tag) => tag.to !== -1);
   const headOpen = tags.find((tag) => tag.name === 'mj-head' && !tag.isClose && !tag.isSelfClose);
   const headClose =

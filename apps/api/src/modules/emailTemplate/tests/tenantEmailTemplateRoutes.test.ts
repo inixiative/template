@@ -33,7 +33,7 @@ type Finding = {
   ranges?: { from: number; to: number }[];
   target?: string;
 };
-type LibraryRow = EmailTemplate & { tier: 'own' | 'inherited' };
+type LibraryRow = EmailTemplate & { ownership: 'own' | 'inherited' };
 
 const mount: MountFn[] = [
   (app) => {
@@ -128,27 +128,27 @@ describe('tenant email template routes', () => {
     expect(failing.status).toBe(422);
   });
 
-  it('lists its own emails and the defaults it inherits, tagged by tier; deleting its row falls back to the default', async () => {
+  it('lists its own emails and the defaults it inherits, tagged own or inherited; deleting its row falls back to the default', async () => {
     const shared = slug();
     await createEmailTemplate({ slug: shared, ownerModel: 'default', locale: 'en', mjml: CLEAN });
     const { data: own } = await parseSuccessBody<EmailTemplate>(
       await adminFetch(post(orgPath(), { slug: shared, name: 'Ours', subject: 'Hi', mjml: CLEAN })),
     );
 
-    const tiersOf = async () => {
+    const ownershipOf = async () => {
       const { data } = await parseSuccessBody<LibraryRow[]>(await adminFetch(get(orgPath())));
       return data
         .filter((row) => row.slug === shared)
-        .map((row) => [row.ownerModel, row.tier])
+        .map((row) => [row.ownerModel, row.ownership])
         .sort();
     };
-    expect(await tiersOf()).toEqual([
+    expect(await ownershipOf()).toEqual([
       ['Organization', 'own'],
       ['default', 'inherited'],
     ]);
 
     expect((await adminFetch(del(`/api/v1/emailTemplate/${own.id}`))).status).toBe(204);
-    expect(await tiersOf()).toEqual([['default', 'inherited']]);
+    expect(await ownershipOf()).toEqual([['default', 'inherited']]);
   });
 
   it('updates its own email through the save path, held to preflight', async () => {

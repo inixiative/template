@@ -5,8 +5,8 @@
  * @uses primitive:sdk
  */
 import { useMutation } from '@tanstack/react-query';
+import { RENDER_WARNING_CODE } from '@template/email/preflight';
 import { describeError } from '@template/ui/lib/describeError';
-import { countPreflightSeverities } from '@template/ui/lib/email/countPreflightSeverities';
 import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
 import { emailAuthoringQueries } from '@template/ui/lib/email/emailAuthoringQueries';
 import type { EmailTemplateDraft } from '@template/ui/lib/email/emailTemplateDraft';
@@ -49,11 +49,11 @@ const fetchPreflightReport = async (
       kind: draft.kind,
     },
   });
-  const groups = groupPreflightFindings(data.findings);
   return {
-    groups,
-    summary: countPreflightSeverities(groups),
-    renderWarningCount: data.renderWarnings.length,
+    groups: groupPreflightFindings(data.findings),
+    summary: data.summary,
+    renderWarningCount: data.findings.filter((finding) => finding.code === RENDER_WARNING_CODE)
+      .length,
   };
 };
 

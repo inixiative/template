@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses feature:email
  */
-import { readFieldToken, readTokenGuardedByPresenceCheck } from '@template/email/render/authoring';
+import { fieldTokenAt, tokenGuardedByPresenceCheckAt } from '@template/email/render/authoring';
 import { emailDirectiveEnd } from '@template/ui/lib/email/emailDirectiveEnd';
 import type { EmailFieldAttrs } from '@template/ui/lib/email/emailEditorDocumentTypes';
 import { escape as escapeHtml } from 'lodash-es';
@@ -19,9 +19,7 @@ export const renderEmailTokensAsEditorHtml = (
   let out = '';
   let at = 0;
   while (at < source.length) {
-    const guarded = source.startsWith('{{#', at)
-      ? readTokenGuardedByPresenceCheck(source, at)
-      : null;
+    const guarded = source.startsWith('{{#', at) ? tokenGuardedByPresenceCheckAt(source, at) : null;
     if (guarded) {
       out += fieldSpan({ expr: guarded.path, fallback: guarded.fallback });
       at = guarded.end;
@@ -33,7 +31,7 @@ export const renderEmailTokensAsEditorHtml = (
       at = end;
       continue;
     }
-    const token = readFieldToken(source, at);
+    const token = fieldTokenAt(source, at);
     if (token) {
       out += fieldSpan({ expr: token.expr, fallback: null });
       at += token.length;

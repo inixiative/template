@@ -11,7 +11,7 @@ export type FieldToken = { expr: string; length: number };
 
 const PLAIN = new RegExp(TOKEN_PATTERN.source, 'y');
 
-export const readFieldToken = (source: string, at = 0): FieldToken | null => {
+export const fieldTokenAt = (source: string, at = 0): FieldToken | null => {
   if (!source.startsWith('{{', at)) return null;
   if (source.startsWith(DATETIME, at)) {
     const token = datetimeTokenAt(source, at);

@@ -6,17 +6,20 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { emailOwnerOfOrganization } from '#/modules/emailTemplate/services/emailOwnerOfOrganization';
 import { emailTemplateRuleSurface } from '#/modules/emailTemplate/services/emailTemplateRuleSurface';
 import { organizationRuleSurfaceEmailTemplateRoute } from '#/modules/organization/routes/organizationRuleSurfaceEmailTemplate';
 
 export const organizationRuleSurfaceEmailTemplateController = makeController(
   organizationRuleSurfaceEmailTemplateRoute,
   async (c, respond) => {
+    const owner = {
+      ownerModel: 'Organization' as const,
+      organizationId: contextResource<'organization'>(c).id,
+    };
     const { slug, locale = 'en' } = c.req.valid('json');
     return respond.ok(
       await emailTemplateRuleSurface(slug, {
-        ...emailOwnerOfOrganization(contextResource<'organization'>(c)),
+        ...owner,
         locale,
       }),
     );

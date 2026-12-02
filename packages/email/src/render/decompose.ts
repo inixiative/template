@@ -7,15 +7,13 @@
 import { DivergentDuplicateSlugError } from '@template/email/errors/DivergentDuplicateSlugError';
 import { type ComponentNode, collectSlugsFromNodes, type Node } from '@template/email/render/nodes';
 import { parseBlocks } from '@template/email/render/parseBlocks';
+import { slotTag } from '@template/email/render/slotTag';
 
 export type ResolveCascade = (slug: string) => string | undefined;
 
 export type ComponentWrite = { slug: string; mjml: string; refs: string[] };
 
 export type DecomposeResult = { mjml: string; refs: string[]; writes: ComponentWrite[] };
-
-const slotTag = (name: string, isDefault: boolean): string =>
-  `slot:${name}${isDefault ? ':default' : ''}`;
 
 export const serializeNodesToMjml = (nodes: Node[]): string =>
   nodes

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { readInheritedAttribute } from '@template/email/render/readInheritedAttribute';
-import { readTagAttribute } from '@template/email/render/readTagAttribute';
+import { makeInheritedAttributeLookup } from '@template/email/render/makeInheritedAttributeLookup';
 import { scanBodyTags } from '@template/email/render/scanBodyTags';
 import { scanTags } from '@template/email/render/scanTags';
+import { tagAttributeValue } from '@template/email/render/tagAttributeValue';
 
 describe('scanTags', () => {
   it('reads a "<" that does not start a tag name as text, not as a tag', () => {
@@ -29,7 +29,7 @@ describe('scanTags', () => {
     const openTag = source.slice(open?.from, open?.to);
 
     expect(openTag).toBe('<mj-button href="https://x.y/?a>b">');
-    expect(readTagAttribute(openTag, 'href')).toBe('https://x.y/?a>b');
+    expect(tagAttributeValue(openTag, 'href')).toBe('https://x.y/?a>b');
   });
 });
 
@@ -48,15 +48,15 @@ describe('scanBodyTags', () => {
   });
 });
 
-describe('readInheritedAttribute', () => {
+describe('makeInheritedAttributeLookup', () => {
   it('reads the tag, then its mj-class, then the tag default, then mj-all', () => {
     const source =
       '<mjml><mj-head><mj-attributes><mj-all href="all" /><mj-class name="cta" href="class" /><mj-button href="default" /></mj-attributes></mj-head></mjml>';
-    const hrefOf = readInheritedAttribute(source, 'mj-button', 'href');
+    const hrefOf = makeInheritedAttributeLookup(source, 'mj-button', 'href');
 
     expect(hrefOf('<mj-button href="own">')).toBe('own');
     expect(hrefOf('<mj-button mj-class="cta">')).toBe('class');
     expect(hrefOf('<mj-button>')).toBe('default');
-    expect(readInheritedAttribute(source, 'mj-image', 'href')('<mj-image>')).toBe('all');
+    expect(makeInheritedAttributeLookup(source, 'mj-image', 'href')('<mj-image>')).toBe('all');
   });
 });

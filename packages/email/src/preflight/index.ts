@@ -2,7 +2,7 @@ export {
   ALL_PREFLIGHT_CHECKS,
   buttonsHaveLinks,
   imagesHaveAlt,
-  preheaderPresent,
+  previewTextPresent,
   renderWarningFindings,
   SOURCE_LOCATED_CHECKS,
   SPAM_TRIGGER_PHRASES,

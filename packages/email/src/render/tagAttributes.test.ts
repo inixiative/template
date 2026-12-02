@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
-import { readTagAttribute } from '@template/email/render/readTagAttribute';
+import { openTagWithAttribute } from '@template/email/render/openTagWithAttribute';
 import { tagAttributes } from '@template/email/render/tagAttributes';
-import { writeTagAttribute } from '@template/email/render/writeTagAttribute';
+import { tagAttributeValue } from '@template/email/render/tagAttributeValue';
 
 const DISGUISED = `<mj-button title="see href='https://evil'">`;
 
@@ -17,17 +17,17 @@ describe('tagAttributes', () => {
       ['padding', '4'],
       ['hidden', undefined],
     ]);
-    expect(readTagAttribute(DISGUISED, 'href')).toBeUndefined();
+    expect(tagAttributeValue(DISGUISED, 'href')).toBeUndefined();
   });
 
   it('writes, replaces and removes an attribute without touching another attribute’s value', () => {
-    expect(writeTagAttribute(DISGUISED, 'href', 'https://good')).toBe(
+    expect(openTagWithAttribute(DISGUISED, 'href', 'https://good')).toBe(
       `<mj-button title="see href='https://evil'" href="https://good">`,
     );
-    expect(writeTagAttribute('<mj-image src="a" alt="b" />', 'alt', 'c & d')).toBe(
+    expect(openTagWithAttribute('<mj-image src="a" alt="b" />', 'alt', 'c & d')).toBe(
       '<mj-image src="a" alt="c &amp; d" />',
     );
-    expect(writeTagAttribute('<mj-image src="a" alt="b" />', 'src', null)).toBe(
+    expect(openTagWithAttribute('<mj-image src="a" alt="b" />', 'src', null)).toBe(
       '<mj-image alt="b" />',
     );
   });

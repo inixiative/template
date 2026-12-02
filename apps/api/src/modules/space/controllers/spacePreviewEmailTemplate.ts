@@ -6,17 +6,22 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { emailOwnerOfSpace } from '#/modules/emailTemplate/services/emailOwnerOfSpace';
 import { emailTemplatePreview } from '#/modules/emailTemplate/services/emailTemplatePreview';
 import { spacePreviewEmailTemplateRoute } from '#/modules/space/routes/spacePreviewEmailTemplate';
 
 export const spacePreviewEmailTemplateController = makeController(
   spacePreviewEmailTemplateRoute,
   async (c, respond) => {
+    const space = contextResource<'space'>(c);
+    const owner = {
+      ownerModel: 'Space' as const,
+      organizationId: space.organizationId,
+      spaceId: space.id,
+    };
     return respond.ok(
       await emailTemplatePreview({
         ...c.req.valid('json'),
-        ...emailOwnerOfSpace(contextResource<'space'>(c)),
+        ...owner,
       }),
     );
   },

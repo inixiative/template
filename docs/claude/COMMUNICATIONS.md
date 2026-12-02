@@ -85,7 +85,7 @@ packages/email/src/
 ├── client/               # Email providers (adapter): resend.ts, console.ts, types.ts
 │   └── verification/     # Address verification (bouncer, noop)
 ├── errors/               # EmailRenderError, MjmlValidationError, DivergentDuplicateSlugError, ...
-├── preflight/            # runPreflight + checks (alt text, preheader, unsubscribe link, ...)
+├── preflight/            # runPreflight + checks (alt text, preview text, unsubscribe link, ...)
 ├── render/               # Template pipeline
 │   ├── parseBlocks.ts    # MJML → text/component/slot node tree
 │   ├── decompose.ts      # Component extraction: strip inline bodies, collect refs + component writes
@@ -423,7 +423,7 @@ owner key, so no walk reaches it.
 
 | Route | What it does |
 |---|---|
-| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), each tagged `tier: own \| inherited` |
+| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), each tagged `ownership: own \| inherited` |
 | `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
 | `POST …/emailTemplates/preview` | Render an unsaved draft with sample data: html, subject, inbox `previewText` and `fromName` |
 | `POST …/emailTemplates/preflight` | Findings for a draft, located on the source that was sent (`ranges`, or a `target` of `subject` / `previewText` / `email`) |
@@ -448,7 +448,7 @@ the finding stays email-level. Locating never adds or drops a finding.
 
 **Fallback guard.** `tokenGuardedByPresenceCheck(path, fallback)` writes
 `{{#if rule={"all":[exists, notEmpty]}}}{{path}}{{else}}fallback{{/if}}`, so an empty string falls
-back as well as a missing value; `readTokenGuardedByPresenceCheck` reads back exactly what it writes
+back as well as a missing value; `tokenGuardedByPresenceCheckAt` reads back exactly what it writes
 and nothing else. The token validator's "may be empty" hint names the same rule.
 
 **Deferred (documented, not built):**

@@ -18,7 +18,7 @@ import { groupBy } from 'lodash-es';
 
 const TARGET_BY_CODE: Record<string, PreflightTarget> = {
   'subject.missing': 'subject',
-  'preheader.missing': 'previewText',
+  'previewText.missing': 'previewText',
 };
 
 export type LocatePreflightFindingsContext = {

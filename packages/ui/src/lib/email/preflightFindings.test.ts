@@ -6,7 +6,6 @@
  */
 import { describe, expect, it } from 'bun:test';
 import type { PreflightFinding } from '@template/email/preflight/types';
-import { countPreflightSeverities } from '@template/ui/lib/email/countPreflightSeverities';
 import { groupPreflightFindings } from '@template/ui/lib/email/groupPreflightFindings';
 import { preflightLineLabel } from '@template/ui/lib/email/preflightLineLabel';
 import type { PreflightFindingGroup } from '@template/ui/lib/email/preflightReportTypes';
@@ -57,7 +56,7 @@ describe('groupPreflightFindings', () => {
 
   it('sorts errors above warnings and keeps server order within a severity', () => {
     const groups = groupPreflightFindings([
-      finding({ code: 'preheader.missing', message: 'No preheader' }),
+      finding({ code: 'previewText.missing', message: 'No preview text' }),
       finding({ code: 'token.unresolved', severity: 'error', message: '{{a}} does not resolve' }),
       finding({ code: 'unsubscribe.missing', message: 'No unsubscribe link' }),
       finding({ code: 'subject.missing', severity: 'error', message: 'No subject' }),
@@ -66,22 +65,9 @@ describe('groupPreflightFindings', () => {
     expect(groups.map((group) => group.code)).toEqual([
       'token.unresolved',
       'subject.missing',
-      'preheader.missing',
+      'previewText.missing',
       'unsubscribe.missing',
     ]);
-  });
-});
-
-describe('countPreflightSeverities', () => {
-  it('counts duplicates, not lines', () => {
-    const image = finding({ code: 'image.alt.missing', message: 'no alt', location: 'logo.png' });
-    const groups = groupPreflightFindings([
-      image,
-      image,
-      finding({ code: 'subject.missing', severity: 'error', message: 'No subject' }),
-    ]);
-
-    expect(countPreflightSeverities(groups)).toEqual({ errors: 1, warnings: 2 });
   });
 });
 

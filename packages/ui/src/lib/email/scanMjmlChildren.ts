@@ -4,15 +4,9 @@
  * @partOf feature:email
  * @uses feature:email
  */
-import {
-  EACH,
-  IF,
-  parseEachBlock,
-  parseIfBlock,
-  scanTags,
-  VOID_TAGS,
-} from '@template/email/render/authoring';
+import { scanTags, VOID_TAGS } from '@template/email/render/authoring';
 import type { BlockSpansByStart } from '@template/ui/lib/email/blockSpansByStart';
+import { emailDirectiveEnd } from '@template/ui/lib/email/emailDirectiveEnd';
 
 export type MjmlChild =
   | { type: 'element'; name: string; from: number; to: number; openEnd: number; closeStart: number }
@@ -64,12 +58,6 @@ const readElement = (source: string, at: number, limit: number): MjmlChild | nul
   };
 };
 
-const readDirectiveEnd = (source: string, at: number, limit: number): number | null => {
-  if (source.startsWith(IF, at)) return parseIfBlock(source.slice(0, limit), at)?.end ?? null;
-  if (source.startsWith(EACH, at)) return parseEachBlock(source.slice(0, limit), at)?.end ?? null;
-  return null;
-};
-
 const nextBoundary = (source: string, from: number, limit: number) => {
   const candidates = [source.indexOf('<', from + 1), source.indexOf('{{', from + 1)].filter(
     (index) => index !== -1 && index < limit,
@@ -108,7 +96,7 @@ export const scanMjmlChildren = (
       continue;
     }
     if (source.startsWith('{{#', at)) {
-      const end = readDirectiveEnd(source, at, limit);
+      const end = emailDirectiveEnd(source.slice(0, limit), at);
       const to = end ?? nextBoundary(source, at, limit);
       children.push({
         type: 'directive',

@@ -5,7 +5,7 @@
  * @uses none
  */
 
-import { writeTagAttribute } from '@template/email/render/authoring';
+import { openTagWithAttribute } from '@template/email/render/authoring';
 import type { ButtonBlock } from '@template/ui/lib/email/emailBlockTypes';
 import { spliceSourceRange } from '@template/ui/lib/email/spliceSourceRange';
 import { escape as escapeHtml } from 'lodash-es';
@@ -22,6 +22,6 @@ export const updateButtonBlock = (
   return spliceSourceRange(
     withLabel,
     block.openTagRange,
-    writeTagAttribute(openTag, 'href', href.trim()),
+    openTagWithAttribute(openTag, 'href', href.trim()),
   );
 };

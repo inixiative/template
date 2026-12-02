@@ -10,5 +10,5 @@ import { EmailTemplateScalarSchema } from '@template/db';
 export const emailTemplateReadResponseSchema = EmailTemplateScalarSchema;
 
 export const emailTemplateLibraryRowSchema = EmailTemplateScalarSchema.extend({
-  tier: z.enum(['own', 'inherited']),
+  ownership: z.enum(['own', 'inherited']),
 });

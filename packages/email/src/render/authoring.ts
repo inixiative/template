@@ -31,6 +31,8 @@ export {
   RESERVED_SCOPE_ROOTS,
   TOKEN_PATTERN,
 } from '@template/email/render/conditionParser';
+export { isStructurallyBalanced } from '@template/email/render/conditionParser/isStructurallyBalanced';
+export { isUsableLoopBindingName } from '@template/email/render/conditionParser/isUsableLoopBindingName';
 export { decodeHtmlEntities } from '@template/email/render/decodeHtmlEntities';
 export {
   type ComponentWrite,
@@ -41,8 +43,12 @@ export {
   serializeNodesToMjml,
 } from '@template/email/render/decompose';
 export { encodeHtmlEntities } from '@template/email/render/encodeHtmlEntities';
+export { type FieldToken, fieldTokenAt } from '@template/email/render/fieldTokenAt';
 export { isGuardFallbackText } from '@template/email/render/isGuardFallbackText';
+export { makeInheritedAttributeLookup } from '@template/email/render/makeInheritedAttributeLookup';
 export { canNestMjml, MJML_CHILD_TAGS } from '@template/email/render/mjmlNesting';
+export { mjmlPreviewSource } from '@template/email/render/mjmlPreviewSource';
+export { mjmlPreviewText } from '@template/email/render/mjmlPreviewText';
 export type {
   BlockSpan,
   ComponentNode,
@@ -50,17 +56,9 @@ export type {
   SlotNode,
   TextNode,
 } from '@template/email/render/nodes';
+export { openTagWithAttribute } from '@template/email/render/openTagWithAttribute';
 export { parseBlockSpans } from '@template/email/render/parseBlockSpans';
 export { parseBlocks } from '@template/email/render/parseBlocks';
-export { type FieldToken, readFieldToken } from '@template/email/render/readFieldToken';
-export { readInheritedAttribute } from '@template/email/render/readInheritedAttribute';
-export { readMjmlPreviewSource } from '@template/email/render/readMjmlPreviewSource';
-export { readMjmlPreviewText } from '@template/email/render/readMjmlPreviewText';
-export { readTagAttribute } from '@template/email/render/readTagAttribute';
-export {
-  type GuardedToken,
-  readTokenGuardedByPresenceCheck,
-} from '@template/email/render/readTokenGuardedByPresenceCheck';
 export {
   type ComponentRegion,
   collapseComponentBodies,
@@ -71,12 +69,17 @@ export {
 } from '@template/email/render/regions';
 export { scanBodyTags } from '@template/email/render/scanBodyTags';
 export { type MjmlTag, scanTags } from '@template/email/render/scanTags';
+export { slotTag } from '@template/email/render/slotTag';
 export {
   SYSTEM_TOKENS,
   type SystemToken,
   type SystemTokenName,
 } from '@template/email/render/systemTokens';
 export { type TagAttribute, tagAttributes } from '@template/email/render/tagAttributes';
+export { tagAttributeValue } from '@template/email/render/tagAttributeValue';
 export { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';
+export {
+  type GuardedToken,
+  tokenGuardedByPresenceCheckAt,
+} from '@template/email/render/tokenGuardedByPresenceCheckAt';
 export { VOID_TAGS } from '@template/email/render/voidTags';
-export { writeTagAttribute } from '@template/email/render/writeTagAttribute';

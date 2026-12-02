@@ -12,5 +12,5 @@ export type EmailTemplateFormState = Pick<
   'id' | 'name' | 'slug' | 'locale' | 'kind' | 'subject' | 'mjml'
 >;
 
-export const emailTemplateFormState = (template: EmailTemplateFormState): EmailTemplateFormState =>
+export const emailTemplateFormState = (template: EmailTemplateListRow): EmailTemplateFormState =>
   pick(template, ['id', 'name', 'slug', 'locale', 'kind', 'subject', 'mjml']);

@@ -5,11 +5,11 @@
  * @uses none
  */
 import { describe, expect, it } from 'bun:test';
+import { editablePreviewText } from '@template/ui/lib/email/editablePreviewText';
 import type { EmailBlock } from '@template/ui/lib/email/emailBlockTypes';
 import { insertEmailBlock } from '@template/ui/lib/email/insertEmailBlock';
 import { newEmailBlockSource } from '@template/ui/lib/email/newEmailBlockSource';
 import { parseEmailBlocks } from '@template/ui/lib/email/parseEmailBlocks';
-import { readPreviewText } from '@template/ui/lib/email/readPreviewText';
 import { removeEmailBlock } from '@template/ui/lib/email/removeEmailBlock';
 import { swapEmailBlocks } from '@template/ui/lib/email/swapEmailBlocks';
 import { updateButtonBlock } from '@template/ui/lib/email/updateButtonBlock';
@@ -284,7 +284,7 @@ describe('components, slots and unreadable directives', () => {
 
 describe('preview text', () => {
   it('reads nothing when the email has no <mj-preview>', () => {
-    expect(readPreviewText(WELCOME)).toBe('');
+    expect(editablePreviewText(WELCOME)).toBe('');
   });
 
   it('decodes the text but keeps a directive’s source byte for byte', () => {
@@ -295,6 +295,6 @@ describe('preview text', () => {
       `<mjml><mj-head><mj-preview>See you &amp; soon ${directive}</mj-preview></mj-head>`,
     );
 
-    expect(readPreviewText(stored)).toBe(`See you & soon ${directive}`);
+    expect(editablePreviewText(stored)).toBe(`See you & soon ${directive}`);
   });
 });

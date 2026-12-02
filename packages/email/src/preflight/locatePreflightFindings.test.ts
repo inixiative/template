@@ -57,7 +57,7 @@ describe('locating preflight findings', () => {
       '{{#if rule={"field":"recipient.notAColumn","operator":"notEmpty"}}}yes{{/if}}',
     ]);
     expect(byCode('subject.missing')[0]?.target).toBe('subject');
-    expect(byCode('preheader.missing')[0]?.target).toBe('previewText');
+    expect(byCode('previewText.missing')[0]?.target).toBe('previewText');
     expect(byCode('unsubscribe.missing')[0]?.target).toBe('email');
   });
 

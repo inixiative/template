@@ -19,5 +19,5 @@ export const adminEmailTemplatePreflightRoute = actionRoute({
   bodySchema: emailTemplatePreflightBodySchema,
   responseSchema: emailTemplatePreflightResponseSchema,
   description:
-    'Deliverability preflight for an unsaved draft: renders it with sample data and reports content findings (subject, preheader, unsubscribe link, image alt text, tokens that do not resolve, spam-trigger phrases). Observation only — nothing is persisted or blocked.',
+    'Deliverability preflight for an unsaved draft: renders it with sample data and reports content findings (subject, preview text, unsubscribe link, image alt text, tokens that do not resolve, spam-trigger phrases). Nothing is persisted; saving runs the same checks and refuses a draft with errors.',
 });

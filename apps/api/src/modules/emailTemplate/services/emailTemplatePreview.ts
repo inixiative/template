@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses primitive:shared
  */
-import { readMjmlPreviewText } from '@template/email/render/authoring';
+import { mjmlPreviewText } from '@template/email/render/authoring';
 import {
   type EmailDraftInput,
   renderEmailDraft,
@@ -26,7 +26,7 @@ export const emailTemplatePreview = async (
   return {
     html: draft.html,
     subject: draft.subject,
-    previewText: readMjmlPreviewText(draft.interpolatedMjml).trim(),
+    previewText: mjmlPreviewText(draft.interpolatedMjml).trim(),
     fromName: String(SAMPLE_VARIABLES.sender?.name ?? ''),
     renderWarnings: draft.renderWarnings,
   };

@@ -58,7 +58,7 @@ const findElement = (mjml: string, name: string, from: number, to: number) => {
   return child?.type === 'element' ? child : undefined;
 };
 
-export const writePreviewText = (mjml: string, text: string): string => {
+export const mjmlWithPreviewText = (mjml: string, text: string): string => {
   const root = findElement(mjml, 'mjml', 0, mjml.length);
   const head = root && findElement(mjml, 'mj-head', root.openEnd, root.closeStart);
   const preview = head && findElement(mjml, 'mj-preview', head.openEnd, head.closeStart);

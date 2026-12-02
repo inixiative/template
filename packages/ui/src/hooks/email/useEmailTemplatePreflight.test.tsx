@@ -23,8 +23,16 @@ const SUBJECT_MISSING = {
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-const preflightResponse = (findings: unknown[], renderWarnings: string[] = []) =>
-  jsonResponse({ data: { findings, summary: { errors: 0, warnings: 0 }, renderWarnings } });
+const preflightResponse = (findings: { severity: string }[]) =>
+  jsonResponse({
+    data: {
+      findings,
+      summary: {
+        errors: findings.filter((finding) => finding.severity === 'error').length,
+        warnings: findings.filter((finding) => finding.severity !== 'error').length,
+      },
+    },
+  });
 
 const initialState = useAppStore.getState();
 
@@ -45,8 +53,8 @@ const stubFetch = (handler: (request: RecordedRequest) => Response | Promise<Res
   );
 };
 
-const respondWith = (findings: unknown[], renderWarnings: string[] = []) =>
-  stubFetch(() => preflightResponse(findings, renderWarnings));
+const respondWith = (findings: { severity: string }[]) =>
+  stubFetch(() => preflightResponse(findings));
 
 type PreflightArgs = Parameters<typeof useEmailTemplatePreflight>[0];
 
@@ -155,10 +163,10 @@ describe('useEmailTemplatePreflight', () => {
   });
 
   it('drops render warnings from the list but still reports that they exist', async () => {
-    respondWith(
-      [{ code: 'render.warning', severity: 'error', message: 'empty each' }, SUBJECT_MISSING],
-      ['empty each'],
-    );
+    respondWith([
+      { code: 'render.warning', severity: 'error', message: 'empty each' },
+      SUBJECT_MISSING,
+    ]);
 
     const { result } = renderPreflight();
     act(() => result.current.run());
@@ -166,6 +174,7 @@ describe('useEmailTemplatePreflight', () => {
     await waitFor(() => expect(result.current.report?.groups).toHaveLength(1));
     expect(result.current.report?.groups[0]?.code).toBe('subject.missing');
     expect(result.current.report?.renderWarningCount).toBe(1);
+    expect(result.current.report?.summary).toEqual({ errors: 2, warnings: 0 });
   });
 
   it('flags findings that no longer describe the document on screen', async () => {

@@ -34,6 +34,5 @@ export const emailTemplatePreflightResponseSchema = z
   .object({
     findings: z.array(emailTemplatePreflightFindingSchema),
     summary: z.object({ errors: z.number(), warnings: z.number() }),
-    renderWarnings: z.array(z.string()),
   })
   .openapi('EmailTemplatePreflight');
