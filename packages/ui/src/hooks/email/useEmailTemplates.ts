@@ -4,19 +4,18 @@
  * @partOf feature:email
  * @uses primitive:sdk
  */
+
 import { useInfiniteDataQuery } from '@template/ui/hooks/useInfiniteDataQuery';
-import {
-  type EmailTemplateListQuery,
-  emailTemplateContextQueries,
-} from '@template/ui/lib/email/emailTemplateContextQueries';
+import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
+import { emailAuthoringQueries } from '@template/ui/lib/email/emailAuthoringQueries';
+import type { EmailTemplateListQuery } from '@template/ui/lib/email/emailTemplateContextQueries';
 import type { EmailTemplateListRow } from '@template/ui/lib/email/emailTemplateListRow';
-import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useEffect } from 'react';
 
 const emailTemplatesListQuery: EmailTemplateListQuery = { pageSize: 1000 };
 
-export const useEmailTemplates = (context: AuthenticatedContext) => {
-  const queries = emailTemplateContextQueries(context);
+export const useEmailTemplates = (context: EmailAuthoringContext) => {
+  const queries = emailAuthoringQueries(context);
   const { data, queryKey, isLoading, isError, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useInfiniteDataQuery<EmailTemplateListRow>({
       queryKey: queries.readManyQueryKey(emailTemplatesListQuery),

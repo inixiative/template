@@ -119,7 +119,7 @@ describe('useEmailTemplatePreview', () => {
     expect(result.current.report?.summary).toEqual({ errors: 1, warnings: 0 });
   });
 
-  it('previews against the organization, or the admin route, by context', async () => {
+  it("previews against the organization, or the admin route at the context's platform tier", async () => {
     respondWith([]);
 
     const organization = renderPreview({
@@ -127,13 +127,17 @@ describe('useEmailTemplatePreview', () => {
       context: { type: 'organization', organization: { id: 'org-1' } } as PreviewArgs['context'],
     });
     await waitFor(() => expect(organization.result.current.report).not.toBeNull(), SETTLED);
-    const admin = renderPreview({ ...defaultArgs, context: { type: 'admin' } });
+    const admin = renderPreview({
+      ...defaultArgs,
+      context: { type: 'admin', ownerModel: 'admin' },
+    });
     await waitFor(() => expect(admin.result.current.report).not.toBeNull(), SETTLED);
 
     expect(requests.map(pathOf)).toEqual([
       '/api/v1/organization/org-1/emailTemplates/preview',
       '/api/admin/emailTemplate/preview',
     ]);
+    expect(requests[1]?.body.ownerModel).toBe('admin');
   });
 
   it('leaves the slug off a draft that has never been saved', async () => {

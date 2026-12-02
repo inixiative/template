@@ -6,8 +6,6 @@
  */
 import type { QueryKey } from '@tanstack/react-query';
 import {
-  emailTemplateDelete,
-  emailTemplateUpdate,
   type MeReadManyEmailTemplatesData,
   meCreateEmailTemplate,
   mePreviewEmailTemplate,
@@ -26,37 +24,35 @@ import {
   spaceRuleSurfaceEmailTemplate,
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
+import { emailTemplateRowQueries } from '@template/ui/lib/email/emailTemplateRowQueries';
 import { makeContextQueries } from '@template/ui/lib/makeContextQueries';
 
 export type EmailTemplateListQuery = NonNullable<MeReadManyEmailTemplatesData['query']>;
-type ReadManyOptions = Parameters<typeof meReadManyEmailTemplates>[0];
-type CreateOptions = Parameters<typeof meCreateEmailTemplate>[0];
-type PreviewOptions = Parameters<typeof mePreviewEmailTemplate>[0];
-type RuleSurfaceOptions = Parameters<typeof meRuleSurfaceEmailTemplate>[0];
-
-const updateEmailTemplate = apiMutation((opts: Parameters<typeof emailTemplateUpdate>[0]) =>
-  emailTemplateUpdate({ ...opts, throwOnError: true }),
-);
-
-const deleteEmailTemplate = apiMutation((opts: Parameters<typeof emailTemplateDelete>[0]) =>
-  emailTemplateDelete({ ...opts, throwOnError: true }),
-);
+export type EmailTemplateReadManyOptions = Parameters<typeof meReadManyEmailTemplates>[0];
+export type EmailTemplateCreateOptions = Parameters<typeof meCreateEmailTemplate>[0];
+export type EmailTemplatePreviewOptions = Parameters<typeof mePreviewEmailTemplate>[0];
+export type EmailTemplateRuleSurfaceOptions = Parameters<typeof meRuleSurfaceEmailTemplate>[0];
 
 const ownerQueries = (
   readManyQueryKey: (query?: EmailTemplateListQuery) => QueryKey,
-  readMany: (opts: ReadManyOptions) => ReturnType<typeof meReadManyEmailTemplates<true>>,
-  create: (opts: CreateOptions) => ReturnType<typeof meCreateEmailTemplate<true>>,
-  preview: (opts: PreviewOptions) => ReturnType<typeof mePreviewEmailTemplate<true>>,
-  ruleSurface: (opts: RuleSurfaceOptions) => ReturnType<typeof meRuleSurfaceEmailTemplate<true>>,
+  readMany: (
+    opts: EmailTemplateReadManyOptions,
+  ) => ReturnType<typeof meReadManyEmailTemplates<true>>,
+  create: (opts: EmailTemplateCreateOptions) => ReturnType<typeof meCreateEmailTemplate<true>>,
+  preview: (opts: EmailTemplatePreviewOptions) => ReturnType<typeof mePreviewEmailTemplate<true>>,
+  ruleSurface: (
+    opts: EmailTemplateRuleSurfaceOptions,
+  ) => ReturnType<typeof meRuleSurfaceEmailTemplate<true>>,
 ) => ({
   readManyQueryKey,
   readMany: apiMutation(readMany),
   create: apiMutation(create),
-  update: updateEmailTemplate,
-  delete: deleteEmailTemplate,
+  ...emailTemplateRowQueries,
   preview: apiMutation(preview),
   ruleSurface: apiMutation(ruleSurface),
 });
+
+export type EmailTemplateQueries = ReturnType<typeof ownerQueries>;
 
 export const emailTemplateContextQueries = makeContextQueries()({
   user: () =>

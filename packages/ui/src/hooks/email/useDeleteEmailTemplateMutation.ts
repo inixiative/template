@@ -4,13 +4,14 @@
  * @partOf feature:email
  * @uses primitive:sdk
  */
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { emailTemplateContextQueries } from '@template/ui/lib/email/emailTemplateContextQueries';
-import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 
-export const useDeleteEmailTemplateMutation = (context: AuthenticatedContext) => {
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
+import { emailAuthoringQueries } from '@template/ui/lib/email/emailAuthoringQueries';
+
+export const useDeleteEmailTemplateMutation = (context: EmailAuthoringContext) => {
   const queryClient = useQueryClient();
-  const queries = emailTemplateContextQueries(context);
+  const queries = emailAuthoringQueries(context);
   return useMutation({
     mutationFn: async (id: string) => {
       await queries.delete({ path: { id } });

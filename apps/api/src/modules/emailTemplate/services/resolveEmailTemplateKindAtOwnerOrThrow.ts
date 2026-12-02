@@ -6,6 +6,7 @@
  */
 import type { CommunicationKind } from '@template/db';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
+import { isPlatformEmailOwnerModel } from '@template/email/render/isPlatformEmailOwnerModel';
 import type { EmailOwnerRef } from '@template/email/render/owner';
 import { makeError } from '#/lib/errors';
 
@@ -26,7 +27,7 @@ export const resolveEmailTemplateKindAtOwnerOrThrow = async (
     });
   }
   if (inherited) return inherited.kind;
-  if (input.kind === 'system') {
+  if (input.kind === 'system' && !isPlatformEmailOwnerModel(owner.ownerModel)) {
     throw makeError({ status: 422, message: 'Only the platform starts a system email.' });
   }
   return input.kind;

@@ -10,6 +10,7 @@ import { useCreateEmailTemplateMutation } from '@template/ui/hooks/email/useCrea
 import { useDeleteEmailTemplateMutation } from '@template/ui/hooks/email/useDeleteEmailTemplateMutation';
 import { useEmailTemplates } from '@template/ui/hooks/email/useEmailTemplates';
 import { useUpdateEmailTemplateMutation } from '@template/ui/hooks/email/useUpdateEmailTemplateMutation';
+import { emailAuthoringQueries } from '@template/ui/lib/email/emailAuthoringQueries';
 import { emailTemplateContextQueries } from '@template/ui/lib/email/emailTemplateContextQueries';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
@@ -135,6 +136,45 @@ describe('email template mutations', () => {
 
     expect(requests[0]).toMatchObject({ method: 'DELETE', path: '/api/v1/emailTemplate/a' });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: listKey });
+    invalidate.mockRestore();
+  });
+});
+
+describe('at a platform tier', () => {
+  const platform = { type: 'admin', ownerModel: 'admin' } as const;
+
+  it('lists the tier through the admin route, carrying the tier and the request headers', async () => {
+    stubFetch(() =>
+      jsonResponse({
+        data: [template('a')],
+        pagination: { page: 1, pageSize: 1000, total: 1, totalPages: 1 },
+      }),
+    );
+
+    const { result } = renderHook(() => useEmailTemplates(platform), { wrapper });
+
+    await waitFor(() => expect(result.current.templates.map((row) => row.id)).toEqual(['a']));
+    expect(requests[0]?.path).toBe('/api/admin/emailTemplate');
+    expect(new URLSearchParams(requests[0]?.search).get('ownerModel')).toBe('admin');
+  });
+
+  it('creates at the tier and refreshes that tier’s list', async () => {
+    stubFetch(() => jsonResponse({ data: template('new') }));
+    const invalidate = spyOn(client, 'invalidateQueries');
+
+    const { result } = renderHook(() => useCreateEmailTemplateMutation(platform), { wrapper });
+    await act(() =>
+      result.current.mutateAsync({ slug: 'new', name: 'New', subject: 'Hi', mjml: '<mjml />' }),
+    );
+
+    expect(requests[0]).toMatchObject({
+      method: 'POST',
+      path: '/api/admin/emailTemplate',
+      body: { slug: 'new', ownerModel: 'admin' },
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: emailAuthoringQueries(platform).readManyQueryKey(),
+    });
     invalidate.mockRestore();
   });
 });

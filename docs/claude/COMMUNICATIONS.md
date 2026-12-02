@@ -425,8 +425,9 @@ space's rows by the space, not through the organization. Create is
 
 **Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
 override keeps the kind of the row it overrides (a tenant's `password-reset` stays `system`), and a
-new email may not start as `system` (`resolveEmailTemplateKindAtOwnerOrThrow`, in the save path;
-R-2026-12-01-01).
+new email may not start as `system` unless the platform starts it: a `default` or `admin` row
+(`PLATFORM_EMAIL_OWNER_MODELS`) may be created as `system` (`resolveEmailTemplateKindAtOwnerOrThrow`,
+in the save path; R-2026-12-01-01).
 
 | Route | What it does |
 |---|---|
@@ -434,6 +435,8 @@ R-2026-12-01-01).
 | `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
 | `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner. |
 | `POST …/emailTemplates/ruleSurface` | The variable picker and condition builder surface for a slug at this owner |
+| `GET /admin/emailTemplate?ownerModel=default\|admin` | Superadmin: one platform tier's rows, every one `own` (the tiers never share a slug: `emailTemplateSlugReservation`) |
+| `POST /admin/emailTemplate` | Superadmin: create at a platform tier (`ownerModel` in the body), through the same save path |
 | `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path |
 | `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row; the slug falls back to the tier above, so delete is "reset to default" |
 
