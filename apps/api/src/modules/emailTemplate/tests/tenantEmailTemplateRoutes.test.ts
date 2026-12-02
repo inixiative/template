@@ -1,0 +1,185 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import type {
+  EmailTemplate,
+  Organization,
+  OrganizationUser,
+  User,
+} from '@template/db/generated/client/client';
+import {
+  cleanupTouchedTables,
+  createEmailTemplate,
+  createOrganizationUser,
+  createUser,
+  nextFactorySequenceNumber,
+} from '@template/db/test';
+import { tokenGuardedByPresenceCheck } from '@template/email/render/authoring';
+import { emailTemplateRouter } from '#/modules/emailTemplate';
+import { meRouter } from '#/modules/me';
+import { organizationRouter } from '#/modules/organization';
+import { createTestApp, type MountFn } from '#tests/createTestApp';
+import { del, get, parseSuccessBody, patch, post } from '#tests/utils/request';
+
+const body = (content: string) =>
+  `<mjml><mj-head><mj-preview>Your week &amp; more</mj-preview></mj-head><mj-body><mj-section><mj-column>${content}<mj-text><a href="{{system.unsubscribeUrl}}">Unsubscribe</a></mj-text></mj-column></mj-section></mj-body></mjml>`;
+
+const CLEAN = body(
+  `<mj-text>Hello ${tokenGuardedByPresenceCheck('recipient.name', 'there')}</mj-text>`,
+);
+const LINKLESS = body('<mj-button>Go</mj-button>');
+
+type Finding = {
+  code: string;
+  severity: string;
+  ranges?: { from: number; to: number }[];
+  target?: string;
+};
+type LibraryRow = EmailTemplate & { tier: 'own' | 'inherited' };
+
+const mount: MountFn[] = [
+  (app) => {
+    app.route('/api/v1/organization', organizationRouter);
+    app.route('/api/v1/me', meRouter);
+    app.route('/api/v1/emailTemplate', emailTemplateRouter);
+  },
+];
+
+describe('tenant email template routes', () => {
+  let adminFetch: ReturnType<typeof createTestApp>['fetch'];
+  let outsiderFetch: ReturnType<typeof createTestApp>['fetch'];
+  let testDb: ReturnType<typeof createTestApp>['db'];
+  let org: Organization;
+  let orgUser: OrganizationUser;
+  let admin: User;
+
+  beforeEach(async () => {
+    const { entity, context } = await createOrganizationUser({ role: 'admin' });
+    orgUser = entity;
+    admin = context.user;
+    org = context.organization;
+    const harness = createTestApp({ mockUser: admin, mockOrganizationUsers: [orgUser], mount });
+    adminFetch = harness.fetch;
+    testDb = harness.db;
+    outsiderFetch = createTestApp({ mockUser: (await createUser()).entity, mount }).fetch;
+  });
+
+  afterEach(async () => {
+    await cleanupTouchedTables(testDb);
+  });
+
+  const orgPath = (rest = '') => `/api/v1/organization/${org.id}/emailTemplates${rest}`;
+  const slug = () => `welcome-${nextFactorySequenceNumber()}`;
+
+  it('preflight locates each finding on the draft that was sent', async () => {
+    const { data } = await parseSuccessBody<{ findings: Finding[] }>(
+      await adminFetch(post(orgPath('/preflight'), { mjml: LINKLESS, subject: 'Hi' })),
+    );
+
+    const button = data.findings.find((finding) => finding.code === 'button.href.missing');
+    expect(button?.ranges?.map((range) => LINKLESS.slice(range.from, range.to))).toEqual([
+      '<mj-button>',
+    ]);
+  });
+
+  it('preview renders the draft with its inbox line', async () => {
+    const { data } = await parseSuccessBody<{
+      subject: string;
+      previewText: string;
+      fromName: string;
+      html: string;
+    }>(
+      await adminFetch(
+        post(orgPath('/preview'), { mjml: CLEAN, subject: 'Hi {{recipient.email}}' }),
+      ),
+    );
+
+    expect(data.subject).toBe('Hi recipient@example.com');
+    expect(data.previewText).toBe('Your week & more');
+    expect(data.fromName).toBe('Your Team');
+    expect(data.html).toContain('Hello Sample Recipient');
+  });
+
+  it('creates an organization email, refuses a second one at the slug, and refuses a draft that fails preflight', async () => {
+    const welcome = slug();
+    const created = await adminFetch(
+      post(orgPath(), { slug: welcome, name: 'Welcome', subject: 'Hi', mjml: CLEAN }),
+    );
+    expect(created.status).toBe(201);
+    const { data } = await parseSuccessBody<EmailTemplate>(created);
+    expect([data.ownerModel, data.organizationId]).toEqual(['Organization', org.id]);
+
+    const again = await adminFetch(
+      post(orgPath(), { slug: welcome, name: 'Welcome', subject: 'Hi', mjml: CLEAN }),
+    );
+    expect(again.status).toBe(409);
+
+    const failing = await adminFetch(
+      post(orgPath(), { slug: slug(), name: 'Broken', subject: 'Hi', mjml: LINKLESS }),
+    );
+    expect(failing.status).toBe(422);
+  });
+
+  it('lists its own emails and the defaults it inherits, tagged by tier; deleting its row falls back to the default', async () => {
+    const shared = slug();
+    await createEmailTemplate({ slug: shared, ownerModel: 'default', locale: 'en', mjml: CLEAN });
+    const { data: own } = await parseSuccessBody<EmailTemplate>(
+      await adminFetch(post(orgPath(), { slug: shared, name: 'Ours', subject: 'Hi', mjml: CLEAN })),
+    );
+
+    const tiersOf = async () => {
+      const { data } = await parseSuccessBody<LibraryRow[]>(await adminFetch(get(orgPath())));
+      return data
+        .filter((row) => row.slug === shared)
+        .map((row) => [row.ownerModel, row.tier])
+        .sort();
+    };
+    expect(await tiersOf()).toEqual([
+      ['Organization', 'own'],
+      ['default', 'inherited'],
+    ]);
+
+    expect((await adminFetch(del(`/api/v1/emailTemplate/${own.id}`))).status).toBe(204);
+    expect(await tiersOf()).toEqual([['default', 'inherited']]);
+  });
+
+  it('updates its own email through the save path, held to preflight', async () => {
+    const { data: own } = await parseSuccessBody<EmailTemplate>(
+      await adminFetch(post(orgPath(), { slug: slug(), name: 'Ours', subject: 'Hi', mjml: CLEAN })),
+    );
+
+    const renamed = await adminFetch(patch(`/api/v1/emailTemplate/${own.id}`, { name: 'Renamed' }));
+    expect((await parseSuccessBody<EmailTemplate>(renamed)).data.name).toBe('Renamed');
+
+    const broken = await adminFetch(patch(`/api/v1/emailTemplate/${own.id}`, { mjml: LINKLESS }));
+    expect(broken.status).toBe(422);
+  });
+
+  it('keeps the default tier and other tenants out of reach', async () => {
+    const { entity: platformRow } = await createEmailTemplate({
+      slug: slug(),
+      ownerModel: 'default',
+      locale: 'en',
+      mjml: CLEAN,
+    });
+
+    expect(
+      (await adminFetch(patch(`/api/v1/emailTemplate/${platformRow.id}`, { name: 'Mine now' })))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await outsiderFetch(
+          post(orgPath(), { slug: slug(), name: 'Theirs', subject: 'Hi', mjml: CLEAN }),
+        )
+      ).status,
+    ).toBe(403);
+  });
+
+  it('a user authors their own emails at /me', async () => {
+    const created = await adminFetch(
+      post('/api/v1/me/emailTemplates', { slug: slug(), name: 'Mine', subject: 'Hi', mjml: CLEAN }),
+    );
+    expect(created.status).toBe(201);
+    const { data } = await parseSuccessBody<EmailTemplate>(created);
+    expect([data.ownerModel, data.userId]).toEqual(['User', admin.id]);
+  });
+});

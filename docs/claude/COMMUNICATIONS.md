@@ -414,12 +414,48 @@ A route's `filterLens` is a different role: it controls accepted filters and sor
 `responseSchema` controls the response. Do not use this projection step to reshape an already
 paginated response; its `where` clauses can remove rows from the page.
 
+### Authoring routes
+
+Tenants author their own emails; the platform tiers (`default`, `admin`) stay superadmin-only.
+`db:EmailTemplate` and `db:EmailComponent` take the owner walk (`ownerActions()`, create by
+`actorOperatesOwnerUserOrManagesOwnerTenant`, as Segment); a `default` or `admin` row carries no
+owner key, so no walk reaches it.
+
+| Route | What it does |
+|---|---|
+| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), each tagged `tier: own \| inherited` |
+| `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
+| `POST …/emailTemplates/preview` | Render an unsaved draft with sample data: html, subject, inbox `previewText` and `fromName` |
+| `POST …/emailTemplates/preflight` | Findings for a draft, located on the source that was sent (`ranges`, or a `target` of `subject` / `previewText` / `email`) |
+| `POST …/emailTemplates/ruleSurface` | The variable picker and condition builder surface for a slug at this owner |
+| `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path |
+| `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row; the slug falls back to the tier above, so delete is "reset to default" |
+
+**Every save goes through `saveEmailTemplate`**, inside one transaction with
+`assertEmailTemplatePreflightPasses`: a draft with a preflight error is refused (422) before it is
+written. Preview and preflight share one renderer (`renderEmailDraft`). A marketing email (`kind:
+marketing`) without an unsubscribe link is an error in preflight; other kinds get a warning, and
+save still enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email.
+Email content errors (`isEmailContentError`) map to 422 in the error handler.
+
+**Located findings.** `runPreflight` checks the expanded email; given `sourceMjml` (the draft the
+editor sent) it maps each finding back onto that source (`locatePreflightFindings`): a token or rule
+reading an unresolved field gets the range of every place it is read (through loop bindings too); a
+button with no link (`buttonsHaveLinks`, MJML's own attribute inheritance: the tag, `mj-class`,
+`mj-button` default, `mj-all`) gets its tag's range when the same tag is in the source, otherwise
+the finding stays email-level. Locating never adds or drops a finding.
+
+**Fallback guard.** `tokenGuardedByPresenceCheck(path, fallback)` writes
+`{{#if rule={"all":[exists, notEmpty]}}}{{path}}{{else}}fallback{{/if}}`, so an empty string falls
+back as well as a missing value; `readTokenGuardedByPresenceCheck` reads back exactly what it writes
+and nothing else. The token validator's "may be empty" hint names the same rule.
+
 **Deferred (documented, not built):**
 
 - **Template variants and liveness** — `variant`, `live`, tombstone revival and flag-selected
   variants remain the proposal in [COMM-014](../../tickets/COMM-014-template-variants-and-untombstone.md).
-  The current schema has neither column and `saveScopedRow` only finds not-deleted rows before
-  update-or-create; it does not revive a deleted natural key.
+  The current schema has neither column. `saveScopedRow` revives a deleted natural key in place
+  (same id) when it is saved again.
 
 - **Subtenancy brand lock** — an `Organization`-level `spaceEmailPolicy:
   free | locked` (+ locked/required component slugs). On `locked`, the cascade

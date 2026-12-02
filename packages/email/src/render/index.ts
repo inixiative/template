@@ -55,6 +55,7 @@ export {
   ownerWhere,
   parentOwner,
 } from './owner';
+export { ownerCascadeWhere } from './ownerCascadeWhere';
 export { parseBlocks } from './parseBlocks';
 export { recomputeAndStoreMissingComponentSlugs } from './recomputeAndStoreMissingComponentSlugs';
 export { sanitizeSubject } from './sanitizeSubject';

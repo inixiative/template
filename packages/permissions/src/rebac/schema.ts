@@ -109,6 +109,14 @@ export const schemaMap: SchemaMap = {
     'db:Segment': {
       actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
     },
+    // Email templates and components: the owner walk; default and admin rows carry no owner key,
+    // so only a superadmin reaches them.
+    'db:EmailTemplate': {
+      actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
+    },
+    'db:EmailComponent': {
+      actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
+    },
     'db:SegmentMember': {
       actions: chainedStandardActions({
         own: { rel: 'segment', action: 'own' },

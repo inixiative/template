@@ -90,6 +90,7 @@ describe('emailTemplatePreflight', () => {
         severity: 'error',
         message: '{{#each recipient.contacts}} did not resolve to an array',
         location: 'mjml',
+        target: 'email',
       },
     ]);
     expect(result.summary.errors).toBe(1);
