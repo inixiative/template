@@ -19,5 +19,5 @@ export const spacePreviewEmailTemplateRoute = actionRoute({
   responseSchema: emailTemplatePreviewResponseSchema,
   middleware: [validateSubmodelPermission('create')],
   description:
-    'Renders an unsaved draft for this space with sample data: the html, the subject and the inbox line. Nothing is saved.',
+    'Renders an unsaved draft for this space with sample data and runs preflight on that render: the html, the subject, the inbox line and each finding placed on the draft. Nothing is saved.',
 });

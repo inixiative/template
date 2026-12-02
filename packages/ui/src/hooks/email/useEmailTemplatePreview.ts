@@ -5,25 +5,35 @@
  * @uses primitive:sdk
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { RENDER_WARNING_CODE } from '@template/email/preflight/renderWarningCode';
 import type { EmailTemplatePreview } from '@template/sdk';
 import { useDebounce } from '@template/ui/hooks/useDebounce';
 import { describeError } from '@template/ui/lib/describeError';
+import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
 import { emailAuthoringContextKey } from '@template/ui/lib/email/emailAuthoringContextKey';
-import { emailTemplateContextQueries } from '@template/ui/lib/email/emailTemplateContextQueries';
+import { emailAuthoringQueries } from '@template/ui/lib/email/emailAuthoringQueries';
 import type { EmailTemplateDraft } from '@template/ui/lib/email/emailTemplateDraft';
-import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { useEffect, useState } from 'react';
+import { groupPreflightFindings } from '@template/ui/lib/email/groupPreflightFindings';
+import type { PreflightReport } from '@template/ui/lib/email/preflightReportTypes';
+import { useEffect, useMemo, useState } from 'react';
 
 const PREVIEW_DEBOUNCE_MS = 600;
 
 type UseEmailTemplatePreviewArgs = {
-  context: AuthenticatedContext;
+  context: EmailAuthoringContext;
   draft: EmailTemplateDraft;
   enabled: boolean;
   resetKey: string;
 };
 
 type LastGoodPreview = { resetKey: string; preview: EmailTemplatePreview };
+
+const preflightReportOf = (preview: EmailTemplatePreview): PreflightReport => ({
+  groups: groupPreflightFindings(preview.findings),
+  summary: preview.summary,
+  renderWarningCount: preview.findings.filter((finding) => finding.code === RENDER_WARNING_CODE)
+    .length,
+});
 
 export const useEmailTemplatePreview = ({
   context,
@@ -48,7 +58,7 @@ export const useEmailTemplatePreview = ({
       kind ?? '',
     ],
     queryFn: async (): Promise<EmailTemplatePreview> => {
-      const { data } = await emailTemplateContextQueries(context).preview({
+      const { data } = await emailAuthoringQueries(context).preview({
         body: {
           mjml: debouncedMjml,
           subject: debouncedSubject || undefined,
@@ -74,15 +84,20 @@ export const useEmailTemplatePreview = ({
 
   const settled = query.data && !query.isPlaceholderData ? query.data : null;
   const current = settled ?? (lastGood?.resetKey === resetKey ? lastGood.preview : null);
-  const isStale = debouncedMjml.trim().length === 0 || isSwitchingDrafts;
+  const isHidden = debouncedMjml.trim().length === 0 || isSwitchingDrafts;
+  const shown = isHidden ? null : current;
+  const report = useMemo(() => (shown ? preflightReportOf(shown) : null), [shown]);
 
   return {
-    html: isStale ? null : (current?.html ?? null),
-    subject: isStale ? null : (current?.subject ?? null),
-    previewText: isStale ? null : (current?.previewText ?? null),
-    fromName: isStale ? null : (current?.fromName ?? null),
-    renderWarnings: isStale ? [] : (current?.renderWarnings ?? []),
+    html: shown?.html ?? null,
+    subject: shown?.subject ?? null,
+    previewText: shown?.previewText ?? null,
+    report,
+    isStale:
+      shown !== null &&
+      (shown !== settled || debouncedMjml !== draft.mjml || debouncedSubject !== draft.subject),
     isRendering: query.isFetching || isSwitchingDrafts,
     errorMessage: query.isError ? describeError(query.error).message : null,
+    refresh: query.refetch,
   };
 };

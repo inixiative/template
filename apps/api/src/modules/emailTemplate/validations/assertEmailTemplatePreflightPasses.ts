@@ -6,14 +6,14 @@
  */
 import { makeError } from '#/lib/errors';
 import {
-  type EmailTemplatePreflightInput,
-  emailTemplatePreflight,
-} from '#/modules/emailTemplate/services/emailTemplatePreflight';
+  type EmailTemplatePreviewInput,
+  emailTemplatePreview,
+} from '#/modules/emailTemplate/services/emailTemplatePreview';
 
 export const assertEmailTemplatePreflightPasses = async (
-  input: EmailTemplatePreflightInput,
+  input: EmailTemplatePreviewInput,
 ): Promise<void> => {
-  const { findings } = await emailTemplatePreflight(input, { isLocated: false });
+  const { findings } = await emailTemplatePreview(input, { isLocated: false });
   const errors = findings.filter((finding) => finding.severity === 'error');
   if (!errors.length) return;
   throw makeError({

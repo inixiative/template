@@ -10,7 +10,7 @@ import {
   createUser,
 } from '@template/db/test';
 import { adminEmailTemplateRouter } from '#/modules/emailTemplate';
-import { emailTemplatePreflight } from '#/modules/emailTemplate/services/emailTemplatePreflight';
+import { emailTemplatePreview } from '#/modules/emailTemplate/services/emailTemplatePreview';
 import { createTestApp } from '#tests/createTestApp';
 import { parseSuccessBody, post } from '#tests/utils/request';
 
@@ -39,18 +39,16 @@ type Body = {
   summary: { errors: number; warnings: number };
 };
 
-describe('emailTemplatePreflight', () => {
+describe('emailTemplatePreview', () => {
   it('a complete draft comes back clean', async () => {
-    const result = await emailTemplatePreflight({ mjml: COMPLETE, subject: 'Your weekly digest' });
+    const result = await emailTemplatePreview({ mjml: COMPLETE, subject: 'Your weekly digest' });
 
-    expect(result).toEqual({
-      findings: [],
-      summary: { errors: 0, warnings: 0 },
-    });
+    expect(result).toMatchObject({ findings: [], summary: { errors: 0, warnings: 0 } });
+    expect(result.html).toContain('<html');
   });
 
   it('a sloppy draft without a slug reports unresolved tokens as warnings', async () => {
-    const result = await emailTemplatePreflight({ mjml: SLOPPY });
+    const result = await emailTemplatePreview({ mjml: SLOPPY });
 
     expect(result.findings.map((finding) => finding.code)).toEqual([
       'subject.missing',
@@ -74,7 +72,7 @@ describe('emailTemplatePreflight', () => {
   });
 
   it('turns render warnings from the sample render into error findings', async () => {
-    const result = await emailTemplatePreflight({
+    const result = await emailTemplatePreview({
       mjml: RENDER_WARNING,
       subject: 'Your weekly digest',
     });
@@ -99,7 +97,7 @@ describe('emailTemplatePreflight', () => {
       lens: { data: { picks: ['content'] } },
     });
 
-    const result = await emailTemplatePreflight({
+    const result = await emailTemplatePreview({
       mjml: COMPLETE.replace(
         'Hello {{recipient.name}}',
         'About {{data.content}} / {{data.notAColumn}}',
@@ -115,7 +113,7 @@ describe('emailTemplatePreflight', () => {
   });
 });
 
-describe('POST /api/admin/emailTemplate/preflight', () => {
+describe('POST /api/admin/emailTemplate/preview', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let db: ReturnType<typeof createTestApp>['db'];
   let superadmin: User;
@@ -136,7 +134,7 @@ describe('POST /api/admin/emailTemplate/preflight', () => {
 
   it('returns the findings for the draft in the response envelope', async () => {
     const { data } = await parseSuccessBody<Body>(
-      await fetch(post('/api/admin/emailTemplate/preflight', { mjml: SLOPPY, subject: 'Digest' })),
+      await fetch(post('/api/admin/emailTemplate/preview', { mjml: SLOPPY, subject: 'Digest' })),
     );
 
     expect(data.summary.errors).toBe(0);
@@ -146,13 +144,13 @@ describe('POST /api/admin/emailTemplate/preflight', () => {
   });
 
   it('rejects a body without mjml', async () => {
-    const res = await fetch(post('/api/admin/emailTemplate/preflight', { subject: 'Digest' }));
+    const res = await fetch(post('/api/admin/emailTemplate/preview', { subject: 'Digest' }));
 
     expect(res.status).toBe(422);
   });
 });
 
-describe("emailTemplatePreflight — rules are judged through the owner's lens", () => {
+describe("emailTemplatePreview — rules are judged through the owner's lens", () => {
   const taggedDraft = (tagId: string) =>
     COMPLETE.replace(
       'Hello {{recipient.name}}',
@@ -165,7 +163,7 @@ describe("emailTemplatePreflight — rules are judged through the owner's lens",
 
   it('a membership rule over a tag the owner can see is a clean preflight, with a lens-shaped sample recipient', async () => {
     const { entity: tag } = await createTag();
-    const result = await emailTemplatePreflight({ mjml: taggedDraft(tag.id), subject: 'Digest' });
+    const result = await emailTemplatePreview({ mjml: taggedDraft(tag.id), subject: 'Digest' });
     expect(result.findings).toEqual([]);
   });
 
@@ -181,7 +179,7 @@ describe("emailTemplatePreflight — rules are judged through the owner's lens",
         ).entity,
       },
     );
-    const result = await emailTemplatePreflight({
+    const result = await emailTemplatePreview({
       mjml: taggedDraft(theirTag.id),
       subject: 'Digest',
       ownerModel: 'Organization',

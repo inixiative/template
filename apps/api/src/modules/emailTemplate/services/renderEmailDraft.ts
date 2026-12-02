@@ -40,7 +40,7 @@ export type RenderedEmailDraft = {
   renderWarnings: string[];
 };
 
-export const SAMPLE_VARIABLES: Variables = {
+const SAMPLE_VARIABLES: Variables = {
   recipient: { id: 'sample-recipient', name: 'Sample Recipient', email: 'recipient@example.com' },
   sender: { name: 'Your Team', email: 'hello@example.com' },
   data: {},

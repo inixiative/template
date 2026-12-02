@@ -5,8 +5,6 @@ export {
   emailRuleSurfaceQueryKey,
   useEmailRuleSurface,
 } from './useEmailRuleSurface';
-export { useEmailTemplatePreflight } from './useEmailTemplatePreflight';
-export { useEmailTemplatePreflightWhileEditing } from './useEmailTemplatePreflightWhileEditing';
 export { useEmailTemplatePreview } from './useEmailTemplatePreview';
 export { useEmailTemplates } from './useEmailTemplates';
 export {

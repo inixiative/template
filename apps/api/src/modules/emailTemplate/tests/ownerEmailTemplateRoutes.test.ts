@@ -69,9 +69,9 @@ describe('email template routes at an owner', () => {
   const orgPath = (rest = '') => `/api/v1/organization/${org.id}/emailTemplates${rest}`;
   const slug = () => `welcome-${nextFactorySequenceNumber()}`;
 
-  it('preflight locates each finding on the draft that was sent', async () => {
+  it('preview locates each finding on the draft that was sent', async () => {
     const { data } = await parseSuccessBody<{ findings: Finding[] }>(
-      await adminFetch(post(orgPath('/preflight'), { mjml: LINKLESS, subject: 'Hi' })),
+      await adminFetch(post(orgPath('/preview'), { mjml: LINKLESS, subject: 'Hi' })),
     );
 
     const button = data.findings.find((finding) => finding.code === 'button.href.missing');
@@ -80,22 +80,22 @@ describe('email template routes at an owner', () => {
     ]);
   });
 
-  it('preflight locates a field used only in the subject on the subject', async () => {
+  it('preview locates a field used only in the subject on the subject', async () => {
     const { data } = await parseSuccessBody<{ findings: Finding[] }>(
       await adminFetch(
-        post(orgPath('/preflight'), { mjml: CLEAN, subject: 'Hi {{recipient.notAColumn}}' }),
+        post(orgPath('/preview'), { mjml: CLEAN, subject: 'Hi {{recipient.notAColumn}}' }),
       ),
     );
     const unresolved = data.findings.find((finding) => finding.code === 'token.unresolved');
     expect(unresolved?.target).toBe('subject');
   });
 
-  it('preview renders the draft with its inbox line', async () => {
+  it('preview renders the draft with its inbox line and its findings', async () => {
     const { data } = await parseSuccessBody<{
       subject: string;
       previewText: string;
-      fromName: string;
       html: string;
+      summary: { errors: number; warnings: number };
     }>(
       await adminFetch(
         post(orgPath('/preview'), { mjml: CLEAN, subject: 'Hi {{recipient.email}}' }),
@@ -104,8 +104,8 @@ describe('email template routes at an owner', () => {
 
     expect(data.subject).toBe('Hi recipient@example.com');
     expect(data.previewText).toBe('Your week & more');
-    expect(data.fromName).toBe('Your Team');
     expect(data.html).toContain('Hello Sample Recipient');
+    expect(data.summary).toEqual({ errors: 0, warnings: 0 });
   });
 
   it('creates an organization email, refuses a second one at the slug, and refuses a draft that fails preflight', async () => {
@@ -235,6 +235,31 @@ describe('email template routes at an owner', () => {
     const { data: french } = await parseSuccessBody<EmailTemplate>(created);
     const { data } = await parseSuccessBody<LibraryRow[]>(await adminFetch(get(orgPath())));
     expect(data.map((row) => row.id)).toContain(french.id);
+  });
+
+  it('an override keeps the kind of the email it overrides, and only the platform starts a system email', async () => {
+    const reset = slug();
+    await createEmailTemplate({
+      slug: reset,
+      ownerModel: 'default',
+      locale: 'en',
+      kind: 'system',
+      mjml: CLEAN,
+    });
+    const draft = { slug: reset, name: 'Reset', subject: 'Hi', mjml: CLEAN };
+
+    expect((await adminFetch(post(orgPath(), { ...draft, kind: 'marketing' }))).status).toBe(422);
+    const { data: override } = await parseSuccessBody<EmailTemplate>(
+      await adminFetch(post(orgPath(), draft)),
+    );
+    expect(override.kind).toBe('system');
+    expect(
+      (await adminFetch(patch(`/api/v1/emailTemplate/${override.id}`, { kind: 'activity' })))
+        .status,
+    ).toBe(422);
+    expect(
+      (await adminFetch(post(orgPath(), { ...draft, slug: slug(), kind: 'system' }))).status,
+    ).toBe(422);
   });
 
   it('a user authors their own emails at /me', async () => {

@@ -416,24 +416,30 @@ paginated response; its `where` clauses can remove rows from the page.
 
 ### Authoring routes
 
-Tenants author their own emails; the platform tiers (`default`, `admin`) stay superadmin-only.
-`db:EmailTemplate` and `db:EmailComponent` take the owner walk (`ownerActions()`, create by
-`actorOperatesOwnerUserOrManagesOwnerTenant`, as Segment); a `default` or `admin` row carries no
-owner key, so no walk reaches it.
+Organizations, spaces and users author their own emails; the platform tiers (`default`, `admin`)
+stay superadmin-only. `db:EmailTemplate` and `db:EmailComponent` take `ownerPrivateActions()`, the
+owner walk with each arm checking the row's own `ownerModel`: a member's `OrganizationUser` /
+`SpaceUser` row is reached by the member and the tenant's owner, never its admins or viewers, and a
+space's rows by the space, not through the organization. Create is
+`actorOperatesOwnerUserOrManagesOwnerTenant`, as Segment. A `default` or `admin` row matches no arm.
+
+**Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
+override keeps the kind of the row it overrides (a tenant's `password-reset` stays `system`), and a
+new email may not start as `system` (`resolveEmailTemplateKindAtOwnerOrThrow`, in the save path;
+R-2026-12-01-01).
 
 | Route | What it does |
 |---|---|
 | `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), each tagged `ownership: own \| inherited` |
 | `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
-| `POST …/emailTemplates/preview` | Render an unsaved draft with sample data: html, subject, inbox `previewText` and `fromName` |
-| `POST …/emailTemplates/preflight` | Findings for a draft, located on the source that was sent (`ranges`, or a `target` of `subject` / `previewText` / `email`) |
+| `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner. |
 | `POST …/emailTemplates/ruleSurface` | The variable picker and condition builder surface for a slug at this owner |
 | `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path |
 | `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row; the slug falls back to the tier above, so delete is "reset to default" |
 
 **Every save goes through `saveEmailTemplate`**, inside one transaction with
 `assertEmailTemplatePreflightPasses`: a draft with a preflight error is refused (422) before it is
-written. Preview and preflight share one renderer (`renderEmailDraft`). A marketing email (`kind:
+written. Preview and the save gate share one service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). A marketing email (`kind:
 marketing`) without an unsubscribe link is an error in preflight; other kinds get a warning, and
 save still enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email.
 Email content errors (`isEmailContentError`) map to 422 in the error handler.

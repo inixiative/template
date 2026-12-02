@@ -9,6 +9,7 @@ import { db } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
 import type { EmailOwnerRef } from '@template/email/render/owner';
 import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
+import { resolveEmailTemplateKindAtOwnerOrThrow } from '#/modules/emailTemplate/services/resolveEmailTemplateKindAtOwnerOrThrow';
 import { assertEmailTemplatePreflightPasses } from '#/modules/emailTemplate/validations/assertEmailTemplatePreflightPasses';
 
 export type EmailTemplateAtOwnerInput = Pick<EmailTemplate, 'slug' | 'name' | 'subject' | 'mjml'> &
@@ -20,8 +21,9 @@ export const saveEmailTemplateAtOwner = (
 ): Promise<EmailTemplate> =>
   db.txn(
     async () => {
-      await assertEmailTemplatePreflightPasses({ ...owner, ...input });
-      const { template } = await saveEmailTemplate({ ...input, ...owner });
+      const kind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, input);
+      await assertEmailTemplatePreflightPasses({ ...owner, ...input, kind });
+      const { template } = await saveEmailTemplate({ ...input, kind, ...owner });
       return template;
     },
     { timeout: 30_000 },

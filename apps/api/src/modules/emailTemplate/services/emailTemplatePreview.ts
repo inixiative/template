@@ -2,32 +2,46 @@
  * @atlas
  * @kind service
  * @partOf feature:email
- * @uses primitive:shared
+ * @uses infrastructure:prisma, primitive:shared
  */
+import type { CommunicationKind } from '@template/db';
+import { type PreflightResult, runPreflight } from '@template/email/preflight';
 import { mjmlPreviewText } from '@template/email/render/authoring';
+import { collectConditionFieldPaths } from '@template/email/rules/collectHydrationPaths';
 import {
   type EmailDraftInput,
   renderEmailDraft,
-  SAMPLE_VARIABLES,
 } from '#/modules/emailTemplate/services/renderEmailDraft';
 
-export type EmailTemplatePreviewResult = {
+export type EmailTemplatePreviewInput = EmailDraftInput & { kind?: CommunicationKind };
+
+export type EmailTemplatePreviewResult = PreflightResult & {
   html: string;
   subject: string;
   previewText: string;
-  fromName: string;
-  renderWarnings: string[];
 };
 
+// One render serves both the preview and its preflight; save runs the same checks unlocated.
 export const emailTemplatePreview = async (
-  input: EmailDraftInput,
+  input: EmailTemplatePreviewInput,
+  { isLocated = true }: { isLocated?: boolean } = {},
 ): Promise<EmailTemplatePreviewResult> => {
-  const draft = await renderEmailDraft(input);
+  const rendered = await renderEmailDraft(input);
+  const preflight = await runPreflight({
+    mjml: rendered.expandedMjml,
+    subject: rendered.subject,
+    html: rendered.html,
+    fieldPaths: collectConditionFieldPaths(`${rendered.expandedMjml}\n${input.subject ?? ''}`),
+    renderWarnings: rendered.renderWarnings,
+    lens: rendered.lens,
+    tokenUnresolvedSeverity: input.slug ? 'error' : 'warning',
+    unsubscribeSeverity: input.kind === 'marketing' ? 'error' : 'warning',
+    draft: isLocated ? { mjml: input.mjml, subject: input.subject ?? '' } : undefined,
+  });
   return {
-    html: draft.html,
-    subject: draft.subject,
-    previewText: mjmlPreviewText(draft.interpolatedMjml).trim(),
-    fromName: String(SAMPLE_VARIABLES.sender?.name ?? ''),
-    renderWarnings: draft.renderWarnings,
+    html: rendered.html,
+    subject: rendered.subject,
+    previewText: mjmlPreviewText(rendered.interpolatedMjml).trim(),
+    ...preflight,
   };
 };

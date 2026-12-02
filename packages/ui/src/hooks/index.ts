@@ -6,8 +6,6 @@ export {
   useCreateEmailTemplateMutation,
   useDeleteEmailTemplateMutation,
   useEmailRuleSurface,
-  useEmailTemplatePreflight,
-  useEmailTemplatePreflightWhileEditing,
   useEmailTemplatePreview,
   useEmailTemplates,
   useEmailVariableScope,

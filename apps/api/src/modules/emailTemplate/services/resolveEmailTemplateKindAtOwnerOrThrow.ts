@@ -1,0 +1,33 @@
+/**
+ * @atlas
+ * @kind service
+ * @partOf feature:email
+ * @uses infrastructure:prisma
+ */
+import type { CommunicationKind } from '@template/db';
+import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
+import type { EmailOwnerRef } from '@template/email/render/owner';
+import { makeError } from '#/lib/errors';
+
+// A system email skips opt-outs and unsubscribe, so its kind is the platform's call: an override
+// keeps the kind of the row it overrides, and a new email may not start as system.
+export const resolveEmailTemplateKindAtOwnerOrThrow = async (
+  owner: EmailOwnerRef,
+  input: { slug: string; locale?: string; kind?: CommunicationKind },
+): Promise<CommunicationKind | undefined> => {
+  const inherited = await fetchTemplateInheritedThroughOwnerCascade(input.slug, {
+    ...owner,
+    locale: input.locale ?? 'en',
+  });
+  if (inherited && input.kind && input.kind !== inherited.kind) {
+    throw makeError({
+      status: 422,
+      message: `This email overrides a ${inherited.kind} email, so it stays ${inherited.kind}.`,
+    });
+  }
+  if (inherited) return inherited.kind;
+  if (input.kind === 'system') {
+    throw makeError({ status: 422, message: 'Only the platform starts a system email.' });
+  }
+  return input.kind;
+};
