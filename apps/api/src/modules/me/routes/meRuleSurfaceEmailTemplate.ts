@@ -7,8 +7,8 @@
 
 import { actionRoute } from '#/lib/routeTemplates';
 import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
+import { emailTemplateOwnerRuleSurfaceBodySchema } from '#/modules/emailTemplate/schemas/emailTemplateOwnerRuleSurface.schema';
 import { emailTemplateRuleSurfaceResponseSchema } from '#/modules/emailTemplate/schemas/emailTemplateRuleSurface.schema';
-import { emailTemplateTenantRuleSurfaceBodySchema } from '#/modules/emailTemplate/schemas/emailTemplateTenantRuleSurface.schema';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 
@@ -16,7 +16,7 @@ export const meRuleSurfaceEmailTemplateRoute = actionRoute({
   model: Modules.me,
   submodel: Modules.emailTemplate,
   action: 'ruleSurface',
-  bodySchema: emailTemplateTenantRuleSurfaceBodySchema,
+  bodySchema: emailTemplateOwnerRuleSurfaceBodySchema,
   responseSchema: emailTemplateRuleSurfaceResponseSchema,
   middleware: [validateSubmodelPermission('create')],
   description:

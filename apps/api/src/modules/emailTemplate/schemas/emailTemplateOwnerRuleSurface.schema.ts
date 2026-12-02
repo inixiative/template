@@ -6,9 +6,9 @@
  */
 import { EmailTemplateScalarInputSchema } from '@template/db';
 
-export const emailTemplateTenantRuleSurfaceBodySchema = EmailTemplateScalarInputSchema.pick({
+export const emailTemplateOwnerRuleSurfaceBodySchema = EmailTemplateScalarInputSchema.pick({
   slug: true,
   locale: true,
 })
   .partial({ locale: true })
-  .openapi('EmailTemplateTenantRuleSurfaceBody');
+  .openapi('EmailTemplateOwnerRuleSurfaceBody');

@@ -6,7 +6,7 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { createTenantEmailTemplate } from '#/modules/emailTemplate/services/createTenantEmailTemplate';
+import { createEmailTemplateAtOwner } from '#/modules/emailTemplate/services/createEmailTemplateAtOwner';
 import { organizationCreateEmailTemplateRoute } from '#/modules/organization/routes/organizationCreateEmailTemplate';
 
 export const organizationCreateEmailTemplateController = makeController(
@@ -16,6 +16,6 @@ export const organizationCreateEmailTemplateController = makeController(
       ownerModel: 'Organization' as const,
       organizationId: contextResource<'organization'>(c).id,
     };
-    return respond.created(await createTenantEmailTemplate(owner, c.req.valid('json')));
+    return respond.created(await createEmailTemplateAtOwner(owner, c.req.valid('json')));
   },
 );

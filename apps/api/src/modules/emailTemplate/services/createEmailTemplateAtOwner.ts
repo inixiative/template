@@ -10,13 +10,13 @@ import type { EmailTemplate } from '@template/db/generated/client/client';
 import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
 import { makeError } from '#/lib/errors';
 import {
-  saveTenantEmailTemplate,
-  type TenantEmailTemplateInput,
-} from '#/modules/emailTemplate/services/saveTenantEmailTemplate';
+  type EmailTemplateAtOwnerInput,
+  saveEmailTemplateAtOwner,
+} from '#/modules/emailTemplate/services/saveEmailTemplateAtOwner';
 
-export const createTenantEmailTemplate = (
+export const createEmailTemplateAtOwner = (
   owner: EmailOwnerRef,
-  input: TenantEmailTemplateInput,
+  input: EmailTemplateAtOwnerInput,
 ): Promise<EmailTemplate> =>
   db.txn(
     async () => {
@@ -26,7 +26,7 @@ export const createTenantEmailTemplate = (
         select: { id: true },
       });
       if (existing) throw makeError({ status: 409, message: 'An email already uses this slug' });
-      return saveTenantEmailTemplate(owner, { ...input, locale });
+      return saveEmailTemplateAtOwner(owner, { ...input, locale });
     },
     { timeout: 30_000 },
   );

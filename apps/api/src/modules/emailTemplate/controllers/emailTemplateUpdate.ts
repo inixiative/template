@@ -8,7 +8,7 @@ import { ownerScopeOfRow } from '@template/email/render';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { emailTemplateUpdateRoute } from '#/modules/emailTemplate/routes/emailTemplateUpdate';
-import { saveTenantEmailTemplate } from '#/modules/emailTemplate/services/saveTenantEmailTemplate';
+import { saveEmailTemplateAtOwner } from '#/modules/emailTemplate/services/saveEmailTemplateAtOwner';
 
 export const emailTemplateUpdateController = makeController(
   emailTemplateUpdateRoute,
@@ -17,7 +17,7 @@ export const emailTemplateUpdateController = makeController(
     const body = c.req.valid('json');
     const { locale, ...owner } = ownerScopeOfRow(template);
     return respond.ok(
-      await saveTenantEmailTemplate(owner, {
+      await saveEmailTemplateAtOwner(owner, {
         slug: template.slug,
         locale,
         name: body.name ?? template.name,

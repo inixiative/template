@@ -43,7 +43,7 @@ const mount: MountFn[] = [
   },
 ];
 
-describe('tenant email template routes', () => {
+describe('email template routes at an owner', () => {
   let adminFetch: ReturnType<typeof createTestApp>['fetch'];
   let outsiderFetch: ReturnType<typeof createTestApp>['fetch'];
   let testDb: ReturnType<typeof createTestApp>['db'];

@@ -6,7 +6,7 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { createTenantEmailTemplate } from '#/modules/emailTemplate/services/createTenantEmailTemplate';
+import { createEmailTemplateAtOwner } from '#/modules/emailTemplate/services/createEmailTemplateAtOwner';
 import { spaceCreateEmailTemplateRoute } from '#/modules/space/routes/spaceCreateEmailTemplate';
 
 export const spaceCreateEmailTemplateController = makeController(
@@ -18,6 +18,6 @@ export const spaceCreateEmailTemplateController = makeController(
       organizationId: space.organizationId,
       spaceId: space.id,
     };
-    return respond.created(await createTenantEmailTemplate(owner, c.req.valid('json')));
+    return respond.created(await createEmailTemplateAtOwner(owner, c.req.valid('json')));
   },
 );

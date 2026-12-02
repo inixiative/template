@@ -11,12 +11,12 @@ import type { EmailOwnerRef } from '@template/email/render/owner';
 import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
 import { assertEmailTemplatePreflightPasses } from '#/modules/emailTemplate/validations/assertEmailTemplatePreflightPasses';
 
-export type TenantEmailTemplateInput = Pick<EmailTemplate, 'slug' | 'name' | 'subject' | 'mjml'> &
+export type EmailTemplateAtOwnerInput = Pick<EmailTemplate, 'slug' | 'name' | 'subject' | 'mjml'> &
   Partial<Pick<EmailTemplate, 'locale' | 'kind' | 'inheritToSpaces'>>;
 
-export const saveTenantEmailTemplate = (
+export const saveEmailTemplateAtOwner = (
   owner: EmailOwnerRef,
-  input: TenantEmailTemplateInput,
+  input: EmailTemplateAtOwnerInput,
 ): Promise<EmailTemplate> =>
   db.txn(
     async () => {
