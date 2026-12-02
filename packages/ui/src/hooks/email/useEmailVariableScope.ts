@@ -2,7 +2,7 @@
  * @atlas
  * @kind hook
  * @partOf feature:email
- * @uses none
+ * @uses feature:email
  */
 import type { Lens, LensNarrowing } from '@inixiative/json-rules';
 import {
@@ -12,7 +12,8 @@ import {
   lensScopeSurface,
   type RuleBuilderSource,
 } from '@inixiative/rules-builder';
-import { kebabCase } from 'lodash-es';
+import { loopBindingFor } from '@template/ui/lib/email/loopBindingFor';
+import { wrapInEaches } from '@template/ui/lib/email/wrapInEaches';
 import { useCallback, useMemo, useState } from 'react';
 
 export type EmailScopeFrame = { eachPath: string; binding: string; loop: LensLoopOption };
@@ -20,19 +21,6 @@ export type EmailScopeFrame = { eachPath: string; binding: string; loop: LensLoo
 export type EmailVariableRow =
   | { type: 'value'; path: string; snippet: string; value: LensValueOption }
   | { type: 'loop'; path: string; loop: LensLoopOption };
-
-const bindingFor = (loop: LensLoopOption, taken: ReadonlySet<string>): string => {
-  const base = kebabCase(loop.path.split('.').at(-1) ?? 'item') || 'item';
-  let candidate = base;
-  for (let n = 2; taken.has(candidate); n++) candidate = `${base}-${n}`;
-  return candidate;
-};
-
-const wrapInEaches = (frames: EmailScopeFrame[], inner: string): string =>
-  frames.reduceRight(
-    (body, frame) => `{{#each ${frame.eachPath} as=${frame.binding}}}${body}{{/each}}`,
-    inner,
-  );
 
 export const useEmailVariableScope = (
   source: RuleBuilderSource | undefined,
@@ -67,7 +55,10 @@ export const useEmailVariableScope = (
         const frame = current.at(-1);
         const taken = new Set([...current.map((entry) => entry.binding), ...enclosingBindings]);
         const eachPath = frame ? `${frame.binding}.${loop.path}` : loop.path;
-        return [...current, { eachPath, binding: bindingFor(loop, taken), loop }];
+        return [
+          ...current,
+          { eachPath, binding: loopBindingFor(loop.path.split('.').at(-1) ?? '', taken), loop },
+        ];
       });
     },
     [enclosingBindings],

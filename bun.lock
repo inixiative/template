@@ -311,6 +311,7 @@
         "@simplewebauthn/browser": "^13.2.2",
         "@tanstack/react-router": "^1.166.2",
         "@template/db": "workspace:*",
+        "@template/email": "workspace:*",
         "@template/permissions": "workspace:*",
         "@template/sdk": "workspace:*",
         "@template/shared": "workspace:*",

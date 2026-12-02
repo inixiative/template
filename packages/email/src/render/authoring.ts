@@ -40,6 +40,7 @@ export {
   type ResolveCascade,
   serializeNodesToMjml,
 } from '@template/email/render/decompose';
+export { encodeHtmlEntities } from '@template/email/render/encodeHtmlEntities';
 export { isGuardFallbackText } from '@template/email/render/isGuardFallbackText';
 export { canNestMjml, MJML_CHILD_TAGS } from '@template/email/render/mjmlNesting';
 export type {
@@ -77,3 +78,4 @@ export {
 } from '@template/email/render/systemTokens';
 export { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';
 export { VOID_TAGS } from '@template/email/render/voidTags';
+export { writeTagAttribute } from '@template/email/render/writeTagAttribute';

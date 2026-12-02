@@ -8,9 +8,9 @@
 import type { SourceValues } from '@inixiative/json-rules';
 import type { Decoration, RuleBuilderSource } from '@inixiative/rules-builder';
 import { useQuery } from '@tanstack/react-query';
-import { adminEmailTemplateRuleSurface } from '@template/sdk';
-import { makeAuthenticatedApiFetch } from '@template/ui/lib/makeAuthenticatedApiFetch';
-import { useAppStore } from '@template/ui/store';
+import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
+import { emailAuthoringContextKey } from '@template/ui/lib/email/emailAuthoringContextKey';
+import { emailAuthoringQueries } from '@template/ui/lib/email/emailAuthoringQueries';
 
 export type EmailRuleSurface = {
   source: RuleBuilderSource;
@@ -18,23 +18,23 @@ export type EmailRuleSurface = {
   decoration: Decoration;
 };
 
-export const emailRuleSurfaceQueryKey = (slug: string, locale?: string) =>
-  ['email-rule-surface', slug, locale ?? 'en'] as const;
+export const emailRuleSurfaceQueryKey = (
+  context: EmailAuthoringContext,
+  slug: string,
+  locale?: string,
+) => ['email-rule-surface', ...emailAuthoringContextKey(context), slug, locale ?? 'en'] as const;
 
-export const useEmailRuleSurface = (slug: string | undefined, locale?: string) =>
+export const useEmailRuleSurface = (
+  context: EmailAuthoringContext,
+  slug: string | undefined,
+  locale?: string,
+) =>
   useQuery({
-    queryKey: emailRuleSurfaceQueryKey(slug ?? '', locale),
+    queryKey: emailRuleSurfaceQueryKey(context, slug ?? '', locale),
     queryFn: async (): Promise<EmailRuleSurface> => {
-      const { spoofUserEmail } = useAppStore.getState().auth;
-      const { data } = await makeAuthenticatedApiFetch(
-        (requestOptions) =>
-          adminEmailTemplateRuleSurface({
-            ...requestOptions,
-            body: { slug: slug ?? '', locale },
-            throwOnError: true,
-          }),
-        { spoofUserEmail },
-      )();
+      const { data } = await emailAuthoringQueries(context).ruleSurface({
+        body: { slug: slug ?? '', locale },
+      });
       return {
         source: data.source as RuleBuilderSource,
         sourceValues: data.sourceValues as SourceValues[],

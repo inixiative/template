@@ -5,8 +5,9 @@
  * @uses none
  */
 import { decodeHtmlEntities } from '@template/email/render/decodeHtmlEntities';
+import { tagAttributePattern } from '@template/email/render/tagAttributePattern';
 
 export const readTagAttribute = (openTag: string, name: string): string | undefined => {
-  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(openTag);
-  return match ? decodeHtmlEntities(match[1] ?? match[2] ?? '') : undefined;
+  const match = tagAttributePattern(name).exec(openTag);
+  return match ? decodeHtmlEntities(match[2] ?? match[3] ?? '') : undefined;
 };

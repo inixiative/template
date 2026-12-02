@@ -16,6 +16,7 @@ export {
   locatePreflightFindings,
 } from './locatePreflightFindings';
 export { PREFLIGHT_FIELD_CODES } from './preflightFieldCodes';
+export { RENDER_WARNING_CODE } from './renderWarningCode';
 export { runPreflight } from './runPreflight';
 export type {
   PreflightCheck,
