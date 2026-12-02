@@ -5,7 +5,7 @@
  * @uses feature:email
  */
 
-import { RENDER_WARNING_CODE } from '@template/email/preflight';
+import { RENDER_WARNING_CODE } from '@template/email/preflight/renderWarningCode';
 import type { PreflightFinding } from '@template/email/preflight/types';
 import type { PreflightFindingGroup } from '@template/ui/lib/email/preflightReportTypes';
 import { sortBy } from 'lodash-es';

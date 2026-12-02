@@ -5,7 +5,7 @@
  * @uses primitive:sdk
  */
 import { useMutation } from '@tanstack/react-query';
-import { RENDER_WARNING_CODE } from '@template/email/preflight';
+import { RENDER_WARNING_CODE } from '@template/email/preflight/renderWarningCode';
 import { describeError } from '@template/ui/lib/describeError';
 import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
 import { emailAuthoringQueries } from '@template/ui/lib/email/emailAuthoringQueries';

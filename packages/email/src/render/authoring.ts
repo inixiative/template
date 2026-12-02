@@ -11,28 +11,26 @@ export {
 } from '@template/email/render/blockTags';
 export { canGuardToken } from '@template/email/render/canGuardToken';
 export { componentLabel } from '@template/email/render/componentLabel';
+export { type EachMarker, eachMarkerAt } from '@template/email/render/conditionParser/eachMarkerAt';
+export { findJsonEnd } from '@template/email/render/conditionParser/findJsonEnd';
 export {
   EACH,
-  type EachBlock,
-  type EachMarker,
   ELSE,
   ELSE_IF,
   END,
   END_EACH,
-  eachMarkerAt,
-  findJsonEnd,
   IF,
-  type IfBlock,
   isValidBindingIdentifier,
-  markerEnd,
-  parseEachBlock,
-  parseIfBlock,
   RESERVED_BINDING_NAMES,
   RESERVED_SCOPE_ROOTS,
   TOKEN_PATTERN,
-} from '@template/email/render/conditionParser';
+} from '@template/email/render/conditionParser/grammar';
 export { isStructurallyBalanced } from '@template/email/render/conditionParser/isStructurallyBalanced';
 export { isUsableLoopBindingName } from '@template/email/render/conditionParser/isUsableLoopBindingName';
+export { markerEnd } from '@template/email/render/conditionParser/markerEnd';
+export { parseEachBlock } from '@template/email/render/conditionParser/parseEachBlock';
+export { parseIfBlock } from '@template/email/render/conditionParser/parseIfBlock';
+export type { EachBlock, IfBlock } from '@template/email/render/conditionParser/types';
 export { decodeHtmlEntities } from '@template/email/render/decodeHtmlEntities';
 export {
   type ComponentWrite,
