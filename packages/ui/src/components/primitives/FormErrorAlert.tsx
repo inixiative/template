@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { Alert } from '@template/ui/components/primitives/Alert';
 import type { ReactNode } from 'react';
 
 export type FormErrorAlertProps = {
@@ -13,14 +14,11 @@ export type FormErrorAlertProps = {
 };
 
 export const FormErrorAlert = ({ message, detail, action }: FormErrorAlertProps) => (
-  <div
-    role="alert"
-    className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
-  >
+  <Alert tone="destructive" className="flex items-center justify-between gap-3">
     <div>
       {message}
       {detail && <div className="mt-1 text-xs opacity-80 break-all">{detail}</div>}
     </div>
     {action}
-  </div>
+  </Alert>
 );
