@@ -16,17 +16,8 @@
   - [Loading states](#loading-states)
   - [DropdownMenu](#dropdownmenu)
   - [Select and SearchableSelect](#select-and-searchableselect)
-  - [Alert](#alert)
-  - [Popover](#popover)
-  - [ConfirmationDialog](#confirmationdialog)
-  - [ToggleGroup](#togglegroup)
-  - [Collapsible](#collapsible)
-  - [Separator, Spinner and ScrollArea](#separator-spinner-and-scrollarea)
-  - [Resizable](#resizable)
-  - [Tooltip](#tooltip)
-  - [OptionIcon](#optionicon)
+  - [RuleBuilder](#rulebuilder)
   - [Others](#others)
-- [Rule Builder](#rule-builder)
 - [Settings](#settings)
 - [Modals and Pages](#modals-and-pages)
 - [Key Files](#key-files)
@@ -50,8 +41,7 @@ packages/ui/src/components/
 ├── inquiries/         # InquirySourceControls, InquiryTargetControls
 ├── layout/            # AppShell, Sidebar, TenantContextSelector, Header, Breadcrumbs, Modal, drawers
 ├── organizations/     # CreateOrganizationModal
-├── primitives/        # Base UI (Button, Input, Card, Table, Select, Alert, Popover, ConfirmationDialog, ToggleGroup, Resizable, Tooltip, …)
-├── rules/             # RuleBuilder and RuleSurfacePane (helpers in lib/rules/)
+├── primitives/        # Base UI (Button, Input, Card, Table, Select, FormErrorAlert, …)
 ├── settings/          # Settings modals and cards
 ├── users/             # InviteUserModal
 └── utility/           # ErrorBoundary, NotFound, Unauthorized, Toaster, SecretRevealModal, …
@@ -78,7 +68,6 @@ show?: boolean | (() => boolean);   // false → the component renders null (def
 | Button, Input | ✅ | ✅ |
 | DropdownMenuItem | ✅ | ✅ (`disabled` may be a function) |
 | Card, Table, Avatar, EmptyState | ✅ | — |
-| Alert, Popover, Collapsible, ToggleGroup, Separator, Spinner, ScrollArea | ✅ | — |
 
 ```typescript
 <Button show={() => permissions.check('organization', org, 'manage')}>Edit Organization</Button>
@@ -96,14 +85,11 @@ Permission checks that feed these props: [PERMISSIONS.md](../PERMISSIONS.md#fron
 
 ### Button
 
-CVA variants: `default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `sm`, `default`, `lg`, `icon`. Accepts all `<button>` props plus `show`, `disabledText` and `tooltip`.
-
-`tooltip` wraps the button in a `Tooltip`. A disabled button with a tooltip uses `aria-disabled` instead of the native `disabled` attribute, because a natively disabled button gets no pointer or focus events and its tooltip would never show; its click handler is skipped.
+CVA variants: `default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `sm`, `default`, `lg`, `icon`. Accepts all `<button>` props plus `show` and `disabledText`.
 
 ```typescript
 <Button variant="destructive">Delete</Button>
 <Button variant="outline" size="sm">Edit</Button>
-<Button tooltip="Nothing to save yet" disabled>Save</Button>
 ```
 
 ### Input & Label
@@ -243,21 +229,11 @@ Ariakit menu: `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` (`ali
 
 ### Select and SearchableSelect
 
-`Select` takes `options`, `value`, `onChange(value)` and an optional `placeholder`, shown as a hidden empty first option while `value` is `''`.
+`Select` takes `options`, `value`, `onChange(value)`. `placeholder` shows a disabled first option while nothing is chosen.
 
 `SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API and pass the results back as `options`. The selected label stays visible after the results change.
 
-Options may carry `group` (options sharing a group render under one heading, and local search matches the group as well as the label) and `icon` (an iconify name or image URL, drawn through `OptionIcon` in the list and on the trigger). `multiple` switches `value` to a list and `onChange` to `(values) => void`; items show a check and the trigger joins the picked labels.
-
-```typescript
-<SearchableSelect
-  multiple
-  aria-label="Regions"
-  options={[{ value: 'emea', label: 'EMEA', group: 'Europe', icon: 'lucide:globe' }]}
-  value={regions}
-  onChange={setRegions}
-/>
-```
+An option may carry an `icon` (an Iconify name, drawn by `OptionIcon`) and a `group`; options with a group are listed under its heading, after the ungrouped ones. With `multiple`, `value` is an array and `onChange` receives the array.
 
 ```typescript
 const [search, setSearch] = useState('');
@@ -277,94 +253,13 @@ const { data, isFetching } = useQuery({
 />
 ```
 
-### Alert
+### RuleBuilder
 
-`Alert` (`tone`, `show`), `AlertTitle`, `AlertDescription`. `tone` is Badge's vocabulary (`primary`, `success`, `warning`, `destructive`, `muted`, `tertiary`, `quaternary`) with the same meanings; no tone is a neutral card. Always `role="alert"`. `FormErrorAlert` (`message`, `detail?`, `action?`) is a destructive `Alert`.
+`RuleBuilder` (`components/rules`) renders a json-rules condition over `@inixiative/rules-builder`'s headless `useRuleBuilder`, and takes its options as props (`source`, `defaultValue`, `onChange`, `decoration`, labels…). It is a thin renderer: one component per node the library emits (`RuleGroup`, `RuleLeaf`, `RuleArray`, `RuleIf`, `RulePreset`), with field, operator and value controls read straight off the node. Labels, operator wording and what is offered all come from the library; to change them, pass options to `useRuleBuilder` (or change the library), never patch them in the renderer.
 
-```typescript
-<Alert tone="warning">
-  <AlertTitle>Unsaved changes</AlertTitle>
-  <AlertDescription>Save before you leave this page.</AlertDescription>
-</Alert>
+```tsx
+<RuleBuilder source={source} defaultValue={rule} onChange={setRule} />
 ```
-
-### Popover
-
-Ariakit popover: `Popover` (`open?`, `defaultOpen?`, `onOpenChange?`, `placement?`, `show`), `PopoverTrigger` (Ariakit disclosure; `render` swaps the element, e.g. a `Button`), `PopoverContent` (`className`, `aria-label?`). Closes on Escape and outside click.
-
-```typescript
-<Popover open={isOpen} onOpenChange={setIsOpen}>
-  <PopoverTrigger render={<Button variant="ghost" size="sm" />}>Insert field</PopoverTrigger>
-  <PopoverContent className="w-80">…</PopoverContent>
-</Popover>
-```
-
-### ConfirmationDialog
-
-A `Modal` with a description, Cancel and a confirm button: `open`, `onClose`, `onConfirm`, `title`, `description`, `children?`, `confirmText?`, `cancelText?`, `variant` (`default` | `destructive`), `size`, `isLoading` (`true` or the busy text; while set it can't be dismissed). For the imperative form, mount `ConfirmationDialogProvider` once and call `useConfirmation().confirm(options)`, which resolves `true` on confirm and `false` on cancel.
-
-```typescript
-const { confirm } = useConfirmation();
-const handleDelete = async () => {
-  if (!(await confirm({ title: 'Delete template?', description: 'It will stop sending.', confirmText: 'Delete', variant: 'destructive' }))) return;
-  deleteMutation.mutate(id);
-};
-```
-
-### ToggleGroup
-
-A segmented single choice: `ToggleGroup` (`value`, `onValueChange(value)`, `size` `sm` | `default`, `width` `auto` | `full`, `disabled?`, `aria-label`, `show`) and `ToggleGroupItem` (`value`). Items are buttons with `aria-pressed`. `ThemeSelector` is one.
-
-```typescript
-<ToggleGroup aria-label="Preview size" size="sm" value={device} onValueChange={setDevice}>
-  <ToggleGroupItem value="desktop">Desktop</ToggleGroupItem>
-  <ToggleGroupItem value="phone">Phone</ToggleGroupItem>
-</ToggleGroup>
-```
-
-### Collapsible
-
-Ariakit disclosure: `Collapsible` (`open?`, `defaultOpen?`, `onOpenChange?`, `className`, `show`), `CollapsibleTrigger` (a chevron that turns when open; `hasChevron={false}` drops it), `CollapsibleContent`.
-
-```typescript
-<Collapsible defaultOpen={false}>
-  <CollapsibleTrigger>Components</CollapsibleTrigger>
-  <CollapsibleContent className="max-h-64 overflow-y-auto">…</CollapsibleContent>
-</Collapsible>
-```
-
-### Separator, Spinner and ScrollArea
-
-- `Separator` - `orientation` (`horizontal` | `vertical`), `show`.
-- `Spinner` - `role="status"` with `label` (default "Loading"), `size` (`sm` | `default` | `lg`), `show`. For an in-flight action; a loading page or list draws its skeleton instead ([Loading states](#loading-states)).
-- `ScrollArea` - a styled overflow container: `orientation` (`vertical` | `horizontal` | `both`), any `<div>` props, `show`. Give it a height (`max-h-*` or a flex parent).
-
-### Resizable
-
-Split panes over `react-resizable-panels`: `ResizablePanelGroup` (`orientation`, the library's group props, `layoutStorageKey?`), `ResizablePanel` (`id`, `defaultSize`, `minSize`, …), `ResizableHandle` (`withHandle` draws a grip). With `layoutStorageKey` the group saves the dragged layout to `localStorage` under that key and restores it on mount.
-
-```typescript
-<ResizablePanelGroup orientation="horizontal" layoutStorageKey="email-workbench">
-  <ResizablePanel id="rail" defaultSize="20%" minSize="14%">…</ResizablePanel>
-  <ResizableHandle withHandle />
-  <ResizablePanel id="editor" defaultSize="80%">…</ResizablePanel>
-</ResizablePanelGroup>
-```
-
-### Tooltip
-
-`Tooltip` (`placement`, `showTimeout`), `TooltipTrigger` (Ariakit anchor; pass `render={<button />}` or any element), `TooltipContent` (`hasArrow`). For a button, prefer `Button`'s `tooltip` prop.
-
-```typescript
-<Tooltip>
-  <TooltipTrigger render={<span />}>Usage</TooltipTrigger>
-  <TooltipContent>Counted since the start of the month</TooltipContent>
-</Tooltip>
-```
-
-### OptionIcon
-
-`OptionIcon` (`icon`, `label`) draws an option's icon one way everywhere: a URL as an image, an iconify name (`lucide:user`) as an icon, anything else as text. Used by `SearchableSelect` and the rule builder.
 
 ### Others
 
@@ -382,27 +277,6 @@ A status is always a `Badge` with a `tone`, never its own component or class str
 | `tertiary`, `quaternary` | a category beside the states above (granted) |
 
 A model's statuses map to tones in one private record beside its badge (`inquiryStatusTones` in `InquiryStatusBadge`); its column skeleton is a toned `Badge`, so heights match.
-
-## Rule Builder
-
-**Location:** `packages/ui/src/components/rules/`, pure helpers in `packages/ui/src/lib/rules/` (one per file, each tested), the relation-scope hook in `hooks/rules/`.
-
-`RuleBuilder` edits a json-rules condition over a `RuleBuilderSource` from `@inixiative/rules-builder`, whose `useRuleBuilder` owns the tree; the components only render its nodes. Props: `source`, `sourceValues` (option lists for sourced fields and selectors), `defaultValue`, `onChange`, `decoration` (labels, icons, field order and hidden fields, facets and preset cards), `operatorLabels`, `sentence` (`{ before, after, showLeadInWhenEmpty? }` renders the plain-language root with add buttons), `collapsible` (complete rows fold to a one-line summary), `narrowing` (an "Authoring within" badge), `targets` (drop operators a compile target cannot run), `maxDepth`, `disabled` (the whole builder goes `inert`).
-
-```typescript
-<RuleBuilder
-  source={surface.source}
-  sourceValues={surface.sourceValues}
-  decoration={surface.decoration}
-  sentence={{ before: 'Include members who match', after: 'of these conditions:' }}
-  defaultValue={rule}
-  onChange={setRule}
-/>
-```
-
-Rows: `RuleConditionCard` (a field leaf), `RuleFacetRow` (a decoration facet with its selectors and conditions), `RulePresetRow` (a preset card with variable slots), `RuleAggregateRow` (sum/avg over a list with a date window), `RuleArrayRow` (a list relation), `RuleGroupBox` / `RuleSentenceGroup`, `RuleIfRow`. Small fixed menus use `Select`; sourced values and selectors use `SearchableSelect`; dates use a native date `Input` holding `YYYY-MM-DD`.
-
-`RuleSurfacePane` (`surface`, `isLoading`, `isError`, `render`, optional messages) shows a loading or error line until the surface a builder needs has loaded, then renders it.
 
 ## Settings
 
@@ -468,6 +342,5 @@ export const OrganizationsPage = () => {
 ## Key Files
 
 - `packages/ui/src/components/primitives/` — base UI
-- `packages/ui/src/components/rules/`, `packages/ui/src/lib/rules/` — rule builder
 - `packages/ui/src/components/{settings,organizations,users,utility}/`
 - `packages/ui/src/pages/`

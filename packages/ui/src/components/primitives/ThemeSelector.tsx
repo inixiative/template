@@ -5,7 +5,7 @@
  * @uses none
  */
 import { Icon } from '@iconify/react';
-import { ToggleGroup, ToggleGroupItem } from '@template/ui/components/primitives/ToggleGroup';
+import { cn } from '@template/ui/lib/utils';
 import { useAppStore } from '@template/ui/store';
 import type { Theme } from '@template/ui/store/types/ui';
 
@@ -24,14 +24,25 @@ export const ThemeSelector = () => {
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">Theme</legend>
-      <ToggleGroup aria-label="Theme" width="full" value={theme} onValueChange={setTheme}>
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
         {options.map((option) => (
-          <ToggleGroupItem key={option.value} value={option.value}>
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={theme === option.value}
+            onClick={() => setTheme(option.value)}
+            className={cn(
+              'flex h-9 items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors',
+              theme === option.value
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
             <Icon icon={option.icon} className="h-4 w-4" />
             {option.label}
-          </ToggleGroupItem>
+          </button>
         ))}
-      </ToggleGroup>
+      </div>
     </fieldset>
   );
 };

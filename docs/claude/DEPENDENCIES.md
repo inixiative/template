@@ -129,8 +129,6 @@ Part of `@template/email` package. Date math and `{{datetime}}` formatting come 
 | `@tanstack/react-query` | Data fetching | Peer dep in shared |
 | `tailwind-merge` | CSS utils | `packages/shared` |
 | `clsx` | Class names | `packages/shared` |
-| `@ariakit/react` | Headless primitives (select, combobox, menu, popover, tooltip, disclosure) | `packages/ui` |
-| `react-resizable-panels` | Draggable split panes behind `ResizablePanelGroup` | `packages/ui` |
 
 ---
 
