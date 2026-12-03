@@ -7,6 +7,7 @@
       "@template/db/*": ["../../packages/db/src/*"],
       "@template/permissions": ["../../packages/permissions/src/index.ts"],
       "@template/permissions/*": ["../../packages/permissions/src/*"],
+      "@template/email/*": ["../../packages/email/src/*"],
       "@template/shared": ["../../packages/shared/src/index.ts"],
       "@template/shared/*": ["../../packages/shared/src/*"],
       "@template/ui": ["../../packages/ui/src/index.ts"],

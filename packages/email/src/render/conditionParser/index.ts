@@ -13,6 +13,7 @@ export {
   datetimeTokenPaths,
   datetimeTokenProblems,
 } from './datetimeTokenProblems';
+export { type EachMarker, eachMarkerAt } from './eachMarkerAt';
 export { findJsonEnd } from './findJsonEnd';
 export {
   DATETIME,
@@ -31,6 +32,7 @@ export {
 } from './grammar';
 export { isStructurallyBalanced } from './isStructurallyBalanced';
 export { isUsableLoopBindingName } from './isUsableLoopBindingName';
+export { markerEnd } from './markerEnd';
 export { nextTemplateBlockAt } from './nextTemplateBlockAt';
 export { parseEachBlock } from './parseEachBlock';
 export { parseIfBlock } from './parseIfBlock';

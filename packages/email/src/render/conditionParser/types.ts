@@ -11,6 +11,7 @@ export type Branch = {
   rule?: Condition;
   ruleError?: string;
   body: string;
+  bodyStart: number;
 };
 
 export type IfBlock = { branches: Branch[]; end: number };
@@ -24,5 +25,6 @@ export type EachBlock = {
   filterError?: string;
   attributeErrors?: string[];
   body: string;
+  bodyStart: number;
   end: number;
 };

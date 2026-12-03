@@ -22,5 +22,5 @@ const CONTENT_ERRORS = [
   TokenValidationError,
 ];
 
-export const isEmailContentError = (error: unknown): boolean =>
+export const isEmailContentError = (error: unknown): error is Error =>
   CONTENT_ERRORS.some((ContentError) => error instanceof ContentError);

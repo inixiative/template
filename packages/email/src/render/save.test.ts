@@ -15,7 +15,7 @@ import { DivergentDuplicateSlugError } from '@template/email/errors/DivergentDup
 import { MjmlValidationError } from '@template/email/errors/MjmlValidationError';
 import { TokenValidationError } from '@template/email/errors/TokenValidationError';
 import { saveEmailTemplate } from '@template/email/render/save';
-import { tokenGuardedByExistsCheck } from '@template/email/render/tokenGuardedByExistsCheck';
+import { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';
 import { emailLens } from '@template/email/rules/emailLens';
 
 const mjml = (content: string) =>
@@ -648,7 +648,7 @@ describe('saveEmailTemplate — the lens decides at save', () => {
     const ok = await saveEmailTemplate(
       input(
         't',
-        `<mj-text>{{recipient.email}} ${tokenGuardedByExistsCheck('data.code', 'none')}</mj-text>`,
+        `<mj-text>{{recipient.email}} ${tokenGuardedByPresenceCheck('data.code', 'none')}</mj-text>`,
       ),
       { lens },
     );

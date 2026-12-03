@@ -1,0 +1,17 @@
+/**
+ * @atlas
+ * @kind utils
+ * @partOf feature:email
+ * @uses feature:email
+ */
+import { isUsableLoopBindingName } from '@template/email/render/authoring';
+import { loopBindingCandidate } from '@template/ui/lib/email/loopBindingCandidate';
+
+export const loopBindingFor = (field: string, taken: ReadonlySet<string>): string => {
+  const candidate = loopBindingCandidate(field);
+  const base = isUsableLoopBindingName(candidate) ? candidate : 'item';
+  if (!taken.has(base)) return base;
+  let suffix = 2;
+  while (taken.has(`${base}${suffix}`)) suffix += 1;
+  return `${base}${suffix}`;
+};

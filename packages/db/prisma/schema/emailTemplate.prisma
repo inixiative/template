@@ -45,6 +45,8 @@ model EmailTemplate {
   auditLogs            AuditLog[]
   communicationLogs    CommunicationLog[]
   sourceRuleReferences RuleReference[]    @relation("RuleReferenceSource")
+  sourceEntitlements   Entitlement[]     @relation("EntitlementSource")
+  targetRuleReferences RuleReference[]   @relation("RuleReferenceTarget")
 
   // Per-owner uniqueness — one partial unique per ownerModel branch (see EmailComponent for the
   // tier rationale). The uniques are partial on tier only, never on deletedAt: a natural key holds

@@ -13,7 +13,7 @@ import { parseRuleJson } from '@template/email/render/conditionParser/parseRuleJ
 import { skipWhitespace } from '@template/email/render/conditionParser/skipWhitespace';
 import type { EachBlock } from '@template/email/render/conditionParser/types';
 
-export type EachMarker = Omit<EachBlock, 'body' | 'end'> & { next: number };
+export type EachMarker = Omit<EachBlock, 'body' | 'bodyStart' | 'end'> & { next: number };
 
 export const eachMarkerAt = (content: string, i: number): EachMarker | null => {
   let cursor = skipWhitespace(content, i + EACH.length);

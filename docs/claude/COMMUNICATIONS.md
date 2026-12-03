@@ -85,7 +85,7 @@ packages/email/src/
 ├── client/               # Email providers (adapter): resend.ts, console.ts, types.ts
 │   └── verification/     # Address verification (bouncer, noop)
 ├── errors/               # EmailRenderError, MjmlValidationError, DivergentDuplicateSlugError, ...
-├── preflight/            # runPreflight + checks (alt text, preheader, unsubscribe link, ...)
+├── preflight/            # runPreflight + checks (alt text, preview text, unsubscribe link, ...)
 ├── render/               # Template pipeline
 │   ├── parseBlocks.ts    # MJML → text/component/slot node tree
 │   ├── decompose.ts      # Component extraction: strip inline bodies, collect refs + component writes
@@ -414,12 +414,58 @@ A route's `filterLens` is a different role: it controls accepted filters and sor
 `responseSchema` controls the response. Do not use this projection step to reshape an already
 paginated response; its `where` clauses can remove rows from the page.
 
+### Authoring routes
+
+Organizations, spaces and users author their own emails; the platform tiers (`default`, `admin`)
+stay superadmin-only. `db:EmailTemplate` and `db:EmailComponent` take `ownerPrivateActions()`, the
+owner walk with each arm checking the row's own `ownerModel`: a member's `OrganizationUser` /
+`SpaceUser` row is reached by the member and the tenant's owner, never its admins or viewers, and a
+space's rows by the space, not through the organization. Create is
+`actorOperatesOwnerUserOrManagesOwnerTenant`, as Segment. A `default` or `admin` row matches no arm.
+
+**Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
+override keeps the kind of the row it overrides (a tenant's `password-reset` stays `system`), and a
+new email may not start as `system` unless the platform starts it: a `default` or `admin` row
+(`PLATFORM_EMAIL_OWNER_MODELS`) may be created as `system` (`resolveEmailTemplateKindAtOwnerOrThrow`,
+in the save path; R-2026-12-01-01).
+
+| Route | What it does |
+|---|---|
+| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), each tagged `ownership: own \| inherited` |
+| `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
+| `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner. |
+| `POST …/emailTemplates/ruleSurface` | The variable picker and condition builder surface for a slug at this owner |
+| `GET /admin/emailTemplate?ownerModel=default\|admin` | Superadmin: one platform tier's rows, every one `own` (the tiers never share a slug: `emailTemplateSlugReservation`) |
+| `POST /admin/emailTemplate` | Superadmin: create at a platform tier (`ownerModel` in the body), through the same save path |
+| `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path |
+| `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row; the slug falls back to the tier above, so delete is "reset to default" |
+
+**Every save goes through `saveEmailTemplate`**, inside one transaction with
+`assertEmailTemplatePreflightPasses`: a draft with a preflight error is refused (422) before it is
+written. Preview and the save gate share one service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). A marketing email (`kind:
+marketing`) without an unsubscribe link is an error in preflight; other kinds get a warning, and
+save still enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email.
+Email content errors (`isEmailContentError`) map to 422 in the error handler.
+
+**Located findings.** `runPreflight` checks the expanded email; given the `draft` (the body and subject
+as the author wrote them) it maps each finding back onto that draft (`locatePreflightFindings`): a
+token or rule reading an unresolved field gets the range of every place it is read in the body
+(through loop bindings too), or the subject as its target when only the subject reads it; a
+button with no link (`buttonsHaveLinks`, MJML's own attribute inheritance: the tag, `mj-class`,
+`mj-button` default, `mj-all`) gets its tag's range when the same tag is in the source, otherwise
+the finding stays email-level. Locating never adds or drops a finding.
+
+**Fallback guard.** `tokenGuardedByPresenceCheck(path, fallback)` writes
+`{{#if rule={"all":[exists, notEmpty]}}}{{path}}{{else}}fallback{{/if}}`, so an empty string falls
+back as well as a missing value; `tokenGuardedByPresenceCheckAt` reads back exactly what it writes
+and nothing else. The token validator's "may be empty" hint names the same rule.
+
 **Deferred (documented, not built):**
 
 - **Template variants and liveness** — `variant`, `live`, tombstone revival and flag-selected
   variants remain the proposal in [COMM-014](../../tickets/COMM-014-template-variants-and-untombstone.md).
-  The current schema has neither column and `saveScopedRow` only finds not-deleted rows before
-  update-or-create; it does not revive a deleted natural key.
+  The current schema has neither column. `saveScopedRow` revives a deleted natural key in place
+  (same id) when it is saved again.
 
 - **Subtenancy brand lock** — an `Organization`-level `spaceEmailPolicy:
   free | locked` (+ locked/required component slugs). On `locked`, the cascade

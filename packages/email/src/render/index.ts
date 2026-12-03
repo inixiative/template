@@ -37,6 +37,7 @@ export {
   type ResolveHydrateBodies,
 } from './hydrateEmailComponentTags';
 export { type InterpolateOptions, interpolate, type Variables } from './interpolate';
+export { isPlatformEmailOwnerModel } from './isPlatformEmailOwnerModel';
 export { EACH_MAX_DEPTH, EACH_MAX_ELEMENTS } from './limits';
 export {
   type ComponentNode,
@@ -55,7 +56,12 @@ export {
   ownerWhere,
   parentOwner,
 } from './owner';
+export { ownerCascadeWhere } from './ownerCascadeWhere';
 export { parseBlocks } from './parseBlocks';
+export {
+  PLATFORM_EMAIL_OWNER_MODELS,
+  type PlatformEmailOwnerModel,
+} from './platformEmailOwnerModels';
 export { recomputeAndStoreMissingComponentSlugs } from './recomputeAndStoreMissingComponentSlugs';
 export { sanitizeSubject } from './sanitizeSubject';
 export {

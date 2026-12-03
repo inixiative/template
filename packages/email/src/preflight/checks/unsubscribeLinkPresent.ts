@@ -7,7 +7,10 @@
 import type { SyncPreflightCheck } from '@template/email/preflight/types';
 import { parse } from 'node-html-parser';
 
-export const unsubscribeLinkPresent: SyncPreflightCheck = ({ html }) =>
+export const unsubscribeLinkPresent: SyncPreflightCheck = ({
+  html,
+  unsubscribeSeverity = 'warning',
+}) =>
   parse(html)
     .querySelectorAll('a[href]')
     .some((anchor) => /unsubscribe/i.test(anchor.getAttribute('href') ?? ''))
@@ -15,7 +18,7 @@ export const unsubscribeLinkPresent: SyncPreflightCheck = ({ html }) =>
     : [
         {
           code: 'unsubscribe.missing',
-          severity: 'warning',
+          severity: unsubscribeSeverity,
           message:
             'No unsubscribe link in the rendered body — link {{system.unsubscribeUrl}} or an unsubscribe page.',
           location: 'html',
