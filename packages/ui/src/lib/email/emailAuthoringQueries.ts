@@ -12,53 +12,37 @@ import {
   adminEmailTemplateReadManyQueryKey,
   adminEmailTemplateRuleSurface,
 } from '@template/sdk';
-import { apiMutation } from '@template/ui/lib/apiMutation';
 import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
-import { emailTemplateByIdQueries } from '@template/ui/lib/email/emailTemplateByIdQueries';
+import { emailTemplateContextQueries } from '@template/ui/lib/email/emailTemplateContextQueries';
 import {
-  type EmailTemplateCreateOptions,
-  type EmailTemplateListQuery,
-  type EmailTemplatePreviewOptions,
   type EmailTemplateQueries,
-  type EmailTemplateReadManyOptions,
-  type EmailTemplateRuleSurfaceOptions,
-  emailTemplateContextQueries,
-} from '@template/ui/lib/email/emailTemplateContextQueries';
+  emailTemplateOwnerQueries,
+} from '@template/ui/lib/email/emailTemplateOwnerQueries';
 
 const platformEmailTemplateQueries = (ownerModel: PlatformEmailOwnerModel) =>
-  ({
-    readManyQueryKey: (query?: EmailTemplateListQuery) =>
-      adminEmailTemplateReadManyQueryKey({ query: { ...query, ownerModel } }),
-    readMany: apiMutation((opts: EmailTemplateReadManyOptions) =>
+  emailTemplateOwnerQueries(
+    (query) => adminEmailTemplateReadManyQueryKey({ query: { ...query, ownerModel } }),
+    (opts) =>
       adminEmailTemplateReadMany({
         ...opts,
         query: { ...opts?.query, ownerModel },
         throwOnError: true,
       }),
-    ),
-    create: apiMutation((opts: EmailTemplateCreateOptions) =>
-      adminEmailTemplateCreate({
-        ...opts,
-        body: { ...opts.body, ownerModel },
-        throwOnError: true,
-      }),
-    ),
-    ...emailTemplateByIdQueries,
-    preview: apiMutation((opts: EmailTemplatePreviewOptions) =>
+    (opts) =>
+      adminEmailTemplateCreate({ ...opts, body: { ...opts.body, ownerModel }, throwOnError: true }),
+    (opts) =>
       adminEmailTemplatePreview({
         ...opts,
         body: { ...opts.body, ownerModel },
         throwOnError: true,
       }),
-    ),
-    ruleSurface: apiMutation((opts: EmailTemplateRuleSurfaceOptions) =>
+    (opts) =>
       adminEmailTemplateRuleSurface({
         ...opts,
         body: { ...opts.body, ownerModel },
         throwOnError: true,
       }),
-    ),
-  }) satisfies EmailTemplateQueries;
+  );
 
 export const emailAuthoringQueries = (context: EmailAuthoringContext): EmailTemplateQueries =>
   context.type === 'admin'

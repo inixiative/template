@@ -63,7 +63,7 @@ const describeLeaf = (leaf: LeafRule, { subject, label }: OwnedField): string | 
   if (leaf.operator === 'notEmpty') {
     return `Only when ${subject} has ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label}`;
   }
-  if (leaf.operator === 'empty') return `Only when ${subject} has no ${label}`;
+  if (leaf.operator === 'isEmpty') return `Only when ${subject} has no ${label}`;
   if (!hasValue) return null;
   if (leaf.operator === 'equals') return `Only when ${subject}’s ${label} is ${String(leaf.value)}`;
   if (leaf.operator === 'notEquals') {

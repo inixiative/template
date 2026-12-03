@@ -8,8 +8,8 @@
 import { useInfiniteDataQuery } from '@template/ui/hooks/useInfiniteDataQuery';
 import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
 import { emailAuthoringQueries } from '@template/ui/lib/email/emailAuthoringQueries';
-import type { EmailTemplateListQuery } from '@template/ui/lib/email/emailTemplateContextQueries';
 import type { EmailTemplateListRow } from '@template/ui/lib/email/emailTemplateListRow';
+import type { EmailTemplateListQuery } from '@template/ui/lib/email/emailTemplateOwnerQueries';
 import { useEffect } from 'react';
 
 const emailTemplatesListQuery: EmailTemplateListQuery = { pageSize: 1000 };

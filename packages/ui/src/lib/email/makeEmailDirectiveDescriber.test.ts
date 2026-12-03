@@ -32,7 +32,7 @@ describe('makeEmailDirectiveDescriber', () => {
   });
 
   it('describes a field condition on a recipient column', () => {
-    const raw = ifBlock({ field: 'recipient.name', operator: 'empty' }, 'Hi there');
+    const raw = ifBlock({ field: 'recipient.name', operator: 'isEmpty' }, 'Hi there');
 
     expect(describeEmailDirective(raw)).toMatchObject({
       content: 'Hi there',
