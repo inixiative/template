@@ -1,0 +1,269 @@
+/**
+ * @atlas
+ * @kind test
+ * @partOf primitive:ui
+ * @uses none
+ */
+import { afterEach, describe, expect, mock, test } from 'bun:test';
+import type { Condition } from '@inixiative/json-rules';
+import type { RuleBuilderSource } from '@inixiative/rules-builder';
+import { RuleBuilder } from '@template/ui/components/rules/RuleBuilder';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+afterEach(cleanup);
+
+const map: RuleBuilderSource['maps'][string] = {
+  models: {
+    Member: {
+      fields: {
+        email: { kind: 'scalar', type: 'String' },
+        points: { kind: 'scalar', type: 'Int' },
+        active: { kind: 'scalar', type: 'Boolean' },
+        joinedAt: { kind: 'scalar', type: 'DateTime' },
+        tasks: { kind: 'object', type: 'Task', isList: true },
+      },
+    },
+    Task: {
+      fields: {
+        name: { kind: 'scalar', type: 'String' },
+        completed: { kind: 'scalar', type: 'Boolean' },
+      },
+    },
+  },
+};
+
+const source: RuleBuilderSource = {
+  mapName: 'app',
+  model: 'Member',
+  maps: { app: map },
+  narrowing: {
+    root: {
+      picks: ['email', 'points', 'active', 'joinedAt'],
+      relations: { tasks: { picks: ['name', 'completed'] } },
+    },
+  },
+};
+
+const lastRule = (onChange: ReturnType<typeof mock>) =>
+  onChange.mock.calls.at(-1)?.[0] as Condition | undefined;
+
+describe('RuleBuilder', () => {
+  test('renders a field, a readable operator and a typed value for each rule', () => {
+    render(
+      <RuleBuilder
+        source={source}
+        defaultValue={{
+          all: [
+            { field: 'email', operator: 'endsWith', value: '@acme.com' },
+            { field: 'points', operator: 'greaterThan', value: 100 },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getAllByLabelText('Field')).toHaveLength(2);
+    expect(screen.getByDisplayValue('@acme.com')).toBeTruthy();
+    expect(screen.getByDisplayValue('100').getAttribute('type')).toBe('number');
+    expect(screen.getByLabelText('Match')).toHaveProperty('value', 'all');
+  });
+
+  test('adds a rule and a group, and switches all to any', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(<RuleBuilder source={source} onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Rule' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Group' }));
+    expect(screen.getAllByLabelText('Match')).toHaveLength(2);
+
+    fireEvent.change(screen.getAllByLabelText('Match')[0] as HTMLElement, {
+      target: { value: 'any' },
+    });
+    expect(lastRule(onChange)).toMatchObject({ any: expect.any(Array) });
+  });
+
+  test('edits the operator and the value of a rule', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{ all: [{ field: 'points', operator: 'equals', value: 1 }] }}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Operator'), { target: { value: 'greaterThan' } });
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '7' } });
+
+    expect(lastRule(onChange)).toMatchObject({
+      all: [{ field: 'points', operator: 'greaterThan', value: 7 }],
+    });
+  });
+
+  test('renders a list rule with its operator, count and the rules on each item', () => {
+    render(
+      <RuleBuilder
+        source={source}
+        defaultValue={{
+          all: [
+            {
+              field: 'tasks',
+              arrayOperator: 'atLeast',
+              count: 2,
+              condition: { all: [{ field: 'completed', operator: 'equals', value: true }] },
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText('Array operator')).toHaveProperty('value', 'atLeast');
+    expect(screen.getByLabelText('Count')).toHaveProperty('value', '2');
+    expect(screen.getByLabelText('Array field')).toBeTruthy();
+    expect(screen.getAllByLabelText('Field')).toHaveLength(1);
+  });
+
+  test('writes a rolling date window', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{
+          all: [{ field: 'joinedAt', dateOperator: 'within', value: { ago: { days: 30 } } }],
+        }}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '7' } });
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'weeks' } });
+
+    expect(lastRule(onChange)).toEqual({
+      all: [{ field: 'joinedAt', dateOperator: 'within', value: { ago: { weeks: 7 } } }],
+    });
+  });
+
+  test('removes a rule', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{ all: [{ field: 'active', operator: 'equals', value: true }] }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove rule' }));
+    expect(lastRule(onChange)).toEqual({ all: [] });
+  });
+
+  test('keeps commas and spaces while a list is typed', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{ all: [{ field: 'email', operator: 'in', value: [] }] }}
+      />,
+    );
+
+    const input = screen.getByLabelText('Value');
+    fireEvent.change(input, { target: { value: 'New York,' } });
+    expect(input).toHaveProperty('value', 'New York,');
+    fireEvent.change(input, { target: { value: 'New York, Paris' } });
+
+    expect(lastRule(onChange)).toMatchObject({
+      all: [{ field: 'email', operator: 'in', value: ['New York', 'Paris'] }],
+    });
+  });
+
+  test('shows the window of a list rule with no element filter', () => {
+    render(
+      <RuleBuilder
+        source={source}
+        defaultValue={{
+          all: [
+            {
+              field: 'tasks',
+              arrayOperator: 'any',
+              take: 3,
+              condition: { all: [{ field: 'completed', operator: 'equals', value: true }] },
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText('Take')).toHaveProperty('value', '3');
+  });
+
+  test('shows a date window it cannot edit as it is, and never rewrites it unasked', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{
+          all: [
+            { field: 'joinedAt', dateOperator: 'within', value: { ago: { months: 1, days: 2 } } },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('{"ago":{"months":1,"days":2}}')).toBeTruthy();
+    expect(screen.queryByLabelText('Amount')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('keeps the unit of a rolling window in hours', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{
+          all: [{ field: 'joinedAt', dateOperator: 'within', value: { ago: { hours: 6 } } }],
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText('Unit')).toHaveProperty('value', 'hours');
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '' } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '8' } });
+    expect(lastRule(onChange)).toEqual({
+      all: [{ field: 'joinedAt', dateOperator: 'within', value: { ago: { hours: 8 } } }],
+    });
+  });
+
+  test('writes a relative date for before and after', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{
+          all: [{ field: 'joinedAt', dateOperator: 'before', value: '2026-01-01' }],
+        }}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Date kind'), { target: { value: 'relative' } });
+
+    expect(lastRule(onChange)).toMatchObject({
+      all: [{ field: 'joinedAt', dateOperator: 'before', value: { ago: { days: 30 } } }],
+    });
+  });
+
+  test('names a decorated field by its facet label', () => {
+    render(
+      <RuleBuilder
+        source={source}
+        decoration={{ facets: [{ path: 'email', label: 'Work email' }] }}
+        defaultValue={{ all: [{ field: 'email', operator: 'equals', value: 'a@acme.com' }] }}
+      />,
+    );
+
+    expect(screen.getByLabelText('Field').textContent).toContain('Work email');
+  });
+});
