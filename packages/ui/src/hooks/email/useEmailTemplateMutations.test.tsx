@@ -158,6 +158,20 @@ describe('at a platform tier', () => {
     expect(new URLSearchParams(requests[0]?.search).get('ownerModel')).toBe('admin');
   });
 
+  it('sends a nested list filter in the bracket query form, as the tenant queries do', async () => {
+    stubFetch(() =>
+      jsonResponse({ data: [], pagination: { page: 1, pageSize: 10, total: 0, totalPages: 0 } }),
+    );
+
+    await emailAuthoringQueries(platform).readMany({
+      query: { searchFields: { kind: { in: ['system', 'platform'] } } },
+    });
+
+    expect(decodeURIComponent(requests[0]?.search ?? '')).toContain(
+      'searchFields[kind][in]=system',
+    );
+  });
+
   it('creates at the tier and refreshes that tier’s list', async () => {
     stubFetch(() => jsonResponse({ data: template('new') }));
     const invalidate = spyOn(client, 'invalidateQueries');

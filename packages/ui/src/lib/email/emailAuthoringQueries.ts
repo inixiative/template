@@ -14,6 +14,7 @@ import {
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import type { EmailAuthoringContext } from '@template/ui/lib/email/emailAuthoringContext';
+import { emailTemplateByIdQueries } from '@template/ui/lib/email/emailTemplateByIdQueries';
 import {
   type EmailTemplateCreateOptions,
   type EmailTemplateListQuery,
@@ -23,7 +24,6 @@ import {
   type EmailTemplateRuleSurfaceOptions,
   emailTemplateContextQueries,
 } from '@template/ui/lib/email/emailTemplateContextQueries';
-import { emailTemplateRowQueries } from '@template/ui/lib/email/emailTemplateRowQueries';
 
 const platformEmailTemplateQueries = (ownerModel: PlatformEmailOwnerModel) =>
   ({
@@ -31,29 +31,29 @@ const platformEmailTemplateQueries = (ownerModel: PlatformEmailOwnerModel) =>
       adminEmailTemplateReadManyQueryKey({ query: { ...query, ownerModel } }),
     readMany: apiMutation((opts: EmailTemplateReadManyOptions) =>
       adminEmailTemplateReadMany({
-        client: opts?.client,
+        ...opts,
         query: { ...opts?.query, ownerModel },
         throwOnError: true,
       }),
     ),
     create: apiMutation((opts: EmailTemplateCreateOptions) =>
       adminEmailTemplateCreate({
-        client: opts.client,
+        ...opts,
         body: { ...opts.body, ownerModel },
         throwOnError: true,
       }),
     ),
-    ...emailTemplateRowQueries,
+    ...emailTemplateByIdQueries,
     preview: apiMutation((opts: EmailTemplatePreviewOptions) =>
       adminEmailTemplatePreview({
-        client: opts.client,
+        ...opts,
         body: { ...opts.body, ownerModel },
         throwOnError: true,
       }),
     ),
     ruleSurface: apiMutation((opts: EmailTemplateRuleSurfaceOptions) =>
       adminEmailTemplateRuleSurface({
-        client: opts.client,
+        ...opts,
         body: { ...opts.body, ownerModel },
         throwOnError: true,
       }),

@@ -24,7 +24,7 @@ import {
   spaceRuleSurfaceEmailTemplate,
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { emailTemplateRowQueries } from '@template/ui/lib/email/emailTemplateRowQueries';
+import { emailTemplateByIdQueries } from '@template/ui/lib/email/emailTemplateByIdQueries';
 import { makeContextQueries } from '@template/ui/lib/makeContextQueries';
 
 export type EmailTemplateListQuery = NonNullable<MeReadManyEmailTemplatesData['query']>;
@@ -47,7 +47,7 @@ const ownerQueries = (
   readManyQueryKey,
   readMany: apiMutation(readMany),
   create: apiMutation(create),
-  ...emailTemplateRowQueries,
+  ...emailTemplateByIdQueries,
   preview: apiMutation(preview),
   ruleSurface: apiMutation(ruleSurface),
 });

@@ -7,7 +7,7 @@
 import { emailTemplateDelete, emailTemplateUpdate } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 
-export const emailTemplateRowQueries = {
+export const emailTemplateByIdQueries = {
   update: apiMutation((opts: Parameters<typeof emailTemplateUpdate>[0]) =>
     emailTemplateUpdate({ ...opts, throwOnError: true }),
   ),
