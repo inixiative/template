@@ -4,6 +4,11 @@
  * @partOf primitive:ui
  * @uses none
  */
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@template/ui/components/primitives/Tooltip';
 import { cn } from '@template/ui/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
@@ -39,25 +44,66 @@ export interface ButtonProps
     VariantProps<typeof buttonVariants> {
   show?: boolean | (() => boolean);
   disabledText?: string;
+  tooltip?: React.ReactNode;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, show = true, disabledText, disabled, children, ...props }, ref) => {
+  (
+    {
+      className,
+      variant,
+      size,
+      show = true,
+      disabledText,
+      disabled,
+      tooltip,
+      onClick,
+      children,
+      ...props
+    },
+    ref,
+  ) => {
     const shouldShow = typeof show === 'function' ? show() : show;
     if (!shouldShow) return null;
 
     const isDisabled = disabled || !!disabledText;
     const displayText = isDisabled && disabledText ? disabledText : children;
 
+    if (!tooltip) {
+      return (
+        <button
+          className={cn(buttonVariants({ variant, size, className }))}
+          ref={ref}
+          disabled={isDisabled}
+          onClick={onClick}
+          {...props}
+        >
+          {displayText}
+        </button>
+      );
+    }
+
+    // why: a natively disabled button gets no pointer events, so the tooltip saying why would be unreachable
     return (
-      <button
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        disabled={isDisabled}
-        {...props}
-      >
-        {displayText}
-      </button>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              className={cn(
+                buttonVariants({ variant, size, className }),
+                isDisabled && 'cursor-not-allowed opacity-50',
+              )}
+              ref={ref}
+              aria-disabled={isDisabled || undefined}
+              onClick={isDisabled ? undefined : onClick}
+              {...props}
+            />
+          }
+        >
+          {displayText}
+        </TooltipTrigger>
+        <TooltipContent>{tooltip}</TooltipContent>
+      </Tooltip>
     );
   },
 );

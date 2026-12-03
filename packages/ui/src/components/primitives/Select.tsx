@@ -10,11 +10,12 @@ import type * as React from 'react';
 
 type SelectProps<TValue extends string = string> = Omit<
   React.SelectHTMLAttributes<HTMLSelectElement>,
-  'onChange' | 'value'
+  'onChange' | 'value' | 'placeholder'
 > & {
   options: readonly SelectOption<TValue>[];
-  value: TValue;
+  value: TValue | '';
   onChange: (value: TValue) => void;
+  placeholder?: string;
 };
 
 export const Select = <TValue extends string>({
@@ -22,6 +23,7 @@ export const Select = <TValue extends string>({
   options,
   value,
   onChange,
+  placeholder,
   ...props
 }: SelectProps<TValue>) => {
   return (
@@ -37,6 +39,11 @@ export const Select = <TValue extends string>({
       onChange={(event) => onChange(event.target.value as TValue)}
       {...props}
     >
+      {placeholder !== undefined ? (
+        <option value="" disabled hidden>
+          {placeholder}
+        </option>
+      ) : null}
       {options.map((option) => (
         <option key={option.value} value={option.value} disabled={option.disabled}>
           {option.label}
