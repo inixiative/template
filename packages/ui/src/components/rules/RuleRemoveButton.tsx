@@ -7,13 +7,14 @@
 import { Icon } from '@iconify/react';
 
 export type RuleRemoveButtonProps = {
+  label: string;
   onClick: () => void;
 };
 
-export const RuleRemoveButton = ({ onClick }: RuleRemoveButtonProps) => (
+export const RuleRemoveButton = ({ label, onClick }: RuleRemoveButtonProps) => (
   <button
     type="button"
-    aria-label="Remove"
+    aria-label={label}
     onClick={onClick}
     className="ml-auto text-muted-foreground transition-colors hover:text-destructive"
   >

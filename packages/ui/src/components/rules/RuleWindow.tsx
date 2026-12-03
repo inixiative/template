@@ -7,39 +7,41 @@
 import type { WindowControl } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Select } from '@template/ui/components/primitives/Select';
+import { numberFromInputText } from '@template/ui/lib/numberFromInputText';
 
-const DIRECTION_OPTIONS = [
+const NO_ORDER = '';
+
+const SORT_DIRECTION_OPTIONS = [
   { value: 'asc', label: 'ascending' },
   { value: 'desc', label: 'descending' },
 ];
 
-const countOf = (text: string) => (text === '' ? undefined : Number(text));
-
 export type RuleWindowProps = {
-  window: WindowControl;
+  windowControl: WindowControl;
 };
 
-export const RuleWindow = ({ window }: RuleWindowProps) => {
-  const [order] = window.orderBy;
+export const RuleWindow = ({ windowControl }: RuleWindowProps) => {
+  const [order] = windowControl.orderBy;
   return (
     <div data-slot="rule-window" className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">Ordered by</span>
       <Select
         aria-label="Order by"
         className="w-44"
-        placeholder="No order"
-        options={window.orderByOptions}
-        value={order?.field ?? ''}
-        onChange={(field) => window.setOrderBy([{ field, dir: order?.dir ?? 'asc' }])}
+        options={[{ value: NO_ORDER, label: 'no order' }, ...windowControl.orderByOptions]}
+        value={order?.field ?? NO_ORDER}
+        onChange={(field) =>
+          windowControl.setOrderBy(field === NO_ORDER ? [] : [{ field, dir: order?.dir ?? 'asc' }])
+        }
       />
       {order ? (
         <Select
-          aria-label="Direction"
+          aria-label="Sort direction"
           className="w-32"
-          options={DIRECTION_OPTIONS}
+          options={SORT_DIRECTION_OPTIONS}
           value={order.dir}
           onChange={(dir) =>
-            window.setOrderBy([{ field: order.field, dir: dir === 'desc' ? 'desc' : 'asc' }])
+            windowControl.setOrderBy([{ field: order.field, dir: dir === 'desc' ? 'desc' : 'asc' }])
           }
         />
       ) : null}
@@ -49,8 +51,8 @@ export const RuleWindow = ({ window }: RuleWindowProps) => {
         type="number"
         min={0}
         className="w-20"
-        value={window.skip ?? ''}
-        onChange={(event) => window.setSkip(countOf(event.target.value))}
+        value={windowControl.skip ?? ''}
+        onChange={(event) => windowControl.setSkip(numberFromInputText(event.target.value))}
       />
       <span className="text-muted-foreground">take</span>
       <Input
@@ -58,8 +60,8 @@ export const RuleWindow = ({ window }: RuleWindowProps) => {
         type="number"
         min={1}
         className="w-20"
-        value={window.take ?? ''}
-        onChange={(event) => window.setTake(countOf(event.target.value))}
+        value={windowControl.take ?? ''}
+        onChange={(event) => windowControl.setTake(numberFromInputText(event.target.value))}
       />
     </div>
   );

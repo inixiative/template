@@ -13,6 +13,7 @@ import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
 import { RuleNode } from '@template/ui/components/rules/RuleNode';
 import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
 import { RuleWindow } from '@template/ui/components/rules/RuleWindow';
+import { numberFromInputText } from '@template/ui/lib/numberFromInputText';
 import { cn } from '@template/ui/lib/utils';
 
 export type RuleArrayProps = {
@@ -25,20 +26,25 @@ export const RuleArray = ({ node }: RuleArrayProps) => (
     aria-invalid={!node.valid}
     className={cn(
       'flex flex-col gap-2 rounded-lg border border-l-2 border-border border-l-primary bg-muted/20 p-2.5',
+      'aria-[invalid=true]:border-destructive/60',
       node.depth > 0 && 'ml-4',
     )}
   >
     <div className="flex flex-wrap items-center gap-2">
-      <RuleFieldSelect
-        label="Field"
-        value={node.field.value}
-        options={node.field.options}
-        scopes={node.scopes}
-        onChange={node.field.set}
-      />
-      {node.arrayOperator && !node.arrayOperator.hidden ? (
+      {node.hoist ? (
+        <span className="text-sm font-medium">{node.hoist.label}</span>
+      ) : (
+        <RuleFieldSelect
+          label="Array field"
+          value={node.field.value}
+          options={node.field.options}
+          scopes={node.scopes}
+          onChange={node.field.set}
+        />
+      )}
+      {node.arrayOperator ? (
         <Select
-          aria-label="List operator"
+          aria-label="Array operator"
           className="w-36"
           options={node.arrayOperator.options}
           value={node.arrayOperator.value ?? ''}
@@ -52,19 +58,20 @@ export const RuleArray = ({ node }: RuleArrayProps) => (
           min={0}
           className="w-20"
           value={node.count.value ?? ''}
-          onChange={(event) =>
-            node.count?.set(event.target.value === '' ? undefined : Number(event.target.value))
-          }
+          onChange={(event) => node.count?.set(numberFromInputText(event.target.value))}
         />
       ) : null}
       {node.aggregate ? <RuleAggregate aggregate={node.aggregate} /> : null}
-      <RuleRemoveButton onClick={node.remove} />
+      <RuleRemoveButton label="Remove array rule" onClick={node.remove} />
     </div>
+    {node.selectorClauses?.map((clause) => (
+      <RuleNode key={clause.id} node={clause} />
+    ))}
     {node.condition ? <RuleNode node={node.condition} /> : null}
     {node.filter && node.filter.children.length > 0 ? (
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          Only counting items where
+          Only elements where
           {node.removeFilter ? (
             <Button type="button" variant="link" size="sm" onClick={node.removeFilter}>
               clear
@@ -72,7 +79,6 @@ export const RuleArray = ({ node }: RuleArrayProps) => (
           ) : null}
         </div>
         <RuleNode node={node.filter} />
-        {node.window ? <RuleWindow window={node.window} /> : null}
       </div>
     ) : null}
     {node.filter && node.filter.children.length === 0 ? (
@@ -83,8 +89,9 @@ export const RuleArray = ({ node }: RuleArrayProps) => (
         className="self-start"
         onClick={node.filter.addRule}
       >
-        + Filter items
+        + Element filter
       </Button>
     ) : null}
+    {node.window ? <RuleWindow windowControl={node.window} /> : null}
   </div>
 );

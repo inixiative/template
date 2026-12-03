@@ -5,7 +5,6 @@
  * @uses none
  */
 import * as Ariakit from '@ariakit/react';
-import { OptionIcon } from '@template/ui/components/primitives/OptionIcon';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import { cn } from '@template/ui/lib/utils';
@@ -106,7 +105,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
       props.onChange(castArray(next) as TValue[]);
       return;
     }
-    props.onChange((Array.isArray(next) ? (next[0] ?? '') : next) as TValue | '');
+    props.onChange(next as TValue | '');
   };
 
   const renderItem = (option: SearchableSelectOption<TValue>) => (
@@ -117,7 +116,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
       render={<Ariakit.ComboboxItem />}
       className={itemClassName}
     >
-      {option.icon ? <OptionIcon icon={option.icon} label={option.label} /> : null}
+      {option.icon ? <span aria-hidden>{option.icon}</span> : null}
       <span className="min-w-0 flex-1 break-words">{option.label}</span>
       {props.multiple ? <Ariakit.SelectItemCheck className="ml-auto" /> : null}
     </Ariakit.SelectItem>
@@ -164,9 +163,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
               !selectedLabel && 'text-muted-foreground',
             )}
           >
-            {selectedIcon && selectedLabel ? (
-              <OptionIcon icon={selectedIcon} label={selectedLabel} />
-            ) : null}
+            {selectedIcon && selectedLabel ? <span aria-hidden>{selectedIcon}</span> : null}
             <span className="truncate">{selectedLabel ?? placeholder}</span>
           </span>
           <Ariakit.SelectArrow className="text-muted-foreground" />

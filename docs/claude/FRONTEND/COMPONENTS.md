@@ -233,7 +233,7 @@ Ariakit menu: `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` (`ali
 
 `SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API and pass the results back as `options`. The selected label stays visible after the results change.
 
-An option may carry an `icon` (an Iconify name, drawn by `OptionIcon`) and a `group`; options with a group are listed under its heading, after the ungrouped ones. With `multiple`, `value` is an array and `onChange` receives the array.
+An option may carry an `icon` (text, such as an emoji, drawn before the label) and a `group`; options are listed under their group's heading, in the order the groups first appear. With `multiple`, `value` is an array and `onChange` receives the array.
 
 ```typescript
 const [search, setSearch] = useState('');
@@ -255,7 +255,7 @@ const { data, isFetching } = useQuery({
 
 ### RuleBuilder
 
-`RuleBuilder` (`components/rules`) renders a json-rules condition over `@inixiative/rules-builder`'s headless `useRuleBuilder`, and takes its options as props (`source`, `defaultValue`, `onChange`, `decoration`, labels…). It is a thin renderer: one component per node the library emits (`RuleGroup`, `RuleLeaf`, `RuleArray`, `RuleIf`, `RulePreset`), with field, operator and value controls read straight off the node. Labels, operator wording and what is offered all come from the library; to change them, pass options to `useRuleBuilder` (or change the library), never patch them in the renderer.
+`RuleBuilder` (`components/rules`) renders a json-rules condition over `@inixiative/rules-builder`'s headless `useRuleBuilder`, and takes its options as props (`source`, `defaultValue`, `onChange`, `decoration`, labels…). It is a thin renderer: one component per node the library emits (`RuleGroup`, `RuleLeaf`, `RuleArray`, `RuleIf`, `RulePreset`), with field, operator and value controls read straight off the node. What is offered at each step (fields, operators, values, list operators, aggregates) and its wording come from the library; to change them, pass options to `useRuleBuilder` (or change the library), never filter or relabel them in the renderer. The renderer only words its own controls (all/any, compare to, date windows, sort direction).
 
 ```tsx
 <RuleBuilder source={source} defaultValue={rule} onChange={setRule} />

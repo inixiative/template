@@ -5,8 +5,8 @@
  * @uses none
  */
 import type { ArrayNode, GroupNode, LeafNode } from '@inixiative/rules-builder';
-import { RuleLiteralValue } from '@template/ui/components/rules/RuleLiteralValue';
 import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
+import { RuleValueInput } from '@template/ui/components/rules/RuleValueInput';
 
 export type RulePresetProps = {
   node: LeafNode | GroupNode | ArrayNode;
@@ -21,9 +21,9 @@ export const RulePreset = ({ node }: RulePresetProps) => (
     {node.variables?.map((variable) => (
       <span key={variable.path.join('.')} className="flex items-center gap-2 text-sm">
         {variable.label ? <span className="text-muted-foreground">{variable.label}</span> : null}
-        <RuleLiteralValue value={variable.value} />
+        <RuleValueInput value={variable.value} />
       </span>
     ))}
-    {node.remove ? <RuleRemoveButton onClick={node.remove} /> : null}
+    {node.remove ? <RuleRemoveButton label="Remove rule" onClick={node.remove} /> : null}
   </div>
 );

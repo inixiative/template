@@ -24,7 +24,7 @@ export const RuleLeaf = ({ node }: RuleLeafProps) => (
   <div
     data-slot="rule-leaf"
     aria-invalid={!node.valid}
-    className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-background p-2"
+    className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-background p-2 aria-[invalid=true]:border-destructive/60"
   >
     {node.literal ? (
       <Select
@@ -57,13 +57,13 @@ export const RuleLeaf = ({ node }: RuleLeafProps) => (
       <Select
         aria-label="Operator"
         className="w-48"
-        placeholder="Pick a condition"
+        placeholder="Pick an operator"
         options={node.operator.options}
         value={node.operator.value ?? ''}
         onChange={node.operator.set}
       />
     ) : null}
     {node.value ? <RuleValue value={node.value} /> : null}
-    <RuleRemoveButton onClick={node.remove} />
+    <RuleRemoveButton label="Remove rule" onClick={node.remove} />
   </div>
 );

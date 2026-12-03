@@ -49,9 +49,12 @@ export const RuleGroup = ({ node }: RuleGroupProps) => (
             + Group
           </Button>
         ) : null}
-        {node.remove ? <RuleRemoveButton onClick={node.remove} /> : null}
+        {node.remove ? <RuleRemoveButton label="Remove group" onClick={node.remove} /> : null}
       </div>
     </div>
+    {node.selectorClauses?.map((clause) => (
+      <RuleNode key={clause.id} node={clause} />
+    ))}
     {node.children.map((child) => (
       <RuleNode key={child.id} node={child} />
     ))}

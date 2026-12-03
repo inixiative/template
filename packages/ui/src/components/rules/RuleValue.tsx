@@ -8,12 +8,12 @@ import type { ValueControl } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Select } from '@template/ui/components/primitives/Select';
 import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
-import { RuleLiteralValue } from '@template/ui/components/rules/RuleLiteralValue';
+import { RuleValueInput } from '@template/ui/components/rules/RuleValueInput';
 
 const MODE_OPTIONS: { value: ValueControl['mode']; label: string }[] = [
   { value: 'value', label: 'a value' },
   { value: 'path', label: 'another field' },
-  { value: 'bind', label: 'a variable' },
+  { value: 'bind', label: 'a binding' },
 ];
 
 export type RuleValueProps = {
@@ -35,21 +35,28 @@ export const RuleValue = ({ value }: RuleValueProps) => {
         <RuleFieldSelect
           label="Other field"
           value={value.path.value}
-          options={value.path.value ? [{ value: value.path.value, label: value.path.value }] : []}
+          options={
+            value.path.value &&
+            !value.path.scopes.some((scope) =>
+              scope.options.some((option) => option.value === value.path?.value),
+            )
+              ? [{ value: value.path.value, label: value.path.value }]
+              : []
+          }
           scopes={value.path.scopes}
           onChange={value.path.set}
         />
       ) : null}
       {value.mode === 'bind' && value.bind ? (
         <Input
-          aria-label="Variable"
-          placeholder="Variable name"
+          aria-label="Binding"
+          placeholder="Binding name"
           className="w-44"
           value={value.bind.value ?? ''}
           onChange={(event) => value.bind?.set(event.target.value)}
         />
       ) : null}
-      {value.mode === 'value' ? <RuleLiteralValue value={value} /> : null}
+      {value.mode === 'value' ? <RuleValueInput value={value} /> : null}
     </>
   );
 };
