@@ -150,9 +150,10 @@ export const createOptimisticListTarget = <
         ? (currentData: unknown, response: unknown) => {
             const created = itemFromResponse(response as TResponse);
             return updateList<TItem>(currentData, (list) =>
-              list.flatMap((item) =>
-                item.id !== OPTIMISTIC_ID ? [item] : created ? [created] : [],
-              ),
+              list.flatMap((item) => {
+                if (item.id !== OPTIMISTIC_ID) return [item];
+                return created ? [created] : [];
+              }),
             );
           }
         : undefined,

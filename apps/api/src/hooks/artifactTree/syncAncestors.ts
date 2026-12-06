@@ -101,20 +101,20 @@ export const resolveArtifactTree = ({ artifacts, externalParents }: TreeAround) 
       }
 
       if (sameOwner && node.kind !== 'root') {
+        const inheritedReadRank =
+          parent.kind === 'root'
+            ? 0
+            : (parentState?.readRank ?? READ_RANK[parent.effectiveReadAccess]);
         const readContribution =
-          readAccess === 'inherit'
-            ? parent.kind !== 'root'
-              ? (parentState?.readRank ?? READ_RANK[parent.effectiveReadAccess])
-              : 0
-            : READ_RANK[readAccess];
+          readAccess === 'inherit' ? inheritedReadRank : READ_RANK[readAccess];
         if (readContribution > readRank) readRank = readContribution;
 
+        const inheritedOperateRank =
+          parent.kind === 'root'
+            ? 0
+            : (parentState?.operateRank ?? OPERATE_RANK[parent.effectiveOperateAccess]);
         const operateContribution =
-          operateAccess === 'inherit'
-            ? parent.kind !== 'root'
-              ? (parentState?.operateRank ?? OPERATE_RANK[parent.effectiveOperateAccess])
-              : 0
-            : OPERATE_RANK[operateAccess];
+          operateAccess === 'inherit' ? inheritedOperateRank : OPERATE_RANK[operateAccess];
         if (operateContribution > operateRank) operateRank = operateContribution;
       }
     }

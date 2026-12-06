@@ -36,6 +36,7 @@ export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';
 export { type DebouncedCallback, useDebounce, useDebouncedCallback } from './useDebounce';
 export { useDocumentTitleAndDescription } from './useDocumentTitleAndDescription';
+export { useHasMembershipInTenant } from './useHasMembershipInTenant';
 export {
   type InfiniteDataResult,
   type UseInfiniteDataOptions,

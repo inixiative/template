@@ -33,11 +33,17 @@ const routeConfigSetter =
     await next();
   };
 
+const middlewareAsList = (middleware: RouteArgs['middleware']) => {
+  if (Array.isArray(middleware)) return middleware;
+  if (middleware) return [middleware];
+  return [];
+};
+
 export const prepareMiddleware = (
   { model, middleware, filterLens, includeDeleted = false, forbid }: RouteArgs,
   { skipId, route }: RouteMiddlewareSetup,
 ): MiddlewareHandler[] => {
-  const middlewareArray = Array.isArray(middleware) ? middleware : middleware ? [middleware] : [];
+  const middlewareArray = middlewareAsList(middleware);
   const forbidMiddleware = forbid ? [makeForbidMiddleware(forbid)] : [];
   const resourceMiddleware = skipId ? [] : [resourceContextMiddleware()];
   const filterMiddleware = filterLens ? [filterLensSetter(filterLens)] : [];

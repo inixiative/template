@@ -33,18 +33,30 @@ let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let client: QueryClient;
 let requests: RecordedRequest[];
 
+const requestUrlOf = (input: RequestInfo | URL) => {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+};
+
+const requestBodyText = async (
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  method: string,
+) => {
+  if (typeof init?.body === 'string') return init.body;
+  if (input instanceof Request && method !== 'GET' && method !== 'HEAD')
+    return input.clone().text();
+  return undefined;
+};
+
 const stubFetch = (handler: (req: RecordedRequest) => Response | Promise<Response>) => {
   const intercept = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const url = requestUrlOf(input);
     const method = (
       init?.method ?? (input instanceof Request ? input.method : 'GET')
     ).toUpperCase();
-    const rawText =
-      typeof init?.body === 'string'
-        ? init.body
-        : input instanceof Request && method !== 'GET' && method !== 'HEAD'
-          ? await input.clone().text()
-          : undefined;
+    const rawText = await requestBodyText(input, init, method);
     const body = rawText ? JSON.parse(rawText) : undefined;
     const recorded: RecordedRequest = { method, url, body };
     requests.push(recorded);

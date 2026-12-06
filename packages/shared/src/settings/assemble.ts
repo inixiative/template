@@ -106,12 +106,7 @@ export const diffSettingDrafts = (
     if (!isEqual(currentNormalized, draftNormalized)) {
       dirty.push({
         key: item.key,
-        value:
-          item.valueType === 'multiSelect' && isStringArray(draftValue)
-            ? deduplicateMultiSelect(draftValue)
-            : item.valueType === 'date'
-              ? (parseAttributeDate(draftValue)?.toISOString() ?? draftValue)
-              : draftValue,
+        value: draftNormalized,
         ...(item.disabled ? { disabled: false } : {}),
       });
     }

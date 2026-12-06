@@ -52,6 +52,12 @@ const emptyArmInsideAny = (node: unknown, path = '$'): string | null => {
   return null;
 };
 
+const anchoredQuantifierOf = (arrayOperator: unknown) => {
+  if (arrayOperator === 'none' || arrayOperator === 'empty') return 'none';
+  if (arrayOperator === 'any' || arrayOperator === 'notEmpty') return 'any';
+  return null;
+};
+
 /** `{ arrayOperator: 'any' }` with no condition means "has any element" — anchor it so every rail reads it the same way. */
 const anchorBareQuantifiers = (node: unknown): unknown => {
   if (Array.isArray(node)) return node.map(anchorBareQuantifiers);
@@ -61,12 +67,7 @@ const anchorBareQuantifiers = (node: unknown): unknown => {
     if (out[key] !== undefined) out[key] = anchorBareQuantifiers(out[key]);
   }
   if (out.arrayOperator && out.condition === undefined) {
-    const quantifier =
-      out.arrayOperator === 'none' || out.arrayOperator === 'empty'
-        ? 'none'
-        : out.arrayOperator === 'any' || out.arrayOperator === 'notEmpty'
-          ? 'any'
-          : null;
+    const quantifier = anchoredQuantifierOf(out.arrayOperator);
     if (quantifier) return { ...out, arrayOperator: quantifier, condition: { all: [] } };
   }
   return out;

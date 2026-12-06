@@ -174,6 +174,21 @@ export const ProjectDetailPage = ({
         (description.trim() || null) !== (project.description ?? null)),
   );
 
+  const renderIntegrationsView = () => {
+    if (project)
+      return (
+        <ProjectIntegrationsSection
+          project={project}
+          renderProjectIntegrationResources={renderProjectIntegrationResources}
+        />
+      );
+    return (
+      <Card>
+        <CardContent className="pt-6" isLoading />
+      </Card>
+    );
+  };
+
   return (
     <Page
       title={
@@ -326,15 +341,8 @@ export const ProjectDetailPage = ({
             </Card>
           ) : null}
         </div>
-      ) : project ? (
-        <ProjectIntegrationsSection
-          project={project}
-          renderProjectIntegrationResources={renderProjectIntegrationResources}
-        />
       ) : (
-        <Card>
-          <CardContent className="pt-6" isLoading />
-        </Card>
+        renderIntegrationsView()
       )}
     </Page>
   );

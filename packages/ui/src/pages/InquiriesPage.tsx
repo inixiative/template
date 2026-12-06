@@ -53,8 +53,7 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
   // hideExpired drives includeExpired in the merged filters → translates to expiresAt[gte]=now server-side
   const merged = narrowInquiryFiltersWithinPageBounds(filters, {
     statuses: statusFilter ? [statusFilter] : undefined,
-    includeExpired:
-      filters?.includeExpired !== undefined ? undefined : hideExpired ? false : undefined,
+    includeExpired: filters?.includeExpired === undefined && hideExpired ? false : undefined,
   });
   const searchFields = inquiryFiltersToSearchFields(merged, expiredCutoff);
   const hasSearchFields = Object.keys(searchFields).length > 0;

@@ -63,17 +63,10 @@ export const TelemetrySetupView = ({
     logsHeaders: 'Logs headers (Authorization=Bearer YOUR_SOURCE_TOKEN):',
     sampleRatio: 'Trace sample ratio, 0–1 (1 captures all):',
   };
-  return (
-    <Box flexDirection="column" padding={1}>
-      <Text bold>Monitoring — structured logs, traces, and metrics</Text>
-      <Text>
-        Stores settings in Infisical. Apply them through your normal deployment; browser settings
-        require a rebuild.
-      </Text>
-      {error && <Text color="red">{error}</Text>}
-      {running ? (
-        <Text>Storing {status}</Text>
-      ) : step === 'mode' ? (
+  const currentStepView = () => {
+    if (running) return <Text>Storing {status}</Text>;
+    if (step === 'mode')
+      return (
         <SelectInput
           items={[
             { label: 'One OTLP destination (any provider)', value: 'otlp' },
@@ -90,7 +83,9 @@ export const TelemetrySetupView = ({
             }
           }}
         />
-      ) : step === 'browser' ? (
+      );
+    if (step === 'browser')
+      return (
         <SelectInput
           items={[
             { label: 'Enable browser errors and request traces', value: true },
@@ -102,22 +97,35 @@ export const TelemetrySetupView = ({
             setValue('1');
           }}
         />
-      ) : step === 'done' ? (
+      );
+    if (step === 'done')
+      return (
         <SelectInput
           items={[{ label: 'Settings stored — return to menu', value: 'done' }]}
           onSelect={onComplete}
         />
-      ) : (
-        <Box flexDirection="column">
-          <Text>{labels[step]}</Text>
-          <TextInput
-            value={value}
-            onChange={setValue}
-            onSubmit={submit}
-            mask={step.toLowerCase().includes('headers') ? '*' : undefined}
-          />
-        </Box>
-      )}
+      );
+    return (
+      <Box flexDirection="column">
+        <Text>{labels[step]}</Text>
+        <TextInput
+          value={value}
+          onChange={setValue}
+          onSubmit={submit}
+          mask={step.toLowerCase().includes('headers') ? '*' : undefined}
+        />
+      </Box>
+    );
+  };
+  return (
+    <Box flexDirection="column" padding={1}>
+      <Text bold>Monitoring — structured logs, traces, and metrics</Text>
+      <Text>
+        Stores settings in Infisical. Apply them through your normal deployment; browser settings
+        require a rebuild.
+      </Text>
+      {error && <Text color="red">{error}</Text>}
+      {currentStepView()}
       {!running && <Text dimColor>{prompt(['enter', 'cancel'])}</Text>}
     </Box>
   );

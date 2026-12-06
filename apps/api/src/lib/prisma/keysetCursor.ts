@@ -17,12 +17,11 @@ type DecodedCursor = { v: number; k: SortKey[]; p: unknown[]; f: string };
 
 // Dates and BigInts have no JSON representation that survives a round trip, and both are
 // legitimate sort keys.
-const replacer = (_key: string, value: unknown) =>
-  value instanceof Date
-    ? value.toISOString()
-    : typeof value === 'bigint'
-      ? value.toString()
-      : value;
+const replacer = (_key: string, value: unknown) => {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'bigint') return value.toString();
+  return value;
+};
 
 // The token is base64url-encoded and not signed — a client can hand-craft or edit one. It carries
 // the sort chain and a hash of the composed filter, so decode fails closed on a sort-chain, arity

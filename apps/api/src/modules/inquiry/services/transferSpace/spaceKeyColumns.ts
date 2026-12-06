@@ -14,13 +14,11 @@ export const spaceKeyColumns = (model: Prisma.ModelName): SpaceKeyColumns[] =>
   uniqBy(
     relationsOfModel(model).flatMap(({ targetModel, foreignKey }) => {
       if (typeof foreignKey !== 'object' || !foreignKey?.organizationId) return [];
-      const spaceField =
-        targetModel === 'Space'
-          ? foreignKey.id
-          : targetModel === 'SpaceUser'
-            ? foreignKey.spaceId
-            : undefined;
-      return spaceField ? [{ spaceField, organizationField: foreignKey.organizationId }] : [];
+      if (targetModel === 'Space' && foreignKey.id)
+        return [{ spaceField: foreignKey.id, organizationField: foreignKey.organizationId }];
+      if (targetModel === 'SpaceUser' && foreignKey.spaceId)
+        return [{ spaceField: foreignKey.spaceId, organizationField: foreignKey.organizationId }];
+      return [];
     }),
     ({ spaceField }) => spaceField,
   );

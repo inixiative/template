@@ -54,6 +54,28 @@ export const hydrateSpaceForPermissions = (
   } as unknown as HydratedRecord;
 };
 
+const userRefWhenMissing = (
+  record: UnknownRecord,
+  userId: string | null,
+  auth: PermissionHydrationAuth,
+): UnknownRecord => {
+  if (record.user) return {};
+  if (userId) return { user: hydrateUserRef(userId, auth) };
+  return {};
+};
+
+const organizationRefWhenMissing = (
+  record: UnknownRecord,
+  organizationId: string | null,
+  auth: PermissionHydrationAuth,
+  context?: TenantContext,
+): UnknownRecord => {
+  if (record.organization) return {};
+  if (organizationId)
+    return { organization: hydrateOrganizationRef(organizationId, auth, context) };
+  return {};
+};
+
 const hydrateOrganizationUserForPermissions = (
   organizationUser: UnknownRecord,
   auth: PermissionHydrationAuth,
@@ -63,12 +85,8 @@ const hydrateOrganizationUserForPermissions = (
   const organizationId = stringField(organizationUser, 'organizationId');
   return {
     ...organizationUser,
-    ...(organizationUser.user ? {} : userId ? { user: hydrateUserRef(userId, auth) } : {}),
-    ...(organizationUser.organization
-      ? {}
-      : organizationId
-        ? { organization: hydrateOrganizationRef(organizationId, auth, context) }
-        : {}),
+    ...userRefWhenMissing(organizationUser, userId, auth),
+    ...organizationRefWhenMissing(organizationUser, organizationId, auth, context),
   } as HydratedRecord;
 };
 
@@ -94,12 +112,8 @@ const hydrateSpaceUserForPermissions = (
 
   return {
     ...spaceUser,
-    ...(spaceUser.user ? {} : userId ? { user: hydrateUserRef(userId, auth) } : {}),
-    ...(spaceUser.organization
-      ? {}
-      : organizationId
-        ? { organization: hydrateOrganizationRef(organizationId, auth, context) }
-        : {}),
+    ...userRefWhenMissing(spaceUser, userId, auth),
+    ...organizationRefWhenMissing(spaceUser, organizationId, auth, context),
     ...(rawSpace ? { space: hydrateSpaceForPermissions(rawSpace, auth, context) } : {}),
   } as HydratedRecord;
 };
@@ -165,12 +179,8 @@ const hydrateOwnedRecordForPermissions = (
 
   return {
     ...record,
-    ...(record.user ? {} : userId ? { user: hydrateUserRef(userId, auth) } : {}),
-    ...(record.organization
-      ? {}
-      : organizationId
-        ? { organization: hydrateOrganizationRef(organizationId, auth, context) }
-        : {}),
+    ...userRefWhenMissing(record, userId, auth),
+    ...organizationRefWhenMissing(record, organizationId, auth, context),
     ...(rawSpace ? { space: hydrateSpaceForPermissions(rawSpace, auth, context) } : {}),
     ...(needsOrgUser && organizationId && userId
       ? {

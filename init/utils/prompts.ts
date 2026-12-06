@@ -33,9 +33,9 @@ const COMMAND_ORDER: Command[] = ['navigate', 'select', 'enter', 'restart', 'can
  * prompt(['navigate', 'select']) // => "Use ↑/↓ to navigate, Enter to select"
  * prompt(['navigate', 'select', 'cancel']) // => "Use ↑/↓ to navigate, Enter to select, Esc to cancel"
  */
-export function prompt(commands: Command[]): string {
+export function prompt(commands: readonly Command[]): string {
   // Sort by defined order
-  const sorted = commands.sort((a, b) => {
+  const sorted = [...commands].sort((a, b) => {
     return COMMAND_ORDER.indexOf(a) - COMMAND_ORDER.indexOf(b);
   });
 

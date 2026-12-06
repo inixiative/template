@@ -38,6 +38,12 @@ const deletedAtById = async (model: string, ids: string[]): Promise<Map<string, 
   return new Map(rows.map((row) => [row.id, row.deletedAt ?? null]));
 };
 
+const deadReferenceStateOf = (isDeleted: boolean, isInScope: boolean) => {
+  if (isDeleted) return 'deleted';
+  if (isInScope) return null;
+  return 'missing';
+};
+
 /** The references that point at a deleted row, or at no row in their scope's owner scope. */
 export const deadRuleReferences = async (
   scopes: ReferenceScope[],
@@ -54,7 +60,7 @@ export const deadRuleReferences = async (
       const inScope = await ownerScopeIds(lens, model, ids);
       const deletedAt = await deletedAtById(model, ids);
       for (const id of ids) {
-        const state = deletedAt.get(id) ? 'deleted' : inScope.has(id) ? null : 'missing';
+        const state = deadReferenceStateOf(Boolean(deletedAt.get(id)), inScope.has(id));
         if (state) dead.set(referenceKey({ model, id }), { model, id, state });
       }
     }
