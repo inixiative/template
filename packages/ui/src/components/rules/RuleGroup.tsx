@@ -11,11 +11,6 @@ import { RuleNode } from '@template/ui/components/rules/RuleNode';
 import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
 import { cn } from '@template/ui/lib/utils';
 
-const MATCH_OPTIONS: { value: GroupNode['operator']['value']; label: string }[] = [
-  { value: 'all', label: 'All of' },
-  { value: 'any', label: 'Any of' },
-];
-
 export type RuleGroupProps = {
   node: GroupNode;
 };
@@ -35,9 +30,9 @@ export const RuleGroup = ({ node }: RuleGroupProps) => (
       <Select
         aria-label="Match"
         className="w-28"
-        options={MATCH_OPTIONS}
+        options={node.operator.options}
         value={node.operator.value}
-        onChange={node.operator.set}
+        onChange={(match) => node.operator.set(match === 'any' ? 'any' : 'all')}
       />
       <span className="text-sm text-muted-foreground">these rules</span>
       <div className="ml-auto flex items-center gap-1">

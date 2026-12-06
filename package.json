@@ -115,7 +115,7 @@
   "dependencies": {
     "@inixiative/api-client": "^0.2.8",
     "@inixiative/infra": "^0.3.6",
-    "@inixiative/json-rules": "^4.8.0",
+    "@inixiative/json-rules": "^4.9.3",
     "@inixiative/vcr": "^0.1.0",
     "ink": "^6.8.0",
     "ink-select-input": "^6.2.0",

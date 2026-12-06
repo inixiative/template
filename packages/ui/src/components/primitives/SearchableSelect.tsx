@@ -79,11 +79,9 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
   const knownOptions = useRef(new Map<string, SearchableSelectOption<TValue>>());
   for (const option of options) knownOptions.current.set(option.value, option);
 
-  const selectedValues: readonly string[] = props.multiple
-    ? props.value
-    : props.value
-      ? [props.value]
-      : [];
+  const selectedValues: string[] = (props.multiple ? [...props.value] : [props.value]).filter(
+    Boolean,
+  );
   const selectedOptions = selectedValues.flatMap((value) => knownOptions.current.get(value) ?? []);
   const selectedLabel = selectedOptions.length
     ? selectedOptions.map((option) => option.label).join(', ')

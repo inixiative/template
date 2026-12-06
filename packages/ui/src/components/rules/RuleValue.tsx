@@ -10,39 +10,40 @@ import { Select } from '@template/ui/components/primitives/Select';
 import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
 import { RuleValueInput } from '@template/ui/components/rules/RuleValueInput';
 
-const MODE_OPTIONS: { value: ValueControl['mode']; label: string }[] = [
-  { value: 'value', label: 'a value' },
-  { value: 'path', label: 'another field' },
-  { value: 'bind', label: 'a binding' },
-];
+const VALUE_MODES: readonly ValueControl['mode'][] = ['value', 'path', 'bind'];
+
+const pathOptionsOf = (path: NonNullable<ValueControl['path']>) => {
+  const current = path.value;
+  if (!current) return [];
+  const offered = path.scopes.some((scope) =>
+    scope.options.some((option) => option.value === current),
+  );
+  return offered ? [] : [{ value: current, label: current }];
+};
 
 export type RuleValueProps = {
   value: ValueControl;
 };
 
 export const RuleValue = ({ value }: RuleValueProps) => {
-  if (value.shape === 'none') return null;
+  if (value.input === 'none') return null;
   return (
     <>
       <Select
         aria-label="Compare to"
         className="w-36"
-        options={MODE_OPTIONS}
+        options={value.modeOptions}
         value={value.mode}
-        onChange={value.setMode}
+        onChange={(mode) => {
+          const next = VALUE_MODES.find((known) => known === mode);
+          if (next) value.setMode(next);
+        }}
       />
       {value.mode === 'path' && value.path ? (
         <RuleFieldSelect
           label="Other field"
           value={value.path.value}
-          options={
-            value.path.value &&
-            !value.path.scopes.some((scope) =>
-              scope.options.some((option) => option.value === value.path?.value),
-            )
-              ? [{ value: value.path.value, label: value.path.value }]
-              : []
-          }
+          options={pathOptionsOf(value.path)}
           scopes={value.path.scopes}
           onChange={value.path.set}
         />

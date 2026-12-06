@@ -248,7 +248,7 @@ describe('RuleBuilder', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Date kind'), { target: { value: 'relative' } });
+    fireEvent.change(screen.getByLabelText('Date form'), { target: { value: 'relative' } });
 
     expect(lastRule(onChange)).toMatchObject({
       all: [{ field: 'joinedAt', dateOperator: 'before', value: { ago: { days: 30 } } }],

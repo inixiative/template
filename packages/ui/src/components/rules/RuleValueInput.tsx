@@ -4,45 +4,35 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { NUMERIC_KINDS } from '@inixiative/json-rules';
 import type { ValueControl } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { SearchableSelect } from '@template/ui/components/primitives/SearchableSelect';
 import { Select } from '@template/ui/components/primitives/Select';
 import { RuleDateWindowInput } from '@template/ui/components/rules/RuleDateWindowInput';
-import { numberFromInputText } from '@template/ui/lib/numberFromInputText';
-import { castArray, isPlainObject } from 'lodash-es';
+import { castArray } from 'lodash-es';
 import { useState } from 'react';
 
+type ValueInputControl = Pick<
+  ValueControl,
+  | 'current'
+  | 'set'
+  | 'options'
+  | 'input'
+  | 'text'
+  | 'parseText'
+  | 'booleanOptions'
+  | 'range'
+  | 'dateForm'
+  | 'dateWindow'
+>;
+
 export type RuleValueInputProps = {
-  value: Pick<ValueControl, 'current' | 'shape' | 'kind' | 'options' | 'set'>;
+  value: ValueInputControl;
   label?: string;
 };
 
-const BOOLEAN_OPTIONS = [
-  { value: 'true', label: 'true' },
-  { value: 'false', label: 'false' },
-];
-
-const DATE_MODE_OPTIONS = [
-  { value: 'date', label: 'a date' },
-  { value: 'relative', label: 'relative' },
-];
-
-const textOf = (value: unknown) => (value == null ? '' : String(value));
-
-const RuleListTextInput = ({
-  value,
-  label,
-  isNumeric,
-}: {
-  value: RuleValueInputProps['value'];
-  label: string;
-  isNumeric: boolean;
-}) => {
-  const [text, setText] = useState(() =>
-    value.current == null ? '' : castArray(value.current).join(', '),
-  );
+const RuleListInput = ({ value, label }: { value: ValueInputControl; label: string }) => {
+  const [text, setText] = useState(value.text);
   return (
     <Input
       aria-label={label}
@@ -51,120 +41,115 @@ const RuleListTextInput = ({
       value={text}
       onChange={(event) => {
         setText(event.target.value);
-        const items = event.target.value
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean);
-        value.set(isNumeric ? items.flatMap((item) => numberFromInputText(item) ?? []) : items);
+        value.set(value.parseText(event.target.value));
       }}
     />
   );
 };
 
 export const RuleValueInput = ({ value, label = 'Value' }: RuleValueInputProps) => {
-  const isNumeric = value.kind !== undefined && NUMERIC_KINDS.includes(value.kind);
-  const isDate = value.kind === 'DateTime' || value.shape === 'dateRange';
-  const inputType = isDate ? 'date' : isNumeric ? 'number' : 'text';
-  const fromText = (text: string) =>
-    isNumeric ? numberFromInputText(text) : text === '' ? undefined : text;
-  const toText = (current: unknown) => {
-    const text = textOf(current);
-    return isDate ? text.slice(0, 10) : text;
-  };
+  const setText = (text: string) => value.set(value.parseText(text));
 
-  if (value.shape === 'none') return null;
-  if (value.shape === 'dateWindow')
-    return <RuleDateWindowInput value={value.current} onChange={value.set} />;
-  if (value.shape === 'dateValue') {
-    const isRelative = isPlainObject(value.current);
-    return (
-      <>
-        <Select
-          aria-label="Date kind"
-          className="w-28"
-          options={DATE_MODE_OPTIONS}
-          value={isRelative ? 'relative' : 'date'}
-          onChange={(mode) => value.set(mode === 'relative' ? { ago: { days: 30 } } : undefined)}
-        />
-        {isRelative ? (
-          <RuleDateWindowInput value={value.current} onChange={value.set} />
-        ) : (
+  switch (value.input) {
+    case 'none':
+      return null;
+    case 'dateWindow':
+      return value.dateWindow ? (
+        <RuleDateWindowInput current={value.current} dateWindow={value.dateWindow} />
+      ) : null;
+    case 'dateValue':
+      return (
+        <>
+          {value.dateForm ? (
+            <Select
+              aria-label="Date form"
+              className="w-28"
+              options={value.dateForm.options}
+              value={value.dateForm.value}
+              onChange={value.dateForm.set}
+            />
+          ) : null}
+          {value.dateWindow ? (
+            <RuleDateWindowInput current={value.current} dateWindow={value.dateWindow} />
+          ) : (
+            <Input
+              aria-label={label}
+              type="date"
+              className="w-44"
+              value={value.text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          )}
+        </>
+      );
+    case 'range': {
+      const range = value.range;
+      if (!range) return null;
+      return (
+        <>
           <Input
-            aria-label={label}
-            type="date"
-            className="w-44"
-            value={toText(value.current)}
-            onChange={(event) => value.set(fromText(event.target.value))}
+            aria-label="From"
+            type={range.input}
+            className="w-36"
+            value={range.from.text}
+            onChange={(event) => range.from.set(event.target.value)}
           />
-        )}
-      </>
-    );
-  }
-  if (value.shape === 'range' || value.shape === 'dateRange') {
-    const [min, max] = castArray(value.current);
-    return (
-      <>
-        <Input
-          aria-label="From"
-          type={inputType}
-          className="w-36"
-          value={toText(min)}
-          onChange={(event) => value.set([fromText(event.target.value), max])}
+          <span className="text-sm text-muted-foreground">and</span>
+          <Input
+            aria-label="To"
+            type={range.input}
+            className="w-36"
+            value={range.to.text}
+            onChange={(event) => range.to.set(event.target.value)}
+          />
+        </>
+      );
+    }
+    case 'multiSelect':
+      return (
+        <SearchableSelect
+          multiple
+          aria-label={label}
+          placeholder="Pick values"
+          className="w-56"
+          options={value.options ?? []}
+          value={value.current == null ? [] : castArray(value.current).map(String)}
+          onChange={value.set}
         />
-        <span className="text-sm text-muted-foreground">and</span>
-        <Input
-          aria-label="To"
-          type={inputType}
-          className="w-36"
-          value={toText(max)}
-          onChange={(event) => value.set([min, fromText(event.target.value)])}
+      );
+    case 'select':
+      return (
+        <SearchableSelect
+          aria-label={label}
+          placeholder="Pick a value"
+          className="w-56"
+          options={value.options ?? []}
+          value={value.text}
+          onChange={setText}
         />
-      </>
-    );
+      );
+    case 'list':
+      return <RuleListInput value={value} label={label} />;
+    case 'boolean':
+      return (
+        <Select
+          aria-label={label}
+          className="w-28"
+          placeholder="Pick"
+          options={value.booleanOptions ?? []}
+          value={value.text}
+          onChange={setText}
+        />
+      );
+    default:
+      return (
+        <Input
+          aria-label={label}
+          type={value.input}
+          className="w-44"
+          value={value.text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      );
   }
-  const isList = value.shape === 'array' || value.shape === 'dayList';
-  if (value.options && isList)
-    return (
-      <SearchableSelect
-        multiple
-        aria-label={label}
-        placeholder="Pick values"
-        className="w-56"
-        options={value.options}
-        value={value.current == null ? [] : castArray(value.current).map(String)}
-        onChange={value.set}
-      />
-    );
-  if (value.options)
-    return (
-      <SearchableSelect
-        aria-label={label}
-        placeholder="Pick a value"
-        className="w-56"
-        options={value.options}
-        value={textOf(value.current)}
-        onChange={(next) => value.set(next || undefined)}
-      />
-    );
-  if (isList) return <RuleListTextInput value={value} label={label} isNumeric={isNumeric} />;
-  if (value.kind === 'Boolean')
-    return (
-      <Select
-        aria-label={label}
-        className="w-28"
-        placeholder="Pick"
-        options={BOOLEAN_OPTIONS}
-        value={typeof value.current === 'boolean' ? String(value.current) : ''}
-        onChange={(next) => value.set(next === 'true')}
-      />
-    );
-  return (
-    <Input
-      aria-label={label}
-      type={inputType}
-      className="w-44"
-      value={toText(value.current)}
-      onChange={(event) => value.set(fromText(event.target.value))}
-    />
-  );
 };

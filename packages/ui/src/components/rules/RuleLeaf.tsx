@@ -11,11 +11,6 @@ import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
 import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
 import { RuleValue } from '@template/ui/components/rules/RuleValue';
 
-const LITERAL_OPTIONS = [
-  { value: 'true', label: 'Always' },
-  { value: 'false', label: 'Never' },
-];
-
 export type RuleLeafProps = {
   node: LeafNode;
 };
@@ -30,7 +25,7 @@ export const RuleLeaf = ({ node }: RuleLeafProps) => (
       <Select
         aria-label="Always or never"
         className="w-32"
-        options={LITERAL_OPTIONS}
+        options={node.literal.options}
         value={String(node.literal.value)}
         onChange={(next) => node.literal?.set(next === 'true')}
       />

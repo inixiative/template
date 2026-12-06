@@ -11,11 +11,6 @@ import { numberFromInputText } from '@template/ui/lib/numberFromInputText';
 
 const NO_ORDER = '';
 
-const SORT_DIRECTION_OPTIONS = [
-  { value: 'asc', label: 'ascending' },
-  { value: 'desc', label: 'descending' },
-];
-
 export type RuleWindowProps = {
   windowControl: WindowControl;
 };
@@ -38,7 +33,7 @@ export const RuleWindow = ({ windowControl }: RuleWindowProps) => {
         <Select
           aria-label="Sort direction"
           className="w-32"
-          options={SORT_DIRECTION_OPTIONS}
+          options={windowControl.directionOptions}
           value={order.dir}
           onChange={(dir) =>
             windowControl.setOrderBy([{ field: order.field, dir: dir === 'desc' ? 'desc' : 'asc' }])
