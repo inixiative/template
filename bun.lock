@@ -7,7 +7,7 @@
       "dependencies": {
         "@inixiative/api-client": "^0.2.8",
         "@inixiative/infra": "^0.3.6",
-        "@inixiative/json-rules": "^4.8.0",
+        "@inixiative/json-rules": "^4.9.3",
         "@inixiative/vcr": "^0.1.0",
         "ink": "^6.8.0",
         "ink-select-input": "^6.2.0",
@@ -86,7 +86,7 @@
         "@hono/zod-openapi": "^1.6.3",
         "@inixiative/field-map": "^0.1.2",
         "@inixiative/integrations": "^0.3.0",
-        "@inixiative/json-rules": "^4.8.0",
+        "@inixiative/json-rules": "^4.9.3",
         "@inixiative/transitions": "^0.10.0",
         "@sentry/bun": "^10.42.0",
         "@simplewebauthn/server": "^14.1.0",
@@ -177,7 +177,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@inixiative/field-map": "^0.1.2",
-        "@inixiative/json-rules": "^4.8.0",
+        "@inixiative/json-rules": "^4.9.3",
         "@inixiative/permissions": "^0.30.0",
         "@prisma/adapter-pg": "^7.10.1",
         "@prisma/client": "^7.10.1",
@@ -207,7 +207,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@inixiative/field-map": "^0.1.2",
-        "@inixiative/json-rules": "^4.8.0",
+        "@inixiative/json-rules": "^4.9.3",
         "@inixiative/rules-builder": "^0.35.0",
         "@inixiative/vcr": "^0.1.0",
         "@template/db": "workspace:*",
@@ -244,7 +244,7 @@
       "dependencies": {
         "@hey-api/client-fetch": "^0.13.1",
         "@inixiative/field-map": "^0.1.2",
-        "@inixiative/json-rules": "^4.8.0",
+        "@inixiative/json-rules": "^4.9.3",
         "@template/shared": "workspace:*",
         "lodash-es": "^4.18.1",
       },
@@ -264,7 +264,7 @@
         "@hey-api/client-fetch": "^0.13.1",
         "@inixiative/field-map": "^0.1.2",
         "@inixiative/integrations": "^0.3.0",
-        "@inixiative/json-rules": "^4.8.0",
+        "@inixiative/json-rules": "^4.9.3",
         "@opentelemetry/api": "^1.9.0",
         "@opentelemetry/api-logs": "^0.218.0",
         "@opentelemetry/context-async-hooks": "^2.6.0",
@@ -684,7 +684,7 @@
 
     "@inixiative/integrations": ["@inixiative/integrations@0.3.0", "", { "dependencies": { "@inixiative/signet": "^0.29.0", "jose": "^6.2.3" }, "peerDependencies": { "zod": "^4.3.6" } }, "sha512-PSe/rIGUSgQHeqY1Kj5UDKyOteE4jzWDhV40jptK235mxOhLHm/WGxAHE3y+UqzaK4OCfum3VnsTRdVESvvnnQ=="],
 
-    "@inixiative/json-rules": ["@inixiative/json-rules@4.8.0", "", { "dependencies": { "@date-fns/tz": "^1.4.1", "@inixiative/field-map": "^0.1.2", "date-fns": "^4.4.0", "fastest-levenshtein": "^1.0.16", "re2js": "^2.8.6" }, "peerDependencies": { "@prisma/client": ">=6.0.0", "typescript": ">=6.0.0" }, "optionalPeers": ["@prisma/client", "typescript"] }, "sha512-hxTjCd5IpV7Pl0LnmTuQtJX6a4xpFpvW27voLdYc7+MVME17cEZ86KLUIEUmJGEFGpftkFzDgfJIym77JYrxXA=="],
+    "@inixiative/json-rules": ["@inixiative/json-rules@4.9.3", "", { "dependencies": { "@date-fns/tz": "^1.4.1", "@inixiative/field-map": "^0.1.2", "date-fns": "^4.4.0", "fastest-levenshtein": "^1.0.16", "re2js": "^2.8.6" }, "peerDependencies": { "@prisma/client": ">=6.0.0", "typescript": ">=6.0.0" }, "optionalPeers": ["@prisma/client", "typescript"] }, "sha512-dJnEc/Pr8CSSjzHMwB6tNJjMqt7nixWxzm1s8sRxvr90qa24Kskd9S2cT6Qy4qhSqu8N7DcRHtD3zfLAqqaeqQ=="],
 
     "@inixiative/permissions": ["@inixiative/permissions@0.30.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2", "@inixiative/json-rules": "^4.7.0", "lodash-es": "^4.17.21" }, "peerDependencies": { "typescript": ">=6.0.0" }, "optionalPeers": ["typescript"] }, "sha512-Tyb9mc62d0MvHNp9/8IOjvUUgQ8DfIRIcCWuH3djKImx1UZr5LAdmq4on0w4a1Wj6ejkyexgcpuui3Q6PaUyGQ=="],
 
