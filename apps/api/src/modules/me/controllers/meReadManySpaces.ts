@@ -35,12 +35,8 @@ export const meReadManySpacesController = makeController(
       c,
       db.space,
       {
-        // The member filter needs its own not-deleted-row scope: paginate injects
-        // `deletedAt: null` into the lens visits and the include tree, but caller
-        // where subtrees are the caller's own — without it a soft-deleted spaceUser
-        // would match `some` while the include filters it out.
         where: {
-          spaceUsers: { some: { userId: user.id, deletedAt: null } },
+          spaceUsers: { some: { userId: user.id } },
         },
         include: {
           organization: true,

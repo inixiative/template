@@ -4,6 +4,7 @@
  * @uses infrastructure:prisma
  */
 import { ATTRIBUTE_MODELS, type ModelName, relationsOfModel, toModelName } from '@template/db';
+import { mapKeys, mapValues } from 'lodash-es';
 import { polymorphismImmutableFields } from '#/hooks/falsePolymorphism/toImmutableFields';
 
 // Fields that should never be modified on any model
@@ -34,12 +35,36 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
     ...polymorphismImmutableFields.Tag,
     refuse: [...(polymorphismImmutableFields.Tag?.refuse ?? []), 'tagCategoryId'],
   },
+  Integration: {
+    ...polymorphismImmutableFields.Integration,
+    refuse: [
+      ...(polymorphismImmutableFields.Integration?.refuse ?? []),
+      'provider',
+      'integrationFamilyId',
+    ],
+  },
+  IntegrationFamily: {
+    ...polymorphismImmutableFields.IntegrationFamily,
+    refuse: [...(polymorphismImmutableFields.IntegrationFamily?.refuse ?? []), 'key'],
+  },
   ProjectIntegration: {
     refuse: ['projectId', 'integrationId'],
+  },
+  ProjectIntegrationResource: {
+    exclude: ['projectIntegrationId'],
+    refuse: ['projectId', 'integrationResourceId'],
   },
   CommunicationLog: {
     ...polymorphismImmutableFields.CommunicationLog,
     exclude: ['emailTemplateId', 'emailTemplateAuditLogId'],
+  },
+  Artifact: {
+    include: ['kind'],
+    exclude: ['userId', 'organizationId', 'spaceId'],
+  },
+  ArtifactPlacement: {
+    exclude: ['containerArtifactId'],
+    refuse: ['artifactId'],
   },
   WebhookSubscription: {
     ...polymorphismImmutableFields.WebhookSubscription,
@@ -52,23 +77,20 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
 
 export const ImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOverride>> = {
   ...baseImmutableFieldsOverrides,
-  ...Object.fromEntries(
-    Object.entries(ATTRIBUTE_MODELS).map(([accessor, config]) => {
-      const modelName = toModelName(accessor);
-      const existing = baseImmutableFieldsOverrides[modelName];
-      return [
-        modelName,
-        {
-          ...existing,
-          refuse: [
-            ...new Set([
-              ...(existing?.refuse ?? []),
-              ...(config.locatorField ? [config.locatorField] : []),
-            ]),
-          ],
-        },
-      ];
-    }),
+  ...mapValues(
+    mapKeys(ATTRIBUTE_MODELS, (_, accessor) => toModelName(accessor)),
+    (config, modelName) => {
+      const existing = baseImmutableFieldsOverrides[modelName as ModelName];
+      return {
+        ...existing,
+        refuse: [
+          ...new Set([
+            ...(existing?.refuse ?? []),
+            ...(config.locatorField ? [config.locatorField] : []),
+          ]),
+        ],
+      };
+    },
   ),
 };
 

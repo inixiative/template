@@ -15,7 +15,7 @@ export type RecomputeEmailDependentsPayload = { slug: string };
 type Dependent = ModelRow<'EmailComponent' | 'EmailTemplate'> & { slug: string };
 
 const directDependentsOf = async (slug: string): Promise<Dependent[]> => {
-  const where = { componentSlugs: { has: slug }, deletedAt: null };
+  const where = { componentSlugs: { has: slug } };
   const select = { id: true, slug: true };
   const [components, templates] = await Promise.all([
     db.emailComponent.findMany({ where, select }),

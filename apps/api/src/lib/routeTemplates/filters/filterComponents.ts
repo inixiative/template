@@ -9,6 +9,7 @@ import { z } from '@hono/zod-openapi';
 import type { FieldEntry } from '@inixiative/field-map';
 import type { FieldMapEntry } from '@inixiative/json-rules';
 import { JSON_FIELD_OPERATORS } from '@template/shared/bracketQuery';
+import { keyBy, mapValues } from 'lodash-es';
 import { validOperatorsForField } from '#/lib/prisma/scalarOperators';
 
 const ARRAY_OPS = new Set(['in', 'notIn']);
@@ -24,16 +25,14 @@ const operatorObject = (
 ): z.ZodObject<z.ZodRawShape> =>
   z
     .object(
-      Object.fromEntries(
-        operators.map((op) => {
-          const opValue = ARRAY_OPS.has(op)
-            ? z.array(value)
-            : NULLABLE_OPS.has(op)
-              ? value.nullable()
-              : value;
-          return [op, opValue.optional()];
-        }),
-      ),
+      mapValues(keyBy(operators), (op) => {
+        const opValue = ARRAY_OPS.has(op)
+          ? z.array(value)
+          : NULLABLE_OPS.has(op)
+            ? value.nullable()
+            : value;
+        return opValue.optional();
+      }),
     )
     .strict();
 
@@ -49,7 +48,7 @@ const JSON_VALUE = z.union([z.string(), z.boolean(), z.number(), z.null()]);
 export const jsonFilterSchema = z
   .object({
     path: z.union([z.string(), z.array(z.string())]).optional(),
-    ...Object.fromEntries(JSON_FIELD_OPERATORS.map((op) => [op, JSON_VALUE.optional()])),
+    ...mapValues(keyBy(JSON_FIELD_OPERATORS), () => JSON_VALUE.optional()),
   })
   .strict()
   .openapi('JsonFilter');

@@ -411,9 +411,6 @@ export const isInquiryClosedOrExpired = (inq: { status: InquiryStatus; expiresAt
   return false;
 };
 
-// Tailwind class string per status (+ synthetic 'expired' key)
-export const INQUIRY_STATUS_BADGE_CLASSES: Record<InquiryStatus | 'expired', string>;
-
 // Human-readable labels per type
 export const INQUIRY_TYPE_LABELS: Record<InquiryType, string>;
 ```

@@ -22,6 +22,13 @@ export const settingsItem: NavItem = {
         permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
     },
     {
+      label: 'Settings',
+      path: '/settings',
+      icon: 'lucide:sliders-horizontal',
+      access: (permissions, context) =>
+        permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+    },
+    {
       label: 'Tokens',
       path: '/tokens',
       icon: 'lucide:key',
@@ -41,6 +48,24 @@ export const settingsItem: NavItem = {
       icon: 'lucide:plug',
       access: (permissions, context) =>
         permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+      items: [
+        {
+          label: 'Families',
+          path: '/families',
+          icon: 'lucide:network',
+          access: (permissions, context) =>
+            permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+          items: [
+            {
+              label: 'Integration family',
+              path: '/:id',
+              alias: true,
+              access: (permissions, context) =>
+                permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+            },
+          ],
+        },
+      ],
     },
     {
       label: 'Auth Providers',

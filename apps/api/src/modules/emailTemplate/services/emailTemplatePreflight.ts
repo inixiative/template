@@ -20,6 +20,7 @@ import { contentReferenceScopes } from '@template/email/rules/ruleReferences';
 import { assertValidConditions } from '@template/email/validations/validateConditions';
 import type { RuleReference } from '@template/shared/rules';
 import { referenceKey } from '@template/shared/rules';
+import { keyBy, mapValues } from 'lodash-es';
 import mjml2html from 'mjml';
 import { emailLensFor, fetchStoredLensAndBuildEmailLens } from '#/lib/email/emailLensFor';
 import { fetchReferenceKeysExcludingDegradedSegments } from '#/lib/email/fetchReferenceKeysExcludingDegradedSegments';
@@ -46,12 +47,10 @@ const expandDraft = (mjml: string, ctx: OwnerScope): Promise<string> => {
   return expandComponentTagsWithFetcher(bareRefMjml, async (slugs) => {
     const missing = slugs.filter((slug) => !drafted.has(slug));
     const persisted = missing.length ? await fetchComponentsThroughOwnerCascade(missing, ctx) : {};
-    return Object.fromEntries(
-      slugs.map((slug) => {
-        const draft = drafted.get(slug);
-        return [slug, draft === undefined ? persisted[slug] : { mjml: draft }];
-      }),
-    );
+    return mapValues(keyBy(slugs), (slug) => {
+      const draft = drafted.get(slug);
+      return draft === undefined ? persisted[slug] : { mjml: draft };
+    });
   });
 };
 

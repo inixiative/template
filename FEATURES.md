@@ -30,6 +30,7 @@
 - [Contact System](#contact-system)
 - [Customer Management](#customer-management)
 - [Segments](#segments)
+- [Artifacts and Files](#artifacts-and-files)
 - [Frontend Apps](#frontend-apps)
 - [Frontend Architecture](#frontend-architecture)
 - [UI Components](#ui-components)
@@ -387,7 +388,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **BullBoard Monitoring** - Rotation jobs visible in BullBoard dashboard. Track progress, execution time, failure reasons
 - ✅ **Full Test Suite** - Coverage for encryption service, helpers, CI validation logic, and environment variable parsing
 - ✅ **AuthProvider Secrets Encrypted** - OAuth client secrets encrypted at rest using the field encryption engine. First production use of the system
-- 🟣 **Key Escrow & Lifecycle** (ticket FEAT-013) - Key backup, recovery procedures, admin visibility into key ages and rotation history
+- 🟣 **KMS-wrapped encryption keys** (ticket FEAT-013) - Data keys wrapped by AWS KMS, every version kept, 30-day deletion window, audited rotation
 - 🟣 **Encryption Admin Dashboard** (ticket FEAT-013) - UI for monitoring encrypted field coverage, rotation status, and key health across all models
 
 ### General Security
@@ -490,6 +491,19 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ---
 
+## Artifacts and Files
+
+- ✅ **One Node, Many Kinds** — `Artifact` (`root`, `file`, `folder`, fork kinds) with a code catalog of kinds; every owner gets an eager `root` container (`ownerRootArtifact` hook), and an artifact may sit in many containers (`ArtifactPlacement`).
+- ✅ **Access on Placements, Grants on Artifacts** — `ArtifactPlacement.readAccess` (`inherit | private | tenant | public`) and `operateAccess` (`inherit | private | tenant`, root rejects `inherit`, `User` rejects `tenant`) control access per placement and materialize `Artifact.effectiveReadAccess` / `effectiveOperateAccess` across same-owner placements. Explicit grants (`ArtifactPermission`) stay on `Artifact`, reach users, orgs, spaces, members and customers with expiry, and cap roles by membership and token.
+- ✅ **Placements** — containers and objects; same-owner and cross-owner placements (private bookmarks vs public/tenant reshares at root or in folders); deleting a container or removing a last same-owner placement reparents owned items to the owner's `root` via DB hook; loop and depth refusal under the owner's `containers` lock; `GET /artifact/:id` returns the 1-step neighborhood with exact Prisma relation names filtered to what the caller can access.
+- ✅ **Ownership Transfer** — the `transferArtifact` Inquiry, with a tracking pointer or a copy for the sender.
+- ✅ **Deleting and Governance** — deleting a container keeps its contents (marked `exclusive` on `artifactPlacementsAsContainer[].artifact`, deleted through batch); deleting needs `own`; grants are soft-deleted and placements are hard-deleted (`HARD_DELETE_ON_TOMBSTONE`), both audited; org-user content is reachable by org owners, not admins.
+- 🟡 **Remaining Work** — file storage & versioning (`FEAT-029`), resource bindings & lazy copy sweeper (`FEAT-030`), artifact webhooks (`FEAT-031`), file browser UI (`FEAT-032`).
+
+[Learn more: ARTIFACTS.md](docs/claude/ARTIFACTS.md)
+
+---
+
 ## Frontend Apps
 
 **Route shells exist across all three apps, most pages are placeholders under active development.**
@@ -518,6 +532,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Server State Caching** - TanStack Query v5 handles API response caching with smart invalidation. Auto-refetch on window focus, configurable stale times, request deduplication. Optimistic updates with automatic rollback on error maintain UI consistency
 
 - ✅ **API Client Wrappers** - `apiQuery()` for GET requests unwraps nested `data.data` for clean usage. `apiMutation()` for mutations returns full response enabling optimistic update patterns. Both handle auth headers (JWT/token) and spoof headers (`x-spoof-user-email`) automatically
+
+- ✅ **Batched Queries** - `apiBatchQuery()` builds a read's batch path, query key and fallback fetch from one generated SDK function; `usePrefetchBatchQueries()` prefetches a page's reads as one `POST /api/v1/batch/execute`, each keeping its own cache entry, invalidation and fallback. Master-data `/info` catalogs load this way on sign-in. [Learn more: API_CLIENT.md](docs/claude/FRONTEND/API_CLIENT.md#batched-queries-apibatchquery-useprefetchbatchqueries)
 
 - ✅ **Route Guards** - `redirectToLoginUnlessAuthenticated()` redirects unauthenticated users to `/login?redirectTo=currentPath`. `redirectAuthenticatedUserAwayFromPublicPage()` redirects authenticated users away from login/signup. Guards preserve context params across redirects. Execute in route `beforeLoad` for instant feedback before component renders
 
@@ -619,7 +635,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Prisma + Zod Generation** - Prisma client and Zod schemas auto-generated from schema. Input schemas for validation, model schemas for responses. Run `db:generate` after schema changes. Never manually write validation schemas
 
-- ✅ **Route Tree Generation** - TanStack Router scans route files and generates type-safe routing tree. Navigation autocompletes paths, params strongly typed. Run `generate:routes` after adding routes
+- ✅ **Route Tree Generation** - TanStack Router scans route files and generates type-safe routing tree. Navigation autocompletes paths, params strongly typed. Run `generate:frontend` after adding routes
 
 ### Linting & Formatting
 
@@ -681,7 +697,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Namespace Support** - Redis keys prefixed by use case (`redisNamespace`: bull, cache, cacheWritten, cacheGeneration, cacheQueued, job, ws, otp, session, limit, lock, lane, rollingCache) preventing collisions and enabling selective cache clearing
 
-- ✅ **Transaction Cache Overlay** - `fetchThroughCache()` inside `db.txn` reads through a per-transaction overlay: the transaction reads its own writes, a rollback leaves nothing cached, and at commit each key is one Lua call behind its generation fence. Written keys are cleared before the transaction's locks are released and a failed clear makes `db.txn` throw; read-only keys are published after, and a failure only counts `cache.publish.failed`. [Learn more: REDIS.md](docs/claude/REDIS.md#fetchthroughcache-inside-a-transaction)
+- ✅ **Transaction Cache Overlay** - `fetchThroughCache()` inside `db.txn` reads through a per-transaction overlay: the transaction reads its own writes, a rollback leaves nothing cached, and at commit each group of keys is one Lua call, with every key behind its own generation fence. Written keys are cleared before the transaction's locks are released and a failed clear makes `db.txn` throw; read-only keys are published after, and a failure only counts `cache.publish.failed`. [Learn more: REDIS.md](docs/claude/REDIS.md#fetchthroughcache-inside-a-transaction)
 
 - ✅ **Create-If-Missing Fence and Lock Sets** - `db.findForUpdate(model, where, { upserting: true })` fences a row that does not exist yet with a Redis key lock held until the transaction settles; one field may list values to fence a batch as one lock set (one token, one heartbeat, one release, one Lua call per step). A wait past `waitMs` throws `FindForUpdateLockTimeoutError`, answered 409. `db.withLockUntilSettled` holds any `makeLock` lock the same way and joins a key the transaction already holds. [Learn more: DATABASE.md](docs/claude/DATABASE.md#row-locks-and-create-if-missing)
 

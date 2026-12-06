@@ -1,0 +1,1 @@
+packages/shared/src/artifact/index.ts	const isRootKind

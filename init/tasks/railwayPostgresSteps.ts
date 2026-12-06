@@ -23,7 +23,6 @@ const railwayPostgresProgressGroups: readonly RailwayPostgresProgressGroup[] = [
     actions: [
       'ensureProdPostgresService',
       'captureProdPostgresVolume',
-      'renameProdPostgresService',
       'renameProdPostgresVolume',
       'storeProdPostgresUrl',
     ],
@@ -36,7 +35,6 @@ const railwayPostgresProgressGroups: readonly RailwayPostgresProgressGroup[] = [
     actions: [
       'ensureStagingPostgresService',
       'captureStagingPostgresVolume',
-      'renameStagingPostgresService',
       'renameStagingPostgresVolume',
       'storeStagingPostgresUrl',
     ],

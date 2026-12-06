@@ -1,13 +1,15 @@
+import { railwayOperations } from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { railwayApi } from '../api/railway';
+import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { railwayClient } from '../api/railwayClient';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { ActionSpinner } from '../components/ActionSpinner';
 import { type Organization, OrgSelector } from '../components/OrgSelector';
 import { StepProgress } from '../components/StepProgress';
 import { useAsyncAction } from '../components/useAsyncAction';
-import { fetchSecretOrThrow, setSecretAsync } from '../tasks/infisicalSetup';
 import { setupRailway } from '../tasks/railwaySetup';
 import { railwayProgressItems } from '../tasks/railwaySteps';
 import { updateConfigField } from '../utils/configHelpers';
@@ -74,7 +76,7 @@ export const RailwaySetupView: React.FC<RailwaySetupViewProps> = ({ onComplete, 
   useEffect(() => {
     const init = async () => {
       try {
-        const railwayWorkspaces = await railwayApi.listWorkspaces();
+        const railwayWorkspaces = await railwayOperations['userWorkspaces.list'](railwayClient, {});
         // Convert Railway workspaces to Organization format for OrgSelector
         setWorkspaces(
           railwayWorkspaces.map((workspace) => ({

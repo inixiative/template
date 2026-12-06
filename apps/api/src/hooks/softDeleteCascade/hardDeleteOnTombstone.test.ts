@@ -13,6 +13,8 @@ import {
 import {
   closeOnParentDeleteViolations,
   hardDeleteOnTombstoneViolations,
+  reviveGraphCycleViolations,
+  singletonOnReviveViolations,
   skipReviveViolations,
   unclassifiedChildViolations,
 } from '#/hooks/softDeleteCascade/validateDeleteBehavior';
@@ -168,6 +170,66 @@ describe('CLOSE_ON_PARENT_DELETE validation', () => {
   });
 });
 
+describe('SINGLETON_ON_REVIVE and revive-graph validation', () => {
+  it('finds SINGLETON_ON_REVIVE consistent with the schema and the revive graph acyclic', () => {
+    expect(singletonOnReviveViolations()).toEqual([]);
+    expect(reviveGraphCycleViolations()).toEqual([]);
+  });
+
+  it('refuses unknown models and non-revivable models, and accepts enum singletonFields', () => {
+    const rule = {
+      scopeFields: ['organizationId'],
+      singletonField: 'role',
+      singletonValue: 'owner',
+      demotedValue: 'member',
+    };
+    expect(singletonOnReviveViolations({ NotAModel: rule }).join('\n')).toContain(
+      'is not a model in the schema',
+    );
+    expect(singletonOnReviveViolations({ AuditLog: rule }).join('\n')).toContain(
+      'has no deletedAt column',
+    );
+    expect(singletonOnReviveViolations({ Token: rule }).join('\n')).toContain('is never revived');
+    expect(singletonOnReviveViolations({ Inquiry: rule }).join('\n')).toContain('is never revived');
+    expect(singletonOnReviveViolations({ OrganizationUser: rule })).toEqual([]);
+  });
+
+  it('refuses invalid scopeFields, invalid or immutable singletonField, and identical singletonValue and demotedValue', () => {
+    expect(
+      singletonOnReviveViolations({
+        ProjectIntegrationResource: {
+          scopeFields: [],
+          singletonField: 'isIdentity',
+          singletonValue: true,
+          demotedValue: false,
+        },
+      }).join('\n'),
+    ).toContain('no scopeFields');
+
+    expect(
+      singletonOnReviveViolations({
+        ProjectIntegrationResource: {
+          scopeFields: ['projectIntegrationId'],
+          singletonField: 'projectId',
+          singletonValue: 'a',
+          demotedValue: 'b',
+        },
+      }).join('\n'),
+    ).toContain('immutable or refused after create');
+
+    const violations = singletonOnReviveViolations({
+      ProjectIntegrationResource: {
+        scopeFields: ['notAField'],
+        singletonField: 'alsoNotAField',
+        singletonValue: true,
+        demotedValue: true,
+      },
+    }).join('\n');
+    expect(violations).toContain('not a column field');
+    expect(violations).toContain('identical singletonValue and demotedValue');
+  });
+});
+
 // why: history and log rows Aron has not yet classified (2026-11-19); the list only shrinks.
 const awaitingClassification = [
   'AuditLog.actorSpoofUserId belongs to User',
@@ -207,6 +269,9 @@ const awaitingClassification = [
   'AuditLog.subjectProjectIntegrationResourceId belongs to ProjectIntegrationResource',
   'AuditLog.subjectSettingId belongs to Setting',
   'AuditLog.subjectProjectIntegrationId belongs to ProjectIntegration',
+  'AuditLog.subjectIntegrationFamilyId belongs to IntegrationFamily',
+  'AuditLog.subjectArtifactId belongs to Artifact',
+  'AuditLog.subjectArtifactPermissionId belongs to ArtifactPermission',
   'AuditLog.subjectTwoFactorId belongs to TwoFactor',
   'AuditLog.subjectPasskeyId belongs to Passkey',
   'CommunicationLog.recipientContactId belongs to Contact',

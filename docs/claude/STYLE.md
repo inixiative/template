@@ -6,8 +6,9 @@
 
 - [Code Formatting](#code-formatting)
   - [Single-Line Early Exits](#single-line-early-exits)
-  - [Atomic Files](#atomic-files)
+  - [Atomic Files & Layer Placement](#atomic-files--layer-placement)
   - [Minimal Index Files](#minimal-index-files)
+  - [Object & Collection Transforms](#object--collection-transforms)
 - [Naming Conventions](#naming-conventions)
   - [Variable Prefixes](#variable-prefixes)
 - [Imports](#imports)
@@ -45,13 +46,18 @@ if (!user) throw makeError({ status: 404, message: 'Not found' });
 if (!valid) return null;
 ```
 
-### Atomic Files
+### Atomic Files & Layer Placement
 
-One file, one named export (unless helpers are internal).
+One file, one concept (typically one named export). Do not hide unrelated validators, diff builders, or multi-model logic inside a component, hook, barrel, or endpoint service as "internal helpers":
+
+- **`.tsx` components stay UI-only:** queries, hooks, event wiring, and JSX live in the `.tsx` file. Extract non-trivial pure state derivations, diff/payload builders, and form validators into a sibling `.ts` module so they can be read and tested without React.
+- **Hooks stay lifecycle-only:** hooks register lifecycle callbacks and call shared row/action utilities under `apps/api/src/hooks/shared/`. Put domain validators in dedicated files under `apps/api/src/modules/<model>/validations/`.
+- **Compose services per model:** a multi-model endpoint service orchestrates per-model writers (using re-entrant `db.txn`) instead of writing two or three tables inline in one long service. Check sibling controllers as well as `lib/`/`utils/` before writing a model upsert.
+- **Keep soft-delete scoping in `db`:** never hand-write `deletedAt: null` in query `where` clauses — rely on the default scope or wrap reads inside `db.withDeleted(...)` with `db.withoutDeleted(...)` (enforced by `no-manual-deleted-at-null.sh`).
 
 ### Minimal Index Files
 
-Only at module level and package level - not nested.
+Only at module level and package level - not nested. Barrel `index.ts` files re-export siblings (or mount module routers/registries) and hold no functions, validators, classes, or control flow (enforced by `no-logic-in-barrels.sh`).
 
 ```typescript
 // Good
@@ -61,6 +67,10 @@ packages/db/src/index.ts
 // Bad - import directly instead
 #/hooks/webhooks/constants/index.ts
 ```
+
+### Object & Collection Transforms
+
+Use `lodash-es` (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `keyBy`, `groupBy`, `countBy`, `zipObject`) instead of hand-rolled `Object.fromEntries(...)` (enforced by `no-object-from-entries.sh`), `const next = { ...prev }; delete next[k]`, or `const { k: _unused, ...rest } = obj` tricks. When keys can contain dots or brackets (e.g. setting keys or filter paths), use `omitBy`/`pickBy` instead of `omit`/`pick` so Lodash does not parse them as nested paths.
 
 ---
 
@@ -74,7 +84,7 @@ packages/db/src/index.ts
 | `validate*` | Guards |
 | `get*` | Accessors |
 | `is*` | Boolean checks |
-| `txn` | Not `transaction` |
+| `txn` | The db transaction client, not `transaction` (accepted abbreviations: NAMING.md) |
 
 ### Variable Prefixes
 

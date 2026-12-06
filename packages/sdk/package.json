@@ -14,17 +14,20 @@
   },
   "scripts": {
     "typecheck": "bun check",
-    "test": "bun test src/lenses/",
+    "test": "bun test src/lenses/ src/batch/",
     "generate:sdk": "OPENAPI_SPEC_PATH=./openapi.gen.json openapi-ts -f openapiTs.config.ts"
   },
   "dependencies": {
     "@hey-api/client-fetch": "^0.13.1",
     "@inixiative/field-map": "^0.1.2",
-    "@inixiative/json-rules": "^4.7.0"
+    "@inixiative/json-rules": "^4.9.3",
+    "@template/shared": "workspace:*",
+    "lodash-es": "^4.18.1"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.97.3",
-    "@tanstack/react-query": "^5.90.21"
+    "@tanstack/react-query": "^5.90.21",
+    "@types/lodash-es": "^4.17.12"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.0.0"

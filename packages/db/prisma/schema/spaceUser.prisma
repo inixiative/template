@@ -31,11 +31,14 @@ model SpaceUser {
   user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokens             Token[]
   integrations       Integration[]
+  integrationFamilies IntegrationFamily[]
   projects           Project[]
   settings           Setting[]
   emailTemplates     EmailTemplate[]
   emailComponents    EmailComponent[]
-  auditLogsAsSubject AuditLog[]       @relation("AuditLogSubjectSpaceUser")
+  auditLogsAsSubject AuditLog[]           @relation("AuditLogSubjectSpaceUser")
+  artifacts                  Artifact[]           @relation("ArtifactOwnerSpaceUser")
+  granteeArtifactPermissions ArtifactPermission[] @relation("ArtifactPermissionGranteeSpaceUser")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

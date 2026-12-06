@@ -60,6 +60,14 @@ export {
   useOrganizationContactsStream,
 } from './useOrganizationContactsStream';
 export {
+  type OwnerIntegrationFamily,
+  useOwnerIntegrationFamilies,
+} from './useOwnerIntegrationFamilies';
+export {
+  type OwnerIntegration,
+  useOwnerIntegrations,
+} from './useOwnerIntegrations';
+export {
   type PaginatedData,
   type UsePaginatedDataOptions,
   usePaginatedData,

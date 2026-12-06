@@ -5,6 +5,7 @@
  * @uses none
  */
 import type { ModelName } from '@template/db/utils/modelNames';
+import { keyBy, mapValues } from 'lodash-es';
 
 // ============================================================================
 // POLYMORPHISM REGISTRY - Single source of truth for false polymorphism
@@ -15,7 +16,7 @@ import type { ModelName } from '@template/db/utils/modelNames';
 // - Immutable fields (type fields are immutable)
 
 // Special non-model values for ownership
-type SpecialOwner = 'default' | 'admin' | 'platform';
+type SpecialOwner = 'default' | 'admin' | 'platform' | 'url';
 
 // Valid type values in polymorphic fields (strongly typed)
 export type PolymorphicValue = ModelName | SpecialOwner;
@@ -81,6 +82,21 @@ export const PolymorphismRegistry = {
   },
 
   Integration: {
+    axes: [
+      {
+        field: 'ownerModel',
+        fkMap: {
+          User: ['userId'],
+          OrganizationUser: ['organizationId', 'userId'],
+          Organization: ['organizationId'],
+          Space: ['organizationId', 'spaceId'],
+          SpaceUser: ['organizationId', 'spaceId', 'userId'],
+        },
+      },
+    ],
+  },
+
+  IntegrationFamily: {
     axes: [
       {
         field: 'ownerModel',
@@ -222,6 +238,7 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['targetProjectIntegrationResourceId'],
           Setting: ['targetSettingId'],
           ProjectIntegration: ['targetProjectIntegrationId'],
+          IntegrationFamily: ['targetIntegrationFamilyId'],
         },
       },
     ],
@@ -252,6 +269,7 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['sourceProjectIntegrationResourceId'],
           Setting: ['sourceSettingId'],
           ProjectIntegration: ['sourceProjectIntegrationId'],
+          IntegrationFamily: ['sourceIntegrationFamilyId'],
         },
       },
       {
@@ -367,6 +385,10 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['subjectProjectIntegrationResourceId'],
           Setting: ['subjectSettingId'],
           ProjectIntegration: ['subjectProjectIntegrationId'],
+          IntegrationFamily: ['subjectIntegrationFamilyId'],
+          Artifact: ['subjectArtifactId'],
+          ArtifactPlacement: ['subjectArtifactPlacementId'],
+          ArtifactPermission: ['subjectArtifactPermissionId'],
           TwoFactor: ['subjectTwoFactorId'],
           Passkey: ['subjectPasskeyId'],
         },
@@ -388,6 +410,7 @@ export const PolymorphismRegistry = {
           Project: ['resourceProjectId'],
           Integration: ['resourceIntegrationId'],
           ProjectIntegration: ['resourceProjectIntegrationId'],
+          IntegrationFamily: ['resourceIntegrationFamilyId'],
         },
       },
     ],
@@ -401,6 +424,52 @@ export const PolymorphismRegistry = {
           User: ['userId'],
           Organization: ['organizationId'],
           Space: ['spaceId'],
+        },
+      },
+    ],
+  },
+
+  Artifact: {
+    axes: [
+      {
+        field: 'ownerModel',
+        fkMap: {
+          User: ['userId'],
+          OrganizationUser: ['organizationId', 'userId'],
+          Organization: ['organizationId'],
+          Space: ['organizationId', 'spaceId'],
+          SpaceUser: ['organizationId', 'spaceId', 'userId'],
+        },
+      },
+    ],
+  },
+
+  ArtifactPermission: {
+    axes: [
+      {
+        field: 'granteeModel',
+        fkMap: {
+          User: ['granteeUserId'],
+          Organization: ['granteeOrganizationId'],
+          Space: ['granteeSpaceId'],
+          OrganizationUser: ['granteeOrganizationId', 'granteeUserId'],
+          SpaceUser: ['granteeOrganizationId', 'granteeSpaceId', 'granteeUserId'],
+          CustomerRelationship: ['granteeCustomerRelationshipId'],
+        },
+      },
+    ],
+  },
+
+  ResourceBinding: {
+    axes: [
+      { field: 'sourceModel', fkMap: { Artifact: ['sourceArtifactId'], url: [] } },
+      {
+        field: 'resourceModel',
+        fkMap: {
+          Organization: ['resourceOrganizationId'],
+          Space: ['resourceSpaceId'],
+          User: ['resourceUserId'],
+          CustomerRelationship: ['resourceCustomerRelationshipId'],
         },
       },
     ],
@@ -456,4 +525,4 @@ export const sideKeyColumns = (axis: PolymorphicAxis): string[] => [
 
 /** Every key column of a side, null: the base a writer sets one value's keys over. */
 export const emptySideKeyColumns = (axis: PolymorphicAxis): Record<string, null> =>
-  Object.fromEntries(sideKeyColumns(axis).map((column) => [column, null]));
+  mapValues(keyBy(sideKeyColumns(axis)), () => null);

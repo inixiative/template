@@ -1,7 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalEnv": ["OTEL_*", "VITE_OTEL_*"],
-  "globalPassThroughEnv": ["MONITORING_MODE"],
+  "globalPassThroughEnv": ["MONITORING_MODE", "API_TEST_SHARDS", "DATABASE_URL", "DB_POOL_MAX"],
   "tasks": {
     // ============================================
     // GENERATION TASKS (One-shot, cached)
@@ -27,11 +27,9 @@
       "cache": true
     },
 
-    "generate:msw": {
-      "dependsOn": ["^generate:sdk"],
-      "inputs": ["scripts/generateMswHandlers.ts"],
-      "outputs": ["src/test/mocks/handlers.gen.ts"],
-      "cache": true
+    "generate:icons": {
+      "outputs": ["src/lib/icons/bundledIconCollections.gen.ts"],
+      "cache": false
     },
 
     "generate:routes": {
@@ -48,7 +46,13 @@
     // ============================================
 
     "local": {
-      "dependsOn": ["db:generate", "generate:openapi", "generate:sdk", "generate:routes"],
+      "dependsOn": [
+        "db:generate",
+        "generate:openapi",
+        "generate:sdk",
+        "generate:routes",
+        "^generate:icons"
+      ],
       "inputs": [
         "src/**/*.ts",
         "app/**/*.ts",
@@ -63,8 +67,7 @@
         "../../packages/permissions/src/**/*.ts",
         "../../packages/shared/src/**/*.ts",
         "../../packages/shared/src/**/*.tsx",
-        "!../../packages/shared/src/apiClient/**",
-        "!../../packages/shared/src/test/mocks/handlers.gen.ts"
+        "!../../packages/shared/src/apiClient/**"
       ],
       "persistent": true,
       "interruptible": true
@@ -81,8 +84,7 @@
         "../../packages/permissions/src/**/*.ts",
         "../../packages/shared/src/**/*.ts",
         "../../packages/shared/src/**/*.tsx",
-        "!../../packages/shared/src/apiClient/**",
-        "!../../packages/shared/src/test/mocks/handlers.gen.ts"
+        "!../../packages/shared/src/apiClient/**"
       ],
       "persistent": true,
       "interruptible": true

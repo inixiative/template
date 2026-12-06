@@ -24,8 +24,9 @@ Every cross-cutting behavior in `template` (soft delete, auditing, polymorphism,
 |---|---|---|---|---|
 | Audit logging | [auditEnabledModels.ts](../../packages/db/src/registries/auditEnabledModels.ts) | `AUDIT_ENABLED_MODELS`, `isAuditEnabled` | `ModelName` (PascalCase) | [auditLog/hook.ts](../../apps/api/src/hooks/auditLog/hook.ts), [softDeleteModels.ts](../../packages/db/src/registries/softDeleteModels.ts) |
 | Soft delete | [softDeleteModels.ts](../../packages/db/src/registries/softDeleteModels.ts) | `SOFT_DELETE_MODELS`, `isSoftDeleteModel` | `ModelName` (PascalCase) | [preventHardDelete/hook.ts](../../apps/api/src/hooks/preventHardDelete/hook.ts), [softDeleteCascade/hook.ts](../../apps/api/src/hooks/softDeleteCascade/hook.ts) |
-| Hard delete on parent tombstone | [hardDeleteOnTombstone.ts](../../packages/db/src/registries/hardDeleteOnTombstone.ts) | `HARD_DELETE_ON_TOMBSTONE`, `isHardDeletedOnTombstone` | `ModelName` (PascalCase) | [softDeleteCascade/cascade.ts](../../apps/api/src/hooks/softDeleteCascade/cascade.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
-| Skip revive on parent revive | [skipRevive.ts](../../packages/db/src/registries/skipRevive.ts) | `SKIP_REVIVE`, `isSkippedOnRevive` | `ModelName` (PascalCase) | [softDeleteCascade/cascade.ts](../../apps/api/src/hooks/softDeleteCascade/cascade.ts) |
+| Hard delete on parent tombstone | [hardDeleteOnTombstone.ts](../../packages/db/src/registries/hardDeleteOnTombstone.ts) | `HARD_DELETE_ON_TOMBSTONE`, `isHardDeletedOnTombstone` | `ModelName` (PascalCase) | [tombstoneChildren.ts](../../apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts), [reviveCascade.ts](../../apps/api/src/hooks/softDeleteCascade/reviveCascade.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
+| Skip revive on parent revive | [skipRevive.ts](../../packages/db/src/registries/skipRevive.ts) | `SKIP_REVIVE`, `isSkippedOnRevive` | `ModelName` (PascalCase) | [reviveGraph.ts](../../apps/api/src/hooks/softDeleteCascade/reviveGraph.ts) |
+| Demote conditional singleton on parent revive | [singletonOnRevive.ts](../../packages/db/src/registries/singletonOnRevive.ts) | `SINGLETON_ON_REVIVE`, `singletonOnReviveRule` | `ModelName` (PascalCase) | [reviveModelRows.ts](../../apps/api/src/hooks/softDeleteCascade/reviveModelRows.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
 | False & dual polymorphism | [falsePolymorphism.ts](../../packages/db/src/registries/falsePolymorphism.ts) | `PolymorphismRegistry`, `polymorphismConfigForModel`, `polymorphicAxis` | `ModelName` (PascalCase) | [falsePolymorphism/toRules.ts](../../apps/api/src/hooks/falsePolymorphism/toRules.ts), [carriedOwnerKeysHook.ts](../../apps/api/src/hooks/falsePolymorphism/carriedOwnerKeysHook.ts), [polymorphicBodyRefinement.ts](../../apps/api/src/lib/routeTemplates/polymorphicBodyRefinement.ts), [carriedOwnerKeys.ts](../../packages/db/src/registries/carriedOwnerKeys.ts), [dualPolymorphismIds.ts](../../packages/db/src/registries/dualPolymorphismIds.ts) |
 | Parent edges (tenancy, audit history, cache) | [parentEdges.ts](../../packages/db/src/registries/parentEdges.ts) | `ParentEdgeRegistry`, `parentEdgeOf`, `parentOf`, `childrenOf` | `ModelName` (PascalCase) | [auditLog/hook.ts](../../apps/api/src/hooks/auditLog/hook.ts), [cache/hook.ts](../../apps/api/src/hooks/cache/hook.ts) |
 | Ordered lists (`position`) | [orderedList.ts](../../packages/db/src/registries/orderedList.ts) | `orderedListRegistry`, `orderedListFieldsByModel` | `ModelName` (PascalCase) | [orderedList/hook.ts](../../apps/api/src/hooks/orderedList/hook.ts) |
@@ -42,14 +43,14 @@ Every cross-cutting behavior in `template` (soft delete, auditing, polymorphism,
 |---|---|---|---|---|
 | Redis cache keys & invalidation | [cacheKeysByModel.ts](../../apps/api/src/hooks/cache/constants/cacheKeysByModel.ts) | `cacheKeysByModel`, `cacheKeysForRecord` | `ModelName` (PascalCase) | [cache/hook.ts](../../apps/api/src/hooks/cache/hook.ts) |
 | Immutable field overrides | [immutableFields/registry.ts](../../apps/api/src/hooks/immutableFields/registry.ts) | `ImmutableFieldsOverrides` | `ModelName` (PascalCase) | [immutableFields/hook.ts](../../apps/api/src/hooks/immutableFields/hook.ts) |
-| Close on parent delete | [closeOnParentDelete.ts](../../apps/api/src/hooks/softDeleteCascade/closeOnParentDelete.ts) | `CLOSE_ON_PARENT_DELETE`, `isClosedOnParentDelete` | `ModelName` (PascalCase) | [softDeleteCascade/cascade.ts](../../apps/api/src/hooks/softDeleteCascade/cascade.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
-| Regenerate on parent revive | [regenerateOnRevive.ts](../../apps/api/src/hooks/softDeleteCascade/regenerateOnRevive.ts) | `REGENERATE_ON_REVIVE` | `ModelName` (PascalCase) | [softDeleteCascade/cascade.ts](../../apps/api/src/hooks/softDeleteCascade/cascade.ts) |
+| Close on parent delete | [closeOnParentDelete.ts](../../apps/api/src/hooks/softDeleteCascade/closeOnParentDelete.ts) | `CLOSE_ON_PARENT_DELETE`, `isClosedOnParentDelete` | `ModelName` (PascalCase) | [tombstoneChildren.ts](../../apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts), [reviveGraph.ts](../../apps/api/src/hooks/softDeleteCascade/reviveGraph.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
+| Regenerate on parent revive | [regenerateOnRevive.ts](../../apps/api/src/hooks/softDeleteCascade/regenerateOnRevive.ts) | `REGENERATE_ON_REVIVE` | `ModelName` (PascalCase) | [reviveCascade.ts](../../apps/api/src/hooks/softDeleteCascade/reviveCascade.ts) |
 | Cascade-exempt FK relations | [cascadeExempt.ts](../../apps/api/src/hooks/softDeleteCascade/cascadeExempt.ts) | `CASCADE_EXEMPT` | `ModelName` (PascalCase) | [softDeleteCascade/childRelations.ts](../../apps/api/src/hooks/softDeleteCascade/childRelations.ts) |
 | Write-time json-rules validation | [rules/registry.ts](../../apps/api/src/hooks/rules/registry.ts) | `RulesRegistry`, `ruleForModel` | `ModelName` (PascalCase) | [rules/hook.ts](../../apps/api/src/hooks/rules/hook.ts), [fullDelegateRules.ts](../../apps/api/src/hooks/rules/fullDelegateRules.ts) |
 | RuleReference source surfaces | [ruleReference/surfaces.ts](../../apps/api/src/hooks/ruleReference/surfaces.ts) | `RULE_REFERENCE_SURFACES`, `isRuleReferenceSourceModel` | `RuleReferenceSourceModel` (PascalCase) | [ruleReference/hook.ts](../../apps/api/src/hooks/ruleReference/hook.ts), [ruleReference/targetHook.ts](../../apps/api/src/hooks/ruleReference/targetHook.ts) |
 | ReBAC authorization schema | [schema.ts](../../packages/permissions/src/rebac/schema.ts) | `schemaMap` | `db:<accessor>` (ReBAC namespace) | [validatePermission.ts](../../apps/api/src/middleware/validations/validatePermission.ts), [validateSubmodelPermission.ts](../../apps/api/src/middleware/validations/validateSubmodelPermission.ts) |
 | Inquiry party declarations | [inquiryTypes.ts](../../packages/permissions/src/rebac/inquiryTypes.ts) | `INQUIRY_TYPES`, `INQUIRY_READ_LEVELS` | `InquiryType` enum | [inquiryResourcePermission.ts](../../packages/permissions/src/rebac/inquiryResourcePermission.ts) |
-| Setting definitions & catalog | [settings/registry.ts](../../packages/shared/src/settings/registry.ts) | `SETTING_CATEGORIES`, `SETTING_DEFINITIONS` | Dotted setting key | [settingResourcePermission.ts](../../packages/permissions/src/rebac/settingResourcePermission.ts), [settingInfo.ts](../../apps/api/src/modules/setting/controllers/settingInfo.ts) |
+| Setting trees | [settings/trees.ts](../../packages/shared/src/settings/trees.ts) | `SETTING_TREES` (one per resource model; read by [settingAt.ts](../../packages/shared/src/settings/settingAt.ts)) | Setting key = path in the tree | [settingResourcePermission.ts](../../packages/permissions/src/rebac/settingResourcePermission.ts), [settingInfo.ts](../../apps/api/src/modules/setting/controllers/settingInfo.ts) |
 
 ---
 
@@ -63,6 +64,11 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Account | - | - | - | - | - | - | - | sensitive | - | - | - | - | - |
 | AppEvent | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| Artifact | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | - | yes | - | yes |
+| ArtifactAncestor | hard-on-tombstone | - | - | - | - | - | - | - | - | - | - | - | - |
+| ArtifactEffectivePermission | hard-on-tombstone | - | - | Artifact (artifactId) | - | - | - | - | - | - | - | - | - |
+| ArtifactPermission | soft | yes | granteeModel | Artifact (artifactId) | - | - | - | immutable-override | yes | - | - | - | yes |
+| ArtifactPlacement | hard-on-tombstone, regen-on-revive | yes | - | Artifact (containerArtifactId) | - | - | - | immutable-override | - | - | - | - | yes |
 | AuditLog | - | - | subjectModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | AuthProvider | soft | yes | - | - | - | yes | - | sensitive | - | - | - | - | yes |
 | CommunicationComponentVersion | - | - | - | - | - | - | - | - | - | - | - | - | - |
@@ -73,19 +79,23 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
 | EmailTemplate | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
 | Entitlement | soft, cascade-exempt | yes | sourceModel, targetModel | axis: targetModel | - | - | - | immutable-override | yes | yes | - | - | - |
+| File | soft, cascade-exempt | - | - | - | - | - | - | - | - | - | - | - | - |
+| FileVersion | soft | - | - | - | - | - | - | - | - | - | - | - | - |
 | Flow | hard-on-tombstone | - | - | - | - | - | - | - | - | - | - | - | yes |
 | Inquiry | soft, close-on-parent-delete | yes | sourceModel, targetModel | - | - | - | - | immutable-override | yes | - | - | - | yes |
 | Integration | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |
+| IntegrationFamily | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |
 | IntegrationRecord | soft | - | recordModel | - | - | - | - | immutable-override | yes | - | - | - | - |
-| IntegrationResource | soft | yes | - | - | - | - | - | - | - | - | - | - | yes |
+| IntegrationResource | soft | yes | - | - | - | - | - | - | - | - | yes | - | yes |
 | JobOutbox | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | Jwks | - | - | - | - | - | yes | - | sensitive | - | - | - | - | - |
 | Organization | soft | yes | - | - | - | - | - | - | - | - | yes | - | yes |
 | OrganizationUser | soft | yes | - | - | - | - | - | - | - | - | yes | - | yes |
 | Passkey | soft, skip-revive | yes | - | User (userId) | - | - | - | noop, immutable-override | - | - | - | - | - |
-| Project | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | - | - | yes |
-| ProjectIntegration | soft | yes | - | Project (projectId) | - | - | - | immutable-override | - | - | - | - | yes |
-| ProjectIntegrationResource | soft | yes | - | - | - | - | - | - | - | - | - | - | yes |
+| Project | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |
+| ProjectIntegration | soft | yes | - | Project (projectId) | - | - | - | immutable-override | - | - | yes | - | yes |
+| ProjectIntegrationResource | soft, singleton-on-revive | yes | - | - | - | - | - | immutable-override | yes | - | yes | - | yes |
+| ResourceBinding | soft, cascade-exempt | - | sourceModel, resourceModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | RuleReference | hard-on-tombstone, regen-on-revive, cascade-exempt | - | sourceModel, targetModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | Segment | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | yes | - | - | yes |
 | SegmentMember | soft | - | - | - | - | - | - | - | - | - | - | - | yes |

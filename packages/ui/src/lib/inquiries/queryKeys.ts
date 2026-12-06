@@ -11,6 +11,7 @@ import {
   meSentManyInquiriesQueryKey,
   organizationReceivedManyInquiriesQueryKey,
   organizationSentManyInquiriesQueryKey,
+  spaceReceivedManyInquiriesQueryKey,
   spaceSentManyInquiriesQueryKey,
 } from '@template/sdk';
 
@@ -23,17 +24,8 @@ export const INQUIRY_TYPE_LABELS: Record<InquiryType, string> = {
   createSpace: 'Space Request',
   updateSpace: 'Space Update',
   transferSpace: 'Space Transfer',
+  transferArtifact: 'Artifact Transfer',
   changeEntitlements: 'Permission Request',
-};
-
-export const INQUIRY_STATUS_BADGE_CLASSES: Record<InquiryStatus | 'expired', string> = {
-  draft: 'bg-gray-100 text-gray-700',
-  sent: 'bg-blue-100 text-blue-700',
-  changesRequested: 'bg-yellow-100 text-yellow-700',
-  approved: 'bg-green-100 text-green-700',
-  denied: 'bg-red-100 text-red-700',
-  canceled: 'bg-gray-100 text-gray-700',
-  expired: 'bg-gray-100 text-gray-700',
 };
 
 export const INQUIRY_TERMINAL_STATUSES: InquiryStatus[] = ['approved', 'denied', 'canceled'];
@@ -114,6 +106,7 @@ export type InquiryMeta = {
   sourceOrganizationId: string | null;
   sourceSpaceId: string | null;
   targetOrganizationId: string | null;
+  targetSpaceId?: string | null;
 };
 
 // Query keys affected when the SOURCE side mutates (cancel/delete)
@@ -129,6 +122,13 @@ export const queryKeysToInvalidateWhenSourceMutates: Record<
   ],
   updateSpace: (inq) => [spaceSentManyInquiriesQueryKey({ path: { id: inq.sourceSpaceId! } })],
   transferSpace: (inq) => [spaceSentManyInquiriesQueryKey({ path: { id: inq.sourceSpaceId! } })],
+  transferArtifact: (inq) => [
+    inq.sourceSpaceId
+      ? spaceSentManyInquiriesQueryKey({ path: { id: inq.sourceSpaceId } })
+      : inq.sourceOrganizationId
+        ? organizationSentManyInquiriesQueryKey({ path: { id: inq.sourceOrganizationId } })
+        : meSentManyInquiriesQueryKey(),
+  ],
   changeEntitlements: (_inq) => [meSentManyInquiriesQueryKey()],
 };
 
@@ -142,6 +142,13 @@ export const queryKeysToInvalidateWhenTargetMutates: Record<
   updateSpace: (_inq) => [],
   transferSpace: (inq) => [
     organizationReceivedManyInquiriesQueryKey({ path: { id: inq.targetOrganizationId! } }),
+  ],
+  transferArtifact: (inq) => [
+    inq.targetSpaceId
+      ? spaceReceivedManyInquiriesQueryKey({ path: { id: inq.targetSpaceId } })
+      : inq.targetOrganizationId
+        ? organizationReceivedManyInquiriesQueryKey({ path: { id: inq.targetOrganizationId } })
+        : meReceivedManyInquiriesQueryKey(),
   ],
   changeEntitlements: (inq) =>
     inq.targetOrganizationId

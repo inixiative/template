@@ -7,6 +7,7 @@ import { storeBouncerApiKey } from '../tasks/bouncerSetup';
 import { bouncerProgressItems } from '../tasks/bouncerSteps';
 import { updateConfigField } from '../utils/configHelpers';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import type { ProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, clearProgress, setError } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
@@ -73,7 +74,7 @@ export const BouncerSetupView: React.FC<BouncerSetupViewProps> = ({ onComplete, 
       await storeBouncerApiKey(key);
       await syncConfig();
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Bouncer setup failed';
+      const message = errorMessage(cause, 'Bouncer setup failed');
       await setError('bouncer', message);
       await syncConfig();
     } finally {

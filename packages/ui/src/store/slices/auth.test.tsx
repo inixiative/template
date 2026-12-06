@@ -13,9 +13,9 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { buildUser } from '@template/db/test';
+import { contactInfoQueryKey, organizationReadAuthProviderQueryKey } from '@template/sdk';
 import { SignUpForm } from '@template/ui/components/auth/SignUpForm';
 import { UserMenu } from '@template/ui/components/layout/UserMenu';
-import { completeOAuthSignIn } from '@template/ui/lib/auth/signIn';
 import {
   clearToken,
   fetchStoredTokenAndClearIfExpired,
@@ -23,6 +23,7 @@ import {
   storedTokenExpiry,
 } from '@template/ui/lib/auth/token';
 import type { EmailAuthMethod } from '@template/ui/lib/auth/types';
+import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData';
 import type { ApiWebsocket } from '@template/ui/lib/ws/createApiWebsocket';
 import { useAppStore } from '@template/ui/store';
 import { createTestStore } from '@template/ui/test';
@@ -161,12 +162,21 @@ test('a malformed tokenless signup remains an error', async () => {
   expect(fetchStoredTokenAndClearIfExpired()).toBeNull();
 });
 
-test('the OAuth callback exchanges its one-time token for the JWT and its expiry', async () => {
-  respond = () => Response.json({ token, expiresAt, user: { id: 'u1' } });
-  await completeOAuthSignIn('one-time');
-  expect(requests.map((r) => r.path)).toEqual(['/api/auth/one-time-token/verify']);
+test('the OAuth callback exchanges its one-time token for the JWT, then hydrates and authenticates', async () => {
+  const { entity } = await buildUser({ emailVerified: true });
+  const user = entity.__serialize();
+  respond = (path) =>
+    path === '/api/v1/me'
+      ? Response.json({
+          data: { ...user, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
+        })
+      : Response.json({ token, expiresAt, user });
+  await store.getState().auth.completeOAuthSignIn('one-time');
+  expect(requests.map((r) => r.path)).toEqual(['/api/auth/one-time-token/verify', '/api/v1/me']);
   expect(fetchStoredTokenAndClearIfExpired()).toBe(token);
   expect(storedTokenExpiry()?.toISOString()).toBe(expiresAt);
+  expect(store.getState().auth.user?.id).toBe(user.id);
+  expect(authenticate).toHaveBeenCalledWith(token);
 });
 
 test('a sign-in answer without a JWT handoff stores nothing', async () => {
@@ -240,4 +250,49 @@ test('the logout menu signs out on this device without a server call', async () 
   await waitFor(() => expect(fetchStoredTokenAndClearIfExpired()).toBeNull());
   expect(socketLogout).toHaveBeenCalledTimes(1);
   expect(requests).toEqual([]);
+});
+
+test('logout and setSpoof clear authenticated queries while keeping master data and public queries', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  store.getState().connectQueryClientToWebsocket(client);
+
+  const privateKey = [{ _id: 'organizationReadProtected', path: { id: 'org-1' } }];
+  const ownerScopedAuthProviderKey = organizationReadAuthProviderQueryKey({
+    path: { id: 'org-1' },
+  });
+  const masterKey = contactInfoQueryKey();
+  const publicMetaKey = ['custom-public'];
+
+  const seedCache = () => {
+    client.setQueryData(privateKey, { secret: true });
+    client.setQueryData(ownerScopedAuthProviderKey, [{ id: 'ap-disabled', enabled: false }]);
+    client
+      .getQueryCache()
+      .build(client, { queryKey: masterKey, meta: MASTER_DATA_QUERIES.contact.meta });
+    client.setQueryData(masterKey, { catalog: true });
+    client.getQueryCache().build(client, { queryKey: publicMetaKey, meta: { public: true } });
+    client.setQueryData(publicMetaKey, { banner: 'ok' });
+  };
+
+  seedCache();
+  await store.getState().auth.logout();
+  expect(client.getQueryData(privateKey)).toBeUndefined();
+  expect(client.getQueryData(ownerScopedAuthProviderKey)).toBeUndefined();
+  expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
+  expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
+
+  const { entity } = await buildUser({ email: 'target@example.test', emailVerified: true });
+  const targetUser = entity.__serialize();
+  setToken(token, new Date(Date.now() + 60_000));
+  respond = () =>
+    Response.json({
+      data: { ...targetUser, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
+    });
+
+  seedCache();
+  await store.getState().auth.setSpoof(targetUser.email);
+  expect(client.getQueryData(privateKey)).toBeUndefined();
+  expect(client.getQueryData(ownerScopedAuthProviderKey)).toBeUndefined();
+  expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
+  expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
 });

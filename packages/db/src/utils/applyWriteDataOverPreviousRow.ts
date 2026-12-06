@@ -8,7 +8,7 @@ import { fieldOf } from '@inixiative/field-map';
 import { Prisma } from '@template/db/generated/client/client';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import type { ModelName } from '@template/db/utils/modelNames';
-import { castArray, cloneDeep } from 'lodash-es';
+import { castArray, cloneDeep, isPlainObject } from 'lodash-es';
 
 type PrismaOp = {
   increment?: number;
@@ -54,16 +54,46 @@ const isJsonColumn = (model: ModelName | undefined, field: string): boolean => {
   return def?.kind === 'scalar' && def.type === 'Json';
 };
 
+// Projects Prisma to-one relation link operations (`disconnect: true` / `connect: { id }`) onto
+// their backing FK columns so before-write rule evaluation sees the post-write scalar state.
+const applyRelationLinkOp = (
+  model: ModelName | undefined,
+  key: string,
+  value: unknown,
+  target: Record<string, unknown>,
+): boolean => {
+  if (!model || !isPlainObject(value)) return false;
+  const def = fieldOf(prismaMap, model, key);
+  if (def?.kind !== 'object' || def.isList || !def.fromFields?.length || !def.toFields?.length) {
+    return false;
+  }
+  const op = value as { disconnect?: unknown; connect?: Record<string, unknown> };
+  if (op.disconnect === true) {
+    for (const fk of def.fromFields) target[fk] = null;
+    return true;
+  }
+  if (isPlainObject(op.connect)) {
+    const connectObj = op.connect as Record<string, unknown>;
+    def.fromFields.forEach((fk, index) => {
+      const toField = def.toFields?.[index];
+      if (toField && toField in connectObj) target[fk] = connectObj[toField];
+    });
+    return true;
+  }
+  return false;
+};
+
 export type ApplyWriteDataOptions = {
   model?: ModelName;
 };
 
 /**
- * Merges a Prisma update `data` payload over a `previous` row so before-update hooks
- * see the post-update field state:
+ * Merges a Prisma write `data` payload over a `previous` row so before-write hooks
+ * see the post-write field state:
  * - Translates `Prisma.DbNull` to `null` (preserving `Prisma.JsonNull` as a JSONB null sentinel).
  * - Applies single-key Prisma atomic ops (`set`, `increment`, `decrement`, `multiply`, `divide`, `push`)
  *   on non-Json columns while leaving Json object payloads (e.g. `{ set: 'strict' }`) untouched.
+ * - Projects to-one relation `connect` / `disconnect` ops onto their backing FK columns.
  */
 export const applyWriteDataOverPreviousRow = (
   previous: Record<string, unknown> | undefined,
@@ -78,6 +108,7 @@ export const applyWriteDataOverPreviousRow = (
       result[key] = null;
       continue;
     }
+    if (applyRelationLinkOp(options.model, key, value, result)) continue;
     if (!isJsonColumn(options.model, key) && isPrismaOp(value)) {
       result[key] = applyPrismaOp(previous?.[key], value);
     } else {

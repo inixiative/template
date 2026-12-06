@@ -30,6 +30,7 @@ import {
   parentEdgeOf,
   polymorphismConfigForModel,
   SENSITIVE_FIELDS,
+  SINGLETON_ON_REVIVE,
   webhookEnabledModels,
 } from '../../packages/db/src/registries';
 import { type ModelName, resourceOfModel } from '../../packages/db/src/utils/modelNames';
@@ -62,6 +63,7 @@ const formatDeleteLifecycle = (model: ModelName): string => {
   if (isSkippedOnRevive(model)) tags.push('skip-revive');
   if (Object.hasOwn(CLOSE_ON_PARENT_DELETE, model)) tags.push('close-on-parent-delete');
   if (Object.hasOwn(REGENERATE_ON_REVIVE, model)) tags.push('regen-on-revive');
+  if (Object.hasOwn(SINGLETON_ON_REVIVE, model)) tags.push('singleton-on-revive');
   if (Object.hasOwn(CASCADE_EXEMPT, model)) tags.push('cascade-exempt');
   return tags.length ? tags.join(', ') : '-';
 };

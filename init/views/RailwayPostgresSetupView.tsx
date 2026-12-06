@@ -6,6 +6,7 @@ import { setupRailwayPostgres } from '../tasks/railwayPostgresSetup';
 import { railwayPostgresProgressItems } from '../tasks/railwayPostgresSteps';
 import { updateConfigField } from '../utils/configHelpers';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import { clearError, clearProgress } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
 
@@ -43,7 +44,7 @@ export const RailwayPostgresSetupView: React.FC<RailwayPostgresSetupViewProps> =
       await setupRailwayPostgres(syncConfig);
       await syncConfig();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e, String(e)));
       await syncConfig();
     } finally {
       setRunning(false);

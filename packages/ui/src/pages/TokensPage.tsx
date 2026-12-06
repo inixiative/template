@@ -9,6 +9,7 @@ import { Icon } from '@iconify/react';
 import { useQuery } from '@tanstack/react-query';
 import type { MeCreateTokenData, OrganizationReadManyTokensResponse } from '@template/sdk';
 import {
+  ActionButtonsSkeleton,
   Button,
   Card,
   CardContent,
@@ -16,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
   Page,
+  SkeletonText,
   Table,
 } from '@template/ui/components';
 import { CreateTokenModal } from '@template/ui/components/settings/CreateTokenModal';
@@ -88,11 +90,13 @@ const TokenSection = ({
     {
       key: 'name',
       label: 'Name',
+      skeleton: <SkeletonText width="10rem" />,
       render: (item: Token) => <span className="font-medium">{item.name}</span>,
     },
     {
       key: 'createdAt',
       label: 'Created',
+      skeleton: <SkeletonText width="5.5rem" />,
       render: (item: Token) => (
         <span className="text-muted-foreground">
           {new Date(item.createdAt).toLocaleDateString()}
@@ -102,6 +106,7 @@ const TokenSection = ({
     {
       key: 'lastUsedAt',
       label: 'Last Used',
+      skeleton: <SkeletonText width="5.5rem" />,
       render: (item: Token) => (
         <span className="text-muted-foreground">
           {item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleDateString() : 'Never'}
@@ -120,6 +125,7 @@ const TokenSection = ({
     {
       key: 'actions',
       label: '',
+      skeleton: <ActionButtonsSkeleton />,
       render: (item: Token) => (
         <div className="flex justify-end gap-2">
           <Button
@@ -150,9 +156,7 @@ const TokenSection = ({
     </Button>
   );
 
-  const table = isLoading ? (
-    <div className="h-40 animate-pulse rounded-xl bg-muted/50" />
-  ) : (
+  const table = (
     <Table
       columns={columns}
       data={tokens}
@@ -163,6 +167,7 @@ const TokenSection = ({
         description: 'Tokens let scripts and integrations call the API on your behalf.',
         action: { label: 'Create token', onClick: () => setIsModalOpen(true) },
       }}
+      isLoading={isLoading}
     />
   );
 

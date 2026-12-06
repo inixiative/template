@@ -104,10 +104,12 @@ const snapshotChildVersions = async (model: EmailModel, record: VersionedRecord)
 };
 
 const walkUp = async (slug: string, visited: Set<string>): Promise<void> => {
-  const [componentAncestors, templateAncestors] = await Promise.all([
-    db.emailComponent.findMany({ where: { componentSlugs: { has: slug }, deletedAt: null } }),
-    db.emailTemplate.findMany({ where: { componentSlugs: { has: slug }, deletedAt: null } }),
-  ]);
+  const [componentAncestors, templateAncestors] = await db.withoutDeleted(() =>
+    Promise.all([
+      db.emailComponent.findMany({ where: { componentSlugs: { has: slug } } }),
+      db.emailTemplate.findMany({ where: { componentSlugs: { has: slug } } }),
+    ]),
+  );
 
   const ancestors: { model: EmailModel; record: VersionedRecord }[] = [
     ...componentAncestors.map((record) => ({ model: 'EmailComponent' as const, record })),

@@ -18,7 +18,7 @@ import {
   organizationReadManyUsersQueryKey,
   organizationUserDelete,
 } from '@template/sdk';
-import { Button, Page, Table } from '@template/ui/components';
+import { ActionButtonsSkeleton, Button, Page, SkeletonText, Table } from '@template/ui/components';
 import { InviteUserModal } from '@template/ui/components/users/InviteUserModal';
 import {
   createOptimisticListTarget,
@@ -88,6 +88,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     {
       key: 'user.name',
       label: 'Name',
+      skeleton: <SkeletonText width="8rem" />,
       render: (orgUser: OrganizationUser) => (
         <span className="font-medium">{orgUser.name || 'N/A'}</span>
       ),
@@ -95,11 +96,13 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     {
       key: 'user.email',
       label: 'Email',
+      skeleton: <SkeletonText width="12rem" />,
       render: (orgUser: OrganizationUser) => orgUser.email || 'N/A',
     },
     {
       key: 'role',
       label: 'Role',
+      skeleton: <SkeletonText width="4rem" />,
       render: (orgUser: OrganizationUser) => (
         <span className="capitalize">{orgUser.organizationUser.role}</span>
       ),
@@ -107,11 +110,13 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     {
       key: 'createdAt',
       label: 'Joined',
+      skeleton: <SkeletonText width="5.5rem" />,
       render: (orgUser: OrganizationUser) => new Date(orgUser.createdAt).toLocaleDateString(),
     },
     {
       key: 'actions',
       label: '',
+      skeleton: <ActionButtonsSkeleton />,
       render: (orgUser: OrganizationUser) => {
         const member = orgUser.organizationUser;
         const memberRecord = {
@@ -182,24 +187,21 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
           </Button>
         }
       >
-        {isLoading ? (
-          <div className="h-40 animate-pulse rounded-xl bg-muted/50" />
-        ) : (
-          <Table
-            columns={columns}
-            data={users}
-            keyExtractor={(user) => user.id}
-            emptyMessage="No users in this organization yet"
-            empty={{
-              icon: 'lucide:users',
-              description: 'Invite people to collaborate in this organization.',
-              action:
-                inviteRoles.length > 0
-                  ? { label: 'Invite member', onClick: () => setIsInviteModalOpen(true) }
-                  : undefined,
-            }}
-          />
-        )}
+        <Table
+          columns={columns}
+          data={users}
+          keyExtractor={(user) => user.id}
+          emptyMessage="No users in this organization yet"
+          empty={{
+            icon: 'lucide:users',
+            description: 'Invite people to collaborate in this organization.',
+            action:
+              inviteRoles.length > 0
+                ? { label: 'Invite member', onClick: () => setIsInviteModalOpen(true) }
+                : undefined,
+          }}
+          isLoading={isLoading}
+        />
       </Page>
 
       <InviteUserModal

@@ -1,6 +1,6 @@
+import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
 import { execFileAsync } from '../utils/exec';
 import type { ProjectConfig } from '../utils/fetchProjectConfig';
-import { fetchSecretOrThrow } from './infisicalSetup';
 
 const BASELINE_MIGRATION = '0_init';
 

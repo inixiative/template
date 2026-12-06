@@ -1,9 +1,18 @@
-import { cloudflareApi } from '../api/cloudflare';
+import {
+  CLOUDFLARE_API_URL,
+  type CloudflarePagesEnvVars,
+  cloudflareOperations,
+  ensureCloudflarePagesProject,
+  infisicalOperations,
+  makeBearerClient,
+} from '@inixiative/infra';
+import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { infisicalClient } from '../api/infisicalClient';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
-import { execFileAsync } from '../utils/exec';
+import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, isComplete, markComplete, setError } from '../utils/progressTracking';
-import { fetchSecretOrThrow, setSecretAsync } from './infisicalSetup';
 
 type AppKey = 'web' | 'admin' | 'superadmin';
 
@@ -30,6 +39,10 @@ export const setupCloudflarePages = async (
 
   try {
     const config = await fetchProjectConfig();
+    const cloudflare = makeBearerClient({
+      baseUrl: CLOUDFLARE_API_URL,
+      token: async () => apiToken,
+    });
     const project = config.project.name;
     const githubOwner = config.project.organization;
     const githubRepo = config.project.name;
@@ -43,7 +56,7 @@ export const setupCloudflarePages = async (
 
     // Step 1: store account selection
     if (!(await isComplete('cloudflarePages', 'selectAccount'))) {
-      const accounts = await cloudflareApi.listAccounts();
+      const accounts = await cloudflareOperations['accounts.list'](cloudflare, {});
       const selected = accounts.find((a) => a.id === selectedAccountId);
       if (!selected)
         throw new Error(`Account ${selectedAccountId} not found in token's allowed accounts`);
@@ -61,8 +74,6 @@ export const setupCloudflarePages = async (
       await markComplete('cloudflarePages', 'storeApiToken');
       await onStepComplete?.();
     }
-
-    process.env.CLOUDFLARE_API_TOKEN = apiToken;
 
     const accountId = (await fetchProjectConfig()).cloudflarePages.accountId;
 
@@ -108,26 +119,22 @@ export const setupCloudflarePages = async (
 
       // Create project + GitHub link in one call (CF Pages combines the two)
       if (!(await isComplete('cloudflarePages', app.createAction))) {
-        const existing = await cloudflareApi.fetchProject(accountId, projectName);
-        if (!existing) {
-          await cloudflareApi.createProjectFromGitHub(accountId, projectName, {
-            githubOwner,
-            githubRepo,
-            productionBranch: 'main',
-            rootDir: `apps/${app.key}`,
-            // CF runs commands inside rootDir (apps/<app>), so `--cwd apps/<app>`
-            // would resolve to apps/<app>/apps/<app>. Step back to the repo root
-            // for install + workspace-aware build, mirroring the Vercel build
-            // pattern. destinationDir stays relative to rootDir (apps/<app>/dist).
-            buildCommand: `cd ../.. && bun install --frozen-lockfile && bun run --filter=${app.key} build`,
-            destinationDir: 'dist',
-          });
-        }
+        await ensureCloudflarePagesProject(cloudflare, {
+          accountId,
+          projectName,
+          githubOwner,
+          githubRepo,
+          productionBranch: 'main',
+          rootDir: `apps/${app.key}`,
+          // why: Pages runs commands inside rootDir, so the build steps back to the repo root.
+          buildCommand: `cd ../.. && bun install --frozen-lockfile && bun run --filter=${app.key} build`,
+          destinationDir: 'dist',
+        });
         await updateConfigField('cloudflarePages', app.projectField, projectName);
         await markComplete('cloudflarePages', app.createAction);
         await onStepComplete?.();
       }
-      // linkAction is satisfied by createProjectFromGitHub — flip the flag together.
+      // linkAction is satisfied by ensureCloudflarePagesProject — flip the flag together.
       if (!(await isComplete('cloudflarePages', app.linkAction))) {
         await markComplete('cloudflarePages', app.linkAction);
         await onStepComplete?.();
@@ -136,7 +143,11 @@ export const setupCloudflarePages = async (
       // Push prod env vars from Infisical → CF Pages production env
       if (!(await isComplete('cloudflarePages', app.envProdAction))) {
         const envVars = await fetchEnvVars(infisicalProjectId, 'prod', `/${app.key}`);
-        await cloudflareApi.setDeploymentEnvVars(accountId, projectName, 'production', envVars);
+        await cloudflareOperations['pagesProjects.update'](cloudflare, {
+          accountId,
+          projectName,
+          deploymentEnvVars: { production: envVars },
+        });
         await markComplete('cloudflarePages', app.envProdAction);
         await onStepComplete?.();
       }
@@ -144,13 +155,17 @@ export const setupCloudflarePages = async (
       // Push staging env vars (or skip if staging disabled)
       if (stagingEnabled && !(await isComplete('cloudflarePages', app.envStagingAction))) {
         const envVars = await fetchEnvVars(infisicalProjectId, 'staging', `/${app.key}`);
-        await cloudflareApi.setDeploymentEnvVars(accountId, projectName, 'preview', envVars);
+        await cloudflareOperations['pagesProjects.update'](cloudflare, {
+          accountId,
+          projectName,
+          deploymentEnvVars: { preview: envVars },
+        });
         await markComplete('cloudflarePages', app.envStagingAction);
         await onStepComplete?.();
       }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error, String(error));
     await setError('cloudflarePages', message);
     throw error;
   }
@@ -166,20 +181,16 @@ const fetchEnvVars = async (
   projectId: string,
   env: 'prod' | 'staging',
   path: string,
-): Promise<Record<string, string>> => {
+): Promise<CloudflarePagesEnvVars> => {
+  const { secrets, imports } = await infisicalOperations['secrets.list'](infisicalClient, {
+    projectId,
+    environment: env,
+    secretPath: path,
+    includeImports: true,
+  });
   const result: Record<string, string> = {};
-  // Use infisical CLI to dump secrets (exec is already available in init utils).
-  const { stdout } = await execFileAsync(
-    'infisical',
-    ['secrets', `--projectId=${projectId}`, `--env=${env}`, `--path=${path}`, '--plain'],
-    { timeout: 15000 },
-  );
-  for (const line of stdout.split('\n')) {
-    const eq = line.indexOf('=');
-    if (eq === -1) continue;
-    const key = line.slice(0, eq).trim();
-    const value = line.slice(eq + 1).trim();
-    if (key.startsWith('VITE_')) result[key] = value;
+  for (const secret of [...imports.flatMap((secretImport) => secretImport.secrets), ...secrets]) {
+    if (secret.secretKey.startsWith('VITE_')) result[secret.secretKey] = secret.secretValue;
   }
   // Always inject the API_URL as VITE_API_URL too if not already present —
   // FE apps need it to call the backend.
@@ -195,5 +206,7 @@ const fetchEnvVars = async (
       // ignore — API_URL may not exist yet
     }
   }
-  return result;
+  return Object.fromEntries(
+    Object.entries(result).map(([key, value]) => [key, { value, type: 'plain_text' as const }]),
+  );
 };

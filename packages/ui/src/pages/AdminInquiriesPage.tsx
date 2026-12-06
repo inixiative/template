@@ -11,11 +11,13 @@ import {
   adminInquiryReadManyQueryKey,
   type InquiryItem,
 } from '@template/sdk';
-import { EmptyState, Page, Table } from '@template/ui/components';
+import { Badge, Page, SkeletonSized, SkeletonText, Table } from '@template/ui/components';
 import {
   InquirySourceControls,
+  InquirySourceControlsSkeleton,
   InquiryStatusBadge,
   InquiryTargetControls,
+  InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
@@ -27,6 +29,7 @@ import {
   narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
 import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
+import type * as React from 'react';
 import { useMemo, useState } from 'react';
 
 type Inquiry = AdminInquiryReadManyResponses[200]['data'][number];
@@ -92,40 +95,60 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
       }
       actions={statusDropdown}
     >
-      {isLoading ? (
-        <div className="h-40 animate-pulse rounded-xl bg-muted/50" />
-      ) : view === 'all' ? (
-        <AdminAllInquiryTable inquiries={inquiries} />
+      {view === 'all' ? (
+        <Table
+          columns={adminAllInquiryColumns}
+          data={inquiries}
+          keyExtractor={(inq) => inq.id}
+          emptyMessage="No inquiries"
+          empty={{
+            icon: 'lucide:inbox',
+            description: 'Inquiries sent between users, organizations and spaces will appear here.',
+          }}
+          isLoading={isLoading}
+          renderItemRows={(inq) => <AdminAllInquiryRows cells={adminAllInquiryCellsFor(inq)} />}
+          skeletonItemRows={<AdminAllInquiryRows cells={adminAllInquirySkeletonCells} />}
+        />
       ) : (
         <Table
           columns={[
-            { key: 'type', label: 'Type', render: (inq: Inquiry) => INQUIRY_TYPE_LABELS[inq.type] },
+            {
+              key: 'type',
+              label: 'Type',
+              render: (inq: Inquiry) => INQUIRY_TYPE_LABELS[inq.type],
+              skeleton: <SkeletonText width="10rem" />,
+            },
             {
               key: 'status',
               label: 'Status',
               render: (inq: Inquiry) => <InquiryStatusBadge inquiry={inq} />,
+              skeleton: <Badge tone="muted">pending</Badge>,
             },
             {
               key: 'source',
               label: 'Source',
               render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'source'),
+              skeleton: <SkeletonText width="8rem" />,
             },
             {
               key: 'target',
               label: 'Target',
               render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'target'),
+              skeleton: <SkeletonText width="8rem" />,
             },
             {
               key: 'sentAt',
               label: 'Sent',
               render: (inq: Inquiry) =>
                 inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—',
+              skeleton: <SkeletonText width="5.5rem" />,
             },
             {
               key: 'expiresAt',
               label: 'Expires',
               render: (inq: Inquiry) =>
                 inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—',
+              skeleton: <SkeletonText width="5.5rem" />,
             },
           ]}
           data={inquiries}
@@ -135,93 +158,111 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
             icon: 'lucide:inbox',
             description: 'Requests that need platform approval will show up here.',
           }}
+          isLoading={isLoading}
         />
       )}
     </Page>
   );
 };
 
-const AdminAllInquiryTable = ({ inquiries }: { inquiries: Inquiry[] }) => {
-  if (inquiries.length === 0) {
-    return (
-      <EmptyState
-        icon="lucide:inbox"
-        title="No inquiries"
-        description="Inquiries sent between users, organizations and spaces will appear here."
-        className="rounded-xl border border-dashed bg-muted/30"
-      />
-    );
-  }
+const adminAllInquiryColumns = [
+  { key: 'type', label: 'Type' },
+  { key: 'status', label: 'Status' },
+  { key: 'actor', label: 'Actor' },
+  { key: 'sentAt', label: 'Sent' },
+  { key: 'expiresAt', label: 'Expires' },
+  { key: 'controls', label: '' },
+];
 
-  return (
-    <div className="border rounded-xl overflow-hidden bg-card">
-      <table className="w-full">
-        <thead className="bg-muted/60 border-b">
-          <tr>
-            {['Type', 'Status', 'Actor', 'Sent', 'Expires', ''].map((h) => (
-              <th
-                key={h}
-                className="text-left px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"
-              >
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        {inquiries.map((inq) => {
-          const entry = inquiryTypeComponentsFor(inq.type);
-          const SourceSummary = entry?.source?.summary;
-          const TargetSummary = entry?.target?.summary;
+type AdminAllInquiryCells = {
+  type: React.ReactNode;
+  status: React.ReactNode;
+  source: React.ReactNode;
+  target: React.ReactNode;
+  sentAt: React.ReactNode;
+  expiresAt: React.ReactNode;
+  sourceControls: React.ReactNode;
+  targetControls: React.ReactNode;
+};
 
-          // Registry components expect InquiryItem / InquiryItem; admin item is structurally compatible
-          const sourceNode = SourceSummary ? (
-            <SourceSummary inquiry={inq as unknown as InquiryItem} />
-          ) : (
-            inquiryPartyDisplayName(inq, 'source')
-          );
-          const targetNode = TargetSummary ? (
-            <TargetSummary inquiry={inq as unknown as InquiryItem} />
-          ) : (
-            inquiryPartyDisplayName(inq, 'target')
-          );
+const adminAllInquirySkeletonCells: AdminAllInquiryCells = {
+  type: <SkeletonText width="10rem" />,
+  status: <Badge tone="muted">pending</Badge>,
+  source: <SkeletonText width="12rem" />,
+  target: <SkeletonText width="12rem" />,
+  sentAt: <SkeletonText width="5.5rem" />,
+  expiresAt: <SkeletonText width="5.5rem" />,
+  sourceControls: <InquirySourceControlsSkeleton />,
+  targetControls: <InquiryTargetControlsSkeleton />,
+};
 
-          return (
-            // group on tbody so both rows highlight together on hover
-            <tbody key={inq.id} className="group border-b last:border-b-0">
-              <tr className="group-hover:bg-muted/40 transition-colors">
-                <td rowSpan={2} className="px-4 py-3 text-sm align-middle">
-                  {INQUIRY_TYPE_LABELS[inq.type] ?? inq.type}
-                </td>
-                <td rowSpan={2} className="px-4 py-3 text-sm align-middle">
-                  <InquiryStatusBadge inquiry={inq} />
-                </td>
-                <td className="px-4 pt-3 pb-1 text-sm">
-                  <span className="text-xs text-muted-foreground mr-1">↑</span>
-                  {sourceNode}
-                </td>
-                <td rowSpan={2} className="px-4 py-3 text-sm align-middle">
-                  {inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—'}
-                </td>
-                <td rowSpan={2} className="px-4 py-3 text-sm align-middle">
-                  {inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—'}
-                </td>
-                <td className="px-4 pt-3 pb-1">
-                  <InquirySourceControls inquiry={inq as unknown as InquiryItem} />
-                </td>
-              </tr>
-              <tr className="group-hover:bg-muted/40 transition-colors">
-                <td className="px-4 pb-3 pt-1 text-sm">
-                  <span className="text-xs text-muted-foreground mr-1">↓</span>
-                  {targetNode}
-                </td>
-                <td className="px-4 pb-3 pt-1">
-                  <InquiryTargetControls inquiry={inq as unknown as InquiryItem} />
-                </td>
-              </tr>
-            </tbody>
-          );
-        })}
-      </table>
-    </div>
-  );
+const AdminAllInquiryRows = ({ cells }: { cells: AdminAllInquiryCells }) => (
+  <>
+    <tr className="group-hover:bg-muted/40 transition-colors">
+      <td rowSpan={2} className="px-4 py-3 text-sm align-middle">
+        <SkeletonSized skeleton={adminAllInquirySkeletonCells.type}>{cells.type}</SkeletonSized>
+      </td>
+      <td rowSpan={2} className="px-4 py-3 text-sm align-middle">
+        <SkeletonSized skeleton={adminAllInquirySkeletonCells.status}>{cells.status}</SkeletonSized>
+      </td>
+      <td className="px-4 pt-3 pb-1 text-sm">
+        <SkeletonSized skeleton={adminAllInquirySkeletonCells.source}>
+          <span className="text-xs text-muted-foreground mr-1">↑</span>
+          {cells.source}
+        </SkeletonSized>
+      </td>
+      <td rowSpan={2} className="px-4 py-3 text-sm align-middle">
+        <SkeletonSized skeleton={adminAllInquirySkeletonCells.sentAt}>{cells.sentAt}</SkeletonSized>
+      </td>
+      <td rowSpan={2} className="px-4 py-3 text-sm align-middle">
+        <SkeletonSized skeleton={adminAllInquirySkeletonCells.expiresAt}>
+          {cells.expiresAt}
+        </SkeletonSized>
+      </td>
+      <td className="px-4 pt-3 pb-1">
+        <SkeletonSized skeleton={adminAllInquirySkeletonCells.sourceControls}>
+          {cells.sourceControls}
+        </SkeletonSized>
+      </td>
+    </tr>
+    <tr className="group-hover:bg-muted/40 transition-colors">
+      <td className="px-4 pb-3 pt-1 text-sm">
+        <SkeletonSized skeleton={adminAllInquirySkeletonCells.target}>
+          <span className="text-xs text-muted-foreground mr-1">↓</span>
+          {cells.target}
+        </SkeletonSized>
+      </td>
+      <td className="px-4 pb-3 pt-1">
+        <SkeletonSized skeleton={adminAllInquirySkeletonCells.targetControls}>
+          {cells.targetControls}
+        </SkeletonSized>
+      </td>
+    </tr>
+  </>
+);
+
+const adminAllInquiryCellsFor = (inquiry: Inquiry): AdminAllInquiryCells => {
+  const entry = inquiryTypeComponentsFor(inquiry.type);
+  const SourceSummary = entry?.source?.summary;
+  const TargetSummary = entry?.target?.summary;
+  // Registry components expect InquiryItem; the admin item is structurally compatible
+  const inquiryItem = inquiry as unknown as InquiryItem;
+  return {
+    type: INQUIRY_TYPE_LABELS[inquiry.type] ?? inquiry.type,
+    status: <InquiryStatusBadge inquiry={inquiry} />,
+    source: SourceSummary ? (
+      <SourceSummary inquiry={inquiryItem} />
+    ) : (
+      inquiryPartyDisplayName(inquiry, 'source')
+    ),
+    target: TargetSummary ? (
+      <TargetSummary inquiry={inquiryItem} />
+    ) : (
+      inquiryPartyDisplayName(inquiry, 'target')
+    ),
+    sentAt: inquiry.sentAt ? new Date(inquiry.sentAt).toLocaleDateString() : '—',
+    expiresAt: inquiry.expiresAt ? new Date(inquiry.expiresAt).toLocaleDateString() : '—',
+    sourceControls: <InquirySourceControls inquiry={inquiryItem} />,
+    targetControls: <InquiryTargetControls inquiry={inquiryItem} />,
+  };
 };

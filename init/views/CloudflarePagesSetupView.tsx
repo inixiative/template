@@ -1,13 +1,19 @@
+import {
+  CLOUDFLARE_API_URL,
+  type CloudflareAccount,
+  cloudflareOperations,
+  makeBearerClient,
+} from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { type CFAccount, cloudflareApi } from '../api/cloudflare';
 import { StepProgress } from '../components/StepProgress';
 import { setupCloudflarePages } from '../tasks/cloudflarePagesSetup';
 import { cloudflarePagesProgressItems } from '../tasks/cloudflarePagesSteps';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import { clearError, clearProgress } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
 
@@ -20,7 +26,7 @@ export const CloudflarePagesSetupView: React.FC<Props> = ({ onComplete, onCancel
   const [view, setView] = useState<ViewState>('token-prompt');
   const [tokenInput, setTokenInput] = useState('');
   const [token, setToken] = useState<string>('');
-  const [accounts, setAccounts] = useState<CFAccount[]>([]);
+  const [accounts, setAccounts] = useState<CloudflareAccount[]>([]);
   const [accountId, setAccountId] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -37,10 +43,13 @@ export const CloudflarePagesSetupView: React.FC<Props> = ({ onComplete, onCancel
     const cleaned = raw.trim();
     if (!cleaned) return setError('API token cannot be empty');
     setError(null);
-    process.env.CLOUDFLARE_API_TOKEN = cleaned;
+    const cloudflare = makeBearerClient({
+      baseUrl: CLOUDFLARE_API_URL,
+      token: async () => cleaned,
+    });
     try {
-      await cloudflareApi.verifyToken();
-      const accs = await cloudflareApi.listAccounts();
+      await cloudflareOperations['tokens.verify'](cloudflare, {});
+      const accs = await cloudflareOperations['accounts.list'](cloudflare, {});
       if (accs.length === 0) throw new Error('Token has no associated CF accounts.');
       setToken(cleaned);
       setAccounts(accs);
@@ -51,7 +60,7 @@ export const CloudflarePagesSetupView: React.FC<Props> = ({ onComplete, onCancel
         setView('account-select');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e, String(e)));
     }
   }, []);
 
@@ -63,7 +72,7 @@ export const CloudflarePagesSetupView: React.FC<Props> = ({ onComplete, onCancel
       await setupCloudflarePages(accountId, token, syncConfig);
       await syncConfig();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e, String(e)));
       await syncConfig();
     } finally {
       setRunning(false);

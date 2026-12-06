@@ -7,6 +7,7 @@
 - [Routing](#routing)
   - [File-Based Routes](#file-based-routes)
   - [Routes With Children](#routes-with-children)
+  - [Integration families navigation](#integration-families-navigation)
   - [Segments navigation](#segments-navigation)
   - [Guards](#guards)
 - [Navigation](#navigation)
@@ -78,6 +79,10 @@ Rule:
   Equivalent flat form: `bots.index.tsx` + `bots.$id.tsx` (no `bots.tsx`).
 
 Never leave a `bots.tsx` with a `component` sitting above children. A component-less parent is only for shared layout or redirects (e.g. `settings.tsx` and `segments.tsx` redirect to a default child) and renders children via TanStack's default `<Outlet/>`.
+
+### Integration families navigation
+
+Integrations has one child in the sidebar, **Families** (`/settings/integrations/families`, `IntegrationFamiliesPage`), in user, organization and space contexts (web, admin; superadmin user context). It lists the owner's families by name, with the membership's own beside the tenant's, and sets one up by key and name. Each family's page (`/settings/integrations/families/:id`, `IntegrationFamilyPage`) is a nav alias under it: the family's products, "Add product", and the family's settings. `settings/integrations/index.tsx` holds the Integrations page, per the rule above, so the families routes are its siblings. Connecting a family product from Integrations joins the owner's only family of its key and asks with a picker when there are several; with none, a product that signs in through the family links to Families, and a grouping-only one connects and the server sets the family up (FEAT-034, R-2026-11-29-04).
 
 ### Segments navigation
 
@@ -221,7 +226,7 @@ navigateKeepingSearchParams('/users', 'spoof');      // keep spoof (+ flow) only
 navigateKeepingSearchParams('/login?x=1', 'all');    // keep every current search param
 ```
 
-Search params in `to` merge over the preserved ones; the current hash is kept unless `to` has one. `navigateToLogin(currentAppStore)` / `navigateToSignUp(currentAppStore)` (`@template/ui/lib/routeRedirect`) carry `redirectTo`.
+Search params in `to` merge over the preserved ones; the current hash is kept unless `to` has one. `navigateToLogin(currentAppStore)` / `navigateToSignUp(currentAppStore)` / `navigateToForgotPassword(currentAppStore)` (`@template/ui/lib/routeRedirect`) carry `redirectTo`.
 
 Switch context through the tenant slice: `tenant.switchToOrganizationContext(id)`, `tenant.switchToSpaceContext(id)`, `tenant.switchToUserContext()`, `tenant.switchToPublicContext()`. See [ZUSTAND.md](../ZUSTAND.md).
 

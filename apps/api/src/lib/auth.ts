@@ -4,17 +4,18 @@
  * @partOf feature:auth
  * @uses infrastructure:prisma, infrastructure:redis, primitive:appEvents
  */
-import { db, redisClient, redisNamespace } from '@template/db';
+import { dbAcceptingCreateManyAndUpdateMany, redisClient, redisNamespace } from '@template/db';
 import { passwordLength } from '@template/shared/auth/passwordLength';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emitAppEvent } from '#/appEvents/emit';
 import { authPlugins } from '#/lib/auth/authPlugins';
+import { incrementSecondaryStorageKey } from '#/lib/auth/queries/incrementSecondaryStorageKey';
 import { allowedCorsOrigins } from '#/middleware/corsMiddleware';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
 
 export const auth = betterAuth({
-  database: prismaAdapter(db, {
+  database: prismaAdapter(dbAcceptingCreateManyAndUpdateMany, {
     provider: 'postgresql',
   }),
 
@@ -26,12 +27,29 @@ export const auth = betterAuth({
     requireEmailVerification: true,
     minPasswordLength: passwordLength.min,
     maxPasswordLength: passwordLength.max,
+    resetPasswordTokenExpiresIn: 60 * 60,
+    sendResetPassword: async ({ user, url }) => {
+      await emitAppEvent('user.passwordResetRequested', { userId: user.id, passwordResetUrl: url });
+    },
     onPasswordReset: async ({ user }) => rotateUserJwts(user.id),
   },
 
   emailVerification: {
     sendVerificationEmail: async ({ user, url }: { user: { id: string }; url: string }) => {
       await emitAppEvent('user.verificationRequested', { userId: user.id, verificationUrl: url });
+    },
+    afterEmailVerification: async (user) => {
+      await emitAppEvent('user.emailVerified', { userId: user.id });
+    },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user) => {
+          if (user.emailVerified) await emitAppEvent('user.emailVerified', { userId: user.id });
+        },
+      },
     },
   },
 
@@ -82,6 +100,8 @@ export const auth = betterAuth({
   advanced: {
     database: {
       generateId: () => Bun.randomUUIDv7(),
+      // why: Prisma field encryption replaces jwks.privateKey with encryptedPrivateKey* columns
+      validateSchema: false,
     },
   },
 
@@ -136,6 +156,7 @@ export const auth = betterAuth({
       const value = await redisClient().getdel(`${redisNamespace.session}:${key}`);
       return value ? JSON.parse(value) : null;
     },
+    increment: (key, ttl) => incrementSecondaryStorageKey(key, ttl),
   },
 });
 

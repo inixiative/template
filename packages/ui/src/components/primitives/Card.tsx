@@ -4,6 +4,10 @@
  * @partOf primitive:ui
  * @uses none
  */
+
+import { SkeletonStatus } from '@template/ui/components/primitives/SkeletonStatus';
+import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
+import { skeletonAttributes } from '@template/ui/components/primitives/skeletonAttributes';
 import { cn } from '@template/ui/lib/utils';
 import * as React from 'react';
 
@@ -53,11 +57,36 @@ const CardDescription = React.forwardRef<
 ));
 CardDescription.displayName = 'CardDescription';
 
-const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('p-6 pt-0', className)} {...props} />
-  ),
+const CardContentSkeleton = () => (
+  <div className="space-y-3 text-sm">
+    <p>
+      <SkeletonText width="66%" />
+    </p>
+    <p>
+      <SkeletonText width="50%" />
+    </p>
+    <div className="h-9 w-full" />
+  </div>
 );
+
+const CardContent = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement> & { isLoading?: boolean }
+>(({ className, isLoading, children, ...props }, ref) => (
+  <>
+    <SkeletonStatus isLoading={isLoading} />
+    <div
+      ref={ref}
+      className={cn('p-6 pt-0', className)}
+      {...props}
+      {...skeletonAttributes(isLoading)}
+    >
+      {React.Children.toArray(children).length > 0
+        ? children
+        : isLoading && <CardContentSkeleton />}
+    </div>
+  </>
+));
 CardContent.displayName = 'CardContent';
 
 const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
@@ -67,4 +96,12 @@ const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
 );
 CardFooter.displayName = 'CardFooter';
 
-export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle };
+export {
+  Card,
+  CardContent,
+  CardContentSkeleton,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+};

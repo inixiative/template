@@ -8,8 +8,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { infisicalApi } from '../../api/infisical';
-import { planetscaleApi } from '../../api/planetscale';
+import { infisicalRecorder } from '../../api/infisicalRecorder';
+import { planetscaleRecorder } from '../../api/planetscaleRecorder';
 import { createMockConfig, createMockSystem } from '../../tests/mocks';
 
 // Create service mocks
@@ -22,8 +22,8 @@ system.install();
 
 describe('PlanetScale Resume Scenario', () => {
   beforeEach(() => {
-    planetscaleApi.vcr.clearQueues();
-    infisicalApi.vcr.clearQueues();
+    planetscaleRecorder.clearQueues();
+    infisicalRecorder.clearQueues();
     config.clearAll();
     system.clearAll();
     system.stubExec('bun --cwd packages/db scripts/initMigrationTable.ts', {
@@ -49,23 +49,18 @@ describe('PlanetScale Resume Scenario', () => {
       'storeStagingConnectionString',
     ]);
 
-    // fetchSecret VCR fixtures for connection strings (fetched from Infisical):
-    // initProdMigrationTable step + final return
-    infisicalApi.vcr.queue('fetchSecret', 'prodDatabaseUrl');
-    infisicalApi.vcr.queue('fetchSecret', 'stagingDatabaseUrl');
-    // final return fetches both again
-    infisicalApi.vcr.queue('fetchSecret', 'prodDatabaseUrl');
-    infisicalApi.vcr.queue('fetchSecret', 'stagingDatabaseUrl');
-
-    // createDB complete → else branch: fetch existing DB
-    planetscaleApi.vcr.queue('fetchDatabase', 'success');
-    // createStagingBranch complete → else branch: fetch existing branch
-    planetscaleApi.vcr.queue('fetchBranch', 'staging');
+    infisicalRecorder.queueMany('http', [
+      'secrets.read.masked',
+      'secrets.read.prodDatabaseUrl',
+      'secrets.read.stagingDatabaseUrl',
+      'secrets.read.prodDatabaseUrl',
+      'secrets.read.stagingDatabaseUrl',
+    ]);
   });
 
   afterEach(() => {
-    planetscaleApi.vcr.clearQueues();
-    infisicalApi.vcr.clearQueues();
+    planetscaleRecorder.clearQueues();
+    infisicalRecorder.clearQueues();
     config.clearAll();
     system.clearAll();
   });
@@ -79,8 +74,8 @@ describe('PlanetScale Resume Scenario', () => {
     const { setupPlanetScale } = await import('../planetscaleSetup');
     await setupPlanetScale('test-org');
 
-    // All VCR cassettes consumed — fetchSecret was called the expected number of times
-    expect(infisicalApi.vcr.isQueueEmpty()).toBe(true);
+    expect(infisicalRecorder.isQueueEmpty()).toBe(true);
+    expect(planetscaleRecorder.isQueueEmpty()).toBe(true);
 
     const calls = system.mocks.exec.mock.calls;
     const migrationCalls = calls.filter(

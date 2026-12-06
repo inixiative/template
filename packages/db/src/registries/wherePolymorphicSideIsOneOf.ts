@@ -8,7 +8,7 @@ import { polymorphicAxis } from '@template/db/registries/falsePolymorphism';
 import { polymorphicKeyColumnOrThrow } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
 import type { ModelRow } from '@template/shared/utils/modelRow';
-import { castArray } from 'lodash-es';
+import { castArray, mapKeys, mapValues } from 'lodash-es';
 
 /** An owner by the models it is keyed on: `{ Organization: id, Space: null, User: null }` is the organization alone. */
 export type OwnerKeys = Partial<Record<ModelName, string | null>>;
@@ -17,11 +17,9 @@ export type OwnerKeys = Partial<Record<ModelName, string | null>>;
 export type PolymorphicSideMatch = ModelRow | { ownerKeys: OwnerKeys };
 
 const ownerKeysArm = (model: ModelName, sideField: string, ownerKeys: OwnerKeys) =>
-  Object.fromEntries(
-    Object.entries(ownerKeys).map(([keyModel, id]) => [
-      polymorphicKeyColumnOrThrow(model, sideField, keyModel),
-      id ?? null,
-    ]),
+  mapValues(
+    mapKeys(ownerKeys, (_, keyModel) => polymorphicKeyColumnOrThrow(model, sideField, keyModel)),
+    (id) => id ?? null,
   );
 
 const sideArms = (model: ModelName, sideField: string, matches: PolymorphicSideMatch[]) => {

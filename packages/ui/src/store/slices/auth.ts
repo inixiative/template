@@ -4,13 +4,13 @@
  * @partOf primitive:ui
  * @uses none
  */
+import type { QueryClient } from '@tanstack/react-query';
 import type { TwoFactorAction } from '@template/shared/auth/twoFactor';
-import {
-  type ChangePasswordInput,
-  changePassword as changePasswordFn,
-} from '@template/ui/lib/auth/changePassword';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
+import { requestPasswordReset } from '@template/ui/lib/auth/requestPasswordReset';
+import { resetPassword } from '@template/ui/lib/auth/resetPassword';
 import { signIn as signInFn } from '@template/ui/lib/auth/signIn';
+import { signInWithOneTimeToken } from '@template/ui/lib/auth/signInWithOneTimeToken';
 import { signUp as signUpFn } from '@template/ui/lib/auth/signUp';
 import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
 import { clearToken, fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
@@ -18,11 +18,19 @@ import type { AuthMethod } from '@template/ui/lib/auth/types';
 import type { AppStore } from '@template/ui/store/types';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 import { createAuthClient } from 'better-auth/client';
+import { oneTimeTokenClient } from 'better-auth/client/plugins';
 import type { StateCreator } from 'zustand';
 
+const clearAuthenticatedQueries = (queryClient: QueryClient | null): void => {
+  queryClient?.removeQueries({ predicate: (query) => query.meta?.public !== true });
+};
+
 export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, get) => {
-  const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-  const client = createAuthClient({ baseURL });
+  const client = createAuthClient({
+    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    plugins: [oneTimeTokenClient()],
+    fetchOptions: { customFetchImpl: (input, init) => fetch(input, init) },
+  });
 
   const syncWsAuth = () => {
     if (get().auth.twoFactorAction) return;
@@ -55,6 +63,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
     }));
     get().permissions.clear();
     get().tenant.switchToPublicContext();
+    clearAuthenticatedQueries(get().queryClient);
   };
 
   return {
@@ -90,18 +99,34 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
       },
 
       refreshMe: async () => {
-        await fetchAndHydrateMe(set, get);
+        const previousUserId = get().auth.user?.id ?? null;
+        const user = await fetchAndHydrateMe(set, get);
+        if (previousUserId && previousUserId !== user.id) {
+          clearAuthenticatedQueries(get().queryClient);
+        }
         syncWsAuth();
       },
 
       signIn: async (method: AuthMethod) => {
-        const result = await signInFn(method);
+        const result = await signInFn(client, method);
         if (result.status === 'authenticated') {
+          clearAuthenticatedQueries(get().queryClient);
           await fetchAndHydrateMe(set, get);
           syncWsAuth();
         }
         return result;
       },
+
+      completeOAuthSignIn: async (oneTimeToken: string) => {
+        await signInWithOneTimeToken(client, oneTimeToken);
+        clearAuthenticatedQueries(get().queryClient);
+        await fetchAndHydrateMe(set, get);
+        syncWsAuth();
+      },
+
+      requestPasswordReset: (email: string) => requestPasswordReset(client, email),
+
+      resetPassword: (input) => resetPassword(client, input),
 
       applyUpgradedJwt: (jwt, clearTwoFactorAction = true) => {
         if (!jwt) return;
@@ -118,20 +143,14 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
       },
 
       signUp: async (method: AuthMethod) => {
-        const result = await signUpFn(method);
+        const result = await signUpFn(client, method);
         if (result.status === 'verification-pending') clearLocalAuth();
         if (result.status === 'authenticated') {
+          clearAuthenticatedQueries(get().queryClient);
           await fetchAndHydrateMe(set, get);
           syncWsAuth();
         }
         return result;
-      },
-
-      changePassword: async (input: ChangePasswordInput) => {
-        const handoff = await changePasswordFn(input);
-        if (get().auth.spoofUserEmail || !handoff.token) return;
-        storeJwtHandoff(handoff);
-        syncWsAuth();
       },
 
       setStrategy: (strategy) =>
@@ -144,6 +163,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         })),
 
       setSpoof: async (email: string | null) => {
+        clearAuthenticatedQueries(get().queryClient);
         set((state: AppStore) => ({ auth: { ...state.auth, spoofUserEmail: email } }));
         await fetchAndHydrateMe(set, get);
         const token = fetchStoredTokenAndClearIfExpired();

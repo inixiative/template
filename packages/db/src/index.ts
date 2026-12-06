@@ -1,6 +1,8 @@
 // Database client with scope/transaction methods
 export { db } from './client';
 export type { Db, FinallyFn, FindForUpdateOptions } from './clientTypes';
+// The same db for libraries that call createMany/updateMany, which db blocks: each runs as its AndReturn variant
+export { dbAcceptingCreateManyAndUpdateMany } from './dbAcceptingCreateManyAndUpdateMany';
 // Entitlement rows and the entries they hold
 export * from './entitlements';
 // Mutation lifecycle hooks
@@ -23,9 +25,13 @@ export { Prisma } from './generated/client/client';
 export * from './generated/zod/enums.gen';
 // Scalar schemas (model schemas without relations)
 export * from './generated/zod/scalarSchemas.gen';
-export type { HydratedRecord, HydrateInclude } from './hydrate';
+export type { HydratedRecord } from './hydrate';
 // Hydration
-export { fetchCachedRecordWithTargetEntitlements, hydrate } from './hydrate';
+export {
+  fetchCachedRecordWithTargetEntitlements,
+  hydrate,
+  hydrateMany,
+} from './hydrate';
 // Supersede lanes (last-claim-wins coordination batons)
 export {
   claimLane,
@@ -41,6 +47,8 @@ export {
 } from './lanes';
 // Attribute model capability (registry, DMMF/index validation, typed codec, operators, hook, utils)
 export * from './lib/attributes';
+export * from './lib/settings/fetchSettingDefinitionForRow';
+export * from './lib/settings/fetchSettingResourceKinds';
 // Distributed lock
 export {
   type AcquireOptions,

@@ -5,14 +5,11 @@
  * @uses none
  */
 import type { AttributeModelConfig } from '@template/db/lib/attributes/types';
+import { fetchSettingDefinitionForRow } from '@template/db/lib/settings/fetchSettingDefinitionForRow';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { ATTRIBUTE_COLUMN_NAMES } from '@template/shared/attributes';
-import {
-  type SettingResourceModelName,
-  settingDefinitionForKey,
-  settingDefinitionsForResourceModel,
-} from '@template/shared/settings';
-import { lowerFirst, upperFirst } from 'lodash-es';
+import { SETTING_RESOURCE_MODELS, SETTING_TREES, settingAt } from '@template/shared/settings';
+import { lowerFirst, mapKeys, mapValues, upperFirst } from 'lodash-es';
 
 /**
  * Registry of Prisma models opting into the 5-column Attribute capability
@@ -25,9 +22,11 @@ export const ATTRIBUTE_MODELS = {
     locatorField: 'key',
     resourceModelField: 'resourceModel',
     disabledField: 'disabled',
-    resolveDefinition: settingDefinitionForKey,
-    definitionsForResourceModel: (resourceModel: string) =>
-      settingDefinitionsForResourceModel(resourceModel as SettingResourceModelName),
+    resolveDefinition: (key: string) =>
+      SETTING_RESOURCE_MODELS.map((model) => settingAt(SETTING_TREES[model], key, 'every')).find(
+        Boolean,
+      ),
+    fetchDefinitionForRow: fetchSettingDefinitionForRow,
   } satisfies AttributeModelConfig<'setting'>,
   // ==========================================================================
   // TEMPLATE ABOVE — Register app-specific attribute models below
@@ -55,14 +54,11 @@ export const attributeModelConfig = (
  * Derives `{ ModelName: [locatorField?, ...ATTRIBUTE_COLUMN_NAMES] }` from `ATTRIBUTE_MODELS`
  * (mirroring `encryptedFieldsByModel()`). Keys are PascalCase Prisma model names.
  */
-export const attributeFieldsByModel = (): Record<string, string[]> => {
-  const result: Record<string, string[]> = {};
-  for (const [accessorName, modelConfig] of Object.entries(ATTRIBUTE_MODELS)) {
-    const modelName = upperFirst(accessorName);
-    result[modelName] = [
+export const attributeFieldsByModel = (): Record<string, string[]> =>
+  mapValues(
+    mapKeys(ATTRIBUTE_MODELS, (_config, accessorName) => upperFirst(accessorName)),
+    (modelConfig) => [
       ...(modelConfig.locatorField ? [modelConfig.locatorField] : []),
       ...ATTRIBUTE_COLUMN_NAMES,
-    ];
-  }
-  return result;
-};
+    ],
+  );
