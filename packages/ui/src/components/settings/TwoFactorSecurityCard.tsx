@@ -49,6 +49,18 @@ import { useState } from 'react';
 const isCancelled = (error: unknown) =>
   error instanceof Error && (error.name === 'AbortError' || error.name === 'NotAllowedError');
 
+const TWO_FACTOR_STATUS_BADGES = {
+  enabled: { tone: 'primary', label: 'Enabled' },
+  required: { tone: 'warning', label: 'Required' },
+  off: { tone: 'muted', label: 'Off' },
+} as const;
+
+const twoFactorStatusKey = (status: { enabled: boolean; required: boolean }) => {
+  if (status.enabled) return 'enabled';
+  if (status.required) return 'required';
+  return 'off';
+};
+
 export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void } = {}) => {
   const queryClient = useQueryClient();
   const applyUpgradedJwt = useAppStore((state) => state.auth.applyUpgradedJwt);
@@ -64,6 +76,7 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
 
   const refreshStatus = () => queryClient.invalidateQueries({ queryKey: meTwoFactorQueryKey() });
   const needsPassword = Boolean(status && !status.enabled && status.hasPassword);
+  const statusBadge = status ? TWO_FACTOR_STATUS_BADGES[twoFactorStatusKey(status)] : null;
 
   const actionMutation = useMutation({
     throwOnError: false,
@@ -152,11 +165,7 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
                 Protect your account with passkeys and an authenticator app.
               </CardDescription>
             </div>
-            {status && (
-              <Badge tone={status.enabled ? 'primary' : status.required ? 'warning' : 'muted'}>
-                {status.enabled ? 'Enabled' : status.required ? 'Required' : 'Off'}
-              </Badge>
-            )}
+            {statusBadge && <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>}
           </div>
         </CardHeader>
         <CardContent className="space-y-4" isLoading={isLoading || !status}>

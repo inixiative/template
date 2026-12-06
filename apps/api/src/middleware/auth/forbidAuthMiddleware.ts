@@ -43,11 +43,16 @@ const FORBID_CHECKS = {
 
 const FORBID_RULES = Object.keys(FORBID_CHECKS) as readonly ForbidRule[];
 
+const credentialKindFromIdentity = (c: Context<AppEnv>) => {
+  if (c.get('token')) return 'token';
+  if (c.get('user')) return 'jwt';
+  return null;
+};
+
 export const makeForbidMiddleware =
   (forbid: RouteForbid): MiddlewareHandler<AppEnv> =>
   async (c, next) => {
-    const credentialKind =
-      c.get('authCredentialKind') ?? (c.get('token') ? 'token' : c.get('user') ? 'jwt' : null);
+    const credentialKind = c.get('authCredentialKind') ?? credentialKindFromIdentity(c);
 
     const violations = FORBID_RULES.filter(
       (rule) => forbid[rule] && FORBID_CHECKS[rule].matches(c, credentialKind),

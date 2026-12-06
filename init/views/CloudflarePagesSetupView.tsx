@@ -198,11 +198,9 @@ export const CloudflarePagesSetupView: React.FC<Props> = ({ onComplete, onCancel
       {!running && (
         <Box>
           <Text dimColor>
-            {allDone
+            {allDone || config.cloudflarePages.progress.selectAccount
               ? prompt(['enter', 'restart', 'cancel'])
-              : config.cloudflarePages.progress.selectAccount
-                ? prompt(['enter', 'restart', 'cancel'])
-                : prompt(['enter', 'cancel'])}
+              : prompt(['enter', 'cancel'])}
           </Text>
         </Box>
       )}

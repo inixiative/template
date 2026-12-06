@@ -19,6 +19,12 @@ const modelReaders: Record<Model, LookupReader> = {
   space: spaceRead as LookupReader,
 };
 
+const lookedUpRecord = (raw: { data?: { id: string } } | { id: string } | undefined) => {
+  if (!raw) return undefined;
+  if ('data' in raw) return raw.data;
+  return raw as { id: string };
+};
+
 export const useValidateUniqueness = (
   model: Model,
   field: string,
@@ -61,8 +67,7 @@ export const useValidateUniqueness = (
         throw result.error;
       }
 
-      const raw = result?.data;
-      const record = raw ? ('data' in raw ? raw.data : (raw as { id: string })) : undefined;
+      const record = lookedUpRecord(result?.data);
       const isTaken = record && (!options?.excludeId || record.id !== options.excludeId);
 
       return {

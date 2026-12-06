@@ -9,6 +9,19 @@ import { Button, Input, Label, Modal, SlugInput } from '@template/ui/components'
 import { useDebounce, useValidateUniqueness } from '@template/ui/hooks';
 import { memo, useState } from 'react';
 
+const SlugAvailabilityIcon = ({
+  isChecking,
+  isAvailable,
+}: {
+  isChecking: boolean;
+  isAvailable: boolean;
+}) => {
+  if (isChecking)
+    return <Icon icon="lucide:loader-2" className="h-4 w-4 animate-spin text-muted-foreground" />;
+  if (isAvailable) return <Icon icon="lucide:circle-check" className="h-4 w-4 text-green-600" />;
+  return <Icon icon="lucide:alert-circle" className="h-4 w-4 text-destructive" />;
+};
+
 export const CreateOrganizationModal = memo(
   ({
     isOpen,
@@ -94,16 +107,7 @@ export const CreateOrganizationModal = memo(
               />
               {slug && (
                 <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                  {isChecking ? (
-                    <Icon
-                      icon="lucide:loader-2"
-                      className="h-4 w-4 animate-spin text-muted-foreground"
-                    />
-                  ) : isAvailable ? (
-                    <Icon icon="lucide:circle-check" className="h-4 w-4 text-green-600" />
-                  ) : (
-                    <Icon icon="lucide:alert-circle" className="h-4 w-4 text-destructive" />
-                  )}
+                  <SlugAvailabilityIcon isChecking={isChecking} isAvailable={isAvailable} />
                 </div>
               )}
             </div>

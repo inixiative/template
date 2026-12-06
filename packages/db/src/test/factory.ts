@@ -220,15 +220,16 @@ export const registerFactory = <K extends ModelName>(
     Object.assign(merged, withDualPolymorphismIds(modelName, merged));
 
     const delegate = db.delegate(modelName);
-    const entity: ModelOf<K> = persist
-      ? upsertWhere
-        ? ((await delegate.upsert({
-            where: upsertWhere,
-            create: merged,
-            update: {},
-          })) as ModelOf<K>)
-        : ((await delegate.create({ data: merged })) as ModelOf<K>)
-      : (merged as ModelOf<K>);
+    const persistEntity = async () => {
+      if (upsertWhere)
+        return (await delegate.upsert({
+          where: upsertWhere,
+          create: merged,
+          update: {},
+        })) as ModelOf<K>;
+      return (await delegate.create({ data: merged })) as ModelOf<K>;
+    };
+    const entity: ModelOf<K> = persist ? await persistEntity() : (merged as ModelOf<K>);
 
     // Add non-enumerable __serialize() method to convert Date fields to ISO strings
     Object.defineProperty(entity, '__serialize', {

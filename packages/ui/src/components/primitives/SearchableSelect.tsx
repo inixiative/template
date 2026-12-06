@@ -59,6 +59,29 @@ export const SearchableSelect = <TValue extends string>({
     if (onSearch) debouncedSearch(next);
   };
 
+  const renderComboboxOptions = () => {
+    if (isLoading)
+      return <div className="px-2 py-1.5 text-sm text-muted-foreground">{loadingText}</div>;
+    if (visibleOptions.length === 0)
+      return <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>;
+    return visibleOptions.map((option) => (
+      <Ariakit.SelectItem
+        key={option.value}
+        value={option.value}
+        disabled={option.disabled}
+        render={<Ariakit.ComboboxItem />}
+        className={cn(
+          'relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none',
+          'data-[active-item]:bg-accent data-[active-item]:text-accent-foreground',
+          'aria-selected:font-medium',
+          'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        )}
+      >
+        {option.label}
+      </Ariakit.SelectItem>
+    ));
+  };
+
   return (
     <Ariakit.ComboboxProvider resetValueOnHide setValue={updateQuery}>
       <Ariakit.SelectProvider value={value} setValue={(next) => onChange(next as TValue | '')}>
@@ -91,28 +114,7 @@ export const SearchableSelect = <TValue extends string>({
             />
           </div>
           <Ariakit.ComboboxList className="max-h-64 overflow-y-auto p-1">
-            {isLoading ? (
-              <div className="px-2 py-1.5 text-sm text-muted-foreground">{loadingText}</div>
-            ) : visibleOptions.length === 0 ? (
-              <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>
-            ) : (
-              visibleOptions.map((option) => (
-                <Ariakit.SelectItem
-                  key={option.value}
-                  value={option.value}
-                  disabled={option.disabled}
-                  render={<Ariakit.ComboboxItem />}
-                  className={cn(
-                    'relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none',
-                    'data-[active-item]:bg-accent data-[active-item]:text-accent-foreground',
-                    'aria-selected:font-medium',
-                    'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-                  )}
-                >
-                  {option.label}
-                </Ariakit.SelectItem>
-              ))
-            )}
+            {renderComboboxOptions()}
           </Ariakit.ComboboxList>
         </Ariakit.SelectPopover>
       </Ariakit.SelectProvider>

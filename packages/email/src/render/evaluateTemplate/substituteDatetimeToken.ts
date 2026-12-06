@@ -91,12 +91,18 @@ export const substituteDatetimeToken = (
   }
 
   try {
-    const resolved =
-      offsetSource !== undefined
-        ? evaluateValue({ value: base, offset: offsetSource }, collected.values, evaluationOptions)
-        : target.kind === 'expr'
-          ? evaluateValue(base as DateExpr, collected.values, evaluationOptions)
-          : base;
+    const resolveDatetimeValue = () => {
+      if (offsetSource !== undefined)
+        return evaluateValue(
+          { value: base, offset: offsetSource },
+          collected.values,
+          evaluationOptions,
+        );
+      if (target.kind === 'expr')
+        return evaluateValue(base as DateExpr, collected.values, evaluationOptions);
+      return base;
+    };
+    const resolved = resolveDatetimeValue();
 
     if (resolved === null || resolved === undefined) {
       return report(offsetSource !== undefined ? 'offset resolved to nothing' : 'is not a date');

@@ -65,18 +65,20 @@ export const evaluateIfBranches = (
     const lensed = iteratesLens(options.bindings, lens);
     const ruleScope = options.ruleScope ?? scope;
     const checkOptions = options.now ? { now: options.now } : undefined;
+    const judgeRule = () => {
+      if (lensed)
+        return evaluateScopedRule(
+          lens,
+          judged,
+          toRuleData(narrowToElements(ruleScope, frames)),
+          checkOptions,
+        );
+      if (frames.length) return check(rule, toRuleData(scope), checkOptions);
+      return check(applyEmailLens(lens, rule), toRuleData(ruleScope), checkOptions);
+    };
     const evaluate = (): string | null => {
       try {
-        const passes = lensed
-          ? evaluateScopedRule(
-              lens,
-              judged,
-              toRuleData(narrowToElements(ruleScope, frames)),
-              checkOptions,
-            )
-          : frames.length
-            ? check(rule, toRuleData(scope), checkOptions)
-            : check(applyEmailLens(lens, rule), toRuleData(ruleScope), checkOptions);
+        const passes = judgeRule();
         return passes === true
           ? evaluateTemplateBlocksAndTokens(branch.body, scope, options, onError)
           : null;

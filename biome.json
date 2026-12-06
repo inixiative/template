@@ -17,6 +17,7 @@
       },
       "style": {
         "noDefaultExport": "error",
+        "noNestedTernary": "error",
         "useFilenamingConvention": {
           "level": "error",
           "options": {

@@ -233,8 +233,11 @@ const CHECKS: Check[] = [
 const violations: Violation[] = [];
 
 // Helpers under tests/ are not test files: they can carry the helper out to production code.
-const checksFor = (file: string): Check[] =>
-  /\.test\.[cm]?[jt]sx?$/.test(file) ? [] : isTestFile(file) ? [throwawaySessionImport] : CHECKS;
+const checksFor = (file: string): Check[] => {
+  if (/\.test\.[cm]?[jt]sx?$/.test(file)) return [];
+  if (isTestFile(file)) return [throwawaySessionImport];
+  return CHECKS;
+};
 
 for (const file of listFiles(['apps', 'packages'], /\.[cm]?[jt]sx?$/)) {
   const checks = checksFor(file);

@@ -286,6 +286,14 @@ export const SettingTreeView = ({
       ];
     });
 
+  const renderSettingsAtPath = () => {
+    if (root) return renderBranch(root, pathSegments);
+    const leafKey = pathSegments.join('.');
+    if (itemsByKey.has(leafKey))
+      return renderField(itemsByKey.get(leafKey) as AssembledSettingItem);
+    return null;
+  };
+
   return (
     <Card data-testid={`resource-settings-${queries.resourceModel}`}>
       <CardHeader>
@@ -293,11 +301,7 @@ export const SettingTreeView = ({
         {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
       <CardContent className="space-y-5" isLoading={isCatalogLoading || settingsQuery.isLoading}>
-        {root
-          ? renderBranch(root, pathSegments)
-          : itemsByKey.has(pathSegments.join('.'))
-            ? renderField(itemsByKey.get(pathSegments.join('.')) as AssembledSettingItem)
-            : null}
+        {renderSettingsAtPath()}
 
         {errorMessage ? (
           <p role="alert" className="text-sm text-destructive">

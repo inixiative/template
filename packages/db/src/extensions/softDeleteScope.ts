@@ -50,13 +50,14 @@ const listRelationNames = (model: string): Record<string, true> =>
     () => true as const,
   );
 
+const countSelectOf = (model: string, count: unknown) => {
+  if (count === true) return listRelationNames(model);
+  if (isPlainObject(count) && isPlainObject(count.select)) return count.select;
+  return undefined;
+};
+
 const notDeletedCount = (model: string, count: unknown): unknown => {
-  const select =
-    count === true
-      ? listRelationNames(model)
-      : isPlainObject(count) && isPlainObject(count.select)
-        ? count.select
-        : undefined;
+  const select = countSelectOf(model, count);
   if (!select) return count;
   const scoped = mapValues(select, (value, name) => {
     const field = fieldAtPath(prismaMap, model, name);

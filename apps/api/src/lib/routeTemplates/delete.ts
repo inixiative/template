@@ -25,6 +25,11 @@ const deleteManyBody = {
   required: true,
 } as const;
 
+const singleDeleteRoutePath = (skipId: boolean, action: string | undefined) => {
+  if (skipId) return action ? `/${action}` : '/';
+  return action ? `/{id}/${action}` : '/{id}';
+};
+
 export const deleteRoute = <const T extends RouteArgs>(args: T) => {
   const {
     model,
@@ -43,13 +48,7 @@ export const deleteRoute = <const T extends RouteArgs>(args: T) => {
   const resourceName = submodel || model;
   const routePath = many
     ? buildRoutePath({ submodel, action, skipId, many, operation: 'delete' })
-    : skipId
-      ? action
-        ? `/${action}`
-        : '/'
-      : action
-        ? `/{id}/${action}`
-        : '/{id}';
+    : singleDeleteRoutePath(skipId, action);
   const routeTags = buildTags({ model, submodel, tags, admin, internal });
   const request = buildRequest(args);
 

@@ -17,24 +17,19 @@ const ARRAY_OPS = new Set(['in', 'notIn']);
 // arrives via the `[:]` marker; here the value is simply nullable.
 const NULLABLE_OPS = new Set(['equals', 'not']);
 
+const operatorValueSchema = (op: string, value: z.ZodTypeAny): z.ZodTypeAny => {
+  if (ARRAY_OPS.has(op)) return z.array(value);
+  if (NULLABLE_OPS.has(op)) return value.nullable();
+  return value;
+};
+
 // `{ contains?: …, in?: […], … }` for a set of operators over a value schema.
 // strict so an unsupported operator is rejected (→ additionalProperties:false in the spec).
 const operatorObject = (
   operators: readonly string[],
   value: z.ZodTypeAny,
 ): z.ZodObject<z.ZodRawShape> =>
-  z
-    .object(
-      mapValues(keyBy(operators), (op) => {
-        const opValue = ARRAY_OPS.has(op)
-          ? z.array(value)
-          : NULLABLE_OPS.has(op)
-            ? value.nullable()
-            : value;
-        return opValue.optional();
-      }),
-    )
-    .strict();
+  z.object(mapValues(keyBy(operators), (op) => operatorValueSchema(op, value).optional())).strict();
 
 // JSON operator values: the backend buildJsonWhere accepts non-string scalars
 // (null→provider json-null, booleans, numbers) in addition to strings, so the

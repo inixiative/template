@@ -173,11 +173,8 @@ export const buildRequest = <const T extends RouteArgs>(
   const sanitizedBodySchema = bodySchema
     ? sanitizeRequestSchema(bodySchema, sanitizeKeys)
     : undefined;
-  const finalBodySchema = sanitizedBodySchema
-    ? many
-      ? z.array(sanitizedBodySchema)
-      : sanitizedBodySchema
-    : undefined;
+  const finalBodySchema =
+    sanitizedBodySchema && many ? z.array(sanitizedBodySchema) : sanitizedBodySchema;
 
   if (finalBodySchema) {
     return {

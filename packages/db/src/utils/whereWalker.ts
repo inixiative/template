@@ -61,13 +61,10 @@ const walkEntries = (
   scopeAt: NodeScope,
 ): Record<string, unknown> =>
   mapValues(node, (value, key) => {
-    if (BOOLEAN_KEYS.has(key)) {
-      return Array.isArray(value)
-        ? value.map((v) => (isPlainObject(v) ? walkEntries(ctx, v, scopeAt) : v))
-        : isPlainObject(value)
-          ? walkEntries(ctx, value, scopeAt)
-          : value;
-    }
+    if (BOOLEAN_KEYS.has(key) && Array.isArray(value))
+      return value.map((v) => (isPlainObject(v) ? walkEntries(ctx, v, scopeAt) : v));
+    if (BOOLEAN_KEYS.has(key))
+      return isPlainObject(value) ? walkEntries(ctx, value, scopeAt) : value;
     const field = fieldAtPath(prismaMap, ctx.model, key);
     return field?.kind === 'object' && isPlainObject(value)
       ? hop(
