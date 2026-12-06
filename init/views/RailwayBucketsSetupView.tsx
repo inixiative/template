@@ -131,11 +131,9 @@ export const RailwayBucketsSetupView: React.FC<RailwayBucketsSetupViewProps> = (
       {!running && (
         <Box>
           <Text dimColor>
-            {setupState === 'complete'
-              ? prompt(['enter', 'restart', 'cancel'])
-              : setupState === 'incomplete'
-                ? prompt(['enter', 'restart', 'cancel'])
-                : prompt(['enter', 'cancel'])}
+            {setupState === 'new'
+              ? prompt(['enter', 'cancel'])
+              : prompt(['enter', 'restart', 'cancel'])}
           </Text>
         </Box>
       )}

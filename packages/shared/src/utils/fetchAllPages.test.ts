@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { type FetchAllPagesCap, fetchAllPages, type PageRequest } from '@template/shared/utils';
 
+const nextCursorAfter = (cursor: string | null) => {
+  if (cursor === null) return 'c1';
+  if (cursor === 'c1') return 'c2';
+  return null;
+};
+
 describe('fetchAllPages', () => {
   describe('offset pagination', () => {
     it('follows pagination.totalPages and concatenates every page', async () => {
@@ -46,7 +52,7 @@ describe('fetchAllPages', () => {
       const requests: PageRequest[] = [];
       const items = await fetchAllPages(async (request) => {
         requests.push(request);
-        const next = request.cursor === null ? 'c1' : request.cursor === 'c1' ? 'c2' : null;
+        const next = nextCursorAfter(request.cursor);
         return { data: [request.cursor ?? 'start'], pagination: { nextCursor: next } };
       });
 

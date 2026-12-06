@@ -111,9 +111,10 @@ export const applyExemptionsAndBaselineThenExit = ({
 }: ApplyExemptionsAndBaselineInput) => {
   const dataDir = `scripts/ci/${rule}`;
   const baselineFile = `${dataDir}/baseline.txt`;
-  const sorted = [...violations].sort((a, b) =>
-    a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1,
-  );
+  const sorted = [...violations].sort((a, b) => {
+    if (a.file === b.file) return a.line - b.line;
+    return a.file < b.file ? -1 : 1;
+  });
   const keys = baselineKeys(sorted);
 
   if (process.argv.includes('--write-baseline')) {

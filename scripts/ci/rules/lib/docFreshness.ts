@@ -290,6 +290,12 @@ const namesIn = (raw: string): string[] => {
   return token.split('.').filter((s) => CAMEL.test(s) || (PASCAL.test(s) && /[a-z]/.test(s)));
 };
 
+const linkTargetPath = (doc: string, target: string): string => {
+  if (target === '') return doc;
+  if (target.startsWith('/')) return target.slice(1);
+  return normalize(join(dirname(doc), target));
+};
+
 const checkDoc = (doc: string, names: Set<string>): Problem[] => {
   const problems: Problem[] = [];
   const { code, links } = partsOf(doc);
@@ -339,12 +345,7 @@ const checkDoc = (doc: string, names: Set<string>): Problem[] => {
     const hashAt = span.text.indexOf('#');
     const target = hashAt === -1 ? span.text : span.text.slice(0, hashAt);
     const anchor = hashAt === -1 ? '' : decodeURIComponent(span.text.slice(hashAt + 1));
-    const path =
-      target === ''
-        ? doc
-        : target.startsWith('/')
-          ? target.slice(1)
-          : normalize(join(dirname(doc), target));
+    const path = linkTargetPath(doc, target);
     const hits = existsExact(path);
     if (hits.length === 0) {
       problems.push({

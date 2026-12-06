@@ -28,6 +28,12 @@ type Failure = {
   cliCommand: string;
 };
 
+const failureHeading = (failure: Failure): string => {
+  if (failure.reason === 'not-installed') return `${failure.label} — not installed`;
+  if (failure.reason === 'docker-down') return `${failure.label} — daemon not running`;
+  return `${failure.label} — not authenticated`;
+};
+
 type PrerequisitesProps = {
   onComplete: () => void;
 };
@@ -399,12 +405,7 @@ export const Prerequisites: React.FC<PrerequisitesProps> = ({ onComplete }) => {
                 f.reason === 'not-installed'
                   ? installCommandFor(f.cliCommand)
                   : (LOGIN_COMMANDS[f.cliCommand] ?? `# fix ${f.cliCommand} manually`);
-              const heading =
-                f.reason === 'not-installed'
-                  ? `${f.label} — not installed`
-                  : f.reason === 'docker-down'
-                    ? `${f.label} — daemon not running`
-                    : `${f.label} — not authenticated`;
+              const heading = failureHeading(f);
               return (
                 <Box key={`${f.label}-${f.reason}`} flexDirection="column" marginBottom={1}>
                   <Text color="red">• {heading}</Text>

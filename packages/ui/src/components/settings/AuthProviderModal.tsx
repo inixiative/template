@@ -18,6 +18,12 @@ type AuthProviderModalProps = {
   isLoading?: boolean;
 };
 
+const submitButtonLabel = (isLoading: boolean, isEditing: boolean) => {
+  if (isLoading) return 'Saving...';
+  if (isEditing) return 'Update';
+  return 'Add Provider';
+};
+
 export const AuthProviderModal = memo(
   ({ isOpen, onClose, onSubmit, provider, isLoading = false }: AuthProviderModalProps) => {
     const [type, setType] = useState<'EMAIL' | 'OAUTH' | 'SAML'>(provider?.type || 'OAUTH');
@@ -119,7 +125,7 @@ export const AuthProviderModal = memo(
               Cancel
             </Button>
             <Button type="submit" disabled={!providerName || !displayName || isLoading}>
-              {isLoading ? 'Saving...' : provider ? 'Update' : 'Add Provider'}
+              {submitButtonLabel(isLoading, Boolean(provider))}
             </Button>
           </div>
         </form>

@@ -19,6 +19,7 @@ import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig, type ProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, clearProgress, markComplete, setError } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
+import { SETUP_STATE_PROMPT_COMMANDS, type SetupState } from '../utils/setupStatePromptCommands';
 
 type ViewState =
   | 'status'
@@ -27,7 +28,6 @@ type ViewState =
   | 'token-confirm'
   | 'token-id-input'
   | 'token-value-input';
-type SetupState = 'new' | 'stale' | 'incomplete' | 'complete';
 
 type PlanetScaleSetupViewProps = {
   onComplete: () => void;
@@ -616,13 +616,7 @@ export const PlanetScaleSetupView: React.FC<PlanetScaleSetupViewProps> = ({
       {/* Actions */}
       {!running && (
         <Box marginTop={1}>
-          <Text dimColor>
-            {setupState === 'new' || setupState === 'stale'
-              ? prompt(['enter', 'cancel'])
-              : setupState === 'incomplete'
-                ? prompt(['enter', 'restart', 'cancel'])
-                : prompt(['enter', 'restart'])}
-          </Text>
+          <Text dimColor>{prompt(SETUP_STATE_PROMPT_COMMANDS[setupState])}</Text>
         </Box>
       )}
     </Box>

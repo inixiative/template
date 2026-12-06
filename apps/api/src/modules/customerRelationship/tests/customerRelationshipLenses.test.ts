@@ -14,16 +14,15 @@ const OWNER_MODELS = ['Organization', 'Space', 'User'] as const;
 const DECLARED_BY_THE_DELETED_CUSTOMER_BUILDER =
   '0db117a351980990de285cc1039c30132f371996cb7d14b9ed35c30b24f9f19e';
 
-const sortedKeys = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(sortedKeys)
-    : value && typeof value === 'object'
-      ? Object.fromEntries(
-          Object.keys(value)
-            .sort()
-            .map((key) => [key, sortedKeys((value as Record<string, unknown>)[key])]),
-        )
-      : value;
+const sortedKeys = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, sortedKeys((value as Record<string, unknown>)[key])]),
+  );
+};
 
 const declaredLayerDigest = (lens: LensNarrowing): string => {
   const declared = omit(lens.parent as LensNarrowing, 'parent');

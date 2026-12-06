@@ -46,6 +46,12 @@ const isGlobalObjectReference = (expression: ts.Expression): boolean => {
   );
 };
 
+const boundNameOf = (element: ts.BindingElement): string | null => {
+  if (element.propertyName) return propertyNameText(element.propertyName);
+  if (ts.isIdentifier(element.name)) return element.name.text;
+  return null;
+};
+
 const recordViolation = (
   file: string,
   source: string,
@@ -88,12 +94,7 @@ for (const file of listFiles(['apps', 'packages'], /\.tsx?$/)) {
       isGlobalObjectReference(node.initializer)
     ) {
       for (const element of node.name.elements) {
-        const boundName = element.propertyName
-          ? propertyNameText(element.propertyName)
-          : ts.isIdentifier(element.name)
-            ? element.name.text
-            : null;
-        if (boundName === 'fromEntries') {
+        if (boundNameOf(element) === 'fromEntries') {
           recordViolation(file, source, sourceFile, element);
         }
       }

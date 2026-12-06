@@ -37,9 +37,10 @@ export const emailLensFor = (
   const entry = slug ? emailTemplateRegistry[slug] : undefined;
   const scope = emailLensOwnerOf(owner);
   const memberships = (sender && senderLensOwner(sender)) ?? scope;
+  const lensSender = entry ? entry.sender : sender;
   const lens = scopeEmailLens(
     {
-      sender: entry ? senderLens(entry.sender) : sender ? senderLens(sender) : undefined,
+      sender: lensSender ? senderLens(lensSender) : undefined,
       data: entry?.data,
       narrowing: parseSlotLenses(stored),
       recipientDefault: defaultRecipientNarrowing(memberships),

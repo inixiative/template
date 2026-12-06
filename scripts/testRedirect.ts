@@ -10,6 +10,13 @@
 // `__TEST_REDIRECT__=1` is set when re-dispatching so inner `bun test` calls
 // from `test:fe` (`bun test --concurrency=1 tests/frontend`) don't loop back.
 
+const workspaceOfTestFile = (file: string) => {
+  const match = file.match(/^(apps|packages)\/([^/]+)\//);
+  if (match?.[1] === 'apps') return `apps/${match[2]}`;
+  if (match?.[1] === 'packages' && match[2] === 'ui') return 'packages/ui';
+  return 'apps/api';
+};
+
 if (process.env.__TEST_REDIRECT__) {
   // already redirected once; this is the inner workspace invocation — fall through
 } else {
@@ -30,13 +37,7 @@ if (process.env.__TEST_REDIRECT__) {
     process.exit(0);
   }
 
-  const match = file.match(/^(apps|packages)\/([^/]+)\//);
-  const workspace =
-    match?.[1] === 'apps'
-      ? `apps/${match[2]}`
-      : match?.[1] === 'packages' && match[2] === 'ui'
-        ? 'packages/ui'
-        : 'apps/api';
+  const workspace = workspaceOfTestFile(file);
 
   const result = Bun.spawnSync({
     cmd: ['bun', 'run', '--cwd', workspace, 'test'],

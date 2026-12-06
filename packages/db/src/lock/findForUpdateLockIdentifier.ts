@@ -28,7 +28,11 @@ export const findForUpdateLockIdentifier = (
   model: string,
   where: Record<string, unknown>,
 ): string => {
-  const entries = Object.entries(where).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const entries = Object.entries(where).sort(([a], [b]) => {
+    if (a < b) return -1;
+    if (a > b) return 1;
+    return 0;
+  });
   if (!entries.length)
     throw new Error('db.findForUpdate() upserting mode requires at least one field');
   const serialized = entries.map(([key, value]) => {

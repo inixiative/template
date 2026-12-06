@@ -9,7 +9,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { IntegrationFamilyKey } from '@template/db/generated/client/enums';
 import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 import { Button, Input, Label, Page, Select, SkeletonStatus } from '@template/ui/components';
-import { useOwnerIntegrationFamilies } from '@template/ui/hooks';
+import { useHasMembershipInTenant, useOwnerIntegrationFamilies } from '@template/ui/hooks';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
@@ -136,13 +136,7 @@ const IntegrationFamilyOwnerSection = ({
 export const IntegrationFamiliesPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
-  const hasMembership = useAppStore((state) =>
-    context.space
-      ? Boolean(state.auth.spaceUsers?.[context.space.id])
-      : context.organization
-        ? Boolean(state.auth.organizationUsers?.[context.organization.id])
-        : false,
-  );
+  const hasMembership = useHasMembershipInTenant(context);
 
   return (
     <Page

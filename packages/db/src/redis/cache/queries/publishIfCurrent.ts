@@ -21,6 +21,15 @@ redis.call('setex', KEYS[3], ARGV[2], ARGV[4])
 return 1
 `;
 
+const publishGuardArg = (
+  lockKey: string | undefined,
+  holder: string | undefined,
+  overwriteExisting: boolean,
+) => {
+  if (lockKey) return holder ?? '';
+  return overwriteExisting ? 'overwrite' : 'absent';
+};
+
 export const publishIfCurrent = async (
   redis: RedisEval,
   keys: { key: string; generationKey: string; writtenKey: string; lockKey?: string },
@@ -33,7 +42,7 @@ export const publishIfCurrent = async (
   const keyArgs = keys.lockKey
     ? [keys.key, keys.generationKey, keys.writtenKey, keys.lockKey]
     : [keys.key, keys.generationKey, keys.writtenKey];
-  const guardArg = keys.lockKey ? (holder ?? '') : overwriteExisting ? 'overwrite' : 'absent';
+  const guardArg = publishGuardArg(keys.lockKey, holder, overwriteExisting);
   return (
     Number(
       await redis.eval(
