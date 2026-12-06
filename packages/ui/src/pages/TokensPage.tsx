@@ -24,7 +24,7 @@ import { CreateTokenModal } from '@template/ui/components/settings/CreateTokenMo
 import { SecretRevealModal } from '@template/ui/components/utility/SecretRevealModal';
 import {
   createOptimisticListTarget,
-  useHasMembershipInTenant,
+  useHasTenantMembership,
   useOptimisticMutation,
   useSectionOpen,
 } from '@template/ui/hooks';
@@ -202,7 +202,7 @@ const TokenSection = ({
 export const TokensPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
-  const hasMembership = useHasMembershipInTenant(context);
+  const hasMembership = useHasTenantMembership(context);
 
   return (
     <Page title="API tokens" description="Create and manage API tokens for programmatic access">

@@ -32,7 +32,7 @@ import { CreateIntegrationModal } from '@template/ui/components/settings/CreateI
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import {
   createOptimisticListTarget,
-  useHasMembershipInTenant,
+  useHasTenantMembership,
   useOptimisticMutation,
   useOwnerIntegrationFamilies,
   useOwnerIntegrations,
@@ -483,7 +483,7 @@ export const IntegrationsPage = ({
 }: IntegrationsPageProps) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
-  const hasMembership = useHasMembershipInTenant(context);
+  const hasMembership = useHasTenantMembership(context);
   const { hash } = useLocation();
   const [selectedTab, setSelectedTab] = useState<TenantTab>(() => tabForHash(hash) ?? 'tenant');
   useEffect(() => {
