@@ -6,7 +6,7 @@
  */
 import { Page } from '@template/ui/components';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
-import { useHasMembershipInTenant } from '@template/ui/hooks';
+import { useHasTenantMembership } from '@template/ui/hooks';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 
@@ -15,7 +15,7 @@ const membershipTitle = (context: AuthenticatedContext) =>
 
 export const SettingsPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
-  const hasMembership = useHasMembershipInTenant(context);
+  const hasMembership = useHasTenantMembership(context);
 
   return (
     <Page title="Settings" description="Settings for where you are">
