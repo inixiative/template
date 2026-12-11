@@ -12,7 +12,7 @@ import { isMatch } from 'lodash-es';
 
 /** Link only the to-one rows shipped with this record. The permissions hydrator owns the walk,
  * including composite keys. A missing row stays missing, even if another result includes it. */
-export const hydrateFromIncludes = async <T extends Row>(model: ModelName, record: T) => {
+export const nestIncludedRelations = async <T extends Row>(model: ModelName, record: T) => {
   const relations = relationsOf(prismaMap, model);
   const included = new Map<string, Row[]>();
   for (const { field, targetModel, foreignKey } of relations) {

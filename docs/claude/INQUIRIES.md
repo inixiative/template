@@ -398,7 +398,7 @@ This allows per-type permission rules (e.g. `inviteOrganizationUser` with a high
 
 ## Frontend
 
-Inquiry lists return the parties and their owners side by side. The target membership includes its ID and foreign keys only. On receipt, `inquiryQuery` calls `hydrateFromIncludes` for each item. It gives the permissions hydrator only that item's included rows, so the existing ReBAC checks follow the matching relations without another request. A missing membership stays missing. The API still hydrates from the database for its own checks.
+The API returns both parties and their owners side by side. A target membership carries only its ID and foreign keys. For each list item, `inquiryQuery` calls `nestIncludedRelations` before caching the result. For example, when `targetToken.organizationId` matches `targetOrganization.id`, ReBAC can follow `targetToken.organization`. Nesting uses only the rows included on that inquiry and makes no requests. A missing membership stays missing. The API hydrates records separately for its own permission checks.
 
 ### Constants and utilities (`packages/ui/src/lib/inquiries/queryKeys.ts`)
 
@@ -447,7 +447,7 @@ Side-aware permission check. `side` determines which side of the inquiry the cur
 - `'source'` — fills `sourceUser` / `sourceOrganization` / `sourceSpace` from tenant context (used in sent-list views and send forms)
 - `'target'` — fills `targetUser` / `targetOrganization` / `targetSpace` from tenant context (used in received-list views)
 
-The inquiry object carries the other side's FK data. This is needed because inquiries only partially hydrate relations in list responses (sent = targets only, received = sources only).
+Fields on the inquiry take precedence over context, including explicit `null` values. Context supplies defaults for fields omitted by drafts.
 
 `db:Inquiry` gates every send and resolve branch on `sourceModel` / `targetModel`, so a check needs both models and the type. A form that offers sending an inquiry not yet created passes a draft (`{ type: 'transferSpace', sourceModel: 'Space', targetModel: 'Organization' }`). Where the parties come from a prop or the check runs per option (the invite form checks each role), build the record with `inquiryRecordForPermissionCheck(inquiry, side, parties)` (`packages/ui/src/lib/inquiries/inquiryRecordForPermissionCheck.ts`), the builder the hook uses, and pass it to `canActOnRecordIfPresent`. Never hand-roll the record.
 

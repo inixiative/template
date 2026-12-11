@@ -5,7 +5,7 @@
  * @partOf primitive:ui
  * @uses primitive:authz, primitive:sdk
  */
-import { hydrateFromIncludes } from '@template/permissions/rebac/hydrateFromIncludes';
+import { nestIncludedRelations } from '@template/permissions/rebac/nestIncludedRelations';
 import type { InquiryItem } from '@template/sdk';
 import type { QuerySlot } from '@template/ui/lib/makeContextQueries';
 
@@ -15,7 +15,7 @@ export const inquiryQuery = <T extends { data: InquiryItem[] }>(
   ...slot,
   queryFn: async (context) => {
     const result = await slot.queryFn(context);
-    const data = await Promise.all(result.data.map((row) => hydrateFromIncludes('Inquiry', row)));
+    const data = await Promise.all(result.data.map((row) => nestIncludedRelations('Inquiry', row)));
     return { ...result, data };
   },
 });

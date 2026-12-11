@@ -11,12 +11,12 @@ import {
   type Permix,
 } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
-import { hydrateFromIncludes } from '@template/permissions/rebac/hydrateFromIncludes';
 import {
   inquiryPartyRule,
   inquiryResourcePermissionFromParties,
 } from '@template/permissions/rebac/inquiryResourcePermission';
 import { INQUIRY_TYPES } from '@template/permissions/rebac/inquiryTypes';
+import { nestIncludedRelations } from '@template/permissions/rebac/nestIncludedRelations';
 import { isNull, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import type { ActionRule } from '@template/permissions/rebac/types';
@@ -277,7 +277,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
     expect(can(await principal({ organization: 'owner' }), transferSpace, 'resolve')).toBe(false);
   });
 
-  it('uses the same owner action on the list row as on the hydrated target', async () => {
+  it('uses the same owner action on the list row as on the nested target', async () => {
     const user = { id: 'u2' };
     const flatSpace = { id: space.id, organizationId: organization.id };
     const people = [
@@ -326,7 +326,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
         ],
         ['Integration', integration, { ...integration, ...links }],
       ] as const) {
-        const row = await hydrateFromIncludes('Inquiry', {
+        const row = await nestIncludedRelations('Inquiry', {
           type: 'changeEntitlements',
           targetModel,
           [`target${targetModel}Id`]: target.id,
@@ -376,7 +376,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
       ...listRow,
       targetOrganization: { ...organization, tenantPermissionRules: rule },
     };
-    const linked = await hydrateFromIncludes('Inquiry', withRule);
+    const linked = await nestIncludedRelations('Inquiry', withRule);
     expect(can(viewer, linked, 'send')).toBe(true);
     expect(can(viewer, linked, 'resolve')).toBe(false);
     expect(withRule.targetSpace).not.toHaveProperty('organization');
@@ -386,7 +386,10 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
       null,
       { ...otherOrganization, tenantPermissionRules: rule },
     ]) {
-      const withoutGrant = await hydrateFromIncludes('Inquiry', { ...listRow, targetOrganization });
+      const withoutGrant = await nestIncludedRelations('Inquiry', {
+        ...listRow,
+        targetOrganization,
+      });
       expect(can(viewer, withoutGrant, 'send')).toBe(false);
     }
   });
@@ -412,7 +415,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
       null,
       { id: 'wrong', userId: 'u3', organizationId: organization.id },
     ]) {
-      const linked = await hydrateFromIncludes('Inquiry', { ...row, targetOrganizationUser });
+      const linked = await nestIncludedRelations('Inquiry', { ...row, targetOrganizationUser });
       expect(can(owner, linked, 'resolve')).toBe(false);
     }
   });
