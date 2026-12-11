@@ -19,6 +19,7 @@ import {
   Input,
   Label,
 } from '@template/ui/components/primitives';
+import { useHasTenantMembership } from '@template/ui/hooks';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
@@ -253,13 +254,7 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
     (state) => state.navigation.navigateKeepingSearchParams,
   );
   const tenant = context.space ?? context.organization;
-  const hasMembership = useAppStore((state) =>
-    context.space
-      ? Boolean(state.auth.spaceUsers?.[context.space.id])
-      : context.organization
-        ? Boolean(state.auth.organizationUsers?.[context.organization.id])
-        : false,
-  );
+  const hasMembership = useHasTenantMembership(context);
 
   const handleOpenProject = (project: ProjectRecord) => {
     if (onOpenProject) {

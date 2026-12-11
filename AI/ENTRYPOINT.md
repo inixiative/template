@@ -62,6 +62,18 @@ This is not throat-clearing. Working a mechanism without holding its purpose pro
 - **Re-anchor after long stretches of mechanism.** Plumbing pulls you down to the token level. Surface periodically and re-ask: does this still serve the why? Repeated "are you sure?" pushback means you've lost the frame: stop and recover the purpose before continuing.
 - **Everything downstream depends on it.** A primitive's boundaries, what's essential vs incidental, how to decompose it (§0.2): all fall out of what it's for.
 
+### Primitives Allow for Invariance — Trace First, No Cutouts, No Parallel Copies
+
+Primitives exist so global guarantees (soft-delete filtering, ReBAC/lenses, audit, batching, error mapping, ownership) hold across the entire system by construction. When using a primitive, **treat it as an invariant.** Two failure cases destroy invariance equally — and once invariance is broken, you can no longer reason about the system:
+
+1. **A cutout** (bypass flag, escape hatch, mode, or call-site carve-out) destroys the invariant from the *inside* — every caller now has to audit the implementation to know whether the guarantee still holds.
+2. **A parallel copy** (a second helper, auth path, lens, walk, or bespoke module doing the same job) destroys the invariant from the *outside* — there is no invariance when multiple copies exist, because later changes fix one copy and leave the other drifted.
+
+**Before claiming a primitive doesn't fit or needs a cutout:**
+- Ask yourself **why primitives allow for invariance** and what guarantee the existing primitive holds.
+- **Trace the primitives first** — read and trace how the existing primitive actually works so you understand it before you ever claim it needs a cutout or a new path.
+- Changing a primitive is fine when it genuinely needs new capability or different semantics — **only at its own level** (in the primitive itself, preserving its coherence), never by butchering or routing around it at the consumer/implementation level.
+
 ## 0.2. Decomposition by Default
 
 Before undertaking any task or planning any approach, decompose first. Do not jump to implementation. Break the problem into its atomic concerns before deciding how to solve it.
@@ -188,7 +200,7 @@ Before writing new code (especially non-trivial tasks):
 
 Every plan, ticket and PR names, for each concern it touches (auth, permissions, db access, requests, locks, jobs, events, errors), the existing primitive it uses with its path, or says why none fits.
 
-"Why none fits" shows the bridge: what would make the existing primitive fit (extend it, add a parameter, compose two), what was tried, and why that bridge is wrong if it is. "It doesn't match exactly" is not a reason. Adversarially review the bridge analysis before building.
+"Why none fits" shows the bridge: what would make the existing primitive fit (extend it, add a parameter, compose two), what was tried, and why that bridge is wrong if it is. "It doesn't match exactly" is not a reason. Adversarially review the bridge analysis before building. **Remember §0.1:** trace the primitive first to understand it, and never destroy its invariance with a cutout or parallel copy — change a primitive only at its own level.
 
 Every adversarial review checks the diff for parallel machinery first. Before coding (on the 10-line prose/diagram plan) and again before merge, run an **Architectural Subtractor** pass (`.claude/skills/cleanup-scan/SKILL.md` §3.5) with an explicit deletion mandate: assume the design has 30–50% too much surface area and try to fold new routes, stores, middlewares, flags, and turn-by-turn accretion into existing primitives. See `docs/claude/GREAT_PROGRAMMER.md`.
 

@@ -13,6 +13,12 @@ import { validateCacheKeyHasNoUndefined } from '@template/db/redis/cache/validat
 import { redisClient } from '@template/db/redis/client';
 import superjson from 'superjson';
 
+const emptyCacheState = (isComputing: boolean, isQueued: boolean) => {
+  if (isComputing) return 'computing';
+  if (isQueued) return 'queued';
+  return 'empty';
+};
+
 export const checkCache = async <T>(
   key: string,
   {
@@ -33,7 +39,7 @@ export const checkCache = async <T>(
       const isQueued = !isComputing && queued !== null;
       const value = payload == null ? undefined : superjson.parse<T>(payload);
       if (value === undefined) {
-        return { state: isComputing ? 'computing' : isQueued ? 'queued' : 'empty' };
+        return { state: emptyCacheState(isComputing, isQueued) };
       }
 
       setResult('hit');

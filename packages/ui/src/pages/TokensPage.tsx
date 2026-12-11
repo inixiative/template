@@ -24,6 +24,7 @@ import { CreateTokenModal } from '@template/ui/components/settings/CreateTokenMo
 import { SecretRevealModal } from '@template/ui/components/utility/SecretRevealModal';
 import {
   createOptimisticListTarget,
+  useHasTenantMembership,
   useOptimisticMutation,
   useSectionOpen,
 } from '@template/ui/hooks';
@@ -114,6 +115,15 @@ const TokenSection = ({
       ),
     },
     {
+      key: 'expiresAt',
+      label: 'Expires',
+      render: (item: Token) => (
+        <span className="text-muted-foreground">
+          {item.expiresAt ? new Date(item.expiresAt).toLocaleDateString() : 'Never'}
+        </span>
+      ),
+    },
+    {
       key: 'actions',
       label: '',
       skeleton: <ActionButtonsSkeleton />,
@@ -132,7 +142,7 @@ const TokenSection = ({
     },
   ];
 
-  const handleCreate = (body: Pick<MeCreateTokenData['body'], 'name' | 'role'>) => {
+  const handleCreate = (body: Pick<MeCreateTokenData['body'], 'name' | 'role' | 'expiresAt'>) => {
     createMutation.mutate(
       { body },
       { onSuccess: (response) => setRevealedKey(response.data?.key ?? null) },
@@ -201,13 +211,7 @@ const TokenSection = ({
 export const TokensPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
-  const hasMembership = useAppStore((state) =>
-    context.space
-      ? Boolean(state.auth.spaceUsers?.[context.space.id])
-      : context.organization
-        ? Boolean(state.auth.organizationUsers?.[context.organization.id])
-        : false,
-  );
+  const hasMembership = useHasTenantMembership(context);
 
   return (
     <Page title="API tokens" description="Create and manage API tokens for programmatic access">

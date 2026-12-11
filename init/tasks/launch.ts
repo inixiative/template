@@ -33,6 +33,12 @@ const isSectionComplete = (config: ProjectConfig, key: keyof ProjectConfig): boo
   return Object.values(progress as Record<string, boolean>).every((v) => v === true);
 };
 
+const sectionCheckDetail = (complete: boolean, error: string | null): string | undefined => {
+  if (error) return `Error: ${error}`;
+  if (complete) return undefined;
+  return 'Incomplete';
+};
+
 /**
  * Check if a config section has any errors.
  */
@@ -61,7 +67,7 @@ export const runPreflightChecks = (
     checks.push({
       label,
       passed: complete && !error,
-      detail: error ? `Error: ${error}` : complete ? undefined : 'Incomplete',
+      detail: sectionCheckDetail(complete, error),
     });
   }
 

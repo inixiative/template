@@ -32,6 +32,7 @@ import { CreateIntegrationModal } from '@template/ui/components/settings/CreateI
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import {
   createOptimisticListTarget,
+  useHasTenantMembership,
   useOptimisticMutation,
   useOwnerIntegrationFamilies,
   useOwnerIntegrations,
@@ -114,6 +115,12 @@ type IntegrationProviderRowsProps = {
   onOpenIntegration?: (integration: Integration) => void;
 };
 
+const providerStatus = (integrationCount: number, enabled: boolean): ProviderStatus => {
+  if (integrationCount > 0) return 'connected';
+  if (enabled) return 'notConnected';
+  return 'disabled';
+};
+
 const IntegrationProviderRows = ({
   provider,
   integrations,
@@ -134,8 +141,7 @@ const IntegrationProviderRows = ({
   );
   const enabled = canConnect && !isError;
   const { label, icon } = provider ? integrationProviders[provider] : customIntegration;
-  const status =
-    statusLabels[integrations.length > 0 ? 'connected' : enabled ? 'notConnected' : 'disabled'];
+  const status = statusLabels[providerStatus(integrations.length, enabled)];
   const connectPanel = isConnectOpen && enabled && renderConnect(() => setConnectOpen(false));
 
   return (
@@ -414,18 +420,23 @@ const IntegrationOwnerSection = ({
     null,
   ];
 
-  return (
-    <section className="space-y-2" data-testid={`integrations-section-${sectionKey}`}>
-      {title ? (
+  const renderSectionHeading = () => {
+    if (title)
+      return (
         <div className="flex items-baseline gap-2">
           <h2 className="text-sm font-semibold">{title}</h2>
           {description ? (
             <span className="truncate text-xs text-muted-foreground">{description}</span>
           ) : null}
         </div>
-      ) : description ? (
-        <p className="text-xs text-muted-foreground">{description}</p>
-      ) : null}
+      );
+    if (description) return <p className="text-xs text-muted-foreground">{description}</p>;
+    return null;
+  };
+
+  return (
+    <section className="space-y-2" data-testid={`integrations-section-${sectionKey}`}>
+      {renderSectionHeading()}
       <SkeletonStatus isLoading={ownerIntegrations.isLoading} />
       {ownerIntegrations.isError ? (
         <p role="alert" className="text-xs text-destructive">
@@ -458,8 +469,11 @@ const IntegrationOwnerSection = ({
 
 type TenantTab = 'tenant' | 'member';
 
-const tabForHash = (hash: string): TenantTab | null =>
-  hash.startsWith('member-') ? 'member' : hash ? 'tenant' : null;
+const tabForHash = (hash: string): TenantTab | null => {
+  if (hash.startsWith('member-')) return 'member';
+  if (hash) return 'tenant';
+  return null;
+};
 
 export const IntegrationsPage = ({
   connectFlows = {},
@@ -469,13 +483,7 @@ export const IntegrationsPage = ({
 }: IntegrationsPageProps) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
-  const hasMembership = useAppStore((state) =>
-    context.space
-      ? Boolean(state.auth.spaceUsers?.[context.space.id])
-      : context.organization
-        ? Boolean(state.auth.organizationUsers?.[context.organization.id])
-        : false,
-  );
+  const hasMembership = useHasTenantMembership(context);
   const { hash } = useLocation();
   const [selectedTab, setSelectedTab] = useState<TenantTab>(() => tabForHash(hash) ?? 'tenant');
   useEffect(() => {
@@ -485,60 +493,9 @@ export const IntegrationsPage = ({
 
   const activeTab: TenantTab = hasMembership ? selectedTab : 'tenant';
 
-  return (
-    <Page
-      title="Integrations"
-      description="Connect the services this workspace works with"
-      actions={actions}
-    >
-      {tenant ? (
-        hasMembership ? (
-          <div className="space-y-4">
-            <Tabs
-              tabs={[
-                { id: 'tenant', label: `${tenant.name}'s integrations` },
-                { id: 'member', label: `Yours in ${tenant.name}` },
-              ]}
-              activeTab={activeTab}
-              onTabChange={(tabId) => setSelectedTab(tabId as TenantTab)}
-            />
-            <div role="tabpanel" aria-labelledby={tabElementId(activeTab)}>
-              {activeTab === 'member' ? (
-                <IntegrationOwnerSection
-                  key="member"
-                  context={context}
-                  ownership={{ ownedByMyMembership: true }}
-                  connectFlows={connectFlows}
-                  providerFitsOwner={providerFitsOwner}
-                  onOpenIntegration={onOpenIntegration}
-                  sectionKey="member"
-                  description={`Services connected as you within ${tenant.name}. Only you and its owners see them.`}
-                />
-              ) : (
-                <IntegrationOwnerSection
-                  key="tenant"
-                  context={context}
-                  connectFlows={connectFlows}
-                  providerFitsOwner={providerFitsOwner}
-                  onOpenIntegration={onOpenIntegration}
-                  sectionKey="tenant"
-                  description={`Services connected for all of ${tenant.name}.`}
-                />
-              )}
-            </div>
-          </div>
-        ) : (
-          <IntegrationOwnerSection
-            context={context}
-            connectFlows={connectFlows}
-            providerFitsOwner={providerFitsOwner}
-            onOpenIntegration={onOpenIntegration}
-            sectionKey="tenant"
-            title={`${tenant.name}'s integrations`}
-            description={`Services connected for all of ${tenant.name}.`}
-          />
-        )
-      ) : (
+  const renderOwnerSections = () => {
+    if (!tenant)
+      return (
         <IntegrationOwnerSection
           context={context}
           connectFlows={connectFlows}
@@ -546,7 +503,64 @@ export const IntegrationsPage = ({
           onOpenIntegration={onOpenIntegration}
           sectionKey="user"
         />
-      )}
+      );
+    if (hasMembership)
+      return (
+        <div className="space-y-4">
+          <Tabs
+            tabs={[
+              { id: 'tenant', label: `${tenant.name}'s integrations` },
+              { id: 'member', label: `Yours in ${tenant.name}` },
+            ]}
+            activeTab={activeTab}
+            onTabChange={(tabId) => setSelectedTab(tabId as TenantTab)}
+          />
+          <div role="tabpanel" aria-labelledby={tabElementId(activeTab)}>
+            {activeTab === 'member' ? (
+              <IntegrationOwnerSection
+                key="member"
+                context={context}
+                ownership={{ ownedByMyMembership: true }}
+                connectFlows={connectFlows}
+                providerFitsOwner={providerFitsOwner}
+                onOpenIntegration={onOpenIntegration}
+                sectionKey="member"
+                description={`Services connected as you within ${tenant.name}. Only you and its owners see them.`}
+              />
+            ) : (
+              <IntegrationOwnerSection
+                key="tenant"
+                context={context}
+                connectFlows={connectFlows}
+                providerFitsOwner={providerFitsOwner}
+                onOpenIntegration={onOpenIntegration}
+                sectionKey="tenant"
+                description={`Services connected for all of ${tenant.name}.`}
+              />
+            )}
+          </div>
+        </div>
+      );
+    return (
+      <IntegrationOwnerSection
+        context={context}
+        connectFlows={connectFlows}
+        providerFitsOwner={providerFitsOwner}
+        onOpenIntegration={onOpenIntegration}
+        sectionKey="tenant"
+        title={`${tenant.name}'s integrations`}
+        description={`Services connected for all of ${tenant.name}.`}
+      />
+    );
+  };
+
+  return (
+    <Page
+      title="Integrations"
+      description="Connect the services this workspace works with"
+      actions={actions}
+    >
+      {renderOwnerSections()}
     </Page>
   );
 };

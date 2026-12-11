@@ -37,6 +37,12 @@ const method: EmailAuthMethod = {
 };
 const token = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.c2lnbmF0dXJl';
 const expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
+const requestUrlOf = (input: RequestInfo | URL) => {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+};
+
 let requests: Array<{ path: string; authorization: string | null }>;
 let respond: (path: string) => Response;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
@@ -50,8 +56,7 @@ beforeEach(() => {
   requests = [];
   respond = () => Response.json({ message: 'Unexpected request' }, { status: 400 });
   const intercept = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const path = new URL(url).pathname;
+    const path = new URL(requestUrlOf(input)).pathname;
     const headers = new Headers(
       init?.headers ??
         (typeof input === 'object' && 'headers' in input ? input.headers : undefined),

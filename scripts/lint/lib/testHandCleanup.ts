@@ -184,6 +184,15 @@ const scanForCleanup = (
   return hit;
 };
 
+const cleanupCallbackStart = (
+  source: ts.SourceFile,
+  callback: ts.Expression | undefined,
+): Declaration | undefined => {
+  if (!callback) return undefined;
+  if (ts.isIdentifier(callback)) return findDeclaration(source, callback.text);
+  return { node: callback, source };
+};
+
 export const findHandCleanup = (file: string, delegates: Set<string>): Violation[] => {
   const source = parse(file);
   const violations: Violation[] = [];
@@ -191,11 +200,7 @@ export const findHandCleanup = (file: string, delegates: Set<string>): Violation
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node) && CLEANUP_HOOKS.has(calleeName(node.expression) ?? '')) {
       const callback = node.arguments[0];
-      const start: Declaration | undefined = !callback
-        ? undefined
-        : ts.isIdentifier(callback)
-          ? findDeclaration(source, callback.text)
-          : { node: callback, source };
+      const start = cleanupCallbackStart(source, callback);
       const hit = start && scanForCleanup(start, delegates, new Set());
       if (hit) {
         const elsewhere =

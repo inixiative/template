@@ -92,6 +92,12 @@ for (const { file, source, name: model, body, offset: modelOffset, bodyOffset } 
     );
 }
 
+const calledNameOf = (callee: ts.LeftHandSideExpression): string => {
+  if (ts.isIdentifier(callee)) return callee.text;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return '';
+};
+
 for (const file of listFiles(['apps', 'packages'], /\.tsx?$/)) {
   if (file.endsWith('.d.ts')) continue;
   const source = fetchSource(file);
@@ -107,12 +113,7 @@ for (const file of listFiles(['apps', 'packages'], /\.tsx?$/)) {
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
-      const name = ts.isIdentifier(callee)
-        ? callee.text
-        : ts.isPropertyAccessExpression(callee)
-          ? callee.name.text
-          : '';
-      if (name === 'randomUUID')
+      if (calledNameOf(callee) === 'randomUUID')
         fileViolations.push({
           file,
           line: lineAt(source, node.getStart(sourceFile)),

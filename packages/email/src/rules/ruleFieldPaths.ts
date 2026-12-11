@@ -19,6 +19,11 @@ const addPathRef = (out: Set<string>, prefix: string, path: unknown): void => {
   else addPath(out, '', path);
 };
 
+const childPrefixOf = (currentPrefix: string, field: unknown): string => {
+  if (typeof field !== 'string' || !field) return currentPrefix;
+  return currentPrefix ? `${currentPrefix}.${field}` : field;
+};
+
 const walkCondition = (cond: Condition | undefined, prefix: string, out: Set<string>): void => {
   walkConditionTree(cond, prefix, (leaf, currentPrefix) => {
     const node = leaf as Record<string, unknown>;
@@ -26,12 +31,7 @@ const walkCondition = (cond: Condition | undefined, prefix: string, out: Set<str
     if ('arrayOperator' in node || 'aggregate' in node) {
       addPath(out, currentPrefix, node.field);
       addPathRef(out, currentPrefix, node.path);
-      const childPrefix =
-        typeof node.field === 'string' && node.field
-          ? currentPrefix
-            ? `${currentPrefix}.${node.field}`
-            : node.field
-          : currentPrefix;
+      const childPrefix = childPrefixOf(currentPrefix, node.field);
       const aggregate = node.aggregate as { field?: unknown } | undefined;
       if (typeof aggregate === 'object' && aggregate !== null)
         addPath(out, childPrefix, aggregate.field);

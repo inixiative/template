@@ -255,11 +255,14 @@ export const withTotalOrder = (model: string, chain: SortKey[]): SortKey[] => {
   return chain.some(([key]) => key === primaryKey) ? chain : [...chain, [primaryKey, 'asc']];
 };
 
+const orderByAsList = (orderBy: unknown): unknown[] => {
+  if (Array.isArray(orderBy)) return orderBy;
+  if (orderBy) return [orderBy];
+  return [];
+};
+
 const normalizeChain = (orderBy: unknown): SortKey[] => {
-  const entries = (Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : []) as Record<
-    string,
-    unknown
-  >[];
+  const entries = orderByAsList(orderBy) as Record<string, unknown>[];
   const chain: SortKey[] = [];
   for (const entry of entries) {
     const key = Object.keys(entry)[0];
