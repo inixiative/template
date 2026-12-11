@@ -4,11 +4,12 @@
 
 ## Contents
 
+- [Why Primitives Allow for Invariance (Read First)](#why-primitives-allow-for-invariance-read-first)
 - [Simplicity Is Subtraction, Not Restraint](#simplicity-is-subtraction-not-restraint)
 - [Optimize for the Reader, Not the Writer](#optimize-for-the-reader-not-the-writer)
 - [Essential Complexity vs. Accidental Complexity](#essential-complexity-vs-accidental-complexity)
 - [Design Before You Type — Explain the Mechanism Plainly](#design-before-you-type--explain-the-mechanism-plainly)
-- [Deep Modules, Honest Invariants, No Cutouts](#deep-modules-honest-invariants-no-cutouts)
+- [Deep Modules, Primitives as Invariants, No Cutouts](#deep-modules-primitives-as-invariants-no-cutouts)
 - [Delete Courageously — and Reassess Every Surviving Part After Refactoring](#delete-courageously--and-reassess-every-surviving-part-after-refactoring)
 - [Falsify the Premise, Don't Defend Consistency](#falsify-the-premise-dont-defend-consistency)
 
@@ -22,6 +23,17 @@ Code is read at least ten times as often as it is written. With coding agents re
 Every extra route, flag, wrapper, parallel store, or nested branch you introduce is not a one-time cost when you type it — it is a permanent tax paid by every human and every agent that has to hold the system in their head to make the next change.
 
 Writing code that works is table stakes. A great programmer writes the **smallest, clearest system that solves the whole problem through the primitives already in place**, so the next reader understands it in thirty seconds and cannot misuse it.
+
+---
+
+## Why Primitives Allow for Invariance (Read First)
+
+Primitives exist so global guarantees hold across the entire system by construction. When using a primitive, **treat it as an invariant.** Two failure cases destroy invariance equally — and once invariance is broken, you can no longer reason about the system:
+
+1. **A cutout** (bypass flag, escape hatch, mode, or call-site carve-out) breaks the invariant from the *inside* — callers can no longer trust the guarantee without auditing the internals.
+2. **A parallel copy** (a second helper, auth path, lens, walk, or bespoke module doing the same job) breaks the invariant from the *outside* — there is no invariance when multiple copies exist, because future changes fix one copy and leave the other drifted.
+
+**Before you claim a primitive doesn't fit or needs a cutout:** ask yourself *why primitives allow for invariance*, then **trace the primitives first** to understand what they guarantee and how they work. Changing a primitive is fine when it genuinely needs new capability or semantics — **only at its own level** (in the primitive itself, with its own PR/review), never by butchering or routing around it at the consumer/implementation level.
 
 ---
 
@@ -95,12 +107,10 @@ Before editing code on any non-trivial change, write the flow in 10 lines of pla
 > "Fools ignore complexity. Pragmatists suffer it. Some can avoid it. Geniuses remove it."
 > — **Alan Perlis**, *Epigrams on Programming* (1982)
 
-When using a primitive, **treat it as an invariant.** Never bolt an escape hatch (a skip-check flag, clamp bypass, legacy mode, or one-off carve-out) onto a primitive or work around it to accommodate a clumsy caller. Once a primitive allows cutouts at the implementation level, its guarantees stop holding, every caller has to audit the internals, and you can no longer reason about the system.
+When using a primitive, **treat it as an invariant.** Neither of the two invariant-destroying moves is allowed at the consumer level: no **cutouts** (skip-check flags, clamp bypasses, legacy modes, or one-off carve-outs that break the guarantee from the inside) and no **parallel copies** (a second implementation beside the primitive that breaks the guarantee from the outside). Trace the primitive first to understand how it works and why it gives you invariance; if it genuinely needs new capability or different semantics, change it **at its own level** (in the primitive itself, with its own design review and coherent contract), never by butchering or routing around it while implementing a consumer.
 
-Changing a primitive is fine when it genuinely needs new capability or different semantics — **but only at its own level** (in the primitive itself, with its own design review and coherent contract), never by butchering or routing around it while implementing a consumer.
-
-**Rejection test — Primitives as Invariants, No Cutouts:**
-Does your change add a boolean flag, bypass option, workaround, or one-off carve-out around an existing primitive at the consumer level? If yes, stop: either compose the primitive honestly as written, or open a change to the primitive at its own level so the invariant stays whole. Restate the requirement another way; if a sibling case behaves differently, you have a special case — fix the general rule instead.
+**Rejection test — Primitives as Invariants, Trace First:**
+Before adding a flag, bypass option, workaround, carve-out, or parallel helper: (1) have you asked why the primitive gives you invariance and traced the primitive's code to understand it? (2) Does your change punch a hole in it or duplicate it at the consumer level? If yes, stop: compose the primitive honestly as written, or open a change to the primitive at its own level so the invariant stays whole. Restate the requirement another way; if a sibling case behaves differently, you have a special case — fix the general rule instead.
 
 ---
 
