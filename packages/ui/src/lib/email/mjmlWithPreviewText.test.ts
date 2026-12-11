@@ -7,6 +7,15 @@ const WELCOME =
   '<mjml><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section></mj-body></mjml>';
 
 describe('mjmlWithPreviewText', () => {
+  it.each([
+    '<mj-head />',
+    '<mj-head><mj-preview/></mj-head>',
+    '<mj-head><!-- </mj-head> --></mj-head>',
+  ])('round trips a preview in %s', (head) => {
+    const source = WELCOME.replace('<mjml>', `<mjml>${head}`);
+    expect(editablePreviewText(mjmlWithPreviewText(source, 'Hello'))).toBe('Hello');
+  });
+
   it('adds, changes and removes <mj-preview>', () => {
     expect(editablePreviewText(WELCOME)).toBe('');
 

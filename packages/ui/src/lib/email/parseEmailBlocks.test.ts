@@ -46,6 +46,14 @@ const bodyBlocks = (mjml: string): EmailBlock[] =>
   parseEmailBlocks(mjml).groups.find((group) => group.componentSlug === null)?.blocks ?? [];
 
 describe('parseEmailBlocks', () => {
+  it('ignores a commented-out body before the actual body', () => {
+    const source = WELCOME.replace('<mjml>', '<mjml><!-- <mj-body>old</mj-body> -->');
+    expect(parseEmailBlocks(source).leadingInsert).toBeNull();
+    expect(allBlocks(source).map((block) => block.kind)).toEqual(
+      allBlocks(WELCOME).map((block) => block.kind),
+    );
+  });
+
   it('groups the header and footer components and recognises each block kind', () => {
     const { groups, leadingInsert } = parseEmailBlocks(WELCOME);
 

@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses feature:email
  */
-import { scanTags, VOID_TAGS } from '@template/email/render/authoring';
+import { maskHtmlComments, scanTags, VOID_TAGS } from '@template/email/render/authoring';
 import type { BlockSpansByStart } from '@template/ui/lib/email/blockSpansByStart';
 import { emailDirectiveEnd } from '@template/ui/lib/email/emailDirectiveEnd';
 
@@ -23,7 +23,7 @@ export type MjmlChild =
 
 const findElementClose = (source: string, name: string, from: number, limit: number) => {
   let depth = 1;
-  for (const tag of scanTags(source.slice(from, limit))) {
+  for (const tag of scanTags(maskHtmlComments(source.slice(from, limit)))) {
     if (tag.name !== name || tag.to === -1) continue;
     if (tag.isClose) depth -= 1;
     else if (!tag.isSelfClose) depth += 1;

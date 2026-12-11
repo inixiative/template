@@ -72,6 +72,25 @@ afterEach(() => {
 });
 
 describe('useEmailTemplates', () => {
+  it('stops when a later page fails', async () => {
+    stubFetch(({ search }) => {
+      if (new URLSearchParams(search).get('page') === '1')
+        return jsonResponse({
+          data: [template('a')],
+          pagination: { page: 1, pageSize: 1000, total: 2, totalPages: 2 },
+        });
+      return new Response(JSON.stringify({ message: 'Unavailable' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const { result } = renderHook(() => useEmailTemplates(context), { wrapper });
+    await waitFor(() => expect(requests.length).toBeGreaterThan(1));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(requests).toHaveLength(2);
+    expect(result.current.templates[0]?.id).toBe('a');
+  });
+
   it('reads every page of the owner’s templates', async () => {
     stubFetch(({ search }) => {
       const page = new URLSearchParams(search).get('page');

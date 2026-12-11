@@ -175,6 +175,32 @@ describe('useEmailTemplatePreview', () => {
     expect(requests.at(-1)?.body.mjml).toBe('<mjml>edited</mjml>');
   });
 
+  it('never previews one owner’s draft at a different owner, even with the same reset key', async () => {
+    respondWith([]);
+    const { result, rerender } = renderPreview({
+      ...defaultArgs,
+      context: { type: 'admin', ownerModel: 'default' },
+    });
+    await waitFor(() => expect(result.current.report).not.toBeNull(), SETTLED);
+    rerender(
+      withDraft(
+        { mjml: '<mjml>New</mjml>', subject: 'New', slug: 'other' },
+        { context: { type: 'admin', ownerModel: 'admin' } },
+      ),
+    );
+    expect(result.current.html).toBeNull();
+    await act(async () => {
+      await result.current.refresh();
+    });
+    await waitFor(() => expect(requests.at(-1)?.body.subject).toBe('New'), SETTLED);
+    expect(
+      requests.map(({ body }) => [body.ownerModel, body.slug, body.subject, body.mjml]),
+    ).toEqual([
+      ['default', 'welcome', 'Hi', '<mjml/>'],
+      ['admin', 'other', 'New', '<mjml>New</mjml>'],
+    ]);
+  });
+
   it('re-checks on demand even when nothing in the draft changed', async () => {
     respondWith([]);
 

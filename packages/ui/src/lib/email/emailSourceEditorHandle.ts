@@ -12,6 +12,6 @@ export type EmailSourceEditorSelection = {
 };
 
 export type EmailSourceEditorHandle = {
-  getSelection: () => EmailSourceEditorSelection;
+  currentSelection: () => EmailSourceEditorSelection;
   replaceRange: (from: number, to: number, text: string) => void;
 };

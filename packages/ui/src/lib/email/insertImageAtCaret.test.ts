@@ -25,7 +25,7 @@ const makeFakeEditor = (initial: string, caret = initial.length): FakeEditor => 
     setDocument: (next) => {
       doc = next;
     },
-    getSelection: () => ({ ...selection, doc, insertAt: selection.to }),
+    currentSelection: () => ({ ...selection, doc, insertAt: selection.to }),
     replaceRange: (from, to, text) => {
       doc = doc.slice(0, from) + text + doc.slice(to);
     },

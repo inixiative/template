@@ -90,6 +90,36 @@ describe('changing the kind of an email others override', () => {
     expect(edit.status).toBe(200);
   });
 
+  it('refuses a newly created parent that would change the kind under an existing override', async () => {
+    const slug = `notice-${nextFactorySequenceNumber()}`;
+    const { data: child } = await parseSuccessBody<EmailTemplate>(
+      await tenantFetch(
+        post(`/api/v1/organization/${org.id}/emailTemplates`, {
+          slug,
+          name: 'Ours',
+          subject: 'Hi',
+          mjml: CLEAN,
+          kind: 'activity',
+        }),
+      ),
+    );
+    const parent = await superadminFetch(
+      post('/api/admin/emailTemplate', {
+        slug,
+        name: 'Notice',
+        subject: 'Hi',
+        mjml: CLEAN,
+        ownerModel: 'default',
+        kind: 'system',
+      }),
+    );
+    expect(parent.status).toBe(422);
+    expect(
+      (await tenantFetch(patch(`/api/v1/emailTemplate/${child.id}`, { name: 'Renamed' }))).status,
+    ).toBe(200);
+    expect((await createDefault(slug)).kind).toBe('activity');
+  });
+
   it('lets the platform change the kind of an email nobody overrides', async () => {
     const parent = await createDefault(`notice-${nextFactorySequenceNumber()}`);
 

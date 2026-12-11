@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses primitive:sdk
  */
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { hashKey, useQuery } from '@tanstack/react-query';
 import { RENDER_WARNING_CODE } from '@template/email/preflight/renderWarningCode';
 import type { EmailTemplatePreview } from '@template/sdk';
 import { useDebounce } from '@template/ui/hooks/useDebounce';
@@ -26,7 +26,7 @@ type UseEmailTemplatePreviewArgs = {
   resetKey: string;
 };
 
-type LastGoodPreview = { resetKey: string; preview: EmailTemplatePreview };
+type LastGoodPreview = { scope: string; preview: EmailTemplatePreview };
 
 const preflightReportOf = (preview: EmailTemplatePreview): PreflightReport => ({
   groups: groupPreflightFindings(preview.findings),
@@ -41,51 +41,39 @@ export const useEmailTemplatePreview = ({
   enabled,
   resetKey,
 }: UseEmailTemplatePreviewArgs) => {
-  const { slug, locale, kind } = draft;
-  const debouncedMjml = useDebounce(draft.mjml, PREVIEW_DEBOUNCE_MS);
-  const debouncedSubject = useDebounce(draft.subject, PREVIEW_DEBOUNCE_MS);
-  const debouncedResetKey = useDebounce(resetKey, PREVIEW_DEBOUNCE_MS);
-  const isSwitchingDrafts = debouncedResetKey !== resetKey;
+  const { mjml, subject, slug, locale, kind } = draft;
+  const scope = hashKey([...emailAuthoringContextKey(context), resetKey]);
+  const snapshot = useMemo(
+    () => ({
+      scope,
+      body: { mjml, subject: subject || undefined, slug: slug || undefined, locale, kind },
+    }),
+    [scope, mjml, subject, slug, locale, kind],
+  );
+  const debounced = useDebounce(snapshot, PREVIEW_DEBOUNCE_MS);
+  const isSwitchingDrafts = debounced.scope !== scope;
+  const { body } = isSwitchingDrafts ? snapshot : debounced;
+  const canRender = enabled && !isSwitchingDrafts && body.mjml.trim().length > 0;
 
   const query = useQuery({
-    queryKey: [
-      'email-template-preview',
-      ...emailAuthoringContextKey(context),
-      debouncedMjml,
-      debouncedSubject ?? '',
-      slug ?? '',
-      locale ?? '',
-      kind ?? '',
-    ],
+    queryKey: ['email-template-preview', scope, body],
     queryFn: async (): Promise<EmailTemplatePreview> => {
-      const { data } = await emailAuthoringQueries(context).preview({
-        body: {
-          mjml: debouncedMjml,
-          subject: debouncedSubject || undefined,
-          slug: slug || undefined,
-          locale,
-          kind,
-        },
-      });
+      const { data } = await emailAuthoringQueries(context).preview({ body });
       return data;
     },
-    enabled: enabled && debouncedMjml.trim().length > 0,
+    enabled: canRender,
     retry: false,
-    placeholderData: keepPreviousData,
     staleTime: 30_000,
     gcTime: 30_000,
   });
 
   const [lastGood, setLastGood] = useState<LastGoodPreview | null>(null);
   useEffect(() => {
-    if (!query.data || query.isPlaceholderData || debouncedResetKey !== resetKey) return;
-    setLastGood({ resetKey, preview: query.data });
-  }, [query.data, query.isPlaceholderData, debouncedResetKey, resetKey]);
+    if (canRender && query.data) setLastGood({ scope, preview: query.data });
+  }, [query.data, canRender, scope]);
 
-  const settled = query.data && !query.isPlaceholderData ? query.data : null;
-  const current = settled ?? (lastGood?.resetKey === resetKey ? lastGood.preview : null);
-  const isHidden = debouncedMjml.trim().length === 0 || isSwitchingDrafts;
-  const shown = isHidden ? null : current;
+  const current = query.data ?? (lastGood?.scope === scope ? lastGood.preview : null);
+  const shown = canRender ? current : null;
   const report = useMemo(() => (shown ? preflightReportOf(shown) : null), [shown]);
 
   return {
@@ -93,11 +81,9 @@ export const useEmailTemplatePreview = ({
     subject: shown?.subject ?? null,
     previewText: shown?.previewText ?? null,
     report,
-    isStale:
-      shown !== null &&
-      (shown !== settled || debouncedMjml !== draft.mjml || debouncedSubject !== draft.subject),
+    isStale: shown !== null && (shown !== query.data || snapshot !== debounced),
     isRendering: query.isFetching || isSwitchingDrafts,
-    errorMessage: query.isError ? describeError(query.error).message : null,
-    refresh: query.refetch,
+    errorMessage: canRender && query.isError ? describeError(query.error).message : null,
+    refresh: () => (canRender ? query.refetch() : undefined),
   };
 };

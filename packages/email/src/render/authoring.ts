@@ -44,6 +44,7 @@ export { encodeHtmlEntities } from '@template/email/render/encodeHtmlEntities';
 export { type FieldToken, fieldTokenAt } from '@template/email/render/fieldTokenAt';
 export { isGuardFallbackText } from '@template/email/render/isGuardFallbackText';
 export { makeInheritedAttributeLookup } from '@template/email/render/makeInheritedAttributeLookup';
+export { maskHtmlComments } from '@template/email/render/maskHtmlComments';
 export { canNestMjml, MJML_CHILD_TAGS } from '@template/email/render/mjmlNesting';
 export { mjmlPreviewSource } from '@template/email/render/mjmlPreviewSource';
 export { mjmlPreviewText } from '@template/email/render/mjmlPreviewText';

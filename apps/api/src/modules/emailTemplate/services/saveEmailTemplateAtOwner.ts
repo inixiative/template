@@ -23,13 +23,9 @@ export const saveEmailTemplateAtOwner = (
   db.txn(
     async () => {
       const kind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, input);
-      await assertNoOverrideIsPinnedToChangingKind(owner, {
-        slug: input.slug,
-        locale: input.locale ?? 'en',
-        kind,
-      });
       await assertEmailTemplatePreflightPasses({ ...owner, ...input, kind });
       const { template } = await saveEmailTemplate({ ...input, kind, ...owner });
+      await assertNoOverrideIsPinnedToChangingKind(template);
       return template;
     },
     { timeout: 30_000 },

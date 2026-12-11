@@ -63,6 +63,13 @@ export const mjmlWithPreviewText = (mjml: string, text: string): string => {
   const head = root && findElement(mjml, 'mj-head', root.openEnd, root.closeStart);
   const preview = head && findElement(mjml, 'mj-preview', head.openEnd, head.closeStart);
   if (preview && !text) return spliceSourceRange(mjml, { from: preview.from, to: preview.to }, '');
+  const empty = preview ?? head;
+  if (text && empty && empty.openEnd === empty.to) {
+    const start = mjml.slice(empty.from, empty.openEnd).replace(/\s*\/>$/, '>');
+    const encoded = encodePreviewText(text);
+    const content = preview ? encoded : `<mj-preview>${encoded}</mj-preview>`;
+    return spliceSourceRange(mjml, empty, `${start}${content}</${empty.name}>`);
+  }
   if (preview) {
     return spliceSourceRange(
       mjml,

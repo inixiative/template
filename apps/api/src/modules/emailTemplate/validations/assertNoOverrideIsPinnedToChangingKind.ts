@@ -5,35 +5,27 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 
-import type { CommunicationKind } from '@template/db';
 import { db } from '@template/db';
-import { fetchEmailRowsAtOwner } from '@template/email/render/fetchEmailRowsAtOwner';
+import type { EmailTemplate } from '@template/db/generated/client/client';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
-import { type EmailOwnerRef, ownerScopeOfRow } from '@template/email/render/owner';
+import { ownerScopeOfRow } from '@template/email/render/owner';
 import { makeError } from '#/lib/errors';
 
 export const assertNoOverrideIsPinnedToChangingKind = async (
-  owner: EmailOwnerRef,
-  input: { slug: string; locale: string; kind?: CommunicationKind },
+  template: Pick<EmailTemplate, 'id' | 'slug' | 'locale' | 'kind'>,
 ): Promise<void> => {
-  if (!input.kind) return;
-  const { template: current } = await fetchEmailRowsAtOwner(input.slug, [], {
-    ...owner,
-    locale: input.locale,
-  });
-  if (!current || current.kind === input.kind) return;
   const sameSlugRows = await db.emailTemplate.findMany({
-    where: { slug: input.slug, locale: input.locale, id: { not: current.id } },
+    where: { slug: template.slug, locale: template.locale, kind: { not: template.kind } },
   });
   for (const row of sameSlugRows) {
     const overridden = await fetchTemplateInheritedThroughOwnerCascade(
-      input.slug,
+      template.slug,
       ownerScopeOfRow(row),
     );
-    if (overridden?.id !== current.id) continue;
+    if (overridden?.id !== template.id) continue;
     throw makeError({
       status: 422,
-      message: `Other emails override this ${current.kind} email and keep its kind, so its kind can't change.`,
+      message: `An existing override must keep its ${row.kind} kind.`,
     });
   }
 };

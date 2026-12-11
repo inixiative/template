@@ -19,7 +19,7 @@ export const insertImageAtCaret = async ({
   uploadImage: (file: File) => Promise<{ url?: string; error?: string }>;
 }): Promise<{ error?: string }> => {
   const editorAtPin = currentEditor();
-  const pinned = editorAtPin?.getSelection();
+  const pinned = editorAtPin?.currentSelection();
   if (!pinned) return {};
   const isCaret = pinned.from === pinned.to;
   const from = isCaret ? pinned.insertAt : pinned.from;
@@ -32,7 +32,7 @@ export const insertImageAtCaret = async ({
   if (!result.url) return { error: result.error ?? 'Image upload failed' };
 
   const editor = currentEditor();
-  if (!editor || editor !== editorAtPin || editor.getSelection().doc !== pinned.doc) {
+  if (!editor || editor !== editorAtPin || editor.currentSelection().doc !== pinned.doc) {
     return {
       error: 'The document changed while the image uploaded — place the caret and try again',
     };
