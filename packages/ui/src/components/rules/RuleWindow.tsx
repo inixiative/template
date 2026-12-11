@@ -27,7 +27,12 @@ export const RuleWindow = ({ windowControl }: RuleWindowProps) => {
         value={order?.field ?? NO_ORDER}
         onChange={(field) =>
           windowControl.setOrderBy(
-            field === NO_ORDER ? [] : [{ field, dir: order?.dir ?? 'asc' }, ...remainingOrder],
+            field === NO_ORDER
+              ? []
+              : [
+                  { field, dir: order?.dir ?? 'asc' },
+                  ...remainingOrder.filter((entry) => entry.field !== field),
+                ],
           )
         }
       />

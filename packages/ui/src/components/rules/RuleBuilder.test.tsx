@@ -188,6 +188,8 @@ describe('RuleBuilder', () => {
     expect(lastRule(onChange)).toMatchObject({
       all: [{ orderBy: [{ field: 'name', dir: 'desc' }, tieBreaker] }],
     });
+    fireEvent.change(screen.getByLabelText('Order by'), { target: { value: 'completed' } });
+    expect(lastRule(onChange)).toMatchObject({ all: [{ orderBy: [tieBreaker] }] });
   });
 
   test('removes a rule', () => {
