@@ -78,7 +78,10 @@ describe('recomputeAndStoreMissingComponentSlugs', () => {
       [DbAction.updateManyAndReturn],
       async () => {
         moved = true;
-        await db.$executeRaw`UPDATE "EmailTemplate" SET "updatedAt" = ${movedAt}, "mjml" = ${'Authored content'} WHERE "id" = ${template.id}`;
+        await db.emailTemplate.update({
+          where: { id: template.id },
+          data: { updatedAt: movedAt, mjml: 'Authored content' },
+        });
       },
     );
     expect(await recomputeAndStoreMissingComponentSlugs('EmailTemplate', template.id)).toBe(false);
@@ -95,7 +98,7 @@ describe('recomputeAndStoreMissingComponentSlugs', () => {
     const { entity: template } = await createEmailTemplate({
       mjml: '{{#component:a}}{{/component:a}}{{#component:b}}{{/component:b}}',
     });
-    await db.raw.emailComponent.update({
+    await db.emailComponent.update({
       where: { id: a.id },
       data: { deletedAt: new Date() },
     });

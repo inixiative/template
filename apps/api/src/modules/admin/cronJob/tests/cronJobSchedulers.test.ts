@@ -149,14 +149,13 @@ describe('admin cron writes refuse what BullMQ cannot schedule', () => {
     expect(await db.cronJob.findUnique({ where: { jobId } })).toBeNull();
   });
 
-  it('always lets a broken row be turned off', async () => {
+  it('lets an admin disable a schedule while its handler is unavailable', async () => {
     const cronJob = await createScheduledCronJob();
-    await db.raw.cronJob.update({ where: { id: cronJob.id }, data: { handler: 'renamedHandler' } });
+    const response = await fetch(
+      patch(`/api/admin/cronJob/${cronJob.id}`, { handler: 'retiredHandler', enabled: false }),
+    );
 
-    expect(
-      (await fetch(patch(`/api/admin/cronJob/${cronJob.id}`, { enabled: false }))).status,
-    ).toBe(200);
-
+    expect(response.status).toBe(200);
     expect(await jobs().schedulerOf(cronJob.jobId)).toBeNull();
   });
 });

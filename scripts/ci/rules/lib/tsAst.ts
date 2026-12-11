@@ -5,7 +5,7 @@
 import ts from 'typescript';
 
 export const parseTsxSource = (file: string, source: string): ts.SourceFile =>
-  ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
 
 export const unwrapExpression = (expression: ts.Expression): ts.Expression => {
   let current = expression;

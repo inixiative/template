@@ -1,8 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import type { Organization } from '@template/db/generated/client/client';
 import {
-  cleanupTouchedTables,
   createEmailComponent,
   createEmailTemplate,
   createOrganization,
@@ -62,10 +61,6 @@ describe('renderEmailTemplateWithFallback — the registry entry decides what an
       'branded',
       'Hi {{recipient.name}} {{data.brokenBrand}}',
     );
-  });
-
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
   });
 
   it('a clean render carries no issues', async () => {
@@ -169,14 +164,18 @@ describe('renderEmailTemplateWithFallback — the registry entry decides what an
     ).rejects.toBeInstanceOf(EmailRenderError);
   });
 
-  it('refreshes an unmarked template after a raw component deletion and preserves substitution', async () => {
+  it('refreshes an unmarked template after a component is soft-deleted and preserves substitution', async () => {
     const { entity: component } = await createEmailComponent({ slug: 'removed-child' });
     const { entity: template } = await createEmailTemplate({
+      componentSlugs: ['removed-child'],
       mjml: mjml('{{#component:removed-child}}{{/component:removed-child}}'),
       subject: 'Hello',
     });
     const expected = await renderEmailTemplateWithFallback('clean', platform, variables);
-    await db.raw.emailComponent.delete({ where: { id: component.id } });
+    await db.emailComponent.update({
+      where: { id: component.id },
+      data: { deletedAt: new Date() },
+    });
     const before = await db.emailTemplate.findUniqueOrThrow({ where: { id: template.id } });
     expect(before.missingComponentSlugs).toEqual([]);
     const rendered = await renderEmailTemplateWithFallback(
@@ -198,10 +197,14 @@ describe('renderEmailTemplateWithFallback — the registry entry decides what an
   it('refreshes an unmarked template while preserving the failed send outcome', async () => {
     const { entity: component } = await createEmailComponent({ slug: 'removed-fatal-child' });
     const { entity: template } = await createEmailTemplate({
+      componentSlugs: ['removed-fatal-child'],
       mjml: mjml('{{#component:removed-fatal-child}}{{/component:removed-fatal-child}}'),
       subject: 'Hello',
     });
-    await db.raw.emailComponent.delete({ where: { id: component.id } });
+    await db.emailComponent.update({
+      where: { id: component.id },
+      data: { deletedAt: new Date() },
+    });
     await expect(
       renderEmailTemplateWithFallback(template.slug, platform, variables, undefined, {
         onIssue: 'fail',
@@ -226,14 +229,15 @@ describe('renderEmailTemplateWithFallback — the registry entry decides what an
 
   it('skips recomputation for an already marked template and preserves its value and timestamp', async () => {
     const { entity: template } = await createEmailTemplate({
-      mjml: mjml('{{#component:already-missing}}{{/component:already-missing}}'),
+      mjml: mjml(
+        '{{#component:already-missing}}{{/component:already-missing}}{{#component:previously-missing}}{{/component:previously-missing}}',
+      ),
+      componentSlugs: ['already-missing', 'previously-missing'],
       subject: 'Hello',
     });
-    // Raw: the versioning hook restamps a row's own marker on every hooked write.
-    const marked = await db.raw.emailTemplate.update({
-      where: { id: template.id },
-      data: { missingComponentSlugs: ['already-missing', 'previously-missing'] },
-    });
+    await createEmailComponent({ slug: 'previously-missing' });
+    const marked = await db.emailTemplate.findUniqueOrThrow({ where: { id: template.id } });
+    expect(marked.missingComponentSlugs).toEqual(['already-missing', 'previously-missing']);
     const rendered = await renderEmailTemplateWithFallback(
       template.slug,
       platform,
@@ -344,10 +348,6 @@ describe("renderEmailTemplateWithFallback — rules evaluate through the owner's
     await saveForOrganization(organization.id, 'scoped-tag', taggedBlock(myTag.id));
     await saveForOrganization(organization.id, 'scoped-segment', inSegmentBlock(segment.id));
     await db.tag.update({ where: { id: goneTag.id }, data: { deletedAt: new Date() } });
-  });
-
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
   });
 
   it("a tag the owner can see matches; the same rule over another owner's tag does not", async () => {

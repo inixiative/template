@@ -488,11 +488,14 @@ const previous = await query.findUnique(db.user, { where: { id } });
 
 ## Client Methods
 
+Keep application code and fixtures on `db`. Use `db.txn()` for a transaction and `db.findForUpdate()` for row locks. A fixture created through `db.raw` bypasses audit, hooks and test tracking. The first tracked write can then clear it.
+
+Raw SQL on the scoped client still bypasses model hooks. The ordered-list primitive uses `$queryRaw` to shift positions and handles cache invalidation itself (see [Ordered List](HOOKS.md#ordered-list)). Outside the client implementation, every other raw operation needs an explicit reason in [the CI exemptions](../../scripts/ci/no-raw-transaction/exempt.txt), including tests. Prefer the ordinary write that reaches the state being tested.
+
 ```typescript
 import { db } from '@template/db';
 
 db.user.findMany()      // Uses txn if active, else raw
-db.raw.user.findMany()  // Always raw, bypasses txn
 db.scope(id, fn)        // Create AsyncLocalStorage context
 db.txn(fn)              // Start transaction
 db.onCommit(fns)        // Queue callbacks for after commit
