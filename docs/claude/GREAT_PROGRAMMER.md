@@ -87,7 +87,7 @@ Before editing code on any non-trivial change, write the flow in 10 lines of pla
 
 ---
 
-## Deep Modules, Honest Invariants, No Cutouts
+## Deep Modules, Primitives as Invariants, No Cutouts
 
 > "The best modules are those that provide powerful functionality yet have simple interfaces. I use the term deep to describe such modules."
 > — **John Ousterhout**, *A Philosophy of Software Design* (2018)
@@ -95,10 +95,12 @@ Before editing code on any non-trivial change, write the flow in 10 lines of pla
 > "Fools ignore complexity. Pragmatists suffer it. Some can avoid it. Geniuses remove it."
 > — **Alan Perlis**, *Epigrams on Programming* (1982)
 
-Never bolt an escape hatch (a skip-check flag, clamp bypass, legacy mode, or one-off carve-out) onto a primitive to accommodate a clumsy caller. Once a primitive makes an exception to its own guarantees, every caller has to audit the implementation to know whether the invariant still holds.
+When using a primitive, **treat it as an invariant.** Never bolt an escape hatch (a skip-check flag, clamp bypass, legacy mode, or one-off carve-out) onto a primitive or work around it to accommodate a clumsy caller. Once a primitive allows cutouts at the implementation level, its guarantees stop holding, every caller has to audit the internals, and you can no longer reason about the system.
 
-**Rejection test — No Special Cases, No Cutouts:**
-Does your change add a boolean flag, bypass option, or one-off carve-out to an existing primitive? Restate the requirement another way; if a sibling case behaves differently, you have a special case — fix the general rule instead.
+Changing a primitive is fine when it genuinely needs new capability or different semantics — **but only at its own level** (in the primitive itself, with its own design review and coherent contract), never by butchering or routing around it while implementing a consumer.
+
+**Rejection test — Primitives as Invariants, No Cutouts:**
+Does your change add a boolean flag, bypass option, workaround, or one-off carve-out around an existing primitive at the consumer level? If yes, stop: either compose the primitive honestly as written, or open a change to the primitive at its own level so the invariant stays whole. Restate the requirement another way; if a sibling case behaves differently, you have a special case — fix the general rule instead.
 
 ---
 
