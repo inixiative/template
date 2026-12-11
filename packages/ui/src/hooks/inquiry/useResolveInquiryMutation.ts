@@ -21,12 +21,11 @@ export const useResolveInquiryMutation = () => {
   const applyResolutionEffects = useInquiryResolutionEffects();
 
   return useOptimisticMutation<unknown, Error, ResolveVars>({
-    mutationFn: apiMutation(({ inquiry, status, resolution }: ResolveVars) =>
-      inquiryResolve({
+    mutationFn: ({ inquiry, status, resolution }: ResolveVars) =>
+      apiMutation(inquiryResolve<true>)({
         path: { id: inquiry.id },
         body: { ...resolution, status, expectedUpdatedAt: inquiry.updatedAt },
       }),
-    ),
     targets: ({ inquiry, status }) =>
       queryKeysToInvalidateWhenTargetMutates[inquiry.type](inquiry).map((queryKey) => ({
         queryKey,

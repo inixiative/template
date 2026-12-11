@@ -25,6 +25,9 @@ const includeBothSides = {
   targetUser: true,
   targetOrganization: true,
   targetSpace: true,
+  // A membership is a real owner. Supply its identity without disclosing the member's role.
+  targetOrganizationUser: { select: { id: true, organizationId: true, userId: true } },
+  targetSpaceUser: { select: { id: true, organizationId: true, spaceId: true, userId: true } },
   targetIntegration: true,
   targetToken: withoutKeyHash,
   targetProject: true,

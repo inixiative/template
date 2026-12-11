@@ -107,6 +107,28 @@ const statusOf = async (inquiry: Inquiry) =>
   (await db.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } })).status;
 
 describe('changeEntitlements: a request addressed to the record whose entitlements change (Aron, 2026-11-16)', () => {
+  it('includes the actual member identity on the target without a role or token hash', async () => {
+    const { entity: memberToken } = await createToken({
+      ownerModel: 'OrganizationUser',
+      organizationId: organization.id,
+      userId: requester.user.id,
+      role: 'viewer',
+    });
+    const response = await ask(requester, { targetModel: 'Token', targetTokenId: memberToken.id });
+    expect(response.status).toBe(201);
+    const { data } = await parseSuccessBody<{
+      targetOrganizationUser: object;
+      targetToken: object;
+    }>(response);
+    expect(data.targetOrganizationUser).toEqual({
+      id: requester.member.id,
+      userId: requester.user.id,
+      organizationId: organization.id,
+    });
+    expect(data.targetToken).not.toHaveProperty('keyHash');
+    expect(data.targetToken).not.toHaveProperty('organizationUser');
+  });
+
   it('someone who can read the token asks from their own inbox; it carries the token and its organization; one open request per asker and record', async () => {
     const target = { targetModel: 'Token', targetTokenId: token.id };
     const response = await ask(requester, target);

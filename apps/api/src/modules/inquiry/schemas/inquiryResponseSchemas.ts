@@ -9,11 +9,14 @@ import {
   InquiryScalarSchema,
   IntegrationScalarSchema,
   OrganizationScalarSchema,
+  OrganizationUserScalarSchema,
   ProjectScalarSchema,
   SpaceScalarSchema,
+  SpaceUserScalarSchema,
   TokenScalarSchema,
 } from '@template/db';
 import { auditLogResponseSchema } from '#/modules/admin/auditLog/schemas/auditLogResponseSchema';
+import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { userResponseSchema } from '#/modules/user/schemas/userResponseSchema';
 
 const tokenPartySchema = TokenScalarSchema.omit({ keyHash: true }).nullable();
@@ -28,6 +31,12 @@ const bothSides = {
   targetUser: userResponseSchema.nullable(),
   targetOrganization: OrganizationScalarSchema.nullable(),
   targetSpace: SpaceScalarSchema.nullable(),
+  targetOrganizationUser: OrganizationUserScalarSchema.pick(
+    includeInquiryResponse.targetOrganizationUser.select,
+  ).nullable(),
+  targetSpaceUser: SpaceUserScalarSchema.pick(
+    includeInquiryResponse.targetSpaceUser.select,
+  ).nullable(),
   targetIntegration: IntegrationScalarSchema.nullable(),
   targetToken: tokenPartySchema,
   targetProject: ProjectScalarSchema.nullable(),

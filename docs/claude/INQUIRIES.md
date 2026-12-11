@@ -398,6 +398,8 @@ This allows per-type permission rules (e.g. `inviteOrganizationUser` with a high
 
 ## Frontend
 
+Inquiry lists return the parties and their owners side by side. The target membership includes its ID and foreign keys only. On receipt, `inquiryQuery` calls `hydrateFromIncludes` for each item. It gives the permissions hydrator only that item's included rows, so the existing ReBAC checks follow the matching relations without another request. A missing membership stays missing. The API still hydrates from the database for its own checks.
+
 ### Constants and utilities (`packages/ui/src/lib/inquiries/queryKeys.ts`)
 
 ```typescript
@@ -472,7 +474,7 @@ All buttons are disabled when `useCanActOnInquiry(inquiry, 'send', 'source')` is
 <InquiryTargetControls inquiry={InquiryItem} size? />
 ```
 
-Renders Approve / Decline buttons, plus Review when the type registers a `target.review` component. Visible when not terminal and status is `sent` or `changesRequested`. Disabled when `useCanActOnInquiry(inquiry, 'resolve', 'target')` is false.
+Renders Approve and Decline. A registered review replaces quick approval unless the type allows `canApproveWithoutReview` (an optional transfer slug). Permission requests send the complete selected rows and removal IDs with the version shown in the dialog. To grant nothing, decline. Visible when not terminal and status is `sent` or `changesRequested`. Disabled when `useCanActOnInquiry(inquiry, 'resolve', 'target')` is false.
 
 #### Per-type UI registry (`packages/ui/src/lib/inquiries/registry.ts`)
 

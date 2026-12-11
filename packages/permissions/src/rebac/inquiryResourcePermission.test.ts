@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { fieldOf, relationTarget } from '@inixiative/field-map';
 import { type Condition, Operator } from '@inixiative/json-rules';
-import { type HydratedRecord, resourceOfModel } from '@template/db';
+import { type HydratedRecord, resourceOfModel, toAccessor } from '@template/db';
 import { InquiryType, Role } from '@template/db/generated/client/enums';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
@@ -11,6 +11,7 @@ import {
   type Permix,
 } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
+import { hydrateFromIncludes } from '@template/permissions/rebac/hydrateFromIncludes';
 import {
   inquiryPartyRule,
   inquiryResourcePermissionFromParties,
@@ -274,6 +275,146 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
       false,
     );
     expect(can(await principal({ organization: 'owner' }), transferSpace, 'resolve')).toBe(false);
+  });
+
+  it('uses the same owner action on the list row as on the hydrated target', async () => {
+    const user = { id: 'u2' };
+    const flatSpace = { id: space.id, organizationId: organization.id };
+    const people = [
+      await principal({ organization: 'admin' }),
+      await principal({ organization: 'owner' }),
+      await principal({ space: 'admin' }),
+      await principal({}, user.id),
+      await principal({ otherOrganization: 'owner' }),
+    ];
+    const operator = createPermissions();
+    await operator.setup([{ resource: 'db:User', id: user.id, actions: { operate: true } }]);
+    operator.setActor({ model: ActorModel.User, record: { id: 'operator' } });
+    people.push(operator);
+
+    const organizationKeys = { organizationId: organization.id };
+    const spaceKeys = { ...organizationKeys, spaceId: space.id };
+    const userKeys = { userId: user.id };
+    for (const [ownerModel, keys, links] of [
+      ['User', userKeys, { user }],
+      ['Organization', organizationKeys, { organization }],
+      ['Space', spaceKeys, { organization, space }],
+      [
+        'OrganizationUser',
+        { ...organizationKeys, ...userKeys },
+        { user, organization, organizationUser: { user, organization } },
+      ],
+      [
+        'SpaceUser',
+        { ...spaceKeys, ...userKeys },
+        { user, organization, space, spaceUser: { user, space } },
+      ],
+    ] as const) {
+      const integration = { id: 'g', ownerModel, ...keys };
+      const token = { id: 't', ownerModel, ...keys };
+      const integrationOwned = {
+        ...token,
+        ownerModel: 'Integration',
+        integrationId: integration.id,
+      };
+      for (const [targetModel, target, nested] of [
+        ['Token', token, { ...token, ...links }],
+        [
+          'Token',
+          integrationOwned,
+          { ...integrationOwned, ...links, integration: { ...integration, ...links } },
+        ],
+        ['Integration', integration, { ...integration, ...links }],
+      ] as const) {
+        const row = await hydrateFromIncludes('Inquiry', {
+          type: 'changeEntitlements',
+          targetModel,
+          [`target${targetModel}Id`]: target.id,
+          targetUserId: 'userId' in keys ? user.id : null,
+          targetOrganizationId: 'organizationId' in keys ? organization.id : null,
+          targetSpaceId: 'spaceId' in keys ? flatSpace.id : null,
+          targetOrganizationUser: ownerModel === 'OrganizationUser' ? { id: 'ou', ...keys } : null,
+          targetSpaceUser: ownerModel === 'SpaceUser' ? { id: 'su', ...keys } : null,
+          ...('integrationId' in target ? { targetIntegrationId: integration.id } : {}),
+          targetUser: 'userId' in keys ? user : null,
+          targetOrganization: 'organizationId' in keys ? organization : null,
+          targetSpace: 'spaceId' in keys ? flatSpace : null,
+          targetIntegration: 'integrationId' in target ? integration : null,
+          [`target${targetModel}`]: target,
+        });
+        const action = targetModel === 'Token' ? 'delete' : 'manage';
+        for (const actor of people) {
+          expect(can(actor, row, 'resolve')).toBe(
+            check(actor, toAccessor(targetModel), nested, action),
+          );
+        }
+      }
+    }
+  });
+
+  it('links the organization that holds the space without turning organization read into space read', async () => {
+    const viewer = await principal({ organization: 'viewer' });
+    const rule = { 'db:Space': { read: { rel: 'organization', action: 'read' } } };
+    const listRow = {
+      type: 'changeEntitlements',
+      sourceModel: 'User',
+      sourceUserId: 'u1',
+      sourceUser: { id: 'u1' },
+      targetModel: 'Integration',
+      targetIntegrationId: 'g',
+      targetOrganizationId: organization.id,
+      targetSpaceId: space.id,
+      targetSpace: { id: space.id, organizationId: organization.id },
+      targetIntegration: {
+        id: 'g',
+        ownerModel: 'Space',
+        organizationId: organization.id,
+        spaceId: space.id,
+      },
+    };
+    const withRule = {
+      ...listRow,
+      targetOrganization: { ...organization, tenantPermissionRules: rule },
+    };
+    const linked = await hydrateFromIncludes('Inquiry', withRule);
+    expect(can(viewer, linked, 'send')).toBe(true);
+    expect(can(viewer, linked, 'resolve')).toBe(false);
+    expect(withRule.targetSpace).not.toHaveProperty('organization');
+    expect(withRule.targetIntegration).not.toHaveProperty('space');
+    for (const targetOrganization of [
+      organization,
+      null,
+      { ...otherOrganization, tenantPermissionRules: rule },
+    ]) {
+      const withoutGrant = await hydrateFromIncludes('Inquiry', { ...listRow, targetOrganization });
+      expect(can(viewer, withoutGrant, 'send')).toBe(false);
+    }
+  });
+
+  it('requires the real matching membership to exercise tenant ownership of a member token', async () => {
+    const owner = await principal({ organization: 'owner' });
+    const row = {
+      type: 'changeEntitlements',
+      targetModel: 'Token',
+      targetTokenId: 't',
+      targetOrganizationId: organization.id,
+      targetOrganization: organization,
+      targetUserId: 'u2',
+      targetUser: { id: 'u2' },
+      targetToken: {
+        id: 't',
+        ownerModel: 'OrganizationUser',
+        organizationId: organization.id,
+        userId: 'u2',
+      },
+    };
+    for (const targetOrganizationUser of [
+      null,
+      { id: 'wrong', userId: 'u3', organizationId: organization.id },
+    ]) {
+      const linked = await hydrateFromIncludes('Inquiry', { ...row, targetOrganizationUser });
+      expect(can(owner, linked, 'resolve')).toBe(false);
+    }
   });
 
   it("an organization reads what its token received after the token is deleted, and never a member's", async () => {
