@@ -208,7 +208,7 @@
       "dependencies": {
         "@inixiative/field-map": "^0.1.2",
         "@inixiative/json-rules": "^4.9.3",
-        "@inixiative/rules-builder": "^0.38.0",
+        "@inixiative/rules-builder": "^0.39.0",
         "@inixiative/vcr": "^0.1.0",
         "@template/db": "workspace:*",
         "@template/shared": "workspace:*",
@@ -302,7 +302,7 @@
         "@ariakit/react": "^0.4.22",
         "@iconify/react": "^6.0.2",
         "@inixiative/integrations": "^0.4.3",
-        "@inixiative/rules-builder": "^0.38.0",
+        "@inixiative/rules-builder": "^0.39.0",
         "@opentelemetry/api": "^1.9.0",
         "@opentelemetry/core": "^2.6.0",
         "@opentelemetry/sdk-trace-base": "^2.6.0",
@@ -688,7 +688,7 @@
 
     "@inixiative/permissions": ["@inixiative/permissions@0.30.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2", "@inixiative/json-rules": "^4.7.0", "lodash-es": "^4.17.21" }, "peerDependencies": { "typescript": ">=6.0.0" }, "optionalPeers": ["typescript"] }, "sha512-Tyb9mc62d0MvHNp9/8IOjvUUgQ8DfIRIcCWuH3djKImx1UZr5LAdmq4on0w4a1Wj6ejkyexgcpuui3Q6PaUyGQ=="],
 
-    "@inixiative/rules-builder": ["@inixiative/rules-builder@0.38.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2" }, "peerDependencies": { "@inixiative/json-rules": "^4.9.3", "@inixiative/permissions": "^0.30.0", "react": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["@inixiative/permissions"] }, "sha512-Boh1M9fz578BfYIVZ6gmP+dHDD+2qecJJUDTqtZHhuEG9KHKPoFr4+1ZG8qCwzF0YJSIWvEo5zXk3aD3+iO9zQ=="],
+    "@inixiative/rules-builder": ["@inixiative/rules-builder@0.39.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2" }, "peerDependencies": { "@inixiative/json-rules": "^4.9.3", "@inixiative/permissions": "^0.30.0", "react": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["@inixiative/permissions"] }, "sha512-ALFP5Zk+kWmuqTwTv8lHWHhRWkiUc1obI1G2UxHzNhSlqGdDtn/ZGtJb4i2wJqaTjo87cz/qirf1C2uQ9oUXBw=="],
 
     "@inixiative/signet": ["@inixiative/signet@0.31.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2", "jose": "^6.2.3" }, "peerDependencies": { "@inixiative/json-rules": "^4.2.0", "zod": "^4.3.6" } }, "sha512-i0u2MdqFM7zvcxQFJvKzmarWWe0cuEHqtUtKkVhN7PvpWJdlV2HYcwHYGj96BT/VGZT8+CISrDrIOqw+bzh9lg=="],
 
