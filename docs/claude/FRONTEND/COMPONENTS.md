@@ -16,6 +16,7 @@
   - [Loading states](#loading-states)
   - [DropdownMenu](#dropdownmenu)
   - [Select and SearchableSelect](#select-and-searchableselect)
+  - [RuleBuilder](#rulebuilder)
   - [Others](#others)
 - [Settings](#settings)
 - [Modals and Pages](#modals-and-pages)
@@ -228,9 +229,11 @@ Ariakit menu: `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` (`ali
 
 ### Select and SearchableSelect
 
-`Select` takes `options`, `value`, `onChange(value)`.
+`Select` takes `options`, `value`, `onChange(value)`. `placeholder` shows a disabled first option while nothing is chosen.
 
 `SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API and pass the results back as `options`. The selected label stays visible after the results change.
+
+An option may carry an `icon` (text, such as an emoji, drawn before the label) and a `group`; options are listed under their group's heading, in the order the groups first appear. With `multiple`, `value` is an array and `onChange` receives the array.
 
 ```typescript
 const [search, setSearch] = useState('');
@@ -248,6 +251,14 @@ const { data, isFetching } = useQuery({
   isLoading={isFetching}
   placeholder="Choose a person"
 />
+```
+
+### RuleBuilder
+
+`RuleBuilder` (`components/rules`) renders a json-rules condition over `@inixiative/rules-builder`'s headless `useRuleBuilder`, and takes its options as props (`source`, `defaultValue`, `onChange`, `decoration`, labels…). It is a thin renderer: one component per node the library emits (`RuleGroup`, `RuleLeaf`, `RuleArray`, `RuleIf`, `RulePreset`), with field, operator and value controls read straight off the node. What is offered at each step and its wording come from the library: fields, operators, values, list operators, aggregates, which input each value takes (`value.input`), how typed text becomes a value (`parseText`), relative dates (`value.dateWindow`), and the labels of every choice (all/any, compare to, date references and units, sort direction; `CONTROL_LABELS`). To change any of them, pass label options to `useRuleBuilder` or change the library; never filter, relabel or re-derive them in the renderer. The renderer picks the component for each input, lays it out, and names it for screen readers.
+
+```tsx
+<RuleBuilder source={source} defaultValue={rule} onChange={setRule} />
 ```
 
 ### Others

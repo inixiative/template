@@ -22,7 +22,7 @@ const Harness = ({
 }: {
   onChange?: (value: string) => void;
   onSearch?: (query: string) => void;
-  options?: typeof people;
+  options?: { value: string; label: string; group?: string; icon?: string }[];
 }) => {
   const [value, setValue] = useState('');
   return (
@@ -94,6 +94,63 @@ describe('SearchableSelect', () => {
 
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toContain('Alan Turing'),
+    );
+  });
+
+  test('draws grouped options under their group label and searches the group name', async () => {
+    render(
+      <Harness
+        options={[
+          { value: 'ada', label: 'Ada Lovelace', group: 'Mathematicians' },
+          { value: 'grace', label: 'Grace Hopper', group: 'Engineers' },
+        ]}
+      />,
+    );
+    const search = await openPopover();
+    expect(screen.getByText('Mathematicians')).toBeTruthy();
+    expect(screen.getByText('Engineers')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'engin' } });
+    await waitFor(() => expect(screen.queryByText('Ada Lovelace')).toBeNull());
+    expect(screen.getByText('Grace Hopper')).toBeTruthy();
+  });
+
+  test('shows an option icon in the list and on the trigger once selected', async () => {
+    render(<Harness options={[{ value: 'ada', label: 'Ada Lovelace', icon: '★' }]} />);
+    await openPopover();
+    fireEvent.click(screen.getByText('Ada Lovelace'));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toBe('★Ada Lovelace'),
+    );
+  });
+
+  test('selects several values when multiple', async () => {
+    const onChange = mock((_value: string[]) => {});
+    const MultipleHarness = () => {
+      const [value, setValue] = useState<string[]>([]);
+      return (
+        <SearchableSelect
+          multiple
+          aria-label="Person"
+          options={people}
+          value={value}
+          onChange={(next) => {
+            setValue(next);
+            onChange(next);
+          }}
+        />
+      );
+    };
+    render(<MultipleHarness />);
+    await openPopover();
+    fireEvent.click(screen.getByText('Ada Lovelace'));
+    fireEvent.click(screen.getByText('Grace Hopper'));
+
+    expect(onChange).toHaveBeenLastCalledWith(['ada', 'grace']);
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toContain(
+        'Ada Lovelace, Grace Hopper',
+      ),
     );
   });
 });
