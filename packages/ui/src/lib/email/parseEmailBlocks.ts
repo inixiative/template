@@ -91,6 +91,7 @@ const leafBlock = (mjml: string, child: MjmlChild, placement: Placement): EmailB
       href: tagAttributeValue(openTag, 'href') ?? '',
     };
   }
+  if (child.name === 'mj-spacer') return { ...base, kind: 'spacer' };
   if (child.name === 'mj-divider') return { ...base, kind: 'divider' };
   return { ...base, kind: 'custom' };
 };

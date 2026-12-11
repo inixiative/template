@@ -10,7 +10,7 @@ import {
   IF,
   parseIfBlock,
 } from '@template/email/render/authoring';
-import { fieldLabel } from '@template/ui/lib/email/fieldLabel';
+import { type EmailFieldLabels, fieldLabel } from '@template/ui/lib/email/fieldLabel';
 
 const isDirectiveMarkerAt = (body: string, at: number): boolean =>
   body.startsWith('{{#', at) || body.startsWith('{{/', at) || body.startsWith('{{else', at);
@@ -37,13 +37,13 @@ const flattenDirectives = (body: string): string => {
   return out;
 };
 
-const replaceFieldTokensWithLabels = (source: string): string => {
+const replaceFieldTokensWithLabels = (source: string, labels?: EmailFieldLabels): string => {
   let out = '';
   let at = 0;
   while (at < source.length) {
     const token = fieldTokenAt(source, at);
     if (token) {
-      out += fieldLabel(token.expr);
+      out += fieldLabel(token.expr, labels);
       at += token.length;
       continue;
     }
@@ -58,8 +58,8 @@ const htmlToText = (html: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-export const summarizeDirectiveContent = (body: string): string => {
-  const readable = replaceFieldTokensWithLabels(flattenDirectives(body));
+export const summarizeDirectiveContent = (body: string, labels?: EmailFieldLabels): string => {
+  const readable = replaceFieldTokensWithLabels(flattenDirectives(body), labels);
   const link = /<a\b[^>]*>([\s\S]*?)<\/a>/i.exec(readable);
   if (!link) return htmlToText(readable) || 'Nothing';
   const linkText = htmlToText(link[1] ?? '');

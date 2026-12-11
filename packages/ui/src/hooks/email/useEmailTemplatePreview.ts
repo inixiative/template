@@ -35,6 +35,14 @@ const preflightReportOf = (preview: EmailTemplatePreview): PreflightReport => ({
     .length,
 });
 
+const preflightStatus = (report: PreflightReport | null, pending: boolean, failed: boolean) => {
+  if (pending) return 'pending';
+  if (failed) return 'failed';
+  if (!report) return 'unchecked';
+  if (report.summary.errors) return 'blocked';
+  return report.summary.warnings ? 'warnings' : 'ready';
+};
+
 export const useEmailTemplatePreview = ({
   context,
   draft,
@@ -77,6 +85,11 @@ export const useEmailTemplatePreview = ({
   const report = useMemo(() => (shown ? preflightReportOf(shown) : null), [shown]);
 
   return {
+    preflightStatus: preflightStatus(
+      report,
+      enabled && (snapshot !== debounced || query.isFetching || (canRender && query.isPending)),
+      canRender && query.isError,
+    ),
     html: shown?.html ?? null,
     subject: shown?.subject ?? null,
     previewText: shown?.previewText ?? null,

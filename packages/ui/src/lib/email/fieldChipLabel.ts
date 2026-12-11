@@ -4,7 +4,11 @@
  * @partOf feature:email
  * @uses none
  */
-import { fieldLabel } from '@template/ui/lib/email/fieldLabel';
+import { type EmailFieldLabels, fieldLabel } from '@template/ui/lib/email/fieldLabel';
 
-export const fieldChipLabel = (expr: string, fallback: string | null): string =>
-  fallback === null ? fieldLabel(expr) : `${fieldLabel(expr)} (or “${fallback}”)`;
+export const fieldChipLabel = (
+  expr: string,
+  fallback: string | null,
+  labels?: EmailFieldLabels,
+): string =>
+  fallback === null ? fieldLabel(expr, labels) : `${fieldLabel(expr, labels)} (or “${fallback}”)`;

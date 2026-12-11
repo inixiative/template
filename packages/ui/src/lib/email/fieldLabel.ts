@@ -12,8 +12,12 @@ const ROOT_LABELS: Record<string, string> = {
   system: 'Email',
 };
 
-export const fieldLabel = (expr: string): string => {
+export type EmailFieldLabels = ReadonlyMap<string, string>;
+
+export const fieldLabel = (expr: string, labels?: EmailFieldLabels): string => {
   const path = expr.startsWith('datetime ') ? (expr.split(/\s+/)[1] ?? expr) : expr;
+  const label = labels?.get(path);
+  if (label) return label;
   const [root = '', ...rest] = path.split('.');
   const scope = root === 'data' ? rest.shift() : root;
   const prefix = scope ? (ROOT_LABELS[scope] ?? upperFirst(lowerCase(scope))) : '';

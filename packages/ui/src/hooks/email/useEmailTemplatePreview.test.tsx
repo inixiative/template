@@ -171,6 +171,7 @@ describe('useEmailTemplatePreview', () => {
 
     rerender(withDraft({ mjml: '<mjml>edited</mjml>' }));
     expect(result.current.isStale).toBe(true);
+    expect(result.current.preflightStatus).toBe('pending');
     await waitFor(() => expect(result.current.isStale).toBe(false), SETTLED);
     expect(requests.at(-1)?.body.mjml).toBe('<mjml>edited</mjml>');
   });
@@ -219,7 +220,19 @@ describe('useEmailTemplatePreview', () => {
     const { result } = renderPreview();
 
     await waitFor(() => expect(result.current.errorMessage).toBe('Preview exploded'), SETTLED);
+    expect(result.current.preflightStatus).toBe('failed');
     expect(result.current.report).toBeNull();
+  });
+
+  it.each([
+    [[], 'ready'],
+    [[SUBJECT_MISSING], 'blocked'],
+    [[{ ...SUBJECT_MISSING, severity: 'warning' as const }], 'warnings'],
+  ] as const)('uses the current preview for readiness %j', async (findings, status) => {
+    respondWith([...findings]);
+    const { result } = renderPreview();
+    await waitFor(() => expect(result.current.preflightStatus).toBe(status), SETTLED);
+    expect(requests).toHaveLength(1);
   });
 
   it('stays quiet while disabled', async () => {

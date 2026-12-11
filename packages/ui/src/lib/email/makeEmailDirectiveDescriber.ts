@@ -7,7 +7,7 @@
 import type { Lens, LensNarrowing } from '@inixiative/json-rules';
 import { lensScopeSurface } from '@inixiative/rules-builder';
 import { EACH, IF, parseIfBlock } from '@template/email/render/authoring';
-import { fieldLabel } from '@template/ui/lib/email/fieldLabel';
+import { type EmailFieldLabels, fieldLabel } from '@template/ui/lib/email/fieldLabel';
 import { summarizeDirectiveContent } from '@template/ui/lib/email/summarizeDirectiveContent';
 import { UNDESCRIBED_CONDITION } from '@template/ui/lib/email/undescribedCondition';
 import { lowerCase } from 'lodash-es';
@@ -86,12 +86,16 @@ const UNREADABLE_CONDITION: EmailDirectiveDescription = {
 
 export const makeEmailDirectiveDescriber = (
   lens: Lens | LensNarrowing | null,
+  labels?: EmailFieldLabels,
 ): EmailDirectiveDescriber => {
   const owners = new Map<string, OwnedField | null>();
   const ownerOf = (field: string) => {
     if (!lens) return null;
     if (!owners.has(field)) owners.set(field, ownedFieldOf(lens, field));
-    return owners.get(field) ?? null;
+    const owner = owners.get(field);
+    const label = labels?.get(field);
+    if (owner && label) return { ...owner, label: label.toLowerCase() };
+    return owner ?? null;
   };
 
   return (raw) => {
@@ -104,7 +108,7 @@ export const makeEmailDirectiveDescriber = (
     const owned = leaf ? ownerOf(leaf.field) : null;
     const condition = leaf && owned ? describeLeaf(leaf, owned) : null;
     return {
-      content: summarizeDirectiveContent(first.body),
+      content: summarizeDirectiveContent(first.body, labels),
       condition: condition ?? UNDESCRIBED_CONDITION,
       isDescribed: condition !== null,
     };

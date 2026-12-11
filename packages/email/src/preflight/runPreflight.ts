@@ -54,7 +54,7 @@ export const runPreflight = async (
   input: PreflightInput,
   checks: readonly PreflightCheck[] = ALL_PREFLIGHT_CHECKS,
 ): Promise<PreflightResult> => {
-  const checked = await runChecks(input, checks);
+  const checked = [...(input.dependentFindings ?? []), ...(await runChecks(input, checks))];
   const { draft } = input;
   const findings =
     draft === undefined

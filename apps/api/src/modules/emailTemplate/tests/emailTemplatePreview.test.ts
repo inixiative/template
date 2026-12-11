@@ -40,6 +40,59 @@ type Body = {
 };
 
 describe('emailTemplatePreview', () => {
+  it('locates an empty image source and respects inherited defaults', async () => {
+    const image = '<mj-image alt="Logo" src=" " />';
+    const mjml = COMPLETE.replace(/<mj-image[^>]*>/, image);
+    const result = await emailTemplatePreview({ mjml, subject: 'Digest' });
+    const from = mjml.indexOf(image);
+    expect(result.findings).toMatchObject([
+      {
+        code: 'image.src.missing',
+        severity: 'error',
+        ranges: [{ from, to: from + image.length }],
+      },
+    ]);
+    const inherited = mjml
+      .replace(' src=" "', '')
+      .replace(
+        '<mj-head>',
+        '<mj-head><mj-attributes><mj-image src="https://example.com/i.png" /></mj-attributes>',
+      );
+    expect(
+      (await emailTemplatePreview({ mjml: inherited, subject: 'Digest' })).summary.errors,
+    ).toBe(0);
+  });
+
+  it('names affected templates at this owner once, without committing a component', async () => {
+    const slug = 'digest';
+    const reference = '{{#component:banner}}{{/component:banner}}';
+    const dependent = {
+      locale: 'en',
+      subject: 'Digest',
+      mjml: COMPLETE.replace('<mj-text>Hello {{recipient.name}}</mj-text>', reference),
+      componentSlugs: ['banner'],
+    };
+    await createEmailTemplate({ ...dependent, slug, ownerModel: 'default' });
+    const { entity: organization } = await createOrganization();
+    await createEmailTemplate(
+      { ...dependent, slug: 'private-digest', ownerModel: 'Organization' },
+      { organization },
+    );
+    const result = await emailTemplatePreview({
+      subject: 'Invitation',
+      mjml: COMPLETE.replace(
+        '<mj-text>Hello {{recipient.name}}</mj-text>',
+        '{{#component:banner}}<mj-text>{{data.invalid}}</mj-text>{{/component:banner}}',
+      ),
+    });
+    const failures = result.findings.filter(
+      (finding) => finding.code === 'component.dependent.invalid',
+    );
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({ severity: 'error', location: slug });
+    expect(failures[0]?.message).toContain(slug);
+  });
+
   it('a complete draft comes back clean', async () => {
     const result = await emailTemplatePreview({ mjml: COMPLETE, subject: 'Your weekly digest' });
 

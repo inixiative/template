@@ -31,6 +31,7 @@ export type PreflightInput = {
   tokenUnresolvedSeverity?: PreflightSeverity;
   unsubscribeSeverity?: PreflightSeverity;
   draft?: PreflightDraft;
+  dependentFindings?: PreflightFinding[];
 };
 
 // The email as its author wrote it, before components expand and fields interpolate.

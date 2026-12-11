@@ -440,6 +440,10 @@ in the save path; R-2026-12-01-01).
 | `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path |
 | `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row; the slug falls back to the tier above, so delete is "reset to default" |
 
+**Headless editing.** `useEmailVariableScope` searches the current lens and loop, supplies field labels and inserts the scoped snippet at the editor selection. `makeEmailBlockEditor` keeps block keys in memory for a single draft. Use its document for diagnostics and its blocks for delayed image uploads. Create a new editor after replacing the source. Removal can be undone until the next edit. `pastedTextToEmailDraft` accepts a subject, preview text, plain paragraphs and standalone HTTPS images. It lists unrecognized fields for review and leaves saving to the caller.
+
+`useEmailTemplatePreview.preflightStatus` distinguishes unchecked, pending, failed, blocked, warnings and ready. Only the current draft can be ready. Missing image sources block a save, missing alt text warns, and component failures identify affected templates at this owner and locale.
+
 **Every save goes through `saveEmailTemplate`**, inside one transaction with
 `assertEmailTemplatePreflightPasses`: a draft with a preflight error is refused (422) before it is
 written. Preview and the save gate share one service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). A marketing email (`kind:

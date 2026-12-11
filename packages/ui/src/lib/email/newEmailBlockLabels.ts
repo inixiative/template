@@ -11,5 +11,6 @@ export const NEW_EMAIL_BLOCK_LABELS: Record<NewEmailBlockKind, string> = {
   text: 'Text',
   button: 'Button',
   image: 'Image',
+  spacer: 'Spacer',
   divider: 'Divider',
 };

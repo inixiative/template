@@ -4,6 +4,8 @@
  * @partOf feature:email
  * @uses none
  */
+import { newEmailBlockSource } from '@template/ui/lib/email/newEmailBlockSource';
+
 export type MjmlBlock = {
   label: string;
   tag: string;
@@ -45,7 +47,7 @@ export const MJML_BLOCKS: readonly MjmlBlock[] = [
     needsImage: true,
   },
   { label: 'Divider', tag: 'mj-divider', snippet: '<mj-divider />' },
-  { label: 'Spacer', tag: 'mj-spacer', snippet: '<mj-spacer height="20px" />' },
+  { label: 'Spacer', tag: 'mj-spacer', snippet: newEmailBlockSource('spacer') },
   {
     label: 'Social',
     tag: 'mj-social',

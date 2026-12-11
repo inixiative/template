@@ -4,11 +4,13 @@
  * @partOf feature:email
  * @uses none
  */
-export const DEFAULT_MJML_SKELETON = `<mjml>
+export const defaultMjmlSkeleton = (
+  content = '<mj-text>Start writing your email…</mj-text>',
+) => `<mjml>
   <mj-body>
     <mj-section>
       <mj-column>
-        <mj-text>Start writing your email…</mj-text>
+        ${content}
       </mj-column>
     </mj-section>
   </mj-body>

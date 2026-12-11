@@ -5,13 +5,18 @@
  * @uses infrastructure:prisma, primitive:shared
  */
 import { deadRuleReferences } from '@template/db';
-import { decompose } from '@template/email/render/decompose';
+import { DependentTemplateError } from '@template/email/errors/DependentTemplateError';
+import type { PreflightFinding } from '@template/email/preflight';
+import { decomposeNodes } from '@template/email/render/decompose';
 import type { RuleErrorSink } from '@template/email/render/evaluateTemplate';
 import { expandComponentTagsWithFetcher } from '@template/email/render/expandComponentTags';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
 import { interpolate, type Variables } from '@template/email/render/interpolate';
+import { collectSlugsFromNodes } from '@template/email/render/nodes';
 import type { EmailOwnerRef } from '@template/email/render/owner';
+import { parseBlocks } from '@template/email/render/parseBlocks';
 import type { OwnerScope } from '@template/email/render/types';
+import { validateDependents } from '@template/email/render/validateDependents';
 import type { EmailLens } from '@template/email/rules/emailLens';
 import { emptyRowFor } from '@template/email/rules/emptyRowFor';
 import { contentReferenceScopes } from '@template/email/rules/ruleReferences';
@@ -38,6 +43,7 @@ export type RenderedEmailDraft = {
   subject: string;
   html: string;
   renderWarnings: string[];
+  dependentFindings: PreflightFinding[];
 };
 
 const SAMPLE_VARIABLES: Variables = {
@@ -47,19 +53,46 @@ const SAMPLE_VARIABLES: Variables = {
   system: { unsubscribeUrl: 'https://example.com/unsubscribe' },
 };
 
-const expandDraft = (mjml: string, owner: OwnerScope): Promise<string> => {
-  const { mjml: bareRefMjml, writes } = decompose(mjml, () => undefined);
+const expandDraft = async (input: EmailDraftInput, owner: OwnerScope) => {
+  const nodes = parseBlocks(input.mjml);
+  const existing = await fetchComponentsThroughOwnerCascade(collectSlugsFromNodes(nodes), owner);
+  const { mjml, writes } = decomposeNodes(nodes, (slug) => existing[slug]?.mjml);
   const drafted = new Map(writes.map((write) => [write.slug, write.mjml]));
-  return expandComponentTagsWithFetcher(bareRefMjml, async (slugs) => {
-    const missing = slugs.filter((slug) => !drafted.has(slug));
-    const persisted = missing.length
-      ? await fetchComponentsThroughOwnerCascade(missing, owner)
-      : {};
-    return mapValues(keyBy(slugs), (slug) => {
-      const draft = drafted.get(slug);
-      return draft === undefined ? persisted[slug] : { mjml: draft };
+  const expand = (source: string) =>
+    expandComponentTagsWithFetcher(source, async (slugs) => {
+      const missing = slugs.filter((slug) => !drafted.has(slug) && !existing[slug]);
+      const persisted = missing.length
+        ? await fetchComponentsThroughOwnerCascade(missing, owner)
+        : {};
+      return mapValues(keyBy(slugs), (slug) => {
+        const draft = drafted.get(slug);
+        return draft === undefined ? (existing[slug] ?? persisted[slug]) : { mjml: draft };
+      });
     });
-  });
+  const expandedMjml = await expand(mjml);
+  const dependents = new Map<string, PreflightFinding>();
+  for (const write of writes) {
+    try {
+      await validateDependents(
+        write.slug,
+        input.slug ?? '',
+        owner,
+        fetchStoredLensAndBuildEmailLens,
+        expand,
+      );
+    } catch (error) {
+      if (!(error instanceof DependentTemplateError)) throw error;
+      for (const { slug, issues } of error.dependents) {
+        dependents.set(slug, {
+          severity: 'error',
+          code: 'component.dependent.invalid',
+          location: slug,
+          message: `This component edit would break "${slug}". ${issues.map((issue) => issue.message).join(' ')}`,
+        });
+      }
+    }
+  }
+  return { expandedMjml, dependentFindings: [...dependents.values()] };
 };
 
 const existingReferences = async (
@@ -100,7 +133,7 @@ export const renderEmailDraft = async (input: EmailDraftInput): Promise<Rendered
     if (issue.kind !== 'token') renderWarnings.push(issue.detail);
   };
 
-  const expandedMjml = await expandDraft(input.mjml, owner);
+  const { expandedMjml, dependentFindings } = await expandDraft(input, owner);
   const existingTargets = await fetchReferenceKeysExcludingDegradedSegments(
     await existingReferences(lens, expandedMjml, input.subject ?? ''),
   );
@@ -111,5 +144,14 @@ export const renderEmailDraft = async (input: EmailDraftInput): Promise<Rendered
     : '';
   const { html } = await mjml2html(interpolatedMjml, { validationLevel: 'skip' });
 
-  return { owner, lens, expandedMjml, interpolatedMjml, subject, html, renderWarnings };
+  return {
+    owner,
+    lens,
+    dependentFindings,
+    expandedMjml,
+    interpolatedMjml,
+    subject,
+    html,
+    renderWarnings,
+  };
 };

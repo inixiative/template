@@ -29,6 +29,7 @@ export const emailTemplatePreview = async (
   const rendered = await renderEmailDraft(input);
   const preflight = await runPreflight({
     mjml: rendered.expandedMjml,
+    dependentFindings: rendered.dependentFindings,
     subject: rendered.subject,
     html: rendered.html,
     fieldPaths: collectConditionFieldPaths(`${rendered.expandedMjml}\n${input.subject ?? ''}`),

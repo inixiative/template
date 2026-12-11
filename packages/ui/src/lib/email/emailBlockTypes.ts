@@ -33,6 +33,7 @@ export type ImageBlock = BlockBase & {
   href: string;
   openTagRange: SourceRange;
 };
+export type SpacerBlock = BlockBase & { kind: 'spacer' };
 export type DividerBlock = BlockBase & { kind: 'divider' };
 export type CustomBlock = BlockBase & { kind: 'custom' };
 
@@ -41,6 +42,7 @@ export type EmailBlock =
   | TextBlock
   | ButtonBlock
   | ImageBlock
+  | SpacerBlock
   | DividerBlock
   | CustomBlock;
 
