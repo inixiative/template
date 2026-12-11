@@ -142,6 +142,54 @@ describe('RuleBuilder', () => {
     });
   });
 
+  test('shows the amount the rule will use after switching back to a rolling window', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{
+          all: [{ field: 'joinedAt', dateOperator: 'within', value: { ago: { days: 30 } } }],
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Relative to'), { target: { value: 'last' } });
+    fireEvent.change(screen.getByLabelText('Relative to'), { target: { value: 'ago' } });
+    expect(lastRule(onChange)).toMatchObject({ all: [{ value: { ago: { days: 1 } } }] });
+    const amount = screen.getByLabelText('Amount');
+    expect(amount).toHaveProperty('value', '1');
+    fireEvent.change(amount, { target: { value: '' } });
+    expect(amount).toHaveProperty('value', '');
+    fireEvent.blur(amount);
+    expect(amount).toHaveProperty('value', '1');
+  });
+
+  test('preserves later sort keys when changing the first direction', () => {
+    const onChange = mock((_rule: Condition) => {});
+    const tieBreaker = { field: 'completed', dir: 'desc' } as const;
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{
+          all: [
+            {
+              field: 'tasks',
+              arrayOperator: 'any',
+              take: 3,
+              orderBy: [{ field: 'name', dir: 'asc' }, tieBreaker],
+              condition: { all: [{ field: 'completed', operator: 'equals', value: true }] },
+            },
+          ],
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Sort direction'), { target: { value: 'desc' } });
+    expect(lastRule(onChange)).toMatchObject({
+      all: [{ orderBy: [{ field: 'name', dir: 'desc' }, tieBreaker] }],
+    });
+  });
+
   test('removes a rule', () => {
     const onChange = mock((_rule: Condition) => {});
     render(
@@ -213,6 +261,8 @@ describe('RuleBuilder', () => {
     expect(screen.getByText('{"ago":{"months":1,"days":2}}')).toBeTruthy();
     expect(screen.queryByLabelText('Amount')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByLabelText('Amount')).toHaveProperty('value', '30');
   });
 
   test('keeps the unit of a rolling window in hours', () => {

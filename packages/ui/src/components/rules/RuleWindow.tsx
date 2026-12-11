@@ -7,7 +7,7 @@
 import type { WindowControl } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Select } from '@template/ui/components/primitives/Select';
-import { numberFromInputText } from '@template/ui/lib/numberFromInputText';
+import { numberFromInput } from '@template/ui/lib/numberFromInput';
 
 const NO_ORDER = '';
 
@@ -16,7 +16,7 @@ export type RuleWindowProps = {
 };
 
 export const RuleWindow = ({ windowControl }: RuleWindowProps) => {
-  const [order] = windowControl.orderBy;
+  const [order, ...remainingOrder] = windowControl.orderBy;
   return (
     <div data-slot="rule-window" className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">Ordered by</span>
@@ -26,7 +26,9 @@ export const RuleWindow = ({ windowControl }: RuleWindowProps) => {
         options={[{ value: NO_ORDER, label: 'no order' }, ...windowControl.orderByOptions]}
         value={order?.field ?? NO_ORDER}
         onChange={(field) =>
-          windowControl.setOrderBy(field === NO_ORDER ? [] : [{ field, dir: order?.dir ?? 'asc' }])
+          windowControl.setOrderBy(
+            field === NO_ORDER ? [] : [{ field, dir: order?.dir ?? 'asc' }, ...remainingOrder],
+          )
         }
       />
       {order ? (
@@ -36,7 +38,10 @@ export const RuleWindow = ({ windowControl }: RuleWindowProps) => {
           options={windowControl.directionOptions}
           value={order.dir}
           onChange={(dir) =>
-            windowControl.setOrderBy([{ field: order.field, dir: dir === 'desc' ? 'desc' : 'asc' }])
+            windowControl.setOrderBy([
+              { field: order.field, dir: dir === 'desc' ? 'desc' : 'asc' },
+              ...remainingOrder,
+            ])
           }
         />
       ) : null}
@@ -47,7 +52,7 @@ export const RuleWindow = ({ windowControl }: RuleWindowProps) => {
         min={0}
         className="w-20"
         value={windowControl.skip ?? ''}
-        onChange={(event) => windowControl.setSkip(numberFromInputText(event.target.value))}
+        onChange={(event) => windowControl.setSkip(numberFromInput(event.currentTarget))}
       />
       <span className="text-muted-foreground">take</span>
       <Input
@@ -56,7 +61,7 @@ export const RuleWindow = ({ windowControl }: RuleWindowProps) => {
         min={1}
         className="w-20"
         value={windowControl.take ?? ''}
-        onChange={(event) => windowControl.setTake(numberFromInputText(event.target.value))}
+        onChange={(event) => windowControl.setTake(numberFromInput(event.currentTarget))}
       />
     </div>
   );

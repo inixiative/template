@@ -8,7 +8,7 @@ import type { DateWindowControl } from '@inixiative/rules-builder';
 import { Button } from '@template/ui/components/primitives/Button';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Select } from '@template/ui/components/primitives/Select';
-import { numberFromInputText } from '@template/ui/lib/numberFromInputText';
+import { numberFromInput } from '@template/ui/lib/numberFromInput';
 import { useState } from 'react';
 
 export type RuleDateWindowInputProps = {
@@ -17,7 +17,7 @@ export type RuleDateWindowInputProps = {
 };
 
 export const RuleDateWindowInput = ({ current, dateWindow }: RuleDateWindowInputProps) => {
-  const [amountText, setAmountText] = useState(() => String(dateWindow.amount?.value ?? ''));
+  const [clearingAmount, setClearingAmount] = useState(false);
   const { reference, amount, unit } = dateWindow;
 
   if (!dateWindow.editable || !reference || !unit)
@@ -46,10 +46,11 @@ export const RuleDateWindowInput = ({ current, dateWindow }: RuleDateWindowInput
           type="number"
           min={0}
           className="w-20"
-          value={amountText}
+          value={clearingAmount ? '' : (amount.value ?? '')}
+          onBlur={() => setClearingAmount(false)}
           onChange={(event) => {
-            setAmountText(event.target.value);
-            const next = numberFromInputText(event.target.value);
+            setClearingAmount(event.currentTarget.value === '');
+            const next = numberFromInput(event.currentTarget);
             if (next !== undefined) amount.set(next);
           }}
         />

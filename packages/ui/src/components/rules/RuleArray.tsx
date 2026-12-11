@@ -13,7 +13,7 @@ import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
 import { RuleNode } from '@template/ui/components/rules/RuleNode';
 import { RuleRemoveButton } from '@template/ui/components/rules/RuleRemoveButton';
 import { RuleWindow } from '@template/ui/components/rules/RuleWindow';
-import { numberFromInputText } from '@template/ui/lib/numberFromInputText';
+import { numberFromInput } from '@template/ui/lib/numberFromInput';
 import { cn } from '@template/ui/lib/utils';
 
 export type RuleArrayProps = {
@@ -58,7 +58,7 @@ export const RuleArray = ({ node }: RuleArrayProps) => (
           min={0}
           className="w-20"
           value={node.count.value ?? ''}
-          onChange={(event) => node.count?.set(numberFromInputText(event.target.value))}
+          onChange={(event) => node.count?.set(numberFromInput(event.currentTarget))}
         />
       ) : null}
       {node.aggregate ? <RuleAggregate aggregate={node.aggregate} /> : null}
