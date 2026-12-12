@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'bun:test';
 import type { PolymorphicModel } from '@template/db/registries/polymorphicSchemaTypes';
 import { nestIncludedRelations } from '@template/db/utils/nestIncludedRelations';
+import { get } from 'lodash-es';
 
 describe('nestIncludedRelations', () => {
   const keys = { organizationId: 'o', spaceId: 's', userId: 'u' };
@@ -50,6 +51,58 @@ describe('nestIncludedRelations', () => {
     expect(first.integration).toHaveProperty('spaceUser', first.spaceUser);
     expect(second.integration).not.toHaveProperty('spaceUser');
     expect(second.spaceUser).toBeNull();
+  });
+
+  it('links a token to its own side when the requester is also its owner', () => {
+    const user = token.user;
+    const inquiry = {
+      type: 'changeEntitlements',
+      sourceModel: 'User',
+      sourceUserId: user.id,
+      sourceUser: user,
+      targetModel: 'Token',
+      targetTokenId: token.id,
+      targetToken: { id: token.id, ownerModel: 'User', userId: user.id },
+      targetUserId: user.id,
+    };
+    const [full, partial] = nestIncludedRelations('Inquiry', [
+      { ...inquiry, targetUser: user },
+      inquiry,
+    ] as const);
+    expect<unknown>(get(full.targetToken, 'user')).toBe(full.targetUser);
+    expect(partial.targetToken).not.toHaveProperty('user');
+  });
+
+  it('never uses a recipient as a missing sender on a communication log', () => {
+    const log = nestIncludedRelations('CommunicationLog', {
+      senderModel: 'OrganizationUser',
+      senderOrganizationId: keys.organizationId,
+      senderUserId: keys.userId,
+      senderOrganizationUser: { organizationId: keys.organizationId, userId: keys.userId },
+      recipientUserId: keys.userId,
+      recipientUser: token.user,
+    });
+    expect(log.senderOrganizationUser).not.toHaveProperty('user');
+  });
+
+  it('keeps audit context separate from both the actor and the subject', () => {
+    const log = nestIncludedRelations('AuditLog', {
+      subjectModel: 'OrganizationUser',
+      subjectId: 'm',
+      subjectUserId: keys.userId,
+      subjectOrganizationId: keys.organizationId,
+      subjectOrganizationUser: {
+        id: 'm',
+        userId: keys.userId,
+        organizationId: keys.organizationId,
+      },
+      actorTokenId: token.id,
+      actorToken: { id: token.id, ownerModel: 'User', userId: keys.userId },
+      contextUserId: keys.userId,
+      contextUser: token.user,
+    });
+    expect(log.actorToken).not.toHaveProperty('user');
+    expect(log.subjectOrganizationUser).not.toHaveProperty('user');
   });
 
   it('does not overwrite a supplied null or infer a row that was not included', () => {

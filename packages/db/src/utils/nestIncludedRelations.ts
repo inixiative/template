@@ -4,42 +4,48 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import type { Identifier } from '@inixiative/field-map';
+import { polymorphicAxisOfRelation } from '@template/db/registries/polymorphicAxisOfRelation';
 import type { PolymorphicModel } from '@template/db/registries/polymorphicSchemaTypes';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { type ModelRelation, relationsOfModel } from '@template/db/utils/prismaMapRelations';
-import { castArray } from 'lodash-es';
+import { castArray, every, groupBy, has, isArray, isPlainObject, values } from 'lodash-es';
 
 type Row = Record<string, unknown>;
 
-// The map pairs each referenced column with the local column that points to it.
-const references = (row: Row, key: Identifier, target: Row): boolean => {
-  if (typeof key === 'string') return row[key] != null && row[key] === target[key];
-  return Object.entries(key).every(
-    ([targetField, localField]) =>
-      row[localField] != null && row[localField] === target[targetField],
+const references = (row: Row, key: Readonly<Record<string, string>>, target: Row) =>
+  every(
+    key,
+    (localField, targetField) => row[localField] != null && row[localField] === target[targetField],
   );
-};
+
+// A requester can own the target token. Equal IDs must not link opposite sides.
+const relationsBySide = (model: PolymorphicModel) =>
+  values(
+    groupBy(
+      relationsOfModel(model),
+      ({ field, targetModel, foreignKey }) =>
+        polymorphicAxisOfRelation(model, targetModel, values(foreignKey))?.field ?? field,
+    ),
+  );
 
 // Copy each included row once so linking siblings builds deeper paths without recursion.
-const nestOnRow = (record: Row, relations: ModelRelation[]): Row => {
-  const result: Row = { ...record };
+const nestOnSide = (record: Row, relations: ModelRelation[]) => {
   const included: { model: ModelName; row: Row }[] = [];
   for (const { field, targetModel, foreignKey } of relations) {
     const value = record[field];
-    if (!foreignKey || !value || typeof value !== 'object' || Array.isArray(value)) continue;
-    const row: Row = { ...value };
+    if (!foreignKey || !isPlainObject(value)) continue;
+    const row = { ...(value as Row) };
     if (!references(record, foreignKey, row)) {
-      result[field] = null;
+      record[field] = null;
       continue;
     }
-    result[field] = row;
+    record[field] = row;
     included.push({ model: targetModel, row });
   }
 
   for (const { model, row } of included) {
     for (const { field, targetModel, foreignKey } of relationsOfModel(model)) {
-      if (!foreignKey || Object.hasOwn(row, field)) continue;
+      if (!foreignKey || has(row, field)) continue;
       const match = included.find(
         (candidate) =>
           candidate.model === targetModel &&
@@ -49,7 +55,6 @@ const nestOnRow = (record: Row, relations: ModelRelation[]): Row => {
       if (match) row[field] = match.row;
     }
   }
-  return result;
 };
 
 /** Nest included to-one relations within each polymorphic record and preserve the input shape.
@@ -58,7 +63,11 @@ export const nestIncludedRelations = <T extends Row | readonly Row[]>(
   model: PolymorphicModel,
   input: T,
 ): T => {
-  const relations = relationsOfModel(model);
-  const nested = castArray<Row>(input).map((row) => nestOnRow(row, relations));
-  return (Array.isArray(input) ? nested : nested[0]) as T;
+  const sides = relationsBySide(model);
+  const nested = castArray<Row>(input).map((row) => {
+    const copy = { ...row };
+    for (const side of sides) nestOnSide(copy, side);
+    return copy;
+  });
+  return (isArray(input) ? nested : nested[0]) as T;
 };

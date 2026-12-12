@@ -5,14 +5,9 @@
  * @uses none
  */
 import { modelOf } from '@inixiative/field-map';
-import {
-  hasDeletedAt,
-  isArmColumns,
-  type ModelName,
-  modelNames,
-  polymorphismConfigForModel,
-} from '@template/db';
+import { hasDeletedAt, type ModelName, modelNames } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { polymorphicAxisOfRelation } from '@template/db/registries/polymorphicAxisOfRelation';
 import { groupBy, mapValues } from 'lodash-es';
 import { CASCADE_EXEMPT } from '#/hooks/softDeleteCascade/cascadeExempt';
 
@@ -40,10 +35,7 @@ const armOf = (
   parent: string,
   fromFields: readonly string[],
 ): Record<string, string> => {
-  const axis = polymorphismConfigForModel(child)?.axes.find(
-    (candidate) =>
-      parent in candidate.fkMap && isArmColumns(child, candidate.field, parent, fromFields),
-  );
+  const axis = polymorphicAxisOfRelation(child, parent, fromFields);
   return axis ? { [axis.field]: parent } : {};
 };
 
