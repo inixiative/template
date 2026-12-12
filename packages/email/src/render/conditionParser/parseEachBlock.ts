@@ -26,6 +26,7 @@ export const parseEachBlock = (content: string, openIdx: number): EachBlock | nu
     filterError: marker.filterError,
     attributeErrors: marker.attributeErrors,
     body: content.slice(marker.next, bodyEnd - END_EACH.length),
+    bodyStart: marker.next,
     end: bodyEnd,
   };
 };

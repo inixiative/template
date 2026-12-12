@@ -48,7 +48,7 @@ type EmailOwnedModel = 'EmailTemplate' | 'EmailComponent';
 
 const tierOwnerKeys = (
   model: EmailOwnedModel,
-  ctx: OwnerScope,
+  ctx: EmailOwnerRef,
   tier: EmailOwnerModel,
 ): OwnerKeys => {
   const identified = ownerKindsTheArmIdentifies(model, 'ownerModel', tier).map(({ kind }) => kind);
@@ -65,8 +65,13 @@ export const ownerWhere = (
   model: EmailOwnedModel,
   ctx: OwnerScope,
   tier: EmailOwnerModel = ctx.ownerModel,
+) => ({ locale: ctx.locale, ...ownerTierWhere(model, ctx, tier) });
+
+export const ownerTierWhere = (
+  model: EmailOwnedModel,
+  ctx: EmailOwnerRef,
+  tier: EmailOwnerModel = ctx.ownerModel,
 ) => ({
-  locale: ctx.locale,
   ownerModel: tier,
   ...wherePolymorphicSideIsOneOf(model, 'ownerModel', [
     { ownerKeys: tierOwnerKeys(model, ctx, tier) },

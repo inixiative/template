@@ -10,17 +10,14 @@ import {
   type TemplateWithSnapshot,
 } from '@template/email/render/fetchEmailRowsAtOwner';
 import { fetchersPerOwnerTier, fetchFirstNonEmptyResult } from '@template/email/render/owner';
+import { templateFetchersPerOwnerTier } from '@template/email/render/templateFetchersPerOwnerTier';
 import type { OwnerScope } from '@template/email/render/types';
 
 export const fetchTemplateThroughOwnerCascade = (
   slug: string,
   ctx: OwnerScope,
 ): Promise<TemplateWithSnapshot | null> =>
-  fetchFirstNonEmptyResult(
-    fetchersPerOwnerTier(ctx, (tier) =>
-      fetchEmailRowsAtOwner(slug, [], ctx, tier).then((r) => r.template),
-    ),
-  );
+  fetchFirstNonEmptyResult(templateFetchersPerOwnerTier(slug, ctx));
 
 export const fetchComponentThroughOwnerCascade = (
   slug: string,

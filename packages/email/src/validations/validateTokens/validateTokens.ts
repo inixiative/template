@@ -15,6 +15,7 @@ import {
   visitTextSegments,
 } from '@template/email/render/conditionParser';
 import { hasUnsafeSegment } from '@template/email/render/evaluateTemplate/hasUnsafeSegment';
+import { presenceRule } from '@template/email/render/presenceRule';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
 import { splitRoot } from '@template/email/rules/emailLens';
 import { isRailProvidedSystemField } from '@template/email/rules/railProvidedSystemFields';
@@ -85,7 +86,7 @@ const tokenProblem = (
         return 'names the loop element, which is an object — pick a field';
       if (!viaEach && kind.scalarList) return `"${resolved}" is a list — iterate it with {{#each}}`;
       if (kind.optionalDepth > 0 && !isGuarded(resolved, kind.optionalDepth, walk.guarded)) {
-        return `"${resolved}" may be empty — guard it with {{#if rule={"field":"${resolved}","operator":"exists"}}} … {{else}} … {{/if}}`;
+        return `"${resolved}" may be empty — guard it with {{#if rule=${JSON.stringify(presenceRule(resolved))}}} … {{else}} … {{/if}}`;
       }
       return undefined;
   }

@@ -3,8 +3,13 @@ export {
   type EmailScopeFrame,
   type EmailVariableRow,
   emailRuleSurfaceQueryKey,
+  useCreateEmailTemplateMutation,
+  useDeleteEmailTemplateMutation,
   useEmailRuleSurface,
+  useEmailTemplatePreview,
+  useEmailTemplates,
   useEmailVariableScope,
+  useUpdateEmailTemplateMutation,
 } from './email';
 export { type StartedFlow, useActiveFlow, useStartFlow } from './flow';
 export {

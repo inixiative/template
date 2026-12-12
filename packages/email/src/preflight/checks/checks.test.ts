@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { imagesHaveAlt } from '@template/email/preflight/checks/imagesHaveAlt';
-import { preheaderPresent } from '@template/email/preflight/checks/preheaderPresent';
+import { previewTextPresent } from '@template/email/preflight/checks/previewTextPresent';
 import { spamTriggerPhrases } from '@template/email/preflight/checks/spamTriggerPhrases';
 import { subjectPresent } from '@template/email/preflight/checks/subjectPresent';
 import { unresolvedLensPaths } from '@template/email/preflight/checks/unresolvedLensPaths';
@@ -34,17 +34,22 @@ describe('preflight checks', () => {
     expect(subjectPresent(input())).toEqual([]);
   });
 
-  it('flags composed MJML without a real <mj-preview> element as a missing preheader', () => {
-    expect(preheaderPresent(input())[0]?.code).toBe('preheader.missing');
+  it('flags composed MJML with no preview text in its head, an empty or commented-out <mj-preview> included', () => {
+    expect(previewTextPresent(input())[0]?.code).toBe('previewText.missing');
     expect(
-      preheaderPresent(
+      previewTextPresent(
         input({
           mjml: '<mjml><mj-head><!-- <mj-preview>Commented out</mj-preview> --></mj-head></mjml>',
         }),
       )[0]?.code,
-    ).toBe('preheader.missing');
+    ).toBe('previewText.missing');
     expect(
-      preheaderPresent(
+      previewTextPresent(
+        input({ mjml: '<mjml><mj-head><mj-preview> </mj-preview></mj-head></mjml>' }),
+      )[0]?.code,
+    ).toBe('previewText.missing');
+    expect(
+      previewTextPresent(
         input({ mjml: '<mjml><mj-head><mj-preview>Peek</mj-preview></mj-head></mjml>' }),
       ),
     ).toEqual([]);

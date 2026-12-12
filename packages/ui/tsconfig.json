@@ -3,6 +3,7 @@
   "compilerOptions": {
     "paths": {
       "@template/db": ["../db/src/index.ts"],
+      "@template/email/*": ["../email/src/*"],
       "@template/db/*": ["../db/src/*"],
       "@template/permissions": ["../permissions/src/index.ts"],
       "@template/permissions/*": ["../permissions/src/*"],

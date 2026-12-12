@@ -12,7 +12,7 @@ describe('runPreflight', () => {
     });
     expect(result.findings.map((finding) => finding.code)).toEqual([
       'subject.missing',
-      'preheader.missing',
+      'previewText.missing',
       'unsubscribe.missing',
       'image.alt.missing',
     ]);

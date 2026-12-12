@@ -5,13 +5,12 @@
  * @uses primitive:sdk
  */
 import type { MeReadManyIntegrationsResponse } from '@template/sdk';
-import { useInfiniteDataQuery } from '@template/ui/hooks/useInfiniteDataQuery';
+import { useAllPages } from '@template/ui/hooks/useAllPages';
 import {
   type IntegrationListQuery,
   integrationContextQueries,
 } from '@template/ui/lib/integrationContextQueries';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { useEffect } from 'react';
 
 export type OwnerIntegration = MeReadManyIntegrationsResponse['data'][number];
 
@@ -22,23 +21,9 @@ export const useOwnerIntegrations = (
   ownedByMyMembership: boolean,
 ) => {
   const queries = integrationContextQueries(context, { ownedByMyMembership });
-  const { data, queryKey, isLoading, isError, hasNextPage, isFetchingNextPage, fetchNextPage } =
-    useInfiniteDataQuery<OwnerIntegration>({
-      queryKey: queries.readManyQueryKey(ownerIntegrationsListQuery),
-      queryFn: async (pageParam) => {
-        const page = pageParam + 1;
-        const { data: integrations, pagination } = await queries.readMany({
-          query: { ...ownerIntegrationsListQuery, page },
-        });
-        return {
-          data: integrations,
-          total: pagination.total,
-          nextPage: page < (pagination.totalPages ?? 0) ? page : undefined,
-        };
-      },
-    });
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const { data, queryKey, isLoading, isError } = useAllPages<OwnerIntegration>(
+    queries.readManyQueryKey(ownerIntegrationsListQuery),
+    (page) => queries.readMany({ query: { ...ownerIntegrationsListQuery, page } }),
+  );
   return { owner: queries.owner, integrations: data, queryKey, isLoading, isError };
 };

@@ -4,7 +4,7 @@
 **Assignee**: TBD
 **Priority**: Medium
 **Created**: 2026-02-06
-**Updated**: 2026-06-14
+**Updated**: 2026-12-01
 
 ---
 
@@ -64,11 +64,20 @@ For **custom** (no fixed template/payload) emails: the author gets a base lens
 over `{ sender, recipient, data }` for their role — same lens, role-differentiated
 narrowing.
 
+**Authoring backend + headless editor (2026-12-01, backported from Zealot's email builder).**
+Tenant authoring routes per owner (organization, space, me: list with inherited rows tagged by
+tier, create, preview, preflight, rule surface) and `PATCH`/`DELETE /emailTemplate/{id}`; every
+save held to preflight; findings located on the editor's source; the `exists`+`notEmpty` fallback
+guard; the pure editor model and hooks in `packages/ui`. See COMMUNICATIONS.md § Authoring routes.
+Still open here: the editor UI itself (stacked PR), and surfacing a component edit that would break
+an embedding email as a preflight finding before save (save already refuses it,
+`validateDependents`).
+
 ## Remaining (non-authoring)
 
 - Standard template authoring (welcome, password-reset, verification, invitation)
   — none created yet.
-- Admin UI for template management.
+- Admin UI for template management (editor UI: stacked PR on `feat/email-builder-ui`).
 - Delivery tracking (open/click/bounce) and per-user preferences/opt-out.
 - Per-tenant provider/adapter + template owner/locale resolution (planEmailDeliveries uses
   the first registered adapter and `{ ownerModel: 'default', locale: 'en' }` today).
