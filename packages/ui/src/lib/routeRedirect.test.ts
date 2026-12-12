@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import {
+  emailVerificationCallbackURL,
   navigateToForgotPassword,
   navigateToLogin,
   navigateToSignUp,
@@ -24,6 +25,22 @@ const urlBeforeTests = window.location.href;
 const visit = (path: string) => happyDOM.setURL(`http://localhost${path}`);
 
 afterEach(() => happyDOM.setURL(urlBeforeTests));
+
+describe('email verification return', () => {
+  test('returns to login on this app with only the setup destination', () => {
+    visit(
+      '/signup?redirectTo=%2Fdashboard%3Fspoof%3Dother%26token%3Dsecret%23private&token=secret&spoof=other',
+    );
+    expect(emailVerificationCallbackURL()).toBe('http://localhost/login?redirectTo=%2Fdashboard');
+  });
+
+  test('does not forward an external destination or a login loop', () => {
+    for (const path of ['//example.org', '/login', 'https://example.org']) {
+      visit(`/signup?redirectTo=${encodeURIComponent(path)}`);
+      expect(emailVerificationCallbackURL()).toBe('http://localhost/login?redirectTo=%2Fdashboard');
+    }
+  });
+});
 
 describe('navigating between auth pages', () => {
   test('carries redirectTo but not the reset link token or error', () => {
