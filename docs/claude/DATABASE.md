@@ -721,7 +721,7 @@ The extension is the only soft-delete scoping layer for Prisma reads (`db.findFo
 
 The same rule applies to writes. An ordinary upsert cannot update a deleted row. If a plain unique key still identifies that row, restore it inside `db.withDeleted` with `update: { deletedAt: null }`. A partial unique key that excludes deleted rows (such as a project name) permits a new row instead.
 
-`revive` opens the transaction in the caller's scope, then runs the restore inside `db.withDeleted`. Hooks inherit the scope at transaction entry. The cascade explicitly includes deleted rows when finding and restoring children that share the parent's deletion timestamp. A child deleted independently stays deleted.
+`revive` opens the transaction in the caller's scope, then runs the restore inside `db.withDeleted`. Hooks inherit the scope at transaction entry, even when the transaction starts without an audit actor. Entering `withDeleted` for one write leaves the hooks in the caller's original scope. The cascade explicitly includes deleted rows when finding and restoring children that share the parent's deletion timestamp. A child deleted independently stays deleted.
 
 ### Soft-delete cascade: every child is classified
 

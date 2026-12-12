@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { clearHookRegistry, DbAction, db, HookTiming, registerDbHook } from '@template/db';
-import { nextFactorySequenceNumber } from '@template/db/test/factory';
+import { createUser } from '@template/db/test/factories/userFactory';
 import { cleanupTouchedTables } from '@template/db/test/testTracker';
-
-const nextEmail = (label: string) =>
-  `${label}-${nextFactorySequenceNumber()}-${Date.now()}@test.com`;
 
 const callerStore = new AsyncLocalStorage<{ label: string }>();
 const secondCallerStore = new AsyncLocalStorage<{ label: string }>();
@@ -37,11 +34,7 @@ describe('bridged hook context', () => {
     );
 
     await callerStore.run({ label: 'read-at-open' }, () =>
-      db.txn(() =>
-        callerStore.exit(() =>
-          db.user.create({ data: { email: nextEmail('bridge'), name: 'Bridged' } }),
-        ),
-      ),
+      db.txn(() => callerStore.exit(() => createUser())),
     );
 
     expect(observedInHook).toBe('read-at-open');
@@ -63,9 +56,7 @@ describe('bridged hook context', () => {
       [callerStore],
     );
 
-    await callerStore.run(callerValue, () =>
-      db.txn(() => db.user.create({ data: { email: nextEmail('identity'), name: 'Identity' } })),
-    );
+    await callerStore.run(callerValue, () => db.txn(() => createUser()));
 
     expect(callerValue.label).toBe('mutated-in-hook');
   });
@@ -98,20 +89,14 @@ describe('bridged hook context', () => {
 
     await callerStore.run({ label: 'first' }, () =>
       secondCallerStore.run({ label: 'second' }, () =>
-        db.txn(() =>
-          callerStore.exit(() =>
-            secondCallerStore.exit(() =>
-              db.user.create({ data: { email: nextEmail('multi'), name: 'Multi' } }),
-            ),
-          ),
-        ),
+        db.txn(() => callerStore.exit(() => secondCallerStore.exit(() => createUser()))),
       ),
     );
 
     expect(observed).toEqual(['first', 'second']);
   });
 
-  it('leaves a declared store the caller never entered unentered in the hook', async () => {
+  it('keeps a store entered after the transaction opened out of its hooks', async () => {
     let observedInHook: { label: string } | undefined | null = null;
 
     registerDbHook(
@@ -126,7 +111,13 @@ describe('bridged hook context', () => {
       [callerStore],
     );
 
-    await db.txn(() => db.user.create({ data: { email: nextEmail('unset'), name: 'Unset' } }));
+    const writeContext = { label: 'write-only' };
+    await db.txn(() =>
+      callerStore.run(writeContext, async () => {
+        await createUser();
+        expect(callerStore.getStore()).toBe(writeContext);
+      }),
+    );
 
     expect(observedInHook).toBeUndefined();
   });
@@ -142,7 +133,7 @@ describe('bridged hook context', () => {
       await db.session.count();
     });
 
-    await db.txn(() => db.user.create({ data: { email: nextEmail('none'), name: 'None' } }));
+    await db.txn(() => createUser());
 
     expect(hookRan).toBe(true);
   });
