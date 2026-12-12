@@ -16,6 +16,7 @@ import {
   createSession,
   createUser,
 } from '@template/db/test';
+import { pick } from 'lodash-es';
 
 const tombstone = (model: 'user' | 'organization' | 'contact' | 'organizationUser', id: string) =>
   db.delegate(model).update({ where: { id }, data: { deletedAt: new Date() } });
@@ -116,6 +117,21 @@ describe('softDeleteScope extension', () => {
     await tombstone('contact', contact.id);
     return { log, contact };
   };
+
+  it('scopes includes on writes without a root where, keeping the deleted recipient key', async () => {
+    const { log, contact } = await logToTombstonedContact();
+    const [retry] = await db.communicationLog.createManyAndReturn({
+      data: [
+        {
+          ...pick(log, ['channel', 'address', 'senderModel', 'recipientContactId', 'sendKey']),
+          idempotencyKey: `${log.idempotencyKey}-retry`,
+        },
+      ],
+      include: { recipientContact: true },
+    });
+    expect(retry?.recipientContactId).toBe(contact.id);
+    expect(retry?.recipientContact).toBeNull();
+  });
 
   it('reads a soft-deleted row under an optional to-one include as null', async () => {
     const { log } = await logToTombstonedContact();
