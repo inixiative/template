@@ -3,8 +3,8 @@ import type { z } from '@hono/zod-openapi';
 import type { Organization, User } from '@template/db/generated/client/client';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import { cleanupTouchedTables, createOrganization, createUser } from '@template/db/test';
-import { adminOrganizationRouter } from '#/modules/organization';
 import type { adminOrganizationReadManyRoute } from '#/modules/organization/routes/adminOrganizationReadMany';
+import { adminRouter } from '#/routes/admin';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseErrorBody, parseSuccessBody } from '#tests/utils/request';
 
@@ -33,7 +33,7 @@ describe('GET /api/admin/organization', () => {
 
     const harness = createTestApp({
       mockUser: superadmin,
-      mount: [(app) => app.route('/api/admin/organization', adminOrganizationRouter)],
+      mount: [(app) => app.route('/api/admin', adminRouter)],
     });
     fetch = harness.fetch;
     db = harness.db;

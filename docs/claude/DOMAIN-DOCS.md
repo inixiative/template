@@ -27,11 +27,11 @@
 
 ## What this is for
 
-Foundry's Wardens read our docs. At each moment of a coding agent's work (the user's message, the agent's plan or action) a Warden holding one region of the docs answers two questions: *is this about my domain?* and *is there something that already exists for it?* When the answer is yes it points: "look over here: `makeLock`, `packages/db/src/lock/makeLock.ts`, CONCURRENCY.md § Distributed Lock".
+Chorus Wardens read our docs. At each moment of a coding agent's work (the user's message, the agent's plan or action) a Warden holding one region of the docs answers two questions: *is this about my domain?* and *is there something that already exists for it?* When the answer is yes it points: "look over here: `makeLock`, `packages/db/src/lock/makeLock.ts`, CONCURRENCY.md § Distributed Lock".
 
 The pointer fails in a specific way when docs are written only for people who already know the names. The agent says "two jobs keep writing the same row"; the doc says `db.findForUpdate`. The Warden finds the area but not the thing. Aron (2026-10-15): "We should have broad language in the docs and good examples of function class names, function names, and systems, in whatever format the agent needs them, in order to make this task tenable."
 
-This doc is the language guidance for writing **domain knowledge**: the parts of `docs/claude/*` that name a primitive, pattern, rule or system and say when to use it. The conventions for doc structure (TOC, stubs, alignment review) stay in [DOCUMENTATION.md](DOCUMENTATION.md); this doc is about the words. The region builder (`.foundry/regions/`) follows these rules when it assembles Warden knowledge from the docs and the code catalog; a doc written this way needs no translation.
+This doc is the language guidance for writing **domain knowledge**: the parts of `docs/claude/*` that name a primitive, pattern, rule or system and say when to use it. The conventions for doc structure (TOC, stubs, alignment review) stay in [DOCUMENTATION.md](DOCUMENTATION.md); this doc is about the words. Chorus builds Warden regions from the docs and the code catalog.
 
 ---
 

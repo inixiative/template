@@ -198,9 +198,11 @@ describe('Integration CRUD', () => {
       const response = await fetch(del(`/api/v1/integration/${integration.id}`));
       expect(response.status).toBe(204);
 
-      const row = await db.integration.findFirst({
-        where: { id: integration.id, deletedAt: { not: null } },
-      });
+      const row = await db.withDeleted(() =>
+        db.integration.findFirst({
+          where: { id: integration.id, deletedAt: { not: null } },
+        }),
+      );
       expect(row).not.toBeNull();
 
       const readResponse = await fetch(get(`/api/v1/integration/${integration.id}`));

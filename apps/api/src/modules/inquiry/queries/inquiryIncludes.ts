@@ -25,6 +25,8 @@ const includeBothSides = {
   targetUser: true,
   targetOrganization: true,
   targetSpace: true,
+  targetOrganizationUser: true,
+  targetSpaceUser: true,
   targetIntegration: true,
   targetToken: withoutKeyHash,
   targetProject: true,

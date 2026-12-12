@@ -5,16 +5,13 @@
  * @uses primitive:sdk
  */
 import { useQuery } from '@tanstack/react-query';
-import {
-  spaceCreateInquiry,
-  spaceSentManyInquiries,
-  spaceSentManyInquiriesQueryKey,
-} from '@template/sdk';
+import { spaceCreateInquiry } from '@template/sdk';
 import type { UpdateSpaceContent } from '@template/shared/inquiry';
 import { Button, Card, CardContent, CardHeader, CardTitle, Page } from '@template/ui/components';
 import { InquirySourceControls, InquiryStatusBadge } from '@template/ui/components/inquiries';
 import { useCanActOnInquiry, useCreateInquiryMutation } from '@template/ui/hooks';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiMutation } from '@template/ui/lib/apiMutation';
+import { sentInquiryContextQueries } from '@template/ui/lib/inquiries/contextQueries';
 import { isInquiryClosedOrExpired } from '@template/ui/lib/inquiries/queryKeys';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -28,12 +25,7 @@ export const SpaceUpdateInquiryPage = () => {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
 
-  const { data, isLoading } = useQuery({
-    queryKey: spaceSentManyInquiriesQueryKey({ path: { id: spaceId } }),
-    queryFn: apiQuery((opts: Parameters<typeof spaceSentManyInquiries>[0]) =>
-      spaceSentManyInquiries({ ...opts, path: { id: spaceId } }),
-    ),
-  });
+  const { data, isLoading } = useQuery(sentInquiryContextQueries(context));
 
   const allInquiries = (data?.data ?? []).filter((inq) => inq.type === 'updateSpace');
   const activeInquiry = allInquiries.find((inq) => !isInquiryClosedOrExpired(inq));
@@ -59,7 +51,7 @@ export const SpaceUpdateInquiryPage = () => {
         targetOrganizationId: '',
       },
       call: () =>
-        spaceCreateInquiry({
+        apiMutation(spaceCreateInquiry<true>)({
           path: { id: spaceId },
           body: {
             type: 'updateSpace',

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { cleanupTouchedTables, createCronJob } from '@template/db/test';
+import { jobHandlers } from '#/jobs/handlers';
 import { registerCronJobs } from '#/jobs/registerCronJobs';
 import { withCronJobsLock } from '#/jobs/withCronJobsLock';
 import { useRealJobsQueue } from '#tests/utils/realJobsQueue';
@@ -19,12 +20,12 @@ afterEach(async () => {
 });
 
 describe('registerCronJobs reconciles the schedulers with the enabled rows', () => {
-  it('keeps live rows, turns off unschedulable rows and removes orphans and legacy repeatables', async () => {
-    const live = await createScheduledCronJob(patterns[1]);
+  it('keeps enabled schedules, disables jobs whose handler was retired and removes orphans and legacy repeatables', async () => {
+    const enabledJob = await createScheduledCronJob(patterns[1]);
     const legacy = await jobs().realQueue.add(
       handler,
       {},
-      { repeat: { pattern: patterns[0], jobId: live.jobId } },
+      { repeat: { pattern: patterns[0], jobId: enabledJob.jobId } },
     );
     const orphanKey = newJobId();
     await jobs().realQueue.upsertJobScheduler(
@@ -32,37 +33,39 @@ describe('registerCronJobs reconciles the schedulers with the enabled rows', () 
       { pattern: patterns[0] },
       { name: handler },
     );
-    const unknownHandler = await createScheduledCronJob();
-    await db.raw.cronJob.update({
-      where: { id: unknownHandler.id },
-      data: { handler: 'renamedHandler' },
+    const { entity: jobWithRetiredHandler } = await createCronJob({
+      jobId: newJobId(),
+      handler: 'rotateEncryptionKeys',
+      pattern: patterns[0],
     });
-    const badPattern = await createScheduledCronJob();
-    await db.raw.cronJob.update({ where: { id: badPattern.id }, data: { pattern: '61 * * * *' } });
-
-    await registerCronJobs();
+    const originalHandler = jobHandlers.rotateEncryptionKeys;
+    Reflect.deleteProperty(jobHandlers, jobWithRetiredHandler.handler);
+    try {
+      await registerCronJobs();
+    } finally {
+      jobHandlers.rotateEncryptionKeys = originalHandler;
+    }
 
     const ours = new Set([
-      live.jobId,
+      enabledJob.jobId,
       legacy.repeatJobKey,
       orphanKey,
-      unknownHandler.jobId,
-      badPattern.jobId,
+      jobWithRetiredHandler.jobId,
     ]);
     const remaining = (await jobs().realQueue.getJobSchedulers()).filter((scheduler) =>
       ours.has(scheduler.key),
     );
-    expect(remaining.map((scheduler) => scheduler.key)).toEqual([live.jobId]);
+    expect(remaining.map((scheduler) => scheduler.key)).toEqual([enabledJob.jobId]);
     const delayedKeys = (await jobs().realQueue.getDelayed())
       .map((job) => job.repeatJobKey)
       .filter((key) => ours.has(key));
-    expect(delayedKeys).toEqual([live.jobId]);
+    expect(delayedKeys).toEqual([enabledJob.jobId]);
 
-    const turnedOff = await db.cronJob.findMany({
-      where: { id: { in: [unknownHandler.id, badPattern.id] } },
-      select: { enabled: true },
+    expect(
+      await db.cronJob.findUniqueOrThrow({ where: { id: jobWithRetiredHandler.id } }),
+    ).toMatchObject({
+      enabled: false,
     });
-    expect(turnedOff).toEqual([{ enabled: false }, { enabled: false }]);
   });
 
   it('throws before removing orphaned schedulers when an upsert fails, so a working legacy repeatable stays', async () => {

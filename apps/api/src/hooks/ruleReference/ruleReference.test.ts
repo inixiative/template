@@ -235,7 +235,6 @@ describe('ruleReference — the save path writes edges, the target side stamps t
     const { entity: tag } = await createTag();
     await save(mjml(taggedBlock(tag.id)));
 
-    await db.$executeRaw`DELETE FROM "TagAttachment" WHERE "tagId" = ${tag.id}`;
     await db.$executeRaw`DELETE FROM "Tag" WHERE "id" = ${tag.id}`;
 
     const edges = await edgesOf({ targetId: tag.id });

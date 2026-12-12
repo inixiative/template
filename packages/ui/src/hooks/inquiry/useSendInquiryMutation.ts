@@ -12,9 +12,11 @@ import { queryKeysToInvalidateWhenSourceMutates } from '@template/ui/lib/inquiri
 
 export const useSendInquiryMutation = () => {
   return useOptimisticMutation<unknown, Error, InquiryMeta>({
-    mutationFn: apiMutation((inquiry: InquiryMeta) =>
-      inquirySend({ path: { id: inquiry.id }, body: { expectedUpdatedAt: inquiry.updatedAt } }),
-    ),
+    mutationFn: (inquiry: InquiryMeta) =>
+      apiMutation(inquirySend<true>)({
+        path: { id: inquiry.id },
+        body: { expectedUpdatedAt: inquiry.updatedAt },
+      }),
     targets: (inquiry) =>
       queryKeysToInvalidateWhenSourceMutates[inquiry.type](inquiry).map((queryKey) => ({
         queryKey,

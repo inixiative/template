@@ -19,63 +19,52 @@ import {
   spaceSentManyInquiriesQueryKey,
 } from '@template/sdk';
 import { apiQuery } from '@template/ui/lib/apiQuery';
-import { makeContextQueries, query } from '@template/ui/lib/makeContextQueries';
+import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
+import { makeContextQueries } from '@template/ui/lib/makeContextQueries';
 
 type InquiryQueryParams = { query?: Record<string, unknown> };
 
 export const sentInquiryContextQueries = makeContextQueries<InquiryQueryParams>()({
   user: (_args, params) =>
-    query({
+    inquiryQuery({
       queryKey: meSentManyInquiriesQueryKey({ query: params?.query }),
-      queryFn: apiQuery((opts: Parameters<typeof meSentManyInquiries>[0]) =>
-        meSentManyInquiries(opts),
-      ),
+      queryFn: apiQuery(meSentManyInquiries<true>),
     }),
   organization: ({ organization }, params) =>
-    query({
+    inquiryQuery({
       queryKey: organizationSentManyInquiriesQueryKey({
         path: { id: organization.id },
         query: params?.query,
       }),
-      queryFn: apiQuery((opts: Parameters<typeof organizationSentManyInquiries>[0]) =>
-        organizationSentManyInquiries({ ...opts, path: { id: organization.id } }),
-      ),
+      queryFn: apiQuery(organizationSentManyInquiries<true>),
     }),
   space: ({ space }, params) =>
-    query({
+    inquiryQuery({
       queryKey: spaceSentManyInquiriesQueryKey({ path: { id: space.id }, query: params?.query }),
-      queryFn: apiQuery((opts: Parameters<typeof spaceSentManyInquiries>[0]) =>
-        spaceSentManyInquiries({ ...opts, path: { id: space.id } }),
-      ),
+      queryFn: apiQuery(spaceSentManyInquiries<true>),
     }),
 });
 
 export const receivedInquiryContextQueries = makeContextQueries<InquiryQueryParams>()({
   user: (_args, params) =>
-    query({
+    inquiryQuery({
       queryKey: meReceivedManyInquiriesQueryKey({ query: params?.query }),
-      queryFn: apiQuery((opts: Parameters<typeof meReceivedManyInquiries>[0]) =>
-        meReceivedManyInquiries(opts),
-      ),
+      queryFn: apiQuery(meReceivedManyInquiries<true>),
     }),
   organization: ({ organization }, params) =>
-    query({
+    inquiryQuery({
       queryKey: organizationReceivedManyInquiriesQueryKey({
         path: { id: organization.id },
         query: params?.query,
       }),
-      queryFn: apiQuery((opts: Parameters<typeof organizationReceivedManyInquiries>[0]) =>
-        organizationReceivedManyInquiries({ ...opts, path: { id: organization.id } }),
-      ),
+      queryFn: apiQuery(organizationReceivedManyInquiries<true>),
     }),
   space: ({ space }, params) =>
-    query({
+    inquiryQuery({
       queryKey: spaceReceivedManyInquiriesQueryKey({
         path: { id: space.id },
         query: params?.query,
       }),
-      queryFn: apiQuery((opts: Parameters<typeof spaceReceivedManyInquiries>[0]) =>
-        spaceReceivedManyInquiries({ ...opts, path: { id: space.id } }),
-      ),
+      queryFn: apiQuery(spaceReceivedManyInquiries<true>),
     }),
 });

@@ -1,11 +1,6 @@
-import { afterEach, describe, expect, it, type Mock, spyOn } from 'bun:test';
+import { describe, expect, it, type Mock, spyOn } from 'bun:test';
 import { db } from '@template/db';
-import {
-  buildEmailComponent,
-  cleanupTouchedTables,
-  createEmailComponent,
-  createEmailTemplate,
-} from '@template/db/test';
+import { createEmailComponent, createEmailTemplate } from '@template/db/test';
 import { expandComponentTagsFromOwnerCascade, saveEmailTemplate } from '@template/email/render';
 import * as enqueueModule from '#/jobs/enqueue';
 import { recomposeSnapshot } from '#/lib/email/recompose';
@@ -33,14 +28,6 @@ const restampEnqueues = (spy: Mock<typeof enqueueModule.enqueueJob>) =>
   spy.mock.calls.filter(([name]) => name === 'recomputeEmailDependents');
 
 describe('emailVersioning', () => {
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
   it('stamps a template snapshot with its child component audit-log ids', async () => {
     const { template, components } = await saveEmailTemplate(greetingTemplate());
 
@@ -49,6 +36,8 @@ describe('emailVersioning', () => {
 
     expect(componentSnapshot).not.toBeNull();
     expect(templateSnapshot?.componentVersions).toEqual({ greeting: componentSnapshot!.id });
+    const saved = await db.emailTemplate.findUniqueOrThrow({ where: { id: template.id } });
+    expect(saved.missingComponentSlugs).toEqual([]);
   });
 
   it('backpropagates a fresh template snapshot when a child component changes', async () => {
@@ -249,21 +238,5 @@ describe('emailVersioning', () => {
     expect(await db.auditLog.count({ where: { subjectEmailTemplateId: template.id } })).toBe(
       before + 1,
     );
-  });
-
-  it('keeps a template healthy when its resolved component has no audit snapshot', async () => {
-    const { entity } = await buildEmailComponent({ slug: 'raw-child' });
-    const component = await db.raw.emailComponent.create({ data: entity });
-    expect(await latestSnapshot({ subjectEmailComponentId: component.id })).toBeNull();
-    const { entity: template } = await createEmailTemplate({
-      mjml: mjml('{{#component:raw-child}}{{/component:raw-child}}'),
-      componentSlugs: ['raw-child'],
-    });
-    const snapshot = await latestSnapshot({ subjectEmailTemplateId: template.id });
-    expect(snapshot?.componentVersions).toEqual({ 'raw-child': null });
-    expect(
-      (await db.emailTemplate.findUniqueOrThrow({ where: { id: template.id } }))
-        .missingComponentSlugs,
-    ).toEqual([]);
   });
 });

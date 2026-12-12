@@ -9,7 +9,7 @@ import { fieldAtPath } from '@inixiative/field-map';
 import { andWhere, orWhere } from '@inixiative/json-rules';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { isRelationOperator } from '@template/shared/bracketQuery';
-import { mapValues } from 'lodash-es';
+import { keys, mapValues, omit, pick } from 'lodash-es';
 
 const BOOLEAN_KEYS = new Set(['AND', 'OR', 'NOT']);
 
@@ -17,19 +17,24 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export type NodeContext = { model: string; path: string };
-export type NodeScope = (
-  ctx: NodeContext,
-  node: Record<string, unknown>,
-) => Record<string, unknown>[];
+export type NodeScope = (ctx: NodeContext) => Record<string, unknown>[];
 
 const merge = (
   node: Record<string, unknown>,
   clauses: Record<string, unknown>[],
 ): Record<string, unknown> => {
   if (!clauses.length) return node;
-  if (clauses.length === 1 && !Object.keys(clauses[0]).some((key) => key in node))
-    return { ...node, ...clauses[0] };
-  return andWhere([node, ...clauses]);
+  if (clauses.length !== 1) return andWhere([node, ...clauses]);
+
+  const [clause] = clauses;
+  const conflicts = keys(clause).filter(
+    (key) => node[key] !== undefined && node[key] !== clause[key],
+  );
+  if (!conflicts.length) return { ...node, ...clause };
+
+  // Prisma requires the unique selector outside AND. Only fold the conflicting filters.
+  const nested = [...conflicts, 'AND'];
+  return { ...omit(node, nested), ...andWhere([pick(node, nested), clause]) };
 };
 
 const asOne = (clauses: Record<string, unknown>[]): Record<string, unknown> => andWhere(clauses);
@@ -52,7 +57,7 @@ const scopeNode = (
   scopeAt: NodeScope,
 ): Record<string, unknown> => {
   const walked = walkEntries(ctx, node, scopeAt);
-  return merge(walked, scopeAt(ctx, walked));
+  return merge(walked, scopeAt(ctx));
 };
 
 const walkEntries = (
@@ -82,7 +87,7 @@ const hop = (
   value: Record<string, unknown>,
   scopeAt: NodeScope,
 ): Record<string, unknown> => {
-  if (!Object.keys(value).some(isRelationOperator)) {
+  if (!keys(value).some(isRelationOperator)) {
     return field.isList ? value : scopeNode(ctx, value, scopeAt);
   }
   const out: Record<string, unknown> = mapValues(value, (opValue, op) => {
@@ -90,13 +95,13 @@ const hop = (
     if (op === 'isNot') return walkEntries(ctx, opValue, scopeAt);
     if (op === 'every') {
       const walked = walkEntries(ctx, opValue, scopeAt);
-      const clauses = scopeAt(ctx, walked);
+      const clauses = scopeAt(ctx);
       return clauses.length ? orWhere([{ NOT: asOne(clauses) }, walked]) : walked;
     }
     return scopeNode(ctx, opValue, scopeAt);
   });
   if (out.isNot !== undefined && out.is === undefined) {
-    const clauses = scopeAt(ctx, {});
+    const clauses = scopeAt(ctx);
     if (clauses.length) out.is = asOne(clauses);
   }
   return out;

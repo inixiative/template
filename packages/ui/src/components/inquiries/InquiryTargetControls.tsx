@@ -8,8 +8,7 @@ import type { InquiryItem } from '@template/sdk';
 import { Button } from '@template/ui/components/primitives/Button';
 import { useResolveInquiryMutation } from '@template/ui/hooks/inquiry';
 import { useCanActOnInquiry } from '@template/ui/hooks/useCanActOnInquiry';
-import { isInquiryClosedOrExpired } from '@template/ui/lib/inquiries/queryKeys';
-import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
+import { inquiryTypeComponentsFor, isInquiryClosedOrExpired } from '@template/ui/lib/inquiries';
 import { useState } from 'react';
 
 type InquiryTargetControlsProps = {
@@ -20,7 +19,8 @@ type InquiryTargetControlsProps = {
 export const InquiryTargetControls = ({ inquiry, size = 'sm' }: InquiryTargetControlsProps) => {
   const resolveMutation = useResolveInquiryMutation();
   const hasPermission = useCanActOnInquiry(inquiry, 'resolve', 'target');
-  const [isOpen, setIsOpen] = useState(false);
+  // Submit the version that was reviewed even if the inbox refetches while the dialog is open.
+  const [inquiryUnderReview, setInquiryUnderReview] = useState<InquiryItem | null>(null);
 
   const isTerminal = isInquiryClosedOrExpired(inquiry);
   const canResolve =
@@ -38,7 +38,7 @@ export const InquiryTargetControls = ({ inquiry, size = 'sm' }: InquiryTargetCon
           size={size}
           show={canResolve}
           disabled={!isPersistedInquiry || !hasPermission}
-          onClick={() => setIsOpen(true)}
+          onClick={() => setInquiryUnderReview(inquiry)}
         >
           Review
         </Button>
@@ -46,7 +46,7 @@ export const InquiryTargetControls = ({ inquiry, size = 'sm' }: InquiryTargetCon
       <Button
         variant="outline"
         size={size}
-        show={canResolve}
+        show={canResolve && (!Review || entry?.target?.canApproveWithoutReview === true)}
         disabled={!isPersistedInquiry || !hasPermission}
         onClick={() => resolveMutation.mutate({ inquiry, status: 'approved' })}
       >
@@ -61,7 +61,9 @@ export const InquiryTargetControls = ({ inquiry, size = 'sm' }: InquiryTargetCon
       >
         Decline
       </Button>
-      {Review && isOpen && <Review inquiry={inquiry} onClose={() => setIsOpen(false)} />}
+      {Review && inquiryUnderReview && (
+        <Review inquiry={inquiryUnderReview} onClose={() => setInquiryUnderReview(null)} />
+      )}
     </div>
   );
 };

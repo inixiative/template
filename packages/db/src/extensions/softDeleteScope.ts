@@ -8,32 +8,19 @@ import { type FieldEntry, fieldAtPath, modelOf } from '@inixiative/field-map';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { hasDeletedAt } from '@template/db/utils/fieldMetadata';
 import { type NodeScope, walkWhere } from '@template/db/utils/whereWalker';
-import { castArray, mapValues, pickBy } from 'lodash-es';
-
-const BOOLEAN_KEYS = new Set(['AND', 'OR', 'NOT']);
+import { isEmpty, mapValues, pickBy } from 'lodash-es';
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-// Key presence counts even with an `undefined` value — `deletedAt: undefined`
-// is the deliberate opt-out (the admin tri-state `all` branch).
-const mentionsDeletedAt = (where: unknown): boolean => {
-  if (!isPlainObject(where)) return false;
-  return Object.entries(where).some(([key, value]) => {
-    if (key === 'deletedAt') return true;
-    if (!BOOLEAN_KEYS.has(key)) return false;
-    return castArray(value).some(mentionsDeletedAt);
-  });
-};
 
 // A model without its own column has no query-time scope: the soft-delete
 // cascade hook keeps column-bearing descendants consistent at write time.
 const notDeletedScope = (model: string): Record<string, unknown> | undefined =>
   hasDeletedAt(model) ? { deletedAt: null } : undefined;
 
-const notDeletedAtNode: NodeScope = ({ model }, node) => {
+const notDeletedAtNode: NodeScope = ({ model }) => {
   const notDeleted = notDeletedScope(model);
-  return notDeleted && !mentionsDeletedAt(node) ? [notDeleted] : [];
+  return notDeleted ? [notDeleted] : [];
 };
 
 export const notDeletedWhere = (
@@ -59,18 +46,7 @@ const countSelectOf = (model: string, count: unknown) => {
 const notDeletedCount = (model: string, count: unknown): unknown => {
   const select = countSelectOf(model, count);
   if (!select) return count;
-  const scoped = mapValues(select, (value, name) => {
-    const field = fieldAtPath(prismaMap, model, name);
-    const notDeleted = field ? notDeletedScope(field.type) : undefined;
-    if (!value || !field || !notDeleted) return value;
-    const entry: Record<string, unknown> =
-      value === true ? {} : { ...(value as Record<string, unknown>) };
-    entry.where = isPlainObject(entry.where)
-      ? notDeletedWhere(field.type, entry.where)
-      : notDeleted;
-    return entry;
-  });
-  return { ...(isPlainObject(count) ? count : {}), select: scoped };
+  return { ...(isPlainObject(count) ? count : {}), select: notDeletedIncludes(model, select) };
 };
 
 export const notDeletedIncludes = (
@@ -94,5 +70,5 @@ export const notDeletedIncludes = (
         if (notDeleted) entry.where = notDeleted;
       }
     }
-    return value === true && Object.keys(entry).length === 0 ? true : entry;
+    return value === true && isEmpty(entry) ? true : entry;
   });
