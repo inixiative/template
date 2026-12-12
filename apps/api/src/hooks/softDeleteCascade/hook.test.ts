@@ -7,6 +7,7 @@ import {
   InquiryResourceModel,
   InquiryStatus,
 } from '@template/db/generated/client/enums';
+import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import {
   cleanupTouchedTables,
   createContact,
@@ -65,14 +66,34 @@ describe('softDeleteCascade hook', () => {
     expect((await contactById(contact.id))?.deletedAt).toBeNull();
   });
 
+  it('restores the matching subtree inside a transaction opened before withDeleted', async () => {
+    const { org, space, contact } = await createOrganizationWithSpaceAndContact();
+    await tombstoneOrg(org.id);
+    const { entity: user } = await createUser();
+    await auditActorContext.scope({ ...nullAuditActor, actorUserId: user.id }, () =>
+      db.txn(async () => {
+        expect(await db.space.findUnique({ where: { id: space.id } })).toBeNull();
+        await reviveOrg(org.id);
+        expect(await db.space.findUnique({ where: { id: space.id } })).toMatchObject({
+          deletedAt: null,
+        });
+        expect(await db.contact.findUnique({ where: { id: contact.id } })).toMatchObject({
+          deletedAt: null,
+        });
+      }),
+    );
+  });
+
   it('a revive written as a set operation restores the subtree too', async () => {
     const { org, space, contact } = await createOrganizationWithSpaceAndContact();
 
     await tombstoneOrg(org.id);
-    await db.organization.updateManyAndReturn({
-      where: { id: org.id, deletedAt: { not: null } },
-      data: { deletedAt: { set: null } },
-    });
+    await db.withDeleted(() =>
+      db.organization.updateManyAndReturn({
+        where: { id: org.id, deletedAt: { not: null } },
+        data: { deletedAt: { set: null } },
+      }),
+    );
 
     expect((await spaceById(space.id))?.deletedAt).toBeNull();
     expect((await contactById(contact.id))?.deletedAt).toBeNull();

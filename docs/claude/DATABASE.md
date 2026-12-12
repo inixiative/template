@@ -633,7 +633,7 @@ await db.txn(async () => {
 });
 ```
 
-`findForUpdate` is scoped like every other read: on a model with `deletedAt` it returns not-deleted rows only, unless it runs inside `db.withDeleted` or its `where` names `deletedAt` (`deletedAt: null` is `IS NULL`; `fetchRuleReferenceTargetsDeletedAtForUpdate` reads tombstones through `withDeleted`). Tombstones on the key are still locked, so a revive in flight is waited on rather than raced into the unique. Inside `withDeleted`, `[existing]` may be a tombstone: a find-or-create there picks the not-deleted row itself. The `upserting` fence is keyed on the `where` alone.
+On soft-delete models, `findForUpdate` locks matching rows before filtering them so it waits for an in-flight restore. Only `db.withDeleted` lets it return deleted rows, even with an exact deletion timestamp in the predicate. Use `null` for SQL `IS NULL`. An undefined lock predicate is an error. The `upserting` fence is keyed on the `where` alone.
 
 `upserting: true` takes a Redis lock (`makeLock`, service `find-for-update`, keyed on the model
 plus the where entries sorted by key, hashed) **before** the `SELECT`, and holds it until the
@@ -711,13 +711,17 @@ buildWhereClause({
 
 A Prisma client extension (`packages/db/src/extensions/softDeleteScopeExtension.ts`) auto-injects `deletedAt: null` into every read (`findMany`/`findFirst`/`findUnique`/`count`/`aggregate`/`groupBy`) and every write `where` (`update`/`delete`/`upsert`), plus nested `include`/`select` trees, for any model that has a `deletedAt` column. You do **not** hand-write `deletedAt: null` — forgetting it can no longer leak soft-deleted rows.
 
-One bypass, `db.withDeleted(fn)`: it runs `fn` with scoping off (revive, redaction/GDPR, inspecting tombstones). Must be `await`ed inside the callback. Who the caller is never unscopes anything — **the endpoint decides**. `validateSuperadmin`, mounted on `adminRouter`, runs the rest of the request inside `db.withDeleted`, so superadmin endpoints read and write tombstones; every other route is scoped for every caller, superadmin included.
+**Only `db.withDeleted(fn)` includes deleted rows.** A `where` clause narrows the visible rows. A deletion timestamp, an empty filter or a `deletedAt` inside an `OR` cannot expand visibility. Inside `withDeleted`, use `db.withoutDeleted(fn)` for a query that must exclude deleted rows. The previous scope returns when the callback finishes.
+
+`validateSuperadmin` uses `db.withDeleted` for the admin router. On an ordinary route the same person sees only rows that have not been deleted. A route that declares `includeDeleted` can opt in when its caller also asks for it. Tests of admin visibility mount `adminRouter` so they run the same middleware.
 
 The extension is the only soft-delete scoping layer for Prisma reads (`db.findForUpdate`, raw SQL, applies the same rule itself) — no middleware, `paginate` or lens code adds `deletedAt: null` by hand. It covers the root `where` (including relation filters like `some`/`every`/`is`), nested `include`/`select` trees (every to-many level and every optional to-one level, so a soft-deleted row under an optional relation reads as `null`; a required to-one takes no `where` in Prisma and is the one level left unscoped), `_count` relation counts, `count`/`aggregate`/`groupBy` (the lens count plans). Its engine (`notDeletedWhere` / `notDeletedIncludes`, `packages/db/src/extensions/softDeleteScope.ts`) lives beside it in `packages/db`. It is not a mutation-lifecycle hook and needs no registration: the client composes it (`client.ts`, `.$extends(softDeleteScopeExtension())`), so every process and every test sees what production sees. A test that inspects a tombstone wraps the read in `db.withDeleted`.
 
 `create` and `createManyAndReturn` have no root `where`. Their included relations still use the same read scope. A deleted optional relation comes back as `null` and its foreign key stays on the new row.
 
-Write `where`s are scoped too, so a soft-deleted row can't be mutated without a bypass. An `upsert` is scoped the same way, so on a soft-delete model it sees only not-deleted rows; inside `db.withDeleted`, on a plain unique, it finds a tombstone on the key and `update: { deletedAt: null }` revives it through the cascade. A unique that excludes tombstones (`where: raw("... \"deletedAt\" IS NULL")`, Project's and Integration's names) frees a deleted row's key for a new row, so an upsert there stays outside `withDeleted` and creates. Cascade revive is exempt automatically: it matches on an explicit `deletedAt` value, and an explicit `deletedAt` mention in a `where` opts that query out of injection.
+The same rule applies to writes. An ordinary upsert cannot update a deleted row. If a plain unique key still identifies that row, restore it inside `db.withDeleted` with `update: { deletedAt: null }`. A partial unique key that excludes deleted rows (such as a project name) permits a new row instead.
+
+`revive` opens the transaction in the caller's scope, then runs the restore inside `db.withDeleted`. Hooks inherit the scope at transaction entry. The cascade explicitly includes deleted rows when finding and restoring children that share the parent's deletion timestamp. A child deleted independently stays deleted.
 
 ### Soft-delete cascade: every child is classified
 

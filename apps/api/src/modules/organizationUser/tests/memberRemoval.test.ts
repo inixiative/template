@@ -35,7 +35,7 @@ const asOwner = () =>
   }).fetch;
 
 const rowOf = (id: string) =>
-  db.organizationUser.findFirst({ where: { id, deletedAt: { not: null } } });
+  db.withDeleted(() => db.organizationUser.findUnique({ where: { id } }));
 
 beforeEach(async () => {
   const { entity: member, context } = await createOrganizationUser({ role: 'owner' });
@@ -65,9 +65,9 @@ describe('removing a member tombstones the row, and what it held goes with it', 
 
     const tombstoned = await rowOf(member.id);
     expect(tombstoned?.deletedAt).toBeInstanceOf(Date);
-    const gone = await db.integration.findFirst({
-      where: { id: integration.id, deletedAt: { not: null } },
-    });
+    const gone = await db.withDeleted(() =>
+      db.integration.findUnique({ where: { id: integration.id } }),
+    );
     expect(gone?.deletedAt?.getTime()).toBe(tombstoned!.deletedAt!.getTime());
     expect(await db.token.findFirst({ where: { id: token.id } })).toBeNull();
   });
@@ -85,9 +85,9 @@ describe('removing a member tombstones the row, and what it held goes with it', 
 
     expect((await asOwner()(del(`/api/v1/spaceUser/${spaceMember.id}`))).status).toBe(204);
 
-    const tombstoned = await db.spaceUser.findFirst({
-      where: { id: spaceMember.id, deletedAt: { not: null } },
-    });
+    const tombstoned = await db.withDeleted(() =>
+      db.spaceUser.findUnique({ where: { id: spaceMember.id } }),
+    );
     expect(tombstoned?.deletedAt).toBeInstanceOf(Date);
   });
 });

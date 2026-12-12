@@ -20,17 +20,18 @@ describe('notDeletedWhere', () => {
     expect(notDeletedWhere('NotAModel', { a: 1 })).toEqual({ a: 1 });
   });
 
-  it('an explicit root deletedAt wins, wherever it sits under boolean combinators', () => {
+  it('a deletedAt filter under a boolean operator cannot widen visibility', () => {
     const where = { AND: [{ deletedAt: { not: null } }, {}] };
-    expect(notDeletedWhere('User', where)).toEqual(where);
+    expect(notDeletedWhere('User', where)).toEqual({ ...where, deletedAt: null });
     expect(notDeletedWhere('User', { NOT: { deletedAt: null } })).toEqual({
       NOT: { deletedAt: null },
+      deletedAt: null,
     });
   });
 
-  it('an explicit `deletedAt: undefined` opts out (the admin tri-state `all` branch)', () => {
+  it('an undefined deletedAt behaves like an omitted field', () => {
     expect(notDeletedWhere('User', { deletedAt: undefined, name: 'x' })).toEqual({
-      deletedAt: undefined,
+      deletedAt: null,
       name: 'x',
     });
   });
@@ -84,9 +85,9 @@ describe('notDeletedWhere', () => {
     });
   });
 
-  it('an explicit deletedAt at a hop wins at that node only', () => {
+  it('a relation filter and the scope must both match', () => {
     expect(notDeletedWhere('User', { contacts: { some: { deletedAt: { not: null } } } })).toEqual({
-      contacts: { some: { deletedAt: { not: null } } },
+      contacts: { some: { AND: [{ deletedAt: { not: null } }, NOT_DELETED] } },
       deletedAt: null,
     });
   });
@@ -131,11 +132,11 @@ describe('notDeletedIncludes', () => {
     });
   });
 
-  it('an explicit deletedAt on a level wins', () => {
+  it('a deleted-only include cannot expose a deleted row', () => {
     expect(
       notDeletedIncludes('User', { contacts: { where: { deletedAt: { not: null } } } }),
     ).toEqual({
-      contacts: { where: { deletedAt: { not: null } } },
+      contacts: { where: { AND: [{ deletedAt: { not: null } }, NOT_DELETED] } },
     });
   });
 
@@ -153,9 +154,21 @@ describe('notDeletedIncludes', () => {
     });
   });
 
-  it('an explicit deletedAt in a _count where wins', () => {
+  it('relation counts intersect the caller filter with the scope', () => {
     const tree = { _count: { select: { contacts: { where: { deletedAt: { not: null } } } } } };
-    expect(notDeletedIncludes('User', tree)).toEqual(tree);
+    expect(notDeletedIncludes('User', tree)).toEqual({
+      _count: {
+        select: { contacts: { where: { AND: [{ deletedAt: { not: null } }, NOT_DELETED] } } },
+      },
+    });
+  });
+
+  it('scopes relation filters inside a count even when the counted model has no deletedAt', () => {
+    const where = { user: { id: 'u' } };
+    const count = { select: { sessions: { where } } };
+    expect(notDeletedIncludes('User', { _count: count })).toEqual({
+      _count: { select: { sessions: { where: { user: { id: 'u', deletedAt: null } } } } },
+    });
   });
 
   it('expands `_count: true` so every scoped relation count excludes deleted rows', () => {

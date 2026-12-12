@@ -60,18 +60,20 @@ export const fetchWebhookPartiesThroughRelation = async (
   const tombstones = rows.flatMap(({ deletedAt }) =>
     deletedAt instanceof Date ? [deletedAt] : [],
   );
-  const relations = await db.delegate(ref.model).findMany({
-    where: {
-      AND: [
-        wherePolymorphicSideIsOneOf(
-          ref.model,
-          ref.axis,
-          rows.map((row) => ({ model: ref.value, id: row.id })),
-        ),
-        { OR: [{ deletedAt: null }, { deletedAt: { in: tombstones } }] },
-      ],
-    },
-  });
+  const relations = await db.withDeleted(() =>
+    db.delegate(ref.model).findMany({
+      where: {
+        AND: [
+          wherePolymorphicSideIsOneOf(
+            ref.model,
+            ref.axis,
+            rows.map((row) => ({ model: ref.value, id: row.id })),
+          ),
+          { OR: [{ deletedAt: null }, { deletedAt: { in: tombstones } }] },
+        ],
+      },
+    }),
+  );
   const rowsById = keyBy(rows, 'id');
   return mapValues(
     groupBy(relations, (relation) => relation[column]),

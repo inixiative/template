@@ -227,13 +227,12 @@ auditActorContext.scope(
     ipAddress: c.req.header('x-forwarded-for'),
     userAgent: c.req.header('user-agent'),
     sourceInquiryId: inquiry?.id,
-    bypassSoftDeleteScope: false, // flipped by db.withDeleted()
   },
   () => next(),
 );
 ```
 
-The same store carries the soft-delete bypass flag, so anything that bridges this context across a boundary (e.g. into a transaction) carries them too.
+The store carries the actor and the callback's deleted-row visibility separately. Copying the actor into an event preserves identity only. Hooks inherit the scope captured when the transaction opened. Use `db.withDeleted` around the specific query that needs deleted rows, such as the webhook lookup for relationships deleted in the same cascade.
 
 ---
 
