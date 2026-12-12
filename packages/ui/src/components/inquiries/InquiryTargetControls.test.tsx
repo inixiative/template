@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { buildOrganization, buildToken } from '@template/db/test';
+import { buildOrganization, buildOrganizationUser, buildToken } from '@template/db/test';
 import { ActorModel } from '@template/permissions/client';
 import type { InquiryItem } from '@template/sdk';
 import { InquiryTargetControls } from '@template/ui/components/inquiries/InquiryTargetControls';
@@ -121,19 +121,18 @@ describe('reviewing a received inquiry', () => {
   });
 
   it('disables review for an organization admin when the token belongs to a member', async () => {
+    const { entity: member } = await buildOrganizationUser({
+      organizationId: inquiry.targetOrganizationId!,
+    });
     inquiry = {
       ...inquiry,
-      targetUserId: 'someone-else',
+      targetUserId: member.userId,
       targetToken: {
         ...inquiry.targetToken!,
         ownerModel: 'OrganizationUser',
-        userId: 'someone-else',
+        userId: member.userId,
       },
-      targetOrganizationUser: {
-        id: 'membership',
-        organizationId: inquiry.targetOrganizationId!,
-        userId: 'someone-else',
-      },
+      targetOrganizationUser: member.__serialize(),
     };
     render(controls(await received()));
     expect(button('Review').hasAttribute('disabled')).toBe(true);

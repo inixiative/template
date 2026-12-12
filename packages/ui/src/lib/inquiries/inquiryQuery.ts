@@ -3,9 +3,9 @@
  * @kind constructor
  * @constructs queryFn
  * @partOf primitive:ui
- * @uses primitive:authz, primitive:sdk
+ * @uses infrastructure:prisma, primitive:sdk
  */
-import { nestIncludedRelations } from '@template/permissions/rebac/nestIncludedRelations';
+import { nestIncludedRelations } from '@template/db/utils/nestIncludedRelations';
 import type { InquiryItem } from '@template/sdk';
 import type { QuerySlot } from '@template/ui/lib/makeContextQueries';
 
@@ -15,7 +15,7 @@ export const inquiryQuery = <T extends { data: InquiryItem[] }>(
   ...slot,
   queryFn: async (context) => {
     const result = await slot.queryFn(context);
-    const data = await Promise.all(result.data.map((row) => nestIncludedRelations('Inquiry', row)));
+    const data = result.data.map((row) => nestIncludedRelations('Inquiry', row));
     return { ...result, data };
   },
 });

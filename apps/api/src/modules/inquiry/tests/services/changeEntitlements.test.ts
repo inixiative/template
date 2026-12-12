@@ -14,6 +14,8 @@ import {
   createIntegration,
   createOrganization,
   createOrganizationUser,
+  createSpace,
+  createSpaceUser,
   createToken,
   createUser,
 } from '@template/db/test';
@@ -25,8 +27,8 @@ import { parseSuccessBody, post } from '#tests/utils/request';
 
 let organization: Organization;
 let token: Token;
-let requester: { user: User; member: OrganizationUser };
-let admin: { user: User; member: OrganizationUser };
+let requester: Awaited<ReturnType<typeof seat>>;
+let admin: Awaited<ReturnType<typeof seat>>;
 
 const seat = async (role: 'admin' | 'member') => {
   const { entity: member, context } = await createOrganizationUser({ role }, { organization });
@@ -107,9 +109,15 @@ const statusOf = async (inquiry: Inquiry) =>
   (await db.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } })).status;
 
 describe('changeEntitlements: a request addressed to the record whose entitlements change (Aron, 2026-11-16)', () => {
-  it('includes the actual member identity on the target without a role or token hash', async () => {
+  it('includes both full target memberships and omits the token hash', async () => {
+    const { entity: space } = await createSpace({}, { organization });
+    const { entity: member } = await createSpaceUser(
+      { role: 'member' },
+      { organization, organizationUser: requester.member, space, user: requester.user },
+    );
     const { entity: memberToken } = await createToken({
-      ownerModel: 'OrganizationUser',
+      ownerModel: 'SpaceUser',
+      spaceId: space.id,
       organizationId: organization.id,
       userId: requester.user.id,
       role: 'viewer',
@@ -118,13 +126,11 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
     expect(response.status).toBe(201);
     const { data } = await parseSuccessBody<{
       targetOrganizationUser: object;
+      targetSpaceUser: object;
       targetToken: object;
     }>(response);
-    expect(data.targetOrganizationUser).toEqual({
-      id: requester.member.id,
-      userId: requester.user.id,
-      organizationId: organization.id,
-    });
+    expect(data.targetOrganizationUser).toEqual(requester.member.__serialize());
+    expect(data.targetSpaceUser).toEqual(member.__serialize());
     expect(data.targetToken).not.toHaveProperty('keyHash');
     expect(data.targetToken).not.toHaveProperty('organizationUser');
   });

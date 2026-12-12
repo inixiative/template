@@ -15,6 +15,7 @@
     "./lib/attributes": "./src/lib/attributes/index.ts",
     "./lib/attributes/*": "./src/lib/attributes/*",
     "./utils/modelNames": "./src/utils/modelNames.ts",
+    "./utils/nestIncludedRelations": "./src/utils/nestIncludedRelations.ts",
     "./lib/auditActorContext": "./src/lib/auditActorContext.ts",
     "./lib/encryption/*": "./src/lib/encryption/*",
     "./test": "./src/test/index.ts",

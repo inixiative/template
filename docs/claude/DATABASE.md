@@ -402,6 +402,8 @@ isAccessorName   // Type guard
 toAccessor       // 'User' → 'user'
 ```
 
+`nestIncludedRelations(model, record)` from `@template/db/utils/nestIncludedRelations` nests to-one relations returned side by side. It uses `relationsOfModel` to match the target model and every foreign-key column. It works synchronously on copies of that record’s included rows. It preserves explicit nulls and leaves lists alone. For example, a token with `integration`, `space` and `organization` included can also follow `integration.space.organization` when the keys match.
+
 ### Delegate Access
 
 See [Delegate Typing](#delegate-typing) for comprehensive type-safe patterns.
@@ -652,6 +654,8 @@ adds a `P2002` or `isUniqueConstraintError` catch to a file.
 ---
 
 ## Query Building Utilities
+
+Prefer complete rows when reading data. Use `include: { organization: true }` when the relation belongs in the result. Omit the relation when it does not. Reserve Prisma `select` for reads with a concrete need for a projection. Keep credentials and other private fields out of responses.
 
 Located in `apps/api/src/lib/prisma/`.
 

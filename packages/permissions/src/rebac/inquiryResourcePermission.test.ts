@@ -4,6 +4,7 @@ import { type Condition, Operator } from '@inixiative/json-rules';
 import { type HydratedRecord, resourceOfModel, toAccessor } from '@template/db';
 import { InquiryType, Role } from '@template/db/generated/client/enums';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { nestIncludedRelations } from '@template/db/utils/nestIncludedRelations';
 import {
   ActorModel,
   createPermissions,
@@ -16,7 +17,6 @@ import {
   inquiryResourcePermissionFromParties,
 } from '@template/permissions/rebac/inquiryResourcePermission';
 import { INQUIRY_TYPES } from '@template/permissions/rebac/inquiryTypes';
-import { nestIncludedRelations } from '@template/permissions/rebac/nestIncludedRelations';
 import { isNull, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import type { ActionRule } from '@template/permissions/rebac/types';
@@ -326,7 +326,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
         ],
         ['Integration', integration, { ...integration, ...links }],
       ] as const) {
-        const row = await nestIncludedRelations('Inquiry', {
+        const row = nestIncludedRelations('Inquiry', {
           type: 'changeEntitlements',
           targetModel,
           [`target${targetModel}Id`]: target.id,
@@ -376,7 +376,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
       ...listRow,
       targetOrganization: { ...organization, tenantPermissionRules: rule },
     };
-    const linked = await nestIncludedRelations('Inquiry', withRule);
+    const linked = nestIncludedRelations('Inquiry', withRule);
     expect(can(viewer, linked, 'send')).toBe(true);
     expect(can(viewer, linked, 'resolve')).toBe(false);
     expect(withRule.targetSpace).not.toHaveProperty('organization');
@@ -386,7 +386,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
       null,
       { ...otherOrganization, tenantPermissionRules: rule },
     ]) {
-      const withoutGrant = await nestIncludedRelations('Inquiry', {
+      const withoutGrant = nestIncludedRelations('Inquiry', {
         ...listRow,
         targetOrganization,
       });
@@ -415,7 +415,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
       null,
       { id: 'wrong', userId: 'u3', organizationId: organization.id },
     ]) {
-      const linked = await nestIncludedRelations('Inquiry', { ...row, targetOrganizationUser });
+      const linked = nestIncludedRelations('Inquiry', { ...row, targetOrganizationUser });
       expect(can(owner, linked, 'resolve')).toBe(false);
     }
   });
