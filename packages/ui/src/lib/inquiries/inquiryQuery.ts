@@ -15,7 +15,6 @@ export const inquiryQuery = <T extends { data: InquiryItem[] }>(
   ...slot,
   queryFn: async (context) => {
     const result = await slot.queryFn(context);
-    const data = result.data.map((row) => nestIncludedRelations('Inquiry', row));
-    return { ...result, data };
+    return { ...result, data: nestIncludedRelations('Inquiry', result.data) };
   },
 });

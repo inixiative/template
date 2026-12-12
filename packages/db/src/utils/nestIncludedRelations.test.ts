@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, expectTypeOf, it } from 'bun:test';
+import type { PolymorphicModel } from '@template/db/registries/polymorphicSchemaTypes';
 import { nestIncludedRelations } from '@template/db/utils/nestIncludedRelations';
 
 describe('nestIncludedRelations', () => {
@@ -15,6 +16,10 @@ describe('nestIncludedRelations', () => {
     user: { id: 'u' },
   };
 
+  it('accepts only registered polymorphic root models', () => {
+    expectTypeOf<Parameters<typeof nestIncludedRelations>[0]>().toEqualTypeOf<PolymorphicModel>();
+  });
+
   it('links copies of the included rows across several levels without changing the input', () => {
     const nested = nestIncludedRelations('Token', token);
     expect(nested.integration).toHaveProperty('spaceUser.space.organization', token.organization);
@@ -24,6 +29,27 @@ describe('nestIncludedRelations', () => {
     expect(token.integration).not.toHaveProperty('spaceUser');
     expect(token.spaceUser).not.toHaveProperty('space');
     expect(token.space).not.toHaveProperty('organization');
+  });
+
+  it('keeps empty and single-item arrays as arrays', () => {
+    expect(nestIncludedRelations('Inquiry', [])).toEqual([]);
+    const integrations = [
+      { ...token.integration, space: token.space, organization: token.organization },
+    ] as const;
+    const nested = nestIncludedRelations('Integration', integrations);
+    expectTypeOf(nested).toEqualTypeOf<typeof integrations>();
+    expect(nested).toHaveLength(1);
+    expect(nested[0].space).toHaveProperty('organization', token.organization);
+  });
+
+  it('links only the membership included on the same row, even when keys match across rows', () => {
+    const [first, second] = nestIncludedRelations('Token', [
+      token,
+      { ...token, id: 'other', spaceUser: null },
+    ] as const);
+    expect(first.integration).toHaveProperty('spaceUser', first.spaceUser);
+    expect(second.integration).not.toHaveProperty('spaceUser');
+    expect(second.spaceUser).toBeNull();
   });
 
   it('does not overwrite a supplied null or infer a row that was not included', () => {

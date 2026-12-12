@@ -398,7 +398,7 @@ This allows per-type permission rules (e.g. `inviteOrganizationUser` with a high
 
 ## Frontend
 
-Before caching each list item, `inquiryQuery` calls the synchronous [database utility](./DATABASE.md#model-utilities) `nestIncludedRelations('Inquiry', row)`. When `targetToken.organizationId` matches `targetOrganization.id`, ReBAC can follow `targetToken.organization`. A missing membership stays missing. The API hydrates records separately for its own permission checks.
+Before caching the list, `inquiryQuery` calls the synchronous [database utility](./DATABASE.md#model-utilities) `nestIncludedRelations('Inquiry', result.data)`. When `targetToken.organizationId` matches `targetOrganization.id`, ReBAC can follow `targetToken.organization`. A missing membership stays missing. The API hydrates records separately for its own permission checks.
 
 ### Constants and utilities (`packages/ui/src/lib/inquiries/queryKeys.ts`)
 

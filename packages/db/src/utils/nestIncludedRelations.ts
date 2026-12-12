@@ -5,8 +5,10 @@
  * @uses none
  */
 import type { Identifier } from '@inixiative/field-map';
+import type { PolymorphicModel } from '@template/db/registries/polymorphicSchemaTypes';
 import type { ModelName } from '@template/db/utils/modelNames';
-import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
+import { type ModelRelation, relationsOfModel } from '@template/db/utils/prismaMapRelations';
+import { castArray } from 'lodash-es';
 
 type Row = Record<string, unknown>;
 
@@ -19,13 +21,11 @@ const references = (row: Row, key: Identifier, target: Row): boolean => {
   );
 };
 
-/** Nest the to-one relations included side by side on one record. Each row is copied
- * once, so linking siblings also builds deeper paths without a recursive walk.
- * Include all join columns. A missing or mismatched key makes that relation null. */
-export const nestIncludedRelations = <T extends Row>(model: ModelName, record: T): T => {
+// Copy each included row once so linking siblings builds deeper paths without recursion.
+const nestOnRow = (record: Row, relations: ModelRelation[]): Row => {
   const result: Row = { ...record };
   const included: { model: ModelName; row: Row }[] = [];
-  for (const { field, targetModel, foreignKey } of relationsOfModel(model)) {
+  for (const { field, targetModel, foreignKey } of relations) {
     const value = record[field];
     if (!foreignKey || !value || typeof value !== 'object' || Array.isArray(value)) continue;
     const row: Row = { ...value };
@@ -49,5 +49,16 @@ export const nestIncludedRelations = <T extends Row>(model: ModelName, record: T
       if (match) row[field] = match.row;
     }
   }
-  return result as T;
+  return result;
+};
+
+/** Nest included to-one relations within each polymorphic record and preserve the input shape.
+ * Include all join columns. A missing or mismatched key makes that relation null. */
+export const nestIncludedRelations = <T extends Row | readonly Row[]>(
+  model: PolymorphicModel,
+  input: T,
+): T => {
+  const relations = relationsOfModel(model);
+  const nested = castArray<Row>(input).map((row) => nestOnRow(row, relations));
+  return (Array.isArray(input) ? nested : nested[0]) as T;
 };

@@ -402,7 +402,7 @@ isAccessorName   // Type guard
 toAccessor       // 'User' → 'user'
 ```
 
-`nestIncludedRelations(model, record)` from `@template/db/utils/nestIncludedRelations` nests to-one relations returned side by side. It uses `relationsOfModel` to match the target model and every foreign-key column. It works synchronously on copies of that record’s included rows. It preserves explicit nulls and leaves lists alone. For example, a token with `integration`, `space` and `organization` included can also follow `integration.space.organization` when the keys match.
+`nestIncludedRelations(model, input)` from `@template/db/utils/nestIncludedRelations` accepts a record or an array for a registered `PolymorphicModel` such as `Inquiry`, `Token` or `Integration`. It returns the same shape synchronously. For each record, it uses `relationsOfModel` to link included to-one rows by target model and every foreign-key column. It preserves explicit nulls and leaves to-many relations alone. For example, a token with `integration`, `space` and `organization` included can also follow `integration.space.organization` when the keys match.
 
 ### Delegate Access
 
