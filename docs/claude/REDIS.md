@@ -172,6 +172,10 @@ them share one bucket and minting tokens buys nothing), `principalRateLimitKey` 
 `x-forwarded-for` hop bucketed to /64, `clientRateLimitBucketAddress`). A new limit picks one of these; it does not build its own key. Maxes resolve through `rateLimitMax(tier, c)`,
 the seam for subscriptions / feature flags (INFRA-027) — never a column on Token, Organization or Space.
 
+On services with `RAILWAY_PUBLIC_DOMAIN`, the Railway public edge supplies the client address
+in `X-Real-IP`. The API limiter, audit log and Better Auth use that header alone. Missing or
+invalid addresses retain the shared limit. Keep public traffic behind the edge that sets the header.
+
 ### Job Coordination (`job:*`, `lock:*`)
 
 Singleton job locks are `makeLock` locks on the queue's connection; BullMQ deduplication

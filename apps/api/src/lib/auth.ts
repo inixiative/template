@@ -11,8 +11,11 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emitAppEvent } from '#/appEvents/emit';
 import { authPlugins } from '#/lib/auth/authPlugins';
 import { incrementSecondaryStorageKey } from '#/lib/auth/queries/incrementSecondaryStorageKey';
+import { railwayClientIpHeader } from '#/lib/clientAddress';
 import { allowedCorsOrigins } from '#/middleware/corsMiddleware';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
+
+const clientIpHeader = railwayClientIpHeader();
 
 export const auth = betterAuth({
   database: prismaAdapter(dbAcceptingCreateManyAndUpdateMany, {
@@ -98,6 +101,7 @@ export const auth = betterAuth({
   },
 
   advanced: {
+    ipAddress: clientIpHeader ? { ipAddressHeaders: [clientIpHeader] } : undefined,
     database: {
       generateId: () => Bun.randomUUIDv7(),
       // why: Prisma field encryption replaces jwks.privateKey with encryptedPrivateKey* columns

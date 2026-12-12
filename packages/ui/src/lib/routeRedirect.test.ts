@@ -27,11 +27,13 @@ const visit = (path: string) => happyDOM.setURL(`http://localhost${path}`);
 afterEach(() => happyDOM.setURL(urlBeforeTests));
 
 describe('email verification return', () => {
-  test('returns to login on this app with only the setup destination', () => {
+  test('keeps the destination path and strips query parameters and fragments', () => {
     visit(
-      '/signup?redirectTo=%2Fdashboard%3Fspoof%3Dother%26token%3Dsecret%23private&token=secret&spoof=other',
+      '/signup?redirectTo=%2Fsettings%2Fprofile%3Fspoof%3Dother%26token%3Dsecret%23private&token=secret&spoof=other',
     );
-    expect(emailVerificationCallbackURL()).toBe('http://localhost/login?redirectTo=%2Fdashboard');
+    expect(emailVerificationCallbackURL()).toBe(
+      'http://localhost/login?redirectTo=%2Fsettings%2Fprofile',
+    );
   });
 
   test('does not forward an external destination or a login loop', () => {

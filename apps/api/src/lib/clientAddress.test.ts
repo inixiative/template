@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'bun:test';
+import { withEnv } from '@template/shared/utils/envOverrides';
 import type { Context } from 'hono';
 
-import { clientRateLimitBucketAddress, trustedClientAddress } from '#/lib/clientAddress';
+import {
+  clientRateLimitBucketAddress,
+  railwayClientIpHeader,
+  trustedClientAddress,
+} from '#/lib/clientAddress';
 
 const ctx = (headers: Record<string, string>): Context =>
   ({ req: { header: (name: string) => headers[name.toLowerCase()] } }) as unknown as Context;
@@ -49,5 +54,26 @@ describe('clientRateLimitBucketAddress', () => {
 
   it('returns "unknown" when no address is present', () => {
     expect(clientRateLimitBucketAddress(ctx({}))).toBe('unknown');
+  });
+});
+
+describe('Railway public ingress', () => {
+  it('uses only the edge address for both the audit actor and the limit', async () => {
+    await withEnv({ RAILWAY_PUBLIC_DOMAIN: 'example.up.railway.app' }, () => {
+      expect(railwayClientIpHeader()).toBe('x-real-ip');
+      const forwarded = { 'x-forwarded-for': '198.51.100.10' };
+      for (const address of ['192.0.2.1', '192.0.2.2']) {
+        const request = ctx({ ...forwarded, 'x-real-ip': address });
+        expect(trustedClientAddress(request)).toBe(address);
+        expect(clientRateLimitBucketAddress(request)).toBe(address);
+      }
+      for (const address of ['', 'invalid', '192.0.2.1, 192.0.2.2']) {
+        const request = ctx({ ...forwarded, 'x-real-ip': address });
+        expect(trustedClientAddress(request)).toBeNull();
+        expect(clientRateLimitBucketAddress(request)).toBe('unknown');
+      }
+      expect(trustedClientAddress(ctx(forwarded))).toBeNull();
+      expect(trustedClientAddress(ctx({ 'x-real-ip': '192.0.2.1, ' }))).toBe('192.0.2.1');
+    });
   });
 });
