@@ -4,7 +4,13 @@
  * @partOf primitive:requestContext
  * @uses none
  */
+
+import { isIP } from 'node:net';
 import type { Context } from 'hono';
+
+// Railway's public edge sets a single peer address. Never fall back to a forwarded chain there.
+export const railwayClientIpHeader = () =>
+  process.env.RAILWAY_PUBLIC_DOMAIN ? 'x-real-ip' : undefined;
 
 // The edge proxy appends the peer address on the RIGHT of x-forwarded-for; bump only if another trusted proxy is chained in front.
 const TRUSTED_PROXY_HOPS = 1;
@@ -35,11 +41,17 @@ const toBucketAddress = (ip: string): string => {
 
 // x-forwarded-for[0] is client-supplied: trusting it lets any caller mint a fresh identity per request and bypass IP-keyed limits.
 export const trustedClientAddress = (c: Context): string | null => {
-  const forwarded = c.req.header('x-forwarded-for');
-  const hops = forwarded
+  const header = railwayClientIpHeader();
+  const hops = c.req
+    .header(header ?? 'x-forwarded-for')
     ?.split(',')
     .map((hop) => hop.trim())
     .filter(Boolean);
+
+  if (header) {
+    const address = hops?.length === 1 ? hops[0] : undefined;
+    return address && isIP(address) ? address : null;
+  }
 
   const trusted = hops?.length ? hops[Math.max(0, hops.length - TRUSTED_PROXY_HOPS)] : undefined;
   return trusted ?? c.req.header('x-real-ip')?.trim() ?? null;
