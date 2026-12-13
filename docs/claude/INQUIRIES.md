@@ -67,6 +67,7 @@ model Inquiry {
   sourceSpaceId        String?
   sourceIntegrationId  String?
   sourceTokenId        String?
+  sourceProjectId      String?
 
   // Target (who receives) — same columns with the target prefix
   targetModel          InquiryResourceModel
@@ -75,14 +76,15 @@ model Inquiry {
   targetSpaceId        String?
   targetIntegrationId  String?
   targetTokenId        String?
+  targetProjectId      String?
 }
 
 enum InquiryResourceModel {
-  admin | User | OrganizationUser | Organization | Space | SpaceUser | Integration | Token
+  admin | User | OrganizationUser | Organization | Space | SpaceUser | Integration | Token | Project
 }
 ```
 
-Both ends carry a real relation per party: `sourceUser`, `sourceOrganization`, `sourceSpace`, `sourceIntegration`, `sourceToken`, plus the membership relations `sourceOrganizationUser` (on `[sourceOrganizationId, sourceUserId]`) and `sourceSpaceUser` (on `[sourceOrganizationId, sourceSpaceId, sourceUserId]`); the target side mirrors them. A membership party has no column of its own: it fills the user + organization (+ space) columns. `admin` has no FK. The relations cascade on delete in the database, but no party can be hard-deleted (every party model is soft-delete); a soft-deleted party cancels its open inquiries and keeps every inquiry not-deleted (see *Data Model*).
+Both ends carry a real relation per party: `sourceUser`, `sourceOrganization`, `sourceSpace`, `sourceIntegration`, `sourceToken`, `sourceProject`, plus the membership relations `sourceOrganizationUser` (on `[sourceOrganizationId, sourceUserId]`) and `sourceSpaceUser` (on `[sourceOrganizationId, sourceSpaceId, sourceUserId]`); the target side mirrors them. A membership party has no column of its own: it fills the user + organization (+ space) columns. `admin` has no FK. The relations cascade on delete in the database, but no party can be hard-deleted (every party model is soft-delete); a soft-deleted party cancels its open inquiries and keeps every inquiry not-deleted (see *Data Model*).
 
 ### Status Flow
 
@@ -136,7 +138,7 @@ Who may create is the type's `send` rule (see [Permissions](#permissions-rebac))
 }
 ```
 
-**Response:** `inquiryResponseSchema` — includes `targetUser`, `targetOrganization`, `targetSpace`.
+Returns the shared [inquiry response](#response-schemas).
 
 **Which `targetModel` and `content` a type takes:** `GET /api/v1/inquiry/info` (public) lists, for every registered service, its `sources`, `targets`, the JSON Schema of `content`, of the extra resolve-body fields (`resolutionInput`) and of the stored `resolution`, plus `unique` and `defaultExpirationDays`. It is generated from `inquiryServices`, so a new service appears there without route changes. A `targetModel` outside `targets` answers 422 (`validateInquiryTypeAcceptsSourceAndTargetModels`); content that fails `contentSchema` answers 422 too.
 
@@ -144,7 +146,7 @@ Who may create is the type's `send` rule (see [Permissions](#permissions-rebac))
 
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
-| `GET` | `/api/v1/inquiry/:id` | `read` | Get a single inquiry (all 6 relations included) |
+| `GET` | `/api/v1/inquiry/:id` | `read` | Get a single inquiry |
 | `PATCH` | `/api/v1/inquiry/:id` | `send` | Update `content`; `status: draft` moves it back to draft (clears `expiresAt`), `status: sent` sends it. Allowed in draft, sent, or changesRequested |
 | `POST` | `/api/v1/inquiry/:id/send` | `send` | Send a draft or changesRequested inquiry |
 | `POST` | `/api/v1/inquiry/:id/resolve` | `resolve` | Approve, deny, or request changes |
@@ -167,14 +169,14 @@ Each context exposes two list endpoints. Requires `manage` on the parent resourc
 
 | Method | Path | Returns |
 |--------|------|---------|
-| `GET` | `/api/v1/me/inquiries/sent` | Inquiries sent by me (includes targets) |
-| `GET` | `/api/v1/me/inquiries/received` | Non-draft inquiries received by me (includes sources) |
+| `GET` | `/api/v1/me/inquiries/sent` | Inquiries sent by me |
+| `GET` | `/api/v1/me/inquiries/received` | Non-draft inquiries received by me |
 | `GET` | `/api/v1/organization/:id/inquiries/sent` | Inquiries sent by this org |
 | `GET` | `/api/v1/organization/:id/inquiries/received` | Non-draft inquiries received by this org |
 | `GET` | `/api/v1/space/:id/inquiries/sent` | Inquiries sent by this space |
 | `GET` | `/api/v1/space/:id/inquiries/received` | Non-draft inquiries received by this space |
 
-- Every list loads both sides in full: the user, organization, space, integration, token and project on the source and on the target, so a row says who it acts on and through what
+- Sent and received lists use the same [inquiry response](#response-schemas).
 - Draft inquiries are always hidden from received lists
 
 **What a list holds.** Each owner's list holds what is addressed to it and to what it holds beneath it: an organization's holds the inquiries on the organization, its integrations, their tokens and its projects. It does not hold a space's or a member's; those are in the space's list and the member's own. The filter is `wherePolymorphicSideIsOneOf('Inquiry', '<side>Model', [{ ownerKeys: owner }])` (`packages/db/src/registries/wherePolymorphicSideIsOneOf.ts`): one flat filter on the side's own columns, because each row carries the owner keys of what it names. The owner is given by the models it is keyed on (`OwnerKeys`) with null for "holds none": `{ Organization: id, Space: null, User: null }` is the organization alone.
@@ -185,7 +187,7 @@ Each context exposes two list endpoints. Requires `manage` on the parent resourc
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/admin/inquiry` | List all inquiries (all 6 relations, paginated, searchable) |
+| `GET` | `/api/admin/inquiry` | List all inquiries (paginated, searchable) |
 
 ## Source & Target Resolution
 
@@ -342,7 +344,7 @@ No row keyed to the space keeps the old org's membership, so reviving a membersh
 
 ## Response Schemas
 
-There is one response, `inquiryResponseSchema` (`InquiryItem`, `modules/inquiry/schemas/inquiryResponseSchemas.ts`), with one Prisma include, `includeInquiryResponse` (`queries/inquiryIncludes.ts`): both sides in full (user, organization, space, integration, token, project) and `auditLogsAsSubject`. Every read, list and mutation returns it. A token is returned without its `keyHash`. Why: a row addressed to a token or an integration is only readable in a list when the row shows that record and its owners, whichever side the reader is on (Aron, 2026-11-16: "We should make everything a full response").
+Responses that return inquiry records use `InquiryItem`. Cancellation returns 204 with no body. The [include](../../apps/api/src/modules/inquiry/queries/inquiryIncludes.ts) and [response schema](../../apps/api/src/modules/inquiry/schemas/inquiryResponseSchemas.ts) give both sides the same view of the parties, their owners and the inquiry’s audit history. A row addressed to a token or integration carries the record itself alongside its owners. The target also includes the organization and space membership rows with their roles and timestamps. Tokens never include `keyHash`.
 
 ## Permissions (ReBAC)
 
@@ -358,21 +360,20 @@ Reading is by ownership channel because carried keys put the organization on eve
 
 ## Adding a New Service
 
-1. Declare the type's parties and their `send` / `resolve` levels in `INQUIRY_TYPES` (`packages/permissions/src/rebac/inquiryTypes.ts`); the record is keyed by `InquiryType`, so a new type does not compile until it does
+1. Declare the type's source and target parties in [`INQUIRY_TYPES`](../../packages/permissions/src/rebac/inquiryTypes.ts). [`inquiryResourcePermissionFromParties`](../../packages/permissions/src/rebac/inquiryResourcePermission.ts) generates `send` from the source levels and `resolve` from the target levels. [The permission schema](../../packages/permissions/src/rebac/schema.ts) imports the generated rules.
 2. Create `services/<type>/index.ts` implementing `InquiryService<TContent, TResolution>`
-2. Define `contentSchema` (stored on create) and `resolutionInputSchema` / `resolutionSchema` (validated on resolve) in `packages/shared/src/inquiry/<type>.ts`, so web/admin type `inquiry.content` with the same schema the API parses; `baseResolutionInputSchema` lives there too
+3. Define `contentSchema` (stored on create) and `resolutionInputSchema` / `resolutionSchema` (validated on resolve) in `packages/shared/src/inquiry/<type>.ts`, so web/admin type `inquiry.content` with the same schema the API parses; `baseResolutionInputSchema` lives there too
    - `resolutionInputSchema` — the copy the resolver sends back, parsed and passed to `handleApprove` as `response`; nothing in it is merged into `content`
    - `resolutionSchema` — full stored shape; extend `resolutionInputSchema` with any computed fields returned by `handleApprove`
    - If no computed fields, both can be the same schema
-3. Implement `handleApprove(c, inquiry, content: TContent, response: TResolutionInput)` — runs side effects; return partial resolution output (merged into stored `resolution`)
-4. Implement `autoApprove(inquiry)` — required; called immediately after send; return `true` to resolve as approved without human review, `async () => false` otherwise. Future: organizations may configure this via JSON rules stored on the organization record.
-5. Add `validate(inquiry, content: TContent)` for pre-create/pre-update business-rule checks (slug collisions, membership checks, etc.)
-6. Set `defaultExpirationDays` if the inquiry should auto-expire (e.g. `30` for invitations). Drives `computeExpiresAt` on send and changesRequested. Omit for no expiry.
-7. Set `unique: 'targeted'` (one per source+target+type) or `unique: 'untargeted'` (one per source+type regardless of target) if uniqueness should be enforced — automatic
-8. Register in `services/index.ts`
-9. Add the new type to `InquiryType` enum in `packages/db/prisma/schema/inquiry.prisma`
-10. Run `bun run db:generate` in `packages/db/`
-11. Add a `send` permission rule in `packages/permissions/src/rebac/schema.ts`. If the source is a `User` (not an org or space), add the type string to the `value: []` list in the existing `rel: 'sourceUser'` rule block so the source user can cancel/edit/re-send from any context.
+4. Implement `handleApprove(c, inquiry, content: TContent, response: TResolutionInput)` — runs side effects; return partial resolution output (merged into stored `resolution`)
+5. Implement `autoApprove(inquiry)` — required; called immediately after send; return `true` to resolve as approved without human review, `async () => false` otherwise. Future: organizations may configure this via JSON rules stored on the organization record.
+6. Add `validate(inquiry, content: TContent)` for pre-create/pre-update business-rule checks (slug collisions, membership checks, etc.)
+7. Set `defaultExpirationDays` if the inquiry should auto-expire (e.g. `30` for invitations). Drives `computeExpiresAt` on send and changesRequested. Omit for no expiry.
+8. Set `unique: 'targeted'` (one per source+target+type) or `unique: 'untargeted'` (one per source+type regardless of target) if uniqueness should be enforced — automatic
+9. Register in `services/index.ts`
+10. Add the new type to `InquiryType` enum in `packages/db/prisma/schema/inquiry.prisma`
+11. Run `bun run db:generate` in `packages/db/`
 
 ### Status utilities (`validations/validateInquiryStatus.ts`)
 
@@ -397,6 +398,8 @@ if (!check(permix, 'inquiry', partial, 'send')) throw makeError({ status: 403, .
 This allows per-type permission rules (e.g. `inviteOrganizationUser` with a high role requires `own`, not just `manage`) without redundant middleware.
 
 ## Frontend
+
+Before caching the list, `inquiryQuery` calls the synchronous [database utility](./DATABASE.md#model-utilities) `nestIncludedRelations('Inquiry', result.data)`. When `targetToken.organizationId` matches `targetOrganization.id`, ReBAC can follow `targetToken.organization`. Each side uses its own includes. A target token can only link to `targetUser`, even when the requester is that user. A missing membership stays missing. The API hydrates records separately for its own permission checks.
 
 ### Constants and utilities (`packages/ui/src/lib/inquiries/queryKeys.ts`)
 
@@ -445,7 +448,7 @@ Side-aware permission check. `side` determines which side of the inquiry the cur
 - `'source'` — fills `sourceUser` / `sourceOrganization` / `sourceSpace` from tenant context (used in sent-list views and send forms)
 - `'target'` — fills `targetUser` / `targetOrganization` / `targetSpace` from tenant context (used in received-list views)
 
-The inquiry object carries the other side's FK data. This is needed because inquiries only partially hydrate relations in list responses (sent = targets only, received = sources only).
+Fields on the inquiry take precedence over context, including explicit `null` values. Context supplies defaults for fields omitted by drafts.
 
 `db:Inquiry` gates every send and resolve branch on `sourceModel` / `targetModel`, so a check needs both models and the type. A form that offers sending an inquiry not yet created passes a draft (`{ type: 'transferSpace', sourceModel: 'Space', targetModel: 'Organization' }`). Where the parties come from a prop or the check runs per option (the invite form checks each role), build the record with `inquiryRecordForPermissionCheck(inquiry, side, parties)` (`packages/ui/src/lib/inquiries/inquiryRecordForPermissionCheck.ts`), the builder the hook uses, and pass it to `canActOnRecordIfPresent`. Never hand-roll the record.
 
@@ -472,7 +475,7 @@ All buttons are disabled when `useCanActOnInquiry(inquiry, 'send', 'source')` is
 <InquiryTargetControls inquiry={InquiryItem} size? />
 ```
 
-Renders Approve / Decline buttons, plus Review when the type registers a `target.review` component. Visible when not terminal and status is `sent` or `changesRequested`. Disabled when `useCanActOnInquiry(inquiry, 'resolve', 'target')` is false.
+Renders Approve and Decline. A registered review replaces quick approval unless the type allows `canApproveWithoutReview` (an optional transfer slug). Permission requests send the complete selected rows and removal IDs with the version shown in the dialog. To grant nothing, decline. Visible when not terminal and status is `sent` or `changesRequested`. Disabled when `useCanActOnInquiry(inquiry, 'resolve', 'target')` is false.
 
 #### Per-type UI registry (`packages/ui/src/lib/inquiries/registry.ts`)
 

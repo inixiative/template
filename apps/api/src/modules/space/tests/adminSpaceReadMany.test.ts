@@ -8,7 +8,7 @@ import {
   createSpace,
   createUser,
 } from '@template/db/test';
-import { adminSpaceRouter } from '#/modules/space';
+import { adminRouter } from '#/routes/admin';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';
 
@@ -37,7 +37,7 @@ describe('GET /api/admin/space', () => {
 
     const harness = createTestApp({
       mockUser: superadmin,
-      mount: [(app) => app.route('/api/admin/space', adminSpaceRouter)],
+      mount: [(app) => app.route('/api/admin', adminRouter)],
     });
     fetch = harness.fetch;
     testDb = harness.db;

@@ -107,6 +107,7 @@ export type InquiryMeta = {
   sourceSpaceId: string | null;
   targetOrganizationId: string | null;
   targetSpaceId?: string | null;
+  targetUserId?: string | null;
 };
 
 const sourceSentInquiriesQueryKey = (inq: InquiryMeta): QueryKey => {
@@ -117,6 +118,7 @@ const sourceSentInquiriesQueryKey = (inq: InquiryMeta): QueryKey => {
 };
 
 const targetReceivedInquiriesQueryKey = (inq: InquiryMeta): QueryKey => {
+  if (inq.targetUserId) return meReceivedManyInquiriesQueryKey();
   if (inq.targetSpaceId)
     return spaceReceivedManyInquiriesQueryKey({ path: { id: inq.targetSpaceId } });
   if (inq.targetOrganizationId)
@@ -153,8 +155,5 @@ export const queryKeysToInvalidateWhenTargetMutates: Record<
     organizationReceivedManyInquiriesQueryKey({ path: { id: inq.targetOrganizationId! } }),
   ],
   transferArtifact: (inq) => [targetReceivedInquiriesQueryKey(inq)],
-  changeEntitlements: (inq) =>
-    inq.targetOrganizationId
-      ? [organizationReceivedManyInquiriesQueryKey({ path: { id: inq.targetOrganizationId } })]
-      : [meReceivedManyInquiriesQueryKey()],
+  changeEntitlements: (inq) => [targetReceivedInquiriesQueryKey(inq)],
 };

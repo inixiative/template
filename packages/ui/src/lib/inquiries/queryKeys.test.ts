@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'bun:test';
+import { meReceivedManyInquiriesQueryKey, spaceReceivedManyInquiriesQueryKey } from '@template/sdk';
 import {
   inquiryFiltersToSearchFields,
   narrowInquiryFiltersWithinPageBounds,
+  queryKeysToInvalidateWhenTargetMutates,
 } from '@template/ui/lib/inquiries/queryKeys';
 
 describe('inquiryFiltersToSearchFields', () => {
@@ -128,4 +130,19 @@ describe('narrowInquiryFiltersWithinPageBounds', () => {
     });
     expect(merged.statuses).toEqual(['sent', 'approved']);
   });
+});
+
+it('refreshes the most specific receiving inbox for a permission request', () => {
+  const request = {
+    id: 'i',
+    type: 'changeEntitlements' as const,
+    updatedAt: '2026-12-11T09:00:00.000Z',
+    sourceOrganizationId: null,
+    sourceSpaceId: null,
+    targetOrganizationId: 'o',
+    targetSpaceId: 's',
+  };
+  const keys = queryKeysToInvalidateWhenTargetMutates.changeEntitlements;
+  expect(keys(request)).toEqual([spaceReceivedManyInquiriesQueryKey({ path: { id: 's' } })]);
+  expect(keys({ ...request, targetUserId: 'u' })).toEqual([meReceivedManyInquiriesQueryKey()]);
 });

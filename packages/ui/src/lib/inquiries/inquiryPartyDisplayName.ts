@@ -17,17 +17,18 @@ type InquiryParties = Pick<
   | 'targetUser'
   | 'targetOrganization'
   | 'targetSpace'
->;
+> &
+  Partial<Pick<InquiryItem, 'targetToken' | 'targetIntegration'>>;
 
 export const inquiryPartyDisplayName = (inquiry: InquiryParties, side: InquirySide): string => {
   if (side === 'source') {
     if (inquiry.sourceUser) return inquiry.sourceUser.name || inquiry.sourceUser.email;
-    if (inquiry.sourceOrganization) return inquiry.sourceOrganization.name;
-    if (inquiry.sourceSpace) return inquiry.sourceSpace.name;
-    return inquiry.sourceModel;
+    return inquiry.sourceSpace?.name ?? inquiry.sourceOrganization?.name ?? inquiry.sourceModel;
   }
-  if (inquiry.targetUser) return inquiry.targetUser.name || inquiry.targetUser.email;
-  if (inquiry.targetOrganization) return inquiry.targetOrganization.name;
-  if (inquiry.targetSpace) return inquiry.targetSpace.name;
-  return inquiry.targetModel;
+  if (inquiry.targetToken) return inquiry.targetToken.name;
+  if (inquiry.targetIntegration) return inquiry.targetIntegration.name;
+  const tenant = inquiry.targetSpace?.name ?? inquiry.targetOrganization?.name;
+  if (!inquiry.targetUser) return tenant ?? inquiry.targetModel;
+  const person = inquiry.targetUser.name || inquiry.targetUser.email;
+  return tenant ? `${person} · ${tenant}` : person;
 };

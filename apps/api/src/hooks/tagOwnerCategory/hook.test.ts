@@ -198,9 +198,11 @@ describe('tagOwnerCategory hook', () => {
       { user, tagCategory: cat.entity },
     );
     await db.user.update({ where: { id: user.id }, data: { deletedAt: new Date() } });
-    const tags = await db.tag.findMany({
-      where: { id: { in: [first.entity.id, second.entity.id] }, deletedAt: { not: null } },
-    });
+    const tags = await db.withDeleted(() =>
+      db.tag.findMany({
+        where: { id: { in: [first.entity.id, second.entity.id] }, deletedAt: { not: null } },
+      }),
+    );
     expect(tags).toHaveLength(2);
   });
 });

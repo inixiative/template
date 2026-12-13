@@ -65,8 +65,9 @@ missed" and "detect the loss and repair it": pick the lane, not a per-stream del
 ## Channel registry and authorization
 
 `packages/shared/src/ws/channels.ts` exports `WS_CHANNELS`, the query-channel registry;
-its keys are the `WSChannelFamily` names. Registered query families are `inquiryRead` and
-`segmentReadManySegmentMembers`. Stream families are not channels; they live in the stream
+its keys are the `WSChannelFamily` names. Registered query families are `inquiryRead`,
+`meReadManySegmentMemberships`, `organizationReadManySegmentMemberships`,
+`spaceReadManySegmentMemberships` and `segmentReadManySegmentMembers`. Stream families are not channels; they live in the stream
 registry (see [Stream definitions](#stream-definitions)).
 
 `channelKey({ _id, path })` retains operation identity and path parameters, dropping query,

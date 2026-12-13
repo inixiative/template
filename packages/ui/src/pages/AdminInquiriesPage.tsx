@@ -21,6 +21,7 @@ import {
 } from '@template/ui/components/inquiries';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
+import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
 import {
   INQUIRY_TYPE_LABELS,
   type InquiryFilters,
@@ -55,17 +56,17 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
   const hasSearchFields = Object.keys(searchFields).length > 0;
 
-  const { data, isLoading } = useQuery({
-    // searchFields supported server-side for all fields; cast because generated type omits it
-    queryKey: adminInquiryReadManyQueryKey(
-      hasSearchFields
-        ? ({ query: { searchFields } } as Parameters<typeof adminInquiryReadManyQueryKey>[0])
-        : undefined,
-    ),
-    queryFn: apiQuery((opts: Parameters<typeof adminInquiryReadMany>[0]) =>
-      adminInquiryReadMany(opts),
-    ),
-  });
+  const { data, isLoading } = useQuery(
+    inquiryQuery({
+      // searchFields supported server-side for all fields; cast because generated type omits it
+      queryKey: adminInquiryReadManyQueryKey(
+        hasSearchFields
+          ? ({ query: { searchFields } } as Parameters<typeof adminInquiryReadManyQueryKey>[0])
+          : undefined,
+      ),
+      queryFn: apiQuery(adminInquiryReadMany<true>),
+    }),
+  );
 
   const inquiries = Array.isArray(data?.data) ? data.data : [];
 
