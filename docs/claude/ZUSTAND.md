@@ -646,7 +646,7 @@ const logout = () => {
 ```
 packages/ui/src/store/
 ├── slices/
-│   ├── client.ts       # QueryClientAndWebsocketSlice (QueryClient + websocket)
+│   ├── queryClientAndWebsocket.ts # QueryClientAndWebsocketSlice (QueryClient + websocket)
 │   ├── auth.ts         # AuthSlice
 │   ├── navigation.ts   # NavigationSlice
 │   ├── permissions.ts  # PermissionsSlice

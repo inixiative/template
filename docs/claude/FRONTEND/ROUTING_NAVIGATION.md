@@ -226,7 +226,7 @@ navigateKeepingSearchParams('/users', 'spoof');      // keep spoof (+ flow) only
 navigateKeepingSearchParams('/login?x=1', 'all');    // keep every current search param
 ```
 
-Search params in `to` merge over the preserved ones; the current hash is kept unless `to` has one. `navigateToLogin(currentAppStore)` / `navigateToSignUp(currentAppStore)` / `navigateToForgotPassword(currentAppStore)` (`@template/ui/lib/routeRedirect`) carry `redirectTo`.
+When a search key appears in both places, the preserved value wins. The hash in `to` wins when present. Otherwise navigation keeps the current hash. `navigateToLogin(currentAppStore)` / `navigateToSignUp(currentAppStore)` / `navigateToForgotPassword(currentAppStore)` (`@template/ui/lib/routeRedirect`) carry `redirectTo`.
 
 Switch context through the tenant slice: `tenant.switchToOrganizationContext(id)`, `tenant.switchToSpaceContext(id)`, `tenant.switchToUserContext()`, `tenant.switchToPublicContext()`. See [ZUSTAND.md](../ZUSTAND.md).
 
