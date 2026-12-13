@@ -67,5 +67,9 @@ const TransferTargetReview = ({
 registerInquiryType('transferSpace', {
   label: 'Space Transfer',
   source: { summary: TransferSourceSummary },
-  target: { summary: TransferTargetSummary, review: TransferTargetReview },
+  target: {
+    summary: TransferTargetSummary,
+    review: TransferTargetReview,
+    canApproveWithoutReview: true,
+  },
 });

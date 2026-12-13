@@ -206,7 +206,7 @@ Use it for "only the most recent enqueue for this key should finish". Jobs that 
 `@template/shared/utils/startHeartbeat`. A self-managing timer that runs `beat` every `intervalMs`, scheduling the next tick only *after* the previous settles — a slow async beat never overlaps itself. Returns `stop()`; no trailing beat fires after stop. Rejections route to `onError` instead of becoming unhandled. In-process.
 
 ```ts
-import { heartbeat } from '@template/shared/utils';
+import { startHeartbeat } from '@template/shared/utils';
 
 const stop = startHeartbeat(async () => {
   await refreshLease();

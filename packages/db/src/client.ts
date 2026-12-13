@@ -61,7 +61,7 @@ import {
   minimumConcurrencyLimitFor,
   runAllWithConcurrencyLimit,
 } from '@template/shared/utils';
-import { castArray } from 'lodash-es';
+import { castArray, keys } from 'lodash-es';
 import { uuidv7 } from 'uuidv7';
 
 const store = new AsyncLocalStorage<Scope>();
@@ -335,7 +335,7 @@ const dbMethods = {
   // the where-key itself (see acquireFindForUpdateLock) and returns the rows it currently names. One
   // field may list values as `{ in: [...] }` to fence a batch of such rows, each under the key a
   // single-row fence on it takes. On a soft-delete model tombstones are locked but only not-deleted rows
-  // return, unless inside db.withDeleted or the where names deletedAt.
+  // return, unless inside db.withDeleted.
   findForUpdate: async <T = unknown>(
     model: string,
     where: Record<string, unknown>,
@@ -343,8 +343,8 @@ const dbMethods = {
   ): Promise<T[]> => {
     const openTransaction = store.getStore()?.openTransaction;
     if (!openTransaction) throw new Error('db.findForUpdate() requires db.txn()');
-    const keys = Object.keys(where);
-    if (!keys.length) throw new Error('db.findForUpdate() requires at least one predicate');
+    const predicates = keys(where);
+    if (!predicates.length) throw new Error('db.findForUpdate() requires at least one predicate');
     const modelName = toModelName(model);
     const meta = modelOf(prismaMap, modelName);
     if (!meta) throw new Error(`db.findForUpdate(): unknown model '${model}'`);
@@ -356,9 +356,11 @@ const dbMethods = {
         throw new Error(`db.findForUpdate(): unknown field '${key}' on model '${model}'`);
       return columnName(field, key);
     };
-    const conds = keys.map((key) => {
+    const conds = predicates.map((key) => {
       const column = Prisma.raw(`"${columnFor(key)}"`);
       const value = where[key];
+      if (value === undefined)
+        throw new Error(`db.findForUpdate(): undefined predicate for ${key}`);
       if (
         value !== null &&
         typeof value === 'object' &&
@@ -374,10 +376,7 @@ const dbMethods = {
       }
       return value === null ? Prisma.sql`${column} IS NULL` : Prisma.sql`${column} = ${value}`;
     });
-    const notDeletedOnly =
-      hasDeletedAt(modelName) &&
-      !('deletedAt' in where) &&
-      !auditActorContext.isSoftDeleteBypassed();
+    const notDeletedOnly = hasDeletedAt(modelName) && !auditActorContext.includesDeleted();
     if (options?.upserting)
       await acquireFindForUpdateLock(openTransaction, modelName, where, options.waitMs);
     const locked = await db.$queryRaw<T[]>(

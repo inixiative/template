@@ -48,7 +48,7 @@ Every cross-cutting behavior in `template` (soft delete, auditing, polymorphism,
 | Cascade-exempt FK relations | [cascadeExempt.ts](../../apps/api/src/hooks/softDeleteCascade/cascadeExempt.ts) | `CASCADE_EXEMPT` | `ModelName` (PascalCase) | [softDeleteCascade/childRelations.ts](../../apps/api/src/hooks/softDeleteCascade/childRelations.ts) |
 | Write-time json-rules validation | [rules/registry.ts](../../apps/api/src/hooks/rules/registry.ts) | `RulesRegistry`, `ruleForModel` | `ModelName` (PascalCase) | [rules/hook.ts](../../apps/api/src/hooks/rules/hook.ts), [fullDelegateRules.ts](../../apps/api/src/hooks/rules/fullDelegateRules.ts) |
 | RuleReference source surfaces | [ruleReference/surfaces.ts](../../apps/api/src/hooks/ruleReference/surfaces.ts) | `RULE_REFERENCE_SURFACES`, `isRuleReferenceSourceModel` | `RuleReferenceSourceModel` (PascalCase) | [ruleReference/hook.ts](../../apps/api/src/hooks/ruleReference/hook.ts), [ruleReference/targetHook.ts](../../apps/api/src/hooks/ruleReference/targetHook.ts) |
-| ReBAC authorization schema | [schema.ts](../../packages/permissions/src/rebac/schema.ts) | `schemaMap` | `db:<accessor>` (ReBAC namespace) | [validatePermission.ts](../../apps/api/src/middleware/validations/validatePermission.ts), [validateSubmodelPermission.ts](../../apps/api/src/middleware/validations/validateSubmodelPermission.ts) |
+| ReBAC authorization schema | [schema.ts](../../packages/permissions/src/rebac/schema.ts) | `schemaMap` | `db:<ModelName>` (ReBAC namespace) | [validatePermission.ts](../../apps/api/src/middleware/validations/validatePermission.ts), [validateSubmodelPermission.ts](../../apps/api/src/middleware/validations/validateSubmodelPermission.ts) |
 | Inquiry party declarations | [inquiryTypes.ts](../../packages/permissions/src/rebac/inquiryTypes.ts) | `INQUIRY_TYPES`, `INQUIRY_READ_LEVELS` | `InquiryType` enum | [inquiryResourcePermission.ts](../../packages/permissions/src/rebac/inquiryResourcePermission.ts) |
 | Setting trees | [settings/trees.ts](../../packages/shared/src/settings/trees.ts) | `SETTING_TREES` (one per resource model; read by [settingAt.ts](../../packages/shared/src/settings/settingAt.ts)) | Setting key = path in the tree | [settingResourcePermission.ts](../../packages/permissions/src/rebac/settingResourcePermission.ts), [settingInfo.ts](../../apps/api/src/modules/setting/controllers/settingInfo.ts) |
 
@@ -123,7 +123,7 @@ Keep registries flat, explicit, and owned by their capability rather than collap
 
 1. **Key DB and hook registries by PascalCase `ModelName`:**
    Use `ModelName` from [modelNames.ts](../../packages/db/src/utils/modelNames.ts) everywhere a registry maps Prisma models (`User`, `Organization`, `Project`). That matches `prismaMap`, Prisma DMMF, `PolymorphismRegistry`, `ParentEdgeRegistry`, `SENSITIVE_FIELDS`, and `cacheKeysByModel` without `toModelName`/`toAccessor` glue.
-   - *Exceptions:* ReBAC resource namespaces stay `'db:<accessor>'` (`@inixiative/permissions` contract). Existing camelCase registries (`ENCRYPTED_MODELS`) migrate incrementally when touched rather than in churn-heavy sweeps.
+   - ReBAC prefixes the model name with `db:`, as in `db:User` and `db:Organization`. Existing camelCase registries (`ENCRYPTED_MODELS`) migrate incrementally when touched rather than in churn-heavy sweeps.
 
 2. **Use one uniform export shape per registry:**
    ```ts

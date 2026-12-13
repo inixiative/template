@@ -26,7 +26,6 @@ export const validateSpaceSlugFree = async ({
     db.withDeleted(() =>
       db.space.findFirst({
         where: { organizationId, slug, ...(spaceId && { id: { not: spaceId } }) },
-        select: { id: true },
       }),
     ),
     db.inquiry.findFirst({
@@ -37,7 +36,6 @@ export const validateSpaceSlugFree = async ({
         content: { path: ['slug'], equals: slug },
         ...(inquiryId && { id: { not: inquiryId } }),
       },
-      select: { id: true },
     }),
   ]);
 

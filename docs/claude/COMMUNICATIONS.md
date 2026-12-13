@@ -71,7 +71,7 @@ Located in `packages/email` (`@template/email`).
 | Save pipeline | Done | Template + component persistence |
 | Compose pipeline | Done | Fetch + expand components |
 | Conditional rules | Done | `{{#if rule={...}}}` with json-rules |
-| Render issues | Done | Save refuses what the lens can decide; render records typed issues; the registry entry says `fail` (default), `degrade`, or names a `substitute` |
+| Render issues | Done | Save checks the lens. Rendering records typed issues. The registry defaults to `platform` and also supports `fail` and `degrade`. An optional `substitute` selects another template |
 | **Sending jobs** | Done | `planEmailDeliveries` BullMQ job (resolve → verify → compose → interpolate → render → send) |
 | Seeded system emails | Done | `email-verification`, `password-reset`, `inquiry-invite-organization-user`, `welcome`, sharing the `system-styles` / `system-header` / `system-footer` components (`packages/db/prisma/seeds/email*.seed.ts`); `system-styles` holds the shared `mj-attributes` and `mj-class` styles (card, heading, note, fallback-link, and the header and footer's header-section, platform-name, footer-section, fine-print), so an app re-brands every email by editing `system-styles` alone |
 | **Authoring layer** | Planned | Narrowed-lens rule builder + field selector (COMM-001 / INFRA-002 / INFRA-017) |
@@ -649,7 +649,7 @@ from the event — all as **lenses** (`@inixiative/json-rules`), resolved in the
 ```typescript
 type EmailEntry = {
   entity: LensNarrowing;         // the record the email is about, with bound where
-  sender: SenderSpec;            // identity the email is sent AS, read off the entity
+  sender: Sender;                // identity the email is sent AS, read off the entity
   recipients: RecipientTarget;   // { where } — the target only; the shape is the template's recipient lens
   cc?:  RecipientTarget;         // addresses only
   bcc?: RecipientTarget;

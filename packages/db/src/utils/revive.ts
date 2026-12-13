@@ -4,6 +4,8 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
+import { andWhere } from '@inixiative/json-rules';
+import { db } from '@template/db/client';
 import type { Prisma } from '@template/db/generated/client/client';
 
 // biome-ignore lint/suspicious/noExplicitAny: Prisma delegate constraints require any for structural compatibility
@@ -15,7 +17,12 @@ export const revive = <T extends HasUpdateManyAndReturn>(
   delegate: T,
   where: Prisma.Args<T, 'updateManyAndReturn'> extends { where?: infer W } ? W : never,
 ): Promise<Prisma.Result<T, { data: { deletedAt: null } }, 'updateManyAndReturn'>> =>
-  delegate.updateManyAndReturn({
-    where: { ...(where as Record<string, unknown>), deletedAt: { not: null } },
-    data: { deletedAt: null },
-  });
+  // Open the transaction in the caller's scope so only the restore sees deleted rows.
+  db.txn(() =>
+    db.withDeleted(() =>
+      delegate.updateManyAndReturn({
+        where: andWhere([where as Record<string, unknown>, { deletedAt: { not: null } }]),
+        data: { deletedAt: null },
+      }),
+    ),
+  );

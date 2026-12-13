@@ -16,6 +16,7 @@ import {
   createSession,
   createUser,
 } from '@template/db/test';
+import { pick } from 'lodash-es';
 
 const tombstone = (model: 'user' | 'organization' | 'contact' | 'organizationUser', id: string) =>
   db.delegate(model).update({ where: { id }, data: { deletedAt: new Date() } });
@@ -44,6 +45,19 @@ describe('softDeleteScope extension', () => {
       db.user.findUnique({ where: { id: user.id } }),
     );
     expect(found).toBeNull();
+  });
+
+  it('copying the actor cannot carry deleted-row visibility out of its scope', async () => {
+    const { entity: user } = await createUser();
+    await tombstone('user', user.id);
+    const actor = { ...nullAuditActor, actorUserId: user.id };
+    const find = () => db.user.findUnique({ where: { id: user.id } });
+    const captured = await auditActorContext.scope(actor, () =>
+      db.withDeleted(() => auditActorContext.currentActor()),
+    );
+    expect(captured?.actorUserId).toBe(user.id);
+    expect(await auditActorContext.scope(captured ?? nullAuditActor, find)).toBeNull();
+    expect((await db.withDeleted(() => auditActorContext.scope(actor, find)))?.id).toBe(user.id);
   });
 
   it('withDeleted returns soft-deleted rows inside the scope and hides them outside', async () => {
@@ -117,6 +131,21 @@ describe('softDeleteScope extension', () => {
     return { log, contact };
   };
 
+  it('scopes includes on writes without a root where, keeping the deleted recipient key', async () => {
+    const { log, contact } = await logToTombstonedContact();
+    const [retry] = await db.communicationLog.createManyAndReturn({
+      data: [
+        {
+          ...pick(log, ['channel', 'address', 'senderModel', 'recipientContactId', 'sendKey']),
+          idempotencyKey: `${log.idempotencyKey}-retry`,
+        },
+      ],
+      include: { recipientContact: true },
+    });
+    expect(retry?.recipientContactId).toBe(contact.id);
+    expect(retry?.recipientContact).toBeNull();
+  });
+
   it('reads a soft-deleted row under an optional to-one include as null', async () => {
     const { log } = await logToTombstonedContact();
 
@@ -129,7 +158,7 @@ describe('softDeleteScope extension', () => {
     expect(loaded?.recipientContact).toBeNull();
   });
 
-  it('withDeleted, or an explicit deletedAt on the level, returns the row under an optional to-one', async () => {
+  it('only withDeleted exposes a deleted optional to-one', async () => {
     const { log, contact } = await logToTombstonedContact();
 
     const inside = await db.withDeleted(() =>
@@ -138,13 +167,13 @@ describe('softDeleteScope extension', () => {
         include: { recipientContact: true },
       }),
     );
-    const optedOut = await db.communicationLog.findUnique({
+    const ordinary = await db.communicationLog.findUnique({
       where: { id: log.id },
       include: { recipientContact: { where: { deletedAt: undefined } } },
     });
 
     expect(inside?.recipientContact?.id).toBe(contact.id);
-    expect(optedOut?.recipientContact?.id).toBe(contact.id);
+    expect(ordinary?.recipientContact).toBeNull();
   });
 
   const userWithOneNotDeletedOneDeletedContact = async () => {
@@ -209,19 +238,51 @@ describe('softDeleteScope extension', () => {
     expect(groups.map((g) => g._count._all)).toEqual([1]);
   });
 
-  it('an explicit deletedAt in a where opts that level out — root and include', async () => {
+  it('keeps deleted rows out of roots, includes and counts even with a deleted-only filter', async () => {
     const { user, deletedContact } = await userWithOneNotDeletedOneDeletedContact();
-
-    const deleted = await db.contact.findMany({
-      where: { userId: user.id, deletedAt: { not: null } },
+    const where = { deletedAt: { not: null } };
+    const find = () => db.contact.findMany({ where: { userId: user.id, ...where } });
+    const load = () =>
+      db.user.findUniqueOrThrow({
+        where: { id: user.id },
+        include: { contacts: { where }, _count: { select: { contacts: { where } } } },
+      });
+    expect(await find()).toEqual([]);
+    expect(await load()).toMatchObject({ contacts: [], _count: { contacts: 0 } });
+    expect((await db.withDeleted(find)).map((row) => row.id)).toEqual([deletedContact.id]);
+    expect(await db.withDeleted(load)).toMatchObject({
+      contacts: [{ id: deletedContact.id }],
+      _count: { contacts: 1 },
     });
-    expect(deleted.map((c) => c.id)).toEqual([deletedContact.id]);
+  });
 
-    const loaded = await db.user.findUnique({
-      where: { id: user.id },
-      include: { contacts: { where: { deletedAt: { not: null } } } },
-    });
-    expect(loaded?.contacts.map((c) => c.id)).toEqual([deletedContact.id]);
+  it('keeps unique reads scoped through empty filters, OR, and nested withoutDeleted', async () => {
+    const { entity: user } = await createUser();
+    const id = user.id;
+    await tombstone('user', id);
+    for (const where of [
+      { id, deletedAt: undefined },
+      { id, deletedAt: {} },
+      { id, OR: [{ deletedAt: null }, { id }] },
+    ]) {
+      const find = () => db.user.findUnique({ where });
+      expect(await find()).toBeNull();
+      await db.withDeleted(async () => {
+        expect((await find())?.id).toBe(id);
+        expect(await db.withoutDeleted(find)).toBeNull();
+      });
+    }
+  });
+
+  it('keeps the unique selector and every predicate on an update', async () => {
+    const { entity: user } = await createUser();
+    const id = user.id;
+    const where = { id, deletedAt: { not: null }, AND: { id } };
+    const update = () => db.user.update({ where, data: { name: 'changed' } });
+    await expect(update()).rejects.toMatchObject({ code: 'P2025' });
+    await tombstone('user', id);
+    await expect(update()).rejects.toMatchObject({ code: 'P2025' });
+    expect((await db.withDeleted(update)).name).toBe('changed');
   });
 
   it('leaves a model without a deletedAt column untouched', async () => {

@@ -138,7 +138,10 @@ describe('ruleReference — edges under concurrency and repair', () => {
         { space },
       );
       const [edge] = await edgesOf(dependent.id);
-      await db.$executeRaw`UPDATE "RuleReference" SET "targetDeletedAt" = '2026-01-01T00:00:00Z' WHERE "id" = ${edge?.id}`;
+      await db.ruleReference.update({
+        where: { id: edge!.id },
+        data: { targetDeletedAt: new Date('2026-01-01T00:00:00Z') },
+      });
 
       await rebuild(dependent);
 
@@ -147,7 +150,7 @@ describe('ruleReference — edges under concurrency and repair', () => {
       expect(after?.targetDeletedAt).toBeNull();
     });
 
-    it('stamps an edge whose target died behind the hooks, keeps the id, and a second rebuild changes nothing', async () => {
+    it('keeps the id and deletion stamp through repeated rebuilds', async () => {
       const { entity: target } = await createSegment(
         { ownerModel: 'Space', conditions: acmeEmailDomainRule },
         { space },
@@ -157,7 +160,10 @@ describe('ruleReference — edges under concurrency and repair', () => {
         { space },
       );
       const [edge] = await edgesOf(dependent.id);
-      await db.$executeRaw`UPDATE "Segment" SET "deletedAt" = '2026-09-30T12:00:00Z' WHERE "id" = ${target.id}`;
+      await db.segment.update({
+        where: { id: target.id },
+        data: { deletedAt: new Date('2026-09-30T12:00:00Z') },
+      });
 
       await rebuild(dependent);
       const [stamped] = await edgesOf(dependent.id);

@@ -29,7 +29,6 @@ export const auditActorMiddleware = async (c: Context<AppEnv>, next: Next) => {
     userAgent: c.req.header('user-agent') ?? null,
     sourceInquiryId: null,
     integrationId: token?.integrationId ?? null,
-    bypassSoftDeleteScope: false,
   };
 
   return auditActorContext.scope(actor, () => next());

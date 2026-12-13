@@ -28,15 +28,17 @@ const fetchCollidingSingletonIds = async (
     .filter((field) => fieldOf(prismaMap, model, field)?.isRequired !== true)
     .map((field) => ({ [field]: { not: null } }));
   const scopeSelect = mapValues(keyBy(rule.scopeFields), () => true as const);
-  const candidates = (await db.delegate(model).findMany({
-    where: andWhere([
-      reviveWhere,
-      { [rule.singletonField]: rule.singletonValue },
-      ...nonNullScopes,
-    ]),
-    select: { id: true, ...scopeSelect },
-    orderBy: { id: 'asc' },
-  })) as CascadeRow[];
+  const candidates = (await db.withDeleted(() =>
+    db.delegate(model).findMany({
+      where: andWhere([
+        reviveWhere,
+        { [rule.singletonField]: rule.singletonValue },
+        ...nonNullScopes,
+      ]),
+      select: { id: true, ...scopeSelect },
+      orderBy: { id: 'asc' },
+    }),
+  )) as CascadeRow[];
   if (!candidates.length) return [];
 
   const notDeletedSingletons: CascadeRow[] = [];
@@ -91,18 +93,22 @@ export const reviveModelRows = async (
   const demoted: CascadeRow[] = [];
   if (rule && demotedIds.length) {
     for (const batch of chunk(demotedIds, REVIVE_CHUNK_SIZE)) {
-      const updated = (await db.delegate(model).updateManyAndReturn({
-        where: andWhere([reviveWhere, { id: { in: batch } }]),
-        data: { deletedAt: null, [rule.singletonField]: rule.demotedValue },
-      })) as CascadeRow[];
+      const updated = (await db.withDeleted(() =>
+        db.delegate(model).updateManyAndReturn({
+          where: andWhere([reviveWhere, { id: { in: batch } }]),
+          data: { deletedAt: null, [rule.singletonField]: rule.demotedValue },
+        }),
+      )) as CascadeRow[];
       demoted.push(...updated);
     }
   }
 
-  const preserved = (await db.delegate(model).updateManyAndReturn({
-    where: reviveWhere,
-    data: { deletedAt: null },
-  })) as CascadeRow[];
+  const preserved = (await db.withDeleted(() =>
+    db.delegate(model).updateManyAndReturn({
+      where: reviveWhere,
+      data: { deletedAt: null },
+    }),
+  )) as CascadeRow[];
 
   return [...demoted, ...preserved];
 };
