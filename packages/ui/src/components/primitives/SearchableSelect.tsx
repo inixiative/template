@@ -6,10 +6,11 @@
  */
 import * as Ariakit from '@ariakit/react';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
+import { useSearchableSelection } from '@template/ui/hooks/useSearchableSelection';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import { cn } from '@template/ui/lib/utils';
-import { castArray, groupBy } from 'lodash-es';
-import { startTransition, useRef, useState } from 'react';
+import { groupBy } from 'lodash-es';
+import { startTransition, useState } from 'react';
 
 export type SearchableSelectOption<TValue extends string = string> = SelectOption<TValue> & {
   icon?: string;
@@ -76,34 +77,11 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
   } = props;
   const [query, setQuery] = useState('');
   const debouncedSearch = useDebouncedCallback((next: string) => onSearch?.(next));
-  const knownOptions = useRef(new Map<string, SearchableSelectOption<TValue>>());
-  for (const option of options) knownOptions.current.set(option.value, option);
-
-  const selectedValues: string[] = (props.multiple ? [...props.value] : [props.value]).filter(
-    Boolean,
-  );
-  const selectedOptions = selectedValues.flatMap((value) => knownOptions.current.get(value) ?? []);
-  const selectedLabel = selectedOptions.length
-    ? selectedOptions.map((option) => option.label).join(', ')
-    : undefined;
-  const selectedIcon = props.multiple ? undefined : selectedOptions[0]?.icon;
-  const visibleOptions = onSearch
-    ? options
-    : options.filter((option) => matchesQuery(option, query));
-  const hasGroups = visibleOptions.some((option) => option.group);
-  const optionsByGroup = Object.entries(groupBy(visibleOptions, (option) => option.group ?? ''));
+  const selection = useSearchableSelection(props);
 
   const updateQuery = (next: string) => {
     startTransition(() => setQuery(next));
     if (onSearch) debouncedSearch(next);
-  };
-
-  const updateValue = (next: string | string[]) => {
-    if (props.multiple) {
-      props.onChange(castArray(next) as TValue[]);
-      return;
-    }
-    props.onChange(next as TValue | '');
   };
 
   const renderItem = (option: SearchableSelectOption<TValue>) => (
@@ -123,9 +101,13 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
   const renderOptions = () => {
     if (isLoading)
       return <div className="px-2 py-1.5 text-sm text-muted-foreground">{loadingText}</div>;
+    const visibleOptions = onSearch
+      ? options
+      : options.filter((option) => matchesQuery(option, query));
     if (visibleOptions.length === 0)
       return <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>;
-    if (!hasGroups) return visibleOptions.map(renderItem);
+    if (!visibleOptions.some((option) => option.group)) return visibleOptions.map(renderItem);
+    const optionsByGroup = Object.entries(groupBy(visibleOptions, (option) => option.group ?? ''));
     return optionsByGroup.map(([group, groupOptions]) => (
       <Ariakit.SelectGroup key={group} className="py-1">
         {group ? (
@@ -140,10 +122,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
 
   return (
     <Ariakit.ComboboxProvider resetValueOnHide setValue={updateQuery}>
-      <Ariakit.SelectProvider
-        value={props.multiple ? [...props.value] : props.value}
-        setValue={updateValue}
-      >
+      <Ariakit.SelectProvider value={selection.value} setValue={selection.setValue}>
         <Ariakit.Select
           id={id}
           aria-label={ariaLabel}
@@ -158,11 +137,11 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <span
             className={cn(
               'flex min-w-0 items-center gap-2',
-              !selectedLabel && 'text-muted-foreground',
+              !selection.label && 'text-muted-foreground',
             )}
           >
-            {selectedIcon && selectedLabel ? <span aria-hidden>{selectedIcon}</span> : null}
-            <span className="truncate">{selectedLabel ?? placeholder}</span>
+            {selection.icon ? <span aria-hidden>{selection.icon}</span> : null}
+            <span className="truncate">{selection.label || placeholder}</span>
           </span>
           <Ariakit.SelectArrow className="text-muted-foreground" />
         </Ariakit.Select>

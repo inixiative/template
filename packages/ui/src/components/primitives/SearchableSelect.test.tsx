@@ -97,6 +97,52 @@ describe('SearchableSelect', () => {
     );
   });
 
+  test('keeps the selected label when picking replaces the results immediately', async () => {
+    const Remote = () => {
+      const [value, setValue] = useState('');
+      return (
+        <SearchableSelect
+          aria-label="Person"
+          options={value ? [] : people}
+          value={value}
+          onChange={setValue}
+          onSearch={() => {}}
+        />
+      );
+    };
+    render(<Remote />);
+    await openPopover();
+    fireEvent.click(screen.getByText('Alan Turing'));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toBe('Alan Turing'),
+    );
+  });
+
+  test('retains only selected labels across pages, in value order, until cleared', () => {
+    const onChange = mock((_values: string[]) => {});
+    const page = (value: string[], options: typeof people) => (
+      <SearchableSelect
+        multiple
+        aria-label="Person"
+        options={options}
+        value={value}
+        onSearch={() => {}}
+        onChange={onChange}
+      />
+    );
+    const { rerender } = render(page(['ada'], people.slice(0, 2)));
+    const label = () => screen.getByRole('combobox', { name: 'Person' }).textContent;
+    rerender(page(['grace', 'ada'], people.slice(2)));
+    expect(label()).toBe('Grace Hopper, Ada Lovelace');
+    rerender(page(['ada'], [{ value: 'ada', label: 'Ada' }]));
+    rerender(page(['ada', 'alan', 'grace'], []));
+    expect(label()).toBe('Ada');
+    rerender(page([], []));
+    rerender(page(['ada'], []));
+    expect(label()).toBe('Select…');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test('draws grouped options under their group label and searches the group name', async () => {
     render(
       <Harness
