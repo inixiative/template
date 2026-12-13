@@ -20,7 +20,7 @@
 
 ## What an artifact is
 
-An **artifact** is anything that is owned, placed in containers, shared and made public: a file, a folder, a workspace root, and in forks other kinds. There is one table, `Artifact`, with an immutable `kind` (`ArtifactKind` Prisma enum). Whether a kind can hold children is determined from `packages/shared/src/artifact/index.ts` (`isContainerKind`, `isRootKind`, `canContain`). A kind with content of its own keeps its own tables (`file` → `File`, `FileVersion`).
+An **artifact** is anything that is owned, placed in containers, shared and made public: a file, a folder, a workspace root, and in forks other kinds. There is one table, `Artifact`, with an immutable `kind` (`ArtifactKind` Prisma enum). Whether a kind can hold children is determined from `packages/shared/src/artifact/artifactKinds.ts` (`isContainerKind`, `isRootKind`, `canContain`). A kind with content of its own keeps its own tables (`file` → `File`, `FileVersion`).
 
 Why one table: a grant, a placement, and an audit entry each have a single kind of target, and the same access rules serve folders, files and anything a fork adds. Follow-up tickets cover file storage/uploads (`tickets/FEAT-029-file-storage-and-versioning.md`), bindings/lazy-copy sweeper (`tickets/FEAT-030-resource-bindings-and-lazy-copy.md`), webhooks (`tickets/FEAT-031-artifact-webhooks.md`), and the browser UI (`tickets/FEAT-032-file-browser-ui.md`).
 
@@ -33,7 +33,7 @@ Why one table: a grant, a placement, and an audit entry each have a single kind 
 | Problem | Use | Read | Signs you're bypassing it |
 |---|---|---|---|
 | A thing users own and share: "a file", "a folder", "a document", "something inside a workspace" | **`Artifact`** · model `packages/db/prisma/schema/artifact.prisma` — one row per thing, `kind` from `ArtifactKind` enum (`root`, `file`, `folder`) | § Kinds; `tickets/FEAT-009-file-management.md` | a new folder or document table with its own owner columns and its own permission table |
-| What a kind may contain: "can a folder hold a folder" | **`canContain`** · `packages/shared/src/artifact/index.ts` — `isContainerKind`, `isRootKind`, `canContain`, `plainArtifactKinds`, `containerArtifactKinds`, `ARTIFACT_MAX_DEPTH`, `ARTIFACT_MAX_CHILDREN` | § Kinds | `if (artifact.kind === 'folder')` checks spread through services |
+| What a kind may contain: "can a folder hold a folder" | **`canContain`** · `packages/shared/src/artifact/artifactKinds.ts` — `isContainerKind`, `isRootKind`, `canContain`, `plainArtifactKinds`, `containerArtifactKinds`, `ARTIFACT_MAX_DEPTH`, `ARTIFACT_MAX_CHILDREN` | § Kinds | `if (artifact.kind === 'folder')` checks spread through services |
 | Put something in a folder or at an owner's root, change placement access, move placement, copy artifact | **`ArtifactPlacement`** · model — written only through **`createArtifactPlacement`**, **`updateArtifactPlacement`**, **`moveArtifactPlacement`**, **`copyArtifact`**, **`createArtifact`**, **`deleteArtifactPlacement`** · services `apps/api/src/modules/artifact/services/` | § Placements | a `parentId` or materialized `path` column; `db.artifactPlacement.create` from a controller |
 | Share with a person, an org, a space, a member or a customer; time-limited share; leave a share | **`ArtifactPermission`** · model — materialized onto inheriting descendants via **`ArtifactEffectivePermission`**; grantees read shares via `GET /{owner}/artifactPermissions` and leave via `DELETE /artifactPermission/:id` | § Access | a per-feature share table; a shared-with JSON column |
 | Can this caller read / edit / manage / delete this artifact | **`validatePermission(action)`** · middleware + **`validateArtifactPermission`** / **`holdsOnRecord`** (`db:Artifact` and `db:ArtifactPlacement` in `packages/permissions/src/rebac/artifactResourcePermission.ts`, backed by materialized `Artifact.effectiveReadAccess`, `Artifact.effectiveOperateAccess`, and `ArtifactEffectivePermission`) | § Access | a custom permission walk outside `schemaMap`; skipping `db:ArtifactPlacement.read` when listing folder contents |
@@ -46,14 +46,14 @@ Why one table: a grant, a placement, and an audit entry each have a single kind 
 ## Kinds
 
 ```ts
-// packages/shared/src/artifact/index.ts (mirrors enum ArtifactKind in artifact.prisma)
+// packages/shared/src/artifact/artifactKinds.ts (mirrors enum ArtifactKind in artifact.prisma)
 containerChildren = { folder: ['file', 'folder'] };
 plainArtifactKinds = ['folder'];
 ```
 
 `ArtifactKind.root` is the per-owner root container provisioned eagerly by `ownerRootArtifact` on owner create/upsert/revive, enforced unique per owner via partial unique indexes (`WHERE "kind" = 'root' AND "deletedAt" IS NULL`). A root container can hold any non-root kind, can never be placed inside another container, and cannot be deleted, renamed, moved, copied, or granted direct `ArtifactPermission`s via API (`422`). Owner soft-delete cascades still soft-delete the root container cleanly.
 
-A fork adds kinds below the template marker in both `enum ArtifactKind` (`packages/db/prisma/schema/artifact.prisma`) and `packages/shared/src/artifact/index.ts`. `kind` is immutable after creation (`immutableFields`). The plain create routes (`{me,organization,space,organizationUser,spaceUser}CreateArtifact`) only create `plainArtifactKinds` (kinds without a content table).
+A fork adds each kind below the template marker in `enum ArtifactKind` (`packages/db/prisma/schema/artifact.prisma`). Declare allowed children for a new container in `containerChildren` in `packages/shared/src/artifact/artifactKinds.ts`. `kind` is immutable after creation (`immutableFields`). The plain create routes (`{me,organization,space,organizationUser,spaceUser}CreateArtifact`) only create `plainArtifactKinds` (kinds without a content table).
 
 **No versions on artifacts.** An artifact's history is its audit log (`Artifact`, `ArtifactPlacement` and `ArtifactPermission` are audit-enabled). Only a kind whose content is versioned keeps versions, on its own side table: today that is `file` → `FileVersion`.
 
@@ -157,7 +157,7 @@ No frontend is built yet (`tickets/FEAT-032-file-browser-ui.md`).
 | Concern | Path |
 |---|---|
 | Schema | `packages/db/prisma/schema/{artifact,artifactAncestor,artifactEffectivePermission,artifactPlacement,artifactPermission,file,fileVersion,resourceBinding}.prisma` |
-| Kind catalog & caps | `packages/shared/src/artifact/index.ts` |
+| Kind catalog & caps | `packages/shared/src/artifact/artifactKinds.ts` |
 | ReBAC rules & access helpers | `packages/permissions/src/permix.ts`, `packages/permissions/src/rebac/{artifactResourcePermission,check}.ts` |
 | Validations | `apps/api/src/modules/artifact/validations/{validateArtifactPermission,validateArtifactPermissionGrant,validateNotRootArtifact,validateContainable,validatePlacementAccess,validateNoContainerCycle,validatePlacementPermissions,validateArtifactCreateAtOwner}.ts` |
 | Materialized tree & root hooks | `apps/api/src/hooks/ownerRootArtifact/hook.ts`, `apps/api/src/hooks/artifactTree/{hook,fetchArtifactTreeAround,syncAncestors,syncJoinRows,reparentOrphanedArtifacts,syncArtifactAncestors,syncPermissionDescendants}.ts` |

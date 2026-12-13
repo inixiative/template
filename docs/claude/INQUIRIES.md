@@ -67,6 +67,7 @@ model Inquiry {
   sourceSpaceId        String?
   sourceIntegrationId  String?
   sourceTokenId        String?
+  sourceProjectId      String?
 
   // Target (who receives) — same columns with the target prefix
   targetModel          InquiryResourceModel
@@ -75,14 +76,15 @@ model Inquiry {
   targetSpaceId        String?
   targetIntegrationId  String?
   targetTokenId        String?
+  targetProjectId      String?
 }
 
 enum InquiryResourceModel {
-  admin | User | OrganizationUser | Organization | Space | SpaceUser | Integration | Token
+  admin | User | OrganizationUser | Organization | Space | SpaceUser | Integration | Token | Project
 }
 ```
 
-Both ends carry a real relation per party: `sourceUser`, `sourceOrganization`, `sourceSpace`, `sourceIntegration`, `sourceToken`, plus the membership relations `sourceOrganizationUser` (on `[sourceOrganizationId, sourceUserId]`) and `sourceSpaceUser` (on `[sourceOrganizationId, sourceSpaceId, sourceUserId]`); the target side mirrors them. A membership party has no column of its own: it fills the user + organization (+ space) columns. `admin` has no FK. The relations cascade on delete in the database, but no party can be hard-deleted (every party model is soft-delete); a soft-deleted party cancels its open inquiries and keeps every inquiry not-deleted (see *Data Model*).
+Both ends carry a real relation per party: `sourceUser`, `sourceOrganization`, `sourceSpace`, `sourceIntegration`, `sourceToken`, `sourceProject`, plus the membership relations `sourceOrganizationUser` (on `[sourceOrganizationId, sourceUserId]`) and `sourceSpaceUser` (on `[sourceOrganizationId, sourceSpaceId, sourceUserId]`); the target side mirrors them. A membership party has no column of its own: it fills the user + organization (+ space) columns. `admin` has no FK. The relations cascade on delete in the database, but no party can be hard-deleted (every party model is soft-delete); a soft-deleted party cancels its open inquiries and keeps every inquiry not-deleted (see *Data Model*).
 
 ### Status Flow
 
