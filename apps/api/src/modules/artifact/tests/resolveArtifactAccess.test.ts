@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
-import { db, fetchCachedRecordWithTargetEntitlements, hydrate } from '@template/db';
+import {
+  cacheKey,
+  db,
+  fetchCachedRecordWithTargetEntitlements,
+  hydrate,
+  hydrateMany,
+  redisClient,
+} from '@template/db';
 import type { Artifact, Organization, Space, User } from '@template/db/generated/client/client';
 import type {
   PlacementOperateAccess,
@@ -393,12 +400,36 @@ describe('artifact ReBAC & closure inheritance', () => {
     ).toBeNull();
   });
 
-  it('direct fetchCachedRecordWithTargetEntitlements populates artifactEffectivePermissions down list so hydrate succeeds', async () => {
-    const folder = await folderOf(organization);
-    const cached = await fetchCachedRecordWithTargetEntitlements('artifact', folder.id);
-    expect(cached).not.toBeNull();
-    const hydrated = await hydrate('artifact', folder);
-    expect(Array.isArray(hydrated.artifactEffectivePermissions)).toBe(true);
+  it('single and batch reads share the full grantee path whichever fills the cache first', async () => {
+    const singleFirst = await folderOf(organization);
+    const batchFirst = await folderOf(organization);
+    for (const folder of [singleFirst, batchFirst]) {
+      await createArtifactPermission({
+        artifactId: folder.id,
+        granteeModel: 'Space',
+        granteeSpaceId: space.id,
+        role: 'member',
+      });
+    }
+    const expected = {
+      artifactEffectivePermissions: [
+        {
+          artifactPermission: {
+            role: 'member',
+            granteeSpace: { id: space.id, organization: { id: organization.id } },
+          },
+        },
+      ],
+    };
+    await fetchCachedRecordWithTargetEntitlements('artifact', singleFirst.id);
+    expect(await redisClient().exists(cacheKey('artifact', singleFirst.id))).toBe(1);
+    expect(await redisClient().exists(cacheKey('artifact', batchFirst.id))).toBe(0);
+    const rows = await hydrateMany('artifact', [singleFirst, batchFirst]);
+    expect(rows).toMatchObject([expected, expected]);
+    expect(await redisClient().exists(cacheKey('artifact', batchFirst.id))).toBe(1);
+    expect(await fetchCachedRecordWithTargetEntitlements('artifact', batchFirst.id)).toMatchObject(
+      expected,
+    );
   });
 
   it('eager ownerRootArtifact hook provisions root containers on owner creation and skips rows created soft-deleted', async () => {
