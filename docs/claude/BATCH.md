@@ -445,26 +445,17 @@ Transaction strategies apply timeout to entire batch. Non-transaction strategies
 
 ### Pattern: Type-Safe Constants
 
-Batch module uses `keyof typeof` pattern for single source of truth.
+The executor declares `batchExecutionStrategies` and derives `BatchExecutionStrategy` from its keys in `apps/api/src/modules/batch/services/executor.ts`. The API uses the same keys to build the route schema.
 
 **File:** `apps/api/src/modules/batch/constants.ts`
 
 ```typescript
-// Define strategies object
-export const BatchExecutionStrategies = {
-  transactionAll,
-  transactionPerRound,
-  allowFailures,
-  failOnRound,
-} as const;
+export type { BatchExecutionStrategy } from '#/modules/batch/services/executor';
+import { batchExecutionStrategies } from '#/modules/batch/services/executor';
 
-// Derive type from object keys
-export type BatchExecutionStrategy = keyof typeof BatchExecutionStrategies;
-
-// Create Zod enum helper
-export const batchExecutionStrategyEnum = Object.keys(BatchExecutionStrategies) as [
-  keyof typeof BatchExecutionStrategies,
-  ...Array<keyof typeof BatchExecutionStrategies>
+export const batchExecutionStrategyEnum = Object.keys(batchExecutionStrategies) as [
+  keyof typeof batchExecutionStrategies,
+  ...Array<keyof typeof batchExecutionStrategies>,
 ];
 
 // Use in route schema
