@@ -15,8 +15,9 @@ export type InquirySourceComponents = {
 };
 
 export type InquiryTargetComponents = {
-  summary: ComponentType<{ inquiry: InquiryItem }>;
+  summary?: ComponentType<{ inquiry: InquiryItem }>;
   detail?: ComponentType<{ inquiry: InquiryItem; onClose: () => void }>;
+  canApproveWithoutReview?: boolean;
   review?: ComponentType<{ inquiry: InquiryItem; onClose: () => void }>;
 };
 
@@ -38,9 +39,9 @@ export const registerInquiryType = (type: InquiryType, entry: InquiryTypeCompone
     ...existing,
     ...entry,
     // cast because spread of optional objects widens summary to `... | undefined`,
-    // but callers always provide summary when registering source/target
+    // source registrations always provide a summary
     source: mergedSource as InquirySourceComponents | undefined,
-    target: mergedTarget as InquiryTargetComponents | undefined,
+    target: mergedTarget,
   };
 };
 

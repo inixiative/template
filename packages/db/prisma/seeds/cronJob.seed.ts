@@ -24,9 +24,9 @@ export const cronJobSeeds: SeedFile<CronJob> = {
       id: '01900000-0000-7000-8000-000000000001',
       name: 'hardDeleteAuditLogsPastRetention',
       jobId: 'hardDeleteAuditLogsPastRetention',
-      description: 'Daily cleanup of AuditLog rows older than retentionDays.',
+      description: 'Leave off while email versions reference append-only audit history.',
       pattern: '0 3 * * *', // 03:00 UTC daily
-      enabled: true,
+      enabled: false,
       handler: 'hardDeleteRecordsPastRetention',
       payload: { model: 'AuditLog', retentionDays: 365 },
       maxAttempts: 3,

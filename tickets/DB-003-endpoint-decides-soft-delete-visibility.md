@@ -4,7 +4,7 @@
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-10-10
-**Updated**: 2026-10-15
+**Updated**: 2026-12-11
 **Related**: ZLT-5486 (Zealot mirror)
 
 ---
@@ -16,7 +16,15 @@ run fully unlocked: they read and write tombstones, and they are specific on pur
 fewer guards and less tenancy. Every other endpoint is soft-delete scoped for everyone, including a
 superadmin calling it.
 
-## Today: three actor-keyed bypasses
+## Deleted-row visibility (2026-12-11)
+
+Only `db.withDeleted` can expand visibility. A filter on `deletedAt` can narrow results within that
+scope. Previously a single mention, even `undefined` or one branch of an `OR`, could expose deleted
+rows to an ordinary read or write. The scope now covers those filters, lock results and the relations
+returned by creates. Restore and webhook queries explicitly include the deleted rows they need.
+Admin history uses the scope already established by the admin router.
+
+## Before DB-003
 
 A superadmin calling any route sees tombstones, because each layer asks "is the caller a superadmin?":
 
@@ -120,5 +128,5 @@ the extension's implementation and stay as that — they lose every other caller
 - Superadmin on a `validateSuperadmin` router → resolves it.
 - Non-superadmin on that router → 403.
 - Extension coverage, DB-backed, with no hand-scoping anywhere: root where, relation filters
-  (`some`), nested include and select trees, `_count`, `count`, `groupBy`, explicit `deletedAt`
-  opt-out at root and include level, writes, `withDeleted`.
+  (`some`), nested include and select trees, `_count`, `count`, `groupBy`, conflicting `deletedAt`
+  predicates, writes, lock results, `withDeleted` and `withoutDeleted`.

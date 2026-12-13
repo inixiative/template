@@ -132,7 +132,7 @@ Controller
 
 - **Visibility**: Hooks are TypeScript, debuggable, testable
 - **Flexibility**: Can enqueue jobs, call services, access request context
-- **Control**: Skip hooks when needed (use `db.raw`)
+- **Consistency**: Application writes and test fixtures use the same scoped client and hooks.
 
 ### Why False Polymorphism?
 

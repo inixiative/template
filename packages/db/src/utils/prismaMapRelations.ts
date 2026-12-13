@@ -3,7 +3,7 @@
  * @kind utils
  * @partOf infrastructure:prisma
  */
-import { type Identifier, relationsOf } from '@inixiative/field-map';
+import { type RelationInfo, relationsOf } from '@inixiative/field-map';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   type AccessorName,
@@ -11,6 +11,13 @@ import {
   toAccessor,
   toModelName,
 } from '@template/db/utils/modelNames';
+import { isString } from 'lodash-es';
+
+// field-map shortens a single same-name pair to the column name.
+const foreignKeyColumns = ({ foreignKey, isList }: RelationInfo) => {
+  if (isList || !foreignKey) return null;
+  return isString(foreignKey) ? { [foreignKey]: foreignKey } : foreignKey;
+};
 
 /** A model's relation, with the target's typed model name and accessor. */
 export type ModelRelation = {
@@ -18,7 +25,8 @@ export type ModelRelation = {
   field: string;
   targetModel: ModelName;
   targetAccessor: AccessorName;
-  foreignKey: Identifier | null;
+  /** Referenced column to local column for a forward to-one, null otherwise. */
+  foreignKey: Readonly<Record<string, string>> | null;
   isRequired: boolean;
 };
 
@@ -29,6 +37,6 @@ export const relationsOfModel = (modelName: ModelName): ModelRelation[] =>
     field: relation.field,
     targetModel: toModelName(relation.targetModel),
     targetAccessor: toAccessor(relation.targetModel),
-    foreignKey: relation.foreignKey,
+    foreignKey: foreignKeyColumns(relation),
     isRequired: relation.isRequired,
   }));

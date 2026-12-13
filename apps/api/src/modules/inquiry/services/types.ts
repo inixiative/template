@@ -5,7 +5,6 @@
  * @uses primitive:appEvents
  */
 import type { Prisma, PrismaBaseArgs } from '@template/db';
-import type { InquiryResourceModel } from '@template/db/generated/client/enums';
 import type { BaseResolution } from '@template/shared/inquiry';
 import type { Context } from 'hono';
 import type { z } from 'zod';
@@ -15,15 +14,9 @@ import type { AppEnv } from '#/types/appEnv';
 
 export type Inquiry = Prisma.InquiryGetPayload<PrismaBaseArgs>;
 
-// InquiryWithIncludes is the contract app-event handlers see. Different routes
-// load different subsets — sent routes hydrate target* relations only, received
-// routes hydrate source* only — so the shape must accept either. We mark each
-// relation Partial<> so a value loaded with includeInquiryResponse OR
-// includeInquiryResponse OR includeInquiryResponse is assignable. Handlers
-// that read a relation must check for undefined.
-type InquiryAllRelations = Prisma.InquiryGetPayload<{ include: typeof includeInquiryResponse }>;
-type InquiryRelationsOnly = Omit<InquiryAllRelations, keyof Inquiry>;
-export type InquiryWithIncludes = Inquiry & Partial<InquiryRelationsOnly>;
+export type InquiryWithIncludes = Prisma.InquiryGetPayload<{
+  include: typeof includeInquiryResponse;
+}>;
 
 export type InquiryAppEvents = {
   sent?: AppEventHandlerDefinition<InquiryWithIncludes>;

@@ -371,9 +371,9 @@ describe('artifact lifecycle', () => {
         }),
       );
       expect(batch.status).toBe(200);
-      const removed = await db.artifact.findUniqueOrThrow({
-        where: { id: onlyHere.id, deletedAt: undefined },
-      });
+      const removed = await db.withDeleted(() =>
+        db.artifact.findUniqueOrThrow({ where: { id: onlyHere.id } }),
+      );
       expect(removed.deletedAt).not.toBeNull();
     });
   });
@@ -390,9 +390,9 @@ describe('artifact lifecycle', () => {
     expect((await ownerFetch(del(`/api/v1/artifactPermission/${created.data.id}`))).status).toBe(
       204,
     );
-    const revoked = await db.artifactPermission.findUniqueOrThrow({
-      where: { id: created.data.id, deletedAt: undefined },
-    });
+    const revoked = await db.withDeleted(() =>
+      db.artifactPermission.findUniqueOrThrow({ where: { id: created.data.id } }),
+    );
     expect(revoked.deletedAt).not.toBeNull();
     expect(await status(memberFetch, folder)).toBe(403);
     const audit = await db.auditLog.findMany({

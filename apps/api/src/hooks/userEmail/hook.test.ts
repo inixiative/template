@@ -1,10 +1,6 @@
-import { afterEach, describe, expect, it } from 'bun:test';
-import { db, Prisma } from '@template/db';
-import { cleanupTouchedTables, createUser } from '@template/db/test';
-
-afterEach(async () => {
-  await cleanupTouchedTables(db);
-});
+import { describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
+import { createUser } from '@template/db/test';
 
 const rejected = { status: 422, message: 'Validation failed' };
 
@@ -58,16 +54,12 @@ describe('userEmail invariant', () => {
     expect(row.email).toBe('dana.new@acme.com');
   });
 
-  it('does not block an unrelated update to a user carrying a legacy malformed email', async () => {
+  it('preserves the email when updating a different field', async () => {
     const { entity: user } = await createUser({ email: 'dana5@acme.com', name: 'Dana' });
-    await db.raw.$executeRaw(
-      Prisma.sql`UPDATE "User" SET email = ${'dana acme com'} WHERE id = ${user.id}`,
-    );
-
     await db.user.update({ where: { id: user.id }, data: { name: 'Dana R.' } });
 
     const row = await db.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(row.name).toBe('Dana R.');
-    expect(row.email).toBe('dana acme com');
+    expect(row.email).toBe(user.email);
   });
 });

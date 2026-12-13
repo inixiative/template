@@ -4,7 +4,7 @@
  * @uses infrastructure:prisma
  */
 import { ATTRIBUTE_MODELS, type ModelName, relationsOfModel, toModelName } from '@template/db';
-import { mapKeys, mapValues } from 'lodash-es';
+import { mapKeys, mapValues, values } from 'lodash-es';
 import { polymorphismImmutableFields } from '#/hooks/falsePolymorphism/toImmutableFields';
 
 // Fields that should never be modified on any model
@@ -94,23 +94,8 @@ export const ImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFields
   ),
 };
 
-const inferForeignKeyFields = (modelName: ModelName): string[] => {
-  const relations = relationsOfModel(modelName);
-  const fields: string[] = [];
-
-  for (const r of relations) {
-    if (!r.foreignKey) continue;
-    if (typeof r.foreignKey === 'string') {
-      // Simple FK: the string is the field name
-      fields.push(r.foreignKey);
-    } else {
-      // Object FK: values are the source field names (e.g., { id: 'userId' } → 'userId')
-      fields.push(...Object.values(r.foreignKey));
-    }
-  }
-
-  return fields;
-};
+const inferForeignKeyFields = (modelName: ModelName): string[] =>
+  relationsOfModel(modelName).flatMap(({ foreignKey }) => values(foreignKey));
 
 const immutableFieldsCache = new Map<ModelName, readonly string[]>();
 

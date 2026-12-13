@@ -623,7 +623,7 @@ describe('buildWhereClause', () => {
       expect(result).toEqual({});
     });
 
-    it('a lens that picks deletedAt makes it client-filterable — explicit wins over the not-deleted scope', () => {
+    it('a lens can accept a deletedAt filter while the database controls visibility', () => {
       const result = buildWhereClause({
         filterLens: { parent: lensFor('User'), root: { picks: ['deletedAt'] } },
         searchFields: { deletedAt: { not: null } },

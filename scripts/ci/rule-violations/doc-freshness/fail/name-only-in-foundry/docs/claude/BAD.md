@@ -1,3 +1,0 @@
-# Bad
-
-Use `onlyInRegions`.

@@ -14,8 +14,8 @@ import {
   createToken,
   createUser,
 } from '@template/db/test';
-import { adminAuditLogRouter } from '#/modules/admin/auditLog';
 import type { auditLogReadManyRoute } from '#/modules/admin/auditLog/routes/auditLogReadMany';
+import { adminRouter } from '#/routes/admin';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';
 
@@ -48,7 +48,7 @@ describe('GET /api/admin/auditLog: a record and its children in one stream', () 
     ));
     const harness = createTestApp({
       mockUser: superadmin as User,
-      mount: [(app) => app.route('/api/admin/auditLog', adminAuditLogRouter)],
+      mount: [(app) => app.route('/api/admin', adminRouter)],
     });
     fetch = harness.fetch;
     db = harness.db;

@@ -48,7 +48,7 @@ const party = (inquiry: Partial<Inquiry>, axis: 'sourceModel' | 'targetModel'): 
 
 const fetchOwnerOf = async ({ model, id }: Party): Promise<OwnedArtifact> => {
   if (model === 'Space') {
-    const space = await db.space.findUnique({ where: { id }, select: { organizationId: true } });
+    const space = await db.space.findUnique({ where: { id } });
     if (!space) throw makeError({ status: 404, message: 'Space not found' });
     return ownerColumns({ ownerModel: 'Space', organizationId: space.organizationId, spaceId: id });
   }

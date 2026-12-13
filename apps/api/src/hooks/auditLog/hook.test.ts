@@ -659,13 +659,5 @@ describe('auditLog hook', () => {
 
       expect((await actorLogFor(userId))?.actorJobName).toBe('rescuedActor');
     });
-
-    it('runs a db.raw write with no life cycle at all — no transaction, no hooks, no audit row', async () => {
-      const user = await db.raw.user.create({
-        data: { email: `actor-raw-${Date.now()}@example.com` },
-      });
-
-      expect(await actorLogFor(user.id)).toBeNull();
-    });
   });
 });
