@@ -599,7 +599,7 @@ from the event — all as **lenses** (`@inixiative/json-rules`), resolved in the
 ```typescript
 type EmailEntry = {
   entity: LensNarrowing;         // the record the email is about, with bound where
-  sender: SenderSpec;            // identity the email is sent AS, read off the entity
+  sender: Sender;                // identity the email is sent AS, read off the entity
   recipients: RecipientTarget;   // { where } — the target only; the shape is the template's recipient lens
   cc?:  RecipientTarget;         // addresses only
   bcc?: RecipientTarget;

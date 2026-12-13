@@ -67,8 +67,8 @@ Composable state slices with Zustand for consistent state management across all 
 admin, and superadmin all import the same `useAppStore` — there is no per-app
 store composition.
 
-The store composes **6 slices**: Client, Auth, Navigation, Permissions, Tenant,
-UI.
+The store composes **six slices** in order. It starts with QueryClientAndWebsocket,
+then adds Auth, Navigation, Permissions, Tenant and UI.
 
 ```typescript
 // packages/ui/src/store/index.ts
