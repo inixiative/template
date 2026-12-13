@@ -143,6 +143,25 @@ describe('SearchableSelect', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  test('keeps the old label if a controlled parent declines a new pick', async () => {
+    const onChange = mock((_value: string) => {});
+    const page = (options: typeof people) => (
+      <SearchableSelect
+        aria-label="Person"
+        value="ada"
+        options={options}
+        onChange={onChange}
+        onSearch={() => {}}
+      />
+    );
+    const { rerender } = render(page(people));
+    rerender(page(people.slice(1)));
+    await openPopover();
+    fireEvent.click(screen.getByText('Grace Hopper'));
+    expect(onChange).toHaveBeenCalledWith('grace');
+    expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toBe('Ada Lovelace');
+  });
+
   test('draws grouped options under their group label and searches the group name', async () => {
     render(
       <Harness

@@ -33,8 +33,8 @@ export const useSearchableSelection = <TValue extends string>(
   }, [selected, retained]);
 
   const setValue = (next: string | string[]) => {
-    // The parent can replace the page in the same update as the selection.
-    setRetained(resolve(next));
+    // Keep both choices until the parent accepts or rejects the pick. The page may change with it.
+    setRetained([...selected, ...resolve(next)]);
     if (props.multiple) {
       props.onChange(castArray(next) as TValue[]);
       return;
