@@ -143,6 +143,31 @@ describe('SearchableSelect', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  test('keeps the picked label when a controlled parent accepts on a later render', async () => {
+    const onChange = mock((_value: string) => {});
+    const page = (value: string, options: typeof people) => (
+      <SearchableSelect
+        aria-label="Person"
+        value={value}
+        options={options}
+        onChange={onChange}
+        onSearch={() => {}}
+      />
+    );
+    const { rerender } = render(page('ada', people));
+    const label = () => screen.getByRole('combobox', { name: 'Person' }).textContent;
+    await openPopover();
+    fireEvent.click(screen.getByText('Alan Turing'));
+    expect(onChange).toHaveBeenCalledWith('alan');
+    rerender(page('ada', []));
+    expect(label()).toBe('Ada Lovelace');
+    rerender(page('alan', []));
+    expect(label()).toBe('Alan Turing');
+    rerender(page('', []));
+    rerender(page('alan', []));
+    expect(label()).toBe('Select…');
+  });
+
   test('keeps the old label if a controlled parent declines a new pick', async () => {
     const onChange = mock((_value: string) => {});
     const page = (options: typeof people) => (

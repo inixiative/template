@@ -15,8 +15,13 @@ export const useSearchableSelection = <TValue extends string>(
   props: SearchableSelectProps<TValue>,
 ) => {
   const [retained, setRetained] = useState<SearchableSelectOption<TValue>[]>([]);
+  const [pending, setPending] = useState<{
+    from: string | string[];
+    options: SearchableSelectOption<TValue>[];
+  }>();
   const available = new Map<string, SearchableSelectOption<TValue>>();
   for (const option of retained) available.set(option.value, option);
+  for (const option of pending?.options ?? []) available.set(option.value, option);
   for (const option of props.options) available.set(option.value, option);
 
   const resolve = (selection: string | string[]) =>
@@ -27,14 +32,13 @@ export const useSearchableSelection = <TValue extends string>(
   const value = props.multiple ? [...props.value] : props.value;
   const selected = resolve(value);
 
-  // Keep only the current selection when a remote page or the controlled value changes.
   useEffect(() => {
     if (!isEqual(selected, retained)) setRetained(selected);
-  }, [selected, retained]);
+    if (pending && !isEqual(value, pending.from)) setPending(undefined);
+  }, [selected, retained, value, pending]);
 
   const setValue = (next: string | string[]) => {
-    // Keep both choices until the parent accepts or rejects the pick. The page may change with it.
-    setRetained([...selected, ...resolve(next)]);
+    setPending({ from: value, options: resolve(next) });
     if (props.multiple) {
       props.onChange(castArray(next) as TValue[]);
       return;
