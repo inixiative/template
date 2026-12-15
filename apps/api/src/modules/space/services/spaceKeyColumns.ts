@@ -1,7 +1,7 @@
 /**
  * @atlas
  * @kind utils
- * @partOf feature:inquiry
+ * @partOf feature:tenancy
  * @uses infrastructure:prisma
  */
 import type { Prisma } from '@template/db';

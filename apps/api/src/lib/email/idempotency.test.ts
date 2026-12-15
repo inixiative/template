@@ -4,8 +4,10 @@ import { deliverJobId, plannerJobId } from '#/lib/email/idempotency';
 describe('email idempotency keys', () => {
   describe('plannerJobId', () => {
     it('is shaped event:template:hash', () => {
-      const parts = plannerJobId('inquiry.sent', 'invite', { inquiryId: 'inq-1' }).split(':');
-      expect(parts.slice(0, 2)).toEqual(['inquiry.sent', 'invite']);
+      const parts = plannerJobId('inviteOrganizationUser.sent', 'invite', {
+        inquiryId: 'inq-1',
+      }).split(':');
+      expect(parts.slice(0, 2)).toEqual(['inviteOrganizationUser.sent', 'invite']);
       expect(parts.at(-1)).toMatch(/^[0-9a-f]{16}$/);
     });
 
@@ -23,7 +25,7 @@ describe('email idempotency keys', () => {
   describe('deliverJobId', () => {
     it('shares the planner prefix, keeps the recipient readable, hashes sender + contents', () => {
       const id = deliverJobId(
-        'inquiry.sent',
+        'inviteOrganizationUser.sent',
         'invite',
         { type: 'Organization', organizationId: 'org-1' },
         'bob@x.com',
@@ -32,7 +34,7 @@ describe('email idempotency keys', () => {
         },
       );
       const parts = id.split(':');
-      expect(parts.slice(0, 2)).toEqual(['inquiry.sent', 'invite']);
+      expect(parts.slice(0, 2)).toEqual(['inviteOrganizationUser.sent', 'invite']);
       expect(parts[2]).toMatch(/^[0-9a-f]{16}$/);
       expect(parts[3]).toBe('bob@x.com');
       expect(parts.at(-1)).toMatch(/^[0-9a-f]{16}$/);

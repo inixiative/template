@@ -402,7 +402,7 @@ describe('POST /api/v1/inquiry/:id/send — autoApprove', () => {
     expect(response.status).toBe(410);
   });
 
-  it('auto-approve emits inquiry.sent before inquiry.resolved', async () => {
+  it('auto-approve emits inviteOrganizationUser.sent before inviteOrganizationUser.approved', async () => {
     const { entity: invitee } = await createUser();
     const { entity: inquiry } = await createInquiry({
       type: InquiryType.inviteOrganizationUser,
@@ -428,10 +428,11 @@ describe('POST /api/v1/inquiry/:id/send — autoApprove', () => {
         }),
       );
       expect(response.status).toBe(200);
-      expect(emitted.filter((e) => e === 'inquiry.sent' || e === 'inquiry.resolved')).toEqual([
-        'inquiry.sent',
-        'inquiry.resolved',
-      ]);
+      expect(
+        emitted.filter(
+          (e) => e === 'inviteOrganizationUser.sent' || e === 'inviteOrganizationUser.approved',
+        ),
+      ).toEqual(['inviteOrganizationUser.sent', 'inviteOrganizationUser.approved']);
     } finally {
       orderSpy.mockRestore();
     }
