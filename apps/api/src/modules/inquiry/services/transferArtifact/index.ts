@@ -2,7 +2,7 @@
  * @atlas
  * @kind service
  * @partOf feature:inquiry, feature:files
- * @uses infrastructure:prisma, primitive:appEvents
+ * @uses infrastructure:prisma
  */
 import { db, polymorphicKeyColumnOrThrow, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
@@ -14,7 +14,6 @@ import {
   transferArtifactContentSchema,
   transferArtifactResolutionInputSchema,
 } from '@template/shared/inquiry';
-import { emitAppEvent } from '#/appEvents/emit';
 import { makeError } from '#/lib/errors';
 import {
   fetchOwnerRootArtifactOrThrow,
@@ -146,10 +145,6 @@ export const transferArtifactService: InquiryService<
 
   autoApprove: async () => false,
 
-  handleSend: async (_c, inquiry) => {
-    await emitAppEvent('transferArtifact.sent', inquiry);
-  },
-
   handleApprove: async (_c, inquiry, content, response) => {
     const source = party(inquiry, 'sourceModel');
     const target = party(inquiry, 'targetModel');
@@ -204,14 +199,5 @@ export const transferArtifactService: InquiryService<
       });
       if (tracked) await grantSourceRead(artifact.id, source);
     });
-    await emitAppEvent('transferArtifact.approved', inquiry);
-  },
-
-  handleDeny: async (_c, inquiry) => {
-    await emitAppEvent('transferArtifact.denied', inquiry);
-  },
-
-  handleChangesRequested: async (_c, inquiry) => {
-    await emitAppEvent('transferArtifact.changesRequested', inquiry);
   },
 };

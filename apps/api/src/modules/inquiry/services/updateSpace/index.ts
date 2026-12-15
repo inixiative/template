@@ -31,26 +31,12 @@ export const updateSpaceService: InquiryService<UpdateSpaceContent> = {
   validate,
   autoApprove: async () => false,
 
-  handleSend: async (_c, inquiry) => {
-    await emitAppEvent('updateSpace.sent', inquiry);
-  },
-
   handleApprove: async (_c, inquiry, content) => {
     const space = await db.space.update({
       where: { id: inquiry.sourceSpaceId! },
       data: content,
     });
-    const approved = { ...inquiry, sourceSpace: space };
     await emitAppEvent('space.updated', { space });
-    await emitAppEvent('updateSpace.approved', approved);
-  },
-
-  handleDeny: async (_c, inquiry) => {
-    await emitAppEvent('updateSpace.denied', inquiry);
-  },
-
-  handleChangesRequested: async (_c, inquiry) => {
-    await emitAppEvent('updateSpace.changesRequested', inquiry);
   },
   unique: 'untargeted',
 };

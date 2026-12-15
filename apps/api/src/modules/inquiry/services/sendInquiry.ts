@@ -2,10 +2,11 @@
  * @atlas
  * @kind service
  * @partOf feature:inquiry
- * @uses infrastructure:prisma
+ * @uses infrastructure:prisma, primitive:appEvents
  */
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import type { Context } from 'hono';
+import { emitAppEvent } from '#/appEvents/emit';
 import { makeError } from '#/lib/errors';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { inquiryServices } from '#/modules/inquiry/services';
@@ -48,20 +49,26 @@ export const sendInquiry = async (
     });
 
     const service = inquiryServices[fresh.type];
-    await service.handleSend(c, sent, service.contentSchema.parse(sent.content));
+    await service.handleSend?.(c, sent, service.contentSchema.parse(sent.content));
 
-    const autoApproved = await service.autoApprove(sent);
+    // why: re-read after update and handleSend so auditLogsAsSubject and updatedAt are current
+    const finalSent = await db.inquiry.findUniqueOrThrow({
+      where: { id: fresh.id },
+      include: includeInquiryResponse,
+    });
 
-    if (autoApproved) {
+    await emitAppEvent(`${fresh.type}.sent`, finalSent);
+
+    if (await service.autoApprove(finalSent)) {
       return resolveInquiry(
         c,
-        sent,
+        finalSent,
         InquiryStatus.approved,
-        sent.content as Record<string, unknown>,
-        sent.updatedAt,
+        finalSent.content as Record<string, unknown>,
+        finalSent.updatedAt,
       );
     }
 
-    return sent;
+    return finalSent;
   });
 };

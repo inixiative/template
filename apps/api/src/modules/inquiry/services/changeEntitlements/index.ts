@@ -2,12 +2,11 @@
  * @atlas
  * @kind service
  * @partOf feature:inquiry
- * @uses primitive:authz, infrastructure:prisma, primitive:appEvents
+ * @uses primitive:authz, infrastructure:prisma
  */
 import { db, type EntitlementTarget, rowPolymorphicAxisPointsAt } from '@template/db';
 import { toEntitlementEntry } from '@template/permissions';
 import { entitlementProblem } from '@template/permissions/rebac';
-import { emitAppEvent } from '#/appEvents/emit';
 import { makeError } from '#/lib/errors';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
 import { validateEntitlementWriter } from '#/lib/permissions/validateEntitlementWriter';
@@ -55,10 +54,6 @@ export const changeEntitlementsService: InquiryService<
   validate,
   autoApprove: async () => false,
 
-  handleSend: async (_c, inquiry) => {
-    await emitAppEvent('changeEntitlements.sent', inquiry);
-  },
-
   handleApprove: async (c, inquiry, _content, response) => {
     if (!response.add.length && !response.remove.length)
       throw makeError({
@@ -71,14 +66,5 @@ export const changeEntitlementsService: InquiryService<
     // why: approving is issuing, so it runs the check the holder's own add and remove routes run
     await validateEntitlementWriter(writer, model, holder, changes);
     await changeEntitlements(writer, { model, id: holder.id }, changes);
-    await emitAppEvent('changeEntitlements.approved', inquiry);
-  },
-
-  handleDeny: async (_c, inquiry) => {
-    await emitAppEvent('changeEntitlements.denied', inquiry);
-  },
-
-  handleChangesRequested: async (_c, inquiry) => {
-    await emitAppEvent('changeEntitlements.changesRequested', inquiry);
   },
 };

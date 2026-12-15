@@ -51,10 +51,15 @@ describe('handler: createSpace — approve', () => {
       content: { name: 'Approved Space', slug: 'approved-space' },
     });
 
-    const emitted: Array<{ name: string; resolution: unknown }> = [];
+    const emitted: Array<{ name: string; resolution: unknown; auditCount: number }> = [];
     const originalEmit = emitModule.emitAppEvent;
     const emitSpy = spyOn(emitModule, 'emitAppEvent').mockImplementation((async (name, data) => {
-      emitted.push({ name, resolution: (data as { resolution?: unknown }).resolution });
+      const payload = data as { resolution?: unknown; auditLogsAsSubject?: unknown[] };
+      emitted.push({
+        name,
+        resolution: payload.resolution,
+        auditCount: payload.auditLogsAsSubject?.length ?? 0,
+      });
       return originalEmit(name, data);
     }) as typeof emitModule.emitAppEvent);
 
@@ -66,7 +71,10 @@ describe('handler: createSpace — approve', () => {
         }),
       );
       expect(response.status).toBe(200);
-      const { data } = await parseSuccessBody<{ resolution: { spaceId?: string } }>(response);
+      const { data } = await parseSuccessBody<{
+        resolution: { spaceId?: string };
+        auditLogsAsSubject: Array<{ action: string }>;
+      }>(response);
 
       const space = await db.space.findFirst({
         where: { slug: 'approved-space', organizationId: org.id },
@@ -74,8 +82,14 @@ describe('handler: createSpace — approve', () => {
       expect(space).toBeTruthy();
       expect(space?.name).toBe('Approved Space');
       expect(data.resolution.spaceId).toBe(space!.id);
+      const updateAudits = data.auditLogsAsSubject.filter((row) => row.action === 'update');
+      expect(updateAudits).toHaveLength(1);
       expect(emitted).toEqual([
-        { name: 'createSpace.approved', resolution: { spaceId: space!.id } },
+        {
+          name: 'createSpace.approved',
+          resolution: { spaceId: space!.id },
+          auditCount: data.auditLogsAsSubject.length,
+        },
       ]);
     } finally {
       emitSpy.mockRestore();

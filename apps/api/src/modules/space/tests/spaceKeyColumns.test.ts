@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { spaceKeyColumns } from '#/modules/inquiry/services/transferSpace/spaceKeyColumns';
+import { spaceKeyColumns } from '#/modules/space/services/spaceKeyColumns';
 
 describe('spaceKeyColumns', () => {
   it('pairs each space column with the organization column its composite key carries', () => {

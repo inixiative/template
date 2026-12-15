@@ -25,25 +25,26 @@ export type InquiryService<
   contentSchema: z.ZodType<TContent>;
   resolutionInputSchema: z.ZodType<TResolutionInput>;
   resolutionSchema: z.ZodType<TResolution>;
-  handleSend(c: Context<AppEnv>, inquiry: InquiryWithIncludes, content: TContent): Promise<void>;
+  handleSend?(c: Context<AppEnv>, inquiry: InquiryWithIncludes, content: TContent): Promise<void>;
   handleApprove(
     c: Context<AppEnv>,
-    inquiry: InquiryWithIncludes,
+    inquiry: Inquiry,
     content: TContent,
     response: TResolutionInput,
-  ): Promise<void>;
-  handleDeny(
+  ): Promise<Partial<TResolution> | void>;
+  handleDeny?(
     c: Context<AppEnv>,
-    inquiry: InquiryWithIncludes,
+    inquiry: Inquiry,
     content: TContent,
     response: TResolutionInput,
-  ): Promise<void>;
-  handleChangesRequested(
+  ): Promise<Partial<TResolution> | void>;
+  handleChangesRequested?(
     c: Context<AppEnv>,
-    inquiry: InquiryWithIncludes,
+    inquiry: Inquiry,
     content: TContent,
     response: TResolutionInput,
-  ): Promise<void>;
+  ): Promise<Partial<TResolution> | void>;
+  handleCancel?(c: Context<AppEnv>, inquiry: Inquiry, content: TContent): Promise<void>;
   validate?(inquiry: Partial<Inquiry>, content: TContent): Promise<void>;
   autoApprove(inquiry: Inquiry): Promise<boolean>;
   unique?: 'targeted' | 'untargeted';

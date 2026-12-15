@@ -46,9 +46,10 @@ await emitAppEvent('user.verificationRequested', {
 });
 ```
 
-Event names and payload types are declared in `apps/api/src/appEvents/handlers/index.ts`.
-Add the payload, `AppEventName` entry and handler registration there. Each handler lives in
-its feature folder and is constructed with `makeAppEvent`:
+Each domain folder under `apps/api/src/appEvents/handlers/<domain>/` exports its own event names,
+payload types, and handler map from `<domain>/index.ts`, and `apps/api/src/appEvents/handlers/index.ts`
+composes those domain blocks into `AppEventPayloads`, `AppEventName`, and `appEventHandlers`. Each
+handler lives in its feature folder and is constructed with `makeAppEvent`:
 
 ```typescript
 export const userVerificationRequested = makeAppEvent<UserVerificationRequestedPayload>({
@@ -163,16 +164,17 @@ retry queue. The event ID encodes emit time; observation is not a separate BullM
 
 ## Inquiry events
 
-Every `InquiryType` registers its own four outcome events (`<type>.sent`, `<type>.approved`,
-`<type>.denied`, `<type>.changesRequested`) under `apps/api/src/appEvents/handlers/<type>/` and in
-`apps/api/src/appEvents/handlers/index.ts`. Each inquiry service step (`handleSend`,
-`handleApprove`, `handleDeny`, `handleChangesRequested`) emits its own event inside the inquiry
-transaction so commit deferral keeps side effects atomic with the status transition. There is no
-per-service `appEvents` map and no generic `inquiry.sent` / `inquiry.resolved` dispatcher. For
-example, `inviteOrganizationUser.sent` selects `inquiry-invite-organization-user` with
-`{ inquiryId }` bindings and publishes `inquiryRefetchHandoff(inquiry.id)` from
-`apps/api/src/appEvents/inquiryRefetchHandoff.ts`, while the other outcome handlers
-publish `inquiryRefetchHandoff(inquiry.id)`.
+`apps/api/src/appEvents/handlers/inquiry/index.ts` generates all five lifecycle events (`<type>.sent`,
+`<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`) for every
+`InquiryType` in the Prisma enum, defaulting each to `inquiryRefetchHandoff(inquiry.id)` from
+`apps/api/src/appEvents/inquiryRefetchHandoff.ts`. `sendInquiry`, `resolveInquiry`, and
+`cancelInquiry` emit `${type}.${outcome}` unconditionally inside the inquiry transaction after the
+single status update and re-read, so commit deferral keeps side effects atomic with the status
+transition. There is no per-service `appEvents` map and no generic `inquiry.sent` /
+`inquiry.resolved` / `inquiry.canceled` dispatcher. Outcomes that add emails or other side effects
+register an override handler in `inquiryEventOverrides` — for example, `inviteOrganizationUser.sent`
+selects `inquiry-invite-organization-user` with `{ inquiryId }` bindings alongside
+`inquiryRefetchHandoff(inquiry.id)`.
 
 ## Source map and pending consumers
 

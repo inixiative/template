@@ -2,12 +2,13 @@
  * @atlas
  * @kind service
  * @partOf feature:inquiry
- * @uses infrastructure:prisma
+ * @uses infrastructure:prisma, primitive:appEvents
  */
 import type { Prisma } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import type { Context } from 'hono';
+import { emitAppEvent } from '#/appEvents/emit';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import type { InquiryResolutionStatus } from '#/modules/inquiry/schemas/inquiryResolutionStatusSchema';
 import { inquiryServices } from '#/modules/inquiry/services';
@@ -26,7 +27,7 @@ export const resolveInquiry = async (
 ) => {
   const db = c.get('db');
 
-  // why: the resolving inquiry is known to every write below (audit attribution, the request hooks), with or without a request scope
+  // why: attribute all resolution writes to this inquiry across audit and request hooks
   return auditActorContext.scope(
     { ...(auditActorContext.currentActor() ?? nullAuditActor), sourceInquiryId: inquiry.id },
     () =>
@@ -38,32 +39,37 @@ export const resolveInquiry = async (
         const response = service.resolutionInputSchema.parse(resolutionData);
         const content = service.contentSchema.parse(fresh.content);
 
+        const outcomeHook = {
+          [InquiryStatus.approved]: service.handleApprove,
+          [InquiryStatus.denied]: service.handleDeny,
+          [InquiryStatus.changesRequested]: service.handleChangesRequested,
+        }[status];
+
+        const extraResolution = (await outcomeHook?.(c, fresh, content, response)) ?? {};
+
         const expiresAt =
           status === InquiryStatus.changesRequested ? computeExpiresAt(fresh.type) : null;
 
-        const updated = await db.inquiry.update({
+        await db.inquiry.update({
           where: { id: fresh.id },
           data: {
             status,
-            resolution: service.resolutionSchema.parse(response) as Prisma.InputJsonValue,
+            resolution: service.resolutionSchema.parse({
+              ...response,
+              ...extraResolution,
+            }) as Prisma.InputJsonValue,
             expiresAt,
           },
-          include: includeInquiryResponse,
         });
 
-        if (status === InquiryStatus.approved) {
-          await service.handleApprove(c, updated, content, response);
-        } else if (status === InquiryStatus.denied) {
-          await service.handleDeny(c, updated, content, response);
-        } else {
-          await service.handleChangesRequested(c, updated, content, response);
-        }
-
-        // why: re-read after the status update and outcome step so auditLogsAsSubject includes the audit row written by the after-hook and any step-written resolution or relation updates
-        return db.inquiry.findUniqueOrThrow({
+        // why: re-read after update so auditLogsAsSubject includes the after-hook row
+        const resolved = await db.inquiry.findUniqueOrThrow({
           where: { id: fresh.id },
           include: includeInquiryResponse,
         });
+
+        await emitAppEvent(`${fresh.type}.${status}`, resolved);
+        return resolved;
       }),
   );
 };
