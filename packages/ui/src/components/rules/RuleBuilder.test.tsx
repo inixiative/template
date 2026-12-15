@@ -192,6 +192,57 @@ describe('RuleBuilder', () => {
     expect(lastRule(onChange)).toMatchObject({ all: [{ orderBy: [tieBreaker] }] });
   });
 
+  test('clearing the order hides direction and a new order starts ascending', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{
+          all: [
+            {
+              field: 'tasks',
+              arrayOperator: 'any',
+              take: 3,
+              orderBy: [{ field: 'name', dir: 'desc' }],
+              condition: {
+                all: [{ field: 'completed', operator: 'equals', value: true }],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    const field = screen.getByLabelText('Order by');
+    fireEvent.change(field, { target: { value: '' } });
+    expect(screen.queryByLabelText('Sort direction')).toBeNull();
+    expect(lastRule(onChange)).not.toHaveProperty('all.0.orderBy');
+    fireEvent.change(field, { target: { value: 'completed' } });
+    expect(screen.getByLabelText('Sort direction')).toHaveProperty('value', 'asc');
+    expect(lastRule(onChange)).toMatchObject({
+      all: [{ take: 3, orderBy: [{ field: 'completed', dir: 'asc' }] }],
+    });
+  });
+
+  test('shows a saved bare path and switches to a binding', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{
+          all: [{ field: 'email', operator: 'equals', path: 'previousEmail' }],
+        }}
+      />,
+    );
+    expect(screen.getByText('previousEmail')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Compare to'), {
+      target: { value: 'bind' },
+    });
+    expect(lastRule(onChange)).toMatchObject({ all: [{ bind: '' }] });
+    expect(lastRule(onChange)).not.toHaveProperty('all.0.path');
+  });
+
   test('removes a rule', () => {
     const onChange = mock((_rule: Condition) => {});
     render(

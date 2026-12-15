@@ -32,7 +32,7 @@ export const RuleGroup = ({ node }: RuleGroupProps) => (
         className="w-28"
         options={node.operator.options}
         value={node.operator.value}
-        onChange={(match) => node.operator.set(match === 'any' ? 'any' : 'all')}
+        onChange={node.operator.set}
       />
       <span className="text-sm text-muted-foreground">these rules</span>
       <div className="ml-auto flex items-center gap-1">

@@ -10,17 +10,6 @@ import { Select } from '@template/ui/components/primitives/Select';
 import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
 import { RuleValueInput } from '@template/ui/components/rules/RuleValueInput';
 
-const VALUE_MODES: readonly ValueControl['mode'][] = ['value', 'path', 'bind'];
-
-const pathOptionsOf = (path: NonNullable<ValueControl['path']>) => {
-  const current = path.value;
-  if (!current) return [];
-  const offered = path.scopes.some((scope) =>
-    scope.options.some((option) => option.value === current),
-  );
-  return offered ? [] : [{ value: current, label: current }];
-};
-
 export type RuleValueProps = {
   value: ValueControl;
 };
@@ -34,16 +23,13 @@ export const RuleValue = ({ value }: RuleValueProps) => {
         className="w-36"
         options={value.modeOptions}
         value={value.mode}
-        onChange={(mode) => {
-          const next = VALUE_MODES.find((known) => known === mode);
-          if (next) value.setMode(next);
-        }}
+        onChange={value.setMode}
       />
       {value.mode === 'path' && value.path ? (
         <RuleFieldSelect
           label="Other field"
           value={value.path.value}
-          options={pathOptionsOf(value.path)}
+          options={value.path.options}
           scopes={value.path.scopes}
           onChange={value.path.set}
         />

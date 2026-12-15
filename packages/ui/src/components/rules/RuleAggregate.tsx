@@ -4,7 +4,6 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { AGGREGATE_MODES } from '@inixiative/json-rules';
 import type { AggregateControl } from '@inixiative/rules-builder';
 import { Select } from '@template/ui/components/primitives/Select';
 import { RuleFieldSelect } from '@template/ui/components/rules/RuleFieldSelect';
@@ -21,10 +20,7 @@ export const RuleAggregate = ({ aggregate }: RuleAggregateProps) => (
       className="w-28"
       options={aggregate.modeOptions}
       value={aggregate.mode}
-      onChange={(mode) => {
-        const next = AGGREGATE_MODES.find((known) => known === mode);
-        if (next) aggregate.setMode(next);
-      }}
+      onChange={aggregate.setMode}
     />
     <RuleFieldSelect
       label="Aggregate field"
