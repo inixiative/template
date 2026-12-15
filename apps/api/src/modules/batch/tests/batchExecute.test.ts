@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
 import type { User } from '@template/db/generated/client/client';
 import { cleanupTouchedTables, createUser, nextFactorySequenceNumber } from '@template/db/test';
+import { withEnv } from '@template/shared/utils/envOverrides';
 import { batchRouter } from '#/modules/batch';
 import type { batchExecuteRoute } from '#/modules/batch/routes/batchExecute';
 import { meRouter } from '#/modules/me';
@@ -559,6 +560,7 @@ describe('POST /api/v1/batch/execute', () => {
                 cookie: c.req.header('cookie'),
                 spoof: c.req.header('x-spoof-user-email'),
                 forwarded: c.req.header('x-forwarded-for'),
+                edgeIp: c.req.header('fly-client-ip'),
                 custom: c.req.header('x-custom-safe'),
               };
               return c.json({ data: { ok: true } });
@@ -566,27 +568,31 @@ describe('POST /api/v1/batch/execute', () => {
         ],
       });
 
-      const response = await headerHarness.fetch(
-        post('/api/v1/batch/execute', {
-          headers: {
-            Authorization: 'Bearer stolen',
-            Cookie: 'session=stolen',
-            'X-Custom-Safe': 'kept',
-          },
-          requests: [
-            [
-              {
-                method: 'GET',
-                path: '/api/v1/probe-headers',
-                headers: {
-                  'X-Spoof-User-Email': 'victim@example.com',
-                  'X-Forwarded-For': '127.0.0.1',
+      const response = await withEnv({ CLIENT_IP_HEADER: 'fly-client-ip' }, () =>
+        headerHarness.fetch(
+          post('/api/v1/batch/execute', {
+            headers: {
+              Authorization: 'Bearer stolen',
+              Cookie: 'session=stolen',
+              'Fly-Client-IP': '198.51.100.42',
+              'X-Custom-Safe': 'kept',
+            },
+            requests: [
+              [
+                {
+                  method: 'GET',
+                  path: '/api/v1/probe-headers',
+                  headers: {
+                    'X-Spoof-User-Email': 'victim@example.com',
+                    'X-Forwarded-For': '127.0.0.1',
+                    'Fly-Client-IP': '198.51.100.99',
+                  },
                 },
-              },
+              ],
             ],
-          ],
-          strategy: 'allowFailures',
-        }),
+            strategy: 'allowFailures',
+          }),
+        ),
       );
 
       expect(response.status).toBe(200);
@@ -595,6 +601,7 @@ describe('POST /api/v1/batch/execute', () => {
         cookie: undefined,
         spoof: undefined,
         forwarded: undefined,
+        edgeIp: undefined,
         custom: 'kept',
       });
     });

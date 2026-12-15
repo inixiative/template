@@ -9,6 +9,7 @@ import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
 import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import { clearToken } from '@template/ui/lib/auth/token';
 import type { AuthMethod, EmailAuthMethod, SignUpResult } from '@template/ui/lib/auth/types';
+import { emailVerificationCallbackURL } from '@template/ui/lib/routeRedirect';
 import type { BetterAuthClient } from '@template/ui/store/types/auth';
 
 const signUpWithEmail = async (
@@ -23,6 +24,7 @@ const signUpWithEmail = async (
     email: method.email,
     password: method.password,
     name: method.name,
+    callbackURL: emailVerificationCallbackURL(),
   });
 
   if (error) throwBetterAuthError(error);

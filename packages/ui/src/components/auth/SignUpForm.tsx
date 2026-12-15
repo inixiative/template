@@ -7,7 +7,6 @@
 import { Icon } from '@iconify/react';
 import { useSearch } from '@tanstack/react-router';
 import { AuthCard } from '@template/ui/components/auth/AuthCard';
-import { AuthNoticeCard } from '@template/ui/components/auth/AuthNoticeCard';
 import { Button } from '@template/ui/components/primitives/Button';
 import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { Input } from '@template/ui/components/primitives/Input';
@@ -35,6 +34,7 @@ export const SignUpForm = ({ onLoginClick }: SignUpFormProps) => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<DescribedError>();
   const [isLoading, setIsLoading] = useState(false);
+  const [hasRequestedResend, setHasRequestedResend] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState<string>();
 
   const search = useSearch({ strict: false }) as { redirectTo?: string };
@@ -90,15 +90,45 @@ export const SignUpForm = ({ onLoginClick }: SignUpFormProps) => {
       )
     : error;
 
+  const resendVerification = async () => {
+    if (!verificationEmail || isLoading) return;
+    setIsLoading(true);
+    setError(undefined);
+    setHasRequestedResend(false);
+    try {
+      await useAppStore.getState().auth.sendVerificationEmail(verificationEmail);
+      setHasRequestedResend(true);
+    } catch (err) {
+      setError(describeError(err, 'Could not request a verification email. Please try again.'));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   if (verificationEmail) {
     return (
-      <AuthNoticeCard
+      <AuthCard
         title="Check your email"
-        description={`Open the verification link sent to ${verificationEmail}, then log in to continue.`}
+        description={`If ${verificationEmail} needs verification, look for a link in your inbox. If you’ve already verified your address, log in to continue.`}
         descriptionRole="status"
-        actionLabel="Back to log in"
-        onAction={onLoginClick}
-      />
+      >
+        <div className="space-y-3">
+          {error && <FormErrorAlert message={error.message} detail={error.detail} />}
+          {hasRequestedResend && <p role="status">Verification email requested.</p>}
+          <Button type="button" className="w-full" onClick={onLoginClick}>
+            Back to log in
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={isLoading}
+            onClick={resendVerification}
+          >
+            {isLoading ? 'Requesting…' : 'Resend verification email'}
+          </Button>
+        </div>
+      </AuthCard>
     );
   }
 
