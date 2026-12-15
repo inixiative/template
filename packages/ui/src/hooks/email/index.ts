@@ -1,5 +1,5 @@
 export {
-  type EmailLensSurface,
+  type EmailTemplateLens,
   emailLensQueryKey,
   useEmailLens,
 } from './useEmailLens';

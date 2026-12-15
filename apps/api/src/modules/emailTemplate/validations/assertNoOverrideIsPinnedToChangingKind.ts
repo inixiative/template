@@ -5,7 +5,7 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 
-import { db } from '@template/db';
+import { db, polymorphicKeyColumns } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
 import { EmailOwnerModel } from '@template/db/generated/client/enums';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
@@ -44,9 +44,15 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
       ownerScopeOfRow(row),
     );
     if (overridden?.id !== template.id) continue;
+    const ownerIds = polymorphicKeyColumns('EmailTemplate', 'ownerModel', row.ownerModel)
+      .map((column) => row[column as keyof typeof row])
+      .filter((value): value is string => typeof value === 'string' && value.length > 0);
+    const ownerLabel = ownerIds.length
+      ? `${row.ownerModel} (${ownerIds.join(':')})`
+      : row.ownerModel;
     throw makeError({
       status: 422,
-      message: `An existing ${row.ownerModel} override of "${template.slug}" (${row.locale}) must keep its ${row.kind} kind.`,
+      message: `An existing ${ownerLabel} override of "${template.slug}" (${row.locale}) must keep its ${row.kind} kind.`,
     });
   }
 };

@@ -37,7 +37,7 @@ const fieldsOf = (lens: LensPayload, model: string): string[] =>
   Object.keys(lens.source.maps[lens.source.mapName]?.models[model]?.fields ?? {}).sort();
 
 describe('GET /api/v1/emailTemplate/info', () => {
-  it('serves static grammar, defaults, and dynamic lens endpoints without authentication', async () => {
+  it('serves static grammar, defaults, and dynamic lens guidance without authentication', async () => {
     const { fetch } = createTestApp({
       mount: [(app) => app.route('/api/v1/emailTemplate', emailTemplateRouter)],
     });
@@ -51,7 +51,7 @@ describe('GET /api/v1/emailTemplate/info', () => {
         slotRoots: string[];
         systemTokens: { name: string }[];
         defaultRecipientFields: { path: string }[];
-        dynamicLens: { endpoints: string[] };
+        dynamicLens: string;
       };
     }>(response);
     expect(Object.keys(data.guide).length).toBeGreaterThan(0);
@@ -60,9 +60,7 @@ describe('GET /api/v1/emailTemplate/info', () => {
     expect(data.types.slotRoots).toEqual(['sender', 'recipient', 'data', 'system']);
     expect(data.types.systemTokens.map((token) => token.name)).toContain('platformName');
     expect(data.types.defaultRecipientFields.map((field) => field.path)).toContain('email');
-    expect(data.types.dynamicLens.endpoints).toContain(
-      'GET /api/v1/organization/{id}/emailTemplate/lens?slug={slug}&locale={locale}',
-    );
+    expect(data.types.dynamicLens).toContain('lens');
   });
 });
 

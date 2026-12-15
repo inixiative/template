@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses infrastructure:prisma
  */
-import type { CommunicationKind } from '@template/db';
+import { CommunicationKind } from '@template/db/generated/client/enums';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
 import { isPlatformEmailOwnerModel } from '@template/email/render/isPlatformEmailOwnerModel';
 import type { EmailOwnerRef } from '@template/email/render/owner';
@@ -15,7 +15,7 @@ import { makeError } from '#/lib/errors';
 export const resolveEmailTemplateKindAtOwnerOrThrow = async (
   owner: EmailOwnerRef,
   input: { slug: string; locale?: string; kind?: CommunicationKind },
-): Promise<CommunicationKind | undefined> => {
+): Promise<CommunicationKind> => {
   const inherited = await fetchTemplateInheritedThroughOwnerCascade(input.slug, {
     ...owner,
     locale: input.locale ?? 'en',
@@ -30,5 +30,5 @@ export const resolveEmailTemplateKindAtOwnerOrThrow = async (
   if (input.kind === 'system' && !isPlatformEmailOwnerModel(owner.ownerModel)) {
     throw makeError({ status: 422, message: 'Only the platform starts a system email.' });
   }
-  return input.kind;
+  return input.kind ?? CommunicationKind.activity;
 };

@@ -44,16 +44,8 @@ export const emailTemplateInfoController = makeController(
           condition: '{{#if rule={...}}}...{{else}}...{{/if}}',
           loop: '{{#each path as=binding}}...{{/each}}',
         },
-        dynamicLens: {
-          description:
-            'Each template slug may declare a narrowed lens on its default-tier row, and sourced dropdown options (tags, segments, spaces, organizations) are scoped to the authoring owner. Call the owner-scoped GET lens route with ?slug=<slug>&locale=<locale>.',
-          endpoints: [
-            'GET /api/v1/me/emailTemplate/lens?slug={slug}&locale={locale}',
-            'GET /api/v1/organization/{id}/emailTemplate/lens?slug={slug}&locale={locale}',
-            'GET /api/v1/space/{id}/emailTemplate/lens?slug={slug}&locale={locale}',
-            'GET /api/admin/emailTemplate/lens?slug={slug}&locale={locale}&ownerModel={ownerModel}',
-          ],
-        },
+        dynamicLens:
+          'Each template slug may declare a narrowed lens on its default-tier row, and sourced dropdown options (tags, segments, spaces, organizations) are scoped to the authoring owner. Call the authenticated owner-scoped GET emailTemplate lens route with ?slug=<slug>&locale=<locale>.',
       },
     }),
 );

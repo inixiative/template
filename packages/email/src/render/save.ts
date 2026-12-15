@@ -10,6 +10,7 @@ import type {
   EmailOwnerModel,
   EmailTemplate,
 } from '@template/db/generated/client/client';
+import { TokenValidationError } from '@template/email/errors/TokenValidationError';
 import { visitTemplateBlocks } from '@template/email/render/conditionParser';
 import { decomposeNodes } from '@template/email/render/decompose';
 import { expandComponentTagsFromOwnerCascade } from '@template/email/render/expandComponentTags';
@@ -125,9 +126,12 @@ export const saveEmailTemplate = async (
 
       if (template.kind && template.kind !== 'system') {
         if (!withoutConditionals(composed).includes('{{system.unsubscribeUrl}}')) {
-          throw new Error(
-            `Non-system email template "${template.slug}" must include an unconditional unsubscribe link {{system.unsubscribeUrl}}.`,
-          );
+          throw new TokenValidationError([
+            {
+              path: 'system.unsubscribeUrl',
+              message: `Non-system email template "${template.slug}" must include an unconditional unsubscribe link {{system.unsubscribeUrl}}.`,
+            },
+          ]);
         }
       }
 

@@ -5,14 +5,14 @@
  * @uses infrastructure:prisma, infrastructure:redis, primitive:authz
  */
 
-import { db } from '@template/db';
+import { db, polymorphicKeyColumns } from '@template/db';
 import type { EmailComponent, EmailTemplate } from '@template/db/generated/client/client';
 import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
 import type { Permix } from '@template/permissions/client';
 import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { resolveEmailTemplateKindAtOwnerOrThrow } from '#/modules/emailTemplate/services/resolveEmailTemplateKindAtOwnerOrThrow';
 import { assertEmailTemplatePreflightPasses } from '#/modules/emailTemplate/validations/assertEmailTemplatePreflightPasses';
 import { assertNoOverrideIsPinnedToChangingKind } from '#/modules/emailTemplate/validations/assertNoOverrideIsPinnedToChangingKind';
@@ -20,13 +20,13 @@ import { assertNoOverrideIsPinnedToChangingKind } from '#/modules/emailTemplate/
 export type EmailTemplateAtOwnerInput = Pick<EmailTemplate, 'slug' | 'name' | 'subject' | 'mjml'> &
   Partial<Pick<EmailTemplate, 'locale' | 'kind' | 'inheritToSpaces'>>;
 
-export const emailOwnerLockKey = (
-  owner: EmailOwnerRef,
-): { ownerModel: string; ownerId: string } => {
-  const parts = [owner.organizationId, owner.spaceId, owner.userId].filter(Boolean);
+const emailOwnerLockKey = (owner: EmailOwnerRef): { ownerModel: string; ownerId: string } => {
+  const ids = polymorphicKeyColumns('EmailTemplate', 'ownerModel', owner.ownerModel)
+    .map((column) => owner[column as keyof EmailOwnerRef])
+    .filter((value): value is string => typeof value === 'string' && value.length > 0);
   return {
     ownerModel: owner.ownerModel,
-    ownerId: parts.length ? parts.join(':') : owner.ownerModel,
+    ownerId: ids.length ? ids.join(':') : owner.ownerModel,
   };
 };
 
@@ -42,42 +42,52 @@ const assertCanWriteComponents = async (
           slug: component.slug,
           ...ownerWhere('EmailComponent', { ...owner, locale: component.locale }),
         },
-        select: { id: true },
       }),
     );
-    const allowed = existing
-      ? await holdsOnRecord(permix, 'emailComponent', existing, 'manage')
-      : await holdsOnRecord(permix, 'emailComponent', { id: '', ...owner }, 'create');
-    if (!allowed) throw makeError({ status: 403, message: 'Access denied' });
+    if (existing) {
+      await validateRecordPermission(permix, 'emailComponent', existing, 'manage');
+    } else {
+      await validateRecordPermission(permix, 'emailComponent', { id: '', ...owner }, 'create');
+    }
   }
-};
-
-export const persistEmailTemplateAtOwner = async (
-  owner: EmailOwnerRef,
-  input: EmailTemplateAtOwnerInput,
-  permix: Permix,
-): Promise<EmailTemplate> => {
-  const kind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, input);
-  const { template } = await saveEmailTemplate(
-    { ...input, kind, ...owner },
-    {
-      assertCanWriteComponents: (components) => assertCanWriteComponents(permix, owner, components),
-    },
-  );
-  await assertNoOverrideIsPinnedToChangingKind(template);
-  return template;
 };
 
 export const saveEmailTemplateAtOwner = async (
   owner: EmailOwnerRef,
   input: EmailTemplateAtOwnerInput,
   permix: Permix,
+  mode: 'create' | 'update',
 ): Promise<EmailTemplate> => {
+  const locale = input.locale ?? 'en';
+  const normalized = { ...input, locale };
+
   // Run slow MJML compilation + preflight outside the owner lock and DB transaction.
-  const preflightKind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, input);
-  await assertEmailTemplatePreflightPasses({ ...owner, ...input, kind: preflightKind });
+  const preflightKind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, normalized);
+  await assertEmailTemplatePreflightPasses({ ...owner, ...normalized, kind: preflightKind });
 
   return withOwnerLock(emailOwnerLockKey(owner), 'email', () =>
-    db.txn(() => persistEmailTemplateAtOwner(owner, input, permix), { timeout: 30_000 }),
+    db.txn(
+      async () => {
+        if (mode === 'create') {
+          const existing = await db.emailTemplate.findFirst({
+            where: { slug: normalized.slug, ...ownerWhere('EmailTemplate', { ...owner, locale }) },
+            select: { id: true },
+          });
+          if (existing)
+            throw makeError({ status: 409, message: 'An email already uses this slug' });
+        }
+        const kind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, normalized);
+        const { template } = await saveEmailTemplate(
+          { ...normalized, kind, ...owner },
+          {
+            assertCanWriteComponents: (components) =>
+              assertCanWriteComponents(permix, owner, components),
+          },
+        );
+        await assertNoOverrideIsPinnedToChangingKind(template);
+        return template;
+      },
+      { timeout: 30_000 },
+    ),
   );
 };

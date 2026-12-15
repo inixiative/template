@@ -65,19 +65,10 @@ export const emailTemplateInfoResponseSchema = infoResponseSchema(
         })
         .describe('Template markup markers recognized inside MJML and subjects.'),
       dynamicLens: z
-        .object({
-          description: z
-            .string()
-            .describe(
-              'Why per-slug lenses and dropdown `sourceValues` are fetched dynamically per owner.',
-            ),
-          endpoints: z
-            .array(z.string())
-            .describe(
-              'Authenticated `GET` endpoints returning `{ source, sourceValues, decoration }` for a `{ slug, locale }` at an owner.',
-            ),
-        })
-        .describe('Where to fetch the live per-slug lens and owner-scoped dropdown values.'),
+        .string()
+        .describe(
+          'How to fetch the live per-slug lens and owner-scoped dropdown `sourceValues` (via the authenticated `GET` lens route for your owner scope).',
+        ),
     })
     .describe('Static grammar and defaults for email templates and reusable components.'),
 ).openapi('EmailTemplateInfo');

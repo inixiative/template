@@ -6,7 +6,7 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { createEmailTemplateAtOwner } from '#/modules/emailTemplate/services/createEmailTemplateAtOwner';
+import { saveEmailTemplateAtOwner } from '#/modules/emailTemplate/services/saveEmailTemplateAtOwner';
 import { organizationCreateEmailTemplateRoute } from '#/modules/organization/routes/organizationCreateEmailTemplate';
 
 export const organizationCreateEmailTemplateController = makeController(
@@ -17,7 +17,7 @@ export const organizationCreateEmailTemplateController = makeController(
       organizationId: contextResource<'organization'>(c).id,
     };
     return respond.created(
-      await createEmailTemplateAtOwner(owner, c.req.valid('json'), c.get('permix')),
+      await saveEmailTemplateAtOwner(owner, c.req.valid('json'), c.get('permix'), 'create'),
     );
   },
 );

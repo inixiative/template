@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses primitive:routeTemplates
  */
-import type { EmailOwnerRef } from '@template/email/render';
+import { ownerScopeOfRow } from '@template/email/render/owner';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { emailTemplateUpdateRoute } from '#/modules/emailTemplate/routes/emailTemplateUpdate';
@@ -15,15 +15,9 @@ export const emailTemplateUpdateController = makeController(
   async (c, respond) => {
     const template = contextResource<'emailTemplate'>(c);
     const body = c.req.valid('json');
-    const owner: EmailOwnerRef = {
-      ownerModel: template.ownerModel,
-      organizationId: template.organizationId ?? undefined,
-      spaceId: template.spaceId ?? undefined,
-      userId: template.userId ?? undefined,
-    };
     return respond.ok(
       await saveEmailTemplateAtOwner(
-        owner,
+        ownerScopeOfRow(template),
         {
           slug: template.slug,
           locale: template.locale,
@@ -34,6 +28,7 @@ export const emailTemplateUpdateController = makeController(
           inheritToSpaces: body.inheritToSpaces ?? template.inheritToSpaces,
         },
         c.get('permix'),
+        'update',
       ),
     );
   },

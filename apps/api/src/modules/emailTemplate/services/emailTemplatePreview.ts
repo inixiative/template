@@ -36,7 +36,7 @@ export const emailTemplatePreview = async (
     renderWarnings: rendered.renderWarnings,
     lens: rendered.lens,
     tokenUnresolvedSeverity: input.slug ? 'error' : 'warning',
-    unsubscribeSeverity: input.kind === 'marketing' ? 'error' : 'warning',
+    unsubscribeSeverity: input.kind && input.kind !== 'system' ? 'error' : 'warning',
     draft: isLocated ? { mjml: input.mjml, subject: input.subject ?? '' } : undefined,
   });
   return {

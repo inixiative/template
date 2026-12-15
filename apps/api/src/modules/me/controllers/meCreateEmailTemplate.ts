@@ -6,7 +6,7 @@
  */
 import { actingUser } from '#/lib/context/actingUser';
 import { makeController } from '#/lib/utils/makeController';
-import { createEmailTemplateAtOwner } from '#/modules/emailTemplate/services/createEmailTemplateAtOwner';
+import { saveEmailTemplateAtOwner } from '#/modules/emailTemplate/services/saveEmailTemplateAtOwner';
 import { meCreateEmailTemplateRoute } from '#/modules/me/routes/meCreateEmailTemplate';
 
 export const meCreateEmailTemplateController = makeController(
@@ -14,7 +14,7 @@ export const meCreateEmailTemplateController = makeController(
   async (c, respond) => {
     const owner = { ownerModel: 'User' as const, userId: actingUser(c)!.id };
     return respond.created(
-      await createEmailTemplateAtOwner(owner, c.req.valid('json'), c.get('permix')),
+      await saveEmailTemplateAtOwner(owner, c.req.valid('json'), c.get('permix'), 'create'),
     );
   },
 );

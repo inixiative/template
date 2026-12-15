@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses none
  */
-const COMMENT = /<!--[\s\S]*?-->/g;
+export const HTML_COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
 
 export const maskHtmlComments = (source: string): string =>
-  source.replace(COMMENT, (comment) => ' '.repeat(comment.length));
+  source.replace(HTML_COMMENT_PATTERN, (comment) => ' '.repeat(comment.length));

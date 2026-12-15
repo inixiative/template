@@ -1,6 +1,6 @@
 export {
-  type EmailLensSurface,
   type EmailScopeFrame,
+  type EmailTemplateLens,
   type EmailVariableRow,
   emailLensQueryKey,
   useEmailLens,

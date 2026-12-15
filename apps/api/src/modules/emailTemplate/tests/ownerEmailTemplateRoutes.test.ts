@@ -164,7 +164,7 @@ describe('email template routes at an owner', () => {
     expect(broken.status).toBe(422);
   });
 
-  it('lets authenticated users read default rows while refusing default writes, admin reads, and outsider creates', async () => {
+  it('lets authenticated users read default rows while refusing anonymous reads, default writes, admin reads, and outsider creates', async () => {
     const { entity: platformRow } = await createEmailTemplate({
       slug: slug(),
       ownerModel: 'default',
@@ -177,7 +177,12 @@ describe('email template routes at an owner', () => {
       locale: 'en',
       mjml: CLEAN,
     });
+    const anonymousFetch = createTestApp({ mount }).fetch;
 
+    expect((await anonymousFetch(get(`/api/v1/emailTemplate/${platformRow.id}`))).status).toBe(403);
+    expect(
+      (await anonymousFetch(get(`/api/v1/emailTemplate/${platformRow.slug}?lookup=slug`))).status,
+    ).toBe(403);
     expect((await adminFetch(get(`/api/v1/emailTemplate/${platformRow.id}`))).status).toBe(200);
     expect((await adminFetch(get(`/api/v1/emailTemplate/${adminRow.id}`))).status).toBe(403);
     expect(
@@ -191,6 +196,41 @@ describe('email template routes at an owner', () => {
         )
       ).status,
     ).toBe(403);
+  });
+
+  it('lets an org admin create and update an existing inline component, and rejects missing unsubscribe on default activity kind with 422', async () => {
+    const bannerSlug = slug();
+    const created = await adminFetch(
+      post(orgPath(), {
+        slug: slug(),
+        name: 'With Banner',
+        subject: 'Hi',
+        mjml: body(`{{#component:${bannerSlug}}}<mj-text>A</mj-text>{{/component:${bannerSlug}}}`),
+      }),
+    );
+    expect(created.status).toBe(201);
+    const { data: own } = await parseSuccessBody<EmailTemplate>(created);
+
+    const updated = await adminFetch(
+      patch(`/api/v1/emailTemplate/${own.id}`, {
+        mjml: body(`{{#component:${bannerSlug}}}<mj-text>B</mj-text>{{/component:${bannerSlug}}}`),
+      }),
+    );
+    expect(updated.status).toBe(200);
+    const component = await testDb.emailComponent.findFirst({
+      where: { slug: bannerSlug, organizationId: org.id },
+    });
+    expect(component?.mjml).toBe('<mj-text>B</mj-text>');
+
+    const noUnsubscribe = await adminFetch(
+      post(orgPath(), {
+        slug: slug(),
+        name: 'Missing Unsub',
+        subject: 'Hi',
+        mjml: '<mjml><mj-head><mj-preview>Hi</mj-preview></mj-head><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>',
+      }),
+    );
+    expect(noUnsubscribe.status).toBe(422);
   });
 
   it('refuses inline component writes when the caller only holds manage on one EmailTemplate', async () => {
@@ -243,14 +283,35 @@ describe('email template routes at an owner', () => {
         .status,
     ).toBe(200);
 
-    // Inline component write requires db:EmailComponent permission and is refused with 403.
-    const withComponentWrite = body(
+    // Inline component create AND update both require db:EmailComponent permission and return 403.
+    const withNewComponent = body(
       '{{#component:shared-banner}}<mj-text>Hijacked</mj-text>{{/component:shared-banner}}',
     );
     expect(
       (
         await grantedFetch(
-          patch(`/api/v1/emailTemplate/${template.id}`, { mjml: withComponentWrite }),
+          patch(`/api/v1/emailTemplate/${template.id}`, { mjml: withNewComponent }),
+        )
+      ).status,
+    ).toBe(403);
+
+    const existingSlug = slug();
+    await testDb.emailComponent.create({
+      data: {
+        slug: existingSlug,
+        locale: 'en',
+        mjml: '<mj-text>Original</mj-text>',
+        ownerModel: 'Organization',
+        organizationId: org.id,
+      },
+    });
+    const withExistingComponent = body(
+      `{{#component:${existingSlug}}}<mj-text>Tampered</mj-text>{{/component:${existingSlug}}}`,
+    );
+    expect(
+      (
+        await grantedFetch(
+          patch(`/api/v1/emailTemplate/${template.id}`, { mjml: withExistingComponent }),
         )
       ).status,
     ).toBe(403);

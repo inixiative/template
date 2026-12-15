@@ -12,7 +12,7 @@ import { adminEmailTemplateLens } from '@template/sdk';
 import { makeAuthenticatedApiFetch } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import { useAppStore } from '@template/ui/store';
 
-export type EmailLensSurface = {
+export type EmailTemplateLens = {
   source: RuleBuilderSource;
   sourceValues: SourceValues[];
   decoration: Decoration;
@@ -24,7 +24,7 @@ export const emailLensQueryKey = (slug: string, locale?: string) =>
 export const useEmailLens = (slug: string | undefined, locale?: string) =>
   useQuery({
     queryKey: emailLensQueryKey(slug ?? '', locale),
-    queryFn: async (): Promise<EmailLensSurface> => {
+    queryFn: async (): Promise<EmailTemplateLens> => {
       const { spoofUserEmail } = useAppStore.getState().auth;
       const { data } = await makeAuthenticatedApiFetch(
         (requestOptions) =>

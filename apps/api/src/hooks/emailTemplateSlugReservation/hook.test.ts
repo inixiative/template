@@ -186,6 +186,19 @@ describe('emailTemplateSlugReservation hook', () => {
     const admin = await saveEmailTemplate({ ...templateInput('welcome'), ownerModel: 'admin' });
     expect(admin.template.ownerModel).toBe('admin');
 
+    // Soft-deleting and reviving the admin row also ignores the soft-deleted tenant row.
+    await db.txn(() =>
+      db.emailTemplate.update({
+        where: { id: admin.template.id },
+        data: { deletedAt: new Date() },
+      }),
+    );
+    const revivedAdmin = await saveEmailTemplate({
+      ...templateInput('welcome'),
+      ownerModel: 'admin',
+    });
+    expect(revivedAdmin.template.id).toBe(admin.template.id);
+
     await expectConflict(
       saveEmailTemplate({
         ...templateInput('welcome'),

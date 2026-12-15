@@ -4,7 +4,7 @@
  * @partOf feature:email, superadmin
  * @uses primitive:routeTemplates
  */
-import { readRoute } from '#/lib/routeTemplates';
+import { polymorphicBodyRefinement, readRoute } from '#/lib/routeTemplates';
 import {
   adminEmailTemplateLensQuerySchema,
   emailTemplateLensResponseSchema,
@@ -17,6 +17,7 @@ export const adminEmailTemplateLensRoute = readRoute({
   admin: true,
   skipId: true,
   query: adminEmailTemplateLensQuerySchema,
+  queryRefinement: polymorphicBodyRefinement('EmailTemplate', 'ownerModel'),
   responseSchema: emailTemplateLensResponseSchema,
   description:
     "The authoring lens for a template slug at any owner: the projection (recipient, sender, data, system) narrowed by the slug's default-tier lens, plus owner-scoped sourceValues and facet decoration for the variable picker and rule builder.",
