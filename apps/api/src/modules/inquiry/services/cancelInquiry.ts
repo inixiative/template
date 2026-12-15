@@ -14,9 +14,10 @@ import { lockInquiryAtVersion } from '#/modules/inquiry/services/lockInquiryAtVe
 import type { Inquiry } from '#/modules/inquiry/services/types';
 import { validateInquiryIsCancelable } from '#/modules/inquiry/validations/validateInquiryStatus';
 
-export const cancelInquiry = async (inquiry: Inquiry, expectedUpdatedAt?: Date) =>
-  auditActorContext.scope(
-    { ...(auditActorContext.currentActor() ?? nullAuditActor), sourceInquiryId: inquiry.id },
+export const cancelInquiry = async (inquiry: Inquiry, expectedUpdatedAt?: Date) => {
+  const actor = auditActorContext.currentActor() ?? nullAuditActor;
+  return auditActorContext.scope(
+    { ...actor, sourceInquiryId: actor.sourceInquiryId ?? inquiry.id },
     () =>
       db.txn(async () => {
         const fresh = await lockInquiryAtVersion(inquiry.id, expectedUpdatedAt);
@@ -27,6 +28,8 @@ export const cancelInquiry = async (inquiry: Inquiry, expectedUpdatedAt?: Date) 
           await service.handleCancel(fresh, service.contentSchema.parse(fresh.content));
         }
 
-        return commitInquiryTransition(fresh, InquiryStatus.canceled, inquiryCancellation);
+        const { status: _status, ...cancelData } = inquiryCancellation;
+        return commitInquiryTransition(fresh, InquiryStatus.canceled, cancelData);
       }),
   );
+};

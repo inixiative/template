@@ -327,6 +327,7 @@ describe('POST /api/v1/inquiry/:id/resolve', () => {
     });
 
     const service = inquiryServices[InquiryType.inviteOrganizationUser];
+    const originalHandleDeny = service.handleDeny;
     let ranInTxn = false;
     service.handleDeny = async () => {
       ranInTxn = db.isInTxn();
@@ -345,7 +346,7 @@ describe('POST /api/v1/inquiry/:id/resolve', () => {
       const stored = await db.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } });
       expect(stored.resolution).toEqual({ explanation: 'hook-computed' });
     } finally {
-      service.handleDeny = undefined;
+      service.handleDeny = originalHandleDeny;
     }
   });
 });

@@ -48,7 +48,6 @@ export const sendInquiry = async (
         }
 
         const sent = await commitInquiryTransition(fresh, InquiryStatus.sent, {
-          status: InquiryStatus.sent,
           sentAt: fresh.sentAt ?? new Date(),
           expiresAt: computeExpiresAt(fresh.type),
         });

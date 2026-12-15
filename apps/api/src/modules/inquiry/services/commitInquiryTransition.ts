@@ -14,11 +14,11 @@ import type { InquiryWithIncludes } from '#/modules/inquiry/services/types';
 export const commitInquiryTransition = async (
   inquiry: { id: string; type: InquiryType },
   status: InquiryLifecycleStatus,
-  data: Prisma.InquiryUpdateInput,
+  data: Omit<Prisma.InquiryUpdateInput, 'status'>,
 ): Promise<InquiryWithIncludes> => {
   await db.inquiry.update({
     where: { id: inquiry.id },
-    data,
+    data: { ...data, status },
   });
 
   // why: re-read after update so auditLogsAsSubject includes the after-hook row

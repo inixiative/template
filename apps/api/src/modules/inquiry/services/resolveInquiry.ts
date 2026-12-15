@@ -56,7 +56,6 @@ export const resolveInquiry = async (
           status === InquiryStatus.changesRequested ? computeExpiresAt(fresh.type) : null;
 
         return commitInquiryTransition(fresh, status, {
-          status,
           resolution: service.resolutionSchema.parse({
             ...response,
             ...extraResolution,
