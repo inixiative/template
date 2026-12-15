@@ -10,8 +10,11 @@ import { type MjmlTag, scanTags } from '@template/email/render/scanTags';
 const HEAD_ELEMENTS = new Set(['mj-attributes', 'mj-head']);
 const OPAQUE_ELEMENTS = new Set(['mj-raw', 'mj-attributes', 'mj-head']);
 
-export const scanBodyTags = (source: string, options?: { includeRaw?: boolean }): MjmlTag[] => {
-  const tags = scanTags(maskHtmlComments(source));
+export const scanBodyTags = (
+  source: string,
+  options?: { includeRaw?: boolean; tags?: readonly MjmlTag[] },
+): MjmlTag[] => {
+  const tags = options?.tags ?? scanTags(maskHtmlComments(source));
   const body = tags.find((tag) => tag.name === 'mj-body' && !tag.isClose);
   if (body?.isSelfClose) return [];
   const bodyEnd =

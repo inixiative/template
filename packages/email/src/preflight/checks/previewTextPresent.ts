@@ -7,8 +7,8 @@
 import type { SyncPreflightCheck } from '@template/email/preflight/types';
 import { mjmlPreviewText } from '@template/email/render/mjmlPreviewText';
 
-export const previewTextPresent: SyncPreflightCheck = ({ mjml }) =>
-  mjmlPreviewText(mjml).trim()
+export const previewTextPresent: SyncPreflightCheck = ({ mjml, scannedTags }) =>
+  mjmlPreviewText(mjml, scannedTags).trim()
     ? []
     : [
         {

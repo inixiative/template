@@ -13,6 +13,8 @@ export const meCreateEmailTemplateController = makeController(
   meCreateEmailTemplateRoute,
   async (c, respond) => {
     const owner = { ownerModel: 'User' as const, userId: actingUser(c)!.id };
-    return respond.created(await createEmailTemplateAtOwner(owner, c.req.valid('json')));
+    return respond.created(
+      await createEmailTemplateAtOwner(owner, c.req.valid('json'), c.get('permix')),
+    );
   },
 );

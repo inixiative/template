@@ -179,7 +179,7 @@ export const integrationAdministering = {
 
 // The owner walk for rows a member may own: each arm checks the row's own ownerModel, so a member's
 // row is reached by the member and the tenant's owner, never by the tenant's admins.
-export const ownerPrivateActions = (): ResourcePermission['actions'] =>
+export const ownerPrivateActions = (extraRead: ActionRule[] = []): ResourcePermission['actions'] =>
   chainedStandardActions({
     own: actorMayPerformActionOnOwner('own', '', [...notMembers, ...members]),
     manage: {
@@ -189,7 +189,9 @@ export const ownerPrivateActions = (): ResourcePermission['actions'] =>
       ],
     },
     operate: actorMayPerformActionOnOwner('operate', '', notMembers),
-    read: actorMayPerformActionOnOwner('read', '', notMembers),
+    read: extraRead.length
+      ? { any: [actorMayPerformActionOnOwner('read', '', notMembers), ...extraRead] }
+      : actorMayPerformActionOnOwner('read', '', notMembers),
   });
 
 export const integrationAccess = {

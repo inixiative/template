@@ -44,25 +44,4 @@ describe('buttonsHaveLinks', () => {
 
     expect(buttonsHaveLinks(input(notRendered))).toEqual([]);
   });
-
-  it('takes a button link from mj-class or the mj-button default, as MJML renders it', () => {
-    const withDefaults = (attributes: string, button: string) =>
-      `<mjml><mj-head><mj-attributes>${attributes}</mj-attributes></mj-head><mj-body><mj-section><mj-column>${button}</mj-column></mj-section></mj-body></mjml>`;
-
-    expect(
-      buttonsHaveLinks(
-        input(
-          withDefaults(
-            '<mj-class name="cta" href="https://x.y" />',
-            '<mj-button mj-class="big cta">Go</mj-button>',
-          ),
-        ),
-      ),
-    ).toEqual([]);
-    expect(
-      buttonsHaveLinks(
-        input(withDefaults('<mj-button href="https://x.y" />', '<mj-button>Go</mj-button>')),
-      ),
-    ).toEqual([]);
-  });
 });

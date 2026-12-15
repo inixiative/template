@@ -46,7 +46,7 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
     if (overridden?.id !== template.id) continue;
     throw makeError({
       status: 422,
-      message: `An existing override must keep its ${row.kind} kind.`,
+      message: `An existing ${row.ownerModel} override of "${template.slug}" (${row.locale}) must keep its ${row.kind} kind.`,
     });
   }
 };

@@ -5,8 +5,7 @@
  * @uses none
  */
 
-import { RENDER_WARNING_CODE } from '@template/email/preflight/renderWarningCode';
-import type { SyncPreflightCheck } from '@template/email/preflight/types';
+import { RENDER_WARNING_CODE, type SyncPreflightCheck } from '@template/email/preflight/types';
 
 export const renderWarningFindings: SyncPreflightCheck = ({ renderWarnings }) =>
   renderWarnings.map((message) => ({

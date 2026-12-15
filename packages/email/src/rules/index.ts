@@ -46,11 +46,6 @@ export {
 } from './emailLens';
 export { emptyRowFor } from './emptyRowFor';
 export {
-  type EmailFieldLabel,
-  type EmailFieldLabelResolver,
-  makeEmailFieldLabelResolver,
-} from './makeEmailFieldLabelResolver';
-export {
   isRailProvidedSystemField,
   RAIL_PROVIDED_SYSTEM_FIELDS,
   type RailProvidedSystemField,

@@ -4,7 +4,15 @@
  * @partOf feature:email
  * @uses primitive:shared
  */
+import type { MjmlTag } from '@template/email/render/scanTags';
 import type { EmailLens } from '@template/email/rules/emailLens';
+
+export const RENDER_WARNING_CODE = 'render.warning';
+
+export const PREFLIGHT_FIELD_CODES: ReadonlySet<string> = new Set([
+  'token.unresolved',
+  'token.opaque',
+]);
 
 export type PreflightSeverity = 'error' | 'warning';
 
@@ -32,6 +40,7 @@ export type PreflightInput = {
   unsubscribeSeverity?: PreflightSeverity;
   draft?: PreflightDraft;
   dependentFindings?: PreflightFinding[];
+  scannedTags?: readonly MjmlTag[];
 };
 
 // The email as its author wrote it, before components expand and fields interpolate.

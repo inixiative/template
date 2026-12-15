@@ -64,14 +64,13 @@ For **custom** (no fixed template/payload) emails: the author gets a base lens
 over `{ sender, recipient, data }` for their role — same lens, role-differentiated
 narrowing.
 
-**Authoring backend + headless editor (2026-12-01, backported from Zealot's email builder).**
-Tenant authoring routes per owner (organization, space, me: list with inherited rows tagged by
-tier, create, preview, preflight, rule surface) and `PATCH`/`DELETE /emailTemplate/{id}`; every
-save held to preflight; findings located on the editor's source; the `exists`+`notEmpty` fallback
-guard; the pure editor model and hooks in `packages/ui`. See COMMUNICATIONS.md § Authoring routes.
-Still open here: the editor UI itself (stacked PR), and surfacing a component edit that would break
-an embedding email as a preflight finding before save (save already refuses it,
-`validateDependents`).
+**Authoring backend (2026-12-15, cleaned backport from Zealot's email builder).**
+Tenant and platform authoring routes per owner (organization, space, me, admin: list with inherited
+rows tagged by tier, create, preview with located preflight findings including dependent component
+breakage, `GET .../lens`, public `GET /v1/emailTemplate/info`, and `GET`/`PATCH`/`DELETE /emailTemplate/{id}`);
+every save held to preflight + `db:EmailComponent` check on inline component writes; the
+`exists`+`notEmpty` presence guard. See COMMUNICATIONS.md § Authoring routes.
+Frontend hooks, headless editor helpers, and UI screens live on `feat/email-builder-ui`.
 
 ## Remaining (non-authoring)
 

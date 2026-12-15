@@ -46,6 +46,9 @@ export type LensForSlug = (slug: string, owner: OwnerScope) => Promise<EmailLens
 export type SaveTemplateOptions = {
   lens?: EmailLens;
   lensFor?: LensForSlug;
+  assertCanWriteComponents?: (
+    components: readonly Pick<EmailComponent, 'slug' | 'locale'>[],
+  ) => Promise<void>;
 };
 
 const withoutConditionals = (mjml: string): string => {
@@ -108,6 +111,7 @@ export const saveEmailTemplate = async (
         await validateNoCycle(component.slug, component.componentSlugs ?? [], ctx);
       }
 
+      if (finalComponents.length) await options.assertCanWriteComponents?.(finalComponents);
       const components = finalComponents.length
         ? await saveComponents(finalComponents, ctx, options.lens)
         : [];

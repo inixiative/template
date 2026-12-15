@@ -16,6 +16,8 @@ export const organizationCreateEmailTemplateController = makeController(
       ownerModel: 'Organization' as const,
       organizationId: contextResource<'organization'>(c).id,
     };
-    return respond.created(await createEmailTemplateAtOwner(owner, c.req.valid('json')));
+    return respond.created(
+      await createEmailTemplateAtOwner(owner, c.req.valid('json'), c.get('permix')),
+    );
   },
 );

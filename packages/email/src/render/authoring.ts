@@ -9,10 +9,6 @@ export {
   componentTagPattern,
   SLUG_PATTERN as COMPONENT_SLUG_PATTERN,
 } from '@template/email/render/blockTags';
-export { canGuardToken } from '@template/email/render/canGuardToken';
-export { componentLabel } from '@template/email/render/componentLabel';
-export { type EachMarker, eachMarkerAt } from '@template/email/render/conditionParser/eachMarkerAt';
-export { findJsonEnd } from '@template/email/render/conditionParser/findJsonEnd';
 export {
   EACH,
   ELSE,
@@ -27,11 +23,9 @@ export {
 } from '@template/email/render/conditionParser/grammar';
 export { isStructurallyBalanced } from '@template/email/render/conditionParser/isStructurallyBalanced';
 export { isUsableLoopBindingName } from '@template/email/render/conditionParser/isUsableLoopBindingName';
-export { markerEnd } from '@template/email/render/conditionParser/markerEnd';
 export { parseEachBlock } from '@template/email/render/conditionParser/parseEachBlock';
 export { parseIfBlock } from '@template/email/render/conditionParser/parseIfBlock';
 export type { EachBlock, IfBlock } from '@template/email/render/conditionParser/types';
-export { decodeHtmlEntities } from '@template/email/render/decodeHtmlEntities';
 export {
   type ComponentWrite,
   type DecomposeResult,
@@ -40,23 +34,15 @@ export {
   type ResolveCascade,
   serializeNodesToMjml,
 } from '@template/email/render/decompose';
-export { encodeHtmlEntities } from '@template/email/render/encodeHtmlEntities';
-export { type FieldToken, fieldTokenAt } from '@template/email/render/fieldTokenAt';
-export { isGuardFallbackText } from '@template/email/render/isGuardFallbackText';
-export { makeInheritedAttributeLookup } from '@template/email/render/makeInheritedAttributeLookup';
 export { maskHtmlComments } from '@template/email/render/maskHtmlComments';
 export { canNestMjml, MJML_CHILD_TAGS } from '@template/email/render/mjmlNesting';
-export { mjmlPreviewSource } from '@template/email/render/mjmlPreviewSource';
 export { mjmlPreviewText } from '@template/email/render/mjmlPreviewText';
 export type {
-  BlockSpan,
   ComponentNode,
   Node,
   SlotNode,
   TextNode,
 } from '@template/email/render/nodes';
-export { openTagWithAttribute } from '@template/email/render/openTagWithAttribute';
-export { parseBlockSpans } from '@template/email/render/parseBlockSpans';
 export { parseBlocks } from '@template/email/render/parseBlocks';
 export {
   type ComponentRegion,
@@ -77,8 +63,3 @@ export {
 export { type TagAttribute, tagAttributes } from '@template/email/render/tagAttributes';
 export { tagAttributeValue } from '@template/email/render/tagAttributeValue';
 export { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';
-export {
-  type GuardedToken,
-  tokenGuardedByPresenceCheckAt,
-} from '@template/email/render/tokenGuardedByPresenceCheckAt';
-export { VOID_TAGS } from '@template/email/render/voidTags';

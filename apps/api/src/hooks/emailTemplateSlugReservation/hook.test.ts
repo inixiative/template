@@ -169,7 +169,7 @@ describe('emailTemplateSlugReservation hook', () => {
     ]);
   });
 
-  it('a soft-deleted tenant template still holds its slug against a new admin template', async () => {
+  it('a soft-deleted tenant template does not squat a slug against a new admin template, and cannot revive into it', async () => {
     const { entity: org } = await createOrganization();
     const tenant = await saveEmailTemplate({
       ...templateInput('welcome'),
@@ -183,7 +183,16 @@ describe('emailTemplateSlugReservation hook', () => {
       }),
     );
 
-    await expectConflict(saveEmailTemplate({ ...templateInput('welcome'), ownerModel: 'admin' }));
+    const admin = await saveEmailTemplate({ ...templateInput('welcome'), ownerModel: 'admin' });
+    expect(admin.template.ownerModel).toBe('admin');
+
+    await expectConflict(
+      saveEmailTemplate({
+        ...templateInput('welcome'),
+        ownerModel: 'Organization',
+        organizationId: org.id,
+      }),
+    );
   });
 
   it('lets exactly one of two concurrent saves claim a slug across tiers', async () => {

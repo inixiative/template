@@ -110,12 +110,23 @@ export const schemaMap: SchemaMap = {
     'db:Segment': {
       actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
     },
-    // Default and admin rows match no owner arm, so only a superadmin reaches them.
+    // Default rows are readable by every authenticated actor (tenants see and override them);
+    // writes on default and all actions on admin match no owner arm, so only a superadmin reaches them.
     'db:EmailTemplate': {
-      actions: { ...ownerPrivateActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
+      actions: {
+        ...ownerPrivateActions([
+          { rule: { field: 'ownerModel', operator: 'equals', value: 'default' } },
+        ]),
+        create: actorOperatesOwnerUserOrManagesOwnerTenant,
+      },
     },
     'db:EmailComponent': {
-      actions: { ...ownerPrivateActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
+      actions: {
+        ...ownerPrivateActions([
+          { rule: { field: 'ownerModel', operator: 'equals', value: 'default' } },
+        ]),
+        create: actorOperatesOwnerUserOrManagesOwnerTenant,
+      },
     },
     'db:SegmentMember': {
       actions: chainedStandardActions({

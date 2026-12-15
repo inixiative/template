@@ -9,6 +9,7 @@ import {
   cleanupTouchedTables,
   createEmailTemplate,
   createOrganizationUser,
+  createToken,
   createUser,
   nextFactorySequenceNumber,
 } from '@template/db/test';
@@ -163,14 +164,22 @@ describe('email template routes at an owner', () => {
     expect(broken.status).toBe(422);
   });
 
-  it('keeps the default tier and other tenants out of reach', async () => {
+  it('lets authenticated users read default rows while refusing default writes, admin reads, and outsider creates', async () => {
     const { entity: platformRow } = await createEmailTemplate({
       slug: slug(),
       ownerModel: 'default',
       locale: 'en',
       mjml: CLEAN,
     });
+    const { entity: adminRow } = await createEmailTemplate({
+      slug: slug(),
+      ownerModel: 'admin',
+      locale: 'en',
+      mjml: CLEAN,
+    });
 
+    expect((await adminFetch(get(`/api/v1/emailTemplate/${platformRow.id}`))).status).toBe(200);
+    expect((await adminFetch(get(`/api/v1/emailTemplate/${adminRow.id}`))).status).toBe(403);
     expect(
       (await adminFetch(patch(`/api/v1/emailTemplate/${platformRow.id}`, { name: 'Mine now' })))
         .status,
@@ -179,6 +188,69 @@ describe('email template routes at an owner', () => {
       (
         await outsiderFetch(
           post(orgPath(), { slug: slug(), name: 'Theirs', subject: 'Hi', mjml: CLEAN }),
+        )
+      ).status,
+    ).toBe(403);
+  });
+
+  it('refuses inline component writes when the caller only holds manage on one EmailTemplate', async () => {
+    const { entity: template } = await createEmailTemplate(
+      {
+        slug: slug(),
+        ownerModel: 'Organization',
+        locale: 'en',
+        kind: 'activity',
+        subject: 'Hi',
+        mjml: CLEAN,
+      },
+      { organization: org },
+    );
+    const { entity: grantee } = await createUser();
+    const { entity: token } = await createToken(
+      { ownerModel: 'Organization' },
+      { organization: org },
+    );
+    const entitlement = await testDb.entitlement.create({
+      data: {
+        resource: 'EmailTemplate',
+        sourceModel: 'EmailTemplate',
+        sourceId: template.id,
+        sourceEmailTemplateId: template.id,
+        targetModel: 'Token',
+        targetId: token.id,
+        targetTokenId: token.id,
+        actions: ['manage'],
+      },
+    });
+    const grantedFetch = createTestApp({
+      mockUser: grantee,
+      mockToken: {
+        ...token,
+        targetEntitlements: [entitlement],
+        user: null,
+        organization: null,
+        organizationUser: null,
+        space: null,
+        spaceUser: null,
+        integration: null,
+      },
+      mount,
+    }).fetch;
+
+    // Template-only text edit succeeds.
+    expect(
+      (await grantedFetch(patch(`/api/v1/emailTemplate/${template.id}`, { name: 'Updated' })))
+        .status,
+    ).toBe(200);
+
+    // Inline component write requires db:EmailComponent permission and is refused with 403.
+    const withComponentWrite = body(
+      '{{#component:shared-banner}}<mj-text>Hijacked</mj-text>{{/component:shared-banner}}',
+    );
+    expect(
+      (
+        await grantedFetch(
+          patch(`/api/v1/emailTemplate/${template.id}`, { mjml: withComponentWrite }),
         )
       ).status,
     ).toBe(403);
@@ -262,12 +334,32 @@ describe('email template routes at an owner', () => {
     ).toBe(422);
   });
 
-  it('a user authors their own emails at /me', async () => {
+  it('a user authors their own emails at /me and fetches owner-scoped lenses via GET', async () => {
+    const emailSlug = slug();
     const created = await adminFetch(
-      post('/api/v1/me/emailTemplates', { slug: slug(), name: 'Mine', subject: 'Hi', mjml: CLEAN }),
+      post('/api/v1/me/emailTemplates', {
+        slug: emailSlug,
+        name: 'Mine',
+        subject: 'Hi',
+        mjml: CLEAN,
+      }),
     );
     expect(created.status).toBe(201);
     const { data } = await parseSuccessBody<EmailTemplate>(created);
     expect([data.ownerModel, data.userId]).toEqual(['User', admin.id]);
+
+    const meLens = await adminFetch(get(`/api/v1/me/emailTemplate/lens?slug=${emailSlug}`));
+    expect(meLens.status).toBe(200);
+    const orgLens = await adminFetch(
+      get(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=${emailSlug}`),
+    );
+    expect(orgLens.status).toBe(200);
+    expect(
+      (
+        await outsiderFetch(
+          get(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=${emailSlug}`),
+        )
+      ).status,
+    ).toBe(403);
   });
 });

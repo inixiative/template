@@ -5,18 +5,20 @@
  * @uses none
  */
 import { z } from '@hono/zod-openapi';
-import { EmailTemplateScalarInputSchema } from '@template/db';
+import { EmailTemplateScalarInputSchema, EmailTemplateScalarSchema } from '@template/db';
 import { emailDraftBodySchema } from '#/modules/emailTemplate/schemas/emailDraft.schema';
 
 export const adminEmailTemplatePreviewBodySchema = emailDraftBodySchema
   .extend(
     EmailTemplateScalarInputSchema.pick({
-      ownerModel: true,
       organizationId: true,
       spaceId: true,
       userId: true,
     }).partial().shape,
   )
+  .extend({
+    ownerModel: EmailTemplateScalarSchema.shape.ownerModel.default('default'),
+  })
   .openapi('AdminEmailTemplatePreviewBody');
 
 export const emailTemplatePreflightFindingSchema = z

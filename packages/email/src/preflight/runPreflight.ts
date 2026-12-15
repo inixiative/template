@@ -13,15 +13,21 @@ import type {
   PreflightInput,
   PreflightResult,
 } from '@template/email/preflight/types';
+import { maskHtmlComments } from '@template/email/render/maskHtmlComments';
+import { scanTags } from '@template/email/render/scanTags';
 
 const SEVERITY_RANK = { error: 0, warning: 1 } as const;
+
+const withScannedTags = (input: PreflightInput): PreflightInput =>
+  input.scannedTags ? input : { ...input, scannedTags: scanTags(maskHtmlComments(input.mjml)) };
 
 const runChecks = async (
   input: PreflightInput,
   checks: readonly PreflightCheck[],
 ): Promise<PreflightFinding[]> => {
+  const prepared = withScannedTags(input);
   const results = await Promise.allSettled(
-    checks.map((check) => Promise.resolve().then(() => check(input))),
+    checks.map((check) => Promise.resolve().then(() => check(prepared))),
   );
   return results
     .flatMap((result) =>
@@ -46,7 +52,7 @@ const draftFindingsOf = (
   input.draft.mjml === input.mjml
     ? checked
     : runChecks(
-        { ...input, mjml: input.draft.mjml },
+        { ...input, mjml: input.draft.mjml, scannedTags: undefined },
         SOURCE_LOCATED_CHECKS.filter((check) => checks.includes(check)),
       );
 

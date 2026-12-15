@@ -4,12 +4,12 @@
  * @partOf feature:email
  * @uses none
  */
-import { PREFLIGHT_FIELD_CODES } from '@template/email/preflight/preflightFieldCodes';
-import type {
-  PreflightDraft,
-  PreflightFinding,
-  PreflightSourceRange,
-  PreflightTarget,
+import {
+  PREFLIGHT_FIELD_CODES,
+  type PreflightDraft,
+  type PreflightFinding,
+  type PreflightSourceRange,
+  type PreflightTarget,
 } from '@template/email/preflight/types';
 import { visitTemplateBlocks } from '@template/email/render/conditionParser/visitTemplateBlocks';
 import { ruleFieldPaths } from '@template/email/rules/ruleFieldPaths';

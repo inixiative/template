@@ -16,18 +16,18 @@ export {
   type LocatePreflightFindingsContext,
   locatePreflightFindings,
 } from './locatePreflightFindings';
-export { PREFLIGHT_FIELD_CODES } from './preflightFieldCodes';
-export { RENDER_WARNING_CODE } from './renderWarningCode';
 export { runPreflight } from './runPreflight';
-export type {
-  PreflightCheck,
-  PreflightFinding,
-  PreflightInput,
-  PreflightResult,
-  PreflightSeverity,
-  PreflightSourceRange,
-  PreflightSummary,
-  PreflightTarget,
-  SyncPreflightCheck,
+export {
+  PREFLIGHT_FIELD_CODES,
+  type PreflightCheck,
+  type PreflightFinding,
+  type PreflightInput,
+  type PreflightResult,
+  type PreflightSeverity,
+  type PreflightSourceRange,
+  type PreflightSummary,
+  type PreflightTarget,
+  RENDER_WARNING_CODE,
+  type SyncPreflightCheck,
 } from './types';
 export { visibleText } from './visibleText';

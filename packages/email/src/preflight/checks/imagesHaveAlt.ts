@@ -7,8 +7,8 @@
 import { sourceImages } from '@template/email/preflight/checks/sourceImages';
 import type { SyncPreflightCheck } from '@template/email/preflight/types';
 
-export const imagesHaveAlt: SyncPreflightCheck = ({ mjml }) =>
-  sourceImages(mjml)
+export const imagesHaveAlt: SyncPreflightCheck = ({ mjml, scannedTags }) =>
+  sourceImages(mjml, scannedTags)
     .filter((image) => !image.alt.trim())
     .map(({ tag, src }) => ({
       code: 'image.alt.missing',

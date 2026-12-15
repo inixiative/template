@@ -5,17 +5,16 @@
  * @uses none
  */
 import type { SyncPreflightCheck } from '@template/email/preflight/types';
-import { makeInheritedAttributeLookup } from '@template/email/render/makeInheritedAttributeLookup';
 import { scanBodyTags } from '@template/email/render/scanBodyTags';
+import { tagAttributeValue } from '@template/email/render/tagAttributeValue';
 
 export const makeRequiredMjmlAttributeCheck =
   (name: string, attribute: string, code: string, message: string): SyncPreflightCheck =>
-  ({ mjml }) => {
-    const attributeOf = makeInheritedAttributeLookup(mjml, name, attribute);
-    return scanBodyTags(mjml)
+  ({ mjml, scannedTags }) =>
+    scanBodyTags(mjml, { tags: scannedTags })
       .filter((tag) => tag.name === name && !tag.isClose && tag.to !== -1)
       .filter((tag) => {
-        const value = attributeOf(mjml.slice(tag.from, tag.to))?.trim();
+        const value = tagAttributeValue(mjml.slice(tag.from, tag.to), attribute)?.trim();
         return !value || value === '#';
       })
       .map(({ from, to }) => ({
@@ -25,4 +24,3 @@ export const makeRequiredMjmlAttributeCheck =
         location: 'mjml',
         ranges: [{ from, to }],
       }));
-  };

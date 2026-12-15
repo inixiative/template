@@ -13,7 +13,7 @@ import { makeError } from '#/lib/errors';
 // entitlement rows, which must keep holding something when two removals race. `containers` is the
 // owner's artifact placement graph (cross-owner writes acquire each involved owner's lock in sorted order). A new owner-wide, cross-row
 // invariant adds a scope here rather than a second lock helper.
-export type OwnerLockScope = 'rules' | 'entitlements' | 'containers';
+export type OwnerLockScope = 'rules' | 'entitlements' | 'containers' | 'email';
 
 type Owner = { ownerModel: string; ownerId: string };
 

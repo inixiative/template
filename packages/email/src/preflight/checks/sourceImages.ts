@@ -4,7 +4,6 @@
  * @partOf feature:email
  * @uses none
  */
-import { makeInheritedAttributeLookup } from '@template/email/render/makeInheritedAttributeLookup';
 import { scanBodyTags } from '@template/email/render/scanBodyTags';
 import type { MjmlTag } from '@template/email/render/scanTags';
 import { tagAttributeValue } from '@template/email/render/tagAttributeValue';
@@ -15,25 +14,23 @@ export type SourceImage = {
   alt: string;
 };
 
-const MJML_IMAGE_TAGS = ['mj-image', 'mj-carousel-image', 'mj-social-element'] as const;
+const MJML_IMAGE_TAGS = new Set(['mj-image', 'mj-carousel-image', 'mj-social-element']);
 
-export const sourceImages = (mjml: string): SourceImage[] => {
-  const bodyTags = scanBodyTags(mjml);
-  const rawBodyTags = scanBodyTags(mjml, { includeRaw: true });
+export const sourceImages = (mjml: string, scannedTags?: readonly MjmlTag[]): SourceImage[] => {
+  const bodyTags = scanBodyTags(mjml, { tags: scannedTags });
+  const rawBodyTags = scanBodyTags(mjml, { includeRaw: true, tags: scannedTags });
 
-  const mjImages = MJML_IMAGE_TAGS.flatMap((name) => {
-    const matching = bodyTags.filter((tag) => tag.name === name && !tag.isClose && tag.to !== -1);
-    if (matching.length === 0) return [];
-    const srcOf = makeInheritedAttributeLookup(mjml, name, 'src');
-    const altOf = makeInheritedAttributeLookup(mjml, name, 'alt');
-    const networkOf =
-      name === 'mj-social-element' ? makeInheritedAttributeLookup(mjml, name, 'name') : undefined;
-    return matching.map((tag): SourceImage => {
+  const mjImages = bodyTags
+    .filter((tag) => MJML_IMAGE_TAGS.has(tag.name) && !tag.isClose && tag.to !== -1)
+    .map((tag): SourceImage => {
       const openTag = mjml.slice(tag.from, tag.to);
-      const src = srcOf(openTag)?.trim() || networkOf?.(openTag)?.trim() || '';
-      return { tag, src, alt: altOf(openTag) ?? '' };
+      const src =
+        tagAttributeValue(openTag, 'src')?.trim() ||
+        (tag.name === 'mj-social-element'
+          ? (tagAttributeValue(openTag, 'name')?.trim() ?? '')
+          : '');
+      return { tag, src, alt: tagAttributeValue(openTag, 'alt') ?? '' };
     });
-  });
 
   const htmlImages = rawBodyTags
     .filter((tag) => tag.name === 'img' && !tag.isClose && tag.to !== -1)

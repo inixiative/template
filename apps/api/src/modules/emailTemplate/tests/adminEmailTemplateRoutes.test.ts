@@ -4,6 +4,7 @@ import { PlatformRole } from '@template/db/generated/client/enums';
 import {
   cleanupTouchedTables,
   createEmailTemplate,
+  createOrganization,
   createUser,
   nextFactorySequenceNumber,
 } from '@template/db/test';
@@ -101,11 +102,22 @@ describe('platform email template routes', () => {
     expect(reserved.status).toBe(409);
   });
 
-  it('refuses a tenant tier and anyone who is not a superadmin', async () => {
-    const tenant = await superadminFetch(
+  it('validates polymorphic owner keys on admin create and blocks non-superadmins', async () => {
+    const missingFk = await superadminFetch(
       post('/api/admin/emailTemplate', draft({ ownerModel: 'Organization' })),
     );
-    expect(tenant.status).toBe(422);
+    expect(missingFk.status).toBe(422);
+
+    const { entity: org } = await createOrganization();
+    const orgCreated = await superadminFetch(
+      post(
+        '/api/admin/emailTemplate',
+        draft({ ownerModel: 'Organization', organizationId: org.id }),
+      ),
+    );
+    expect(orgCreated.status).toBe(201);
+    const { data } = await parseSuccessBody<EmailTemplate>(orgCreated);
+    expect([data.ownerModel, data.organizationId]).toEqual(['Organization', org.id]);
 
     expect((await userFetch(get('/api/admin/emailTemplate'))).status).toBe(403);
     expect(

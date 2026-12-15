@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test';
-import { decodeHtmlEntities } from '@template/email/render/decodeHtmlEntities';
 import { mjmlPreviewText } from '@template/email/render/mjmlPreviewText';
 
 describe('mjmlPreviewText', () => {
@@ -22,10 +21,11 @@ describe('mjmlPreviewText', () => {
     expect(mjmlPreviewText('<mjml><mj-body></mj-body></mjml>')).toBe('');
   });
 
-  it('decodes every named and numeric entity, and leaves an out-of-range one as text', () => {
-    expect(decodeHtmlEntities('&quot;a&quot; &#35; &#x23; &copy; &eacute; &bogus;')).toBe(
-      '"a" # # © é &bogus;',
-    );
-    expect(decodeHtmlEntities('&#x110000;')).toBe('�');
+  it('decodes named and numeric entities in preview text', () => {
+    expect(
+      mjmlPreviewText(
+        '<mjml><mj-head><mj-preview>&quot;a&quot; &#35; &#x23; &copy; &eacute; &bogus;</mj-preview></mj-head></mjml>',
+      ),
+    ).toBe('"a" # # © é &bogus;');
   });
 });

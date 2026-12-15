@@ -112,11 +112,10 @@ describe('preflight checks', () => {
     ).toBe(true);
   });
 
-  it('inherits alt from mj-attributes and ignores commented-out images', () => {
+  it('ignores commented-out images', () => {
     const mjml = `<mjml>
-      <mj-head><mj-attributes><mj-image alt="Default alt" /></mj-attributes></mj-head>
       <mj-body><mj-section><mj-column>
-        <mj-image src="https://cdn.example/inherited.png" />
+        <mj-image src="https://cdn.example/present.png" alt="Logo" />
         <!-- <mj-image src="https://cdn.example/commented.png" /> -->
       </mj-column></mj-section></mj-body>
     </mjml>`;

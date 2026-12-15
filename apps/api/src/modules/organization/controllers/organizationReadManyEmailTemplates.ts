@@ -4,26 +4,19 @@
  * @partOf feature:tenancy, feature:email
  * @uses primitive:routeTemplates
  */
-
-import { ownerCascadeWhere } from '@template/email/render';
 import { contextResource } from '#/lib/context/contextResource';
-import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
-import { emailTemplateLibraryRows } from '#/modules/emailTemplate/services/emailTemplateLibraryRows';
+import { fetchEmailTemplatesAtOwner } from '#/modules/emailTemplate/services/fetchEmailTemplatesAtOwner';
 import { organizationReadManyEmailTemplatesRoute } from '#/modules/organization/routes/organizationReadManyEmailTemplates';
 
 export const organizationReadManyEmailTemplatesController = makeController(
   organizationReadManyEmailTemplatesRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const owner = {
       ownerModel: 'Organization' as const,
       organizationId: contextResource<'organization'>(c).id,
     };
-    const { data, pagination } = await paginate(c, db.emailTemplate, {
-      where: ownerCascadeWhere('EmailTemplate', owner),
-      orderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
-    });
-    return respond.ok(emailTemplateLibraryRows(data, owner), { pagination });
+    const { data, pagination } = await fetchEmailTemplatesAtOwner(c, owner);
+    return respond.ok(data, { pagination });
   },
 );

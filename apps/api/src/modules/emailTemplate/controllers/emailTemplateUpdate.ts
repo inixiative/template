@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses primitive:routeTemplates
  */
-import { ownerScopeOfRow } from '@template/email/render';
+import type { EmailOwnerRef } from '@template/email/render';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { emailTemplateUpdateRoute } from '#/modules/emailTemplate/routes/emailTemplateUpdate';
@@ -15,17 +15,26 @@ export const emailTemplateUpdateController = makeController(
   async (c, respond) => {
     const template = contextResource<'emailTemplate'>(c);
     const body = c.req.valid('json');
-    const { locale, ...owner } = ownerScopeOfRow(template);
+    const owner: EmailOwnerRef = {
+      ownerModel: template.ownerModel,
+      organizationId: template.organizationId ?? undefined,
+      spaceId: template.spaceId ?? undefined,
+      userId: template.userId ?? undefined,
+    };
     return respond.ok(
-      await saveEmailTemplateAtOwner(owner, {
-        slug: template.slug,
-        locale,
-        name: body.name ?? template.name,
-        subject: body.subject ?? template.subject,
-        mjml: body.mjml ?? template.mjml,
-        kind: body.kind ?? template.kind,
-        inheritToSpaces: body.inheritToSpaces ?? template.inheritToSpaces,
-      }),
+      await saveEmailTemplateAtOwner(
+        owner,
+        {
+          slug: template.slug,
+          locale: template.locale,
+          name: body.name ?? template.name,
+          subject: body.subject ?? template.subject,
+          mjml: body.mjml ?? template.mjml,
+          kind: body.kind ?? template.kind,
+          inheritToSpaces: body.inheritToSpaces ?? template.inheritToSpaces,
+        },
+        c.get('permix'),
+      ),
     );
   },
 );

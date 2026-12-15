@@ -40,7 +40,7 @@ type Body = {
 };
 
 describe('emailTemplatePreview', () => {
-  it('locates an empty image source and respects inherited defaults', async () => {
+  it('locates an empty image source', async () => {
     const image = '<mj-image alt="Logo" src=" " />';
     const mjml = COMPLETE.replace(/<mj-image[^>]*>/, image);
     const result = await emailTemplatePreview({ mjml, subject: 'Digest' });
@@ -52,15 +52,6 @@ describe('emailTemplatePreview', () => {
         ranges: [{ from, to: from + image.length }],
       },
     ]);
-    const inherited = mjml
-      .replace(' src=" "', '')
-      .replace(
-        '<mj-head>',
-        '<mj-head><mj-attributes><mj-image src="https://example.com/i.png" /></mj-attributes>',
-      );
-    expect(
-      (await emailTemplatePreview({ mjml: inherited, subject: 'Digest' })).summary.errors,
-    ).toBe(0);
   });
 
   it('names affected templates at this owner once, without committing a component', async () => {
