@@ -15,7 +15,8 @@ it('restricts field search and insertion to the selected send and loop', () => {
   const decoration = {
     facets: [],
     labels: {
-      fields: { 'recipient.organizationUsers.organization.name': { label: 'Team title' } },
+      paths: { 'recipient.organizationUsers.organization.name': { label: 'Team title' } },
+      models: { 'OrganizationUser.role': { label: 'Membership role' } },
     },
   };
   let bindings: string[] = [];
@@ -32,6 +33,10 @@ it('restricts field search and insertion to the selected send and loop', () => {
   const [row] = result.current.search('TEAM title');
   if (row?.type !== 'value') throw new Error('missing value');
   expect(fieldChipLabel(row.path, null, result.current.labels)).toBe('Team title');
+  const [roleRow] = result.current.search('membership role');
+  if (roleRow?.type !== 'value') throw new Error('missing model-labeled value');
+  expect(fieldChipLabel(roleRow.path, null, result.current.labels)).toBe('Membership role');
+  expect(result.current.labels.has('organization-users.organization.id')).toBe(false);
   const changes: unknown[] = [];
   const editor = {
     currentSelection: () => ({ doc: 'Hello', from: 5, to: 5, insertAt: 5 }),
@@ -42,7 +47,7 @@ it('restricts field search and insertion to the selected send and loop', () => {
   expect(result.current.insert(editor, row)).toBe(true);
   expect(changes).toEqual([[5, 5, row.snippet]]);
   expect(row.snippet).toContain('{{#each recipient.organizationUsers');
-  expect(row.snippet).toContain('{{' + row.path + '}}');
+  expect(row.snippet).toContain(`{{${row.path}}}`);
   bindings = result.current.frames.map((frame) => frame.binding);
   rerender(source);
   expect(result.current.insert(editor, row)).toBe(false);

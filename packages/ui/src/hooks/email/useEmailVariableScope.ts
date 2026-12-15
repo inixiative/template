@@ -7,12 +7,15 @@
 import type { Lens, LensNarrowing } from '@inixiative/json-rules';
 import {
   composeNarrowed,
+  createView,
   type Decoration,
-  decorationSurfaceOptions,
+  describeFieldPath,
   type LensLoopOption,
   type LensValueOption,
   lensScopeSurface,
   type RuleBuilderSource,
+  viewAt,
+  viewRoot,
 } from '@inixiative/rules-builder';
 import type { EmailSourceEditorHandle } from '@template/ui/lib/email/emailSourceEditorHandle';
 import { fieldLabel } from '@template/ui/lib/email/fieldLabel';
@@ -52,10 +55,15 @@ export const useEmailVariableScope = (
     [lens, invalid],
   );
 
+  const view = useMemo(() => (lens ? createView(lens) : undefined), [lens]);
+
   const rows = useMemo<EmailVariableRow[]>(() => {
     if (!lens) return [];
     const frame = frames.at(-1);
-    const scope = lensScopeSurface(lens, { at: frame?.loop.at });
+    const scope = lensScopeSurface(lens, {
+      at: frame?.loop.at,
+      labels: decoration?.labels,
+    });
     const prefix = frame ? `${frame.binding}.` : '';
     const loops = scope.loops.map<EmailVariableRow>((loop) => ({
       type: 'loop',
@@ -67,7 +75,7 @@ export const useEmailVariableScope = (
       return { type: 'value', path, snippet: wrapInEaches(frames, `{{${path}}}`), value };
     });
     return [...loops, ...values];
-  }, [lens, frames]);
+  }, [lens, frames, decoration?.labels]);
 
   const enter = useCallback(
     (loop: LensLoopOption) => {
@@ -89,16 +97,15 @@ export const useEmailVariableScope = (
 
   const labels = useMemo(() => {
     const result = new Map<string, string>();
-    const names = decorationSurfaceOptions(decoration)?.labels;
-    const parent = frames.at(-1)?.loop.at;
+    if (!view || !decoration?.labels) return result;
+    const scope = viewAt(viewRoot(view), frames.at(-1)?.loop.at ?? '');
     for (const row of rows) {
       const option = row.type === 'value' ? row.value : row.loop;
-      const absolutePath = parent ? `${parent}.${option.path}` : option.path;
-      const label = names?.[absolutePath];
+      const label = describeFieldPath(scope, option.path, decoration.labels)?.hops.at(-1)?.label;
       if (label) result.set(row.path, label);
     }
     return result;
-  }, [decoration, rows, frames]);
+  }, [view, decoration?.labels, rows, frames]);
 
   const search = (query: string) => {
     const term = query.trim().toLowerCase();
