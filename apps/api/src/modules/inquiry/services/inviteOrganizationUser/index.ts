@@ -5,8 +5,8 @@ import {
   type InviteOrganizationUserContent,
   inviteOrganizationUserContentSchema,
 } from '@template/shared/inquiry';
+import { emitAppEvent } from '#/appEvents/emit';
 import { makeError } from '#/lib/errors';
-import { inviteOrganizationUserAppEvents } from '#/modules/inquiry/services/inviteOrganizationUser/appEvents';
 import type { Inquiry, InquiryService } from '#/modules/inquiry/services/types';
 
 export const inviteOrganizationUserService: InquiryService<InviteOrganizationUserContent> = {
@@ -30,7 +30,11 @@ export const inviteOrganizationUserService: InquiryService<InviteOrganizationUse
 
   autoApprove: async () => false,
 
-  handleApprove: async (_c, inquiry: Inquiry, content: InviteOrganizationUserContent) => {
+  handleSend: async (_c, inquiry) => {
+    await emitAppEvent('inviteOrganizationUser.sent', inquiry);
+  },
+
+  handleApprove: async (_c, inquiry, content) => {
     const organizationId = inquiry.sourceOrganizationId!;
     const userId = inquiry.targetUserId!;
     await db.txn(async () => {
@@ -51,7 +55,14 @@ export const inviteOrganizationUserService: InquiryService<InviteOrganizationUse
         }),
       );
     });
+    await emitAppEvent('inviteOrganizationUser.approved', inquiry);
   },
 
-  appEvents: inviteOrganizationUserAppEvents,
+  handleDeny: async (_c, inquiry) => {
+    await emitAppEvent('inviteOrganizationUser.denied', inquiry);
+  },
+
+  handleChangesRequested: async (_c, inquiry) => {
+    await emitAppEvent('inviteOrganizationUser.changesRequested', inquiry);
+  },
 };

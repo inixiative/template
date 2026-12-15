@@ -163,11 +163,16 @@ retry queue. The event ID encodes emit time; observation is not a separate BullM
 
 ## Inquiry events
 
-Inquiry-specific definitions live under `apps/api/src/modules/inquiry/services/<type>/appEvents.ts`.
-The central inquiry event handlers delegate to those definitions. For example, the
-organization-invitation `sent` definition selects `inquiry-invite-organization-user` with
-`{ inquiryId }` bindings and publishes an `inquiryRead` refetch. Its `resolved` definition
-publishes the refetch. Use the shared handoff contracts for both.
+Every `InquiryType` registers its own four outcome events (`<type>.sent`, `<type>.approved`,
+`<type>.denied`, `<type>.changesRequested`) under `apps/api/src/appEvents/handlers/<type>/` and in
+`apps/api/src/appEvents/handlers/index.ts`. Each inquiry service step (`handleSend`,
+`handleApprove`, `handleDeny`, `handleChangesRequested`) emits its own event inside the inquiry
+transaction so commit deferral keeps side effects atomic with the status transition. There is no
+per-service `appEvents` map and no generic `inquiry.sent` / `inquiry.resolved` dispatcher. For
+example, `inviteOrganizationUser.sent` selects `inquiry-invite-organization-user` with
+`{ inquiryId }` bindings and publishes `inquiryRefetchHandoff(inquiry.id)` from
+`apps/api/src/appEvents/inquiryRefetchHandoff.ts`, while the other outcome handlers
+publish `inquiryRefetchHandoff(inquiry.id)`.
 
 ## Source map and pending consumers
 

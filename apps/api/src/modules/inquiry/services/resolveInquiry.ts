@@ -2,13 +2,12 @@
  * @atlas
  * @kind service
  * @partOf feature:inquiry
- * @uses infrastructure:prisma, primitive:appEvents
+ * @uses infrastructure:prisma
  */
 import type { Prisma } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import type { Context } from 'hono';
-import { emitAppEvent } from '#/appEvents/emit';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import type { InquiryResolutionStatus } from '#/modules/inquiry/schemas/inquiryResolutionStatusSchema';
 import { inquiryServices } from '#/modules/inquiry/services';
@@ -37,17 +36,7 @@ export const resolveInquiry = async (
 
         const service = inquiryServices[fresh.type];
         const response = service.resolutionInputSchema.parse(resolutionData);
-        let approvalOutput: Record<string, unknown> = {};
-
-        if (status === InquiryStatus.approved) {
-          approvalOutput =
-            (await service.handleApprove(
-              c,
-              fresh,
-              service.contentSchema.parse(fresh.content),
-              response,
-            )) ?? {};
-        }
+        const content = service.contentSchema.parse(fresh.content);
 
         const expiresAt =
           status === InquiryStatus.changesRequested ? computeExpiresAt(fresh.type) : null;
@@ -56,18 +45,25 @@ export const resolveInquiry = async (
           where: { id: fresh.id },
           data: {
             status,
-            resolution: service.resolutionSchema.parse({
-              ...response,
-              ...approvalOutput,
-            }) as Prisma.InputJsonValue,
+            resolution: service.resolutionSchema.parse(response) as Prisma.InputJsonValue,
             expiresAt,
           },
           include: includeInquiryResponse,
         });
 
-        await emitAppEvent('inquiry.resolved', updated);
+        if (status === InquiryStatus.approved) {
+          await service.handleApprove(c, updated, content, response);
+        } else if (status === InquiryStatus.denied) {
+          await service.handleDeny(c, updated, content, response);
+        } else {
+          await service.handleChangesRequested(c, updated, content, response);
+        }
 
-        return updated;
+        // why: re-read after the status update and outcome step so auditLogsAsSubject includes the audit row written by the after-hook and any step-written resolution or relation updates
+        return db.inquiry.findUniqueOrThrow({
+          where: { id: fresh.id },
+          include: includeInquiryResponse,
+        });
       }),
   );
 };

@@ -1,4 +1,20 @@
 import {
+  type ChangeEntitlementsApprovedPayload,
+  changeEntitlementsApproved,
+} from '#/appEvents/handlers/changeEntitlements/changeEntitlementsApproved';
+import {
+  type ChangeEntitlementsChangesRequestedPayload,
+  changeEntitlementsChangesRequested,
+} from '#/appEvents/handlers/changeEntitlements/changeEntitlementsChangesRequested';
+import {
+  type ChangeEntitlementsDeniedPayload,
+  changeEntitlementsDenied,
+} from '#/appEvents/handlers/changeEntitlements/changeEntitlementsDenied';
+import {
+  type ChangeEntitlementsSentPayload,
+  changeEntitlementsSent,
+} from '#/appEvents/handlers/changeEntitlements/changeEntitlementsSent';
+import {
   type CommunicationOutcomeRecordedPayload,
   communicationOutcomeRecorded,
 } from '#/appEvents/handlers/communication/communicationOutcomeRecorded';
@@ -15,6 +31,22 @@ import {
   contactUpdated,
 } from '#/appEvents/handlers/contact/contactUpdated';
 import {
+  type CreateSpaceApprovedPayload,
+  createSpaceApproved,
+} from '#/appEvents/handlers/createSpace/createSpaceApproved';
+import {
+  type CreateSpaceChangesRequestedPayload,
+  createSpaceChangesRequested,
+} from '#/appEvents/handlers/createSpace/createSpaceChangesRequested';
+import {
+  type CreateSpaceDeniedPayload,
+  createSpaceDenied,
+} from '#/appEvents/handlers/createSpace/createSpaceDenied';
+import {
+  type CreateSpaceSentPayload,
+  createSpaceSent,
+} from '#/appEvents/handlers/createSpace/createSpaceSent';
+import {
   type CustomerRelationshipCreatedPayload,
   customerRelationshipCreated,
 } from '#/appEvents/handlers/customerRelationship/customerRelationshipCreated';
@@ -27,10 +59,21 @@ import {
   customerRelationshipSegmentsRemoved,
 } from '#/appEvents/handlers/customerRelationship/customerRelationshipSegmentsRemoved';
 import {
-  type InquiryResolvedPayload,
-  inquiryResolved,
-} from '#/appEvents/handlers/inquiry/inquiryResolved';
-import { type InquirySentPayload, inquirySent } from '#/appEvents/handlers/inquiry/inquirySent';
+  type InviteOrganizationUserApprovedPayload,
+  inviteOrganizationUserApproved,
+} from '#/appEvents/handlers/inviteOrganizationUser/inviteOrganizationUserApproved';
+import {
+  type InviteOrganizationUserChangesRequestedPayload,
+  inviteOrganizationUserChangesRequested,
+} from '#/appEvents/handlers/inviteOrganizationUser/inviteOrganizationUserChangesRequested';
+import {
+  type InviteOrganizationUserDeniedPayload,
+  inviteOrganizationUserDenied,
+} from '#/appEvents/handlers/inviteOrganizationUser/inviteOrganizationUserDenied';
+import {
+  type InviteOrganizationUserSentPayload,
+  inviteOrganizationUserSent,
+} from '#/appEvents/handlers/inviteOrganizationUser/inviteOrganizationUserSent';
 import {
   type OrganizationDeletedPayload,
   organizationDeleted,
@@ -78,6 +121,54 @@ import {
   type TagAttachmentDeletedPayload,
   tagAttachmentDeleted,
 } from '#/appEvents/handlers/tagAttachment/tagAttachmentDeleted';
+import {
+  type TransferArtifactApprovedPayload,
+  transferArtifactApproved,
+} from '#/appEvents/handlers/transferArtifact/transferArtifactApproved';
+import {
+  type TransferArtifactChangesRequestedPayload,
+  transferArtifactChangesRequested,
+} from '#/appEvents/handlers/transferArtifact/transferArtifactChangesRequested';
+import {
+  type TransferArtifactDeniedPayload,
+  transferArtifactDenied,
+} from '#/appEvents/handlers/transferArtifact/transferArtifactDenied';
+import {
+  type TransferArtifactSentPayload,
+  transferArtifactSent,
+} from '#/appEvents/handlers/transferArtifact/transferArtifactSent';
+import {
+  type TransferSpaceApprovedPayload,
+  transferSpaceApproved,
+} from '#/appEvents/handlers/transferSpace/transferSpaceApproved';
+import {
+  type TransferSpaceChangesRequestedPayload,
+  transferSpaceChangesRequested,
+} from '#/appEvents/handlers/transferSpace/transferSpaceChangesRequested';
+import {
+  type TransferSpaceDeniedPayload,
+  transferSpaceDenied,
+} from '#/appEvents/handlers/transferSpace/transferSpaceDenied';
+import {
+  type TransferSpaceSentPayload,
+  transferSpaceSent,
+} from '#/appEvents/handlers/transferSpace/transferSpaceSent';
+import {
+  type UpdateSpaceApprovedPayload,
+  updateSpaceApproved,
+} from '#/appEvents/handlers/updateSpace/updateSpaceApproved';
+import {
+  type UpdateSpaceChangesRequestedPayload,
+  updateSpaceChangesRequested,
+} from '#/appEvents/handlers/updateSpace/updateSpaceChangesRequested';
+import {
+  type UpdateSpaceDeniedPayload,
+  updateSpaceDenied,
+} from '#/appEvents/handlers/updateSpace/updateSpaceDenied';
+import {
+  type UpdateSpaceSentPayload,
+  updateSpaceSent,
+} from '#/appEvents/handlers/updateSpace/updateSpaceSent';
 import { type UserCreatedPayload, userCreated } from '#/appEvents/handlers/user/userCreated';
 import {
   type UserEmailVerifiedPayload,
@@ -96,15 +187,25 @@ import {
 import type { AppEventHandlerFn } from '#/appEvents/makeAppEvent';
 
 export type AppEventPayloads = {
+  'changeEntitlements.sent': ChangeEntitlementsSentPayload;
+  'changeEntitlements.approved': ChangeEntitlementsApprovedPayload;
+  'changeEntitlements.denied': ChangeEntitlementsDeniedPayload;
+  'changeEntitlements.changesRequested': ChangeEntitlementsChangesRequestedPayload;
   'communication.outcomeRecorded': CommunicationOutcomeRecordedPayload;
   'contact.created': ContactCreatedPayload;
   'contact.updated': ContactUpdatedPayload;
   'contact.deleted': ContactDeletedPayload;
+  'createSpace.sent': CreateSpaceSentPayload;
+  'createSpace.approved': CreateSpaceApprovedPayload;
+  'createSpace.denied': CreateSpaceDeniedPayload;
+  'createSpace.changesRequested': CreateSpaceChangesRequestedPayload;
   'customerRelationship.created': CustomerRelationshipCreatedPayload;
   'customerRelationship.segmentsAdded': CustomerRelationshipSegmentsAddedPayload;
   'customerRelationship.segmentsRemoved': CustomerRelationshipSegmentsRemovedPayload;
-  'inquiry.sent': InquirySentPayload;
-  'inquiry.resolved': InquiryResolvedPayload;
+  'inviteOrganizationUser.sent': InviteOrganizationUserSentPayload;
+  'inviteOrganizationUser.approved': InviteOrganizationUserApprovedPayload;
+  'inviteOrganizationUser.denied': InviteOrganizationUserDeniedPayload;
+  'inviteOrganizationUser.changesRequested': InviteOrganizationUserChangesRequestedPayload;
   'organization.updated': OrganizationUpdatedPayload;
   'organization.deleted': OrganizationDeletedPayload;
   'rollingCache.leafStuck': RollingCacheLeafStuckPayload;
@@ -119,6 +220,18 @@ export type AppEventPayloads = {
   'tag.deleted': TagDeletedPayload;
   'tagAttachment.created': TagAttachmentCreatedPayload;
   'tagAttachment.deleted': TagAttachmentDeletedPayload;
+  'transferArtifact.sent': TransferArtifactSentPayload;
+  'transferArtifact.approved': TransferArtifactApprovedPayload;
+  'transferArtifact.denied': TransferArtifactDeniedPayload;
+  'transferArtifact.changesRequested': TransferArtifactChangesRequestedPayload;
+  'transferSpace.sent': TransferSpaceSentPayload;
+  'transferSpace.approved': TransferSpaceApprovedPayload;
+  'transferSpace.denied': TransferSpaceDeniedPayload;
+  'transferSpace.changesRequested': TransferSpaceChangesRequestedPayload;
+  'updateSpace.sent': UpdateSpaceSentPayload;
+  'updateSpace.approved': UpdateSpaceApprovedPayload;
+  'updateSpace.denied': UpdateSpaceDeniedPayload;
+  'updateSpace.changesRequested': UpdateSpaceChangesRequestedPayload;
   'user.created': UserCreatedPayload;
   'user.updated': UserUpdatedPayload;
   'user.redacted': UserRedactedPayload;
@@ -128,15 +241,25 @@ export type AppEventPayloads = {
 };
 
 export const AppEventName = {
+  changeEntitlementsSent: 'changeEntitlements.sent',
+  changeEntitlementsApproved: 'changeEntitlements.approved',
+  changeEntitlementsDenied: 'changeEntitlements.denied',
+  changeEntitlementsChangesRequested: 'changeEntitlements.changesRequested',
   communicationOutcomeRecorded: 'communication.outcomeRecorded',
   contactCreated: 'contact.created',
   contactUpdated: 'contact.updated',
   contactDeleted: 'contact.deleted',
+  createSpaceSent: 'createSpace.sent',
+  createSpaceApproved: 'createSpace.approved',
+  createSpaceDenied: 'createSpace.denied',
+  createSpaceChangesRequested: 'createSpace.changesRequested',
   customerRelationshipCreated: 'customerRelationship.created',
   customerRelationshipSegmentsAdded: 'customerRelationship.segmentsAdded',
   customerRelationshipSegmentsRemoved: 'customerRelationship.segmentsRemoved',
-  inquirySent: 'inquiry.sent',
-  inquiryResolved: 'inquiry.resolved',
+  inviteOrganizationUserSent: 'inviteOrganizationUser.sent',
+  inviteOrganizationUserApproved: 'inviteOrganizationUser.approved',
+  inviteOrganizationUserDenied: 'inviteOrganizationUser.denied',
+  inviteOrganizationUserChangesRequested: 'inviteOrganizationUser.changesRequested',
   organizationUpdated: 'organization.updated',
   organizationDeleted: 'organization.deleted',
   rollingCacheLeafStuck: 'rollingCache.leafStuck',
@@ -151,6 +274,18 @@ export const AppEventName = {
   tagDeleted: 'tag.deleted',
   tagAttachmentCreated: 'tagAttachment.created',
   tagAttachmentDeleted: 'tagAttachment.deleted',
+  transferArtifactSent: 'transferArtifact.sent',
+  transferArtifactApproved: 'transferArtifact.approved',
+  transferArtifactDenied: 'transferArtifact.denied',
+  transferArtifactChangesRequested: 'transferArtifact.changesRequested',
+  transferSpaceSent: 'transferSpace.sent',
+  transferSpaceApproved: 'transferSpace.approved',
+  transferSpaceDenied: 'transferSpace.denied',
+  transferSpaceChangesRequested: 'transferSpace.changesRequested',
+  updateSpaceSent: 'updateSpace.sent',
+  updateSpaceApproved: 'updateSpace.approved',
+  updateSpaceDenied: 'updateSpace.denied',
+  updateSpaceChangesRequested: 'updateSpace.changesRequested',
   userCreated: 'user.created',
   userUpdated: 'user.updated',
   userRedacted: 'user.redacted',
@@ -162,15 +297,25 @@ export const AppEventName = {
 export type AppEventName = (typeof AppEventName)[keyof typeof AppEventName];
 
 export const appEventHandlers: Record<AppEventName, AppEventHandlerFn> = {
+  'changeEntitlements.sent': changeEntitlementsSent,
+  'changeEntitlements.approved': changeEntitlementsApproved,
+  'changeEntitlements.denied': changeEntitlementsDenied,
+  'changeEntitlements.changesRequested': changeEntitlementsChangesRequested,
   'communication.outcomeRecorded': communicationOutcomeRecorded,
   'contact.created': contactCreated,
   'contact.updated': contactUpdated,
   'contact.deleted': contactDeleted,
+  'createSpace.sent': createSpaceSent,
+  'createSpace.approved': createSpaceApproved,
+  'createSpace.denied': createSpaceDenied,
+  'createSpace.changesRequested': createSpaceChangesRequested,
   'customerRelationship.created': customerRelationshipCreated,
   'customerRelationship.segmentsAdded': customerRelationshipSegmentsAdded,
   'customerRelationship.segmentsRemoved': customerRelationshipSegmentsRemoved,
-  'inquiry.sent': inquirySent,
-  'inquiry.resolved': inquiryResolved,
+  'inviteOrganizationUser.sent': inviteOrganizationUserSent,
+  'inviteOrganizationUser.approved': inviteOrganizationUserApproved,
+  'inviteOrganizationUser.denied': inviteOrganizationUserDenied,
+  'inviteOrganizationUser.changesRequested': inviteOrganizationUserChangesRequested,
   'organization.updated': organizationUpdated,
   'organization.deleted': organizationDeleted,
   'rollingCache.leafStuck': rollingCacheLeafStuck,
@@ -185,6 +330,18 @@ export const appEventHandlers: Record<AppEventName, AppEventHandlerFn> = {
   'tag.deleted': tagDeleted,
   'tagAttachment.created': tagAttachmentCreated,
   'tagAttachment.deleted': tagAttachmentDeleted,
+  'transferArtifact.sent': transferArtifactSent,
+  'transferArtifact.approved': transferArtifactApproved,
+  'transferArtifact.denied': transferArtifactDenied,
+  'transferArtifact.changesRequested': transferArtifactChangesRequested,
+  'transferSpace.sent': transferSpaceSent,
+  'transferSpace.approved': transferSpaceApproved,
+  'transferSpace.denied': transferSpaceDenied,
+  'transferSpace.changesRequested': transferSpaceChangesRequested,
+  'updateSpace.sent': updateSpaceSent,
+  'updateSpace.approved': updateSpaceApproved,
+  'updateSpace.denied': updateSpaceDenied,
+  'updateSpace.changesRequested': updateSpaceChangesRequested,
   'user.created': userCreated,
   'user.updated': userUpdated,
   'user.redacted': userRedacted,

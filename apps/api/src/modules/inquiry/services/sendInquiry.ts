@@ -2,11 +2,10 @@
  * @atlas
  * @kind service
  * @partOf feature:inquiry
- * @uses infrastructure:prisma, primitive:appEvents
+ * @uses infrastructure:prisma
  */
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import type { Context } from 'hono';
-import { emitAppEvent } from '#/appEvents/emit';
 import { makeError } from '#/lib/errors';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { inquiryServices } from '#/modules/inquiry/services';
@@ -48,24 +47,19 @@ export const sendInquiry = async (
       include: includeInquiryResponse,
     });
 
-    const handler = inquiryServices[fresh.type];
-    const autoApproved = await handler.autoApprove(sent);
+    const service = inquiryServices[fresh.type];
+    await service.handleSend(c, sent, service.contentSchema.parse(sent.content));
 
-    await emitAppEvent('inquiry.sent', sent);
+    const autoApproved = await service.autoApprove(sent);
 
     if (autoApproved) {
-      await resolveInquiry(
+      return resolveInquiry(
         c,
         sent,
         InquiryStatus.approved,
         sent.content as Record<string, unknown>,
         sent.updatedAt,
       );
-
-      return db.inquiry.findUniqueOrThrow({
-        where: { id: sent.id },
-        include: includeInquiryResponse,
-      });
     }
 
     return sent;

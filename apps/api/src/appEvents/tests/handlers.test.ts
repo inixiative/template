@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { InquiryType } from '@template/db/generated/client/enums';
 import { AppEventName, appEventHandlers } from '#/appEvents/handlers';
 
 describe('appEventHandlers', () => {
@@ -9,9 +10,19 @@ describe('appEventHandlers', () => {
     }
   });
 
-  it('defines all expected events', () => {
-    expect(AppEventName.inquirySent).toBe('inquiry.sent');
-    expect(AppEventName.inquiryResolved).toBe('inquiry.resolved');
+  it('registers all four outcome events for every InquiryType and no generic inquiry.* events', () => {
+    const names = new Set<string>(Object.values(AppEventName));
+    expect(names.has('inquiry.sent')).toBe(false);
+    expect(names.has('inquiry.resolved')).toBe(false);
+
+    for (const type of Object.values(InquiryType)) {
+      for (const outcome of ['sent', 'approved', 'denied', 'changesRequested']) {
+        expect(names.has(`${type}.${outcome}`)).toBe(true);
+      }
+    }
+  });
+
+  it('defines all expected user events', () => {
     expect(AppEventName.userCreated).toBe('user.created');
     expect(AppEventName.userVerificationRequested).toBe('user.verificationRequested');
   });

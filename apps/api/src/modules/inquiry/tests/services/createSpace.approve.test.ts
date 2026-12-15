@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import type { Organization } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -13,9 +13,10 @@ import {
   createOrganizationUser,
   createUser,
 } from '@template/db/test';
+import * as emitModule from '#/appEvents/emit';
 import { inquiryRouter } from '#/modules/inquiry';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
-import { post } from '#tests/utils/request';
+import { parseSuccessBody, post } from '#tests/utils/request';
 
 const mount: MountFn[] = [(app) => app.route('/api/v1/inquiry', inquiryRouter)];
 
@@ -40,7 +41,7 @@ describe('handler: createSpace — approve', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('approve creates the space under the source org', async () => {
+  it('approve creates the space under the source org, stores spaceId in resolution, and emits createSpace.approved', async () => {
     const { entity: inquiry } = await createInquiry({
       type: InquiryType.createSpace,
       status: InquiryStatus.sent,
@@ -50,19 +51,35 @@ describe('handler: createSpace — approve', () => {
       content: { name: 'Approved Space', slug: 'approved-space' },
     });
 
-    const response = await adminFetch(
-      post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-        status: 'approved',
-      }),
-    );
-    expect(response.status).toBe(200);
+    const emitted: Array<{ name: string; resolution: unknown }> = [];
+    const originalEmit = emitModule.emitAppEvent;
+    const emitSpy = spyOn(emitModule, 'emitAppEvent').mockImplementation((async (name, data) => {
+      emitted.push({ name, resolution: (data as { resolution?: unknown }).resolution });
+      return originalEmit(name, data);
+    }) as typeof emitModule.emitAppEvent);
 
-    const space = await db.space.findFirst({
-      where: { slug: 'approved-space', organizationId: org.id },
-    });
-    expect(space).toBeTruthy();
-    expect(space?.name).toBe('Approved Space');
+    try {
+      const response = await adminFetch(
+        post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
+          expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
+          status: 'approved',
+        }),
+      );
+      expect(response.status).toBe(200);
+      const { data } = await parseSuccessBody<{ resolution: { spaceId?: string } }>(response);
+
+      const space = await db.space.findFirst({
+        where: { slug: 'approved-space', organizationId: org.id },
+      });
+      expect(space).toBeTruthy();
+      expect(space?.name).toBe('Approved Space');
+      expect(data.resolution.spaceId).toBe(space!.id);
+      expect(emitted).toEqual([
+        { name: 'createSpace.approved', resolution: { spaceId: space!.id } },
+      ]);
+    } finally {
+      emitSpy.mockRestore();
+    }
   });
 
   it('deny does not create a space', async () => {

@@ -45,7 +45,7 @@ The inquiry system is a generic, type-safe workflow engine for requests that req
 
 An inquiry has a **source** (who sends it) and a **target** (who receives and resolves it). Both sides are represented with explicit polymorphic fields (`sourceModel` + the matching FK) rather than a single generic ID.
 
-Every inquiry type is backed by a **service** that defines its source/target structure, content schema, validation logic, and the side effect that runs on approval.
+Every inquiry type is backed by a **service** that defines its source/target structure, content schema, validation logic, and four outcome steps (`handleSend`, `handleApprove`, `handleDeny`, `handleChangesRequested`).
 
 ## Data Model
 
@@ -104,7 +104,7 @@ sent  → canceled
 | `sent` | Sent to target. Awaiting resolution. |
 | `changesRequested` | Target asked source to revise and re-send. |
 | `approved` | Target approved. Service's side effect has run. |
-| `denied` | Target denied. No side effect. |
+| `denied` | Target denied. Runs `handleDeny` and emits `<type>.denied`. |
 | `canceled` | Source withdrew the inquiry. |
 
 ## API Endpoints
@@ -229,23 +229,27 @@ Every inquiry type maps to a service registered in `services/index.ts`.
 type InquiryService<TContent, TResolution, TResolutionInput = TResolution> = {
   contentSchema: z.ZodType<TContent>;            // parsed on create/update; stored in inquiry.content
   resolutionInputSchema: z.ZodType<TResolutionInput>; // validated from the resolve request body
-  resolutionSchema: z.ZodType<TResolution>;      // full stored shape: the parsed input plus handleApprove's output, nothing else from the body
+  resolutionSchema: z.ZodType<TResolution>;      // full stored shape: the parsed input plus any computed fields written by handleApprove, nothing else from the body
   validate?(inquiry, content: TContent): Promise<void>; // called pre-create and pre-update
-  handleApprove(c, inquiry, content: TContent, response: TResolutionInput): Promise<Partial<TResolution> | undefined | void>; // c is the resolve request's context, first as on every service that takes one: the approver acts from it. Approval runs only inside a request (resolve, or auto-approval on send), never in a job
-  autoApprove(inquiry): Promise<boolean>;    // called after send; return true to skip human review
+  handleSend(c, inquiry: InquiryWithIncludes, content: TContent): Promise<void>; // runs inside sendInquiry's txn after status flips to sent; ends by emitting `<type>.sent`
+  handleApprove(c, inquiry: InquiryWithIncludes, content: TContent, response: TResolutionInput): Promise<void>; // c is the resolve request's context, first as on every service that takes one: the approver acts from it. Outcome steps run only inside a request (send, resolve, or auto-approval on send), never in a job. Runs inside resolveInquiry's txn after status flips to approved; ends by emitting `<type>.approved`
+  handleDeny(c, inquiry: InquiryWithIncludes, content: TContent, response: TResolutionInput): Promise<void>; // runs inside resolveInquiry's txn after status flips to denied; ends by emitting `<type>.denied`
+  handleChangesRequested(c, inquiry: InquiryWithIncludes, content: TContent, response: TResolutionInput): Promise<void>; // runs inside resolveInquiry's txn after status flips to changesRequested; ends by emitting `<type>.changesRequested`
+  autoApprove(inquiry): Promise<boolean>;    // called after handleSend; return true to skip human review
   unique?: 'targeted' | 'untargeted'; // enforces one open inquiry per source+target+type ('targeted') or per source+type regardless of target ('untargeted')
   defaultExpirationDays?: number;     // drives computeExpiresAt on send and changesRequested; undefined = no expiry
-  appEvents?: InquiryAppEvents;       // per-status app event handlers: sent, approved, denied, changesRequested, resolved
 };
 ```
 
-A type's parties are not on the service: they are declared once, with their permission levels, in `INQUIRY_TYPES` (`packages/permissions/src/rebac/inquiryTypes.ts`). `createInquiry` checks the resolved source and target against them (`validateInquiryTypeAcceptsSourceAndTargetModels`, 422 on mismatch). `sendInquiry` flips the status to `sent`, sets `sentAt` (first send only) and `expiresAt`, then calls `autoApprove`; on `true` it runs `resolveInquiry(..., approved)` — and with it `handleApprove` — before emitting `inquiry.sent`.
+A type's parties are not on the service: they are declared once, with their permission levels, in `INQUIRY_TYPES` (`packages/permissions/src/rebac/inquiryTypes.ts`). `createInquiry` checks the resolved source and target against them (`validateInquiryTypeAcceptsSourceAndTargetModels`, 422 on mismatch). `sendInquiry` flips the status to `sent`, sets `sentAt` (first send only) and `expiresAt`, calls `handleSend` (which emits `<type>.sent`), then calls `autoApprove`; on `true` it runs `resolveInquiry(..., approved)` — and with it `handleApprove` (which emits `<type>.approved`) — in the same transaction.
+
+Every outcome step (`handleSend`, `handleApprove`, `handleDeny`, `handleChangesRequested`) runs inside the inquiry's `db.txn`, holds any writes that must agree with the status (including writing computed fields like `spaceId` or `slug` into `inquiry.resolution`), and ends by emitting its own per-type app event (`<type>.sent`, `<type>.approved`, `<type>.denied`, `<type>.changesRequested`) registered in `apps/api/src/appEvents/handlers/index.ts`. App events wait for `db.onCommit`, so emails and WebSocket refetches never fire for a rolled-back transition. Services carry no `appEvents` map and there are no generic `inquiry.sent` / `inquiry.resolved` events.
 
 All three type params default to `BaseResolution` (`{ explanation?: string }`), so simple services need no generics:
 
 ```typescript
 // No generics needed — uses defaults
-export const simpleHandler: InquiryService = { ... };
+export const simpleService: InquiryService = { ... };
 
 // Typed service with custom content and resolution
 export const createSpaceService: InquiryService<SpaceContent, CreateSpaceResolution> = { ... };
@@ -280,7 +284,7 @@ const validate = async (inquiry, content: SpaceContent) => {
 
 ### The request and the response
 
-An inquiry keeps both sides apart: what was asked is `inquiry.content`, and what the resolver answered is the resolve body. `handleApprove(c, inquiry, content, response)` gets them as two arguments, `content` parsed by `contentSchema` and `response` parsed by `resolutionInputSchema`. Nothing is merged or computed from one onto the other; a service reads each value from the side it belongs to, and says so in its own code. Auto-approval sends the request back as the response, so a service always gets the thing it approves (Aron, 2026-11-16).
+An inquiry keeps both sides apart: what was asked is `inquiry.content`, and what the resolver answered is the resolve body. `handleApprove`, `handleDeny`, and `handleChangesRequested` each receive `(c, inquiry, content, response)` as separate arguments — `content` parsed by `contentSchema` and `response` parsed by `resolutionInputSchema`. Nothing is merged or computed from one onto the other; a service reads each value from the side it belongs to, and says so in its own code. Auto-approval sends the request back as the response, so a service always gets the thing it approves (Aron, 2026-11-16).
 
 **A field the resolver may set** is declared in `resolutionInputSchema` and read from `response`:
 ```typescript
@@ -363,17 +367,18 @@ Reading is by ownership channel because carried keys put the organization on eve
 1. Declare the type's source and target parties in [`INQUIRY_TYPES`](../../packages/permissions/src/rebac/inquiryTypes.ts). [`inquiryResourcePermissionFromParties`](../../packages/permissions/src/rebac/inquiryResourcePermission.ts) generates `send` from the source levels and `resolve` from the target levels. [The permission schema](../../packages/permissions/src/rebac/schema.ts) imports the generated rules.
 2. Create `services/<type>/index.ts` implementing `InquiryService<TContent, TResolution>`
 3. Define `contentSchema` (stored on create) and `resolutionInputSchema` / `resolutionSchema` (validated on resolve) in `packages/shared/src/inquiry/<type>.ts`, so web/admin type `inquiry.content` with the same schema the API parses; `baseResolutionInputSchema` lives there too
-   - `resolutionInputSchema` — the copy the resolver sends back, parsed and passed to `handleApprove` as `response`; nothing in it is merged into `content`
-   - `resolutionSchema` — full stored shape; extend `resolutionInputSchema` with any computed fields returned by `handleApprove`
+   - `resolutionInputSchema` — the copy the resolver sends back, parsed and passed to `handleApprove`, `handleDeny`, and `handleChangesRequested` as `response`; nothing in it is merged into `content`
+   - `resolutionSchema` — full stored shape; extend `resolutionInputSchema` with any computed fields written to `inquiry.resolution` inside `handleApprove`
    - If no computed fields, both can be the same schema
-4. Implement `handleApprove(c, inquiry, content: TContent, response: TResolutionInput)` — runs side effects; return partial resolution output (merged into stored `resolution`)
-5. Implement `autoApprove(inquiry)` — required; called immediately after send; return `true` to resolve as approved without human review, `async () => false` otherwise. Future: organizations may configure this via JSON rules stored on the organization record.
-6. Add `validate(inquiry, content: TContent)` for pre-create/pre-update business-rule checks (slug collisions, membership checks, etc.)
-7. Set `defaultExpirationDays` if the inquiry should auto-expire (e.g. `30` for invitations). Drives `computeExpiresAt` on send and changesRequested. Omit for no expiry.
-8. Set `unique: 'targeted'` (one per source+target+type) or `unique: 'untargeted'` (one per source+type regardless of target) if uniqueness should be enforced — automatic
-9. Register in `services/index.ts`
-10. Add the new type to `InquiryType` enum in `packages/db/prisma/schema/inquiry.prisma`
-11. Run `bun run db:generate` in `packages/db/`
+4. Register the four per-type app events (`<type>.sent`, `<type>.approved`, `<type>.denied`, `<type>.changesRequested`) under `apps/api/src/appEvents/handlers/<type>/` and in `apps/api/src/appEvents/handlers/index.ts`, declaring any email handoffs and `inquiryRefetchHandoff(inquiry.id)` WebSocket refetches there
+5. Implement all four outcome steps inside the inquiry transaction: `handleSend(c, inquiry, content)`, `handleApprove(c, inquiry, content, response)`, `handleDeny(c, inquiry, content, response)`, and `handleChangesRequested(c, inquiry, content, response)` — each running any writes that must agree with that outcome and ending with `emitAppEvent('<type>.<outcome>', ...)`
+6. Implement `autoApprove(inquiry)` — required; called after `handleSend`; return `true` to resolve as approved without human review, `async () => false` otherwise. Future: organizations may configure this via JSON rules stored on the organization record.
+7. Add `validate(inquiry, content: TContent)` for pre-create/pre-update business-rule checks (slug collisions, membership checks, etc.)
+8. Set `defaultExpirationDays` if the inquiry should auto-expire (e.g. `30` for invitations). Drives `computeExpiresAt` on send and changesRequested. Omit for no expiry.
+9. Set `unique: 'targeted'` (one per source+target+type) or `unique: 'untargeted'` (one per source+type regardless of target) if uniqueness should be enforced — automatic
+10. Register in `services/index.ts`
+11. Add the new type to `InquiryType` enum in `packages/db/prisma/schema/inquiry.prisma`
+12. Run `bun run db:generate` in `packages/db/`
 
 ### Status utilities (`validations/validateInquiryStatus.ts`)
 

@@ -1,4 +1,4 @@
-import { db } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import type { Space } from '@template/db/generated/client/client';
 import { Role } from '@template/db/generated/client/enums';
 import {
@@ -9,6 +9,7 @@ import {
 } from '@template/shared/inquiry';
 import { emitAppEvent } from '#/appEvents/emit';
 import { makeError } from '#/lib/errors';
+import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { clearSpaceRowCaches } from '#/modules/inquiry/services/transferSpace/clearSpaceRowCaches';
 import type { InquiryService } from '#/modules/inquiry/services/types';
 import { validateSpaceSlugFree } from '#/modules/inquiry/validations/validateSpaceSlugFree';
@@ -24,6 +25,10 @@ export const transferSpaceService: InquiryService<
   unique: 'untargeted',
   defaultExpirationDays: 30,
   autoApprove: async () => false,
+
+  handleSend: async (_c, inquiry) => {
+    await emitAppEvent('transferSpace.sent', inquiry);
+  },
 
   handleApprove: async (_c, inquiry, content, response) => {
     const spaceId = inquiry.sourceSpaceId!;
@@ -69,6 +74,30 @@ export const transferSpaceService: InquiryService<
     await clearSpaceRowCaches(spaceId, organizationId);
     const moved = await db.space.update({ where: { id: spaceId }, data: { organizationId, slug } });
     await emitAppEvent('space.updated', { space: moved });
-    return { slug };
+    const approved =
+      response.slug === slug
+        ? await db.inquiry.findUniqueOrThrow({
+            where: { id: inquiry.id },
+            include: includeInquiryResponse,
+          })
+        : await db.inquiry.update({
+            where: { id: inquiry.id },
+            data: {
+              resolution: transferSpaceResolutionInputSchema.parse({
+                ...response,
+                slug,
+              }) as Prisma.InputJsonValue,
+            },
+            include: includeInquiryResponse,
+          });
+    await emitAppEvent('transferSpace.approved', approved);
+  },
+
+  handleDeny: async (_c, inquiry) => {
+    await emitAppEvent('transferSpace.denied', inquiry);
+  },
+
+  handleChangesRequested: async (_c, inquiry) => {
+    await emitAppEvent('transferSpace.changesRequested', inquiry);
   },
 };
