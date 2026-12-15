@@ -16,7 +16,25 @@ import { validateArtifactPermission } from '#/modules/artifact/validations/valid
 import {
   isCustomPlacementAccess,
   type PlacementAccessInput,
+  resolvePlacementAccess,
 } from '#/modules/artifact/validations/validatePlacementAccess';
+import { fetchArtifactMinimumReadableVersionOrThrow } from '#/modules/fileVersion/services/fileVersionUtils';
+
+const placementWidensEffectiveAccess = (
+  container: Artifact,
+  mode: 'create' | 'manage',
+  access?: PlacementAccessInput,
+): boolean => {
+  const effective = mode === 'create' ? resolvePlacementAccess(container, access) : access;
+  if (!effective) return false;
+  return (
+    effective.readAccess === 'public' ||
+    effective.readAccess === 'tenant' ||
+    effective.operateAccess === 'tenant' ||
+    (effective.readAccess === 'inherit' && container.effectiveReadAccess !== 'private') ||
+    (effective.operateAccess === 'inherit' && container.effectiveOperateAccess !== 'private')
+  );
+};
 
 export const validatePlacementPermissions = async (
   permix: Permix,
@@ -34,6 +52,13 @@ export const validatePlacementPermissions = async (
   const sameOwner = sameArtifactOwner(artifact, container);
   if (!sameOwner && mode === 'delete') return;
   await validateArtifactPermission(permix, artifact, sameOwner ? 'manage' : 'read');
+  if (sameOwner && mode !== 'delete' && placementWidensEffectiveAccess(container, mode, access)) {
+    const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(
+      permix,
+      artifact,
+    );
+    if (minimumReadableVersion > 1) throw makeError({ status: 403, message: 'Forbidden' });
+  }
 };
 
 export const validatePlacementDeletable = async (

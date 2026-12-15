@@ -208,6 +208,12 @@ export const schemaMap: SchemaMap = {
     'db:Artifact': artifactResourcePermission,
     'db:ArtifactPermission': artifactPermissionResourcePermission,
     'db:ArtifactPlacement': artifactPlacementResourcePermission,
+    'db:FileVersion': {
+      actions: {
+        operate: { rel: 'artifact', action: 'operate' },
+        read: { any: ['operate', { rel: 'artifact', action: 'read' }] },
+      },
+    },
     'db:Flow': { actions: { ...ownerActions(['user']), create: 'operate' } },
 
     'db:OrganizationUser': { actions: memberRowActions('organization') },

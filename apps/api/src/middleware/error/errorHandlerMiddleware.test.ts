@@ -50,6 +50,18 @@ const { fetch } = createTestApp({
           { code: 'invalid_attribute_type', message: 'Expected finite number', path: ['value'] },
         ]);
       });
+      app.get('/storage-missing', () => {
+        const error = new Error('The specified key does not exist.');
+        error.name = 'NoSuchKey';
+        throw error;
+      });
+      app.get('/storage-missing-bucket', () => {
+        const error = Object.assign(new Error('The specified bucket does not exist.'), {
+          name: 'NoSuchBucket',
+          $metadata: { httpStatusCode: 404 },
+        });
+        throw error;
+      });
       app.get('/raw', () => {
         throw new Error('boom');
       });
@@ -154,6 +166,19 @@ describe('errorHandlerMiddleware', () => {
         { code: 'invalid_attribute_type', message: 'Expected finite number', path: ['value'] },
       ],
     });
+  });
+
+  it('answers an S3 not-found error as 404 and keeps NoSuchBucket as a reported 500', async () => {
+    const response = await fetch(get('/storage-missing'));
+
+    expect(response.status).toBe(404);
+    await expectEnvelope(response, {
+      error: 'RESOURCE_NOT_FOUND',
+      message: 'Stored object not found',
+    });
+
+    const bucketResponse = await fetch(get('/storage-missing-bucket'));
+    expect(bucketResponse.status).toBe(500);
   });
 
   it('stamps the request id on the generic 500', async () => {

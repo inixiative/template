@@ -21,6 +21,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { errorReporter } from '#/lib/errorReporter';
 import { makeError } from '#/lib/errors';
+import { isStorageNotFoundError } from '#/lib/storage';
 import { ResponseValidationError } from '#/lib/utils/makeController';
 import { formatZodIssues } from '#/middleware/error/formatZodIssues';
 import { isZodError } from '#/middleware/error/isZodError';
@@ -98,6 +99,10 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
 
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
     return respondAppError(c, makeError({ status: 404, message: 'Resource not found' }));
+  }
+
+  if (isStorageNotFoundError(err)) {
+    return respondAppError(c, makeError({ status: 404, message: 'Stored object not found' }));
   }
 
   if (err instanceof HTTPException) {

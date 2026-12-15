@@ -10,6 +10,7 @@ import { registerEmailVersioningHook } from '#/hooks/emailVersioning/hook';
 import { registerEntitlementChangeRequestsHook } from '#/hooks/entitlementChangeRequests/hook';
 import { registerValidateEntitlementLensHook } from '#/hooks/entitlementLens/hook';
 import { registerCarriedOwnerKeysHook } from '#/hooks/falsePolymorphism/carriedOwnerKeysHook';
+import { registerFileVersionNumberHook } from '#/hooks/fileVersionNumber/hook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
 import { registerIntegrationFamilyMembershipHook } from '#/hooks/integrationFamilyMembership/hook';
@@ -39,6 +40,7 @@ export const registerHooks = () => {
   registerMemberSelfGrantHook();
   registerRulesHook();
   registerAttributeValidationHook();
+  registerFileVersionNumberHook();
   registerAuditLogHook();
   registerEmailVersioningHook();
   registerEmailTemplateSlugReservationHook();

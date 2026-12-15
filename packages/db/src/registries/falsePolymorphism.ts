@@ -393,6 +393,7 @@ export const PolymorphismRegistry = {
           Artifact: ['subjectArtifactId'],
           ArtifactPlacement: ['subjectArtifactPlacementId'],
           ArtifactPermission: ['subjectArtifactPermissionId'],
+          FileVersion: ['subjectFileVersionId'],
           TwoFactor: ['subjectTwoFactorId'],
           Passkey: ['subjectPasskeyId'],
         },

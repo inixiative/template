@@ -20,7 +20,7 @@ model Artifact {
   space            Space?            @relation("ArtifactOwnerSpace", fields: [organizationId, spaceId], references: [organizationId, id], onDelete: Cascade)
   spaceUser        SpaceUser?        @relation("ArtifactOwnerSpaceUser", fields: [organizationId, spaceId, userId], references: [organizationId, spaceId, userId], onDelete: Cascade)
 
-  file                          File?
+  fileVersions                  FileVersion[]
   resourceBindings              ResourceBinding[]
   artifactPermissions           ArtifactPermission[]
   artifactPlacementsAsArtifact  ArtifactPlacement[] @relation("ArtifactPlacementArtifact")

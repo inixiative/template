@@ -66,6 +66,9 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
     exclude: ['containerArtifactId'],
     refuse: ['artifactId'],
   },
+  FileVersion: {
+    refuse: ['version', 'revertedFrom'],
+  },
   WebhookSubscription: {
     ...polymorphismImmutableFields.WebhookSubscription,
     include: [...(polymorphismImmutableFields.WebhookSubscription?.include ?? []), 'resourceModel'],

@@ -79,8 +79,7 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
 | EmailTemplate | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
 | Entitlement | soft, cascade-exempt | yes | sourceModel, targetModel | axis: targetModel | - | - | - | immutable-override | yes | yes | - | - | - |
-| File | soft, cascade-exempt | - | - | - | - | - | - | - | - | - | - | - | - |
-| FileVersion | soft | - | - | - | - | - | - | - | - | - | - | - | - |
+| FileVersion | soft | yes | - | Artifact (artifactId) | - | - | - | internal, immutable-override | - | - | - | - | yes |
 | Flow | hard-on-tombstone | - | - | - | - | - | - | - | - | - | - | - | yes |
 | Inquiry | soft, close-on-parent-delete | yes | sourceModel, targetModel | - | - | - | - | immutable-override | yes | - | - | - | yes |
 | Integration | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |

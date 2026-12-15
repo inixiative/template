@@ -162,7 +162,7 @@ export const transferArtifactService: InquiryService<
 
       if (content.keepTracking && allowTracking === false) {
         const sourceRoot = await fetchOwnerRootArtifactOrThrow(sourceOwner);
-        await copyArtifactInto(artifact, sourceRoot);
+        await copyArtifactInto(artifact, sourceRoot, { includeHistory: true });
       }
       await db.artifactPermission.updateManyAndReturn({
         where: { artifactId: artifact.id },

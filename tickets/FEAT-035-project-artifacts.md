@@ -1,6 +1,6 @@
 # FEAT-035: Project-Scoped Artifacts (Tighter `Project` ↔ `Artifact` Coupling)
 
-**Status:** 🆕 Not Started (Initial Investigation) · **Line:** FEAT · **Priority:** Medium · **Related:** `FEAT-009` (`template#72` Artifacts), `template#341` (`Project` `ReadAccess` × `OperateAccess`), `FEAT-033` (`transferProject` Inquiry), Kingdom `SystemFile`
+**Status:** ⏸️ Parked (Aron 2026-12-15: starting without `Project` as an `ArtifactOwnerModel`; projects may receive access later if needed) · **Line:** FEAT · **Priority:** Medium · **Related:** `FEAT-009` (`template#72` Artifacts), `template#341` (`Project` `ReadAccess` × `OperateAccess`), `FEAT-033` (`transferProject` Inquiry), Kingdom `SystemFile`
 
 ## Context
 

@@ -9,6 +9,7 @@ import { check } from '@template/permissions/rebac';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeError } from '#/lib/errors';
 import { makeController } from '#/lib/utils/makeController';
+import { validateArtifactPermissionFromVersion } from '#/modules/artifact/validations/validateArtifactPermissionGrant';
 import { artifactPermissionDeleteRoute } from '#/modules/artifactPermission/routes/artifactPermissionDelete';
 import { withLockedArtifactPermission } from '#/modules/artifactPermission/services/withLockedArtifactPermission';
 
@@ -25,6 +26,9 @@ export const artifactPermissionDeleteController = makeController(
       };
       if (!check(permix, 'artifactPermission', hydratedPermission, 'delete')) {
         throw makeError({ status: 403, message: 'Forbidden' });
+      }
+      if (!check(permix, 'artifactPermission', hydratedPermission, 'leave')) {
+        validateArtifactPermissionFromVersion(permix, hydratedArtifact, current.fromVersion);
       }
       await db.artifactPermission.update({
         where: { id: current.id },

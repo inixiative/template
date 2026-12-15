@@ -20,6 +20,7 @@ export const ParentEdgeRegistry = {
   ArtifactEffectivePermission: { parent: 'Artifact', foreignKey: 'artifactId' },
   ArtifactPermission: { parent: 'Artifact', foreignKey: 'artifactId' },
   ArtifactPlacement: { parent: 'Artifact', foreignKey: 'containerArtifactId' },
+  FileVersion: { parent: 'Artifact', foreignKey: 'artifactId' },
   Entitlement: { axis: 'targetModel' },
   ProjectIntegration: { parent: 'Project', foreignKey: 'projectId' },
   Setting: { axis: 'resourceModel' },

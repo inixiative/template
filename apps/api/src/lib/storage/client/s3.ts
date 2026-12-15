@@ -4,6 +4,7 @@
  * @partOf infrastructure:storage
  * @uses none
  */
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import {
   CopyObjectCommand,
@@ -18,6 +19,7 @@ import {
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { mapKeys } from 'lodash-es';
+import { isStorageNotFoundError } from '#/lib/storage/errors';
 import type {
   Bucket,
   CopyObjectInput,
@@ -28,6 +30,7 @@ import type {
   PresignGetResult,
   PresignPostInput,
   PresignPostResult,
+  PutObjectInput,
   StorageClient,
   TagObjectInput,
 } from '#/lib/storage/types';
@@ -105,6 +108,10 @@ export const createS3Client = (config: S3StorageConfig): StorageClient => {
     const command = new GetObjectCommand({
       Bucket: resolveBucket(input.bucket),
       Key: input.key,
+      ...(input.responseContentDisposition
+        ? { ResponseContentDisposition: input.responseContentDisposition }
+        : {}),
+      ...(input.responseContentType ? { ResponseContentType: input.responseContentType } : {}),
     });
     const url = await getSignedUrl(forBucket(input.bucket), command, { expiresIn: expires });
     return { url, expiresAt: new Date(Date.now() + expires * 1000) };
@@ -124,11 +131,50 @@ export const createS3Client = (config: S3StorageConfig): StorageClient => {
         etag: result.ETag ?? '',
         metadata: result.Metadata ?? {},
       };
-    } catch (err) {
-      if (err instanceof Error && (err.name === 'NotFound' || err.name === 'NoSuchKey'))
-        return null;
-      throw err;
+    } catch (error) {
+      if (isStorageNotFoundError(error)) return null;
+      throw error;
     }
+  };
+
+  const fetchBodyOrThrow = async (input: HeadObjectInput) => {
+    const { Body } = await forBucket(input.bucket).send(
+      new GetObjectCommand({
+        Bucket: resolveBucket(input.bucket),
+        Key: input.key,
+      }),
+    );
+    if (!Body) throw new Error('Missing object body');
+    return Body.transformToWebStream();
+  };
+
+  const fetchObjectBytesOrThrow: StorageClient['fetchObjectBytesOrThrow'] = async (input) => {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of await fetchBodyOrThrow(input)) {
+      size += chunk.byteLength;
+      if (size > input.maxBytes) throw new Error('Object exceeds the read limit');
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  };
+
+  const fetchObjectSha256OrThrow = async (input: HeadObjectInput): Promise<string> => {
+    const hash = createHash('sha256');
+    for await (const chunk of await fetchBodyOrThrow(input)) hash.update(chunk);
+    return hash.digest('hex');
+  };
+
+  const putObject = async (input: PutObjectInput): Promise<void> => {
+    await forBucket(input.bucket).send(
+      new PutObjectCommand({
+        Bucket: resolveBucket(input.bucket),
+        Key: input.key,
+        Body: input.body,
+        ContentLength: input.body.byteLength,
+        ContentType: input.contentType,
+      }),
+    );
   };
 
   const copyObject = async (input: CopyObjectInput): Promise<void> => {
@@ -171,7 +217,7 @@ export const createS3Client = (config: S3StorageConfig): StorageClient => {
       new CopyObjectCommand({
         Bucket: resolveBucket(input.targetBucket),
         Key: input.targetKey,
-        CopySource: `${resolveBucket(input.sourceBucket)}/${input.sourceKey}`,
+        CopySource: `${resolveBucket(input.sourceBucket)}/${input.sourceKey.split('/').map(encodeURIComponent).join('/')}`,
       }),
     );
   };
@@ -197,5 +243,15 @@ export const createS3Client = (config: S3StorageConfig): StorageClient => {
     );
   };
 
-  return { presignPost, presignGet, headObject, copyObject, deleteObject, tagObject };
+  return {
+    presignPost,
+    presignGet,
+    fetchObjectBytesOrThrow,
+    fetchObjectSha256OrThrow,
+    headObject,
+    putObject,
+    copyObject,
+    deleteObject,
+    tagObject,
+  };
 };

@@ -15,7 +15,7 @@ import {
   toAccessor,
 } from '@template/db';
 import type { Artifact, ResourceBinding } from '@template/db/generated/client/client';
-import { artifactEffectiveRole } from '@template/permissions';
+import { artifactEffectiveRole, artifactMinimumReadableVersion } from '@template/permissions';
 import type { Permix } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac';
 import type { Context } from 'hono';
@@ -95,11 +95,17 @@ export const readArtifactDetail = async (c: Context<AppEnv>, artifact: Artifact)
     artifactPermissions: rawPermissions,
     artifactEffectivePermissions: rawEffectivePermissions,
     resourceBindings: rawBindings,
+    fileVersions: rawFileVersions,
     ...scalarArtifact
   } = loaded;
 
   const canManage = check(permix, 'artifact', hydrated, 'manage');
   const parentRole = artifactEffectiveRole(permix, hydrated);
+  const minimumReadableVersion = artifactMinimumReadableVersion(permix, hydrated);
+  const fileVersions =
+    minimumReadableVersion !== null
+      ? rawFileVersions.filter((fileVersion) => fileVersion.version >= minimumReadableVersion)
+      : [];
 
   const placementRows = [
     ...rawPlacements.map(({ containerArtifact: _container, ...placement }) => placement),
@@ -179,5 +185,6 @@ export const readArtifactDetail = async (c: Context<AppEnv>, artifact: Artifact)
         )
       : [],
     resourceBindings: visibleBindings,
+    fileVersions,
   };
 };
