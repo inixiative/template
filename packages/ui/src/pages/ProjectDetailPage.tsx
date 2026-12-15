@@ -25,6 +25,7 @@ import {
 } from '@template/ui/components/projects/ProjectIntegrationsSection';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
 import {
   projectDeleteMutationFn,
   projectListQueryKeysForProject,
@@ -141,6 +142,9 @@ export const ProjectDetailPage = ({
     mutationFn: () => projectDeleteMutationFn({ path: { id: projectId } }),
     onSuccess: () => {
       invalidateOwnerProjectLists();
+      void queryClient.invalidateQueries({
+        queryKey: [{ _id: 'integrationReadManyProjectIntegrations' }],
+      });
       handleBack();
       queryClient.removeQueries({ queryKey: readOpts.queryKey });
     },
@@ -196,7 +200,7 @@ export const ProjectDetailPage = ({
           <span className="inline-flex items-center gap-2.5">
             <span>{project.name}</span>
             <Badge variant="outline" className="text-xs font-normal">
-              {project.ownerModel}
+              {ownerModelLabel(project.ownerModel)}
             </Badge>
           </span>
         ) : (

@@ -6,7 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { List, ListRow, SkeletonText } from '@template/ui/components';
+import { List, ListRow, SkeletonText, Tabs, tabElementId } from '@template/ui/components';
 import { Modal } from '@template/ui/components/layout/Modal';
 import { Page } from '@template/ui/components/layout/Page';
 import {
@@ -235,7 +235,9 @@ const ProjectOwnerSection = ({
   );
 };
 
-const personalContext: AuthenticatedContext = { type: 'user' };
+const memberOwnership: MyMembershipOwnership = { ownedByMyMembership: true };
+
+type TenantTab = 'tenant' | 'member';
 
 export type ProjectsPageProps = {
   onOpenProject?: (project: ProjectRecord) => void;
@@ -255,6 +257,8 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
   );
   const tenant = context.space ?? context.organization;
   const hasMembership = useHasTenantMembership(context);
+  const [selectedTab, setSelectedTab] = useState<TenantTab>('tenant');
+  const activeTab: TenantTab = hasMembership ? selectedTab : 'tenant';
 
   const handleOpenProject = (project: ProjectRecord) => {
     if (onOpenProject) {
@@ -264,47 +268,63 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
     navigateKeepingSearchParams(`/projects/${project.id}/settings`, 'context');
   };
 
-  return (
-    <Page
-      title="Projects"
-      description="Manage projects, their settings, and connected integrations"
-    >
-      {tenant ? (
-        <div className="space-y-6">
-          <ProjectOwnerSection
-            context={personalContext}
-            sectionKey="personal"
-            title="Personal"
-            description="Projects owned by your personal account."
-            onOpenProject={handleOpenProject}
-          />
-          {hasMembership ? (
-            <ProjectOwnerSection
-              context={context}
-              ownership={{ ownedByMyMembership: true }}
-              sectionKey="member"
-              title={`Yours in ${tenant.name}`}
-              description={`Projects owned by you within ${tenant.name}.`}
-              onOpenProject={handleOpenProject}
-            />
-          ) : null}
-          <ProjectOwnerSection
-            context={context}
-            sectionKey="tenant"
-            title={`${tenant.name}'s projects`}
-            description={`Projects shared across ${tenant.name}.`}
-            onOpenProject={handleOpenProject}
-          />
-        </div>
-      ) : (
+  const renderOwnerSections = () => {
+    const scopeKey = tenant ? tenant.id : 'user';
+    if (!tenant) {
+      return (
         <ProjectOwnerSection
+          key={`user-${scopeKey}`}
           context={context}
           sectionKey="user"
           title="Personal"
           description="Projects owned by your personal account."
           onOpenProject={handleOpenProject}
         />
-      )}
+      );
+    }
+
+    const isMemberTab = hasMembership && activeTab === 'member';
+    const section = (
+      <ProjectOwnerSection
+        key={`${isMemberTab ? 'member' : 'tenant'}-${scopeKey}`}
+        context={context}
+        ownership={isMemberTab ? memberOwnership : undefined}
+        sectionKey={isMemberTab ? 'member' : 'tenant'}
+        title={isMemberTab ? `Yours in ${tenant.name}` : `${tenant.name}'s projects`}
+        description={
+          isMemberTab
+            ? `Projects owned by you within ${tenant.name}.`
+            : `Projects shared across ${tenant.name}.`
+        }
+        onOpenProject={handleOpenProject}
+      />
+    );
+
+    if (!hasMembership) return section;
+
+    return (
+      <div className="space-y-4">
+        <Tabs
+          tabs={[
+            { id: 'tenant', label: `${tenant.name}'s projects` },
+            { id: 'member', label: `Yours in ${tenant.name}` },
+          ]}
+          activeTab={activeTab}
+          onTabChange={(tabId) => setSelectedTab(tabId as TenantTab)}
+        />
+        <div role="tabpanel" aria-labelledby={tabElementId(activeTab)}>
+          {section}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Page
+      title="Projects"
+      description="Manage projects, their settings, and connected integrations"
+    >
+      {renderOwnerSections()}
     </Page>
   );
 };
