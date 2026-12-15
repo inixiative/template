@@ -164,7 +164,7 @@ retry queue. The event ID encodes emit time; observation is not a separate BullM
 
 ## Inquiry events
 
-`apps/api/src/appEvents/handlers/inquiry/index.ts` generates all five lifecycle events (`<type>.sent`,
+`apps/api/src/appEvents/handlers/inquiry/inquiryAppEvents.ts` generates all five lifecycle events (`<type>.sent`,
 `<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`) for every
 `InquiryType` in the Prisma enum, always including the `inquiryRead` WebSocket refetch handoff.
 `sendInquiry`, `resolveInquiry`, and `cancelInquiry` emit `${type}.${status}` unconditionally inside
