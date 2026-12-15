@@ -52,7 +52,7 @@ const inquiryAppEventAdditions: Partial<
   'inviteOrganizationUser.sent': inviteOrganizationUserSentAdditions,
 };
 
-const composeInquiryAppEvent = (
+const makeInquiryAppEvent = (
   additions?: AppEventHandlerDefinition<InquiryWithIncludes>,
 ): AppEventHandlerFn => {
   if (!additions) return defaultInquiryAppEvent;
@@ -78,5 +78,5 @@ export const inquiryAppEventNames = zipObject(
 ) as InquiryAppEventNameMap;
 
 export const inquiryAppEventHandlers = mapValues(keyBy(allInquiryAppEventNames), (name) =>
-  composeInquiryAppEvent(inquiryAppEventAdditions[name]),
+  makeInquiryAppEvent(inquiryAppEventAdditions[name]),
 ) as Record<InquiryAppEventName, AppEventHandlerFn>;
