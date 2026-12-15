@@ -302,7 +302,6 @@
         "@ariakit/react": "^0.4.22",
         "@iconify/react": "^6.0.2",
         "@inixiative/integrations": "^0.5.0",
-        "@inixiative/json-rules": "^4.9.4",
         "@inixiative/rules-builder": "^0.41.0",
         "@opentelemetry/api": "^1.9.0",
         "@opentelemetry/core": "^2.6.0",

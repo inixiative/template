@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
-import type { ValueControl } from '@inixiative/rules-builder';
+import type { ValueControl, ValueInputControl } from '@inixiative/rules-builder';
 import { Input } from '@template/ui/components/primitives/Input';
 import { SearchableSelect } from '@template/ui/components/primitives/SearchableSelect';
 import { Select } from '@template/ui/components/primitives/Select';
@@ -12,35 +12,24 @@ import { RuleDateWindowInput } from '@template/ui/components/rules/RuleDateWindo
 import { castArray } from 'lodash-es';
 import { useState } from 'react';
 
-type ValueInputControl = Pick<
-  ValueControl,
-  | 'current'
-  | 'set'
-  | 'options'
-  | 'input'
-  | 'text'
-  | 'parseText'
-  | 'booleanOptions'
-  | 'range'
-  | 'dateForm'
-  | 'dateWindow'
->;
+type EditableValueInput = ValueInputControl & Pick<ValueControl, 'current' | 'set' | 'options'>;
 
 export type RuleValueInputProps = {
-  value: ValueInputControl;
+  value: EditableValueInput;
   label?: string;
 };
 
-const RuleListInput = ({ value, label }: { value: ValueInputControl; label: string }) => {
-  const [text, setText] = useState(value.text);
+const RuleListInput = ({ value, label }: { value: EditableValueInput; label: string }) => {
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <Input
       aria-label={label}
       placeholder="Comma-separated"
       className="w-56"
-      value={text}
+      value={draft ?? value.text}
+      onBlur={() => setDraft(null)}
       onChange={(event) => {
-        setText(event.target.value);
+        setDraft(event.target.value);
         value.set(value.parseText(event.target.value));
       }}
     />

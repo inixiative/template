@@ -42,7 +42,7 @@ export const RuleArray = ({ node }: RuleArrayProps) => (
           onChange={node.field.set}
         />
       )}
-      {node.arrayOperator ? (
+      {node.arrayOperator && !node.arrayOperator.hidden ? (
         <Select
           aria-label="Array operator"
           className="w-36"

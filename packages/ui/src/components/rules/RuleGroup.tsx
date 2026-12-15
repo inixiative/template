@@ -24,9 +24,7 @@ export const RuleGroup = ({ node }: RuleGroupProps) => (
     )}
   >
     <div className="flex flex-wrap items-center gap-2">
-      {(node.hoist?.label ?? node.label) ? (
-        <span className="text-sm font-medium">{node.hoist?.label ?? node.label}</span>
-      ) : null}
+      {node.label ? <span className="text-sm font-medium">{node.label}</span> : null}
       <Select
         aria-label="Match"
         className="w-28"

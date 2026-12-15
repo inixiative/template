@@ -369,4 +369,58 @@ describe('RuleBuilder', () => {
 
     expect(screen.getByLabelText('Field').textContent).toContain('Work email');
   });
+
+  test('normalizes invalid numeric list tokens on blur', () => {
+    const onChange = mock((_rule: Condition) => {});
+    render(
+      <RuleBuilder
+        source={source}
+        onChange={onChange}
+        defaultValue={{ all: [{ field: 'points', operator: 'in', value: [1] }] }}
+      />,
+    );
+
+    const input = screen.getByLabelText('Value');
+    fireEvent.change(input, { target: { value: '1, nope, 2' } });
+    expect(input).toHaveProperty('value', '1, nope, 2');
+    expect(lastRule(onChange)).toMatchObject({
+      all: [{ field: 'points', operator: 'in', value: [1, 2] }],
+    });
+    fireEvent.blur(input);
+    expect(input).toHaveProperty('value', '1, 2');
+  });
+
+  test('hides the inline array operator for a hoisted collection facet', () => {
+    render(
+      <RuleBuilder
+        source={source}
+        decoration={{
+          facets: [
+            {
+              path: 'tasks',
+              label: 'Completed tasks',
+              where: { field: 'completed', operator: 'equals', value: true },
+            },
+          ],
+        }}
+        defaultValue={{
+          all: [
+            {
+              field: 'tasks',
+              arrayOperator: 'any',
+              condition: {
+                all: [
+                  { field: 'completed', operator: 'equals', value: true },
+                  { field: 'name', operator: 'equals', value: 'Ship' },
+                ],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Completed tasks')).toBeTruthy();
+    expect(screen.queryByLabelText('Array operator')).toBeNull();
+  });
 });

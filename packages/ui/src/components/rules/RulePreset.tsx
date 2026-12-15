@@ -21,7 +21,7 @@ export const RulePreset = ({ node }: RulePresetProps) => (
     {node.variables?.map((variable) => (
       <span key={variable.path.join('.')} className="flex items-center gap-2 text-sm">
         {variable.label ? <span className="text-muted-foreground">{variable.label}</span> : null}
-        <RuleValueInput value={variable.value} />
+        <RuleValueInput value={variable.value} label={variable.label} />
       </span>
     ))}
     {node.remove ? <RuleRemoveButton label="Remove rule" onClick={node.remove} /> : null}
