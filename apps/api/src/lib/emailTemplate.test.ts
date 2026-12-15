@@ -345,6 +345,8 @@ describe("renderEmailTemplateWithFallback — rules evaluate through the owner's
         { organization },
       )
     ).entity;
+    await save('scoped-tag', 'PLATFORM');
+    await save('scoped-segment', 'PLATFORM');
     await saveForOrganization(organization.id, 'scoped-tag', taggedBlock(myTag.id));
     await saveForOrganization(organization.id, 'scoped-segment', inSegmentBlock(segment.id));
     await db.tag.update({ where: { id: goneTag.id }, data: { deletedAt: new Date() } });

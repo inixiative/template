@@ -168,6 +168,14 @@ describe('planEmailDeliveries handler', () => {
       name: 'foreign membership',
       subject: 'Hi',
       kind: 'system',
+      mjml: plainMjml('Platform default'),
+      ownerModel: 'default',
+    });
+    await saveEmailTemplate({
+      slug: 'test-foreign-membership',
+      name: 'foreign membership',
+      subject: 'Hi',
+      kind: 'system',
       mjml: plainMjml(
         `{{#each recipient.organizationUsers as=m}}[{{m.organization.id}}]{{/each}}|{{#if rule=${anyNotOwn}}}OTHER{{else}}ONLY{{/if}}`,
       ),
