@@ -25,7 +25,7 @@ import {
 } from '@template/ui/components/projects/ProjectIntegrationsSection';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
-import { ownerModelLabel } from '@template/ui/lib/integrationProviders';
+import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
 import {
   projectDeleteMutationFn,
   projectListQueryKeysForProject,
@@ -33,21 +33,13 @@ import {
   projectUpdateMutationFn,
 } from '@template/ui/lib/projectContextQueries';
 import { useAppStore } from '@template/ui/store';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-export type ProjectDetailView = 'integrations' | 'settings';
+export type ProjectDetailView = 'settings' | 'integrations';
 
 export type ProjectDetailPageProps = {
   projectId: string;
   view?: ProjectDetailView;
-  renderIntegrationsHeader?: (project: {
-    id: string;
-    name: string;
-    ownerModel: string;
-    organizationId?: string | null;
-    spaceId?: string | null;
-    userId?: string | null;
-  }) => ReactNode;
   renderProjectIntegrationResources?: ProjectIntegrationsSectionProps['renderProjectIntegrationResources'];
   onOpenIntegration?: ProjectIntegrationsSectionProps['onOpenIntegration'];
   onNavigateBack?: () => void;
@@ -56,8 +48,7 @@ export type ProjectDetailPageProps = {
 
 export const ProjectDetailPage = ({
   projectId,
-  view = 'integrations',
-  renderIntegrationsHeader,
+  view = 'settings',
   renderProjectIntegrationResources,
   onOpenIntegration,
   onNavigateBack,
@@ -189,14 +180,11 @@ export const ProjectDetailPage = ({
   const renderIntegrationsView = () => {
     if (project)
       return (
-        <div className="space-y-6">
-          {renderIntegrationsHeader?.(project)}
-          <ProjectIntegrationsSection
-            project={project}
-            renderProjectIntegrationResources={renderProjectIntegrationResources}
-            onOpenIntegration={onOpenIntegration}
-          />
-        </div>
+        <ProjectIntegrationsSection
+          project={project}
+          renderProjectIntegrationResources={renderProjectIntegrationResources}
+          onOpenIntegration={onOpenIntegration}
+        />
       );
     return (
       <Card>
@@ -230,16 +218,6 @@ export const ProjectDetailPage = ({
       <nav aria-label="Project sections" className="flex items-center gap-2 border-b pb-3">
         <Button
           type="button"
-          variant={view === 'integrations' ? 'default' : 'ghost'}
-          size="sm"
-          aria-current={view === 'integrations' ? 'page' : undefined}
-          onClick={() => handleSelectView('integrations')}
-        >
-          <Icon icon="lucide:plug" className="mr-1.5 h-4 w-4" />
-          Integrations
-        </Button>
-        <Button
-          type="button"
           variant={view === 'settings' ? 'default' : 'ghost'}
           size="sm"
           aria-current={view === 'settings' ? 'page' : undefined}
@@ -247,6 +225,16 @@ export const ProjectDetailPage = ({
         >
           <Icon icon="lucide:sliders-horizontal" className="mr-1.5 h-4 w-4" />
           Settings
+        </Button>
+        <Button
+          type="button"
+          variant={view === 'integrations' ? 'default' : 'ghost'}
+          size="sm"
+          aria-current={view === 'integrations' ? 'page' : undefined}
+          onClick={() => handleSelectView('integrations')}
+        >
+          <Icon icon="lucide:plug" className="mr-1.5 h-4 w-4" />
+          Integrations
         </Button>
       </nav>
 

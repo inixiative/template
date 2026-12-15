@@ -19,7 +19,8 @@ import {
 } from '@template/ui/components/primitives';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
-import { integrationProviderLabel, ownerModelLabel } from '@template/ui/lib/integrationProviders';
+import { integrationProviderLabel } from '@template/ui/lib/integrationProviders';
+import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
 import {
   connectableIntegrationScopesForProject,
   type IntegrationSummaryRecord,

@@ -263,7 +263,7 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
       onOpenProject(project);
       return;
     }
-    navigateKeepingSearchParams(`/projects/${project.id}/integrations`, 'context');
+    navigateKeepingSearchParams(`/projects/${project.id}/settings`, 'context');
   };
 
   const renderOwnerSections = () => {

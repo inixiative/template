@@ -44,16 +44,3 @@ export const integrationProviderLabel = (provider?: string | null): string | nul
   }
   return provider;
 };
-
-const ownerModelLabels: Record<string, string> = {
-  User: 'Personal',
-  Organization: 'Organization',
-  Space: 'Space',
-  OrganizationUser: 'Member',
-  SpaceUser: 'Member',
-};
-
-export const ownerModelLabel = (ownerModel?: string | null): string | null => {
-  if (!ownerModel) return null;
-  return ownerModelLabels[ownerModel] ?? ownerModel;
-};

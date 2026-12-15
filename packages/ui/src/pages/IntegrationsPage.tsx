@@ -131,9 +131,7 @@ const providerDisplayState = ({
   const enabled = canConnect && !isError;
   const { label, icon } = provider ? integrationProviders[provider] : customIntegration;
   const status = statusLabels[providerStatus(integrationCount, enabled)];
-  const isInbound = Boolean(provider && findProvider(provider)?.inbound);
-  const showConnectButton = !isInbound || enabled;
-  return { enabled, label, icon, status, showConnectButton };
+  return { enabled, label, icon, status };
 };
 
 type ConnectedProviderGroupProps = {
@@ -176,7 +174,7 @@ const ConnectedProviderGroup = ({
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
-  const { enabled, label, icon, status, showConnectButton } = providerDisplayState({
+  const { enabled, label, icon, status } = providerDisplayState({
     provider,
     integrationCount: integrations.length,
     canConnect,
@@ -224,18 +222,16 @@ const ConnectedProviderGroup = ({
               {isGroupExpanded ? 'Hide' : `Show ${integrations.length}`}
             </Button>
           ) : null}
-          {showConnectButton ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!enabled}
-              aria-label={provider ? `Connect ${label}` : 'Add custom'}
-              onClick={() => setConnectOpen(true)}
-            >
-              <Icon icon="lucide:plus" className="h-4 w-4" />
-            </Button>
-          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!enabled}
+            aria-label={provider ? `Connect ${label}` : 'Add custom'}
+            onClick={() => setConnectOpen(true)}
+          >
+            <Icon icon="lucide:plus" className="h-4 w-4" />
+          </Button>
         </div>
       </div>
 
@@ -401,7 +397,7 @@ const AvailableProviderTile = ({
   renderConnect,
 }: AvailableProviderTileProps) => {
   const [isConnectOpen, setConnectOpen] = useSectionOpen(sectionId);
-  const { enabled, label, icon, status, showConnectButton } = providerDisplayState({
+  const { enabled, label, icon, status } = providerDisplayState({
     provider,
     integrationCount: 0,
     canConnect,
@@ -433,18 +429,16 @@ const AvailableProviderTile = ({
             ) : null}
           </div>
         </div>
-        {showConnectButton ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!enabled}
-            aria-label={provider ? `Connect ${label}` : 'Add custom'}
-            onClick={() => setConnectOpen(true)}
-          >
-            <Icon icon="lucide:plus" className="h-4 w-4" />
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!enabled}
+          aria-label={provider ? `Connect ${label}` : 'Add custom'}
+          onClick={() => setConnectOpen(true)}
+        >
+          <Icon icon="lucide:plus" className="h-4 w-4" />
+        </Button>
       </div>
       {connectPanel ? <div className="border-t pt-3">{connectPanel}</div> : null}
     </div>
