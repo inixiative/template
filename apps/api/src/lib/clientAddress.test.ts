@@ -90,6 +90,18 @@ describe('configured edge proxy', () => {
       expect(trustedClientAddress(request)).toBe('203.0.113.7');
       expect(clientRateLimitBucketAddress(request)).toBe('203.0.113.7');
       expect(trustedClientAddress(ctx({ 'x-forwarded-for': 'not-an-ip' }))).toBeNull();
+      // Under-length chain fails closed instead of clamping to hops[0] or falling through to x-real-ip.
+      expect(
+        trustedClientAddress(ctx({ 'x-forwarded-for': '198.51.100.2', 'x-real-ip': '192.0.2.9' })),
+      ).toBeNull();
     });
+  });
+
+  it('ignores invalid CLIENT_IP_HEADER values such as x-forwarded-for or malformed header names', async () => {
+    for (const invalid of ['x-forwarded-for', 'x-real-ip # Railway', 'bad header']) {
+      await withEnv({ CLIENT_IP_HEADER: invalid }, () => {
+        expect(clientIpHeader()).toBeUndefined();
+      });
+    }
   });
 });

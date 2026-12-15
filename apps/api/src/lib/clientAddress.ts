@@ -39,27 +39,30 @@ const toBucketAddress = (ip: string): string => {
     .join(':');
 };
 
+const headerHops = (c: Context, name: string): string[] | undefined =>
+  c.req
+    .header(name)
+    ?.split(',')
+    .map((hop) => hop.trim())
+    .filter(Boolean);
+
 // x-forwarded-for[0] is client-supplied: trusting it lets any caller mint a fresh identity per request and bypass IP-keyed limits.
 export const trustedClientAddress = (c: Context): string | null => {
   const header = clientIpHeader();
   if (header) {
-    const hops = c.req
-      .header(header)
-      ?.split(',')
-      .map((hop) => hop.trim())
-      .filter(Boolean);
+    const hops = headerHops(c, header);
     const address = hops?.length === 1 ? hops[0] : undefined;
     return address && isIP(address) ? address : null;
   }
 
-  const hops = c.req
-    .header('x-forwarded-for')
-    ?.split(',')
-    .map((hop) => hop.trim())
-    .filter(Boolean);
-  const trusted = hops?.length ? hops[Math.max(0, hops.length - trustedProxyHops())] : undefined;
-  const candidate = trusted ?? c.req.header('x-real-ip')?.trim();
-  return candidate && isIP(candidate) ? candidate : null;
+  const hops = headerHops(c, 'x-forwarded-for');
+  if (hops?.length) {
+    const trusted =
+      hops.length >= trustedProxyHops() ? hops[hops.length - trustedProxyHops()] : undefined;
+    return trusted && isIP(trusted) ? trusted : null;
+  }
+  const fallback = c.req.header('x-real-ip')?.trim();
+  return fallback && isIP(fallback) ? fallback : null;
 };
 
 export const clientRateLimitBucketAddress = (c: Context): string => {

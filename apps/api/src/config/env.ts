@@ -33,7 +33,7 @@ const proxyEnvFields = {
     .string()
     .trim()
     .toLowerCase()
-    .min(1)
+    .regex(/^[a-z0-9-]+$/, 'CLIENT_IP_HEADER must be a valid HTTP header name')
     .refine(
       (value) => value !== 'x-forwarded-for',
       'CLIENT_IP_HEADER must be a single-IP edge header; leave unset and use TRUSTED_PROXY_HOPS for x-forwarded-for chains',
