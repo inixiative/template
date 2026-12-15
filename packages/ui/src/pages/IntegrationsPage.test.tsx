@@ -31,6 +31,7 @@ import {
 } from '@template/ui/pages/IntegrationsPage';
 import { useAppStore } from '@template/ui/store';
 import type { TenantContext } from '@template/ui/store/types/tenant';
+import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import {
   act,
   cleanup,
@@ -54,12 +55,16 @@ type StoredIntegration = Record<string, unknown> & {
 type ListRequest = { method: 'GET'; path: string; page: number; pageSize: number };
 type ApiRequest = ListRequest | { method: 'POST' | 'DELETE'; path: string; body?: unknown };
 
+type storedProjectIntegrationEntry = {
+  rows: Array<{ id: string; projectId: string; project?: { id: string; name: string } }>;
+  total?: number;
+};
+
 let stored: Record<string, StoredIntegration[]>;
 let storedFamilies: Record<string, Record<string, unknown>[]>;
-let storedProjectIntegrations: Record<
-  string,
-  Array<{ id: string; projectId: string; project?: { id: string; name: string } }>
->;
+let storedProjectIntegrations: Record<string, storedProjectIntegrationEntry>;
+let batchRequests: Array<Array<{ method: string; path: string }>>;
+let unbatchedProjectIntegrationGets: string[];
 let requests: ApiRequest[];
 let permissionChecks: Array<{ model: string; id: unknown; action: unknown }>;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
@@ -98,14 +103,12 @@ const setTenantContextAndStubManagePermission = (
 type RenderPageOptions = {
   connectFlows?: IntegrationConnectFlows;
   providerFitsOwner?: ProviderFitsOwner;
-  onOpenProject?: (projectId: string) => void;
   entry?: string;
 };
 
 const pageElement = ({
   connectFlows,
   providerFitsOwner,
-  onOpenProject,
   entry = '/settings/integrations',
 }: RenderPageOptions = {}) => (
   <QueryClientProvider client={client}>
@@ -113,11 +116,7 @@ const pageElement = ({
       router={createRouter({
         routeTree: createRootRoute({
           component: () => (
-            <IntegrationsPage
-              connectFlows={connectFlows}
-              providerFitsOwner={providerFitsOwner}
-              onOpenProject={onOpenProject}
-            />
+            <IntegrationsPage connectFlows={connectFlows} providerFitsOwner={providerFitsOwner} />
           ),
         }),
         history: createMemoryHistory({ initialEntries: [entry] }),
@@ -171,6 +170,8 @@ beforeEach(async () => {
   stored = {};
   storedFamilies = {};
   storedProjectIntegrations = {};
+  batchRequests = [];
+  unbatchedProjectIntegrationGets = [];
   requests = [];
   permissionChecks = [];
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -178,32 +179,43 @@ beforeEach(async () => {
     const request = input as Request;
     const url = new URL(request.url);
     const path = url.pathname;
-    if (request.method === 'POST' && path === '/api/v1/batch') {
+    if (request.method === 'POST' && path === '/api/v1/batch/execute') {
       const payload = (await request.json()) as {
-        requests: Array<{ id: string; method: string; path: string }>;
+        requests: Array<Array<{ method: string; path: string }>>;
       };
-      const results = (payload.requests ?? []).map((item) => {
+      const round = payload.requests?.[0] ?? [];
+      batchRequests.push(round);
+      const responses = round.map((item) => {
         const itemPath = item.path.split('?')[0] ?? item.path;
         if (item.method === 'GET' && itemPath.endsWith('/projectIntegrations')) {
-          const rows = storedProjectIntegrations[itemPath] ?? [];
+          const entry = storedProjectIntegrations[itemPath];
+          const rows = entry?.rows ?? [];
+          const total = entry?.total ?? rows.length;
           return {
-            id: item.id,
             status: 200,
             body: {
               data: rows,
-              pagination: { page: 1, pageSize: 100, total: rows.length, totalPages: 1 },
+              pagination: {
+                page: 1,
+                pageSize: 100,
+                total,
+                totalPages: Math.ceil(total / 100) || 1,
+              },
             },
           };
         }
-        return { id: item.id, status: 404, body: { message: 'Not found' } };
+        return { status: 404, body: { message: 'Not found' } };
       });
-      return Response.json({ data: { results } });
+      return batchExecuteResponse(responses);
     }
     if (request.method === 'GET' && path.endsWith('/projectIntegrations')) {
-      const rows = storedProjectIntegrations[path] ?? [];
+      unbatchedProjectIntegrationGets.push(path);
+      const entry = storedProjectIntegrations[path];
+      const rows = entry?.rows ?? [];
+      const total = entry?.total ?? rows.length;
       return Response.json({
         data: rows,
-        pagination: { page: 1, pageSize: 100, total: rows.length, totalPages: 1 },
+        pagination: { page: 1, pageSize: 100, total, totalPages: Math.ceil(total / 100) || 1 },
       });
     }
     if (request.method === 'GET' && path === '/api/v1/setting/info') {
@@ -402,7 +414,7 @@ describe('IntegrationsPage', () => {
     expect(within(providerItem('linear')).queryByTestId('integration-row')).toBeNull();
   });
 
-  it('collapses large provider groups by default and reveals every integration when expanded', async () => {
+  it('collapses large provider groups by default without prefetching collapsed rows and reveals all when expanded', async () => {
     const repos: StoredIntegration[] = [];
     for (let index = 1; index <= 102; index++) {
       repos.push(
@@ -412,14 +424,20 @@ describe('IntegrationsPage', () => {
         ),
       );
     }
-    stored['/api/v1/me/integrations'] = [
-      ...repos,
-      await buildStoredIntegrationRow('Team chat', 'slack'),
-    ];
+    const slack = await buildStoredIntegrationRow('Team chat', 'slack');
+    stored['/api/v1/me/integrations'] = [...repos, slack];
     renderPage();
     await screen.findByText('Team chat');
     const github = within(providerItem('githubOrganization'));
     expect(github.queryAllByTestId('integration-row')).toHaveLength(0);
+
+    // Collapsed 102-item group must not fire batch projectIntegrations queries; only expanded Slack does
+    await waitFor(() => expect(batchRequests).toHaveLength(1));
+    expect(batchRequests[0]).toEqual([
+      { method: 'GET', path: `/api/v1/integration/${slack.id}/projectIntegrations?pageSize=100` },
+    ]);
+    expect(unbatchedProjectIntegrationGets).toHaveLength(0);
+
     fireEvent.click(github.getByRole('button', { name: 'Show 102' }));
     await github.findByText('Repo 102', {}, { timeout: 5_000 });
 
@@ -428,21 +446,91 @@ describe('IntegrationsPage', () => {
     expect(listRequests()).toHaveLength(1);
   });
 
-  it('shows batched linked project counts and jumps to a project when expanded', async () => {
-    const github = await buildStoredIntegrationRow('Acme GitHub', 'githubOrganization');
-    stored['/api/v1/me/integrations'] = [github];
-    storedProjectIntegrations[`/api/v1/integration/${github.id}/projectIntegrations`] = [
-      { id: 'pi-1', projectId: 'proj-alpha', project: { id: 'proj-alpha', name: 'Alpha' } },
-      { id: 'pi-2', projectId: 'proj-beta', project: { id: 'proj-beta', name: 'Beta' } },
-    ];
-    const openedProjects: string[] = [];
-    renderPage({ onOpenProject: (projectId) => openedProjects.push(projectId) });
-    await screen.findByText('Acme GitHub');
+  it('keeps remaining rows visible when a hidden collapsible group drops to 2 items', async () => {
+    const first = await buildStoredIntegrationRow('One', 'slack');
+    const second = await buildStoredIntegrationRow('Two', 'slack');
+    const third = await buildStoredIntegrationRow('Three', 'slack');
+    stored['/api/v1/me/integrations'] = [first, second, third];
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 3' }));
+    const slack = () => within(providerItem('slack'));
+    await slack().findByText('One');
+    fireEvent.click(slack().getByRole('button', { name: 'Hide' }));
+    expect(slack().queryByText('One')).toBeNull();
 
-    const countButton = await screen.findByRole('button', { name: '2 projects' });
-    fireEvent.click(countButton);
-    fireEvent.click(await screen.findByRole('button', { name: 'Alpha' }));
-    expect(openedProjects).toEqual(['proj-alpha']);
+    // Deleting one outside (e.g. websocket update) drops count to 2 and must reveal the rows
+    stored['/api/v1/me/integrations'] = [first, second];
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    expect(await slack().findByText('One')).toBeTruthy();
+    expect(slack().getByText('Two')).toBeTruthy();
+    expect(slack().queryByRole('button', { name: /Show|Hide/ })).toBeNull();
+  });
+
+  it('batches linked project counts, shows total beyond pageSize, and navigates to project integrations', async () => {
+    const navigateKeepingSearchParams = spyOn(
+      useAppStore.getState().navigation,
+      'navigateKeepingSearchParams',
+    );
+    try {
+      const github = await buildStoredIntegrationRow('Acme GitHub', 'githubOrganization');
+      const slack = await buildStoredIntegrationRow('Acme Slack', 'slack');
+      stored['/api/v1/me/integrations'] = [github, slack];
+      storedProjectIntegrations[`/api/v1/integration/${github.id}/projectIntegrations`] = {
+        total: 120,
+        rows: [
+          { id: 'pi-1', projectId: 'proj-alpha', project: { id: 'proj-alpha', name: 'Alpha' } },
+          { id: 'pi-2', projectId: 'proj-beta', project: { id: 'proj-beta', name: 'Beta' } },
+        ],
+      };
+      renderPage();
+      await screen.findByText('Acme GitHub');
+
+      const countButton = await screen.findByRole('button', { name: '120 projects' });
+      expect(batchRequests).toHaveLength(1);
+      expect(batchRequests[0]).toHaveLength(2);
+      expect(unbatchedProjectIntegrationGets).toHaveLength(0);
+
+      fireEvent.click(countButton);
+      expect(await screen.findByText('Showing first 2 of 120')).toBeTruthy();
+      fireEvent.click(await screen.findByRole('button', { name: 'Alpha' }));
+      expect(navigateKeepingSearchParams).toHaveBeenCalledWith(
+        '/projects/proj-alpha/integrations',
+        'context',
+      );
+    } finally {
+      navigateKeepingSearchParams.mockRestore();
+    }
+  });
+
+  it('filters available integrations via search and keeps the search box clearable even when <= 4 remain', async () => {
+    stored['/api/v1/me/integrations'] = [
+      await buildStoredIntegrationRow('Connected Slack', 'slack'),
+    ];
+    renderPage({
+      providerFitsOwner: (provider) =>
+        ['slack', 'linear', 'notion', 'jira', 'drive', 'confluence'].includes(provider),
+    });
+    await screen.findByText('Connected Slack');
+
+    const search = screen.getByLabelText('Search integrations');
+    fireEvent.change(search, { target: { value: 'slack' } });
+    expect(screen.getByText('Already connected above for "slack".')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'linear' } });
+    expect(within(providerItem('linear')).getByText('Linear')).toBeTruthy();
+    expect(document.querySelector('[data-key="notion"]')).toBeNull();
+
+    // Connect Linear -> available count drops to 4, search input must still stay rendered so user can clear it
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Linear' }));
+    fireEvent.change(screen.getByLabelText('Integration name'), { target: { value: 'Eng' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(within(providerItem('linear')).getByText('Eng')).toBeTruthy());
+
+    const clearableSearch = screen.getByLabelText('Search integrations');
+    fireEvent.change(clearableSearch, { target: { value: '' } });
+    expect(within(providerItem('notion')).getByText('Notion')).toBeTruthy();
   });
 
   it('shows your own integrations only on the personal page, and a tenant page only its member and tenant ones', async () => {

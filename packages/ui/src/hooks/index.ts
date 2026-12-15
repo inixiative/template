@@ -57,7 +57,7 @@ export {
 export { useMediaQuery } from './useMediaQuery';
 export {
   createOptimisticListTarget,
-  OPTIMISTIC_ID,
+  OPTIMISTIC_LIST_ITEM_ID,
   useOptimisticMutation,
 } from './useOptimisticMutation';
 export {

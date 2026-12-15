@@ -41,7 +41,6 @@ export type ProjectDetailPageProps = {
   projectId: string;
   view?: ProjectDetailView;
   renderProjectIntegrationResources?: ProjectIntegrationsSectionProps['renderProjectIntegrationResources'];
-  onOpenIntegration?: ProjectIntegrationsSectionProps['onOpenIntegration'];
   onNavigateBack?: () => void;
   onSelectView?: (view: ProjectDetailView) => void;
 };
@@ -50,7 +49,6 @@ export const ProjectDetailPage = ({
   projectId,
   view = 'settings',
   renderProjectIntegrationResources,
-  onOpenIntegration,
   onNavigateBack,
   onSelectView,
 }: ProjectDetailPageProps) => {
@@ -144,6 +142,9 @@ export const ProjectDetailPage = ({
     mutationFn: () => projectDeleteMutationFn({ path: { id: projectId } }),
     onSuccess: () => {
       invalidateOwnerProjectLists();
+      void queryClient.invalidateQueries({
+        queryKey: [{ _id: 'integrationReadManyProjectIntegrations' }],
+      });
       handleBack();
       queryClient.removeQueries({ queryKey: readOpts.queryKey });
     },
@@ -183,7 +184,6 @@ export const ProjectDetailPage = ({
         <ProjectIntegrationsSection
           project={project}
           renderProjectIntegrationResources={renderProjectIntegrationResources}
-          onOpenIntegration={onOpenIntegration}
         />
       );
     return (

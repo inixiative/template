@@ -366,6 +366,24 @@ describe('ProjectsPage & ProjectDetailPage (real ReBAC permissions)', () => {
         name: "New project in Core's projects",
       }),
     ).toBeDefined();
+    cleanup();
+
+    // Personal context: renders Personal projects section directly with no tabs
+    await installRealSession({
+      user: user.__serialize(),
+      context: { type: 'user' } as AuthenticatedContext,
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectsPage />
+      </QueryClientProvider>,
+    );
+    expect(
+      await within(screen.getByTestId('projects-section-user')).findByRole('button', {
+        name: 'New project in Personal',
+      }),
+    ).toBeDefined();
+    expect(screen.queryByRole('tablist')).toBeNull();
   });
 
   it('ProjectDetailPage settings view gates project edit, SettingTreeView, and delete with real ReBAC', async () => {

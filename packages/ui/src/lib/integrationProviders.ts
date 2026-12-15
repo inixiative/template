@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import type { MeCreateIntegrationData } from '@template/sdk';
 
 export type IntegrationProvider = NonNullable<MeCreateIntegrationData['body']['provider']>;
@@ -42,5 +43,5 @@ export const integrationProviderLabel = (provider?: string | null): string | nul
   if (Object.hasOwn(integrationProviders, provider)) {
     return integrationProviders[provider as IntegrationProvider].label;
   }
-  return provider;
+  return findProvider(provider as Parameters<typeof findProvider>[0])?.name ?? provider;
 };

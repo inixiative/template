@@ -24,6 +24,7 @@ import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
 import {
   connectableIntegrationScopesForProject,
   type IntegrationSummaryRecord,
+  integrationReadManyProjectIntegrationsQueryOptions,
   type ProjectIntegrationRecord,
   type ProjectRecord,
   projectCreateProjectIntegrationMutationFn,
@@ -45,7 +46,6 @@ export type ProjectIntegrationsSectionProps = {
   renderProjectIntegrationResources?: (
     args: ProjectIntegrationResourcesSlotArgs,
   ) => React.ReactNode;
-  onOpenIntegration?: (integrationId: string) => void;
 };
 
 const IntegrationBadges = ({
@@ -75,6 +75,11 @@ const IntegrationBadges = ({
   );
 };
 
+const toggleDetailsAriaLabel = (displayName?: string, isExpanded?: boolean) => {
+  if (!displayName) return undefined;
+  return isExpanded ? `Hide ${displayName} configuration` : `Configure ${displayName}`;
+};
+
 const ConnectedIntegrationActions = ({
   displayName,
   isExpanded = false,
@@ -96,7 +101,7 @@ const ConnectedIntegrationActions = ({
       variant="outline"
       size="sm"
       aria-expanded={isExpanded}
-      aria-label={displayName ? `Configure ${displayName}` : undefined}
+      aria-label={toggleDetailsAriaLabel(displayName, isExpanded)}
       onClick={onToggleDetails}
     >
       <Icon icon="lucide:settings-2" className="mr-1.5 h-4 w-4" />
@@ -161,7 +166,6 @@ const connectableIntegrationSkeletonItem = (
 export const ProjectIntegrationsSection = ({
   project,
   renderProjectIntegrationResources,
-  onOpenIntegration,
 }: ProjectIntegrationsSectionProps) => {
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
@@ -228,9 +232,12 @@ export const ProjectIntegrationsSection = ({
         path: { id: project.id },
         body: { integrationId },
       }),
-    onSuccess: () => {
+    onSuccess: (_data, integrationId) => {
       setErrorMessage(null);
       void queryClient.invalidateQueries({ queryKey: connectedQueryOpts.queryKey });
+      void queryClient.invalidateQueries({
+        queryKey: integrationReadManyProjectIntegrationsQueryOptions(integrationId).queryKey,
+      });
     },
     onError: (err) => {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to connect integration');
@@ -239,12 +246,15 @@ export const ProjectIntegrationsSection = ({
 
   const disconnectMutation = useMutation({
     throwOnError: false,
-    mutationFn: (projectIntegrationId: string) =>
-      projectIntegrationDeleteMutationFn({ path: { id: projectIntegrationId } }),
-    onSuccess: (_data, disconnectedId) => {
+    mutationFn: (vars: { projectIntegrationId: string; integrationId: string }) =>
+      projectIntegrationDeleteMutationFn({ path: { id: vars.projectIntegrationId } }),
+    onSuccess: (_data, vars) => {
       setErrorMessage(null);
-      setExpandedId((current) => (current === disconnectedId ? null : current));
+      setExpandedId((current) => (current === vars.projectIntegrationId ? null : current));
       void queryClient.invalidateQueries({ queryKey: connectedQueryOpts.queryKey });
+      void queryClient.invalidateQueries({
+        queryKey: integrationReadManyProjectIntegrationsQueryOptions(vars.integrationId).queryKey,
+      });
     },
     onError: (err) => {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to disconnect integration');
@@ -288,25 +298,14 @@ export const ProjectIntegrationsSection = ({
     (group) => group.isLoading || group.integrations.length > 0,
   );
 
-  const renderIntegrationName = (integrationId: string, label: string) =>
-    onOpenIntegration ? (
-      <button
-        type="button"
-        className="block max-w-full truncate text-left hover:underline"
-        onClick={() => onOpenIntegration(integrationId)}
-      >
-        {label}
-      </button>
-    ) : (
-      label
-    );
+  const isLoadingScopes = scopeQueries.some((query) => query.isLoading);
 
   const renderConnectableIntegration = (
     integration: (typeof availableGroups)[number]['integrations'][number],
   ) => (
     <ListRow
       key={integration.id}
-      name={renderIntegrationName(integration.id, integration.name)}
+      name={integration.name}
       badges={<IntegrationBadges provider={integration.provider} />}
       actions={
         <SkeletonSized skeleton={connectIntegrationButtonSkeleton}>
@@ -350,7 +349,7 @@ export const ProjectIntegrationsSection = ({
             skeletonItem={connectedIntegrationSkeletonItem}
             renderItem={(pi) => {
               const integration = integrationsById.get(pi.integrationId);
-              const scopesStillLoading = scopeQueries.some((query) => query.isLoading);
+              const isResolvingIntegration = !integration && isLoadingScopes;
               const displayName = integration?.name ?? pi.integrationId;
               const isExpanded = expandedId === pi.id;
               const piRecordForPermissions = {
@@ -363,13 +362,7 @@ export const ProjectIntegrationsSection = ({
                 <ListRow
                   key={pi.id}
                   testId={`connected-project-integration-${pi.id}`}
-                  name={
-                    !integration && scopesStillLoading ? (
-                      <SkeletonText width="10rem" />
-                    ) : (
-                      renderIntegrationName(pi.integrationId, displayName)
-                    )
-                  }
+                  name={isResolvingIntegration ? <SkeletonText width="10rem" /> : displayName}
                   badges={
                     <IntegrationBadges
                       provider={integration?.provider}
@@ -379,16 +372,22 @@ export const ProjectIntegrationsSection = ({
                   }
                   actions={
                     <ConnectedIntegrationActions
-                      displayName={displayName}
+                      displayName={isResolvingIntegration ? undefined : displayName}
                       isExpanded={isExpanded}
                       canDisconnect={canDisconnectProjectIntegration(pi, integration)}
                       isDisconnecting={
-                        disconnectMutation.isPending && disconnectMutation.variables === pi.id
+                        disconnectMutation.isPending &&
+                        disconnectMutation.variables?.projectIntegrationId === pi.id
                       }
                       onToggleDetails={() =>
                         setExpandedId((current) => (current === pi.id ? null : pi.id))
                       }
-                      onDisconnect={() => disconnectMutation.mutate(pi.id)}
+                      onDisconnect={() =>
+                        disconnectMutation.mutate({
+                          projectIntegrationId: pi.id,
+                          integrationId: pi.integrationId,
+                        })
+                      }
                     />
                   }
                   details={

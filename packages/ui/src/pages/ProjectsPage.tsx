@@ -235,6 +235,8 @@ const ProjectOwnerSection = ({
   );
 };
 
+const memberOwnership: MyMembershipOwnership = { ownedByMyMembership: true };
+
 type TenantTab = 'tenant' | 'member';
 
 export type ProjectsPageProps = {
@@ -267,9 +269,11 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
   };
 
   const renderOwnerSections = () => {
+    const scopeKey = tenant ? tenant.id : 'user';
     if (!tenant) {
       return (
         <ProjectOwnerSection
+          key={`user-${scopeKey}`}
           context={context}
           sectionKey="user"
           title="Personal"
@@ -278,50 +282,40 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
         />
       );
     }
-    if (hasMembership) {
-      return (
-        <div className="space-y-4">
-          <Tabs
-            tabs={[
-              { id: 'tenant', label: `${tenant.name}'s projects` },
-              { id: 'member', label: `Yours in ${tenant.name}` },
-            ]}
-            activeTab={activeTab}
-            onTabChange={(tabId) => setSelectedTab(tabId as TenantTab)}
-          />
-          <div role="tabpanel" aria-labelledby={tabElementId(activeTab)}>
-            {activeTab === 'member' ? (
-              <ProjectOwnerSection
-                key="member"
-                context={context}
-                ownership={{ ownedByMyMembership: true }}
-                sectionKey="member"
-                title={`Yours in ${tenant.name}`}
-                description={`Projects owned by you within ${tenant.name}.`}
-                onOpenProject={handleOpenProject}
-              />
-            ) : (
-              <ProjectOwnerSection
-                key="tenant"
-                context={context}
-                sectionKey="tenant"
-                title={`${tenant.name}'s projects`}
-                description={`Projects shared across ${tenant.name}.`}
-                onOpenProject={handleOpenProject}
-              />
-            )}
-          </div>
-        </div>
-      );
-    }
-    return (
+
+    const isMemberTab = hasMembership && activeTab === 'member';
+    const section = (
       <ProjectOwnerSection
+        key={`${isMemberTab ? 'member' : 'tenant'}-${scopeKey}`}
         context={context}
-        sectionKey="tenant"
-        title={`${tenant.name}'s projects`}
-        description={`Projects shared across ${tenant.name}.`}
+        ownership={isMemberTab ? memberOwnership : undefined}
+        sectionKey={isMemberTab ? 'member' : 'tenant'}
+        title={isMemberTab ? `Yours in ${tenant.name}` : `${tenant.name}'s projects`}
+        description={
+          isMemberTab
+            ? `Projects owned by you within ${tenant.name}.`
+            : `Projects shared across ${tenant.name}.`
+        }
         onOpenProject={handleOpenProject}
       />
+    );
+
+    if (!hasMembership) return section;
+
+    return (
+      <div className="space-y-4">
+        <Tabs
+          tabs={[
+            { id: 'tenant', label: `${tenant.name}'s projects` },
+            { id: 'member', label: `Yours in ${tenant.name}` },
+          ]}
+          activeTab={activeTab}
+          onTabChange={(tabId) => setSelectedTab(tabId as TenantTab)}
+        />
+        <div role="tabpanel" aria-labelledby={tabElementId(activeTab)}>
+          {section}
+        </div>
+      </div>
     );
   };
 

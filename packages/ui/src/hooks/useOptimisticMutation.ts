@@ -98,7 +98,7 @@ export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(
   });
 };
 
-export const OPTIMISTIC_ID = '__optimistic__';
+export const OPTIMISTIC_LIST_ITEM_ID = '__optimistic__';
 
 const isWrappedList = (currentData: unknown): currentData is { data: unknown[] } =>
   currentData !== undefined && !Array.isArray(currentData) && 'data' in (currentData as object);
@@ -151,7 +151,7 @@ export const createOptimisticListTarget = <
             const created = itemFromResponse(response as TResponse);
             return updateList<TItem>(currentData, (list) =>
               list.flatMap((item) => {
-                if (item.id !== OPTIMISTIC_ID) return [item];
+                if (item.id !== OPTIMISTIC_LIST_ITEM_ID) return [item];
                 return created ? [created] : [];
               }),
             );
@@ -167,7 +167,7 @@ export const createOptimisticListTarget = <
         switch (operation) {
           case 'create':
             return isLastPage
-              ? [...list, { ...body, ...optimisticExtras, id: OPTIMISTIC_ID } as TItem]
+              ? [...list, { ...body, ...optimisticExtras, id: OPTIMISTIC_LIST_ITEM_ID } as TItem]
               : list;
           case 'update':
             return !id ? list : list.map((item) => (item.id === id ? { ...item, ...body } : item));
