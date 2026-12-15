@@ -13,6 +13,7 @@ export const mePreviewEmailTemplateController = makeController(
   mePreviewEmailTemplateRoute,
   async (c, respond) => {
     const owner = { ownerModel: 'User' as const, userId: actingUser(c)!.id };
-    return respond.ok(await emailTemplatePreview({ ...c.req.valid('json'), ...owner }));
+    const data = await emailTemplatePreview({ ...c.req.valid('json'), ...owner });
+    return respond.ok(data);
   },
 );

@@ -14,13 +14,12 @@ export const spaceLensEmailTemplateController = makeController(
   async (c, respond) => {
     const { slug, locale } = c.req.valid('query');
     const space = contextResource<'space'>(c);
-    return respond.ok(
-      await fetchEmailTemplateLens(slug, {
-        ownerModel: 'Space',
-        organizationId: space.organizationId,
-        spaceId: space.id,
-        locale,
-      }),
-    );
+    const data = await fetchEmailTemplateLens(slug, {
+      ownerModel: 'Space',
+      organizationId: space.organizationId,
+      spaceId: space.id,
+      locale,
+    });
+    return respond.ok(data);
   },
 );

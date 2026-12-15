@@ -12,14 +12,13 @@ export const adminEmailTemplateLensController = makeController(
   adminEmailTemplateLensRoute,
   async (c, respond) => {
     const query = c.req.valid('query');
-    return respond.ok(
-      await fetchEmailTemplateLens(query.slug, {
-        ownerModel: query.ownerModel,
-        organizationId: query.organizationId,
-        spaceId: query.spaceId,
-        userId: query.userId,
-        locale: query.locale,
-      }),
-    );
+    const data = await fetchEmailTemplateLens(query.slug, {
+      ownerModel: query.ownerModel,
+      organizationId: query.organizationId,
+      spaceId: query.spaceId,
+      userId: query.userId,
+      locale: query.locale,
+    });
+    return respond.ok(data);
   },
 );

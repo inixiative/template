@@ -16,8 +16,12 @@ export const organizationCreateEmailTemplateController = makeController(
       ownerModel: 'Organization' as const,
       organizationId: contextResource<'organization'>(c).id,
     };
-    return respond.created(
-      await saveEmailTemplateAtOwner(owner, c.req.valid('json'), c.get('permix'), 'create'),
+    const data = await saveEmailTemplateAtOwner(
+      owner,
+      c.req.valid('json'),
+      c.get('permix'),
+      'create',
     );
+    return respond.created(data);
   },
 );

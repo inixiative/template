@@ -10,5 +10,8 @@ import { emailTemplatePreview } from '#/modules/emailTemplate/services/emailTemp
 
 export const adminEmailTemplatePreviewController = makeController(
   adminEmailTemplatePreviewRoute,
-  async (c, respond) => respond.ok(await emailTemplatePreview(c.req.valid('json'))),
+  async (c, respond) => {
+    const data = await emailTemplatePreview(c.req.valid('json'));
+    return respond.ok(data);
+  },
 );

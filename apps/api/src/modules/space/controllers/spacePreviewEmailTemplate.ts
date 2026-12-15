@@ -18,11 +18,10 @@ export const spacePreviewEmailTemplateController = makeController(
       organizationId: space.organizationId,
       spaceId: space.id,
     };
-    return respond.ok(
-      await emailTemplatePreview({
-        ...c.req.valid('json'),
-        ...owner,
-      }),
-    );
+    const data = await emailTemplatePreview({
+      ...c.req.valid('json'),
+      ...owner,
+    });
+    return respond.ok(data);
   },
 );

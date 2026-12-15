@@ -13,12 +13,11 @@ export const meLensEmailTemplateController = makeController(
   meLensEmailTemplateRoute,
   async (c, respond) => {
     const { slug, locale } = c.req.valid('query');
-    return respond.ok(
-      await fetchEmailTemplateLens(slug, {
-        ownerModel: 'User',
-        userId: actingUser(c)!.id,
-        locale,
-      }),
-    );
+    const data = await fetchEmailTemplateLens(slug, {
+      ownerModel: 'User',
+      userId: actingUser(c)!.id,
+      locale,
+    });
+    return respond.ok(data);
   },
 );

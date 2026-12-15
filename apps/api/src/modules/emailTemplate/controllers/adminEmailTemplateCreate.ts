@@ -17,6 +17,7 @@ export const adminEmailTemplateCreateController = makeController(
     const body = c.req.valid('json');
     const owner = pick(body, OWNER_FIELDS);
     const input = omit(body, OWNER_FIELDS);
-    return respond.created(await saveEmailTemplateAtOwner(owner, input, c.get('permix'), 'create'));
+    const data = await saveEmailTemplateAtOwner(owner, input, c.get('permix'), 'create');
+    return respond.created(data);
   },
 );

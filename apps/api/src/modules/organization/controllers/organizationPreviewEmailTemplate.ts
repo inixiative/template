@@ -16,11 +16,10 @@ export const organizationPreviewEmailTemplateController = makeController(
       ownerModel: 'Organization' as const,
       organizationId: contextResource<'organization'>(c).id,
     };
-    return respond.ok(
-      await emailTemplatePreview({
-        ...c.req.valid('json'),
-        ...owner,
-      }),
-    );
+    const data = await emailTemplatePreview({
+      ...c.req.valid('json'),
+      ...owner,
+    });
+    return respond.ok(data);
   },
 );

@@ -15,21 +15,20 @@ export const emailTemplateUpdateController = makeController(
   async (c, respond) => {
     const template = contextResource<'emailTemplate'>(c);
     const body = c.req.valid('json');
-    return respond.ok(
-      await saveEmailTemplateAtOwner(
-        ownerScopeOfRow(template),
-        {
-          slug: template.slug,
-          locale: template.locale,
-          name: body.name ?? template.name,
-          subject: body.subject ?? template.subject,
-          mjml: body.mjml ?? template.mjml,
-          kind: body.kind ?? template.kind,
-          inheritToSpaces: body.inheritToSpaces ?? template.inheritToSpaces,
-        },
-        c.get('permix'),
-        'update',
-      ),
+    const data = await saveEmailTemplateAtOwner(
+      ownerScopeOfRow(template),
+      {
+        slug: template.slug,
+        locale: template.locale,
+        name: body.name ?? template.name,
+        subject: body.subject ?? template.subject,
+        mjml: body.mjml ?? template.mjml,
+        kind: body.kind ?? template.kind,
+        inheritToSpaces: body.inheritToSpaces ?? template.inheritToSpaces,
+      },
+      c.get('permix'),
+      'update',
     );
+    return respond.ok(data);
   },
 );
