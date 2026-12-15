@@ -418,8 +418,8 @@ paginated response; its `where` clauses can remove rows from the page.
 
 Organizations, spaces and users author their own emails; the platform tiers (`default`, `admin`)
 stay superadmin-only for writes. `db:EmailTemplate` and `db:EmailComponent` take
-`ownerPrivateActions()` (with `default` rows readable by every authenticated actor so list and
-read agree, matching tenant inheritance): a member's `OrganizationUser` / `SpaceUser` row is
+`memberOwnedActions` (with `default` rows readable by every authenticated actor via
+`actorIsAuthenticated` so list and read agree, matching tenant inheritance): a member's `OrganizationUser` / `SpaceUser` row is
 reached by the member and the tenant's owner, never its admins or viewers, and a space's rows by
 the space, not through the organization. Create is `actorOperatesOwnerUserOrManagesOwnerTenant`, as
 Segment. Inline component writes decomposed during template save are checked against
@@ -448,10 +448,11 @@ in the save path; R-2026-12-01-01).
 **Every save goes through `saveEmailTemplateAtOwner`**, running `assertEmailTemplatePreflightPasses`
 before acquiring `withOwnerLock(owner, 'email')` + `db.txn`: a draft with a preflight error is
 refused (422) before any lock is held or row is written. Preview and the save gate share one
-service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). A marketing email (`kind:
-marketing`) without an unsubscribe link is an error in preflight; other kinds get a warning, and
-save still enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email.
-Email content errors (`isEmailContentError`) map to 422 in the error handler.
+service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). Any non-system email
+without an unsubscribe link is an error in preflight; `system` and untyped drafts get a warning,
+and save also enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email
+(`TokenValidationError`, HTTP 422). Email content errors (`isEmailContentError`) map to 422 in
+the error handler.
 
 **Located findings.** `runPreflight` checks the expanded email (scanning MJML tags once per pass);
 given the `draft` (the body and subject as the author wrote them) it maps each finding back onto
@@ -463,8 +464,7 @@ source, otherwise the finding stays email-level. Locating never adds or drops a 
 
 **Fallback guard.** `tokenGuardedByPresenceCheck(path, fallback)` writes
 `{{#if rule={"all":[exists, notEmpty]}}}{{path}}{{else}}fallback{{/if}}`, so an empty string falls
-back as well as a missing value; `tokenGuardedByPresenceCheckAt` reads back exactly what it writes
-and nothing else. The token validator's "may be empty" hint names the same rule.
+back as well as a missing value. The token validator's "may be empty" hint names the same rule.
 
 **Deferred (documented, not built):**
 
