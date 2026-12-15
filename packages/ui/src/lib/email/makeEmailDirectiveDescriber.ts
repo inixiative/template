@@ -5,7 +5,7 @@
  * @uses feature:email
  */
 import type { Lens, LensNarrowing } from '@inixiative/json-rules';
-import { lensScopeSurface } from '@inixiative/rules-builder';
+import { createView, describeFieldPath, type LensView, viewRoot } from '@inixiative/rules-builder';
 import { EACH, IF, parseIfBlock } from '@template/email/render/authoring';
 import { type EmailFieldLabels, fieldLabel } from '@template/ui/lib/email/fieldLabel';
 import { summarizeDirectiveContent } from '@template/ui/lib/email/summarizeDirectiveContent';
@@ -38,21 +38,18 @@ const scopeSubject = (at: string): string | null => {
   return at.startsWith('data.') ? `the ${fieldLabel(at).toLowerCase()}` : null;
 };
 
-const ownedFieldOf = (lens: Lens | LensNarrowing, field: string): OwnedField | null => {
-  const segments = field.split('.');
-  for (let cut = segments.length - 1; cut > 0; cut -= 1) {
-    const at = segments.slice(0, cut).join('.');
-    const subject = scopeSubject(at);
-    if (!subject) continue;
-    const own = lensScopeSurface(lens, { at }).values.find(
-      (option) => option.path === option.field && `${at}.${option.path}` === field,
-    );
-    if (!own) continue;
-    const label =
-      own.label.toLowerCase() === own.field.toLowerCase() ? lowerCase(own.field) : own.label;
-    return { subject, label: label.toLowerCase() };
-  }
-  return null;
+const ownedFieldOf = (view: LensView, field: string): OwnedField | null => {
+  const described = describeFieldPath(viewRoot(view), field);
+  if (!described || described.jsonSubPath.length > 0 || described.hops.length < 2) return null;
+  const leaf = described.hops.at(-1);
+  if (!leaf || leaf.relation) return null;
+  const at = described.hops
+    .slice(0, -1)
+    .map((hop) => hop.field)
+    .join('.');
+  const subject = scopeSubject(at);
+  if (!subject) return null;
+  return { subject, label: lowerCase(leaf.field) };
 };
 
 const describeLeaf = (leaf: LeafRule, { subject, label }: OwnedField): string | null => {
@@ -88,10 +85,11 @@ export const makeEmailDirectiveDescriber = (
   lens: Lens | LensNarrowing | null,
   labels?: EmailFieldLabels,
 ): EmailDirectiveDescriber => {
+  const view = lens ? createView(lens) : null;
   const owners = new Map<string, OwnedField | null>();
   const ownerOf = (field: string) => {
-    if (!lens) return null;
-    if (!owners.has(field)) owners.set(field, ownedFieldOf(lens, field));
+    if (!view) return null;
+    if (!owners.has(field)) owners.set(field, ownedFieldOf(view, field));
     const owner = owners.get(field);
     const label = labels?.get(field);
     if (owner && label) return { ...owner, label: label.toLowerCase() };
