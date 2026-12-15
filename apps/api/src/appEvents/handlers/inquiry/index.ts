@@ -1,7 +1,7 @@
 import { InquiryStatus, InquiryType } from '@template/db/generated/client/enums';
 import { refetchQueryEvent, WS_CHANNELS } from '@template/shared/ws';
 import { upperFirst } from 'lodash-es';
-import { inviteOrganizationUserSentOverride } from '#/appEvents/handlers/inquiry/inviteOrganizationUserSent';
+import { inviteOrganizationUserSentAdditions } from '#/appEvents/handlers/inquiry/inviteOrganizationUserSent';
 import { type AppEventHandlerFn, makeAppEvent } from '#/appEvents/makeAppEvent';
 import type { AppEventHandlerDefinition, WSHandoff } from '#/appEvents/types';
 import type { InquiryWithIncludes } from '#/modules/inquiry/services/types';
@@ -40,17 +40,17 @@ const defaultInquiryAppEvent = makeAppEvent<InquiryWithIncludes>({
   websocket: (inquiry) => [inquiryRefetchHandoff(inquiry.id)],
 });
 
-const inquiryAppEventOverrides: Partial<
+const inquiryAppEventAdditions: Partial<
   Record<InquiryAppEventName, AppEventHandlerDefinition<InquiryWithIncludes>>
 > = {
-  'inviteOrganizationUser.sent': inviteOrganizationUserSentOverride,
+  'inviteOrganizationUser.sent': inviteOrganizationUserSentAdditions,
 };
 
 const composeInquiryAppEvent = (
-  override?: AppEventHandlerDefinition<InquiryWithIncludes>,
+  additions?: AppEventHandlerDefinition<InquiryWithIncludes>,
 ): AppEventHandlerFn => {
-  if (!override) return defaultInquiryAppEvent;
-  const { websocket: extraWebsocket, ...rest } = override;
+  if (!additions) return defaultInquiryAppEvent;
+  const { websocket: extraWebsocket, ...rest } = additions;
   return makeAppEvent<InquiryWithIncludes>({
     ...rest,
     websocket: (inquiry) => [
@@ -73,7 +73,7 @@ export const inquiryAppEventHandlers = Object.fromEntries(
   Object.values(InquiryType).flatMap((type) =>
     INQUIRY_LIFECYCLE_STATUSES.map((status) => {
       const name: InquiryAppEventName = `${type}.${status}`;
-      return [name, composeInquiryAppEvent(inquiryAppEventOverrides[name])];
+      return [name, composeInquiryAppEvent(inquiryAppEventAdditions[name])];
     }),
   ),
 ) as Record<InquiryAppEventName, AppEventHandlerFn>;

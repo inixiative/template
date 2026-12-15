@@ -13,7 +13,7 @@ export const inquiryCancelController = makeController(inquiryCancelRoute, async 
   const inquiry = contextResource<'inquiry'>(c);
   const { expectedUpdatedAt } = c.req.valid('query');
 
-  await cancelInquiry(c, inquiry, expectedUpdatedAt);
+  await cancelInquiry(inquiry, expectedUpdatedAt);
 
   return respond.noContent();
 });

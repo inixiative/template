@@ -235,7 +235,7 @@ type InquiryService<TContent, TResolution, TResolutionInput = TResolution> = {
   handleApprove(c, inquiry: Inquiry, content: TContent, response: TResolutionInput): Promise<Partial<TResolution> | void>; // required; runs inside resolveInquiry's txn before the single status+resolution update; return computed fields (e.g. { spaceId }) to merge into resolution
   handleDeny?(c, inquiry: Inquiry, content: TContent, response: TResolutionInput): Promise<Partial<TResolution> | void>; // optional; runs inside resolveInquiry's txn before the single status+resolution update
   handleChangesRequested?(c, inquiry: Inquiry, content: TContent, response: TResolutionInput): Promise<Partial<TResolution> | void>; // optional; runs inside resolveInquiry's txn before the single status+resolution update
-  handleCancel?(c, inquiry: Inquiry, content: TContent): Promise<void>; // optional; runs inside cancelInquiry's txn before status flips to canceled
+  handleCancel?(inquiry: Inquiry, content: TContent): Promise<void>; // optional; runs inside cancelInquiry's txn before status flips to canceled (no HTTP context — also runs from Prisma hooks)
   autoApprove(inquiry): Promise<boolean>;    // called after handleSend; return true to skip human review
   unique?: 'targeted' | 'untargeted'; // enforces one open inquiry per source+target+type ('targeted') or per source+type regardless of target ('untargeted')
   defaultExpirationDays?: number;     // drives computeExpiresAt on send and changesRequested; undefined = no expiry
@@ -246,7 +246,7 @@ A type's parties are not on the service: they are declared once, with their perm
 
 The generic lifecycle services (`sendInquiry`, `resolveInquiry`, `cancelInquiry`) own the transaction, row lock, status validation, single `db.inquiry.update` (merging any computed fields returned by the resolution hook with `response` — including `explanation` from `baseResolutionInputSchema`), post-update re-read (so `auditLogsAsSubject` includes the audit after-hook row), and unconditional per-type app event emission (`<type>.sent`, `<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`). App events wait for `db.onCommit`, so emails and WebSocket refetches never fire for a rolled-back transition. Services carry no `appEvents` map and there are no generic `inquiry.sent` / `inquiry.resolved` / `inquiry.canceled` events.
 
-`sendInquiry` runs `handleSend?`, flips the status to `sent` with `sentAt` (first send only) and `expiresAt`, re-reads and emits `<type>.sent`, then calls `autoApprove`; on `true` it runs `resolveInquiry(..., approved)` in the same transaction. `cancelInquiry` handles interactive cancellations (Prisma after-hooks `closeOnParentDelete` and `entitlementChangeRequests` still write `inquiryCancellation` directly without an HTTP request context).
+`sendInquiry` runs `handleSend?`, flips the status to `sent` with `sentAt` (first send only) and `expiresAt`, re-reads and emits `<type>.sent`, then calls `autoApprove`; on `true` it runs `resolveInquiry(..., approved)` in the same transaction. `cancelInquiry` is the single cancellation writer for HTTP `DELETE /cancel` as well as Prisma hooks (`closeOnParentDelete` and `entitlementChangeRequests`), so every cancellation runs `handleCancel?` and emits `<type>.canceled`.
 
 All three type params default to `BaseResolution` (`{ explanation?: string }`), so simple services need no generics:
 
@@ -311,9 +311,10 @@ Why: an approval is the approver's own answer, kept beside the request, never a 
 | `createSpace` | Organization | admin | — | 90 days | Creates `Space` under source org |
 | `updateSpace` | Space | admin | `untargeted` | 90 days | Updates `Space` with content fields |
 | `transferSpace` | Space | Organization | `untargeted` | 30 days | Moves the space and everything keyed to it into the target org; see *Transferring a space* |
+| `transferArtifact` | User, Organization, Space | User, Organization, Space | — | 30 days | Moves an artifact between owners, optionally retaining read tracking for the source |
 | `changeEntitlements` | User | Token, Integration | `targeted` | 30 days | Adds and removes the target's entitlements through `changeEntitlements`; see *Asking to change a record's entitlements* |
 
-All five services return `autoApprove: async () => false` — no type currently auto-approves.
+All six services return `autoApprove: async () => false` — no type currently auto-approves.
 
 ### Asking to change a record's entitlements
 
@@ -373,7 +374,7 @@ Reading is by ownership channel because carried keys put the organization on eve
    - `resolutionInputSchema` — the copy the resolver sends back, parsed and passed to `handleApprove`, `handleDeny`, and `handleChangesRequested` as `response`; nothing in it is merged into `content`
    - `resolutionSchema` — full stored shape; extend `resolutionInputSchema` with any computed fields returned from `handleApprove` (or other resolution hooks)
    - If no computed fields, both can be the same schema
-4. All five per-type lifecycle app events (`<type>.sent`, `<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`) are generated automatically in `apps/api/src/appEvents/handlers/inquiry/index.ts` with the default `inquiryRead` WebSocket refetch. If a transition needs custom email, webhook, or callback behavior, add an additive `AppEventHandlerDefinition` under `apps/api/src/appEvents/handlers/inquiry/` and register it in `inquiryAppEventOverrides` (the default `inquiryRead` refetch is always composed automatically)
+4. All five per-type lifecycle app events (`<type>.sent`, `<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`) are generated automatically in `apps/api/src/appEvents/handlers/inquiry/index.ts` with the default `inquiryRead` WebSocket refetch. If a transition needs custom email, webhook, or callback behavior, add an additive `AppEventHandlerDefinition` under `apps/api/src/appEvents/handlers/inquiry/` and register it in `inquiryAppEventAdditions` (the default `inquiryRead` refetch is always composed automatically)
 5. Implement `handleApprove(c, inquiry, content, response)` (required; return `Partial<TResolution>` for computed resolution fields like `{ spaceId }`) and any optional lifecycle hooks (`handleSend?`, `handleDeny?`, `handleChangesRequested?`, `handleCancel?`) that need transactional DB side effects — status writes and app-event emission are handled automatically by `sendInquiry`, `resolveInquiry`, and `cancelInquiry`
 6. Implement `autoApprove(inquiry)` — required; called after `handleSend`; return `true` to resolve as approved without human review, `async () => false` otherwise. Future: organizations may configure this via JSON rules stored on the organization record.
 7. Add `validate(inquiry, content: TContent)` for pre-create/pre-update business-rule checks (slug collisions, membership checks, etc.)

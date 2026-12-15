@@ -14,6 +14,7 @@ import {
 } from '@template/db/test';
 import * as emitModule from '#/appEvents/emit';
 import { inquiryRouter } from '#/modules/inquiry';
+import { inquiryServices } from '#/modules/inquiry/services';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { parseSuccessBody, post } from '#tests/utils/request';
 
@@ -310,6 +311,41 @@ describe('POST /api/v1/inquiry/:id/resolve', () => {
       expect(stored.status).toBe(InquiryStatus.sent);
     } finally {
       emitSpy.mockRestore();
+    }
+  });
+
+  it('optional resolution hook runs inside the transaction and merges returned fields into resolution', async () => {
+    const { entity: invitee } = await createUser();
+    const { entity: inquiry } = await createInquiry({
+      type: InquiryType.inviteOrganizationUser,
+      status: InquiryStatus.sent,
+      sourceModel: InquiryResourceModel.Organization,
+      sourceOrganizationId: org.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: invitee.id,
+      content: { organizationId: org.id, role: 'member' },
+    });
+
+    const service = inquiryServices[InquiryType.inviteOrganizationUser];
+    let ranInTxn = false;
+    service.handleDeny = async () => {
+      ranInTxn = db.isInTxn();
+      return { explanation: 'hook-computed' };
+    };
+
+    try {
+      const response = await createTestApp({ mockUser: invitee, mount }).fetch(
+        post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
+          expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
+          status: 'denied',
+        }),
+      );
+      expect(response.status).toBe(200);
+      expect(ranInTxn).toBe(true);
+      const stored = await db.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } });
+      expect(stored.resolution).toEqual({ explanation: 'hook-computed' });
+    } finally {
+      service.handleDeny = undefined;
     }
   });
 });

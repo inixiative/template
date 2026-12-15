@@ -8,10 +8,9 @@ import type { Prisma } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import type { Context } from 'hono';
-import { emitAppEvent } from '#/appEvents/emit';
-import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import type { InquiryResolutionStatus } from '#/modules/inquiry/schemas/inquiryResolutionStatusSchema';
 import { inquiryServices } from '#/modules/inquiry/services';
+import { commitInquiryTransition } from '#/modules/inquiry/services/commitInquiryTransition';
 import { computeExpiresAt } from '#/modules/inquiry/services/computeExpiresAt';
 import { lockInquiryAtVersion } from '#/modules/inquiry/services/lockInquiryAtVersion';
 import type { Inquiry } from '#/modules/inquiry/services/types';
@@ -37,7 +36,6 @@ export const resolveInquiry = async (
 
         const service = inquiryServices[fresh.type];
         const response = service.resolutionInputSchema.parse(resolutionData);
-        const content = service.contentSchema.parse(fresh.content);
 
         const resolutionHook = {
           [InquiryStatus.approved]: service.handleApprove,
@@ -45,31 +43,26 @@ export const resolveInquiry = async (
           [InquiryStatus.changesRequested]: service.handleChangesRequested,
         }[status];
 
-        const extraResolution = (await resolutionHook?.(c, fresh, content, response)) ?? {};
+        const extraResolution = resolutionHook
+          ? ((await resolutionHook(
+              c,
+              fresh,
+              service.contentSchema.parse(fresh.content),
+              response,
+            )) ?? {})
+          : {};
 
         const expiresAt =
           status === InquiryStatus.changesRequested ? computeExpiresAt(fresh.type) : null;
 
-        await db.inquiry.update({
-          where: { id: fresh.id },
-          data: {
-            status,
-            resolution: service.resolutionSchema.parse({
-              ...response,
-              ...extraResolution,
-            }) as Prisma.InputJsonValue,
-            expiresAt,
-          },
+        return commitInquiryTransition(fresh, status, {
+          status,
+          resolution: service.resolutionSchema.parse({
+            ...response,
+            ...extraResolution,
+          }) as Prisma.InputJsonValue,
+          expiresAt,
         });
-
-        // why: re-read after update so auditLogsAsSubject includes the after-hook row
-        const resolved = await db.inquiry.findUniqueOrThrow({
-          where: { id: fresh.id },
-          include: includeInquiryResponse,
-        });
-
-        await emitAppEvent(`${fresh.type}.${status}`, resolved);
-        return resolved;
       }),
   );
 };

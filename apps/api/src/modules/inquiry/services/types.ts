@@ -44,7 +44,7 @@ export type InquiryService<
     content: TContent,
     response: TResolutionInput,
   ): Promise<Partial<TResolution> | void>;
-  handleCancel?(c: Context<AppEnv>, inquiry: Inquiry, content: TContent): Promise<void>;
+  handleCancel?(inquiry: Inquiry, content: TContent): Promise<void>;
   validate?(inquiry: Partial<Inquiry>, content: TContent): Promise<void>;
   autoApprove(inquiry: Inquiry): Promise<boolean>;
   unique?: 'targeted' | 'untargeted';

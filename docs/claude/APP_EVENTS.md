@@ -171,7 +171,7 @@ retry queue. The event ID encodes emit time; observation is not a separate BullM
 the inquiry transaction after the single status update and re-read, so commit deferral keeps side
 effects atomic with the status transition. There is no per-service `appEvents` map and no generic
 `inquiry.sent` / `inquiry.resolved` / `inquiry.canceled` dispatcher. Transitions that add emails or
-other side effects register an additive `AppEventHandlerDefinition` in `inquiryAppEventOverrides` —
+other side effects register an additive `AppEventHandlerDefinition` in `inquiryAppEventAdditions` —
 for example, `inviteOrganizationUser.sent` adds `inquiry-invite-organization-user` with
 `{ inquiryId }` bindings while keeping the default `inquiryRead` refetch automatically.
 

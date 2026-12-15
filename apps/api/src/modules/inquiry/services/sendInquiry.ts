@@ -7,10 +7,10 @@
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import type { Context } from 'hono';
-import { emitAppEvent } from '#/appEvents/emit';
 import { makeError } from '#/lib/errors';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { inquiryServices } from '#/modules/inquiry/services';
+import { commitInquiryTransition } from '#/modules/inquiry/services/commitInquiryTransition';
 import { computeExpiresAt } from '#/modules/inquiry/services/computeExpiresAt';
 import { lockInquiryAtVersion } from '#/modules/inquiry/services/lockInquiryAtVersion';
 import { resolveInquiry } from '#/modules/inquiry/services/resolveInquiry';
@@ -47,22 +47,11 @@ export const sendInquiry = async (
           await service.handleSend(c, fresh, service.contentSchema.parse(fresh.content));
         }
 
-        await db.inquiry.update({
-          where: { id: fresh.id },
-          data: {
-            status: InquiryStatus.sent,
-            sentAt: fresh.sentAt ?? new Date(),
-            expiresAt: computeExpiresAt(fresh.type),
-          },
+        const sent = await commitInquiryTransition(fresh, InquiryStatus.sent, {
+          status: InquiryStatus.sent,
+          sentAt: fresh.sentAt ?? new Date(),
+          expiresAt: computeExpiresAt(fresh.type),
         });
-
-        // why: re-read after update so auditLogsAsSubject includes the after-hook row
-        const sent = await db.inquiry.findUniqueOrThrow({
-          where: { id: fresh.id },
-          include: includeInquiryResponse,
-        });
-
-        await emitAppEvent(`${fresh.type}.sent`, sent);
 
         if (await service.autoApprove(sent)) {
           return resolveInquiry(

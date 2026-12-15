@@ -4,25 +4,18 @@
  * @partOf feature:inquiry
  * @uses infrastructure:prisma, primitive:appEvents
  */
+import { db } from '@template/db';
+import { InquiryStatus } from '@template/db/generated/client/enums';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
-import type { Context } from 'hono';
-import { emitAppEvent } from '#/appEvents/emit';
-import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { inquiryServices } from '#/modules/inquiry/services';
+import { commitInquiryTransition } from '#/modules/inquiry/services/commitInquiryTransition';
 import { inquiryCancellation } from '#/modules/inquiry/services/inquiryCancellation';
 import { lockInquiryAtVersion } from '#/modules/inquiry/services/lockInquiryAtVersion';
 import type { Inquiry } from '#/modules/inquiry/services/types';
 import { validateInquiryIsCancelable } from '#/modules/inquiry/validations/validateInquiryStatus';
-import type { AppEnv } from '#/types/appEnv';
 
-export const cancelInquiry = async (
-  c: Context<AppEnv>,
-  inquiry: Inquiry,
-  expectedUpdatedAt?: Date,
-) => {
-  const db = c.get('db');
-
-  return auditActorContext.scope(
+export const cancelInquiry = async (inquiry: Inquiry, expectedUpdatedAt?: Date) =>
+  auditActorContext.scope(
     { ...(auditActorContext.currentActor() ?? nullAuditActor), sourceInquiryId: inquiry.id },
     () =>
       db.txn(async () => {
@@ -31,22 +24,9 @@ export const cancelInquiry = async (
 
         const service = inquiryServices[fresh.type];
         if (service.handleCancel) {
-          await service.handleCancel(c, fresh, service.contentSchema.parse(fresh.content));
+          await service.handleCancel(fresh, service.contentSchema.parse(fresh.content));
         }
 
-        await db.inquiry.update({
-          where: { id: fresh.id },
-          data: inquiryCancellation,
-        });
-
-        // why: re-read after update so auditLogsAsSubject includes the after-hook row
-        const canceled = await db.inquiry.findUniqueOrThrow({
-          where: { id: fresh.id },
-          include: includeInquiryResponse,
-        });
-
-        await emitAppEvent(`${fresh.type}.canceled`, canceled);
-        return canceled;
+        return commitInquiryTransition(fresh, InquiryStatus.canceled, inquiryCancellation);
       }),
   );
-};
