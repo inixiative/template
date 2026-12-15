@@ -133,7 +133,7 @@ describe('emailTemplatePreview', () => {
     expect(result.summary.errors).toBe(1);
   });
 
-  it('resolves a data path against the rule surface of the slug it is given', async () => {
+  it('resolves a data path against the lens of the slug it is given', async () => {
     await createEmailTemplate({
       slug: 'inquiry-invite-organization-user',
       ownerModel: 'default',

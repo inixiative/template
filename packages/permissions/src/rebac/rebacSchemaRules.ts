@@ -181,7 +181,7 @@ export const integrationAdministering = {
 // row is reached by the member and the tenant's owner, never by the tenant's admins.
 export const ownerPrivateActions = (extraRead: ActionRule[] = []): ResourcePermission['actions'] =>
   chainedStandardActions({
-    own: actorMayPerformActionOnOwner('own', '', [...notMembers, ...members]),
+    own: actorMayPerformActionOnOwner('own', '', notIntegration),
     manage: {
       any: [
         actorMayPerformActionOnOwner('manage', '', notMembers),

@@ -353,7 +353,7 @@ other lens. Everything a template does with a path or a rule goes through it:
   dependent re-validation check the *composed* template, so a cascade-resolved component is judged
   against the embedding template's lens.
 - **The builder** — `emailSurface` composes the four exposed surfaces under a presentation root
-  `Email` for the rule surface route: the maps each slot's projection shows, plus a narrowing whose
+  `Email` for the lens route: the maps each slot's projection shows, plus a narrowing whose
   `root.relations` turns each slot on and, beneath it, the slot's own shown tree (columns kept per
   path), so the builder gates against the narrowed lens (`composeNarrowed(source)`) and walks loops
   with `lensScopeSurface(lens, { at })`. Fetched options are keyed at the slot's path under `Email`
@@ -389,8 +389,8 @@ shows inside it. By default (`defaultRecipientNarrowing`) a sender sees its own 
 Organization its organization memberships, a Space its own space's memberships, a User none, a
 platform or admin both. A stored recipient lens that turns on `organizationUsers` or `spaceUsers`
 widens it, still within the organization. Registry sends target the entity's own recipient (an invite's target need not
-be a member yet). Without a sender (save, preview, rule surface) the template owner stands in. The owner
-is decided per site: save takes it from the input, the rule surface and preflight from the body
+be a member yet). Without a sender (save, preview, lens) the template owner stands in. The owner
+is decided per site: save takes it from the input, the lens and preflight routes from the query/body
 (default: platform), and evaluation from `composeTemplate`'s `owner` — the row that won the cascade,
 so an Organization row rendered for a Space sender sees the organization's tags. No inheritance up
 the tree for now. The picker gets real options for Tag and Segment (`fetchSourceValuesOfEmailLens`, the lens's
