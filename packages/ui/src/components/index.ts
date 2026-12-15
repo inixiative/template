@@ -5,6 +5,7 @@ export * from './layout';
 export * from './organizations';
 export * from './primitives';
 export * from './projects';
+export * from './rules';
 export * from './settings';
 export * from './users';
 export * from './utility';

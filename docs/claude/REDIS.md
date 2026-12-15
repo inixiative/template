@@ -169,8 +169,19 @@ The identity a rule keys on is one of the functions in `apps/api/src/middleware/
 `userRateLimitKey` (the JWT's user, or the token's `userId`, so a user and every token owned by or through
 them share one bucket and minting tokens buys nothing), `principalRateLimitKey` (`userRateLimitKey`, else the IP),
 `organizationRateLimitKey` / `spaceRateLimitKey` (the token's organization or space) and `ipRateLimitKey` (the trusted
-`x-forwarded-for` hop bucketed to /64, `clientRateLimitBucketAddress`). A new limit picks one of these; it does not build its own key. Maxes resolve through `rateLimitMax(tier, c)`,
+client IP bucketed to /64, `clientRateLimitBucketAddress`). A new limit picks one of these; it does not build its own key. Maxes resolve through `rateLimitMax(tier, c)`,
 the seam for subscriptions / feature flags (INFRA-027) — never a column on Token, Organization or Space.
+
+When `CLIENT_IP_HEADER` is set (for example `x-real-ip` on Railway, `fly-client-ip` on Fly.io,
+or `cf-connecting-ip` behind Cloudflare), the API limiter, audit log and Better Auth read that
+single-IP header alone and never fall back to `x-forwarded-for`. Missing or invalid addresses
+retain the shared `unknown` bucket. When `CLIENT_IP_HEADER` is unset (Render, AWS ALB, Nginx),
+`trustedClientAddress` reads the `TRUSTED_PROXY_HOPS`-th entry from the right (default `1`) of
+`x-forwarded-for` (failing closed if the chain is shorter than `TRUSTED_PROXY_HOPS`, and falling
+back to a valid `x-real-ip` only when `x-forwarded-for` is absent). Note that Better Auth's
+built-in IP tracking only accepts a single-value `x-forwarded-for` header when `CLIENT_IP_HEADER`
+is unset; set `CLIENT_IP_HEADER` on edges that provide a dedicated single-IP header, and keep
+public traffic behind that edge.
 
 ### Job Coordination (`job:*`, `lock:*`)
 

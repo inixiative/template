@@ -16,36 +16,13 @@ const booleanEnvSchema = z.union([
   z.enum(['true', 'false']).transform((value) => value === 'true'),
 ]);
 
-const jobEnvFields = {
-  JOBS_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(10),
-  JOBS_MAX_QUEUE_DEPTH: z.coerce.number().int().positive().default(100_000),
-  JOBS_OUTBOX_FLUSH_MAX_ROWS: z.coerce.number().int().positive().default(1000),
-  JOBS_OVERFLOW_STUCK_MS: z.coerce.number().int().positive().default(300_000),
-  JOBS_OVERFLOW_TTL_MS: z.coerce.number().int().positive().default(60_000),
-  JOBS_SLOW_QUEUE_DEPTH_FRACTION: z.coerce.number().min(0).max(1).default(0.5),
-  JOBS_SLOW_SLOT_FRACTION: z.coerce.number().min(0).max(1).default(0.5),
-  JOBS_SLOW_PARK_MAX_MS: z.coerce.number().int().min(1_000).default(60_000),
-  EMAIL_SLOW_LANE_MIN_RECIPIENTS: z.coerce.number().int().nonnegative().default(25),
-};
-
-const parseEnvOverride: EnvOverrideParser = (key, override, current) => {
-  if (key === 'REQUIRE_TWO_FACTOR') {
-    const parsedOverride = booleanEnvSchema.safeParse(override);
-    return parsedOverride.success ? parsedOverride.data : current;
-  }
-  if (!(key in jobEnvFields)) return override;
-  const parsedOverride = jobEnvFields[key as keyof typeof jobEnvFields].safeParse(override);
-  return parsedOverride.success ? parsedOverride.data : current;
-};
+const keepsEmptyString = (key: string): boolean =>
+  key.startsWith('OTEL_EXPORTER_OTLP_') && key.endsWith('_HEADERS');
 
 const preprocessEnv = (
   env: Record<string, string | undefined>,
 ): Record<string, string | undefined> =>
-  pickBy(
-    env,
-    (value, key) =>
-      value !== '' || (key.startsWith('OTEL_EXPORTER_OTLP_') && key.endsWith('_HEADERS')),
-  );
+  pickBy(env, (value, key) => value !== '' || keepsEmptyString(key));
 
 // .passthrough() so unknown keys (NODE_ENV, PROJECT_NAME, etc.) survive — we
 // replace process.env with the parsed object below.
@@ -64,12 +41,23 @@ const baseEnvSchema = z
       .enum(['silent', 'fatal', 'error', 'warn', 'log', 'info', 'debug', 'trace', 'verbose'])
       .optional(),
 
-    // URLs
+    // URLs & ingress proxy
     API_URL: z.string().url(),
     WEB_URL: z.string().url().optional(),
     ADMIN_URL: z.string().optional(),
     SUPERADMIN_URL: z.string().optional(),
     CORS_ALLOWED_ORIGIN_PATTERNS: z.string().optional(),
+    CLIENT_IP_HEADER: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9-]+$/, 'CLIENT_IP_HEADER must be a valid HTTP header name')
+      .refine(
+        (value) => value !== 'x-forwarded-for',
+        'CLIENT_IP_HEADER must be a single-IP edge header; leave unset and use TRUSTED_PROXY_HOPS for x-forwarded-for chains',
+      )
+      .optional(),
+    TRUSTED_PROXY_HOPS: z.coerce.number().int().positive().default(1),
 
     // Auth
     GOOGLE_CLIENT_ID: z.string().optional(),
@@ -98,7 +86,15 @@ const baseEnvSchema = z
 
     // Job tuning
     AUDIT_LOG_RETENTION_DAYS: z.coerce.number().int().positive().default(2555),
-    ...jobEnvFields,
+    JOBS_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(10),
+    JOBS_MAX_QUEUE_DEPTH: z.coerce.number().int().positive().default(100_000),
+    JOBS_OUTBOX_FLUSH_MAX_ROWS: z.coerce.number().int().positive().default(1000),
+    JOBS_OVERFLOW_STUCK_MS: z.coerce.number().int().positive().default(300_000),
+    JOBS_OVERFLOW_TTL_MS: z.coerce.number().int().positive().default(60_000),
+    JOBS_SLOW_QUEUE_DEPTH_FRACTION: z.coerce.number().min(0).max(1).default(0.5),
+    JOBS_SLOW_SLOT_FRACTION: z.coerce.number().min(0).max(1).default(0.5),
+    JOBS_SLOW_PARK_MAX_MS: z.coerce.number().int().min(1_000).default(60_000),
+    EMAIL_SLOW_LANE_MIN_RECIPIENTS: z.coerce.number().int().nonnegative().default(25),
 
     // Stripe (optional integration)
     STRIPE_SECRET_KEY: z.string().optional(),
@@ -110,6 +106,15 @@ const baseEnvSchema = z
   .passthrough();
 
 const envSchema = applyEncryptionRefinements(baseEnvSchema);
+
+const parseEnvOverride: EnvOverrideParser = (key, override, current) => {
+  const schema = baseEnvSchema.shape[key as keyof typeof baseEnvSchema.shape];
+  if (!schema) return override;
+  const normalized = override === '' && !keepsEmptyString(key) ? undefined : override;
+  const parsedOverride = schema.safeParse(normalized);
+  if (parsedOverride.success) return parsedOverride.data;
+  return normalized === undefined ? undefined : current;
+};
 
 // Extend ProcessEnv with our schema types
 export type Env = z.infer<typeof envSchema>;

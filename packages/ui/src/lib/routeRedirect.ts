@@ -7,7 +7,11 @@
 import { redirect } from '@tanstack/react-router';
 import { isAppPath } from '@template/shared/utils/isAppPath';
 import { currentLocation, currentPath } from '@template/ui/lib/currentLocation';
-import { pickSearchParams, searchParamValue } from '@template/ui/lib/searchParams';
+import {
+  buildPathWithSearch,
+  pickSearchParams,
+  searchParamValue,
+} from '@template/ui/lib/searchParams';
 import type { AppStore } from '@template/ui/store/types';
 
 export const TWO_FACTOR_PATH = '/twoFactor';
@@ -55,6 +59,18 @@ export const safeInternalRedirect = (
     return fallback;
   }
   return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+};
+
+export const emailVerificationCallbackURL = (): string => {
+  const search = pickSearchParams(currentLocation().search, ['redirectTo']);
+  // The auth guard can nest the whole original URL here. Keep query data and fragments out of email.
+  if (search?.redirectTo) {
+    search.redirectTo = new URL(
+      safeInternalRedirect(search.redirectTo),
+      window.location.origin,
+    ).pathname;
+  }
+  return new URL(buildPathWithSearch('/login', search), window.location.origin).href;
 };
 
 export const redirectPreservingContext = (context: BeforeLoadContext, to: string): never => {
