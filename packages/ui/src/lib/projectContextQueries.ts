@@ -12,7 +12,6 @@ import {
   integrationReadManyIntegrationResources,
   integrationReadManyIntegrationResourcesQueryKey,
   integrationReadManyProjectIntegrations,
-  integrationReadManyProjectIntegrationsQueryKey,
   type MeCreateProjectData,
   type MeReadManyIntegrationsResponses,
   type MeReadManyProjectsData,
@@ -57,6 +56,7 @@ import {
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
 import {
@@ -203,20 +203,11 @@ export const integrationReadManyIntegrationResourcesQueryOptions = (integrationI
   ),
 });
 
-export const integrationReadManyProjectIntegrationsQueryOptions = (integrationId: string) => ({
-  queryKey: integrationReadManyProjectIntegrationsQueryKey({
+export const integrationReadManyProjectIntegrationsQueryOptions = (integrationId: string) =>
+  apiBatchQuery(integrationReadManyProjectIntegrations<true>, {
     path: { id: integrationId },
     query: { pageSize: 100 },
-  }),
-  queryFn: apiQuery((opts: Parameters<typeof integrationReadManyProjectIntegrations>[0]) =>
-    integrationReadManyProjectIntegrations({
-      ...opts,
-      path: { id: integrationId },
-      query: { pageSize: 100 },
-      throwOnError: true,
-    }),
-  ),
-});
+  });
 
 export const integrationCreateManyProjectIntegrationsMutationFn = apiMutation(
   (

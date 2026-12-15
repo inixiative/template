@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import type { MeCreateIntegrationData } from '@template/sdk';
 
 export type IntegrationProvider = NonNullable<MeCreateIntegrationData['body']['provider']>;
@@ -36,3 +37,11 @@ export const integrationProviders: Record<IntegrationProvider, IntegrationProvid
 export const integrationProviderValues = Object.keys(integrationProviders) as IntegrationProvider[];
 
 export const customIntegration = { label: 'Custom', icon: 'lucide:puzzle' };
+
+export const integrationProviderLabel = (provider?: string | null): string | null => {
+  if (!provider) return null;
+  if (Object.hasOwn(integrationProviders, provider)) {
+    return integrationProviders[provider as IntegrationProvider].label;
+  }
+  return findProvider(provider as Parameters<typeof findProvider>[0])?.name ?? provider;
+};
