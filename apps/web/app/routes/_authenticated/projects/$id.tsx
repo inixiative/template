@@ -14,7 +14,7 @@ export const Route = createFileRoute('/_authenticated/projects/$id')({
       context.location.pathname === `/projects/${id}` ||
       context.location.pathname === `/projects/${id}/`
     ) {
-      redirectPreservingContext(context, `/projects/${id}/settings`);
+      redirectPreservingContext(context, `/projects/${id}/integrations`);
     }
   },
   component: Outlet,

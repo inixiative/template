@@ -242,7 +242,7 @@ afterEach(() => {
 });
 
 describe('ProjectsPage & ProjectDetailPage (real ReBAC permissions)', () => {
-  it('groups projects across 3 scopes and gates creation with real ReBAC (member vs admin vs org owner on space)', async () => {
+  it('groups tenant projects into two tabs without Personal and gates creation with real ReBAC', async () => {
     const { entity: user } = await buildUser();
     const { entity: org } = await buildOrganization({ name: 'Acme' });
     const { entity: space } = await buildSpace({ name: 'Core' }, { organization: org });
@@ -263,7 +263,7 @@ describe('ProjectsPage & ProjectDetailPage (real ReBAC permissions)', () => {
 
     listResponses[`/api/v1/organization/${org.id}/projects`] = [orgProject.__serialize()];
 
-    // Org member: can create Personal & Yours in Acme, CANNOT create Acme's projects
+    // Org member: sees tenant tab first, no Personal tab inside tenant, CANNOT create Acme's projects
     await installRealSession({
       user: user.__serialize(),
       organizations: [serializedOrg],
@@ -279,16 +279,8 @@ describe('ProjectsPage & ProjectDetailPage (real ReBAC permissions)', () => {
     );
 
     await screen.findByText('Org API');
-    expect(
-      within(screen.getByTestId('projects-section-personal')).getByRole('button', {
-        name: 'New project in Personal',
-      }),
-    ).toBeDefined();
-    expect(
-      within(screen.getByTestId('projects-section-member')).getByRole('button', {
-        name: 'New project in Yours in Acme',
-      }),
-    ).toBeDefined();
+    expect(screen.queryByTestId('projects-section-personal')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Personal' })).toBeNull();
     expect(
       within(screen.getByTestId('projects-section-tenant')).queryByRole('button', {
         name: "New project in Acme's projects",
@@ -298,6 +290,14 @@ describe('ProjectsPage & ProjectDetailPage (real ReBAC permissions)', () => {
     // Clicking Open forwards the selected project
     fireEvent.click(within(screen.getByTestId('projects-section-tenant')).getByText('Open'));
     expect(openedIds).toEqual([orgProject.id]);
+
+    // Switching to "Yours in Acme" lets the member create a member-owned project
+    fireEvent.click(screen.getByRole('tab', { name: 'Yours in Acme' }));
+    expect(
+      await within(screen.getByTestId('projects-section-member')).findByRole('button', {
+        name: 'New project in Yours in Acme',
+      }),
+    ).toBeDefined();
     cleanup();
 
     // Org admin: CAN create in Acme's projects

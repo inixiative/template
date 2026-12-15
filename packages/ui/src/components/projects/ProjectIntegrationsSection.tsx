@@ -19,6 +19,7 @@ import {
 } from '@template/ui/components/primitives';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
+import { integrationProviderLabel, ownerModelLabel } from '@template/ui/lib/integrationProviders';
 import {
   connectableIntegrationScopesForProject,
   type IntegrationSummaryRecord,
@@ -43,28 +44,35 @@ export type ProjectIntegrationsSectionProps = {
   renderProjectIntegrationResources?: (
     args: ProjectIntegrationResourcesSlotArgs,
   ) => React.ReactNode;
+  onOpenIntegration?: (integrationId: string) => void;
 };
 
 const IntegrationBadges = ({
   provider,
   ownerModel,
+  projectOwnerModel,
 }: {
   provider?: string | null;
   ownerModel?: string | null;
-}) => (
-  <>
-    {provider ? (
-      <Badge variant="outline" className="text-[11px]">
-        {provider}
-      </Badge>
-    ) : null}
-    {ownerModel ? (
-      <Badge variant="secondary" className="text-[11px]">
-        {ownerModel}
-      </Badge>
-    ) : null}
-  </>
-);
+  projectOwnerModel?: string | null;
+}) => {
+  const providerLabel = integrationProviderLabel(provider);
+  const ownerLabel = ownerModel !== projectOwnerModel ? ownerModelLabel(ownerModel) : null;
+  return (
+    <>
+      {providerLabel ? (
+        <Badge variant="outline" className="text-[11px]">
+          {providerLabel}
+        </Badge>
+      ) : null}
+      {ownerLabel ? (
+        <Badge variant="secondary" className="text-[11px]">
+          {ownerLabel}
+        </Badge>
+      ) : null}
+    </>
+  );
+};
 
 const ConnectedIntegrationActions = ({
   displayName,
@@ -91,7 +99,7 @@ const ConnectedIntegrationActions = ({
       onClick={onToggleDetails}
     >
       <Icon icon="lucide:settings-2" className="mr-1.5 h-4 w-4" />
-      {isExpanded ? 'Hide details' : 'Settings & resources'}
+      {isExpanded ? 'Hide' : 'Configure'}
     </Button>
     {canDisconnect ? (
       <Button
@@ -152,6 +160,7 @@ const connectableIntegrationSkeletonItem = (
 export const ProjectIntegrationsSection = ({
   project,
   renderProjectIntegrationResources,
+  onOpenIntegration,
 }: ProjectIntegrationsSectionProps) => {
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
@@ -278,12 +287,25 @@ export const ProjectIntegrationsSection = ({
     (group) => group.isLoading || group.integrations.length > 0,
   );
 
+  const renderIntegrationName = (integrationId: string, label: string) =>
+    onOpenIntegration ? (
+      <button
+        type="button"
+        className="block max-w-full truncate text-left hover:underline"
+        onClick={() => onOpenIntegration(integrationId)}
+      >
+        {label}
+      </button>
+    ) : (
+      label
+    );
+
   const renderConnectableIntegration = (
     integration: (typeof availableGroups)[number]['integrations'][number],
   ) => (
     <ListRow
       key={integration.id}
-      name={integration.name}
+      name={renderIntegrationName(integration.id, integration.name)}
       badges={<IntegrationBadges provider={integration.provider} />}
       actions={
         <SkeletonSized skeleton={connectIntegrationButtonSkeleton}>
@@ -327,6 +349,7 @@ export const ProjectIntegrationsSection = ({
             skeletonItem={connectedIntegrationSkeletonItem}
             renderItem={(pi) => {
               const integration = integrationsById.get(pi.integrationId);
+              const scopesStillLoading = scopeQueries.some((query) => query.isLoading);
               const displayName = integration?.name ?? pi.integrationId;
               const isExpanded = expandedId === pi.id;
               const piRecordForPermissions = {
@@ -339,11 +362,18 @@ export const ProjectIntegrationsSection = ({
                 <ListRow
                   key={pi.id}
                   testId={`connected-project-integration-${pi.id}`}
-                  name={displayName}
+                  name={
+                    !integration && scopesStillLoading ? (
+                      <SkeletonText width="10rem" />
+                    ) : (
+                      renderIntegrationName(pi.integrationId, displayName)
+                    )
+                  }
                   badges={
                     <IntegrationBadges
                       provider={integration?.provider}
                       ownerModel={integration?.ownerModel}
+                      projectOwnerModel={project.ownerModel}
                     />
                   }
                   actions={

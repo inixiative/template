@@ -36,3 +36,24 @@ export const integrationProviders: Record<IntegrationProvider, IntegrationProvid
 export const integrationProviderValues = Object.keys(integrationProviders) as IntegrationProvider[];
 
 export const customIntegration = { label: 'Custom', icon: 'lucide:puzzle' };
+
+export const integrationProviderLabel = (provider?: string | null): string | null => {
+  if (!provider) return null;
+  if (Object.hasOwn(integrationProviders, provider)) {
+    return integrationProviders[provider as IntegrationProvider].label;
+  }
+  return provider;
+};
+
+const ownerModelLabels: Record<string, string> = {
+  User: 'Personal',
+  Organization: 'Organization',
+  Space: 'Space',
+  OrganizationUser: 'Member',
+  SpaceUser: 'Member',
+};
+
+export const ownerModelLabel = (ownerModel?: string | null): string | null => {
+  if (!ownerModel) return null;
+  return ownerModelLabels[ownerModel] ?? ownerModel;
+};

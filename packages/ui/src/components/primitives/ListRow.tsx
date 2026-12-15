@@ -17,17 +17,17 @@ export type ListRowProps = {
 
 export const ListRow = ({ name, badges, secondary, actions, details, testId }: ListRowProps) => (
   <li className="px-4 py-3 text-sm" data-testid={testId}>
-    <div className="flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium">{name}</span>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 truncate font-medium">{name}</span>
           {badges}
         </div>
         {secondary === undefined || secondary === null ? null : (
           <div className="truncate text-xs text-muted-foreground">{secondary}</div>
         )}
       </div>
-      {actions}
+      {actions ? <div className="shrink-0">{actions}</div> : null}
     </div>
     {details}
   </li>

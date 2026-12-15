@@ -7,24 +7,31 @@
 import { Icon } from '@iconify/react';
 import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import { providerAuthenticatesThroughIntegrationFamily } from '@inixiative/integrations/catalog/providerAuthenticatesThroughIntegrationFamily';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
 import type { HydratedRecord, IntegrationOwnerModel } from '@template/db';
-import type {
-  MeCreateIntegrationData,
-  MeReadManyIntegrationsResponse,
-  OrganizationReadManyIntegrationsResponse,
-  SpaceReadManyIntegrationsResponse,
+import {
+  integrationReadManyProjectIntegrations,
+  type MeCreateIntegrationData,
+  type MeReadManyIntegrationsResponse,
+  type OrganizationReadManyIntegrationsResponse,
+  type SpaceReadManyIntegrationsResponse,
 } from '@template/sdk';
 import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 import { settingResourceKindsOf, settingsIn } from '@template/shared/settings';
 import {
+  Badge,
   Button,
-  type Column,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Label,
   Page,
   SkeletonStatus,
   skeletonAttributes,
-  Table,
   Tabs,
   tabElementId,
 } from '@template/ui/components';
@@ -32,12 +39,15 @@ import { CreateIntegrationModal } from '@template/ui/components/settings/CreateI
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import {
   createOptimisticListTarget,
+  OPTIMISTIC_ID,
   useHasTenantMembership,
   useOptimisticMutation,
   useOwnerIntegrationFamilies,
   useOwnerIntegrations,
   useSectionOpen,
 } from '@template/ui/hooks';
+import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
+import { usePrefetchBatchQueries } from '@template/ui/lib/batch/usePrefetchBatchQueries';
 import { invalidateUnfinishedActiveFlow } from '@template/ui/lib/flows/invalidateUnfinishedActiveFlow';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
@@ -52,12 +62,19 @@ import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { partition } from 'lodash-es';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 type Integration =
   | MeReadManyIntegrationsResponse['data'][number]
   | OrganizationReadManyIntegrationsResponse['data'][number]
   | SpaceReadManyIntegrationsResponse['data'][number];
+
+type LinkedProject = {
+  projectIntegrationId: string;
+  projectId: string;
+  projectName: string;
+};
 
 type ProviderStatus = 'connected' | 'notConnected' | 'disabled';
 
@@ -90,20 +107,39 @@ type IntegrationsPageProps = {
   providerFitsOwner?: ProviderFitsOwner;
   actions?: ReactNode;
   onOpenIntegration?: (integration: Integration) => void;
+  onOpenProject?: (projectId: string) => void;
+  integrationsPath?: string;
 };
 
-const columns: Column<IntegrationProvider | null>[] = [
-  { key: 'integration', label: 'Integration' },
-  { key: 'status', label: 'Status' },
-  { key: 'added', label: 'Added' },
-  { key: 'actions', label: <span className="sr-only">Actions</span> },
-];
+const providerStatus = (integrationCount: number, enabled: boolean): ProviderStatus => {
+  if (integrationCount > 0) return 'connected';
+  if (enabled) return 'notConnected';
+  return 'disabled';
+};
 
-const actionCellClassName = 'w-px whitespace-nowrap px-2 py-1 text-right';
+const providerDisplayState = ({
+  provider,
+  integrationCount,
+  canConnect,
+  isError,
+}: {
+  provider: IntegrationProvider | null;
+  integrationCount: number;
+  canConnect: boolean;
+  isError: boolean;
+}) => {
+  const enabled = canConnect && !isError;
+  const { label, icon } = provider ? integrationProviders[provider] : customIntegration;
+  const status = statusLabels[providerStatus(integrationCount, enabled)];
+  const isInbound = Boolean(provider && findProvider(provider)?.inbound);
+  const showConnectButton = !isInbound || enabled;
+  return { enabled, label, icon, status, showConnectButton };
+};
 
-type IntegrationProviderRowsProps = {
+type ConnectedProviderGroupProps = {
   provider: IntegrationProvider | null;
   integrations: Integration[];
+  linkedProjectsByIntegrationId: ReadonlyMap<string, readonly LinkedProject[]>;
   isLoading: boolean;
   isError: boolean;
   canConnect: boolean;
@@ -113,17 +149,14 @@ type IntegrationProviderRowsProps = {
   renderConnect: (close: () => void) => ReactNode;
   onDelete: (integration: Integration) => void;
   onOpenIntegration?: (integration: Integration) => void;
+  onOpenProject: (projectId: string) => void;
+  integrationsPath: string;
 };
 
-const providerStatus = (integrationCount: number, enabled: boolean): ProviderStatus => {
-  if (integrationCount > 0) return 'connected';
-  if (enabled) return 'notConnected';
-  return 'disabled';
-};
-
-const IntegrationProviderRows = ({
+const ConnectedProviderGroup = ({
   provider,
   integrations,
+  linkedProjectsByIntegrationId,
   isLoading,
   isError,
   canConnect,
@@ -133,46 +166,277 @@ const IntegrationProviderRows = ({
   renderConnect,
   onDelete,
   onOpenIntegration,
-}: IntegrationProviderRowsProps) => {
+  onOpenProject,
+  integrationsPath,
+}: ConnectedProviderGroupProps) => {
   const [isConnectOpen, setConnectOpen] = useSectionOpen(sectionId);
+  const [expandedGroupOverride, setExpandedGroupOverride] = useState<boolean | null>(null);
   const [openSettingsIntegrationId, setOpenSettingsIntegrationId] = useState<string | null>(null);
+  const [openProjectsIntegrationId, setOpenProjectsIntegrationId] = useState<string | null>(null);
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
-  const enabled = canConnect && !isError;
-  const { label, icon } = provider ? integrationProviders[provider] : customIntegration;
-  const status = statusLabels[providerStatus(integrations.length, enabled)];
+  const { enabled, label, icon, status, showConnectButton } = providerDisplayState({
+    provider,
+    integrationCount: integrations.length,
+    canConnect,
+    isError,
+  });
+  const isCollapsible = integrations.length > 2;
+  const isGroupExpanded = expandedGroupOverride ?? !isCollapsible;
   const connectPanel = isConnectOpen && enabled && renderConnect(() => setConnectOpen(false));
 
   return (
-    <>
-      <tr className="bg-muted/20">
-        <th scope="rowgroup" className="w-full max-w-0 px-4 py-1.5 text-left font-normal">
-          <div className="flex h-7 items-center gap-2.5">
-            <Icon icon={icon} className="h-4 w-4 shrink-0" aria-hidden />
-            <span className="min-w-0 truncate text-sm font-medium">{label}</span>
-            {integrations.length > 0 ? (
-              <span className="font-mono text-[11px] text-muted-foreground">
-                {integrations.length}
-                <span className="sr-only"> connected</span>
-              </span>
-            ) : null}
-          </div>
-        </th>
-        <td className="px-4 py-1.5">
-          {provider && !isError && (
+    <div
+      data-key={provider ?? 'custom'}
+      className="divide-y overflow-hidden rounded-lg border bg-card/50"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-muted/25 px-4 py-2.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <Icon icon={icon} className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate text-sm font-medium">{label}</span>
+          <Badge variant="secondary" className="font-mono text-[11px]">
+            {integrations.length}
+            <span className="sr-only"> connected</span>
+          </Badge>
+          {provider && !isError ? (
             <span
               className="font-mono text-[11px] text-muted-foreground"
               {...skeletonAttributes(isLoading)}
             >
               {status}
             </span>
-          )}
-        </td>
-        <td />
-        <td className={actionCellClassName}>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {isCollapsible ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={isGroupExpanded}
+              onClick={() => setExpandedGroupOverride(!isGroupExpanded)}
+            >
+              <Icon
+                icon={isGroupExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'}
+                className="mr-1 h-4 w-4"
+              />
+              {isGroupExpanded ? 'Hide' : `Show ${integrations.length}`}
+            </Button>
+          ) : null}
+          {showConnectButton ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!enabled}
+              aria-label={provider ? `Connect ${label}` : 'Add custom'}
+              onClick={() => setConnectOpen(true)}
+            >
+              <Icon icon="lucide:plus" className="h-4 w-4" />
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {isGroupExpanded
+        ? integrations.map((integration) => {
+            const linkedProjects = linkedProjectsByIntegrationId.get(integration.id) ?? [];
+            const isProjectsOpen = openProjectsIntegrationId === integration.id;
+            const isSettingsOpen =
+              hasIntegrationSettings && openSettingsIntegrationId === integration.id;
+
+            return (
+              <div
+                key={integration.id}
+                data-testid="integration-row"
+                className="px-4 py-2.5 transition-colors hover:bg-muted/25"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+                    {onOpenIntegration ? (
+                      <button
+                        type="button"
+                        className="min-w-0 max-w-full truncate text-left text-sm font-medium hover:underline"
+                        onClick={() => onOpenIntegration(integration)}
+                      >
+                        {integration.name}
+                      </button>
+                    ) : (
+                      <span className="min-w-0 truncate text-sm font-medium">
+                        {integration.name}
+                      </span>
+                    )}
+                    {linkedProjects.length > 0 ? (
+                      <button
+                        type="button"
+                        aria-expanded={isProjectsOpen}
+                        onClick={() =>
+                          setOpenProjectsIntegrationId((current) =>
+                            current === integration.id ? null : integration.id,
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        <span>
+                          {linkedProjects.length}{' '}
+                          {linkedProjects.length === 1 ? 'project' : 'projects'}
+                        </span>
+                        <Icon
+                          icon={isProjectsOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'}
+                          className="h-3 w-3"
+                          aria-hidden
+                        />
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="mr-1 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                      {new Date(integration.createdAt).toLocaleDateString()}
+                    </span>
+                    {integration.integrationFamilyId ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Family settings for ${integration.name}`}
+                        title="Family settings"
+                        onClick={() =>
+                          navigateKeepingSearchParams(
+                            `${integrationsPath}/families/${integration.integrationFamilyId}`,
+                            'context',
+                          )
+                        }
+                      >
+                        <Icon icon="lucide:network" className="h-4 w-4" />
+                      </Button>
+                    ) : null}
+                    {hasIntegrationSettings ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Settings for ${integration.name}`}
+                        onClick={() =>
+                          setOpenSettingsIntegrationId((current) =>
+                            current === integration.id ? null : integration.id,
+                          )
+                        }
+                      >
+                        <Icon icon="lucide:settings" className="h-4 w-4" />
+                      </Button>
+                    ) : null}
+                    {canManage ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Delete ${integration.name}`}
+                        onClick={() => onDelete(integration)}
+                      >
+                        <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+
+                {isProjectsOpen && linkedProjects.length > 0 ? (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t pt-2.5">
+                    <span className="mr-1 text-xs text-muted-foreground">Linked projects:</span>
+                    {linkedProjects.map((project) => (
+                      <button
+                        key={project.projectIntegrationId}
+                        type="button"
+                        onClick={() => onOpenProject(project.projectId)}
+                        className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                      >
+                        <Icon
+                          icon="lucide:folder-git-2"
+                          className="h-3 w-3 text-muted-foreground"
+                        />
+                        {project.projectName}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                {isSettingsOpen ? (
+                  <div className="mt-3 border-t pt-3">
+                    <SettingTreeView
+                      target={{
+                        model: 'Integration',
+                        id: integration.id,
+                        record: integration as unknown as HydratedRecord,
+                        integrationProvider: integration.provider ?? undefined,
+                      }}
+                      title={`${integration.name} settings`}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            );
+          })
+        : null}
+
+      {connectPanel ? <div className="p-4">{connectPanel}</div> : null}
+    </div>
+  );
+};
+
+type AvailableProviderTileProps = {
+  provider: IntegrationProvider | null;
+  isLoading: boolean;
+  isError: boolean;
+  canConnect: boolean;
+  sectionId: string;
+  renderConnect: (close: () => void) => ReactNode;
+};
+
+const AvailableProviderTile = ({
+  provider,
+  isLoading,
+  isError,
+  canConnect,
+  sectionId,
+  renderConnect,
+}: AvailableProviderTileProps) => {
+  const [isConnectOpen, setConnectOpen] = useSectionOpen(sectionId);
+  const { enabled, label, icon, status, showConnectButton } = providerDisplayState({
+    provider,
+    integrationCount: 0,
+    canConnect,
+    isError,
+  });
+  const connectPanel = isConnectOpen && enabled && renderConnect(() => setConnectOpen(false));
+
+  return (
+    <div
+      data-key={provider ?? 'custom'}
+      className={
+        connectPanel
+          ? 'col-span-full space-y-3 rounded-lg border bg-card/60 p-3.5'
+          : 'rounded-lg border bg-card/40 p-3 transition-colors hover:bg-muted/25'
+      }
+    >
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Icon icon={icon} className="h-4 w-4 shrink-0" aria-hidden />
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="truncate text-sm font-medium">{label}</span>
+            {provider && !isError ? (
+              <span
+                className="shrink-0 font-mono text-[11px] text-muted-foreground"
+                {...skeletonAttributes(isLoading)}
+              >
+                {status}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        {showConnectButton ? (
           <Button
-            variant="ghost"
+            type="button"
+            variant="outline"
             size="sm"
             disabled={!enabled}
             aria-label={provider ? `Connect ${label}` : 'Add custom'}
@@ -180,96 +444,10 @@ const IntegrationProviderRows = ({
           >
             <Icon icon="lucide:plus" className="h-4 w-4" />
           </Button>
-        </td>
-      </tr>
-      {integrations.map((integration) => (
-        <Fragment key={integration.id}>
-          <tr data-testid="integration-row" className="transition-colors hover:bg-muted/40">
-            <td className="w-full max-w-0 py-1 pl-11 pr-4">
-              {onOpenIntegration ? (
-                <button
-                  type="button"
-                  className="block max-w-full truncate text-sm hover:underline"
-                  onClick={() => onOpenIntegration(integration)}
-                >
-                  {integration.name}
-                </button>
-              ) : (
-                <span className="block truncate text-sm">{integration.name}</span>
-              )}
-            </td>
-            <td />
-            <td className="whitespace-nowrap px-4 py-1 font-mono text-[11px] text-muted-foreground">
-              {new Date(integration.createdAt).toLocaleDateString()}
-            </td>
-            <td className={actionCellClassName}>
-              {integration.integrationFamilyId ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Family settings for ${integration.name}`}
-                  title="Family settings"
-                  onClick={() =>
-                    navigateKeepingSearchParams(
-                      `/settings/integrations/families/${integration.integrationFamilyId}`,
-                      'context',
-                    )
-                  }
-                >
-                  <Icon icon="lucide:network" className="h-4 w-4" />
-                </Button>
-              ) : null}
-              {hasIntegrationSettings ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Settings for ${integration.name}`}
-                  onClick={() =>
-                    setOpenSettingsIntegrationId((current) =>
-                      current === integration.id ? null : integration.id,
-                    )
-                  }
-                >
-                  <Icon icon="lucide:settings" className="h-4 w-4" />
-                </Button>
-              ) : null}
-              {canManage && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Delete ${integration.name}`}
-                  onClick={() => onDelete(integration)}
-                >
-                  <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
-                </Button>
-              )}
-            </td>
-          </tr>
-          {hasIntegrationSettings && openSettingsIntegrationId === integration.id ? (
-            <tr>
-              <td colSpan={columns.length} className="pb-3 pl-11 pr-4">
-                <SettingTreeView
-                  target={{
-                    model: 'Integration',
-                    id: integration.id,
-                    record: integration as unknown as HydratedRecord,
-                    integrationProvider: integration.provider ?? undefined,
-                  }}
-                  title={`${integration.name} settings`}
-                />
-              </td>
-            </tr>
-          ) : null}
-        </Fragment>
-      ))}
-      {connectPanel ? (
-        <tr>
-          <td colSpan={columns.length} className="px-4 pb-3">
-            {connectPanel}
-          </td>
-        </tr>
-      ) : null}
-    </>
+        ) : null}
+      </div>
+      {connectPanel ? <div className="border-t pt-3">{connectPanel}</div> : null}
+    </div>
   );
 };
 
@@ -282,6 +460,8 @@ type IntegrationOwnerSectionProps = {
   title?: string;
   description?: string;
   onOpenIntegration?: (integration: Integration) => void;
+  onOpenProject: (projectId: string) => void;
+  integrationsPath: string;
 };
 
 const IntegrationOwnerSection = ({
@@ -293,8 +473,11 @@ const IntegrationOwnerSection = ({
   title,
   description,
   onOpenIntegration,
+  onOpenProject,
+  integrationsPath,
 }: IntegrationOwnerSectionProps) => {
   const queryClient = useQueryClient();
+  const [providerSearch, setProviderSearch] = useState('');
   const permissions = useAppStore((state) => state.permissions);
   const { catalog } = useSettingCatalog();
   const hasIntegrationSettings = (provider: IntegrationProvider | null) =>
@@ -312,6 +495,46 @@ const IntegrationOwnerSection = ({
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
+
+  const persistedIntegrations = useMemo(
+    () => ownerIntegrations.integrations.filter((integration) => integration.id !== OPTIMISTIC_ID),
+    [ownerIntegrations.integrations],
+  );
+  const linkedProjectQueries = useMemo(
+    () =>
+      persistedIntegrations.map((integration) => ({
+        ...apiBatchQuery(integrationReadManyProjectIntegrations<true>, {
+          path: { id: integration.id },
+          query: { pageSize: 100 },
+        }),
+        retry: false,
+        throwOnError: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        meta: { skipErrorToast: true },
+      })),
+    [persistedIntegrations],
+  );
+  usePrefetchBatchQueries(linkedProjectQueries);
+  const linkedProjectResults = useQueries({ queries: linkedProjectQueries });
+
+  const linkedProjectsByIntegrationId = useMemo(() => {
+    const map = new Map<string, LinkedProject[]>();
+    persistedIntegrations.forEach((integration, index) => {
+      const rows = linkedProjectResults[index]?.data?.data ?? [];
+      if (!rows.length) return;
+      map.set(
+        integration.id,
+        rows.map((row) => ({
+          projectIntegrationId: row.id,
+          projectId: row.projectId,
+          projectName: row.project?.name ?? row.projectId,
+        })),
+      );
+    });
+    return map;
+  }, [persistedIntegrations, linkedProjectResults]);
+
   const integrationsOfProvider = (provider: IntegrationProvider | null) =>
     ownerIntegrations.integrations.filter((integration) => integration.provider === provider);
   const canManage =
@@ -370,16 +593,15 @@ const IntegrationOwnerSection = ({
         providerAuthenticatesThroughIntegrationFamily(provider)
       )
         return (
-          <div className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
             <span>
               {integrationProviders[provider].label} signs in through a {integrationFamilyName(key)}{' '}
               family. Set one up first.
             </span>
             <Button
+              type="button"
               size="sm"
-              onClick={() =>
-                navigateKeepingSearchParams('/settings/integrations/families', 'context')
-              }
+              onClick={() => navigateKeepingSearchParams(`${integrationsPath}/families`, 'context')}
             >
               Set up a {integrationFamilyName(key)} family
             </Button>
@@ -414,55 +636,116 @@ const IntegrationOwnerSection = ({
   const fittingProviders = integrationProviderValues.filter((provider) =>
     providerFitsOwner(provider, integrationQueries.owner.ownerModel),
   );
-  const providers = [
-    ...fittingProviders.filter((provider) => integrationsOfProvider(provider).length > 0),
-    ...fittingProviders.filter((provider) => integrationsOfProvider(provider).length === 0),
-    null,
-  ];
-
-  const renderSectionHeading = () => {
-    if (title)
-      return (
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-semibold">{title}</h2>
-          {description ? (
-            <span className="truncate text-xs text-muted-foreground">{description}</span>
-          ) : null}
-        </div>
-      );
-    if (description) return <p className="text-xs text-muted-foreground">{description}</p>;
-    return null;
+  const allProviders: Array<IntegrationProvider | null> = [...fittingProviders, null];
+  const [connectedProviders, availableProviders] = partition(
+    allProviders,
+    (provider) => integrationsOfProvider(provider).length > 0,
+  );
+  const searchedName = providerSearch.trim().toLowerCase();
+  const matchesSearch = (provider: IntegrationProvider | null) => {
+    if (!searchedName) return true;
+    const label = provider ? integrationProviders[provider].label : customIntegration.label;
+    return label.toLowerCase().includes(searchedName);
   };
+  const filteredAvailable = availableProviders.filter(matchesSearch);
+  const searchMatchedConnected =
+    searchedName !== '' && connectedProviders.some((provider) => matchesSearch(provider));
+  const providerSearchId = `${sectionIdPrefix}provider-search`;
 
   return (
-    <section className="space-y-2" data-testid={`integrations-section-${sectionKey}`}>
-      {renderSectionHeading()}
+    <section className="space-y-6" data-testid={`integrations-section-${sectionKey}`}>
+      {title || description ? (
+        <div className="space-y-0.5">
+          {title ? <h2 className="text-sm font-semibold">{title}</h2> : null}
+          {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        </div>
+      ) : null}
+
       <SkeletonStatus isLoading={ownerIntegrations.isLoading} />
       {ownerIntegrations.isError ? (
         <p role="alert" className="text-xs text-destructive">
           Integrations could not be loaded.
         </p>
       ) : null}
-      <Table
-        columns={columns}
-        data={providers}
-        keyExtractor={(provider) => provider ?? 'custom'}
-        renderItemRows={(provider) => (
-          <IntegrationProviderRows
-            provider={provider}
-            integrations={integrationsOfProvider(provider)}
-            isLoading={ownerIntegrations.isLoading}
-            isError={ownerIntegrations.isError}
-            canConnect={provider ? canConnectProvider(provider) : canManage}
-            canManage={canManage}
-            hasIntegrationSettings={hasIntegrationSettings(provider)}
-            sectionId={`${sectionIdPrefix}${provider ? `connect-${provider}` : 'add-custom'}`}
-            renderConnect={renderConnect(provider)}
-            onDelete={handleDelete}
-            onOpenIntegration={onOpenIntegration}
-          />
-        )}
-      />
+
+      {connectedProviders.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Connected integrations</CardTitle>
+            <CardDescription>
+              Connected accounts and services. Expand a project count to jump straight to linked
+              projects.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {connectedProviders.map((provider) => (
+              <ConnectedProviderGroup
+                key={provider ?? 'custom'}
+                provider={provider}
+                integrations={integrationsOfProvider(provider)}
+                linkedProjectsByIntegrationId={linkedProjectsByIntegrationId}
+                isLoading={ownerIntegrations.isLoading}
+                isError={ownerIntegrations.isError}
+                canConnect={provider ? canConnectProvider(provider) : canManage}
+                canManage={canManage}
+                hasIntegrationSettings={hasIntegrationSettings(provider)}
+                sectionId={`${sectionIdPrefix}${provider ? `connect-${provider}` : 'add-custom'}`}
+                renderConnect={renderConnect(provider)}
+                onDelete={handleDelete}
+                onOpenIntegration={onOpenIntegration}
+                onOpenProject={onOpenProject}
+                integrationsPath={integrationsPath}
+              />
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between space-y-0">
+          <div className="space-y-1">
+            <CardTitle>Available integrations</CardTitle>
+            <CardDescription>Connect another service or add a custom integration.</CardDescription>
+          </div>
+          {availableProviders.length > 4 ? (
+            <div className="w-full sm:w-64">
+              <Label htmlFor={providerSearchId} className="sr-only">
+                Search providers
+              </Label>
+              <Input
+                id={providerSearchId}
+                type="search"
+                value={providerSearch}
+                onChange={(event) => setProviderSearch(event.target.value)}
+                placeholder="Search providers…"
+              />
+            </div>
+          ) : null}
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {filteredAvailable.length > 0 ? (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {filteredAvailable.map((provider) => (
+                <AvailableProviderTile
+                  key={provider ?? 'custom'}
+                  provider={provider}
+                  isLoading={ownerIntegrations.isLoading}
+                  isError={ownerIntegrations.isError}
+                  canConnect={provider ? canConnectProvider(provider) : canManage}
+                  sectionId={`${sectionIdPrefix}${provider ? `connect-${provider}` : 'add-custom'}`}
+                  renderConnect={renderConnect(provider)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {searchMatchedConnected
+                ? `Already connected above for "${providerSearch.trim()}".`
+                : `No providers match "${providerSearch.trim()}".`}
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </section>
   );
 };
@@ -480,8 +763,13 @@ export const IntegrationsPage = ({
   providerFitsOwner = everyProviderFitsEveryOwner,
   actions,
   onOpenIntegration,
+  onOpenProject,
+  integrationsPath = '/settings/integrations',
 }: IntegrationsPageProps) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
+  const navigateKeepingSearchParams = useAppStore(
+    (state) => state.navigation.navigateKeepingSearchParams,
+  );
   const tenant = context.space ?? context.organization;
   const hasMembership = useHasTenantMembership(context);
   const { hash } = useLocation();
@@ -492,6 +780,13 @@ export const IntegrationsPage = ({
   }, [hash]);
 
   const activeTab: TenantTab = hasMembership ? selectedTab : 'tenant';
+  const handleOpenProject = (projectId: string) => {
+    if (onOpenProject) {
+      onOpenProject(projectId);
+      return;
+    }
+    navigateKeepingSearchParams(`/projects/${projectId}/integrations`, 'context');
+  };
 
   const renderOwnerSections = () => {
     if (!tenant)
@@ -501,6 +796,8 @@ export const IntegrationsPage = ({
           connectFlows={connectFlows}
           providerFitsOwner={providerFitsOwner}
           onOpenIntegration={onOpenIntegration}
+          onOpenProject={handleOpenProject}
+          integrationsPath={integrationsPath}
           sectionKey="user"
         />
       );
@@ -524,6 +821,8 @@ export const IntegrationsPage = ({
                 connectFlows={connectFlows}
                 providerFitsOwner={providerFitsOwner}
                 onOpenIntegration={onOpenIntegration}
+                onOpenProject={handleOpenProject}
+                integrationsPath={integrationsPath}
                 sectionKey="member"
                 description={`Services connected as you within ${tenant.name}. Only you and its owners see them.`}
               />
@@ -534,6 +833,8 @@ export const IntegrationsPage = ({
                 connectFlows={connectFlows}
                 providerFitsOwner={providerFitsOwner}
                 onOpenIntegration={onOpenIntegration}
+                onOpenProject={handleOpenProject}
+                integrationsPath={integrationsPath}
                 sectionKey="tenant"
                 description={`Services connected for all of ${tenant.name}.`}
               />
@@ -547,6 +848,8 @@ export const IntegrationsPage = ({
         connectFlows={connectFlows}
         providerFitsOwner={providerFitsOwner}
         onOpenIntegration={onOpenIntegration}
+        onOpenProject={handleOpenProject}
+        integrationsPath={integrationsPath}
         sectionKey="tenant"
         title={`${tenant.name}'s integrations`}
         description={`Services connected for all of ${tenant.name}.`}

@@ -56,6 +56,10 @@ type ApiRequest = ListRequest | { method: 'POST' | 'DELETE'; path: string; body?
 
 let stored: Record<string, StoredIntegration[]>;
 let storedFamilies: Record<string, Record<string, unknown>[]>;
+let storedProjectIntegrations: Record<
+  string,
+  Array<{ id: string; projectId: string; project?: { id: string; name: string } }>
+>;
 let requests: ApiRequest[];
 let permissionChecks: Array<{ model: string; id: unknown; action: unknown }>;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
@@ -94,12 +98,14 @@ const setTenantContextAndStubManagePermission = (
 type RenderPageOptions = {
   connectFlows?: IntegrationConnectFlows;
   providerFitsOwner?: ProviderFitsOwner;
+  onOpenProject?: (projectId: string) => void;
   entry?: string;
 };
 
 const pageElement = ({
   connectFlows,
   providerFitsOwner,
+  onOpenProject,
   entry = '/settings/integrations',
 }: RenderPageOptions = {}) => (
   <QueryClientProvider client={client}>
@@ -107,7 +113,11 @@ const pageElement = ({
       router={createRouter({
         routeTree: createRootRoute({
           component: () => (
-            <IntegrationsPage connectFlows={connectFlows} providerFitsOwner={providerFitsOwner} />
+            <IntegrationsPage
+              connectFlows={connectFlows}
+              providerFitsOwner={providerFitsOwner}
+              onOpenProject={onOpenProject}
+            />
           ),
         }),
         history: createMemoryHistory({ initialEntries: [entry] }),
@@ -122,11 +132,11 @@ const ownerSection = (sectionKey: string) =>
   within(screen.getByTestId(`integrations-section-${sectionKey}`));
 
 const providerItems = (container: HTMLElement = document.body) => [
-  ...container.querySelectorAll<HTMLElement>('tbody[data-key]'),
+  ...container.querySelectorAll<HTMLElement>('[data-key]'),
 ];
 
 const providerItem = (provider: string, container: HTMLElement = document.body) => {
-  const item = container.querySelector<HTMLElement>(`tbody[data-key="${provider}"]`);
+  const item = container.querySelector<HTMLElement>(`[data-key="${provider}"]`);
   if (!item) throw new Error(`No ${provider} item`);
   return item;
 };
@@ -160,6 +170,7 @@ beforeEach(async () => {
   owner = (await buildUser()).entity;
   stored = {};
   storedFamilies = {};
+  storedProjectIntegrations = {};
   requests = [];
   permissionChecks = [];
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -167,6 +178,34 @@ beforeEach(async () => {
     const request = input as Request;
     const url = new URL(request.url);
     const path = url.pathname;
+    if (request.method === 'POST' && path === '/api/v1/batch') {
+      const payload = (await request.json()) as {
+        requests: Array<{ id: string; method: string; path: string }>;
+      };
+      const results = (payload.requests ?? []).map((item) => {
+        const itemPath = item.path.split('?')[0] ?? item.path;
+        if (item.method === 'GET' && itemPath.endsWith('/projectIntegrations')) {
+          const rows = storedProjectIntegrations[itemPath] ?? [];
+          return {
+            id: item.id,
+            status: 200,
+            body: {
+              data: rows,
+              pagination: { page: 1, pageSize: 100, total: rows.length, totalPages: 1 },
+            },
+          };
+        }
+        return { id: item.id, status: 404, body: { message: 'Not found' } };
+      });
+      return Response.json({ data: { results } });
+    }
+    if (request.method === 'GET' && path.endsWith('/projectIntegrations')) {
+      const rows = storedProjectIntegrations[path] ?? [];
+      return Response.json({
+        data: rows,
+        pagination: { page: 1, pageSize: 100, total: rows.length, totalPages: 1 },
+      });
+    }
     if (request.method === 'GET' && path === '/api/v1/setting/info') {
       return Response.json({
         data: {
@@ -363,7 +402,7 @@ describe('IntegrationsPage', () => {
     expect(within(providerItem('linear')).queryByTestId('integration-row')).toBeNull();
   });
 
-  it('lists every integration of a provider as its own row', async () => {
+  it('collapses large provider groups by default and reveals every integration when expanded', async () => {
     const repos: StoredIntegration[] = [];
     for (let index = 1; index <= 102; index++) {
       repos.push(
@@ -378,13 +417,32 @@ describe('IntegrationsPage', () => {
       await buildStoredIntegrationRow('Team chat', 'slack'),
     ];
     renderPage();
-    await screen.findByText('Repo 102', {}, { timeout: 5_000 });
+    await screen.findByText('Team chat');
+    const github = within(providerItem('githubOrganization'));
+    expect(github.queryAllByTestId('integration-row')).toHaveLength(0);
+    fireEvent.click(github.getByRole('button', { name: 'Show 102' }));
+    await github.findByText('Repo 102', {}, { timeout: 5_000 });
 
-    expect(
-      within(providerItem('githubOrganization')).getAllByTestId('integration-row'),
-    ).toHaveLength(102);
+    expect(github.getAllByTestId('integration-row')).toHaveLength(102);
     expect(within(providerItem('slack')).getAllByTestId('integration-row')).toHaveLength(1);
     expect(listRequests()).toHaveLength(1);
+  });
+
+  it('shows batched linked project counts and jumps to a project when expanded', async () => {
+    const github = await buildStoredIntegrationRow('Acme GitHub', 'githubOrganization');
+    stored['/api/v1/me/integrations'] = [github];
+    storedProjectIntegrations[`/api/v1/integration/${github.id}/projectIntegrations`] = [
+      { id: 'pi-1', projectId: 'proj-alpha', project: { id: 'proj-alpha', name: 'Alpha' } },
+      { id: 'pi-2', projectId: 'proj-beta', project: { id: 'proj-beta', name: 'Beta' } },
+    ];
+    const openedProjects: string[] = [];
+    renderPage({ onOpenProject: (projectId) => openedProjects.push(projectId) });
+    await screen.findByText('Acme GitHub');
+
+    const countButton = await screen.findByRole('button', { name: '2 projects' });
+    fireEvent.click(countButton);
+    fireEvent.click(await screen.findByRole('button', { name: 'Alpha' }));
+    expect(openedProjects).toEqual(['proj-alpha']);
   });
 
   it('shows your own integrations only on the personal page, and a tenant page only its member and tenant ones', async () => {
