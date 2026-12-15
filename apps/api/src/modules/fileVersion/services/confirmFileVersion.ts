@@ -83,21 +83,21 @@ export const confirmFileVersion = async (
   const artifact = await fetchArtifactOrThrow(fileVersion.artifactId);
   validateFileArtifact(artifact);
 
-  const lock = makeLock({
+  const lockOptions = {
     ...CONFIRM_LOCK,
     service: 'fileVersion:confirm',
     identifier: fileVersion.id,
-  });
-  await lock.acquire({
+  };
+  const acquireOptions = {
     waitMs: CONFIRM_LOCK_WAIT_MS,
     onTimeout: () =>
       makeError({
         status: 409,
         message: 'Another confirmation for this file version is still in progress; please retry',
       }),
-  });
+  };
 
-  try {
+  const runConfirm = async (): Promise<PublicFileVersion> => {
     const latest = await fetchReadableFileVersionByIdOrThrow(permix, artifact, fileVersion.id);
     if (latest.status === FileVersionStatus.active) {
       validateActiveSha256Matches(latest, input.sha256);
@@ -162,6 +162,14 @@ export const confirmFileVersion = async (
     } finally {
       if (!promoted) await deleteObjectBestEffort(targetKey);
     }
+  };
+
+  if (db.isInTxn()) return db.withLockUntilSettled(lockOptions, runConfirm, acquireOptions);
+
+  const lock = makeLock(lockOptions);
+  await lock.acquire(acquireOptions);
+  try {
+    return await runConfirm();
   } finally {
     await lock.release();
   }

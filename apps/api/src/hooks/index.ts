@@ -40,7 +40,6 @@ export const registerHooks = () => {
   registerMemberSelfGrantHook();
   registerRulesHook();
   registerAttributeValidationHook();
-  // why: fileVersionNumber must precede auditLog so audit rows record the allocated version rather than 0.
   registerFileVersionNumberHook();
   registerAuditLogHook();
   registerEmailVersioningHook();

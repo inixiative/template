@@ -449,8 +449,10 @@ describe('artifact actions', () => {
       expect(placements[0]!.operateAccess).toBe('private');
     });
 
-    it('a receiver refusing the pointer leaves the sender a copy', async () => {
+    it('a receiver refusing the pointer leaves the sender a copy with version history', async () => {
       const file = await userFile(stranger);
+      await createFileVersion({ artifactId: file.id, version: 1 });
+      await createFileVersion({ artifactId: file.id, version: 2 });
       const inquiry = await transferTo(file, stranger, true);
       await adminFetch(
         post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
@@ -470,6 +472,11 @@ describe('artifact actions', () => {
         },
       });
       expect(copies).toHaveLength(1);
+      const copiedVersions = await db.fileVersion.findMany({
+        where: { artifactId: copies[0]!.id },
+        orderBy: { version: 'asc' },
+      });
+      expect(copiedVersions.map((v) => v.version)).toEqual([1, 2]);
     });
 
     it("an org manager can't transfer a member's OrganizationUser-owned artifact out", async () => {

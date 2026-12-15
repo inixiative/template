@@ -94,7 +94,7 @@ export const copyArtifactInto = async (
 };
 
 export const copyArtifact = async (permix: Permix, input: CopyArtifactInput): Promise<Artifact> => {
-  const { source, name, includeHistory = false } = input;
+  const { source, name, includeHistory } = input;
   validateNotRootArtifact(source, 'Root container cannot be copied');
 
   let targetContainer: Artifact;

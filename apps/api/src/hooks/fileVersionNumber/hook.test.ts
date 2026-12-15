@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { ArtifactKind, FileVersionStatus } from '@template/db/generated/client/enums';
-import { createArtifact, createUser } from '@template/db/test';
+import { createArtifact, createFileVersion, createUser } from '@template/db/test';
 import { fileStorageKey, fileStorageKeyNamespace } from '@template/shared/artifact';
 
 describe('fileVersionNumber hook', () => {
@@ -24,16 +24,16 @@ describe('fileVersionNumber hook', () => {
     const fileA = await createFile();
     const fileB = await createFile();
 
-    const a1 = await db.fileVersion.create({ data: versionRow(fileA.id) });
-    const a2 = await db.fileVersion.create({ data: versionRow(fileA.id) });
-    const b1 = await db.fileVersion.create({ data: versionRow(fileB.id) });
+    const { entity: a1 } = await createFileVersion({ artifactId: fileA.id, version: 0 });
+    const { entity: a2 } = await createFileVersion({ artifactId: fileA.id, version: 0 });
+    const { entity: b1 } = await createFileVersion({ artifactId: fileB.id, version: 0 });
 
     expect(a1.version).toBe(1);
     expect(a2.version).toBe(2);
     expect(b1.version).toBe(1);
 
     await db.fileVersion.update({ where: { id: a2.id }, data: { deletedAt: new Date() } });
-    const a3 = await db.fileVersion.create({ data: versionRow(fileA.id) });
+    const { entity: a3 } = await createFileVersion({ artifactId: fileA.id, version: 0 });
     expect(a3.version).toBe(3);
   });
 
