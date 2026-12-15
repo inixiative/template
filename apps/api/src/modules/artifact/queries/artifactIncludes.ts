@@ -5,6 +5,7 @@
  * @uses infrastructure:prisma
  */
 import type { Prisma } from '@template/db';
+import { FileVersionStatus } from '@template/db/generated/client/enums';
 
 export const includeArtifactDetail = {
   artifactPlacementsAsArtifact: {
@@ -41,4 +42,10 @@ export const includeArtifactDetail = {
   artifactPermissions: { orderBy: { createdAt: 'asc' as const } },
   artifactEffectivePermissions: { include: { artifactPermission: true } },
   resourceBindings: { orderBy: { createdAt: 'asc' as const } },
+  fileVersions: {
+    where: { status: FileVersionStatus.active },
+    omit: { key: true },
+    orderBy: { version: 'desc' as const },
+    take: 1,
+  },
 } satisfies Prisma.ArtifactInclude;

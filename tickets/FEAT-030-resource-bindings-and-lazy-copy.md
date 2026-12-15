@@ -5,11 +5,11 @@
 
 ## Scope
 
-Build the usage layer (`ResourceBinding`), copy-on-revoke protection, and background sweeper on top of the schema columns landed in `FEAT-009` (`ResourceBinding`, `ArtifactPermission.preserveOnRevoke`, `ArtifactPermission.fromVersion`, `File.sourceFileId`):
+Build the usage layer (`ResourceBinding`), copy-on-revoke protection, and background sweeper on top of the schema columns landed in `FEAT-009` and `FEAT-029` (`ResourceBinding`, `ArtifactPermission.preserveOnRevoke`, `ArtifactPermission.fromVersion`):
 
 - **ResourceBinding routes & invariants:** add the `ResourceBinding` type registry (`packages/shared/src/resourceBinding/`) and bind/unbind an artifact to a `User`, `Organization`, `Space`, or `CustomerRelationship` (`logo`, `avatar`, `banner`, `tracking`, etc.); enforce `cardinality`, `accepts`, and `requiresPublic`; wire `removeAllBindings` on resource delete.
 - **Workflow integration:** replace URL columns for avatars/logos/banners with `ResourceBinding`s.
-- **Lazy copy (copy-on-revoke):** when a grant is revoked (or source artifact deleted, or `ArtifactPermission.fromVersion` is moved forward to revoke access to older versions) and either an active `ResourceBinding` depends on it or `preserveOnRevoke = true`, fork a snapshot `Artifact` + `File` (`sourceFileId` pointing to original) with pending `FileVersion`s `>= fromVersion` (or the versions being revoked), owned by the grantee, and repoint dependent `ResourceBinding`s.
-- **Single `FileVersion.status` sweeper:** background job handling stale `pending` uploads, copying bytes for pending lazy-copy snapshots, and purging unreferenced deleted objects (`refcount === 0` after retention).
+- **Copy-on-revoke (active refcounted snapshots):** when a grant is revoked (or source artifact deleted, or `ArtifactPermission.fromVersion` is moved forward to revoke access to older versions) and either an active `ResourceBinding` depends on it or `preserveOnRevoke = true`, fork a snapshot `Artifact` with immediately `active` `FileVersion`s `>= fromVersion` (or the versions being revoked) sharing the immutable refcounted object keys, owned by the grantee, and repoint dependent `ResourceBinding`s.
+- **Single `FileVersion.status` sweeper:** background job handling stale `pending` uploads (transitioning to `failed` and deleting `uploads/{id}`) and purging unreferenced deleted objects (`db.withDeleted` count of rows in `pending | active | purging` referencing `key` === 0 after retention, serialized per key).
 - **Space transfer cascade:** update `transferSpace` with artifact grant cascade and per-dependent binding disposition (`FEAT-009` §15).
 - **Cross-scope submit/adopt workflow:** personal draft → org/space submission → promote.

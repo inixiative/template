@@ -8,6 +8,7 @@ import { check } from '@template/permissions/rebac';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeError } from '#/lib/errors';
 import { makeController } from '#/lib/utils/makeController';
+import { validateArtifactPermissionFromVersion } from '#/modules/artifact/validations/validateArtifactPermissionGrant';
 import { artifactPermissionUpdateRoute } from '#/modules/artifactPermission/routes/artifactPermissionUpdate';
 import { withLockedArtifactPermission } from '#/modules/artifactPermission/services/withLockedArtifactPermission';
 
@@ -24,7 +25,11 @@ export const artifactPermissionUpdateController = makeController(
       if (!canWrite(current.role) || (body.role && !canWrite(body.role))) {
         throw makeError({ status: 403, message: 'Forbidden' });
       }
-      // why: moving fromVersion forward (revoking older versions) triggers preserveOnRevoke / copy-on-revoke in FEAT-030 once FileVersion writes exist.
+      validateArtifactPermissionFromVersion(permix, hydrated, current.fromVersion);
+      if (body.fromVersion !== undefined) {
+        validateArtifactPermissionFromVersion(permix, hydrated, body.fromVersion);
+      }
+      // why: moving fromVersion forward (revoking older versions) triggers preserveOnRevoke / copy-on-revoke in FEAT-030.
       return db.artifactPermission.update({ where: { id: current.id }, data: body });
     });
     return respond.ok(updated);

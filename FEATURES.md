@@ -498,7 +498,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Placements** — containers and objects; same-owner and cross-owner placements (private bookmarks vs public/tenant reshares at root or in folders); deleting a container or removing a last same-owner placement reparents owned items to the owner's `root` via DB hook; loop and depth refusal under the owner's `containers` lock; `GET /artifact/:id` returns the 1-step neighborhood with exact Prisma relation names filtered to what the caller can access.
 - ✅ **Ownership Transfer** — the `transferArtifact` Inquiry, with a tracking pointer or a copy for the sender.
 - ✅ **Deleting and Governance** — deleting a container keeps its contents (marked `exclusive` on `artifactPlacementsAsContainer[].artifact`, deleted through batch); deleting needs `own`; grants are soft-deleted and placements are hard-deleted (`HARD_DELETE_ON_TOMBSTONE`), both audited; org-user content is reachable by org owners, not admins.
-- 🟡 **Remaining Work** — file storage & versioning (`FEAT-029`), resource bindings & lazy copy sweeper (`FEAT-030`), artifact webhooks (`FEAT-031`), file browser UI (`FEAT-032`).
+- ✅ **File Storage & Versioning** — S3 presigned POST upload (`POST /v1/artifact/{id}/fileVersions`) with copy-then-verify immutable confirm (`POST /v1/artifact/{id}/fileVersions/confirm`), `FileVersion` transitions (`assertTransition`), key-reuse reverts and immediately active refcounted copies, `artifactMinimumReadableVersion` enforcement across reads/writes/grants/placements, and short-lived presigned GET downloads (`GET /v1/artifact/{id}/download`) for both private and anonymous `public` callers (`FEAT-029`).
+- 🟡 **Remaining Work** — resource bindings, copy-on-revoke & orphan sweeper (`FEAT-030`), artifact webhooks (`FEAT-031`), file browser UI (`FEAT-032`), Cloudflare CDN public serving (`INFRA-010`).
 
 [Learn more: ARTIFACTS.md](docs/claude/ARTIFACTS.md)
 

@@ -60,3 +60,39 @@ export const artifactEffectiveRole = (permix: Permix, hydrated: HydratedRecord):
   }
   return null;
 };
+
+type HydratedEffectivePermission = {
+  artifactPermission?: { fromVersion?: number | null } | null;
+};
+
+export const artifactMinimumReadableVersion = (
+  permix: Permix,
+  hydrated: HydratedRecord,
+): number | null => {
+  const grants = (
+    Array.isArray(hydrated.artifactEffectivePermissions)
+      ? hydrated.artifactEffectivePermissions
+      : []
+  ) as HydratedEffectivePermission[];
+  if (check(permix, 'artifact', { ...hydrated, artifactEffectivePermissions: [] }, 'read')) {
+    return 1;
+  }
+  const floors = [
+    ...new Set(
+      grants
+        .map((grant) => grant.artifactPermission?.fromVersion)
+        .filter((version): version is number => typeof version === 'number' && version >= 1),
+    ),
+  ].sort((a, b) => a - b);
+  for (const floor of floors) {
+    const allowed = grants.filter(
+      (grant) =>
+        typeof grant.artifactPermission?.fromVersion === 'number' &&
+        grant.artifactPermission.fromVersion <= floor,
+    );
+    if (check(permix, 'artifact', { ...hydrated, artifactEffectivePermissions: allowed }, 'read')) {
+      return floor;
+    }
+  }
+  return null;
+};

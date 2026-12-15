@@ -26,7 +26,7 @@ export const updateArtifactPlacement = async (
     fetchArtifactOrThrow(placement.artifactId),
     fetchArtifactOrThrow(placement.containerArtifactId),
   ]);
-  await validatePlacementPermissions(permix, artifact, container, 'manage');
+  await validatePlacementPermissions(permix, artifact, container, 'manage', access);
   validatePlacementAccess(container, access);
 
   return withLockedPlacement(
@@ -35,7 +35,7 @@ export const updateArtifactPlacement = async (
     container,
     [],
     async ({ current, lockedArtifact, lockedContainer }) => {
-      await validatePlacementPermissions(permix, lockedArtifact, lockedContainer, 'manage');
+      await validatePlacementPermissions(permix, lockedArtifact, lockedContainer, 'manage', access);
       return db.artifactPlacement.update({
         where: { id: current.id },
         data: {

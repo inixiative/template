@@ -17,14 +17,15 @@ import {
 } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
 import { lensFor } from '@template/db/lens';
-import { plainArtifactKinds } from '@template/shared/artifact';
+import { creatableArtifactKinds } from '@template/shared/artifact';
 import {
   makeContainerOrOwnerRefinement,
   ownerTargetFields,
 } from '#/modules/artifact/schemas/artifactPlacementSchemas';
+import { fileVersionReadResponseSchema } from '#/modules/artifact/schemas/fileVersionSchemas';
 
 export const artifactCreateBodySchema = ArtifactScalarInputSchema.pick({ name: true })
-  .extend({ kind: z.enum(plainArtifactKinds) })
+  .extend({ kind: z.enum(creatableArtifactKinds) })
   .extend(
     ArtifactPlacementScalarInputSchema.pick({
       containerArtifactId: true,
@@ -60,6 +61,7 @@ export const artifactDetailResponseSchema = ArtifactScalarSchema.extend({
   artifactPermissions: z.array(ArtifactPermissionScalarSchema),
   artifactEffectivePermissions: z.array(artifactEffectivePermissionWithGrantSchema),
   resourceBindings: z.array(ResourceBindingScalarSchema),
+  currentFileVersion: fileVersionReadResponseSchema.nullable(),
 });
 
 export const artifactListFilterLens: LensNarrowing = {

@@ -15,7 +15,6 @@ export * from './customerRelationshipFactory';
 export * from './emailComponentFactory';
 export * from './emailTemplateFactory';
 export * from './entitlementFactory';
-export * from './fileFactory';
 export * from './fileVersionFactory';
 export * from './flowFactory';
 export * from './inquiryFactory';

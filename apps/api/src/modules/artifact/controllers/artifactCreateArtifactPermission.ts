@@ -22,7 +22,7 @@ export const artifactCreateArtifactPermissionController = makeController(
     const permix = c.get('permix');
     const permission = await withLockedArtifacts([artifact], async (locked) => {
       const target = locked.get(artifact.id)!;
-      await validateArtifactPermissionGrant(permix, target, body.role);
+      await validateArtifactPermissionGrant(permix, target, body.role, body.fromVersion);
       return db.artifactPermission.create({
         data: { ...body, artifactId: target.id } as Prisma.ArtifactPermissionUncheckedCreateInput,
       });
