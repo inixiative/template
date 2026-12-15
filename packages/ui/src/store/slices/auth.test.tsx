@@ -44,14 +44,18 @@ const requestUrlOf = (input: RequestInfo | URL) => {
 };
 
 let requests: Array<{ path: string; authorization: string | null }>;
-let respond: (path: string) => Response;
+let respond: (path: string, body?: BodyInit | null) => Response;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let store: ReturnType<typeof createTestStore>;
 let authenticate: ReturnType<typeof mock>;
 let socketLogout: ReturnType<typeof mock>;
 const initialState = useAppStore.getState();
+const { happyDOM } = window as unknown as { happyDOM: { setURL: (url: string) => void } };
+let originalURL: string;
 
 beforeEach(() => {
+  originalURL = window.location.href;
+  happyDOM.setURL('https://app.example.test/signup?redirectTo=%2Fsettings%2Fprofile');
   clearToken();
   requests = [];
   respond = () => Response.json({ message: 'Unexpected request' }, { status: 400 });
@@ -62,7 +66,7 @@ beforeEach(() => {
         (typeof input === 'object' && 'headers' in input ? input.headers : undefined),
     );
     requests.push({ path, authorization: headers.get('authorization') });
-    return respond(path);
+    return respond(path, init?.body);
   };
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(intercept, { preconnect: fetch.preconnect }),
@@ -86,6 +90,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  happyDOM.setURL(originalURL);
   cleanup();
   fetchSpy.mockRestore();
   clearToken();
@@ -205,11 +210,17 @@ test('logout drops the JWT locally and calls no server', async () => {
   expect(store.getState().tenant.context).toEqual({ type: 'public' });
 });
 
-test('signup form displays verification success without navigating to the dashboard', async () => {
-  respond = (path) =>
-    path === '/api/v1/authProvider'
-      ? Response.json({ data: [] })
-      : Response.json({ token: null, user: { emailVerified: false } });
+test('pending signup offers login and lets the user retry a failed verification request', async () => {
+  const bodies: unknown[] = [];
+  respond = (path, body) => {
+    if (path === '/api/v1/authProvider') return Response.json({ data: [] });
+    bodies.push(JSON.parse(String(body)));
+    if (path === '/api/auth/sign-up/email')
+      return Response.json({ token: null, user: { emailVerified: false } });
+    if (path !== '/api/auth/send-verification-email') throw new Error(path);
+    if (bodies.length === 2) return Response.json({ message: 'Try again later' }, { status: 429 });
+    return Response.json({ status: true });
+  };
   const navigate = mock(() => {}),
     login = mock(() => {});
   useAppStore.setState({
@@ -235,6 +246,16 @@ test('signup form displays verification success without navigating to the dashbo
     fireEvent.submit(view.getByRole('button', { name: 'Create account' }).closest('form')!);
     await waitFor(() => expect(view.getByRole('status').textContent).toContain(method.email));
     expect(view.getByText('Check your email')).toBeDefined();
+    expect(view.getByRole('status').textContent).toContain('already verified');
+    const callbackURL = 'https://app.example.test/login?redirectTo=%2Fsettings%2Fprofile';
+    expect(bodies).toEqual([expect.objectContaining({ callbackURL })]);
+    const resend = view.getByRole('button', { name: 'Resend verification email' });
+    fireEvent.click(resend);
+    await waitFor(() => expect(view.getByRole('alert')).toBeDefined());
+    fireEvent.click(resend);
+    await waitFor(() => expect(view.getByText('Verification email requested.')).toBeDefined());
+    expect(view.queryByRole('alert')).toBeNull();
+    expect(bodies.slice(1)).toEqual(Array(2).fill({ email: method.email, callbackURL }));
     expect(view.queryByLabelText('Password')).toBeNull();
     expect(navigate).not.toHaveBeenCalled();
     expect(requests.some((r) => r.path === '/api/v1/me')).toBe(false);

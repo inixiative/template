@@ -45,6 +45,14 @@ afterAll(() => {
   verifier.mockRestore();
 });
 
+const createVerificationTemplate = () =>
+  createEmailTemplate({
+    slug: 'email-verification',
+    subject: 'Verify your email',
+    kind: 'system',
+    mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.verificationUrl}}">Verify email</a></mj-text></mj-column></mj-section></mj-body></mjml>',
+  });
+
 const createWelcomeTemplate = () =>
   createEmailTemplate({
     slug: 'welcome',
@@ -54,12 +62,7 @@ const createWelcomeTemplate = () =>
   });
 
 test('signup delivers a verification email through app events and keeps the account unverified', async () => {
-  await createEmailTemplate({
-    slug: 'email-verification',
-    subject: 'Verify your email',
-    kind: 'system',
-    mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.verificationUrl}}">Verify email</a></mj-text></mj-column></mj-section></mj-body></mjml>',
-  });
+  await createVerificationTemplate();
   await createWelcomeTemplate();
   const email = `signup-${Bun.randomUUIDv7()}@example.com`;
   const password = 'synthetic-signup-password';
@@ -90,12 +93,7 @@ test('signup delivers a verification email through app events and keeps the acco
 });
 
 test('verifying the email sends the welcome email, which signup alone does not', async () => {
-  await createEmailTemplate({
-    slug: 'email-verification',
-    subject: 'Verify your email',
-    kind: 'system',
-    mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.verificationUrl}}">Verify email</a></mj-text></mj-column></mj-section></mj-body></mjml>',
-  });
+  await createVerificationTemplate();
   await createWelcomeTemplate();
   const email = `welcome-${Bun.randomUUIDv7()}@example.com`;
   await auth.api.signUpEmail({
@@ -110,6 +108,26 @@ test('verifying the email sends the welcome email, which signup alone does not',
 
   expect(sent.map((message) => message.subject)).toEqual(['Verify your email', 'Welcome']);
   expect(sent[1].to).toBe(email);
+});
+
+test('only an unverified account queues mail on a public verification request', async () => {
+  await createVerificationTemplate();
+  const email = `pending-${Bun.randomUUIDv7()}@example.com`;
+  const callbackURL = `${process.env.WEB_URL}/login?redirectTo=%2Fsettings%2Fprofile`;
+  const requestVerificationEmail = () =>
+    auth.api.sendVerificationEmail({ body: { email, callbackURL } });
+  expect(await requestVerificationEmail()).toEqual({ status: true });
+  expect(sent).toHaveLength(0);
+  const { entity: user } = await createUser({ email, emailVerified: false });
+  expect(await requestVerificationEmail()).toEqual({ status: true });
+  expect(sent).toHaveLength(1);
+  const data = verificationRequestedHandler.mock.calls[0][0]
+    .data as UserVerificationRequestedPayload;
+  expect(new URL(data.verificationUrl).searchParams.get('callbackURL')).toBe(callbackURL);
+  await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+  expect(await requestVerificationEmail()).toEqual({ status: true });
+  expect(verificationRequestedHandler).toHaveBeenCalledTimes(1);
+  expect(sent).toHaveLength(1);
 });
 
 test('an account created already verified gets the welcome email at once', async () => {
@@ -180,6 +198,7 @@ test('resetting replaces the password of an account that already has one', async
     kind: 'system',
     mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.passwordResetUrl}}">Reset</a></mj-text></mj-column></mj-section></mj-body></mjml>',
   });
+  await createVerificationTemplate();
   const email = `existing-password-${Bun.randomUUIDv7()}@example.com`;
   const oldPassword = 'synthetic-original-password';
   const { user } = await auth.api.signUpEmail({

@@ -46,6 +46,7 @@ export type AuthSlice = {
     refreshMe: () => Promise<void>;
     signIn: (method: AuthMethod) => Promise<SignInResult>;
     completeOAuthSignIn: (oneTimeToken: string) => Promise<void>;
+    sendVerificationEmail: (email: string) => Promise<void>;
     requestPasswordReset: (email: string) => Promise<void>;
     resetPassword: (input: ResetPasswordInput) => Promise<ResetPasswordResult>;
     applyUpgradedJwt: (
