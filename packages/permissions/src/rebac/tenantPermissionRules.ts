@@ -50,8 +50,6 @@ type InvalidTenantPermissionRule = {
 
 type ScopedTenantPermissionRulesOptions = {
   schemaMap: SchemaMap;
-  /** Restrict compiled output to these resources (`db:Model`). When omitted, compiles all extendable resources. */
-  resources?: ReadonlySet<string>;
   /**
    * Optional per-resource `permissionRules` shapes (e.g. from `Contact` rows) to cross-check
    * against each candidate tenant rule so a cycle between one tenant and a row shape quarantines
@@ -359,7 +357,6 @@ export const scopedTenantPermissionRules = (
     for (const [resource, rawRules] of Object.entries(
       tenant.tenantPermissionRules as Record<string, unknown>,
     )) {
-      if (options.resources && !options.resources.has(resource)) continue;
       if (!isPlainObject(rawRules)) continue;
       addScopedTenantRulesForResource(
         additionalRules,

@@ -8,7 +8,6 @@ import {
   permissionsOfUser,
 } from '@template/permissions';
 import { admittedActors, admittedRecords, check } from '@template/permissions/rebac';
-import { reachableResourcesFrom } from '@template/permissions/rebac/reachableResources';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import { scopedTenantPermissionRules } from '@template/permissions/rebac/tenantPermissionRules';
@@ -339,25 +338,5 @@ describe('admittedRecords & admittedActors wrappers', () => {
     expect(() => check(strangerPermix, 'contact', cyclicContact, 'read')).toThrow(
       StoredPermissionRuleRefusedError,
     );
-  });
-
-  it('reachableResourcesFrom traverses ListCheck conditions and inline extraRule hops', () => {
-    const fromArtifact = reachableResourcesFrom(schemaMap, 'db:Artifact');
-    expect(fromArtifact.has('db:Artifact')).toBe(true);
-    expect(fromArtifact.has('db:ArtifactEffectivePermission')).toBe(true);
-    expect(fromArtifact.has('db:ArtifactPermission')).toBe(true);
-    expect(fromArtifact.has('db:CustomerRelationship')).toBe(true);
-    expect(fromArtifact.has('db:Space')).toBe(true);
-
-    const fromProject = reachableResourcesFrom(schemaMap, 'db:Project');
-    expect(fromProject.has('db:Space')).toBe(true);
-    expect(fromProject.has('db:Contact')).toBe(false);
-
-    const fromOrganizationWithExtra = reachableResourcesFrom(schemaMap, 'db:Organization', {
-      rel: 'contacts',
-      arrayOperator: 'any',
-      condition: 'read',
-    });
-    expect(fromOrganizationWithExtra.has('db:Contact')).toBe(true);
   });
 });

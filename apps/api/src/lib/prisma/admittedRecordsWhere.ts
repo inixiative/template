@@ -9,6 +9,7 @@ import { andWhere, executePrismaPlan, toPrisma } from '@inixiative/json-rules';
 import {
   type AccessorName,
   accessorOfResource,
+  modelNames,
   Prisma,
   resourceOfModel,
   toAccessor,
@@ -20,12 +21,10 @@ import {
   type BindableOwnerModel,
 } from '@template/db/registries/polymorphicAxisPointsAt';
 import { type ActionRule, makeAdmittedRecords, schemaMap } from '@template/permissions/rebac';
-import { reachableResourcesFrom } from '@template/permissions/rebac/reachableResources';
 import {
   scopedTenantPermissionRules,
   type TenantPermissionRulesRow,
 } from '@template/permissions/rebac/tenantPermissionRules';
-import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
 import { LogScope, log } from '@template/shared/logger';
 import type { Context } from 'hono';
 import { isPlainObject } from 'lodash-es';
@@ -34,6 +33,10 @@ import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import type { AppEnv } from '#/types/appEnv';
 
 const TENANT_MODELS = Object.keys(BIND_NAME_BY_OWNER_MODEL) as BindableOwnerModel[];
+
+const RESOURCES_WITH_PERMISSION_RULES = modelNames
+  .filter((modelName) => fieldOf(prismaMap, modelName, 'permissionRules') !== undefined)
+  .map((modelName) => resourceOfModel(modelName));
 
 const reflectAdmittedRecords = makeAdmittedRecords(schemaMap, {
   onInvalidStoredRule: ({ resource, action, source, error }) => {
@@ -50,19 +53,10 @@ export type AdmittedRecordsWhereOptions = {
 
 const fetchTenantsWithPermissionRules = async (
   c: Context<AppEnv>,
-  extendableResources: ReadonlySet<string>,
 ): Promise<TenantPermissionRulesRow[]> => {
   const db = c.get('db');
-  const activeTenantModels = TENANT_MODELS.filter((tenantModel) => {
-    for (const resource of extendableResources) {
-      if (actionsTenantMayExtend(tenantModel, resource).length > 0) return true;
-    }
-    return false;
-  });
-  if (activeTenantModels.length === 0) return [];
-
   const perTenantModel = await Promise.all(
-    activeTenantModels.map(async (tenantModel) => {
+    TENANT_MODELS.map(async (tenantModel) => {
       const rows = (await db.delegate(toAccessor(tenantModel)).findMany({
         where: { tenantPermissionRules: { not: Prisma.DbNull } },
         select: { id: true, tenantPermissionRules: true },
@@ -75,19 +69,13 @@ const fetchTenantsWithPermissionRules = async (
 
 const fetchDistinctRowRuleShapes = async (
   c: Context<AppEnv>,
-  reachableResources: ReadonlySet<string>,
 ): Promise<Record<string, readonly Record<string, ActionRule>[]> | undefined> => {
-  const resourcesWithColumn = [...reachableResources].filter(
-    (resource) =>
-      fieldOf(prismaMap, toModelName(accessorOfResource(resource)), 'permissionRules') !==
-      undefined,
-  );
-  if (resourcesWithColumn.length === 0) return undefined;
+  if (RESOURCES_WITH_PERMISSION_RULES.length === 0) return undefined;
 
   const db = c.get('db');
   const shapesByResource: Record<string, readonly Record<string, ActionRule>[]> = {};
   await Promise.all(
-    resourcesWithColumn.map(async (resource) => {
+    RESOURCES_WITH_PERMISSION_RULES.map(async (resource) => {
       const rows = (await db.delegate(accessorOfResource(resource)).findMany({
         where: { permissionRules: { not: Prisma.DbNull } },
         select: { permissionRules: true },
@@ -99,38 +87,6 @@ const fetchDistinctRowRuleShapes = async (
     }),
   );
   return shapesByResource;
-};
-
-const fetchScopedTenantPermissionRules = async (
-  c: Context<AppEnv>,
-  reachableResources: ReadonlySet<string>,
-  rowRuleShapes?: Record<string, readonly Record<string, ActionRule>[]>,
-) => {
-  const extendableResources = new Set<string>();
-  for (const resource of reachableResources) {
-    if (
-      TENANT_MODELS.some((tenantModel) => actionsTenantMayExtend(tenantModel, resource).length > 0)
-    ) {
-      extendableResources.add(resource);
-    }
-  }
-  if (extendableResources.size === 0) return undefined;
-
-  const tenants = await fetchTenantsWithPermissionRules(c, extendableResources);
-  if (tenants.length === 0) return undefined;
-
-  const additionalRules = scopedTenantPermissionRules(tenants, {
-    schemaMap,
-    resources: extendableResources,
-    rowRuleShapes,
-    onInvalidTenantPermissionRule: ({ tenantModel, tenantId, resource, action, message }) => {
-      log.warn(
-        `Quarantined invalid tenant permission rule on ${tenantModel}:${tenantId} for ${resource}.${action}: ${message}`,
-        LogScope.auth,
-      );
-    },
-  });
-  return Object.keys(additionalRules).length > 0 ? additionalRules : undefined;
 };
 
 /**
@@ -145,18 +101,28 @@ export const fetchAdmittedRecordsWhere = async (
   options?: AdmittedRecordsWhereOptions,
 ): Promise<Record<string, unknown>> => {
   const permix = c.get('permix');
-  const resource = resourceOfModel(model);
 
   let additionalRules: ReturnType<typeof scopedTenantPermissionRules> | undefined;
   let rowRuleShapes: Record<string, readonly Record<string, ActionRule>[]> | undefined;
   if (!permix.isSuperadmin()) {
-    const reachableResources = reachableResourcesFrom(
-      schemaMap,
-      resource,
-      typeof actionOrRule === 'string' ? undefined : actionOrRule,
-    );
-    rowRuleShapes = await fetchDistinctRowRuleShapes(c, reachableResources);
-    additionalRules = await fetchScopedTenantPermissionRules(c, reachableResources, rowRuleShapes);
+    const [tenants, fetchedRowRuleShapes] = await Promise.all([
+      fetchTenantsWithPermissionRules(c),
+      fetchDistinctRowRuleShapes(c),
+    ]);
+    rowRuleShapes = fetchedRowRuleShapes;
+    if (tenants.length > 0) {
+      const scopedRules = scopedTenantPermissionRules(tenants, {
+        schemaMap,
+        rowRuleShapes,
+        onInvalidTenantPermissionRule: ({ tenantModel, tenantId, resource, action, message }) => {
+          log.warn(
+            `Quarantined invalid tenant permission rule on ${tenantModel}:${tenantId} for ${resource}.${action}: ${message}`,
+            LogScope.auth,
+          );
+        },
+      });
+      if (Object.keys(scopedRules).length > 0) additionalRules = scopedRules;
+    }
   }
 
   const condition = reflectAdmittedRecords(permix, model, actionOrRule, {
