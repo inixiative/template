@@ -13,7 +13,10 @@ import {
   lensScopeSurface,
   type RuleBuilderSource,
 } from '@inixiative/rules-builder';
-import { emailFieldLabels } from '@template/email/rules/emailFieldLabels';
+import {
+  type EmailFieldLabel,
+  makeEmailFieldLabelResolver,
+} from '@template/email/rules/makeEmailFieldLabelResolver';
 import type { EmailSourceEditorHandle } from '@template/ui/lib/email/emailSourceEditorHandle';
 import { fieldLabel } from '@template/ui/lib/email/fieldLabel';
 import { loopBindingFor } from '@template/ui/lib/email/loopBindingFor';
@@ -53,7 +56,7 @@ export const useEmailVariableScope = (
   );
 
   const resolveFieldLabel = useMemo(
-    () => (lens ? emailFieldLabels(lens, decoration) : undefined),
+    () => (lens ? makeEmailFieldLabelResolver(lens, decoration) : undefined),
     [lens, decoration],
   );
 
@@ -95,24 +98,44 @@ export const useEmailVariableScope = (
   const leave = useCallback(() => setFrames((current) => current.slice(0, -1)), [setFrames]);
   const reset = useCallback(() => setFrames(() => []), [setFrames]);
 
-  const labels = useMemo(() => {
-    const result = new Map<string, string>();
+  const fieldLabels = useMemo(() => {
+    const result = new Map<string, EmailFieldLabel>();
     if (!resolveFieldLabel) return result;
     const parent = frames.at(-1)?.loop.at;
     for (const row of rows) {
       const option = row.type === 'value' ? row.value : row.loop;
       const absolutePath = parent ? `${parent}.${option.path}` : option.path;
       const resolved = resolveFieldLabel(absolutePath);
-      if (resolved) result.set(row.path, resolved.label);
+      if (resolved) result.set(row.path, resolved);
     }
     return result;
   }, [resolveFieldLabel, rows, frames]);
 
+  const labels = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const resolved of fieldLabels.values()) {
+      counts.set(resolved.label, (counts.get(resolved.label) ?? 0) + 1);
+    }
+    const result = new Map<string, string>();
+    for (const [path, resolved] of fieldLabels) {
+      const collides = (counts.get(resolved.label) ?? 0) > 1 && resolved.group;
+      const display = collides
+        ? `${resolved.group} ${/^[A-Z][a-z]*\b/.test(resolved.label) ? resolved.label.charAt(0).toLowerCase() + resolved.label.slice(1) : resolved.label}`
+        : resolved.label;
+      result.set(path, display);
+    }
+    return result;
+  }, [fieldLabels]);
+
   const search = (query: string) => {
     const term = query.trim().toLowerCase();
-    return rows.filter(({ path }) =>
-      [fieldLabel(path, labels), path].some((text) => text.toLowerCase().includes(term)),
-    );
+    return rows.filter(({ path }) => {
+      const resolved = fieldLabels.get(path);
+      const grouped = resolved?.group ? `${resolved.group} ${resolved.label}` : undefined;
+      return [fieldLabel(path, labels), resolved?.label, grouped, path].some((text) =>
+        text?.toLowerCase().includes(term),
+      );
+    });
   };
 
   const insert = (editor: EmailSourceEditorHandle, row: EmailVariableRow) => {
@@ -123,5 +146,5 @@ export const useEmailVariableScope = (
     return true;
   };
 
-  return { lens, frames, rows, labels, search, insert, enter, leave, reset };
+  return { lens, frames, rows, labels, fieldLabels, search, insert, enter, leave, reset };
 };

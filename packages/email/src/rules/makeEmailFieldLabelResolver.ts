@@ -2,7 +2,7 @@
  * @atlas
  * @kind utils
  * @partOf feature:email
- * @uses primitive:shared
+ * @uses none
  */
 import type { Lens, LensNarrowing } from '@inixiative/json-rules';
 import {
@@ -50,34 +50,40 @@ const leadWith = (via: string, label: string): string =>
   `${via} ${/^[A-Z][a-z]*\b/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label}`;
 
 /**
- * Resolve human-readable labels for every field an email lens offers, using
+ * Build a resolver for human-readable labels across every field an email lens offers, using
  * `@inixiative/rules-builder`'s `describeFieldPath` + `lensScopeSurface`.
  *
- * Decorated labels from `decoration.labels` (`paths` and `models`) win over humanized field names.
- * When a field reached through a relation would collide with another offered field in its scope
- * (or the same model is reached through multiple paths), its label leads with the first differing
- * relation label (`"Assignee email"`, `"Organization name"`), while fields directly on their slot
- * stay bare. Shared by the variable picker, chips, and preflight readiness.
+ * Decorated labels from `decoration.labels` (`paths` and `models`) win over humanized field names,
+ * and compacted multi-hop spans stay unprefixed across the hops they absorb. When a relation-reached
+ * field would collide with another offered field in its scope (or the same model is reached through
+ * multiple paths within that scope), its label leads with the first differing relation label
+ * (`"Organization name"`), while fields directly on their slot or loop item stay bare.
  */
-export const emailFieldLabels = (
+export const makeEmailFieldLabelResolver = (
   lens: Lens | LensNarrowing,
   decoration?: Decoration,
 ): EmailFieldLabelResolver => {
   const root = viewRoot(createView(lens));
   const labelOf = ({ label, field }: FieldPathHop): string => label ?? humanizeField(field);
 
-  const bareOf = (path: string): BareLabel | undefined => {
+  const bareOf = (path: string, scopeDepth?: number): BareLabel | undefined => {
     const described = describeFieldPath(root, path, decoration?.labels);
     const last = described?.hops.at(-1);
     if (!described || !last || described.jsonSubPath.length) {
       const system = SYSTEM_TOKEN_LABELS.get(path);
       return system ? { ...system, vias: [], rows: [] } : undefined;
     }
-    const { hops } = described;
-    const label = labelOf(last);
-    const slotAt = hops.findIndex((hop) => !isDataContainer(hop));
+    const { hops, spans } = described;
+    const lastSpan = spans.at(-1);
+    const label = lastSpan?.label ?? labelOf(last);
+    const absorbed = lastSpan ? lastSpan.hops.length : 1;
+    const rawSlotAt = hops.findIndex((hop) => !isDataContainer(hop));
+    const slotAt = rawSlotAt !== -1 && rawSlotAt < hops.length - 1 ? rawSlotAt : 0;
     const slot = hops[slotAt];
-    const vias = hops.slice(slotAt + 1, -1).flatMap((hop): Via[] => {
+    const viaStart = scopeDepth ?? slotAt + 1;
+    const viaEnd = Math.max(viaStart, hops.length - absorbed);
+    const rowStart = scopeDepth ? Math.max(0, scopeDepth - 1) : slotAt;
+    const vias = hops.slice(viaStart, viaEnd).flatMap((hop): Via[] => {
       const model = rowModel(hop);
       return model ? [{ label: labelOf(hop), model }] : [];
     });
@@ -90,7 +96,7 @@ export const emailFieldLabels = (
       ownLabel: label,
       group,
       vias,
-      rows: hops.slice(slotAt).flatMap((hop) => {
+      rows: hops.slice(rowStart).flatMap((hop) => {
         const model = rowModel(hop);
         return model ? [{ model, at: hop.anchorPath }] : [];
       }),
@@ -98,11 +104,11 @@ export const emailFieldLabels = (
   };
 
   const isAmbiguous = (
-    { label, vias: [via] }: BareLabel,
+    { label, vias }: BareLabel,
     labels: Map<string, number>,
     rows: Map<string, Set<string>>,
   ): boolean =>
-    (labels.get(label) ?? 0) > 1 || (via !== undefined && (rows.get(via.model)?.size ?? 0) > 1);
+    (labels.get(label) ?? 0) > 1 || vias.some((via) => (rows.get(via.model)?.size ?? 0) > 1);
 
   const sharedLead = (clash: BareLabel[]): number => {
     const [first, ...rest] = clash.map((bare) => bare.vias.map((via) => via.label));
@@ -132,12 +138,12 @@ export const emailFieldLabels = (
     return [...byName.values()].filter((clash) => clash.length > 1);
   };
 
-  const resolveScope = (paths: string[]): Map<string, string> => {
+  const resolveScope = (paths: string[], scopeDepth?: number): Map<string, string> => {
     const bares = new Map<string, BareLabel>();
     const labels = new Map<string, number>();
     const rows = new Map<string, Set<string>>();
     for (const path of paths) {
-      const bare = bareOf(path);
+      const bare = bareOf(path, scopeDepth);
       if (!bare) continue;
       bares.set(path, bare);
       labels.set(bare.label, (labels.get(bare.label) ?? 0) + 1);
@@ -152,11 +158,19 @@ export const emailFieldLabels = (
         isAmbiguous(bare, labels, rows) ? ledBy(bare, bare.vias[0]) : bare.ownLabel,
       ]),
     );
-    for (const clash of clashesOf(names)) {
-      const shared = sharedLead(clash.map(bareAt));
-      for (const path of clash) {
-        const via = bareAt(path).vias[shared];
-        if (via) names.set(path, ledBy(bareAt(path), via));
+    let advanced = true;
+    while (advanced) {
+      advanced = false;
+      for (const clash of clashesOf(names)) {
+        const shared = sharedLead(clash.map(bareAt));
+        for (const path of clash) {
+          const via = bareAt(path).vias[shared];
+          const next = via ? ledBy(bareAt(path), via) : undefined;
+          if (next && next !== names.get(path)) {
+            names.set(path, next);
+            advanced = true;
+          }
+        }
       }
     }
     const suffixed = new Set<string>();
@@ -184,7 +198,8 @@ export const emailFieldLabels = (
       const scope = lensScopeSurface(lens, at ? { at } : {});
       const paths = scope.values.map(({ path }) => (at ? `${at}.${path}` : path));
       const scopePaths = at ? paths : [...new Set([...paths, ...SYSTEM_TOKEN_LABELS.keys()])];
-      for (const [path, name] of resolveScope(scopePaths)) {
+      const scopeDepth = at ? at.split('.').length : undefined;
+      for (const [path, name] of resolveScope(scopePaths, scopeDepth)) {
         names.set(path, name);
       }
       for (const loop of scope.loops) visit(loop.at);

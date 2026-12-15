@@ -15,6 +15,6 @@ export const imagesHaveAlt: SyncPreflightCheck = ({ mjml }) =>
       severity: 'warning' as const,
       message:
         'An image has no alt text — it reads as nothing when images are blocked or read aloud.',
-      location: src || 'mjml',
+      location: src.trim() || 'mjml',
       ranges: [{ from: tag.from, to: tag.to }],
     }));

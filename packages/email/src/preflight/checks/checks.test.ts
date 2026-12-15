@@ -71,12 +71,14 @@ describe('preflight checks', () => {
 
   it('reports each MJML and HTML source image without alt text with its source range', () => {
     const mjml = [
-      '<mjml><mj-body><mj-section><mj-column>',
+      '<mjml><mj-head><mj-attributes><img src="https://cdn.example/head.png" /></mj-attributes></mj-head>',
+      '<mj-body><mj-section><mj-column>',
       '<mj-image src="https://cdn.example/a.png" alt="A" />',
       '<mj-image src="https://cdn.example/b.png" />',
       '<mj-carousel><mj-carousel-image src="https://cdn.example/c.png" alt="  " /></mj-carousel>',
-      '<mj-social><mj-social-element name="github" /></mj-social>',
+      '<mj-social><mj-social-element name="github" src="  " /></mj-social>',
       '<mj-text><img src="https://cdn.example/d.png"></mj-text>',
+      '<mj-raw><img src="https://cdn.example/raw.png"></mj-raw>',
       '</mj-column></mj-section></mj-body></mjml>',
     ].join('');
     const findings = imagesHaveAlt(input({ mjml }));
@@ -85,7 +87,13 @@ describe('preflight checks', () => {
       'https://cdn.example/c.png',
       'github',
       'https://cdn.example/d.png',
+      'https://cdn.example/raw.png',
     ]);
+    expect(
+      imagesHaveAlt(
+        input({ mjml: '<mjml><mj-body /><img src="https://cdn.example/after.png"></mjml>' }),
+      ),
+    ).toEqual([]);
     expect(
       findings.map((finding) =>
         finding.ranges?.[0] ? mjml.slice(finding.ranges[0].from, finding.ranges[0].to) : null,
@@ -93,8 +101,9 @@ describe('preflight checks', () => {
     ).toEqual([
       '<mj-image src="https://cdn.example/b.png" />',
       '<mj-carousel-image src="https://cdn.example/c.png" alt="  " />',
-      '<mj-social-element name="github" />',
+      '<mj-social-element name="github" src="  " />',
       '<img src="https://cdn.example/d.png">',
+      '<img src="https://cdn.example/raw.png">',
     ]);
     expect(
       findings.every(

@@ -7,11 +7,6 @@ export {
   type ExpectationCheck,
 } from './componentExpectations';
 export {
-  type EmailFieldLabel,
-  type EmailFieldLabelResolver,
-  emailFieldLabels,
-} from './emailFieldLabels';
-export {
   applyEmailLens,
   DEFAULT_RECIPIENT_NARROWING,
   declaredFields,
@@ -50,6 +45,11 @@ export {
   walkEmailLensPath,
 } from './emailLens';
 export { emptyRowFor } from './emptyRowFor';
+export {
+  type EmailFieldLabel,
+  type EmailFieldLabelResolver,
+  makeEmailFieldLabelResolver,
+} from './makeEmailFieldLabelResolver';
 export {
   isRailProvidedSystemField,
   RAIL_PROVIDED_SYSTEM_FIELDS,

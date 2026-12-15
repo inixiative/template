@@ -5,7 +5,8 @@
  * @uses none
  */
 import { expect, it } from 'bun:test';
-import { defaultEmailLens, emailSurface } from '@template/email/rules/emailLens';
+import { lensFor } from '@template/db/lens';
+import { defaultEmailLens, emailLens, emailSurface } from '@template/email/rules/emailLens';
 import { useEmailVariableScope } from '@template/ui/hooks/email/useEmailVariableScope';
 import { fieldChipLabel } from '@template/ui/lib/email/fieldChipLabel';
 import { act, renderHook } from '@testing-library/react';
@@ -29,6 +30,9 @@ it('restricts field search and insertion to the selected send and loop', () => {
   );
   if (loop?.type !== 'loop') throw new Error('missing loop');
   expect(result.current.search('team title')).toHaveLength(0);
+  expect(result.current.search('recipient name').map((row) => row.path)).toContain(
+    'recipient.name',
+  );
   act(() => result.current.enter(loop.loop));
   const [row] = result.current.search('TEAM title');
   if (row?.type !== 'value') throw new Error('missing value');
@@ -56,5 +60,19 @@ it('restricts field search and insertion to the selected send and loop', () => {
   expect(result.current.rows).toHaveLength(0);
   expect(result.current.insert(editor, row)).toBe(false);
   expect(changes).toHaveLength(1);
+  unmount();
+});
+
+it('qualifies flat chip labels with their slot group when multiple slots share a field label', () => {
+  const source = emailSurface(emailLens({ sender: lensFor('Organization') }));
+  const { result, unmount } = renderHook(() => useEmailVariableScope(source));
+  expect(result.current.labels.get('recipient.name')).toBe('Recipient name');
+  expect(result.current.labels.get('sender.name')).toBe('Sender name');
+  expect(result.current.fieldLabels.get('recipient.name')).toEqual({
+    label: 'Name',
+    ownLabel: 'Name',
+    group: 'Recipient',
+  });
+  expect(result.current.search('sender name').map((row) => row.path)).toContain('sender.name');
   unmount();
 });
