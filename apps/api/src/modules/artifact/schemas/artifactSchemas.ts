@@ -22,7 +22,7 @@ import {
   makeContainerOrOwnerRefinement,
   ownerTargetFields,
 } from '#/modules/artifact/schemas/artifactPlacementSchemas';
-import { fileVersionReadResponseSchema } from '#/modules/artifact/schemas/fileVersionSchemas';
+import { fileVersionReadResponseSchema } from '#/modules/fileVersion/schemas/fileVersionSchemas';
 
 export const artifactCreateBodySchema = ArtifactScalarInputSchema.pick({ name: true })
   .extend({ kind: z.enum(creatableArtifactKinds) })
@@ -76,6 +76,7 @@ export const artifactCopyBodySchema = ArtifactScalarInputSchema.pick({ name: tru
     targetContainerArtifactId: ArtifactPlacementScalarInputSchema.shape.containerArtifactId
       .min(1)
       .optional(),
+    includeHistory: z.boolean().default(false),
   });
 
 export const artifactCopyBodyRefinement = makeContainerOrOwnerRefinement(

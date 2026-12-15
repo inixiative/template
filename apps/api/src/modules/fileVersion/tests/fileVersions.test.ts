@@ -327,7 +327,7 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
   it('handles confirm validation errors, terminal failure on SHA-256 mismatch, idempotency, and concurrent confirms', async () => {
     const file = await createFileArtifact(adminFetch, '/api/v1/me/artifacts');
 
-    // v1: confirm before uploading bytes -> 422 (stays pending)
+    // v1: confirm before uploading bytes -> 404 from storage error boundary (stays pending)
     const v1Init = (
       await parseSuccessBody<UploadInitPayload>(
         await adminFetch(
@@ -340,7 +340,7 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     ).data;
     expect(
       (await adminFetch(post(`/api/v1/fileVersion/${v1Init.fileVersion.id}/confirm`, {}))).status,
-    ).toBe(422);
+    ).toBe(404);
     // Downloading a pending version returns 404
     expect(
       (await adminFetch(get(`/api/v1/fileVersion/${v1Init.fileVersion.id}/download`))).status,
@@ -631,25 +631,44 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     expect(memberVersions.map((v) => v.description)).toEqual(['latest note', 'visible note']);
     expect(memberVersions.every((v) => v.key === undefined)).toBe(true);
 
-    // Copy by member copies ONLY v2 and v3 as immediately active versions, preserving descriptions
-    const copyResp = await memberFetch(post(`/api/v1/artifact/${file.id}/copy`, {}));
-    expect(copyResp.status).toBe(200);
-    const copied = (await parseSuccessBody<Artifact>(copyResp)).data;
-    const copiedRows = await db.fileVersion.findMany({
-      where: { artifactId: copied.id },
+    // Default copy (includeHistory: false) copies ONLY the latest readable active version as v1
+    const defaultCopyResp = await memberFetch(post(`/api/v1/artifact/${file.id}/copy`, {}));
+    expect(defaultCopyResp.status).toBe(200);
+    const defaultCopied = (await parseSuccessBody<Artifact>(defaultCopyResp)).data;
+    const defaultCopiedRows = await db.fileVersion.findMany({
+      where: { artifactId: defaultCopied.id },
       orderBy: { version: 'asc' },
     });
-    expect(copiedRows.map((r) => [r.version, r.status, r.description])).toEqual([
+    expect(
+      defaultCopiedRows.map((r) => [r.version, r.status, r.revertedFrom, r.description]),
+    ).toEqual([[1, 'active', null, 'latest note']]);
+    const defaultCopiedDownload = (
+      await parseSuccessBody<DownloadPayload>(
+        await memberFetch(get(`/api/v1/artifact/${defaultCopied.id}/download`)),
+      )
+    ).data;
+    expect(await (await fetch(defaultCopiedDownload.url)).text()).toBe('v3-latest');
+
+    // Copy with includeHistory: true copies ONLY v2 and v3 (respecting fromVersion), preserving descriptions
+    const historyCopyResp = await memberFetch(
+      post(`/api/v1/artifact/${file.id}/copy`, { includeHistory: true }),
+    );
+    expect(historyCopyResp.status).toBe(200);
+    const historyCopied = (await parseSuccessBody<Artifact>(historyCopyResp)).data;
+    const historyCopiedRows = await db.fileVersion.findMany({
+      where: { artifactId: historyCopied.id },
+      orderBy: { version: 'asc' },
+    });
+    expect(historyCopiedRows.map((r) => [r.version, r.status, r.description])).toEqual([
       [2, 'active', 'visible note'],
       [3, 'active', 'latest note'],
     ]);
-    // Copied file is immediately downloadable
-    const copiedDownload = (
+    const historyCopiedDownload = (
       await parseSuccessBody<DownloadPayload>(
-        await memberFetch(get(`/api/v1/artifact/${copied.id}/download`)),
+        await memberFetch(get(`/api/v1/artifact/${historyCopied.id}/download`)),
       )
     ).data;
-    expect(await (await fetch(copiedDownload.url)).text()).toBe('v3-latest');
+    expect(await (await fetch(historyCopiedDownload.url)).text()).toBe('v3-latest');
 
     // Viewer cannot mutate versions, and pending versions never appear in inline fileVersions
     await createArtifactPermission({

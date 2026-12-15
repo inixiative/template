@@ -6,8 +6,8 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { confirmFileVersion } from '#/modules/artifact/services/confirmFileVersion';
 import { fileVersionConfirmRoute } from '#/modules/fileVersion/routes/fileVersionConfirm';
+import { confirmFileVersion } from '#/modules/fileVersion/services/confirmFileVersion';
 
 export const fileVersionConfirmController = makeController(
   fileVersionConfirmRoute,

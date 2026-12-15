@@ -9,7 +9,7 @@ import { validatePermission } from '#/middleware/validations/validatePermission'
 import {
   fileVersionConfirmBodySchema,
   fileVersionReadResponseSchema,
-} from '#/modules/artifact/schemas/fileVersionSchemas';
+} from '#/modules/fileVersion/schemas/fileVersionSchemas';
 import { Modules } from '#/modules/modules';
 
 export const fileVersionConfirmRoute = actionRoute({

@@ -16,13 +16,13 @@ import {
 import { log } from '@template/shared/logger';
 import { makeError } from '#/lib/errors';
 import { storage } from '#/lib/storage';
-import type { fileDownloadResponseSchema } from '#/modules/artifact/schemas/fileVersionSchemas';
 import { fetchArtifactOrThrow } from '#/modules/artifact/services/artifactPlacementUtils';
+import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
+import type { fileDownloadResponseSchema } from '#/modules/fileVersion/schemas/fileVersionSchemas';
 import {
   fetchArtifactMinimumReadableVersionOrThrow,
   validateFileVersionReadable,
-} from '#/modules/artifact/services/fileVersionUtils';
-import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
+} from '#/modules/fileVersion/services/fileVersionUtils';
 
 type FileDownloadResult = z.infer<typeof fileDownloadResponseSchema>;
 

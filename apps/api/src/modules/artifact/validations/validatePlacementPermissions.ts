@@ -11,7 +11,6 @@ import { isRootKind } from '@template/shared/artifact';
 import { makeError } from '#/lib/errors';
 import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
 import { sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
-import { fetchArtifactMinimumReadableVersionOrThrow } from '#/modules/artifact/services/fileVersionUtils';
 import { validateArtifactCreateAtOwner } from '#/modules/artifact/validations/validateArtifactCreateAtOwner';
 import { validateArtifactPermission } from '#/modules/artifact/validations/validateArtifactPermission';
 import {
@@ -19,6 +18,7 @@ import {
   type PlacementAccessInput,
   resolvePlacementAccess,
 } from '#/modules/artifact/validations/validatePlacementAccess';
+import { fetchArtifactMinimumReadableVersionOrThrow } from '#/modules/fileVersion/services/fileVersionUtils';
 
 const placementWidensEffectiveAccess = (
   container: Artifact,

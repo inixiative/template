@@ -17,14 +17,13 @@ import {
 } from '@template/shared/artifact';
 import { makeError } from '#/lib/errors';
 import { type PresignPostResult, storage } from '#/lib/storage';
+import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
 import {
   fetchArtifactMinimumReadableVersionOrThrow,
-  fetchNextFileVersionNumber,
   omitFileVersionKey,
   type PublicFileVersion,
   withLockedFileArtifact,
-} from '#/modules/artifact/services/fileVersionUtils';
-import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
+} from '#/modules/fileVersion/services/fileVersionUtils';
 
 export const createFileVersion = async (
   permix: Permix,
@@ -60,15 +59,10 @@ export const createFileVersion = async (
         message: `At most ${FILE_MAX_PENDING_VERSIONS} active pending uploads are allowed per file`,
       });
     }
-    const version = await fetchNextFileVersionNumber(locked.id);
-    if (version < minimumReadableVersion) {
-      throw makeError({ status: 403, message: 'Forbidden' });
-    }
-    return db.fileVersion.create({
+    const created = await db.fileVersion.create({
       data: {
         id,
         artifactId: locked.id,
-        version,
         key,
         contentType: input.contentType,
         size: input.size,
@@ -76,6 +70,10 @@ export const createFileVersion = async (
         status: FileVersionStatus.pending,
       },
     });
+    if (created.version < minimumReadableVersion) {
+      throw makeError({ status: 403, message: 'Forbidden' });
+    }
+    return created;
   });
 
   return { fileVersion: omitFileVersionKey(fileVersion), upload };

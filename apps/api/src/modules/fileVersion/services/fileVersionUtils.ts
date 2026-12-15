@@ -51,15 +51,6 @@ export const fetchReadableFileVersionByIdOrThrow = async (
   return row;
 };
 
-export const fetchNextFileVersionNumber = async (artifactId: string): Promise<number> =>
-  db.withDeleted(async () => {
-    const result = await db.fileVersion.aggregate({
-      where: { artifactId },
-      _max: { version: true },
-    });
-    return (result._max.version ?? 0) + 1;
-  });
-
 export const withLockedFileArtifact = <T>(
   artifactId: string,
   fn: (locked: Artifact) => Promise<T>,

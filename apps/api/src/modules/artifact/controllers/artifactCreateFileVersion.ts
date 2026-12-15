@@ -7,7 +7,7 @@
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { artifactCreateFileVersionRoute } from '#/modules/artifact/routes/artifactCreateFileVersion';
-import { createFileVersion } from '#/modules/artifact/services/createFileVersion';
+import { createFileVersion } from '#/modules/fileVersion/services/createFileVersion';
 
 export const artifactCreateFileVersionController = makeController(
   artifactCreateFileVersionRoute,

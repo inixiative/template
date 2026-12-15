@@ -50,6 +50,11 @@ const { fetch } = createTestApp({
           { code: 'invalid_attribute_type', message: 'Expected finite number', path: ['value'] },
         ]);
       });
+      app.get('/storage-missing', () => {
+        const error = new Error('The specified key does not exist.');
+        error.name = 'NoSuchKey';
+        throw error;
+      });
       app.get('/raw', () => {
         throw new Error('boom');
       });
@@ -153,6 +158,16 @@ describe('errorHandlerMiddleware', () => {
       details: [
         { code: 'invalid_attribute_type', message: 'Expected finite number', path: ['value'] },
       ],
+    });
+  });
+
+  it('answers an S3 not-found error as 404', async () => {
+    const response = await fetch(get('/storage-missing'));
+
+    expect(response.status).toBe(404);
+    await expectEnvelope(response, {
+      error: 'RESOURCE_NOT_FOUND',
+      message: 'Stored object not found',
     });
   });
 

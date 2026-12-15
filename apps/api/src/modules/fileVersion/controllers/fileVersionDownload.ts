@@ -6,8 +6,8 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { downloadFileVersion } from '#/modules/artifact/services/downloadFile';
 import { fileVersionDownloadRoute } from '#/modules/fileVersion/routes/fileVersionDownload';
+import { downloadFileVersion } from '#/modules/fileVersion/services/downloadFile';
 
 export const fileVersionDownloadController = makeController(
   fileVersionDownloadRoute,

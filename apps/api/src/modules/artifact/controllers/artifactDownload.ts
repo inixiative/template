@@ -7,7 +7,7 @@
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { artifactDownloadRoute } from '#/modules/artifact/routes/artifactDownload';
-import { downloadFileArtifact } from '#/modules/artifact/services/downloadFile';
+import { downloadFileArtifact } from '#/modules/fileVersion/services/downloadFile';
 
 export const artifactDownloadController = makeController(
   artifactDownloadRoute,

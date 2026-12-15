@@ -6,8 +6,8 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { revertFileVersion } from '#/modules/artifact/services/revertFileVersion';
 import { fileVersionRevertRoute } from '#/modules/fileVersion/routes/fileVersionRevert';
+import { revertFileVersion } from '#/modules/fileVersion/services/revertFileVersion';
 
 export const fileVersionRevertController = makeController(
   fileVersionRevertRoute,
