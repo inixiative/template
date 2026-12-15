@@ -12,13 +12,13 @@ import {
 } from '#/modules/artifact/schemas/fileVersionSchemas';
 import { Modules } from '#/modules/modules';
 
-export const artifactRevertFileVersionRoute = actionRoute({
-  model: Modules.artifact,
-  submodel: Modules.fileVersion,
+export const fileVersionRevertRoute = actionRoute({
+  model: Modules.fileVersion,
   action: 'revert',
   middleware: [validatePermission('operate')],
   description:
-    'Creates a new active FileVersion reusing the immutable object key of a prior active version readable by the caller.',
+    'Creates a new active FileVersion reusing the immutable object key of this active version when readable by the caller.',
   bodySchema: fileVersionRevertBodySchema,
+  bodyRequired: false,
   responseSchema: fileVersionReadResponseSchema,
 });

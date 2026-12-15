@@ -14,6 +14,7 @@ model FileVersion {
   sha256       String?           @db.VarChar(64)
   status       FileVersionStatus @default(pending)
   revertedFrom Int?
+  description  String?
 
   auditLogs AuditLog[]
 

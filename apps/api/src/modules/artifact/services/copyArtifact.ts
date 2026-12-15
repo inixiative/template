@@ -37,12 +37,12 @@ export const copyArtifactInto = async (
     targetContainer,
   );
   if (source.kind === ArtifactKind.file) {
-    const minimumVersion = options?.minimumReadableVersion ?? 1;
+    const minimumReadableVersion = options?.minimumReadableVersion ?? 1;
     const versions = await db.fileVersion.findMany({
       where: {
         artifactId: source.id,
         status: FileVersionStatus.active,
-        version: { gte: minimumVersion },
+        version: { gte: minimumReadableVersion },
       },
       orderBy: { version: 'asc' },
     });
@@ -57,7 +57,10 @@ export const copyArtifactInto = async (
           sha256: v.sha256,
           status: FileVersionStatus.active,
           revertedFrom:
-            v.revertedFrom !== null && v.revertedFrom >= minimumVersion ? v.revertedFrom : null,
+            v.revertedFrom !== null && v.revertedFrom >= minimumReadableVersion
+              ? v.revertedFrom
+              : null,
+          description: v.description,
         })),
       });
     }

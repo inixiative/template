@@ -5,17 +5,18 @@
  * @uses infrastructure:prisma, infrastructure:storage
  */
 import { z } from '@hono/zod-openapi';
-import type { LensNarrowing } from '@inixiative/json-rules';
 import { FileVersionScalarSchema } from '@template/db';
-import { lensFor } from '@template/db/lens';
 import { contentTypeSchema, FILE_MAX_BYTES, sha256Schema } from '@template/shared/artifact';
 import { presignedGetSchema, presignedPostSchema } from '#/lib/storage';
+
+const fileVersionDescriptionSchema = z.string().trim().max(1000).nullish();
 
 export const fileVersionReadResponseSchema = FileVersionScalarSchema.omit({ key: true });
 
 export const fileVersionCreateBodySchema = z.object({
   contentType: contentTypeSchema,
   size: z.number().int().min(1).max(FILE_MAX_BYTES),
+  description: fileVersionDescriptionSchema,
 });
 
 export const fileVersionCreateResponseSchema = z.object({
@@ -24,28 +25,21 @@ export const fileVersionCreateResponseSchema = z.object({
 });
 
 export const fileVersionConfirmBodySchema = z.object({
-  version: z.number().int().min(1),
   sha256: sha256Schema.optional(),
 });
 
 export const fileVersionRevertBodySchema = z.object({
-  version: z.number().int().min(1),
+  description: fileVersionDescriptionSchema,
 });
 
-export const artifactDownloadQuerySchema = z.object({
-  version: z.coerce.number().int().min(1).optional(),
+export const fileDownloadQuerySchema = z.object({
   disposition: z.enum(['inline', 'attachment']).default('attachment'),
 });
 
-export const artifactDownloadResponseSchema = presignedGetSchema.extend({
+export const fileDownloadResponseSchema = presignedGetSchema.extend({
   version: z.number().int(),
   contentType: z.string(),
   size: z.number().int(),
   sha256: sha256Schema.nullable(),
   name: z.string(),
 });
-
-export const fileVersionListFilterLens: LensNarrowing = {
-  parent: lensFor('FileVersion'),
-  root: { omits: ['deletedAt', 'key'] },
-};

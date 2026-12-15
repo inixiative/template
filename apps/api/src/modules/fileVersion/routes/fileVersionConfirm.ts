@@ -12,14 +12,14 @@ import {
 } from '#/modules/artifact/schemas/fileVersionSchemas';
 import { Modules } from '#/modules/modules';
 
-export const artifactConfirmFileVersionRoute = actionRoute({
-  model: Modules.artifact,
-  submodel: Modules.fileVersion,
+export const fileVersionConfirmRoute = actionRoute({
+  model: Modules.fileVersion,
   action: 'confirm',
   forbid: { batch: true },
   middleware: [validatePermission('operate')],
   description:
     'Copies an uploaded object to an immutable key, verifies size and SHA-256, and transitions the FileVersion from pending to active.',
   bodySchema: fileVersionConfirmBodySchema,
+  bodyRequired: false,
   responseSchema: fileVersionReadResponseSchema,
 });

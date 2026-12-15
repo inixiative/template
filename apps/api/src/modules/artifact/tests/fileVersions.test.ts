@@ -32,6 +32,7 @@ import { auditHistoryWhere } from '#/modules/admin/auditLog/queries/auditHistory
 import { artifactRouter } from '#/modules/artifact';
 import { artifactPermissionRouter } from '#/modules/artifactPermission';
 import { artifactPlacementRouter } from '#/modules/artifactPlacement';
+import { fileVersionRouter } from '#/modules/fileVersion';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { organizationUserRouter } from '#/modules/organizationUser';
@@ -46,6 +47,7 @@ const mount: MountFn[] = [
     app.route('/api/v1/artifact', artifactRouter);
     app.route('/api/v1/artifactPlacement', artifactPlacementRouter);
     app.route('/api/v1/artifactPermission', artifactPermissionRouter);
+    app.route('/api/v1/fileVersion', fileVersionRouter);
     app.route('/api/v1/me', meRouter);
     app.route('/api/v1/organization', organizationRouter);
     app.route('/api/v1/organizationUser', organizationUserRouter);
@@ -66,6 +68,7 @@ type UploadInitPayload = {
     sha256: string | null;
     status: FileVersionStatus;
     revertedFrom: number | null;
+    description: string | null;
     key?: string;
   };
   upload: {
@@ -133,24 +136,26 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     artifactId: string,
     content: string,
     contentType = 'text/plain',
+    description?: string,
   ) => {
     const bytes = new TextEncoder().encode(content);
     const initResp = await fetchFn(
       post(`/api/v1/artifact/${artifactId}/fileVersions`, {
         contentType,
         size: bytes.byteLength,
+        ...(description !== undefined ? { description } : {}),
       }),
     );
     expect(initResp.status).toBe(201);
     const init = (await parseSuccessBody<UploadInitPayload>(initResp)).data;
     expect(init.fileVersion.key).toBeUndefined();
     expect(init.fileVersion.status).toBe(FileVersionStatus.pending);
+    expect(init.fileVersion.description).toBe(description?.trim() || null);
 
     await postToPresignedUrl(init.upload, bytes, contentType);
 
     const confirmResp = await fetchFn(
-      post(`/api/v1/artifact/${artifactId}/fileVersions/confirm`, {
-        version: init.fileVersion.version,
+      post(`/api/v1/fileVersion/${init.fileVersion.id}/confirm`, {
         sha256: sha256Hex(bytes),
       }),
     );
@@ -159,6 +164,7 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     expect(confirmed.key).toBeUndefined();
     expect(confirmed.status).toBe(FileVersionStatus.active);
     expect(confirmed.sha256).toBe(sha256Hex(bytes));
+    expect(confirmed.description).toBe(description?.trim() || null);
     return { init, confirmed };
   };
 
@@ -217,7 +223,13 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
 
     for (const path of ownerPaths) {
       const artifact = await createFileArtifact(adminFetch, path, { name: 'hello.txt' });
-      const { confirmed } = await uploadAndConfirmVersion(adminFetch, artifact.id, `body:${path}`);
+      const { confirmed } = await uploadAndConfirmVersion(
+        adminFetch,
+        artifact.id,
+        `body:${path}`,
+        'text/plain',
+        `Initial upload for ${path}`,
+      );
 
       const dbRow = await db.fileVersion.findUniqueOrThrow({ where: { id: confirmed.id } });
       expect(dbRow.key).toStartWith(`${fileStorageKeyNamespace.object}/`);
@@ -229,18 +241,18 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
         }),
       ).toBeNull();
 
-      // GET /artifact/:id exposes currentFileVersion without key
+      // GET /artifact/:id exposes inline active fileVersions without key
       const detailResp = await adminFetch(get(`/api/v1/artifact/${artifact.id}`));
       expect(detailResp.status).toBe(200);
       const detail = (
-        await parseSuccessBody<{ currentFileVersion: UploadInitPayload['fileVersion'] | null }>(
-          detailResp,
-        )
+        await parseSuccessBody<{ fileVersions: UploadInitPayload['fileVersion'][] }>(detailResp)
       ).data;
-      expect(detail.currentFileVersion?.id).toBe(confirmed.id);
-      expect(detail.currentFileVersion?.key).toBeUndefined();
+      expect(detail.fileVersions).toHaveLength(1);
+      expect(detail.fileVersions[0]?.id).toBe(confirmed.id);
+      expect(detail.fileVersions[0]?.description).toBe(`Initial upload for ${path}`);
+      expect(detail.fileVersions[0]?.key).toBeUndefined();
 
-      // GET /artifact/:id/download returns exact bytes
+      // GET /artifact/:id/download returns exact latest bytes
       const downloadResp = await adminFetch(get(`/api/v1/artifact/${artifact.id}/download`));
       expect(downloadResp.status).toBe(200);
       const download = (await parseSuccessBody<DownloadPayload>(downloadResp)).data;
@@ -250,6 +262,15 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       const fetched = await fetch(download.url);
       expect(fetched.status).toBe(200);
       expect(await fetched.text()).toBe(`body:${path}`);
+
+      // GET /fileVersion/:id/download returns exact version bytes
+      const versionDownloadResp = await adminFetch(
+        get(`/api/v1/fileVersion/${confirmed.id}/download`),
+      );
+      expect(versionDownloadResp.status).toBe(200);
+      const versionDownload = (await parseSuccessBody<DownloadPayload>(versionDownloadResp)).data;
+      expect(versionDownload.version).toBe(1);
+      expect(await (await fetch(versionDownload.url)).text()).toBe(`body:${path}`);
     }
 
     // Outsider cannot create file artifacts on org, space, or member workspaces
@@ -276,7 +297,12 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       ).status,
     ).toBe(422);
     expect((await adminFetch(get(`/api/v1/artifact/${folder.id}/download`))).status).toBe(422);
-    expect((await adminFetch(get(`/api/v1/artifact/${folder.id}/fileVersions`))).status).toBe(422);
+    const folderDetail = (
+      await parseSuccessBody<{ fileVersions: UploadInitPayload['fileVersion'][] }>(
+        await adminFetch(get(`/api/v1/artifact/${folder.id}`)),
+      )
+    ).data;
+    expect(folderDetail.fileVersions).toEqual([]);
   });
 
   it('prevents post-confirm presigned POST replay from overwriting immutable confirmed bytes', async () => {
@@ -313,17 +339,19 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       )
     ).data;
     expect(
-      (await adminFetch(post(`/api/v1/artifact/${file.id}/fileVersions/confirm`, { version: 1 })))
-        .status,
+      (await adminFetch(post(`/api/v1/fileVersion/${v1Init.fileVersion.id}/confirm`, {}))).status,
     ).toBe(422);
+    // Downloading a pending version returns 404
+    expect(
+      (await adminFetch(get(`/api/v1/fileVersion/${v1Init.fileVersion.id}/download`))).status,
+    ).toBe(404);
 
     // Upload bytes for v1 and confirm with wrong sha256 -> 422 AND marks failed (terminal)
     await postToPresignedUrl(v1Init.upload, 'hello', 'text/plain');
     expect(
       (
         await adminFetch(
-          post(`/api/v1/artifact/${file.id}/fileVersions/confirm`, {
-            version: 1,
+          post(`/api/v1/fileVersion/${v1Init.fileVersion.id}/confirm`, {
             sha256: '0'.repeat(64),
           }),
         )
@@ -335,8 +363,7 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     expect(failedRow.status).toBe(FileVersionStatus.failed);
     // Retrying confirm on failed row returns 409 immediately without re-streaming
     expect(
-      (await adminFetch(post(`/api/v1/artifact/${file.id}/fileVersions/confirm`, { version: 1 })))
-        .status,
+      (await adminFetch(post(`/api/v1/fileVersion/${v1Init.fileVersion.id}/confirm`, {}))).status,
     ).toBe(409);
 
     // v2: concurrent confirms on the same pending version both succeed cleanly and match
@@ -353,14 +380,12 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     await postToPresignedUrl(v2Init.upload, 'second', 'text/plain');
     const [c1, c2] = await Promise.all([
       adminFetch(
-        post(`/api/v1/artifact/${file.id}/fileVersions/confirm`, {
-          version: 2,
+        post(`/api/v1/fileVersion/${v2Init.fileVersion.id}/confirm`, {
           sha256: sha256Hex('second'),
         }),
       ),
       adminFetch(
-        post(`/api/v1/artifact/${file.id}/fileVersions/confirm`, {
-          version: 2,
+        post(`/api/v1/fileVersion/${v2Init.fileVersion.id}/confirm`, {
           sha256: sha256Hex('second'),
         }),
       ),
@@ -371,8 +396,7 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     expect(
       (
         await adminFetch(
-          post(`/api/v1/artifact/${file.id}/fileVersions/confirm`, {
-            version: 2,
+          post(`/api/v1/fileVersion/${v2Init.fileVersion.id}/confirm`, {
             sha256: 'f'.repeat(64),
           }),
         )
@@ -420,12 +444,15 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       ),
     );
     expect(responses.every((r) => r.status === 201)).toBe(true);
-    const allocated = (
-      await Promise.all(responses.map((r) => parseSuccessBody<UploadInitPayload>(r)))
-    )
+    const allocatedPayloads = await Promise.all(
+      responses.map((r) => parseSuccessBody<UploadInitPayload>(r)),
+    );
+    const allocated = allocatedPayloads
       .map((b) => b.data.fileVersion.version)
       .sort((a, b) => a - b);
     expect(allocated).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    const pendingV2Id = allocatedPayloads.find((b) => b.data.fileVersion.version === 2)!.data
+      .fileVersion.id;
 
     expect(
       (
@@ -439,18 +466,25 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       where: { artifactId: file.id, version: 11 },
       data: { deletedAt: new Date() },
     });
-    const { confirmed: v12 } = await uploadAndConfirmVersion(adminFetch, file.id, 'twelve');
+    const { confirmed: v12 } = await uploadAndConfirmVersion(
+      adminFetch,
+      file.id,
+      'twelve',
+      'text/plain',
+      'v12 note',
+    );
     expect(v12.version).toBe(12);
     const { confirmed: v13 } = await uploadAndConfirmVersion(adminFetch, file.id, 'thirteen');
     expect(v13.version).toBe(13);
 
     const revertResp = await adminFetch(
-      post(`/api/v1/artifact/${file.id}/fileVersions/revert`, { version: 12 }),
+      post(`/api/v1/fileVersion/${v12.id}/revert`, { description: 'Roll back to v12' }),
     );
     expect(revertResp.status).toBe(200);
     const v14 = (await parseSuccessBody<UploadInitPayload['fileVersion']>(revertResp)).data;
     expect(v14.version).toBe(14);
     expect(v14.revertedFrom).toBe(12);
+    expect(v14.description).toBe('Roll back to v12');
     expect(v14.sha256).toBe(v12.sha256);
 
     const [row12, row14] = await Promise.all([
@@ -459,21 +493,42 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     ]);
     expect(row14.key).toBe(row12.key);
 
-    expect(
-      (await adminFetch(post(`/api/v1/artifact/${file.id}/fileVersions/revert`, { version: 2 })))
-        .status,
-    ).toBe(422);
+    expect((await adminFetch(post(`/api/v1/fileVersion/${pendingV2Id}/revert`, {}))).status).toBe(
+      422,
+    );
+
+    // Bodiless revert succeeds with null description
+    const bodilessRevertResp = await adminFetch(
+      new Request(`http://t/api/v1/fileVersion/${v13.id}/revert`, { method: 'POST' }),
+    );
+    expect(bodilessRevertResp.status).toBe(200);
+    const v15 = (await parseSuccessBody<UploadInitPayload['fileVersion']>(bodilessRevertResp)).data;
+    expect(v15.version).toBe(15);
+    expect(v15.revertedFrom).toBe(13);
+    expect(v15.description).toBeNull();
   });
 
-  it('enforces fromVersion on list, download, revert, confirm, copy, detail, and grant create/update (B1 & H1)', async () => {
+  it('enforces fromVersion on detail, download, revert, confirm, copy, and grant create/update (B1 & H1)', async () => {
     const file = await createFileArtifact(
       adminFetch,
       `/api/v1/organization/${organization.id}/artifacts`,
       { name: 'tiered.txt' },
     );
-    await uploadAndConfirmVersion(adminFetch, file.id, 'v1-secret');
-    await uploadAndConfirmVersion(adminFetch, file.id, 'v2-visible');
-    await uploadAndConfirmVersion(adminFetch, file.id, 'v3-latest');
+    const { confirmed: v1 } = await uploadAndConfirmVersion(
+      adminFetch,
+      file.id,
+      'v1-secret',
+      'text/plain',
+      'secret note',
+    );
+    const { confirmed: v2 } = await uploadAndConfirmVersion(
+      adminFetch,
+      file.id,
+      'v2-visible',
+      'text/plain',
+      'visible note',
+    );
+    await uploadAndConfirmVersion(adminFetch, file.id, 'v3-latest', 'text/plain', 'latest note');
 
     // Grant member admin role starting at fromVersion = 2
     const grantResp = await adminFetch(
@@ -562,27 +617,21 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     ).toBe(403);
 
     // H1: member cannot read, confirm-oracle, download, or revert v1
-    expect((await memberFetch(get(`/api/v1/artifact/${file.id}/download?version=1`))).status).toBe(
-      403,
-    );
-    expect(
-      (await memberFetch(post(`/api/v1/artifact/${file.id}/fileVersions/confirm`, { version: 1 })))
-        .status,
-    ).toBe(403);
-    expect(
-      (await memberFetch(post(`/api/v1/artifact/${file.id}/fileVersions/revert`, { version: 1 })))
-        .status,
-    ).toBe(403);
+    expect((await memberFetch(get(`/api/v1/fileVersion/${v1.id}/download`))).status).toBe(403);
+    expect((await memberFetch(post(`/api/v1/fileVersion/${v1.id}/confirm`, {}))).status).toBe(403);
+    expect((await memberFetch(post(`/api/v1/fileVersion/${v1.id}/revert`, {}))).status).toBe(403);
 
-    // List shows only v2 and v3 for member
-    const listResp = await memberFetch(get(`/api/v1/artifact/${file.id}/fileVersions`));
-    expect(listResp.status).toBe(200);
-    const versions = (
-      await parseSuccessBody<UploadInitPayload['fileVersion'][]>(listResp)
-    ).data.map((v) => v.version);
-    expect(versions).toEqual([3, 2]);
+    // GET /artifact/:id inline fileVersions shows only v2 and v3 for member (newest first)
+    const memberDetailResp = await memberFetch(get(`/api/v1/artifact/${file.id}`));
+    expect(memberDetailResp.status).toBe(200);
+    const memberVersions = (
+      await parseSuccessBody<{ fileVersions: UploadInitPayload['fileVersion'][] }>(memberDetailResp)
+    ).data.fileVersions;
+    expect(memberVersions.map((v) => v.version)).toEqual([3, 2]);
+    expect(memberVersions.map((v) => v.description)).toEqual(['latest note', 'visible note']);
+    expect(memberVersions.every((v) => v.key === undefined)).toBe(true);
 
-    // Copy by member copies ONLY v2 and v3 as immediately active versions
+    // Copy by member copies ONLY v2 and v3 as immediately active versions, preserving descriptions
     const copyResp = await memberFetch(post(`/api/v1/artifact/${file.id}/copy`, {}));
     expect(copyResp.status).toBe(200);
     const copied = (await parseSuccessBody<Artifact>(copyResp)).data;
@@ -590,9 +639,9 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       where: { artifactId: copied.id },
       orderBy: { version: 'asc' },
     });
-    expect(copiedRows.map((r) => [r.version, r.status])).toEqual([
-      [2, 'active'],
-      [3, 'active'],
+    expect(copiedRows.map((r) => [r.version, r.status, r.description])).toEqual([
+      [2, 'active', 'visible note'],
+      [3, 'active', 'latest note'],
     ]);
     // Copied file is immediately downloadable
     const copiedDownload = (
@@ -602,7 +651,7 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     ).data;
     expect(await (await fetch(copiedDownload.url)).text()).toBe('v3-latest');
 
-    // Viewer cannot mutate versions or list pending rows via status filter
+    // Viewer cannot mutate versions, and pending versions never appear in inline fileVersions
     await createArtifactPermission({
       artifactId: file.id,
       granteeModel: 'OrganizationUser',
@@ -611,9 +660,13 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       role: 'viewer',
       fromVersion: 1,
     });
-    await adminFetch(
-      post(`/api/v1/artifact/${file.id}/fileVersions`, { contentType: 'text/plain', size: 4 }),
-    );
+    const pendingInit = (
+      await parseSuccessBody<UploadInitPayload>(
+        await adminFetch(
+          post(`/api/v1/artifact/${file.id}/fileVersions`, { contentType: 'text/plain', size: 4 }),
+        ),
+      )
+    ).data;
     expect(
       (
         await viewerFetch(
@@ -621,23 +674,17 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
         )
       ).status,
     ).toBe(403);
-    const viewerPendingList = (
-      await parseSuccessBody<UploadInitPayload['fileVersion'][]>(
-        await viewerFetch(
-          get(`/api/v1/artifact/${file.id}/fileVersions?searchFields[status][equals]=pending`),
-        ),
+    expect(
+      (await viewerFetch(post(`/api/v1/fileVersion/${pendingInit.fileVersion.id}/confirm`, {})))
+        .status,
+    ).toBe(403);
+    expect((await viewerFetch(post(`/api/v1/fileVersion/${v2.id}/revert`, {}))).status).toBe(403);
+    const viewerDetail = (
+      await parseSuccessBody<{ fileVersions: UploadInitPayload['fileVersion'][] }>(
+        await viewerFetch(get(`/api/v1/artifact/${file.id}`)),
       )
     ).data;
-    expect(viewerPendingList).toEqual([]);
-    const adminPendingList = (
-      await parseSuccessBody<UploadInitPayload['fileVersion'][]>(
-        await adminFetch(
-          get(`/api/v1/artifact/${file.id}/fileVersions?searchFields[status][equals]=pending`),
-        ),
-      )
-    ).data;
-    expect(adminPendingList).toHaveLength(1);
-    expect(adminPendingList[0]!.version).toBe(4);
+    expect(viewerDetail.fileVersions.map((v) => v.version)).toEqual([3, 2, 1]);
 
     // Expired fromVersion=1 grant (inherited via a parent folder) does not defeat active fromVersion=2 grant
     const parentFolderResp = await adminFetch(
@@ -664,12 +711,8 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       fromVersion: 1,
       expiresAt: new Date(Date.now() - 60_000),
     });
-    expect(
-      (await outsiderFetch(get(`/api/v1/artifact/${file.id}/download?version=1`))).status,
-    ).toBe(403);
-    expect(
-      (await outsiderFetch(get(`/api/v1/artifact/${file.id}/download?version=2`))).status,
-    ).toBe(200);
+    expect((await outsiderFetch(get(`/api/v1/fileVersion/${v1.id}/download`))).status).toBe(403);
+    expect((await outsiderFetch(get(`/api/v1/fileVersion/${v2.id}/download`))).status).toBe(200);
   });
 
   it('serves public files anonymously, blocks private/tenant files anonymously, and forces attachment on scriptable MIME types', async () => {
@@ -690,17 +733,29 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
       `/api/v1/organization/${organization.id}/artifacts`,
       { name: 'photo.png', readAccess: 'public' },
     );
-    await uploadAndConfirmVersion(adminFetch, publicPng.id, 'PNG-BYTES', 'image/png');
+    const { confirmed: publicPngV1 } = await uploadAndConfirmVersion(
+      adminFetch,
+      publicPng.id,
+      'PNG-BYTES',
+      'image/png',
+    );
 
     const privateFile = await createFileArtifact(
       adminFetch,
       `/api/v1/organization/${organization.id}/artifacts`,
       { name: 'secret.txt' },
     );
-    await uploadAndConfirmVersion(adminFetch, privateFile.id, 'SECRET');
+    const { confirmed: privateV1 } = await uploadAndConfirmVersion(
+      adminFetch,
+      privateFile.id,
+      'SECRET',
+    );
 
-    // Anonymous download on private file -> 403
+    // Anonymous download on private file -> 403 (both artifact and fileVersion endpoints)
     expect((await anonymousFetch(get(`/api/v1/artifact/${privateFile.id}/download`))).status).toBe(
+      403,
+    );
+    expect((await anonymousFetch(get(`/api/v1/fileVersion/${privateV1.id}/download`))).status).toBe(
       403,
     );
 
@@ -715,9 +770,9 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     expect(svgFetch.headers.get('content-disposition')).toStartWith('attachment;');
     expect(svgFetch.headers.get('content-type')).toBe('image/svg+xml');
 
-    // Anonymous download on public PNG with ?disposition=inline -> inline!
+    // Anonymous download on public PNG with ?disposition=inline -> inline! (via /fileVersion/:id/download too)
     const pngDownloadResp = await anonymousFetch(
-      get(`/api/v1/artifact/${publicPng.id}/download?disposition=inline`),
+      get(`/api/v1/fileVersion/${publicPngV1.id}/download?disposition=inline`),
     );
     expect(pngDownloadResp.status).toBe(200);
     const pngDownload = (await parseSuccessBody<DownloadPayload>(pngDownloadResp)).data;

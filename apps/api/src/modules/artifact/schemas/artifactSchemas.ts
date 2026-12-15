@@ -61,7 +61,7 @@ export const artifactDetailResponseSchema = ArtifactScalarSchema.extend({
   artifactPermissions: z.array(ArtifactPermissionScalarSchema),
   artifactEffectivePermissions: z.array(artifactEffectivePermissionWithGrantSchema),
   resourceBindings: z.array(ResourceBindingScalarSchema),
-  currentFileVersion: fileVersionReadResponseSchema.nullable(),
+  fileVersions: z.array(fileVersionReadResponseSchema),
 });
 
 export const artifactListFilterLens: LensNarrowing = {

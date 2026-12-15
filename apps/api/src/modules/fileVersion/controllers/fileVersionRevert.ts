@@ -6,13 +6,17 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { artifactRevertFileVersionRoute } from '#/modules/artifact/routes/artifactRevertFileVersion';
 import { revertFileVersion } from '#/modules/artifact/services/revertFileVersion';
+import { fileVersionRevertRoute } from '#/modules/fileVersion/routes/fileVersionRevert';
 
-export const artifactRevertFileVersionController = makeController(
-  artifactRevertFileVersionRoute,
+export const fileVersionRevertController = makeController(
+  fileVersionRevertRoute,
   async (c, respond) =>
     respond.ok(
-      await revertFileVersion(c.get('permix'), contextResource<'artifact'>(c), c.req.valid('json')),
+      await revertFileVersion(
+        c.get('permix'),
+        contextResource<'fileVersion'>(c),
+        c.req.valid('json') ?? {},
+      ),
     ),
 );

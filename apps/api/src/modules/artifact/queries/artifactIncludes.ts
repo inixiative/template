@@ -46,6 +46,5 @@ export const includeArtifactDetail = {
     where: { status: FileVersionStatus.active },
     omit: { key: true },
     orderBy: { version: 'desc' as const },
-    take: 1,
   },
 } satisfies Prisma.ArtifactInclude;

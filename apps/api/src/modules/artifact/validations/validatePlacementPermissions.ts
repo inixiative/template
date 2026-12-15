@@ -53,8 +53,11 @@ export const validatePlacementPermissions = async (
   if (!sameOwner && mode === 'delete') return;
   await validateArtifactPermission(permix, artifact, sameOwner ? 'manage' : 'read');
   if (sameOwner && mode !== 'delete' && placementWidensEffectiveAccess(container, mode, access)) {
-    const minimumVersion = await fetchArtifactMinimumReadableVersionOrThrow(permix, artifact);
-    if (minimumVersion > 1) throw makeError({ status: 403, message: 'Forbidden' });
+    const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(
+      permix,
+      artifact,
+    );
+    if (minimumReadableVersion > 1) throw makeError({ status: 403, message: 'Forbidden' });
   }
 };
 

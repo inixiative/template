@@ -95,20 +95,17 @@ export const readArtifactDetail = async (c: Context<AppEnv>, artifact: Artifact)
     artifactPermissions: rawPermissions,
     artifactEffectivePermissions: rawEffectivePermissions,
     resourceBindings: rawBindings,
-    fileVersions: rawLatestFileVersions,
+    fileVersions: rawFileVersions,
     ...scalarArtifact
   } = loaded;
 
   const canManage = check(permix, 'artifact', hydrated, 'manage');
   const parentRole = artifactEffectiveRole(permix, hydrated);
   const minimumReadableVersion = artifactMinimumReadableVersion(permix, hydrated);
-  const latestActiveVersion = rawLatestFileVersions[0] ?? null;
-  const currentFileVersion =
-    latestActiveVersion &&
-    minimumReadableVersion !== null &&
-    latestActiveVersion.version >= minimumReadableVersion
-      ? latestActiveVersion
-      : null;
+  const fileVersions =
+    minimumReadableVersion !== null
+      ? rawFileVersions.filter((fileVersion) => fileVersion.version >= minimumReadableVersion)
+      : [];
 
   const placementRows = [
     ...rawPlacements.map(({ containerArtifact: _container, ...placement }) => placement),
@@ -188,6 +185,6 @@ export const readArtifactDetail = async (c: Context<AppEnv>, artifact: Artifact)
         )
       : [],
     resourceBindings: visibleBindings,
-    currentFileVersion,
+    fileVersions,
   };
 };

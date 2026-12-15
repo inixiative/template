@@ -77,21 +77,21 @@ export const artifactMinimumReadableVersion = (
   if (check(permix, 'artifact', { ...hydrated, artifactEffectivePermissions: [] }, 'read')) {
     return 1;
   }
-  const floors = [
+  const candidateVersions = [
     ...new Set(
       grants
         .map((grant) => grant.artifactPermission?.fromVersion)
         .filter((version): version is number => typeof version === 'number' && version >= 1),
     ),
   ].sort((a, b) => a - b);
-  for (const floor of floors) {
+  for (const candidateVersion of candidateVersions) {
     const allowed = grants.filter(
       (grant) =>
         typeof grant.artifactPermission?.fromVersion === 'number' &&
-        grant.artifactPermission.fromVersion <= floor,
+        grant.artifactPermission.fromVersion <= candidateVersion,
     );
     if (check(permix, 'artifact', { ...hydrated, artifactEffectivePermissions: allowed }, 'read')) {
-      return floor;
+      return candidateVersion;
     }
   }
   return null;

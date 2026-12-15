@@ -137,7 +137,7 @@ export const createS3Client = (config: S3StorageConfig): StorageClient => {
     }
   };
 
-  const fetchBody = async (input: HeadObjectInput) => {
+  const fetchBodyOrThrow = async (input: HeadObjectInput) => {
     const { Body } = await forBucket(input.bucket).send(
       new GetObjectCommand({
         Bucket: resolveBucket(input.bucket),
@@ -151,7 +151,7 @@ export const createS3Client = (config: S3StorageConfig): StorageClient => {
   const fetchObjectBytesOrThrow: StorageClient['fetchObjectBytesOrThrow'] = async (input) => {
     const chunks: Uint8Array[] = [];
     let size = 0;
-    for await (const chunk of await fetchBody(input)) {
+    for await (const chunk of await fetchBodyOrThrow(input)) {
       size += chunk.byteLength;
       if (size > input.maxBytes) throw new Error('Object exceeds the read limit');
       chunks.push(chunk);
@@ -161,7 +161,7 @@ export const createS3Client = (config: S3StorageConfig): StorageClient => {
 
   const fetchObjectSha256OrThrow = async (input: HeadObjectInput): Promise<string> => {
     const hash = createHash('sha256');
-    for await (const chunk of await fetchBody(input)) hash.update(chunk);
+    for await (const chunk of await fetchBodyOrThrow(input)) hash.update(chunk);
     return hash.digest('hex');
   };
 

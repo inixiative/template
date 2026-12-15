@@ -17,8 +17,8 @@ export const validateArtifactPermissionFromVersion = (
   hydratedArtifact: HydratedRecord,
   fromVersion: number,
 ): void => {
-  const minimumVersion = artifactMinimumReadableVersion(permix, hydratedArtifact);
-  if (minimumVersion === null || fromVersion < minimumVersion) {
+  const minimumReadableVersion = artifactMinimumReadableVersion(permix, hydratedArtifact);
+  if (minimumReadableVersion === null || fromVersion < minimumReadableVersion) {
     throw makeError({ status: 403, message: 'Forbidden' });
   }
 };

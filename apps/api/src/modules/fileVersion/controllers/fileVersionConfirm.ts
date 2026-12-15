@@ -6,17 +6,17 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { artifactConfirmFileVersionRoute } from '#/modules/artifact/routes/artifactConfirmFileVersion';
 import { confirmFileVersion } from '#/modules/artifact/services/confirmFileVersion';
+import { fileVersionConfirmRoute } from '#/modules/fileVersion/routes/fileVersionConfirm';
 
-export const artifactConfirmFileVersionController = makeController(
-  artifactConfirmFileVersionRoute,
+export const fileVersionConfirmController = makeController(
+  fileVersionConfirmRoute,
   async (c, respond) =>
     respond.ok(
       await confirmFileVersion(
         c.get('permix'),
-        contextResource<'artifact'>(c),
-        c.req.valid('json'),
+        contextResource<'fileVersion'>(c),
+        c.req.valid('json') ?? {},
       ),
     ),
 );

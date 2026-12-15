@@ -18,8 +18,8 @@ import {
 import { makeError } from '#/lib/errors';
 import { type PresignPostResult, storage } from '#/lib/storage';
 import {
-  allocateNextFileVersionNumber,
   fetchArtifactMinimumReadableVersionOrThrow,
+  fetchNextFileVersionNumber,
   omitFileVersionKey,
   type PublicFileVersion,
   withLockedFileArtifact,
@@ -29,7 +29,7 @@ import { validateFileArtifact } from '#/modules/artifact/validations/validateFil
 export const createFileVersion = async (
   permix: Permix,
   artifact: Artifact,
-  input: { contentType: string; size: number },
+  input: { contentType: string; size: number; description?: string | null },
 ): Promise<{ fileVersion: PublicFileVersion; upload: PresignPostResult }> => {
   validateFileArtifact(artifact);
   const id = Bun.randomUUIDv7();
@@ -46,7 +46,7 @@ export const createFileVersion = async (
     Date.now() - (FILE_PRESIGN_EXPIRES_SECONDS + FILE_PENDING_GRACE_SECONDS) * 1000,
   );
   const fileVersion = await withLockedFileArtifact(artifact.id, async (locked) => {
-    const minimumVersion = await fetchArtifactMinimumReadableVersionOrThrow(permix, locked);
+    const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(permix, locked);
     const pendingCount = await db.fileVersion.count({
       where: {
         artifactId: locked.id,
@@ -60,8 +60,8 @@ export const createFileVersion = async (
         message: `At most ${FILE_MAX_PENDING_VERSIONS} active pending uploads are allowed per file`,
       });
     }
-    const version = await allocateNextFileVersionNumber(locked.id);
-    if (version < minimumVersion) {
+    const version = await fetchNextFileVersionNumber(locked.id);
+    if (version < minimumReadableVersion) {
       throw makeError({ status: 403, message: 'Forbidden' });
     }
     return db.fileVersion.create({
@@ -72,6 +72,7 @@ export const createFileVersion = async (
         key,
         contentType: input.contentType,
         size: input.size,
+        description: input.description || null,
         status: FileVersionStatus.pending,
       },
     });
