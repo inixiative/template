@@ -13,12 +13,12 @@ export type OrganizationAppEventPayloads = {
   'organization.deleted': OrganizationDeletedPayload;
 };
 
-export const organizationEventNames = {
+export const organizationAppEventNames = {
   organizationUpdated: 'organization.updated',
   organizationDeleted: 'organization.deleted',
 } as const;
 
-export const organizationEventHandlers: Record<
+export const organizationAppEventHandlers: Record<
   keyof OrganizationAppEventPayloads,
   AppEventHandlerFn
 > = {

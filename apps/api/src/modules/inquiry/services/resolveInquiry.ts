@@ -39,13 +39,13 @@ export const resolveInquiry = async (
         const response = service.resolutionInputSchema.parse(resolutionData);
         const content = service.contentSchema.parse(fresh.content);
 
-        const outcomeHook = {
+        const resolutionHook = {
           [InquiryStatus.approved]: service.handleApprove,
           [InquiryStatus.denied]: service.handleDeny,
           [InquiryStatus.changesRequested]: service.handleChangesRequested,
         }[status];
 
-        const extraResolution = (await outcomeHook?.(c, fresh, content, response)) ?? {};
+        const extraResolution = (await resolutionHook?.(c, fresh, content, response)) ?? {};
 
         const expiresAt =
           status === InquiryStatus.changesRequested ? computeExpiresAt(fresh.type) : null;

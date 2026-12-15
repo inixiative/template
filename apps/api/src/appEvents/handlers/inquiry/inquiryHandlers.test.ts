@@ -15,7 +15,7 @@ import type { AppEventPayload } from '#/appEvents/types';
 import { observeRegistry } from '#/lib/observe';
 import type { InquiryWithIncludes } from '#/modules/inquiry/services/types';
 
-const makeInquiry = async (
+const buildInquiryWithIncludes = async (
   overrides: Partial<InquiryWithIncludes> = {},
 ): Promise<InquiryWithIncludes> => {
   const { entity } = await buildInquiry({
@@ -44,7 +44,10 @@ const makeInquiry = async (
   } as InquiryWithIncludes;
 };
 
-const makeEvent = (name: InquiryAppEventName, inquiry: InquiryWithIncludes): AppEventPayload => ({
+const inquiryAppEvent = (
+  name: InquiryAppEventName,
+  inquiry: InquiryWithIncludes,
+): AppEventPayload => ({
   id: 'evt-1',
   name,
   actor: nullAuditActor,
@@ -68,10 +71,10 @@ describe('inquiry appEvent handlers', () => {
 
   it('inviteOrganizationUser.sent delivers the invite email and inquiryRead refetch', async () => {
     const { emailSpy, wsSpy } = stubChannels();
-    const inquiry = await makeInquiry({ id: 'inq-1', targetUserId: 'user-42' });
+    const inquiry = await buildInquiryWithIncludes({ id: 'inq-1', targetUserId: 'user-42' });
 
     await appEventHandlers['inviteOrganizationUser.sent'](
-      makeEvent('inviteOrganizationUser.sent', inquiry),
+      inquiryAppEvent('inviteOrganizationUser.sent', inquiry),
     );
 
     expect(emailSpy).toHaveBeenCalledTimes(1);
@@ -87,10 +90,10 @@ describe('inquiry appEvent handlers', () => {
 
   it('inviteOrganizationUser.sent skips email when targetUserId is null and still refetches', async () => {
     const { emailSpy, wsSpy } = stubChannels();
-    const inquiry = await makeInquiry({ id: 'inq-2', targetUserId: null });
+    const inquiry = await buildInquiryWithIncludes({ id: 'inq-2', targetUserId: null });
 
     await appEventHandlers['inviteOrganizationUser.sent'](
-      makeEvent('inviteOrganizationUser.sent', inquiry),
+      inquiryAppEvent('inviteOrganizationUser.sent', inquiry),
     );
 
     expect(emailSpy).not.toHaveBeenCalled();
@@ -108,9 +111,9 @@ describe('inquiry appEvent handlers', () => {
     'changeEntitlements.denied',
   ])('%s delivers inquiryRead refetch and no email', async (name) => {
     const { emailSpy, wsSpy } = stubChannels();
-    const inquiry = await makeInquiry({ id: 'inq-3' });
+    const inquiry = await buildInquiryWithIncludes({ id: 'inq-3' });
 
-    await appEventHandlers[name](makeEvent(name, inquiry));
+    await appEventHandlers[name](inquiryAppEvent(name, inquiry));
 
     expect(emailSpy).not.toHaveBeenCalled();
     expect(wsSpy).toHaveBeenCalledTimes(1);

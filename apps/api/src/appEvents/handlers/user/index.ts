@@ -24,7 +24,7 @@ export type UserAppEventPayloads = {
   'user.passwordResetRequested': UserPasswordResetRequestedPayload;
 };
 
-export const userEventNames = {
+export const userAppEventNames = {
   userCreated: 'user.created',
   userUpdated: 'user.updated',
   userRedacted: 'user.redacted',
@@ -33,7 +33,7 @@ export const userEventNames = {
   userPasswordResetRequested: 'user.passwordResetRequested',
 } as const;
 
-export const userEventHandlers: Record<keyof UserAppEventPayloads, AppEventHandlerFn> = {
+export const userAppEventHandlers: Record<keyof UserAppEventPayloads, AppEventHandlerFn> = {
   'user.created': userCreated,
   'user.updated': userUpdated,
   'user.redacted': userRedacted,

@@ -18,13 +18,13 @@ export type ContactAppEventPayloads = {
   'contact.deleted': ContactDeletedPayload;
 };
 
-export const contactEventNames = {
+export const contactAppEventNames = {
   contactCreated: 'contact.created',
   contactUpdated: 'contact.updated',
   contactDeleted: 'contact.deleted',
 } as const;
 
-export const contactEventHandlers: Record<keyof ContactAppEventPayloads, AppEventHandlerFn> = {
+export const contactAppEventHandlers: Record<keyof ContactAppEventPayloads, AppEventHandlerFn> = {
   'contact.created': contactCreated,
   'contact.updated': contactUpdated,
   'contact.deleted': contactDeleted,

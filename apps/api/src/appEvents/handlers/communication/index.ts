@@ -8,11 +8,11 @@ export type CommunicationAppEventPayloads = {
   'communication.outcomeRecorded': CommunicationOutcomeRecordedPayload;
 };
 
-export const communicationEventNames = {
+export const communicationAppEventNames = {
   communicationOutcomeRecorded: 'communication.outcomeRecorded',
 } as const;
 
-export const communicationEventHandlers: Record<
+export const communicationAppEventHandlers: Record<
   keyof CommunicationAppEventPayloads,
   AppEventHandlerFn
 > = {

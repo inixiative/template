@@ -25,7 +25,7 @@ export type InquiryService<
   contentSchema: z.ZodType<TContent>;
   resolutionInputSchema: z.ZodType<TResolutionInput>;
   resolutionSchema: z.ZodType<TResolution>;
-  handleSend?(c: Context<AppEnv>, inquiry: InquiryWithIncludes, content: TContent): Promise<void>;
+  handleSend?(c: Context<AppEnv>, inquiry: Inquiry, content: TContent): Promise<void>;
   handleApprove(
     c: Context<AppEnv>,
     inquiry: Inquiry,

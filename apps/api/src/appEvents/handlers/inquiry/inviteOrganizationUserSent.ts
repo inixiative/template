@@ -4,11 +4,10 @@
  * @partOf primitive:appEvents
  * @uses feature:inquiry
  */
-import { inquiryRefetchHandoff } from '#/appEvents/inquiryRefetchHandoff';
-import { makeAppEvent } from '#/appEvents/makeAppEvent';
+import type { AppEventHandlerDefinition } from '#/appEvents/types';
 import type { InquiryWithIncludes } from '#/modules/inquiry/services/types';
 
-export const inviteOrganizationUserSent = makeAppEvent<InquiryWithIncludes>({
+export const inviteOrganizationUserSentOverride: AppEventHandlerDefinition<InquiryWithIncludes> = {
   email: (inquiry) => {
     if (!inquiry.targetUserId) return null;
     return [
@@ -18,5 +17,4 @@ export const inviteOrganizationUserSent = makeAppEvent<InquiryWithIncludes>({
       },
     ];
   },
-  websocket: (inquiry) => [inquiryRefetchHandoff(inquiry.id)],
-});
+};

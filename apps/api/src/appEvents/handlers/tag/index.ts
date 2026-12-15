@@ -5,10 +5,10 @@ export type TagAppEventPayloads = {
   'tag.deleted': TagDeletedPayload;
 };
 
-export const tagEventNames = {
+export const tagAppEventNames = {
   tagDeleted: 'tag.deleted',
 } as const;
 
-export const tagEventHandlers: Record<keyof TagAppEventPayloads, AppEventHandlerFn> = {
+export const tagAppEventHandlers: Record<keyof TagAppEventPayloads, AppEventHandlerFn> = {
   'tag.deleted': tagDeleted,
 };

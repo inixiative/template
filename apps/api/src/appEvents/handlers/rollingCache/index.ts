@@ -13,12 +13,12 @@ export type RollingCacheAppEventPayloads = {
   'rollingCache.refreshed': RollingCacheRefreshedPayload;
 };
 
-export const rollingCacheEventNames = {
+export const rollingCacheAppEventNames = {
   rollingCacheLeafStuck: 'rollingCache.leafStuck',
   rollingCacheRefreshed: 'rollingCache.refreshed',
 } as const;
 
-export const rollingCacheEventHandlers: Record<
+export const rollingCacheAppEventHandlers: Record<
   keyof RollingCacheAppEventPayloads,
   AppEventHandlerFn
 > = {

@@ -45,7 +45,7 @@ The inquiry system is a generic, type-safe workflow engine for requests that req
 
 An inquiry has a **source** (who sends it) and a **target** (who receives and resolves it). Both sides are represented with explicit polymorphic fields (`sourceModel` + the matching FK) rather than a single generic ID.
 
-Every inquiry type is backed by a **service** that defines its source/target structure, content schema, validation logic, a required `handleApprove` step, and optional lifecycle hooks (`handleSend`, `handleDeny`, `handleChangesRequested`, `handleCancel`).
+Every inquiry type is backed by a **service** that defines its source/target structure, content schema, validation logic, and lifecycle hooks (`handleApprove` required; `handleSend`, `handleDeny`, `handleChangesRequested`, `handleCancel` optional).
 
 ## Data Model
 
@@ -231,7 +231,7 @@ type InquiryService<TContent, TResolution, TResolutionInput = TResolution> = {
   resolutionInputSchema: z.ZodType<TResolutionInput>; // validated from the resolve request body (defaults to { explanation?: string })
   resolutionSchema: z.ZodType<TResolution>;      // full stored shape: the parsed input plus any computed fields returned by resolution hooks
   validate?(inquiry, content: TContent): Promise<void>; // called pre-create and pre-update
-  handleSend?(c, inquiry: InquiryWithIncludes, content: TContent): Promise<void>; // optional; runs inside sendInquiry's txn after status flips to sent
+  handleSend?(c, inquiry: Inquiry, content: TContent): Promise<void>; // optional; runs inside sendInquiry's txn before status flips to sent
   handleApprove(c, inquiry: Inquiry, content: TContent, response: TResolutionInput): Promise<Partial<TResolution> | void>; // required; runs inside resolveInquiry's txn before the single status+resolution update; return computed fields (e.g. { spaceId }) to merge into resolution
   handleDeny?(c, inquiry: Inquiry, content: TContent, response: TResolutionInput): Promise<Partial<TResolution> | void>; // optional; runs inside resolveInquiry's txn before the single status+resolution update
   handleChangesRequested?(c, inquiry: Inquiry, content: TContent, response: TResolutionInput): Promise<Partial<TResolution> | void>; // optional; runs inside resolveInquiry's txn before the single status+resolution update
@@ -246,7 +246,7 @@ A type's parties are not on the service: they are declared once, with their perm
 
 The generic lifecycle services (`sendInquiry`, `resolveInquiry`, `cancelInquiry`) own the transaction, row lock, status validation, single `db.inquiry.update` (merging any computed fields returned by the resolution hook with `response` — including `explanation` from `baseResolutionInputSchema`), post-update re-read (so `auditLogsAsSubject` includes the audit after-hook row), and unconditional per-type app event emission (`<type>.sent`, `<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`). App events wait for `db.onCommit`, so emails and WebSocket refetches never fire for a rolled-back transition. Services carry no `appEvents` map and there are no generic `inquiry.sent` / `inquiry.resolved` / `inquiry.canceled` events.
 
-`sendInquiry` flips the status to `sent`, sets `sentAt` (first send only) and `expiresAt`, calls `handleSend?`, re-reads and emits `<type>.sent`, then calls `autoApprove`; on `true` it runs `resolveInquiry(..., approved)` in the same transaction. `cancelInquiry` handles interactive cancellations (bulk Prisma cascade hooks still use `inquiryCancellation` directly via `updateMany`).
+`sendInquiry` runs `handleSend?`, flips the status to `sent` with `sentAt` (first send only) and `expiresAt`, re-reads and emits `<type>.sent`, then calls `autoApprove`; on `true` it runs `resolveInquiry(..., approved)` in the same transaction. `cancelInquiry` handles interactive cancellations (Prisma after-hooks `closeOnParentDelete` and `entitlementChangeRequests` still write `inquiryCancellation` directly without an HTTP request context).
 
 All three type params default to `BaseResolution` (`{ explanation?: string }`), so simple services need no generics:
 
@@ -373,7 +373,7 @@ Reading is by ownership channel because carried keys put the organization on eve
    - `resolutionInputSchema` — the copy the resolver sends back, parsed and passed to `handleApprove`, `handleDeny`, and `handleChangesRequested` as `response`; nothing in it is merged into `content`
    - `resolutionSchema` — full stored shape; extend `resolutionInputSchema` with any computed fields returned from `handleApprove` (or other resolution hooks)
    - If no computed fields, both can be the same schema
-4. All five per-type app events (`<type>.sent`, `<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`) are generated automatically in `apps/api/src/appEvents/handlers/inquiry/index.ts` with the default `inquiryRefetchHandoff(inquiry.id)` WebSocket refetch. If an outcome needs custom email, webhook, or callback behavior, add a handler file under `apps/api/src/appEvents/handlers/inquiry/` and register it in `inquiryEventOverrides`
+4. All five per-type lifecycle app events (`<type>.sent`, `<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`) are generated automatically in `apps/api/src/appEvents/handlers/inquiry/index.ts` with the default `inquiryRead` WebSocket refetch. If a transition needs custom email, webhook, or callback behavior, add an additive `AppEventHandlerDefinition` under `apps/api/src/appEvents/handlers/inquiry/` and register it in `inquiryAppEventOverrides` (the default `inquiryRead` refetch is always composed automatically)
 5. Implement `handleApprove(c, inquiry, content, response)` (required; return `Partial<TResolution>` for computed resolution fields like `{ spaceId }`) and any optional lifecycle hooks (`handleSend?`, `handleDeny?`, `handleChangesRequested?`, `handleCancel?`) that need transactional DB side effects — status writes and app-event emission are handled automatically by `sendInquiry`, `resolveInquiry`, and `cancelInquiry`
 6. Implement `autoApprove(inquiry)` — required; called after `handleSend`; return `true` to resolve as approved without human review, `async () => false` otherwise. Future: organizations may configure this via JSON rules stored on the organization record.
 7. Add `validate(inquiry, content: TContent)` for pre-create/pre-update business-rule checks (slug collisions, membership checks, etc.)

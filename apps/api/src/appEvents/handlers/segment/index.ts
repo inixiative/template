@@ -28,7 +28,7 @@ export type SegmentAppEventPayloads = {
   'segment.membersRemoved': SegmentMembersRemovedPayload;
 };
 
-export const segmentEventNames = {
+export const segmentAppEventNames = {
   segmentCreated: 'segment.created',
   segmentUpdated: 'segment.updated',
   segmentDeleted: 'segment.deleted',
@@ -36,7 +36,7 @@ export const segmentEventNames = {
   segmentMembersRemoved: 'segment.membersRemoved',
 } as const;
 
-export const segmentEventHandlers: Record<keyof SegmentAppEventPayloads, AppEventHandlerFn> = {
+export const segmentAppEventHandlers: Record<keyof SegmentAppEventPayloads, AppEventHandlerFn> = {
   'segment.created': segmentCreated,
   'segment.updated': segmentUpdated,
   'segment.deleted': segmentDeleted,

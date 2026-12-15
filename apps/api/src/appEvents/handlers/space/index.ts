@@ -7,12 +7,12 @@ export type SpaceAppEventPayloads = {
   'space.deleted': SpaceDeletedPayload;
 };
 
-export const spaceEventNames = {
+export const spaceAppEventNames = {
   spaceUpdated: 'space.updated',
   spaceDeleted: 'space.deleted',
 } as const;
 
-export const spaceEventHandlers: Record<keyof SpaceAppEventPayloads, AppEventHandlerFn> = {
+export const spaceAppEventHandlers: Record<keyof SpaceAppEventPayloads, AppEventHandlerFn> = {
   'space.updated': spaceUpdated,
   'space.deleted': spaceDeleted,
 };

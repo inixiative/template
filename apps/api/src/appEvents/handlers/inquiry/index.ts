@@ -1,51 +1,79 @@
-import { InquiryType } from '@template/db/generated/client/enums';
-import { inviteOrganizationUserSent } from '#/appEvents/handlers/inquiry/inviteOrganizationUserSent';
-import { inquiryRefetchHandoff } from '#/appEvents/inquiryRefetchHandoff';
+import { InquiryStatus, InquiryType } from '@template/db/generated/client/enums';
+import { refetchQueryEvent, WS_CHANNELS } from '@template/shared/ws';
+import { upperFirst } from 'lodash-es';
+import { inviteOrganizationUserSentOverride } from '#/appEvents/handlers/inquiry/inviteOrganizationUserSent';
 import { type AppEventHandlerFn, makeAppEvent } from '#/appEvents/makeAppEvent';
+import type { AppEventHandlerDefinition, WSHandoff } from '#/appEvents/types';
 import type { InquiryWithIncludes } from '#/modules/inquiry/services/types';
 
-export const INQUIRY_EVENT_OUTCOMES = [
-  'sent',
-  'approved',
-  'denied',
-  'changesRequested',
-  'canceled',
+export const INQUIRY_LIFECYCLE_STATUSES = [
+  InquiryStatus.sent,
+  InquiryStatus.approved,
+  InquiryStatus.denied,
+  InquiryStatus.changesRequested,
+  InquiryStatus.canceled,
 ] as const;
 
-export type InquiryEventOutcome = (typeof INQUIRY_EVENT_OUTCOMES)[number];
-export type InquiryAppEventName = `${InquiryType}.${InquiryEventOutcome}`;
+export type InquiryLifecycleStatus = (typeof INQUIRY_LIFECYCLE_STATUSES)[number];
+
+type _AssertAllNonDraftStatusesCovered =
+  Exclude<Exclude<InquiryStatus, 'draft'>, InquiryLifecycleStatus> extends never ? true : never;
+const _assertAllNonDraftStatusesCovered: _AssertAllNonDraftStatusesCovered = true;
+void _assertAllNonDraftStatusesCovered;
+
+export type InquiryAppEventName = `${InquiryType}.${InquiryLifecycleStatus}`;
 export type InquiryAppEventPayloads = Record<InquiryAppEventName, InquiryWithIncludes>;
 
-type InquiryEventNameMap = {
-  [K in InquiryAppEventName as K extends `${infer T}.${infer O}`
-    ? `${T}${Capitalize<O>}`
+type InquiryAppEventNameMap = {
+  [K in InquiryAppEventName as K extends `${infer T}.${infer S}`
+    ? `${T}${Capitalize<S>}`
     : never]: K;
 };
+
+const inquiryRefetchHandoff = (inquiryId: string): WSHandoff => ({
+  kind: 'channels',
+  target: { channels: [WS_CHANNELS.inquiryRead.name(inquiryId)] },
+  message: { data: refetchQueryEvent({ _id: 'inquiryRead', path: { id: inquiryId } }) },
+});
 
 const defaultInquiryAppEvent = makeAppEvent<InquiryWithIncludes>({
   websocket: (inquiry) => [inquiryRefetchHandoff(inquiry.id)],
 });
 
-const inquiryEventOverrides: Partial<Record<InquiryAppEventName, AppEventHandlerFn>> = {
-  'inviteOrganizationUser.sent': inviteOrganizationUserSent,
+const inquiryAppEventOverrides: Partial<
+  Record<InquiryAppEventName, AppEventHandlerDefinition<InquiryWithIncludes>>
+> = {
+  'inviteOrganizationUser.sent': inviteOrganizationUserSentOverride,
 };
 
-const capitalize = (value: string) => `${value[0].toUpperCase()}${value.slice(1)}`;
+const composeInquiryAppEvent = (
+  override?: AppEventHandlerDefinition<InquiryWithIncludes>,
+): AppEventHandlerFn => {
+  if (!override) return defaultInquiryAppEvent;
+  const { websocket: extraWebsocket, ...rest } = override;
+  return makeAppEvent<InquiryWithIncludes>({
+    ...rest,
+    websocket: (inquiry) => [
+      inquiryRefetchHandoff(inquiry.id),
+      ...(extraWebsocket?.(inquiry) ?? []),
+    ],
+  });
+};
 
-export const inquiryEventNames = Object.fromEntries(
+export const inquiryAppEventNames = Object.fromEntries(
   Object.values(InquiryType).flatMap((type) =>
-    INQUIRY_EVENT_OUTCOMES.map((outcome) => [
-      `${type}${capitalize(outcome)}`,
-      `${type}.${outcome}`,
+    INQUIRY_LIFECYCLE_STATUSES.map((status) => [
+      `${type}${upperFirst(status)}`,
+      `${type}.${status}`,
     ]),
   ),
-) as InquiryEventNameMap;
+) as InquiryAppEventNameMap;
 
-export const inquiryEventHandlers = Object.fromEntries(
+export const inquiryAppEventHandlers = Object.fromEntries(
   Object.values(InquiryType).flatMap((type) =>
-    INQUIRY_EVENT_OUTCOMES.map((outcome) => {
-      const name: InquiryAppEventName = `${type}.${outcome}`;
-      return [name, inquiryEventOverrides[name] ?? defaultInquiryAppEvent];
+    INQUIRY_LIFECYCLE_STATUSES.map((status) => {
+      const name: InquiryAppEventName = `${type}.${status}`;
+      return [name, composeInquiryAppEvent(inquiryAppEventOverrides[name])];
     }),
   ),
 ) as Record<InquiryAppEventName, AppEventHandlerFn>;

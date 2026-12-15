@@ -34,7 +34,7 @@ Building Forms before tenant-defined custom field definitions + typed value rows
 ```
 Form (owner, inquiryType, slug, introCopy, successCopy)
   └─ FormVersion (formId, number, publishedAt)
-       ├─ FormField (formVersionId, fieldRef, position, isRequired, shouldPrefill, presetValue)
+       ├─ FormField (formVersionId, fieldDefinitionId, position, isRequired, shouldPrefill, presetValue)
        └─ FormSubmission (formVersionId, userId, inquiryId, submittedAt)
             └─ held attribute/enrichment rows
 ```

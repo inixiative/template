@@ -166,15 +166,14 @@ retry queue. The event ID encodes emit time; observation is not a separate BullM
 
 `apps/api/src/appEvents/handlers/inquiry/index.ts` generates all five lifecycle events (`<type>.sent`,
 `<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`) for every
-`InquiryType` in the Prisma enum, defaulting each to `inquiryRefetchHandoff(inquiry.id)` from
-`apps/api/src/appEvents/inquiryRefetchHandoff.ts`. `sendInquiry`, `resolveInquiry`, and
-`cancelInquiry` emit `${type}.${outcome}` unconditionally inside the inquiry transaction after the
-single status update and re-read, so commit deferral keeps side effects atomic with the status
-transition. There is no per-service `appEvents` map and no generic `inquiry.sent` /
-`inquiry.resolved` / `inquiry.canceled` dispatcher. Outcomes that add emails or other side effects
-register an override handler in `inquiryEventOverrides` — for example, `inviteOrganizationUser.sent`
-selects `inquiry-invite-organization-user` with `{ inquiryId }` bindings alongside
-`inquiryRefetchHandoff(inquiry.id)`.
+`InquiryType` in the Prisma enum, always including the `inquiryRead` WebSocket refetch handoff.
+`sendInquiry`, `resolveInquiry`, and `cancelInquiry` emit `${type}.${status}` unconditionally inside
+the inquiry transaction after the single status update and re-read, so commit deferral keeps side
+effects atomic with the status transition. There is no per-service `appEvents` map and no generic
+`inquiry.sent` / `inquiry.resolved` / `inquiry.canceled` dispatcher. Transitions that add emails or
+other side effects register an additive `AppEventHandlerDefinition` in `inquiryAppEventOverrides` —
+for example, `inviteOrganizationUser.sent` adds `inquiry-invite-organization-user` with
+`{ inquiryId }` bindings while keeping the default `inquiryRead` refetch automatically.
 
 ## Source map and pending consumers
 

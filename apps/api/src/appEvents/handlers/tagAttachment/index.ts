@@ -13,12 +13,12 @@ export type TagAttachmentAppEventPayloads = {
   'tagAttachment.deleted': TagAttachmentDeletedPayload;
 };
 
-export const tagAttachmentEventNames = {
+export const tagAttachmentAppEventNames = {
   tagAttachmentCreated: 'tagAttachment.created',
   tagAttachmentDeleted: 'tagAttachment.deleted',
 } as const;
 
-export const tagAttachmentEventHandlers: Record<
+export const tagAttachmentAppEventHandlers: Record<
   keyof TagAttachmentAppEventPayloads,
   AppEventHandlerFn
 > = {

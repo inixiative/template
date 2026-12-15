@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { InquiryType } from '@template/db/generated/client/enums';
 import { AppEventName, appEventHandlers } from '#/appEvents/handlers';
+import { INQUIRY_LIFECYCLE_STATUSES } from '#/appEvents/handlers/inquiry';
 
 describe('appEventHandlers', () => {
   it('has a handler for every AppEventName', () => {
@@ -10,15 +11,15 @@ describe('appEventHandlers', () => {
     }
   });
 
-  it('registers all five outcome events for every InquiryType and no generic inquiry.* events', () => {
+  it('registers all five lifecycle events for every InquiryType and no generic inquiry.* events', () => {
     const names = new Set<string>(Object.values(AppEventName));
     expect(names.has('inquiry.sent')).toBe(false);
     expect(names.has('inquiry.resolved')).toBe(false);
     expect(names.has('inquiry.canceled')).toBe(false);
 
     for (const type of Object.values(InquiryType)) {
-      for (const outcome of ['sent', 'approved', 'denied', 'changesRequested', 'canceled']) {
-        expect(names.has(`${type}.${outcome}`)).toBe(true);
+      for (const status of INQUIRY_LIFECYCLE_STATUSES) {
+        expect(names.has(`${type}.${status}`)).toBe(true);
       }
     }
   });

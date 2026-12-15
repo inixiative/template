@@ -1,57 +1,57 @@
 import {
   type CommunicationAppEventPayloads,
-  communicationEventHandlers,
-  communicationEventNames,
+  communicationAppEventHandlers,
+  communicationAppEventNames,
 } from '#/appEvents/handlers/communication';
 import {
   type ContactAppEventPayloads,
-  contactEventHandlers,
-  contactEventNames,
+  contactAppEventHandlers,
+  contactAppEventNames,
 } from '#/appEvents/handlers/contact';
 import {
   type CustomerRelationshipAppEventPayloads,
-  customerRelationshipEventHandlers,
-  customerRelationshipEventNames,
+  customerRelationshipAppEventHandlers,
+  customerRelationshipAppEventNames,
 } from '#/appEvents/handlers/customerRelationship';
 import {
   type InquiryAppEventPayloads,
-  inquiryEventHandlers,
-  inquiryEventNames,
+  inquiryAppEventHandlers,
+  inquiryAppEventNames,
 } from '#/appEvents/handlers/inquiry';
 import {
   type OrganizationAppEventPayloads,
-  organizationEventHandlers,
-  organizationEventNames,
+  organizationAppEventHandlers,
+  organizationAppEventNames,
 } from '#/appEvents/handlers/organization';
 import {
   type RollingCacheAppEventPayloads,
-  rollingCacheEventHandlers,
-  rollingCacheEventNames,
+  rollingCacheAppEventHandlers,
+  rollingCacheAppEventNames,
 } from '#/appEvents/handlers/rollingCache';
 import {
   type SegmentAppEventPayloads,
-  segmentEventHandlers,
-  segmentEventNames,
+  segmentAppEventHandlers,
+  segmentAppEventNames,
 } from '#/appEvents/handlers/segment';
 import {
   type SpaceAppEventPayloads,
-  spaceEventHandlers,
-  spaceEventNames,
+  spaceAppEventHandlers,
+  spaceAppEventNames,
 } from '#/appEvents/handlers/space';
 import {
   type TagAppEventPayloads,
-  tagEventHandlers,
-  tagEventNames,
+  tagAppEventHandlers,
+  tagAppEventNames,
 } from '#/appEvents/handlers/tag';
 import {
   type TagAttachmentAppEventPayloads,
-  tagAttachmentEventHandlers,
-  tagAttachmentEventNames,
+  tagAttachmentAppEventHandlers,
+  tagAttachmentAppEventNames,
 } from '#/appEvents/handlers/tagAttachment';
 import {
   type UserAppEventPayloads,
-  userEventHandlers,
-  userEventNames,
+  userAppEventHandlers,
+  userAppEventNames,
 } from '#/appEvents/handlers/user';
 import type { AppEventHandlerFn } from '#/appEvents/makeAppEvent';
 
@@ -68,31 +68,31 @@ export type AppEventPayloads = CommunicationAppEventPayloads &
   UserAppEventPayloads;
 
 export const AppEventName = {
-  ...communicationEventNames,
-  ...contactEventNames,
-  ...customerRelationshipEventNames,
-  ...inquiryEventNames,
-  ...organizationEventNames,
-  ...rollingCacheEventNames,
-  ...segmentEventNames,
-  ...spaceEventNames,
-  ...tagEventNames,
-  ...tagAttachmentEventNames,
-  ...userEventNames,
+  ...communicationAppEventNames,
+  ...contactAppEventNames,
+  ...customerRelationshipAppEventNames,
+  ...inquiryAppEventNames,
+  ...organizationAppEventNames,
+  ...rollingCacheAppEventNames,
+  ...segmentAppEventNames,
+  ...spaceAppEventNames,
+  ...tagAppEventNames,
+  ...tagAttachmentAppEventNames,
+  ...userAppEventNames,
 } as const;
 
 export type AppEventName = (typeof AppEventName)[keyof typeof AppEventName];
 
 export const appEventHandlers: Record<AppEventName, AppEventHandlerFn> = {
-  ...communicationEventHandlers,
-  ...contactEventHandlers,
-  ...customerRelationshipEventHandlers,
-  ...inquiryEventHandlers,
-  ...organizationEventHandlers,
-  ...rollingCacheEventHandlers,
-  ...segmentEventHandlers,
-  ...spaceEventHandlers,
-  ...tagEventHandlers,
-  ...tagAttachmentEventHandlers,
-  ...userEventHandlers,
+  ...communicationAppEventHandlers,
+  ...contactAppEventHandlers,
+  ...customerRelationshipAppEventHandlers,
+  ...inquiryAppEventHandlers,
+  ...organizationAppEventHandlers,
+  ...rollingCacheAppEventHandlers,
+  ...segmentAppEventHandlers,
+  ...spaceAppEventHandlers,
+  ...tagAppEventHandlers,
+  ...tagAttachmentAppEventHandlers,
+  ...userAppEventHandlers,
 };

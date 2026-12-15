@@ -18,13 +18,13 @@ export type CustomerRelationshipAppEventPayloads = {
   'customerRelationship.segmentsRemoved': CustomerRelationshipSegmentsRemovedPayload;
 };
 
-export const customerRelationshipEventNames = {
+export const customerRelationshipAppEventNames = {
   customerRelationshipCreated: 'customerRelationship.created',
   customerRelationshipSegmentsAdded: 'customerRelationship.segmentsAdded',
   customerRelationshipSegmentsRemoved: 'customerRelationship.segmentsRemoved',
 } as const;
 
-export const customerRelationshipEventHandlers: Record<
+export const customerRelationshipAppEventHandlers: Record<
   keyof CustomerRelationshipAppEventPayloads,
   AppEventHandlerFn
 > = {
