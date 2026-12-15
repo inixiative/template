@@ -43,7 +43,8 @@ type OwnerModel = (typeof ownerRelations)[number][0];
 
 const everyOwner = ownerRelations.map(([ownerModel]) => ownerModel);
 const organizationOrSpace: OwnerModel[] = ['Organization', 'Space'];
-const members: OwnerModel[] = ['OrganizationUser', 'SpaceUser'];
+export const memberOwnerModels: readonly OwnerModel[] = ['OrganizationUser', 'SpaceUser'];
+const members: OwnerModel[] = [...memberOwnerModels];
 const notIntegration = everyOwner.filter((ownerModel) => ownerModel !== 'Integration');
 
 export const actingAsAPerson: ActionRule = kind.ruleForEachKind('actor:Acting', 'model', {
@@ -200,13 +201,10 @@ export const ownerTenant = (action: 'read' | 'operate', at = ''): ActionRule => 
   ],
 });
 
-export const ownerPrivateRead = (at = ''): ActionRule => ({
-  any: [
-    at ? { rel: at.slice(0, -1), action: 'manage' } : 'manage',
-    actorMayPerformActionOnOwner('read', at, ['User']),
-    actorMayPerformActionOnOwner('own', at, ['OrganizationUser', 'SpaceUser']),
-  ],
-});
+export const ownerPrivateReadBranches = (at = ''): ActionRule[] => [
+  actorMayPerformActionOnOwner('read', at, ['User']),
+  actorMayPerformActionOnOwner('own', at, ['OrganizationUser', 'SpaceUser']),
+];
 
 export const ownerAccessOperateBranches = (operateField = 'operateAccess'): ActionRule[] => [
   'manage',
@@ -221,7 +219,7 @@ export const ownerAccessOperateBranches = (operateField = 'operateAccess'): Acti
 
 export const ownerAccessReadBranches = (readField = 'readAccess'): ActionRule[] => [
   'operate',
-  ownerPrivateRead(),
+  ...ownerPrivateReadBranches(),
   { rule: { field: readField, operator: Operator.equals, value: 'public' } },
   {
     all: [
