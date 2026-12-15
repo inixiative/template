@@ -16,9 +16,9 @@ import type { Entitlement, Prisma } from '@template/db/generated/client/client';
 import { InquiryType } from '@template/db/generated/client/enums';
 import { auditActorContext } from '@template/db/lib/auditActorContext';
 import { castArray, groupBy, keyBy } from 'lodash-es';
+import { cancelInquiry } from '#/modules/inquiry/services/cancelInquiry';
 import { holderModels } from '#/modules/inquiry/services/changeEntitlements';
 import type { ChangeEntitlementsContent } from '#/modules/inquiry/services/changeEntitlements/schema';
-import { inquiryCancellation } from '#/modules/inquiry/services/inquiryCancellation';
 import { inquiryTerminalStatuses } from '#/modules/inquiry/validations/validateInquiryStatus';
 
 type Row = Pick<Entitlement, 'id' | 'targetModel' | 'targetId' | 'deletedAt'>;
@@ -65,13 +65,14 @@ export const registerEntitlementChangeRequestsHook = () => {
           const content = request.content as ChangeEntitlementsContent;
           const remove = (content.remove ?? []).filter((id) => !gone.has(id));
           if (remove.length === (content.remove ?? []).length) continue;
-          await db.inquiry.update({
-            where: { id: request.id },
-            data:
-              remove.length || content.add?.length
-                ? { content: { ...content, remove } as Prisma.InputJsonValue }
-                : inquiryCancellation,
-          });
+          if (remove.length || content.add?.length) {
+            await db.inquiry.update({
+              where: { id: request.id },
+              data: { content: { ...content, remove } as Prisma.InputJsonValue },
+            });
+          } else {
+            await cancelInquiry(request);
+          }
         }
       }
     },

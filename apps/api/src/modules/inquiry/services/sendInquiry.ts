@@ -5,11 +5,12 @@
  * @uses infrastructure:prisma, primitive:appEvents
  */
 import { InquiryStatus } from '@template/db/generated/client/enums';
+import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
 import type { Context } from 'hono';
-import { emitAppEvent } from '#/appEvents/emit';
 import { makeError } from '#/lib/errors';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { inquiryServices } from '#/modules/inquiry/services';
+import { commitInquiryTransition } from '#/modules/inquiry/services/commitInquiryTransition';
 import { computeExpiresAt } from '#/modules/inquiry/services/computeExpiresAt';
 import { lockInquiryAtVersion } from '#/modules/inquiry/services/lockInquiryAtVersion';
 import { resolveInquiry } from '#/modules/inquiry/services/resolveInquiry';
@@ -24,50 +25,44 @@ export const sendInquiry = async (
 ) => {
   const db = c.get('db');
 
-  return db.txn(async () => {
-    const fresh = await lockInquiryAtVersion(inquiry.id, expectedUpdatedAt);
+  return auditActorContext.scope(
+    { ...(auditActorContext.currentActor() ?? nullAuditActor), sourceInquiryId: inquiry.id },
+    () =>
+      db.txn(async () => {
+        const fresh = await lockInquiryAtVersion(inquiry.id, expectedUpdatedAt);
 
-    if (fresh.status === InquiryStatus.sent)
-      return db.inquiry.findUniqueOrThrow({
-        where: { id: fresh.id },
-        include: includeInquiryResponse,
-      });
+        if (fresh.status === InquiryStatus.sent)
+          return db.inquiry.findUniqueOrThrow({
+            where: { id: fresh.id },
+            include: includeInquiryResponse,
+          });
 
-    validateInquiryIsSendable(fresh);
+        validateInquiryIsSendable(fresh);
 
-    if (!fresh.targetModel)
-      throw makeError({ status: 400, message: 'Target must be set before sending' });
+        if (!fresh.targetModel)
+          throw makeError({ status: 400, message: 'Target must be set before sending' });
 
-    const sent = await db.inquiry.update({
-      where: { id: fresh.id },
-      data: {
-        status: InquiryStatus.sent,
-        sentAt: fresh.sentAt ?? new Date(),
-        expiresAt: computeExpiresAt(fresh.type),
-      },
-      include: includeInquiryResponse,
-    });
+        const service = inquiryServices[fresh.type];
+        if (service.handleSend) {
+          await service.handleSend(c, fresh, service.contentSchema.parse(fresh.content));
+        }
 
-    const handler = inquiryServices[fresh.type];
-    const autoApproved = await handler.autoApprove(sent);
+        const sent = await commitInquiryTransition(fresh, InquiryStatus.sent, {
+          sentAt: fresh.sentAt ?? new Date(),
+          expiresAt: computeExpiresAt(fresh.type),
+        });
 
-    await emitAppEvent('inquiry.sent', sent);
+        if (await service.autoApprove(sent)) {
+          return resolveInquiry(
+            c,
+            sent,
+            InquiryStatus.approved,
+            sent.content as Record<string, unknown>,
+            sent.updatedAt,
+          );
+        }
 
-    if (autoApproved) {
-      await resolveInquiry(
-        c,
-        sent,
-        InquiryStatus.approved,
-        sent.content as Record<string, unknown>,
-        sent.updatedAt,
-      );
-
-      return db.inquiry.findUniqueOrThrow({
-        where: { id: sent.id },
-        include: includeInquiryResponse,
-      });
-    }
-
-    return sent;
-  });
+        return sent;
+      }),
+  );
 };

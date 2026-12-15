@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { db, revive } from '@template/db';
 import {
   ArtifactKind,
@@ -24,6 +24,8 @@ import {
   createSpaceUser,
   createUser,
 } from '@template/db/test';
+
+import * as emitModule from '#/appEvents/emit';
 
 const spaceById = (id: string) => db.withDeleted(() => db.space.findUnique({ where: { id } }));
 const contactById = (id: string) => db.withDeleted(() => db.contact.findUnique({ where: { id } }));
@@ -155,16 +157,34 @@ describe('softDeleteCascade hook', () => {
     const { entity: open } = await createInquiry({ ...parties, status: InquiryStatus.sent });
     const { entity: decided } = await createInquiry({ ...parties, status: InquiryStatus.denied });
 
-    await db.organization.update({ where: { id: sender.id }, data: { deletedAt: new Date() } });
+    const emitted: Array<{ name: string; id: string; status: string }> = [];
+    const originalEmit = emitModule.emitAppEvent;
+    const emitSpy = spyOn(emitModule, 'emitAppEvent').mockImplementation((async (name, data) => {
+      const payload = data as { id: string; status: string };
+      emitted.push({ name, id: payload.id, status: payload.status });
+      return originalEmit(name, data);
+    }) as typeof emitModule.emitAppEvent);
 
-    const read = (id: string) =>
-      db.withDeleted(() => db.inquiry.findUniqueOrThrow({ where: { id } }));
-    expect(await read(open.id)).toMatchObject({
-      status: InquiryStatus.canceled,
-      expiresAt: null,
-      deletedAt: null,
-    });
-    expect(await read(decided.id)).toMatchObject({ status: InquiryStatus.denied, deletedAt: null });
+    try {
+      await db.organization.update({ where: { id: sender.id }, data: { deletedAt: new Date() } });
+
+      const read = (id: string) =>
+        db.withDeleted(() => db.inquiry.findUniqueOrThrow({ where: { id } }));
+      expect(await read(open.id)).toMatchObject({
+        status: InquiryStatus.canceled,
+        expiresAt: null,
+        deletedAt: null,
+      });
+      expect(await read(decided.id)).toMatchObject({
+        status: InquiryStatus.denied,
+        deletedAt: null,
+      });
+      expect(emitted).toEqual([
+        { name: `${open.type}.canceled`, id: open.id, status: InquiryStatus.canceled },
+      ]);
+    } finally {
+      emitSpy.mockRestore();
+    }
   });
 
   it('revocation registry: tombstoning a user hard-deletes its sessions, and revive does not resurrect them', async () => {

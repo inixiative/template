@@ -16,6 +16,7 @@ kanban
     FEAT-016-inquiry-lineage-and-nesting
     FEAT-026-settings-primitive
     FEAT-028-inquiry-lifecycle-as-transitions
+    FEAT-037-forms
     API-001-idempotency-and-safe-retries
     API-003-cursor-pagination-mode
     API-005-route-permission-tags
@@ -100,6 +101,7 @@ kanban
 - [INFRA-051: Attribute json-rules Support, Postgres JSONB array_contains, and Paginated Lens Filtering](./INFRA-051-attribute-json-rules-and-lens-filtering.md) - unify `ATTRIBUTE_MODELS` operators with `@inixiative/json-rules` + `filterLens` (including Postgres `GIN` `array_contains` and Zealot-style paginated relation filtering)
 - [FEAT-026: Settings Primitive](./FEAT-026-settings-primitive.md) - lightweight false-polymorphic `Setting` model, code-first registry, typed value columns, and `/api/v1/setting/info` discovery for app-owned configuration dials
 - [FEAT-028: Inquiry Lifecycle as Transitions](./FEAT-028-inquiry-lifecycle-as-transitions.md) - Inquiry's draft → sent → resolved statuses through `@inixiative/transitions`, after FEAT-027; held on purpose
+- [FEAT-037: Forms](./FEAT-037-forms.md) - 4-table tenant-published Forms primitive (`Form`, `FormVersion`, `FormField`, `FormSubmission`) over `ATTRIBUTE_MODELS` (`FEAT-020`) and `Inquiry`; blocked by `FEAT-020` rebase on `ATTRIBUTE_MODELS`
 - [INFRA-036: Clock-Sensitive Rule Tick](./INFRA-036-clock-sensitive-rule-tick.md) - json-rules `clockUnit` with the `clock.finestUnit` engine floor; `Segment.clockUnit` derived at save, `lastComputedAt` on what was computed; one cron row per unit, looking one unit ahead
 - [INFRA-038: WS Channel Tenancy](./INFRA-038-ws-channel-tenancy.md) - Tenancy query on channel names + probe-reported tenant, deferred until a route resolves its tenant outside its path
 - [INFRA-040: WS Content Channels](./INFRA-040-ws-content-channels.md) - Every delivery is a channel named by content and authorized by its route; drops per-user addressing

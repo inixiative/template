@@ -199,6 +199,5 @@ export const transferArtifactService: InquiryService<
       });
       if (tracked) await grantSourceRead(artifact.id, source);
     });
-    return {};
   },
 };

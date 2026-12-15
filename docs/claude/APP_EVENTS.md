@@ -46,9 +46,10 @@ await emitAppEvent('user.verificationRequested', {
 });
 ```
 
-Event names and payload types are declared in `apps/api/src/appEvents/handlers/index.ts`.
-Add the payload, `AppEventName` entry and handler registration there. Each handler lives in
-its feature folder and is constructed with `makeAppEvent`:
+Each domain folder under `apps/api/src/appEvents/handlers/<domain>/` exports its own event names,
+payload types, and handler map from `<domain>/index.ts`, and `apps/api/src/appEvents/handlers/index.ts`
+composes those domain blocks into `AppEventPayloads`, `AppEventName`, and `appEventHandlers`. Each
+handler lives in its feature folder and is constructed with `makeAppEvent`:
 
 ```typescript
 export const userVerificationRequested = makeAppEvent<UserVerificationRequestedPayload>({
@@ -163,11 +164,16 @@ retry queue. The event ID encodes emit time; observation is not a separate BullM
 
 ## Inquiry events
 
-Inquiry-specific definitions live under `apps/api/src/modules/inquiry/services/<type>/appEvents.ts`.
-The central inquiry event handlers delegate to those definitions. For example, the
-organization-invitation `sent` definition selects `inquiry-invite-organization-user` with
-`{ inquiryId }` bindings and publishes an `inquiryRead` refetch. Its `resolved` definition
-publishes the refetch. Use the shared handoff contracts for both.
+`apps/api/src/appEvents/handlers/inquiry/inquiryAppEvents.ts` generates all five lifecycle events (`<type>.sent`,
+`<type>.approved`, `<type>.denied`, `<type>.changesRequested`, `<type>.canceled`) for every
+`InquiryType` in the Prisma enum, always including the `inquiryRead` WebSocket refetch handoff.
+`sendInquiry`, `resolveInquiry`, and `cancelInquiry` emit `${type}.${status}` unconditionally inside
+the inquiry transaction after the single status update and re-read, so commit deferral keeps side
+effects atomic with the status transition. There is no per-service `appEvents` map and no generic
+`inquiry.sent` / `inquiry.resolved` / `inquiry.canceled` dispatcher. Transitions that add emails or
+other side effects register an additive `AppEventHandlerDefinition` in `inquiryAppEventAdditions` —
+for example, `inviteOrganizationUser.sent` adds `inquiry-invite-organization-user` with
+`{ inquiryId }` bindings while keeping the default `inquiryRead` refetch automatically.
 
 ## Source map and pending consumers
 
