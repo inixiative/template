@@ -33,5 +33,6 @@ export const ALL_PREFLIGHT_CHECKS: readonly PreflightCheck[] = [
 
 export const SOURCE_LOCATED_CHECKS: readonly PreflightCheck[] = [
   buttonsHaveLinks,
+  imagesHaveAlt,
   imagesHaveSources,
 ];

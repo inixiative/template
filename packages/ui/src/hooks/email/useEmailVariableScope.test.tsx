@@ -36,7 +36,7 @@ it('restricts field search and insertion to the selected send and loop', () => {
   const [roleRow] = result.current.search('membership role');
   if (roleRow?.type !== 'value') throw new Error('missing model-labeled value');
   expect(fieldChipLabel(roleRow.path, null, result.current.labels)).toBe('Membership role');
-  expect(result.current.labels.has('organization-users.organization.id')).toBe(false);
+  expect(result.current.labels.get('organization-user.organization.id')).toBe('Id');
   const changes: unknown[] = [];
   const editor = {
     currentSelection: () => ({ doc: 'Hello', from: 5, to: 5, insertAt: 5 }),

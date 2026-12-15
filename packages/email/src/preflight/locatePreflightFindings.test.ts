@@ -51,7 +51,9 @@ describe('locating preflight findings', () => {
     expect(
       byCode('button.href.missing').map((finding) => sliceOf(DRAFT)(finding.ranges?.[0])),
     ).toEqual(['<mj-button>']);
-    expect(byCode('image.alt.missing').map((finding) => finding.target)).toEqual(['email']);
+    expect(
+      byCode('image.alt.missing').map((finding) => sliceOf(DRAFT)(finding.ranges?.[0])),
+    ).toEqual(['<mj-image src="https://x.y/a.png" />']);
     expect(byCode('token.unresolved')[0]?.ranges?.map(sliceOf(DRAFT))).toEqual([
       '{{recipient.notAColumn}}',
       '{{#if rule={"field":"recipient.notAColumn","operator":"notEmpty"}}}yes{{/if}}',

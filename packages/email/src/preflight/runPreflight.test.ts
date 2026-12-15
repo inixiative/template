@@ -4,7 +4,7 @@ import { runPreflight } from '@template/email/preflight/runPreflight';
 describe('runPreflight', () => {
   it('orders errors before warnings and counts both', async () => {
     const result = await runPreflight({
-      mjml: '<mjml><mj-body></mj-body></mjml>',
+      mjml: '<mjml><mj-body><mj-section><mj-column><mj-image src="https://cdn.example/x.png" /></mj-column></mj-section></mj-body></mjml>',
       subject: '',
       html: '<p>Hi</p><img src="https://cdn.example/x.png">',
       fieldPaths: [],

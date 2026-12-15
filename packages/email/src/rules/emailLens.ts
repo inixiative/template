@@ -43,6 +43,12 @@ import {
   type ScopeRoot,
 } from '@template/email/render/conditionParser';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
+import {
+  EMAIL_DATA_MODEL,
+  EMAIL_MAP_NAME,
+  EMAIL_SURFACE_ROOT,
+  EMAIL_SYSTEM_MODEL,
+} from '@template/email/rules/emailRuleModels';
 import { RAIL_PROVIDED_SYSTEM_FIELDS } from '@template/email/rules/railProvidedSystemFields';
 import type { EmailLensOwner } from '@template/email/rules/scopeEmailLens';
 import { walkConditionTree } from '@template/email/rules/walkConditionTree';
@@ -51,11 +57,8 @@ import type { RuleLens, RuleReference, RuleVocabulary } from '@template/shared/r
 import { notDeleted } from '@template/shared/rules';
 import { keyBy, mapValues, omit, pick, pickBy, startCase } from 'lodash-es';
 
+export { EMAIL_DATA_MODEL, EMAIL_MAP_NAME, EMAIL_SURFACE_ROOT, EMAIL_SYSTEM_MODEL };
 export const OPAQUE_SLOT = 'opaque';
-export const EMAIL_MAP_NAME = 'email';
-export const EMAIL_SURFACE_ROOT = 'Email';
-export const EMAIL_DATA_MODEL = 'EmailData';
-export const EMAIL_SYSTEM_MODEL = 'EmailSystem';
 
 export type SlotLens = RuleLens | typeof OPAQUE_SLOT;
 export type EmailLens = { [Root in ScopeRoot]?: SlotLens };

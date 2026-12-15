@@ -8,7 +8,6 @@ import { unsubscribeLinkPresent } from '@template/email/preflight/checks/unsubsc
 import type { PreflightInput } from '@template/email/preflight/types';
 import { visibleText } from '@template/email/preflight/visibleText';
 import { emailLens } from '@template/email/rules/emailLens';
-import mjml2html from 'mjml';
 
 const input = (over: Partial<PreflightInput> = {}): PreflightInput => ({
   mjml: '<mjml><mj-body></mj-body></mjml>',
@@ -70,13 +69,32 @@ describe('preflight checks', () => {
     ).toBe('unsubscribe.missing');
   });
 
-  it('reports each rendered image without alt text, located by its src', () => {
-    const html =
-      '<img src="https://cdn.example/a.png" alt="A"><div><img src="https://cdn.example/b.png"></div><img alt="  " src="https://cdn.example/c.png">';
-    const findings = imagesHaveAlt(input({ html }));
+  it('reports each MJML and HTML source image without alt text with its source range', () => {
+    const mjml = [
+      '<mjml><mj-body><mj-section><mj-column>',
+      '<mj-image src="https://cdn.example/a.png" alt="A" />',
+      '<mj-image src="https://cdn.example/b.png" />',
+      '<mj-carousel><mj-carousel-image src="https://cdn.example/c.png" alt="  " /></mj-carousel>',
+      '<mj-social><mj-social-element name="github" /></mj-social>',
+      '<mj-text><img src="https://cdn.example/d.png"></mj-text>',
+      '</mj-column></mj-section></mj-body></mjml>',
+    ].join('');
+    const findings = imagesHaveAlt(input({ mjml }));
     expect(findings.map((finding) => finding.location)).toEqual([
       'https://cdn.example/b.png',
       'https://cdn.example/c.png',
+      'github',
+      'https://cdn.example/d.png',
+    ]);
+    expect(
+      findings.map((finding) =>
+        finding.ranges?.[0] ? mjml.slice(finding.ranges[0].from, finding.ranges[0].to) : null,
+      ),
+    ).toEqual([
+      '<mj-image src="https://cdn.example/b.png" />',
+      '<mj-carousel-image src="https://cdn.example/c.png" alt="  " />',
+      '<mj-social-element name="github" />',
+      '<img src="https://cdn.example/d.png">',
     ]);
     expect(
       findings.every(
@@ -85,15 +103,16 @@ describe('preflight checks', () => {
     ).toBe(true);
   });
 
-  it('flags an MJML image with no alt, because the renderer emits alt="" for it', async () => {
-    const { html } = await mjml2html(
-      '<mjml><mj-body><mj-section><mj-column><mj-image src="https://cdn.example/hero.png" /></mj-column></mj-section></mj-body></mjml>',
-      { validationLevel: 'skip' },
-    );
+  it('inherits alt from mj-attributes and ignores commented-out images', () => {
+    const mjml = `<mjml>
+      <mj-head><mj-attributes><mj-image alt="Default alt" /></mj-attributes></mj-head>
+      <mj-body><mj-section><mj-column>
+        <mj-image src="https://cdn.example/inherited.png" />
+        <!-- <mj-image src="https://cdn.example/commented.png" /> -->
+      </mj-column></mj-section></mj-body>
+    </mjml>`;
 
-    expect(imagesHaveAlt(input({ html })).map((finding) => finding.code)).toEqual([
-      'image.alt.missing',
-    ]);
+    expect(imagesHaveAlt(input({ mjml }))).toEqual([]);
   });
 
   it('asks the lens whether each field path resolves, and is silent without a lens', () => {

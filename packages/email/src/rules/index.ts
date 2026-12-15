@@ -7,6 +7,11 @@ export {
   type ExpectationCheck,
 } from './componentExpectations';
 export {
+  type EmailFieldLabel,
+  type EmailFieldLabelResolver,
+  emailFieldLabels,
+} from './emailFieldLabels';
+export {
   applyEmailLens,
   DEFAULT_RECIPIENT_NARROWING,
   declaredFields,

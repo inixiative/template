@@ -7,16 +7,13 @@
 import type { Lens, LensNarrowing } from '@inixiative/json-rules';
 import {
   composeNarrowed,
-  createView,
   type Decoration,
-  describeFieldPath,
   type LensLoopOption,
   type LensValueOption,
   lensScopeSurface,
   type RuleBuilderSource,
-  viewAt,
-  viewRoot,
 } from '@inixiative/rules-builder';
+import { emailFieldLabels } from '@template/email/rules/emailFieldLabels';
 import type { EmailSourceEditorHandle } from '@template/ui/lib/email/emailSourceEditorHandle';
 import { fieldLabel } from '@template/ui/lib/email/fieldLabel';
 import { loopBindingFor } from '@template/ui/lib/email/loopBindingFor';
@@ -55,7 +52,10 @@ export const useEmailVariableScope = (
     [lens, invalid],
   );
 
-  const view = useMemo(() => (lens ? createView(lens) : undefined), [lens]);
+  const resolveFieldLabel = useMemo(
+    () => (lens ? emailFieldLabels(lens, decoration) : undefined),
+    [lens, decoration],
+  );
 
   const rows = useMemo<EmailVariableRow[]>(() => {
     if (!lens) return [];
@@ -97,15 +97,16 @@ export const useEmailVariableScope = (
 
   const labels = useMemo(() => {
     const result = new Map<string, string>();
-    if (!view || !decoration?.labels) return result;
-    const scope = viewAt(viewRoot(view), frames.at(-1)?.loop.at ?? '');
+    if (!resolveFieldLabel) return result;
+    const parent = frames.at(-1)?.loop.at;
     for (const row of rows) {
       const option = row.type === 'value' ? row.value : row.loop;
-      const label = describeFieldPath(scope, option.path, decoration.labels)?.hops.at(-1)?.label;
-      if (label) result.set(row.path, label);
+      const absolutePath = parent ? `${parent}.${option.path}` : option.path;
+      const resolved = resolveFieldLabel(absolutePath);
+      if (resolved) result.set(row.path, resolved.label);
     }
     return result;
-  }, [view, decoration?.labels, rows, frames]);
+  }, [resolveFieldLabel, rows, frames]);
 
   const search = (query: string) => {
     const term = query.trim().toLowerCase();

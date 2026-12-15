@@ -4,17 +4,17 @@
  * @partOf feature:email
  * @uses none
  */
+import { sourceImages } from '@template/email/preflight/checks/sourceImages';
 import type { SyncPreflightCheck } from '@template/email/preflight/types';
-import { parse } from 'node-html-parser';
 
-export const imagesHaveAlt: SyncPreflightCheck = ({ html }) =>
-  parse(html)
-    .querySelectorAll('img')
-    .filter((image) => !(image.getAttribute('alt') ?? '').trim())
-    .map((image) => ({
+export const imagesHaveAlt: SyncPreflightCheck = ({ mjml }) =>
+  sourceImages(mjml)
+    .filter((image) => !image.alt.trim())
+    .map(({ tag, src }) => ({
       code: 'image.alt.missing',
       severity: 'warning' as const,
       message:
         'An image has no alt text — it reads as nothing when images are blocked or read aloud.',
-      location: image.getAttribute('src') ?? 'html',
+      location: src || 'mjml',
+      ranges: [{ from: tag.from, to: tag.to }],
     }));
