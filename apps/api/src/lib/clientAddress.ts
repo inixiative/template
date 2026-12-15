@@ -7,13 +7,13 @@
 
 import { isIP } from 'node:net';
 import type { Context } from 'hono';
+import '#/config/env';
 
-// Railway's public edge sets a single peer address. Never fall back to a forwarded chain there.
-export const railwayClientIpHeader = () =>
-  process.env.RAILWAY_PUBLIC_DOMAIN ? 'x-real-ip' : undefined;
+// When set (e.g. x-real-ip on Railway, fly-client-ip on Fly, cf-connecting-ip on Cloudflare),
+// the edge sets a single peer address in this header; never fall back to a forwarded chain.
+export const clientIpHeader = (): string | undefined => process.env.CLIENT_IP_HEADER;
 
-// The edge proxy appends the peer address on the RIGHT of x-forwarded-for; bump only if another trusted proxy is chained in front.
-const TRUSTED_PROXY_HOPS = 1;
+const trustedProxyHops = (): number => process.env.TRUSTED_PROXY_HOPS ?? 1;
 
 // A client owns its whole IPv6 /64, so keying on the /128 lets it rotate identities for free.
 const toBucketAddress = (ip: string): string => {
@@ -41,20 +41,25 @@ const toBucketAddress = (ip: string): string => {
 
 // x-forwarded-for[0] is client-supplied: trusting it lets any caller mint a fresh identity per request and bypass IP-keyed limits.
 export const trustedClientAddress = (c: Context): string | null => {
-  const header = railwayClientIpHeader();
-  const hops = c.req
-    .header(header ?? 'x-forwarded-for')
-    ?.split(',')
-    .map((hop) => hop.trim())
-    .filter(Boolean);
-
+  const header = clientIpHeader();
   if (header) {
+    const hops = c.req
+      .header(header)
+      ?.split(',')
+      .map((hop) => hop.trim())
+      .filter(Boolean);
     const address = hops?.length === 1 ? hops[0] : undefined;
     return address && isIP(address) ? address : null;
   }
 
-  const trusted = hops?.length ? hops[Math.max(0, hops.length - TRUSTED_PROXY_HOPS)] : undefined;
-  return trusted ?? c.req.header('x-real-ip')?.trim() ?? null;
+  const hops = c.req
+    .header('x-forwarded-for')
+    ?.split(',')
+    .map((hop) => hop.trim())
+    .filter(Boolean);
+  const trusted = hops?.length ? hops[Math.max(0, hops.length - trustedProxyHops())] : undefined;
+  const candidate = trusted ?? c.req.header('x-real-ip')?.trim();
+  return candidate && isIP(candidate) ? candidate : null;
 };
 
 export const clientRateLimitBucketAddress = (c: Context): string => {

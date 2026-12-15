@@ -3,8 +3,8 @@ import { withEnv } from '@template/shared/utils/envOverrides';
 import type { Context } from 'hono';
 
 import {
+  clientIpHeader,
   clientRateLimitBucketAddress,
-  railwayClientIpHeader,
   trustedClientAddress,
 } from '#/lib/clientAddress';
 
@@ -57,23 +57,39 @@ describe('clientRateLimitBucketAddress', () => {
   });
 });
 
-describe('Railway public ingress', () => {
-  it('uses only the edge address for both the audit actor and the limit', async () => {
-    await withEnv({ RAILWAY_PUBLIC_DOMAIN: 'example.up.railway.app' }, () => {
-      expect(railwayClientIpHeader()).toBe('x-real-ip');
-      const forwarded = { 'x-forwarded-for': '198.51.100.10' };
-      for (const address of ['192.0.2.1', '192.0.2.2']) {
-        const request = ctx({ ...forwarded, 'x-real-ip': address });
-        expect(trustedClientAddress(request)).toBe(address);
-        expect(clientRateLimitBucketAddress(request)).toBe(address);
-      }
-      for (const address of ['', 'invalid', '192.0.2.1, 192.0.2.2']) {
-        const request = ctx({ ...forwarded, 'x-real-ip': address });
-        expect(trustedClientAddress(request)).toBeNull();
-        expect(clientRateLimitBucketAddress(request)).toBe('unknown');
-      }
-      expect(trustedClientAddress(ctx(forwarded))).toBeNull();
-      expect(trustedClientAddress(ctx({ 'x-real-ip': '192.0.2.1, ' }))).toBe('192.0.2.1');
+describe('configured edge proxy', () => {
+  it('uses only CLIENT_IP_HEADER for audit and rate limits across providers', async () => {
+    for (const [configured, expected] of [
+      ['X-Real-IP', 'x-real-ip'],
+      ['fly-client-ip', 'fly-client-ip'],
+      ['CF-Connecting-IP', 'cf-connecting-ip'],
+    ] as const) {
+      await withEnv({ CLIENT_IP_HEADER: configured }, () => {
+        expect(clientIpHeader()).toBe(expected);
+        const forwarded = { 'x-forwarded-for': '198.51.100.10' };
+        for (const address of ['192.0.2.1', '192.0.2.2']) {
+          const request = ctx({ ...forwarded, [expected]: address });
+          expect(trustedClientAddress(request)).toBe(address);
+          expect(clientRateLimitBucketAddress(request)).toBe(address);
+        }
+        for (const address of ['', 'invalid', '192.0.2.1, 192.0.2.2']) {
+          const request = ctx({ ...forwarded, [expected]: address });
+          expect(trustedClientAddress(request)).toBeNull();
+          expect(clientRateLimitBucketAddress(request)).toBe('unknown');
+        }
+        expect(trustedClientAddress(ctx(forwarded))).toBeNull();
+        expect(trustedClientAddress(ctx({ [expected]: '192.0.2.1, ' }))).toBe('192.0.2.1');
+      });
+    }
+  });
+
+  it('respects TRUSTED_PROXY_HOPS on x-forwarded-for chains when CLIENT_IP_HEADER is unset', async () => {
+    await withEnv({ CLIENT_IP_HEADER: '', TRUSTED_PROXY_HOPS: '2' }, () => {
+      expect(clientIpHeader()).toBeUndefined();
+      const request = ctx({ 'x-forwarded-for': 'evil-spoof, 203.0.113.7, 198.51.100.2' });
+      expect(trustedClientAddress(request)).toBe('203.0.113.7');
+      expect(clientRateLimitBucketAddress(request)).toBe('203.0.113.7');
+      expect(trustedClientAddress(ctx({ 'x-forwarded-for': 'not-an-ip' }))).toBeNull();
     });
   });
 });

@@ -28,13 +28,34 @@ const jobEnvFields = {
   EMAIL_SLOW_LANE_MIN_RECIPIENTS: z.coerce.number().int().nonnegative().default(25),
 };
 
+const proxyEnvFields = {
+  CLIENT_IP_HEADER: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1)
+    .refine(
+      (value) => value !== 'x-forwarded-for',
+      'CLIENT_IP_HEADER must be a single-IP edge header; leave unset and use TRUSTED_PROXY_HOPS for x-forwarded-for chains',
+    )
+    .optional(),
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().positive().default(1),
+};
+
+const overriddenEnvFields = {
+  ...jobEnvFields,
+  ...proxyEnvFields,
+};
+
 const parseEnvOverride: EnvOverrideParser = (key, override, current) => {
   if (key === 'REQUIRE_TWO_FACTOR') {
     const parsedOverride = booleanEnvSchema.safeParse(override);
     return parsedOverride.success ? parsedOverride.data : current;
   }
-  if (!(key in jobEnvFields)) return override;
-  const parsedOverride = jobEnvFields[key as keyof typeof jobEnvFields].safeParse(override);
+  if (!(key in overriddenEnvFields)) return override;
+  const normalized = override === '' ? undefined : override;
+  const parsedOverride =
+    overriddenEnvFields[key as keyof typeof overriddenEnvFields].safeParse(normalized);
   return parsedOverride.success ? parsedOverride.data : current;
 };
 
@@ -64,12 +85,13 @@ const baseEnvSchema = z
       .enum(['silent', 'fatal', 'error', 'warn', 'log', 'info', 'debug', 'trace', 'verbose'])
       .optional(),
 
-    // URLs
+    // URLs & ingress proxy
     API_URL: z.string().url(),
     WEB_URL: z.string().url().optional(),
     ADMIN_URL: z.string().optional(),
     SUPERADMIN_URL: z.string().optional(),
     CORS_ALLOWED_ORIGIN_PATTERNS: z.string().optional(),
+    ...proxyEnvFields,
 
     // Auth
     GOOGLE_CLIENT_ID: z.string().optional(),

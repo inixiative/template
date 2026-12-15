@@ -172,9 +172,13 @@ them share one bucket and minting tokens buys nothing), `principalRateLimitKey` 
 `x-forwarded-for` hop bucketed to /64, `clientRateLimitBucketAddress`). A new limit picks one of these; it does not build its own key. Maxes resolve through `rateLimitMax(tier, c)`,
 the seam for subscriptions / feature flags (INFRA-027) — never a column on Token, Organization or Space.
 
-On services with `RAILWAY_PUBLIC_DOMAIN`, the Railway public edge supplies the client address
-in `X-Real-IP`. The API limiter, audit log and Better Auth use that header alone. Missing or
-invalid addresses retain the shared limit. Keep public traffic behind the edge that sets the header.
+When `CLIENT_IP_HEADER` is set (for example `x-real-ip` on Railway, `fly-client-ip` on Fly.io,
+or `cf-connecting-ip` behind Cloudflare), the API limiter, audit log and Better Auth read that
+single-IP header alone and never fall back to `x-forwarded-for`. Missing or invalid addresses
+retain the shared `unknown` bucket. When `CLIENT_IP_HEADER` is unset (Render, AWS ALB, Nginx),
+`trustedClientAddress` reads the rightmost `TRUSTED_PROXY_HOPS` (default `1`) entry from
+`x-forwarded-for` (falling back to a valid `x-real-ip`). Keep public traffic behind the edge
+that sets the configured header.
 
 ### Job Coordination (`job:*`, `lock:*`)
 
