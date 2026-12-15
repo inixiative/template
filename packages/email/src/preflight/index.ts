@@ -18,8 +18,11 @@ export {
 } from './locatePreflightFindings';
 export { runPreflight } from './runPreflight';
 export {
+  PREFLIGHT_CODE,
+  PREFLIGHT_CODE_SPECS,
   PREFLIGHT_FIELD_CODES,
   type PreflightCheck,
+  type PreflightCode,
   type PreflightFinding,
   type PreflightInput,
   type PreflightResult,

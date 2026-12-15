@@ -14,6 +14,8 @@ import {
   createTagCategory,
   createUser,
 } from '@template/db/test';
+import { PREFLIGHT_CODE_SPECS } from '@template/email/preflight';
+import { emailTemplateRegistry } from '#/lib/email/emailTemplateRegistry';
 import { adminEmailTemplateRouter, emailTemplateRouter } from '#/modules/emailTemplate';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';
@@ -37,7 +39,7 @@ const fieldsOf = (lens: LensPayload, model: string): string[] =>
   Object.keys(lens.source.maps[lens.source.mapName]?.models[model]?.fields ?? {}).sort();
 
 describe('GET /api/v1/emailTemplate/info', () => {
-  it('serves static grammar, defaults, and dynamic lens guidance without authentication', async () => {
+  it('serves static grammar, registry slugs, defaults, and preflight codes without authentication', async () => {
     const { fetch } = createTestApp({
       mount: [(app) => app.route('/api/v1/emailTemplate', emailTemplateRouter)],
     });
@@ -48,19 +50,37 @@ describe('GET /api/v1/emailTemplate/info', () => {
       types: {
         kinds: string[];
         ownerModels: string[];
-        slotRoots: string[];
-        systemTokens: { name: string }[];
-        defaultRecipientFields: { path: string }[];
-        dynamicLens: string;
+        slugs: string[];
+        scopeRoots: string[];
+        systemTokens: { name: string; kind: string; railProvided: boolean }[];
+        recipientFields: { path: string }[];
+        markup: { elseIf: string; datetime: string; eachMaxElements: number; eachMaxDepth: number };
+        preflight: { codes: { code: string; defaultSeverity: string }[] };
       };
     }>(response);
     expect(Object.keys(data.guide).length).toBeGreaterThan(0);
     expect(data.types.kinds).toContain('system');
     expect(data.types.ownerModels).toContain('default');
-    expect(data.types.slotRoots).toEqual(['sender', 'recipient', 'data', 'system']);
-    expect(data.types.systemTokens.map((token) => token.name)).toContain('platformName');
-    expect(data.types.defaultRecipientFields.map((field) => field.path)).toContain('email');
-    expect(data.types.dynamicLens).toContain('lens');
+    expect(data.types.slugs).toEqual(Object.keys(emailTemplateRegistry));
+    expect(data.types.scopeRoots).toEqual(['sender', 'recipient', 'data', 'system']);
+    expect(data.types.systemTokens).toContainEqual({
+      name: 'platformName',
+      kind: 'String',
+      railProvided: false,
+    });
+    expect(data.types.systemTokens).toContainEqual({
+      name: 'unsubscribeUrl',
+      kind: 'String',
+      railProvided: true,
+    });
+    expect(data.types.recipientFields.map((field) => field.path)).toContain('email');
+    expect(data.types.markup.elseIf).toContain('else if');
+    expect(data.types.markup.datetime).toContain('datetime');
+    expect(data.types.markup.eachMaxElements).toBe(100);
+    expect(data.types.markup.eachMaxDepth).toBe(2);
+    expect(data.types.preflight.codes.map((entry) => entry.code)).toEqual(
+      PREFLIGHT_CODE_SPECS.map((entry) => entry.code),
+    );
   });
 });
 

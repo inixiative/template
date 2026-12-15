@@ -2,16 +2,15 @@
  * @atlas
  * @kind validator
  * @partOf feature:email
- * @uses infrastructure:prisma, primitive:errors
+ * @uses infrastructure:prisma
  */
-
 import { db, polymorphicKeyColumns } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
 import { EmailOwnerModel } from '@template/db/generated/client/enums';
+import { EmailKindValidationError } from '@template/email/errors/EmailKindValidationError';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
 import { ownerCascade, ownerScopeOfRow, ownerTierWhere } from '@template/email/render/owner';
 import { isNil, omitBy } from 'lodash-es';
-import { makeError } from '#/lib/errors';
 
 export const assertNoOverrideIsPinnedToChangingKind = async (
   template: EmailTemplate,
@@ -29,14 +28,6 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
       locale: template.locale,
       kind: { not: template.kind },
     },
-    select: {
-      ownerModel: true,
-      organizationId: true,
-      spaceId: true,
-      userId: true,
-      locale: true,
-      kind: true,
-    },
   });
   for (const row of sameSlugRows) {
     const overridden = await fetchTemplateInheritedThroughOwnerCascade(
@@ -50,9 +41,8 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
     const ownerLabel = ownerIds.length
       ? `${row.ownerModel} (${ownerIds.join(':')})`
       : row.ownerModel;
-    throw makeError({
-      status: 422,
-      message: `An existing ${ownerLabel} override of "${template.slug}" (${row.locale}) must keep its ${row.kind} kind.`,
-    });
+    throw new EmailKindValidationError(
+      `An existing ${ownerLabel} override of "${template.slug}" (${row.locale}) must keep its ${row.kind} kind.`,
+    );
   }
 };

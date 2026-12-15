@@ -5,7 +5,11 @@ import { spamTriggerPhrases } from '@template/email/preflight/checks/spamTrigger
 import { subjectPresent } from '@template/email/preflight/checks/subjectPresent';
 import { unresolvedLensPaths } from '@template/email/preflight/checks/unresolvedLensPaths';
 import { unsubscribeLinkPresent } from '@template/email/preflight/checks/unsubscribeLinkPresent';
-import type { PreflightInput } from '@template/email/preflight/types';
+import {
+  PREFLIGHT_CODE,
+  PREFLIGHT_CODE_SPECS,
+  type PreflightInput,
+} from '@template/email/preflight/types';
 import { visibleText } from '@template/email/preflight/visibleText';
 import { emailLens } from '@template/email/rules/emailLens';
 
@@ -181,5 +185,11 @@ describe('preflight checks', () => {
     expect(
       visibleText('<style>p{}</style><p>Hello&nbsp;<b>there</b> &amp; you</p><script>1</script>'),
     ).toBe('Hello there & you');
+  });
+
+  it('lists every PREFLIGHT_CODE in PREFLIGHT_CODE_SPECS without duplicates', () => {
+    const specCodes = PREFLIGHT_CODE_SPECS.map((spec) => spec.code);
+    expect(new Set(specCodes).size).toBe(specCodes.length);
+    expect(new Set(specCodes)).toEqual(new Set(Object.values(PREFLIGHT_CODE)));
   });
 });

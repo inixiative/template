@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses none
  */
-import type { SyncPreflightCheck } from '@template/email/preflight/types';
+import { PREFLIGHT_CODE, type SyncPreflightCheck } from '@template/email/preflight/types';
 import { parse } from 'node-html-parser';
 
 export const unsubscribeLinkPresent: SyncPreflightCheck = ({
@@ -17,7 +17,7 @@ export const unsubscribeLinkPresent: SyncPreflightCheck = ({
     ? []
     : [
         {
-          code: 'unsubscribe.missing',
+          code: PREFLIGHT_CODE.unsubscribeMissing,
           severity: unsubscribeSeverity,
           message:
             'No unsubscribe link in the rendered body — link {{system.unsubscribeUrl}} or an unsubscribe page.',

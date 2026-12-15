@@ -6,7 +6,7 @@
  */
 import { deadRuleReferences } from '@template/db';
 import { DependentTemplateError } from '@template/email/errors/DependentTemplateError';
-import type { PreflightFinding } from '@template/email/preflight';
+import { PREFLIGHT_CODE, type PreflightFinding } from '@template/email/preflight';
 import { decomposeNodes } from '@template/email/render/decompose';
 import type { RuleErrorSink } from '@template/email/render/evaluateTemplate';
 import { expandComponentTagsWithFetcher } from '@template/email/render/expandComponentTags';
@@ -85,7 +85,7 @@ const expandDraft = async (input: EmailDraftInput, owner: OwnerScope) => {
       for (const { slug, issues } of error.dependents) {
         dependents.set(slug, {
           severity: 'error',
-          code: 'component.dependent.invalid',
+          code: PREFLIGHT_CODE.componentDependentInvalid,
           location: slug,
           message: `This component edit would break "${slug}". ${issues.map((issue) => issue.message).join(' ')}`,
         });

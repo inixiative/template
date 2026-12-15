@@ -8,13 +8,13 @@ afterEach(async () => {
 });
 
 const mjml =
-  '<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>';
+  '<mjml><mj-body><mj-section><mj-column><mj-text>Hello {{system.unsubscribeUrl}}</mj-text></mj-column></mj-section></mj-body></mjml>';
 
-const templateInput = (slug: string) => ({
+const templateInput = (slug: string, kind: 'system' | 'activity' = 'system') => ({
   slug,
   name: slug,
   subject: 'Hello',
-  kind: 'system' as const,
+  kind,
   mjml,
 });
 
@@ -41,7 +41,7 @@ describe('emailTemplateSlugReservation hook', () => {
 
     await expectConflict(
       saveEmailTemplate({
-        ...templateInput('password-reset'),
+        ...templateInput('password-reset', 'activity'),
         ownerModel: 'Organization',
         organizationId: org.id,
       }),
@@ -172,7 +172,7 @@ describe('emailTemplateSlugReservation hook', () => {
   it('a soft-deleted tenant template does not squat a slug against a new admin template, and cannot revive into it', async () => {
     const { entity: org } = await createOrganization();
     const tenant = await saveEmailTemplate({
-      ...templateInput('welcome'),
+      ...templateInput('welcome', 'activity'),
       ownerModel: 'Organization',
       organizationId: org.id,
     });
@@ -201,7 +201,7 @@ describe('emailTemplateSlugReservation hook', () => {
 
     await expectConflict(
       saveEmailTemplate({
-        ...templateInput('welcome'),
+        ...templateInput('welcome', 'activity'),
         ownerModel: 'Organization',
         organizationId: org.id,
       }),

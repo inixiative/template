@@ -68,7 +68,6 @@ const assertSlugAvailable = async (slug: string, rows: TemplateWrite[]): Promise
         ownerModel: isAdmin ? { not: 'admin' } : 'admin',
         ...(ownIds.length && { id: { notIn: ownIds } }),
       },
-      select: { ownerModel: true },
     });
   // Soft-deleted admin rows keep their reservation, while soft-deleted user/tenant rows must not squat admin slugs
   // (including when revive() runs inside db.withDeleted, which hooks inherit unless explicitly cleared).

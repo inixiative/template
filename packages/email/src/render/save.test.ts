@@ -12,6 +12,7 @@ import {
 import { ConditionValidationError } from '@template/email/errors/ConditionValidationError';
 import { DependentTemplateError } from '@template/email/errors/DependentTemplateError';
 import { DivergentDuplicateSlugError } from '@template/email/errors/DivergentDuplicateSlugError';
+import { EmailKindValidationError } from '@template/email/errors/EmailKindValidationError';
 import { MjmlValidationError } from '@template/email/errors/MjmlValidationError';
 import { TokenValidationError } from '@template/email/errors/TokenValidationError';
 import { saveEmailTemplate } from '@template/email/render/save';
@@ -20,6 +21,9 @@ import { emailLens } from '@template/email/rules/emailLens';
 
 const mjml = (content: string) =>
   `<mjml><mj-body><mj-section><mj-column>${content}</mj-column></mj-section></mj-body></mjml>`;
+
+const tenantMjml = (content: string) =>
+  mjml(`${content}<mj-text>{{system.unsubscribeUrl}}</mj-text>`);
 
 describe('saveEmailTemplate', () => {
   afterEach(async () => {
@@ -175,8 +179,8 @@ describe('saveEmailTemplate', () => {
       slug: 'org-uses-shared',
       name: 'Org Uses Shared',
       subject: 'Hello',
-      kind: 'system',
-      mjml: mjml('{{#component:shared}}<mj-text>Shared</mj-text>{{/component:shared}}'),
+      kind: 'activity',
+      mjml: tenantMjml('{{#component:shared}}<mj-text>Shared</mj-text>{{/component:shared}}'),
       ownerModel: 'Organization',
       organizationId: org.id,
     });
@@ -193,19 +197,19 @@ describe('saveEmailTemplate', () => {
       slug: 'mine',
       name: 'Mine',
       subject: 'Hi',
-      kind: 'system' as const,
+      kind: 'activity' as const,
       ownerModel: 'User' as const,
     };
 
     const first = await saveEmailTemplate({
       ...input,
       userId: alice.id,
-      mjml: mjml('<mj-text>alice</mj-text>'),
+      mjml: tenantMjml('<mj-text>alice</mj-text>'),
     });
     const second = await saveEmailTemplate({
       ...input,
       userId: bob.id,
-      mjml: mjml('<mj-text>bob</mj-text>'),
+      mjml: tenantMjml('<mj-text>bob</mj-text>'),
     });
 
     expect(second.template.id).not.toBe(first.template.id);
@@ -426,8 +430,10 @@ describe('saveEmailTemplate', () => {
       slug: 'org-template',
       name: 'Org Template',
       subject: 'Hello',
-      kind: 'system',
-      mjml: mjml('{{#component:shared}}<mj-text>Default Content</mj-text>{{/component:shared}}'),
+      kind: 'activity',
+      mjml: tenantMjml(
+        '{{#component:shared}}<mj-text>Default Content</mj-text>{{/component:shared}}',
+      ),
       ownerModel: 'Organization',
       organizationId: org.id,
     });
@@ -449,8 +455,8 @@ describe('saveEmailTemplate', () => {
       slug: 'org-shadow',
       name: 'Org Shadow',
       subject: 'Hello',
-      kind: 'system',
-      mjml: mjml('{{#component:shared}}<mj-text>Org Content</mj-text>{{/component:shared}}'),
+      kind: 'activity',
+      mjml: tenantMjml('{{#component:shared}}<mj-text>Org Content</mj-text>{{/component:shared}}'),
       ownerModel: 'Organization',
       organizationId: org.id,
     });
@@ -542,8 +548,8 @@ describe('saveEmailTemplate', () => {
       slug: 'space-no-inherit',
       name: 'Space No Inherit',
       subject: 'Hello',
-      kind: 'system',
-      mjml: mjml(
+      kind: 'activity',
+      mjml: tenantMjml(
         '{{#component:org-private}}<mj-text>Org Private</mj-text>{{/component:org-private}}',
       ),
       ownerModel: 'Space',
@@ -572,8 +578,10 @@ describe('saveEmailTemplate', () => {
       slug: 'space-uses-org',
       name: 'Space Uses Org',
       subject: 'Hello',
-      kind: 'system',
-      mjml: mjml('{{#component:org-shared}}<mj-text>Org Shared</mj-text>{{/component:org-shared}}'),
+      kind: 'activity',
+      mjml: tenantMjml(
+        '{{#component:org-shared}}<mj-text>Org Shared</mj-text>{{/component:org-shared}}',
+      ),
       ownerModel: 'Space',
       organizationId: org.id,
       spaceId: space.id,
@@ -581,6 +589,21 @@ describe('saveEmailTemplate', () => {
 
     expect(result.components).toEqual([]);
     expect(result.template.componentSlugs).toEqual(['org-shared']);
+  });
+
+  it('throws EmailKindValidationError when a non-platform owner starts a system email', async () => {
+    const { entity: org } = await createOrganization();
+    await expect(
+      saveEmailTemplate({
+        slug: 'org-system-attempt',
+        name: 'Org System Attempt',
+        subject: 'Hello',
+        kind: 'system',
+        mjml: mjml('<mj-text>Hello</mj-text>'),
+        ownerModel: 'Organization',
+        organizationId: org.id,
+      }),
+    ).rejects.toBeInstanceOf(EmailKindValidationError);
   });
 
   it('throws MjmlValidationError for invalid MJML', async () => {

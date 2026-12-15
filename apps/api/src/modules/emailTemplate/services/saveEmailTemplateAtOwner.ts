@@ -8,14 +8,13 @@
 import { db, polymorphicKeyColumns } from '@template/db';
 import type { EmailComponent, EmailTemplate } from '@template/db/generated/client/client';
 import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
+import { resolveEmailTemplateKindAtOwnerOrThrow } from '@template/email/validations/resolveEmailTemplateKindAtOwnerOrThrow';
 import type { Permix } from '@template/permissions/client';
 import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
-import { resolveEmailTemplateKindAtOwnerOrThrow } from '#/modules/emailTemplate/services/resolveEmailTemplateKindAtOwnerOrThrow';
 import { assertEmailTemplatePreflightPasses } from '#/modules/emailTemplate/validations/assertEmailTemplatePreflightPasses';
-import { assertNoOverrideIsPinnedToChangingKind } from '#/modules/emailTemplate/validations/assertNoOverrideIsPinnedToChangingKind';
 
 export type EmailTemplateAtOwnerInput = Pick<EmailTemplate, 'slug' | 'name' | 'subject' | 'mjml'> &
   Partial<Pick<EmailTemplate, 'locale' | 'kind' | 'inheritToSpaces'>>;
@@ -71,20 +70,17 @@ export const saveEmailTemplateAtOwner = async (
         if (mode === 'create') {
           const existing = await db.emailTemplate.findFirst({
             where: { slug: normalized.slug, ...ownerWhere('EmailTemplate', { ...owner, locale }) },
-            select: { id: true },
           });
           if (existing)
             throw makeError({ status: 409, message: 'An email already uses this slug' });
         }
-        const kind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, normalized);
         const { template } = await saveEmailTemplate(
-          { ...normalized, kind, ...owner },
+          { ...normalized, ...owner },
           {
             assertCanWriteComponents: (components) =>
               assertCanWriteComponents(permix, owner, components),
           },
         );
-        await assertNoOverrideIsPinnedToChangingKind(template);
         return template;
       },
       { timeout: 30_000 },

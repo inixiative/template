@@ -22,6 +22,8 @@ import type { OwnerScope } from '@template/email/render/types';
 import { upsertEmailTemplateRowAtOwnerScope } from '@template/email/render/upsertEmailTemplateRowAtOwnerScope';
 import { validateDependents } from '@template/email/render/validateDependents';
 import type { EmailLens } from '@template/email/rules';
+import { assertNoOverrideIsPinnedToChangingKind } from '@template/email/validations/assertNoOverrideIsPinnedToChangingKind';
+import { resolveEmailTemplateKindAtOwnerOrThrow } from '@template/email/validations/resolveEmailTemplateKindAtOwnerOrThrow';
 import { assertValidConditions } from '@template/email/validations/validateConditions';
 import { validateMjml } from '@template/email/validations/validateMjml';
 import { validateNoCycle } from '@template/email/validations/validateNoCycle';
@@ -101,8 +103,15 @@ export const saveEmailTemplate = async (
         componentSlugs: [...new Set(write.refs)],
       })) as EmailComponent[];
 
+      const kind = await resolveEmailTemplateKindAtOwnerOrThrow(ctx, {
+        slug: input.slug,
+        locale: ctx.locale,
+        kind: input.kind,
+      });
+
       const finalTemplate = {
         ...input,
+        kind,
         mjml,
         componentSlugs: [...new Set(refs)],
         locale: ctx.locale,
@@ -117,6 +126,7 @@ export const saveEmailTemplate = async (
         ? await saveComponents(finalComponents, ctx, options.lens)
         : [];
       const template = await upsertEmailTemplateRowAtOwnerScope(finalTemplate, ctx);
+      await assertNoOverrideIsPinnedToChangingKind(template);
 
       const composed = await expandComponentTagsFromOwnerCascade(template.mjml, ctx);
       assertValidConditions(composed, { lens: options.lens });

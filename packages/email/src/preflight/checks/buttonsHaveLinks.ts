@@ -5,10 +5,11 @@
  * @uses none
  */
 import { makeRequiredMjmlAttributeCheck } from '@template/email/preflight/checks/makeRequiredMjmlAttributeCheck';
+import { PREFLIGHT_CODE } from '@template/email/preflight/types';
 
 export const buttonsHaveLinks = makeRequiredMjmlAttributeCheck(
   'mj-button',
   'href',
-  'button.href.missing',
+  PREFLIGHT_CODE.buttonHrefMissing,
   'A button has no link. Add the page it should open.',
 );
