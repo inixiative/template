@@ -17,7 +17,7 @@ export const organizationCreateArtifactRoute = createRoute({
   submodel: Modules.artifact,
   middleware: [validateSubmodelPermission('create')],
   description:
-    'Creates an artifact of a plain kind (no content table). Inside a container it inherits by default.',
+    'Creates a folder or file artifact. Inside a container it inherits access by default.',
   bodySchema: artifactCreateBodySchema,
   responseSchema: artifactReadResponseSchema,
 });

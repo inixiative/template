@@ -20,6 +20,7 @@ export const artifactCopyController = makeController(artifactCopyRoute, async (c
     source: contextResource<'artifact'>(c),
     ...target,
     name: body.name,
+    includeHistory: body.includeHistory,
   });
   return respond.ok(copy);
 });

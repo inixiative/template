@@ -18,8 +18,8 @@ const containerChildren: Partial<Record<ArtifactKind, readonly ArtifactKind[]>> 
   // ==========================================================================
 };
 
-// Kinds created directly via plain create routes (kinds without a content table).
-export const plainArtifactKinds = ['folder'] as const;
+// Kinds created directly via owner artifact create routes (`POST /v1/{owner}/artifacts`).
+export const creatableArtifactKinds = ['folder', 'file'] as const;
 
 export const containerArtifactKinds: ArtifactKind[] = [
   'root',

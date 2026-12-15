@@ -47,6 +47,7 @@ const baseAuditLog = {
   subjectArtifactId: null,
   subjectArtifactPlacementId: null,
   subjectArtifactPermissionId: null,
+  subjectFileVersionId: null,
   subjectTwoFactorId: null,
   subjectPasskeyId: null,
   componentVersions: null,

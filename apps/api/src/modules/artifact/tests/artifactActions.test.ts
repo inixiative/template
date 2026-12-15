@@ -17,13 +17,13 @@ import {
   createArtifact,
   createArtifactPermission,
   createArtifactPlacement,
-  createFile,
   createFileVersion,
   createInquiry,
   createOrganizationUser,
   createResourceBinding,
   createUser,
 } from '@template/db/test';
+import { fileStorageKey, fileStorageKeyNamespace } from '@template/shared/artifact';
 import { auditActorMiddleware } from '#/middleware/auth/auditActorMiddleware';
 import { artifactRouter } from '#/modules/artifact';
 import { artifactPermissionRouter } from '#/modules/artifactPermission';
@@ -227,10 +227,10 @@ describe('artifact actions', () => {
     expect(rootPlacements[0]!.operateAccess).toBe('private');
   });
 
-  it("copy makes a new artifact in the container's owner, sharing the file's bytes until swept, and defaults to root when targetContainerArtifactId is omitted", async () => {
+  it("copy makes a new artifact in the container's owner with immediately active versions sharing the source keys, and defaults to root when targetContainerArtifactId is omitted", async () => {
     const source = await userFile(member);
-    const { entity: file } = await createFile({ artifactId: source.id });
-    await createFileVersion({ fileId: file.id, key: 'k-1', version: 1 });
+    const objectKey = fileStorageKey(fileStorageKeyNamespace.object, 'k-1');
+    await createFileVersion({ artifactId: source.id, key: objectKey, version: 1 });
     await createArtifactPermission({
       artifactId: source.id,
       granteeModel: 'User',
@@ -244,13 +244,12 @@ describe('artifact actions', () => {
     expect(response.status).toBe(200);
     const copy = (await parseSuccessBody<Artifact>(response)).data;
     expect(copy.ownerModel).toBe('Organization');
-    const copied = await db.file.findUniqueOrThrow({
+    const copiedVersions = await db.fileVersion.findMany({
       where: { artifactId: copy.id },
-      include: { fileVersions: true },
+      orderBy: { version: 'asc' },
     });
-    expect(copied.sourceFileId).toBe(file.id);
-    expect(copied.fileVersions.map((version) => [version.key, version.status])).toEqual([
-      ['k-1', 'pending'],
+    expect(copiedVersions.map((version) => [version.key, version.status])).toEqual([
+      [objectKey, 'active'],
     ]);
 
     // Copy omitting targetContainerArtifactId places in caller's personal root with optional name
@@ -281,11 +280,11 @@ describe('artifact actions', () => {
     expect(orgRootCopy.ownerModel).toBe('Organization');
     expect(orgRootCopy.name).toBe('org-root-copy');
 
-    // Soft-deleting the source file (via artifact delete) must NOT cascade-delete the lazy copy (CASCADE_EXEMPT File.sourceFile).
+    // Soft-deleting the source artifact must NOT cascade-delete the copied artifact's FileVersions.
     await db.artifact.update({ where: { id: source.id }, data: { deletedAt: new Date() } });
-    const survivingCopy = await db.file.findUnique({ where: { id: copied.id } });
-    expect(survivingCopy).not.toBeNull();
-    expect(survivingCopy!.deletedAt).toBeNull();
+    const survivingVersions = await db.fileVersion.findMany({ where: { artifactId: copy.id } });
+    expect(survivingVersions).toHaveLength(1);
+    expect(survivingVersions[0]!.deletedAt).toBeNull();
   });
 
   it('cross-owner placement allows placing a file in another owner folder without inheriting permissions', async () => {
@@ -450,8 +449,10 @@ describe('artifact actions', () => {
       expect(placements[0]!.operateAccess).toBe('private');
     });
 
-    it('a receiver refusing the pointer leaves the sender a copy', async () => {
+    it('a receiver refusing the pointer leaves the sender a copy with version history', async () => {
       const file = await userFile(stranger);
+      await createFileVersion({ artifactId: file.id, version: 1 });
+      await createFileVersion({ artifactId: file.id, version: 2 });
       const inquiry = await transferTo(file, stranger, true);
       await adminFetch(
         post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
@@ -471,6 +472,11 @@ describe('artifact actions', () => {
         },
       });
       expect(copies).toHaveLength(1);
+      const copiedVersions = await db.fileVersion.findMany({
+        where: { artifactId: copies[0]!.id },
+        orderBy: { version: 'asc' },
+      });
+      expect(copiedVersions.map((v) => v.version)).toEqual([1, 2]);
     });
 
     it("an org manager can't transfer a member's OrganizationUser-owned artifact out", async () => {

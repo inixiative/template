@@ -272,6 +272,7 @@ const awaitingClassification = [
   'AuditLog.subjectIntegrationFamilyId belongs to IntegrationFamily',
   'AuditLog.subjectArtifactId belongs to Artifact',
   'AuditLog.subjectArtifactPermissionId belongs to ArtifactPermission',
+  'AuditLog.subjectFileVersionId belongs to FileVersion',
   'AuditLog.subjectTwoFactorId belongs to TwoFactor',
   'AuditLog.subjectPasskeyId belongs to Passkey',
   'CommunicationLog.recipientContactId belongs to Contact',

@@ -20,7 +20,7 @@ export const meCreateArtifactRoute = createRoute({
   skipId: true,
   middleware: [validateSubmodelPermission('create')],
   description:
-    'Creates an artifact of a plain kind (no content table). Inside a container it inherits by default.',
+    'Creates a folder or file artifact. Inside a container it inherits access by default.',
   bodySchema: artifactCreateBodySchema,
   responseSchema: artifactReadResponseSchema,
   tags: [OpenApiTags.me, OpenApiTags.artifact],
