@@ -758,6 +758,11 @@ describe('file versions, storage uploads, and downloads (FEAT-029)', () => {
     expect((await anonymousFetch(get(`/api/v1/fileVersion/${privateV1.id}/download`))).status).toBe(
       403,
     );
+    // Internal fields (key, sha256) are rejected by ?lookup= with 400
+    expect(
+      (await anonymousFetch(get(`/api/v1/fileVersion/${privateV1.sha256}/download?lookup=sha256`)))
+        .status,
+    ).toBe(400);
 
     // Anonymous download on public SVG with ?disposition=inline -> forced attachment!
     const svgDownloadResp = await anonymousFetch(
