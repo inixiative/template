@@ -27,6 +27,7 @@ import { organizationRouter } from '#/modules/organization';
 import { organizationUserRouter } from '#/modules/organizationUser';
 import { resourceBindingRouter } from '#/modules/resourceBinding';
 import { spaceRouter } from '#/modules/space';
+import { userRouter } from '#/modules/user';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { del, get, parseSuccessBody, patch, post } from '#tests/utils/request';
 
@@ -41,6 +42,7 @@ const mount: MountFn[] = [
     app.route('/api/v1/organizationUser', organizationUserRouter);
     app.route('/api/v1/resourceBinding', resourceBindingRouter);
     app.route('/api/v1/space', spaceRouter);
+    app.route('/api/v1/user', userRouter);
   },
 ];
 
@@ -172,6 +174,16 @@ describe('ResourceBinding routes and invariants', () => {
       );
       expect(readAnon.data.id).toBe(created.data.id);
 
+      const anonUserList = await parseSuccessBody<ResourceBinding[]>(
+        await anonFetch(get(`/api/v1/user/${owner.id}/resourceBindings`)),
+      );
+      expect(anonUserList.data.map((row) => row.id)).toEqual([created.data.id]);
+
+      const strangerUserList = await parseSuccessBody<ResourceBinding[]>(
+        await strangerFetch(get(`/api/v1/user/${owner.id}/resourceBindings`)),
+      );
+      expect(strangerUserList.data.map((row) => row.id)).toEqual([created.data.id]);
+
       const avatarFile = await createFile(ownerFetch, '/api/v1/me/artifacts', 'me.png', {
         public: true,
         contentType: 'image/png',
@@ -232,10 +244,20 @@ describe('ResourceBinding routes and invariants', () => {
       expect(
         (await memberFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`))).status,
       ).toBe(200);
-      expect(
-        (await strangerFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`)))
-          .status,
-      ).toBe(403);
+      const anonOrgList = await parseSuccessBody<ResourceBinding[]>(
+        await anonFetch(
+          get(
+            `/api/v1/organization/${organization.id}/resourceBindings?searchFields[bindingType]=logo`,
+          ),
+        ),
+      );
+      expect(anonOrgList.data.map((row) => row.id)).toEqual([createdOrganizationBinding.data.id]);
+      const strangerOrgList = await parseSuccessBody<ResourceBinding[]>(
+        await strangerFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`)),
+      );
+      expect(strangerOrgList.data.map((row) => row.id)).toEqual([
+        createdOrganizationBinding.data.id,
+      ]);
       expect(
         (
           await memberFetch(
@@ -273,6 +295,11 @@ describe('ResourceBinding routes and invariants', () => {
         await memberFetch(get(`/api/v1/space/${space.id}/resourceBindings`)),
       );
       expect(spaceList.data.map((row) => row.id)).toEqual([createdSpace.data.id]);
+
+      const anonSpaceList = await parseSuccessBody<ResourceBinding[]>(
+        await anonFetch(get(`/api/v1/space/${space.id}/resourceBindings`)),
+      );
+      expect(anonSpaceList.data.map((row) => row.id)).toEqual([createdSpace.data.id]);
     });
 
     it('keeps non-public bindings (tracking) private to the resource and allows resource managers to delete them', async () => {
@@ -293,6 +320,47 @@ describe('ResourceBinding routes and invariants', () => {
       expect((await anonFetch(get(`/api/v1/resourceBinding/${tracking.id}`))).status).toBe(403);
       expect((await strangerFetch(get(`/api/v1/resourceBinding/${tracking.id}`))).status).toBe(403);
       expect((await memberFetch(get(`/api/v1/resourceBinding/${tracking.id}`))).status).toBe(200);
+
+      // Owner list routes hide non-public bindings from anonymous/stranger callers even when filtered explicitly
+      const anonFilteredTracking = await parseSuccessBody<ResourceBinding[]>(
+        await anonFetch(
+          get(
+            `/api/v1/organization/${organization.id}/resourceBindings?searchFields[bindingType]=tracking`,
+          ),
+        ),
+      );
+      expect(anonFilteredTracking.data).toEqual([]);
+      const strangerFilteredTracking = await parseSuccessBody<ResourceBinding[]>(
+        await strangerFetch(
+          get(
+            `/api/v1/organization/${organization.id}/resourceBindings?searchFields[bindingType]=tracking`,
+          ),
+        ),
+      );
+      expect(strangerFilteredTracking.data).toEqual([]);
+      const memberOrgBindings = await parseSuccessBody<ResourceBinding[]>(
+        await memberFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`)),
+      );
+      expect(memberOrgBindings.data.map((row) => row.id)).toContain(tracking.id);
+
+      // User list route hides non-public bindings from non-owners while the owner sees them
+      const userTracking = (
+        await createResourceBinding({
+          sourceModel: 'Artifact',
+          sourceArtifactId: file.id,
+          resourceModel: 'User',
+          resourceUserId: owner.id,
+          bindingType: 'tracking',
+        })
+      ).entity;
+      const anonUserBindings = await parseSuccessBody<ResourceBinding[]>(
+        await anonFetch(get(`/api/v1/user/${owner.id}/resourceBindings`)),
+      );
+      expect(anonUserBindings.data).toEqual([]);
+      const ownerUserBindings = await parseSuccessBody<ResourceBinding[]>(
+        await ownerFetch(get(`/api/v1/user/${owner.id}/resourceBindings`)),
+      );
+      expect(ownerUserBindings.data.map((row) => row.id)).toContain(userTracking.id);
 
       // Artifact detail filters bindings through db:ResourceBinding.read
       const strangerDetail = await parseSuccessBody<{ resourceBindings: ResourceBinding[] }>(
