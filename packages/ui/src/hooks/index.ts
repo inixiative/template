@@ -3,8 +3,13 @@ export {
   type EmailTemplateLens,
   type EmailVariableRow,
   emailLensQueryKey,
+  useCreateEmailTemplateMutation,
+  useDeleteEmailTemplateMutation,
   useEmailLens,
+  useEmailTemplatePreview,
+  useEmailTemplates,
   useEmailVariableScope,
+  useUpdateEmailTemplateMutation,
 } from './email';
 export { type StartedFlow, useActiveFlow, useStartFlow } from './flow';
 export {
@@ -16,6 +21,7 @@ export {
   useSendInquiryMutation,
   useUpdateInquiryMutation,
 } from './inquiry';
+export { useAllPages } from './useAllPages';
 export { useApiWebsocket } from './useApiWebsocket';
 export { useApplySpaceThemeCssVariables } from './useApplySpaceThemeCssVariables';
 export { useApplyThemeClassToDocument } from './useApplyThemeClassToDocument';
