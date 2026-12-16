@@ -22,7 +22,6 @@ model Space {
   slug String
 
   // White-label/theming (optional)
-  logoUrl      String?
   primaryColor String?
 
   // Parent organization (required - Spaces must be owned by Orgs)

@@ -1,15 +1,22 @@
 # FEAT-030: ResourceBindings, Lazy Copy (Copy-on-Revoke) & Orphan Sweeper
 
-> **Status:** Open (split from `tickets/FEAT-009-file-management.md`)
+> **Status:** In Progress (split into 3 passes; transfer/submit-adopt moved to a separate transfer PR)
 > **Depends on:** `tickets/FEAT-009-file-management.md`, `tickets/FEAT-029-file-storage-and-versioning.md`
 
-## Scope
+## Scope (3 passes)
 
-Build the usage layer (`ResourceBinding`), copy-on-revoke protection, and background sweeper on top of the schema columns landed in `FEAT-009` and `FEAT-029` (`ResourceBinding`, `ArtifactPermission.preserveOnRevoke`, `ArtifactPermission.fromVersion`):
+- **Pass 1 — `ResourceBinding` layer & URL cleanup (in progress):**
+  - Lightweight string `bindingType` registry (`packages/shared/src/resourceBinding/`: `avatar`, `logo`, `banner`, `tracking`, extensible below template marker) enforcing `cardinality` (`single` | `many`), allowed `resources` (`User` | `Organization` | `Space`; `CustomerRelationship` deferred), `accepts` (`kinds`, `mimePrefixes`, `allowUrl`), `requiresPublic`, and `systemManaged`.
+  - Routes: `GET/POST /v1/{me,organization/:id,space/:id}/resourceBindings` (`single` replaces in place under `db.findForUpdate(..., { upserting: true })`) and `GET/PATCH/DELETE /v1/resourceBinding/:id`.
+  - Anchored bind rule (owned by resource OR direct unexpired `ArtifactPermission` for that resource), `db:ResourceBinding` ReBAC rules (public read for `requiresPublic` types), `orderedListRegistry` (`order`), `ParentEdgeRegistry` (`resourceModel`), `AUDIT_ENABLED_MODELS`, and drop `Space.logoUrl` (keeping Better Auth's `User.image`).
+- **Pass 2 — Consumer-owned `preserveOnRevoke` & Copy-on-Revoke reconciler:**
+  - `ArtifactPermission.preserveOnRevoke` (`Boolean?`: `true` | `false` | `null` inheriting from grantee's `Setting` `artifacts.preserveOnRevoke`, defaulting to `true`) writable by the **grantee** (consumer), never the issuer.
+  - `FileVersion.confirmedAt DateTime?` + `ArtifactPermission.preservedAt DateTime?` and one reconciler job over ended grants (`DELETE`, `expiresAt`, artifact/owner delete cascades, `transferArtifact`), supporting both files and folders (cloning shared folder subtrees into the grantee's root).
+  - Post-bind drift handling for active bindings: source artifact access narrowing (`public → private`), newer non-matching `FileVersion` content types, source artifact soft-delete, and `transferArtifact` grant wipes (deciding whether public reads require the source to still qualify or whether the reconciler forks/detaches).
+- **Pass 3 — Single `FileVersion.status` sweeper:**
+  - Legality-only job transitions (`expire`, `purge`, `finishPurge` with `permission: null`) in `fileVersionTransitions.ts`, stale `pending → failed` + `uploads/{id}` cleanup, and per-key S3 purge (`purging → deleteObject → purged`) respecting unpreserved ended grants.
 
-- **ResourceBinding routes & invariants:** add the `ResourceBinding` type registry (`packages/shared/src/resourceBinding/`) and bind/unbind an artifact to a `User`, `Organization`, `Space`, or `CustomerRelationship` (`logo`, `avatar`, `banner`, `tracking`, etc.); enforce `cardinality`, `accepts`, and `requiresPublic`; wire `removeAllBindings` on resource delete.
-- **Workflow integration:** replace URL columns for avatars/logos/banners with `ResourceBinding`s.
-- **Copy-on-revoke (active refcounted snapshots):** when a grant is revoked (or source artifact deleted, or `ArtifactPermission.fromVersion` is moved forward to revoke access to older versions) and either an active `ResourceBinding` depends on it or `preserveOnRevoke = true`, fork a snapshot `Artifact` with immediately `active` `FileVersion`s `>= fromVersion` (or the versions being revoked) sharing the immutable refcounted object keys, owned by the grantee, and repoint dependent `ResourceBinding`s.
-- **Single `FileVersion.status` sweeper:** background job handling stale `pending` uploads (adding a system transition path for `fail` in `fileVersionTransitions.ts`, deleting `uploads/{id}`, and deciding policy for empty zero-version file shells) and purging unreferenced deleted objects (`db.withDeleted` count of rows in `pending | active | purging` referencing `key` === 0 after retention, serialized per key).
-- **Space transfer cascade:** update `transferSpace` with artifact grant cascade and per-dependent binding disposition (`FEAT-009` §15).
-- **Cross-scope submit/adopt workflow:** personal draft → org/space submission → promote.
+## Deferred to separate PRs
+
+- `transferSpace` cross-org grant/placement policy & cross-scope submit/adopt workflow (separate transfer PR).
+- `CustomerRelationship` bindings & per-relationship preservation setting overrides.

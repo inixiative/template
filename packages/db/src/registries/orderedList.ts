@@ -4,19 +4,24 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { PolymorphismRegistry } from '@template/db/registries/falsePolymorphism';
+import { polymorphicAxis, sideKeyColumns } from '@template/db/registries/falsePolymorphism';
 import { mapValues } from 'lodash-es';
 
 export type OrderedListConfig = Record<string, string[]>;
 export type OrderedListRegistry = Record<string, OrderedListConfig>;
 
-const contactOwnerFields = [
-  ...new Set(Object.values(PolymorphismRegistry.Contact?.axes[0]?.fkMap ?? {}).flat()),
-];
+const contactOwnerFields = sideKeyColumns(polymorphicAxis('Contact', 'ownerModel'));
+
+const resourceBindingResourceFields = sideKeyColumns(
+  polymorphicAxis('ResourceBinding', 'resourceModel'),
+);
 
 export const orderedListRegistry: OrderedListRegistry = {
   Contact: {
     position: [...contactOwnerFields, 'type'],
+  },
+  ResourceBinding: {
+    order: [...resourceBindingResourceFields, 'bindingType'],
   },
 };
 

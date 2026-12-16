@@ -4,17 +4,8 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:authz
  */
-import {
-  type AccessorName,
-  db,
-  type HydratedRecord,
-  hydrate,
-  hydrateMany,
-  isBindableOwnerModel,
-  rowPolymorphicAxisPointsAt,
-  toAccessor,
-} from '@template/db';
-import type { Artifact, ResourceBinding } from '@template/db/generated/client/client';
+import { db, type HydratedRecord, hydrate, hydrateMany } from '@template/db';
+import type { Artifact } from '@template/db/generated/client/client';
 import { artifactEffectiveRole, artifactMinimumReadableVersion } from '@template/permissions';
 import type { Permix } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac';
@@ -22,51 +13,6 @@ import type { Context } from 'hono';
 import { includeArtifactDetail } from '#/modules/artifact/queries/artifactIncludes';
 import { sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
 import type { AppEnv } from '#/types/appEnv';
-
-const filterVisibleBindings = async (
-  permix: Permix,
-  bindings: ResourceBinding[],
-): Promise<ResourceBinding[]> => {
-  if (bindings.length === 0) return [];
-  const refsByAccessor = new Map<AccessorName, Set<string>>();
-  const refByIndex: ({ accessor: AccessorName; id: string } | null)[] = bindings.map((binding) => {
-    const ref = rowPolymorphicAxisPointsAt(
-      binding as Record<string, unknown>,
-      'ResourceBinding',
-      'resourceModel',
-    );
-    if (!ref || !isBindableOwnerModel(ref.model)) return null;
-    const accessor = toAccessor(ref.model);
-    let ids = refsByAccessor.get(accessor);
-    if (!ids) {
-      ids = new Set();
-      refsByAccessor.set(accessor, ids);
-    }
-    ids.add(ref.id);
-    return { accessor, id: ref.id };
-  });
-
-  const readableKeys = new Set<string>();
-  await Promise.all(
-    [...refsByAccessor.entries()].map(async ([accessor, idSet]) => {
-      const records = (await db.delegate(accessor).findMany({
-        where: { id: { in: [...idSet] } },
-      })) as HydratedRecord[];
-      if (records.length === 0) return;
-      const hydratedRecords = await hydrateMany(accessor, records);
-      for (const hydrated of hydratedRecords) {
-        if (check(permix, accessor, hydrated, 'read')) {
-          readableKeys.add(`${accessor}:${hydrated.id}`);
-        }
-      }
-    }),
-  );
-
-  return bindings.filter((_, index) => {
-    const ref = refByIndex[index];
-    return ref !== null && readableKeys.has(`${ref.accessor}:${ref.id}`);
-  });
-};
 
 const callerPlacementPermissions = (
   permix: Permix,
@@ -112,10 +58,13 @@ export const readArtifactDetail = async (c: Context<AppEnv>, artifact: Artifact)
     ...rawContents.map(({ artifact: _child, ...placement }) => placement),
   ];
 
-  const [hydratedPlacements, visibleBindings] = await Promise.all([
+  const [hydratedPlacements, hydratedBindings] = await Promise.all([
     hydrateMany('artifactPlacement', placementRows),
-    filterVisibleBindings(permix, rawBindings),
+    hydrateMany('resourceBinding', rawBindings),
   ]);
+  const visibleBindings = rawBindings.filter((_, index) =>
+    check(permix, 'resourceBinding', hydratedBindings[index]!, 'read'),
+  );
 
   const artifactPlacementsAsArtifact = rawPlacements
     .flatMap(({ containerArtifact, ...placement }, index) => {
