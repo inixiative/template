@@ -84,7 +84,7 @@
         "@bull-board/api": "^6.20.3",
         "@bull-board/hono": "^6.20.3",
         "@hono/zod-openapi": "^1.6.3",
-        "@inixiative/field-map": "^0.1.2",
+        "@inixiative/field-map": "^0.1.3",
         "@inixiative/integrations": "^0.6.0",
         "@inixiative/json-rules": "^4.11.0",
         "@inixiative/transitions": "^0.10.1",
@@ -176,7 +176,7 @@
       "name": "@template/db",
       "version": "0.0.1",
       "dependencies": {
-        "@inixiative/field-map": "^0.1.2",
+        "@inixiative/field-map": "^0.1.3",
         "@inixiative/json-rules": "^4.11.0",
         "@inixiative/permissions": "^1.1.0",
         "@prisma/adapter-pg": "^7.10.1",
@@ -229,7 +229,7 @@
       "name": "@template/permissions",
       "version": "0.0.1",
       "dependencies": {
-        "@inixiative/field-map": "^0.1.2",
+        "@inixiative/field-map": "^0.1.3",
         "@inixiative/permissions": "^1.1.0",
         "@inixiative/transitions": "^0.10.0",
         "@template/db": "workspace:*",
@@ -678,7 +678,7 @@
 
     "@inixiative/config": ["@inixiative/config@0.5.278", "", { "peerDependencies": { "@biomejs/biome": ">=2.5.0", "tsup": ">=8.5.0", "typescript": ">=6.0.0" }, "optionalPeers": ["@biomejs/biome", "tsup", "typescript"], "bin": { "inixiative-config": "dist/cli.js" } }, "sha512-b5TxwHZxWuuV3eNcqVl2VEhoXbnTB+GrRNbmg2NUMPzUZEBG61Y0HM3heedPX9v/ZB6MCqFnAdJc1oURmyD6zw=="],
 
-    "@inixiative/field-map": ["@inixiative/field-map@0.1.2", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-mOwd1xs26s/0kKWbE/+6WWkQKw+zfXHdqGQhFf0B35laaYertFS1FF1TH8/8i/RnYmjLW33BkBsjg78yBpXOsw=="],
+    "@inixiative/field-map": ["@inixiative/field-map@0.1.3", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-cAWsaR15FvHQPLQKo6KSl4RQHvhfWJCXcen8FtqUFB5z+Yf4aMmogY1VYqqsE58rD9pcrTuzyo+dnjKCTwJRmQ=="],
 
     "@inixiative/infra": ["@inixiative/infra@0.3.8", "", { "dependencies": { "@inixiative/api-client": "^0.2.8" }, "peerDependencies": { "zod": "^4.3.6" } }, "sha512-CQID9uAHS9w2nCrQ2G34Lqk9zguGjgQfZiA50m/PhvSILwoOAqyLRxpjJVik++Xk4X3rD9o0yQMpS3SqZAYtNg=="],
 
