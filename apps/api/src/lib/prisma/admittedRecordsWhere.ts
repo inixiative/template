@@ -20,11 +20,17 @@ import {
   BIND_NAME_BY_OWNER_MODEL,
   type BindableOwnerModel,
 } from '@template/db/registries/polymorphicAxisPointsAt';
-import { type ActionRule, makeAdmittedRecords, schemaMap } from '@template/permissions/rebac';
+import {
+  type ActionRule,
+  makeAdmittedRecords,
+  relationDelegationResources,
+  schemaMap,
+} from '@template/permissions/rebac';
 import {
   scopedTenantPermissionRules,
   type TenantPermissionRulesRow,
 } from '@template/permissions/rebac/tenantPermissionRules';
+import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
 import { LogScope, log } from '@template/shared/logger';
 import type { Context } from 'hono';
 import { isPlainObject } from 'lodash-es';
@@ -53,10 +59,12 @@ export type AdmittedRecordsWhereOptions = {
 
 const fetchTenantsWithPermissionRules = async (
   c: Context<AppEnv>,
+  tenantModels: readonly BindableOwnerModel[],
 ): Promise<TenantPermissionRulesRow[]> => {
+  if (tenantModels.length === 0) return [];
   const db = c.get('db');
   const perTenantModel = await Promise.all(
-    TENANT_MODELS.map(async (tenantModel) => {
+    tenantModels.map(async (tenantModel) => {
       const rows = (await db.delegate(toAccessor(tenantModel)).findMany({
         where: { tenantPermissionRules: { not: Prisma.DbNull } },
         select: { id: true, tenantPermissionRules: true },
@@ -69,13 +77,14 @@ const fetchTenantsWithPermissionRules = async (
 
 const fetchDistinctRowRuleShapes = async (
   c: Context<AppEnv>,
+  resources: readonly string[],
 ): Promise<Record<string, readonly Record<string, ActionRule>[]> | undefined> => {
-  if (RESOURCES_WITH_PERMISSION_RULES.length === 0) return undefined;
+  if (resources.length === 0) return undefined;
 
   const db = c.get('db');
   const shapesByResource: Record<string, readonly Record<string, ActionRule>[]> = {};
   await Promise.all(
-    RESOURCES_WITH_PERMISSION_RULES.map(async (resource) => {
+    resources.map(async (resource) => {
       const rows = (await db.delegate(accessorOfResource(resource)).findMany({
         where: { permissionRules: { not: Prisma.DbNull } },
         select: { permissionRules: true },
@@ -105,14 +114,28 @@ export const fetchAdmittedRecordsWhere = async (
   let additionalRules: ReturnType<typeof scopedTenantPermissionRules> | undefined;
   let rowRuleShapes: Record<string, readonly Record<string, ActionRule>[]> | undefined;
   if (!permix.isSuperadmin()) {
+    const delegatedResources = relationDelegationResources(
+      schemaMap,
+      resourceOfModel(toModelName(model)),
+      actionOrRule,
+    );
+    const tenantModels = TENANT_MODELS.filter((tenantModel) =>
+      [...delegatedResources].some(
+        (resource) => actionsTenantMayExtend(tenantModel, resource).length > 0,
+      ),
+    );
+    const rowRuleResources = RESOURCES_WITH_PERMISSION_RULES.filter((resource) =>
+      delegatedResources.has(resource),
+    );
     const [tenants, fetchedRowRuleShapes] = await Promise.all([
-      fetchTenantsWithPermissionRules(c),
-      fetchDistinctRowRuleShapes(c),
+      fetchTenantsWithPermissionRules(c, tenantModels),
+      fetchDistinctRowRuleShapes(c, rowRuleResources),
     ]);
     rowRuleShapes = fetchedRowRuleShapes;
     if (tenants.length > 0) {
       const scopedRules = scopedTenantPermissionRules(tenants, {
         schemaMap,
+        resources: delegatedResources,
         rowRuleShapes,
         onInvalidTenantPermissionRule: ({ tenantModel, tenantId, resource, action, message }) => {
           log.warn(

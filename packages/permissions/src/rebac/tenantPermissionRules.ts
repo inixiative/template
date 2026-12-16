@@ -51,6 +51,11 @@ type InvalidTenantPermissionRule = {
 type ScopedTenantPermissionRulesOptions = {
   schemaMap: SchemaMap;
   /**
+   * Optional set of resource names to include (e.g. `relationDelegationResources(...)`). When
+   * provided, tenant rules on other resources are skipped without validating or reporting them.
+   */
+  resources?: ReadonlySet<string>;
+  /**
    * Optional per-resource `permissionRules` shapes (e.g. from `Contact` rows) to cross-check
    * against each candidate tenant rule so a cycle between one tenant and a row shape quarantines
    * only that tenant's rule rather than invalidating other tenants' rules in the merged `any`.
@@ -357,6 +362,7 @@ export const scopedTenantPermissionRules = (
     for (const [resource, rawRules] of Object.entries(
       tenant.tenantPermissionRules as Record<string, unknown>,
     )) {
+      if (options.resources && !options.resources.has(resource)) continue;
       if (!isPlainObject(rawRules)) continue;
       addScopedTenantRulesForResource(
         additionalRules,

@@ -2,6 +2,7 @@ export {
   entitlementProblem,
   pseudoRecordsBelowAnchor,
   pseudoRecordsOfEntitlement,
+  relationDelegationResources,
   validateActionRule,
 } from '@inixiative/permissions';
 export { admittedActors, makeAdmittedActors } from './admittedActors';
