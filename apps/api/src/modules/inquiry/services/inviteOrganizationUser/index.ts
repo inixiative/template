@@ -27,7 +27,7 @@ export const inviteOrganizationUserService: InquiryService<InviteOrganizationUse
       throw makeError({ status: 409, message: 'User is already a member of this organization' });
   },
 
-  autoApprove: async () => false,
+  autoResolve: async () => null,
 
   handleApprove: async (_c, inquiry, content) => {
     const organizationId = inquiry.sourceOrganizationId!;

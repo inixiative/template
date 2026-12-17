@@ -17,7 +17,7 @@ export const transferSpaceService: InquiryService<
   resolutionSchema: transferSpaceResolutionInputSchema,
   unique: 'untargeted',
   defaultExpirationDays: 30,
-  autoApprove: async () => false,
+  autoResolve: async () => null,
 
   handleApprove: async (_c, inquiry, content, response) => {
     const moved = await transferSpace({

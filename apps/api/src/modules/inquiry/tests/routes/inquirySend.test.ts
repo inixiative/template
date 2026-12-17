@@ -17,6 +17,8 @@ import {
   createOrganizationUser,
   createUser,
 } from '@template/db/test';
+import { type BaseResolution, baseResolutionInputSchema } from '@template/shared/inquiry';
+import { z } from 'zod';
 import * as emitModule from '#/appEvents/emit';
 import { inquiryRouter } from '#/modules/inquiry';
 import { inquiryServices } from '#/modules/inquiry/services';
@@ -207,13 +209,14 @@ describe('POST /api/v1/inquiry/:id/send', () => {
   });
 });
 
-describe('POST /api/v1/inquiry/:id/send — autoApprove', () => {
+describe('POST /api/v1/inquiry/:id/send — autoResolve', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let admin: User;
   let adminOrgUser: OrganizationUser;
-  const origAutoApprove = inquiryServices.inviteOrganizationUser.autoApprove;
+  const originalAutoResolve = inquiryServices.inviteOrganizationUser.autoResolve;
+  const originalResolutionSchema = inquiryServices.inviteOrganizationUser.resolutionSchema;
 
   beforeEach(async () => {
     const { entity: u } = await createUser();
@@ -236,11 +239,15 @@ describe('POST /api/v1/inquiry/:id/send — autoApprove', () => {
   });
 
   beforeEach(() => {
-    inquiryServices.inviteOrganizationUser.autoApprove = async () => true;
+    inquiryServices.inviteOrganizationUser.autoResolve = async () => ({
+      status: InquiryStatus.approved,
+      resolution: {},
+    });
   });
 
   afterEach(() => {
-    inquiryServices.inviteOrganizationUser.autoApprove = origAutoApprove;
+    inquiryServices.inviteOrganizationUser.autoResolve = originalAutoResolve;
+    inquiryServices.inviteOrganizationUser.resolutionSchema = originalResolutionSchema;
   });
 
   afterEach(async () => {
@@ -436,5 +443,80 @@ describe('POST /api/v1/inquiry/:id/send — autoApprove', () => {
     } finally {
       orderSpy.mockRestore();
     }
+  });
+
+  const sendDraftInvitation = async () => {
+    const { entity: invitee } = await createUser();
+    const { entity: inquiry } = await createInquiry({
+      type: InquiryType.inviteOrganizationUser,
+      status: InquiryStatus.draft,
+      sourceModel: InquiryResourceModel.Organization,
+      sourceOrganizationId: org.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: invitee.id,
+      content: { organizationId: org.id, role: 'member' },
+    });
+    const response = await fetch(
+      post(`/api/v1/inquiry/${inquiry.id}/send`, {
+        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
+      }),
+    );
+    const record = await db.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } });
+    const membership = await db.organizationUser.findUnique({
+      where: { organizationId_userId: { organizationId: org.id, userId: invitee.id } },
+    });
+    return { response, record, membership };
+  };
+
+  it('auto-denies with the returned resolution and admits nobody', async () => {
+    inquiryServices.inviteOrganizationUser.autoResolve = async () => ({
+      status: InquiryStatus.denied,
+      resolution: { explanation: 'Refused by a signup rule' },
+    });
+
+    const { response, record, membership } = await sendDraftInvitation();
+
+    expect(response.status).toBe(200);
+    expect(record.status).toBe(InquiryStatus.denied);
+    expect(record.sentAt).not.toBeNull();
+    expect(record.resolution).toEqual({ explanation: 'Refused by a signup rule' });
+    expect(membership).toBeNull();
+  });
+
+  it('auto-cancels through cancelInquiry', async () => {
+    inquiryServices.inviteOrganizationUser.autoResolve = async () => ({
+      status: InquiryStatus.canceled,
+    });
+
+    const { response, record, membership } = await sendDraftInvitation();
+
+    expect(response.status).toBe(200);
+    expect(record.status).toBe(InquiryStatus.canceled);
+    expect(membership).toBeNull();
+  });
+
+  it('leaves the inquiry sent when autoResolve returns nothing', async () => {
+    inquiryServices.inviteOrganizationUser.autoResolve = async () => null;
+
+    const { record, membership } = await sendDraftInvitation();
+
+    expect(record.status).toBe(InquiryStatus.sent);
+    expect(membership).toBeNull();
+  });
+
+  it('records a resolution field that only the stored schema carries', async () => {
+    inquiryServices.inviteOrganizationUser.resolutionSchema = baseResolutionInputSchema.extend({
+      decidedByRule: z.string().optional(),
+    });
+    inquiryServices.inviteOrganizationUser.autoResolve = async () => ({
+      status: InquiryStatus.approved,
+      resolution: { decidedByRule: 'allow-listed-domain' } as BaseResolution,
+    });
+
+    const { record, membership } = await sendDraftInvitation();
+
+    expect(record.status).toBe(InquiryStatus.approved);
+    expect(record.resolution).toEqual({ decidedByRule: 'allow-listed-domain' });
+    expect(membership?.role).toBe('member');
   });
 });

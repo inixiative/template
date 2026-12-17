@@ -5,10 +5,12 @@
  * @uses none
  */
 import type { Prisma, PrismaBaseArgs } from '@template/db';
+import type { InquiryStatus } from '@template/db/generated/client/enums';
 import type { BaseResolution } from '@template/shared/inquiry';
 import type { Context } from 'hono';
 import type { z } from 'zod';
 import type { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
+import type { InquiryResolutionStatus } from '#/modules/inquiry/schemas/inquiryResolutionStatusSchema';
 import type { AppEnv } from '#/types/appEnv';
 
 export type Inquiry = Prisma.InquiryGetPayload<PrismaBaseArgs>;
@@ -16,6 +18,12 @@ export type Inquiry = Prisma.InquiryGetPayload<PrismaBaseArgs>;
 export type InquiryWithIncludes = Prisma.InquiryGetPayload<{
   include: typeof includeInquiryResponse;
 }>;
+
+export type AutomaticInquiryResolution<
+  TResolution extends Record<string, unknown> = BaseResolution,
+> =
+  | { status: InquiryResolutionStatus; resolution: TResolution }
+  | { status: typeof InquiryStatus.canceled };
 
 export type InquiryService<
   TContent extends Record<string, unknown> = Record<string, unknown>,
@@ -46,7 +54,7 @@ export type InquiryService<
   ): Promise<Partial<TResolution> | void>;
   handleCancel?(inquiry: Inquiry, content: TContent): Promise<void>;
   validate?(inquiry: Partial<Inquiry>, content: TContent): Promise<void>;
-  autoApprove(inquiry: Inquiry): Promise<boolean>;
+  autoResolve(inquiry: Inquiry): Promise<AutomaticInquiryResolution<TResolution> | null>;
   unique?: 'targeted' | 'untargeted';
   defaultExpirationDays?: number;
   // Optional: when redactUser scrubs a user's source/target on an inquiry,
