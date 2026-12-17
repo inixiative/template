@@ -78,4 +78,17 @@ describe('db.findForUpdate lock strength', () => {
       expect(await settlesWithin(Promise.all([locker, update]), HELD_MS * 5)).toBe(true);
     });
   }
+
+  it('locks and returns rows in ascending id order regardless of predicate input order', async () => {
+    const { entity: first } = await createUser();
+    const { entity: second } = await createUser();
+    const { entity: third } = await createUser();
+    const expectedIds = [first.id, second.id, third.id].sort();
+    const reversedIds = [...expectedIds].reverse();
+
+    const lockedUsers = await db.txn(() =>
+      db.findForUpdate<{ id: string }>('User', { id: { in: reversedIds } }),
+    );
+    expect(lockedUsers.map((row) => row.id)).toEqual(expectedIds);
+  });
 });

@@ -18,7 +18,7 @@ import { castArray, chunk, isPlainObject, keyBy } from 'lodash-es';
 export type HookRow = Record<string, unknown>;
 type HookEntityRow = HookRow & { id?: string; deletedAt?: Date | null };
 
-const HOOK_FETCH_CHUNK_SIZE = 2_000;
+export const HOOK_FETCH_CHUNK_SIZE = 2_000;
 
 export const CREATE_ACTIONS: DbAction[] = [DbAction.create, DbAction.createManyAndReturn];
 
