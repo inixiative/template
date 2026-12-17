@@ -24,9 +24,9 @@ export const createManyIntegrationProjectIntegrations = async (
   return await db.txn(async () => {
     const existingProjectIds = uniq(
       entries.map((entry) => entry.projectId).filter((id): id is string => typeof id === 'string'),
-    ).sort();
-    for (const existingProjectId of existingProjectIds) {
-      await db.findForUpdate('Project', { id: existingProjectId });
+    );
+    if (existingProjectIds.length > 0) {
+      await db.findForUpdate('Project', { id: { in: existingProjectIds } });
     }
 
     const [integration] = await db.findForUpdate<Integration>('Integration', { id: integrationId });

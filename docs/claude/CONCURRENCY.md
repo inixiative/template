@@ -221,7 +221,9 @@ This is the primitive under both `makeLock` (lease renewal) and `watchLane` (usu
 
 ## Row Locks (`db.findForUpdate`)
 
-The one way to lock rows. `db.findForUpdate(model, where, { upserting?, changesKey? })` runs `SELECT * ... FOR NO KEY UPDATE` inside `db.txn()`; `upserting: true` also fences a row that does not exist yet. Full contract: [DATABASE.md § Row Locks and Create-If-Missing](./DATABASE.md#row-locks-and-create-if-missing).
+The one way to lock rows. `db.findForUpdate(model, where, { upserting?, changesKey? })` runs `SELECT * ... ORDER BY "id" ASC FOR NO KEY UPDATE` inside `db.txn()`; `upserting: true` also fences a row that does not exist yet. Full contract: [DATABASE.md § Row Locks and Create-If-Missing](./DATABASE.md#row-locks-and-create-if-missing).
+
+**Lock order.** Every `findForUpdate` statement locks its matched rows in deterministic primary-key (`"id" ASC`) order, so concurrent multi-row calls (`{ id: { in: [...] } }` or a non-unique predicate like `{ projectId }`) cannot deadlock against each other within one statement. Ordering across separate `findForUpdate` calls or across tables remains the caller's responsibility.
 
 **What the lock holds off.** `FOR NO KEY UPDATE` is the lock a plain `UPDATE` takes. Every other locker, updater and deleter of the row waits. An insert of a row that *references* the locked row does not wait: its foreign-key check takes `KEY SHARE`, which this lock allows. That is deliberate. Under `FOR UPDATE` such an insert waited, so a transaction that inserted children while another walked a chain of locked parents could deadlock, and unrelated creates queued behind any held parent. A transaction that counts or reads a parent's children and relies on none appearing must have every writer of those children take the same lock first; the lock alone no longer keeps them out.
 

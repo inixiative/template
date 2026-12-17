@@ -20,6 +20,18 @@ const table = (model: string) => {
 
 const col = (name: string) => Prisma.raw(`"${name}"`);
 
+const SCOPE_FETCH_CHUNK_SIZE = 500;
+
+const scopePredicates = (scope: Where): Prisma.Sql[] =>
+  Object.entries(scope).map(([k, v]) =>
+    v === null ? Prisma.sql`${col(k)} IS NULL` : Prisma.sql`${col(k)} = ${v}`,
+  );
+
+const notDeletedPositivePredicates = (model: string, field: string): Prisma.Sql[] => [
+  ...(hasDeletedAt(model) ? [Prisma.sql`"deletedAt" IS NULL`] : []),
+  Prisma.sql`${col(field)} > 0`,
+];
+
 // notDeletedOnly=true:  deletedAt IS NULL AND position > 0  (normal not-deleted scope)
 // notDeletedOnly=false: scope columns only (no deletedAt / position filter)
 const scopeWhere = (
@@ -28,16 +40,10 @@ const scopeWhere = (
   field: string,
   notDeletedOnly = true,
 ): Prisma.Sql => {
-  const parts: Prisma.Sql[] = [];
-
-  for (const [k, v] of Object.entries(scope)) {
-    parts.push(v === null ? Prisma.sql`${col(k)} IS NULL` : Prisma.sql`${col(k)} = ${v}`);
-  }
-
-  if (notDeletedOnly) {
-    if (hasDeletedAt(model)) parts.push(Prisma.sql`"deletedAt" IS NULL`);
-    parts.push(Prisma.sql`${col(field)} > 0`);
-  }
+  const parts = [
+    ...scopePredicates(scope),
+    ...(notDeletedOnly ? notDeletedPositivePredicates(model, field) : []),
+  ];
 
   return Prisma.join(parts, ' AND ');
 };
@@ -45,10 +51,7 @@ const scopeWhere = (
 // deletedAt IS NULL only (no position > 0). Used for reDensifyNotDeleted so items
 // that were bulk-decremented to ≤0 still get renumbered.
 const notDeletedOnlyWhere = (model: string, scope: Where): Prisma.Sql => {
-  const parts: Prisma.Sql[] = [];
-  for (const [k, v] of Object.entries(scope)) {
-    parts.push(v === null ? Prisma.sql`${col(k)} IS NULL` : Prisma.sql`${col(k)} = ${v}`);
-  }
+  const parts = scopePredicates(scope);
   if (hasDeletedAt(model)) parts.push(Prisma.sql`"deletedAt" IS NULL`);
   return Prisma.join(parts, ' AND ');
 };
@@ -65,6 +68,44 @@ export const nextSortOrderRaw = async (
     Prisma.sql`SELECT COALESCE(MAX(${col(field)}), 0) + 1 AS "next" FROM ${table(model)} WHERE ${where}`,
   );
   return Number(result[0]?.next ?? 1);
+};
+
+// why: CASE WHEN returns integer scope indices so raw column values never round-trip through JSON serialization
+const fetchMaxSortOrdersByScopeRaw = async (
+  model: string,
+  scopes: Where[],
+  field: string,
+): Promise<Map<number, number>> => {
+  const maxSortOrderByScopeIndex = new Map<number, number>();
+  const t = table(model);
+  const f = col(field);
+  const notDeletedWhereSQL = Prisma.join(notDeletedPositivePredicates(model, field), ' AND ');
+
+  for (let offset = 0; offset < scopes.length; offset += SCOPE_FETCH_CHUNK_SIZE) {
+    const scopeChunk = scopes.slice(offset, offset + SCOPE_FETCH_CHUNK_SIZE);
+    const scopeClauses = scopeChunk.map(
+      (scope) => Prisma.sql`(${Prisma.join(scopePredicates(scope), ' AND ')})`,
+    );
+    const scopeIndexExpr = Prisma.join(
+      scopeClauses.map(
+        (clause, index) => Prisma.sql`WHEN ${clause} THEN ${Prisma.raw(String(offset + index))}`,
+      ),
+      ' ',
+    );
+    const scopeDisjunction = Prisma.join(scopeClauses, ' OR ');
+    const rows = await db.$queryRaw<{ scopeIndex: number | bigint; max: bigint | number }[]>(
+      Prisma.sql`
+        SELECT CASE ${scopeIndexExpr} END AS "scopeIndex", MAX(${f}) AS "max"
+        FROM ${t}
+        WHERE ${notDeletedWhereSQL} AND (${scopeDisjunction})
+        GROUP BY "scopeIndex"
+      `,
+    );
+    for (const row of rows) {
+      maxSortOrderByScopeIndex.set(Number(row.scopeIndex), Number(row.max));
+    }
+  }
+  return maxSortOrderByScopeIndex;
 };
 
 export const minSortOrderRaw = async (
@@ -200,15 +241,11 @@ export const applyOrderedListCreate = async (model: string, row: Row): Promise<R
   return affected;
 };
 
-// Batch create. Per scope, computes final positions for the entire batch in
-// JS by mirroring the original iterative "fixed-position rows shift DB +
-// earlier batch rows up by 1, append rows take currentMax+1" semantics, then
-// emits ONE bulk UPDATE to shift existing rows into their final slots. The
-// caller writes the new rows at the pre-computed positions on insert.
-//
-// Cost per scope: 1 SELECT (MAX) + 1 UPDATE (VALUES list). Independent of
-// batch size. JS simulation is O(batch²) for the virtual-row shifts, fine
-// for any realistic batch.
+// Batch create. Reads current DB maxes (single-scope via nextSortOrderRaw so Postgres uses the
+// index-only MAX scan; multi-scope via one grouped query per 500 scopes), computes final positions
+// in JS by mirroring the iterative fixed-position shift rules, then emits ONE bulk UPDATE per
+// non-empty scope that actually needs shifts. The caller writes the new rows at the computed
+// positions on insert.
 export const applyOrderedListBatchCreate = async (model: string, rows: Row[]): Promise<Row[]> => {
   const config = configForModel(model);
   if (!config) return [];
@@ -234,8 +271,21 @@ export const applyOrderedListBatchCreate = async (model: string, rows: Row[]): P
       entry.rows.push(row);
     }
 
-    for (const { scope, rows: scopedRows } of byScope.values()) {
-      affected.push(...(await placeBatchInScope(model, scope, field, scopedRows)));
+    const entries = [...byScope.values()];
+    const maxSortOrderByScopeIndex =
+      entries.length > 1
+        ? await fetchMaxSortOrdersByScopeRaw(
+            model,
+            entries.map(({ scope }) => scope),
+            field,
+          )
+        : undefined;
+
+    for (const [index, { scope, rows: scopedRows }] of entries.entries()) {
+      const dbMax = maxSortOrderByScopeIndex
+        ? (maxSortOrderByScopeIndex.get(index) ?? 0)
+        : (await nextSortOrderRaw(model, scope, field)) - 1;
+      affected.push(...(await placeBatchInScope(model, scope, field, scopedRows, dbMax)));
     }
   }
   return affected;
@@ -246,11 +296,9 @@ const placeBatchInScope = async (
   scope: Where,
   field: string,
   batchRows: Row[],
+  dbMax: number,
 ): Promise<Row[]> => {
-  // 1. Read current DB max once.
-  const dbMax = (await nextSortOrderRaw(model, scope, field)) - 1;
-
-  // 2. Simulate placement: track each virtual row's running position as
+  // 1. Simulate placement: track each virtual row's running position as
   //    later fixed-position rows bump earlier ones up. The bump scan is
   //    skipped when the new slot is above every previously-placed virtual
   //    — covers the common case of pure-append batches and any batch whose
@@ -281,7 +329,7 @@ const placeBatchInScope = async (
     currentMax += 1;
   }
 
-  // 3. Compute shift per existing row. With batch final positions sorted
+  // 2. Compute shift per existing row. With batch final positions sorted
   //    ascending, walk original positions in order: each B[i] <= currentPos
   //    bumps the running shift. Monotonic — single pass.
   if (dbMax > 0) {
@@ -306,13 +354,11 @@ const placeBatchInScope = async (
         RETURNING ${t}.*
       `);
 
-      // 4. Write the computed positions onto the input rows (Prisma will insert).
       for (const v of virtuals) v.row[field] = v.pos;
       return affected;
     }
   }
 
-  // 4. Write the computed positions onto the input rows (Prisma will insert).
   for (const v of virtuals) v.row[field] = v.pos;
   return [];
 };

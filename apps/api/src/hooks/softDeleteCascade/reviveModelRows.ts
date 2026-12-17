@@ -9,9 +9,8 @@ import { andWhere } from '@inixiative/json-rules';
 import { db, type SingletonOnReviveRule, singletonOnReviveRule } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { chunk, keyBy, mapValues, pick, uniq, uniqBy } from 'lodash-es';
+import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import { type CascadeRow, tupleKey } from '#/hooks/softDeleteCascade/fkWhere';
-
-const REVIVE_CHUNK_SIZE = 2_000;
 
 const matchesNotDeletedSingleton = (row: CascadeRow, rule: SingletonOnReviveRule): boolean =>
   row.deletedAt == null && Object.is(row[rule.singletonField], rule.singletonValue);
@@ -47,7 +46,7 @@ const fetchCollidingSingletonIds = async (
     const sortedValues = uniq(candidates.map((row) => row[singleScope])).sort((a, b) =>
       String(a).localeCompare(String(b)),
     );
-    for (const batch of chunk(sortedValues, REVIVE_CHUNK_SIZE)) {
+    for (const batch of chunk(sortedValues, HOOK_FETCH_CHUNK_SIZE)) {
       const locked = await db.findForUpdate<CascadeRow>(
         model,
         { [singleScope]: { in: batch } },
@@ -92,7 +91,7 @@ export const reviveModelRows = async (
 
   const demoted: CascadeRow[] = [];
   if (rule && demotedIds.length) {
-    for (const batch of chunk(demotedIds, REVIVE_CHUNK_SIZE)) {
+    for (const batch of chunk(demotedIds, HOOK_FETCH_CHUNK_SIZE)) {
       const updated = (await db.withDeleted(() =>
         db.delegate(model).updateManyAndReturn({
           where: andWhere([reviveWhere, { id: { in: batch } }]),

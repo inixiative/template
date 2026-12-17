@@ -5,8 +5,14 @@
  * @uses infrastructure:prisma
  */
 import { db, HookTiming, registerDbHook } from '@template/db';
+import { chunk } from 'lodash-es';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
-import { CREATE_ACTIONS, type HookRow, rowsBeingWritten } from '#/hooks/shared/hookRows';
+import {
+  CREATE_ACTIONS,
+  HOOK_FETCH_CHUNK_SIZE,
+  type HookRow,
+  rowsBeingWritten,
+} from '#/hooks/shared/hookRows';
 
 const needsVersionAllocation = (row: HookRow): boolean =>
   row.version === undefined || row.version === 0;
@@ -44,16 +50,25 @@ export const registerFileVersionNumberHook = () => {
 
       const artifactIds = [...pendingByArtifact.keys()].sort();
       await db.withDeleted(async () => {
-        for (const artifactId of artifactIds) {
-          if (db.isInTxn()) await db.findForUpdate('Artifact', { id: artifactId });
-          const result = await db.fileVersion.aggregate({
-            where: { artifactId },
+        for (const artifactIdChunk of chunk(artifactIds, HOOK_FETCH_CHUNK_SIZE)) {
+          await db.findForUpdate('Artifact', { id: { in: artifactIdChunk } });
+          const maxVersionRows = await db.fileVersion.groupBy({
+            by: ['artifactId'],
+            where: { artifactId: { in: artifactIdChunk } },
             _max: { version: true },
           });
-          let nextVersion =
-            Math.max(result._max.version ?? 0, maxExplicitByArtifact.get(artifactId) ?? 0) + 1;
-          for (const row of pendingByArtifact.get(artifactId)!) {
-            row.version = nextVersion++;
+          const maxStoredByArtifact = new Map(
+            maxVersionRows.map((row) => [row.artifactId, row._max.version ?? 0]),
+          );
+          for (const artifactId of artifactIdChunk) {
+            let nextVersion =
+              Math.max(
+                maxStoredByArtifact.get(artifactId) ?? 0,
+                maxExplicitByArtifact.get(artifactId) ?? 0,
+              ) + 1;
+            for (const row of pendingByArtifact.get(artifactId) ?? []) {
+              row.version = nextVersion++;
+            }
           }
         }
       });

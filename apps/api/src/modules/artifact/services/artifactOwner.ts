@@ -104,13 +104,12 @@ export const withArtifactOwnersLock = <T>(
 };
 
 const lockArtifactsInTxn = async (ids: string[]): Promise<Map<string, Artifact>> => {
-  const locked = new Map<string, Artifact>();
-  for (const id of [...new Set(ids)].sort()) {
-    const [row] = await db.findForUpdate<Artifact>('Artifact', { id });
-    if (!row) throw makeError({ status: 404, message: 'Artifact not found' });
-    locked.set(id, row);
+  const uniqueIds = [...new Set(ids)];
+  const rows = await db.findForUpdate<Artifact>('Artifact', { id: { in: uniqueIds } });
+  if (rows.length !== uniqueIds.length) {
+    throw makeError({ status: 404, message: 'Artifact not found' });
   }
-  return locked;
+  return new Map(rows.map((row) => [row.id, row]));
 };
 
 export const withLockedArtifacts = <T>(

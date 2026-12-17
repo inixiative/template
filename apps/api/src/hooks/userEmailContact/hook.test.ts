@@ -30,4 +30,27 @@ describe('userEmailContact hook', () => {
     const contacts = await db.contact.findMany({ where: { userId: user.id, type: 'email' } });
     expect(contacts).toHaveLength(1);
   });
+
+  it('creates normalized email contacts in batch for createManyAndReturn', async () => {
+    const users = await db.user.createManyAndReturn({
+      data: [
+        { email: 'Batch-One@Example.COM', name: 'Batch One' },
+        { email: 'Batch-Two@Example.COM', name: 'Batch Two' },
+        { email: 'Batch-Three@Example.COM', name: 'Batch Three' },
+      ],
+    });
+    const contacts = await db.contact.findMany({
+      where: { userId: { in: users.map((user) => user.id) }, type: 'email' },
+      orderBy: { userId: 'asc' },
+    });
+    expect(contacts).toHaveLength(3);
+    const contactsByUserId = new Map(contacts.map((contact) => [contact.userId, contact]));
+    for (const user of users) {
+      const contact = contactsByUserId.get(user.id);
+      expect(contact).toBeDefined();
+      expect(contact?.valueKey).toBe(user.email.toLowerCase());
+      expect(contact?.position).toBe(1);
+      expect(contact?.source).toBe('userCreation');
+    }
+  });
 });
