@@ -6,9 +6,12 @@
  */
 import { db } from '@template/db';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
-import { ConcurrencyType, minimumConcurrencyLimitFor } from '@template/shared/utils';
+import {
+  ConcurrencyType,
+  minimumConcurrencyLimitFor,
+  throwIfFailures,
+} from '@template/shared/utils';
 import { type AppEventEmission, appEventHandlers } from '#/appEvents/handlers';
-import { throwIfFailures } from '#/appEvents/throwIfFailures';
 import { observeRegistry } from '#/lib/observe';
 
 export const emitAppEvents = async (emissions: AppEventEmission[]): Promise<void> => {
@@ -30,6 +33,7 @@ export const emitAppEvents = async (emissions: AppEventEmission[]): Promise<void
       },
     );
     throwIfFailures(
+      'app event group failed',
       results.filter((result) => result.status === 'rejected').map((result) => result.reason),
     );
   };

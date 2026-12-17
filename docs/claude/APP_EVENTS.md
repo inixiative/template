@@ -199,7 +199,7 @@ for example, `inviteOrganizationUser.sent` adds `inquiry-invite-organization-use
 - `apps/api/src/appEvents/emitAppEvents.ts`: typed group emit, actor envelopes, observation and commit deferral.
 - `apps/api/src/appEvents/emit.ts`: the one-event call into `emitAppEvents`.
 - `apps/api/src/appEvents/makeAppEvent.ts`: per-event task isolation.
-- `apps/api/src/appEvents/throwIfFailures.ts`: failure aggregation.
+- `packages/shared/src/utils/throwIfFailures.ts`: failure aggregation, shared with `db.onCommit` and the adapter broadcast registry.
 - `apps/api/src/appEvents/types.ts`: envelope, handoffs and handler definition.
 - `apps/api/src/appEvents/channels/`: email and WebSocket delivery bridges.
 - `apps/api/src/appEvents/handlers/`: business-event handlers and the registry.

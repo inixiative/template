@@ -6,9 +6,9 @@
  * @constructs appEventHandler
  */
 import { db } from '@template/db';
+import { throwIfFailures } from '@template/shared/utils';
 import { deliverEmailHandoffs } from '#/appEvents/channels/email';
 import { deliverWSHandoffs } from '#/appEvents/channels/websocket';
-import { throwIfFailures } from '#/appEvents/throwIfFailures';
 import type { AppEventHandlerDefinition, AppEventPayload } from '#/appEvents/types';
 
 export type AppEventHandlerFn = (event: AppEventPayload) => Promise<void>;
@@ -49,6 +49,7 @@ export const makeAppEvent = <T>(handler: AppEventHandlerDefinition<T>): AppEvent
 
     const results = await db.parallel(tasks, { resolution: 'allSettled' });
     throwIfFailures(
+      'app event channel failed',
       results.filter((result) => result.status === 'rejected').map((result) => result.reason),
     );
   };
