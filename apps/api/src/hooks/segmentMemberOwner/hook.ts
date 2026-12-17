@@ -2,12 +2,11 @@ import { DbAction, db, HookTiming, registerDbHook } from '@template/db';
 import type { SegmentMember } from '@template/db/generated/client/client';
 import type { ProviderModel } from '@template/db/generated/client/enums';
 import { castArray, chunk } from 'lodash-es';
+import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { customerRelationshipProviderFk, segmentOwnerId } from '#/modules/segment/lib/segmentOwner';
 
 type MemberRow = Partial<SegmentMember>;
-
-const VALIDATION_CHUNK_SIZE = 2_000;
 
 const validateMembersBelongToOwners = async (rows: MemberRow[]): Promise<void> => {
   const pending = rows.filter((row): row is { segmentId: string; customerRelationshipId: string } =>
@@ -55,7 +54,7 @@ const validateMembersBelongToOwners = async (rows: MemberRow[]): Promise<void> =
     const matchedIds = new Set<string>();
     const fk = customerRelationshipProviderFk(group.ownerModel);
 
-    for (const batch of chunk(uniqueCustomerRelationshipIds, VALIDATION_CHUNK_SIZE)) {
+    for (const batch of chunk(uniqueCustomerRelationshipIds, HOOK_FETCH_CHUNK_SIZE)) {
       const matched = await db.customerRelationship.findMany({
         where: {
           id: { in: batch },

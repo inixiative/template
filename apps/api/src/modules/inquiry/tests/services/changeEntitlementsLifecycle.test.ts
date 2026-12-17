@@ -96,6 +96,49 @@ describe('a removed row leaves the open requests that would remove it (Aron, 202
       content: { add: [], remove: [read] },
     });
   });
+
+  it('drops removed entitlements across mixed holder models in one batch update', async () => {
+    const { entity: integration } = await createIntegration({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      role: 'viewer',
+      entitlements: [onOrganization(['read'])],
+    });
+    const [tokenRead, tokenOperate] = await rowsOf();
+    const [integrationRead] = (
+      await db.entitlement.findMany({ where: { targetIntegrationId: integration.id } })
+    ).map(({ id }) => id);
+    if (!tokenRead || !tokenOperate || !integrationRead) {
+      throw new Error('Expected seed entitlement rows');
+    }
+
+    const tokenInquiry = await request({
+      add: [onOrganization(['manage'])],
+      remove: [tokenRead, tokenOperate],
+    });
+    const { entity: integrationInquiry } = await createInquiry({
+      type: 'changeEntitlements',
+      status: 'sent',
+      sourceModel: 'User',
+      sourceUserId: requester.id,
+      targetModel: 'Integration',
+      targetIntegrationId: integration.id,
+      content: { add: [], remove: [integrationRead] },
+    });
+
+    await removeRows([tokenRead, integrationRead]);
+
+    expect(await stored(tokenInquiry)).toMatchObject({
+      status: 'sent',
+      deletedAt: null,
+      content: { remove: [tokenOperate] },
+    });
+    expect(await stored(integrationInquiry)).toMatchObject({
+      status: 'canceled',
+      expiresAt: null,
+      deletedAt: null,
+    });
+  });
 });
 
 describe('an open inquiry whose party is deleted is canceled; a closed one stays (Aron, 2026-11-16)', () => {
