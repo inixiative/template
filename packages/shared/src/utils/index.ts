@@ -11,7 +11,6 @@ export {
   withEnv,
   wrapEnvWithOverrides,
 } from './envOverrides';
-export { failureOf } from './failureOf';
 export { type FetchAllPagesCap, fetchAllPages, type PageRequest } from './fetchAllPages';
 export { appPathSchema, isAppPath } from './isAppPath';
 export { isUuidV7, uuidV7Schema } from './isUuidV7';

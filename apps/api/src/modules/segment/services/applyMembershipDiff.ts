@@ -6,7 +6,11 @@
  */
 import { db, revive } from '@template/db';
 import { log } from '@template/shared/logger';
-import { ConcurrencyType, failureOf, minimumConcurrencyLimitFor } from '@template/shared/utils';
+import {
+  ConcurrencyType,
+  minimumConcurrencyLimitFor,
+  throwIfFailures,
+} from '@template/shared/utils';
 import { chunk } from 'lodash-es';
 
 export type MembershipDiff = { added: string[]; removed: string[] };
@@ -175,10 +179,12 @@ const applyParallel = async (
     .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
     .map((result) => result.reason);
 
-  const cause = failureOf('segment diff chunk failed', rejections);
-  if (cause && (committed.added.length || committed.removed.length))
+  try {
+    throwIfFailures('segment diff chunk failed', rejections);
+  } catch (cause) {
+    if (!committed.added.length && !committed.removed.length) throw cause;
     throw new PartialMembershipDiffError(committed, cause);
-  if (cause) throw cause;
+  }
 
   return committed;
 };

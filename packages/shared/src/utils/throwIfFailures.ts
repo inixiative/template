@@ -4,9 +4,13 @@
  * @partOf primitive:shared
  * @uses none
  */
-import { failureOf } from '@template/shared/utils/failureOf';
-
 export const throwIfFailures = (context: string, errors: unknown[]): void => {
-  const failure = failureOf(context, errors);
-  if (failure) throw failure;
+  if (errors.length === 0) return;
+
+  if (errors.length === 1) {
+    const error = errors[0];
+    throw error instanceof Error ? error : new Error(`${context}: ${String(error)}`);
+  }
+
+  throw new AggregateError(errors, `${context}: ${errors.length} failures`);
 };
