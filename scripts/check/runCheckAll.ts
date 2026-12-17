@@ -123,6 +123,7 @@ const cpuTrack: Step[] = [
     label: 'packages/permissions test',
     cmd: ['bun', 'run', '--cwd', 'packages/permissions', 'test'],
   },
+  { label: 'test:scripts', cmd: ['bun', 'run', 'test:scripts'] },
   { label: 'test:fe:run', cmd: ['bun', 'run', 'test:fe:run'] },
   { label: 'build', cmd: ['bun', 'run', 'build'] },
   { label: 'ci-rules', cmd: ['bash', 'scripts/ci/run-ci-rules.sh'] },
