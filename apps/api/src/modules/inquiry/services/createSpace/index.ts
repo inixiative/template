@@ -24,7 +24,6 @@ export const createSpaceService: InquiryService<CreateSpaceContent, CreateSpaceR
   resolutionSchema: createSpaceResolutionSchema,
   defaultExpirationDays: 90,
   validate,
-  autoApprove: async () => false,
 
   handleApprove: async (_c, inquiry, content) => {
     const space = await db.space.create({
