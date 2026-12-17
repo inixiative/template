@@ -53,7 +53,7 @@ export const sendInquiry = async (
           expiresAt: computeExpiresAt(fresh.type),
         });
 
-        const autoResolution = await service.autoResolve?.(sent);
+        const autoResolution = await service.autoResolve?.(c, sent);
         if (!autoResolution) return sent;
         if (autoResolution.status === InquiryStatus.canceled)
           return cancelInquiry(sent, sent.updatedAt);

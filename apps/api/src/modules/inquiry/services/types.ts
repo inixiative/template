@@ -60,6 +60,7 @@ export type InquiryService<
   handleCancel?(inquiry: Inquiry, content: TContent): Promise<void>;
   validate?(inquiry: Partial<Inquiry>, content: TContent): Promise<void>;
   autoResolve?(
+    c: Context<AppEnv>,
     inquiry: Inquiry,
   ): Promise<InquiryAutoResolution<TResolution, TResolutionInput> | void>;
   unique?: 'targeted' | 'untargeted';

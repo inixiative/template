@@ -527,6 +527,18 @@ describe('POST /api/v1/inquiry/:id/send — autoResolve', () => {
     expect(membership).toBeNull();
   });
 
+  it('passes the request context to autoResolve', async () => {
+    inquiryServices.inviteOrganizationUser.autoResolve = async (c) => {
+      if (c.get('user')?.id !== admin.id) return;
+      return { status: InquiryStatus.denied, response: { explanation: 'decided from the sender' } };
+    };
+
+    const { record } = await sendDraftInvitation();
+
+    expect(record.status).toBe(InquiryStatus.denied);
+    expect(record.resolution).toEqual({ explanation: 'decided from the sender' });
+  });
+
   it('auto-approval with no response sends the request back as the response', async () => {
     const resolutionWithRoleSchema = baseResolutionInputSchema.extend({ role: z.string() });
     inquiryServices.inviteOrganizationUser.resolutionInputSchema = resolutionWithRoleSchema;
