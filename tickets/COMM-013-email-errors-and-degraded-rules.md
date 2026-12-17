@@ -128,8 +128,8 @@ the failing block, and it walks down to the base owner and then fails.
    relation, anything beneath a Json column — must sit inside an `{{#if}}` branch whose rule
    conjoins a positive presence leaf (`exists` / `notEmpty` / `isDefined: true`) on that path
    or on the nullable prefix that introduced the optionality. Negated leaves, `any` groups and
-   the `{{else}}` branch guard nothing. `tokenGuardedByExistsCheck(path, fallback)` in the authoring surface
-   emits the guarded form — the builder's fallback shortcut. Rules keep the vocabulary gate
+   the `{{else}}` branch guard nothing. `tokenGuardedByPresenceCheck(path, fallback)` in the authoring surface
+   emits the guarded form (`{"all":[exists, notEmpty]}`) — the builder's fallback shortcut. Rules keep the vocabulary gate
    (`validateConditions` with the lens) and the reference gate (`syncRuleReferences`).
 2. **Component ↔ template checks propagate both ways.** A template save judges the components
    it embeds through its own lens (the expanded body is what is validated). A component save

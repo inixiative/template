@@ -14,6 +14,7 @@ import {
 } from '@template/permissions/rebac/artifactResourcePermission';
 import { inquiryResourcePermission } from '@template/permissions/rebac/inquiryResourcePermission';
 import {
+  actorIsAuthenticated,
   actorIsDelegateOfUser,
   actorIsUser,
   actorMayCreateTokenAtOwnerWithRole,
@@ -23,6 +24,8 @@ import {
   integrationAccess,
   integrationAdministering,
   isNull,
+  memberOwnedActions,
+  memberOwnedRead,
   memberRowActions,
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
@@ -31,8 +34,27 @@ import {
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
-import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
+import type { ActionRule, ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
 import { omit } from 'lodash-es';
+
+// Default rows are readable by every authenticated actor (tenants see and override them);
+// writes on default and all actions on admin match no owner arm, so only a superadmin reaches them.
+const emailResourceActions: ResourcePermission['actions'] = {
+  ...memberOwnedActions,
+  read: {
+    any: [
+      'operate',
+      memberOwnedRead,
+      {
+        all: [
+          actorIsAuthenticated,
+          { rule: { field: 'ownerModel', operator: Operator.equals, value: 'default' } },
+        ],
+      },
+    ],
+  },
+  create: actorOperatesOwnerUserOrManagesOwnerTenant,
+};
 
 export const schemaMap: SchemaMap = {
   ...schemaMapWithoutPermissions,
@@ -109,6 +131,8 @@ export const schemaMap: SchemaMap = {
     'db:Segment': {
       actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
     },
+    'db:EmailTemplate': { actions: emailResourceActions },
+    'db:EmailComponent': { actions: emailResourceActions },
     'db:SegmentMember': {
       actions: chainedStandardActions({
         own: { rel: 'segment', action: 'own' },

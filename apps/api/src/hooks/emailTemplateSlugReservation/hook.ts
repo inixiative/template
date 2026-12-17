@@ -46,9 +46,9 @@ const reservedSlugError = (slug: string, claiming: EmailOwnerModel, heldBy: Emai
   makeError({
     status: 409,
     message:
-      heldBy === 'admin'
-        ? `Template slug "${slug}" belongs to an admin template and cannot be used by a ${claiming} template.`
-        : `Template slug "${slug}" is already used by a ${heldBy} template, so it cannot become an admin template.`,
+      claiming === 'admin'
+        ? `Template slug "${slug}" is already used by a ${heldBy} template, so it cannot become an admin template.`
+        : `Template slug "${slug}" is not available.`,
   });
 
 const assertSlugAvailable = async (slug: string, rows: TemplateWrite[]): Promise<void> => {
@@ -61,16 +61,17 @@ const assertSlugAvailable = async (slug: string, rows: TemplateWrite[]): Promise
 
   await db.findForUpdate('EmailTemplate', { slug }, { upserting: true });
   const ownIds = rows.map((row) => row.id).filter((id): id is string => typeof id === 'string');
-  const holder = await db.withDeleted(() =>
+  const findHolder = () =>
     db.emailTemplate.findFirst({
       where: {
         slug,
         ownerModel: isAdmin ? { not: 'admin' } : 'admin',
         ...(ownIds.length && { id: { notIn: ownIds } }),
       },
-      select: { ownerModel: true },
-    }),
-  );
+    });
+  // Soft-deleted admin rows keep their reservation, while soft-deleted user/tenant rows must not squat admin slugs
+  // (including when revive() runs inside db.withDeleted, which hooks inherit unless explicitly cleared).
+  const holder = await (isAdmin ? db.withoutDeleted(findHolder) : db.withDeleted(findHolder));
   if (holder) throw reservedSlugError(slug, isAdmin ? 'admin' : tierOf(rows[0]), holder.ownerModel);
 };
 

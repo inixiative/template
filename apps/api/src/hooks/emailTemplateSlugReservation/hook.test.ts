@@ -8,13 +8,13 @@ afterEach(async () => {
 });
 
 const mjml =
-  '<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>';
+  '<mjml><mj-body><mj-section><mj-column><mj-text>Hello {{system.unsubscribeUrl}}</mj-text></mj-column></mj-section></mj-body></mjml>';
 
-const templateInput = (slug: string) => ({
+const templateInput = (slug: string, kind: 'system' | 'activity' = 'system') => ({
   slug,
   name: slug,
   subject: 'Hello',
-  kind: 'system' as const,
+  kind,
   mjml,
 });
 
@@ -41,7 +41,7 @@ describe('emailTemplateSlugReservation hook', () => {
 
     await expectConflict(
       saveEmailTemplate({
-        ...templateInput('password-reset'),
+        ...templateInput('password-reset', 'activity'),
         ownerModel: 'Organization',
         organizationId: org.id,
       }),
@@ -169,10 +169,10 @@ describe('emailTemplateSlugReservation hook', () => {
     ]);
   });
 
-  it('a soft-deleted tenant template still holds its slug against a new admin template', async () => {
+  it('a soft-deleted tenant template does not squat a slug against a new admin template, and cannot revive into it', async () => {
     const { entity: org } = await createOrganization();
     const tenant = await saveEmailTemplate({
-      ...templateInput('welcome'),
+      ...templateInput('welcome', 'activity'),
       ownerModel: 'Organization',
       organizationId: org.id,
     });
@@ -183,7 +183,29 @@ describe('emailTemplateSlugReservation hook', () => {
       }),
     );
 
-    await expectConflict(saveEmailTemplate({ ...templateInput('welcome'), ownerModel: 'admin' }));
+    const admin = await saveEmailTemplate({ ...templateInput('welcome'), ownerModel: 'admin' });
+    expect(admin.template.ownerModel).toBe('admin');
+
+    // Soft-deleting and reviving the admin row also ignores the soft-deleted tenant row.
+    await db.txn(() =>
+      db.emailTemplate.update({
+        where: { id: admin.template.id },
+        data: { deletedAt: new Date() },
+      }),
+    );
+    const revivedAdmin = await saveEmailTemplate({
+      ...templateInput('welcome'),
+      ownerModel: 'admin',
+    });
+    expect(revivedAdmin.template.id).toBe(admin.template.id);
+
+    await expectConflict(
+      saveEmailTemplate({
+        ...templateInput('welcome', 'activity'),
+        ownerModel: 'Organization',
+        organizationId: org.id,
+      }),
+    );
   });
 
   it('lets exactly one of two concurrent saves claim a slug across tiers', async () => {

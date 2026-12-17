@@ -88,6 +88,14 @@ describe("an organization's email sees only its own link rows", () => {
       name: 'link-rows',
       subject: 'Hi',
       kind: 'system',
+      mjml: '<mjml><mj-body><mj-section><mj-column><mj-text>Platform</mj-text></mj-column></mj-section></mj-body></mjml>',
+      ownerModel: 'default',
+    });
+    await saveEmailTemplate({
+      slug: 'link-rows',
+      name: 'link-rows',
+      subject: 'Hi',
+      kind: 'system',
       mjml: `<mjml><mj-body><mj-section><mj-column><mj-text>${body}</mj-text></mj-column></mj-section></mj-body></mjml>`,
       ownerModel: 'Organization',
       organizationId: mine.id,

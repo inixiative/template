@@ -35,6 +35,8 @@ model EmailComponent {
   user                 User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
   auditLogs            AuditLog[]
   sourceRuleReferences RuleReference[]   @relation("RuleReferenceSource")
+  sourceEntitlements   Entitlement[]     @relation("EntitlementSource")
+  targetRuleReferences RuleReference[]   @relation("RuleReferenceTarget")
 
   communicationComponentVersions CommunicationComponentVersion[]
 

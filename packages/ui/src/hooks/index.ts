@@ -1,9 +1,9 @@
 export {
-  type EmailRuleSurface,
   type EmailScopeFrame,
+  type EmailTemplateLens,
   type EmailVariableRow,
-  emailRuleSurfaceQueryKey,
-  useEmailRuleSurface,
+  emailLensQueryKey,
+  useEmailLens,
   useEmailVariableScope,
 } from './email';
 export { type StartedFlow, useActiveFlow, useStartFlow } from './flow';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { descriptionsBySchemaFieldPath } from '#/lib/jsonSchema/descriptionsBySchemaFieldPath';
 import { contactInfoResponseSchema } from '#/modules/contact/schemas/contactInfoResponseSchema';
+import { emailTemplateInfoResponseSchema } from '#/modules/emailTemplate/schemas/emailTemplateInfoResponseSchema';
 import { inquiryInfoResponseSchema } from '#/modules/inquiry/schemas/inquiryInfoResponseSchema';
 import { segmentInfoResponseSchema } from '#/modules/segment/schemas/segmentInfoResponseSchema';
 import { settingInfoResponseSchema } from '#/modules/setting/schemas/settingInfoResponseSchema';
@@ -8,6 +9,7 @@ import { webhookSubscriptionInfoResponseSchema } from '#/modules/webhookSubscrip
 
 const infoResponseSchemas = {
   contact: contactInfoResponseSchema,
+  emailTemplate: emailTemplateInfoResponseSchema,
   inquiry: inquiryInfoResponseSchema,
   segment: segmentInfoResponseSchema,
   setting: settingInfoResponseSchema,

@@ -1,6 +1,8 @@
 export { assertNoDuplicateExposedSlots } from './assertNoDuplicateExposedSlots';
 export { assertNoDuplicateOverrideSlots } from './assertNoDuplicateOverrideSlots';
+export { assertNoOverrideIsPinnedToChangingKind } from './assertNoOverrideIsPinnedToChangingKind';
 export { assertNoStrayTagShapes } from './assertNoStrayTagShapes';
+export { resolveEmailTemplateKindAtOwnerOrThrow } from './resolveEmailTemplateKindAtOwnerOrThrow';
 export {
   assertValidConditions,
   type ValidateConditionsOptions,

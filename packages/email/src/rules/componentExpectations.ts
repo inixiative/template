@@ -30,5 +30,5 @@ export const collectUnprovidedPathWarnings = (
     .filter((check) => !check.ok)
     .map(
       (check) =>
-        `"{{${check.path}}}" isn't provided by this template's rule surface — it will render as literal text in the delivered email`,
+        `"{{${check.path}}}" isn't provided by this template's lens — it will render as literal text in the delivered email`,
     );
