@@ -52,7 +52,6 @@ export const changeEntitlementsService: InquiryService<
   defaultExpirationDays: 30,
   unique: 'targeted',
   validate,
-  autoResolve: async () => null,
 
   handleApprove: async (c, inquiry, _content, response) => {
     if (!response.add.length && !response.remove.length)

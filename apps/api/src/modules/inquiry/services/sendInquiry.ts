@@ -53,17 +53,19 @@ export const sendInquiry = async (
           expiresAt: computeExpiresAt(fresh.type),
         });
 
-        const automatic = await service.autoResolve(sent);
-        if (!automatic) return sent;
-        if (automatic.status === InquiryStatus.canceled) return cancelInquiry(sent, sent.updatedAt);
+        const autoResolution = await service.autoResolve?.(sent);
+        if (!autoResolution) return sent;
+        if (autoResolution.status === InquiryStatus.canceled)
+          return cancelInquiry(sent, sent.updatedAt);
 
+        const requestCopy = autoResolution.status === InquiryStatus.approved ? sent.content : {};
         return resolveInquiry(
           c,
           sent,
-          automatic.status,
-          automatic.resolution,
+          autoResolution.status,
+          (autoResolution.response ?? requestCopy) as Record<string, unknown>,
           sent.updatedAt,
-          automatic.resolution,
+          autoResolution.resolution,
         );
       }),
   );

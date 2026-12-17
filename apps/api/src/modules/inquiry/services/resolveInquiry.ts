@@ -23,7 +23,7 @@ export const resolveInquiry = async (
   status: InquiryResolutionStatus,
   resolutionData: Record<string, unknown>,
   expectedUpdatedAt?: Date,
-  recordedResolution: Record<string, unknown> = {},
+  computedResolution: Record<string, unknown> = {},
 ) => {
   const db = c.get('db');
 
@@ -59,7 +59,7 @@ export const resolveInquiry = async (
         return commitInquiryTransition(fresh, status, {
           resolution: service.resolutionSchema.parse({
             ...response,
-            ...recordedResolution,
+            ...computedResolution,
             ...extraResolution,
           }) as Prisma.InputJsonValue,
           expiresAt,

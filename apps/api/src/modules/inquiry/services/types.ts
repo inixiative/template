@@ -19,10 +19,15 @@ export type InquiryWithIncludes = Prisma.InquiryGetPayload<{
   include: typeof includeInquiryResponse;
 }>;
 
-export type AutomaticInquiryResolution<
+export type InquiryAutoResolution<
   TResolution extends Record<string, unknown> = BaseResolution,
+  TResolutionInput extends Record<string, unknown> = BaseResolution,
 > =
-  | { status: InquiryResolutionStatus; resolution: TResolution }
+  | {
+      status: InquiryResolutionStatus;
+      response?: TResolutionInput;
+      resolution?: Partial<TResolution>;
+    }
   | { status: typeof InquiryStatus.canceled };
 
 export type InquiryService<
@@ -54,7 +59,9 @@ export type InquiryService<
   ): Promise<Partial<TResolution> | void>;
   handleCancel?(inquiry: Inquiry, content: TContent): Promise<void>;
   validate?(inquiry: Partial<Inquiry>, content: TContent): Promise<void>;
-  autoResolve(inquiry: Inquiry): Promise<AutomaticInquiryResolution<TResolution> | null>;
+  autoResolve?(
+    inquiry: Inquiry,
+  ): Promise<InquiryAutoResolution<TResolution, TResolutionInput> | void>;
   unique?: 'targeted' | 'untargeted';
   defaultExpirationDays?: number;
   // Optional: when redactUser scrubs a user's source/target on an inquiry,

@@ -29,7 +29,6 @@ export const updateSpaceService: InquiryService<UpdateSpaceContent> = {
   resolutionSchema: baseResolutionInputSchema,
   defaultExpirationDays: 90,
   validate,
-  autoResolve: async () => null,
 
   handleApprove: async (_c, inquiry, content) => {
     const space = await db.space.update({

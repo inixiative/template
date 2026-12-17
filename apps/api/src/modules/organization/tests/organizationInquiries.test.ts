@@ -129,7 +129,6 @@ describe('POST /api/v1/organization/:id/inquiries — create and send with autoR
   beforeEach(() => {
     inquiryServices.inviteOrganizationUser.autoResolve = async () => ({
       status: InquiryStatus.approved,
-      resolution: {},
     });
   });
 
