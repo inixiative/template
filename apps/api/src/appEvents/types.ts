@@ -45,7 +45,7 @@ export type WSStreamAppendHandoff = {
 export type WSHandoff = WSChannelsHandoff | WSStreamAppendHandoff;
 
 export type ObserveAdapter = {
-  record: (event: AppEventPayload) => Promise<void>;
+  record: (events: AppEventPayload[]) => Promise<void>;
 };
 
 export type AppEventHandlerDefinition<T = unknown> = {

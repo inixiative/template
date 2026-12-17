@@ -6,7 +6,8 @@
  */
 import { db, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { CustomerRelationship, Segment } from '@template/db/generated/client/client';
-import { emitAppEvent } from '#/appEvents/emit';
+import { emitAppEvents } from '#/appEvents/emitAppEvents';
+import type { AppEventEmission } from '#/appEvents/handlers';
 import { segmentOwnerId } from '#/modules/segment/lib/segmentOwner';
 import type { MembershipDiff } from '#/modules/segment/services/applyMembershipDiff';
 
@@ -19,19 +20,24 @@ export const customerRelationshipCustomerId = (
 ): string =>
   rowPolymorphicAxisPointsAt(customerRelationship, 'CustomerRelationship', 'customerModel')!.id;
 
-const bySegment = async ({ segment, diff }: MembershipChange): Promise<void> => {
+const segmentEmissions = ({ segment, diff }: MembershipChange): AppEventEmission[] => {
   const subject = {
     segmentId: segment.id,
     ownerModel: segment.ownerModel,
     ownerId: segmentOwnerId(segment),
   };
+  const emissions: AppEventEmission[] = [];
   if (diff.added.length)
-    await emitAppEvent('segment.membersAdded', { ...subject, customerRelationshipIds: diff.added });
-  if (diff.removed.length)
-    await emitAppEvent('segment.membersRemoved', {
-      ...subject,
-      customerRelationshipIds: diff.removed,
+    emissions.push({
+      name: 'segment.membersAdded',
+      data: { ...subject, customerRelationshipIds: diff.added },
     });
+  if (diff.removed.length)
+    emissions.push({
+      name: 'segment.membersRemoved',
+      data: { ...subject, customerRelationshipIds: diff.removed },
+    });
+  return emissions;
 };
 
 const byCustomerRelationship = (
@@ -50,7 +56,7 @@ export const publishMembershipChanges = async (changes: MembershipChange[]): Pro
   const moved = changes.filter(({ diff }) => diff.added.length || diff.removed.length);
   if (!moved.length) return;
 
-  for (const change of moved) await bySegment(change);
+  const emissions = moved.flatMap(segmentEmissions);
 
   const changesByCustomerRelationship = byCustomerRelationship(moved);
   const customerRelationships = await db.customerRelationship.findMany({
@@ -64,11 +70,16 @@ export const publishMembershipChanges = async (changes: MembershipChange[]): Pro
       customerId: customerRelationshipCustomerId(customerRelationship),
     };
     if (added.length)
-      await emitAppEvent('customerRelationship.segmentsAdded', { ...subject, segmentIds: added });
+      emissions.push({
+        name: 'customerRelationship.segmentsAdded',
+        data: { ...subject, segmentIds: added },
+      });
     if (removed.length)
-      await emitAppEvent('customerRelationship.segmentsRemoved', {
-        ...subject,
-        segmentIds: removed,
+      emissions.push({
+        name: 'customerRelationship.segmentsRemoved',
+        data: { ...subject, segmentIds: removed },
       });
   }
+
+  await emitAppEvents(emissions);
 };

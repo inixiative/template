@@ -8,46 +8,39 @@
 import { db, maskSensitiveFieldsInPayload } from '@template/db';
 import { makeBroadcastRegistry } from '@template/shared/adapter';
 import { log } from '@template/shared/logger';
-import type { ObserveAdapter } from '#/appEvents/types';
+import type { AppEventPayload, ObserveAdapter } from '#/appEvents/types';
 
 const createLogObserveAdapter = (): ObserveAdapter => ({
-  record: (event) => {
-    log.info(`appEvent ${event.name}`, {
-      actor: event.actor,
-      data: maskSensitiveFieldsInPayload(event.data),
-    });
+  record: (events) => {
+    for (const event of events) {
+      log.info(`appEvent ${event.name}`, {
+        actor: event.actor,
+        data: maskSensitiveFieldsInPayload(event.data),
+      });
+    }
     return Promise.resolve();
   },
 });
 
+const appEventPayloadToAppEventCreateInput = ({ id, name, actor, data }: AppEventPayload) => ({
+  id,
+  name,
+  actorUserId: actor.actorUserId,
+  actorSpoofUserId: actor.actorSpoofUserId,
+  actorTokenId: actor.actorTokenId,
+  actorJobName: actor.actorJobName,
+  ipAddress: actor.ipAddress,
+  userAgent: actor.userAgent,
+  sourceInquiryId: actor.sourceInquiryId,
+  integrationId: actor.integrationId,
+  data: maskSensitiveFieldsInPayload(data) as object,
+});
+
 const createDbObserveAdapter = (): ObserveAdapter => ({
-  record: async (event) => {
-    const {
-      actorUserId,
-      actorSpoofUserId,
-      actorTokenId,
-      actorJobName,
-      ipAddress,
-      userAgent,
-      sourceInquiryId,
-      integrationId,
-    } = event.actor;
-    await db.appEvent.upsert({
-      where: { id: event.id },
-      update: {},
-      create: {
-        id: event.id,
-        name: event.name,
-        actorUserId,
-        actorSpoofUserId,
-        actorTokenId,
-        actorJobName,
-        ipAddress,
-        userAgent,
-        sourceInquiryId,
-        integrationId,
-        data: maskSensitiveFieldsInPayload(event.data) as object,
-      },
+  record: async (events) => {
+    await db.appEvent.createManyAndReturn({
+      data: events.map(appEventPayloadToAppEventCreateInput),
+      skipDuplicates: true,
     });
   },
 });

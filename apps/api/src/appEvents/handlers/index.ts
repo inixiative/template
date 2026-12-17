@@ -67,6 +67,10 @@ export type AppEventPayloads = CommunicationAppEventPayloads &
   TagAttachmentAppEventPayloads &
   UserAppEventPayloads;
 
+export type AppEventEmission = {
+  [K in keyof AppEventPayloads]: { name: K; data: AppEventPayloads[K] & Record<string, unknown> };
+}[keyof AppEventPayloads];
+
 export const AppEventName = {
   ...communicationAppEventNames,
   ...contactAppEventNames,

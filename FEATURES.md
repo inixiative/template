@@ -350,7 +350,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Authorized Query Channels** — `WS_CHANNELS` declares channel families; its keys are the `WSChannelFamily` names. Subscribe probes the corresponding HTTP route; unauthorized, unknown or malformed channels are rejected. Effective identity changes drop previous subscriptions.
 - ✅ **Refetch and Recovery** — Mounted live queries subscribe automatically. After reconnect, identity and subscriptions are replayed before recovery invalidation. Hints are not persisted or replayed; delivery is not guaranteed while disconnected.
 - ✅ **Redis Pub/Sub** — Channel and user-targeted messages reach connected clients across API instances, with local-only fallback on Redis failure.
-- ✅ **App Events** — `emitAppEvent` captures actor context and defers through `onCommit` inside a transaction. `makeAppEvent` uses `db.parallel(..., { resolution: 'allSettled' })` to isolate observation, email/WebSocket handoffs and callbacks. Observation directly upserts `AppEvent`; email delivery runs through jobs.
+- ✅ **App Events** — `emitAppEvents` takes a group of events, captures actor context and defers through `onCommit` inside a transaction; `emitAppEvent` is its one-event call. The group is recorded with one `AppEvent` insert, and `db.parallel(..., { resolution: 'allSettled' })` isolates observation, each event's email/WebSocket handoffs and callbacks. Email delivery runs through jobs.
 - 🟣 **Feature Flags** — Not implemented. The existing transport can support flag-query invalidation after evaluation and authority are designed; see FEAT-003.
 
 [APP_EVENTS.md](docs/claude/APP_EVENTS.md) · [WEBSOCKETS.md](docs/claude/WEBSOCKETS.md)
