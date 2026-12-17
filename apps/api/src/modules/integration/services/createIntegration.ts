@@ -14,7 +14,7 @@ import { validateIntegrationConfiguration } from '#/modules/integration/validati
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
 import { findOrCreateIntegrationFamilyIdToJoin } from '#/modules/integrationFamily/services/findOrCreateIntegrationFamilyIdToJoin';
 import { validateKeptIntegrationFamily } from '#/modules/integrationFamily/validations/validateKeptIntegrationFamily';
-import { fetchOtherOnePerProjectLink } from '#/modules/projectIntegration/services/fetchOtherOnePerProjectLink';
+import { fetchOtherOnePerProjectLinks } from '#/modules/projectIntegration/services/fetchOtherOnePerProjectLinks';
 
 type IntegrationCreate = Prisma.IntegrationUncheckedCreateInput & {
   entitlements?: EntitlementInput[];
@@ -78,10 +78,17 @@ export const createIntegration = (
             }),
           )
         : [];
-    const linksOnTakenProjects: string[] = [];
-    for (const link of revivedLinks)
-      if (await fetchOtherOnePerProjectLink(link.projectId, existing))
-        linksOnTakenProjects.push(link.id);
+    const takenProjectIds = new Set(
+      (
+        await fetchOtherOnePerProjectLinks(
+          revivedLinks.map((link) => link.projectId),
+          existing,
+        )
+      ).map((link) => link.projectId),
+    );
+    const linksOnTakenProjects = revivedLinks
+      .filter((link) => takenProjectIds.has(link.projectId))
+      .map((link) => link.id);
 
     const integration = await db.withDeleted(() =>
       db.integration.update({
