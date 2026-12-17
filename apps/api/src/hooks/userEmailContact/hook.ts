@@ -13,7 +13,7 @@ export const registerUserEmailContactHook = () => {
     CREATE_ACTIONS,
     async ({ result }) => {
       const users = castArray(result) as CreatedUser[];
-      if (users.length === 0) return;
+      if (!users.length) return;
       await db.contact.createManyAndReturn({
         data: users.map((user) => ({
           ownerModel: ContactOwnerModel.User,

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { cleanupTouchedTables, createUser } from '@template/db/test';
+import { sortBy } from 'lodash-es';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -43,14 +44,13 @@ describe('userEmailContact hook', () => {
       where: { userId: { in: users.map((user) => user.id) }, type: 'email' },
       orderBy: { userId: 'asc' },
     });
-    expect(contacts).toHaveLength(3);
-    const contactsByUserId = new Map(contacts.map((contact) => [contact.userId, contact]));
-    for (const user of users) {
-      const contact = contactsByUserId.get(user.id);
-      expect(contact).toBeDefined();
-      expect(contact?.valueKey).toBe(user.email.toLowerCase());
-      expect(contact?.position).toBe(1);
-      expect(contact?.source).toBe('userCreation');
-    }
+    expect(contacts).toMatchObject(
+      sortBy(users, 'id').map((user) => ({
+        userId: user.id,
+        valueKey: user.email.toLowerCase(),
+        position: 1,
+        source: 'userCreation',
+      })),
+    );
   });
 });

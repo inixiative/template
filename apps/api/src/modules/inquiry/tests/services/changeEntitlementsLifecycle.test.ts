@@ -108,10 +108,13 @@ describe('a removed row leaves the open requests that would remove it (Aron, 202
     const [integrationRead] = (
       await db.entitlement.findMany({ where: { targetIntegrationId: integration.id } })
     ).map(({ id }) => id);
+    if (!tokenRead || !tokenOperate || !integrationRead) {
+      throw new Error('Expected seed entitlement rows');
+    }
 
     const tokenInquiry = await request({
       add: [onOrganization(['manage'])],
-      remove: [tokenRead!, tokenOperate!],
+      remove: [tokenRead, tokenOperate],
     });
     const { entity: integrationInquiry } = await createInquiry({
       type: 'changeEntitlements',
@@ -120,14 +123,16 @@ describe('a removed row leaves the open requests that would remove it (Aron, 202
       sourceUserId: requester.id,
       targetModel: 'Integration',
       targetIntegrationId: integration.id,
-      content: { add: [], remove: [integrationRead!] },
+      content: { add: [], remove: [integrationRead] },
     });
 
-    await removeRows([tokenRead!, integrationRead!]);
+    await removeRows([tokenRead, integrationRead]);
 
-    const tokenAfter = await stored(tokenInquiry);
-    expect(tokenAfter).toMatchObject({ status: 'sent', deletedAt: null });
-    expect((tokenAfter.content as { remove: string[] }).remove).toEqual([tokenOperate]);
+    expect(await stored(tokenInquiry)).toMatchObject({
+      status: 'sent',
+      deletedAt: null,
+      content: { remove: [tokenOperate] },
+    });
     expect(await stored(integrationInquiry)).toMatchObject({
       status: 'canceled',
       expiresAt: null,

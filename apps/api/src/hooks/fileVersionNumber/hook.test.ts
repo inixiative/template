@@ -76,14 +76,10 @@ describe('fileVersionNumber hook', () => {
       ],
     });
 
-    const versionsByArtifact = new Map<string, number[]>();
-    for (const row of batch) {
-      const list = versionsByArtifact.get(row.artifactId) ?? [];
-      list.push(row.version);
-      versionsByArtifact.set(row.artifactId, list);
-    }
-    expect(versionsByArtifact.get(fileA.id)).toEqual([2, 3]);
-    expect(versionsByArtifact.get(fileB.id)).toEqual([6, 7]);
-    expect(versionsByArtifact.get(fileC.id)).toEqual([1, 2]);
+    const versionsOf = (artifactId: string) =>
+      batch.filter((row) => row.artifactId === artifactId).map((row) => row.version);
+    expect(versionsOf(fileA.id)).toEqual([2, 3]);
+    expect(versionsOf(fileB.id)).toEqual([6, 7]);
+    expect(versionsOf(fileC.id)).toEqual([1, 2]);
   });
 });
