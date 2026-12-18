@@ -19,7 +19,10 @@
 **Template is like shadcn, but for the whole SaaS app: you start a product from it and own the
 code.** Across a career of building products, Aron kept meeting the same shapes of problem, and
 people kept building one-off solutions for them, often right next to another problem with the same
-shape. Template holds the best-shaped solution he could build for each, ready to reuse. It ships an
+shape. Template holds the best-shaped solution he could build for each, ready to reuse. Its libraries
+run in production at UserEvidence, where Aron works, and pieces proven there, such as the cache
+primitives, come back into Template. [Kingdom](https://www.inixiative.com/kingdom/), inixiative's
+permission hub, started from this repo. It ships an
 API, web, admin and superadmin apps and a shared UI package, and already solves sign-in with email,
 OAuth and API tokens; organizations and spaces with roles; permissions; field-level encryption with
 key rotation; an audit log; background jobs; signed webhooks with retries; live data over WebSockets;
