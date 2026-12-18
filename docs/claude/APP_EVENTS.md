@@ -25,15 +25,26 @@ Business write paths emit events; handlers select side effects. Email delivery r
 WebSocket handoffs use Redis pub/sub, and observation records the event envelope. This keeps
 delivery logic out of controllers and lets each consumer evolve independently.
 
-`emitAppEvent(name, data)` creates a UUIDv7 envelope with actor provenance from
-`auditActorContext` and dispatches the registered handler. Inside `db.txn()`, execution is
-registered with `db.onCommit`; outside a transaction, the handler is awaited immediately.
+`emitAppEvents([{ name, data }, ...])` creates one UUIDv7 envelope per emission with actor
+provenance from `auditActorContext` and dispatches the whole group. Inside `db.txn()`, the group is
+registered once with `db.onCommit`; outside a transaction, it is awaited immediately.
+`emitAppEvent(name, data)` is the one-event call into it. An emission whose name has no
+registered handler is skipped.
 
-`makeAppEvent` executes observation, each email/WebSocket handoff, and each callback through
-`db.parallel(tasks, { resolution: 'allSettled' })`. Each task gets its own database async scope.
-A failed task does not prevent siblings from running; collected failures are thrown after
-settlement. This isolation matters when a callback starts a transaction or runs a test-mode job
-inline while the observe adapter also writes.
+The group is recorded once (see [Observe pipeline](#observe-pipeline)) beside each event's handler,
+through `db.parallel(tasks, { resolution: 'allSettled' })` capped at the lower of
+`ConcurrencyType.appEvent` and `ConcurrencyType.db`, so a large group whose handlers open
+transactions cannot exhaust the connection pool. `makeAppEvent` builds the handler: it executes each
+email/WebSocket handoff and each callback of one event through its own `db.parallel(tasks, {
+resolution: 'allSettled' })`. Each task gets its own database async scope. A failed task does not
+prevent siblings from running; collected failures are thrown after settlement. This isolation
+matters when a callback starts a transaction or runs a test-mode job inline while the observe
+adapter also writes.
+
+**Events in one `emitAppEvents` call are dispatched in no promised order.** Pass a group only when
+its events do not depend on each other's order, as with the refetch messages of a segment
+reconcile. Events that must be delivered in sequence (two appends to one stream) keep separate
+`emitAppEvent` calls.
 
 ## Emitting and registering events
 
@@ -46,18 +57,22 @@ await emitAppEvent('user.verificationRequested', {
 });
 ```
 
-Each domain folder under `apps/api/src/appEvents/handlers/<domain>/` exports its own event names,
-payload types, and handler map from `<domain>/index.ts`, and `apps/api/src/appEvents/handlers/index.ts`
-composes those domain blocks into `AppEventPayloads`, `AppEventName`, and `appEventHandlers`. Each
-handler lives in its feature folder and is constructed with `makeAppEvent`:
+Many events from one piece of work go in one call, so they are recorded with one insert instead of
+one transaction each. Names may differ within the group:
 
 ```typescript
-export const userVerificationRequested = makeAppEvent<UserVerificationRequestedPayload>({
-  email: (data) => [{
-    template: 'email-verification',
-    data: { userId: data.userId, verificationUrl: data.verificationUrl },
-  }],
-});
+import { emitAppEvents } from '#/appEvents';
+
+await emitAppEvents([
+  {
+    name: 'segment.membersAdded',
+    data: { segmentId, ownerModel, ownerId, customerRelationshipIds },
+  },
+  {
+    name: 'customerRelationship.segmentsAdded',
+    data: { customerRelationshipId, customerModel, customerId, segmentIds },
+  },
+]);
 ```
 
 ## Handler and handoff contracts
@@ -157,10 +172,14 @@ See [SEGMENTS.md](SEGMENTS.md#events-and-email-integration).
 
 ## Observe pipeline
 
-The envelope contains `id`, `name`, `actor` and `data`. Observation broadcasts it through
-`observeRegistry` to the structured log and database adapters. The database adapter directly
-upserts `AppEvent` by envelope ID. This is idempotent, best-effort observation, not a durable
-retry queue. The event ID encodes emit time; observation is not a separate BullMQ job.
+The envelope contains `id`, `name`, `actor` and `data`. `emitAppEvents` broadcasts the group's
+envelopes through `observeRegistry` to the structured log and database adapters; an adapter's
+`record` takes the whole group. The database adapter inserts the group's `AppEvent` rows with one
+`createManyAndReturn` and `skipDuplicates`, so recording a group costs one transaction however many
+events it holds, and recording the same envelope twice leaves one row. The rows of a group land or
+fail together: one event whose payload the database rejects loses the rows of every event emitted
+with it. This is idempotent, best-effort observation, not a durable retry queue. The event ID
+encodes emit time; observation is not a separate BullMQ job.
 
 ## Inquiry events
 
@@ -177,8 +196,9 @@ for example, `inviteOrganizationUser.sent` adds `inquiry-invite-organization-use
 
 ## Source map and pending consumers
 
-- `apps/api/src/appEvents/emit.ts`: typed emit, actor envelope and commit deferral.
-- `apps/api/src/appEvents/makeAppEvent.ts`: task isolation and failure aggregation.
+- `apps/api/src/appEvents/emit.ts`: `emitAppEvents` (typed group emit, actor envelopes, observation and commit deferral) and `emitAppEvent`, the one-event call into it.
+- `apps/api/src/appEvents/makeAppEvent.ts`: per-event task isolation.
+- `packages/shared/src/utils/throwIfFailures.ts`: failure aggregation, shared with `db.onCommit` and the adapter broadcast registry.
 - `apps/api/src/appEvents/types.ts`: envelope, handoffs and handler definition.
 - `apps/api/src/appEvents/channels/`: email and WebSocket delivery bridges.
 - `apps/api/src/appEvents/handlers/`: business-event handlers and the registry.

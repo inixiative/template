@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { db } from '@template/db';
 import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorContext';
+import { cleanupTouchedTables } from '@template/db/test';
 import { emitAppEvent } from '#/appEvents/emit';
 import { AppEventName, appEventHandlers } from '#/appEvents/handlers';
 import type { AppEventPayload } from '#/appEvents/types';
@@ -12,6 +13,9 @@ describe('emitAppEvent', () => {
     for (const [name, handler] of Object.entries(originalHandlers)) {
       appEventHandlers[name as keyof typeof appEventHandlers] = handler;
     }
+  });
+  afterEach(async () => {
+    await cleanupTouchedTables(db);
   });
 
   it('dispatches to the correct handler by name', async () => {

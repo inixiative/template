@@ -12,7 +12,6 @@ import * as wsChannel from '#/appEvents/channels/websocket';
 import { appEventHandlers } from '#/appEvents/handlers';
 import type { InquiryAppEventName } from '#/appEvents/handlers/inquiry';
 import type { AppEventPayload } from '#/appEvents/types';
-import { observeRegistry } from '#/lib/observe';
 import type { InquiryWithIncludes } from '#/modules/inquiry/services/types';
 
 const buildInquiryWithIncludes = async (
@@ -60,8 +59,7 @@ describe('inquiry appEvent handlers', () => {
   const stubChannels = () => {
     const emailSpy = spyOn(emailChannel, 'deliverEmailHandoffs').mockResolvedValue(undefined);
     const wsSpy = spyOn(wsChannel, 'deliverWSHandoffs').mockResolvedValue(undefined);
-    const observeSpy = spyOn(observeRegistry, 'broadcast').mockResolvedValue([]);
-    spies.push(emailSpy, wsSpy, observeSpy);
+    spies.push(emailSpy, wsSpy);
     return { emailSpy, wsSpy };
   };
 

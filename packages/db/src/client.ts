@@ -60,6 +60,7 @@ import {
   type ConcurrencyType,
   minimumConcurrencyLimitFor,
   runAllWithConcurrencyLimit,
+  throwIfFailures,
 } from '@template/shared/utils';
 import { castArray, keys } from 'lodash-es';
 import { uuidv7 } from 'uuidv7';
@@ -73,17 +74,6 @@ const newScope = (scopeId: string | null, scopeContext: ScopeContext | null): Sc
 });
 
 let __raw: Db | null = null;
-
-const throwIfFailures = (context: string, errors: unknown[]): void => {
-  if (errors.length === 0) return;
-
-  if (errors.length === 1) {
-    const error = errors[0];
-    throw error instanceof Error ? error : new Error(`${context}: ${String(error)}`);
-  }
-
-  throw new AggregateError(errors, `${context}: ${errors.length} callback failures`);
-};
 
 // Every callback runs even when one throws, and a failure is logged, never thrown: the finally
 // queue runs on the rollback path too, where rethrowing would mask the transaction's own error.
