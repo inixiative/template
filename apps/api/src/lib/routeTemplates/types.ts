@@ -6,6 +6,8 @@
  */
 import type { RouteConfig, z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
+import type { Action } from '@template/permissions/client';
+import type { ActionRule } from '@template/permissions/rebac';
 import type { Module } from '#/modules/modules';
 
 export type ZodSchema = z.ZodObject<Record<string, z.ZodType>>;
@@ -44,4 +46,7 @@ export type RouteArgs = Omit<RouteConfig, 'path' | 'method' | 'responses' | 'req
   filterLens?: LensNarrowing;
   includeDeleted?: boolean;
   forbid?: RouteForbid;
+  permission?: ActionRule;
+  submodelPermission?: Action;
+  public?: true;
 };

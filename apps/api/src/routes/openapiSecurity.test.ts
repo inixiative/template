@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { app } from '#/app';
+import { routesThatAuthorizeThemselves } from '#/routes/routesThatAuthorizeThemselves';
 
 type Operation = {
   operationId?: string;
@@ -8,6 +9,9 @@ type Operation = {
   'x-forbid-jwt'?: boolean;
   'x-forbid-spoof'?: boolean;
   'x-forbid-batch'?: boolean;
+  'x-permission'?: unknown;
+  'x-submodel-permission'?: unknown;
+  'x-public'?: boolean;
 };
 
 type Spec = {
@@ -15,6 +19,7 @@ type Spec = {
   paths?: Record<string, Record<string, Operation>>;
 };
 
+const AUTHORIZATION_EXTENSIONS = ['x-permission', 'x-submodel-permission', 'x-public'] as const;
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
 const expectedSchemes = (path: string, op: Operation): string[] => {
@@ -98,5 +103,18 @@ describe('OpenAPI security', () => {
       .filter(({ name }) => !registered.includes(name));
 
     expect(unregistered).toEqual([]);
+  });
+
+  it('has every operation declare how it is authorized, or name where it authorizes itself', async () => {
+    const spec = await fetchSpec();
+    const undeclared = operations(spec)
+      .filter(({ path }) => !path.startsWith('/api/admin') && !path.startsWith('/api/internal'))
+      .filter(({ op }) => !AUTHORIZATION_EXTENSIONS.some((extension) => extension in op))
+      .map(({ op }) => op.operationId);
+
+    expect(undeclared.sort()).toEqual(Object.keys(routesThatAuthorizeThemselves).sort());
+    expect(Object.values(routesThatAuthorizeThemselves).filter((reason) => !reason.trim())).toEqual(
+      [],
+    );
   });
 });

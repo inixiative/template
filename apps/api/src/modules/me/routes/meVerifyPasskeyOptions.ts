@@ -7,7 +7,6 @@
 import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { webAuthnOptionsResponseSchema } from '#/modules/me/schemas/twoFactorSchemas';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
@@ -18,7 +17,8 @@ export const meVerifyPasskeyOptionsRoute = actionRoute({
   skipId: true,
   forbid: { tokens: true, batch: true },
   responseSchema: webAuthnOptionsResponseSchema,
-  middleware: [twoFactorRateLimit, validatePermission(UserAction.manageTwoFactor)],
+  permission: UserAction.manageTwoFactor,
+  middleware: [twoFactorRateLimit],
   description: 'Generates WebAuthn authentication options for two-factor verification.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

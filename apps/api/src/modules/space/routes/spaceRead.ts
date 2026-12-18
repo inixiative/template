@@ -10,5 +10,6 @@ import { Modules } from '#/modules/modules';
 
 export const spaceReadRoute = readRoute({
   model: Modules.space,
+  public: true,
   responseSchema: SpaceScalarSchema.omit({ tenantPermissionRules: true }).strip(),
 });

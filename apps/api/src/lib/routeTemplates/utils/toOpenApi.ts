@@ -20,6 +20,18 @@ const FORBID_OPENAPI_EXTENSIONS = {
 
 const FORBID_KEYS = Object.keys(FORBID_OPENAPI_EXTENSIONS) as readonly ForbidKey[];
 
+const AUTHORIZATION_OPENAPI_EXTENSIONS = {
+  permission: 'x-permission',
+  submodelPermission: 'x-submodel-permission',
+  public: 'x-public',
+} as const;
+
+type AuthorizationKey = keyof typeof AUTHORIZATION_OPENAPI_EXTENSIONS;
+
+const AUTHORIZATION_KEYS = Object.keys(
+  AUTHORIZATION_OPENAPI_EXTENSIONS,
+) as readonly AuthorizationKey[];
+
 // why: exhaustive against RouteArgs so newly added builder options cannot leak into OpenAPI
 const BUILDER_ONLY_MAP = {
   model: true,
@@ -42,18 +54,22 @@ const BUILDER_ONLY_MAP = {
   filterLens: true,
   includeDeleted: true,
   forbid: true,
+  permission: true,
+  submodelPermission: true,
+  public: true,
 } satisfies Record<BuilderOnlyKey, true>;
 
 const BUILDER_ONLY_KEYS = Object.keys(BUILDER_ONLY_MAP) as readonly BuilderOnlyKey[];
 
-export const toOpenApi = <T extends RouteConfig & Pick<RouteArgs, 'forbid'>>(
+export const toOpenApi = <T extends RouteConfig & Pick<RouteArgs, 'forbid' | AuthorizationKey>>(
   route: T,
 ): Omit<T, BuilderOnlyKey> => {
-  const openApiRoute = omit(route, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>;
-  if (!route.forbid) return openApiRoute;
-  const extensions: Record<string, true> = {};
+  const extensions: Record<string, unknown> = {};
   for (const key of FORBID_KEYS) {
-    if (route.forbid[key]) extensions[FORBID_OPENAPI_EXTENSIONS[key]] = true;
+    if (route.forbid?.[key]) extensions[FORBID_OPENAPI_EXTENSIONS[key]] = true;
   }
-  return { ...openApiRoute, ...extensions };
+  for (const key of AUTHORIZATION_KEYS) {
+    if (route[key] !== undefined) extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = route[key];
+  }
+  return { ...(omit(route, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>), ...extensions };
 };

@@ -7,7 +7,6 @@
 import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   passkeyRenameBodySchema,
   passkeyResponseSchema,
@@ -22,7 +21,8 @@ export const mePasskeyRenameRoute = actionRoute({
   forbid: { tokens: true, spoof: true, batch: true },
   bodySchema: passkeyRenameBodySchema,
   responseSchema: passkeyResponseSchema,
-  middleware: [twoFactorRateLimit, validatePermission(UserAction.manageTwoFactor)],
+  permission: UserAction.manageTwoFactor,
+  middleware: [twoFactorRateLimit],
   description: 'Renames one of your registered passkeys.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

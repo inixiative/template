@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { updateRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   INTEGRATION_FAMILY_IMMUTABLE_FIELDS,
   integrationFamilyReadResponseSchema,
@@ -15,7 +14,7 @@ import { Modules } from '#/modules/modules';
 
 export const integrationFamilyUpdateRoute = updateRoute({
   model: Modules.integrationFamily,
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
   bodySchema: integrationFamilyUpdateBodySchema,
   sanitizeKeys: INTEGRATION_FAMILY_IMMUTABLE_FIELDS,
   responseSchema: integrationFamilyReadResponseSchema,

@@ -9,7 +9,6 @@ import { actionRoute } from '#/lib/routeTemplates';
 import { requireRecentTwoFactorMiddleware } from '#/middleware/auth/requireRecentTwoFactorMiddleware';
 import { credentialChangeRateLimit } from '#/middleware/rateLimit/credentialChangeRateLimit';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   enrollmentStartBodySchema,
   totpStartResponseSchema,
@@ -24,12 +23,8 @@ export const meStartTotpRoute = actionRoute({
   forbid: { tokens: true, spoof: true, batch: true },
   bodySchema: enrollmentStartBodySchema,
   responseSchema: totpStartResponseSchema,
-  middleware: [
-    credentialChangeRateLimit,
-    twoFactorRateLimit,
-    validatePermission(UserAction.manageTwoFactor),
-    requireRecentTwoFactorMiddleware(),
-  ],
+  permission: UserAction.manageTwoFactor,
+  middleware: [credentialChangeRateLimit, twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
   description: 'Starts authenticator app (TOTP) setup and returns a secret and otpauth URI.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

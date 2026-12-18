@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:segment
  */
 import { actionRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 import {
@@ -15,7 +14,7 @@ import {
 
 export const meEstimateReachSegmentRoute = actionRoute({
   model: Modules.me,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   submodel: Modules.segment,
   action: 'estimateReach',
   skipId: true,

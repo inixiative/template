@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:auth
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import {
   integrationResourceCreateBodySchema,
   integrationResourceReadResponseSchema,
@@ -15,7 +14,7 @@ import { Modules } from '#/modules/modules';
 export const integrationCreateIntegrationResourceRoute = createRoute({
   model: Modules.integration,
   submodel: Modules.integrationResource,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   bodySchema: integrationResourceCreateBodySchema,
   responseSchema: integrationResourceReadResponseSchema,
   description:

@@ -22,7 +22,7 @@ import type { AppEnv } from '#/types/appEnv';
 
 /**
  * Shared reader for every parent-scoped `GET /.../settings` route.
- * Parent `read` access is enforced on the route via `validatePermission('read')`;
+ * Parent `read` access is enforced by the route's declared `permission: 'read'`;
  * raw not-deleted rows for `(resourceModel, resourceId)` are cached in Redis via `fetchThroughCache`
  * (invalidated automatically by `cacheKeysByModel.Setting`), then filtered in memory per key
  * through `db:Setting:read`, limited to what the resource's tree holds for its kinds and the

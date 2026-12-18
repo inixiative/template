@@ -12,6 +12,8 @@ import { makeForbidMiddleware } from '#/middleware/auth/forbidAuthMiddleware';
 import { includeDeletedMiddleware } from '#/middleware/resources/includeDeletedMiddleware';
 import { meResourceMiddleware } from '#/middleware/resources/meResourceMiddleware';
 import { resourceContextMiddleware } from '#/middleware/resources/resourceContextMiddleware';
+import { validatePermission } from '#/middleware/validations/validatePermission';
+import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
 
 type RouteMiddlewareSetup = {
@@ -39,10 +41,27 @@ const middlewareAsList = (middleware: RouteArgs['middleware']) => {
   return [];
 };
 
+const AUTHORIZATION_KEYS = ['permission', 'submodelPermission', 'public'] as const;
+
+const declaredPermissionCheck = (args: RouteArgs): MiddlewareHandler[] => {
+  const routeName = `${args.submodel ?? args.model} route`;
+  const declared = AUTHORIZATION_KEYS.filter((key) => key in args);
+  if (declared.length > 1)
+    throw new Error(`${routeName}: ${AUTHORIZATION_KEYS.join(', ')} are mutually exclusive`);
+  if (declared.some((key) => args[key] === undefined))
+    throw new Error(`${routeName}: ${declared[0]} is declared with no value`);
+
+  if (args.permission !== undefined) return [validatePermission(args.permission)];
+  if (args.submodelPermission !== undefined)
+    return [validateSubmodelPermission(args.submodelPermission)];
+  return [];
+};
+
 export const prepareMiddleware = (
-  { model, middleware, filterLens, includeDeleted = false, forbid }: RouteArgs,
+  args: RouteArgs,
   { skipId, route }: RouteMiddlewareSetup,
 ): MiddlewareHandler[] => {
+  const { model, middleware, filterLens, includeDeleted = false, forbid } = args;
   const middlewareArray = middlewareAsList(middleware);
   const forbidMiddleware = forbid ? [makeForbidMiddleware(forbid)] : [];
   const resourceMiddleware = skipId ? [] : [resourceContextMiddleware()];
@@ -56,5 +75,6 @@ export const prepareMiddleware = (
     ...resourceMiddleware,
     ...filterMiddleware,
     ...middlewareArray,
+    ...declaredPermissionCheck(args),
   ];
 };

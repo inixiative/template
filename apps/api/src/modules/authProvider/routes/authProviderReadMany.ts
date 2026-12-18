@@ -10,6 +10,7 @@ import { Modules } from '#/modules/modules';
 
 export const authProviderReadManyRoute = readRoute({
   model: Modules.authProvider,
+  public: true,
   many: true,
   responseSchema: PlatformProviderSchema,
   description: 'Returns platform auth providers. Public endpoint for login/signup pages.',
