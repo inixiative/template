@@ -282,10 +282,9 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Cache Clearing** - `POST /admin/cache/clear` flushes Redis caches (permissions, tokens, user lookups) without server restart. Essential for invalidating stale permission caches after role changes
 - ✅ **Cron Job CRUD** - Full create/read/update/delete for scheduled jobs. Persist schedule, description, and enabled state. Admin can view all registered crons, their last/next run times, and current status
 - ✅ **Manual Cron Triggering** - `POST /admin/cron/:name/trigger` runs any cron immediately regardless of schedule. Critical for one-off executions (key rotation, cache warming) without waiting for next scheduled run
-- ✅ **Job Enqueueing** - `POST /admin/jobs/enqueue` manually enqueues any registered job with custom payload. Useful for reprocessing failed records or triggering background work on demand
+- ✅ **Job Enqueueing** - `POST /api/admin/job` manually enqueues any registered job with custom payload. Useful for reprocessing failed records or triggering background work on demand
 - ✅ **Inquiry Oversight** - Admin routes to read and manage all inquiries across organizations. View status, override state transitions, inspect resolution metadata for support scenarios
 - ✅ **Webhook Oversight** - Read all webhook subscriptions across organizations. Inspect delivery history via WebhookEvent records (status, response code, error body). Retrigger failed deliveries for integration debugging
-- ✅ **BullBoard Dashboard** - Visual job monitoring at `/admin/queues`. Filterable by queue and status. Inspect job payloads, retry failed jobs, view execution times and error stack traces
 - ✅ **Auth Provider Management** - Platform-level auth provider CRUD (Google, Microsoft, GitHub OAuth configs). Providers marked `platformDefault: true` are available to all organizations
 - ✅ **Organization Management** - Read all organizations across platform with user counts, settings, and status. Superadmin routes bypass organization permission checks
 
@@ -309,9 +308,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Cron Jobs** - Scheduled recurring tasks registered at startup. CronJob model persists schedule, last run, next run. Admin endpoints for manual triggering, enabling/disabling schedules. A tick never runs its handler: it enqueues the real run (`enqueueCronRun`), so a scheduled run and a manual trigger collide like any two enqueues
 
-- ✅ **Job Handlers** - Type-safe handlers with full context (db, queue, logger). Registered handlers include email planning/delivery, webhooks, stale-data cleanup, key rotation and segment reconciliation/sweep. Add new handlers by creating file in `handlers/` directory and exporting from index
-
-- ✅ **BullBoard Dashboard** - Visual job monitoring at `/admin/queues`. View job status (active/waiting/delayed/failed), retry failed jobs, inspect payloads, see execution times. Filterable by queue and status
+- ✅ **Job Handlers** - Type-safe handlers with the queue, the job and an abort signal on `ctx`. Registered handlers include email planning/delivery, webhooks, stale-data cleanup, key rotation and segment reconciliation/sweep. Add new handlers by creating file in `handlers/` directory and exporting from index
 
 - ✅ **Graceful Shutdown** - Worker process closes BullMQ connection cleanly on SIGTERM/SIGINT. In-progress jobs finish before shutdown (with timeout). Prevents job corruption
 
@@ -385,7 +382,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **CI Version Validation** - Pre-deploy check blocks if key version has gaps, downgrades, or mixed versions across environments. Catches misconfiguration before it reaches production
 - ✅ **Dual-Key Zero-Downtime Rotation** - During rotation window, both current and previous key versions accepted for decryption. No request fails mid-rotation. Old-version records re-encrypted in background
 - ✅ **3 Env Vars Per Keyring** - `ENCRYPTION_KEY_CURRENT`, `ENCRYPTION_KEY_PREVIOUS`, `ENCRYPTION_KEY_VERSION`. Simple, auditable. Rotation = swap current→previous, set new current, bump version
-- ✅ **BullBoard Monitoring** - Rotation jobs visible in BullBoard dashboard. Track progress, execution time, failure reasons
+- ✅ **Rotation Job Logs** - Rotation jobs write their progress to the job's log
 - ✅ **Full Test Suite** - Coverage for encryption service, helpers, CI validation logic, and environment variable parsing
 - ✅ **AuthProvider Secrets Encrypted** - OAuth client secrets encrypted at rest using the field encryption engine. First production use of the system
 - 🟣 **KMS-wrapped encryption keys** (ticket FEAT-013) - Data keys wrapped by AWS KMS, every version kept, 30-day deletion window, audited rotation

@@ -15,7 +15,7 @@
   - [1. Define Handler](#1-define-handler)
   - [2. Register in Index](#2-register-in-index)
 - [Handler Patterns](#handler-patterns)
-  - [ctx.log() - Dual-Write Logging](#ctxlog---dual-write-logging)
+  - [Job Logs](#job-logs)
   - [Singleton Job](#singleton-job)
   - [Superseding Job](#superseding-job)
   - [Staged Job (Fan Out and Wait)](#staged-job-fan-out-and-wait)
@@ -43,11 +43,8 @@
   - [CronJob Model](#cronjob-model)
   - [Admin Routes](#admin-routes)
   - [JobType Values](#jobtype-values)
-- [BullBoard](#bullboard)
-  - [Access](#access)
-  - [Configuration](#configuration)
+- [Inspecting Jobs](#inspecting-jobs)
   - [Error Boundaries](#error-boundaries)
-  - [Features](#features)
 
 <!-- toc:end -->
 
@@ -192,6 +189,7 @@ See [ENCRYPTION.md](ENCRYPTION.md) for complete key rotation documentation.
 
 ```typescript
 // handlers/myJob.ts
+import { log } from '@template/shared/logger';
 import { makeJob } from '#/jobs/makeJob';
 
 export type MyJobPayload = {
@@ -202,9 +200,9 @@ export type MyJobPayload = {
 export const myJob = makeJob<MyJobPayload>(async (ctx, payload) => {
   const { userId, action } = payload;
 
-  ctx.log(`Processing ${action} for user ${userId}`);
+  log.info(`Processing ${action} for user ${userId}`);
   // Job logic here
-  ctx.log('Completed');
+  log.info('Completed');
 });
 ```
 
@@ -250,27 +248,24 @@ receiver needs ordering or refuses a concurrent write, make the receiving side i
 newest-wins on `updatedAt`) and retry the refusal like any failure. Never serialize deliveries with a
 lock. `sendWebhook` is a plain job.
 
-### ctx.log() - Dual-Write Logging
+### Job Logs
 
-Job handlers have access to `ctx.log()` which writes to **both** stdout AND BullBoard:
+A handler imports `log` from `@template/shared/logger` like any other code. While a handler runs, the worker copies every line it logs to the job's own log in Redis (`processJob.ts`, `addLogBroadcast`), so there is nothing to call on `ctx`:
 
 ```typescript
+import { log } from '@template/shared/logger';
+
 export const myJob = makeJob<MyPayload>(async (ctx, payload) => {
-  ctx.log('Starting processing');  // → stdout + BullBoard job logs
+  log.info('Starting processing');  // → stdout, OTLP and the job's log in Redis
 
   // ... process ...
 
-  ctx.log(`Processed ${count} items`);
-  ctx.log('Completed successfully');
+  log.info(`Processed ${count} items`);
 });
 ```
 
-Benefits:
-- **Console visibility**: Standard stdout for local development and log aggregation
-- **BullBoard history**: Stored with job in Redis, viewable in BullBoard UI
-- **Correlation**: Both outputs share the same scope ID (`[worker][jobName:jobId]`)
-
-**Note**: Use `ctx.log()` in job handlers instead of importing `log` directly from `@template/shared/logger`.
+- **Console and OTLP**: the usual outputs, with the job's name and id on every line
+- **Job history**: stored with the job in Redis (`bull:jobs:<jobId>:logs`), the newest 1,000 lines (`keepLogs` in `apps/api/src/jobs/queue.ts`); see [Inspecting Jobs](#inspecting-jobs)
 
 ### Singleton Job
 
@@ -427,7 +422,7 @@ BullMQ moves a job to active from the plain wait list first and from the priorit
 
 Priority decides which job starts next, but BullMQ never preempts a running job, so ordering alone would let slow work fill every slot and make a fast job wait for a slow one to finish. Each worker therefore runs slow jobs in at most `JOBS_SLOW_SLOT_FRACTION` of its `JOBS_WORKER_CONCURRENCY` slots (at least one), counted by the worker's own `SlowSlotPool` (`jobs/slowSlotPool.ts`). When a slow job starts on a worker whose slow share is full, `claimSlotOrRequeue` (`jobs/claimSlotOrRequeue.ts`) parks it: it moves to delayed and returns to the slow band at its stored priority when it comes due. `moveToDelayed` skips the attempt count, so parking never uses up retries. The park is uniform between `SLOW_PARK_MIN_MS` (2 s) and a window that widens by 20 ms for each queued slow job, capped at `JOBS_SLOW_PARK_MAX_MS` (60 s), so refused jobs do not come due together and a large send is not refetched and refused every second. Each park counts `jobs.slow.parked`. The other slots stay free for fast work. Fast work is not capped: it may use every slot, including the slow share when no slow work is running.
 
-`claimSlotOrRequeue` also keeps a job at its priority when BullMQ does not. Stalled-job recovery and a manual retry (`job.retry()`, `queue.retryJobs()`, the Bull Board retry button) put a job on the plain wait list whatever its priority, ahead of all fast work. A job with a priority can legitimately start only when the plain wait list is empty, so a prioritized job that starts while fast work is waiting is moved back with `job.moveToWait`, which returns it to its priority band. Automatic retries and delayed promotion already keep the priority.
+`claimSlotOrRequeue` also keeps a job at its priority when BullMQ does not. Stalled-job recovery and a manual retry (`job.retry()`, `queue.retryJobs()`) put a job on the plain wait list whatever its priority, ahead of all fast work. A job with a priority can legitimately start only when the plain wait list is empty, so a prioritized job that starts while fast work is waiting is moved back with `job.moveToWait`, which returns it to its priority band. Automatic retries and delayed promotion already keep the priority.
 
 The slot share needs no shared state: every worker applies the same fraction to its own concurrency, so the fleet-wide share follows.
 
@@ -623,32 +618,30 @@ POST   /api/admin/cronJob/:id/trigger  # Run immediately (optional body { lane }
 
 ---
 
-## BullBoard
+## Inspecting Jobs
 
-Web UI for monitoring and managing BullMQ jobs at `/bullBoard`.
+There is no job dashboard. Everything a dashboard showed is in Redis or behind the superadmin routes, so an operator or an agent with Redis access reads it directly. The queue is named `jobs`, so every key starts `bull:jobs:`.
 
-### Access
+| Question | Key | Type and command |
+|----------|-----|------------------|
+| What is waiting at normal priority | `bull:jobs:wait` | list: `LRANGE … 0 -1` |
+| What is waiting with a priority, every slow-lane job included | `bull:jobs:prioritized` | sorted set: `ZRANGE … 0 -1` |
+| What is running | `bull:jobs:active` | list |
+| What is scheduled for later or backing off | `bull:jobs:delayed` | sorted set |
+| What is parked on its child jobs | `bull:jobs:waiting-children` | sorted set |
+| What failed, and what finished | `bull:jobs:failed`, `bull:jobs:completed` | sorted sets |
+| One job's payload, error and stack | `bull:jobs:<jobId>` | hash: `HGETALL`. `data` and `stacktrace` are JSON strings, `failedReason` the last error, `atm` the attempts made |
+| What a job logged | `bull:jobs:<jobId>:logs` | list: `LRANGE … 0 -1` ([Job Logs](#job-logs)) |
 
-| Environment | Auth | URL |
-|-------------|------|-----|
-| Local | None required | `<API_URL>/bullBoard` |
-| Non-local | Basic auth required | Requires credentials |
+Counts per state are also exported as the `messaging.queue.messages` gauge (`apps/api/src/jobs/worker.ts`).
 
-### Configuration
+A failed job is kept at least 30 days. A completed job is kept for at most 7 days, and only the newest 100 (`defaultJobOptions` in `apps/api/src/jobs/queue.ts`). BullMQ removes old jobs when another job finishes, so a quiet queue keeps them longer.
 
-```env
-BULL_BOARD_USERNAME=admin
-BULL_BOARD_PASSWORD=secret
-```
+No route retries a job in place. To run the work again, `POST /api/admin/job` enqueues a new job with the same handler and payload, and `POST /api/admin/cronJob/:id/trigger` runs a cron row now ([Admin Routes](#admin-routes)). The failed original stays in `bull:jobs:failed` until it expires.
+
+Why there is no dashboard: Bull Board ships no authentication, so it sat outside the middleware chain behind one shared Basic Auth password that recorded nothing about who used it, on a page that can retry and delete jobs.
 
 ### Error Boundaries
-
-**BullBoard:**
-| Scenario | Behavior |
-|----------|----------|
-| Local, no credentials | Enabled without auth |
-| Non-local, no credentials | Disabled (logs warning) |
-| Non-local, with credentials | Enabled with basic auth |
 
 **Job Worker:**
 | Scenario | Behavior |
@@ -658,12 +651,3 @@ BULL_BOARD_PASSWORD=secret
 | Handler parks (`WaitingChildrenError`, slot-gate `DelayedError`/`WaitingError`) | Span ends OK with outcome `waiting`; not logged as a failure; BullMQ moves the job |
 | Test environment | Worker skipped entirely |
 | Graceful shutdown | Waits for active jobs, closes connections |
-
-### Features
-
-- View all queues and jobs
-- Monitor job status (waiting, active, completed, failed)
-- Inspect job data and errors
-- Retry failed jobs
-- Clean completed/failed jobs
-- Pause/resume queues

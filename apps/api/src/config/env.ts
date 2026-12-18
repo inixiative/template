@@ -80,10 +80,6 @@ const baseEnvSchema = z
     OTEL_EXPORTER_OTLP_HEADERS: z.string().optional(),
     OTEL_SERVICE_NAME: z.string().optional(),
 
-    // BullBoard
-    BULL_BOARD_USERNAME: z.string().optional(),
-    BULL_BOARD_PASSWORD: z.string().optional(),
-
     // Job tuning
     AUDIT_LOG_RETENTION_DAYS: z.coerce.number().int().positive().default(2555),
     JOBS_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(10),

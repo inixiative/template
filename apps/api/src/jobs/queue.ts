@@ -20,6 +20,7 @@ const baseQueue = new Queue('jobs', {
     backoff: { type: 'exponential', delay: 5000 },
     removeOnComplete: { age: 7 * 24 * 60 * 60, count: 100 },
     removeOnFail: { age: 30 * 24 * 60 * 60 },
+    keepLogs: 1000,
   },
 });
 
