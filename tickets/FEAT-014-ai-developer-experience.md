@@ -34,7 +34,7 @@ Pre-built skills that ship with the template for common workflows:
 - [ ] `/db-migrate` — Generate Prisma schema change, push, generate client, update Zod schemas
 - [ ] `/add-module` — Scaffold a new API module (controller, routes, hooks, tests, factory)
 - [ ] `/add-encrypted-field` — Walk through adding a new encrypted field (schema, env, registry)
-- [ ] `/add-job` — Scaffold a new background job (handler, registration, BullBoard config)
+- [ ] `/add-job` — Scaffold a new background job (handler, registration)
 - [ ] `/security-check` — Scan for common vulnerabilities (exposed secrets, missing auth, SQL injection)
 - [ ] `/test-module` — Run tests for a specific module with proper setup/teardown
 - [ ] `/add-permission` — Add a new permission to the permix system with role assignments
