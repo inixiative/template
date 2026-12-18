@@ -167,4 +167,29 @@ describe('multi-scope isolation — createManyAndReturn', () => {
       1, 2,
     ]);
   });
+
+  it('batches MAX reads across empty, populated, and fixed-position scopes in one createManyAndReturn', async () => {
+    const { entity: u1 } = await createUser();
+    const { entity: u2 } = await createUser();
+    const { entity: u3 } = await createUser();
+    await createPhoneContact(u1.id);
+    await createPhoneContact(u1.id);
+    const u2Deleted = await createPhoneContact(u2.id);
+    await db.contact.update({ where: { id: u2Deleted.id }, data: { deletedAt: new Date() } });
+
+    const createdContacts = await db.contact.createManyAndReturn({
+      data: [
+        phoneContactData(u1.id, 1),
+        phoneContactData(u1.id),
+        phoneContactData(u2.id),
+        phoneContactData(u3.id),
+        phoneContactData(u3.id),
+      ],
+    });
+
+    expect(createdContacts).toHaveLength(5);
+    expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1, 2, 3, 4]);
+    expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1]);
+    expect(positions(await fetchNotDeletedContactPositions(u3.id))).toEqual([1, 2]);
+  });
 });

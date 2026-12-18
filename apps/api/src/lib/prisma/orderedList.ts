@@ -7,6 +7,7 @@
 import { modelOf, tableName } from '@inixiative/field-map';
 import { db, hasDeletedAt, orderedListRegistry, Prisma } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { chunk } from 'lodash-es';
 
 type Where = Record<string, unknown>;
 type Row = Record<string, unknown>;
@@ -20,6 +21,18 @@ const table = (model: string) => {
 
 const col = (name: string) => Prisma.raw(`"${name}"`);
 
+const SCOPE_FETCH_CHUNK_SIZE = 500;
+
+const scopePredicates = (scope: Where): Prisma.Sql[] =>
+  Object.entries(scope).map(([k, v]) =>
+    v === null ? Prisma.sql`${col(k)} IS NULL` : Prisma.sql`${col(k)} = ${v}`,
+  );
+
+const inListPredicates = (model: string, field: string): Prisma.Sql[] => [
+  ...(hasDeletedAt(model) ? [Prisma.sql`"deletedAt" IS NULL`] : []),
+  Prisma.sql`${col(field)} > 0`,
+];
+
 // notDeletedOnly=true:  deletedAt IS NULL AND position > 0  (normal not-deleted scope)
 // notDeletedOnly=false: scope columns only (no deletedAt / position filter)
 const scopeWhere = (
@@ -28,16 +41,10 @@ const scopeWhere = (
   field: string,
   notDeletedOnly = true,
 ): Prisma.Sql => {
-  const parts: Prisma.Sql[] = [];
-
-  for (const [k, v] of Object.entries(scope)) {
-    parts.push(v === null ? Prisma.sql`${col(k)} IS NULL` : Prisma.sql`${col(k)} = ${v}`);
-  }
-
-  if (notDeletedOnly) {
-    if (hasDeletedAt(model)) parts.push(Prisma.sql`"deletedAt" IS NULL`);
-    parts.push(Prisma.sql`${col(field)} > 0`);
-  }
+  const parts = [
+    ...scopePredicates(scope),
+    ...(notDeletedOnly ? inListPredicates(model, field) : []),
+  ];
 
   return Prisma.join(parts, ' AND ');
 };
@@ -45,10 +52,7 @@ const scopeWhere = (
 // deletedAt IS NULL only (no position > 0). Used for reDensifyNotDeleted so items
 // that were bulk-decremented to ≤0 still get renumbered.
 const notDeletedOnlyWhere = (model: string, scope: Where): Prisma.Sql => {
-  const parts: Prisma.Sql[] = [];
-  for (const [k, v] of Object.entries(scope)) {
-    parts.push(v === null ? Prisma.sql`${col(k)} IS NULL` : Prisma.sql`${col(k)} = ${v}`);
-  }
+  const parts = scopePredicates(scope);
   if (hasDeletedAt(model)) parts.push(Prisma.sql`"deletedAt" IS NULL`);
   return Prisma.join(parts, ' AND ');
 };
@@ -65,6 +69,49 @@ export const nextSortOrderRaw = async (
     Prisma.sql`SELECT COALESCE(MAX(${col(field)}), 0) + 1 AS "next" FROM ${table(model)} WHERE ${where}`,
   );
   return Number(result[0]?.next ?? 1);
+};
+
+// why: CASE WHEN returns integer scope indices so raw column values never round-trip through JSON serialization
+const fetchMaxSortOrdersRaw = async (
+  model: string,
+  scopes: Where[],
+  field: string,
+): Promise<number[]> => {
+  const [onlyScope] = scopes;
+  // why: a lone scope keeps nextSortOrderRaw's index-only MAX scan
+  if (scopes.length === 1 && onlyScope)
+    return [(await nextSortOrderRaw(model, onlyScope, field)) - 1];
+
+  const maxSortOrders = scopes.map(() => 0);
+  const inListWhere = Prisma.join(inListPredicates(model, field), ' AND ');
+  const indexedScopes = scopes.map((scope, scopeIndex) => ({
+    scopeIndex,
+    matchesScope: Prisma.sql`(${Prisma.join(scopePredicates(scope), ' AND ')})`,
+  }));
+
+  for (const scopeChunk of chunk(indexedScopes, SCOPE_FETCH_CHUNK_SIZE)) {
+    const scopeIndexCase = Prisma.join(
+      scopeChunk.map(
+        ({ scopeIndex, matchesScope }) =>
+          Prisma.sql`WHEN ${matchesScope} THEN ${Prisma.raw(String(scopeIndex))}`,
+      ),
+      ' ',
+    );
+    const matchesAnyScope = Prisma.join(
+      scopeChunk.map(({ matchesScope }) => matchesScope),
+      ' OR ',
+    );
+    const rows = await db.$queryRaw<{ scopeIndex: number | bigint; max: number | bigint }[]>(
+      Prisma.sql`
+        SELECT CASE ${scopeIndexCase} END AS "scopeIndex", MAX(${col(field)}) AS "max"
+        FROM ${table(model)}
+        WHERE ${inListWhere} AND (${matchesAnyScope})
+        GROUP BY "scopeIndex"
+      `,
+    );
+    for (const row of rows) maxSortOrders[Number(row.scopeIndex)] = Number(row.max);
+  }
+  return maxSortOrders;
 };
 
 export const minSortOrderRaw = async (
@@ -200,15 +247,6 @@ export const applyOrderedListCreate = async (model: string, row: Row): Promise<R
   return affected;
 };
 
-// Batch create. Per scope, computes final positions for the entire batch in
-// JS by mirroring the original iterative "fixed-position rows shift DB +
-// earlier batch rows up by 1, append rows take currentMax+1" semantics, then
-// emits ONE bulk UPDATE to shift existing rows into their final slots. The
-// caller writes the new rows at the pre-computed positions on insert.
-//
-// Cost per scope: 1 SELECT (MAX) + 1 UPDATE (VALUES list). Independent of
-// batch size. JS simulation is O(batch²) for the virtual-row shifts, fine
-// for any realistic batch.
 export const applyOrderedListBatchCreate = async (model: string, rows: Row[]): Promise<Row[]> => {
   const config = configForModel(model);
   if (!config) return [];
@@ -221,7 +259,6 @@ export const applyOrderedListBatchCreate = async (model: string, rows: Row[]): P
   }
 
   for (const [field, scopeFields] of Object.entries(config)) {
-    // Group rows by scope, preserving input order within each scope.
     const byScope = new Map<string, { scope: Where; rows: Row[] }>();
     for (const row of rows) {
       const scope = buildScope(row, scopeFields);
@@ -234,8 +271,17 @@ export const applyOrderedListBatchCreate = async (model: string, rows: Row[]): P
       entry.rows.push(row);
     }
 
-    for (const { scope, rows: scopedRows } of byScope.values()) {
-      affected.push(...(await placeBatchInScope(model, scope, field, scopedRows)));
+    const scopeGroups = [...byScope.values()];
+    const dbMaxes = await fetchMaxSortOrdersRaw(
+      model,
+      scopeGroups.map(({ scope }) => scope),
+      field,
+    );
+
+    for (const [index, { scope, rows: scopedRows }] of scopeGroups.entries()) {
+      affected.push(
+        ...(await placeBatchInScope(model, scope, field, scopedRows, dbMaxes[index] ?? 0)),
+      );
     }
   }
   return affected;
@@ -246,18 +292,8 @@ const placeBatchInScope = async (
   scope: Where,
   field: string,
   batchRows: Row[],
+  dbMax: number,
 ): Promise<Row[]> => {
-  // 1. Read current DB max once.
-  const dbMax = (await nextSortOrderRaw(model, scope, field)) - 1;
-
-  // 2. Simulate placement: track each virtual row's running position as
-  //    later fixed-position rows bump earlier ones up. The bump scan is
-  //    skipped when the new slot is above every previously-placed virtual
-  //    — covers the common case of pure-append batches and any batch whose
-  //    fixed positions are monotonically non-decreasing, dropping it from
-  //    O(N²) to O(N). Worst case (many low fixed positions, e.g. all @1)
-  //    remains O(N²); a Fenwick/segment-tree rewrite would bring it to
-  //    O(N log N) if that pattern ever shows up in practice.
   let currentMax = dbMax;
   let maxVirtualPos = 0;
   const virtuals: { row: Record<string, unknown>; pos: number }[] = [];
@@ -281,40 +317,29 @@ const placeBatchInScope = async (
     currentMax += 1;
   }
 
-  // 3. Compute shift per existing row. With batch final positions sorted
-  //    ascending, walk original positions in order: each B[i] <= currentPos
-  //    bumps the running shift. Monotonic — single pass.
-  if (dbMax > 0) {
-    const sortedBatchPos = virtuals.map((v) => v.pos).sort((a, b) => a - b);
-    const updates: Prisma.Sql[] = [];
-    let shift = 0;
-    for (let p = 1; p <= dbMax; p++) {
-      while (shift < sortedBatchPos.length && sortedBatchPos[shift]! <= p + shift) {
-        shift += 1;
-      }
-      if (shift > 0) updates.push(Prisma.sql`(${p}::int, ${p + shift}::int)`);
-    }
-
-    if (updates.length > 0) {
-      const t = table(model);
-      const f = col(field);
-      const scopeSQL = scopeWhere(model, scope, field, true);
-      const affected = await db.$queryRaw<Row[]>(Prisma.sql`
-        UPDATE ${t} SET ${f} = c.new_pos
-        FROM (VALUES ${Prisma.join(updates, ', ')}) AS c(old_pos, new_pos)
-        WHERE ${scopeSQL} AND ${f} = c.old_pos
-        RETURNING ${t}.*
-      `);
-
-      // 4. Write the computed positions onto the input rows (Prisma will insert).
-      for (const v of virtuals) v.row[field] = v.pos;
-      return affected;
-    }
-  }
-
-  // 4. Write the computed positions onto the input rows (Prisma will insert).
   for (const v of virtuals) v.row[field] = v.pos;
-  return [];
+  if (dbMax <= 0) return [];
+
+  const sortedBatchPos = virtuals.map((v) => v.pos).sort((a, b) => a - b);
+  const updates: Prisma.Sql[] = [];
+  let shift = 0;
+  for (let p = 1; p <= dbMax; p++) {
+    while (shift < sortedBatchPos.length && sortedBatchPos[shift]! <= p + shift) {
+      shift += 1;
+    }
+    if (shift > 0) updates.push(Prisma.sql`(${p}::int, ${p + shift}::int)`);
+  }
+  if (!updates.length) return [];
+
+  const t = table(model);
+  const f = col(field);
+  const scopeSQL = scopeWhere(model, scope, field, true);
+  return db.$queryRaw<Row[]>(Prisma.sql`
+    UPDATE ${t} SET ${f} = c.new_pos
+    FROM (VALUES ${Prisma.join(updates, ', ')}) AS c(old_pos, new_pos)
+    WHERE ${scopeSQL} AND ${f} = c.old_pos
+    RETURNING ${t}.*
+  `);
 };
 
 // Called from the BEFORE hook for single `update`.

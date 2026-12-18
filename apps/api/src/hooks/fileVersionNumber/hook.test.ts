@@ -54,4 +54,32 @@ describe('fileVersionNumber hook', () => {
     });
     expect(preserved.map((row) => row.version)).toEqual([5, 8, 9]);
   });
+
+  it('allocates sequential versions independently across multiple artifacts in one createManyAndReturn', async () => {
+    const fileA = await createFile();
+    const fileB = await createFile();
+    const fileC = await createFile();
+
+    const { entity: a1 } = await createFileVersion({ artifactId: fileA.id, version: 0 });
+    await db.fileVersion.update({ where: { id: a1.id }, data: { deletedAt: new Date() } });
+    await createFileVersion({ artifactId: fileB.id, version: 0 });
+    await createFileVersion({ artifactId: fileB.id, version: 0 });
+
+    const batch = await db.fileVersion.createManyAndReturn({
+      data: [
+        versionRow(fileC.id),
+        versionRow(fileA.id),
+        versionRow(fileB.id, { version: 6 }),
+        versionRow(fileB.id),
+        versionRow(fileA.id),
+        versionRow(fileC.id),
+      ],
+    });
+
+    const versionsOf = (artifactId: string) =>
+      batch.filter((row) => row.artifactId === artifactId).map((row) => row.version);
+    expect(versionsOf(fileA.id)).toEqual([2, 3]);
+    expect(versionsOf(fileB.id)).toEqual([6, 7]);
+    expect(versionsOf(fileC.id)).toEqual([1, 2]);
+  });
 });

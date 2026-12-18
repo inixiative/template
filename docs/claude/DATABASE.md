@@ -503,7 +503,7 @@ db.txn(fn)              // Start transaction
 db.onCommit(fns)        // Queue callbacks for after commit
 db.onCommitCollect(key, item, flush) // Gather items under a key; flush(items) runs once after commit
 db.onFinally(fns)       // Queue callbacks for when the txn ends, commit or rollback
-db.findForUpdate(model, where, opts?) // SELECT ... FOR NO KEY UPDATE; { upserting: true } fences a missing row
+db.findForUpdate(model, where, opts?) // SELECT ... ORDER BY "id" ASC FOR NO KEY UPDATE; { upserting: true } fences a missing row
 db.withLockUntilSettled(lockOptions, fn, acquireOptions?) // Redis lock held until the txn ends
 db.cacheOverlay()       // The open transaction's cache overlay, or null outside one
 db.currentScopeId()         // Get current scope ID
@@ -622,7 +622,7 @@ turns it locally false.
 
 ### Row Locks and Create-If-Missing
 
-`db.findForUpdate(model, where)` runs `SELECT * ... FOR NO KEY UPDATE` inside `db.txn()` (`changesKey: true` takes `FOR UPDATE`; see [CONCURRENCY.md § Row Locks](./CONCURRENCY.md#row-locks-dbfindforupdate)). A row that does
+`db.findForUpdate(model, where)` runs `SELECT * ... ORDER BY "id" ASC FOR NO KEY UPDATE` inside `db.txn()` (`changesKey: true` takes `FOR UPDATE`; see [CONCURRENCY.md § Row Locks](./CONCURRENCY.md#row-locks-dbfindforupdate)). A row that does
 not exist yet locks nothing, so find-then-create races: two callers both see nothing and both
 insert. Never answer that by catching the unique violation. When a plain unique holds the key, the write is an `upsert`: Prisma runs it as one `INSERT ... ON CONFLICT` when its `where` is that unique alone and `create` repeats the key's values (on a soft-delete model that means inside `db.withDeleted`, since the scope adds `deletedAt` to the `where`). When no unique holds the key, or the write branches on what it finds, fence the key:
 
