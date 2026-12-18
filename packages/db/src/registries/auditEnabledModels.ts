@@ -31,6 +31,7 @@ export const AUDIT_ENABLED_MODELS: AuditSubjectModel[] = [
   AuditSubjectModel.ArtifactPlacement,
   AuditSubjectModel.ArtifactPermission,
   AuditSubjectModel.FileVersion,
+  AuditSubjectModel.ResourceBinding,
   AuditSubjectModel.TwoFactor,
   AuditSubjectModel.Passkey,
   // Account, Session excluded — ephemeral auth state, hard-deleted on redact.

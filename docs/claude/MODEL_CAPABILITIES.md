@@ -94,7 +94,7 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | Project | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | - | yes | - | yes |
 | ProjectIntegration | soft | yes | - | Project (projectId) | - | - | - | immutable-override | - | - | yes | - | yes |
 | ProjectIntegrationResource | soft, singleton-on-revive | yes | - | - | - | - | - | immutable-override | yes | - | yes | - | yes |
-| ResourceBinding | soft, cascade-exempt | - | sourceModel, resourceModel | - | - | - | - | immutable-override | yes | - | - | - | - |
+| ResourceBinding | soft, cascade-exempt | yes | sourceModel, resourceModel | axis: resourceModel | - | - | yes | noop, immutable-override | yes | - | - | - | yes |
 | RuleReference | hard-on-tombstone, regen-on-revive, cascade-exempt | - | sourceModel, targetModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | Segment | soft | yes | ownerModel | - | - | - | - | immutable-override | yes | yes | - | - | yes |
 | SegmentMember | soft | - | - | - | - | - | - | - | - | - | - | - | yes |

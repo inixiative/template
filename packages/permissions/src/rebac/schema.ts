@@ -30,6 +30,7 @@ import {
   rowIsThereAnd,
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
+import { resourceBindingResourcePermission } from '@template/permissions/rebac/resourceBindingResourcePermission';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
 import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
 import { omit } from 'lodash-es';
@@ -190,6 +191,7 @@ export const schemaMap: SchemaMap = {
         read: { any: ['operate', { rel: 'artifact', action: 'read' }] },
       },
     },
+    'db:ResourceBinding': resourceBindingResourcePermission,
     'db:Flow': { actions: { ...ownerActions(['user']), create: 'operate' } },
 
     'db:OrganizationUser': { actions: memberRowActions('organization') },

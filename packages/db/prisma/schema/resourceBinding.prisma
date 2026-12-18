@@ -25,6 +25,8 @@ model ResourceBinding {
   media       Json?
   conditions  Json?
 
+  auditLogs AuditLog[]
+
   @@index([resourceModel, resourceOrganizationId, bindingType])
   @@index([resourceModel, resourceSpaceId, bindingType])
   @@index([resourceModel, resourceUserId, bindingType])

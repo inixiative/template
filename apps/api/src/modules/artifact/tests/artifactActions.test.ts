@@ -303,7 +303,13 @@ describe('artifact actions', () => {
   it('GET /artifact/:id shows only visible placements/bindings and grants only for managers', async () => {
     const hidden = await orgFolder();
     const shown = await orgFolder();
-    const logo = await orgFolder();
+    const logo = (
+      await createArtifact({
+        kind: 'file',
+        ownerModel: 'Organization',
+        organizationId: organization.id,
+      })
+    ).entity;
     await createArtifactPlacement({
       artifactId: logo.id,
       containerArtifactId: hidden.id,

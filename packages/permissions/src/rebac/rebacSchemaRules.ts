@@ -72,6 +72,13 @@ export const ownerModelIsOneOf = (owners: OwnerModel[], at = ''): ActionRule => 
   rule: { field: `${at}ownerModel`, operator: Operator.in, value: owners },
 });
 
+export const actorMayPerformActionOnResource = (model: string, action: string): ActionRule => ({
+  all: [
+    { rule: { field: 'resourceModel', operator: Operator.equals, value: model } },
+    { rel: `resource${model}`, action },
+  ],
+});
+
 export const actorMayPerformActionOnOwner = (
   action: string,
   at = '',

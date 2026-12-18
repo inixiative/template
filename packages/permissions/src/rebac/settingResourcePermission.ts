@@ -6,6 +6,7 @@
  * @uses none
  */
 import { Operator } from '@inixiative/json-rules';
+import { actorMayPerformActionOnResource } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import {
   SETTING_RESOURCE_MODELS,
@@ -22,17 +23,11 @@ const isKey = (key: string): ActionRule => ({
   rule: { field: 'key', operator: Operator.equals, value: key },
 });
 
-const isResourceModel = (model: SettingResourceModelName): ActionRule => ({
-  rule: { field: 'resourceModel', operator: Operator.equals, value: model },
-});
-
 /** Rule granting `action` on `resource${model}`, gated on `resourceModel === model`. */
 export const settingResourceModelRule = (
   model: SettingResourceModelName,
   action: SettingPermissionAction,
-): ActionRule => ({
-  all: [isResourceModel(model), { rel: `resource${model}`, action }],
-});
+): ActionRule => actorMayPerformActionOnResource(model, action);
 
 type SettingOfModel = { model: SettingResourceModelName; definition: SettingDefinition };
 
