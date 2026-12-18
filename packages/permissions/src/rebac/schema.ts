@@ -14,8 +14,8 @@ import {
 } from '@template/permissions/rebac/artifactResourcePermission';
 import { inquiryResourcePermission } from '@template/permissions/rebac/inquiryResourcePermission';
 import {
-  actorIsDelegateOfUser,
   actorIsUser,
+  actorIsUserOrDelegateOfUser,
   actorMayCreateTokenAtOwnerWithRole,
   actorMayPerformActionOnOwner,
   actorOperatesOwnerUserOrManagesOwnerTenant,
@@ -57,7 +57,7 @@ export const schemaMap: SchemaMap = {
         manage: 'own',
         operate: 'manage',
         read: 'operate',
-        create: { any: [actorIsUser, actorIsDelegateOfUser] },
+        create: actorIsUserOrDelegateOfUser,
         delete: { all: [actorIsUser, 'own'] },
       },
     },

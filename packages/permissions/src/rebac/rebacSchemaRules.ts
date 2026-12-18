@@ -30,6 +30,10 @@ export const actorIsDelegateOfUser: ActionRule = kind.ruleForEachKind('actor:Act
   Token: kind.ruleKindIsOneOf('actor:Token', 'ownerModel', ['User']),
 });
 
+export const actorIsUserOrDelegateOfUser: ActionRule = {
+  any: [actorIsUser, actorIsDelegateOfUser],
+};
+
 export const ownerRelations = [
   ['User', 'user'],
   ['Organization', 'organization'],
