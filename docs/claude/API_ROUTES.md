@@ -122,7 +122,7 @@ readRoute({ model: 'user', many: true, paginate: true, responseSchema })
 // Create
 createRoute({ model: 'user', bodySchema, responseSchema })
 
-// Create many: bodySchema is one item; the body is an array of them, the 201 an array of responseSchema
+// Create many: bodySchema is one item; the body is a non-empty array of them, the 201 an array of responseSchema
 createRoute({ model: 'token', submodel: 'entitlement', many: true, bodySchema, responseSchema })
 // → POST /{id}/entitlements, operationId tokenCreateManyEntitlements
 

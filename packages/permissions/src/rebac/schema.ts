@@ -199,9 +199,10 @@ export const schemaMap: SchemaMap = {
     'db:Token': {
       actions: {
         leave: { rel: 'user', action: 'operate' },
-        read: { any: ['leave', tokenAdministering] },
+        manage: tokenAdministering,
+        read: { any: ['leave', 'manage'] },
         create: { all: [actorIsUser, actorMayCreateTokenAtOwnerWithRole] },
-        delete: { any: ['leave', tokenAdministering] },
+        delete: { any: ['leave', 'manage'] },
       },
     },
 

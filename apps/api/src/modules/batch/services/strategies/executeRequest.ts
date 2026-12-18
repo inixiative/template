@@ -66,7 +66,9 @@ export const executeRequest = async (
   // Block protocol-relative ("//evil.com/foo") and require sub-requests to
   // target the API surface. `app.fetch` keeps everything internal, but
   // accepting arbitrary paths lets callers probe routes outside the namespace.
-  if (request.path.startsWith('//') || !request.path.startsWith('/api/')) {
+  const resolved = new URL(request.path, baseRequest.url);
+  const leavesThisHost = resolved.origin !== new URL(baseRequest.url).origin;
+  if (leavesThisHost || !resolved.pathname.startsWith('/api/')) {
     throw new Error('Batch sub-request path must start with /api/');
   }
 
@@ -75,8 +77,7 @@ export const executeRequest = async (
     ...request.headers,
   });
 
-  // Build full URL
-  const url = new URL(request.path, baseRequest.url).toString();
+  const url = resolved.toString();
 
   // Only pass essential headers - don't copy all base headers
   const headers = new Headers({
