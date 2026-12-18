@@ -363,7 +363,7 @@ Every kind under O1, for the owner and an admin of O1:
 
 ### Creating an Integration
 
-Each create route checks `create` on a pseudo integration placed under the loaded owner (`validateSubmodelPermission('create')`), then `createIntegration` (`apps/api/src/modules/integration/services/createIntegration.ts`) checks the role with `validateIntegrationRole` and writes the row and its entitlements in one transaction.
+Each create route checks `create` on a pseudo integration placed under the loaded owner (`submodelPermission: 'create'`), then `createIntegration` (`apps/api/src/modules/integration/services/createIntegration.ts`) checks the role with `validateIntegrationRole` and writes the row and its entitlements in one transaction.
 
 | Route | `create` passes when |
 |---|---|
@@ -647,7 +647,7 @@ A holder can be admitted along several delegation paths, each with its own lens 
 3. **Person-only acts** add `actorIsUser` to their rule. Never use the actor to decide relationships.
 4. **Declare deviations.** If the model does not chain all four standard actions, list exactly which links it misses in `notStandard` in `standardActionsChain.test.ts`.
 5. **Hydration.** The check walks hydrated to-one relations, and a list only where it is declared ([Crossing a List](#crossing-a-list-down)). `hydrate` (`packages/db/src/hydrate/hydrate.ts`) loads every foreign-key relation of the model, recursively and not-deleted rows only, so a new relation is reachable once the Prisma schema has it.
-6. **Routes.** A route on the record names its action with `validatePermission(action)`; a create or collection under an owner uses `validateSubmodelPermission(action)`. Checks that need the body run in the controller with the same `check`.
+6. **Routes.** A route on the record declares its action with `permission: action`; a create or collection under an owner declares `submodelPermission: action`. The route template runs the check ([API_ROUTES.md](API_ROUTES.md#authorization)). Checks that need the body run in the controller with the same `check`.
 7. **Tests first**, in the situations' own sentences, including attempts to get around the rule (another member's row, a token actor, a lower role, another tenant). Factories only.
 
 ---
@@ -966,15 +966,15 @@ model SpaceUser {
 
 ## Validation Middleware
 
-Located in `apps/api/src/middleware/validations/`. There is no "is there a user" gate: every route names its action, and the action's rule decides who may take it.
+Located in `apps/api/src/middleware/validations/`. There is no "is there a user" gate: every route declares its action in its route config (`permission` or `submodelPermission`, [API_ROUTES.md](API_ROUTES.md#authorization)), the route template adds the middleware below, and the action's rule decides who may take it.
 
 ### validatePermission
 
 Checks an action on the route's loaded record:
 
 ```typescript
-router.get('/:id', validatePermission('read'), handler);
-router.patch('/:id', validatePermission('manage'), handler);
+readRoute({ model: Modules.organizationUser, permission: 'read', responseSchema });
+updateRoute({ model: Modules.organizationUser, permission: 'manage', bodySchema, responseSchema });
 ```
 
 1. Gets the loaded `resource` and `resourceType` from context.
@@ -999,7 +999,7 @@ check(permix, submodel, pseudo, action);
 - It never reads the request body. Checks that depend on the body (a token's role or `full`, an integration's role, an inquiry's `send`) stay in their services.
 - Using it on a route with no submodel throws on each request to that route (`validateSubmodelPermission.test.ts`).
 
-Routes that still check an action on the owner (`validatePermission` on spaces, members, inquiries, customer relationships, segments) are not migrated yet.
+Routes that still check an action on the owner (a declared `permission` on spaces, members, inquiries, customer relationships, segments) are not migrated yet.
 
 ### Lists under an owner
 
@@ -1021,10 +1021,10 @@ A member's non-visibility list (integrations, tokens) is read by the member and 
 `/me/*` routes check their action like any other route; `meResourceMiddleware` loads `actingUser(c)` as the resource, typed `user`. `actingUser(c)` is the request's user (a user JWT or a spoof), or the user of a User-owned token; anything else has no me and gets 401.
 
 ```typescript
-middleware: [validateSubmodelPermission('read')]     // meReadManyContacts, -Integrations, -WebhookSubscriptions, -Tokens
-middleware: [validateSubmodelPermission('create')]   // meCreateContact, -Flow, -Integration, -WebhookSubscription
-middleware: [validatePermission('read')]             // the other meReadMany*
-middleware: [validatePermission('operate')]          // meCreateInquiry, meCreateSegment, meEstimateReachSegment
+submodelPermission: 'read'     // meReadManyContacts, -Integrations, -WebhookSubscriptions, -Tokens
+submodelPermission: 'create'   // meCreateContact, -Flow, -Integration, -WebhookSubscription
+permission: 'read'             // the other meReadMany*
+permission: 'operate'          // meCreateInquiry, meCreateSegment, meEstimateReachSegment
 ```
 
 Person-only situations: `apps/api/src/middleware/validations/userOnlyActions.test.ts`, `apps/api/src/lib/context/userActsDirectly.test.ts`.
@@ -1037,7 +1037,7 @@ The frontend runs the same ReBAC engine. `permissions.installPermissionsForUser(
 
 | Layer | Entry point |
 |-------|-------------|
-| Route | `validatePermission`, naming the action ([Validation Middleware](#validation-middleware)) |
+| Route | the route's declared `permission`, naming the action ([Validation Middleware](#validation-middleware)) |
 | Page | `_authenticated.tsx`, `useSyncTenantContextWithUrlAndAuthorizeRoute`, then `findFirstTenantContextThatCanOpenPath`: the nav item's `access` decides "can view"; on failure it falls back to the org (from a space), then user, then public context, else renders `Unauthorized` |
 | Nav item | `access(permissions, context, page?)` on `NavItem`; the Sidebar hides items that fail it |
 | Component | `canActOnRecordIfPresent(permissions, model, record, action)` / `permissions.check(model, record, action)` |

@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   integrationCreateProjectIntegrationSchema,
   integrationProjectIntegrationResponseSchema,
@@ -18,7 +17,7 @@ export const integrationCreateManyProjectIntegrationsRoute = createRoute({
   many: true,
   description:
     'Links this Integration (and optional ProjectIntegrationResources, with at most one isIdentity resource per link) to existing Projects or newly created Projects in a single transaction.',
-  middleware: [validatePermission('operate')],
+  permission: 'operate',
   bodySchema: integrationCreateProjectIntegrationSchema,
   responseSchema: integrationProjectIntegrationResponseSchema,
 });

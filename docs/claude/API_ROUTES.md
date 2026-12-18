@@ -1015,18 +1015,16 @@ See [BATCH.md](./BATCH.md) for comprehensive batch API documentation.
 
 ---
 
-## Middleware
+## Authorization
 
-Add route-level middleware via the `middleware` option:
+Every route says how it is authorized, in its own config, and the route template runs the check after
+the route's own middleware:
 
 ```typescript
-import { validatePermission } from '#/middleware/validations/validatePermission';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
-
-// ReBAC permission check on loaded resource
+// An action (or rule) on the loaded record
 readRoute({
   model: 'organizationUser',
-  middleware: [validatePermission('read')],
+  permission: 'read',
   responseSchema,
 });
 
@@ -1034,7 +1032,7 @@ readRoute({
 createRoute({
   model: 'organization',
   submodel: 'contact',
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   bodySchema,
   responseSchema,
 });
@@ -1045,8 +1043,48 @@ readRoute({
   submodel: 'integration',
   many: true,
   skipId: true,
-  middleware: [validateSubmodelPermission('read')],
+  submodelPermission: 'read',
   responseSchema,
+});
+
+// Answers without a credential, on purpose
+readRoute({
+  model: 'organization',
+  public: true,
+  responseSchema,
+});
+```
+
+| Declaration | Who passes |
+|---|---|
+| `permission` | whoever holds the action on the loaded record (`validatePermission`) |
+| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`) |
+| `public: true` | anyone, with or without a credential |
+| a route on the admin router | a superadmin (`validateSuperadmin` on the router, not the `admin: true` flag) |
+| a route on the internal router | the internal shared secret (the router, not the `internal: true` flag) |
+
+A route declares one of the first three; two on one route, or one with no value, throw when the route is built. A route never lists
+`validatePermission` or `validateSubmodelPermission` as middleware.
+
+Why: a check a route can forget is a check nothing can count. The declaration is published in the
+OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-public`, beside `x-forbid-*`), and
+`routes/openapiSecurity.test.ts` reads the spec of the mounted app: an operation outside the admin
+and internal routers that declares none fails. A route that authorizes itself, because the check
+needs the request body or because it answers with the caller's own filtered list, is named with its
+reason in `routes/routesThatAuthorizeThemselves.ts`; an entry that no longer matches fails too.
+
+## Middleware
+
+Add other route-level middleware (rate limits, a recent two-factor check) via the `middleware`
+option. It runs before the declared permission check:
+
+```typescript
+actionRoute({
+  model: 'me',
+  action: 'twoFactor/verify',
+  skipId: true,
+  permission: UserAction.manageTwoFactor,
+  middleware: [twoFactorRateLimit],
 });
 ```
 

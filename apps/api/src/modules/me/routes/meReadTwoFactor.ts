@@ -6,7 +6,6 @@
  */
 import { UserAction } from '@template/permissions/client';
 import { readRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { twoFactorStatusResponseSchema } from '#/modules/me/schemas/twoFactorSchemas';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
@@ -16,7 +15,7 @@ export const meReadTwoFactorRoute = readRoute({
   action: 'twoFactor',
   skipId: true,
   forbid: { tokens: true },
-  middleware: [validatePermission(UserAction.manageTwoFactor)],
+  permission: UserAction.manageTwoFactor,
   responseSchema: twoFactorStatusResponseSchema,
   description: 'Reads your two-factor authentication status, methods, and registered passkeys.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],

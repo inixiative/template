@@ -397,7 +397,7 @@ Reading is by ownership channel because carried keys put the organization on eve
 
 ### Create route permission pattern
 
-Create routes do **not** use `validatePermission` middleware. Permissions are checked granularly inside the controller via ReBAC after synthesizing the inquiry partial:
+Create routes declare a base `permission` on the owner. The inquiry's own rule is checked inside the controller via ReBAC after synthesizing the inquiry partial:
 
 ```typescript
 const partial = await hydrate('inquiry', { id: '', type, content, ...source, ...target });
