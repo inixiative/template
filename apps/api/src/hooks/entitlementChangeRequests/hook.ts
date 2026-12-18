@@ -5,30 +5,61 @@
  * @uses infrastructure:prisma
  */
 import {
-  DbAction,
   db,
   type HookOptions,
   HookTiming,
   registerDbHook,
   wherePolymorphicSideIsOneOf,
 } from '@template/db';
-import type { Entitlement, Prisma } from '@template/db/generated/client/client';
+import type { Entitlement, Inquiry, Prisma } from '@template/db/generated/client/client';
 import { InquiryType } from '@template/db/generated/client/enums';
 import { auditActorContext } from '@template/db/lib/auditActorContext';
-import { castArray, groupBy, keyBy } from 'lodash-es';
+import { chunk, groupBy, sortBy, uniqBy } from 'lodash-es';
+import { changedPairs, HOOK_FETCH_CHUNK_SIZE, UPDATE_ACTIONS } from '#/hooks/shared/hookRows';
+import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
+import { cancelInquiry } from '#/modules/inquiry/services/cancelInquiry';
 import { holderModels } from '#/modules/inquiry/services/changeEntitlements';
 import type { ChangeEntitlementsContent } from '#/modules/inquiry/services/changeEntitlements/schema';
-import { inquiryCancellation } from '#/modules/inquiry/services/inquiryCancellation';
 import { inquiryTerminalStatuses } from '#/modules/inquiry/validations/validateInquiryStatus';
 
 type Row = Pick<Entitlement, 'id' | 'targetModel' | 'targetId' | 'deletedAt'>;
+type HolderModel = (typeof holderModels)[number];
+type HeldRow = Omit<Row, 'targetModel' | 'targetId'> & {
+  targetModel: HolderModel;
+  targetId: string;
+};
 
-const removedNow = ({ previous, result }: HookOptions): Row[] => {
-  const before = keyBy(castArray((previous ?? []) as Row[]), 'id');
-  return castArray((result ?? []) as Row[]).filter(
-    (row) =>
-      row.deletedAt != null && before[row.id] !== undefined && before[row.id]!.deletedAt == null,
+const isHeld = (row: Row): row is HeldRow =>
+  row.targetId != null && holderModels.some((holderModel) => holderModel === row.targetModel);
+
+const holderKeyOf = ({ targetModel, targetId }: Pick<Inquiry, 'targetModel' | 'targetId'>) =>
+  `${targetModel}:${targetId}`;
+
+const removedNow = (options: HookOptions): Row[] =>
+  changedPairs(options).flatMap(({ previous, result }) =>
+    previous && result && isSoftDeleteTransition(previous, result)
+      ? [result as unknown as Row]
+      : [],
   );
+
+const fetchOpenChangeRequests = async (
+  holders: Array<{ model: HolderModel; id: string }>,
+  resolving: string | null,
+): Promise<Inquiry[]> => {
+  const requests: Inquiry[] = [];
+  for (const holderChunk of chunk(holders, HOOK_FETCH_CHUNK_SIZE)) {
+    requests.push(
+      ...(await db.inquiry.findMany({
+        where: {
+          type: InquiryType.changeEntitlements,
+          status: { notIn: inquiryTerminalStatuses },
+          ...wherePolymorphicSideIsOneOf('Inquiry', 'targetModel', holderChunk),
+          ...(resolving ? { id: { not: resolving } } : {}),
+        },
+      })),
+    );
+  }
+  return sortBy(requests, 'id');
 };
 
 /**
@@ -41,38 +72,32 @@ export const registerEntitlementChangeRequestsHook = () => {
     'inquiry:dropRemovedEntitlements',
     ['Entitlement'],
     HookTiming.after,
-    [DbAction.update, DbAction.updateManyAndReturn],
+    UPDATE_ACTIONS,
     async (options: HookOptions) => {
-      const removed = removedNow(options);
+      const removed = removedNow(options).filter(isHeld);
       if (!removed.length) return;
       const resolving = auditActorContext.currentActor()?.sourceInquiryId ?? null;
-      for (const rows of Object.values(
-        groupBy(removed, (row) => `${row.targetModel}:${row.targetId}`),
-      )) {
-        const [{ targetModel, targetId }] = rows as [Row];
-        const model = holderModels.find((holderModel) => holderModel === targetModel);
-        if (!model || !targetId) continue;
-        const gone = new Set(rows.map(({ id }) => id));
-        const requests = await db.inquiry.findMany({
-          where: {
-            type: InquiryType.changeEntitlements,
-            status: { notIn: inquiryTerminalStatuses },
-            ...wherePolymorphicSideIsOneOf('Inquiry', 'targetModel', [{ model, id: targetId }]),
-            ...(resolving ? { id: { not: resolving } } : {}),
-          },
-        });
-        for (const request of requests) {
-          const content = request.content as ChangeEntitlementsContent;
-          const remove = (content.remove ?? []).filter((id) => !gone.has(id));
-          if (remove.length === (content.remove ?? []).length) continue;
-          await db.inquiry.update({
-            where: { id: request.id },
-            data:
-              remove.length || content.add?.length
-                ? { content: { ...content, remove } as Prisma.InputJsonValue }
-                : inquiryCancellation,
-          });
+
+      const removedByHolder = groupBy(removed, holderKeyOf);
+      const holders = uniqBy(removed, holderKeyOf).map(({ targetModel, targetId }) => ({
+        model: targetModel,
+        id: targetId,
+      }));
+
+      for (const request of await fetchOpenChangeRequests(holders, resolving)) {
+        const gone = new Set((removedByHolder[holderKeyOf(request)] ?? []).map(({ id }) => id));
+        const content = request.content as ChangeEntitlementsContent;
+        const requested = content.remove ?? [];
+        const remove = requested.filter((id) => !gone.has(id));
+        if (remove.length === requested.length) continue;
+        if (!remove.length && !content.add?.length) {
+          await cancelInquiry(request);
+          continue;
         }
+        await db.inquiry.update({
+          where: { id: request.id },
+          data: { content: { ...content, remove } as Prisma.InputJsonValue },
+        });
       }
     },
   );

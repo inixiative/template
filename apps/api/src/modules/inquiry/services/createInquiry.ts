@@ -2,7 +2,7 @@
  * @atlas
  * @kind service
  * @partOf feature:inquiry
- * @uses primitive:authz, infrastructure:prisma, primitive:appEvents
+ * @uses primitive:authz, infrastructure:prisma
  */
 import type { z } from '@hono/zod-openapi';
 import type { HydratedRecord, Prisma } from '@template/db';

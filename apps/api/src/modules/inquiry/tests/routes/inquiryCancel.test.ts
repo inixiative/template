@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import type { Organization, OrganizationUser, User } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -12,6 +12,7 @@ import {
   createOrganizationUser,
   createUser,
 } from '@template/db/test';
+import * as emitModule from '#/appEvents/emit';
 import { inquiryRouter } from '#/modules/inquiry';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { del } from '#tests/utils/request';
@@ -61,16 +62,30 @@ describe('DELETE /api/v1/inquiry/:id/cancel', () => {
       content: { organizationId: org.id, role: 'member' },
     });
 
-    const response = await fetch(
-      del(
-        `/api/v1/inquiry/${inquiry.id}/cancel?expectedUpdatedAt=${encodeURIComponent(new Date(inquiry.updatedAt).toISOString())}`,
-      ),
-    );
-    expect(response.status).toBe(204);
-    expect(await db.inquiry.findUnique({ where: { id: inquiry.id } })).toMatchObject({
-      status: InquiryStatus.canceled,
-      deletedAt: null,
-    });
+    const emitted: Array<{ name: string; status: string }> = [];
+    const originalEmit = emitModule.emitAppEvent;
+    const emitSpy = spyOn(emitModule, 'emitAppEvent').mockImplementation((async (name, data) => {
+      emitted.push({ name, status: (data as { status: string }).status });
+      return originalEmit(name, data);
+    }) as typeof emitModule.emitAppEvent);
+
+    try {
+      const response = await fetch(
+        del(
+          `/api/v1/inquiry/${inquiry.id}/cancel?expectedUpdatedAt=${encodeURIComponent(new Date(inquiry.updatedAt).toISOString())}`,
+        ),
+      );
+      expect(response.status).toBe(204);
+      expect(await db.inquiry.findUnique({ where: { id: inquiry.id } })).toMatchObject({
+        status: InquiryStatus.canceled,
+        deletedAt: null,
+      });
+      expect(emitted).toEqual([
+        { name: 'inviteOrganizationUser.canceled', status: InquiryStatus.canceled },
+      ]);
+    } finally {
+      emitSpy.mockRestore();
+    }
   });
 
   it('clears expiresAt when canceling an expiring inquiry', async () => {

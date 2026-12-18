@@ -328,8 +328,8 @@ const dbMethods = {
   transactionState: (): Map<symbol, unknown> | null =>
     store.getStore()?.openTransaction?.transactionState ?? null,
 
-  // Raw SELECT * FOR NO KEY UPDATE (the lock an UPDATE takes): other lockers, updaters and deleters of
-  // the row wait, inserts of rows that reference it do not. `changesKey: true` takes FOR UPDATE.
+  // Raw SELECT * ... ORDER BY "id" ASC FOR NO KEY UPDATE (the lock an UPDATE takes): other lockers,
+  // updaters and deleters of the row wait, inserts of rows that reference it do not. `changesKey: true` takes FOR UPDATE.
   // Scalar columns only, no relations/includes; load related data separately.
   // A row that does not exist yet locks nothing, so find-then-create races; `upserting: true` fences
   // the where-key itself (see acquireFindForUpdateLock) and returns the rows it currently names. One
@@ -379,8 +379,10 @@ const dbMethods = {
     const notDeletedOnly = hasDeletedAt(modelName) && !auditActorContext.includesDeleted();
     if (options?.upserting)
       await acquireFindForUpdateLock(openTransaction, modelName, where, options.waitMs);
+    const idColumnSql = Prisma.raw(`"${columnFor('id')}"`);
+    const lockClause = Prisma.raw(options?.changesKey ? 'FOR UPDATE' : 'FOR NO KEY UPDATE');
     const locked = await db.$queryRaw<T[]>(
-      Prisma.sql`SELECT * FROM ${Prisma.raw(`"${table}"`)} WHERE ${Prisma.join(conds, ' AND ')} ${Prisma.raw(options?.changesKey ? 'FOR UPDATE' : 'FOR NO KEY UPDATE')}`,
+      Prisma.sql`SELECT * FROM ${Prisma.raw(`"${table}"`)} WHERE ${Prisma.join(conds, ' AND ')} ORDER BY ${idColumnSql} ASC ${lockClause}`,
     );
     // why: tombstones are locked too, so a revive in flight on the key is waited on, not raced
     if (!notDeletedOnly) return locked;

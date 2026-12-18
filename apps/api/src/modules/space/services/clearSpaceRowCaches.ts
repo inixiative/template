@@ -1,13 +1,13 @@
 /**
  * @atlas
  * @kind service
- * @partOf feature:inquiry, primitive:caching
+ * @partOf feature:tenancy, primitive:caching
  * @uses infrastructure:prisma
  */
 import { db, type Prisma } from '@template/db';
 import { cacheKeysByModel } from '#/hooks/cache/constants/cacheKeysByModel';
 import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
-import { spaceKeyColumns } from '#/modules/inquiry/services/transferSpace/spaceKeyColumns';
+import { spaceKeyColumns } from '#/modules/space/services/spaceKeyColumns';
 
 // why: the space's organization reaches these rows by ON UPDATE CASCADE, which the cache hook never sees.
 export const clearSpaceRowCaches = async (spaceId: string, organizationId: string) => {

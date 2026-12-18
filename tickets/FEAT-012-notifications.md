@@ -114,8 +114,8 @@ Each event has a typed payload schema, following the pattern established by `Job
 
 ```typescript
 type AppEventPayloads = {
-  'inquiry.approved': { inquiryId: string; type: InquiryType; targetUserId: string; orgId: string }
-  'inquiry.sent': { inquiryId: string; type: InquiryType; targetModel: string }
+  'inviteOrganizationUser.approved': InquiryWithIncludes
+  'inviteOrganizationUser.sent': InquiryWithIncludes
   'organization.userAdded': { organizationId: string; userId: string; role: Role }
   // ...
 }
@@ -302,11 +302,11 @@ The template ships with all adapter class keys visible but noop/null for unconfi
 | Event | Trigger Point |
 |-------|--------------|
 | `inquiry.created` | New inquiry drafted |
-| `inquiry.sent` | Sent to target |
-| `inquiry.approved` | Target approved |
-| `inquiry.denied` | Target denied |
-| `inquiry.changesRequested` | Target wants changes |
-| `inquiry.canceled` | Source canceled |
+| `<type>.sent` | Sent to target |
+| `<type>.approved` | Target approved |
+| `<type>.denied` | Target denied |
+| `<type>.changesRequested` | Target wants changes |
+| `<type>.canceled` | Source canceled |
 
 ### Job Events
 | Event | Trigger Point |
@@ -336,13 +336,13 @@ The template ships with all adapter class keys visible but noop/null for unconfi
 - Bouncer email verification in `planEmailDeliveries` job (skip undeliverable/disposable)
 - `EmailClient.sendBatch` — required interface, Resend chunks at 100, Console loops
 - `EmailTarget` union: `userIds`, `raw`, `orgRole`, `spaceRole` with role escalation
-- `InquiryService.appEvents` key — per-type notification callbacks (sent/approved/denied/changesRequested/resolved)
+- Per-type inquiry lifecycle events (`<type>.{sent,approved,denied,changesRequested,canceled}`) emitted from `sendInquiry`, `resolveInquiry`, and `cancelInquiry`, generated in `appEvents/handlers/inquiry/index.ts` with per-event overrides
 - System email template seeds: email-verification, org-invitation, welcome + shared MJML components
 - `AppEvent` Prisma model — persistent event log (name, actor, resource, data)
 - Transaction-aware: defers to `db.onCommit()` inside transactions
 - `Promise.allSettled` in `makeAppEvent` — bridge failure isolation
 - Wired into: inquiry send, inquiry resolve, BetterAuth verification, guest user creation
-- `inquiry.sent` emits after auto-approve check (passes approved state if auto-approved)
+- `<type>.sent` emits before auto-approve check (auto-approve then emits `<type>.approved` in the same transaction)
 
 **Remaining (this ticket):**
 
