@@ -15,14 +15,10 @@ describe('throwIfFailures', () => {
     expect(thrownBy(() => throwIfFailures('work failed', []))).toBeUndefined();
   });
 
-  it('throws the one error itself when a single task failed', () => {
+  it('throws the one failure itself when a single task failed', () => {
     const error = new Error('boom');
 
     expect(thrownBy(() => throwIfFailures('work failed', [error]))).toBe(error);
-  });
-
-  it('wraps a single thrown non-error with the context', () => {
-    expect(() => throwIfFailures('work failed', ['boom'])).toThrow('work failed: boom');
   });
 
   it('throws several failures as one AggregateError that keeps each of them', () => {

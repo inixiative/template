@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { db } from '@template/db';
 import { cleanupTouchedTables } from '@template/db/test';
-import { emitAppEvents } from '#/appEvents/emitAppEvents';
+import { emitAppEvents } from '#/appEvents/emit';
 import { type AppEventEmission, AppEventName, appEventHandlers } from '#/appEvents/handlers';
 import type { AppEventPayload } from '#/appEvents/types';
 import { observeRegistry } from '#/lib/observe';

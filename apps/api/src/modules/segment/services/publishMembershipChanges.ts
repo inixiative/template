@@ -6,7 +6,7 @@
  */
 import { db, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { CustomerRelationship, Segment } from '@template/db/generated/client/client';
-import { emitAppEvents } from '#/appEvents/emitAppEvents';
+import { emitAppEvents } from '#/appEvents/emit';
 import type { AppEventEmission } from '#/appEvents/handlers';
 import { segmentOwnerId } from '#/modules/segment/lib/segmentOwner';
 import type { MembershipDiff } from '#/modules/segment/services/applyMembershipDiff';
