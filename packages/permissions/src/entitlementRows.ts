@@ -33,7 +33,6 @@ const modelOf = (resource: string): EntitlementResourceModel =>
 
 /** A row as the library reads it: no path or where when the row has none, actions as a map. */
 export const toEntitlementEntry = (row: EntitlementFields): EntitlementEntry => ({
-  ...(row.id ? { ref: row.id } : {}),
   resource: resourceOfModel(row.resource),
   anchor: {
     resource: resourceOfModel(row.sourceModel),
@@ -71,6 +70,7 @@ export const entitlementEntriesOfHolder = (holder: {
   wellFormedEntitlements(
     (holder.targetEntitlements ?? []).map((row) => ({
       ...toEntitlementEntry(row),
+      ...(row.id ? { ref: row.id } : {}),
       ...(grantsBelow(row) ? { grantsBelow: true as const } : {}),
     })),
   );

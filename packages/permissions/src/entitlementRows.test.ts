@@ -67,6 +67,14 @@ describe('a row is the entry it stores, exactly (Aron, 2026-11-10)', () => {
 describe('a row nothing narrows grants below its record (Aron, 2026-11-14)', () => {
   const row = { ...toEntitlementInput(selfAnchored), where: null, lens: null };
 
+  it('keeps row attribution on the holder without changing the grant itself', () => {
+    const held = { ...row, id: 'grant-id' };
+    expect(toEntitlementEntry(held)).toEqual(selfAnchored);
+    expect(entitlementEntriesOfHolder({ targetEntitlements: [held] })).toEqual([
+      { ...selfAnchored, ref: held.id, grantsBelow: true },
+    ]);
+  });
+
   it('a row with no where and no lens is marked', () => {
     expect(entitlementEntriesOfHolder({ targetEntitlements: [row] })).toEqual([
       { ...selfAnchored, grantsBelow: true },
