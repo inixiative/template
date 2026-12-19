@@ -34,11 +34,16 @@ import {
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
 import { omit } from 'lodash-es';
 import {
-  type ActorCandidateIds,
   activeUnexpiredTokenWhere,
+  type DelegateOwnerClause,
   delegateAccessWhere,
   fetchDelegateTokenIds,
 } from '#/lib/permissions/admittedActors/fetchDelegateTokenIds';
+
+export type ActorCandidateIds = {
+  userIds: Set<string>;
+  tokenIds: Set<string>;
+};
 
 const KNOWN_ACTOR_PREFIXES = new Set<string>([
   'actor:Acting.',
@@ -69,9 +74,11 @@ const addRoles = (map: Map<string, Set<Role>>, id: string, roles: readonly Role[
 const grantsOf = (requirement: ActorRequirement): ActorGrant[] => {
   if (typeof requirement === 'boolean') return [];
   if ('grant' in requirement) return [requirement.grant];
+  if ('rule' in requirement) return [];
   if ('any' in requirement) return requirement.any.flatMap(grantsOf);
   if ('all' in requirement) return requirement.all.flatMap(grantsOf);
-  return [];
+  const exhaustive: never = requirement;
+  throw new Error(`Unhandled ActorRequirement branch: ${String(exhaustive)}`);
 };
 
 const grantFreeConditionOf = (requirement: ActorRequirement): Condition => {
@@ -110,6 +117,10 @@ const specializeActorCondition = (condition: Condition, actorModel: ActorModel):
       const shape = conditionShape(node);
       if (shape === 'all') return andCondition(node.all as Condition[]);
       if (shape === 'any') return orCondition(node.any as Condition[]);
+      if (shape === 'if') return true;
+      if (shape !== 'field' && shape !== 'date') {
+        throw new Error(`Unhandled condition shape in actor requirement specialization: ${shape}`);
+      }
 
       const field = typeof node.field === 'string' ? node.field : undefined;
       if (field) assertKnownActorPath(field);
@@ -141,7 +152,7 @@ const specializeActorCondition = (condition: Condition, actorModel: ActorModel):
       if (!referencesOwn) {
         return checkCondition(node as Condition, actingData) === true;
       }
-      // Mixed own + other actor comparison (e.g. flipped `actor:Acting.model === actor:Token.ownerModel`
+      // Mixed own + other actor comparison (e.g. flipped `actor:Acting.model === actor:Token.name`
       // or cross-actor `actor:User.id === actor:Token.userId`): over-approximate as `true`; Pass 2 `check()` confirms.
       if (referencesOther) return true;
       return rewritten as Condition;
@@ -149,7 +160,7 @@ const specializeActorCondition = (condition: Condition, actorModel: ActorModel):
   });
 };
 
-const whereForActorCondition = async (
+const fetchActorConditionWhere = async (
   condition: Condition,
   actorModel: ActorModel,
 ): Promise<Record<string, unknown>> =>
@@ -174,14 +185,14 @@ const fetchRuleOnlyActorCandidateIds = async (
       if (!includeUsers) return [];
       const userCondition = specializeActorCondition(grantFreeCondition, ActorModel.User);
       if (userCondition === false) return [];
-      const where = await whereForActorCondition(userCondition, ActorModel.User);
+      const where = await fetchActorConditionWhere(userCondition, ActorModel.User);
       return db.user.findMany({ where, select: { id: true } });
     })(),
     (async () => {
       if (!includeTokens) return [];
       const tokenCondition = specializeActorCondition(grantFreeCondition, ActorModel.Token);
       if (tokenCondition === false) return [];
-      const ruleWhere = await whereForActorCondition(tokenCondition, ActorModel.Token);
+      const ruleWhere = await fetchActorConditionWhere(tokenCondition, ActorModel.Token);
       return db.token.findMany({
         where: andWhere([activeUnexpiredTokenWhere(now), ruleWhere]) as Prisma.TokenWhereInput,
         select: { id: true },
@@ -215,6 +226,24 @@ export const fetchRequirementActorCandidateIds = async (
 ): Promise<ActorCandidateIds> => {
   const candidateIds: ActorCandidateIds = { userIds: new Set(), tokenIds: new Set() };
 
+  if (requirement === true) {
+    await Promise.all([
+      includeUsers
+        ? db.user.findMany({ select: { id: true } }).then((rows) => {
+            for (const row of rows) candidateIds.userIds.add(row.id);
+          })
+        : Promise.resolve(),
+      includeTokens
+        ? db.token
+            .findMany({ where: activeUnexpiredTokenWhere(now), select: { id: true } })
+            .then((rows) => {
+              for (const row of rows) candidateIds.tokenIds.add(row.id);
+            })
+        : Promise.resolve(),
+    ]);
+    return candidateIds;
+  }
+
   const superadminTask = includeSuperadmins
     ? (async () => {
         const superadmins = await db.user.findMany({
@@ -237,25 +266,6 @@ export const fetchRequirementActorCandidateIds = async (
         }
       })()
     : Promise.resolve();
-
-  if (requirement === true) {
-    await Promise.all([
-      superadminTask,
-      includeUsers
-        ? db.user.findMany({ select: { id: true } }).then((rows) => {
-            for (const row of rows) candidateIds.userIds.add(row.id);
-          })
-        : Promise.resolve(),
-      includeTokens
-        ? db.token
-            .findMany({ where: activeUnexpiredTokenWhere(now), select: { id: true } })
-            .then((rows) => {
-              for (const row of rows) candidateIds.tokenIds.add(row.id);
-            })
-        : Promise.resolve(),
-    ]);
-    return candidateIds;
-  }
 
   const grantFreeCondition = grantFreeConditionOf(requirement);
   const directUserGrantRoles = new Map<string, Set<Role>>();
@@ -341,7 +351,7 @@ export const fetchRequirementActorCandidateIds = async (
   }
 
   if (includeTokens) {
-    const ownerClauses: Prisma.IntegrationWhereInput[] = [];
+    const ownerClauses: DelegateOwnerClause[] = [];
     for (const [userId, roles] of effectiveUserGrantRoles) {
       ownerClauses.push({ ownerModel: 'User', userId, ...delegateAccessWhere([...roles]) });
     }
@@ -381,14 +391,10 @@ export const fetchRequirementActorCandidateIds = async (
 
     if (ownerClauses.length > 0) {
       const allRolesNeeded = new Set<Role>();
-      for (const roles of effectiveUserGrantRoles.values()) {
-        for (const role of roles) allRolesNeeded.add(role);
-      }
-      for (const roles of organizationGrantRoles.values()) {
-        for (const role of roles) allRolesNeeded.add(role);
-      }
-      for (const roles of spaceGrantRoles.values()) {
-        for (const role of roles) allRolesNeeded.add(role);
+      for (const roleMap of [directUserGrantRoles, organizationGrantRoles, spaceGrantRoles]) {
+        for (const roles of roleMap.values()) {
+          for (const role of roles) allRolesNeeded.add(role);
+        }
       }
       const tokenIds = await fetchDelegateTokenIds(ownerClauses, {
         now,

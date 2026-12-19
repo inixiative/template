@@ -11,10 +11,9 @@ import {
   actorFromRecordOmittingSensitiveFields,
   installPermissions,
   isSuperadmin,
-  type Permissions,
   permissionsOfUser,
 } from '@template/permissions';
-import { type BuiltOwners, createPermissions, type Permix } from '@template/permissions/client';
+import { createPermissions, type Permix } from '@template/permissions/client';
 import type { TokenWithRelations } from '#/lib/context/types';
 import {
   fetchPermissionsOfDelegateOwner,
@@ -27,33 +26,27 @@ type Acting = Pick<UserWithRelations, 'organizationUsers' | 'spaceUsers'> & {
   token: TokenWithRelations | null;
 };
 
-export type InstallPermissionsOptions = {
-  builtOwners?: BuiltOwners;
-  userPermissions?: Permissions;
-  delegateOwnerPermissions?: Permissions;
+export const setActingOnPermix = async (
+  permix: Permix,
+  { user, token }: Pick<Acting, 'user' | 'token'>,
+): Promise<void> => {
+  await permix.setup([], { replace: true });
+  if (token) permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.Token, token));
+  else if (user) permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.User, user));
+  permix.setSuperadmin(isSuperadmin(user));
 };
 
 export const installPermissionsFor = async (
   permix: Permix,
   { user, token, organizationUsers, spaceUsers }: Acting,
-  options?: InstallPermissionsOptions,
 ) => {
-  await permix.setup([], { replace: true });
-  if (token) permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.Token, token));
-  else if (user) permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.User, user));
-  permix.setSuperadmin(isSuperadmin(user));
+  await setActingOnPermix(permix, { user, token });
 
-  const usersPermissions =
-    options?.userPermissions ?? permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers);
-  if (!token) return installPermissions(permix, usersPermissions, options?.builtOwners);
+  const usersPermissions = permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers);
+  if (!token) return installPermissions(permix, usersPermissions);
   const owner =
-    options?.delegateOwnerPermissions ??
-    (token.ownerModel === 'User' ? usersPermissions : await fetchPermissionsOfDelegateOwner(token));
-  await installPermissions(
-    permix,
-    narrowOwnerPermissionsToDelegate(token, owner),
-    options?.builtOwners,
-  );
+    token.ownerModel === 'User' ? usersPermissions : await fetchPermissionsOfDelegateOwner(token);
+  await installPermissions(permix, narrowOwnerPermissionsToDelegate(token, owner));
 };
 
 export const fetchPermixForUser = async (userId: string): Promise<Permix | null> => {

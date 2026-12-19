@@ -14,15 +14,24 @@ import {
   type WithTargetEntitlements,
 } from '@template/db';
 import type { Token, User } from '@template/db/generated/client/client';
-import { isSuperadmin, type Permissions, permissionsOfUser } from '@template/permissions';
+import {
+  installPermissions,
+  isSuperadmin,
+  type Permissions,
+  permissionsOfUser,
+} from '@template/permissions';
 import { type BuiltOwners, createPermissions } from '@template/permissions/client';
 import { type ActionRule, check } from '@template/permissions/rebac';
 import { groupBy, keyBy } from 'lodash-es';
 import { isTokenOwnerPresent } from '#/lib/context/fetchTokenContext';
 import type { TokenWithRelations } from '#/lib/context/types';
 import { activeUnexpiredTokenWhere } from '#/lib/permissions/admittedActors/fetchDelegateTokenIds';
-import { delegateOwnerPermissions } from '#/lib/permissions/ownerPermissions';
-import { installPermissionsFor } from '#/lib/permissions/userPermissions';
+import {
+  delegateOwnerPermissions,
+  leafUserIdOf,
+  narrowOwnerPermissionsToDelegate,
+} from '#/lib/permissions/ownerPermissions';
+import { setActingOnPermix } from '#/lib/permissions/userPermissions';
 import { fetchMembershipsOfUsers } from '#/modules/user/services/find';
 
 const nobody: Permissions = [];
@@ -30,8 +39,8 @@ const nobody: Permissions = [];
 /**
  * Batch-load candidate `User` and `Token` records (full memberships via `fetchMembershipsOfUsers`
  * and owner chains in one `hydrateMany`), memoize shared owner `Permissions` by object identity,
- * install sequentially through `installPermissionsFor` with one `BuiltOwners` map, and
- * root-confirm each candidate once with `check()` against the original hydrated record.
+ * install sequentially with one `BuiltOwners` map, and root-confirm each candidate once with
+ * `check()` against the original hydrated record.
  */
 export const fetchAndConfirmAdmittedActors = async ({
   model,
@@ -76,10 +85,8 @@ export const fetchAndConfirmAdmittedActors = async ({
 
   const allUserIds = new Set<string>(candidateUserIds);
   for (const token of tokensWithPresentOwner) {
-    if (token.ownerModel === 'User' && token.userId) allUserIds.add(token.userId);
-    if (token.ownerModel === 'Integration' && token.integration?.ownerModel === 'User') {
-      if (token.integration.userId) allUserIds.add(token.integration.userId);
-    }
+    const leafUserId = leafUserIdOf(token);
+    if (leafUserId) allUserIds.add(leafUserId);
   }
 
   const userIdsList = [...allUserIds];
@@ -104,16 +111,14 @@ export const fetchAndConfirmAdmittedActors = async ({
     return built;
   };
 
-  const permissionsForUserId = (userId: string): Permissions =>
-    memoizeOwnerPermissions(separatedKey('User', userId), () =>
-      Object.hasOwn(userById, userId)
-        ? permissionsOfUser(
-            userId,
-            organizationUsersByUserId[userId] ?? [],
-            spaceUsersByUserId[userId] ?? [],
-          )
-        : nobody,
-    );
+  const buildPermissionsForUserId = (userId: string): Permissions =>
+    Object.hasOwn(userById, userId)
+      ? permissionsOfUser(
+          userId,
+          organizationUsersByUserId[userId] ?? [],
+          spaceUsersByUserId[userId] ?? [],
+        )
+      : nobody;
 
   const builtOwners: BuiltOwners = new Map();
   const confirmedUsers: User[] = [];
@@ -124,16 +129,11 @@ export const fetchAndConfirmAdmittedActors = async ({
     if (!user) continue;
     if (!includeSuperadmins && isSuperadmin(user)) continue;
     const permix = createPermissions();
-    await installPermissionsFor(
-      permix,
-      {
-        user,
-        token: null,
-        organizationUsers: organizationUsersByUserId[userId] ?? [],
-        spaceUsers: spaceUsersByUserId[userId] ?? [],
-      },
-      { builtOwners, userPermissions: permissionsForUserId(user.id) },
+    await setActingOnPermix(permix, { user, token: null });
+    const userPermissions = memoizeOwnerPermissions(separatedKey('User', user.id), () =>
+      buildPermissionsForUserId(user.id),
     );
+    await installPermissions(permix, userPermissions, builtOwners);
     if (check(permix, model, hydratedRecord, actionOrRule, bridgeData)) {
       confirmedUsers.push(user);
     }
@@ -144,20 +144,16 @@ export const fetchAndConfirmAdmittedActors = async ({
       token.ownerModel === 'User' && token.userId ? (userById[token.userId] ?? null) : null;
     if (!includeSuperadmins && isSuperadmin(tokenUser)) continue;
     const permix = createPermissions();
+    await setActingOnPermix(permix, { user: tokenUser, token });
     const ownerPermissions = delegateOwnerPermissions(
       token,
-      permissionsForUserId,
+      buildPermissionsForUserId,
       memoizeOwnerPermissions,
     );
-    await installPermissionsFor(
+    await installPermissions(
       permix,
-      {
-        user: tokenUser,
-        token,
-        organizationUsers: tokenUser ? (organizationUsersByUserId[tokenUser.id] ?? []) : [],
-        spaceUsers: tokenUser ? (spaceUsersByUserId[tokenUser.id] ?? []) : [],
-      },
-      { builtOwners, delegateOwnerPermissions: ownerPermissions },
+      narrowOwnerPermissionsToDelegate(token, ownerPermissions),
+      builtOwners,
     );
     if (check(permix, model, hydratedRecord, actionOrRule, bridgeData)) {
       confirmedTokens.push(token);

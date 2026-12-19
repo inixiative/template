@@ -42,10 +42,11 @@ const fixedNowOf = (bridgeData?: Record<string, Record<string, unknown>[]>): Dat
  * Two-pass reverse authorization lookup for one record:
  * 1. Hydrates `record` once, fixes `actor:Clock`, and runs `admittedActors` to derive the static
  *    `requirement` and `entitlementCandidates` superset.
- * 2. Batches active matching entitlement tuples (intact `(resource, actions, sourceModel, sourceId, sourcePath)`),
- *    expands `full: true` delegates, loads full memberships and hydrated owner chains in batches
- *    (`hydrateMany`), installs shared owners once into one sequential `BuiltOwners` map, and
- *    root-confirms each candidate actor once with `check()` against the original hydrated record.
+ * 2. Batches not-deleted entitlement rows matching intact
+ *    `(resource, actions, sourceModel, sourceId, sourcePath)` tuples, expands `full: true`
+ *    delegates, loads full memberships and hydrated owner chains in batches (`hydrateMany`),
+ *    installs shared owners once into one sequential `BuiltOwners` map, and root-confirms each
+ *    candidate actor once with `check()` against the original hydrated record.
  */
 export const fetchAdmittedActors = async (
   model: AccessorName,

@@ -10,9 +10,10 @@ import { EntitlementResourceModel } from '@template/db/generated/client/enums';
 import { accessorOfResource, toModelName } from '@template/db/utils/modelNames';
 import type { EntitlementCandidate } from '@template/permissions/rebac';
 import {
-  type ActorCandidateIds,
+  type DelegateOwnerClause,
   fetchDelegateTokenIds,
 } from '#/lib/permissions/admittedActors/fetchDelegateTokenIds';
+import type { ActorCandidateIds } from '#/lib/permissions/admittedActors/fetchRequirementActorCandidateIds';
 
 const ENTITLEMENT_RESOURCE_MODELS = new Set<string>(Object.values(EntitlementResourceModel));
 
@@ -28,7 +29,7 @@ const entitlementResourceModelOf = (resource: string): EntitlementResourceModel 
  * intact `(resource, actions, sourceModel, sourceId, sourcePath)` tuples. Never splits `sourceId`
  * and `sourcePath` across independent lists.
  */
-const entitlementSourceMatchesWhere = (
+const entitlementSourcesWhere = (
   candidates: readonly EntitlementCandidate[],
 ): Prisma.EntitlementWhereInput | null => {
   const bySourceKey = new Map<
@@ -103,7 +104,7 @@ export const fetchEntitledActorCandidateIds = async (
   },
 ): Promise<ActorCandidateIds> => {
   const candidateIds: ActorCandidateIds = { userIds: new Set(), tokenIds: new Set() };
-  const where = entitlementSourceMatchesWhere(candidates);
+  const where = entitlementSourcesWhere(candidates);
   if (!where) return candidateIds;
 
   const rows = await db.entitlement.findMany({
@@ -139,29 +140,33 @@ export const fetchEntitledActorCandidateIds = async (
         break;
       case 'OrganizationUser':
         if (row.targetUserId) {
-          memberUserIds.add(row.targetUserId);
           if (includeUsers) candidateIds.userIds.add(row.targetUserId);
-          if (includeTokens && row.targetOrganizationId) {
-            organizationUserKeys.set(separatedKey(row.targetOrganizationId, row.targetUserId), {
-              organizationId: row.targetOrganizationId,
-              userId: row.targetUserId,
-            });
+          if (includeTokens) {
+            memberUserIds.add(row.targetUserId);
+            if (row.targetOrganizationId) {
+              organizationUserKeys.set(separatedKey(row.targetOrganizationId, row.targetUserId), {
+                organizationId: row.targetOrganizationId,
+                userId: row.targetUserId,
+              });
+            }
           }
         }
         break;
       case 'SpaceUser':
         if (row.targetUserId) {
-          memberUserIds.add(row.targetUserId);
           if (includeUsers) candidateIds.userIds.add(row.targetUserId);
-          if (includeTokens && row.targetOrganizationId && row.targetSpaceId) {
-            spaceUserKeys.set(
-              separatedKey(row.targetOrganizationId, row.targetSpaceId, row.targetUserId),
-              {
-                organizationId: row.targetOrganizationId,
-                spaceId: row.targetSpaceId,
-                userId: row.targetUserId,
-              },
-            );
+          if (includeTokens) {
+            memberUserIds.add(row.targetUserId);
+            if (row.targetOrganizationId && row.targetSpaceId) {
+              spaceUserKeys.set(
+                separatedKey(row.targetOrganizationId, row.targetSpaceId, row.targetUserId),
+                {
+                  organizationId: row.targetOrganizationId,
+                  spaceId: row.targetSpaceId,
+                  userId: row.targetUserId,
+                },
+              );
+            }
           }
         }
         break;
@@ -173,7 +178,7 @@ export const fetchEntitledActorCandidateIds = async (
   }
 
   if (includeTokens) {
-    const ownerClauses: Prisma.IntegrationWhereInput[] = [];
+    const ownerClauses: DelegateOwnerClause[] = [];
     if (memberUserIds.size > 0) {
       ownerClauses.push({ ownerModel: 'User', userId: { in: [...memberUserIds] } });
     }

@@ -37,10 +37,10 @@ import { delegateOwnerPermissions } from '#/lib/permissions/ownerPermissions';
 import { installPermissionsFor } from '#/lib/permissions/userPermissions';
 
 /**
- * Exhaustive ground-truth evaluator: installs every active User and every active Token (whose
+ * Exhaustive ground-truth evaluator: installs every not-deleted User and every active Token (whose
  * owner is present) via `installPermissionsFor` and evaluates `check()` on the hydrated record.
  */
-const groundTruthAdmittedActors = async (
+const fetchGroundTruthAdmittedActors = async (
   model: AccessorName,
   record: HydratedRecord,
   actionOrRule: ActionRule,
@@ -135,7 +135,7 @@ const expectFullParity = async (
       bridgeData,
       includeSuperadmins: options?.includeSuperadmins,
     }),
-    groundTruthAdmittedActors(model, record, actionOrRule, {
+    fetchGroundTruthAdmittedActors(model, record, actionOrRule, {
       bridgeData,
       includeSuperadmins: options?.includeSuperadmins,
     }),

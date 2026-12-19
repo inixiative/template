@@ -102,6 +102,19 @@ const fetchTenantsWithPermissionRules = async (
 ): Promise<TenantPermissionRulesRow[]> => {
   if (tenantModels.length === 0) return [];
   const db = c.get('db');
+  const fetchModelRows = (tenantModel: BindableOwnerModel): Promise<TenantPermissionRulesRow[]> =>
+    (
+      db.delegate(toAccessor(tenantModel)).findMany({
+        where: { tenantPermissionRules: { not: Prisma.DbNull } },
+        select: { id: true, tenantPermissionRules: true },
+      }) as Promise<{ id: string; tenantPermissionRules: unknown }[]>
+    ).then((rows) => rows.map((row) => ({ model: tenantModel, ...row })));
+
+  if (db.isInTxn()) {
+    const perTenantModel = await Promise.all(tenantModels.map(fetchModelRows));
+    return perTenantModel.flat();
+  }
+
   const { tenantPermissionRulesRowsByKey } = requestReflectionCacheOf(c);
   const deletedScopeKey = auditActorContext.includesDeleted() ? 'withDeleted' : 'withoutDeleted';
   const perTenantModel = await Promise.all(
@@ -109,17 +122,10 @@ const fetchTenantsWithPermissionRules = async (
       const cacheKey = separatedKey(deletedScopeKey, tenantModel);
       let pending = tenantPermissionRulesRowsByKey.get(cacheKey);
       if (!pending) {
-        pending = (
-          db.delegate(toAccessor(tenantModel)).findMany({
-            where: { tenantPermissionRules: { not: Prisma.DbNull } },
-            select: { id: true, tenantPermissionRules: true },
-          }) as Promise<{ id: string; tenantPermissionRules: unknown }[]>
-        )
-          .then((rows) => rows.map((row) => ({ model: tenantModel, ...row })))
-          .catch((error) => {
-            tenantPermissionRulesRowsByKey.delete(cacheKey);
-            throw error;
-          });
+        pending = fetchModelRows(tenantModel).catch((error) => {
+          tenantPermissionRulesRowsByKey.delete(cacheKey);
+          throw error;
+        });
         tenantPermissionRulesRowsByKey.set(cacheKey, pending);
       }
       return pending;
@@ -139,18 +145,15 @@ const fetchDistinctRowRuleShapes = async (
   if (resources.length === 0) return undefined;
 
   const db = c.get('db');
-  const rootHasDelegationCycle =
-    rootWhere && Object.keys(rootWhere).length > 0
-      ? hasDelegationCycleToRoot(rootModelName, rootResource, delegatedResources)
-      : false;
+  const hasRootWhere = Boolean(rootWhere && Object.keys(rootWhere).length > 0);
+  const rootHasDelegationCycle = hasRootWhere
+    ? hasDelegationCycleToRoot(rootModelName, rootResource, delegatedResources)
+    : false;
   const shapesByResource: Record<string, readonly Record<string, ActionRule>[]> = {};
   await Promise.all(
     resources.map(async (resource) => {
       const scopedWhere =
-        rootWhere &&
-        Object.keys(rootWhere).length > 0 &&
-        resource === rootResource &&
-        !rootHasDelegationCycle
+        hasRootWhere && resource === rootResource && !rootHasDelegationCycle
           ? rootWhere
           : undefined;
       const where = scopedWhere
@@ -231,7 +234,13 @@ export const fetchAdmittedRecordsWhere = async (
   });
 
   const plan = toPrisma(condition, { map: prismaMap, model: rootModelName });
-  return executePrismaPlan(plan, c.get('db') as unknown as Record<string, object>);
+  const reflectedWhere = await executePrismaPlan(
+    plan,
+    c.get('db') as unknown as Record<string, object>,
+  );
+  return options?.rootWhere && Object.keys(options.rootWhere).length > 0
+    ? andWhere([options.rootWhere, reflectedWhere])
+    : reflectedWhere;
 };
 
 /**
@@ -243,9 +252,7 @@ export const fetchSubmodelAdmittedRecordsWhere = async (
   actionOrRule: ActionRule = 'read',
 ): Promise<Record<string, unknown>> => {
   const { submodel } = pseudoRecordOfSubmodel(c);
-  const ownerWhere = submodelOwnerWhere(c);
-  const admittedWhere = await fetchAdmittedRecordsWhere(c, submodel, actionOrRule, {
-    rootWhere: ownerWhere,
+  return fetchAdmittedRecordsWhere(c, submodel, actionOrRule, {
+    rootWhere: submodelOwnerWhere(c),
   });
-  return andWhere([ownerWhere, admittedWhere]);
 };

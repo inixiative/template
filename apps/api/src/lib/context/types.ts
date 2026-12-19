@@ -18,7 +18,7 @@ import type {
   User,
 } from '@template/db/generated/client/client';
 
-export type IntegrationWithRelations = WithTargetEntitlements<Integration> & {
+type IntegrationWithRelations = WithTargetEntitlements<Integration> & {
   organizationUser?: OrganizationUserWithEntitlements | null;
   spaceUser?: SpaceUserWithEntitlements | null;
 };

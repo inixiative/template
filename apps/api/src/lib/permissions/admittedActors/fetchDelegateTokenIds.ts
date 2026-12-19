@@ -7,17 +7,25 @@
 import { db, type Prisma } from '@template/db';
 import type { Role } from '@template/db/generated/client/enums';
 
-export type ActorCandidateIds = {
-  userIds: Set<string>;
-  tokenIds: Set<string>;
-};
+export type DelegateAccessWhere =
+  | { full: true }
+  | { OR: [{ full: true }, { role: { in: Role[] } }] };
+
+export type DelegateOwnerClause = (
+  | { ownerModel: 'User'; userId: string | { in: string[] } }
+  | { ownerModel: 'Organization'; organizationId: string }
+  | { ownerModel: 'Space'; spaceId: string }
+  | { ownerModel: 'OrganizationUser'; organizationId: string; userId: string }
+  | { ownerModel: 'SpaceUser'; organizationId: string; spaceId: string; userId: string }
+) &
+  Partial<DelegateAccessWhere>;
 
 export const activeUnexpiredTokenWhere = (now: Date): Prisma.TokenWhereInput => ({
   isActive: true,
   OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
 });
 
-export const delegateAccessWhere = (roles: readonly Role[]): Prisma.IntegrationWhereInput =>
+export const delegateAccessWhere = (roles: readonly Role[]): DelegateAccessWhere =>
   roles.length === 0 ? { full: true } : { OR: [{ full: true }, { role: { in: [...roles] } }] };
 
 /**
@@ -26,7 +34,7 @@ export const delegateAccessWhere = (roles: readonly Role[]): Prisma.IntegrationW
  * active unexpired tokens.
  */
 export const fetchDelegateTokenIds = async (
-  ownerClauses: readonly Prisma.IntegrationWhereInput[],
+  ownerClauses: readonly DelegateOwnerClause[],
   {
     now,
     seedIntegrationIds = [],
@@ -52,15 +60,13 @@ export const fetchDelegateTokenIds = async (
   }
 
   const tokenOwnerClauses: Prisma.TokenWhereInput[] = [
-    ...(ownerClauses as Prisma.TokenWhereInput[]),
+    ...ownerClauses,
     ...(integrationIds.size > 0
       ? [
           {
             ownerModel: 'Integration' as const,
             integrationId: { in: [...integrationIds] },
-            ...(fullOnly
-              ? {}
-              : (delegateAccessWhere(integrationTokenRoles) as Prisma.TokenWhereInput)),
+            ...(fullOnly ? {} : delegateAccessWhere(integrationTokenRoles)),
           },
         ]
       : []),

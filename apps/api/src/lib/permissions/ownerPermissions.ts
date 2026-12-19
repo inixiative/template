@@ -5,12 +5,14 @@
  * @uses infrastructure:prisma
  */
 import { separatedKey } from '@inixiative/field-map';
-import type { StoredEntitlement } from '@template/db';
+import type {
+  OrganizationUserWithEntitlements,
+  SpaceUserWithEntitlements,
+  StoredEntitlement,
+} from '@template/db';
 import type {
   IntegrationOwnerModel,
-  OrganizationUser,
   Role,
-  SpaceUser,
   TokenOwnerModel,
 } from '@template/db/generated/client/client';
 import {
@@ -37,8 +39,8 @@ export type DelegatedRecord = {
   userId: string | null;
   organizationId: string | null;
   spaceId: string | null;
-  organizationUser?: OrganizationUser | null;
-  spaceUser?: SpaceUser | null;
+  organizationUser?: OrganizationUserWithEntitlements | null;
+  spaceUser?: SpaceUserWithEntitlements | null;
   integration?: (DelegatedRecord & PermissionsRow) | null;
 };
 
@@ -54,7 +56,7 @@ export const narrowOwnerPermissionsToDelegate = (
     entitlements: entitlementEntriesOfHolder(delegated),
   });
 
-const leafUserIdOf = (delegated: DelegatedRecord): string | null => {
+export const leafUserIdOf = (delegated: DelegatedRecord): string | null => {
   if (delegated.ownerModel === 'User') return delegated.userId;
   if (delegated.ownerModel === 'Integration' && delegated.integration) {
     return leafUserIdOf(delegated.integration);
@@ -62,12 +64,12 @@ const leafUserIdOf = (delegated: DelegatedRecord): string | null => {
   return null;
 };
 
-const uncachedBuild = (_key: string, build: () => Permissions): Permissions => build();
+const buildWithoutMemoizing = (_key: string, build: () => Permissions): Permissions => build();
 
 export const delegateOwnerPermissions = (
   delegated: DelegatedRecord,
   permissionsForUserId: (userId: string) => Permissions,
-  memoize: (key: string, build: () => Permissions) => Permissions = uncachedBuild,
+  memoize: (key: string, build: () => Permissions) => Permissions = buildWithoutMemoizing,
 ): Permissions => {
   const { organizationId, spaceId, userId, organizationUser, spaceUser, integration } = delegated;
   switch (delegated.ownerModel) {
@@ -108,19 +110,15 @@ export const delegateOwnerPermissions = (
       return spaceId
         ? memoize(separatedKey('Space', spaceId), () => spaceOwnerPermissions(spaceId))
         : nobody;
-    case 'Integration':
+    case 'Integration': {
       if (!integration) return nobody;
-      return integration.id
-        ? memoize(separatedKey('Integration', integration.id), () =>
-            narrowOwnerPermissionsToDelegate(
-              integration,
-              delegateOwnerPermissions(integration, permissionsForUserId, memoize),
-            ),
-          )
-        : narrowOwnerPermissionsToDelegate(
-            integration,
-            delegateOwnerPermissions(integration, permissionsForUserId, memoize),
-          );
+      const build = () =>
+        narrowOwnerPermissionsToDelegate(
+          integration,
+          delegateOwnerPermissions(integration, permissionsForUserId, memoize),
+        );
+      return integration.id ? memoize(separatedKey('Integration', integration.id), build) : build();
+    }
   }
 };
 

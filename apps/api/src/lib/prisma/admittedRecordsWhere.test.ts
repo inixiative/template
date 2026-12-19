@@ -689,14 +689,17 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
     expect(callsByAccessor.space).toBe(2);
     expect(callsByAccessor.user).toBe(2);
 
+    // Inside db.txn() on the same Context, memoization is bypassed so uncommitted writes are never cross-cached.
+    await db.txn(() => fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read'));
+    expect(callsByAccessor.organization).toBe(3);
+    expect(callsByAccessor.space).toBe(3);
+    expect(callsByAccessor.user).toBe(3);
+
+    // rootWhere is ANDed directly into the returned predicate so callers never need to re-AND it manually.
     const scopedWhere = await fetchAdmittedRecordsWhere(requestContext, 'contact', 'read', {
       rootWhere: { ownerModel: 'Organization', organizationId: organizationA.id },
     });
-    const organizationARows = await db.contact.findMany({
-      where: {
-        AND: [{ ownerModel: 'Organization', organizationId: organizationA.id }, scopedWhere],
-      },
-    });
+    const organizationARows = await db.contact.findMany({ where: scopedWhere });
     expect(organizationARows.map((row) => row.id)).toEqual([contactA.id]);
     expect(JSON.stringify(scopedWhere)).not.toContain('"label"');
   });
