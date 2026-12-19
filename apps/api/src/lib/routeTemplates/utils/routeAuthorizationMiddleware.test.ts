@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
+import { validateInternalSecret } from '#/middleware/validations/validateInternalSecret';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
 import { Modules } from '#/modules/modules';
 
@@ -39,9 +40,9 @@ describe('routeAuthorizationMiddleware', () => {
     ).toEqual([]);
   });
 
-  it('returns no middleware for internal routes', () => {
+  it('returns validateInternalSecret for internal routes', () => {
     expect(routeAuthorizationMiddlewareFor({ internal: true }, 'internalOrganizationRead')).toEqual(
-      [],
+      [validateInternalSecret],
     );
   });
 

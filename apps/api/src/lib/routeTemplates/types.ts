@@ -55,53 +55,71 @@ export type RouteArgs = Omit<RouteConfig, 'path' | 'method' | 'responses' | 'req
   selfAuthorized?: SelfAuthorizedRouteId;
 };
 
+/** Checks a ReBAC action or rule on the route's loaded record (`validatePermission`). */
+export type RecordPermissionAuthorization = {
+  permission: ActionRule;
+  submodelPermission?: never;
+  public?: never;
+  selfAuthorized?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Checks a ReBAC action on a pseudo submodel record placed under the loaded owner (`validateSubmodelPermission`). */
+export type SubmodelPermissionAuthorization = {
+  submodel: Module;
+  submodelPermission: Action;
+  permission?: never;
+  public?: never;
+  selfAuthorized?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Intentionally answers without authentication or permission checks (emits `x-public: true`). */
+export type PublicRouteAuthorization = {
+  public: true;
+  permission?: never;
+  submodelPermission?: never;
+  selfAuthorized?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Authorized in the controller or service; must match an entry in `modules/selfAuthorizedRoutes` (`x-self-authorized: <category>`). */
+export type SelfAuthorizedRouteAuthorization = {
+  selfAuthorized: SelfAuthorizedRouteId;
+  permission?: never;
+  submodelPermission?: never;
+  public?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Platform superadmin-only route (`validateSuperadmin`, mounted under `/api/admin`). */
+export type AdminRouteAuthorization = {
+  admin: true;
+  internal?: false;
+  permission?: never;
+  submodelPermission?: never;
+  public?: never;
+  selfAuthorized?: never;
+};
+
+/** Internal service-to-service route authenticated by `x-internal-secret` (`validateInternalSecret`, mounted under `/api/internal`). */
+export type InternalRouteAuthorization = {
+  internal: true;
+  admin?: false;
+  permission?: never;
+  submodelPermission?: never;
+  public?: never;
+  selfAuthorized?: never;
+};
+
 export type RouteAuthorization =
-  | {
-      permission: ActionRule;
-      submodelPermission?: never;
-      public?: never;
-      selfAuthorized?: never;
-      admin?: false;
-      internal?: false;
-    }
-  | {
-      submodel: Module;
-      submodelPermission: Action;
-      permission?: never;
-      public?: never;
-      selfAuthorized?: never;
-      admin?: false;
-      internal?: false;
-    }
-  | {
-      public: true;
-      permission?: never;
-      submodelPermission?: never;
-      selfAuthorized?: never;
-      admin?: false;
-      internal?: false;
-    }
-  | {
-      selfAuthorized: SelfAuthorizedRouteId;
-      permission?: never;
-      submodelPermission?: never;
-      public?: never;
-      admin?: false;
-      internal?: false;
-    }
-  | {
-      admin: true;
-      internal?: false;
-      permission?: never;
-      submodelPermission?: never;
-      public?: never;
-      selfAuthorized?: never;
-    }
-  | {
-      internal: true;
-      admin?: false;
-      permission?: never;
-      submodelPermission?: never;
-      public?: never;
-      selfAuthorized?: never;
-    };
+  | RecordPermissionAuthorization
+  | SubmodelPermissionAuthorization
+  | PublicRouteAuthorization
+  | SelfAuthorizedRouteAuthorization
+  | AdminRouteAuthorization
+  | InternalRouteAuthorization;

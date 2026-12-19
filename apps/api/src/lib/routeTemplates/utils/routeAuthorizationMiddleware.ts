@@ -7,6 +7,7 @@
 import type { MiddlewareHandler } from 'hono';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { AUTHORIZATION_KEYS } from '#/lib/routeTemplates/utils/routeAuthorization';
+import { validateInternalSecret } from '#/middleware/validations/validateInternalSecret';
 import { validatePermission } from '#/middleware/validations/validatePermission';
 import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
@@ -54,6 +55,7 @@ export const routeAuthorizationMiddleware = (
     return [];
   }
   if (args.admin) return [validateSuperadmin];
+  if (args.internal) return [validateInternalSecret];
   if (args.permission !== undefined) return [validatePermission(args.permission)];
   if (args.submodelPermission !== undefined) {
     return [validateSubmodelPermission(args.submodelPermission)];
