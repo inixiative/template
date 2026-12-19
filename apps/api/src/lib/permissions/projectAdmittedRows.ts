@@ -17,10 +17,12 @@ import { uniq } from 'lodash-es';
 const fetchEntitlementLensesById = async (paths: Admission[]) => {
   const ids = uniq(paths.flat(2).filter((id) => id !== null));
   if (!ids.length) return new Map<string, never>();
-  const rows = await db.entitlement.findMany({
-    where: { id: { in: ids }, deletedAt: null, sourceDeletedAt: null },
-    select: { id: true, resource: true, lens: true },
-  });
+  const rows = await db.withoutDeleted(() =>
+    db.entitlement.findMany({
+      where: { id: { in: ids }, sourceDeletedAt: null },
+      select: { id: true, resource: true, lens: true },
+    }),
+  );
   return new Map(rows.map((row) => [row.id, row]));
 };
 
