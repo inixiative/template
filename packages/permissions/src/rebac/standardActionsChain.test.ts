@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { reachableFrom } from '@inixiative/permissions';
+import { resourceDelegationActions } from '@inixiative/permissions';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
 
@@ -11,17 +11,17 @@ const notStandard: Partial<Record<string, string[]>> = {
   'db:SpaceUser': ['operate → manage', 'operate → own'],
 };
 
-describe('on every resource, each standard action reaches every higher one it defines, unless the model declares otherwise (R105)', () => {
+describe('on every resource, each standard action delegates to every higher one it defines, unless the model declares otherwise (R105)', () => {
   for (const [resource, permission] of Object.entries(schemaMap.permissions)) {
     const defined = standardActions.filter((action) => permission?.actions[action] !== undefined);
     it(resource, () => {
-      const unreached = defined.flatMap((action, rank) =>
+      const missing = defined.flatMap((action, rank) =>
         defined
           .slice(rank + 1)
-          .filter((higher) => !reachableFrom(schemaMap, resource, action).has(higher))
+          .filter((higher) => !resourceDelegationActions(schemaMap, resource, action).has(higher))
           .map((higher) => `${action} → ${higher}`),
       );
-      expect(unreached).toEqual(notStandard[resource] ?? []);
+      expect(missing).toEqual(notStandard[resource] ?? []);
     });
   }
 });

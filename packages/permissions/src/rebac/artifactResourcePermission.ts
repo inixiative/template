@@ -22,7 +22,7 @@ import {
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerModelIsOneOf,
-  ownerPrivateRead,
+  ownerPrivateReadBranches,
   ownerTenant,
   roleHeldVia,
   rowIsThereAnd,
@@ -234,7 +234,7 @@ const placementSharedAccess = (allowInherit: boolean): ActionRule[] => [
 ];
 
 const placementAccessRead = (allowInherit: boolean): ActionRule => ({
-  any: [...placementSharedAccess(allowInherit), ownerPrivateRead('containerArtifact.')],
+  any: [...placementSharedAccess(allowInherit), ...ownerPrivateReadBranches('containerArtifact.')],
 });
 
 export const artifactPlacementResourcePermission: ResourcePermission = {

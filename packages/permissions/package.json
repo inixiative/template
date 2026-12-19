@@ -10,7 +10,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
-    "./permix": "./src/permix.ts",
     "./actorFromRecordOmittingSensitiveFields": "./src/actorFromRecordOmittingSensitiveFields.ts",
     "./entitlementRows": "./src/entitlementRows.ts",
     "./lens/mergeProjections": "./src/lens/mergeProjections.ts",
@@ -22,8 +21,8 @@
     "./transitions/*": "./src/transitions/*"
   },
   "dependencies": {
-    "@inixiative/field-map": "^0.1.2",
-    "@inixiative/permissions": "^0.30.0",
+    "@inixiative/field-map": "^0.1.3",
+    "@inixiative/permissions": "^1.1.0",
     "@inixiative/transitions": "^0.10.0",
     "@template/db": "workspace:*",
     "@template/shared": "workspace:*",
