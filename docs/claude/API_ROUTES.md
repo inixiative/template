@@ -118,6 +118,8 @@ import { readRoute, createRoute, updateRoute, deleteRoute, actionRoute } from '#
 | `sanitizeKeys` | string[] | Keys to strip from body before Prisma |
 | `filterLens` | LensNarrowing | Lens narrowing — controls **filter surface** (which fields are searchable, enum value subsets, server-enforced where). NOT response shape — that's `responseSchema`. |
 
+`operationId` is always derived by `buildOperationId` (omitted from `RouteArgs` so callers cannot override it), and `{param}` segments inside `action` are ignored when building the ID.
+
 ### Examples
 
 ```typescript

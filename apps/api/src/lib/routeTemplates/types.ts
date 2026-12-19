@@ -27,7 +27,10 @@ export type RouteForbid = {
   batch?: boolean;
 };
 
-export type RouteArgs = Omit<RouteConfig, 'path' | 'method' | 'responses' | 'request'> & {
+export type RouteArgs = Omit<
+  RouteConfig,
+  'path' | 'method' | 'responses' | 'request' | 'operationId'
+> & {
   model: Module;
   submodel?: Module;
   action?: string;

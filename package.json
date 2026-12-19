@@ -61,6 +61,7 @@
     "check:fe": "inixiative-config bounded -- bun run check:fe:all",
     "check": "inixiative-config bounded -- bun run check:all",
     "cleanup-scan:record": "./scripts/cleanup-scan/record.sh",
+    "check:lockfile": "test -s bun.lock && bun install --frozen-lockfile --dry-run --ignore-scripts",
     "check:setup": "bun run generate:frontend && bun run db:generate && bun run generate:sdk",
     "lint": "biome check . && bun run lint:postBiome",
     "lint:postBiome": "./scripts/lint/run-post-biome-checks.sh",
