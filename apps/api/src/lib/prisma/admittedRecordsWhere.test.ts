@@ -614,18 +614,18 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
     );
   });
 
-  it('memoizes tenantPermissionRules per request across parallel fetchAdmittedRecordsWhere calls and scopes rootWhere rowRuleShapes', async () => {
-    const { entity: orgA } = await createOrganization();
-    const { entity: orgB } = await createOrganization();
+  it('memoizes tenantPermissionRules per request (isolated by soft-delete scope) and scopes rootWhere rowRuleShapes', async () => {
+    const { entity: organizationA } = await createOrganization();
+    const { entity: organizationB } = await createOrganization();
     const { entity: contactA } = await createContact({
       ownerModel: 'Organization',
-      organizationId: orgA.id,
+      organizationId: organizationA.id,
       type: 'website',
       value: { url: 'https://a.example.com' },
     });
     const { entity: contactB } = await createContact({
       ownerModel: 'Organization',
-      organizationId: orgB.id,
+      organizationId: organizationB.id,
       type: 'website',
       value: { url: 'https://b.example.com' },
     });
@@ -633,7 +633,6 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
       where: { id: contactA.id },
       data: { permissionRules: { read: true } },
     });
-    // Distinct shape in orgB should NOT be queried into orgA's rootWhere-scoped reflection
     await db.contact.update({
       where: { id: contactB.id },
       data: {
@@ -648,13 +647,12 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
       spaceUsers: [],
     });
 
-    // Track delegate.findMany calls across two parallel calls sharing the same request Context (ownerArtifactsQuery pattern)
     const callsByAccessor: Record<string, number> = {};
-    const origDelegate = db.delegate.bind(db);
+    const originalDelegate = db.delegate.bind(db);
     const countingDb = Object.create(db, {
       delegate: {
         value: (accessor: AccessorName) => {
-          const delegate = origDelegate(accessor);
+          const delegate = originalDelegate(accessor);
           return new Proxy(delegate, {
             get(target, prop, receiver) {
               if (prop === 'findMany') {
@@ -669,7 +667,7 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
         },
       },
     });
-    const ctx = {
+    const requestContext = {
       get: (key: string) => {
         if (key === 'permix') return strangerPermix;
         if (key === 'db') return countingDb;
@@ -678,23 +676,28 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
     } as unknown as Context<AppEnv>;
 
     await Promise.all([
-      fetchAdmittedRecordsWhere(ctx, 'artifact', 'read'),
-      fetchAdmittedRecordsWhere(ctx, 'artifact', 'manage'),
+      fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read'),
+      fetchAdmittedRecordsWhere(requestContext, 'artifact', 'manage'),
     ]);
-    // Each tenant model queried ONCE per request, not twice!
     expect(callsByAccessor.organization).toBe(1);
     expect(callsByAccessor.space).toBe(1);
     expect(callsByAccessor.user).toBe(1);
 
-    // rootWhere-scoped Contact reflection sees only orgA's rowRuleShapes and matches orgA's contactA
-    const scopedWhere = await fetchAdmittedRecordsWhere(ctx, 'contact', 'read', {
-      rootWhere: { ownerModel: 'Organization', organizationId: orgA.id },
+    // Switching soft-delete scope on the same Context must not reuse the withoutDeleted entry.
+    await db.withDeleted(() => fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read'));
+    expect(callsByAccessor.organization).toBe(2);
+    expect(callsByAccessor.space).toBe(2);
+    expect(callsByAccessor.user).toBe(2);
+
+    const scopedWhere = await fetchAdmittedRecordsWhere(requestContext, 'contact', 'read', {
+      rootWhere: { ownerModel: 'Organization', organizationId: organizationA.id },
     });
-    const orgARows = await db.contact.findMany({
-      where: { AND: [{ ownerModel: 'Organization', organizationId: orgA.id }, scopedWhere] },
+    const organizationARows = await db.contact.findMany({
+      where: {
+        AND: [{ ownerModel: 'Organization', organizationId: organizationA.id }, scopedWhere],
+      },
     });
-    expect(orgARows.map((r) => r.id)).toEqual([contactA.id]);
-    // The unscoped shape from orgB (`label === 'b'`) must NOT appear in orgA's reflected where
+    expect(organizationARows.map((row) => row.id)).toEqual([contactA.id]);
     expect(JSON.stringify(scopedWhere)).not.toContain('"label"');
   });
 });

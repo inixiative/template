@@ -47,12 +47,35 @@ const spaceUsersOf = (userId: string): Promise<SpaceUserWithEntitlements[]> =>
     () =>
       db.withoutDeleted(() =>
         db.spaceUser.findMany({
-          where: { userId, space: {} },
+          where: { userId, space: { organization: {} } },
           include: includeTargetEntitlements('SpaceUser'),
         }),
       ),
     USER_CACHE_TTL,
   );
+
+export const fetchMembershipsOfUsers = async (
+  userIds: readonly string[],
+): Promise<{
+  organizationUsers: OrganizationUserWithEntitlements[];
+  spaceUsers: SpaceUserWithEntitlements[];
+}> => {
+  if (userIds.length === 0) return { organizationUsers: [], spaceUsers: [] };
+  const ids = [...userIds];
+  return db.withoutDeleted(async () => {
+    const [organizationUsers, spaceUsers] = await Promise.all([
+      db.organizationUser.findMany({
+        where: { userId: { in: ids }, organization: {} },
+        include: includeTargetEntitlements('OrganizationUser'),
+      }) as Promise<OrganizationUserWithEntitlements[]>,
+      db.spaceUser.findMany({
+        where: { userId: { in: ids }, space: { organization: {} } },
+        include: includeTargetEntitlements('SpaceUser'),
+      }) as Promise<SpaceUserWithEntitlements[]>,
+    ]);
+    return { organizationUsers, spaceUsers };
+  });
+};
 
 const spacesOfOrganization = (organizationId: string): Promise<Space[]> =>
   fetchThroughCache(

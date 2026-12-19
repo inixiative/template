@@ -6,35 +6,31 @@
  */
 import { type AccessorName, db, type HydratedRecord, hydrate } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
+import { ActorModel } from '@template/permissions';
 import { type ActionRule, admittedActors } from '@template/permissions/rebac';
+import { omit } from 'lodash-es';
 import type { TokenWithRelations } from '#/lib/context/types';
-import {
-  type ConfirmationMetrics,
-  confirmAdmittedActors,
-} from '#/lib/permissions/admittedActors/confirmAdmittedActors';
-import { discoverEntitledActors } from '#/lib/permissions/admittedActors/discoverEntitledActors';
-import { discoverRequirementActors } from '#/lib/permissions/admittedActors/discoverRequirementActors';
+import { fetchAndConfirmAdmittedActors } from '#/lib/permissions/admittedActors/fetchAndConfirmAdmittedActors';
+import { fetchEntitledActorCandidateIds } from '#/lib/permissions/admittedActors/fetchEntitledActorCandidateIds';
+import { fetchRequirementActorCandidateIds } from '#/lib/permissions/admittedActors/fetchRequirementActorCandidateIds';
 
-export type AdmittedActorKind = 'User' | 'Token';
+const MANAGED_ACTOR_BRIDGE_KEYS = [
+  'actor:Acting',
+  ...Object.values(ActorModel).map((model) => `actor:${model}`),
+];
 
 export type FetchAdmittedActorsOptions = {
-  /** Which effective actor kinds to return (default: both `['User', 'Token']`). */
-  actorKinds?: readonly AdmittedActorKind[];
+  /** Which effective actor models to return (default: both `[ActorModel.User, ActorModel.Token]`). */
+  actorModels?: readonly ActorModel[];
   /** Optional `bridgeData` fixed for both passes (e.g. `actor:Clock`). */
   bridgeData?: Record<string, Record<string, unknown>[]>;
   /** Include platform superadmins (default: `true`). */
   includeSuperadmins?: boolean;
-  /** Set `true` when `record` is already hydrated via `hydrate` / `hydrateMany`. */
-  hydrated?: boolean;
 };
 
 export type AdmittedActorsResult = {
   users: User[];
   tokens: TokenWithRelations[];
-  metrics: ConfirmationMetrics & {
-    entitlementCandidateCount: number;
-    matchedEntitlementRowCount: number;
-  };
 };
 
 const fixedNowOf = (bridgeData?: Record<string, Record<string, unknown>[]>): Date => {
@@ -49,7 +45,7 @@ const fixedNowOf = (bridgeData?: Record<string, Record<string, unknown>[]>): Dat
  * 2. Batches active matching entitlement tuples (intact `(resource, actions, sourceModel, sourceId, sourcePath)`),
  *    expands `full: true` delegates, loads full memberships and hydrated owner chains in batches
  *    (`hydrateMany`), installs shared owners once into one sequential `BuiltOwners` map, and
- *    root-confirms each candidate actor once with `check()` against the original hydrated subject.
+ *    root-confirms each candidate actor once with `check()` against the original hydrated record.
  */
 export const fetchAdmittedActors = async (
   model: AccessorName,
@@ -57,89 +53,68 @@ export const fetchAdmittedActors = async (
   actionOrRule: ActionRule,
   options?: FetchAdmittedActorsOptions,
 ): Promise<AdmittedActorsResult> => {
-  const actorKinds = options?.actorKinds ?? ['User', 'Token'];
-  const wantUsers = actorKinds.includes('User');
-  const wantTokens = actorKinds.includes('Token');
+  const actorModels = options?.actorModels ?? [ActorModel.User, ActorModel.Token];
+  const includeUsers = actorModels.includes(ActorModel.User);
+  const includeTokens = actorModels.includes(ActorModel.Token);
   const includeSuperadmins = options?.includeSuperadmins ?? true;
 
-  if (!wantUsers && !wantTokens) {
-    return {
-      users: [],
-      tokens: [],
-      metrics: {
-        entitlementCandidateCount: 0,
-        matchedEntitlementRowCount: 0,
-        candidateUserCount: 0,
-        candidateTokenCount: 0,
-        confirmedUserCount: 0,
-        confirmedTokenCount: 0,
-        uniqueOwnersBuilt: 0,
-      },
-    };
+  if (!includeUsers && !includeTokens) {
+    return { users: [], tokens: [] };
   }
 
   return db.withoutDeleted(async () => {
     const now = fixedNowOf(options?.bridgeData);
     const fixedBridgeData: Record<string, Record<string, unknown>[]> = {
-      ...options?.bridgeData,
+      ...omit(options?.bridgeData, MANAGED_ACTOR_BRIDGE_KEYS),
       'actor:Clock': [{ now }],
     };
-    const pass1BridgeData: Record<string, Record<string, unknown>[]> =
-      wantUsers !== wantTokens
-        ? { ...fixedBridgeData, 'actor:Acting': [{ model: wantUsers ? 'User' : 'Token' }] }
+    const reflectionBridgeData: Record<string, Record<string, unknown>[]> =
+      includeUsers !== includeTokens
+        ? {
+            ...fixedBridgeData,
+            'actor:Acting': [{ model: includeUsers ? ActorModel.User : ActorModel.Token }],
+          }
         : fixedBridgeData;
 
-    const hydratedRecord = options?.hydrated ? record : await hydrate(model, record);
+    const hydratedRecord = await hydrate(model, record);
     const { requirement, entitlementCandidates } = admittedActors(
       model,
       hydratedRecord,
       actionOrRule,
-      pass1BridgeData,
+      reflectionBridgeData,
     );
 
-    const [requirementActors, entitledResult] = await Promise.all([
-      discoverRequirementActors(requirement, {
-        wantUsers,
-        wantTokens,
+    const [requirementActors, entitledActors] = await Promise.all([
+      fetchRequirementActorCandidateIds(requirement, {
+        includeUsers,
+        includeTokens,
         includeSuperadmins,
         now,
       }),
       requirement === true || entitlementCandidates.length === 0
-        ? Promise.resolve({
-            actors: { userIds: new Set<string>(), tokenIds: new Set<string>() },
-            matchedEntitlementRowCount: 0,
-          })
-        : discoverEntitledActors(entitlementCandidates, {
-            wantUsers,
-            wantTokens,
+        ? Promise.resolve({ userIds: new Set<string>(), tokenIds: new Set<string>() })
+        : fetchEntitledActorCandidateIds(entitlementCandidates, {
+            includeUsers,
+            includeTokens,
             now,
           }),
     ]);
 
     const candidateUserIds = new Set<string>(requirementActors.userIds);
-    for (const id of entitledResult.actors.userIds) candidateUserIds.add(id);
+    for (const id of entitledActors.userIds) candidateUserIds.add(id);
 
     const candidateTokenIds = new Set<string>(requirementActors.tokenIds);
-    for (const id of entitledResult.actors.tokenIds) candidateTokenIds.add(id);
+    for (const id of entitledActors.tokenIds) candidateTokenIds.add(id);
 
-    const confirmed = await confirmAdmittedActors({
+    return fetchAndConfirmAdmittedActors({
       model,
       hydratedRecord,
       actionOrRule,
-      checkBridgeData: fixedBridgeData,
+      bridgeData: fixedBridgeData,
       candidateUserIds,
       candidateTokenIds,
+      includeSuperadmins,
       now,
     });
-
-    return {
-      users: confirmed.users,
-      tokens: confirmed.tokens,
-      metrics: {
-        entitlementCandidateCount: entitlementCandidates.length,
-        matchedEntitlementRowCount: entitledResult.matchedEntitlementRowCount,
-        ...confirmed.metrics,
-      },
-    };
   });
 };

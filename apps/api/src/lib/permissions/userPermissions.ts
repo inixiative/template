@@ -11,9 +11,10 @@ import {
   actorFromRecordOmittingSensitiveFields,
   installPermissions,
   isSuperadmin,
+  type Permissions,
   permissionsOfUser,
 } from '@template/permissions';
-import { createPermissions, type Permix } from '@template/permissions/client';
+import { type BuiltOwners, createPermissions, type Permix } from '@template/permissions/client';
 import type { TokenWithRelations } from '#/lib/context/types';
 import {
   fetchPermissionsOfDelegateOwner,
@@ -26,20 +27,33 @@ type Acting = Pick<UserWithRelations, 'organizationUsers' | 'spaceUsers'> & {
   token: TokenWithRelations | null;
 };
 
+export type InstallPermissionsOptions = {
+  builtOwners?: BuiltOwners;
+  userPermissions?: Permissions;
+  delegateOwnerPermissions?: Permissions;
+};
+
 export const installPermissionsFor = async (
   permix: Permix,
   { user, token, organizationUsers, spaceUsers }: Acting,
+  options?: InstallPermissionsOptions,
 ) => {
   await permix.setup([], { replace: true });
   if (token) permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.Token, token));
   else if (user) permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.User, user));
   permix.setSuperadmin(isSuperadmin(user));
 
-  const usersPermissions = permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers);
-  if (!token) return installPermissions(permix, usersPermissions);
+  const usersPermissions =
+    options?.userPermissions ?? permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers);
+  if (!token) return installPermissions(permix, usersPermissions, options?.builtOwners);
   const owner =
-    token.ownerModel === 'User' ? usersPermissions : await fetchPermissionsOfDelegateOwner(token);
-  await installPermissions(permix, narrowOwnerPermissionsToDelegate(token, owner));
+    options?.delegateOwnerPermissions ??
+    (token.ownerModel === 'User' ? usersPermissions : await fetchPermissionsOfDelegateOwner(token));
+  await installPermissions(
+    permix,
+    narrowOwnerPermissionsToDelegate(token, owner),
+    options?.builtOwners,
+  );
 };
 
 export const fetchPermixForUser = async (userId: string): Promise<Permix | null> => {

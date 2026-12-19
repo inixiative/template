@@ -9,7 +9,6 @@ import {
   cacheKey,
   db,
   fetchThroughCache,
-  type HydratedRecord,
   hydrate,
   includeTargetEntitlements,
   toAccessor,
@@ -30,8 +29,10 @@ const memberParts: Partial<Record<TokenOwnerModel, readonly string[]>> = {
   SpaceUser: ['organization', 'organizationUser', 'space', 'user'],
 };
 
-export const ownerIsPresent = (token: HydratedRecord & Token): boolean => {
-  const owner = token[toAccessor(token.ownerModel)] as HydratedRecord | undefined;
+export const isTokenOwnerPresent = (
+  token: Pick<Token, 'ownerModel'> & Record<string, unknown>,
+): boolean => {
+  const owner = token[toAccessor(token.ownerModel)] as Record<string, unknown> | undefined;
   return Boolean(owner) && (memberParts[token.ownerModel] ?? []).every((part) => owner?.[part]);
 };
 
@@ -53,7 +54,7 @@ export const fetchTokenContext = async (keyHash: string): Promise<TokenSignIn | 
   if (row.expiresAt && row.expiresAt <= new Date()) return null;
 
   const token = await hydrate('token', row);
-  if (!ownerIsPresent(token)) return null;
+  if (!isTokenOwnerPresent(token)) return null;
 
   const user =
     token.ownerModel === 'User' && token.userId ? await findUserWithRelations(token.userId) : null;

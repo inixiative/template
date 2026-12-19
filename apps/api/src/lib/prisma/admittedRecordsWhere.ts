@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses primitive:authz
  */
-import { fieldOf, modelOf, separatedKey } from '@inixiative/field-map';
+import { fieldOf, separatedKey } from '@inixiative/field-map';
 import { andWhere, executePrismaPlan, toPrisma } from '@inixiative/json-rules';
 import {
   type AccessorName,
@@ -12,11 +12,13 @@ import {
   type ModelName,
   modelNames,
   Prisma,
+  relationsOfModel,
   resourceOfModel,
   toAccessor,
   toModelName,
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { auditActorContext } from '@template/db/lib/auditActorContext';
 import {
   BIND_NAME_BY_OWNER_MODEL,
   type BindableOwnerModel,
@@ -45,32 +47,34 @@ const RESOURCES_WITH_PERMISSION_RULES = modelNames
   .filter((modelName) => fieldOf(prismaMap, modelName, 'permissionRules') !== undefined)
   .map((modelName) => resourceOfModel(modelName));
 
-const SELF_REFERENTIAL_MODELS = new Set<ModelName>(
-  modelNames.filter((modelName) => {
-    const model = modelOf(prismaMap, modelName);
-    if (!model) return false;
-    return Object.values(model.fields).some(
-      (field) => field.kind === 'object' && field.type === modelName,
-    );
-  }),
-);
+const hasDelegationCycleToRoot = (
+  rootModelName: ModelName,
+  rootResource: string,
+  delegatedResources: ReadonlySet<string>,
+): boolean =>
+  relationsOfModel(rootModelName).some((relation) => relation.targetModel === rootModelName) ||
+  [...delegatedResources].some(
+    (resource) =>
+      resource !== rootResource &&
+      relationDelegationResources(schemaMap, resource).has(rootResource),
+  );
 
 type RequestReflectionCache = {
-  tenantsByModel: Map<BindableOwnerModel, Promise<TenantPermissionRulesRow[]>>;
-  rowRuleShapesByKey: Map<string, Promise<readonly Record<string, ActionRule>[]>>;
+  db: object;
+  tenantPermissionRulesRowsByKey: Map<string, Promise<TenantPermissionRulesRow[]>>;
 };
 
 const requestReflectionCaches = new WeakMap<Context<AppEnv>, RequestReflectionCache>();
 
-const requestCacheOf = (c: Context<AppEnv>): RequestReflectionCache => {
-  let cache = requestReflectionCaches.get(c);
-  if (!cache) {
-    cache = {
-      tenantsByModel: new Map(),
-      rowRuleShapesByKey: new Map(),
-    };
-    requestReflectionCaches.set(c, cache);
-  }
+const requestReflectionCacheOf = (c: Context<AppEnv>): RequestReflectionCache => {
+  const client = c.get('db');
+  const existing = requestReflectionCaches.get(c);
+  if (existing && existing.db === client) return existing;
+  const cache: RequestReflectionCache = {
+    db: client,
+    tenantPermissionRulesRowsByKey: new Map(),
+  };
+  requestReflectionCaches.set(c, cache);
   return cache;
 };
 
@@ -87,7 +91,7 @@ export type AdmittedRecordsWhereOptions = {
   bridgeData?: Record<string, Record<string, unknown>[]>;
   /**
    * Optional Prisma `where` already ANDed onto the root `model` (e.g. `submodelOwnerWhere(c)`),
-   * used to scope root-only `permissionRules` distinct shape reads without dropping delegated rows.
+   * used to scope root-only `permissionRules` distinct shape reads on acyclic models.
    */
   rootWhere?: Record<string, unknown>;
 };
@@ -98,10 +102,12 @@ const fetchTenantsWithPermissionRules = async (
 ): Promise<TenantPermissionRulesRow[]> => {
   if (tenantModels.length === 0) return [];
   const db = c.get('db');
-  const { tenantsByModel } = requestCacheOf(c);
+  const { tenantPermissionRulesRowsByKey } = requestReflectionCacheOf(c);
+  const deletedScopeKey = auditActorContext.includesDeleted() ? 'withDeleted' : 'withoutDeleted';
   const perTenantModel = await Promise.all(
     tenantModels.map((tenantModel) => {
-      let pending = tenantsByModel.get(tenantModel);
+      const cacheKey = separatedKey(deletedScopeKey, tenantModel);
+      let pending = tenantPermissionRulesRowsByKey.get(cacheKey);
       if (!pending) {
         pending = (
           db.delegate(toAccessor(tenantModel)).findMany({
@@ -111,10 +117,10 @@ const fetchTenantsWithPermissionRules = async (
         )
           .then((rows) => rows.map((row) => ({ model: tenantModel, ...row })))
           .catch((error) => {
-            tenantsByModel.delete(tenantModel);
+            tenantPermissionRulesRowsByKey.delete(cacheKey);
             throw error;
           });
-        tenantsByModel.set(tenantModel, pending);
+        tenantPermissionRulesRowsByKey.set(cacheKey, pending);
       }
       return pending;
     }),
@@ -127,12 +133,16 @@ const fetchDistinctRowRuleShapes = async (
   resources: readonly string[],
   rootResource: string,
   rootModelName: ModelName,
+  delegatedResources: ReadonlySet<string>,
   rootWhere?: Record<string, unknown>,
 ): Promise<Record<string, readonly Record<string, ActionRule>[]> | undefined> => {
   if (resources.length === 0) return undefined;
 
   const db = c.get('db');
-  const { rowRuleShapesByKey } = requestCacheOf(c);
+  const rootHasDelegationCycle =
+    rootWhere && Object.keys(rootWhere).length > 0
+      ? hasDelegationCycleToRoot(rootModelName, rootResource, delegatedResources)
+      : false;
   const shapesByResource: Record<string, readonly Record<string, ActionRule>[]> = {};
   await Promise.all(
     resources.map(async (resource) => {
@@ -140,34 +150,20 @@ const fetchDistinctRowRuleShapes = async (
         rootWhere &&
         Object.keys(rootWhere).length > 0 &&
         resource === rootResource &&
-        !SELF_REFERENTIAL_MODELS.has(rootModelName)
+        !rootHasDelegationCycle
           ? rootWhere
           : undefined;
-      const cacheKey = scopedWhere ? separatedKey(resource, JSON.stringify(scopedWhere)) : resource;
-      let pending = rowRuleShapesByKey.get(cacheKey);
-      if (!pending) {
-        const where = scopedWhere
-          ? andWhere([scopedWhere, { permissionRules: { not: Prisma.DbNull } }])
-          : { permissionRules: { not: Prisma.DbNull } };
-        pending = (
-          db.delegate(accessorOfResource(resource)).findMany({
-            where,
-            select: { permissionRules: true },
-            distinct: ['permissionRules'],
-          }) as Promise<{ permissionRules: unknown }[]>
-        )
-          .then((rows) =>
-            rows
-              .map((row) => row.permissionRules)
-              .filter((value): value is Record<string, ActionRule> => isPlainObject(value)),
-          )
-          .catch((error) => {
-            rowRuleShapesByKey.delete(cacheKey);
-            throw error;
-          });
-        rowRuleShapesByKey.set(cacheKey, pending);
-      }
-      shapesByResource[resource] = await pending;
+      const where = scopedWhere
+        ? andWhere([scopedWhere, { permissionRules: { not: Prisma.DbNull } }])
+        : { permissionRules: { not: Prisma.DbNull } };
+      const rows = (await db.delegate(accessorOfResource(resource)).findMany({
+        where,
+        select: { permissionRules: true },
+        distinct: ['permissionRules'],
+      })) as { permissionRules: unknown }[];
+      shapesByResource[resource] = rows
+        .map((row) => row.permissionRules)
+        .filter((value): value is Record<string, ActionRule> => isPlainObject(value));
     }),
   );
   return shapesByResource;
@@ -207,6 +203,7 @@ export const fetchAdmittedRecordsWhere = async (
         rowRuleResources,
         rootResource,
         rootModelName,
+        delegatedResources,
         options?.rootWhere,
       ),
     ]);

@@ -25,12 +25,15 @@ import {
   createToken,
   createUser,
 } from '@template/db/test';
+import { ActorModel } from '@template/permissions';
 import { createPermissions } from '@template/permissions/client';
 import { type ActionRule, check } from '@template/permissions/rebac';
 import { actingAsTheRecordsIntegration } from '@template/permissions/rebac/rebacSchemaRules';
-import { ownerIsPresent } from '#/lib/context/fetchTokenContext';
+import { isTokenOwnerPresent } from '#/lib/context/fetchTokenContext';
 import type { TokenWithRelations } from '#/lib/context/types';
 import { fetchAdmittedActors } from '#/lib/permissions/admittedActors/fetchAdmittedActors';
+import { activeUnexpiredTokenWhere } from '#/lib/permissions/admittedActors/fetchDelegateTokenIds';
+import { delegateOwnerPermissions } from '#/lib/permissions/ownerPermissions';
 import { installPermissionsFor } from '#/lib/permissions/userPermissions';
 
 /**
@@ -59,7 +62,7 @@ const groundTruthAdmittedActors = async (
     const includeSuperadmins = options?.includeSuperadmins ?? true;
 
     const allUsers = await db.user.findMany();
-    const allOrgUsers = (await db.organizationUser.findMany({
+    const allOrganizationUsers = (await db.organizationUser.findMany({
       where: { organization: {} },
       include: includeTargetEntitlements('OrganizationUser'),
     })) as OrganizationUserWithEntitlements[];
@@ -75,39 +78,40 @@ const groundTruthAdmittedActors = async (
       await installPermissionsFor(permix, {
         user,
         token: null,
-        organizationUsers: allOrgUsers.filter((m) => m.userId === user.id),
-        spaceUsers: allSpaceUsers.filter((m) => m.userId === user.id),
+        organizationUsers: allOrganizationUsers.filter((member) => member.userId === user.id),
+        spaceUsers: allSpaceUsers.filter((member) => member.userId === user.id),
       });
       if (check(permix, model, hydratedRecord, actionOrRule, fixedBridgeData)) {
         userIds.push(user.id);
       }
     }
 
-    const rawTokens = (await db.token.findMany({
-      where: { isActive: true, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+    const tokens = (await db.token.findMany({
+      where: activeUnexpiredTokenWhere(now),
       include: includeTargetEntitlements('Token'),
     })) as WithTargetEntitlements<Token>[];
-    const hydratedTokens = await hydrateMany('token', rawTokens);
-    const userById = new Map<string, User>(allUsers.map((u) => [u.id, u]));
+    const hydratedTokens = (await hydrateMany('token', tokens)) as unknown as TokenWithRelations[];
+    const userById = new Map<string, User>(allUsers.map((user) => [user.id, user]));
 
     const tokenIds: string[] = [];
     for (const token of hydratedTokens) {
-      if (!ownerIsPresent(token as unknown as HydratedRecord & Token)) continue;
-      const typedToken = token as unknown as TokenWithRelations;
+      if (!isTokenOwnerPresent(token)) continue;
       const tokenUser =
-        typedToken.ownerModel === 'User' && typedToken.userId
-          ? (userById.get(typedToken.userId) ?? null)
-          : null;
+        token.ownerModel === 'User' && token.userId ? (userById.get(token.userId) ?? null) : null;
       if (!includeSuperadmins && tokenUser?.platformRole === PlatformRole.superadmin) continue;
       const permix = createPermissions();
       await installPermissionsFor(permix, {
         user: tokenUser,
-        token: typedToken,
-        organizationUsers: tokenUser ? allOrgUsers.filter((m) => m.userId === tokenUser.id) : [],
-        spaceUsers: tokenUser ? allSpaceUsers.filter((m) => m.userId === tokenUser.id) : [],
+        token,
+        organizationUsers: tokenUser
+          ? allOrganizationUsers.filter((member) => member.userId === tokenUser.id)
+          : [],
+        spaceUsers: tokenUser
+          ? allSpaceUsers.filter((member) => member.userId === tokenUser.id)
+          : [],
       });
       if (check(permix, model, hydratedRecord, actionOrRule, fixedBridgeData)) {
-        tokenIds.push(typedToken.id);
+        tokenIds.push(token.id);
       }
     }
 
@@ -137,11 +141,11 @@ const expectFullParity = async (
     }),
   ]);
   expect(
-    actual.users.map((u) => u.id),
+    actual.users.map((user) => user.id),
     `${label} users`,
   ).toEqual(expected.userIds);
   expect(
-    actual.tokens.map((t) => t.id),
+    actual.tokens.map((token) => token.id),
     `${label} tokens`,
   ).toEqual(expected.tokenIds);
   return actual;
@@ -164,39 +168,42 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       role: null,
       full: false,
     });
-    const { entity: superadminOrgSeat } = await createOrganizationUser(
+    const { entity: superadminOrganizationUser } = await createOrganizationUser(
       { role: 'viewer' },
       { organization: organizationB, user: superadmin },
     );
     // An OrganizationUser-owned token of a superadmin does NOT get superadmin bypass.
-    const { entity: superadminOrgSeatToken } = await createToken({
+    const { entity: superadminOrganizationUserToken } = await createToken({
       ownerModel: 'OrganizationUser',
       organizationId: organizationB.id,
       userId: superadmin.id,
       role: 'viewer',
       full: false,
     });
-    expect(superadminOrgSeat.id).toBeTruthy();
+    expect(superadminOrganizationUser.id).toBeTruthy();
 
-    const { entity: ownerSeatA, context: ownerCtxA } = await createOrganizationUser(
+    const { entity: organizationOwnerUserA, context: ownerContextA } = await createOrganizationUser(
       { role: 'owner' },
       { organization: organizationA },
     );
-    const { entity: viewerSeatA, context: viewerCtxA } = await createOrganizationUser(
-      { role: 'viewer' },
-      { organization: organizationA },
-    );
-    const { entity: strangerOrgSeatB } = await createOrganizationUser(
+    const { entity: viewerOrganizationUserA, context: viewerContextA } =
+      await createOrganizationUser({ role: 'viewer' }, { organization: organizationA });
+    const { entity: strangerOrganizationUserB } = await createOrganizationUser(
       { role: 'owner' },
       { organization: organizationB },
     );
-    expect(strangerOrgSeatB.id).toBeTruthy();
+    expect(strangerOrganizationUserB.id).toBeTruthy();
 
-    // Private org project: owner reads via role; viewer does NOT read unless entitled.
     const { entity: privateProject } = await createProject({
       ownerModel: 'Organization',
       organizationId: organizationA.id,
       readAccess: 'private',
+      operateAccess: 'private',
+    });
+    const { entity: publicProject } = await createProject({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      readAccess: 'public',
       operateAccess: 'private',
     });
     const { entity: otherProject } = await createProject({
@@ -206,40 +213,37 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       operateAccess: 'private',
     });
 
-    // Entitled viewer member on privateProject via OrganizationUser entitlement
-    const { entity: entitledViewerSeat, context: entitledViewerCtx } = await createOrganizationUser(
-      {
-        role: 'viewer',
-        entitlements: [
-          {
-            sourceModel: 'Project',
-            sourceId: privateProject.id,
-            resource: 'Project',
-            actions: ['read'],
-          },
-        ],
-      },
-      { organization: organizationA },
-    );
-    // Full delegate token on entitledViewer User -> INHERITS entitlement without its own entitlement row
+    const { entity: entitledViewerOrganizationUser, context: entitledViewerContext } =
+      await createOrganizationUser(
+        {
+          role: 'viewer',
+          entitlements: [
+            {
+              sourceModel: 'Project',
+              sourceId: privateProject.id,
+              resource: 'Project',
+              actions: ['read'],
+            },
+          ],
+        },
+        { organization: organizationA },
+      );
     const { entity: fullUserToken } = await createToken({
       ownerModel: 'User',
-      userId: entitledViewerCtx.user.id,
+      userId: entitledViewerContext.user.id,
       full: true,
       role: null,
     });
-    // Capped delegate token on entitledViewer User -> does NOT inherit entitlement
     const { entity: cappedUserToken } = await createToken({
       ownerModel: 'User',
-      userId: entitledViewerCtx.user.id,
+      userId: entitledViewerContext.user.id,
       full: false,
       role: 'owner',
     });
-    // Full Integration -> Full Token chain on entitledViewer OrganizationUser -> INHERITS entitlement
     const { entity: fullIntegration } = await createIntegration({
       ownerModel: 'OrganizationUser',
       organizationId: organizationA.id,
-      userId: entitledViewerSeat.userId,
+      userId: entitledViewerOrganizationUser.userId,
       full: true,
       role: null,
     });
@@ -249,7 +253,6 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       full: true,
       role: null,
     });
-    // Capped token on fullIntegration -> drops inherited entitlements
     const { entity: cappedIntegrationToken } = await createToken({
       ownerModel: 'Integration',
       integrationId: fullIntegration.id,
@@ -257,12 +260,10 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       role: 'owner',
     });
 
-    // Integration backed by ownerSeatA (owner role) holding an entitlement on privateProject,
-    // delegated to a non-full Token holding its OWN entitlement on privateProject
     const { entity: backedIntegration } = await createIntegration({
       ownerModel: 'OrganizationUser',
       organizationId: organizationA.id,
-      userId: ownerSeatA.userId,
+      userId: organizationOwnerUserA.userId,
       full: false,
       role: null,
       entitlements: [
@@ -288,22 +289,20 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
         },
       ],
     });
-    // Expired and inactive tokens must never be admitted
     const { entity: expiredToken } = await createToken({
       ownerModel: 'User',
-      userId: ownerCtxA.user.id,
+      userId: ownerContextA.user.id,
       full: true,
       role: null,
       expiresAt: new Date(Date.now() - 60_000),
     });
     const { entity: inactiveToken } = await createToken({
       ownerModel: 'User',
-      userId: ownerCtxA.user.id,
+      userId: ownerContextA.user.id,
       full: true,
       role: null,
       isActive: false,
     });
-    // Unrelated entitlement on otherProject (must not leak onto privateProject)
     const { entity: unrelatedToken } = await createToken({
       ownerModel: 'Organization',
       organizationId: organizationA.id,
@@ -320,8 +319,8 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     });
     expect([
       spaceA.id,
-      viewerSeatA.id,
-      viewerCtxA.user.id,
+      viewerOrganizationUserA.id,
+      viewerContextA.user.id,
       expiredToken.id,
       inactiveToken.id,
       unrelatedToken.id,
@@ -334,55 +333,71 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       record,
       'read',
     );
-    expect(before.users.map((u) => u.id)).toContain(superadmin.id);
-    expect(before.users.map((u) => u.id)).toContain(ownerCtxA.user.id);
-    expect(before.users.map((u) => u.id)).toContain(entitledViewerCtx.user.id);
-    expect(before.users.map((u) => u.id)).not.toContain(viewerCtxA.user.id);
-    expect(before.tokens.map((t) => t.id)).toContain(superadminUserToken.id);
-    expect(before.tokens.map((t) => t.id)).not.toContain(superadminOrgSeatToken.id);
-    expect(before.tokens.map((t) => t.id)).toContain(fullUserToken.id);
-    expect(before.tokens.map((t) => t.id)).not.toContain(cappedUserToken.id);
-    expect(before.tokens.map((t) => t.id)).toContain(fullIntegrationToken.id);
-    expect(before.tokens.map((t) => t.id)).not.toContain(cappedIntegrationToken.id);
-    expect(before.tokens.map((t) => t.id)).toContain(directEntitledToken.id);
+    expect(before.users.map((user) => user.id)).toContain(superadmin.id);
+    expect(before.users.map((user) => user.id)).toContain(ownerContextA.user.id);
+    expect(before.users.map((user) => user.id)).toContain(entitledViewerContext.user.id);
+    expect(before.users.map((user) => user.id)).not.toContain(viewerContextA.user.id);
+    expect(before.tokens.map((token) => token.id)).toContain(superadminUserToken.id);
+    expect(before.tokens.map((token) => token.id)).not.toContain(
+      superadminOrganizationUserToken.id,
+    );
+    expect(before.tokens.map((token) => token.id)).toContain(fullUserToken.id);
+    expect(before.tokens.map((token) => token.id)).not.toContain(cappedUserToken.id);
+    expect(before.tokens.map((token) => token.id)).toContain(fullIntegrationToken.id);
+    expect(before.tokens.map((token) => token.id)).not.toContain(cappedIntegrationToken.id);
+    expect(before.tokens.map((token) => token.id)).toContain(directEntitledToken.id);
 
-    // Superadmin exclusion
-    const noSuper = await expectFullParity(
+    // Superadmin exclusion on BOTH private and public (requirement === true) records
+    const noSuperPrivate = await expectFullParity(
       'privateProject read (no superadmins)',
       'project',
       record,
       'read',
       { includeSuperadmins: false },
     );
-    expect(noSuper.users.map((u) => u.id)).not.toContain(superadmin.id);
-    expect(noSuper.tokens.map((t) => t.id)).not.toContain(superadminUserToken.id);
+    expect(noSuperPrivate.users.map((user) => user.id)).not.toContain(superadmin.id);
+    expect(noSuperPrivate.tokens.map((token) => token.id)).not.toContain(superadminUserToken.id);
 
-    // Live revocation: demote ownerSeatA from owner -> viewer (breaks backedIntegration -> directEntitledToken)
+    const noSuperPublic = await expectFullParity(
+      'publicProject read (no superadmins, requirement === true)',
+      'project',
+      publicProject as unknown as HydratedRecord,
+      'read',
+      { includeSuperadmins: false },
+    );
+    expect(noSuperPublic.users.map((user) => user.id)).not.toContain(superadmin.id);
+    expect(noSuperPublic.tokens.map((token) => token.id)).not.toContain(superadminUserToken.id);
+
+    // Live revocation: demote organizationOwnerUserA from owner -> viewer
     await db.organizationUser.update({
-      where: { id: ownerSeatA.id },
+      where: { id: organizationOwnerUserA.id },
       data: { role: 'viewer' },
     });
     const afterDemote = await expectFullParity(
-      'privateProject read after demoting backing owner',
+      'privateProject read after demoting organizationOwnerUserA',
       'project',
       record,
       'read',
     );
-    expect(afterDemote.tokens.map((t) => t.id)).not.toContain(directEntitledToken.id);
-    expect(afterDemote.users.map((u) => u.id)).not.toContain(ownerCtxA.user.id);
+    expect(afterDemote.tokens.map((token) => token.id)).not.toContain(directEntitledToken.id);
+    expect(afterDemote.users.map((user) => user.id)).not.toContain(ownerContextA.user.id);
 
-    // Soft-delete entitledViewerSeat and verify even inside db.withDeleted() it stays excluded
+    // Soft-delete entitledViewerOrganizationUser and verify even inside db.withDeleted() it stays excluded
     await db.organizationUser.update({
-      where: { id: entitledViewerSeat.id },
+      where: { id: entitledViewerOrganizationUser.id },
       data: { deletedAt: new Date() },
     });
     const insideWithDeleted = await db.withDeleted(() =>
       fetchAdmittedActors('project', record, 'read'),
     );
-    expect(insideWithDeleted.users.map((u) => u.id)).not.toContain(entitledViewerCtx.user.id);
-    expect(insideWithDeleted.tokens.map((t) => t.id)).not.toContain(fullIntegrationToken.id);
+    expect(insideWithDeleted.users.map((user) => user.id)).not.toContain(
+      entitledViewerContext.user.id,
+    );
+    expect(insideWithDeleted.tokens.map((token) => token.id)).not.toContain(
+      fullIntegrationToken.id,
+    );
     await expectFullParity(
-      'privateProject read after soft-deleting seat',
+      'privateProject read after soft-deleting organizationUser',
       'project',
       record,
       'read',
@@ -400,13 +415,12 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       operateAccess: 'private',
     });
 
-    // User with TWO memberships: OrganizationUser(viewer) + SpaceUser(entitled on spaceProject)
     const { entity: multiUser } = await createUser();
-    const { entity: orgSeat } = await createOrganizationUser(
+    const { entity: organizationUser } = await createOrganizationUser(
       { role: 'viewer' },
       { organization, user: multiUser },
     );
-    const { entity: spaceSeat } = await createSpaceUser(
+    const { entity: spaceUser } = await createSpaceUser(
       {
         role: 'viewer',
         entitlements: [
@@ -418,35 +432,32 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
           },
         ],
       },
-      { organization, space, organizationUser: orgSeat, user: multiUser },
+      { organization, space, organizationUser, user: multiUser },
     );
 
-    // Rule combining an Organization grant AND a Project read (requires BOTH memberships together!)
     const combinedRule: ActionRule = {
       all: [{ rel: 'organization', action: 'read' }, 'read'],
     };
     const combined = await expectFullParity(
-      'combined org read + project read (multi-membership all)',
+      'combined organization read + project read (multi-membership all)',
       'project',
       spaceProject as unknown as HydratedRecord,
       combinedRule,
     );
-    expect(combined.users.map((u) => u.id)).toContain(multiUser.id);
+    expect(combined.users.map((user) => user.id)).toContain(multiUser.id);
 
-    // Two independent backing paths for a User-owned Integration -> Token:
-    // User holds BOTH SpaceUser(owner) AND OrganizationUser(owner).
-    const { entity: dualOwner } = await createUser();
-    const { entity: dualOrgSeat } = await createOrganizationUser(
+    const { entity: dualRoleOwnerUser } = await createUser();
+    const { entity: dualOrganizationUser } = await createOrganizationUser(
       { role: 'owner' },
-      { organization, user: dualOwner },
+      { organization, user: dualRoleOwnerUser },
     );
-    const { entity: dualSpaceSeat } = await createSpaceUser(
+    const { entity: dualSpaceUser } = await createSpaceUser(
       { role: 'owner' },
-      { organization, space, organizationUser: dualOrgSeat, user: dualOwner },
+      { organization, space, organizationUser: dualOrganizationUser, user: dualRoleOwnerUser },
     );
     const { entity: dualIntegration } = await createIntegration({
       ownerModel: 'User',
-      userId: dualOwner.id,
+      userId: dualRoleOwnerUser.id,
       full: false,
       role: null,
       entitlements: [
@@ -465,7 +476,6 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       full: true,
       role: null,
     });
-    // Swapped (sourceId, sourcePath) mismatch trap: anchor at organization.id with wrong sourcePath 'space'
     const { entity: swappedPathToken } = await createToken({
       ownerModel: 'Organization',
       organizationId: organization.id,
@@ -482,40 +492,44 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       ],
     });
 
-    expect(spaceSeat.id).toBeTruthy();
+    expect(spaceUser.id).toBeTruthy();
     const beforeDual = await expectFullParity(
       'dual backing paths before revocation',
       'project',
       spaceProject as unknown as HydratedRecord,
       'read',
     );
-    expect(beforeDual.tokens.map((t) => t.id)).toContain(dualToken.id);
-    expect(beforeDual.tokens.map((t) => t.id)).not.toContain(swappedPathToken.id);
+    expect(beforeDual.tokens.map((token) => token.id)).toContain(dualToken.id);
+    expect(beforeDual.tokens.map((token) => token.id)).not.toContain(swappedPathToken.id);
 
-    // Revoke branch 1 (demote SpaceUser): OrganizationUser(owner) still backs spaceProject!
-    await db.spaceUser.update({ where: { id: dualSpaceSeat.id }, data: { role: 'viewer' } });
+    await db.spaceUser.update({ where: { id: dualSpaceUser.id }, data: { role: 'viewer' } });
     const afterBranch1 = await expectFullParity(
       'dual backing paths after revoking branch 1 only',
       'project',
       spaceProject as unknown as HydratedRecord,
       'read',
     );
-    expect(afterBranch1.tokens.map((t) => t.id)).toContain(dualToken.id);
+    expect(afterBranch1.tokens.map((token) => token.id)).toContain(dualToken.id);
 
-    // Revoke branch 2 (demote OrganizationUser): now dualToken loses access!
-    await db.organizationUser.update({ where: { id: dualOrgSeat.id }, data: { role: 'viewer' } });
+    await db.organizationUser.update({
+      where: { id: dualOrganizationUser.id },
+      data: { role: 'viewer' },
+    });
     const afterBranch2 = await expectFullParity(
       'dual backing paths after revoking both branches',
       'project',
       spaceProject as unknown as HydratedRecord,
       'read',
     );
-    expect(afterBranch2.tokens.map((t) => t.id)).not.toContain(dualToken.id);
+    expect(afterBranch2.tokens.map((token) => token.id)).not.toContain(dualToken.id);
   });
 
   it('scales with batches and shared owners (zero per-holder SQL) across 25 holders sharing one upstream Integration', async () => {
     const { entity: organization } = await createOrganization();
-    const { entity: ownerSeat } = await createOrganizationUser({ role: 'owner' }, { organization });
+    const { entity: ownerOrganizationUser } = await createOrganizationUser(
+      { role: 'owner' },
+      { organization },
+    );
     const { entity: project } = await createProject({
       ownerModel: 'Organization',
       organizationId: organization.id,
@@ -525,7 +539,7 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     const { entity: sharedIntegration } = await createIntegration({
       ownerModel: 'OrganizationUser',
       organizationId: organization.id,
-      userId: ownerSeat.userId,
+      userId: ownerOrganizationUser.userId,
       full: false,
       role: null,
       entitlements: [
@@ -540,7 +554,7 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
 
     const holderCount = 25;
     const holderTokens: string[] = [];
-    for (let i = 0; i < holderCount; i++) {
+    for (let index = 0; index < holderCount; index++) {
       const { entity: token } = await createToken({
         ownerModel: 'Integration',
         integrationId: sharedIntegration.id,
@@ -558,9 +572,7 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       holderTokens.push(token.id);
     }
 
-    // Count Prisma findMany / findFirst / findUnique operations during fetchAdmittedActors
     let queryCount = 0;
-    const origDelegate = db.delegate.bind(db);
     const delegates = [
       'user',
       'token',
@@ -587,29 +599,38 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
         });
       }
     }
-    const restore = () => {
-      for (const fn of originals) fn();
-    };
-    void origDelegate;
-
     let result: Awaited<ReturnType<typeof fetchAdmittedActors>>;
     try {
       result = await fetchAdmittedActors('project', project as unknown as HydratedRecord, 'read', {
-        actorKinds: ['Token'],
+        actorModels: [ActorModel.Token],
         includeSuperadmins: false,
       });
     } finally {
-      restore();
+      for (const restore of originals) restore();
     }
 
-    expect(result.tokens.map((t) => t.id).sort()).toEqual(holderTokens.sort());
-    // Must NOT scale with the 25 holders: bounded by a small constant number of batched queries!
+    expect(result.tokens.map((token) => token.id).sort()).toEqual(holderTokens.sort());
     expect(queryCount).toBeLessThanOrEqual(12);
-    // All 25 tokens share ONE sharedIntegration -> ONE OrganizationUser owner (<= 3 unique owners built, NOT 25!)
-    expect(result.metrics.uniqueOwnersBuilt).toBeLessThanOrEqual(3);
+    // Verify shared upstream Integration memoizes to ONE Permissions reference (BuiltOwners identity).
+    const cache = new Map<string, ReturnType<typeof delegateOwnerPermissions>>();
+    const memoize = (key: string, build: () => ReturnType<typeof delegateOwnerPermissions>) => {
+      const existing = cache.get(key);
+      if (existing) return existing;
+      const built = build();
+      cache.set(key, built);
+      return built;
+    };
+    const [firstToken, secondToken] = result.tokens;
+    expect(firstToken && secondToken).toBeTruthy();
+    if (firstToken && secondToken) {
+      const firstOwner = delegateOwnerPermissions(firstToken, () => [], memoize);
+      const secondOwner = delegateOwnerPermissions(secondToken, () => [], memoize);
+      expect(firstOwner).toBe(secondOwner);
+      expect(cache.size).toBe(2); // Integration + OrganizationUser
+    }
   });
 
-  it('handles row permissionRules, tenantPermissionRules, and actingAsTheRecordsIntegration rules in parity with check()', async () => {
+  it('handles row permissionRules, tenantPermissionRules, actingAsTheRecordsIntegration, and actor:Acting comparisons in parity with check()', async () => {
     const { entity: organization } = await createOrganization();
     const { entity: targetUser } = await createUser({ email: 'target-rule@example.com' });
     const { entity: otherUser } = await createUser({ email: 'other-rule@example.com' });
@@ -650,7 +671,7 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       openContact as unknown as HydratedRecord,
       'read',
     );
-    expect(openResult.users.map((u) => u.id)).toContain(otherUser.id);
+    expect(openResult.users.map((user) => user.id)).toContain(otherUser.id);
 
     const targetedResult = await expectFullParity(
       'targeted Contact via actor:User.email row permissionRule',
@@ -658,10 +679,9 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       userTargetedContact as unknown as HydratedRecord,
       'read',
     );
-    expect(targetedResult.users.map((u) => u.id)).toContain(targetUser.id);
-    expect(targetedResult.users.map((u) => u.id)).not.toContain(otherUser.id);
+    expect(targetedResult.users.map((user) => user.id)).toContain(targetUser.id);
+    expect(targetedResult.users.map((user) => user.id)).not.toContain(otherUser.id);
 
-    // actingAsTheRecordsIntegration: pure { rule } admitting an Integration-owned Token with no grant/entitlement
     const { entity: integrationA } = await createIntegration({
       ownerModel: 'Organization',
       organizationId: organization.id,
@@ -680,23 +700,65 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     const { entity: matchingToken } = await createToken({
       ownerModel: 'Integration',
       integrationId: integrationA.id,
+      name: 'Token',
       full: false,
       role: null,
     });
     const { entity: otherIntegrationToken } = await createToken({
       ownerModel: 'Integration',
       integrationId: integrationB.id,
+      name: 'Other',
       full: false,
       role: null,
     });
 
+    // Even if caller passes stale actor:Acting in bridgeData, Pass 1 and Pass 2 stay aligned.
     const integrationRuleResult = await expectFullParity(
       'IntegrationResource actingAsTheRecordsIntegration',
       'integrationResource',
       resourceA as unknown as HydratedRecord,
       actingAsTheRecordsIntegration,
+      { bridgeData: { 'actor:Acting': [{ model: ActorModel.User }] } },
     );
-    expect(integrationRuleResult.tokens.map((t) => t.id)).toContain(matchingToken.id);
-    expect(integrationRuleResult.tokens.map((t) => t.id)).not.toContain(otherIntegrationToken.id);
+    expect(integrationRuleResult.tokens.map((token) => token.id)).toContain(matchingToken.id);
+    expect(integrationRuleResult.tokens.map((token) => token.id)).not.toContain(
+      otherIntegrationToken.id,
+    );
+
+    // Value-side actor:Acting.model comparison & flipped field-side actor:Acting.model comparison
+    const valueSideActingRule: ActionRule = {
+      rule: {
+        all: [
+          { field: 'actor:Token.name', operator: 'exists' },
+          { field: 'actor:Token.name', operator: 'equals', path: 'actor:Acting.model' },
+        ],
+      },
+    };
+    const valueSideResult = await expectFullParity(
+      'value-side actor:Acting.model comparison',
+      'integrationResource',
+      resourceA as unknown as HydratedRecord,
+      valueSideActingRule,
+    );
+    expect(valueSideResult.tokens.map((token) => token.id)).toContain(matchingToken.id);
+    expect(valueSideResult.tokens.map((token) => token.id)).not.toContain(otherIntegrationToken.id);
+
+    const flippedActingRule: ActionRule = {
+      rule: {
+        all: [
+          { field: 'actor:Acting.model', operator: 'exists' },
+          { field: 'actor:Token.name', operator: 'exists' },
+          { field: 'actor:Acting.model', operator: 'equals', path: 'actor:Token.name' },
+        ],
+      },
+    };
+    const flippedResult = await expectFullParity(
+      'flipped field-side actor:Acting.model comparison',
+      'integrationResource',
+      resourceA as unknown as HydratedRecord,
+      flippedActingRule,
+    );
+    expect(flippedResult.tokens.map((token) => token.id)).toContain(matchingToken.id);
+    expect(flippedResult.tokens.map((token) => token.id)).not.toContain(otherIntegrationToken.id);
   });
 });
