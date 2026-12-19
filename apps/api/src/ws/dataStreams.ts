@@ -48,6 +48,7 @@ export const openDataStream = async (ws: WSSocket, stream: string): Promise<void
   if (!connectionsById.has(ws.data.connectionId)) return;
   if (!isOpenableStreamName(stream)) return rejectDataStream(ws, stream, 'rejected');
   subscribeToStream(ws, stream);
+  const { accessChangeCount } = ws.data;
   const held: string[] = [];
   ws.data.heldAppends.set(stream, held);
 
@@ -57,7 +58,7 @@ export const openDataStream = async (ws: WSSocket, stream: string): Promise<void
   });
   if (!connectionsById.has(ws.data.connectionId)) return;
 
-  if (ws.data.heldAppends.get(stream) !== held) return;
+  if (accessChangeCount !== ws.data.accessChangeCount) return;
   if (read.access !== 'granted') return rejectDataStream(ws, stream, read.access);
   ws.data.heldAppends.delete(stream);
   sendTo(ws, { type: 'opened', stream });

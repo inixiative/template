@@ -249,9 +249,9 @@ A probe that throws closes its stream as retryable and the re-authorization cont
 ### When access changes
 
 The socket access hook collects affected users in the write transaction. After commit and cache
-invalidation, the writer interrupts local subscriptions and publishes one notice on the existing
-Redis channel. A worker publishes the same notice without holding any sockets. Rollbacks discard it.
-The notice carries user IDs, never credentials. Each API instance checks its connected clients.
+invalidation, the writer interrupts local subscriptions and publishes one socket access change on the existing
+Redis channel. A worker publishes the same change without holding any sockets. Rollbacks discard it.
+The change carries user IDs, never credentials. Each API instance checks its connected clients.
 It includes spoofed identities and credentials without a user because a change can affect the
 actor behind a delegation. Changes without a known user, including tenant-wide rules, interrupt
 all local subscriptions. Activity timestamps alone do not interrupt anything.
@@ -263,7 +263,7 @@ The client opens or subscribes again with its current credential, so the route m
 No operation enumerates offline users or computes reverse permissions for each delivered frame.
 
 User JWT rotation changes `jwtVersion`. Bearer tokens are checked for revocation and expiry.
-A socket can receive an event between commit and receipt of the notice. If Redis misses a notice,
+A socket can receive an event between commit and receipt of the change. If Redis drops a change,
 the periodic check remains the fallback for channels and streams. It also catches time-based expiry.
 Queue delays and cache freshness affect that window. A committed change cannot retract a frame
 already sent to the network.

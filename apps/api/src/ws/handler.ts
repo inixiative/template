@@ -42,7 +42,7 @@ export const acceptWebSocket = (req: Request, server: WSServer): Response | unde
     channels: new Set(),
     streams: new Set(),
     heldAppends: new Map(),
-    accessVersion: 0,
+    accessChangeCount: 0,
     latestStreamFrames: new Map(),
     connectedAt: now,
     lastPing: now,
@@ -115,10 +115,10 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
       return;
     }
     case 'subscribe': {
-      const { accessVersion } = ws.data;
+      const { accessChangeCount } = ws.data;
       const access = await probeChannelAccess(ws.data.headers, msg.channel);
       if (!connectionsById.has(ws.data.connectionId)) return;
-      if (accessVersion !== ws.data.accessVersion || access === 'retryable') {
+      if (accessChangeCount !== ws.data.accessChangeCount || access === 'retryable') {
         sendTo(ws, retryableErrorFrame(msg));
         return;
       }

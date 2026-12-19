@@ -8,7 +8,7 @@ import type { SerializedQueue } from '@template/shared/utils';
 import type { ServerWebSocket } from 'bun';
 
 export type WSData = {
-  accessVersion: number;
+  accessChangeCount: number;
   connectionId: string; // unique per connection (multiple tabs = multiple ids)
   userId: string | null; // effective identity: real, or spoofed-as; null = anonymous
   headers: Record<string, string>; // the credential behind `userId`, shaped as the HTTP surface expects

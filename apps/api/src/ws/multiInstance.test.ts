@@ -54,7 +54,7 @@ describe('ws data streams across API instances (real Redis, one process per inst
       await api.send({ op: 'hold', stream, connectionId: 'revoked', userId: 'revoked' });
       await api.send({ op: 'hold', stream, connectionId: 'allowed', userId: 'allowed' });
     }
-    await worker.send({ op: 'socketAccess', userIds: ['revoked'] });
+    await worker.send({ op: 'socketAccessChange', userIds: ['revoked'] });
     await worker.send({ op: 'append', stream, ids: ['later'] });
     for (const api of [apiA, apiB]) {
       expect(appendIds(await waitForFrames(api, 'allowed', 1))).toEqual(['later']);

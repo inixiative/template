@@ -19,7 +19,7 @@ import type { WSOutbound } from '#/ws/types';
 const WS_CHANNEL = 'ws:broadcast';
 
 type PubSubMessage =
-  | { type: 'socketAccess'; userIds: string[] | null; origin: string }
+  | { type: 'socketAccessChange'; userIds: string[] | null; origin: string }
   | { type: 'channel'; target: string; event: WSOutbound }
   | { type: 'broadcast'; event: WSOutbound }
   | { type: 'stream'; target: string; userIds?: string[]; seqs: number[]; append: StreamAppend }
@@ -83,7 +83,7 @@ const deliverStreamAppend = ({
 
 const deliverLocal = (message: PubSubMessage): void => {
   switch (message.type) {
-    case 'socketAccess':
+    case 'socketAccessChange':
       if (message.origin !== INSTANCE_ID) interruptSubscriptions(message.userIds);
       break;
     case 'channel':
@@ -145,12 +145,14 @@ export const sendToChannel = (channel: string, event: WSOutbound): Promise<void>
   publish({ type: 'channel', target: channel, event });
 
 const INSTANCE_ID = Bun.randomUUIDv7();
-export const publishSocketAccessChange = async (affected: (string | null)[]): Promise<void> => {
-  const userIds = affected.includes(null)
+export const publishSocketAccessChange = async (
+  affectedUserIds: (string | null)[],
+): Promise<void> => {
+  const userIds = affectedUserIds.includes(null)
     ? null
-    : [...new Set(affected.filter((id) => id !== null))];
+    : [...new Set(affectedUserIds.filter((id) => id !== null))];
   interruptSubscriptions(userIds);
-  await publish({ type: 'socketAccess', userIds, origin: INSTANCE_ID });
+  await publish({ type: 'socketAccessChange', userIds, origin: INSTANCE_ID });
 };
 
 const pendingResyncs = new Set<string>();

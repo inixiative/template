@@ -23,3 +23,8 @@ export const setSocketIdentityAndDropSubscriptionsOnChange = (
   for (const stream of [...ws.data.streams]) unsubscribeFromStream(ws, stream);
   ws.data.userId = userId;
 };
+
+export const mayActForUsers = (ws: WSSocket, userIds: ReadonlySet<string>): boolean => {
+  const { userId, headers } = ws.data;
+  return !userId || userIds.has(userId) || Boolean(headers['x-spoof-user-email']);
+};

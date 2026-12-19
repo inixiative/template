@@ -5,17 +5,18 @@
  * @uses primitive:shared
  */
 
+import { mayActForUsers } from '#/ws/identity';
 import { connectionsById } from '#/ws/registry';
 import { rejectChannel } from '#/ws/rejectChannel';
 import { rejectDataStream } from '#/ws/rejectDataStream';
 import { resyncDataStream } from '#/ws/resyncDataStream';
 
 export const interruptSubscriptions = (userIds: string[] | null): void => {
-  const affected = userIds && new Set(userIds);
+  const affectedUserIds = userIds && new Set(userIds);
   for (const ws of connectionsById.values()) {
-    const { userId, headers, channels, streams, heldAppends } = ws.data;
-    if (affected && userId && !affected.has(userId) && !headers['x-spoof-user-email']) continue;
-    ws.data.accessVersion++;
+    const { channels, streams, heldAppends } = ws.data;
+    if (affectedUserIds && !mayActForUsers(ws, affectedUserIds)) continue;
+    ws.data.accessChangeCount++;
     for (const stream of [...streams]) {
       if (heldAppends.has(stream)) rejectDataStream(ws, stream, 'retryable');
       else resyncDataStream(ws, stream);

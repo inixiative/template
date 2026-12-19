@@ -17,7 +17,7 @@ describe('ws pubsub (redis round trip)', () => {
 
   afterEach(() => clearRegistry());
 
-  it('applies a worker access notice before the next append on this subscriber', async () => {
+  it('applies a worker socket access change before the next append on this subscriber', async () => {
     const alice = createTestSocket({ userId: 'alice' });
     const bob = createTestSocket({ userId: 'bob' });
     const delegated = createTestSocket({ userId: null });
@@ -27,7 +27,7 @@ describe('ws pubsub (redis round trip)', () => {
     }
     await redisPublisher().publish(
       'ws:broadcast',
-      JSON.stringify({ type: 'socketAccess', origin: 'worker', userIds: ['alice'] }),
+      JSON.stringify({ type: 'socketAccessChange', origin: 'worker', userIds: ['alice'] }),
     );
     await appendToStream('worker', { type: 'remove', payload: { id: 'after' } });
     await waitFor(() => bob.sent.length > 0);
