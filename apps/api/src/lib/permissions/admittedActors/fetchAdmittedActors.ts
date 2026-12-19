@@ -11,7 +11,7 @@ import { type ActionRule, admittedActors } from '@template/permissions/rebac';
 import { omit } from 'lodash-es';
 import { fetchAndConfirmAdmittedActors } from '#/lib/permissions/admittedActors/fetchAndConfirmAdmittedActors';
 import {
-  entitlementSourcesWhere,
+  entitlementCandidateWhere,
   fetchEntitledActorCandidateIds,
 } from '#/lib/permissions/admittedActors/fetchEntitledActorCandidateIds';
 import { fetchRequirementActorCandidateIds } from '#/lib/permissions/admittedActors/fetchRequirementActorCandidateIds';
@@ -88,7 +88,7 @@ export const fetchAdmittedActors = async (
       reflectionBridgeData,
     );
     const matchingEntitlementWhere =
-      requirement === true ? null : entitlementSourcesWhere(entitlementCandidates);
+      requirement === true ? null : entitlementCandidateWhere(entitlementCandidates);
 
     const [requirementActors, entitledActors] = await Promise.all([
       fetchRequirementActorCandidateIds(requirement, {

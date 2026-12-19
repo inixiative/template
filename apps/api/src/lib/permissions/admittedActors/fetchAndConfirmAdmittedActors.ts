@@ -12,7 +12,6 @@ import {
   hydrateMany,
   includeTargetEntitlements,
   type Prisma,
-  type WithTargetEntitlements,
 } from '@template/db';
 import type { Token, User } from '@template/db/generated/client/client';
 import {
@@ -33,52 +32,18 @@ import {
   narrowOwnerPermissionsToDelegate,
 } from '#/lib/permissions/ownerPermissions';
 import { resetPermixForActor } from '#/lib/permissions/userPermissions';
-import { fetchMembershipsOfUsers } from '#/modules/user/services/find';
+import { fetchMembershipsWithMatchingEntitlements } from '#/modules/user/services/find';
 
 const nobody: Permissions = [];
 
-const fetchCandidateTokensWithMatchingEntitlements = async (
-  candidateTokenIds: ReadonlySet<string>,
-  now: Date,
-  matchingEntitlementWhere: Prisma.EntitlementWhereInput | null,
-): Promise<{
-  tokensForHydration: WithTargetEntitlements<Token>[];
-  baseTokenById: Record<string, Token>;
-}> => {
-  if (candidateTokenIds.size === 0) {
-    return { tokensForHydration: [], baseTokenById: {} };
-  }
-  const where: Prisma.TokenWhereInput = {
-    ...activeUnexpiredTokenWhere(now),
-    id: { in: [...candidateTokenIds] },
-  };
-  if (matchingEntitlementWhere === null) {
-    const baseTokens = await db.token.findMany({ where });
-    return {
-      tokensForHydration: baseTokens.map((token) => ({ ...token, targetEntitlements: [] })),
-      baseTokenById: keyBy(baseTokens, 'id'),
-    };
-  }
-  const tokensWithMatchingEntitlements = (await db.token.findMany({
-    where,
-    include: includeTargetEntitlements('Token', matchingEntitlementWhere),
-  })) as WithTargetEntitlements<Token>[];
-  const baseTokens: Token[] = tokensWithMatchingEntitlements.map((token) =>
-    omit(token, 'targetEntitlements'),
-  );
-  return {
-    tokensForHydration: tokensWithMatchingEntitlements,
-    baseTokenById: keyBy(baseTokens, 'id'),
-  };
-};
-
 /**
- * Batch-load candidate `User` and `Token` records (full memberships via `fetchMembershipsOfUsers`
- * with target entitlements narrowed to `matchingEntitlementWhere`, and full owner chains via one
- * `hydrateMany`), memoize shared owner `Permissions` by object identity, install sequentially with
- * one `BuiltOwners` map, and root-confirm each candidate once with `check()` against the original
- * hydrated record. Returns clean base `User` and `Token` rows (never leaking pruned relation
- * payloads as complete `TokenWithRelations`).
+ * Batch-load candidate `User` and `Token` records (full memberships via
+ * `fetchMembershipsWithMatchingEntitlements` with target entitlements narrowed to
+ * `matchingEntitlementWhere`, and full owner chains via one `hydrateMany`), memoize shared owner
+ * `Permissions` by object identity, install sequentially with one `BuiltOwners` map, and
+ * root-confirm each candidate once with `check()` against the original hydrated record. Returns
+ * plain `User` and `Token` rows without entitlements or hydrated relations (never leaking narrowed
+ * relation payloads as complete `TokenWithRelations`).
  */
 export const fetchAndConfirmAdmittedActors = async ({
   model,
@@ -108,13 +73,23 @@ export const fetchAndConfirmAdmittedActors = async ({
     return { users: [], tokens: [] };
   }
 
-  const { tokensForHydration, baseTokenById } = await fetchCandidateTokensWithMatchingEntitlements(
-    candidateTokenIds,
-    now,
-    matchingEntitlementWhere,
-  );
-  const hydratedTokens = (tokensForHydration.length > 0
-    ? await hydrateMany('token', tokensForHydration)
+  const tokensWithMatchingEntitlements =
+    candidateTokenIds.size > 0
+      ? await db.token.findMany({
+          where: { ...activeUnexpiredTokenWhere(now), id: { in: [...candidateTokenIds] } },
+          ...(matchingEntitlementWhere
+            ? { include: includeTargetEntitlements('Token', matchingEntitlementWhere) }
+            : {}),
+        })
+      : [];
+  const tokenWithoutEntitlementsById = keyBy(
+    matchingEntitlementWhere
+      ? tokensWithMatchingEntitlements.map((token) => omit(token, 'targetEntitlements'))
+      : tokensWithMatchingEntitlements,
+    'id',
+  ) as Record<string, Token>;
+  const hydratedTokens = (tokensWithMatchingEntitlements.length > 0
+    ? await hydrateMany('token', tokensWithMatchingEntitlements)
     : []) as unknown as TokenWithRelations[];
   const tokensWithPresentOwner = hydratedTokens.filter((token) => isTokenOwnerPresent(token));
 
@@ -129,7 +104,7 @@ export const fetchAndConfirmAdmittedActors = async ({
     userIdsList.length > 0
       ? await Promise.all([
           db.user.findMany({ where: { id: { in: userIdsList } } }),
-          fetchMembershipsOfUsers(userIdsList, matchingEntitlementWhere),
+          fetchMembershipsWithMatchingEntitlements(userIdsList, matchingEntitlementWhere),
         ])
       : [[], { organizationUsers: [], spaceUsers: [] }];
 
@@ -191,8 +166,8 @@ export const fetchAndConfirmAdmittedActors = async ({
       builtOwners,
     );
     if (check(permix, model, hydratedRecord, actionOrRule, bridgeData)) {
-      const baseToken = baseTokenById[token.id];
-      if (baseToken) confirmedTokens.push(baseToken);
+      const tokenWithoutEntitlements = tokenWithoutEntitlementsById[token.id];
+      if (tokenWithoutEntitlements) confirmedTokens.push(tokenWithoutEntitlements);
     }
   }
 

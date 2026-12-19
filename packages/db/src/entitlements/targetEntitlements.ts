@@ -4,6 +4,7 @@
  * @partOf infrastructure:prisma, primitive:authz
  * @uses none
  */
+import { andWhere } from '@inixiative/json-rules';
 import { type Entitlement, Prisma } from '@template/db/generated/client/client';
 import { EntitlementTargetModel } from '@template/db/generated/client/enums';
 import { type AccessorName, toAccessor, toModelName } from '@template/db/utils/modelNames';
@@ -24,9 +25,10 @@ export const includeTargetEntitlements = <M extends EntitlementTargetModel>(
   entitlementWhere?: Prisma.EntitlementWhereInput,
 ) => ({
   targetEntitlements: {
-    where: entitlementWhere
-      ? { AND: [{ deletedAt: null, targetModel }, entitlementWhere] }
-      : { deletedAt: null, targetModel },
+    where: andWhere([
+      { deletedAt: null, targetModel },
+      ...(entitlementWhere ? [entitlementWhere as Record<string, unknown>] : []),
+    ]) as Prisma.EntitlementWhereInput,
     orderBy: [{ createdAt: Prisma.SortOrder.asc }, { id: Prisma.SortOrder.asc }],
   },
 });

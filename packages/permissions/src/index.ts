@@ -20,6 +20,7 @@ export {
 } from './client';
 export {
   entitlementEntriesOfHolder,
+  isEntitlementResourceModel,
   isSameEntitlement,
   toEntitlementEntry,
   toEntitlementInput,

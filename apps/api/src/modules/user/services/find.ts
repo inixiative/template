@@ -15,7 +15,14 @@ import {
   type Prisma,
   type SpaceUserWithEntitlements,
 } from '@template/db';
-import type { Organization, Space, User } from '@template/db/generated/client/client';
+import type {
+  Entitlement,
+  Organization,
+  OrganizationUser,
+  Space,
+  SpaceUser,
+  User,
+} from '@template/db/generated/client/client';
 import { Role } from '@template/db/generated/client/enums';
 import { compact, uniqBy } from 'lodash-es';
 
@@ -56,40 +63,34 @@ const spaceUsersOf = (userId: string): Promise<SpaceUserWithEntitlements[]> =>
   );
 
 /**
- * Batch-load every not-deleted `OrganizationUser` and `SpaceUser` for `userIds`.
- * When `entitlementWhere` is `undefined`, loads full target entitlements; when `null`, skips
- * target entitlement loading (attaches `[]`); when a `Prisma.EntitlementWhereInput`, transfers
- * only matching target entitlement rows while preserving every membership row intact.
+ * Batch-load every not-deleted `OrganizationUser` and `SpaceUser` for `userIds`, including only
+ * `targetEntitlements` matching `entitlementWhere` (or omitting `targetEntitlements` when `null`).
+ * Returns optional `targetEntitlements?` so narrowed rows are never mistaken for complete
+ * `*WithEntitlements` payloads.
  */
-export const fetchMembershipsOfUsers = async (
+export const fetchMembershipsWithMatchingEntitlements = async (
   userIds: readonly string[],
-  entitlementWhere?: Prisma.EntitlementWhereInput | null,
+  entitlementWhere: Prisma.EntitlementWhereInput | null,
 ): Promise<{
-  organizationUsers: OrganizationUserWithEntitlements[];
-  spaceUsers: SpaceUserWithEntitlements[];
+  organizationUsers: (OrganizationUser & { targetEntitlements?: Entitlement[] })[];
+  spaceUsers: (SpaceUser & { targetEntitlements?: Entitlement[] })[];
 }> => {
   if (userIds.length === 0) return { organizationUsers: [], spaceUsers: [] };
   const ids = [...userIds];
   return db.withoutDeleted(async () => {
-    if (entitlementWhere === null) {
-      const [organizationUsers, spaceUsers] = await Promise.all([
-        db.organizationUser.findMany({ where: { userId: { in: ids }, organization: {} } }),
-        db.spaceUser.findMany({ where: { userId: { in: ids }, space: { organization: {} } } }),
-      ]);
-      return {
-        organizationUsers: organizationUsers.map((row) => ({ ...row, targetEntitlements: [] })),
-        spaceUsers: spaceUsers.map((row) => ({ ...row, targetEntitlements: [] })),
-      };
-    }
     const [organizationUsers, spaceUsers] = await Promise.all([
       db.organizationUser.findMany({
         where: { userId: { in: ids }, organization: {} },
-        include: includeTargetEntitlements('OrganizationUser', entitlementWhere),
-      }) as Promise<OrganizationUserWithEntitlements[]>,
+        ...(entitlementWhere
+          ? { include: includeTargetEntitlements('OrganizationUser', entitlementWhere) }
+          : {}),
+      }),
       db.spaceUser.findMany({
         where: { userId: { in: ids }, space: { organization: {} } },
-        include: includeTargetEntitlements('SpaceUser', entitlementWhere),
-      }) as Promise<SpaceUserWithEntitlements[]>,
+        ...(entitlementWhere
+          ? { include: includeTargetEntitlements('SpaceUser', entitlementWhere) }
+          : {}),
+      }),
     ]);
     return { organizationUsers, spaceUsers };
   });

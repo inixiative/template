@@ -524,7 +524,7 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     expect(afterBranch2.tokens.map((token) => token.id)).not.toContain(dualToken.id);
   });
 
-  it('scales with batches, shared owners, and pruned entitlement transfer (zero per-holder SQL) across 25 wide-grant holders', async () => {
+  it('scales with batches, shared owners, and narrowed entitlement transfer (zero per-holder SQL) across 25 wide-grant holders', async () => {
     const { entity: organization } = await createOrganization();
     const { entity: ownerOrganizationUser } = await createOrganizationUser(
       { role: 'owner' },
@@ -594,8 +594,8 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     const holderTokens = createdTokens.map(({ entity: token }) => token.id);
 
     let queryCount = 0;
-    let tokenEntitlementRowsTransferred = 0;
-    let memberEntitlementRowsTransferred = 0;
+    let transferredTokenEntitlementRowCount = 0;
+    let transferredMemberEntitlementRowCount = 0;
     const delegates = [
       'user',
       'token',
@@ -624,8 +624,8 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
               if (Array.isArray(rows)) {
                 for (const row of rows as { targetEntitlements?: unknown[] }[]) {
                   const count = row.targetEntitlements?.length ?? 0;
-                  if (name === 'token') tokenEntitlementRowsTransferred += count;
-                  else memberEntitlementRowsTransferred += count;
+                  if (name === 'token') transferredTokenEntitlementRowCount += count;
+                  else transferredMemberEntitlementRowCount += count;
                 }
               }
               return rows;
@@ -653,19 +653,20 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     );
     expect(queryCount).toBeLessThanOrEqual(14);
     // 25 tokens × 32 stored entitlements -> only 25 matching rows transferred (NOT 800!)
-    expect(tokenEntitlementRowsTransferred).toBe(holderCount);
-    // wideEntitledViewer × 32 stored entitlements -> only 1 matching project row (+ at most 1 org self-grant on owner), NOT 32+!
-    expect(memberEntitlementRowsTransferred).toBeLessThanOrEqual(2);
-    // Returned tokens are base Token rows — never presenting pruned targetEntitlements as complete TokenWithRelations.
+    expect(transferredTokenEntitlementRowCount).toBe(holderCount);
+    // wideEntitledViewer × 32 stored entitlements -> only 1 matching project row (+ at most 1 organization self-grant on owner), NOT 32+!
+    expect(transferredMemberEntitlementRowCount).toBeLessThanOrEqual(2);
+    // Returned tokens are plain Token rows without entitlements — never presenting narrowed targetEntitlements as complete TokenWithRelations.
     expect(result.tokens[0]).toBeDefined();
     expect('targetEntitlements' in (result.tokens[0] as Record<string, unknown>)).toBe(false);
     expect('integration' in (result.tokens[0] as Record<string, unknown>)).toBe(false);
 
-    // Verify shared upstream Integration memoizes in ownerPermissionsCache to one Permissions reference for BuiltOwners.
+    // Verify shared upstream Integration stays complete in hydrateMany/Redis (32 entitlements) and memoizes to one Permissions reference.
     const hydratedPair = (await hydrateMany(
       'token',
       result.tokens.slice(0, 2) as unknown as HydratedRecord[],
     )) as unknown as TokenWithRelations[];
+    expect(hydratedPair[0]?.integration?.targetEntitlements.length).toBe(32);
     const cache = new Map<string, ReturnType<typeof delegateOwnerPermissions>>();
     const memoize = (key: string, build: () => ReturnType<typeof delegateOwnerPermissions>) => {
       const existing = cache.get(key);

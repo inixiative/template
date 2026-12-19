@@ -6,8 +6,9 @@
  */
 import { separatedKey } from '@inixiative/field-map';
 import { db, type Prisma } from '@template/db';
-import { EntitlementResourceModel } from '@template/db/generated/client/enums';
+import type { EntitlementResourceModel } from '@template/db/generated/client/enums';
 import { accessorOfResource, toModelName } from '@template/db/utils/modelNames';
+import { isEntitlementResourceModel } from '@template/permissions';
 import type { EntitlementCandidate } from '@template/permissions/rebac';
 import {
   type DelegateOwnerWhere,
@@ -15,13 +16,9 @@ import {
 } from '#/lib/permissions/admittedActors/fetchDelegateTokenIds';
 import type { ActorCandidateIds } from '#/lib/permissions/admittedActors/fetchRequirementActorCandidateIds';
 
-const ENTITLEMENT_RESOURCE_MODELS = new Set<string>(Object.values(EntitlementResourceModel));
-
 const entitlementResourceModelOf = (resource: string): EntitlementResourceModel | null => {
   const modelName = toModelName(accessorOfResource(resource));
-  return ENTITLEMENT_RESOURCE_MODELS.has(modelName)
-    ? (modelName as EntitlementResourceModel)
-    : null;
+  return isEntitlementResourceModel(modelName) ? modelName : null;
 };
 
 /**
@@ -29,7 +26,7 @@ const entitlementResourceModelOf = (resource: string): EntitlementResourceModel 
  * intact `(resource, actions, sourceModel, sourceId, sourcePath)` tuples. Never splits `sourceId`
  * and `sourcePath` across independent lists.
  */
-export const entitlementSourcesWhere = (
+export const entitlementCandidateWhere = (
   candidates: readonly EntitlementCandidate[],
 ): Prisma.EntitlementWhereInput | null => {
   const bySourceKey = new Map<
