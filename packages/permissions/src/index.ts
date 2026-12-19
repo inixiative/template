@@ -6,6 +6,7 @@ export {
   type Actor,
   ActorModel,
   applyPermissions,
+  type BuiltOwners,
   coversEntitlement,
   createPermissions,
   delegate,
@@ -20,6 +21,7 @@ export {
 } from './client';
 export {
   entitlementEntriesOfHolder,
+  isEntitlementResourceModel,
   isSameEntitlement,
   toEntitlementEntry,
   toEntitlementInput,

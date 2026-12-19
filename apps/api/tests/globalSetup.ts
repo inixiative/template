@@ -1,10 +1,12 @@
 import '#/config/env';
 import { afterEach, beforeEach } from 'bun:test';
 import { clearHookRegistry, db, redisClient, redisNamespace } from '@template/db';
+import { BINDABLE_OWNER_MODELS } from '@template/db/registries/polymorphicAxisPointsAt';
 import { cleanupTouchedTables } from '@template/db/test';
 import { resetEnvOverrides } from '@template/shared/utils';
 import { SQL } from 'bun';
 import { registerHooks } from '#/hooks';
+import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
 
 // Global backstop: clear any env overrides a test registered (setEnvOverride / withEnv)
 // so nothing leaks into the next file in the single-process worker.
@@ -26,9 +28,16 @@ const clearRateLimitWindows = async () => {
 };
 afterEach(clearRateLimitWindows);
 
+const clearTenantPermissionRulesCache = async () => {
+  const redis = redisClient();
+  const keys = BINDABLE_OWNER_MODELS.map(tenantPermissionRulesCacheKey);
+  if (keys.length) await redis.del(...keys);
+};
+
 // Rows too: a test that reaches the database through a fixture has no cleanup of its own to forget.
 afterEach(async () => {
   await cleanupTouchedTables(db);
+  await clearTenantPermissionRulesCache();
   restoreProductionHooks();
 });
 
@@ -68,3 +77,4 @@ const truncateAll = async () => {
 
 const _testDatabaseHold = isTestDatabase ? await holdTestDatabase() : null;
 await truncateAll();
+await clearTenantPermissionRulesCache();

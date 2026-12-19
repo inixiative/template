@@ -17,6 +17,7 @@ import { ActorModel } from '@template/db/schemaMap';
 
 export {
   applyPermissions,
+  type BuiltOwners,
   coversEntitlement,
   delegate,
   permixOf,

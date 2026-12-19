@@ -8,27 +8,10 @@ import { makeRebacCheck } from '@inixiative/permissions';
 import type { AccessorName, HydratedRecord } from '@template/db';
 import { resourceOfModel } from '@template/db/utils/modelNames';
 import type { Permix } from '@template/permissions/client';
+import { mergeActorBridgeData } from '@template/permissions/rebac/actorBridgeData';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import { additionalRulesForHydratedRecord } from '@template/permissions/rebac/storedPermissionRules';
 import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
-
-export const defaultClockBridgeData = (): Record<string, Record<string, unknown>[]> => ({
-  'actor:Clock': [{ now: new Date() }],
-});
-
-export const mergeActorBridgeData = (
-  permix: Permix,
-  bridgeData?: Record<string, Record<string, unknown>[]>,
-): Record<string, Record<string, unknown>[]> => {
-  const actor = permix.getActor();
-  return {
-    ...defaultClockBridgeData(),
-    ...bridgeData,
-    ...(actor
-      ? { 'actor:Acting': [{ model: actor.model }], [`actor:${actor.model}`]: [actor.record] }
-      : {}),
-  };
-};
 
 export const makeCheck = (schemaMapOfTheCheck: SchemaMap) => {
   const rebacCheck = makeRebacCheck(schemaMapOfTheCheck);
@@ -37,7 +20,7 @@ export const makeCheck = (schemaMapOfTheCheck: SchemaMap) => {
     model: AccessorName,
     record: HydratedRecord,
     actionOrRule: ActionRule,
-    bridgeData?: Record<string, HydratedRecord[]>,
+    bridgeData?: Record<string, Record<string, unknown>[]>,
   ): boolean => {
     const resource = resourceOfModel(model);
     const additionalRules = additionalRulesForHydratedRecord(schemaMapOfTheCheck, resource, record);
