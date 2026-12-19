@@ -311,9 +311,13 @@ tag is the accessor, never the key, so cardinality stays bounded.
 Each outermost `db.txn` holds a cache overlay (`db.cacheOverlay()`), and `fetchThroughCache()` inside the
 transaction reads through it:
 
-- A value the transaction computed is returned from the overlay. Otherwise the shared cache is read,
-  and a miss computes `fn` on the transaction's client and keeps the value in the overlay with the
-  key's generation, read before `fn` runs. Each reader gets its own copy, as from Redis. Nothing reaches Redis before commit, so a rollback leaves
+- The first read of each key fixes its value for the transaction until a local write marks that key.
+  Single and batch reads share the same overlay. Each reader gets a fresh copy, including after a
+  shared cache change or expiry. Keys first read at different times can reflect different versions.
+- On a Redis hit the overlay keeps the serialized payload in memory until the transaction ends.
+  This avoids repeated Redis reads. A hit alone never publishes at commit or extends the Redis TTL.
+- On a miss the transaction computes `fn` on its own client and keeps the value in the overlay with
+  the key's generation, read before `fn` runs. Nothing reaches Redis before commit, so a rollback leaves
   nothing behind.
 - The clear-cache hook marks the keys a write invalidates (`queueCacheClear`, which calls
   `markCacheWritten`). A mark also drops any value the overlay holds for that key. A marked key skips the
