@@ -11,8 +11,15 @@ import {
 
 const sockets = new Map<string, TestSocketHandle>();
 
-const hold = ({ connectionId, stream, userId }: Extract<WSInstanceCommand, { op: 'hold' }>) => {
-  const handle = sockets.get(connectionId) ?? createTestSocket({ connectionId, userId });
+const hold = ({
+  connectionId,
+  stream,
+  userId,
+  authorization,
+}: Extract<WSInstanceCommand, { op: 'hold' }>) => {
+  const handle =
+    sockets.get(connectionId) ??
+    createTestSocket({ connectionId, userId, headers: authorization ? { authorization } : {} });
   sockets.set(connectionId, handle);
   addConnection(handle.socket);
   subscribeToStream(handle.socket, stream);

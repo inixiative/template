@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
+import { cleanupTouchedTables, createOrganizationUser } from '@template/db/test';
 import { STREAM_DEFINITIONS } from '@template/shared/ws';
 import { range } from 'lodash-es';
+import { createBearerToken } from '#tests/utils/createBearerToken';
 import { startWsCluster, type WSCluster, type WSInstance } from '#tests/wsInstance/startWsCluster';
 
 type Frame = Record<string, unknown>;
@@ -50,16 +53,31 @@ describe('ws data streams across API instances (real Redis, one process per inst
   afterAll(() => cluster?.stop());
 
   it('interrupts a revoked user on both instances before a subsequent worker append', async () => {
-    const stream = STREAM_DEFINITIONS.organizationReadManyContacts.name({ id: Bun.randomUUIDv7() });
-    for (const api of [apiA, apiB]) {
-      await api.send({ op: 'hold', stream, connectionId: 'revoked', userId: 'revoked' });
-      await api.send({ op: 'hold', stream, connectionId: 'allowed', userId: 'allowed' });
-    }
-    await worker.send({ op: 'socketAccessChange', affectedUserIds: ['revoked'] });
-    await worker.send({ op: 'append', stream, ids: ['later'] });
-    for (const api of [apiA, apiB]) {
-      expect(appendIds(await waitForFrames(api, 'allowed', 1))).toEqual(['later']);
-      expect(await waitForFrames(api, 'revoked', 1)).toEqual([{ type: 'openRejected', stream }]);
+    const { context } = await createOrganizationUser({ role: 'member' });
+    try {
+      const { token, authorization } = await createBearerToken(context.user);
+      const stream = STREAM_DEFINITIONS.organizationReadManyContacts.name({
+        id: context.organization.id,
+      });
+      for (const api of [apiA, apiB]) {
+        await api.send({
+          op: 'hold',
+          stream,
+          connectionId: 'revoked',
+          userId: context.user.id,
+          authorization,
+        });
+        await api.send({ op: 'hold', stream, connectionId: 'allowed', userId: 'allowed' });
+      }
+      await db.token.update({ where: { id: token.id }, data: { isActive: false } });
+      await worker.send({ op: 'socketAccessChange', affectedUserIds: [context.user.id] });
+      await worker.send({ op: 'append', stream, ids: ['later'] });
+      for (const api of [apiA, apiB]) {
+        expect(appendIds(await waitForFrames(api, 'allowed', 1))).toEqual(['later']);
+        expect(await waitForFrames(api, 'revoked', 1)).toEqual([{ type: 'openRejected', stream }]);
+      }
+    } finally {
+      await cleanupTouchedTables(db);
     }
   }, 30000);
 

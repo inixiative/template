@@ -85,6 +85,7 @@ const spawnInstance = async (
       ...Object.fromEntries(
         Object.entries(process.env).filter(([name]) => name.startsWith('STORAGE_')),
       ),
+      DATABASE_URL: process.env.DATABASE_URL,
       ENVIRONMENT: 'local',
       NODE_ENV: 'development',
       LOG_LEVEL: 'error',
