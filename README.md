@@ -104,6 +104,7 @@ bun run local
 
 ## Documentation
 
+- [API access](docs/claude/API_ACCESS.md) - Sign in, identify the actor, find operations and list visible projects
 - [Vocabulary](https://www.inixiative.com/vocabulary.html) - Every primitive across the inixiative packages and this template, with what it solves and how it works
 - [Developer Guide](docs/claude/DEVELOPER.md) - Setup and tools
 - [Environments](docs/claude/ENVIRONMENTS.md) - Environment configuration

@@ -47,6 +47,7 @@ export const readRoute = <const T extends RouteArgs>(args: T) => {
   const route = createRoute({
     ...args,
     operationId: buildOperationId({
+      operationId: args.operationId,
       action: action || 'read',
       model,
       submodel,

@@ -9,7 +9,13 @@ Work sprawls faster than anyone reviews it: a helper that already exists, a seco
 
 Scope is the outgoing diff: `git diff origin/<default-branch>...HEAD` plus anything uncommitted. Fix what you find in the code, re-run the checks, then record. Commits whose entire unscanned, unpushed diff touches only markdown docs/tickets (`*.md`), `tsconfig*.json`, `biome.json`, or git/editor/runtime-version dotfiles are exempt from the push gate (`R-2026-11-27-04`).
 
+The review passes below live in `node_modules/@inixiative/config/skills/`. Give each reviewer
+the same diff, intended outcome and test evidence. Record separate verdicts and rerun each
+affected pass after fixing confirmed findings.
+
 ## 1. Duplicates and parallel machinery
+
+Run `review-dedupe`.
 
 Before anything the diff adds counts as new, prove nothing already does its job: in this repository,
 in template and the sibling forks, and in the `@inixiative/*` libraries it touches.
@@ -22,6 +28,8 @@ in template and the sibling forks, and in the `@inixiative/*` libraries it touch
 
 ## 2. Naming
 
+Run `review-naming`.
+
 Every name the diff adds or changes is read against `docs/claude/NAMING.md` § Terminology.
 
 - Look up the vocabulary first: the verb table, the field vocabulary, the side names, and the library's `docs/VERBS.md` for anything that is a library operation. Use the word that already means this; add a row only when the operation is genuinely new, and say so in the PR.
@@ -31,6 +39,8 @@ Every name the diff adds or changes is read against `docs/claude/NAMING.md` § T
 
 ## 3. Adversarial review
 
+Use `review-adversarial` with the [silent success failures](../silent-success-failures/SKILL.md) checklist.
+
 A separate agent tries to break the change before it reaches Aron: wrong behaviour, a side swapped,
 a permission or tenant boundary opened, data lost, a contract or stored value changed without a port
 note. Give it the code and the claim, not your conclusion. Fix what it confirms; reproduce anything
@@ -38,6 +48,8 @@ it reports before relaying it. A plan or a change to what a primitive means is r
 Aron's stated principles before code is written.
 
 ## 3.5. Architectural Subtractor & Stale-Plumbing Sweep
+
+Run `review-subtractor` and `review-cutouts`.
 
 Distinct from §1 (code-level duplicates across repo/libs), §3 (correctness/security bugs), and §4 (recurring feedback checks): a separate agent reads the **whole** plan or diff — plus every surviving file in the touched subsystem — with an explicit deletion mandate: *assume this has 30–50% too much surface area and left old plumbing behind; cut it down and delete every superseded layer without losing required behavior* (`docs/claude/GREAT_PROGRAMMER.md`).
 

@@ -57,6 +57,7 @@ export const deleteRoute = <const T extends RouteArgs>(args: T) => {
     model,
     submodel,
     operationId: buildOperationId({
+      operationId: args.operationId,
       action: action ?? 'delete',
       model,
       submodel,

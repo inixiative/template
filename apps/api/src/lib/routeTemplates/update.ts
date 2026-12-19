@@ -43,6 +43,7 @@ export const updateRoute = <const T extends RouteArgs>(args: T) => {
     model,
     submodel,
     operationId: buildOperationId({
+      operationId: args.operationId,
       action: action ?? 'update',
       model,
       submodel,

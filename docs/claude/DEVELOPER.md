@@ -25,6 +25,15 @@
 
 ## Development
 
+After changing a dependency, run `bun run check:lockfile` from the repository root. It checks
+that `bun.lock` exists and that a frozen install can resolve the manifests without installing
+packages or running lifecycle scripts. If Bun reports drift, use the pinned Bun version to run
+`bun install`, review the lockfile diff and commit it with the manifest.
+
+For a local diff review, follow the [cleanup scan](../../.claude/skills/cleanup-scan/SKILL.md).
+The [silent success failures](../../.claude/skills/silent-success-failures/SKILL.md) give reviewers
+concrete failure cases to try on the changed path.
+
 ```bash
 # Start everything
 bun run local

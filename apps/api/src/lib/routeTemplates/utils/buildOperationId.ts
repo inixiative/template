@@ -8,6 +8,7 @@ import { camelCase, upperFirst } from 'lodash-es';
 import pluralize from 'pluralize';
 
 type BuildOperationIdArgs = {
+  operationId?: string;
   action: string;
   model: string;
   submodel?: string;
@@ -19,6 +20,7 @@ type BuildOperationIdArgs = {
 const pascalCase = (str: string) => upperFirst(camelCase(str));
 
 export const buildOperationId = ({
+  operationId,
   action,
   model,
   submodel,
@@ -26,6 +28,7 @@ export const buildOperationId = ({
   admin = false,
   internal = false,
 }: BuildOperationIdArgs): string => {
+  if (operationId !== undefined) return operationId;
   const parts: string[] = [];
 
   // Start with admin/internal prefix (lowercase) or model (camelCase)

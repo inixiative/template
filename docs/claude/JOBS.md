@@ -396,6 +396,11 @@ A keyed singleton (or a singleton's cron run) is added with BullMQ's `deduplicat
 
 In test (`isTest`), `enqueueJob` skips BullMQ entirely and runs the handler inline — cascading effects happen for real, errors propagate, no queue/overflow machinery involved. The inline job still receives the resolved envelope (lane included). To test routing, call `enqueueOrSpill` directly (see `jobs/tests/`).
 
+Use `ctx.enqueueChildJobs` for a stage's fan-out. It awaits each enqueue. In an inline test run,
+each child and its nested work finish before the next child starts. Independent calls to
+`enqueueJob` can overlap. A competing singleton must be able to observe an existing lock and skip. In a worker,
+awaiting the enqueue only confirms submission. BullMQ controls when children run.
+
 ---
 
 ## Fast and Slow Lanes
