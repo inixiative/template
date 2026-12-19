@@ -6,12 +6,11 @@
  */
 
 import { readRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { contactReadSchema } from '#/modules/contact/schemas/contactReadSchema';
 import { Modules } from '#/modules/modules';
 
 export const contactReadRoute = readRoute({
   model: Modules.contact,
-  middleware: [validatePermission('read')],
+  permission: 'read',
   responseSchema: contactReadSchema,
 });

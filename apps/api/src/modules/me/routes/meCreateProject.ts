@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:project
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 import {
@@ -18,7 +17,7 @@ export const meCreateProjectRoute = createRoute({
   model: Modules.me,
   submodel: Modules.project,
   skipId: true,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   bodySchema: projectCreateBodySchema,
   responseSchema: projectReadResponseSchema,
   sanitizeKeys: PROJECT_IMMUTABLE_FIELDS,

@@ -20,19 +20,35 @@ import type { ModelName } from '@template/db/utils/modelNames';
 
 type Row = Record<string, unknown>;
 
-export const carryOwnerKeys = async (model: ModelName, row: Row): Promise<void> => {
+type OwnerLookup = (
+  model: ModelName,
+  id: string,
+  column: string,
+) => Row | null | Promise<Row | null>;
+
+// A tombstone still owns the keys of a persisted row.
+const storedOwner: OwnerLookup = (model, id) =>
+  id
+    ? (db.withDeleted(() =>
+        db.delegate(model).findUnique({ where: { id } }),
+      ) as Promise<Row | null>)
+    : null;
+
+export const carryOwnerKeys = async (
+  model: ModelName,
+  row: Row,
+  lookup: OwnerLookup = storedOwner,
+): Promise<void> => {
   for (const axis of polymorphismConfigForModel(model)?.axes ?? []) {
     const value = row[axis.field] as PolymorphicValue;
     const carriedFrom = modelWhoseOwnerKeysAreCarried(axis, value);
     if (!carriedFrom) continue;
     const idColumn = polymorphicKeyColumn(model, axis.field, value);
     const carriedFromId = idColumn ? row[idColumn] : null;
-    // why: a deleted record still owns its row's keys; a caller's own values never stand
-    const carriedFromRow = carriedFromId
-      ? ((await db.withDeleted(() =>
-          db.delegate(carriedFrom).findUnique({ where: { id: carriedFromId } }),
-        )) as Row | null)
-      : null;
+    const carriedFromRow =
+      idColumn && typeof carriedFromId === 'string'
+        ? await lookup(carriedFrom, carriedFromId, idColumn)
+        : null;
     const held = carriedFromRow
       ? keysHeldOnAxis(
           carriedFrom,

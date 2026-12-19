@@ -20,6 +20,7 @@ import {
 } from '@template/db/test/factoryPolymorphism';
 import type {
   BuildContext,
+  BuildOverrides,
   BuildResult,
   CreateInputOf,
   DependencyConfig,
@@ -113,7 +114,7 @@ export const registerFactory = <K extends ModelName>(
     dependencies,
   });
 
-  const generate = async <O extends Partial<CreateInputOf<K>> | undefined>(
+  const generate = async <O extends BuildOverrides<K> | undefined>(
     persist: boolean,
     overrides?: O,
     context?: BuildContext,
@@ -145,6 +146,9 @@ export const registerFactory = <K extends ModelName>(
     Object.assign(merged, withDiscriminatorDefaults(modelName, merged));
     assertDiscriminatorsChosen(modelName, merged);
 
+    // Source and target can share a model while only one overrides the supplied parent.
+    const supplied = persist ? undefined : { ...context };
+    const parentsByColumn = persist ? undefined : new Map<string, Record<string, unknown>>();
     for (const [fieldName, dep] of Object.entries(dependencies)) {
       const relationValue = relationFields[fieldName];
       const registered = factoryRegistry.get(dep.modelName);
@@ -178,7 +182,12 @@ export const registerFactory = <K extends ModelName>(
       }
 
       if (dep.foreignKey && ctx[depAccessor]) {
-        const depEntity = ctx[depAccessor] as Record<string, unknown>;
+        const fromContext = relationValue === undefined ? supplied?.[depAccessor] : undefined;
+        const depEntity = (fromContext ?? ctx[depAccessor]) as Record<string, unknown>;
+
+        if (parentsByColumn && typeof dep.foreignKey !== 'string' && dep.foreignKey.id) {
+          parentsByColumn.set(dep.foreignKey.id, depEntity);
+        }
 
         // Two protections layered here:
         // 1. Scalar overrides win — when a model has two deps that share a
@@ -214,13 +223,23 @@ export const registerFactory = <K extends ModelName>(
       }
     }
 
-    await carryOwnerKeys(modelName, merged);
+    if (!parentsByColumn) await carryOwnerKeys(modelName, merged);
+    else
+      await carryOwnerKeys(modelName, merged, (parent, id, column) => {
+        const key = toAccessor(parent);
+        const row = parentsByColumn.get(column) ?? ctx[key];
+        if (!id || !row || row.id !== id || !('ownerModel' in row))
+          throw new Error(
+            `build${modelName}: ${column} requires a matching ${parent} in context.${key}`,
+          );
+        return row;
+      });
 
     assertSelectedForeignKeys(modelName, merged);
     Object.assign(merged, withDualPolymorphismIds(modelName, merged));
 
-    const delegate = db.delegate(modelName);
     const persistEntity = async () => {
+      const delegate = db.delegate(modelName);
       if (upsertWhere)
         return (await delegate.upsert({
           where: upsertWhere,

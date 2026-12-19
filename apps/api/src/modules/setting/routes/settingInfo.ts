@@ -11,6 +11,7 @@ import { settingInfoResponseSchema } from '#/modules/setting/schemas/settingInfo
 export const settingInfoRoute = readRoute({
   model: Modules.setting,
   action: 'info',
+  public: true,
   skipId: true,
   responseSchema: settingInfoResponseSchema,
   description:

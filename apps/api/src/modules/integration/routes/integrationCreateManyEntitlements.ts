@@ -7,7 +7,6 @@
 import { EntitlementScalarSchema } from '@template/db';
 import { entitlementInputSchema } from '@template/permissions/rebac';
 import { createRoute, permissionsBodyRefinement } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { Modules } from '#/modules/modules';
 
 export const integrationCreateManyEntitlementsRoute = createRoute({
@@ -15,7 +14,7 @@ export const integrationCreateManyEntitlementsRoute = createRoute({
   submodel: Modules.entitlement,
   many: true,
   description: 'Grants entitlements to an integration; answers with every entitlement it holds.',
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
   bodyRefinement: permissionsBodyRefinement,
   bodySchema: entitlementInputSchema,
   responseSchema: EntitlementScalarSchema,

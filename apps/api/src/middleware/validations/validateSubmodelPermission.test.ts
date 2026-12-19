@@ -437,7 +437,11 @@ describe("pseudoRecordsBelowAnchor places a child under its owner along the owne
 
 describe('validateSubmodelPermission on a route with no submodel is a configuration error', () => {
   it('throws on the request', async () => {
-    const route = readRoute({ model: Modules.organization, responseSchema: z.object({}) });
+    const route = readRoute({
+      model: Modules.organization,
+      public: true,
+      responseSchema: z.object({}),
+    });
     const context = {
       get: (key: string) => (key === 'routeConfig' ? route : undefined),
     } as unknown as Parameters<ReturnType<typeof validateSubmodelPermission>>[0];

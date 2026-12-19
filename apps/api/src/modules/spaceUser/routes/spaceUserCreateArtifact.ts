@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import {
   artifactCreateBodySchema,
   artifactReadResponseSchema,
@@ -15,7 +14,7 @@ import { Modules } from '#/modules/modules';
 export const spaceUserCreateArtifactRoute = createRoute({
   model: Modules.spaceUser,
   submodel: Modules.artifact,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   description:
     'Creates a member-owned artifact inside a space (private to the member, with space/org-owner break-glass).',
   bodySchema: artifactCreateBodySchema,

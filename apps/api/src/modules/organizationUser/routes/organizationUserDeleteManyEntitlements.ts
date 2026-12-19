@@ -11,5 +11,6 @@ export const organizationUserDeleteManyEntitlementsRoute = deleteRoute({
   model: Modules.organizationUser,
   submodel: Modules.entitlement,
   many: true,
+  selfAuthorized: 'organizationUserDeleteManyEntitlements',
   description: "Removes a member's entitlements by id.",
 });

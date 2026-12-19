@@ -8,7 +8,6 @@
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { attachSubmodelReadProjection } from '#/middleware/validations/attachSubmodelReadProjection';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { contactPicks } from '#/modules/contact/schemas/contactPicks';
 import { contactReadSchema } from '#/modules/contact/schemas/contactReadSchema';
 import { Modules } from '#/modules/modules';
@@ -16,7 +15,8 @@ import { OpenApiTags } from '#/modules/openApiTags';
 
 export const meReadManyContactsRoute = readRoute({
   model: Modules.me,
-  middleware: [validateSubmodelPermission('read'), attachSubmodelReadProjection],
+  submodelPermission: 'read',
+  middleware: [attachSubmodelReadProjection],
   submodel: Modules.contact,
   many: true,
   paginate: true,

@@ -17,6 +17,7 @@ const route = readRoute({
   skipId: true,
   many: true,
   paginate: true,
+  public: true,
   filterLens: {
     parent: lensFor('Inquiry'),
     root: {

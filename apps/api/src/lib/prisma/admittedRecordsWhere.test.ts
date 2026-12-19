@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { Operator } from '@inixiative/json-rules';
-import { type AccessorName, db, type HydratedRecord, hydrateMany } from '@template/db';
+import {
+  type AccessorName,
+  checkCache,
+  db,
+  type HydratedRecord,
+  hydrateMany,
+  Prisma,
+} from '@template/db';
 import {
   cleanupTouchedTables,
   createArtifact,
@@ -23,6 +30,7 @@ import { type ActionRule, check } from '@template/permissions/rebac';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import type { Context } from 'hono';
 import { installPermissionsFor } from '#/lib/permissions/userPermissions';
+import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import { fetchOwnerRootArtifactOrThrow } from '#/modules/artifact/services/artifactOwner';
 import type { AppEnv } from '#/types/appEnv';
@@ -612,5 +620,148 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
     expect(() => check(strangerPermix, 'contact', hydratedPoisoned, 'read')).toThrow(
       StoredPermissionRuleRefusedError,
     );
+  });
+
+  it('caches tenantPermissionRules through fetchThroughCache (with write invalidation and deleted-scope bypass) and scopes rootWhere rowRuleShapes', async () => {
+    const { entity: organizationA } = await createOrganization();
+    const { entity: organizationB } = await createOrganization();
+    const { entity: contactA } = await createContact({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      type: 'website',
+      value: { url: 'https://a.example.com' },
+    });
+    const { entity: contactB } = await createContact({
+      ownerModel: 'Organization',
+      organizationId: organizationB.id,
+      type: 'website',
+      value: { url: 'https://b.example.com' },
+    });
+    await db.contact.update({
+      where: { id: contactA.id },
+      data: { permissionRules: { read: true } },
+    });
+    await db.contact.update({
+      where: { id: contactB.id },
+      data: {
+        permissionRules: { read: { rule: { field: 'label', operator: 'equals', value: 'b' } } },
+      },
+    });
+    const { entity: stranger } = await createUser();
+    const strangerPermix = await createInstalledPermix({
+      user: stranger,
+      token: null,
+      organizationUsers: [],
+      spaceUsers: [],
+    });
+
+    const callsByAccessor: Record<string, number> = {};
+    const originalDelegate = db.delegate.bind(db);
+    const countingDb = Object.create(db, {
+      delegate: {
+        value: (accessor: AccessorName) => {
+          const delegate = originalDelegate(accessor);
+          return new Proxy(delegate, {
+            get(target, prop, receiver) {
+              if (prop === 'findMany') {
+                return (...args: unknown[]) => {
+                  callsByAccessor[accessor] = (callsByAccessor[accessor] ?? 0) + 1;
+                  return (target.findMany as (...a: unknown[]) => unknown)(...args);
+                };
+              }
+              return Reflect.get(target, prop, receiver);
+            },
+          });
+        },
+      },
+    });
+    const requestContext = {
+      get: (key: string) => {
+        if (key === 'permix') return strangerPermix;
+        if (key === 'db') return countingDb;
+        return undefined;
+      },
+    } as unknown as Context<AppEnv>;
+
+    await fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read');
+    const organizationCallsAfterFirst = callsByAccessor.organization ?? 0;
+    const spaceCallsAfterFirst = callsByAccessor.space ?? 0;
+    const userCallsAfterFirst = callsByAccessor.user ?? 0;
+    expect(organizationCallsAfterFirst).toBe(1);
+    expect(spaceCallsAfterFirst).toBe(1);
+    expect(userCallsAfterFirst).toBe(1);
+
+    // Warm Redis cache hit on repeated calls without issuing extra DB queries.
+    await fetchAdmittedRecordsWhere(requestContext, 'artifact', 'manage');
+    expect(callsByAccessor.organization ?? 0).toBe(organizationCallsAfterFirst);
+    expect(callsByAccessor.space ?? 0).toBe(spaceCallsAfterFirst);
+    expect(callsByAccessor.user ?? 0).toBe(userCallsAfterFirst);
+
+    // Switching to db.withDeleted bypasses the withoutDeleted Redis cache.
+    await db.withDeleted(() => fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read'));
+    expect(callsByAccessor.organization ?? 0).toBe(organizationCallsAfterFirst + 1);
+    expect(callsByAccessor.space ?? 0).toBe(spaceCallsAfterFirst + 1);
+    expect(callsByAccessor.user ?? 0).toBe(userCallsAfterFirst + 1);
+
+    // Updating tenantPermissionRules (including inside db.txn) invalidates the cache on the same Context.
+    const { entity: artifactA } = await createArtifact({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      kind: 'file',
+      name: 'shared-via-tenant-rule',
+    });
+    const beforeRuleWhere = await fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read');
+    const beforeRuleRows = await db.artifact.findMany({
+      where: { AND: [{ id: artifactA.id }, beforeRuleWhere] },
+    });
+    expect(beforeRuleRows).toEqual([]);
+
+    await db.txn(() =>
+      db.organization.update({
+        where: { id: organizationA.id },
+        data: {
+          tenantPermissionRules: {
+            'db:Artifact': {
+              read: {
+                rule: { field: 'name', operator: 'equals', value: 'shared-via-tenant-rule' },
+              },
+            },
+          },
+        },
+      }),
+    );
+
+    const afterRuleWhere = await fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read');
+    const afterRuleRows = await db.artifact.findMany({
+      where: { AND: [{ id: artifactA.id }, afterRuleWhere] },
+    });
+    expect(afterRuleRows.map((row) => row.id)).toEqual([artifactA.id]);
+
+    const rulesKey = tenantPermissionRulesCacheKey('Organization');
+    expect((await checkCache(rulesKey)).state).toBe('fresh');
+    await db.organization.update({
+      where: { id: organizationA.id },
+      data: { name: 'Renamed tenant' },
+    });
+    expect((await checkCache(rulesKey)).state).toBe('fresh');
+
+    // Clearing tenantPermissionRules back to DbNull invalidates the cached rules via previous row.
+    await db.organization.update({
+      where: { id: organizationA.id },
+      data: { tenantPermissionRules: Prisma.DbNull },
+    });
+    const afterClearWhere = await fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read');
+    const afterClearRows = await db.artifact.findMany({
+      where: { AND: [{ id: artifactA.id }, afterClearWhere] },
+    });
+    expect(afterClearRows).toEqual([]);
+
+    // rootWhere is ANDed directly into the returned predicate so callers never need to re-AND it manually.
+    const scopedWhere = await fetchAdmittedRecordsWhere(requestContext, 'contact', 'read', {
+      rootWhere: { ownerModel: 'Organization', organizationId: organizationA.id },
+    });
+    const organizationARows = await db.contact.findMany({ where: scopedWhere });
+    expect(organizationARows.map((row) => row.id)).toEqual([contactA.id]);
+    expect(JSON.stringify(scopedWhere)).not.toContain('"label"');
   });
 });

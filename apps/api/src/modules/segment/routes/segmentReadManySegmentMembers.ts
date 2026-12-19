@@ -6,7 +6,6 @@
  */
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 import { segmentMemberWithCustomerSchema } from '#/modules/segment/schemas/segmentSchemas';
@@ -18,6 +17,6 @@ export const segmentReadManySegmentMembersRoute = readRoute({
   paginate: true,
   filterLens: { parent: lensFor('SegmentMember') },
   responseSchema: segmentMemberWithCustomerSchema,
-  middleware: [validatePermission('read')],
+  permission: 'read',
   tags: [OpenApiTags.segment, OpenApiTags.segmentMember],
 });

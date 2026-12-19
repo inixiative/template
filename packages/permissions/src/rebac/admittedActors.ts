@@ -7,7 +7,7 @@
 import { type AdmittedActors, makeRebacAdmittedActors } from '@inixiative/permissions';
 import type { AccessorName, HydratedRecord } from '@template/db';
 import { resourceOfModel } from '@template/db/utils/modelNames';
-import { defaultClockBridgeData } from '@template/permissions/rebac/check';
+import { defaultClockBridgeData } from '@template/permissions/rebac/actorBridgeData';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import { additionalRulesForHydratedRecord } from '@template/permissions/rebac/storedPermissionRules';
 import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';

@@ -7,7 +7,7 @@
 import type { Condition } from '@inixiative/json-rules';
 import type { EntitlementInput } from '@template/db/entitlements/entitlementRow';
 import type { Prisma } from '@template/db/generated/client/client';
-import type { EntitlementResourceModel } from '@template/db/generated/client/enums';
+import { EntitlementResourceModel } from '@template/db/generated/client/enums';
 import { modelOfResource, resourceOfModel } from '@template/db/utils/modelNames';
 import {
   coversEntitlement,
@@ -27,6 +27,11 @@ export type EntitlementFields = {
   sourceId: string;
   sourcePath?: string | null;
 };
+
+const ENTITLEMENT_RESOURCE_MODELS = new Set<string>(Object.values(EntitlementResourceModel));
+
+export const isEntitlementResourceModel = (model: string): model is EntitlementResourceModel =>
+  ENTITLEMENT_RESOURCE_MODELS.has(model);
 
 const modelOf = (resource: string): EntitlementResourceModel =>
   modelOfResource(resource) as EntitlementResourceModel;

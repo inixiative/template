@@ -9,15 +9,16 @@ import {
   db,
   type HookOptions,
   HookTiming,
+  isBindableOwnerModel,
   type ModelTypeMap,
   registerDbHook,
 } from '@template/db';
 import { isEqual, pick } from 'lodash-es';
 import { ALL_MUTATION_ACTIONS, changedPairs, type HookRow } from '#/hooks/shared/hookRows';
+import { tenantRulesChanged } from '#/hooks/shared/tenantRulesChanged';
 import { publishSocketAccessChange } from '#/ws/pubsub';
 
 type AccessFields<M extends keyof ModelTypeMap> = {
-  everyoneFields?: (keyof ModelTypeMap[M])[];
   userIdField?: keyof ModelTypeMap[M] & string;
   fields: (keyof ModelTypeMap[M])[] | 'all';
 };
@@ -25,18 +26,10 @@ type AccessFields<M extends keyof ModelTypeMap> = {
 const accessFieldsByModel = {
   User: {
     userIdField: 'id',
-    everyoneFields: ['tenantPermissionRules'],
-    fields: [
-      'deletedAt',
-      'jwtVersion',
-      'platformRole',
-      'email',
-      'emailVerified',
-      'tenantPermissionRules',
-    ],
+    fields: ['deletedAt', 'jwtVersion', 'platformRole', 'email', 'emailVerified'],
   },
-  Organization: { fields: ['deletedAt', 'tenantPermissionRules'] },
-  Space: { fields: ['deletedAt', 'organizationId', 'tenantPermissionRules'] },
+  Organization: { fields: ['deletedAt'] },
+  Space: { fields: ['deletedAt', 'organizationId'] },
   Token: {
     userIdField: 'userId',
     fields: [
@@ -81,15 +74,18 @@ const collectSocketAccessChange = async (options: HookOptions) => {
   const { fields } = accessFields;
   const isRemoval = options.action === DbAction.delete || options.action === DbAction.deleteMany;
   for (const { previous, result } of changedPairs(options, { skipNoOp: true })) {
+    if (
+      isBindableOwnerModel(options.model) &&
+      tenantRulesChanged(options.action, { previous, result })
+    ) {
+      db.onCommitCollect('socketAccessChange', null, publishSocketAccessChange);
+      continue;
+    }
     if (!isRemoval && fields !== 'all') {
       if (!previous) continue;
       if (result && isEqual(pick(previous, fields), pick(result, fields))) continue;
     }
-    const affectsEveryone =
-      'everyoneFields' in accessFields &&
-      accessFields.everyoneFields.some((key) => !isEqual(previous?.[key], result?.[key]));
-    const userIdField =
-      !affectsEveryone && 'userIdField' in accessFields ? accessFields.userIdField : undefined;
+    const userIdField = 'userIdField' in accessFields ? accessFields.userIdField : undefined;
     for (const row of [previous, result]) {
       if (row)
         db.onCommitCollect(

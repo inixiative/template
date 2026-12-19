@@ -13,6 +13,7 @@ export const integrationUpdateManySettingsRoute = updateRoute({
   model: Modules.integration,
   submodel: Modules.setting,
   many: true,
+  selfAuthorized: 'integrationUpdateManySettings',
   bodySchema: settingUpsertItemSchema,
   responseSchema: SettingScalarSchema,
   description: 'Atomically creates or updates a batch of settings for this integration.',

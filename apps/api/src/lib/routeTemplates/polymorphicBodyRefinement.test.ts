@@ -19,6 +19,7 @@ const mountOwnerRoute = () => {
     model: Modules.integration,
     action: 'owner',
     skipId: true,
+    public: true,
     bodySchema: ownerBodySchema,
     bodyRefinement: polymorphicBodyRefinement('Integration', 'ownerModel', {
       only: ['User', 'Organization', 'Space'],

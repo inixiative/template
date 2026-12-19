@@ -13,6 +13,7 @@ export const organizationUserCreateManyEntitlementsRoute = createRoute({
   model: Modules.organizationUser,
   submodel: Modules.entitlement,
   many: true,
+  selfAuthorized: 'organizationUserCreateManyEntitlements',
   description: 'Grants entitlements to a member; answers with every entitlement it holds.',
   bodyRefinement: permissionsBodyRefinement,
   bodySchema: entitlementInputSchema,

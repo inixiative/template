@@ -9,7 +9,6 @@ import { actionRoute } from '#/lib/routeTemplates';
 import { requireRecentTwoFactorMiddleware } from '#/middleware/auth/requireRecentTwoFactorMiddleware';
 import { authRateLimit } from '#/middleware/rateLimit/authRateLimit';
 import { credentialChangeRateLimit } from '#/middleware/rateLimit/credentialChangeRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   changePasswordBodySchema,
   changePasswordResponseSchema,
@@ -24,12 +23,9 @@ export const meChangePasswordRoute = actionRoute({
   forbid: { tokens: true, batch: true },
   bodySchema: changePasswordBodySchema,
   responseSchema: changePasswordResponseSchema,
-  middleware: [
-    authRateLimit,
-    validatePermission(UserAction.changePassword),
-    credentialChangeRateLimit,
-    requireRecentTwoFactorMiddleware(),
-  ],
+  permission: UserAction.changePassword,
+  rateLimits: [authRateLimit, credentialChangeRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description:
     'Changes your password after checking the current one. Every JWT signed for you before stops working; ' +
     'the response carries your new JWT, or nulls when a superadmin is spoofing you.',

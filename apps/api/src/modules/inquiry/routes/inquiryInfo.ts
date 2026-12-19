@@ -11,6 +11,7 @@ import { Modules } from '#/modules/modules';
 export const inquiryInfoRoute = readRoute({
   model: Modules.inquiry,
   action: 'info',
+  public: true,
   skipId: true,
   responseSchema: inquiryInfoResponseSchema,
   description:
