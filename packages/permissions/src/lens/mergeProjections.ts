@@ -19,6 +19,7 @@ export type MergedProjections<PathKey extends string = string> = {
   attribution: PathKey[];
 };
 
+type Mode = 'union' | 'intersection';
 type Piece = { lens: Lens | LensNarrowing; rows: Row[] };
 type Part = { lens: Lens | LensNarrowing; row: Row };
 
@@ -43,10 +44,11 @@ const mergeList = (
   pieces: Piece[],
   relationPath: string,
   label: string,
+  mode: Mode,
 ): Row[] => {
   const carrying = pieces.filter((piece) => piece.rows.length > 0);
   const [first] = carrying;
-  if (!first) return [];
+  if (!first || (mode === 'intersection' && carrying.length !== pieces.length)) return [];
   const visit = visitOf(first.lens, relationPath, label);
   if (!modelHasId(first.lens, visit)) {
     if (carrying.length > 1)
@@ -65,8 +67,8 @@ const mergeList = (
     const id = idOf(sourceRow, visit.model, label);
     const parts = byId.flatMap((rows) => rows.get(id) ?? []);
     matched += parts.length;
-    if (parts.length)
-      merged.push(mergeObject(sourceRow, parts, relationPath, `${label}[${String(id)}]`));
+    if (parts.length && (mode === 'union' || parts.length === pieces.length))
+      merged.push(mergeObject(sourceRow, parts, relationPath, `${label}[${String(id)}]`, mode));
   }
   if (matched !== byId.reduce((total, rows) => total + rows.size, 0))
     throw new Error(`${label}: a projection carries a ${visit.model} the source rows do not`);
@@ -80,9 +82,11 @@ const mergeRelation = (
   isList: boolean,
   relationPath: string,
   label: string,
+  mode: Mode,
 ): unknown => {
   const shown = holders.filter(({ row }) => row[key] !== null && row[key] !== undefined);
   if (!shown.length) return holders[0]?.row[key] ?? null;
+  if (mode === 'intersection' && shown.length !== holders.length) return null;
   const child = childPath(relationPath, key);
   if (isList)
     return mergeList(
@@ -90,6 +94,7 @@ const mergeRelation = (
       shown.map(({ lens, row }) => ({ lens, rows: row[key] as Row[] })),
       child,
       label,
+      mode,
     );
   const sourceRow = (source as Row | undefined)?.[key];
   if (!isPlainObject(sourceRow)) throw new Error(`${label}: the source rows carry no ${key}`);
@@ -98,10 +103,17 @@ const mergeRelation = (
     shown.map(({ lens, row }) => ({ lens, row: row[key] as Row })),
     child,
     label,
+    mode,
   );
 };
 
-const mergeObject = (source: Row, parts: Part[], relationPath: string, label: string): Row => {
+const mergeObject = (
+  source: Row,
+  parts: Part[],
+  relationPath: string,
+  label: string,
+  mode: Mode,
+): Row => {
   const shownFields = new Map(
     parts.map(({ lens }) => [lens, visitOf(lens, relationPath, label).fields] as const),
   );
@@ -109,7 +121,7 @@ const mergeObject = (source: Row, parts: Part[], relationPath: string, label: st
   for (const key of uniq(parts.flatMap(({ row }) => Object.keys(row)))) {
     const holders = parts.filter(({ row }) => Object.hasOwn(row, key));
     const [first] = holders;
-    if (!first) continue;
+    if (!first || (mode === 'intersection' && holders.length !== parts.length)) continue;
     const entry = shownFields.get(first.lens)?.[key];
     if (entry?.kind === 'object' || entry?.kind === 'bridge') {
       merged[key] = mergeRelation(
@@ -119,6 +131,7 @@ const mergeObject = (source: Row, parts: Part[], relationPath: string, label: st
         entry.isList === true,
         relationPath,
         `${label}.${key}`,
+        mode,
       );
       continue;
     }
@@ -133,8 +146,11 @@ export const mergeProjections = <PathKey extends string>(
   sourceRows: readonly Row[],
   projections: readonly LensProjection<PathKey>[],
 ): MergedProjections<PathKey> => ({
-  rows: mergeList(sourceRows, [...projections], '', 'root'),
+  rows: mergeList(sourceRows, [...projections], '', 'root', 'union'),
   attribution: uniq(
     projections.filter((projection) => projection.rows.length > 0).map(({ path }) => path),
   ),
 });
+
+export const intersectProjections = (sourceRows: readonly Row[], projections: Piece[]): Row[] =>
+  mergeList(sourceRows, projections, '', 'root', 'intersection');

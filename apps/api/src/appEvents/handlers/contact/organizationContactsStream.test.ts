@@ -14,6 +14,7 @@ import { emitAppEvent } from '#/appEvents/emit';
 import {
   organizationContactRemove,
   organizationContactUpsert,
+  parseOrganizationContactAppend,
 } from '#/appEvents/handlers/contact/organizationContactsStream';
 import { parseRowWithRouteResponseSchema } from '#/appEvents/routeRow';
 import { streamAppendHandoff } from '#/appEvents/streamAppendHandoff';
@@ -77,7 +78,7 @@ describe('organization contacts stream producers', () => {
       { ownerModel: 'Organization', organizationId: context.organization.id },
       { organization: context.organization },
     );
-    const row = parseRowWithRouteResponseSchema(organizationReadManyContactsRoute, contact);
+    const row = parseOrganizationContactAppend(contact);
 
     const plain = streamAppendHandoff(organizationContactsStream, { id: 'org-1' }, 'upsert', row);
     const revived = streamAppendHandoff(

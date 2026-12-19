@@ -18,6 +18,7 @@ import { keyBy, mapValues } from 'lodash-es';
 
 /** A row as stored, written, or serialized to a client: what the transformer reads. */
 export type EntitlementFields = {
+  id?: string;
   resource: string;
   actions: string[];
   where?: unknown;
@@ -32,6 +33,7 @@ const modelOf = (resource: string): EntitlementResourceModel =>
 
 /** A row as the library reads it: no path or where when the row has none, actions as a map. */
 export const toEntitlementEntry = (row: EntitlementFields): EntitlementEntry => ({
+  ...(row.id ? { ref: row.id } : {}),
   resource: resourceOfModel(row.resource),
   anchor: {
     resource: resourceOfModel(row.sourceModel),

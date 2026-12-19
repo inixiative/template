@@ -4,12 +4,15 @@
  * @partOf primitive:websockets
  * @uses none
  */
+import { WS_MAX_PENDING_FRAMES } from '@template/shared/ws';
+import { projectStreamAppend } from '#/ws/projectStreamAppend';
 import {
   connectionIdsByChannel,
   connectionIdsByStream,
   connectionsById,
   removeConnection,
 } from '#/ws/registry';
+import { resyncDataStream } from '#/ws/resyncDataStream';
 import type { WSOutbound, WSSocket } from '#/ws/types';
 
 // Bun returns 0 for a dropped frame; closing makes the client reconnect and resync instead of drift.
@@ -47,7 +50,36 @@ export const sendTo = (ws: WSSocket, event: WSOutbound): void => {
 
 export const sendToChannelLocal = (channel: string, event: WSOutbound): void => {
   const ids = connectionIdsByChannel.get(channel);
-  if (ids) deliverMessage(ids, event);
+  if (!ids) return;
+  const message = JSON.stringify(event);
+  deliver(ids, (ws) => {
+    if (ws.data.paused) ws.data.paused.missedChannels.add(channel);
+    else sendOrEvict(ws, message);
+  });
+};
+
+const sendProjectedAppend = (ws: WSSocket, stream: string, message: string): void => {
+  if (ws.data.queue.size() >= WS_MAX_PENDING_FRAMES) {
+    resyncDataStream(ws, stream);
+    return;
+  }
+  const { accessChangeCount } = ws.data;
+  void ws.data.queue.run(async () => {
+    const project = ws.data.projectedStreams.get(stream);
+    if (!project || !connectionsById.has(ws.data.connectionId)) return;
+    if (accessChangeCount !== ws.data.accessChangeCount) {
+      ws.data.paused?.missedStreams.add(stream);
+      return;
+    }
+    const frame = await projectStreamAppend(project, message).catch(() => null);
+    if (!connectionsById.has(ws.data.connectionId) || !ws.data.streams.has(stream)) return;
+    if (accessChangeCount !== ws.data.accessChangeCount) {
+      ws.data.paused?.missedStreams.add(stream);
+      return;
+    }
+    if (frame) sendOrEvict(ws, frame);
+    else resyncDataStream(ws, stream);
+  });
 };
 
 // `messageFor` answers null for a holder the append is not addressed to.
@@ -62,6 +94,8 @@ export const sendToStreamLocal = (
     if (message === null) return;
     const held = ws.data.heldAppends.get(stream);
     if (held) held.push(message);
+    else if (ws.data.paused) ws.data.paused.missedStreams.add(stream);
+    else if (ws.data.projectedStreams.has(stream)) sendProjectedAppend(ws, stream, message);
     else sendOrEvict(ws, message);
   });
 };

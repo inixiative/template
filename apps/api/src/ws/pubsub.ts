@@ -8,7 +8,7 @@ import { redisPublisher, redisSubscriber } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
 import { type StreamAppend, streamAppendFrame } from '@template/shared/ws';
 import { broadcastLocal, sendToChannelLocal, sendToStreamLocal } from '#/ws/delivery';
-import { interruptSubscriptions } from '#/ws/interruptSubscriptions';
+import { pauseSubscriptions } from '#/ws/pauseSubscriptions';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
 import { connectionIdsByStream, connectionsById } from '#/ws/registry';
 import { resyncDataStream } from '#/ws/resyncDataStream';
@@ -41,10 +41,6 @@ const resyncLocalHolders = (stream: string): void => {
   }
 };
 
-const resyncEveryLocalStream = (): void => {
-  for (const stream of [...connectionIdsByStream.keys()]) resyncLocalHolders(stream);
-};
-
 // Appends published while the subscriber was down never reached this instance, and a quiet stream
 // would never show the gap. The subscribe reply proves the channel is live before the resync.
 const resyncAfterSubscriberReconnect = (sub: ReturnType<typeof redisSubscriber>): void => {
@@ -55,10 +51,13 @@ const resyncAfterSubscriberReconnect = (sub: ReturnType<typeof redisSubscriber>)
   sub.on('ready', () => {
     if (!dropped) return;
     dropped = false;
-    sub.subscribe(WS_CHANNEL).then(resyncEveryLocalStream, (err: unknown) => {
-      dropped = true;
-      log.error('Failed to resubscribe after a Redis reconnect:', err);
-    });
+    sub.subscribe(WS_CHANNEL).then(
+      () => pauseSubscriptions(null, true),
+      (err: unknown) => {
+        dropped = true;
+        log.error('Failed to resubscribe after a Redis reconnect:', err);
+      },
+    );
   });
 };
 
@@ -84,7 +83,7 @@ const deliverStreamAppend = ({
 const deliverLocal = (message: PubSubMessage): void => {
   switch (message.type) {
     case 'socketAccessChange':
-      if (message.origin !== INSTANCE_ID) interruptSubscriptions(message.affectedUserIds);
+      if (message.origin !== INSTANCE_ID) pauseSubscriptions(message.affectedUserIds);
       break;
     case 'channel':
       sendToChannelLocal(message.target, message.event);
@@ -131,7 +130,7 @@ export const initWebSocketPubSub = async (): Promise<void> => {
 };
 
 const publish = async (
-  message: Exclude<PubSubMessage, { type: 'stream' | 'streamResync' }>,
+  message: Extract<PubSubMessage, { type: 'broadcast' | 'channel' }>,
 ): Promise<void> => {
   try {
     await redisPublisher().publish(WS_CHANNEL, JSON.stringify(message));
@@ -151,34 +150,51 @@ export const publishSocketAccessChange = async (
   const uniqueUserIds = affectedUserIds.includes(null)
     ? null
     : [...new Set(affectedUserIds.filter((id) => id !== null))];
-  interruptSubscriptions(uniqueUserIds);
-  await publish({
-    type: 'socketAccessChange',
-    affectedUserIds: uniqueUserIds,
-    origin: INSTANCE_ID,
-  });
+  pauseSubscriptions(uniqueUserIds);
+  try {
+    await redisPublisher().publish(
+      WS_CHANNEL,
+      JSON.stringify({
+        type: 'socketAccessChange',
+        affectedUserIds: uniqueUserIds,
+        origin: INSTANCE_ID,
+      }),
+    );
+  } catch (err) {
+    log.error('Failed to publish socket access change, retrying:', err);
+    pendingRepublishes.add(null);
+    retryPendingRepublishes();
+  }
 };
 
-const pendingResyncs = new Set<string>();
+const pendingRepublishes = new Set<string | null>();
 let publishingResyncs = false;
 
-const retryPendingResyncs = (): void => {
-  setTimeout(() => void publishPendingResyncs(), RESYNC_RETRY_MS).unref?.();
+const retryPendingRepublishes = (): void => {
+  setTimeout(() => void publishPendingRepublishes(), RESYNC_RETRY_MS).unref?.();
 };
 
 // Holders on other instances missed the append too, so every instance hears a resync once Redis is back.
-const publishPendingResyncs = async (): Promise<void> => {
+const publishPendingRepublishes = async (): Promise<void> => {
   if (publishingResyncs) return;
   publishingResyncs = true;
   try {
-    while (pendingResyncs.size > 0) {
-      const [stream] = pendingResyncs;
-      const message = { type: 'streamResync', target: stream, origin: INSTANCE_ID };
-      await redisPublisher().publish(WS_CHANNEL, JSON.stringify(message));
-      pendingResyncs.delete(stream);
+    while (pendingRepublishes.size > 0) {
+      const [stream] = pendingRepublishes;
+      pendingRepublishes.delete(stream);
+      const message =
+        stream === null
+          ? { type: 'socketAccessChange', affectedUserIds: null, origin: INSTANCE_ID }
+          : { type: 'streamResync', target: stream, origin: INSTANCE_ID };
+      try {
+        await redisPublisher().publish(WS_CHANNEL, JSON.stringify(message));
+      } catch (err) {
+        pendingRepublishes.add(stream);
+        throw err;
+      }
     }
   } catch {
-    retryPendingResyncs();
+    retryPendingRepublishes();
   } finally {
     publishingResyncs = false;
   }
@@ -186,8 +202,8 @@ const publishPendingResyncs = async (): Promise<void> => {
 
 const resyncEverywhere = (stream: string): void => {
   resyncLocalHolders(stream);
-  pendingResyncs.add(stream);
-  void publishPendingResyncs();
+  pendingRepublishes.add(stream);
+  void publishPendingRepublishes();
 };
 
 // Serialized per stream so this instance publishes a stream's appends in emission order.

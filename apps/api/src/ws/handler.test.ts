@@ -12,11 +12,14 @@ import {
   createOrganization,
   createUser,
 } from '@template/db/test';
-import { WS_CHANNELS } from '@template/shared/ws';
+import { waitFor } from '@template/shared/test/waitFor';
+import { parseChannelKey, refetchQueryEvent, WS_CHANNELS } from '@template/shared/ws';
 import { app } from '#/app';
+import { sendToChannelLocal } from '#/ws/delivery';
 import { websocketHandler } from '#/ws/handler';
 import { meChannel } from '#/ws/meChannel';
-import { reauthorizeOpenStreams } from '#/ws/reauthorizeOpenStreams';
+import { pauseSubscriptions } from '#/ws/pauseSubscriptions';
+import { reauthorizeOpenSubscriptions } from '#/ws/reauthorizeOpenSubscriptions';
 import { clearRegistry, connectionIdsByChannel, connectionsById } from '#/ws/registry';
 import { subscribeToChannel } from '#/ws/subscriptions';
 import { createTestSocket, sentFrames } from '#tests/createTestSocket';
@@ -239,6 +242,23 @@ describe('websocketHandler', () => {
     }
   });
 
+  it('coalesces missed events into one refetch after the same channel is granted again', async () => {
+    const inquiry = await createTestInquiry();
+    const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
+    const authorization = await createAdminBearer();
+    const { socket, sent } = createTestSocket({ headers: { authorization } });
+    websocketHandler.open(socket);
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    sent.length = 0;
+    pauseSubscriptions(null);
+    sendToChannelLocal(channel, { secret: 1 });
+    sendToChannelLocal(channel, { secret: 2 });
+    expect(sent).toEqual([]);
+    await reauthorizeOpenSubscriptions();
+    expect(sentFrames(sent)).toEqual([{ data: refetchQueryEvent(parseChannelKey(channel)) }]);
+    expect(socket.data.channels.has(channel)).toBe(true);
+  });
+
   it('a subscribe resolving after close does not re-index the dead connection', async () => {
     const inquiry = await createTestInquiry();
     const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
@@ -288,7 +308,7 @@ describe('websocketHandler', () => {
     );
     sent.length = 0;
 
-    await reauthorizeOpenStreams();
+    await reauthorizeOpenSubscriptions();
     expect(sentFrames(sent)).toEqual([]);
     expect(connectionIdsByChannel.has(inquiryChannel)).toBe(true);
     expect(connectionIdsByChannel.has(meChannel(meWireChannel, user.id))).toBe(true);
@@ -303,18 +323,11 @@ describe('websocketHandler', () => {
     await db.token.update({ where: { id: token.id }, data: { lastUsedAt: new Date() } });
     expect(sent).toEqual([]);
     await revoke();
+    await waitFor(() => sent.length >= 2);
 
     expect(connectionIdsByChannel.has(inquiryChannel)).toBe(false);
     expect(connectionIdsByChannel.has(meChannel(meWireChannel, user.id))).toBe(false);
     expect(socket.data.channels.size).toBe(0);
-    expect(sentFrames(sent)).toEqual([
-      { type: 'error', action: 'subscribe', channel: inquiryChannel, retryable: true },
-      { type: 'error', action: 'subscribe', channel: meWireChannel, retryable: true },
-    ]);
-    sent.length = 0;
-    for (const channel of [inquiryChannel, meWireChannel]) {
-      await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
-    }
     expect(sentFrames(sent)).toEqual([
       { type: 'subscribeRejected', channel: inquiryChannel },
       { type: 'subscribeRejected', channel: meWireChannel },
@@ -334,7 +347,7 @@ describe('websocketHandler', () => {
     const spy = spyOn(app, 'request').mockImplementationOnce((() =>
       Promise.resolve(new Response('busy', { status: 503 }))) as never);
     try {
-      await reauthorizeOpenStreams();
+      await reauthorizeOpenSubscriptions();
     } finally {
       spy.mockRestore();
     }

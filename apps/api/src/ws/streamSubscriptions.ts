@@ -18,6 +18,7 @@ export const subscribeToStream = (ws: WSSocket, stream: string): void => {
 
 export const unsubscribeFromStream = (ws: WSSocket, stream: string): void => {
   ws.data.streams.delete(stream);
+  ws.data.projectedStreams.delete(stream);
   ws.data.heldAppends.delete(stream);
   removeConnectionIdFromIndex(connectionIdsByStream, stream, ws.data.connectionId);
 };

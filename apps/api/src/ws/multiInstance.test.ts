@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { STREAM_DEFINITIONS } from '@template/shared/ws';
 import { range } from 'lodash-es';
 import { startWsCluster, type WSCluster, type WSInstance } from '#tests/wsInstance/startWsCluster';
 
@@ -49,7 +50,7 @@ describe('ws data streams across API instances (real Redis, one process per inst
   afterAll(() => cluster?.stop());
 
   it('interrupts a revoked user on both instances before a subsequent worker append', async () => {
-    const stream = `revoke:${Bun.randomUUIDv7()}`;
+    const stream = STREAM_DEFINITIONS.organizationReadManyContacts.name({ id: Bun.randomUUIDv7() });
     for (const api of [apiA, apiB]) {
       await api.send({ op: 'hold', stream, connectionId: 'revoked', userId: 'revoked' });
       await api.send({ op: 'hold', stream, connectionId: 'allowed', userId: 'allowed' });
@@ -58,7 +59,7 @@ describe('ws data streams across API instances (real Redis, one process per inst
     await worker.send({ op: 'append', stream, ids: ['later'] });
     for (const api of [apiA, apiB]) {
       expect(appendIds(await waitForFrames(api, 'allowed', 1))).toEqual(['later']);
-      expect(await api.frames('revoked')).toEqual([{ type: 'resync', stream }]);
+      expect(await waitForFrames(api, 'revoked', 1)).toEqual([{ type: 'openRejected', stream }]);
     }
   }, 30000);
 

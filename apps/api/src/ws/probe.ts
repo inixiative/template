@@ -8,6 +8,7 @@ import { WS_CHANNELS } from '@template/shared/ws';
 import { app } from '#/app';
 import type { ResolvedOperation } from '#/lib/openapi/resolveOperation';
 import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET, SYSTEM_PROBE_SECRET } from '#/lib/utils/authProbe';
+import type { AppEnv } from '#/types/appEnv';
 import { resolveOperationRoute } from '#/ws/operationRoute';
 import { type RouteAccess, routeAccessOf } from '#/ws/routeAccess';
 
@@ -64,12 +65,17 @@ export const probeRouteAccess = async (
   route: ResolvedOperation | null,
   headers: WSHeaders,
   secret: string,
+  bindings?: AppEnv['Bindings'],
 ): Promise<RouteAccess> => {
   if (!route) return 'rejected';
-  const res = await app.request(route.path, {
-    method: route.method,
-    headers: { ...headers, [AUTH_PROBE_HEADER]: secret },
-  });
+  const res = await app.request(
+    route.path,
+    {
+      method: route.method,
+      headers: { ...headers, [AUTH_PROBE_HEADER]: secret },
+    },
+    bindings,
+  );
   return routeAccessOf(res.status);
 };
 

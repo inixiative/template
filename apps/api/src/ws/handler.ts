@@ -41,6 +41,7 @@ export const acceptWebSocket = (req: Request, server: WSServer): Response | unde
     headers: {},
     channels: new Set(),
     streams: new Set(),
+    projectedStreams: new Map(),
     heldAppends: new Map(),
     accessChangeCount: 0,
     latestStreamFrames: new Map(),

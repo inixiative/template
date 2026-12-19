@@ -207,9 +207,19 @@ HTTP response and does not re-validate them.
 
 ### Audience
 
-A `'shared'` stream promises that every authorized caller gets identical data, because its
-appends fan out to every holder without regard to who they are. The promise is enforced, not
-just documented:
+A `'shared'` stream uses one source of updates and one sequence counter. Unrestricted readers
+receive the same route-shaped rows. A credential with a narrower read receives its own projection.
+The `organizationReadManyContacts` route uses `projectSubmodelPage` after the normal submodel
+permission check. Use that middleware only when every child inherits read access from its owner.
+
+The route proves an unrestricted owner read before it allows direct delivery. Otherwise the same
+projector handles a paginated GET, its socket snapshot and subsequent upserts. The server walks
+each hydrated row's admitting paths, intersects the restrictions required together, then combines
+independent projections by record ID. Hidden fields on one row stay hidden even if a different
+row grants those fields. The restricted list counts visible rows in batches before applying the
+page boundary. That makes a restricted snapshot proportional to the candidate list size.
+An upsert projects one row. A removal or newly hidden row requests a fresh snapshot so the server
+never sends an unverified ID. Query channels carry refetch hints and no record bodies.
 
 - `apps/api/src/ws/streamAudience.test.ts` iterates `STREAM_DEFINITIONS`. For each family it
   runs `expectStreamAudience`
@@ -221,8 +231,7 @@ just documented:
 
 A `'perRecipient'` stream opts out: `streamAppendHandoff` then requires the recipient `userIds`, and
 delivery skips every holder whose user is not listed (anonymous holders included). Superadmin and
-spoofed callers remain the one deliberate exception to "identical data": superadmin list reads
-include soft-deleted rows.
+spoofed callers also follow the HTTP route’s soft-delete rules.
 
 ### Authorization and re-authorization
 
@@ -231,13 +240,13 @@ include soft-deleted rows.
 resolves the name with `resolveStreamRoute`,
 which requires a registered stream family and a `GET` operation, and requests that route
 in-process with the connection's credential (`fetchStreamSnapshot`). This is not a probe: the
-route runs, and a 2xx response both grants the open and becomes the snapshot (the route's
+route runs, and a 2xx response with a read projection grants the open and becomes the snapshot (the route's
 response body with no query string, so a paginated route snapshots its first page at the
 default page size). `routeAccessOf` classifies every other status: 429 and 5xx are
 **retryable** and answer `error` with `retryable: true`; anything else is a **rejection** and
 answers `openRejected`.
 
-Open streams and subscribed channels are re-authorized. `startReauthorizeOpenStreamsInterval` (started at API boot) re-probes
+Open streams and subscribed channels are re-authorized. `startReauthorizeOpenSubscriptionsInterval` (started at API boot) re-probes
 every open stream and subscribed channel every 45 seconds through the cheap `x-auth-probe` path (middleware runs, the
 controller does not) with the connection's credential. A rejection closes the stream with
 `openRejected` or evicts the channel with `subscribeRejected`; a retryable status drops it with a retryable `error`. The re-authorization runs on each
@@ -249,18 +258,23 @@ A probe that throws closes its stream as retryable and the re-authorization cont
 ### When access changes
 
 The socket access hook collects affected users in the write transaction. After commit and cache
-invalidation, the writer interrupts local subscriptions and publishes one socket access change on the existing
-Redis channel. A worker publishes the same change without holding any sockets. Rollbacks discard it.
-The change carries user IDs, never credentials. Each API instance checks its connected clients.
-It includes spoofed identities and credentials without a user because a change can affect the
-actor behind a delegation. Changes without a known user, including tenant-wide rules, interrupt
-all local subscriptions. Activity timestamps alone do not interrupt anything.
+invalidation the writer pauses local delivery and publishes one change through Redis. A worker
+uses the same publisher. Rollbacks and routine activity timestamps cause no recheck. The message
+carries user IDs. Spoofed credentials and credentials without a known user are included because
+their authority may come from another actor. When the affected users cannot be established, every
+local subscription is checked. A failed Redis publish queues a conservative recheck for retry.
 
-On interruption the server removes the subscriptions immediately. An established stream gets
-`resync`. A pending open drops its snapshot and held appends and gets a retryable error. An
-existing channel or a subscribe probe that raced the change gets a retryable subscribe error.
-The client opens or subscribes again with its current credential, so the route makes the decision.
-No operation enumerates offline users or computes reverse permissions for each delivered frame.
+Each API instance pauses matching sockets before it awaits any work. A newer notice invalidates
+an in-flight open or probe. Checks on each connection use its existing queue. Across connections
+one batch shares a probe only for identical credentials, spoof headers, subscription kind and
+wire name. The batch uses the lower of the database and socket concurrency limits. No credential
+or result is retained in the probe cache between batches.
+
+An unchanged unrestricted stream stays open. Missed appends, changed projections and interrupted
+restricted streams require a fresh snapshot. A channel that missed notifications gets one refetch
+after approval. A denial removes the subscription and sends a rejection. A transient failure
+removes it with a retryable error. Redis reconnection requests fresh stream snapshots and
+rechecks channels before sending refetch hints.
 
 User JWT rotation changes `jwtVersion`. Bearer tokens are checked for revocation and expiry.
 A socket can receive an event between commit and receipt of the change. If Redis drops a change,
@@ -271,7 +285,7 @@ already sent to the network.
 ### Ordering
 
 The connection subscribes to the stream before the snapshot request. Appends that arrive during
-the request are held (`heldAppends`) and sent after the snapshot, so a client never sees an append
+the request are held (`heldAppends`). Unrestricted streams flush them after the snapshot. Restricted streams resync if any arrived, so a client never sees an append
 before its snapshot. Held appends the snapshot already contains are dropped by their `seq` (below);
 one published during the read can still repeat a change the read saw, so every fold must be
 idempotent.

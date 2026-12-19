@@ -31,6 +31,7 @@ import {
   type SortKey,
 } from '#/lib/prisma/keysetCursor';
 import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
+import type { ProjectRows } from '#/types/appEnv';
 
 const DEFAULT_CURSOR_PAGE_SIZE = 100;
 
@@ -184,6 +185,56 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
   return { where, model, findManyOptions, callerOrderByOption };
 };
 
+const offsetPage = async <T extends AnyDelegate>(
+  c: ValidatedContext<'query', PaginationQuery>,
+  options?: PaginateOptions<T>,
+) => {
+  const { page = 1, pageSize = 20, orderBy: rawOrderBy } = validatedQuery(c);
+  const { where, findManyOptions, callerOrderByOption } = await composeScopedFindMany(c, options);
+
+  const orderBy = buildOrderBy({
+    callerOrderBy: callerOrderByOption,
+    clientOrderBy: rawOrderBy,
+  });
+
+  return { page, pageSize, args: { ...findManyOptions, where, orderBy } };
+};
+
+const pageMetadata = (page: number, pageSize: number, total: number) => ({
+  page,
+  pageSize,
+  total,
+  totalPages: Math.ceil(total / pageSize),
+});
+
+// A lens can remove rows. Count and page the admitted rows in bounded batches.
+export const paginateProjected = async <T extends AnyDelegate>(
+  c: ValidatedContext<'query', PaginationQuery>,
+  delegate: T,
+  options: PaginateOptions<T>,
+  project: ProjectRows,
+): Promise<PaginatedResult<{ id: string }>> => {
+  const { page, pageSize, args } = await offsetPage(c, options);
+  const start = (page - 1) * pageSize;
+  const data: { id: string }[] = [];
+  let total = 0;
+  const take = 100;
+  for (let skip = 0; ; skip += take) {
+    const rows = (await delegate.findMany({
+      ...args,
+      skip,
+      take,
+    } as unknown as FindManyArgs<T>)) as Record<string, unknown>[];
+    for (const row of await project(rows)) {
+      if (typeof row.id !== 'string') throw new Error('Expected a projected row id');
+      if (total >= start && data.length < pageSize) data.push({ ...row, id: row.id });
+      total++;
+    }
+    if (rows.length < take) break;
+  }
+  return { data, pagination: pageMetadata(page, pageSize, total) };
+};
+
 export const paginate = async <
   T extends AnyDelegate,
   TItem = unknown,
@@ -196,21 +247,13 @@ export const paginate = async <
   delegate: T,
   options?: PaginateOptions<T, Include, Select, OmitOpt>,
 ): Promise<PaginatedResult<PaginateResultItem<T, TItem, Include, Select, OmitOpt>>> => {
-  const { page = 1, pageSize = 20, orderBy: rawOrderBy } = validatedQuery(c);
-  const { where, findManyOptions, callerOrderByOption } = await composeScopedFindMany(
+  const { page, pageSize, args } = await offsetPage<T>(
     c,
     options as PaginateOptions<T> | undefined,
   );
-
-  const orderBy = buildOrderBy({
-    callerOrderBy: callerOrderByOption,
-    clientOrderBy: rawOrderBy,
-  });
-
+  const { where } = args;
   const paginatedArgs = {
-    ...findManyOptions,
-    where,
-    orderBy,
+    ...args,
     take: pageSize,
     skip: (page - 1) * pageSize,
   } as unknown as FindManyArgs<T>;
@@ -222,12 +265,7 @@ export const paginate = async <
 
   return {
     data: data as PaginateResultItem<T, TItem, Include, Select, OmitOpt>[],
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.ceil(total / pageSize),
-    },
+    pagination: pageMetadata(page, pageSize, total),
   };
 };
 

@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { redisPublisher, redisSubscriber } from '@template/db';
 import { waitFor } from '@template/shared/test/waitFor';
-import { appendToStream, initWebSocketPubSub, isPubSubEnabled, sendToChannel } from '#/ws/pubsub';
+import {
+  appendToStream,
+  initWebSocketPubSub,
+  isPubSubEnabled,
+  publishSocketAccessChange,
+  sendToChannel,
+} from '#/ws/pubsub';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
 import { addConnection, clearRegistry } from '#/ws/registry';
 import { pendingStreamQueues } from '#/ws/streamPublishOrder';
@@ -33,9 +39,9 @@ describe('ws pubsub (redis round trip)', () => {
       JSON.stringify({ type: 'socketAccessChange', origin: 'worker', affectedUserIds: ['alice'] }),
     );
     await appendToStream('worker', { type: 'remove', payload: { id: 'after' } });
-    await waitFor(() => bob.sent.length > 0);
+    await waitFor(() => bob.sent.length > 0 && alice.sent.length > 0 && delegated.sent.length > 0);
     for (const { sent } of [alice, delegated]) {
-      expect(sentFrames(sent)).toEqual([{ type: 'resync', stream: 'worker' }]);
+      expect(sentFrames(sent)).toEqual([{ type: 'openRejected', stream: 'worker' }]);
     }
     expect(sentFrames(bob.sent)[0]?.action).toBe('append');
   });
@@ -136,6 +142,21 @@ describe('ws pubsub (redis round trip)', () => {
     expect(sentFrames(handle.sent)).toEqual([{ type: 'resync', stream: 'pubsub:down' }]);
     expect(handle.socket.data.streams.has('pubsub:down')).toBe(false);
     expect(pendingStreamQueues()).toBe(0);
+  });
+
+  it('retries a lost access notification through the resync queue', async () => {
+    const redis = redisPublisher();
+    const spy = spyOn(redis, 'publish').mockRejectedValueOnce(new Error('connection lost'));
+    try {
+      await publishSocketAccessChange(['alice']);
+      await waitFor(() => spy.mock.calls.length >= 2);
+      expect(JSON.parse(String(spy.mock.calls[1][1]))).toMatchObject({
+        type: 'socketAccessChange',
+        affectedUserIds: null,
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('an append Redis cannot sequence is re-published as a resync until Redis takes it', async () => {

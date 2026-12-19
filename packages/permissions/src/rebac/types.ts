@@ -7,6 +7,7 @@
 export type {
   ActionRule,
   AdditionalRules,
+  Admission,
   AdmittedActors,
   AdmittedRecordsOptions,
   RelationCheck,

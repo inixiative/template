@@ -7,6 +7,7 @@
 import type { SerializedQueue } from '@template/shared/utils';
 import type { ServerWebSocket } from 'bun';
 
+import type { ProjectRows } from '#/types/appEnv';
 export type WSData = {
   accessChangeCount: number;
   connectionId: string; // unique per connection (multiple tabs = multiple ids)
@@ -14,6 +15,8 @@ export type WSData = {
   headers: Record<string, string>; // the credential behind `userId`, shaped as the HTTP surface expects
   channels: Set<string>; // subscribed channels (normalized query keys)
   streams: Set<string>;
+  paused?: { missedStreams: Set<string>; missedChannels: Set<string> };
+  projectedStreams: Map<string, ProjectRows>;
   heldAppends: Map<string, string[]>;
   latestStreamFrames: Map<string, StreamFrame>; // newest queued open/close per stream
   connectedAt: number;

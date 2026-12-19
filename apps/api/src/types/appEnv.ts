@@ -19,6 +19,7 @@ import type { RouteArgs } from '#/lib/routeTemplates/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 export type AppVars = {
+  projectRows?: ProjectRows | null;
   app: OpenAPIHono<AppEnv>;
   db: Db;
   txn: Prisma.TransactionClient | undefined;
@@ -42,6 +43,10 @@ export type AppVars = {
   bracketQuery: BracketQueryRecord;
 };
 
+export type ProjectRows = (rows: Record<string, unknown>[]) => Promise<Record<string, unknown>[]>;
+export type ReadProjection = { project?: ProjectRows | null };
+
 export type AppEnv = {
+  Bindings: { readProjection?: ReadProjection };
   Variables: AppVars;
 };
