@@ -39,6 +39,7 @@ export const createTestSocket = (data?: Partial<WSData>): TestSocketHandle => {
       channels: data?.channels ?? new Set<string>(),
       streams: data?.streams ?? new Set<string>(),
       heldAppends: data?.heldAppends ?? new Map<string, string[]>(),
+      accessVersion: 0,
       latestStreamFrames: data?.latestStreamFrames ?? new Map(),
       connectedAt: data?.connectedAt ?? now,
       lastPing: data?.lastPing ?? now,

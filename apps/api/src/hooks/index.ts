@@ -25,6 +25,7 @@ import { registerRuleReferenceTargetHook } from '#/hooks/ruleReference/targetHoo
 import { registerRulesHook } from '#/hooks/rules/hook';
 import { registerSegmentConditionsHook } from '#/hooks/segmentConditions/hook';
 import { registerValidateSegmentMemberIsCustomerOfSegmentOwnerHook } from '#/hooks/segmentMemberOwner/hook';
+import { registerSocketAccessHook } from '#/hooks/socketAccess/hook';
 import { registerSoftDeleteCascadeHook } from '#/hooks/softDeleteCascade/hook';
 import { registerTagOwnerCategoryHook } from '#/hooks/tagOwnerCategory/hook';
 import { registerUserEmailAddressValidationHook } from '#/hooks/userEmail/hook';
@@ -45,6 +46,7 @@ export const registerHooks = () => {
   registerEmailVersioningHook();
   registerEmailTemplateSlugReservationHook();
   registerClearCacheHook();
+  registerSocketAccessHook();
   registerContactRulesHook();
   registerCronJobSyncHook();
   registerImmutableFieldsHook();

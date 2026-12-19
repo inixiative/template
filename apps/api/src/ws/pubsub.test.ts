@@ -17,6 +17,26 @@ describe('ws pubsub (redis round trip)', () => {
 
   afterEach(() => clearRegistry());
 
+  it('applies a worker access notice before the next append on this subscriber', async () => {
+    const alice = createTestSocket({ userId: 'alice' });
+    const bob = createTestSocket({ userId: 'bob' });
+    const delegated = createTestSocket({ userId: null });
+    for (const { socket } of [alice, bob, delegated]) {
+      addConnection(socket);
+      subscribeToStream(socket, 'worker');
+    }
+    await redisPublisher().publish(
+      'ws:broadcast',
+      JSON.stringify({ type: 'socketAccess', origin: 'worker', userIds: ['alice'] }),
+    );
+    await appendToStream('worker', { type: 'remove', payload: { id: 'after' } });
+    await waitFor(() => bob.sent.length > 0);
+    for (const { sent } of [alice, delegated]) {
+      expect(sentFrames(sent)).toEqual([{ type: 'resync', stream: 'worker' }]);
+    }
+    expect(sentFrames(bob.sent)[0]?.action).toBe('append');
+  });
+
   it('delivers a published channel message to a locally registered socket via redis', async () => {
     expect(isPubSubEnabled()).toBe(true);
 

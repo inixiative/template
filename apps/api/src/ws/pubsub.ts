@@ -8,6 +8,7 @@ import { redisPublisher, redisSubscriber } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
 import { type StreamAppend, streamAppendFrame } from '@template/shared/ws';
 import { broadcastLocal, sendToChannelLocal, sendToStreamLocal } from '#/ws/delivery';
+import { interruptSubscriptions } from '#/ws/interruptSubscriptions';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
 import { connectionIdsByStream, connectionsById } from '#/ws/registry';
 import { resyncDataStream } from '#/ws/resyncDataStream';
@@ -18,6 +19,7 @@ import type { WSOutbound } from '#/ws/types';
 const WS_CHANNEL = 'ws:broadcast';
 
 type PubSubMessage =
+  | { type: 'socketAccess'; userIds: string[] | null; origin: string }
   | { type: 'channel'; target: string; event: WSOutbound }
   | { type: 'broadcast'; event: WSOutbound }
   | { type: 'stream'; target: string; userIds?: string[]; seqs: number[]; append: StreamAppend }
@@ -81,6 +83,9 @@ const deliverStreamAppend = ({
 
 const deliverLocal = (message: PubSubMessage): void => {
   switch (message.type) {
+    case 'socketAccess':
+      if (message.origin !== INSTANCE_ID) interruptSubscriptions(message.userIds);
+      break;
     case 'channel':
       sendToChannelLocal(message.target, message.event);
       break;
@@ -140,6 +145,14 @@ export const sendToChannel = (channel: string, event: WSOutbound): Promise<void>
   publish({ type: 'channel', target: channel, event });
 
 const INSTANCE_ID = Bun.randomUUIDv7();
+export const publishSocketAccessChange = async (affected: (string | null)[]): Promise<void> => {
+  const userIds = affected.includes(null)
+    ? null
+    : [...new Set(affected.filter((id) => id !== null))];
+  interruptSubscriptions(userIds);
+  await publish({ type: 'socketAccess', userIds, origin: INSTANCE_ID });
+};
+
 const pendingResyncs = new Set<string>();
 let publishingResyncs = false;
 

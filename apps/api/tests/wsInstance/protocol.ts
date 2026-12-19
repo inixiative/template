@@ -1,6 +1,7 @@
 export const WS_INSTANCE_REPLY = '@@ws-instance ';
 
 export type WSInstanceCommand =
+  | { op: 'socketAccess'; userIds: string[] }
   | { op: 'hold'; connectionId: string; stream: string; userId?: string }
   | { op: 'append'; stream: string; ids: string[]; userIds?: string[] }
   | { op: 'frames'; connectionId: string }

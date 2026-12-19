@@ -246,9 +246,27 @@ probes carry a server-only system probe secret that every rate limit exempts, so
 spends no caller's or organization's HTTP budget; client-driven opens and subscribes still count.
 A probe that throws closes its stream as retryable and the re-authorization continues with the rest.
 
-Revocation is therefore bounded by the re-authorization interval (plus the HTTP layer's own caches: the
-route answers 403 only once the membership/token cache is cleared). Closing streams immediately
-on membership, role or token removal through an app event is a planned follow-up.
+### When access changes
+
+The socket access hook collects affected users in the write transaction. After commit and cache
+invalidation, the writer interrupts local subscriptions and publishes one notice on the existing
+Redis channel. A worker publishes the same notice without holding any sockets. Rollbacks discard it.
+The notice carries user IDs, never credentials. Each API instance checks its connected clients.
+It includes spoofed identities and credentials without a user because a change can affect the
+actor behind a delegation. Changes without a known user, including tenant-wide rules, interrupt
+all local subscriptions. Activity timestamps alone do not interrupt anything.
+
+On interruption the server removes the subscriptions immediately. An established stream gets
+`resync`. A pending open drops its snapshot and held appends and gets a retryable error. An
+existing channel or a subscribe probe that raced the notice gets a retryable subscribe error.
+The client opens or subscribes again with its current credential, so the route makes the decision.
+No operation enumerates offline users or computes reverse permissions for each delivered frame.
+
+User JWT rotation changes `jwtVersion`. Bearer tokens are checked for revocation and expiry.
+A socket can receive an event between commit and receipt of the notice. If Redis misses a notice,
+the periodic check remains the fallback for channels and streams. It also catches time-based expiry.
+Queue delays and cache freshness affect that window. A committed change cannot retract a frame
+already sent to the network.
 
 ### Ordering
 

@@ -214,6 +214,31 @@ describe('websocketHandler', () => {
     expect(connectionsById.has('c1')).toBe(false);
   });
 
+  it('does not register a channel authorized just before its token was revoked', async () => {
+    const { entity: user } = await createUser();
+    const { authorization, token } = await createBearerToken(user);
+    const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
+    const { socket, sent } = createTestSocket({ userId: user.id, headers: { authorization } });
+    websocketHandler.open(socket);
+    sent.length = 0;
+    const realRequest = app.request.bind(app);
+    const spy = spyOn(app, 'request').mockImplementationOnce(async (input, init) => {
+      const response = await realRequest(input, init);
+      expect(response.ok).toBe(true);
+      await db.token.update({ where: { id: token.id }, data: { isActive: false } });
+      return response;
+    });
+    try {
+      await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+      expect(socket.data.channels.size).toBe(0);
+      expect(sentFrames(sent)).toEqual([
+        { type: 'error', action: 'subscribe', channel, retryable: true },
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('a subscribe resolving after close does not re-index the dead connection', async () => {
     const inquiry = await createTestInquiry();
     const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
@@ -240,7 +265,7 @@ describe('websocketHandler', () => {
     expect(sent.length).toBe(before);
   });
 
-  it('reauthorizes subscribed channels and evicts revoked subscriptions including /me channels', async () => {
+  it('interrupts subscribed channels including /me channels only when token revocation commits', async () => {
     const { entity: user } = await createUser();
     const { authorization, token } = await createBearerToken(user);
     const inquiry = await createTestInquiry(user.id);
@@ -268,12 +293,28 @@ describe('websocketHandler', () => {
     expect(connectionIdsByChannel.has(inquiryChannel)).toBe(true);
     expect(connectionIdsByChannel.has(meChannel(meWireChannel, user.id))).toBe(true);
 
-    await db.token.update({ where: { id: token.id }, data: { isActive: false } });
-    await reauthorizeOpenStreams();
+    const revoke = () => db.token.update({ where: { id: token.id }, data: { isActive: false } });
+    await expect(
+      db.txn(async () => {
+        await revoke();
+        throw new Error('rollback');
+      }),
+    ).rejects.toThrow('rollback');
+    await db.token.update({ where: { id: token.id }, data: { lastUsedAt: new Date() } });
+    expect(sent).toEqual([]);
+    await revoke();
 
     expect(connectionIdsByChannel.has(inquiryChannel)).toBe(false);
     expect(connectionIdsByChannel.has(meChannel(meWireChannel, user.id))).toBe(false);
     expect(socket.data.channels.size).toBe(0);
+    expect(sentFrames(sent)).toEqual([
+      { type: 'error', action: 'subscribe', channel: inquiryChannel, retryable: true },
+      { type: 'error', action: 'subscribe', channel: meWireChannel, retryable: true },
+    ]);
+    sent.length = 0;
+    for (const channel of [inquiryChannel, meWireChannel]) {
+      await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    }
     expect(sentFrames(sent)).toEqual([
       { type: 'subscribeRejected', channel: inquiryChannel },
       { type: 'subscribeRejected', channel: meWireChannel },

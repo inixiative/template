@@ -542,13 +542,52 @@ describe('data streams (real app)', () => {
       expect(connectionIdsByStream.has(stream)).toBe(true);
     });
 
-    it('closes a stream whose route now answers 403, and stops its appends', async () => {
+    it('discards an already authorized snapshot and held appends when access changes during open', async () => {
+      const { socket, sent } = connect(memberBearer);
+      const gate = Promise.withResolvers<void>();
+      const ready = Promise.withResolvers<void>();
+      const realRequest = app.request.bind(app);
+      const spy = spyOn(app, 'request').mockImplementation((async (
+        input: string,
+        init?: RequestInit,
+      ) => {
+        const response = await realRequest(input, init);
+        if (String(input).endsWith('/contacts')) {
+          ready.resolve();
+          await gate.promise;
+        }
+        return response;
+      }) as never);
+      try {
+        const pending = websocketHandler.message(socket, openFrame(stream));
+        await ready.promise;
+        sendToStreamLocal(stream, () => 'held');
+        expect(socket.data.heldAppends.get(stream)).toEqual(['held']);
+        await db.organizationUser.update({
+          where: { organizationId_userId: { organizationId: organization.id, userId: member.id } },
+          data: { deletedAt: new Date() },
+        });
+        gate.resolve();
+        await pending;
+        expect(socket.data.heldAppends.size).toBe(0);
+        expect(sentFrames(sent)).toEqual([
+          { type: 'error', action: 'open', stream, retryable: true },
+        ]);
+      } finally {
+        gate.resolve();
+        spy.mockRestore();
+      }
+    });
+
+    it('interrupts a removed member at commit and refuses the fresh open before any periodic probe', async () => {
       const { entity: membership, context } = await createOrganizationUser(
         { role: 'member' },
         { organization },
       );
       const revocable = connect((await createBearerToken(context.user)).authorization);
       const staying = connect(memberBearer);
+      revocable.socket.data.userId = context.user.id;
+      staying.socket.data.userId = member.id;
       await websocketHandler.message(revocable.socket, openFrame(stream));
       await websocketHandler.message(staying.socket, openFrame(stream));
       revocable.sent.length = 0;
@@ -560,11 +599,13 @@ describe('data streams (real app)', () => {
           data: { deletedAt: new Date() },
         }),
       );
-      await settle();
-      await reauthorizeOpenStreams();
+      expect(sentFrames(revocable.sent)).toEqual([{ type: 'resync', stream }]);
+      revocable.sent.length = 0;
       const append = streamAppendFrame(stream, 1, { type: 'remove', payload: { id: 'x' } });
       sendToStreamLocal(stream, () => JSON.stringify(append));
 
+      expect(revocable.sent).toEqual([]);
+      await websocketHandler.message(revocable.socket, openFrame(stream));
       expect(sentFrames(revocable.sent)).toEqual([{ type: 'openRejected', stream }]);
       expect(revocable.socket.data.streams.has(stream)).toBe(false);
       expect(sentFrames(staying.sent).map((frame) => frame.action)).toEqual(['append']);

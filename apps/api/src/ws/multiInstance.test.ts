@@ -48,6 +48,20 @@ describe('ws data streams across API instances (real Redis, one process per inst
 
   afterAll(() => cluster?.stop());
 
+  it('interrupts a revoked user on both instances before a subsequent worker append', async () => {
+    const stream = `revoke:${Bun.randomUUIDv7()}`;
+    for (const api of [apiA, apiB]) {
+      await api.send({ op: 'hold', stream, connectionId: 'revoked', userId: 'revoked' });
+      await api.send({ op: 'hold', stream, connectionId: 'allowed', userId: 'allowed' });
+    }
+    await worker.send({ op: 'socketAccess', userIds: ['revoked'] });
+    await worker.send({ op: 'append', stream, ids: ['later'] });
+    for (const api of [apiA, apiB]) {
+      expect(appendIds(await waitForFrames(api, 'allowed', 1))).toEqual(['later']);
+      expect(await api.frames('revoked')).toEqual([{ type: 'resync', stream }]);
+    }
+  }, 30000);
+
   it('every holder on every instance hears every append of a shared stream, in one gap-free seq order', async () => {
     const stream = `shared:${Bun.randomUUIDv7()}`;
     await Promise.all([

@@ -1,5 +1,5 @@
 import { redisPublisher, redisSubscriber } from '@template/db';
-import { appendToStream, initWebSocketPubSub } from '#/ws/pubsub';
+import { appendToStream, initWebSocketPubSub, publishSocketAccessChange } from '#/ws/pubsub';
 import { addConnection } from '#/ws/registry';
 import { subscribeToStream } from '#/ws/streamSubscriptions';
 import { createTestSocket, sentFrames, type TestSocketHandle } from '#tests/createTestSocket';
@@ -49,6 +49,8 @@ const failAppends = (count: number) => {
 
 const run = async (command: WSInstanceCommand): Promise<unknown> => {
   switch (command.op) {
+    case 'socketAccess':
+      return publishSocketAccessChange(command.userIds);
     case 'hold':
       return hold(command);
     case 'append':

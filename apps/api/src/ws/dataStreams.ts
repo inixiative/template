@@ -57,6 +57,7 @@ export const openDataStream = async (ws: WSSocket, stream: string): Promise<void
   });
   if (!connectionsById.has(ws.data.connectionId)) return;
 
+  if (ws.data.heldAppends.get(stream) !== held) return;
   if (read.access !== 'granted') return rejectDataStream(ws, stream, read.access);
   ws.data.heldAppends.delete(stream);
   sendTo(ws, { type: 'opened', stream });
