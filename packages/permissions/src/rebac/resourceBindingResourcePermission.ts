@@ -5,7 +5,10 @@
  * @uses none
  */
 import { Operator } from '@inixiative/json-rules';
-import { actorMayPerformActionOnResource } from '@template/permissions/rebac/rebacSchemaRules';
+import {
+  actorMayPerformActionOnOwner,
+  integrationAdministering,
+} from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { publicResourceBindingTypes } from '@template/shared/resourceBinding';
 
@@ -19,22 +22,15 @@ const isPublicBindingType: ActionRule = {
 
 export const resourceBindingResourcePermission: ResourcePermission = {
   actions: {
-    manage: {
-      any: [
-        actorMayPerformActionOnResource('User', 'operate'),
-        actorMayPerformActionOnResource('Organization', 'manage'),
-        actorMayPerformActionOnResource('Space', 'manage'),
-      ],
-    },
-    create: 'manage',
-    delete: 'manage',
+    create: integrationAdministering.create,
+    manage: integrationAdministering.manage,
+    delete: integrationAdministering.delete,
     read: {
       any: [
         'manage',
         isPublicBindingType,
-        actorMayPerformActionOnResource('User', 'read'),
-        actorMayPerformActionOnResource('Organization', 'read'),
-        actorMayPerformActionOnResource('Space', 'read'),
+        actorMayPerformActionOnOwner('read', '', ['User', 'Organization', 'Space']),
+        actorMayPerformActionOnOwner('own', '', ['OrganizationUser', 'SpaceUser']),
       ],
     },
   },

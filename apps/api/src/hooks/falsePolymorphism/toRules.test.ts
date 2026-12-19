@@ -54,4 +54,26 @@ describe('polymorphicSchema matches the write rule', () => {
       }
     });
   }
+
+  it('allows null discriminator on nullable axes only when every axis FK is absent', () => {
+    const rule = polymorphismRules.ResourceBinding;
+    if (!rule) throw new Error('ResourceBinding has no polymorphism rule');
+
+    const base = {
+      ownerModel: 'User',
+      userId: id,
+      sourceModel: 'url',
+    };
+
+    expect(check(rule, { ...base, targetModel: null })).toBe(true);
+    expect(check(rule, { ...base, targetModel: null, targetUserId: id }) === true).toBe(false);
+    expect(
+      check(rule, {
+        ...base,
+        targetModel: 'User',
+        targetUserId: id,
+      }),
+    ).toBe(true);
+    expect(check(rule, { ...base, targetModel: 'User' }) === true).toBe(false);
+  });
 });

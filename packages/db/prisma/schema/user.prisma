@@ -64,7 +64,8 @@ model User {
   settings                        Setting[]
   artifacts                       Artifact[]             @relation("ArtifactOwnerUser")
   granteeArtifactPermissions      ArtifactPermission[]   @relation("ArtifactPermissionGranteeUser")
-  resourceBindings                ResourceBinding[]      @relation("ResourceBindingUser")
+  resourceBindings                ResourceBinding[]      @relation("ResourceBindingOwnerUser")
+  targetResourceBindings          ResourceBinding[]      @relation("ResourceBindingTargetUser")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

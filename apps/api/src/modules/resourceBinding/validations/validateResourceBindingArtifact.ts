@@ -4,38 +4,107 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:authz
  */
-import { db, polymorphicKeyColumnOrThrow, rowPolymorphicAxisPointsAt } from '@template/db';
-import type { Artifact } from '@template/db/generated/client/client';
-import { ArtifactKind, FileVersionStatus, ReadAccess } from '@template/db/generated/client/enums';
-import type { Permix } from '@template/permissions/client';
+import { db } from '@template/db';
+import {
+  ArtifactKind,
+  FileVersionStatus,
+  ReadAccess,
+  ResourceBindingOwnerModel,
+} from '@template/db/generated/client/enums';
+import {
+  ActorModel,
+  applyPermissions,
+  createPermissions,
+  type Permix,
+  permissionEntryForOrganizationRole,
+  permissionEntryForSpaceRole,
+} from '@template/permissions';
+import { permissionEntryForOwnUser } from '@template/permissions/roles/user';
 import {
   isResourceBindingContentTypeAllowed,
-  type ResourceBindingResource,
   type ResourceBindingTypeDefinition,
 } from '@template/shared/resourceBinding';
-import type { ModelRow } from '@template/shared/utils/modelRow';
 import { makeError } from '#/lib/errors';
+import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
+import type { OwnerRef } from '#/modules/artifact/services/artifactOwner';
 import { validateArtifactPermission } from '#/modules/artifact/validations/validateArtifactPermission';
 
-const isOwnedByBindingResource = (
-  artifact: Artifact,
-  resource: ModelRow<ResourceBindingResource>,
-): boolean => {
-  // why: guard ownerModel first so composite member arms (OrganizationUser, SpaceUser) never throw in rowPolymorphicAxisPointsAt.
-  if (artifact.ownerModel !== resource.model) return false;
-  const owner = rowPolymorphicAxisPointsAt(
-    artifact as Record<string, unknown>,
-    'Artifact',
-    'ownerModel',
-  );
-  return owner?.id === resource.id;
+const fetchConsumerPermix = async (owner: OwnerRef): Promise<Permix> => {
+  const permix = createPermissions();
+  switch (owner.ownerModel) {
+    case ResourceBindingOwnerModel.User:
+      applyPermissions(permix, [{ entries: [permissionEntryForOwnUser(owner.userId!)] }]);
+      return permix;
+    case ResourceBindingOwnerModel.Organization:
+      // why: use admin rather than owner so an org binding cannot silently reach private OrganizationUser or child Space artifacts via break-glass ownership.
+      applyPermissions(permix, [
+        { entries: [permissionEntryForOrganizationRole('admin', owner.organizationId!)] },
+      ]);
+      return permix;
+    case ResourceBindingOwnerModel.Space:
+      applyPermissions(permix, [
+        { entries: [permissionEntryForSpaceRole('admin', owner.spaceId!)] },
+      ]);
+      return permix;
+    case ResourceBindingOwnerModel.OrganizationUser: {
+      const seat = await db.organizationUser.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId: owner.organizationId!,
+            userId: owner.userId!,
+          },
+        },
+        select: { id: true },
+      });
+      if (!seat) throw makeError({ status: 404, message: 'OrganizationUser not found' });
+      permix.setActor({
+        model: ActorModel.Token,
+        record: { ownerModel: 'OrganizationUser' },
+      });
+      applyPermissions(permix, [
+        {
+          entries: [
+            permissionEntryForOrganizationRole('viewer', owner.organizationId!),
+            { resource: 'db:OrganizationUser', id: seat.id, actions: { operate: true } },
+          ],
+        },
+      ]);
+      return permix;
+    }
+    case ResourceBindingOwnerModel.SpaceUser: {
+      const seat = await db.spaceUser.findUnique({
+        where: {
+          organizationId_spaceId_userId: {
+            organizationId: owner.organizationId!,
+            spaceId: owner.spaceId!,
+            userId: owner.userId!,
+          },
+        },
+        select: { id: true },
+      });
+      if (!seat) throw makeError({ status: 404, message: 'SpaceUser not found' });
+      permix.setActor({
+        model: ActorModel.Token,
+        record: { ownerModel: 'SpaceUser' },
+      });
+      applyPermissions(permix, [
+        {
+          entries: [
+            permissionEntryForSpaceRole('viewer', owner.spaceId!),
+            { resource: 'db:SpaceUser', id: seat.id, actions: { operate: true } },
+          ],
+        },
+      ]);
+      return permix;
+    }
+  }
 };
 
 export const validateResourceBindingArtifact = async (
   permix: Permix,
-  resource: ModelRow<ResourceBindingResource>,
-  bindingType: string,
-  definition: ResourceBindingTypeDefinition,
+  owner: OwnerRef,
+  bindingType: string | null,
+  definition: ResourceBindingTypeDefinition | null,
   sourceArtifactId: string,
 ): Promise<void> => {
   const artifact = await db.artifact.findUnique({ where: { id: sourceArtifactId } });
@@ -44,59 +113,50 @@ export const validateResourceBindingArtifact = async (
   }
   await validateArtifactPermission(permix, artifact, 'read');
 
-  if (!definition.accepts.kinds.includes(artifact.kind)) {
+  if (artifact.kind === ArtifactKind.root) {
+    throw makeError({ status: 422, message: 'Root artifacts cannot be bound' });
+  }
+
+  if (definition) {
+    if (!definition.accepts.kinds.includes(artifact.kind)) {
+      throw makeError({
+        status: 422,
+        message: `Binding type '${bindingType}' does not accept artifact kind '${artifact.kind}'`,
+      });
+    }
+
+    if (definition.requiresPublic && artifact.effectiveReadAccess !== ReadAccess.public) {
+      throw makeError({
+        status: 422,
+        message: `Public binding type '${bindingType}' requires an artifact with public read access`,
+      });
+    }
+
+    if (artifact.kind === ArtifactKind.file && definition.accepts.contentTypePrefixes?.length) {
+      const latestVersion = await db.fileVersion.findFirst({
+        where: { artifactId: artifact.id, status: FileVersionStatus.active },
+        orderBy: { version: 'desc' },
+      });
+      if (!latestVersion) {
+        throw makeError({
+          status: 422,
+          message: `Binding type '${bindingType}' requires a file with an active uploaded version`,
+        });
+      }
+      if (!isResourceBindingContentTypeAllowed(definition, latestVersion.contentType)) {
+        throw makeError({
+          status: 422,
+          message: `File contentType '${latestVersion.contentType}' is not accepted by binding type '${bindingType}'`,
+        });
+      }
+    }
+  }
+
+  const consumerPermix = await fetchConsumerPermix(owner);
+  if (!(await holdsOnRecord(consumerPermix, 'artifact', artifact, 'read'))) {
     throw makeError({
       status: 422,
-      message: `Binding type '${bindingType}' does not accept artifact kind '${artifact.kind}'`,
+      message: `${owner.ownerModel} does not have read access to this artifact`,
     });
-  }
-
-  if (definition.requiresPublic && artifact.effectiveReadAccess !== ReadAccess.public) {
-    throw makeError({
-      status: 422,
-      message: `Public binding type '${bindingType}' requires an artifact with public read access`,
-    });
-  }
-
-  if (artifact.kind === ArtifactKind.file && definition.accepts.contentTypePrefixes?.length) {
-    const latestVersion = await db.fileVersion.findFirst({
-      where: { artifactId: artifact.id, status: FileVersionStatus.active },
-      orderBy: { version: 'desc' },
-    });
-    if (!latestVersion) {
-      throw makeError({
-        status: 422,
-        message: `Binding type '${bindingType}' requires a file with an active uploaded version`,
-      });
-    }
-    if (!isResourceBindingContentTypeAllowed(definition, latestVersion.contentType)) {
-      throw makeError({
-        status: 422,
-        message: `File contentType '${latestVersion.contentType}' is not accepted by binding type '${bindingType}'`,
-      });
-    }
-  }
-
-  if (!isOwnedByBindingResource(artifact, resource)) {
-    const granteeColumn = polymorphicKeyColumnOrThrow(
-      'ArtifactPermission',
-      'granteeModel',
-      resource.model,
-    );
-    const now = new Date();
-    const directGrant = await db.artifactPermission.findFirst({
-      where: {
-        artifactId: artifact.id,
-        granteeModel: resource.model,
-        [granteeColumn]: resource.id,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-      },
-    });
-    if (!directGrant) {
-      throw makeError({
-        status: 422,
-        message: `Binding a cross-owner artifact requires a direct, unexpired grant to this ${resource.model}`,
-      });
-    }
   }
 };

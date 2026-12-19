@@ -39,10 +39,6 @@ describe('parent edges', () => {
       { child: 'Entitlement', where: { targetModel: 'Token', targetId: 't-1' } },
     ]);
     expect(childrenOf({ model: 'Organization', id: 'o-1' })).toEqual([
-      {
-        child: 'ResourceBinding',
-        where: { resourceModel: 'Organization', resourceOrganizationId: 'o-1' },
-      },
       { child: 'Setting', where: { resourceModel: 'Organization', resourceId: 'o-1' } },
     ]);
     expect(childrenOf({ model: 'Contact', id: 'c-1' })).toEqual([]);

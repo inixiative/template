@@ -53,7 +53,8 @@ model Space {
   settings                        Setting[]
   artifacts                       Artifact[]             @relation("ArtifactOwnerSpace")
   granteeArtifactPermissions      ArtifactPermission[]   @relation("ArtifactPermissionGranteeSpace")
-  resourceBindings                ResourceBinding[]      @relation("ResourceBindingSpace")
+  resourceBindings                ResourceBinding[]      @relation("ResourceBindingOwnerSpace")
+  targetResourceBindings          ResourceBinding[]      @relation("ResourceBindingTargetSpace")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

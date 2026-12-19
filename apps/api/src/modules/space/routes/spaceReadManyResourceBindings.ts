@@ -14,6 +14,7 @@ export const spaceReadManyResourceBindingsRoute = readRoute({
   model: Modules.space,
   submodel: Modules.resourceBinding,
   many: true,
+  selfAuthorized: 'spaceReadManyResourceBindings',
   paginate: true,
   filterLens: {
     parent: lensFor('ResourceBinding'),
@@ -21,5 +22,5 @@ export const spaceReadManyResourceBindingsRoute = readRoute({
   },
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Lists ResourceBindings attached to this space. Anonymous and non-member callers see public binding types only (logo, banner); callers with read access on the space see all bindings.',
+    'Lists ResourceBindings owned by this space. Anonymous and non-member callers see public binding types only (logo, banner); callers with read access on the space see all bindings.',
 });

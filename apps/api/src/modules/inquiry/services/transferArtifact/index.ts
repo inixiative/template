@@ -75,28 +75,6 @@ const validateTransferableArtifact = (
 };
 
 const grantSourceRead = async (artifactId: string, source: Party) => {
-  const bindingType = 'tracking' as const;
-  const resourceKey = polymorphicKeyColumnOrThrow('ResourceBinding', 'resourceModel', source.model);
-  const existingBinding = await db.resourceBinding.findFirst({
-    where: {
-      sourceModel: 'Artifact',
-      sourceArtifactId: artifactId,
-      resourceModel: source.model,
-      bindingType,
-      [resourceKey]: source.id,
-    },
-  });
-  if (!existingBinding) {
-    await db.resourceBinding.create({
-      data: {
-        sourceModel: 'Artifact',
-        sourceArtifactId: artifactId,
-        resourceModel: source.model,
-        bindingType,
-        [resourceKey]: source.id,
-      },
-    });
-  }
   await db.artifactPermission.create({
     data: {
       artifactId,
@@ -105,6 +83,27 @@ const grantSourceRead = async (artifactId: string, source: Party) => {
       [polymorphicKeyColumnOrThrow('ArtifactPermission', 'granteeModel', source.model)]: source.id,
     },
   });
+  const owner = await fetchOwnerOf(source);
+  const existingBinding = await db.resourceBinding.findFirst({
+    where: {
+      ...owner,
+      sourceModel: 'Artifact',
+      sourceArtifactId: artifactId,
+      targetModel: null,
+      bindingType: null,
+    },
+  });
+  if (!existingBinding) {
+    await db.resourceBinding.create({
+      data: {
+        ...owner,
+        sourceModel: 'Artifact',
+        sourceArtifactId: artifactId,
+        targetModel: null,
+        bindingType: null,
+      },
+    });
+  }
 };
 
 export const transferArtifactService: InquiryService<

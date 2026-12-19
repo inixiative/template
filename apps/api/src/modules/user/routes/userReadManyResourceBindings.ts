@@ -14,6 +14,7 @@ export const userReadManyResourceBindingsRoute = readRoute({
   model: Modules.user,
   submodel: Modules.resourceBinding,
   many: true,
+  selfAuthorized: 'userReadManyResourceBindings',
   paginate: true,
   filterLens: {
     parent: lensFor('ResourceBinding'),
@@ -21,5 +22,5 @@ export const userReadManyResourceBindingsRoute = readRoute({
   },
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Lists ResourceBindings attached to this user. Anonymous and non-owner callers see public binding types only (avatar); callers with read access on the user see all bindings.',
+    'Lists ResourceBindings owned by this user. Anonymous and non-owner callers see public binding types only (avatar); callers with read access on the user see all bindings.',
 });

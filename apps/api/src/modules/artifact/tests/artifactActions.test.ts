@@ -328,10 +328,12 @@ describe('artifact actions', () => {
       });
     }
     await createResourceBinding({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
       sourceModel: 'Artifact',
       sourceArtifactId: logo.id,
-      resourceModel: 'Organization',
-      resourceOrganizationId: organization.id,
+      targetModel: 'Organization',
+      targetOrganizationId: organization.id,
       bindingType: 'logo',
     });
     const { data } = await parseSuccessBody<{
@@ -405,9 +407,14 @@ describe('artifact actions', () => {
       expect(placements[0]!.operateAccess).toBe('private');
 
       const tracking = await db.resourceBinding.findMany({ where: { sourceArtifactId: file.id } });
-      expect(tracking.map((binding) => [binding.bindingType, binding.resourceUserId])).toEqual([
-        ['tracking', stranger.id],
-      ]);
+      expect(
+        tracking.map((binding) => [
+          binding.ownerModel,
+          binding.userId,
+          binding.targetModel,
+          binding.bindingType,
+        ]),
+      ).toEqual([['User', stranger.id, null, null]]);
       const detail = await parseSuccessBody<{ effectiveRole: string | null }>(
         await strangerFetch(get(`/api/v1/artifact/${file.id}`)),
       );

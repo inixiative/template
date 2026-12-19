@@ -53,6 +53,20 @@ const buildAxisRule = (model: ModelName, axis: PolymorphicAxis): Condition => {
     return { all: conditions };
   });
 
+  if (axis.nullable) {
+    branches.push({
+      all: [
+        { field: axis.field, operator: Operator.isEmpty, value: true },
+        ...allFks.map((fk) => ({
+          field: fk,
+          operator: Operator.isEmpty,
+          value: true,
+          error: `${model} with ${axis.field}=null cannot have ${fk}`,
+        })),
+      ],
+    });
+  }
+
   return {
     any: branches,
     error: `Invalid ${axis.field} value on ${model}`,

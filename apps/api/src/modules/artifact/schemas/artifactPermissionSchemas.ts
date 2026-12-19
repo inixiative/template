@@ -22,7 +22,6 @@ export const artifactPermissionCreateBodySchema = ArtifactPermissionScalarInputS
 export const artifactPermissionUpdateBodySchema = ArtifactPermissionScalarInputSchema.pick({
   role: true,
   expiresAt: true,
-  preserveOnRevoke: true,
 })
   .partial()
   .extend({ fromVersion: fromVersionField });

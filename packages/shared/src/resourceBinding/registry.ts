@@ -6,9 +6,15 @@
  */
 import { type ArtifactKind, normalizedContentType } from '@template/shared/artifact';
 
-export const RESOURCE_BINDING_RESOURCES = ['User', 'Organization', 'Space'] as const;
+export const RESOURCE_BINDING_TARGETS = [
+  'User',
+  'OrganizationUser',
+  'Organization',
+  'Space',
+  'SpaceUser',
+] as const;
 
-export type ResourceBindingResource = (typeof RESOURCE_BINDING_RESOURCES)[number];
+export type ResourceBindingTarget = (typeof RESOURCE_BINDING_TARGETS)[number];
 
 export type ResourceBindingCardinality = 'single' | 'many';
 
@@ -19,38 +25,30 @@ export type ResourceBindingAccepts = {
 };
 
 export type ResourceBindingTypeDefinition = {
-  readonly resources: readonly ResourceBindingResource[];
+  readonly targets: readonly ResourceBindingTarget[];
   readonly cardinality: ResourceBindingCardinality;
   readonly accepts: ResourceBindingAccepts;
   readonly requiresPublic: boolean;
-  readonly systemManaged?: boolean;
 };
 
 export const RESOURCE_BINDING_TYPES = {
   avatar: {
-    resources: ['User'],
+    targets: ['User', 'OrganizationUser', 'SpaceUser'],
     cardinality: 'single',
     accepts: { kinds: ['file'], contentTypePrefixes: ['image/'], allowUrl: true },
     requiresPublic: true,
   },
   logo: {
-    resources: ['Organization', 'Space'],
+    targets: ['Organization', 'Space'],
     cardinality: 'single',
     accepts: { kinds: ['file'], contentTypePrefixes: ['image/'], allowUrl: true },
     requiresPublic: true,
   },
   banner: {
-    resources: ['Organization', 'Space'],
+    targets: ['Organization', 'Space'],
     cardinality: 'single',
     accepts: { kinds: ['file'], contentTypePrefixes: ['image/'], allowUrl: true },
     requiresPublic: true,
-  },
-  tracking: {
-    resources: ['User', 'Organization', 'Space'],
-    cardinality: 'many',
-    accepts: { kinds: ['file', 'folder'], allowUrl: false },
-    requiresPublic: false,
-    systemManaged: true,
   },
 
   // ==========================================================================

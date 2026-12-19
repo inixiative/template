@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { HydratedRecord } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
-import { createPermissions, installPermissions, type Permix } from '@template/permissions/client';
+import { applyPermissions, createPermissions, type Permix } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
 import { permissionsOfUser } from '@template/permissions/roles/permissionsOfUser';
 
@@ -13,7 +13,7 @@ const userPermix = (
   },
 ): Permix => {
   const permix = createPermissions();
-  installPermissions(
+  applyPermissions(
     permix,
     permissionsOfUser(
       userId,
@@ -36,35 +36,41 @@ const userPermix = (
 const anonPermix = (): Permix => createPermissions();
 
 describe('db:ResourceBinding ReBAC rules', () => {
-  it('allows anonymous read for public binding types and denies non-public types', () => {
+  it('allows anonymous read for public binding types and denies null-target bindings', () => {
     const publicLogo = {
       id: 'rb-1',
-      resourceModel: 'Organization',
-      resourceOrganizationId: 'org-1',
-      resourceOrganization: { id: 'org-1' },
+      ownerModel: 'Organization',
+      organizationId: 'org-1',
+      organization: { id: 'org-1' },
+      targetModel: 'Organization',
+      targetOrganizationId: 'org-1',
       bindingType: 'logo',
     } as unknown as HydratedRecord;
 
-    const privateTracking = {
-      ...publicLogo,
+    const standaloneTracking = {
       id: 'rb-2',
-      bindingType: 'tracking',
+      ownerModel: 'Organization',
+      organizationId: 'org-1',
+      organization: { id: 'org-1' },
+      targetModel: null,
+      bindingType: null,
     } as unknown as HydratedRecord;
 
     const anon = anonPermix();
     expect(check(anon, 'resourceBinding', publicLogo, 'read')).toBe(true);
     expect(check(anon, 'resourceBinding', publicLogo, 'manage')).toBe(false);
-    expect(check(anon, 'resourceBinding', privateTracking, 'read')).toBe(false);
-    expect(check(anon, 'resourceBinding', privateTracking, 'delete')).toBe(false);
+    expect(check(anon, 'resourceBinding', standaloneTracking, 'read')).toBe(false);
+    expect(check(anon, 'resourceBinding', standaloneTracking, 'delete')).toBe(false);
   });
 
-  it('gates User bindings on operate for create/manage/delete and read for read', () => {
+  it('gates User bindings on operate/manage for writes and read for read', () => {
     const binding = {
       id: 'rb-user',
-      resourceModel: 'User',
-      resourceUserId: 'user-1',
-      resourceUser: { id: 'user-1' },
-      bindingType: 'tracking',
+      ownerModel: 'User',
+      userId: 'user-1',
+      user: { id: 'user-1' },
+      targetModel: null,
+      bindingType: null,
     } as unknown as HydratedRecord;
 
     const self = userPermix('user-1');
@@ -79,21 +85,40 @@ describe('db:ResourceBinding ReBAC rules', () => {
     expect(check(other, 'resourceBinding', binding, 'manage')).toBe(false);
   });
 
-  it('gates Organization and Space bindings on manage for writes and read for members', () => {
+  it('gates Organization, Space, OrganizationUser, and SpaceUser bindings on 5-way owner rules', () => {
     const organizationBinding = {
       id: 'rb-organization',
-      resourceModel: 'Organization',
-      resourceOrganizationId: 'org-1',
-      resourceOrganization: { id: 'org-1' },
-      bindingType: 'tracking',
+      ownerModel: 'Organization',
+      organizationId: 'org-1',
+      organization: { id: 'org-1' },
+      targetModel: null,
+      bindingType: null,
     } as unknown as HydratedRecord;
 
     const spaceBinding = {
       id: 'rb-space',
-      resourceModel: 'Space',
-      resourceSpaceId: 'space-1',
-      resourceSpace: { id: 'space-1', organizationId: 'org-1', organization: { id: 'org-1' } },
-      bindingType: 'tracking',
+      ownerModel: 'Space',
+      organizationId: 'org-1',
+      spaceId: 'space-1',
+      space: { id: 'space-1', organizationId: 'org-1', organization: { id: 'org-1' } },
+      targetModel: null,
+      bindingType: null,
+    } as unknown as HydratedRecord;
+
+    const orgUserBinding = {
+      id: 'rb-org-user',
+      ownerModel: 'OrganizationUser',
+      organizationId: 'org-1',
+      userId: 'u-member',
+      organization: { id: 'org-1' },
+      organizationUser: {
+        organizationId: 'org-1',
+        userId: 'u-member',
+        organization: { id: 'org-1' },
+        user: { id: 'u-member' },
+      },
+      targetModel: null,
+      bindingType: null,
     } as unknown as HydratedRecord;
 
     const organizationOwner = userPermix('u-owner', {
@@ -120,5 +145,14 @@ describe('db:ResourceBinding ReBAC rules', () => {
     expect(check(spaceAdmin, 'resourceBinding', spaceBinding, 'manage')).toBe(true);
     expect(check(spaceMember, 'resourceBinding', spaceBinding, 'read')).toBe(true);
     expect(check(spaceMember, 'resourceBinding', spaceBinding, 'manage')).toBe(false);
+
+    // OrganizationUser: member operates/manages/reads; org owner has break-glass read/delete; org admin cannot read private seat binding
+    expect(check(organizationMember, 'resourceBinding', orgUserBinding, 'create')).toBe(true);
+    expect(check(organizationMember, 'resourceBinding', orgUserBinding, 'manage')).toBe(true);
+    expect(check(organizationMember, 'resourceBinding', orgUserBinding, 'read')).toBe(true);
+    expect(check(organizationOwner, 'resourceBinding', orgUserBinding, 'read')).toBe(true);
+    expect(check(organizationOwner, 'resourceBinding', orgUserBinding, 'delete')).toBe(true);
+    expect(check(organizationOwner, 'resourceBinding', orgUserBinding, 'manage')).toBe(false);
+    expect(check(organizationAdmin, 'resourceBinding', orgUserBinding, 'read')).toBe(false);
   });
 });

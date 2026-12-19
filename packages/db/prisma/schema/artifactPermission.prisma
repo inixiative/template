@@ -20,10 +20,9 @@ model ArtifactPermission {
   granteeSpaceUser            SpaceUser?            @relation("ArtifactPermissionGranteeSpaceUser", fields: [granteeOrganizationId, granteeSpaceId, granteeUserId], references: [organizationId, spaceId, userId], onDelete: Cascade)
   granteeCustomerRelationship CustomerRelationship? @relation("ArtifactPermissionGranteeCustomerRelationship", fields: [granteeCustomerRelationshipId], references: [id], onDelete: Cascade)
 
-  role             Role
-  expiresAt        DateTime?
-  fromVersion      Int       @default(1)
-  preserveOnRevoke Boolean   @default(false)
+  role        Role
+  expiresAt   DateTime?
+  fromVersion Int       @default(1)
 
   artifactEffectivePermissions ArtifactEffectivePermission[]
   auditLogs                    AuditLog[]

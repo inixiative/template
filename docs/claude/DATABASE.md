@@ -928,14 +928,13 @@ See [HOOKS.md](HOOKS.md#false-polymorphism) for how hooks use this registry.
 
 ### Parent Edges
 
-`ParentEdgeRegistry` (`packages/db/src/registries/parentEdges.ts`, Aron, 2026-11-11): a child model names its path to its parent once, either a false-polymorphic axis (`Entitlement: { axis: 'targetModel' }`, the parent read off the axis's dual polymorphism id) or one foreign key (`{ parent, foreignKey }`). Four consumers read it:
+`ParentEdgeRegistry` (`packages/db/src/registries/parentEdges.ts`, Aron, 2026-11-11): a child model names its path to its parent once, either a false-polymorphic axis (`Entitlement: { axis: 'targetModel' }`, the parent read off the axis's dual polymorphism id) or one foreign key (`{ parent, foreignKey }`). Three consumers read it:
 
 | Consumer | Reads |
 |---|---|
 | Cache hook (`apps/api/src/hooks/cache/hook.ts`) | `fetchParentRows`: a child's write clears its parent's keys ([HOOKS.md](HOOKS.md#parent-edges)) |
 | Audit hook (`fetchRowsCarryingTenantColumns`) | a child with no `organizationId` / `spaceId` / `userId` of its own takes its parent's tenancy for `context*Id` ([HOOKS.md](HOOKS.md#data-captured)) |
 | Audit history read (`auditHistoryWhere`) | `childrenOf(record)`: a record's entries and its children's in one stream ([HOOKS.md](HOOKS.md#reading-the-log)) |
-| Submodel anchoring (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) | `parentEdgeOf(model)`: axis-edged submodels (such as `ResourceBinding`) anchor submodel permission checks and `submodelOwnerWhere` along their declared parent axis |
 
 Why one registry: the cache traversal, the audit tenancy and the history read are the same fact ("this row's change is a change to that row"), and stating it once keeps them from drifting. Register a child only when a consumer would otherwise special-case it; a model with its own tenant columns and its own cache keys needs no edge.
 

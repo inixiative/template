@@ -3,12 +3,18 @@ import {
   isResourceBindingContentTypeAllowed,
   publicResourceBindingTypes,
   RESOURCE_BINDING_TYPES,
+  type ResourceBindingTypeDefinition,
   resourceBindingTypeDefinition,
 } from '@template/shared/resourceBinding/registry';
 
 describe('resourceBinding registry', () => {
   it('resolves registered binding types and rejects unknown keys including prototype properties', () => {
     expect(resourceBindingTypeDefinition('logo')?.cardinality).toBe('single');
+    expect(resourceBindingTypeDefinition('avatar')?.targets).toEqual([
+      'User',
+      'OrganizationUser',
+      'SpaceUser',
+    ]);
     expect(resourceBindingTypeDefinition('unknown')).toBeNull();
     expect(resourceBindingTypeDefinition('toString')).toBeNull();
   });
@@ -30,8 +36,12 @@ describe('resourceBinding registry', () => {
     expect(
       isResourceBindingContentTypeAllowed(RESOURCE_BINDING_TYPES.logo, 'application/pdf'),
     ).toBe(false);
-    expect(
-      isResourceBindingContentTypeAllowed(RESOURCE_BINDING_TYPES.tracking, 'application/pdf'),
-    ).toBe(true);
+    const unrestricted: ResourceBindingTypeDefinition = {
+      targets: ['Organization'],
+      cardinality: 'many',
+      accepts: { kinds: ['file', 'folder'], allowUrl: true },
+      requiresPublic: false,
+    };
+    expect(isResourceBindingContentTypeAllowed(unrestricted, 'application/pdf')).toBe(true);
   });
 });

@@ -17,24 +17,52 @@ export type ResourceBindingSourceInput = {
   url?: string | null;
 };
 
-export const validateResourceBindingTypeAndSource = (
-  resourceModel: string,
-  bindingType: string,
-  source: ResourceBindingSourceInput,
-): ResourceBindingTypeDefinition => {
-  const definition = resourceBindingTypeDefinition(bindingType);
-  if (!definition) {
-    throw makeError({ status: 422, message: `Unknown bindingType '${bindingType}'` });
+const validateHttpsUrl = (url: string) => {
+  try {
+    if (new URL(url).protocol !== 'https:') {
+      throw makeError({ status: 422, message: 'URL must use https' });
+    }
+  } catch (error) {
+    if (error instanceof Error && 'status' in error) throw error;
+    throw makeError({ status: 422, message: 'url must be a valid https URL' });
   }
-  if (!(definition.resources as readonly string[]).includes(resourceModel)) {
-    throw makeError({
-      status: 422,
-      message: `Binding type '${bindingType}' is not allowed on ${resourceModel}`,
-    });
+};
+
+export const validateResourceBindingTypeAndSource = (
+  targetModel: string | null | undefined,
+  bindingType: string | null | undefined,
+  source: ResourceBindingSourceInput,
+): ResourceBindingTypeDefinition | null => {
+  let definition: ResourceBindingTypeDefinition | null = null;
+
+  if (targetModel == null) {
+    if (bindingType != null) {
+      throw makeError({
+        status: 422,
+        message: 'bindingType cannot be set on a targetless ResourceBinding',
+      });
+    }
+  } else {
+    if (!bindingType) {
+      throw makeError({
+        status: 422,
+        message: 'bindingType is required when targetModel is set',
+      });
+    }
+    definition = resourceBindingTypeDefinition(bindingType);
+    if (!definition) {
+      throw makeError({ status: 422, message: `Unknown bindingType '${bindingType}'` });
+    }
+    if (!(definition.targets as readonly string[]).includes(targetModel)) {
+      throw makeError({
+        status: 422,
+        message: `Binding type '${bindingType}' is not allowed on ${targetModel}`,
+      });
+    }
   }
 
   if (source.sourceModel === ResourceBindingSourceModel.url) {
-    if (!definition.accepts.allowUrl) {
+    if (definition && !definition.accepts.allowUrl) {
       throw makeError({
         status: 422,
         message: `Binding type '${bindingType}' does not accept URL sources`,
@@ -43,14 +71,7 @@ export const validateResourceBindingTypeAndSource = (
     if (!source.url) {
       throw makeError({ status: 422, message: 'url is required when sourceModel is url' });
     }
-    try {
-      if (new URL(source.url).protocol !== 'https:') {
-        throw makeError({ status: 422, message: 'URL must use https' });
-      }
-    } catch (error) {
-      if (error instanceof Error && 'status' in error) throw error;
-      throw makeError({ status: 422, message: 'url must be a valid https URL' });
-    }
+    validateHttpsUrl(source.url);
     if (source.sourceArtifactId) {
       throw makeError({
         status: 422,

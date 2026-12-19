@@ -7,10 +7,15 @@ import type {
   Space,
   User,
 } from '@template/db/generated/client/client';
-import { AuditSubjectModel, FileVersionStatus } from '@template/db/generated/client/enums';
+import {
+  AuditSubjectModel,
+  FileVersionStatus,
+  PreserveOnRevoke,
+} from '@template/db/generated/client/enums';
 import {
   createArtifactPermission,
   createFileVersion,
+  createOrganization,
   createOrganizationUser,
   createResourceBinding,
   createSpace,
@@ -27,6 +32,7 @@ import { organizationRouter } from '#/modules/organization';
 import { organizationUserRouter } from '#/modules/organizationUser';
 import { resourceBindingRouter } from '#/modules/resourceBinding';
 import { spaceRouter } from '#/modules/space';
+import { spaceUserRouter } from '#/modules/spaceUser';
 import { userRouter } from '#/modules/user';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { del, get, parseSuccessBody, patch, post } from '#tests/utils/request';
@@ -42,6 +48,7 @@ const mount: MountFn[] = [
     app.route('/api/v1/organizationUser', organizationUserRouter);
     app.route('/api/v1/resourceBinding', resourceBindingRouter);
     app.route('/api/v1/space', spaceRouter);
+    app.route('/api/v1/spaceUser', spaceUserRouter);
     app.route('/api/v1/user', userRouter);
   },
 ];
@@ -52,18 +59,18 @@ const createFile = async (
   fetchFn: Fetch,
   path: string,
   name: string,
-  options?: { public?: boolean; contentType?: string | null },
+  options?: { readAccess?: 'private' | 'tenant' | 'public'; contentType?: string | null },
 ): Promise<Artifact> => {
   const created = await parseSuccessBody<Artifact>(
     await fetchFn(post(path, { kind: 'file', name })),
   );
   const artifact = created.data;
-  if (options?.public) {
+  if (options?.readAccess && options.readAccess !== 'private') {
     const placement = await db.artifactPlacement.findFirstOrThrow({
       where: { artifactId: artifact.id },
     });
     const patched = await fetchFn(
-      patch(`/api/v1/artifactPlacement/${placement.id}`, { readAccess: 'public' }),
+      patch(`/api/v1/artifactPlacement/${placement.id}`, { readAccess: options.readAccess }),
     );
     expect(patched.status).toBe(200);
   }
@@ -85,6 +92,7 @@ describe('ResourceBinding routes and invariants', () => {
   let admin: User;
   let member: User;
   let memberSeatId: string;
+  let memberSpaceSeatId: string;
   let stranger: User;
   let organization: Organization;
   let space: Space;
@@ -123,6 +131,7 @@ describe('ResourceBinding routes and invariants', () => {
         { organization, space, user: member, organizationUser: memberSeat },
       )
     ).entity;
+    memberSpaceSeatId = memberSpaceSeat.id;
 
     ownerFetch = createTestApp({
       mount,
@@ -145,23 +154,26 @@ describe('ResourceBinding routes and invariants', () => {
     anonFetch = createTestApp({ mount }).fetch;
   });
 
-  describe('CRUD across User (/me), Organization, and Space', () => {
-    it('supports URL and Artifact avatar bindings on /me, swap on PATCH, and soft-delete', async () => {
+  describe('CRUD and 5-way ownership across User, Organization, Space, OrganizationUser, SpaceUser', () => {
+    it('creates avatar bindings on /me, updates consumption/retention attributes on PATCH, and soft-deletes', async () => {
       const created = await parseSuccessBody<ResourceBinding>(
         await ownerFetch(
           post('/api/v1/me/resourceBindings', {
             bindingType: 'avatar',
             sourceModel: 'url',
             url: 'https://cdn.example.com/avatar.png',
-            media: { alt: 'My avatar' },
+            mediaSettings: { alt: 'My avatar', crop: 'square' },
           }),
         ),
       );
-      expect(created.data.resourceModel).toBe('User');
-      expect(created.data.resourceUserId).toBe(owner.id);
+      expect(created.data.ownerModel).toBe('User');
+      expect(created.data.userId).toBe(owner.id);
+      expect(created.data.targetModel).toBe('User');
+      expect(created.data.targetUserId).toBe(owner.id);
       expect(created.data.bindingType).toBe('avatar');
       expect(created.data.sourceModel).toBe('url');
       expect(created.data.url).toBe('https://cdn.example.com/avatar.png');
+      expect(created.data.preserveOnRevoke).toBe(PreserveOnRevoke.inherit);
       expect(created.data.order).toBe(1);
 
       const listed = await parseSuccessBody<ResourceBinding[]>(
@@ -184,23 +196,21 @@ describe('ResourceBinding routes and invariants', () => {
       );
       expect(strangerUserList.data.map((row) => row.id)).toEqual([created.data.id]);
 
-      const avatarFile = await createFile(ownerFetch, '/api/v1/me/artifacts', 'me.png', {
-        public: true,
-        contentType: 'image/png',
-      });
-      const swapped = await parseSuccessBody<ResourceBinding>(
+      // PATCH mutates consumption/retention attributes only; connector fields stay unchanged
+      const patched = await parseSuccessBody<ResourceBinding>(
         await ownerFetch(
           patch(`/api/v1/resourceBinding/${created.data.id}`, {
-            sourceModel: 'Artifact',
-            sourceArtifactId: avatarFile.id,
-            media: null,
+            mediaSettings: { alt: 'Updated', playbackSpeed: 1.5 },
+            conditions: { theme: 'dark' },
+            preserveOnRevoke: PreserveOnRevoke.preserve,
           }),
         ),
       );
-      expect(swapped.data.sourceModel).toBe('Artifact');
-      expect(swapped.data.sourceArtifactId).toBe(avatarFile.id);
-      expect(swapped.data.url).toBeNull();
-      expect(swapped.data.media).toBeNull();
+      expect(patched.data.id).toBe(created.data.id);
+      expect(patched.data.url).toBe('https://cdn.example.com/avatar.png');
+      expect(patched.data.mediaSettings).toEqual({ alt: 'Updated', playbackSpeed: 1.5 });
+      expect(patched.data.conditions).toEqual({ theme: 'dark' });
+      expect(patched.data.preserveOnRevoke).toBe(PreserveOnRevoke.preserve);
 
       const deleted = await ownerFetch(del(`/api/v1/resourceBinding/${created.data.id}`));
       expect(deleted.status).toBe(204);
@@ -209,12 +219,12 @@ describe('ResourceBinding routes and invariants', () => {
       expect(afterDelete.status).toBe(404);
     });
 
-    it('enforces org and space permissions on list, create, update, and delete', async () => {
+    it('enforces org, space, and member-seat permissions and keeps null-target bindings private', async () => {
       const organizationLogo = await createFile(
         adminFetch,
         `/api/v1/organization/${organization.id}/artifacts`,
         'org-logo.png',
-        { public: true },
+        { readAccess: 'public' },
       );
 
       expect(
@@ -229,7 +239,7 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(403);
 
-      const createdOrganizationBinding = await parseSuccessBody<ResourceBinding>(
+      const createdLogo = await parseSuccessBody<ResourceBinding>(
         await adminFetch(
           post(`/api/v1/organization/${organization.id}/resourceBindings`, {
             bindingType: 'logo',
@@ -238,12 +248,32 @@ describe('ResourceBinding routes and invariants', () => {
           }),
         ),
       );
-      expect(createdOrganizationBinding.data.resourceModel).toBe('Organization');
-      expect(createdOrganizationBinding.data.resourceOrganizationId).toBe(organization.id);
+      expect(createdLogo.data.ownerModel).toBe('Organization');
+      expect(createdLogo.data.organizationId).toBe(organization.id);
+      expect(createdLogo.data.targetModel).toBe('Organization');
+      expect(createdLogo.data.targetOrganizationId).toBe(organization.id);
 
-      expect(
-        (await memberFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`))).status,
-      ).toBe(200);
+      // Null-target standalone tracking binding on Organization
+      const privatePdf = await createFile(
+        adminFetch,
+        `/api/v1/organization/${organization.id}/artifacts`,
+        'internal.pdf',
+        { readAccess: 'private', contentType: 'application/pdf' },
+      );
+      const tracked = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: privatePdf.id,
+            preserveOnRevoke: PreserveOnRevoke.none,
+          }),
+        ),
+      );
+      expect(tracked.data.targetModel).toBeNull();
+      expect(tracked.data.bindingType).toBeNull();
+      expect(tracked.data.preserveOnRevoke).toBe(PreserveOnRevoke.none);
+
+      // Anonymous & stranger list routes see public logo only, never null-target tracking bindings
       const anonOrgList = await parseSuccessBody<ResourceBinding[]>(
         await anonFetch(
           get(
@@ -251,33 +281,73 @@ describe('ResourceBinding routes and invariants', () => {
           ),
         ),
       );
-      expect(anonOrgList.data.map((row) => row.id)).toEqual([createdOrganizationBinding.data.id]);
+      expect(anonOrgList.data.map((row) => row.id)).toEqual([createdLogo.data.id]);
+
       const strangerOrgList = await parseSuccessBody<ResourceBinding[]>(
         await strangerFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`)),
       );
-      expect(strangerOrgList.data.map((row) => row.id)).toEqual([
-        createdOrganizationBinding.data.id,
-      ]);
+      expect(strangerOrgList.data.map((row) => row.id)).toEqual([createdLogo.data.id]);
+
+      expect((await anonFetch(get(`/api/v1/resourceBinding/${tracked.data.id}`))).status).toBe(403);
+      expect((await strangerFetch(get(`/api/v1/resourceBinding/${tracked.data.id}`))).status).toBe(
+        403,
+      );
+      expect((await memberFetch(get(`/api/v1/resourceBinding/${tracked.data.id}`))).status).toBe(
+        200,
+      );
+
+      // Org member sees both logo and null-target tracking binding, but cannot mutate
+      const memberOrgList = await parseSuccessBody<ResourceBinding[]>(
+        await memberFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`)),
+      );
+      expect(memberOrgList.data.map((row) => row.id).sort()).toEqual(
+        [createdLogo.data.id, tracked.data.id].sort(),
+      );
       expect(
         (
           await memberFetch(
-            patch(`/api/v1/resourceBinding/${createdOrganizationBinding.data.id}`, {
-              sourceModel: 'url',
-              url: 'https://cdn.example.com/x.png',
+            patch(`/api/v1/resourceBinding/${createdLogo.data.id}`, {
+              mediaSettings: { alt: 'nope' },
             }),
           )
         ).status,
       ).toBe(403);
       expect(
-        (await memberFetch(del(`/api/v1/resourceBinding/${createdOrganizationBinding.data.id}`)))
-          .status,
+        (await memberFetch(del(`/api/v1/resourceBinding/${createdLogo.data.id}`))).status,
       ).toBe(403);
 
+      // Artifact detail filters bindings through db:ResourceBinding.read
+      const publicDoc = await createFile(
+        adminFetch,
+        `/api/v1/organization/${organization.id}/artifacts`,
+        'public-tracked.pdf',
+        { readAccess: 'public', contentType: 'application/pdf' },
+      );
+      const publicTracked = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: publicDoc.id,
+          }),
+        ),
+      );
+      const strangerDetail = await parseSuccessBody<{ resourceBindings: ResourceBinding[] }>(
+        await strangerFetch(get(`/api/v1/artifact/${publicDoc.id}`)),
+      );
+      expect(strangerDetail.data.resourceBindings).toEqual([]);
+      const memberDetail = await parseSuccessBody<{ resourceBindings: ResourceBinding[] }>(
+        await memberFetch(get(`/api/v1/artifact/${publicDoc.id}`)),
+      );
+      expect(memberDetail.data.resourceBindings.map((row) => row.id)).toEqual([
+        publicTracked.data.id,
+      ]);
+
+      // Space banner + anonymous read
       const spaceBanner = await createFile(
         adminFetch,
         `/api/v1/space/${space.id}/artifacts`,
         'banner.webp',
-        { public: true, contentType: 'image/webp' },
+        { readAccess: 'public', contentType: 'image/webp' },
       );
       const createdSpace = await parseSuccessBody<ResourceBinding>(
         await ownerFetch(
@@ -288,118 +358,64 @@ describe('ResourceBinding routes and invariants', () => {
           }),
         ),
       );
-      expect(createdSpace.data.resourceModel).toBe('Space');
-      expect(createdSpace.data.resourceSpaceId).toBe(space.id);
-
-      const spaceList = await parseSuccessBody<ResourceBinding[]>(
-        await memberFetch(get(`/api/v1/space/${space.id}/resourceBindings`)),
-      );
-      expect(spaceList.data.map((row) => row.id)).toEqual([createdSpace.data.id]);
+      expect(createdSpace.data.ownerModel).toBe('Space');
+      expect(createdSpace.data.organizationId).toBe(organization.id);
+      expect(createdSpace.data.spaceId).toBe(space.id);
+      expect(createdSpace.data.targetModel).toBe('Space');
+      expect(createdSpace.data.targetOrganizationId).toBe(organization.id);
+      expect(createdSpace.data.targetSpaceId).toBe(space.id);
 
       const anonSpaceList = await parseSuccessBody<ResourceBinding[]>(
         await anonFetch(get(`/api/v1/space/${space.id}/resourceBindings`)),
       );
       expect(anonSpaceList.data.map((row) => row.id)).toEqual([createdSpace.data.id]);
-    });
 
-    it('keeps non-public bindings (tracking) private to the resource and allows resource managers to delete them', async () => {
-      const file = await createFile(ownerFetch, '/api/v1/me/artifacts', 'tracked.pdf', {
-        public: true,
-        contentType: 'application/pdf',
-      });
-      const tracking = (
-        await createResourceBinding({
-          sourceModel: 'Artifact',
-          sourceArtifactId: file.id,
-          resourceModel: 'Organization',
-          resourceOrganizationId: organization.id,
-          bindingType: 'tracking',
-        })
-      ).entity;
-
-      expect((await anonFetch(get(`/api/v1/resourceBinding/${tracking.id}`))).status).toBe(403);
-      expect((await strangerFetch(get(`/api/v1/resourceBinding/${tracking.id}`))).status).toBe(403);
-      expect((await memberFetch(get(`/api/v1/resourceBinding/${tracking.id}`))).status).toBe(200);
-
-      // Owner list routes hide non-public bindings from anonymous/stranger callers even when filtered explicitly
-      const anonFilteredTracking = await parseSuccessBody<ResourceBinding[]>(
-        await anonFetch(
-          get(
-            `/api/v1/organization/${organization.id}/resourceBindings?searchFields[bindingType]=tracking`,
-          ),
+      // OrganizationUser & SpaceUser work-seat bindings
+      const seatAvatar = await parseSuccessBody<ResourceBinding>(
+        await memberFetch(
+          post(`/api/v1/organizationUser/${memberSeatId}/resourceBindings`, {
+            bindingType: 'avatar',
+            sourceModel: 'url',
+            url: 'https://cdn.example.com/work-avatar.png',
+          }),
         ),
       );
-      expect(anonFilteredTracking.data).toEqual([]);
-      const strangerFilteredTracking = await parseSuccessBody<ResourceBinding[]>(
-        await strangerFetch(
-          get(
-            `/api/v1/organization/${organization.id}/resourceBindings?searchFields[bindingType]=tracking`,
-          ),
+      expect(seatAvatar.data.ownerModel).toBe('OrganizationUser');
+      expect(seatAvatar.data.targetModel).toBe('OrganizationUser');
+      expect(seatAvatar.data.targetOrganizationId).toBe(organization.id);
+      expect(seatAvatar.data.targetUserId).toBe(member.id);
+
+      const seatPrivateFile = await createFile(
+        memberFetch,
+        `/api/v1/spaceUser/${memberSpaceSeatId}/artifacts`,
+        'seat-notes.pdf',
+        { readAccess: 'private', contentType: 'application/pdf' },
+      );
+      const seatTracked = await parseSuccessBody<ResourceBinding>(
+        await memberFetch(
+          post(`/api/v1/spaceUser/${memberSpaceSeatId}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: seatPrivateFile.id,
+          }),
         ),
       );
-      expect(strangerFilteredTracking.data).toEqual([]);
-      const memberOrgBindings = await parseSuccessBody<ResourceBinding[]>(
-        await memberFetch(get(`/api/v1/organization/${organization.id}/resourceBindings`)),
-      );
-      expect(memberOrgBindings.data.map((row) => row.id)).toContain(tracking.id);
+      expect(seatTracked.data.ownerModel).toBe('SpaceUser');
+      expect(seatTracked.data.targetModel).toBeNull();
 
-      // User list route hides non-public bindings from non-owners while the owner sees them
-      const userTracking = (
-        await createResourceBinding({
-          sourceModel: 'Artifact',
-          sourceArtifactId: file.id,
-          resourceModel: 'User',
-          resourceUserId: owner.id,
-          bindingType: 'tracking',
-        })
-      ).entity;
-      const anonUserBindings = await parseSuccessBody<ResourceBinding[]>(
-        await anonFetch(get(`/api/v1/user/${owner.id}/resourceBindings`)),
+      // Org admin cannot see member's private seat tracking binding; org owner has break-glass read
+      const adminSeatList = await parseSuccessBody<ResourceBinding[]>(
+        await adminFetch(get(`/api/v1/spaceUser/${memberSpaceSeatId}/resourceBindings`)),
       );
-      expect(anonUserBindings.data).toEqual([]);
-      const ownerUserBindings = await parseSuccessBody<ResourceBinding[]>(
-        await ownerFetch(get(`/api/v1/user/${owner.id}/resourceBindings`)),
+      expect(adminSeatList.data).toEqual([]);
+      const ownerSeatList = await parseSuccessBody<ResourceBinding[]>(
+        await ownerFetch(get(`/api/v1/spaceUser/${memberSpaceSeatId}/resourceBindings`)),
       );
-      expect(ownerUserBindings.data.map((row) => row.id)).toContain(userTracking.id);
-
-      // Artifact detail filters bindings through db:ResourceBinding.read
-      const strangerDetail = await parseSuccessBody<{ resourceBindings: ResourceBinding[] }>(
-        await strangerFetch(get(`/api/v1/artifact/${file.id}`)),
-      );
-      expect(strangerDetail.data.resourceBindings).toEqual([]);
-
-      const memberDetail = await parseSuccessBody<{ resourceBindings: ResourceBinding[] }>(
-        await memberFetch(get(`/api/v1/artifact/${file.id}`)),
-      );
-      expect(memberDetail.data.resourceBindings.map((row) => row.id)).toEqual([tracking.id]);
-
-      // systemManaged: cannot create or patch directly, but manager can delete
-      expect(
-        (
-          await adminFetch(
-            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              bindingType: 'tracking',
-              sourceModel: 'Artifact',
-              sourceArtifactId: file.id,
-            }),
-          )
-        ).status,
-      ).toBe(422);
-      expect(
-        (
-          await adminFetch(
-            patch(`/api/v1/resourceBinding/${tracking.id}`, {
-              media: { note: 'tamper' },
-            }),
-          )
-        ).status,
-      ).toBe(422);
-      expect((await adminFetch(del(`/api/v1/resourceBinding/${tracking.id}`))).status).toBe(204);
+      expect(ownerSeatList.data.map((row) => row.id)).toEqual([seatTracked.data.id]);
     });
   });
 
-  describe('registry invariants and anchored cross-owner bind rule', () => {
-    it('enforces bindingType registry, allowed resources, URL protocol, kind, MIME, requiresPublic, and immutable bindingType', async () => {
+  describe('registry invariants, target containment, and immutability', () => {
+    it('enforces bindingType registry, target containment, URL protocol, kind, MIME, requiresPublic, and immutable connectors', async () => {
       // Unknown bindingType
       expect(
         (
@@ -413,7 +429,35 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(422);
 
-      // Wrong resource (logo is Organization/Space only, not User)
+      // bindingType with explicit targetModel: null
+      expect(
+        (
+          await ownerFetch(
+            post('/api/v1/me/resourceBindings', {
+              targetModel: null,
+              bindingType: 'avatar',
+              sourceModel: 'url',
+              url: 'https://cdn.example.com/a.png',
+            }),
+          )
+        ).status,
+      ).toBe(422);
+
+      // targetModel without bindingType
+      expect(
+        (
+          await ownerFetch(
+            post('/api/v1/me/resourceBindings', {
+              targetModel: 'User',
+              targetUserId: owner.id,
+              sourceModel: 'url',
+              url: 'https://cdn.example.com/a.png',
+            }),
+          )
+        ).status,
+      ).toBe(422);
+
+      // Wrong target for bindingType (logo is Organization/Space only, not User)
       expect(
         (
           await ownerFetch(
@@ -426,6 +470,42 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(422);
 
+      // Cross-tenant target refused (Org cannot target another Org's Space)
+      const otherOrg = (await createOrganization()).entity;
+      const otherSpace = (await createSpace({}, { organization: otherOrg })).entity;
+      expect(
+        (
+          await adminFetch(
+            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+              targetModel: 'Space',
+              targetOrganizationId: otherOrg.id,
+              targetSpaceId: otherSpace.id,
+              bindingType: 'logo',
+              sourceModel: 'url',
+              url: 'https://cdn.example.com/other.png',
+            }),
+          )
+        ).status,
+      ).toBe(422);
+
+      // Org CAN target a Space inside the same Organization (carrying targetOrganizationId automatically)
+      const orgOwnedSpaceLogo = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            targetModel: 'Space',
+            targetSpaceId: space.id,
+            bindingType: 'logo',
+            sourceModel: 'url',
+            url: 'https://cdn.example.com/child-space-logo.png',
+          }),
+        ),
+      );
+      expect(orgOwnedSpaceLogo.data.ownerModel).toBe('Organization');
+      expect(orgOwnedSpaceLogo.data.targetModel).toBe('Space');
+      expect(orgOwnedSpaceLogo.data.targetOrganizationId).toBe(organization.id);
+      expect(orgOwnedSpaceLogo.data.targetSpaceId).toBe(space.id);
+
+      // Non-HTTPS URLs rejected
       expect(
         (
           await ownerFetch(
@@ -437,7 +517,6 @@ describe('ResourceBinding routes and invariants', () => {
           )
         ).status,
       ).toBe(422);
-
       expect(
         (
           await ownerFetch(
@@ -450,7 +529,7 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(422);
 
-      // Folder rejected for logo (accepts file only)
+      // Folder rejected for logo (accepts file only), but ACCEPTED for null-target tracking!
       const folder = (
         await parseSuccessBody<Artifact>(
           await adminFetch(
@@ -472,13 +551,22 @@ describe('ResourceBinding routes and invariants', () => {
           )
         ).status,
       ).toBe(422);
+      const trackedFolder = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: folder.id,
+          }),
+        ),
+      );
+      expect(trackedFolder.data.targetModel).toBeNull();
 
       // Private file rejected for requiresPublic binding
       const privateImage = await createFile(
         adminFetch,
         `/api/v1/organization/${organization.id}/artifacts`,
         'private.png',
-        { public: false, contentType: 'image/png' },
+        { readAccess: 'private', contentType: 'image/png' },
       );
       expect(
         (
@@ -497,7 +585,7 @@ describe('ResourceBinding routes and invariants', () => {
         adminFetch,
         `/api/v1/organization/${organization.id}/artifacts`,
         'empty.png',
-        { public: true, contentType: null },
+        { readAccess: 'public', contentType: null },
       );
       expect(
         (
@@ -516,7 +604,7 @@ describe('ResourceBinding routes and invariants', () => {
         adminFetch,
         `/api/v1/organization/${organization.id}/artifacts`,
         'spec.pdf',
-        { public: true, contentType: 'application/pdf' },
+        { readAccess: 'public', contentType: 'application/pdf' },
       );
       expect(
         (
@@ -530,8 +618,8 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(422);
 
-      // Immutable bindingType refused on PATCH (and filterLens works on list)
-      const organizationLogoBinding = await parseSuccessBody<ResourceBinding>(
+      // Direct DB update refuses mutating connector fields (source, target, bindingType)
+      const orgLogo = await parseSuccessBody<ResourceBinding>(
         await adminFetch(
           post(`/api/v1/organization/${organization.id}/resourceBindings`, {
             bindingType: 'logo',
@@ -540,78 +628,47 @@ describe('ResourceBinding routes and invariants', () => {
           }),
         ),
       );
-      await adminFetch(
-        post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-          bindingType: 'banner',
-          sourceModel: 'url',
-          url: 'https://cdn.example.com/org-banner.png',
-        }),
-      );
-      // sanitizeKeys strips bindingType on HTTP PATCH; direct DB update refuses mutating bindingType
       await expect(
         db.resourceBinding.update({
-          where: { id: organizationLogoBinding.data.id },
+          where: { id: orgLogo.data.id },
           data: { bindingType: 'banner' },
         }),
       ).rejects.toThrow();
+      await expect(
+        db.resourceBinding.update({
+          where: { id: orgLogo.data.id },
+          data: { url: 'https://cdn.example.com/other.png' },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        db.resourceBinding.update({
+          where: { id: orgLogo.data.id },
+          data: { sourceModel: 'Artifact', sourceArtifactId: pdfFile.id, url: null },
+        }),
+      ).rejects.toThrow();
 
+      // filterLens works on list
       const filtered = await parseSuccessBody<ResourceBinding[]>(
         await adminFetch(
           get(
-            `/api/v1/organization/${organization.id}/resourceBindings?searchFields[bindingType][equals]=logo`,
+            `/api/v1/organization/${organization.id}/resourceBindings?searchFields[bindingType][equals]=logo&searchFields[targetModel][equals]=Organization`,
           ),
         ),
       );
-      expect(filtered.data.map((row) => row.bindingType)).toEqual(['logo']);
+      expect(filtered.data.map((row) => row.id)).toEqual([orgLogo.data.id]);
     });
+  });
 
-    it('requires a direct unexpired ArtifactPermission to bind a cross-owner artifact', async () => {
+  describe('consumer-tenancy ReBAC bind rule (public, inherited folder, no cross-tenancy bleed)', () => {
+    it('allows public and folder-inherited artifacts, and refuses personal or member-private files on an Organization', async () => {
+      // 1. Public artifact owned by stranger CAN be bound as Org logo (no direct grant needed)
       const strangerPublicImage = await createFile(
         strangerFetch,
         '/api/v1/me/artifacts',
-        'shared-logo.png',
-        { public: true, contentType: 'image/png' },
+        'public-logo.png',
+        { readAccess: 'public', contentType: 'image/png' },
       );
-
-      // Public alone is NOT enough for cross-owner bind (no direct grant to org)
-      expect(
-        (
-          await adminFetch(
-            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              bindingType: 'logo',
-              sourceModel: 'Artifact',
-              sourceArtifactId: strangerPublicImage.id,
-            }),
-          )
-        ).status,
-      ).toBe(422);
-
-      // Expired direct grant is NOT enough
-      await createArtifactPermission({
-        artifactId: strangerPublicImage.id,
-        granteeModel: 'Organization',
-        granteeOrganizationId: organization.id,
-        role: 'viewer',
-        expiresAt: new Date(Date.now() - 60_000),
-      });
-      expect(
-        (
-          await adminFetch(
-            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              bindingType: 'logo',
-              sourceModel: 'Artifact',
-              sourceArtifactId: strangerPublicImage.id,
-            }),
-          )
-        ).status,
-      ).toBe(422);
-
-      // Direct unexpired grant to Organization unlocks the bind
-      await db.artifactPermission.updateManyAndReturn({
-        where: { artifactId: strangerPublicImage.id, granteeOrganizationId: organization.id },
-        data: { expiresAt: new Date(Date.now() + 3_600_000) },
-      });
-      const bound = await parseSuccessBody<ResourceBinding>(
+      const boundPublic = await parseSuccessBody<ResourceBinding>(
         await adminFetch(
           post(`/api/v1/organization/${organization.id}/resourceBindings`, {
             bindingType: 'logo',
@@ -620,71 +677,121 @@ describe('ResourceBinding routes and invariants', () => {
           }),
         ),
       );
-      expect(bound.data.sourceArtifactId).toBe(strangerPublicImage.id);
+      expect(boundPublic.data.sourceArtifactId).toBe(strangerPublicImage.id);
 
-      const memberOwnedImage = await createFile(
-        memberFetch,
-        `/api/v1/organizationUser/${memberSeatId}/artifacts`,
-        'member-logo.png',
-        { public: true, contentType: 'image/png' },
+      // 2. Private file inside a folder shared with Organization (inherited grant) CAN be bound by Organization
+      const sharedFolder = (
+        await parseSuccessBody<Artifact>(
+          await strangerFetch(post('/api/v1/me/artifacts', { kind: 'folder', name: 'Brand Kit' })),
+        )
+      ).data;
+      const folderFile = await parseSuccessBody<Artifact>(
+        await strangerFetch(
+          post('/api/v1/me/artifacts', {
+            kind: 'file',
+            name: 'guidelines.pdf',
+            containerArtifactId: sharedFolder.id,
+          }),
+        ),
+      );
+      await createArtifactPermission({
+        artifactId: sharedFolder.id,
+        granteeModel: 'Organization',
+        granteeOrganizationId: organization.id,
+        role: 'viewer',
+      });
+      const boundInherited = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: folderFile.data.id,
+          }),
+        ),
+      );
+      expect(boundInherited.data.sourceArtifactId).toBe(folderFile.data.id);
+
+      // 3. Admin's personal private file CANNOT be bound onto Organization (422: org lacks read)
+      const adminPersonalPrivate = await createFile(
+        adminFetch,
+        '/api/v1/me/artifacts',
+        'admin-personal.pdf',
+        { readAccess: 'private', contentType: 'application/pdf' },
       );
       expect(
         (
           await adminFetch(
             post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              bindingType: 'logo',
               sourceModel: 'Artifact',
-              sourceArtifactId: memberOwnedImage.id,
+              sourceArtifactId: adminPersonalPrivate.id,
             }),
           )
         ).status,
       ).toBe(422);
 
-      await createArtifactPermission({
-        artifactId: memberOwnedImage.id,
-        granteeModel: 'Organization',
-        granteeOrganizationId: organization.id,
-        role: 'viewer',
-      });
-      const memberBound = await parseSuccessBody<ResourceBinding>(
-        await adminFetch(
-          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-            bindingType: 'logo',
-            sourceModel: 'Artifact',
-            sourceArtifactId: memberOwnedImage.id,
-          }),
-        ),
-      );
-      expect(memberBound.data.sourceArtifactId).toBe(memberOwnedImage.id);
-
-      const strangerPrivateImage = await createFile(
-        strangerFetch,
-        '/api/v1/me/artifacts',
-        'secret.png',
-        { public: false, contentType: 'image/png' },
+      // 4. Org owner CANNOT bind a member's private OrganizationUser file onto Organization (no break-glass bleed)
+      const memberPrivateFile = await createFile(
+        memberFetch,
+        `/api/v1/organizationUser/${memberSeatId}/artifacts`,
+        'member-private.pdf',
+        { readAccess: 'private', contentType: 'application/pdf' },
       );
       expect(
         (
-          await adminFetch(
+          await ownerFetch(
             post(`/api/v1/organization/${organization.id}/resourceBindings`, {
-              bindingType: 'logo',
               sourceModel: 'Artifact',
-              sourceArtifactId: strangerPrivateImage.id,
+              sourceArtifactId: memberPrivateFile.id,
             }),
           )
         ).status,
-      ).toBe(403);
+      ).toBe(422);
+
+      // 5. OrganizationUser seat CAN bind an Org tenant-readable file, but CANNOT bind member's personal User private file
+      const orgTenantFile = await createFile(
+        adminFetch,
+        `/api/v1/organization/${organization.id}/artifacts`,
+        'org-handbook.pdf',
+        { readAccess: 'tenant', contentType: 'application/pdf' },
+      );
+      const seatTenantBind = await parseSuccessBody<ResourceBinding>(
+        await memberFetch(
+          post(`/api/v1/organizationUser/${memberSeatId}/resourceBindings`, {
+            sourceModel: 'Artifact',
+            sourceArtifactId: orgTenantFile.id,
+          }),
+        ),
+      );
+      expect(seatTenantBind.data.sourceArtifactId).toBe(orgTenantFile.id);
+
+      const memberPersonalPrivate = await createFile(
+        memberFetch,
+        '/api/v1/me/artifacts',
+        'member-home.pdf',
+        { readAccess: 'private', contentType: 'application/pdf' },
+      );
+      expect(
+        (
+          await memberFetch(
+            post(`/api/v1/organizationUser/${memberSeatId}/resourceBindings`, {
+              sourceModel: 'Artifact',
+              sourceArtifactId: memberPersonalPrivate.id,
+            }),
+          )
+        ).status,
+      ).toBe(422);
     });
   });
 
-  describe('single-cardinality replacement, concurrency, orderedList, audit, and cascade', () => {
-    it('replaces single-cardinality bindings in place and serializes concurrent binds to one active row', async () => {
+  describe('single-cardinality soft-delete+create, concurrency, orderedList, audit, and cascade', () => {
+    it('replaces single-cardinality bindings via soft-delete + fresh create (no stale mediaSettings) and serializes concurrent binds', async () => {
       const first = await parseSuccessBody<ResourceBinding>(
         await adminFetch(
           post(`/api/v1/organization/${organization.id}/resourceBindings`, {
             bindingType: 'logo',
             sourceModel: 'url',
             url: 'https://cdn.example.com/logo-1.png',
+            mediaSettings: { crop: '16:9' },
+            conditions: { region: 'us' },
           }),
         ),
       );
@@ -697,8 +804,17 @@ describe('ResourceBinding routes and invariants', () => {
           }),
         ),
       );
-      expect(second.data.id).toBe(first.data.id);
+
+      // Fresh edge: new id, no stale mediaSettings/conditions, old row tombstoned
+      expect(second.data.id).not.toBe(first.data.id);
       expect(second.data.url).toBe('https://cdn.example.com/logo-2.png');
+      expect(second.data.mediaSettings).toBeNull();
+      expect(second.data.conditions).toBeNull();
+
+      const oldRow = await db.withDeleted(() =>
+        db.resourceBinding.findUnique({ where: { id: first.data.id } }),
+      );
+      expect(oldRow?.deletedAt).not.toBeNull();
 
       // Concurrent binds on a fresh Space produce exactly one active logo row
       const [resA, resB] = await Promise.all([
@@ -721,61 +837,82 @@ describe('ResourceBinding routes and invariants', () => {
       expect(resB.status).toBe(201);
 
       const activeSpaceLogos = await db.resourceBinding.findMany({
-        where: { resourceModel: 'Space', resourceSpaceId: space.id, bindingType: 'logo' },
+        where: { targetModel: 'Space', targetSpaceId: space.id, bindingType: 'logo' },
       });
       expect(activeSpaceLogos).toHaveLength(1);
 
+      // DB hook rejects duplicate single-cardinality writes and unregistered bindingTypes directly
       await expect(
         createResourceBinding({
+          ownerModel: 'Space',
+          organizationId: organization.id,
+          spaceId: space.id,
           sourceModel: 'url',
           url: 'https://cdn.example.com/duplicate-logo.png',
-          resourceModel: 'Space',
-          resourceSpaceId: space.id,
+          targetModel: 'Space',
+          targetOrganizationId: organization.id,
+          targetSpaceId: space.id,
           bindingType: 'logo',
         }),
       ).rejects.toThrow(/already has an active binding/);
 
       await expect(
         createResourceBinding({
+          ownerModel: 'Space',
+          organizationId: organization.id,
+          spaceId: space.id,
           sourceModel: 'url',
           url: 'https://cdn.example.com/unknown.png',
-          resourceModel: 'Space',
-          resourceSpaceId: space.id,
+          targetModel: 'Space',
+          targetOrganizationId: organization.id,
+          targetSpaceId: space.id,
           bindingType: 'unregisteredType',
         }),
       ).rejects.toThrow(/Unknown bindingType/);
     });
 
-    it('maintains gapless order via orderedList, records AuditLog rows, and cascades on resource delete', async () => {
-      const fileA = await createFile(ownerFetch, '/api/v1/me/artifacts', 'a.png', { public: true });
-      const fileB = await createFile(ownerFetch, '/api/v1/me/artifacts', 'b.png', { public: true });
-      const fileC = await createFile(ownerFetch, '/api/v1/me/artifacts', 'c.png', { public: true });
+    it('maintains gapless order via orderedList, records AuditLog rows, and cascades on owner and target delete', async () => {
+      const fileA = await createFile(ownerFetch, '/api/v1/me/artifacts', 'a.png', {
+        readAccess: 'public',
+      });
+      const fileB = await createFile(ownerFetch, '/api/v1/me/artifacts', 'b.png', {
+        readAccess: 'public',
+      });
+      const fileC = await createFile(ownerFetch, '/api/v1/me/artifacts', 'c.png', {
+        readAccess: 'public',
+      });
 
       const b1 = (
         await createResourceBinding({
+          ownerModel: 'Space',
+          organizationId: organization.id,
+          spaceId: space.id,
           sourceModel: 'Artifact',
           sourceArtifactId: fileA.id,
-          resourceModel: 'Space',
-          resourceSpaceId: space.id,
-          bindingType: 'tracking',
+          targetModel: null,
+          bindingType: null,
         })
       ).entity;
       const b2 = (
         await createResourceBinding({
+          ownerModel: 'Space',
+          organizationId: organization.id,
+          spaceId: space.id,
           sourceModel: 'Artifact',
           sourceArtifactId: fileB.id,
-          resourceModel: 'Space',
-          resourceSpaceId: space.id,
-          bindingType: 'tracking',
+          targetModel: null,
+          bindingType: null,
         })
       ).entity;
       const b3 = (
         await createResourceBinding({
+          ownerModel: 'Space',
+          organizationId: organization.id,
+          spaceId: space.id,
           sourceModel: 'Artifact',
           sourceArtifactId: fileC.id,
-          resourceModel: 'Space',
-          resourceSpaceId: space.id,
-          bindingType: 'tracking',
+          targetModel: null,
+          bindingType: null,
         })
       ).entity;
       expect([b1.order, b2.order, b3.order]).toEqual([1, 2, 3]);
@@ -783,7 +920,7 @@ describe('ResourceBinding routes and invariants', () => {
       // Delete first item → remaining compact to 1, 2
       expect((await adminFetch(del(`/api/v1/resourceBinding/${b1.id}`))).status).toBe(204);
       const remaining = await db.resourceBinding.findMany({
-        where: { resourceModel: 'Space', resourceSpaceId: space.id, bindingType: 'tracking' },
+        where: { ownerModel: 'Space', spaceId: space.id, targetModel: null },
         orderBy: { order: 'asc' },
       });
       expect(remaining.map((row) => ({ id: row.id, order: row.order }))).toEqual([
@@ -791,7 +928,7 @@ describe('ResourceBinding routes and invariants', () => {
         { id: b3.id, order: 2 },
       ]);
 
-      // Audit logs captured for ResourceBinding lifecycle
+      // Audit logs captured for ResourceBinding lifecycle with direct tenant context
       const createdLogo = await parseSuccessBody<ResourceBinding>(
         await adminFetch(
           post(`/api/v1/space/${space.id}/resourceBindings`, {
@@ -812,11 +949,25 @@ describe('ResourceBinding routes and invariants', () => {
       expect(audits[0]?.contextSpaceId).toBe(space.id);
       expect(audits[0]?.contextOrganizationId).toBe(organization.id);
 
-      // Soft-deleting the Space cascades deletedAt to its ResourceBindings, sparing sourceArtifact
+      // Also attach an Org-owned binding targeting this Space to verify target-side cascade
+      const orgTargeted = await parseSuccessBody<ResourceBinding>(
+        await adminFetch(
+          post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+            targetModel: 'Space',
+            targetSpaceId: space.id,
+            bindingType: 'banner',
+            sourceModel: 'url',
+            url: 'https://cdn.example.com/space-banner.png',
+          }),
+        ),
+      );
+
+      // Soft-deleting the Space cascades deletedAt to both Space-owned AND Space-targeted bindings, sparing sourceArtifact
       await db.space.update({ where: { id: space.id }, data: { deletedAt: new Date() } });
+      expect(await db.resourceBinding.findMany({ where: { spaceId: space.id } })).toHaveLength(0);
       expect(
-        await db.resourceBinding.findMany({ where: { resourceSpaceId: space.id } }),
-      ).toHaveLength(0);
+        await db.resourceBinding.findUnique({ where: { id: orgTargeted.data.id } }),
+      ).toBeNull();
       expect(await db.artifact.findUnique({ where: { id: fileB.id } })).not.toBeNull();
     });
   });

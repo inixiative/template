@@ -12,10 +12,9 @@ import { updateResourceBinding } from '#/modules/resourceBinding/services/update
 export const resourceBindingUpdateController = makeController(
   resourceBindingUpdateRoute,
   async (c, respond) => {
-    const permix = c.get('permix');
     const binding = contextResource<'resourceBinding'>(c);
     const body = c.req.valid('json');
-    const updated = await updateResourceBinding(permix, binding.id, body);
+    const updated = await updateResourceBinding(binding.id, body);
     return respond.ok(updated);
   },
 );

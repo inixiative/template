@@ -14,6 +14,7 @@ export const organizationReadManyResourceBindingsRoute = readRoute({
   model: Modules.organization,
   submodel: Modules.resourceBinding,
   many: true,
+  selfAuthorized: 'organizationReadManyResourceBindings',
   paginate: true,
   filterLens: {
     parent: lensFor('ResourceBinding'),
@@ -21,5 +22,5 @@ export const organizationReadManyResourceBindingsRoute = readRoute({
   },
   responseSchema: ResourceBindingScalarSchema,
   description:
-    'Lists ResourceBindings attached to this organization. Anonymous and non-member callers see public binding types only (logo, banner); callers with read access on the organization see all bindings.',
+    'Lists ResourceBindings owned by this organization. Anonymous and non-member callers see public binding types only (logo, banner); callers with read access on the organization see all bindings.',
 });

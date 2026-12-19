@@ -4,18 +4,19 @@
  * @partOf feature:users, feature:files
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
-import { actingUser } from '#/lib/context/actingUser';
 import { makeController } from '#/lib/utils/makeController';
+import { contextArtifactOwner } from '#/modules/artifact/services/artifactOwner';
 import { meCreateResourceBindingRoute } from '#/modules/me/routes/meCreateResourceBinding';
 import { createResourceBinding } from '#/modules/resourceBinding/services/createResourceBinding';
 
 export const meCreateResourceBindingController = makeController(
   meCreateResourceBindingRoute,
   async (c, respond) => {
-    const user = actingUser(c)!;
-    const permix = c.get('permix');
-    const body = c.req.valid('json');
-    const binding = await createResourceBinding(permix, { model: 'User', id: user.id }, body);
+    const binding = await createResourceBinding(
+      c.get('permix'),
+      contextArtifactOwner(c),
+      c.req.valid('json'),
+    );
     return respond.created(binding);
   },
 );

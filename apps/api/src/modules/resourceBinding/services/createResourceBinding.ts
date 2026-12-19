@@ -4,42 +4,43 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:authz
  */
-import { childWhereForParentAlongEdge, db, type Prisma, parentEdgeOf } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import type { ResourceBinding } from '@template/db/generated/client/client';
 import { ResourceBindingSourceModel } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
-import type { ResourceBindingResource } from '@template/shared/resourceBinding';
-import type { ModelRow } from '@template/shared/utils/modelRow';
+import { makeError } from '#/lib/errors';
+import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
+import { type OwnerRef, ownerColumns } from '#/modules/artifact/services/artifactOwner';
 import type { ResourceBindingCreateBody } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 import {
   resourceBindingJsonValue,
   resourceBindingSourceData,
 } from '#/modules/resourceBinding/services/resourceBindingMutationData';
 import { validateResourceBindingArtifact } from '#/modules/resourceBinding/validations/validateResourceBindingArtifact';
+import {
+  resourceBindingTargetWhere,
+  validateResourceBindingTarget,
+} from '#/modules/resourceBinding/validations/validateResourceBindingTarget';
 import { validateResourceBindingTypeAndSource } from '#/modules/resourceBinding/validations/validateResourceBindingTypeAndSource';
-import { validateResourceBindingUserMutable } from '#/modules/resourceBinding/validations/validateResourceBindingUserMutable';
 
 export const createResourceBinding = async (
   permix: Permix,
-  resource: ModelRow<ResourceBindingResource>,
+  owner: OwnerRef,
   body: ResourceBindingCreateBody,
 ): Promise<ResourceBinding> => {
-  const definition = validateResourceBindingTypeAndSource(resource.model, body.bindingType, body);
-  validateResourceBindingUserMutable(body.bindingType, definition);
+  const target = validateResourceBindingTarget(owner, body);
+  const bindingType = body.bindingType ?? null;
+  const definition = validateResourceBindingTypeAndSource(target.targetModel, bindingType, body);
 
   const sourceData = resourceBindingSourceData(body);
-  const resourceColumns = childWhereForParentAlongEdge(
-    'ResourceBinding',
-    parentEdgeOf('ResourceBinding')!,
-    resource,
-  )!;
+  const ownerData = ownerColumns(owner);
 
   return db.txn(async () => {
     const existing =
-      definition.cardinality === 'single'
+      definition?.cardinality === 'single' && bindingType
         ? await db.findForUpdate<ResourceBinding>(
             'ResourceBinding',
-            { ...resourceColumns, bindingType: body.bindingType },
+            { ...resourceBindingTargetWhere(target), bindingType },
             { upserting: true },
           )
         : [];
@@ -47,36 +48,37 @@ export const createResourceBinding = async (
     if (sourceData.sourceModel === ResourceBindingSourceModel.Artifact) {
       await validateResourceBindingArtifact(
         permix,
-        resource,
-        body.bindingType,
+        owner,
+        bindingType,
         definition,
         sourceData.sourceArtifactId,
       );
     }
 
-    if (existing.length > 0) {
-      return db.resourceBinding.update({
-        where: { id: existing[0]!.id },
-        data: {
-          ...sourceData,
-          ...(body.media !== undefined ? { media: resourceBindingJsonValue(body.media) } : {}),
-          ...(body.conditions !== undefined
-            ? { conditions: resourceBindingJsonValue(body.conditions) }
-            : {}),
-        },
+    for (const row of existing) {
+      if (!(await holdsOnRecord(permix, 'resourceBinding', row, 'delete'))) {
+        throw makeError({ status: 403, message: 'Access denied' });
+      }
+      await db.resourceBinding.update({
+        where: { id: row.id },
+        data: { deletedAt: new Date() },
       });
     }
 
     return db.resourceBinding.create({
       data: {
-        ...resourceColumns,
-        bindingType: body.bindingType,
+        ...ownerData,
+        ...target,
+        bindingType,
         ...sourceData,
         ...(body.order !== undefined ? { order: body.order } : {}),
-        ...(body.media !== undefined ? { media: resourceBindingJsonValue(body.media) } : {}),
+        ...(body.mediaSettings !== undefined
+          ? { mediaSettings: resourceBindingJsonValue(body.mediaSettings) }
+          : {}),
         ...(body.conditions !== undefined
           ? { conditions: resourceBindingJsonValue(body.conditions) }
           : {}),
+        ...(body.preserveOnRevoke !== undefined ? { preserveOnRevoke: body.preserveOnRevoke } : {}),
       } as Prisma.ResourceBindingUncheckedCreateInput,
     });
   });

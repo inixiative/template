@@ -45,7 +45,8 @@ model Organization {
   settings                        Setting[]
   artifacts                       Artifact[]             @relation("ArtifactOwnerOrganization")
   granteeArtifactPermissions      ArtifactPermission[]   @relation("ArtifactPermissionGranteeOrganization")
-  resourceBindings                ResourceBinding[]      @relation("ResourceBindingOrganization")
+  resourceBindings                ResourceBinding[]      @relation("ResourceBindingOwnerOrganization")
+  targetResourceBindings          ResourceBinding[]      @relation("ResourceBindingTargetOrganization")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

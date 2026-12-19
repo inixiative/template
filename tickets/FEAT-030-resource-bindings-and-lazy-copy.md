@@ -6,17 +6,19 @@
 ## Scope (3 passes)
 
 - **Pass 1 — `ResourceBinding` layer & URL cleanup (in progress):**
-  - Lightweight string `bindingType` registry (`packages/shared/src/resourceBinding/`: `avatar`, `logo`, `banner`, `tracking`, extensible below template marker) enforcing `cardinality` (`single` | `many`), allowed `resources` (`User` | `Organization` | `Space`; `CustomerRelationship` deferred), `accepts` (`kinds`, `mimePrefixes`, `allowUrl`), `requiresPublic`, and `systemManaged`.
-  - Routes: `GET/POST /v1/{me,organization/:id,space/:id}/resourceBindings` (`single` replaces in place under `db.findForUpdate(..., { upserting: true })`) and `GET/PATCH/DELETE /v1/resourceBinding/:id`.
-  - Anchored bind rule (owned by resource OR direct unexpired `ArtifactPermission` for that resource), `db:ResourceBinding` ReBAC rules (public read for `requiresPublic` types), `orderedListRegistry` (`order`), `ParentEdgeRegistry` (`resourceModel`), `AUDIT_ENABLED_MODELS`, and drop `Space.logoUrl` (keeping Better Auth's `User.image`).
-- **Pass 2 — Consumer-owned `preserveOnRevoke` & Copy-on-Revoke reconciler:**
-  - `ArtifactPermission.preserveOnRevoke` (`Boolean?`: `true` | `false` | `null` inheriting from grantee's `Setting` `artifacts.preserveOnRevoke`, defaulting to `true`) writable by the **grantee** (consumer), never the issuer.
-  - `FileVersion.confirmedAt DateTime?` + `ArtifactPermission.preservedAt DateTime?` and one reconciler job over ended grants (`DELETE`, `expiresAt`, artifact/owner delete cascades, `transferArtifact`), supporting both files and folders (cloning shared folder subtrees into the grantee's root).
-  - Post-bind drift handling for active bindings: source artifact access narrowing (`public → private`), newer non-matching `FileVersion` content types, source artifact soft-delete, and `transferArtifact` grant wipes (deciding whether public reads require the source to still qualify or whether the reconciler forks/detaches).
+  - 3-axis `ResourceBinding` model: required 5-way `owner` (`User` | `OrganizationUser` | `Organization` | `Space` | `SpaceUser`), immutable `source` (`Artifact` | `https://` `url`), and nullable immutable `target` (`targetModel?`, `target*Id?`, `bindingType?`, with `null` representing standalone tracking/retention).
+  - Mutable consumption & retention attributes on `PATCH` only: `order`, `mediaSettings`, `conditions`, and `preserveOnRevoke` (`PreserveOnRevoke`: `inherit` | `preserve` | `none`, defaulting to `inherit`; `ArtifactPermission.preserveOnRevoke` dropped).
+  - Lightweight string `bindingType` registry (`packages/shared/src/resourceBinding/`: `avatar`, `logo`, `banner`, extensible below template marker) enforcing `cardinality` (`single` soft-deletes + creates a fresh row under `db.findForUpdate(..., { upserting: true })`; `many` appends via `orderedListRegistry`), allowed `targets`, `accepts` (`kinds`, `contentTypePrefixes`, `allowUrl`), and `requiresPublic`.
+  - Routes (`API-005` compliant): `POST /v1/{me,organization/:id,organizationUser/:id,space/:id,spaceUser/:id}/resourceBindings`, `GET /v1/{me,user/:id,organization/:id,organizationUser/:id,space/:id,spaceUser/:id}/resourceBindings` (via `fetchSubmodelAdmittedRecordsWhere`), and `GET/PATCH/DELETE /v1/resourceBinding/:id`.
+  - Consumer-tenancy ReBAC bind rule (both caller `read` and consuming-owner `read` via `holdsOnRecord`, supporting public and folder-inherited artifacts without cross-tenancy bleed), `falsePolymorphism` nullable-axis support, `AUDIT_ENABLED_MODELS`, `orderedListRegistry`, dual-edge `softDeleteCascade`, `transferArtifact` null-target tracking, and drop `Space.logoUrl` (keeping Better Auth's `User.image`).
+- **Pass 2 — Copy-on-Revoke reconciler & drift handling:**
+  - Owner `Setting` `artifacts.preserveOnRevoke` (`preserve` | `none`, defaulting to `preserve`) resolved when `ResourceBinding.preserveOnRevoke === 'inherit'`.
+  - `FileVersion.confirmedAt DateTime?` and one reconciler over lost consumer access (grant revoke/expiry, `fromVersion` advance, folder removal, public → private narrowing, source soft-delete, transfer), cloning accessible file/folder snapshots into the binding owner's root and atomically soft-deleting + recreating the binding pointing at the preserved copy (or soft-deleting when `none`), plus capturing descendant/version evidence before `syncPermissionDescendants` clears it.
+  - Post-bind drift handling for active bindings (visibility narrowing, incompatible new `FileVersion` MIME types, public slot vs. private frozen copy policy).
 - **Pass 3 — Single `FileVersion.status` sweeper:**
-  - Legality-only job transitions (`expire`, `purge`, `finishPurge` with `permission: null`) in `fileVersionTransitions.ts`, stale `pending → failed` + `uploads/{id}` cleanup, and per-key S3 purge (`purging → deleteObject → purged`) respecting unpreserved ended grants.
+  - Legality-only job transitions (`expire`, `purge`, `finishPurge` with `permission: null`) in `fileVersionTransitions.ts`, stale `pending → failed` + `uploads/{id}` cleanup, and per-key S3 purge (`purging → deleteObject → purged`) respecting unreconciled bindings.
 
 ## Deferred to separate PRs
 
 - `transferSpace` cross-org grant/placement policy & cross-scope submit/adopt workflow (separate transfer PR).
-- `CustomerRelationship` bindings & per-relationship preservation setting overrides.
+- `CustomerRelationship` bindings & per-relationship retention setting overrides.

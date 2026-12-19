@@ -12,16 +12,17 @@ export type OrderedListRegistry = Record<string, OrderedListConfig>;
 
 const contactOwnerFields = sideKeyColumns(polymorphicAxis('Contact', 'ownerModel'));
 
-const resourceBindingResourceFields = sideKeyColumns(
-  polymorphicAxis('ResourceBinding', 'resourceModel'),
-);
+const resourceBindingScopeFields = [
+  ...sideKeyColumns(polymorphicAxis('ResourceBinding', 'ownerModel')),
+  ...sideKeyColumns(polymorphicAxis('ResourceBinding', 'targetModel')),
+];
 
 export const orderedListRegistry: OrderedListRegistry = {
   Contact: {
     position: [...contactOwnerFields, 'type'],
   },
   ResourceBinding: {
-    order: [...resourceBindingResourceFields, 'bindingType'],
+    order: [...resourceBindingScopeFields, 'bindingType'],
   },
 };
 
