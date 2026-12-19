@@ -12,7 +12,10 @@ import { rejectDataStream } from '#/ws/rejectDataStream';
 import { resyncDataStream } from '#/ws/resyncDataStream';
 import type { WSSocket } from '#/ws/types';
 
-export const pauseSubscriptions = (userIds: string[] | null, hasMissedEvents = false): void => {
+export const pauseAndReauthorizeSubscriptions = (
+  userIds: string[] | null,
+  hasMissedEvents = false,
+): void => {
   const affectedUserIds = userIds && new Set(userIds);
   const affected: WSSocket[] = [];
   for (const ws of connectionsById.values()) {

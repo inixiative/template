@@ -4,6 +4,7 @@
  * @partOf primitive:websockets
  * @uses none
  */
+import { LogScope, log } from '@template/shared/logger';
 import { WS_MAX_PENDING_FRAMES } from '@template/shared/ws';
 import { projectStreamAppend } from '#/ws/projectStreamAppend';
 import {
@@ -12,6 +13,7 @@ import {
   connectionsById,
   removeConnection,
 } from '#/ws/registry';
+import { rejectDataStream } from '#/ws/rejectDataStream';
 import { resyncDataStream } from '#/ws/resyncDataStream';
 import type { WSOutbound, WSSocket } from '#/ws/types';
 
@@ -39,11 +41,6 @@ const deliver = (connectionIds: Set<string>, send: (ws: WSSocket) => void): void
   }
 };
 
-const deliverMessage = (connectionIds: Set<string>, event: WSOutbound): void => {
-  const message = JSON.stringify(event);
-  deliver(connectionIds, (ws) => sendOrEvict(ws, message));
-};
-
 export const sendTo = (ws: WSSocket, event: WSOutbound): void => {
   sendFrame(ws, JSON.stringify(event));
 };
@@ -67,16 +64,22 @@ const sendProjectedAppend = (ws: WSSocket, stream: string, message: string): voi
   void ws.data.queue.run(async () => {
     const project = ws.data.projectedStreams.get(stream);
     if (!project || !connectionsById.has(ws.data.connectionId)) return;
-    if (accessChangeCount !== ws.data.accessChangeCount) {
+    const canSend = () => {
+      if (!connectionsById.has(ws.data.connectionId) || !ws.data.streams.has(stream)) return false;
+      if (accessChangeCount === ws.data.accessChangeCount) return true;
       ws.data.paused?.missedStreams.add(stream);
+      return false;
+    };
+    if (!canSend()) return;
+    let frame: string | null;
+    try {
+      frame = await projectStreamAppend(project, message);
+    } catch (error) {
+      log.error('Failed to project a WebSocket append', LogScope.ws, error);
+      if (canSend()) rejectDataStream(ws, stream, 'retryable');
       return;
     }
-    const frame = await projectStreamAppend(project, message).catch(() => null);
-    if (!connectionsById.has(ws.data.connectionId) || !ws.data.streams.has(stream)) return;
-    if (accessChangeCount !== ws.data.accessChangeCount) {
-      ws.data.paused?.missedStreams.add(stream);
-      return;
-    }
+    if (!canSend()) return;
     if (frame) sendOrEvict(ws, frame);
     else resyncDataStream(ws, stream);
   });
@@ -101,5 +104,6 @@ export const sendToStreamLocal = (
 };
 
 export const broadcastLocal = (event: WSOutbound): void => {
-  deliverMessage(new Set(connectionsById.keys()), event);
+  const message = JSON.stringify(event);
+  deliver(new Set(connectionsById.keys()), (ws) => sendOrEvict(ws, message));
 };

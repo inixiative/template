@@ -13,9 +13,11 @@ import { organizationReadManyContactsRoute } from '#/modules/organization/routes
 
 const stream = STREAM_DEFINITIONS.organizationReadManyContacts;
 
-const appendSchema = organizationReadManyContactsRoute.responseSchema.required({ updatedAt: true });
-export const parseOrganizationContactAppend = (contact: Contact) =>
-  parseRowWithRouteResponseSchema({ responseSchema: appendSchema }, contact);
+export const parseOrganizationContactAppend = (contact: Contact) => {
+  const row = parseRowWithRouteResponseSchema(organizationReadManyContactsRoute, contact);
+  if (!row.updatedAt) throw new Error('Expected a versioned contact append');
+  return { ...row, updatedAt: row.updatedAt };
+};
 
 export const organizationContactUpsert = (contact: Contact): WSHandoff[] | null =>
   contact.organizationId

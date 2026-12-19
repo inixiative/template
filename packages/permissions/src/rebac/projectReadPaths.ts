@@ -14,7 +14,7 @@ import { parseEntitlementLens } from '@template/permissions/rebac/parseEntitleme
 import { groupBy, memoize } from 'lodash-es';
 
 type EntitlementLensesById = ReadonlyMap<string, { resource: string; lens: unknown }>;
-type Read = { row: Row; record: Row; paths: Admission[] };
+type RowAdmission = { row: Row; record: Row; paths: Admission[] };
 
 export const hasUnrestrictedReadPath = (paths: Admission[], entitlements: EntitlementLensesById) =>
   paths.some((path) =>
@@ -43,12 +43,12 @@ const makeLensOfChain = (base: Lens, entitlements: EntitlementLensesById) => {
 
 export const projectReadPaths = (
   base: Lens,
-  reads: Read[],
+  rowAdmissions: RowAdmission[],
   entitlements: EntitlementLensesById,
 ): Row[] => {
   const lensOf = makeLensOfChain(base, entitlements);
   const visible = new Map<unknown, Row>();
-  for (const group of Object.values(groupBy(reads, ({ paths }) => JSON.stringify(paths)))) {
+  for (const group of Object.values(groupBy(rowAdmissions, ({ paths }) => JSON.stringify(paths)))) {
     const paths = group[0].paths;
     const rows = group.map(({ row }) => row);
     if (hasUnrestrictedReadPath(paths, entitlements)) {
@@ -71,5 +71,5 @@ export const projectReadPaths = (
       projections.length === 1 ? projections[0].rows : mergeProjections(rows, projections).rows;
     for (const row of merged) visible.set(row.id, row);
   }
-  return reads.map(({ row }) => visible.get(row.id)).filter((row) => row !== undefined);
+  return rowAdmissions.map(({ row }) => visible.get(row.id)).filter((row) => row !== undefined);
 };

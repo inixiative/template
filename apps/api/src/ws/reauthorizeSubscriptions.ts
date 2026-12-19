@@ -22,7 +22,7 @@ export const reauthorizeSubscriptions = async (
   probes: Map<string, Promise<StreamAccess>>,
 ): Promise<void> => {
   const { headers, streams, channels, projectedStreams, paused } = ws.data;
-  const current = () =>
+  const isCurrent = () =>
     connectionsById.has(ws.data.connectionId) && accessChangeCount === ws.data.accessChangeCount;
   const probe = (kind: 'stream' | 'channel', name: string) => {
     const key = JSON.stringify([headers.authorization, headers['x-spoof-user-email'], kind, name]);
@@ -34,19 +34,19 @@ export const reauthorizeSubscriptions = async (
     }
     return result;
   };
-  const checked = new Map<string, StreamAccess>();
+  const streamChecks = new Map<string, StreamAccess>();
   for (const stream of streams) {
-    if (!current()) return;
-    checked.set(stream, await probe('stream', stream));
+    if (!isCurrent()) return;
+    streamChecks.set(stream, await probe('stream', stream));
   }
   const channelChecks = new Map<string, StreamAccess>();
   for (const channel of channels) {
-    if (!current()) return;
+    if (!isCurrent()) return;
     channelChecks.set(channel, await probe('channel', wireChannelOf(channel)));
   }
-  if (!current()) return;
+  if (!isCurrent()) return;
   ws.data.paused = undefined;
-  for (const [stream, access] of checked) {
+  for (const [stream, access] of streamChecks) {
     if (!streams.has(stream)) continue;
     if (access === 'rejected' || access === 'retryable') rejectDataStream(ws, stream, access);
     else if (

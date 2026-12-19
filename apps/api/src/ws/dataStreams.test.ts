@@ -19,7 +19,7 @@ import {
 import { app } from '#/app';
 import { sendToStreamLocal } from '#/ws/delivery';
 import { websocketHandler } from '#/ws/handler';
-import { pauseSubscriptions } from '#/ws/pauseSubscriptions';
+import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
 import { appendToStream, initWebSocketPubSub } from '#/ws/pubsub';
 import { fetchStreamSeq } from '#/ws/queries/fetchStreamSeq';
 import { reauthorizeOpenSubscriptions } from '#/ws/reauthorizeOpenSubscriptions';
@@ -550,8 +550,8 @@ describe('data streams (real app)', () => {
       }
       const probe = spyOn(app, 'request');
       try {
-        pauseSubscriptions([member.id]);
-        pauseSubscriptions([member.id]);
+        pauseAndReauthorizeSubscriptions([member.id]);
+        pauseAndReauthorizeSubscriptions([member.id]);
         await reauthorizeOpenSubscriptions();
         expect(
           probe.mock.calls.filter(([input]) => String(input).endsWith('/contacts')),
@@ -577,7 +577,7 @@ describe('data streams (real app)', () => {
         return response;
       });
       try {
-        pauseSubscriptions(null);
+        pauseAndReauthorizeSubscriptions(null);
         await started.promise;
         sendToStreamLocal(stream, () => 'missed');
         expect(sent).toEqual([]);
@@ -630,6 +630,10 @@ describe('data streams (real app)', () => {
       expect(((await response.json()) as { data: unknown }).data).toEqual([
         { id: contact.id, label: contact.label },
       ]);
+      const detail = await app.request(`/api/v1/contact/${contact.id}`, {
+        headers: socket.data.headers,
+      });
+      expect(await detail.json()).toEqual({ data: { id: contact.id, label: contact.label } });
       const update = streamAppendFrame(stream, 123, {
         type: 'upsert',
         payload: { ...contact, label: 'changed' },
@@ -649,11 +653,65 @@ describe('data streams (real app)', () => {
       expect(sentFrames(sent)).toEqual([{ type: 'resync', stream }]);
     });
 
+    it('filters rows before counting or paging and hides ids on a newly excluded update', async () => {
+      const { entity: shown } = await createContact(
+        { ownerModel: 'Organization', organizationId: organization.id, label: 'visible' },
+        { organization },
+      );
+      await createContact(
+        { ownerModel: 'Organization', organizationId: organization.id, label: 'hidden' },
+        { organization },
+      );
+      const { rawKey } = await createKeyedToken(
+        {
+          ownerModel: 'Organization',
+          organizationId: organization.id,
+          role: null,
+          full: false,
+          entitlements: [
+            {
+              sourceModel: 'Organization',
+              sourceId: organization.id,
+              sourcePath: 'organization',
+              resource: 'Contact',
+              actions: ['read'],
+              lens: {
+                root: {
+                  picks: ['id'],
+                  where: { field: 'label', operator: 'equals', value: 'visible' },
+                },
+              },
+            },
+          ],
+        },
+        { organization },
+      );
+      const { socket, sent } = connect(`Bearer ${rawKey}`);
+      const response = await app.request(
+        `/api/v1/organization/${organization.id}/contacts?pageSize=1`,
+        { headers: socket.data.headers },
+      );
+      expect(await response.json()).toMatchObject({
+        data: [{ id: shown.id }],
+        pagination: { total: 1, totalPages: 1 },
+      });
+      await websocketHandler.message(socket, openFrame(stream));
+      expect(sentFrames<SnapshotFrame>(sent)[1].payload.data).toEqual([{ id: shown.id }]);
+      sent.length = 0;
+      sendToStreamLocal(stream, () =>
+        JSON.stringify(
+          streamAppendFrame(stream, 2, { type: 'upsert', payload: { ...shown, label: 'hidden' } }),
+        ),
+      );
+      await waitFor(() => sent.length > 0);
+      expect(sentFrames(sent)).toEqual([{ type: 'resync', stream }]);
+    });
+
     it('requests just one new snapshot when an authorized stream missed multiple updates', async () => {
       const { socket, sent } = connect(memberBearer);
       await websocketHandler.message(socket, openFrame(stream));
       sent.length = 0;
-      pauseSubscriptions(null);
+      pauseAndReauthorizeSubscriptions(null);
       sendToStreamLocal(stream, () => 'first');
       sendToStreamLocal(stream, () => 'second');
       expect(sent).toEqual([]);

@@ -185,54 +185,26 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
   return { where, model, findManyOptions, callerOrderByOption };
 };
 
-const offsetPage = async <T extends AnyDelegate>(
-  c: ValidatedContext<'query', PaginationQuery>,
-  options?: PaginateOptions<T>,
-) => {
-  const { page = 1, pageSize = 20, orderBy: rawOrderBy } = validatedQuery(c);
-  const { where, findManyOptions, callerOrderByOption } = await composeScopedFindMany(c, options);
-
-  const orderBy = buildOrderBy({
-    callerOrderBy: callerOrderByOption,
-    clientOrderBy: rawOrderBy,
-  });
-
-  return { page, pageSize, args: { ...findManyOptions, where, orderBy } };
-};
-
-const pageMetadata = (page: number, pageSize: number, total: number) => ({
-  page,
-  pageSize,
-  total,
-  totalPages: Math.ceil(total / pageSize),
-});
-
-// A lens can remove rows. Count and page the admitted rows in bounded batches.
-export const paginateProjected = async <T extends AnyDelegate>(
-  c: ValidatedContext<'query', PaginationQuery>,
-  delegate: T,
-  options: PaginateOptions<T>,
+// A lens can remove rows. Count and page visible results in bounded batches.
+const fetchProjectedPage = async (
+  read: (skip: number, take: number) => Promise<Record<string, unknown>[]>,
   project: ProjectRows,
-): Promise<PaginatedResult<{ id: string }>> => {
-  const { page, pageSize, args } = await offsetPage(c, options);
+  page: number,
+  pageSize: number,
+) => {
   const start = (page - 1) * pageSize;
-  const data: { id: string }[] = [];
+  const data: Record<string, unknown>[] = [];
   let total = 0;
   const take = 100;
   for (let skip = 0; ; skip += take) {
-    const rows = (await delegate.findMany({
-      ...args,
-      skip,
-      take,
-    } as unknown as FindManyArgs<T>)) as Record<string, unknown>[];
+    const rows = await read(skip, take);
     for (const row of await project(rows)) {
-      if (typeof row.id !== 'string') throw new Error('Expected a projected row id');
-      if (total >= start && data.length < pageSize) data.push({ ...row, id: row.id });
+      if (total >= start && data.length < pageSize) data.push(row);
       total++;
     }
     if (rows.length < take) break;
   }
-  return { data, pagination: pageMetadata(page, pageSize, total) };
+  return { data, total };
 };
 
 export const paginate = async <
@@ -247,25 +219,41 @@ export const paginate = async <
   delegate: T,
   options?: PaginateOptions<T, Include, Select, OmitOpt>,
 ): Promise<PaginatedResult<PaginateResultItem<T, TItem, Include, Select, OmitOpt>>> => {
-  const { page, pageSize, args } = await offsetPage<T>(
+  const { page = 1, pageSize = 20, orderBy: rawOrderBy } = validatedQuery(c);
+  const { where, findManyOptions, callerOrderByOption } = await composeScopedFindMany(
     c,
     options as PaginateOptions<T> | undefined,
   );
-  const { where } = args;
-  const paginatedArgs = {
-    ...args,
-    take: pageSize,
-    skip: (page - 1) * pageSize,
-  } as unknown as FindManyArgs<T>;
 
-  const [data, total] = await Promise.all([
-    delegate.findMany(paginatedArgs) as Promise<TItem[]>,
-    delegate.count({ where } as Args<T, 'count'>),
-  ]);
+  const orderBy = buildOrderBy({
+    callerOrderBy: callerOrderByOption,
+    clientOrderBy: rawOrderBy,
+  });
+
+  const read = (skip: number, take: number) =>
+    delegate.findMany({
+      ...findManyOptions,
+      where,
+      orderBy,
+      skip,
+      take,
+    } as unknown as FindManyArgs<T>) as Promise<Record<string, unknown>[]>;
+  const project = c.get('projectRows');
+  const { data, total } = project
+    ? await fetchProjectedPage(read, project, page, pageSize)
+    : await Promise.all([
+        read((page - 1) * pageSize, pageSize),
+        delegate.count({ where } as Args<T, 'count'>),
+      ]).then(([data, total]) => ({ data, total }));
 
   return {
     data: data as PaginateResultItem<T, TItem, Include, Select, OmitOpt>[],
-    pagination: pageMetadata(page, pageSize, total),
+    pagination: {
+      page,
+      pageSize,
+      total,
+      totalPages: Math.ceil(total / pageSize),
+    },
   };
 };
 

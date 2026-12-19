@@ -18,7 +18,7 @@ import { app } from '#/app';
 import { sendToChannelLocal } from '#/ws/delivery';
 import { websocketHandler } from '#/ws/handler';
 import { meChannel } from '#/ws/meChannel';
-import { pauseSubscriptions } from '#/ws/pauseSubscriptions';
+import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
 import { reauthorizeOpenSubscriptions } from '#/ws/reauthorizeOpenSubscriptions';
 import { clearRegistry, connectionIdsByChannel, connectionsById } from '#/ws/registry';
 import { subscribeToChannel } from '#/ws/subscriptions';
@@ -250,7 +250,7 @@ describe('websocketHandler', () => {
     websocketHandler.open(socket);
     await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
     sent.length = 0;
-    pauseSubscriptions(null);
+    pauseAndReauthorizeSubscriptions(null);
     sendToChannelLocal(channel, { secret: 1 });
     sendToChannelLocal(channel, { secret: 2 });
     expect(sent).toEqual([]);

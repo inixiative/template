@@ -209,7 +209,7 @@ HTTP response and does not re-validate them.
 
 A `'shared'` stream uses one source of updates and one sequence counter. Unrestricted readers
 receive the same route-shaped rows. A credential with a narrower read receives its own projection.
-The `organizationReadManyContacts` route uses `projectSubmodelPage` after the normal submodel
+The `organizationReadManyContacts` route uses `attachSubmodelReadProjection` after the normal submodel
 permission check. Use that middleware only when every child inherits read access from its owner.
 
 The route proves an unrestricted owner read before it allows direct delivery. Otherwise the same

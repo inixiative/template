@@ -10,7 +10,7 @@ import { hasUnrestrictedRead, projectAdmittedRows } from '#/lib/permissions/proj
 import type { AppEnv, ProjectRows } from '#/types/appEnv';
 
 // For lists whose model inherits read from its owner, after validateSubmodelPermission.
-export const projectSubmodelPage: MiddlewareHandler<AppEnv> = async (c, next) => {
+export const attachSubmodelReadProjection: MiddlewareHandler<AppEnv> = async (c, next) => {
   const resourceType = c.get('resourceType');
   const resource = c.get('resource');
   const submodel = c.get('routeConfig')?.submodel;
