@@ -66,5 +66,8 @@ export const toAccessor = (model: string): AccessorName => {
 export const resourceOfModel = (model: string): string =>
   endpointKey({ fieldMap: 'db', model: toModelName(model) });
 
+export const modelOfResource = (resource: string): ModelName =>
+  toModelName(parseEndpointKey(resource, 'db').modelName);
+
 export const accessorOfResource = (resource: string): AccessorName =>
-  toAccessor(parseEndpointKey(resource, 'db').modelName);
+  toAccessor(modelOfResource(resource));

@@ -1,0 +1,616 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { Operator } from '@inixiative/json-rules';
+import { type AccessorName, db, type HydratedRecord, hydrateMany } from '@template/db';
+import {
+  cleanupTouchedTables,
+  createArtifact,
+  createArtifactPermission,
+  createArtifactPlacement,
+  createContact,
+  createCustomerRelationship,
+  createIntegration,
+  createOrganization,
+  createOrganizationUser,
+  createProject,
+  createProjectIntegration,
+  createSpace,
+  createSpaceUser,
+  createToken,
+  createUser,
+} from '@template/db/test';
+import { createPermissions, type Permix } from '@template/permissions/client';
+import { type ActionRule, check } from '@template/permissions/rebac';
+import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
+import type { Context } from 'hono';
+import { installPermissionsFor } from '#/lib/permissions/userPermissions';
+import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
+import { fetchOwnerRootArtifactOrThrow } from '#/modules/artifact/services/artifactOwner';
+import type { AppEnv } from '#/types/appEnv';
+
+const fakeContext = (permix: Permix): Context<AppEnv> =>
+  ({
+    get: (key: string) => {
+      if (key === 'permix') return permix;
+      if (key === 'db') return db;
+      return undefined;
+    },
+  }) as unknown as Context<AppEnv>;
+
+const createInstalledPermix = async (setup: {
+  user: Parameters<typeof installPermissionsFor>[1]['user'];
+  token: Parameters<typeof installPermissionsFor>[1]['token'];
+  organizationUsers: Record<string, unknown>[];
+  spaceUsers: Record<string, unknown>[];
+}): Promise<Permix> => {
+  const permix = createPermissions();
+  await installPermissionsFor(permix, {
+    ...setup,
+    organizationUsers: setup.organizationUsers.map((seat) => ({
+      targetEntitlements: [],
+      ...seat,
+    })) as unknown as Parameters<typeof installPermissionsFor>[1]['organizationUsers'],
+    spaceUsers: setup.spaceUsers.map((seat) => ({
+      targetEntitlements: [],
+      ...seat,
+    })) as unknown as Parameters<typeof installPermissionsFor>[1]['spaceUsers'],
+  });
+  return permix;
+};
+
+const assertDifferentialEquivalence = async (
+  label: string,
+  permix: Permix,
+  model: AccessorName,
+  actionOrRule: ActionRule = 'read',
+) => {
+  const allRows = (await db.delegate(model).findMany()) as HydratedRecord[];
+  const hydrated = await hydrateMany(model, allRows);
+  const expectedIds = hydrated
+    .filter((row) => check(permix, model, row, actionOrRule))
+    .map((row) => String(row.id))
+    .sort();
+
+  const where = await fetchAdmittedRecordsWhere(fakeContext(permix), model, actionOrRule);
+  const reflectedRows = (await db.delegate(model).findMany({ where })) as { id: string }[];
+  const reflectedIds = reflectedRows.map((row) => row.id).sort();
+
+  expect(reflectedIds, `${label} (${model})`).toEqual(expectedIds);
+};
+
+describe('fetchAdmittedRecordsWhere differential equivalence against check()', () => {
+  afterEach(async () => {
+    await cleanupTouchedTables(db);
+  });
+
+  it('matches hydrateMany + check() across Project, Artifact, ArtifactPlacement, ProjectIntegration, and Contact for every actor shape', async () => {
+    const { entity: organizationA } = await createOrganization();
+    const { entity: organizationB } = await createOrganization();
+    const { entity: spaceA } = await createSpace({}, { organization: organizationA });
+    const { entity: spaceB } = await createSpace({}, { organization: organizationB });
+
+    const ownerSeatA = await createOrganizationUser(
+      { role: 'owner' },
+      { organization: organizationA },
+    );
+    const adminSeatA = await createOrganizationUser(
+      { role: 'admin' },
+      { organization: organizationA },
+    );
+    const memberSeatA = await createOrganizationUser(
+      { role: 'member' },
+      { organization: organizationA },
+    );
+    const viewerSeatA = await createOrganizationUser(
+      { role: 'viewer' },
+      { organization: organizationA },
+    );
+    const spaceMemberSeatA = await createSpaceUser(
+      { role: 'member' },
+      {
+        organization: organizationA,
+        space: spaceA,
+        organizationUser: memberSeatA.entity,
+        user: memberSeatA.context.user,
+      },
+    );
+    const organizationBMemberSeat = await createOrganizationUser(
+      { role: 'member' },
+      { organization: organizationB },
+    );
+    const organizationBViewerSeat = await createOrganizationUser(
+      { role: 'viewer' },
+      { organization: organizationB },
+    );
+    const { entity: outsider } = await createUser();
+    const { entity: superadmin } = await createUser({ platformRole: 'superadmin' });
+
+    const { entity: customerRelationship } = await createCustomerRelationship({
+      providerModel: 'Organization',
+      providerOrganizationId: organizationA.id,
+      customerModel: 'Organization',
+      customerOrganizationId: organizationB.id,
+    });
+
+    // Projects across all five owner models and access combinations
+    const { entity: organizationPrivateProject } = await createProject({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      readAccess: 'private',
+      operateAccess: 'private',
+    });
+    await createProject({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      readAccess: 'tenant',
+      operateAccess: 'private',
+    });
+    await createProject({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      readAccess: 'private',
+      operateAccess: 'tenant',
+    });
+    await createProject({
+      ownerModel: 'Space',
+      organizationId: organizationA.id,
+      spaceId: spaceA.id,
+      readAccess: 'tenant',
+      operateAccess: 'private',
+    });
+    await createProject({
+      ownerModel: 'Space',
+      organizationId: organizationB.id,
+      spaceId: spaceB.id,
+      readAccess: 'public',
+      operateAccess: 'private',
+    });
+    await createProject({
+      ownerModel: 'OrganizationUser',
+      organizationId: organizationA.id,
+      userId: memberSeatA.context.user.id,
+      readAccess: 'private',
+      operateAccess: 'private',
+    });
+    await createProject({
+      ownerModel: 'SpaceUser',
+      organizationId: organizationA.id,
+      spaceId: spaceA.id,
+      userId: memberSeatA.context.user.id,
+      readAccess: 'tenant',
+      operateAccess: 'private',
+    });
+    await createProject({
+      ownerModel: 'User',
+      userId: outsider.id,
+      readAccess: 'private',
+      operateAccess: 'private',
+    });
+
+    // ProjectIntegrations
+    const { entity: integrationA } = await createIntegration({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+    });
+    await createProjectIntegration({
+      projectId: organizationPrivateProject.id,
+      integrationId: integrationA.id,
+    });
+
+    // Artifacts + Placements + Active/Expired/Cross-tenant/CustomerRelationship ArtifactPermissions
+    const organizationARoot = await fetchOwnerRootArtifactOrThrow({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+    });
+    const spaceARoot = await fetchOwnerRootArtifactOrThrow({
+      ownerModel: 'Space',
+      organizationId: organizationA.id,
+      spaceId: spaceA.id,
+    });
+    const memberARoot = await fetchOwnerRootArtifactOrThrow({
+      ownerModel: 'OrganizationUser',
+      organizationId: organizationA.id,
+      userId: memberSeatA.context.user.id,
+    });
+
+    const { entity: organizationPrivateFolder } = await createArtifact({
+      kind: 'folder',
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+    });
+    await createArtifactPlacement({
+      artifactId: organizationPrivateFolder.id,
+      containerArtifactId: organizationARoot.id,
+      readAccess: 'private',
+    });
+
+    const { entity: organizationPublicFolder } = await createArtifact({
+      kind: 'folder',
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+    });
+    await createArtifactPlacement({
+      artifactId: organizationPublicFolder.id,
+      containerArtifactId: organizationARoot.id,
+      readAccess: 'public',
+    });
+
+    const { entity: organizationTenantOperateFolder } = await createArtifact({
+      kind: 'folder',
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+    });
+    await createArtifactPlacement({
+      artifactId: organizationTenantOperateFolder.id,
+      containerArtifactId: organizationARoot.id,
+      readAccess: 'private',
+      operateAccess: 'tenant',
+    });
+
+    const { entity: spaceTenantFile } = await createArtifact({
+      kind: 'file',
+      ownerModel: 'Space',
+      organizationId: organizationA.id,
+      spaceId: spaceA.id,
+    });
+    await createArtifactPlacement({
+      artifactId: spaceTenantFile.id,
+      containerArtifactId: spaceARoot.id,
+      readAccess: 'tenant',
+    });
+
+    const { entity: memberPrivateFile } = await createArtifact({
+      kind: 'file',
+      ownerModel: 'OrganizationUser',
+      organizationId: organizationA.id,
+      userId: memberSeatA.context.user.id,
+    });
+    await createArtifactPlacement({
+      artifactId: memberPrivateFile.id,
+      containerArtifactId: memberARoot.id,
+      readAccess: 'private',
+    });
+
+    const { entity: customerSharedFile } = await createArtifact({
+      kind: 'file',
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+    });
+    await createArtifactPlacement({
+      artifactId: customerSharedFile.id,
+      containerArtifactId: organizationPrivateFolder.id,
+      readAccess: 'inherit',
+    });
+    await createArtifactPermission({
+      artifactId: customerSharedFile.id,
+      granteeModel: 'CustomerRelationship',
+      granteeCustomerRelationshipId: customerRelationship.id,
+      role: 'viewer',
+    });
+
+    // Cross-tenant Space grant: organizationA artifact shared with spaceB (under organizationB,
+    // which opens db:Space:read to its own organization readers).
+    const { entity: crossTenantSpaceSharedFile } = await createArtifact({
+      kind: 'file',
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+    });
+    await createArtifactPlacement({
+      artifactId: crossTenantSpaceSharedFile.id,
+      containerArtifactId: organizationPrivateFolder.id,
+      readAccess: 'private',
+    });
+    await createArtifactPermission({
+      artifactId: crossTenantSpaceSharedFile.id,
+      granteeModel: 'Space',
+      granteeSpaceId: spaceB.id,
+      role: 'viewer',
+    });
+
+    // Expired grant to outsider must NOT admit
+    await createArtifactPermission({
+      artifactId: organizationPrivateFolder.id,
+      granteeModel: 'User',
+      granteeUserId: outsider.id,
+      role: 'viewer',
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+
+    // Tenant permission rules on organizationA & organizationB
+    await db.organization.update({
+      where: { id: organizationA.id },
+      data: {
+        tenantPermissionRules: {
+          'db:Space': { read: { rel: 'organization', action: 'read' } },
+          'db:Contact': {
+            read: { rule: { field: 'label', operator: Operator.equals, value: 'shared' } },
+          },
+        },
+      },
+    });
+    await db.organization.update({
+      where: { id: organizationB.id },
+      data: {
+        tenantPermissionRules: {
+          'db:Space': { read: { rel: 'organization', action: 'read' } },
+        },
+      },
+    });
+
+    // Contacts with row-level permissionRules and tenantPermissionRules
+    await createContact({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      label: 'shared',
+      type: 'website',
+      value: { url: 'https://shared.example.com' },
+    });
+    await createContact({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      label: 'private',
+      type: 'website',
+      value: { url: 'https://private.example.com' },
+    });
+    await createContact({
+      ownerModel: 'Organization',
+      organizationId: organizationB.id,
+      label: 'row-opened',
+      type: 'website',
+      value: { url: 'https://row-opened.example.com' },
+      permissionRules: { read: true },
+    });
+
+    // Entitlement-only token holding a direct entitlement on organizationPrivateProject and a path-anchored entitlement on organizationA's contacts
+    const { entity: entitledToken } = await createToken({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      role: null,
+      full: false,
+      entitlements: [
+        {
+          sourceModel: 'Project',
+          sourceId: organizationPrivateProject.id,
+          resource: 'Project',
+          actions: ['read'],
+        },
+        {
+          sourceModel: 'Organization',
+          sourceId: organizationA.id,
+          resource: 'Contact',
+          sourcePath: 'organization',
+          where: { field: 'label', operator: 'equals', value: 'private' },
+          actions: ['read'],
+        },
+      ],
+    });
+    const entitledTokenRow = {
+      ...entitledToken,
+      targetEntitlements: await db.entitlement.findMany({
+        where: { targetModel: 'Token', targetTokenId: entitledToken.id },
+      }),
+      user: null,
+      organization: organizationA,
+      organizationUser: null,
+      space: null,
+      spaceUser: null,
+      integration: null,
+    };
+
+    const actors: [string, Permix][] = [
+      [
+        'anonymous',
+        await createInstalledPermix({
+          user: null,
+          token: null,
+          organizationUsers: [],
+          spaceUsers: [],
+        }),
+      ],
+      [
+        'outsider',
+        await createInstalledPermix({
+          user: outsider,
+          token: null,
+          organizationUsers: [],
+          spaceUsers: [],
+        }),
+      ],
+      [
+        'organizationA owner',
+        await createInstalledPermix({
+          user: ownerSeatA.context.user,
+          token: null,
+          organizationUsers: [ownerSeatA.entity],
+          spaceUsers: [],
+        }),
+      ],
+      [
+        'organizationA admin',
+        await createInstalledPermix({
+          user: adminSeatA.context.user,
+          token: null,
+          organizationUsers: [adminSeatA.entity],
+          spaceUsers: [],
+        }),
+      ],
+      [
+        'organizationA member + spaceA member',
+        await createInstalledPermix({
+          user: memberSeatA.context.user,
+          token: null,
+          organizationUsers: [memberSeatA.entity],
+          spaceUsers: [spaceMemberSeatA.entity],
+        }),
+      ],
+      [
+        'organizationA viewer (reaches spaceA via organizationA tenantPermissionRules)',
+        await createInstalledPermix({
+          user: viewerSeatA.context.user,
+          token: null,
+          organizationUsers: [viewerSeatA.entity],
+          spaceUsers: [],
+        }),
+      ],
+      [
+        'organizationB member (CustomerRelationship grantee)',
+        await createInstalledPermix({
+          user: organizationBMemberSeat.context.user,
+          token: null,
+          organizationUsers: [organizationBMemberSeat.entity],
+          spaceUsers: [],
+        }),
+      ],
+      [
+        'organizationB viewer (reaches spaceB-shared organizationA artifact via organizationB tenantPermissionRules)',
+        await createInstalledPermix({
+          user: organizationBViewerSeat.context.user,
+          token: null,
+          organizationUsers: [organizationBViewerSeat.entity],
+          spaceUsers: [],
+        }),
+      ],
+      [
+        'entitlement-only token (direct Project + path-anchored where Contact)',
+        await createInstalledPermix({
+          user: null,
+          token: entitledTokenRow,
+          organizationUsers: [],
+          spaceUsers: [],
+        }),
+      ],
+      [
+        'superadmin',
+        await createInstalledPermix({
+          user: superadmin,
+          token: null,
+          organizationUsers: [],
+          spaceUsers: [],
+        }),
+      ],
+    ];
+
+    const models: [AccessorName, ActionRule][] = [
+      ['project', 'read'],
+      ['artifact', 'read'],
+      ['artifactPlacement', 'read'],
+      ['projectIntegration', { all: ['read', { rel: 'project', action: 'read' }] }],
+      ['contact', 'read'],
+    ];
+
+    for (const [label, permix] of actors) {
+      for (const [model, action] of models) {
+        await assertDifferentialEquivalence(label, permix, model, action);
+      }
+    }
+  }, 30_000);
+
+  it('resolves column-to-column { __field } sentinels via executePrismaPlan on single-step plans', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: stranger } = await createUser();
+    await db.organization.update({
+      where: { id: organization.id },
+      data: {
+        tenantPermissionRules: {
+          'db:Contact': {
+            read: {
+              rule: {
+                all: [
+                  { field: 'label', operator: Operator.exists },
+                  { field: 'label', operator: Operator.equals, path: 'valueKey' },
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const { entity: matchingContact } = await createContact({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      type: 'website',
+      value: { url: 'https://match.example.com' },
+    });
+    await db.contact.update({
+      where: { id: matchingContact.id },
+      data: { label: matchingContact.valueKey },
+    });
+    await createContact({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      label: 'different-from-valueKey',
+      type: 'website',
+      value: { url: 'https://other.example.com' },
+    });
+
+    const strangerPermix = await createInstalledPermix({
+      user: stranger,
+      token: null,
+      organizationUsers: [],
+      spaceUsers: [],
+    });
+
+    const where = await fetchAdmittedRecordsWhere(fakeContext(strangerPermix), 'contact', 'read');
+    const rows = await db.contact.findMany({
+      where: { AND: [{ organizationId: organization.id }, where] },
+    });
+    expect(rows.map((row) => row.id)).toEqual([matchingContact.id]);
+  });
+
+  it('quarantines invalid stored permissionRules on Contact and tenantPermissionRules in list reflection while single-record check() still throws 409', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: stranger } = await createUser();
+    const { entity: goodContact } = await createContact({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      type: 'website',
+      value: { url: 'https://good.example.com' },
+      permissionRules: { read: true },
+    });
+    const { entity: poisonedContact } = await createContact({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      type: 'website',
+      value: { url: 'https://poisoned.example.com' },
+    });
+    await db.contact.update({
+      where: { id: poisonedContact.id },
+      data: {
+        permissionRules: {
+          read: { rule: { field: 'renamedColumn', operator: 'equals', value: 'x' } },
+        },
+      },
+    });
+    await db.organization.update({
+      where: { id: organization.id },
+      data: {
+        tenantPermissionRules: {
+          'db:Contact': {
+            read: { rule: { field: 'alsoRenamed', operator: 'equals', value: 'y' } },
+          },
+        },
+      },
+    });
+
+    const strangerPermix = await createInstalledPermix({
+      user: stranger,
+      token: null,
+      organizationUsers: [],
+      spaceUsers: [],
+    });
+
+    const where = await fetchAdmittedRecordsWhere(fakeContext(strangerPermix), 'contact', 'read');
+    const rows = await db.contact.findMany({
+      where: { AND: [{ organizationId: organization.id }, where] },
+    });
+    expect(rows.map((row) => row.id)).toEqual([goodContact.id]);
+
+    const [hydratedPoisoned] = await hydrateMany('contact', [
+      poisonedContact as unknown as HydratedRecord,
+    ]);
+    if (!hydratedPoisoned) throw new Error('expected hydrated contact');
+    expect(() => check(strangerPermix, 'contact', hydratedPoisoned, 'read')).toThrow(
+      StoredPermissionRuleRefusedError,
+    );
+  });
+});

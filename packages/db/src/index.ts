@@ -111,6 +111,7 @@ export type PrismaBaseArgs = {};
 export { equalsSuppliedBind } from './registries/equalsSuppliedBind';
 export {
   BIND_NAME_BY_OWNER_MODEL,
+  BINDABLE_OWNER_MODELS,
   type BindableOwnerModel,
   conditionPolymorphicAxisPointsAtBoundRow,
   isArmColumns,
@@ -182,6 +183,7 @@ export {
   ModelNames,
   type ModelTypeMap,
   modelNames,
+  modelOfResource,
   resourceOfModel,
   toAccessor,
   toModelName,

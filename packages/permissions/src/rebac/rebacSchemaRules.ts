@@ -12,7 +12,8 @@ import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles
 
 export const privilegedRoles = ['owner', 'admin'];
 export const unprivilegedRoles = roleHierarchy.filter((role) => !privilegedRoles.includes(role));
-const kind = makeKindRules(schemaMapWithoutPermissions);
+export const kindRules = makeKindRules(schemaMapWithoutPermissions);
+const kind = kindRules;
 
 export const isNull = (field: string): Condition => ({
   field,
@@ -204,13 +205,10 @@ export const ownerTenant = (action: 'read' | 'operate', at = ''): ActionRule => 
   ],
 });
 
-export const ownerPrivateRead = (at = ''): ActionRule => ({
-  any: [
-    at ? { rel: at.slice(0, -1), action: 'manage' } : 'manage',
-    actorMayPerformActionOnOwner('read', at, ['User']),
-    actorMayPerformActionOnOwner('own', at, ['OrganizationUser', 'SpaceUser']),
-  ],
-});
+export const ownerPrivateReadBranches = (at = ''): ActionRule[] => [
+  actorMayPerformActionOnOwner('read', at, ['User']),
+  actorMayPerformActionOnOwner('own', at, ['OrganizationUser', 'SpaceUser']),
+];
 
 export const ownerAccessOperateBranches = (operateField = 'operateAccess'): ActionRule[] => [
   'manage',
@@ -225,7 +223,7 @@ export const ownerAccessOperateBranches = (operateField = 'operateAccess'): Acti
 
 export const ownerAccessReadBranches = (readField = 'readAccess'): ActionRule[] => [
   'operate',
-  ownerPrivateRead(),
+  ...ownerPrivateReadBranches(),
   { rule: { field: readField, operator: Operator.equals, value: 'public' } },
   {
     all: [

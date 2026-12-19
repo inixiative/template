@@ -5,11 +5,11 @@ export {
   type Action,
   type Actor,
   ActorModel,
+  applyPermissions,
   coversEntitlement,
   createPermissions,
   delegate,
   type EntitlementEntry,
-  installPermissions,
   OrganizationAction,
   type PermissionEntry,
   type Permissions,
@@ -24,12 +24,10 @@ export {
   toEntitlementEntry,
   toEntitlementInput,
 } from './entitlementRows';
-export { permixIdsWithAction } from './permix';
 // ReBAC
 export { artifactEffectiveRole, artifactMinimumReadableVersion } from './rebac/artifactAccess';
 export { check as rebacCheck } from './rebac/check';
 export { INQUIRY_TYPES, type InquiryParty, type InquiryTypeParties } from './rebac/inquiryTypes';
-export { ownerPrivateRead } from './rebac/rebacSchemaRules';
 export { schemaMap } from './rebac/schema';
 export type { ActionRule } from './rebac/types';
 export type { DelegatePermissions } from './roles/delegatePermissions';
