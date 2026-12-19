@@ -17,6 +17,8 @@ import {
   WS_MAX_STREAM_NAME_LENGTH,
 } from '@template/shared/ws';
 import { app } from '#/app';
+import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
+import { fetchPermixForUser } from '#/lib/permissions/userPermissions';
 import { sendToStreamLocal } from '#/ws/delivery';
 import { websocketHandler } from '#/ws/handler';
 import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
@@ -595,22 +597,23 @@ describe('data streams (real app)', () => {
     });
 
     it('projects the actual contact page per token and never forwards a raw append to a limited reader', async () => {
-      const { rawKey } = await createKeyedToken(
+      const {
+        context: { user: owner },
+      } = await createOrganizationUser({ role: 'owner' }, { organization });
+      const entitlement = {
+        sourceModel: 'Organization' as const,
+        sourceId: organization.id,
+        resource: 'Contact' as const,
+        sourcePath: 'organization',
+        actions: ['read'],
+      };
+      const { entity: token, rawKey } = await createKeyedToken(
         {
           ownerModel: 'Organization',
           organizationId: organization.id,
           role: null,
           full: false,
-          entitlements: [
-            {
-              sourceModel: 'Organization',
-              sourceId: organization.id,
-              resource: 'Contact',
-              sourcePath: 'organization',
-              actions: ['read'],
-              lens: { root: { picks: ['id', 'label'] } },
-            },
-          ],
+          entitlements: [{ ...entitlement, lens: { root: { picks: ['id', 'label'] } } }],
         },
         { organization },
       );
@@ -643,6 +646,19 @@ describe('data streams (real app)', () => {
       expect(sentFrames(sent)).toEqual([
         { ...update, payload: { id: contact.id, label: 'changed' } },
       ]);
+      sent.length = 0;
+      const writer = await fetchPermixForUser(owner.id);
+      if (!writer) throw new Error('Missing organization owner');
+      await changeEntitlements(
+        writer,
+        { model: 'Token', id: token.id },
+        { add: [{ ...entitlement, lens: { root: { picks: ['id'] } } }] },
+      );
+      sendToStreamLocal(stream, () => JSON.stringify(update));
+      await reauthorizeOpenSubscriptions();
+      expect(sentFrames(sent)).toEqual([{ type: 'resync', stream }]);
+      await websocketHandler.message(socket, openFrame(stream));
+      expect(sentFrames<SnapshotFrame>(sent).at(-1)?.payload.data).toEqual([{ id: contact.id }]);
       sent.length = 0;
       sendToStreamLocal(stream, () =>
         JSON.stringify(
