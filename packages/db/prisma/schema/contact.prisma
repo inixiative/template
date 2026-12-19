@@ -76,6 +76,7 @@ model Contact {
   @@index([ownerModel])
   @@index([type, valueKey])
   @@index([valueKey(ops: raw("gin_trgm_ops"))], type: Gin, map: "Contact_valueKey_trgm_idx")
+  @@index([label(ops: raw("gin_trgm_ops"))], type: Gin, map: "Contact_label_trgm_idx")
 }
 
 enum ContactOwnerModel {

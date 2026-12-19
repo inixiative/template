@@ -64,4 +64,5 @@ model Space {
   @@unique([organizationId, id])
   @@index([slug])
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Space_name_trgm_idx")
+  @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "Space_slug_trgm_idx")
 }

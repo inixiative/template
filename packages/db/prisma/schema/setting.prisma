@@ -82,6 +82,8 @@ model Setting {
   @@index([resourceProjectIntegrationId])
   @@index([resourceIntegrationFamilyId])
   @@index([valueJson], type: Gin)
+  @@index([key(ops: raw("gin_trgm_ops"))], type: Gin, map: "Setting_key_trgm_idx")
+  @@index([valueText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Setting_valueText_trgm_idx")
 }
 
 enum SettingResourceModel {
