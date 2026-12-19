@@ -24,7 +24,8 @@ export const mePasskeyOptionsRoute = actionRoute({
   bodySchema: enrollmentStartBodySchema,
   responseSchema: webAuthnOptionsResponseSchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [credentialChangeRateLimit, twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [credentialChangeRateLimit, twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description: 'Generates WebAuthn registration options for adding a new passkey.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

@@ -22,7 +22,7 @@ export const mePasskeyRenameRoute = actionRoute({
   bodySchema: passkeyRenameBodySchema,
   responseSchema: passkeyResponseSchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit],
+  rateLimits: [twoFactorRateLimit],
   description: 'Renames one of your registered passkeys.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

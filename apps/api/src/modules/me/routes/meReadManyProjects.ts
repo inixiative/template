@@ -15,6 +15,7 @@ export const meReadManyProjectsRoute = readRoute({
   submodel: Modules.project,
   many: true,
   skipId: true,
+  selfAuthorized: 'meReadManyProjects',
   paginate: true,
   filterLens: { parent: lensFor('Project') },
   responseSchema: projectReadResponseSchema,

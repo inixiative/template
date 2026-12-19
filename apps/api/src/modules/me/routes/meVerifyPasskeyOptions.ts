@@ -18,7 +18,7 @@ export const meVerifyPasskeyOptionsRoute = actionRoute({
   forbid: { tokens: true, batch: true },
   responseSchema: webAuthnOptionsResponseSchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit],
+  rateLimits: [twoFactorRateLimit],
   description: 'Generates WebAuthn authentication options for two-factor verification.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

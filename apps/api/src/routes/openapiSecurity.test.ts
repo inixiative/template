@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { app } from '#/app';
-import { routesThatAuthorizeThemselves } from '#/routes/routesThatAuthorizeThemselves';
+import {
+  type SelfAuthorizedRouteCategory,
+  selfAuthorizedRoutes,
+} from '#/modules/selfAuthorizedRoutes';
 
 type Operation = {
   operationId?: string;
@@ -12,6 +15,7 @@ type Operation = {
   'x-permission'?: unknown;
   'x-submodel-permission'?: unknown;
   'x-public'?: boolean;
+  'x-self-authorized'?: SelfAuthorizedRouteCategory;
 };
 
 type Spec = {
@@ -19,7 +23,12 @@ type Spec = {
   paths?: Record<string, Record<string, Operation>>;
 };
 
-const AUTHORIZATION_EXTENSIONS = ['x-permission', 'x-submodel-permission', 'x-public'] as const;
+const AUTHORIZATION_EXTENSIONS = [
+  'x-permission',
+  'x-submodel-permission',
+  'x-public',
+  'x-self-authorized',
+] as const;
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
 const expectedSchemes = (path: string, op: Operation): string[] => {
@@ -105,16 +114,61 @@ describe('OpenAPI security', () => {
     expect(unregistered).toEqual([]);
   });
 
-  it('has every operation declare how it is authorized, or name where it authorizes itself', async () => {
+  it('has every non-admin, non-internal operation declare exactly one authorization extension and match selfAuthorizedRoutes', async () => {
     const spec = await fetchSpec();
-    const undeclared = operations(spec)
-      .filter(({ path }) => !path.startsWith('/api/admin') && !path.startsWith('/api/internal'))
-      .filter(({ op }) => !AUTHORIZATION_EXTENSIONS.some((extension) => extension in op))
-      .map(({ op }) => op.operationId);
-
-    expect(undeclared.sort()).toEqual(Object.keys(routesThatAuthorizeThemselves).sort());
-    expect(Object.values(routesThatAuthorizeThemselves).filter((reason) => !reason.trim())).toEqual(
-      [],
+    const all = operations(spec);
+    const adminOrInternalOperations = all.filter(
+      ({ path }) => path.startsWith('/api/admin') || path.startsWith('/api/internal'),
     );
+    const nonAdminOrInternalOperations = all.filter(
+      ({ path }) => !path.startsWith('/api/admin') && !path.startsWith('/api/internal'),
+    );
+
+    const leakedAdminOrInternalExtensions = adminOrInternalOperations
+      .map(({ path, method, op }) => {
+        const present = AUTHORIZATION_EXTENSIONS.filter((ext) => ext in op);
+        return present.length === 0
+          ? null
+          : `${method.toUpperCase()} ${path} (${op.operationId}): admin/internal operation must not carry ${JSON.stringify(present)}`;
+      })
+      .filter((entry): entry is string => entry !== null);
+    expect(leakedAdminOrInternalExtensions).toEqual([]);
+
+    const operationIds = nonAdminOrInternalOperations.map(({ op }) => op.operationId);
+    expect(operationIds.filter((id) => !id)).toEqual([]);
+    expect(new Set(operationIds).size).toBe(operationIds.length);
+
+    const invalidDeclarations = nonAdminOrInternalOperations
+      .map(({ path, method, op }) => {
+        const present = AUTHORIZATION_EXTENSIONS.filter((ext) => ext in op);
+        if (present.length !== 1) {
+          return `${method.toUpperCase()} ${path} (${op.operationId}): expected 1 authorization extension, got ${JSON.stringify(present)}`;
+        }
+        const extension = present[0];
+        if (op[extension] === undefined) {
+          return `${method.toUpperCase()} ${path} (${op.operationId}): ${extension} is undefined`;
+        }
+        if (extension === 'x-public' && op['x-public'] !== true) {
+          return `${method.toUpperCase()} ${path} (${op.operationId}): x-public must be true`;
+        }
+        return null;
+      })
+      .filter((entry): entry is string => entry !== null);
+    expect(invalidDeclarations).toEqual([]);
+
+    const selfAuthorizedInSpec = nonAdminOrInternalOperations
+      .filter(({ op }) => 'x-self-authorized' in op)
+      .map(({ op }) => [op.operationId as string, op['x-self-authorized']] as const)
+      .sort(([a], [b]) => a.localeCompare(b));
+    const selfAuthorizedExpected = Object.entries(selfAuthorizedRoutes)
+      .map(([id, entry]) => [id, entry.category] as const)
+      .sort(([a], [b]) => a.localeCompare(b));
+
+    expect(selfAuthorizedInSpec).toEqual(selfAuthorizedExpected);
+    expect(
+      Object.entries(selfAuthorizedRoutes)
+        .filter(([, entry]) => !entry.reason.trim())
+        .map(([id]) => id),
+    ).toEqual([]);
   });
 });

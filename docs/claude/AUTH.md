@@ -19,6 +19,7 @@
   - [Change password](#change-password)
   - [The same pattern for the next account changes](#the-same-pattern-for-the-next-account-changes)
 - [Two-Factor Authentication (Passkey + TOTP)](#two-factor-authentication-passkey--totp)
+  - [Auth Middleware & 2FA Flow](#auth-middleware--2fa-flow)
 - [OAuth + One-Time Token](#oauth--one-time-token)
   - [OAuth Flow](#oauth-flow)
   - [One-Time Token Handoff](#one-time-token-handoff)

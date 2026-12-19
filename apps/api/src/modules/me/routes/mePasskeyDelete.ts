@@ -19,7 +19,8 @@ export const mePasskeyDeleteRoute = actionRoute({
   forbid: { tokens: true, spoof: true, batch: true },
   bodySchema: passkeyDeleteBodySchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description: 'Removes one of your registered passkeys (requires recent 2FA verification).',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

@@ -13,6 +13,7 @@ export const spaceUserUpdateManySettingsRoute = updateRoute({
   model: Modules.spaceUser,
   submodel: Modules.setting,
   many: true,
+  selfAuthorized: 'spaceUserUpdateManySettings',
   bodySchema: settingUpsertItemSchema,
   responseSchema: SettingScalarSchema,
   description: 'Atomically creates or updates a batch of settings for this space membership.',

@@ -17,7 +17,8 @@ export const meDisableTotpRoute = actionRoute({
   skipId: true,
   forbid: { tokens: true, spoof: true, batch: true },
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description: 'Disables authenticator app (TOTP) two-factor authentication.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

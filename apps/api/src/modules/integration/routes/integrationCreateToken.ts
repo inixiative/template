@@ -14,6 +14,7 @@ import {
 export const integrationCreateTokenRoute = createRoute({
   model: Modules.integration,
   submodel: Modules.token,
+  selfAuthorized: 'integrationCreateToken',
   bodyRefinement: permissionsBodyRefinement,
   bodySchema: tokenCreateBodySchema,
   responseSchema: tokenCreateResponseSchema,

@@ -8,7 +8,9 @@ import type { RouteConfig, z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import type { Action } from '@template/permissions/client';
 import type { ActionRule } from '@template/permissions/rebac';
+import type { MiddlewareHandler } from 'hono';
 import type { Module } from '#/modules/modules';
+import type { SelfAuthorizedRouteId } from '#/modules/selfAuthorizedRoutes';
 
 export type ZodSchema = z.ZodObject<Record<string, z.ZodType>>;
 
@@ -46,7 +48,60 @@ export type RouteArgs = Omit<RouteConfig, 'path' | 'method' | 'responses' | 'req
   filterLens?: LensNarrowing;
   includeDeleted?: boolean;
   forbid?: RouteForbid;
+  rateLimits?: readonly MiddlewareHandler[];
   permission?: ActionRule;
   submodelPermission?: Action;
   public?: true;
+  selfAuthorized?: SelfAuthorizedRouteId;
 };
+
+export type RouteAuthorization =
+  | {
+      permission: ActionRule;
+      submodelPermission?: never;
+      public?: never;
+      selfAuthorized?: never;
+      admin?: false;
+      internal?: false;
+    }
+  | {
+      submodel: Module;
+      submodelPermission: Action;
+      permission?: never;
+      public?: never;
+      selfAuthorized?: never;
+      admin?: false;
+      internal?: false;
+    }
+  | {
+      public: true;
+      permission?: never;
+      submodelPermission?: never;
+      selfAuthorized?: never;
+      admin?: false;
+      internal?: false;
+    }
+  | {
+      selfAuthorized: SelfAuthorizedRouteId;
+      permission?: never;
+      submodelPermission?: never;
+      public?: never;
+      admin?: false;
+      internal?: false;
+    }
+  | {
+      admin: true;
+      internal?: false;
+      permission?: never;
+      submodelPermission?: never;
+      public?: never;
+      selfAuthorized?: never;
+    }
+  | {
+      internal: true;
+      admin?: false;
+      permission?: never;
+      submodelPermission?: never;
+      public?: never;
+      selfAuthorized?: never;
+    };

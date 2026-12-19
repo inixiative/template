@@ -24,7 +24,8 @@ export const meChangePasswordRoute = actionRoute({
   bodySchema: changePasswordBodySchema,
   responseSchema: changePasswordResponseSchema,
   permission: UserAction.changePassword,
-  middleware: [authRateLimit, credentialChangeRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [authRateLimit, credentialChangeRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description:
     'Changes your password after checking the current one. Every JWT signed for you before stops working; ' +
     'the response carries your new JWT, or nulls when a superadmin is spoofing you.',

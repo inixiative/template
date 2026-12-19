@@ -1,5 +1,22 @@
 # Settings & Attribute Model Capability
 
+<!-- toc:start -->
+
+## Contents
+
+- [Attribute Model Capability (`packages/db/src/lib/attributes/`)](#attribute-model-capability-packagesdbsrclibattributes)
+- [`Setting` & `ProjectIntegration` Primitives](#setting--projectintegration-primitives)
+- [Setting trees: how settings are defined and namespaced](#setting-trees-how-settings-are-defined-and-namespaced)
+  - [What it is for](#what-it-is-for)
+  - [The shape](#the-shape)
+  - [The rules](#the-rules)
+  - [Where it is used](#where-it-is-used)
+  - [Known holes](#known-holes)
+- [API Surface (Parent-Scoped Raw `GET`, Atomic Batch `PATCH`, Single `DELETE`)](#api-surface-parent-scoped-raw-get-atomic-batch-patch-single-delete)
+- [Frontend Cardi-Style Master Data & Settings UX (`packages/ui/`)](#frontend-cardi-style-master-data--settings-ux-packagesui)
+
+<!-- toc:end -->
+
 Template provides a reusable, Narrow Layer 1 (values-table) **Attribute** model capability (`packages/db/src/lib/attributes/`) modeled directly on the encrypted-fields capability (`packages/db/src/lib/encryption/`), with `Setting` (`packages/db/prisma/schema/setting.prisma`) as its first registered model.
 
 ---
@@ -113,7 +130,7 @@ ProjectIntegration: {
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/v1/setting/info` | Public master-data discovery: `types.trees`, one setting tree per resource model, as written (`settingInfoRoute`). |
-| `GET` | `/api/v1/{me\|organization/:id\|organizationUser/:id\|space/:id\|spaceUser/:id\|project/:id\|integration/:id\|projectIntegration/:id\|integrationFamily/:id}/settings` | Returns **raw `Setting[]`** (`SettingScalarSchema`) for the parent resource, gated by `validatePermission('read')` on the parent, backed by Redis `fetchThroughCache` on `cacheKey('setting', { resourceModel, resourceId })` (automatically invalidated by `cacheKeysByModel.Setting`), and limited to what the resource's tree holds for its kinds, and filtered in memory per key via `readResourceSettings()` (`db:Setting:read`). Filterable by `path` (a key-path prefix) and `key`. |
+| `GET` | `/api/v1/{me\|organization/:id\|organizationUser/:id\|space/:id\|spaceUser/:id\|project/:id\|integration/:id\|projectIntegration/:id\|integrationFamily/:id}/settings` | Returns **raw `Setting[]`** (`SettingScalarSchema`) for the parent resource, gated by the route's declared `permission: 'read'` on the parent, backed by Redis `fetchThroughCache` on `cacheKey('setting', { resourceModel, resourceId })` (automatically invalidated by `cacheKeysByModel.Setting`), and limited to what the resource's tree holds for its kinds, and filtered in memory per key via `readResourceSettings()` (`db:Setting:read`). Filterable by `path` (a key-path prefix) and `key`. |
 | `PATCH` | `/api/v1/{me\|organization/:id\|organizationUser/:id\|space/:id\|spaceUser/:id\|project/:id\|integration/:id\|projectIntegration/:id\|integrationFamily/:id}/settings` | Atomic batch upsert (`Array<{ key, value, disabled? }>`) via `upsertResourceSettings()`: the route refuses an empty array and the writer duplicate keys (422), authorizes all keys upfront (`db:Setting:manage`, 403; a key the resource's tree doesn't hold is 422), sorts keys lexicographically, locks via `db.findForUpdate(..., { upserting: true })` inside `db.txn`, and returns **raw `Setting[]`**. |
 | `GET` | `/api/v1/setting/{id}` | Read a single raw stored setting row (`settingReadRoute`, `permission: 'read'`). |
 | `DELETE` | `/api/v1/setting/{id}` | Soft-delete a stored setting row to reset it to its default (`settingDeleteRoute`, `permission: 'manage'`). |

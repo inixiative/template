@@ -19,7 +19,8 @@ export const meRegenerateBackupCodesRoute = actionRoute({
   forbid: { tokens: true, spoof: true, batch: true },
   responseSchema: backupCodesResponseSchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description: 'Replaces all existing backup codes with a fresh set of single-use codes.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

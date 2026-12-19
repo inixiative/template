@@ -41,7 +41,8 @@
 - [Error Responses](#error-responses)
 - [Complex Operations & HTTP Status](#complex-operations--http-status)
   - [Batch Operations](#batch-operations)
-- [Middleware](#middleware)
+- [Authorization](#authorization)
+- [Rate Limits and Middleware](#rate-limits-and-middleware)
 - [Schemas](#schemas)
   - [Default: Use ScalarSchema](#default-use-scalarschema)
   - [Inputs from Generated](#inputs-from-generated)
@@ -100,7 +101,14 @@ import { readRoute, createRoute, updateRoute, deleteRoute, actionRoute } from '#
 | `action` | string | Verb action (e.g., `activate` → `/{id}/activate`) |
 | `many` | boolean | List endpoint, or a create-many / delete-many over a submodel collection (affects path, body, operationId) |
 | `paginate` | boolean | Add pagination query params (requires `many`) |
-| `admin` | boolean | Adds 'Admin' prefix to operationId and tag |
+| `admin` | boolean | Marks a superadmin-only route (`validateSuperadmin` middleware, `'Admin'` tag, `admin*` operationId) |
+| `internal` | boolean | Marks an internal shared-secret route (`internal*` operationId) |
+| `permission` | ActionRule | Declares a record-level permission check (`validatePermission`) |
+| `submodelPermission` | Action | Declares a submodel pseudo-record permission check (`validateSubmodelPermission`, requires `submodel`) |
+| `public` | `true` | Explicitly marks an intentionally unauthenticated route |
+| `selfAuthorized` | SelfAuthorizedRouteId | Marks a route whose controller/service authorizes itself; must match its `operationId` in `modules/selfAuthorizedRoutes.ts` |
+| `forbid` | RouteForbid | Forbids specific credential or transport kinds (`tokens`, `jwt`, `spoof`, `batch`) |
+| `rateLimits` | MiddlewareHandler[] | Ordered route-specific rate limiters run after `forbid` and before resource loading / permission checks |
 | `skipId` | boolean | Omit `:id` param from path |
 | `bodySchema` | ZodSchema | Request body validation (no object-level `.refine()`; route build throws) |
 | `bodyRefinement` / `queryRefinement` / `paramsRefinement` | `(value, ctx) => void` | Cross-field checks on the validated body/query/params, run before the controller; not in OpenAPI/SDK |
@@ -1017,8 +1025,7 @@ See [BATCH.md](./BATCH.md) for comprehensive batch API documentation.
 
 ## Authorization
 
-Every route says how it is authorized, in its own config, and the route template runs the check after
-the route's own middleware:
+Every route declares how it is authorized in its own config (enforced at compile time by `RouteAuthorization` on the five route builders), and the route template installs the check in `prepareMiddleware`:
 
 ```typescript
 // An action (or rule) on the loaded record
@@ -1053,6 +1060,14 @@ readRoute({
   public: true,
   responseSchema,
 });
+
+// Authorizes in its own controller or service, backed by a typed entry in selfAuthorizedRoutes.ts
+createRoute({
+  model: 'organization',
+  selfAuthorized: 'organizationCreate',
+  bodySchema,
+  responseSchema,
+});
 ```
 
 | Declaration | Who passes |
@@ -1060,31 +1075,37 @@ readRoute({
 | `permission` | whoever holds the action on the loaded record (`validatePermission`) |
 | `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`) |
 | `public: true` | anyone, with or without a credential |
-| a route on the admin router | a superadmin (`validateSuperadmin` on the router, not the `admin: true` flag) |
-| a route on the internal router | the internal shared secret (the router, not the `internal: true` flag) |
+| `selfAuthorized` | authorized inside the controller/service; must name a registered key in `modules/selfAuthorizedRoutes.ts` matching the route's `operationId` |
+| `admin: true` (mounted on the admin router) | a superadmin (`validateSuperadmin` installed by both `adminRouter` and `routeAuthorizationMiddleware`) |
+| `internal: true` (mounted on the internal router) | the internal shared secret (the router, not the `internal: true` flag) |
 
-A route declares one of the first three; two on one route, or one with no value, throw when the route is built. A route never lists
-`validatePermission` or `validateSubmodelPermission` as middleware.
+Every route declares exactly one of these; omitting a declaration, combining two, passing `undefined` / `public: false`, passing `submodelPermission` without `submodel`, or passing a `selfAuthorized` key that does not match the route's `operationId` throws when the route is built. A route never lists `validatePermission` or `validateSubmodelPermission` manually (`scripts/ci/rules/no-manual-permission-middleware.sh` enforces this across `apps/api/src`).
 
-Why: a check a route can forget is a check nothing can count. The declaration is published in the
-OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-public`, beside `x-forbid-*`), and
-`routes/openapiSecurity.test.ts` reads the spec of the mounted app: an operation outside the admin
-and internal routers that declares none fails. A route that authorizes itself, because the check
-needs the request body or because it answers with the caller's own filtered list, is named with its
-reason in `routes/routesThatAuthorizeThemselves.ts`; an entry that no longer matches fails too.
+Why: a check a route can forget is a check nothing can count. Each declaration is published in the OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-public`, `x-self-authorized: <category>`, beside `x-forbid-*`), and `routes/openapiSecurity.test.ts` reads the spec of the mounted app: every non-admin/non-internal operation must carry exactly one authorization extension, `/api/admin` and `/api/internal` operations must carry none, and every key in `modules/selfAuthorizedRoutes.ts` must match a mounted operation (stale entries fail too).
 
-## Middleware
+Self-authorized routes are split into seven categories in `modules/selfAuthorizedRoutes.ts`: `filteredList`, `granteeCheckedList`, `bodyScoped`, `entitlementWriter`, `transition`, `authenticatedOnly`, and `rootCreate`.
 
-Add other route-level middleware (rate limits, a recent two-factor check) via the `middleware`
-option. It runs before the declared permission check:
+## Rate Limits and Middleware
+
+Route middleware executes in a fixed order in `prepareMiddleware`:
+
+1. `meResourceMiddleware` (for `model: Modules.me`) — rejects unauthenticated callers (`401`) and binds `c.resource`
+2. `routeConfigSetter` — attaches the OpenAPI route config to context
+3. `forbid` — credential-kind gates (`tokens`, `jwt`, `spoof`, `batch`), so refused tokens/spoofs cannot exhaust a person's per-user rate-limit buckets
+4. `rateLimits` — ordered route-specific limiters (`authRateLimit`, `credentialChangeRateLimit`, `twoFactorRateLimit`), run ahead of DB loads, permission checks, and step-up 2FA
+5. `includeDeleted` → `resourceContextMiddleware` → `filterLens` — loads the target record
+6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validatePermission` / `validateSubmodelPermission`
+7. `middleware` — route-specific post-authorization middleware (such as `requireRecentTwoFactorMiddleware()` or `batchExecute`'s `validateAuthenticatedMiddleware`)
 
 ```typescript
 actionRoute({
   model: 'me',
-  action: 'twoFactor/verify',
+  action: 'twoFactor/totp/start',
   skipId: true,
+  forbid: { tokens: true, spoof: true, batch: true },
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit],
+  rateLimits: [credentialChangeRateLimit, twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
 });
 ```
 
@@ -1175,7 +1196,7 @@ A body field stored in a Prisma `Json` column (inquiry `content`, contact `value
 
 Every info route answers `{ guide, types }`. `types` is what the table lists; `guide` maps each dotted path under it (`types.*.input`, `types.fields[].path`) to what that key means. The guide is generated: each key is described once with `.describe()` on the response schema, built with `infoResponseSchema(types)`, and `descriptionsBySchemaFieldPath(responseSchema)` (`lib/jsonSchema/descriptionsBySchemaFieldPath.ts`) reads those descriptions back through `z.toJSONSchema`. `descriptionsBySchemaFieldPath.test.ts` fails on any key left undescribed.
 
-An info route is a `readRoute({ action: 'info', skipId: true })` mounted by hand ahead of `autoRegisterRoutes` (see `modules/inquiry/index.ts`). It checks no action, so it answers without a session. Zod schemas become JSON Schema through `toJsonSchema` (`lib/jsonSchema/toJsonSchema.ts`, zod 4 `z.toJSONSchema`): `input` for what a caller sends, `output` for what is stored. The body field points at its route with `z.unknown().describe('… see GET /api/v1/<module>/info')`; `transformJsonFields` keeps that description on the JSON value it substitutes.
+An info route is a `readRoute({ action: 'info', skipId: true, public: true })` mounted by hand ahead of `autoRegisterRoutes` (see `modules/inquiry/index.ts`). Because it declares `public: true`, it answers without a session. Zod schemas become JSON Schema through `toJsonSchema` (`lib/jsonSchema/toJsonSchema.ts`, zod 4 `z.toJSONSchema`): `input` for what a caller sends, `output` for what is stored. The body field points at its route with `z.unknown().describe('… see GET /api/v1/<module>/info')`; `transformJsonFields` keeps that description on the JSON value it substitutes.
 
 ---
 

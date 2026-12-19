@@ -24,7 +24,7 @@ export const meVerifyTwoFactorRoute = actionRoute({
   bodyRefinement: verifyFactorBodyRefinement,
   responseSchema: verifyTwoFactorResponseSchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit],
+  rateLimits: [twoFactorRateLimit],
   description:
     'Verifies TOTP, passkey, or backup code and issues an upgraded JWT with a fresh 15-minute 2FA verification window.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],

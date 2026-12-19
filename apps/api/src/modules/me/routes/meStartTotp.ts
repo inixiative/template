@@ -24,7 +24,8 @@ export const meStartTotpRoute = actionRoute({
   bodySchema: enrollmentStartBodySchema,
   responseSchema: totpStartResponseSchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [credentialChangeRateLimit, twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [credentialChangeRateLimit, twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description: 'Starts authenticator app (TOTP) setup and returns a secret and otpauth URI.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

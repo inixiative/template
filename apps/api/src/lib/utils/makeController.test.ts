@@ -16,6 +16,7 @@ describe('makeController', () => {
       const testRoute = readRoute({
         model: Modules.user,
         skipId: true,
+        public: true,
         responseSchema: z.object({
           id: z.string(),
           name: z.string(),
@@ -48,6 +49,7 @@ describe('makeController', () => {
         model: Modules.user,
         many: true,
         skipId: true,
+        public: true,
         responseSchema: z.object({
           id: z.string(),
           name: z.string(),
@@ -78,6 +80,7 @@ describe('makeController', () => {
       const testRoute = readRoute({
         model: Modules.user,
         skipId: true,
+        public: true,
         responseSchema: z.object({
           id: z.string(),
           profile: z.object({
@@ -122,6 +125,7 @@ describe('makeController', () => {
         model: Modules.user,
         action: 'range',
         skipId: true,
+        public: true,
         bodySchema: rangeSchema,
         bodyRequired,
         bodyRefinement: rangeRefinement,
@@ -168,6 +172,7 @@ describe('makeController', () => {
         model: Modules.user,
         action: 'range',
         skipId: true,
+        public: true,
         bodySchema: rangeSchema.partial(),
         bodyRequired: false,
         bodyRefinement: (range: Partial<z.infer<typeof rangeSchema>>, ctx) => {
@@ -196,6 +201,7 @@ describe('makeController', () => {
         model: Modules.user,
         action: 'range',
         skipId: true,
+        public: true,
         bodySchema: rangeSchema,
         bodyRefinement: async (range: z.infer<typeof rangeSchema>, ctx) => {
           await Promise.resolve();
@@ -227,6 +233,7 @@ describe('makeController', () => {
       const route = createRoute({
         model: Modules.user,
         many: true,
+        public: true,
         bodySchema: rangeSchema,
         bodyRefinement: rangeRefinement,
         responseSchema: ranResponse,
@@ -260,6 +267,7 @@ describe('makeController', () => {
           model: Modules.user,
           action: 'range',
           skipId: true,
+          public: true,
           bodySchema: rangeSchema.refine((range) => range.min <= range.max),
           responseSchema: ranResponse,
         }),
@@ -271,6 +279,7 @@ describe('makeController', () => {
         model: Modules.user,
         action: 'range',
         skipId: true,
+        public: true,
         query: z.object({ min: z.coerce.number(), max: z.coerce.number() }),
         queryRefinement: rangeRefinement,
         responseSchema: ranResponse,
@@ -300,6 +309,7 @@ describe('makeController', () => {
         model: Modules.user,
         action: 'range',
         skipId: true,
+        public: true,
         bodyRefinement: () => undefined,
         responseSchema: ranResponse,
       });
@@ -316,6 +326,7 @@ describe('makeController', () => {
         model: Modules.user,
         many: true,
         paginate: 'cursor',
+        public: true,
         responseSchema: z.object({ id: z.string() }),
       });
 
@@ -347,6 +358,7 @@ describe('makeController', () => {
         model: Modules.user,
         many: true,
         paginate: 'cursor',
+        public: true,
         responseSchema: z.object({ id: z.string() }),
       });
 
@@ -374,6 +386,7 @@ describe('makeController', () => {
         model: Modules.user,
         many: true,
         paginate: true,
+        public: true,
         responseSchema: z.object({ id: z.string() }),
       });
 
@@ -399,12 +412,14 @@ describe('makeController', () => {
     it('enforces status code and many shape at compile time', () => {
       const singleCreate = createRoute({
         model: Modules.user,
+        public: true,
         bodySchema: z.object({ name: z.string() }),
         responseSchema: ranResponse,
       });
       const manyRead = readRoute({
         model: Modules.user,
         many: true,
+        public: true,
         responseSchema: ranResponse,
       });
 
@@ -431,6 +446,8 @@ describe('makeController', () => {
         model: Modules.user,
         action: 'probe',
         skipId: true,
+        public: true,
+        rateLimits: [async (_c, next) => next()],
         bodySchema: z.object({ name: z.string() }),
         bodyRequired: false,
         includeDeleted: true,
@@ -440,6 +457,9 @@ describe('makeController', () => {
       const openApiRoute = toOpenApi(route);
       expect('bodyRequired' in openApiRoute).toBe(false);
       expect('includeDeleted' in openApiRoute).toBe(false);
+      expect('rateLimits' in openApiRoute).toBe(false);
+      expect('public' in openApiRoute).toBe(false);
+      expect((openApiRoute as Record<string, unknown>)['x-public']).toBe(true);
     });
 
     it('preserves passthrough and strict catchall behavior in sanitizeRequestSchema', () => {

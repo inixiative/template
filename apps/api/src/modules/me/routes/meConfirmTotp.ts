@@ -23,7 +23,8 @@ export const meConfirmTotpRoute = actionRoute({
   bodySchema: totpConfirmBodySchema,
   responseSchema: totpConfirmResponseSchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description:
     'Confirms a pending authenticator app (TOTP) setup with a 6-digit code and enables TOTP.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],

@@ -23,7 +23,8 @@ export const mePasskeyConfirmRoute = actionRoute({
   bodySchema: passkeyConfirmBodySchema,
   responseSchema: passkeyConfirmResponseSchema,
   permission: UserAction.manageTwoFactor,
-  middleware: [twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description: 'Verifies a WebAuthn registration response and saves the new passkey.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

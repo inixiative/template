@@ -11,6 +11,7 @@ import { organizationUserReadResponseSchema } from '#/modules/organizationUser/s
 
 export const organizationUserUpdateRoute = updateRoute({
   model: Modules.organizationUser,
+  selfAuthorized: 'organizationUserUpdate',
   bodySchema: OrganizationUserScalarInputSchema.pick({ role: true }).partial(),
   responseSchema: organizationUserReadResponseSchema,
 });

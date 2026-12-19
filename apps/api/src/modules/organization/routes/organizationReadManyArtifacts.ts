@@ -15,6 +15,7 @@ export const organizationReadManyArtifactsRoute = readRoute({
   model: Modules.organization,
   submodel: Modules.artifact,
   many: true,
+  selfAuthorized: 'organizationReadManyArtifacts',
   paginate: true,
   filterLens: artifactListFilterLens,
   description:
