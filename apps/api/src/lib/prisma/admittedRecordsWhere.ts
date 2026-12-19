@@ -4,18 +4,21 @@
  * @partOf infrastructure:prisma
  * @uses primitive:authz
  */
-import { fieldOf } from '@inixiative/field-map';
+import { fieldOf, separatedKey } from '@inixiative/field-map';
 import { andWhere, executePrismaPlan, toPrisma } from '@inixiative/json-rules';
 import {
   type AccessorName,
   accessorOfResource,
+  type ModelName,
   modelNames,
   Prisma,
+  relationsOfModel,
   resourceOfModel,
   toAccessor,
   toModelName,
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { auditActorContext } from '@template/db/lib/auditActorContext';
 import {
   BIND_NAME_BY_OWNER_MODEL,
   type BindableOwnerModel,
@@ -44,6 +47,37 @@ const RESOURCES_WITH_PERMISSION_RULES = modelNames
   .filter((modelName) => fieldOf(prismaMap, modelName, 'permissionRules') !== undefined)
   .map((modelName) => resourceOfModel(modelName));
 
+const hasDelegationCycleToRoot = (
+  rootModelName: ModelName,
+  rootResource: string,
+  delegatedResources: ReadonlySet<string>,
+): boolean =>
+  relationsOfModel(rootModelName).some((relation) => relation.targetModel === rootModelName) ||
+  [...delegatedResources].some(
+    (resource) =>
+      resource !== rootResource &&
+      relationDelegationResources(schemaMap, resource).has(rootResource),
+  );
+
+type RequestReflectionCache = {
+  db: object;
+  tenantPermissionRulesRowsByKey: Map<string, Promise<TenantPermissionRulesRow[]>>;
+};
+
+const requestReflectionCaches = new WeakMap<Context<AppEnv>, RequestReflectionCache>();
+
+const requestReflectionCacheOf = (c: Context<AppEnv>): RequestReflectionCache => {
+  const client = c.get('db');
+  const existing = requestReflectionCaches.get(c);
+  if (existing && existing.db === client) return existing;
+  const cache: RequestReflectionCache = {
+    db: client,
+    tenantPermissionRulesRowsByKey: new Map(),
+  };
+  requestReflectionCaches.set(c, cache);
+  return cache;
+};
+
 const reflectAdmittedRecords = makeAdmittedRecords(schemaMap, {
   onInvalidStoredRule: ({ resource, action, source, error }) => {
     log.warn(
@@ -55,6 +89,11 @@ const reflectAdmittedRecords = makeAdmittedRecords(schemaMap, {
 
 export type AdmittedRecordsWhereOptions = {
   bridgeData?: Record<string, Record<string, unknown>[]>;
+  /**
+   * Optional Prisma `where` already ANDed onto the root `model` (e.g. `submodelOwnerWhere(c)`),
+   * used to scope root-only `permissionRules` distinct shape reads on acyclic models.
+   */
+  rootWhere?: Record<string, unknown>;
 };
 
 const fetchTenantsWithPermissionRules = async (
@@ -63,13 +102,35 @@ const fetchTenantsWithPermissionRules = async (
 ): Promise<TenantPermissionRulesRow[]> => {
   if (tenantModels.length === 0) return [];
   const db = c.get('db');
-  const perTenantModel = await Promise.all(
-    tenantModels.map(async (tenantModel) => {
-      const rows = (await db.delegate(toAccessor(tenantModel)).findMany({
+  const fetchTenantPermissionRulesRows = (
+    tenantModel: BindableOwnerModel,
+  ): Promise<TenantPermissionRulesRow[]> =>
+    (
+      db.delegate(toAccessor(tenantModel)).findMany({
         where: { tenantPermissionRules: { not: Prisma.DbNull } },
         select: { id: true, tenantPermissionRules: true },
-      })) as { id: string; tenantPermissionRules: unknown }[];
-      return rows.map((row) => ({ model: tenantModel, ...row }));
+      }) as Promise<{ id: string; tenantPermissionRules: unknown }[]>
+    ).then((rows) => rows.map((row) => ({ model: tenantModel, ...row })));
+
+  if (db.isInTxn()) {
+    const perTenantModel = await Promise.all(tenantModels.map(fetchTenantPermissionRulesRows));
+    return perTenantModel.flat();
+  }
+
+  const { tenantPermissionRulesRowsByKey } = requestReflectionCacheOf(c);
+  const deletedScopeKey = auditActorContext.includesDeleted() ? 'withDeleted' : 'withoutDeleted';
+  const perTenantModel = await Promise.all(
+    tenantModels.map((tenantModel) => {
+      const cacheKey = separatedKey(deletedScopeKey, tenantModel);
+      let pending = tenantPermissionRulesRowsByKey.get(cacheKey);
+      if (!pending) {
+        pending = fetchTenantPermissionRulesRows(tenantModel).catch((error) => {
+          tenantPermissionRulesRowsByKey.delete(cacheKey);
+          throw error;
+        });
+        tenantPermissionRulesRowsByKey.set(cacheKey, pending);
+      }
+      return pending;
     }),
   );
   return perTenantModel.flat();
@@ -78,15 +139,27 @@ const fetchTenantsWithPermissionRules = async (
 const fetchDistinctRowRuleShapes = async (
   c: Context<AppEnv>,
   resources: readonly string[],
+  rootResource: string,
+  rootModelName: ModelName,
+  delegatedResources: ReadonlySet<string>,
+  rootWhere?: Record<string, unknown>,
 ): Promise<Record<string, readonly Record<string, ActionRule>[]> | undefined> => {
   if (resources.length === 0) return undefined;
 
   const db = c.get('db');
+  const rootHasDelegationCycle = rootWhere
+    ? hasDelegationCycleToRoot(rootModelName, rootResource, delegatedResources)
+    : false;
   const shapesByResource: Record<string, readonly Record<string, ActionRule>[]> = {};
   await Promise.all(
     resources.map(async (resource) => {
+      const scopedWhere =
+        rootWhere && resource === rootResource && !rootHasDelegationCycle ? rootWhere : undefined;
+      const where = scopedWhere
+        ? andWhere([scopedWhere, { permissionRules: { not: Prisma.DbNull } }])
+        : { permissionRules: { not: Prisma.DbNull } };
       const rows = (await db.delegate(accessorOfResource(resource)).findMany({
-        where: { permissionRules: { not: Prisma.DbNull } },
+        where,
         select: { permissionRules: true },
         distinct: ['permissionRules'],
       })) as { permissionRules: unknown }[];
@@ -110,15 +183,15 @@ export const fetchAdmittedRecordsWhere = async (
   options?: AdmittedRecordsWhereOptions,
 ): Promise<Record<string, unknown>> => {
   const permix = c.get('permix');
+  const rootModelName = toModelName(model);
+  const rootResource = resourceOfModel(rootModelName);
+  const rootWhere =
+    options?.rootWhere && Object.keys(options.rootWhere).length > 0 ? options.rootWhere : undefined;
 
   let additionalRules: ReturnType<typeof scopedTenantPermissionRules> | undefined;
   let rowRuleShapes: Record<string, readonly Record<string, ActionRule>[]> | undefined;
   if (!permix.isSuperadmin()) {
-    const delegatedResources = relationDelegationResources(
-      schemaMap,
-      resourceOfModel(toModelName(model)),
-      actionOrRule,
-    );
+    const delegatedResources = relationDelegationResources(schemaMap, rootResource, actionOrRule);
     const tenantModels = TENANT_MODELS.filter((tenantModel) =>
       [...delegatedResources].some(
         (resource) => actionsTenantMayExtend(tenantModel, resource).length > 0,
@@ -129,7 +202,14 @@ export const fetchAdmittedRecordsWhere = async (
     );
     const [tenants, fetchedRowRuleShapes] = await Promise.all([
       fetchTenantsWithPermissionRules(c, tenantModels),
-      fetchDistinctRowRuleShapes(c, rowRuleResources),
+      fetchDistinctRowRuleShapes(
+        c,
+        rowRuleResources,
+        rootResource,
+        rootModelName,
+        delegatedResources,
+        rootWhere,
+      ),
     ]);
     rowRuleShapes = fetchedRowRuleShapes;
     if (tenants.length > 0) {
@@ -154,8 +234,12 @@ export const fetchAdmittedRecordsWhere = async (
     ...(rowRuleShapes ? { rowRuleShapes } : {}),
   });
 
-  const plan = toPrisma(condition, { map: prismaMap, model: toModelName(model) });
-  return executePrismaPlan(plan, c.get('db') as unknown as Record<string, object>);
+  const plan = toPrisma(condition, { map: prismaMap, model: rootModelName });
+  const reflectedWhere = await executePrismaPlan(
+    plan,
+    c.get('db') as unknown as Record<string, object>,
+  );
+  return rootWhere ? andWhere([rootWhere, reflectedWhere]) : reflectedWhere;
 };
 
 /**
@@ -167,7 +251,7 @@ export const fetchSubmodelAdmittedRecordsWhere = async (
   actionOrRule: ActionRule = 'read',
 ): Promise<Record<string, unknown>> => {
   const { submodel } = pseudoRecordOfSubmodel(c);
-  const ownerWhere = submodelOwnerWhere(c);
-  const admittedWhere = await fetchAdmittedRecordsWhere(c, submodel, actionOrRule);
-  return andWhere([ownerWhere, admittedWhere]);
+  return fetchAdmittedRecordsWhere(c, submodel, actionOrRule, {
+    rootWhere: submodelOwnerWhere(c),
+  });
 };

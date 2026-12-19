@@ -9,7 +9,7 @@ import type { User } from '@template/db/generated/client/client';
 import {
   ActorModel,
   actorFromRecordOmittingSensitiveFields,
-  installPermissions,
+  applyPermissions,
   isSuperadmin,
   permissionsOfUser,
 } from '@template/permissions';
@@ -26,20 +26,27 @@ type Acting = Pick<UserWithRelations, 'organizationUsers' | 'spaceUsers'> & {
   token: TokenWithRelations | null;
 };
 
-export const installPermissionsFor = async (
+export const resetPermixForActor = async (
   permix: Permix,
-  { user, token, organizationUsers, spaceUsers }: Acting,
-) => {
+  { user, token }: Pick<Acting, 'user' | 'token'>,
+): Promise<void> => {
   await permix.setup([], { replace: true });
   if (token) permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.Token, token));
   else if (user) permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.User, user));
   permix.setSuperadmin(isSuperadmin(user));
+};
 
-  const usersPermissions = permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers);
-  if (!token) return installPermissions(permix, usersPermissions);
+export const installPermissionsFor = async (
+  permix: Permix,
+  { user, token, organizationUsers, spaceUsers }: Acting,
+) => {
+  await resetPermixForActor(permix, { user, token });
+
   const owner =
-    token.ownerModel === 'User' ? usersPermissions : await fetchPermissionsOfDelegateOwner(token);
-  await installPermissions(permix, narrowOwnerPermissionsToDelegate(token, owner));
+    !token || token.ownerModel === 'User'
+      ? permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers)
+      : await fetchPermissionsOfDelegateOwner(token);
+  await applyPermissions(permix, token ? narrowOwnerPermissionsToDelegate(token, owner) : owner);
 };
 
 export const fetchPermixForUser = async (userId: string): Promise<Permix | null> => {

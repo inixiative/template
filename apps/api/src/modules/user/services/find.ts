@@ -12,9 +12,17 @@ import {
   fetchThroughCache,
   includeTargetEntitlements,
   type OrganizationUserWithEntitlements,
+  type Prisma,
   type SpaceUserWithEntitlements,
 } from '@template/db';
-import type { Organization, Space, User } from '@template/db/generated/client/client';
+import type {
+  Entitlement,
+  Organization,
+  OrganizationUser,
+  Space,
+  SpaceUser,
+  User,
+} from '@template/db/generated/client/client';
 import { Role } from '@template/db/generated/client/enums';
 import { compact, uniqBy } from 'lodash-es';
 
@@ -47,12 +55,46 @@ const spaceUsersOf = (userId: string): Promise<SpaceUserWithEntitlements[]> =>
     () =>
       db.withoutDeleted(() =>
         db.spaceUser.findMany({
-          where: { userId, space: {} },
+          where: { userId, space: { organization: {} } },
           include: includeTargetEntitlements('SpaceUser'),
         }),
       ),
     USER_CACHE_TTL,
   );
+
+/**
+ * Batch-load every not-deleted `OrganizationUser` and `SpaceUser` for `userIds`, including only
+ * `targetEntitlements` matching `entitlementWhere` (or omitting `targetEntitlements` when `null`).
+ * Returns optional `targetEntitlements?` so narrowed rows are never mistaken for complete
+ * `*WithEntitlements` payloads.
+ */
+export const fetchMembershipsWithMatchingEntitlements = async (
+  userIds: readonly string[],
+  entitlementWhere: Prisma.EntitlementWhereInput | null,
+): Promise<{
+  organizationUsers: (OrganizationUser & { targetEntitlements?: Entitlement[] })[];
+  spaceUsers: (SpaceUser & { targetEntitlements?: Entitlement[] })[];
+}> => {
+  if (userIds.length === 0) return { organizationUsers: [], spaceUsers: [] };
+  const ids = [...userIds];
+  return db.withoutDeleted(async () => {
+    const [organizationUsers, spaceUsers] = await Promise.all([
+      db.organizationUser.findMany({
+        where: { userId: { in: ids }, organization: {} },
+        ...(entitlementWhere
+          ? { include: includeTargetEntitlements('OrganizationUser', entitlementWhere) }
+          : {}),
+      }),
+      db.spaceUser.findMany({
+        where: { userId: { in: ids }, space: { organization: {} } },
+        ...(entitlementWhere
+          ? { include: includeTargetEntitlements('SpaceUser', entitlementWhere) }
+          : {}),
+      }),
+    ]);
+    return { organizationUsers, spaceUsers };
+  });
+};
 
 const spacesOfOrganization = (organizationId: string): Promise<Space[]> =>
   fetchThroughCache(

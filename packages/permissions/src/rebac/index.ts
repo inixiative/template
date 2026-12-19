@@ -1,8 +1,12 @@
 export {
+  type ActorGrant,
+  type ActorRequirement,
+  type EntitlementCandidate,
   entitlementProblem,
   pseudoRecordsBelowAnchor,
   pseudoRecordsOfEntitlement,
   relationDelegationResources,
+  resourceDelegationActions,
   validateActionRule,
 } from '@inixiative/permissions';
 export { admittedActors, makeAdmittedActors } from './admittedActors';

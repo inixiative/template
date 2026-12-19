@@ -25,7 +25,7 @@ import {
   createUser,
 } from '@template/db/test';
 import { artifactEffectiveRole, delegate, permissionsOfUser } from '@template/permissions';
-import { createPermissions, installPermissions } from '@template/permissions/client';
+import { applyPermissions, createPermissions } from '@template/permissions/client';
 import { check, schemaMap } from '@template/permissions/rebac';
 import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
 import { ARTIFACT_MAX_DEPTH } from '@template/shared/artifact';
@@ -84,7 +84,7 @@ const permixForUser = (
 ) => {
   const permix = createPermissions();
   permix.setActor({ model: 'User', record: user });
-  installPermissions(
+  applyPermissions(
     permix,
     permissionsOfUser(
       user.id,
@@ -338,7 +338,7 @@ describe('artifact ReBAC & closure inheritance', () => {
       [{ organizationId: organization.id, role: 'member' }],
       [],
     );
-    await installPermissions(permix, delegate(schemaMap, base, { ceiling: 'manage' }));
+    await applyPermissions(permix, delegate(schemaMap, base, { ceiling: 'manage' }));
 
     for (const artifact of [memberOwned, orgFolder]) {
       const hydrated = await hydrate('artifact', artifact);

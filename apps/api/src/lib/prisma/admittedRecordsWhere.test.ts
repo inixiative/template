@@ -613,4 +613,94 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
       StoredPermissionRuleRefusedError,
     );
   });
+
+  it('memoizes tenantPermissionRules per request (isolated by soft-delete scope) and scopes rootWhere rowRuleShapes', async () => {
+    const { entity: organizationA } = await createOrganization();
+    const { entity: organizationB } = await createOrganization();
+    const { entity: contactA } = await createContact({
+      ownerModel: 'Organization',
+      organizationId: organizationA.id,
+      type: 'website',
+      value: { url: 'https://a.example.com' },
+    });
+    const { entity: contactB } = await createContact({
+      ownerModel: 'Organization',
+      organizationId: organizationB.id,
+      type: 'website',
+      value: { url: 'https://b.example.com' },
+    });
+    await db.contact.update({
+      where: { id: contactA.id },
+      data: { permissionRules: { read: true } },
+    });
+    await db.contact.update({
+      where: { id: contactB.id },
+      data: {
+        permissionRules: { read: { rule: { field: 'label', operator: 'equals', value: 'b' } } },
+      },
+    });
+    const { entity: stranger } = await createUser();
+    const strangerPermix = await createInstalledPermix({
+      user: stranger,
+      token: null,
+      organizationUsers: [],
+      spaceUsers: [],
+    });
+
+    const callsByAccessor: Record<string, number> = {};
+    const originalDelegate = db.delegate.bind(db);
+    const countingDb = Object.create(db, {
+      delegate: {
+        value: (accessor: AccessorName) => {
+          const delegate = originalDelegate(accessor);
+          return new Proxy(delegate, {
+            get(target, prop, receiver) {
+              if (prop === 'findMany') {
+                return (...args: unknown[]) => {
+                  callsByAccessor[accessor] = (callsByAccessor[accessor] ?? 0) + 1;
+                  return (target.findMany as (...a: unknown[]) => unknown)(...args);
+                };
+              }
+              return Reflect.get(target, prop, receiver);
+            },
+          });
+        },
+      },
+    });
+    const requestContext = {
+      get: (key: string) => {
+        if (key === 'permix') return strangerPermix;
+        if (key === 'db') return countingDb;
+        return undefined;
+      },
+    } as unknown as Context<AppEnv>;
+
+    await Promise.all([
+      fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read'),
+      fetchAdmittedRecordsWhere(requestContext, 'artifact', 'manage'),
+    ]);
+    expect(callsByAccessor.organization).toBe(1);
+    expect(callsByAccessor.space).toBe(1);
+    expect(callsByAccessor.user).toBe(1);
+
+    // Switching soft-delete scope on the same Context must not reuse the withoutDeleted entry.
+    await db.withDeleted(() => fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read'));
+    expect(callsByAccessor.organization).toBe(2);
+    expect(callsByAccessor.space).toBe(2);
+    expect(callsByAccessor.user).toBe(2);
+
+    // Inside db.txn() on the same Context, memoization is bypassed so uncommitted writes are never cross-cached.
+    await db.txn(() => fetchAdmittedRecordsWhere(requestContext, 'artifact', 'read'));
+    expect(callsByAccessor.organization).toBe(3);
+    expect(callsByAccessor.space).toBe(3);
+    expect(callsByAccessor.user).toBe(3);
+
+    // rootWhere is ANDed directly into the returned predicate so callers never need to re-AND it manually.
+    const scopedWhere = await fetchAdmittedRecordsWhere(requestContext, 'contact', 'read', {
+      rootWhere: { ownerModel: 'Organization', organizationId: organizationA.id },
+    });
+    const organizationARows = await db.contact.findMany({ where: scopedWhere });
+    expect(organizationARows.map((row) => row.id)).toEqual([contactA.id]);
+    expect(JSON.stringify(scopedWhere)).not.toContain('"label"');
+  });
 });

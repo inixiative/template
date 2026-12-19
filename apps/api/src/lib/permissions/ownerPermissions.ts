@@ -4,12 +4,15 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma
  */
-import type { StoredEntitlement } from '@template/db';
+import { separatedKey } from '@inixiative/field-map';
+import type {
+  OrganizationUserWithEntitlements,
+  SpaceUserWithEntitlements,
+  StoredEntitlement,
+} from '@template/db';
 import type {
   IntegrationOwnerModel,
-  OrganizationUser,
   Role,
-  SpaceUser,
   TokenOwnerModel,
 } from '@template/db/generated/client/client';
 import {
@@ -30,14 +33,15 @@ type PermissionsRow = {
   targetEntitlements?: StoredEntitlement[] | null;
 };
 
-type Delegated = {
+export type DelegatedRecord = {
+  id?: string;
   ownerModel: TokenOwnerModel | IntegrationOwnerModel;
   userId: string | null;
   organizationId: string | null;
   spaceId: string | null;
-  organizationUser?: OrganizationUser | null;
-  spaceUser?: SpaceUser | null;
-  integration?: (Delegated & PermissionsRow) | null;
+  organizationUser?: OrganizationUserWithEntitlements | null;
+  spaceUser?: SpaceUserWithEntitlements | null;
+  integration?: (DelegatedRecord & PermissionsRow) | null;
 };
 
 const nobody: Permissions = [];
@@ -52,29 +56,80 @@ export const narrowOwnerPermissionsToDelegate = (
     entitlements: entitlementEntriesOfHolder(delegated),
   });
 
-export const fetchPermissionsOfDelegateOwner = async (
-  delegated: Delegated,
-): Promise<Permissions> => {
+export const leafUserIdOf = (delegated: DelegatedRecord): string | null => {
+  if (delegated.ownerModel === 'User') return delegated.userId;
+  if (delegated.ownerModel === 'Integration' && delegated.integration) {
+    return leafUserIdOf(delegated.integration);
+  }
+  return null;
+};
+
+const buildWithoutMemoizing = (_key: string, build: () => Permissions): Permissions => build();
+
+export const delegateOwnerPermissions = (
+  delegated: DelegatedRecord,
+  permissionsForUserId: (userId: string) => Permissions,
+  memoize: (key: string, build: () => Permissions) => Permissions = buildWithoutMemoizing,
+): Permissions => {
   const { organizationId, spaceId, userId, organizationUser, spaceUser, integration } = delegated;
   switch (delegated.ownerModel) {
-    case 'User': {
-      const user = userId ? await findUserWithRelations(userId) : null;
-      return user ? permissionsOfUser(user.id, user.organizationUsers, user.spaceUsers) : nobody;
-    }
+    case 'User':
+      return userId
+        ? memoize(separatedKey('User', userId), () => permissionsForUserId(userId))
+        : nobody;
     case 'OrganizationUser':
-      return organizationUser ? permissionsOfUser(null, [organizationUser], []) : nobody;
-    case 'SpaceUser':
-      return spaceUser ? permissionsOfUser(null, [], [spaceUser]) : nobody;
-    case 'Organization':
-      return organizationId ? organizationOwnerPermissions(organizationId) : nobody;
-    case 'Space':
-      return spaceId ? spaceOwnerPermissions(spaceId) : nobody;
-    case 'Integration':
-      return integration
-        ? narrowOwnerPermissionsToDelegate(
-            integration,
-            await fetchPermissionsOfDelegateOwner(integration),
+      return organizationUser
+        ? memoize(
+            separatedKey(
+              'OrganizationUser',
+              organizationUser.organizationId,
+              organizationUser.userId,
+            ),
+            () => permissionsOfUser(null, [organizationUser], []),
           )
         : nobody;
+    case 'SpaceUser':
+      return spaceUser
+        ? memoize(
+            separatedKey(
+              'SpaceUser',
+              spaceUser.organizationId,
+              spaceUser.spaceId,
+              spaceUser.userId,
+            ),
+            () => permissionsOfUser(null, [], [spaceUser]),
+          )
+        : nobody;
+    case 'Organization':
+      return organizationId
+        ? memoize(separatedKey('Organization', organizationId), () =>
+            organizationOwnerPermissions(organizationId),
+          )
+        : nobody;
+    case 'Space':
+      return spaceId
+        ? memoize(separatedKey('Space', spaceId), () => spaceOwnerPermissions(spaceId))
+        : nobody;
+    case 'Integration': {
+      if (!integration) return nobody;
+      const build = () =>
+        narrowOwnerPermissionsToDelegate(
+          integration,
+          delegateOwnerPermissions(integration, permissionsForUserId, memoize),
+        );
+      return integration.id ? memoize(separatedKey('Integration', integration.id), build) : build();
+    }
   }
+};
+
+export const fetchPermissionsOfDelegateOwner = async (
+  delegated: DelegatedRecord,
+): Promise<Permissions> => {
+  const userId = leafUserIdOf(delegated);
+  const user = userId ? await findUserWithRelations(userId) : null;
+  return delegateOwnerPermissions(delegated, (id) =>
+    user && user.id === id
+      ? permissionsOfUser(user.id, user.organizationUsers, user.spaceUsers)
+      : nobody,
+  );
 };

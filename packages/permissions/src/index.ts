@@ -5,11 +5,11 @@ export {
   type Action,
   type Actor,
   ActorModel,
+  applyPermissions,
   coversEntitlement,
   createPermissions,
   delegate,
   type EntitlementEntry,
-  installPermissions,
   OrganizationAction,
   type PermissionEntry,
   type Permissions,
@@ -20,6 +20,7 @@ export {
 } from './client';
 export {
   entitlementEntriesOfHolder,
+  isEntitlementResourceModel,
   isSameEntitlement,
   toEntitlementEntry,
   toEntitlementInput,

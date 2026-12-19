@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import type { HydratedRecord } from '@template/db';
 import {
+  applyPermissions,
   createPermissions,
-  installPermissions,
   memberSelfGrant,
   type Permissions,
   permissionsOfUser,
@@ -37,7 +37,7 @@ const withSelfGrant = (member: Member) => ({
 
 const permixOf = async (permissions: Permissions) => {
   const permix = createPermissions();
-  await installPermissions(permix, permissions);
+  await applyPermissions(permix, permissions);
   return permix;
 };
 
