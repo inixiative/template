@@ -13,7 +13,7 @@ import {
 import type { AccessorName } from '@template/db';
 import { resourceOfModel } from '@template/db/utils/modelNames';
 import type { Permix } from '@template/permissions/client';
-import { mergeActorBridgeData } from '@template/permissions/rebac/check';
+import { mergeActorBridgeData } from '@template/permissions/rebac/actorBridgeData';
 import { schemaMap } from '@template/permissions/rebac/schema';
 import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
 
