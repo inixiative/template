@@ -148,4 +148,4 @@ docker exec -it ${PROJECT_NAME:-template}_redis redis-cli
 
 ### Network
 
-BullBoard UI at `<API_URL>/bullBoard` for job inspection.
+Jobs are inspected in Redis and re-run through the superadmin routes; see [JOBS.md](JOBS.md#inspecting-jobs).

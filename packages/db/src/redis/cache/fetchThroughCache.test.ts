@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { Readable } from 'node:stream';
+import { singleFlightLock } from '@template/db/lock/singleFlight/singleFlightLock';
 import { cacheKey } from '@template/db/redis/cache/cacheKey';
 import { checkCache } from '@template/db/redis/cache/checkCache';
 import { clearCacheKeysMatchingPattern } from '@template/db/redis/cache/clearCacheKeysMatchingPattern';
@@ -119,6 +120,45 @@ describe('fetchThroughCache', () => {
     ]);
     expect(calls).toBe(1);
     expect(results).toEqual([1, 1, 1]);
+  });
+
+  it('rechecks Redis after winning a contested lock during handoff without re-running the producer', async () => {
+    const key = cacheKey('user', 'handoff-recheck');
+    const holder = singleFlightLock(key);
+    expect(await holder.acquire()).toBe(true);
+
+    const redis = redisClient();
+    const realGet = redis.get.bind(redis);
+    let keyGets = 0;
+    const getSpy = spyOn(redis, 'get').mockImplementation((async (
+      ...args: Parameters<typeof realGet>
+    ) => {
+      if (args[0] === key) {
+        keyGets += 1;
+        if (keyGets === 2) {
+          const result = await realGet(...args);
+          await upsertCache(key, 'from-holder');
+          await holder.release();
+          return result;
+        }
+      }
+      return realGet(...args);
+    }) as typeof redis.get);
+
+    let runs = 0;
+    try {
+      const value = await fetchThroughCache(key, async () => {
+        runs += 1;
+        return 'from-waiter';
+      });
+      expect(value).toBe('from-holder');
+    } finally {
+      getSpy.mockRestore();
+      await holder.release();
+    }
+
+    expect(runs).toBe(0);
+    expect(keyGets).toBe(3);
   });
 
   it('throws on a key containing "undefined" (a malformed-key signal)', async () => {

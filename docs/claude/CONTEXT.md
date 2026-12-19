@@ -572,8 +572,6 @@ type WorkerContext = {
   queue: JobsQueue;
   job: Job;
   signal?: AbortSignal;  // For superseding jobs
-  /** Logs to both stdout AND BullBoard job logs */
-  log: (message: string) => void;
 };
 ```
 
@@ -581,7 +579,7 @@ type WorkerContext = {
 
 ```typescript
 // worker.ts
-await db.scope(`job:${job.name}:${job.id}`, async () => {
+await db.scope(`${job.name}:${job.id}`, async () => {
   const ctx: WorkerContext = { queue, job };
   await handler(ctx, job.data.payload);
 });
@@ -597,11 +595,11 @@ export const myJob = makeJob<MyPayload>(async (ctx, payload) => {
   // ctx.queue - for enqueueing follow-up jobs
   // ctx.job - BullMQ job instance (id, attemptsMade, etc.)
   // ctx.signal - abort signal (if using makeSupersedingJob)
-  // ctx.log - dual-write to stdout AND BullBoard
+  // log (imported from '@template/shared/logger') also writes to the job's log in Redis
 
-  ctx.log('Starting processing');  // Visible in console AND BullBoard UI
+  log.info('Starting processing');
   // ... job logic ...
-  ctx.log('Completed');
+  log.info('Completed');
 });
 ```
 
@@ -610,7 +608,7 @@ export const myJob = makeJob<MyPayload>(async (ctx, payload) => {
 | Aspect | Request Context | Job Context |
 |--------|-----------------|-------------|
 | Auth | User/token/permissions | None (system-level) |
-| Scope ID | `{requestId}` | `job:{name}:{id}` |
+| Scope ID | `{requestId}` | `{name}:{id}` |
 | Context type | `'api'` | `'worker'` |
-| Logging | Use `log` from `@template/shared` | Use `ctx.log()` for BullBoard visibility |
+| Logging | Use `log` from `@template/shared` | The same `log`; the worker also copies each line to the job's log |
 | Available in | Controllers/middleware | Job handlers |

@@ -60,7 +60,7 @@ encryption/
 - **Auto-discovery** — iterates registry automatically
 - **Type-safe** — `encryptField<M, K>()` generics
 - **Idempotent** — version precondition prevents races
-- **Observable** — BullBoard monitoring
+- **Observable** — progress in the job's log
 
 ---
 
@@ -221,7 +221,7 @@ const decrypted = await decryptField(
 3. **Job processes in parallel**:
    - Uses `runAllWithConcurrencyLimit()` with db concurrency limits
    - Idempotent updates (version in where clause)
-   - Logs progress to BullBoard
+   - Logs progress to the job's log
 
 4. **Verify completion**:
    ```sql
@@ -452,7 +452,7 @@ const results = await runAllWithConcurrencyLimit(allRotations, minimumConcurrenc
 
 4. ✅ Run `validateEncryptionVersions` against the target database by hand (no pipeline runs it yet)
 
-5. ✅ Deploy and monitor BullBoard for job completion
+5. ✅ Deploy and watch the rotation job's log for completion
 
 6. ✅ Verify rotation: All records should be on new version
 

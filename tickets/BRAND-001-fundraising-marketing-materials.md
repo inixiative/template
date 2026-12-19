@@ -213,7 +213,7 @@ Create comprehensive fundraising materials, establish social media presence, dev
 - [ ] **Slide 4-6**: Feature Highlights (one per slide)
   - Multi-tenant hierarchy with context switching
   - Batch API with transaction strategies
-  - Background jobs with BullBoard UI
+  - Background jobs
 - [ ] **Slide 7**: Architecture - Clean diagram
 - [ ] **Slide 8**: Tech Stack - Modern, production-proven
 - [ ] **Slide 9**: Developer Experience
@@ -242,7 +242,7 @@ Create comprehensive fundraising materials, establish social media presence, dev
   - Multi-app structure
   - Context switching
   - Batch API example
-  - Background jobs dashboard
+  - Background jobs
 - [ ] Close (2-2:30m): What's included, where to start
 - [ ] CTA (2:30-3m): GitHub star, docs link, Twitter follow
 

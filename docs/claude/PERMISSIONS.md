@@ -232,7 +232,7 @@ Every action lives on the model it acts on; a dotted action is named after its m
 // packages/permissions/src/client.ts
 export const OrganizationAction = { ...StandardAction, create: 'create', delete: 'delete' };
 export const UserAction = { ...StandardAction, redactUser: 'user.redact', rotateUserJwts: 'user.rotateJwts', changePassword: 'user.changePassword' };
-export const TokenAction = { create: 'create', delete: 'delete' };
+export const TokenAction = { create: 'create', delete: 'delete', manage: 'manage' };
 ```
 
 Creating checks `create` on a pseudo record of the model being created (token create in `createToken`, organization create in `organizationCreate`).
@@ -375,9 +375,9 @@ So U1 adds I1 on M1 as a member of O1; a viewer of O1 adds none, and a role toke
 
 ### Tokens
 
-`db:Token` has `leave`, `read`, `create` and `delete`; `read` and `delete` are `leave` or `tokenAdministering`, which follows the token's owner kind:
+`db:Token` has `leave`, `manage`, `read`, `create` and `delete`. `manage` is `tokenAdministering`, which follows the token's owner kind; `read` and `delete` are `leave` or `manage`:
 
-| Token owned by | `read` and `delete` |
+| Token owned by | `manage` (and so `read` and `delete`) |
 |---|---|
 | a user | that user (`manage` on the user) |
 | a tenant | `manage` on the tenant (an admin of O1 reads and revokes O1's tokens) |
@@ -396,7 +396,7 @@ Every create-token route calls `createToken` (`apps/api/src/modules/me/services/
 
 Then `validateDelegateRole` refuses a role on a token whose integration has no role and is not `full` (422: the role would narrow nothing), `validateFullGrant` runs when the body sets `full` ([Full and delegateFull](#full-and-delegatefull)). The token row and its entitlements are written in one transaction: the token first, then the body's entries through the one writer, `changeEntitlements` ([Changing Entitlements](#changing-entitlements)), which checks every entry. A token with no role and no entitlements is minted and holds nothing. Creating an integration does the same (`apps/api/src/modules/integration/services/createIntegration.ts`).
 
-`PATCH /token/:id` changes `name`, `role` and `full`; `validateTokenWrite` checks `create` on the token as it is and as it will be, plus `validateFullGrant` when it will be `full`, so changing a tenant's token takes `manage` on the tenant too. A token never changes itself.
+`PATCH /token/:id` changes `name`, `role` and `full`. The route requires `manage` on the token, so the first check never depends on what the body holds. `validateTokenWrite` then checks `create` on the token as it is and as it will be, plus `validateFullGrant` when it will be `full`, so changing a tenant's token takes `manage` on the tenant too. A token never changes itself.
 
 An entitlement on a token is its own row, anchored at the resource: one an admin copied onto a tenant's token stays when the admin's own row is revoked. Revoke it on the token.
 
@@ -450,7 +450,7 @@ A delegate that is not `full` and has no role and no entitlements is not refused
 
 ### Hydration
 
-`hydrate(accessor, record)` and `hydrateMany(accessor, records)` (`packages/db/src/hydrate/hydrate.ts`) wrap the library's `makeHydrator` over the Prisma field map (`mapName: 'db'`, the same field map the checks walk; one hydrator per field map), loading each layer's parents in batch via `loadMany` → `fetchCachedRecordsWithTargetEntitlements` (backed by `fetchManyThroughCache` — one Redis `MGET` + generation capture, one `findMany` per key shape inside `auditActorContext.withoutDeleted`, and generation-checked `publishComputed`; single-key loads and transactional `db.cacheOverlay()` calls delegate to `fetchThroughCache`). It follows every to-one relation that owns its foreign key, by every column of a composite key, and on a polymorphic record every relation whose columns are set. It owns those relations: a value the caller put under a to-one relation is dropped unless the hydrator loaded it, so attach a hand-made relation after hydrating. A list is left as given unless it is declared `down` ([Crossing a List](#crossing-a-list-down)). A relation tagged `/// @permissions(hydrate: false)` in the Prisma schema is not followed, and an edge back to a record already on the path is cut. Every load computes inside `db.withoutDeleted`, so a check run inside a `db.withDeleted` block never sees a tombstoned member, organization or integration. `fetchCachedRecordWithTargetEntitlements` / `fetchCachedRecordsWithTargetEntitlements` load a `Token`, `Integration`, `OrganizationUser` or `SpaceUser` with its not-deleted entitlement rows (`includeTargetEntitlements(model)`, ordered by `createdAt`, `id`) and any `@permissions(down: [...])` lists, and cache them under one key shape. `findUserWithRelations` and `fetchTokenContext` read the same way. The rows turn into the library's entries at check time, where a holder is handed to the library (`entitlementEntriesOfHolder` in `@template/permissions`, which also prunes them with `wellFormedEntitlements`). A write to an `Entitlement` row clears its target's cache keys (its parent edge, [HOOKS.md](HOOKS.md#parent-edges)), so a revoked row is gone on the very next request.
+`hydrate(accessor, record)` and `hydrateMany(accessor, records)` (`packages/db/src/hydrate/hydrate.ts`) wrap the library's `makeHydrator` over the Prisma field map (`mapName: 'db'`, the same field map the checks walk; one hydrator per field map), loading each layer's parents in batch via `loadMany` → `fetchCachedRecordsWithTargetEntitlements` (backed by `fetchManyThroughCache` — one Redis `MGET`, per-key single-flight locks with post-lock recheck + generation capture, one `findMany` per key shape inside `auditActorContext.withoutDeleted`, lock-and-generation-fenced `publishComputed`, and contested keys delegated to `fetchThroughRedisWithSingleFlight`; transactional `db.cacheOverlay()` batches run through `fetchManyThroughTransactionCacheOverlay`, and only single-key loads delegate to `fetchThroughCache`). It follows every to-one relation that owns its foreign key, by every column of a composite key, and on a polymorphic record every relation whose columns are set. It owns those relations: a value the caller put under a to-one relation is dropped unless the hydrator loaded it, so attach a hand-made relation after hydrating. A list is left as given unless it is declared `down` ([Crossing a List](#crossing-a-list-down)). A relation tagged `/// @permissions(hydrate: false)` in the Prisma schema is not followed, and an edge back to a record already on the path is cut. Every load computes inside `db.withoutDeleted`, so a check run inside a `db.withDeleted` block never sees a tombstoned member, organization or integration. `fetchCachedRecordWithTargetEntitlements` / `fetchCachedRecordsWithTargetEntitlements` load a `Token`, `Integration`, `OrganizationUser` or `SpaceUser` with its not-deleted entitlement rows (`includeTargetEntitlements(model)`, ordered by `createdAt`, `id`) and any `@permissions(down: [...])` lists, and cache them under one key shape. `findUserWithRelations` and `fetchTokenContext` read the same way. The rows turn into the library's entries at check time, where a holder is handed to the library (`entitlementEntriesOfHolder` in `@template/permissions`, which also prunes them with `wellFormedEntitlements`). A write to an `Entitlement` row clears its target's cache keys (its parent edge, [HOOKS.md](HOOKS.md#parent-edges)), so a revoked row is gone on the very next request.
 
 ### installPermissions
 
@@ -609,6 +609,7 @@ Entitlements are read on their holder (every read of a token, integration or mem
 | `DELETE /{token,integration,organizationUser,spaceUser}/:id/entitlements` | a JSON array of `Entitlement` row ids | 204 |
 
 - The writer must be able to change the holder: `validateMemberGrant` (`memberRoleWrite`) on a member row, `validateIntegrationRole` on an integration (plus `manage` at the route), `validateTokenWrite` on a token.
+- Adding to a token takes `manage` on it at the route (`POST /token/:id/entitlements`), before the writer looks at the body; a create-many body with no rows is 422.
 - Every added entry goes through the grant check; a removed row does not, whatever became of its anchor. A removal names not-deleted rows the holder holds; any other id is 404 and nothing changes.
 - An added entry already covered (`coversEntitlement`) by a row the holder holds with no lens or the same lens is skipped. A held row equal to an added entry but for its lens (no lens counts as one) is replaced: it is removed, through the same removal check, and the entry is added unless another held row covers it. One grant holds one lens ([the lens](../../packages/permissions/src/rebac/ENTITLEMENTS.md#the-lens)). Of equal entries in one write, the last is written.
 - Rows are immutable (`immutableFields` refuses a change to any column but the tombstones): a change is a removal plus a grant. A removal is a soft delete, audited per row, as is every created row.
@@ -679,7 +680,7 @@ The schema is `schemaMap` in `packages/permissions/src/rebac/schema.ts`, keyed b
 | `integrationAdministering`, `integrationAccess` | `db:Integration`'s `create`, `manage`, `delete`, `delegateFull`; its `operate` and `read` |
 | `ownerTenant(action, at?)`, `ownerPrivateReadBranches(at?)` | tenant `read`/`operate` (`Organization`, `Space`, `OrganizationUser`, `SpaceUser` via `${at}organization` / `${at}space`) and private-owner `read` branches, shared by `readAccess`/`operateAccess` rules (e.g. `db:Project`, `db:Artifact`) |
 | `integrationRoleWrite`, `roleHeldAtOwner(at?)` | writing an integration's role; the role on the row held at its owner |
-| `actorMayCreateTokenAtOwnerWithRole`, `tokenAdministering` | `db:Token`'s `create`; its `read` and `delete` |
+| `actorMayCreateTokenAtOwnerWithRole`, `tokenAdministering` | `db:Token`'s `create`; its `manage`, which `read` and `delete` include |
 | `chainedStandardActions`, `ownerActions(rels?)` | the standard chain; the owner fan-out over it |
 
 `memberRoleWrite`, `memberRemoval` and `integrationRoleWrite` are rules that routes and controllers check, not named actions, so they cannot be granted as entitlements.

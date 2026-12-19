@@ -38,12 +38,15 @@ import {
   nextFactorySequenceNumber,
 } from '@template/db/test';
 import { emitAppEvent } from '#/appEvents/emit';
+import type { AppEventPayload } from '#/appEvents/types';
 import { enqueueJob } from '#/jobs/enqueue';
+import { observeRegistry } from '#/lib/observe';
 import {
   applyMembershipDiff,
   PartialMembershipDiffError,
 } from '#/modules/segment/services/applyMembershipDiff';
 import { evaluateSegment } from '#/modules/segment/services/evaluateSegment';
+import { publishMembershipChanges } from '#/modules/segment/services/publishMembershipChanges';
 import * as reconcileCustomerRelationshipsModule from '#/modules/segment/services/reconcileCustomerRelationships';
 import {
   dynamicSegmentsOf,
@@ -112,6 +115,31 @@ describe('segment reconcile', () => {
 
   afterEach(async () => {
     await cleanupTouchedTables(db);
+  });
+
+  it('publishes the events of a reconcile as one recorded group', async () => {
+    const { entity: segment } = await createSegment({ ownerModel: 'Space' }, { space });
+    const recordedGroups: AppEventPayload[][] = [];
+    observeRegistry.register('test-recorder', {
+      record: async (events) => {
+        recordedGroups.push(events);
+      },
+    });
+
+    try {
+      await publishMembershipChanges([
+        { segment, diff: { added: [acmeRelationship.id, otherRelationship.id], removed: [] } },
+      ]);
+    } finally {
+      observeRegistry.unregister('test-recorder');
+    }
+
+    expect(recordedGroups).toHaveLength(1);
+    expect(recordedGroups[0].map((event) => event.name).sort()).toEqual([
+      'customerRelationship.segmentsAdded',
+      'customerRelationship.segmentsAdded',
+      'segment.membersAdded',
+    ]);
   });
 
   it('a saved segment is not reconciled until its created event fires', async () => {

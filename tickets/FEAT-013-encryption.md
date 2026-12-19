@@ -175,7 +175,7 @@ Full documentation exists at [docs/claude/ENCRYPTION.md](../docs/claude/ENCRYPTI
 
 - [ ] Admin endpoint: encryption health check (versions in use, stale record counts)
 - [ ] Admin UI panel: show per-model encryption status
-- [ ] BullBoard: ensure rotation jobs are visible with progress
+- [x] Rotation jobs write their progress to the job's log
 - [ ] Alert on mixed-version state persisting beyond expected rotation window
 
 ### 4. Documentation & Feature Marketing
