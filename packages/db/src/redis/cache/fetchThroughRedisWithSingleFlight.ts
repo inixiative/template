@@ -10,16 +10,15 @@ import { fetchCachedValue } from '@template/db/redis/cache/fetchCachedValue';
 import { fetchCacheGeneration } from '@template/db/redis/cache/generation/fetchCacheGeneration';
 import { publishComputed } from '@template/db/redis/cache/publishComputed';
 import { resolveTtl } from '@template/db/redis/cache/resolveTtl';
-import type { CacheResult } from '@template/db/redis/cache/telemetry/withCacheSpan';
+import type { CacheReadResult } from '@template/db/redis/cache/telemetry/withCacheSpan';
 import { redisClient } from '@template/db/redis/client';
-import { log } from '@template/shared/logger';
 import superjson from 'superjson';
 
 export const fetchThroughRedisWithSingleFlight = async <T>(
   key: string,
   fn: () => Promise<T>,
   ttl: number | ((value: T) => number),
-  setResult: (result: CacheResult) => void,
+  setResult: (result: CacheReadResult) => void,
 ): Promise<T> => {
   const redis = redisClient();
 
@@ -49,10 +48,6 @@ export const fetchThroughRedisWithSingleFlight = async <T>(
 
     return value;
   } finally {
-    if (holdsLock) {
-      await lock.release().catch((error) => {
-        log.error(`Cache lock release error for key ${key}:`, error);
-      });
-    }
+    if (holdsLock) await lock.release();
   }
 };

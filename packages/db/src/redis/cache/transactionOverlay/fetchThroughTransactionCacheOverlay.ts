@@ -8,7 +8,7 @@
 import { fetchCachedValue } from '@template/db/redis/cache/fetchCachedValue';
 import { fetchCacheGeneration } from '@template/db/redis/cache/generation/fetchCacheGeneration';
 import { resolveTtl } from '@template/db/redis/cache/resolveTtl';
-import type { CacheResult } from '@template/db/redis/cache/telemetry/withCacheSpan';
+import type { CacheReadResult } from '@template/db/redis/cache/telemetry/withCacheSpan';
 import {
   type CacheOverlay,
   isWrittenInTransaction,
@@ -22,7 +22,7 @@ export const fetchThroughTransactionCacheOverlay = <T>(
   key: string,
   fn: () => Promise<T>,
   ttl: number | ((value: T) => number),
-  setResult: (result: CacheResult) => void,
+  setResult: (result: CacheReadResult) => void,
 ): Promise<T> =>
   onOverlayKey(overlay, key, async () => {
     const held = overlay.values.get(key);
