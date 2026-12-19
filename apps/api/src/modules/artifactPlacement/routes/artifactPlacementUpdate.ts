@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { updateRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   artifactPlacementReadResponseSchema,
   artifactPlacementUpdateBodyRefinement,
@@ -20,5 +19,5 @@ export const artifactPlacementUpdateRoute = updateRoute({
   bodySchema: artifactPlacementUpdateBodySchema,
   bodyRefinement: artifactPlacementUpdateBodyRefinement,
   responseSchema: artifactPlacementReadResponseSchema,
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
 });

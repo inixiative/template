@@ -6,7 +6,6 @@
  */
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   customerRelationshipAsProviderSchema,
   customerRelationshipTags,
@@ -21,6 +20,6 @@ export const spaceReadManyCustomersRoute = readRoute({
   paginate: true,
   filterLens: { parent: lensFor('CustomerRelationship') },
   responseSchema: customerRelationshipAsProviderSchema,
-  middleware: [validatePermission('read')],
+  permission: 'read',
   tags: [...customerRelationshipTags],
 });
