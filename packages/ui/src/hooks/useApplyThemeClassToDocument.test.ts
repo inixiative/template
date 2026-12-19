@@ -1,61 +1,49 @@
-import { beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { useApplyThemeClassToDocument } from '@template/ui/hooks/useApplyThemeClassToDocument';
+import type { Theme } from '@template/ui/store/types/ui';
+import { cleanup, renderHook } from '@testing-library/react';
 
-describe('useApplyThemeClassToDocument', () => {
-  const applyTheme = (theme: 'light' | 'dark' | 'system') => {
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-      return;
-    }
+const root = document.documentElement;
+const isDark = () => root.classList.contains('dark');
+const mount = (initialProps: Theme) => renderHook(useApplyThemeClassToDocument, { initialProps });
 
-    if (theme === 'light') {
-      document.documentElement.classList.remove('dark');
-    }
+let previous: boolean;
+beforeEach(() => {
+  previous = isDark();
+  root.classList.remove('dark');
+});
+afterEach(() => {
+  cleanup();
+  root.classList.toggle('dark', previous);
+});
+
+test('dark mode adds the dark class', () => {
+  mount('dark');
+  expect(isDark()).toBe(true);
+});
+
+test('switching to light removes the dark class', () => {
+  const { rerender } = mount('dark');
+  expect(isDark()).toBe(true);
+  rerender('light');
+  expect(isDark()).toBe(false);
+});
+
+test('entering system mode reads the current device preference', () => {
+  const { happyDOM } = window as unknown as {
+    happyDOM: { settings: { device: { prefersColorScheme: string } } };
   };
-
-  beforeEach(() => {
-    document.documentElement.classList.remove('dark');
-  });
-
-  it('should add dark class when theme is dark', () => {
-    applyTheme('dark');
-
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-  });
-
-  it('should remove dark class when theme is light', () => {
-    document.documentElement.classList.add('dark');
-    applyTheme('light');
-
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-  });
-
-  it('should toggle dark class based on system preference when theme is system', () => {
-    const mockMatchMedia = (matches: boolean) => {
-      Object.defineProperty(window, 'matchMedia', {
-        writable: true,
-        value: () => ({
-          matches,
-          media: '(prefers-color-scheme: dark)',
-          onchange: null,
-          addListener: () => {},
-          removeListener: () => {},
-          addEventListener: () => {},
-          removeEventListener: () => {},
-          dispatchEvent: () => true,
-        }),
-      });
-    };
-
-    // Test with dark system preference
-    mockMatchMedia(true);
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.classList.toggle('dark', prefersDark);
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-
-    // Test with light system preference
-    mockMatchMedia(false);
-    const prefersLight = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.classList.toggle('dark', prefersLight);
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-  });
+  const device = happyDOM.settings.device;
+  const saved = device.prefersColorScheme;
+  try {
+    device.prefersColorScheme = 'dark';
+    const { rerender } = mount('system');
+    expect(isDark()).toBe(true);
+    rerender('dark');
+    device.prefersColorScheme = 'light';
+    rerender('system');
+    expect(isDark()).toBe(false);
+  } finally {
+    device.prefersColorScheme = saved;
+  }
 });

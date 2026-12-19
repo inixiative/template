@@ -2,22 +2,26 @@
  * @atlas
  * @kind test
  * @partOf feature:project, primitive:ui
- * @uses none
+ * @uses primitive:sdk, primitive:testFactories
  */
-import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Role } from '@template/db/generated/client/enums';
-import {
-  buildIntegration,
-  buildOrganization,
-  buildOrganizationUser,
-  buildProject,
-  buildProjectIntegration,
-  buildSpace,
-  buildSpaceUser,
-  buildUser,
-} from '@template/db/test';
-import type { MeReadResponses } from '@template/sdk';
+import { expect, test } from 'bun:test';
+import { buildProjectIntegration } from '@template/db/test';
+import type {
+  MeReadManyProjectsResponse,
+  OrganizationCreateProjectResponse,
+  OrganizationReadManyIntegrationsResponse,
+  OrganizationReadManyProjectsResponse,
+  OrganizationUserReadManyProjectsResponse,
+  ProjectCreateProjectIntegrationResponse,
+  ProjectIntegrationReadManySettingsResponse,
+  ProjectReadManyProjectIntegrationsResponse,
+  ProjectReadManySettingsResponse,
+  ProjectReadResponse,
+  ProjectUpdateResponse,
+  SettingInfoResponse,
+  SpaceReadManyIntegrationsResponse,
+  SpaceReadManyProjectsResponse,
+} from '@template/sdk';
 import { organizationReadManyProjectsQueryKey } from '@template/sdk';
 import type { SettingCatalog } from '@template/shared/settings';
 import {
@@ -27,12 +31,17 @@ import {
 } from '@template/ui/lib/projectContextQueries';
 import { ProjectDetailPage } from '@template/ui/pages/ProjectDetailPage';
 import { ProjectsPage } from '@template/ui/pages/ProjectsPage';
-import { useAppStore } from '@template/ui/store';
-import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { keyBy } from 'lodash-es';
-
-const initialState = useAppStore.getState();
+import { buildProjectRecord } from '@template/ui/test/buildProjectRecord';
+import { buildIntegrationSummary } from '@template/ui/test/integrationFixtures';
+import {
+  buildOrganizationScenario,
+  buildSpaceScenario,
+  buildUserScenario,
+} from '@template/ui/test/organizationFixtures';
+import { jsonResponse, pageBody } from '@template/ui/test/responses';
+import { withPage } from '@template/ui/test/withPage';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 
 const emptyTree = { __read: 'read', __manage: 'manage' } as const;
 
@@ -73,722 +82,403 @@ const testCatalog: SettingCatalog = {
   },
 };
 
-type RecordedRequest = { method: string; path: string; body: unknown };
-type MePayload = MeReadResponses[200]['data'];
-
-let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
-let client: QueryClient;
-let requests: RecordedRequest[];
-let listResponses: Record<string, unknown[]>;
-let singleResponses: Record<string, unknown>;
-let failRoutes: Record<string, { status: number; message: string }>;
-
-const installRealSession = async (opts: {
-  user: ReturnType<Awaited<ReturnType<typeof buildUser>>['entity']['__serialize']>;
-  organizations?: Array<
-    ReturnType<Awaited<ReturnType<typeof buildOrganization>>['entity']['__serialize']>
-  >;
-  organizationUsers?: Array<
-    ReturnType<Awaited<ReturnType<typeof buildOrganizationUser>>['entity']['__serialize']>
-  >;
-  spaces?: Array<ReturnType<Awaited<ReturnType<typeof buildSpace>>['entity']['__serialize']>>;
-  spaceUsers?: Array<
-    ReturnType<Awaited<ReturnType<typeof buildSpaceUser>>['entity']['__serialize']>
-  >;
-  context: AuthenticatedContext;
-}) => {
-  const organizations = opts.organizations ?? [];
-  const organizationUsers = opts.organizationUsers ?? [];
-  const spaces = opts.spaces ?? [];
-  const spaceUsers = opts.spaceUsers ?? [];
-
-  const me = {
-    ...opts.user,
-    organizations,
-    organizationUsers,
-    spaces,
-    spaceUsers,
-  } as unknown as MePayload;
-
-  useAppStore.setState((state) => ({
-    auth: {
-      ...state.auth,
-      user: opts.user as unknown as typeof state.auth.user,
-      organizations: keyBy(organizations, 'id') as unknown as typeof state.auth.organizations,
-      organizationUsers: keyBy(
-        organizationUsers,
-        'organizationId',
-      ) as unknown as typeof state.auth.organizationUsers,
-      spaces: keyBy(spaces, 'id') as unknown as typeof state.auth.spaces,
-      spaceUsers: keyBy(spaceUsers, 'spaceId') as unknown as typeof state.auth.spaceUsers,
-      isAuthenticated: true,
-    },
-    tenant: { ...state.tenant, context: opts.context },
-  }));
-
-  await useAppStore.getState().permissions.installPermissionsForUser(me);
+type ProjectList = MeReadManyProjectsResponse &
+  OrganizationReadManyProjectsResponse &
+  OrganizationUserReadManyProjectsResponse &
+  SpaceReadManyProjectsResponse;
+const makeProjectListHandler =
+  (data: ProjectRecord[] = []) =>
+  () =>
+    jsonResponse<ProjectList>(pageBody(data, { pageSize: 100 }));
+const settings = (path: string) => ({
+  'GET /api/v1/setting/info': () =>
+    jsonResponse<SettingInfoResponse>({ data: { guide: {}, types: testCatalog } }),
+  [`GET ${path}/settings`]: () =>
+    jsonResponse<ProjectReadManySettingsResponse & ProjectIntegrationReadManySettingsResponse>({
+      data: [],
+    }),
+});
+const button = (name: string) => screen.queryByRole('button', { name });
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const rename = (name: string) => {
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: name } });
+  click('Save details');
 };
 
-beforeEach(() => {
-  listResponses = {};
-  singleResponses = {};
-  failRoutes = {};
-  requests = [];
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-  const intercept = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    const path = url.pathname;
-    const text = await request.clone().text();
-    const body = text ? (JSON.parse(text) as unknown) : null;
-    requests.push({ method: request.method, path, body });
-
-    const failKey = `${request.method} ${path}`;
-    if (failKey in failRoutes) {
-      const failure = failRoutes[failKey];
-      return Response.json(
-        { message: failure?.message ?? 'Error' },
-        { status: failure?.status ?? 500 },
-      );
-    }
-
-    if (request.method === 'GET' && path === '/api/v1/setting/info') {
-      return Response.json({ data: { guide: {}, types: testCatalog } });
-    }
-    if (request.method === 'GET' && path.endsWith('/settings')) {
-      return Response.json({ data: listResponses[path] ?? [] });
-    }
-    if (request.method === 'PATCH' && path.endsWith('/settings')) {
-      return Response.json({ data: [] });
-    }
-    if (request.method === 'GET' && path in singleResponses) {
-      return Response.json({ data: singleResponses[path] });
-    }
-    if (request.method === 'GET' && path in listResponses) {
-      const items = listResponses[path] ?? [];
-      return Response.json({
-        data: items,
-        pagination: { page: 1, pageSize: 100, total: items.length, totalPages: 1 },
-      });
-    }
-    if (request.method === 'POST' && path.endsWith('/projects')) {
-      const payload = body as { name: string; description?: string };
-      const { entity: created } = await buildProject({
-        name: payload.name,
-        description: payload.description ?? null,
-      });
-      const serialized = created.__serialize();
-      listResponses[path] = [...(listResponses[path] ?? []), serialized];
-      return Response.json({ data: serialized }, { status: 201 });
-    }
-    if (request.method === 'PATCH' && path.startsWith('/api/v1/project/')) {
-      const existing = (singleResponses[path] as Record<string, unknown>) ?? {};
-      const updated = { ...existing, ...(body as Record<string, unknown>) };
-      singleResponses[path] = updated;
-      return Response.json({ data: updated });
-    }
-    if (request.method === 'DELETE' && path.startsWith('/api/v1/project/')) {
-      return new Response(null, { status: 204 });
-    }
-    if (request.method === 'POST' && path.endsWith('/projectIntegrations')) {
-      const projectId = path.split('/')[4] ?? '';
-      const integrationId = (body as { integrationId: string }).integrationId;
-      const { entity: created } = await buildProjectIntegration({
-        projectId,
-        integrationId,
-      });
-      const serialized = created.__serialize();
-      listResponses[path] = [...(listResponses[path] ?? []), serialized];
-      return Response.json({ data: serialized }, { status: 201 });
-    }
-    if (request.method === 'DELETE' && path.startsWith('/api/v1/projectIntegration/')) {
-      const deletedId = path.split('/').pop();
-      for (const key of Object.keys(listResponses)) {
-        if (key.endsWith('/projectIntegrations')) {
-          listResponses[key] = (listResponses[key] ?? []).filter(
-            (row) => (row as { id: string }).id !== deletedId,
-          );
-        }
-      }
-      return new Response(null, { status: 204 });
-    }
-    if (request.method === 'GET' && path.endsWith('/integrations')) {
-      return Response.json({
-        data: [],
-        pagination: { page: 1, pageSize: 100, total: 0, totalPages: 1 },
-      });
-    }
-    if (request.method === 'GET' && path.endsWith('/projects')) {
-      return Response.json({
-        data: [],
-        pagination: { page: 1, pageSize: 100, total: 0, totalPages: 1 },
-      });
-    }
-    return Response.json({ message: `Unexpected ${request.method} ${path}` }, { status: 400 });
-  };
-
-  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(intercept, { preconnect: fetch.preconnect }),
+test('an organization member can open shared projects and create only under their membership', async () => {
+  const actor = await buildOrganizationScenario('member');
+  const org = actor.me.organizations[0];
+  const shared = await buildProjectRecord('Org API', {
+    ownerModel: 'Organization',
+    organizationId: actor.organizationId,
+  });
+  const opened: string[] = [];
+  await withPage(
+    <ProjectsPage onOpenProject={(p) => opened.push(p.id)} />,
+    {
+      actor,
+      path: `/projects?org=${actor.organizationId}`,
+      routes: {
+        [`GET /api/v1/organization/${actor.organizationId}/projects`]: makeProjectListHandler([
+          shared,
+        ]),
+        [`GET /api/v1/organizationUser/${actor.me.organizationUsers[0].id}/projects`]:
+          makeProjectListHandler(),
+      },
+    },
+    async () => {
+      await screen.findByText(shared.name);
+      expect(screen.queryByTestId('projects-section-personal')).toBeNull();
+      expect(screen.queryByRole('tab', { name: 'Personal' })).toBeNull();
+      expect(button(`New project in ${org.name}'s projects`)).toBeNull();
+      fireEvent.click(within(screen.getByTestId('projects-section-tenant')).getByText('Open'));
+      expect(opened).toEqual([shared.id]);
+      fireEvent.click(screen.getByRole('tab', { name: `Yours in ${org.name}` }));
+      expect(
+        await within(screen.getByTestId('projects-section-member')).findByRole('button', {
+          name: `New project in Yours in ${org.name}`,
+        }),
+      ).toBeDefined();
+    },
   );
 });
 
-afterEach(() => {
-  cleanup();
-  fetchSpy.mockRestore();
-  useAppStore.getState().permissions.clear();
-  useAppStore.setState(initialState);
-  client.clear();
+test('an admin creates a shared project in the active organization', async () => {
+  const actor = await buildOrganizationScenario('admin');
+  const endpoint = `/api/v1/organization/${actor.organizationId}/projects`;
+  const rows: ProjectRecord[] = [];
+  await withPage(
+    <ProjectsPage />,
+    {
+      actor,
+      path: `/projects?org=${actor.organizationId}`,
+      routes: {
+        [`GET ${endpoint}`]: makeProjectListHandler(rows),
+        [`POST ${endpoint}`]: async (request) => {
+          expect(await request.json()).toMatchObject({ name: 'Billing' });
+          const created = await buildProjectRecord('Billing', {
+            ownerModel: 'Organization',
+            organizationId: actor.organizationId,
+          });
+          rows.push(created);
+          return jsonResponse<OrganizationCreateProjectResponse>({ data: created }, 201);
+        },
+      },
+    },
+    async () => {
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: `New project in ${actor.me.organizations[0].name}'s projects`,
+        }),
+      );
+      fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Billing' } });
+      click('Create project');
+      await screen.findByText('Billing');
+      expect(rows).toHaveLength(1);
+    },
+  );
 });
 
-describe('ProjectsPage & ProjectDetailPage (real ReBAC permissions)', () => {
-  it('groups tenant projects into two tabs without Personal and gates creation with real ReBAC', async () => {
-    const { entity: user } = await buildUser();
-    const { entity: org } = await buildOrganization({ name: 'Acme' });
-    const { entity: space } = await buildSpace({ name: 'Core' }, { organization: org });
-    const { entity: orgMember } = await buildOrganizationUser(
-      { role: Role.member },
-      { user, organization: org },
-    );
-    const { entity: orgProject } = await buildProject({
-      name: 'Org API',
-      ownerModel: 'Organization',
-      organizationId: org.id,
-    });
-    const serializedOrg = org.__serialize();
-    const orgContext = {
-      type: 'organization',
-      organization: serializedOrg,
-    } as unknown as AuthenticatedContext;
+test('an organization owner can create a space project without a space membership', async () => {
+  const actor = await buildSpaceScenario({ organization: 'owner' });
+  await withPage(
+    <ProjectsPage />,
+    {
+      actor,
+      path: `/projects?org=${actor.organizationId}&space=${actor.spaceId}`,
+      routes: {
+        [`GET /api/v1/space/${actor.spaceId}/projects`]: makeProjectListHandler(),
+      },
+    },
+    async () => {
+      await screen.findByRole('button', {
+        name: `New project in ${actor.me.spaces[0].name}'s projects`,
+      });
+    },
+  );
+});
 
-    listResponses[`/api/v1/organization/${org.id}/projects`] = [orgProject.__serialize()];
-
-    // Org member: sees tenant tab first, no Personal tab inside tenant, CANNOT create Acme's projects
-    await installRealSession({
-      user: user.__serialize(),
-      organizations: [serializedOrg],
-      organizationUsers: [orgMember.__serialize()],
-      context: orgContext,
-    });
-
-    const openedIds: string[] = [];
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectsPage onOpenProject={(project) => openedIds.push(project.id)} />
-      </QueryClientProvider>,
-    );
-
-    await screen.findByText('Org API');
-    expect(screen.queryByTestId('projects-section-personal')).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Personal' })).toBeNull();
-    expect(
-      within(screen.getByTestId('projects-section-tenant')).queryByRole('button', {
-        name: "New project in Acme's projects",
-      }),
-    ).toBeNull();
-
-    // Clicking Open forwards the selected project
-    fireEvent.click(within(screen.getByTestId('projects-section-tenant')).getByText('Open'));
-    expect(openedIds).toEqual([orgProject.id]);
-
-    // Switching to "Yours in Acme" lets the member create a member-owned project
-    fireEvent.click(screen.getByRole('tab', { name: 'Yours in Acme' }));
-    expect(
-      await within(screen.getByTestId('projects-section-member')).findByRole('button', {
-        name: 'New project in Yours in Acme',
-      }),
-    ).toBeDefined();
-    cleanup();
-
-    // Org admin: CAN create in Acme's projects
-    const { entity: orgAdmin } = await buildOrganizationUser(
-      { role: Role.admin },
-      { user, organization: org },
-    );
-    await installRealSession({
-      user: user.__serialize(),
-      organizations: [serializedOrg],
-      organizationUsers: [orgAdmin.__serialize()],
-      context: orgContext,
-    });
-
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectsPage />
-      </QueryClientProvider>,
-    );
-
-    const newBtn = await within(screen.getByTestId('projects-section-tenant')).findByRole(
-      'button',
-      { name: "New project in Acme's projects" },
-    );
-    fireEvent.click(newBtn);
-    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Billing' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
-
-    await waitFor(() =>
-      expect(
-        requests.some(
-          (req) => req.method === 'POST' && req.path === `/api/v1/organization/${org.id}/projects`,
-        ),
-      ).toBe(true),
-    );
-    cleanup();
-
-    // Org owner with NO SpaceUser row in Space context: CAN create Space projects (Space.organization hydrated)
-    const { entity: orgOwner } = await buildOrganizationUser(
-      { role: Role.owner },
-      { user, organization: org },
-    );
-    const serializedSpace = space.__serialize();
-    const spaceContext = {
-      type: 'space',
-      organization: serializedOrg,
-      space: serializedSpace,
-    } as unknown as AuthenticatedContext;
-    await installRealSession({
-      user: user.__serialize(),
-      organizations: [serializedOrg],
-      organizationUsers: [orgOwner.__serialize()],
-      spaces: [serializedSpace],
-      spaceUsers: [],
-      context: spaceContext,
-    });
-
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectsPage />
-      </QueryClientProvider>,
-    );
-
-    expect(
-      await within(screen.getByTestId('projects-section-tenant')).findByRole('button', {
-        name: "New project in Core's projects",
-      }),
-    ).toBeDefined();
-    cleanup();
-
-    // Personal context: renders Personal projects section directly with no tabs
-    await installRealSession({
-      user: user.__serialize(),
-      context: { type: 'user' } as AuthenticatedContext,
-    });
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectsPage />
-      </QueryClientProvider>,
-    );
-    expect(
-      await within(screen.getByTestId('projects-section-user')).findByRole('button', {
+test('the Personal section renders without tenant tabs', async () => {
+  const actor = await buildUserScenario();
+  await withPage(
+    <ProjectsPage />,
+    { actor, path: '/projects', routes: { 'GET /api/v1/me/projects': makeProjectListHandler() } },
+    async () => {
+      await within(await screen.findByTestId('projects-section-user')).findByRole('button', {
         name: 'New project in Personal',
-      }),
-    ).toBeDefined();
-    expect(screen.queryByRole('tablist')).toBeNull();
-  });
+      });
+      expect(screen.queryByRole('tablist')).toBeNull();
+    },
+  );
+});
 
-  it('ProjectDetailPage settings view gates project edit, SettingTreeView, and delete with real ReBAC', async () => {
-    const { entity: user } = await buildUser();
-    const { entity: org } = await buildOrganization({ name: 'Acme' });
-    const { entity: orgMember } = await buildOrganizationUser(
-      { role: Role.member },
-      { user, organization: org },
-    );
-    const { entity: orgAdmin } = await buildOrganizationUser(
-      { role: Role.admin },
-      { user, organization: org },
-    );
-    const { entity: project } = await buildProject({
-      name: 'Core Platform',
-      description: 'Initial desc',
-      ownerModel: 'Organization',
-      organizationId: org.id,
-    });
-    const serializedOrg = org.__serialize();
-    const orgContext = {
-      type: 'organization',
-      organization: serializedOrg,
-    } as unknown as AuthenticatedContext;
-
-    singleResponses[`/api/v1/project/${project.id}`] = project.__serialize();
-
-    // Member: read-only details, no Save/Delete, read-only Project settings
-    await installRealSession({
-      user: user.__serialize(),
-      organizations: [serializedOrg],
-      organizationUsers: [orgMember.__serialize()],
-      context: orgContext,
-    });
-
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectDetailPage projectId={project.id} view="settings" />
-      </QueryClientProvider>,
-    );
-
-    await screen.findByDisplayValue('Core Platform');
-    expect((screen.getByLabelText('Name') as HTMLInputElement).disabled).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Save details' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete project' })).toBeNull();
-    const tzSelectMember = (await screen.findByLabelText('Default Timezone')) as HTMLSelectElement;
-    expect(tzSelectMember.disabled).toBe(true);
-    cleanup();
-
-    // Admin: edits project details, edits Project settings, and deletes project
-    await installRealSession({
-      user: user.__serialize(),
-      organizations: [serializedOrg],
-      organizationUsers: [orgAdmin.__serialize()],
-      context: orgContext,
-    });
-
-    let navigatedBack = false;
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectDetailPage
-          projectId={project.id}
-          view="settings"
-          onNavigateBack={() => {
-            navigatedBack = true;
-          }}
-        />
-      </QueryClientProvider>,
-    );
-
-    await screen.findByDisplayValue('Core Platform');
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Core Platform v2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
-    await waitFor(() =>
-      expect(
-        requests.some(
-          (req) => req.method === 'PATCH' && req.path === `/api/v1/project/${project.id}`,
-        ),
-      ).toBe(true),
-    );
-
-    const tzSelectAdmin = (await screen.findByLabelText('Default Timezone')) as HTMLSelectElement;
-    expect(tzSelectAdmin.disabled).toBe(false);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete project' }));
-    await waitFor(() => expect(navigatedBack).toBe(true));
-    expect(
-      requests.some(
-        (req) => req.method === 'DELETE' && req.path === `/api/v1/project/${project.id}`,
-      ),
-    ).toBe(true);
-  });
-
-  it('ProjectDetailPage integrations view groups Space + Org connectable integrations, connects/disconnects with real ReBAC, and renders ProjectIntegration settings + custom resources slot', async () => {
-    const { entity: user } = await buildUser();
-    const { entity: org } = await buildOrganization({ name: 'Acme' });
-    const { entity: space } = await buildSpace({ name: 'Platform' }, { organization: org });
-    const { entity: spaceMember } = await buildSpaceUser(
-      { role: Role.member },
-      { user, organization: org, space },
-    );
-    const { entity: orgOwner } = await buildOrganizationUser(
-      { role: Role.owner },
-      { user, organization: org },
-    );
-
-    const { entity: spaceProject } = await buildProject({
-      name: 'Edge Service',
-      ownerModel: 'Space',
-      organizationId: org.id,
-      spaceId: space.id,
-    });
-    const { entity: spaceIntegrationConnected } = await buildIntegration({
-      name: 'GitHub Space',
-      ownerModel: 'Space',
-      organizationId: org.id,
-      spaceId: space.id,
-    });
-    const { entity: spaceIntegrationAvail } = await buildIntegration({
-      name: 'Linear Space',
-      ownerModel: 'Space',
-      organizationId: org.id,
-      spaceId: space.id,
-    });
-    const { entity: orgIntegrationAvail } = await buildIntegration({
-      name: 'Slack Org',
-      ownerModel: 'Organization',
-      organizationId: org.id,
-    });
-    const { entity: connectedLink } = await buildProjectIntegration(
-      {},
-      { project: spaceProject, integration: spaceIntegrationConnected },
-    );
-
-    const serializedOrg = org.__serialize();
-    const serializedSpace = space.__serialize();
-    const spaceContext = {
-      type: 'space',
-      organization: serializedOrg,
-      space: serializedSpace,
-    } as unknown as AuthenticatedContext;
-
-    singleResponses[`/api/v1/project/${spaceProject.id}`] = spaceProject.__serialize();
-    listResponses[`/api/v1/project/${spaceProject.id}/projectIntegrations`] = [
-      connectedLink.__serialize(),
-    ];
-    listResponses[`/api/v1/space/${space.id}/integrations`] = [
-      spaceIntegrationConnected.__serialize(),
-      spaceIntegrationAvail.__serialize(),
-    ];
-    listResponses[`/api/v1/organization/${org.id}/integrations`] = [
-      orgIntegrationAvail.__serialize(),
-    ];
-
-    // 1. Space member: sees grouped scopes excluding already-connected integration, but CANNOT connect or disconnect
-    await installRealSession({
-      user: user.__serialize(),
-      organizations: [serializedOrg],
-      spaces: [serializedSpace],
-      spaceUsers: [spaceMember.__serialize()],
-      context: spaceContext,
-    });
-
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectDetailPage projectId={spaceProject.id} view="integrations" />
-      </QueryClientProvider>,
-    );
-
-    await screen.findByText('GitHub Space');
-    const spaceScope = await screen.findByTestId('connectable-scope-Space');
-    const orgScope = await screen.findByTestId('connectable-scope-Organization');
-    expect(within(spaceScope).getByText('Linear Space')).toBeDefined();
-    expect(within(spaceScope).queryByText('GitHub Space')).toBeNull(); // already connected -> excluded!
-    expect(within(orgScope).getByText('Slack Org')).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Connect Linear Space' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Disconnect GitHub Space' })).toBeNull();
-    cleanup();
-
-    // 2. Org owner (with NO SpaceUser row!): CAN connect org integration, expand connected link to see
-    //    ProjectIntegration SettingTreeView + custom resources slot, and disconnect!
-    await installRealSession({
-      user: user.__serialize(),
-      organizations: [serializedOrg],
-      organizationUsers: [orgOwner.__serialize()],
-      spaces: [serializedSpace],
-      spaceUsers: [],
-      context: spaceContext,
-    });
-
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectDetailPage
-          projectId={spaceProject.id}
-          view="integrations"
-          renderProjectIntegrationResources={({ projectIntegration, integration }) => (
-            <div>
-              Custom resources for {integration?.name} ({projectIntegration.id})
-            </div>
-          )}
-        />
-      </QueryClientProvider>,
-    );
-
-    await screen.findByText('GitHub Space');
-
-    // Expand connected ProjectIntegration -> renders BOTH ProjectIntegration settings AND custom resources slot
-    fireEvent.click(screen.getByRole('button', { name: 'Configure GitHub Space' }));
-    const details = await screen.findByTestId(`project-integration-details-${connectedLink.id}`);
-    expect(
-      within(details).getByText(`Custom resources for GitHub Space (${connectedLink.id})`),
-    ).toBeDefined();
-    const syncCheckbox = (await within(details).findByLabelText(
-      'Sync Enabled',
-    )) as HTMLInputElement;
-    expect(syncCheckbox.disabled).toBe(false);
-
-    // Connect available Org integration to Space project
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Slack Org' }));
-    await waitFor(() =>
-      expect(
-        requests.some(
-          (req) =>
-            req.method === 'POST' &&
-            req.path === `/api/v1/project/${spaceProject.id}/projectIntegrations` &&
-            (req.body as { integrationId: string }).integrationId === orgIntegrationAvail.id,
-        ),
-      ).toBe(true),
-    );
-
-    // Disconnect original Space integration
-    fireEvent.click(screen.getByRole('button', { name: 'Disconnect GitHub Space' }));
-    await waitFor(() =>
-      expect(
-        requests.some(
-          (req) =>
-            req.method === 'DELETE' &&
-            req.path === `/api/v1/projectIntegration/${connectedLink.id}`,
-        ),
-      ).toBe(true),
+for (const role of ['member', 'owner'] as const) {
+  test(`${role} cannot edit ${role === 'member' ? 'shared projects' : 'another member’s project'}`, async () => {
+    const actor = await buildOrganizationScenario(role);
+    const owner: Parameters<typeof buildProjectRecord>[1] =
+      role === 'member'
+        ? { ownerModel: 'Organization', organizationId: actor.organizationId }
+        : {
+            ownerModel: 'OrganizationUser',
+            organizationId: actor.organizationId,
+            userId: (await actor.member({ name: 'Other' })).id,
+          };
+    const row = await buildProjectRecord('Member Scratchpad', owner);
+    const endpoint = `/api/v1/project/${row.id}`;
+    await withPage(
+      <ProjectDetailPage projectId={row.id} view="settings" />,
+      {
+        actor,
+        path: `/projects/${row.id}/settings?org=${actor.organizationId}`,
+        routes: {
+          [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
+          ...settings(endpoint),
+        },
+      },
+      async () => {
+        await screen.findByDisplayValue(row.name);
+        expect((screen.getByLabelText('Name') as HTMLInputElement).disabled).toBe(true);
+        expect(button('Save details')).toBeNull();
+        expect(!!button('Delete project')).toBe(role === 'owner');
+        if (role === 'member')
+          expect(
+            ((await screen.findByLabelText('Default Timezone')) as HTMLSelectElement).disabled,
+          ).toBe(true);
+      },
     );
   });
+}
 
-  it('allows Org Owner to delete (but not edit) a member-owned OrganizationUser project, invalidates list cache and removes read cache on delete', async () => {
-    const { entity: owner } = await buildUser();
-    const { entity: memberUser } = await buildUser();
-    const { entity: org } = await buildOrganization({ name: 'Acme' });
-    const { entity: orgOwner } = await buildOrganizationUser(
-      { role: Role.owner },
-      { user: owner, organization: org },
-    );
-    const { entity: memberProject } = await buildProject({
-      name: 'Member Scratchpad',
-      ownerModel: 'OrganizationUser',
-      organizationId: org.id,
-      userId: memberUser.id,
-    });
-    const { entity: orgProject } = await buildProject({
-      name: 'Org Flagship',
+for (const role of ['admin', 'owner'] as const) {
+  test(`an ${role} edits and deletes a shared project and invalidates fresh caches`, async () => {
+    const actor = await buildOrganizationScenario(role);
+    const row = await buildProjectRecord('Org Flagship', {
       ownerModel: 'Organization',
-      organizationId: org.id,
+      organizationId: actor.organizationId,
     });
-
-    const serializedOrg = org.__serialize();
-    const orgContext = {
-      type: 'organization',
-      organization: serializedOrg,
-    } as unknown as AuthenticatedContext;
-
-    await installRealSession({
-      user: owner.__serialize(),
-      organizations: [serializedOrg],
-      organizationUsers: [orgOwner.__serialize()],
-      context: orgContext,
-    });
-
-    // 1. Org owner viewing another member's OrganizationUser project: canManage = false, canDelete = true
-    singleResponses[`/api/v1/project/${memberProject.id}`] = memberProject.__serialize();
-    render(
-      <QueryClientProvider client={client}>
-        <ProjectDetailPage projectId={memberProject.id} view="settings" />
-      </QueryClientProvider>,
-    );
-
-    await screen.findByDisplayValue('Member Scratchpad');
-    expect((screen.getByLabelText('Name') as HTMLInputElement).disabled).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Save details' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete project' })).toBeDefined();
-    cleanup();
-
-    // 2. With 60s staleTime, updating & deleting invalidates the owner list query and removes projectRead cache
-    const staleClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
-    });
-    const orgListKey = organizationReadManyProjectsQueryKey({
-      path: { id: org.id },
+    const endpoint = `/api/v1/project/${row.id}`;
+    const listKey = organizationReadManyProjectsQueryKey({
+      path: { id: actor.organizationId },
       query: { pageSize: 100 },
     });
-    staleClient.setQueryData(orgListKey, { data: [orgProject.__serialize()] });
-    singleResponses[`/api/v1/project/${orgProject.id}`] = orgProject.__serialize();
-
-    const detailView = render(
-      <QueryClientProvider client={staleClient}>
+    const Detail = () => {
+      const [open, setOpen] = useState(true);
+      return open ? (
         <ProjectDetailPage
-          projectId={orgProject.id}
+          projectId={row.id}
           view="settings"
-          onNavigateBack={() => {
-            detailView.unmount();
-          }}
+          onNavigateBack={() => setOpen(false)}
         />
-      </QueryClientProvider>,
-    );
-
-    await screen.findByDisplayValue('Org Flagship');
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Org Flagship Renamed' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
-    await waitFor(() => expect(staleClient.getQueryState(orgListKey)?.isInvalidated).toBe(true));
-
-    // Re-mark fresh, then Delete removes projectRead query and invalidates org list query
-    staleClient.setQueryData(orgListKey, { data: [orgProject.__serialize()] });
-    expect(staleClient.getQueryState(orgListKey)?.isInvalidated).toBe(false);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete project' }));
-    await waitFor(() => expect(staleClient.getQueryState(orgListKey)?.isInvalidated).toBe(true));
-    expect(
-      staleClient.getQueryState(projectReadQueryOptions(orgProject.id).queryKey),
-    ).toBeUndefined();
-    staleClient.clear();
-  });
-
-  it('guards User-project connectable scopes against foreign users and renders inline errors under throwOnError: true', async () => {
-    const { entity: actingUser } = await buildUser();
-    const { entity: otherUser } = await buildUser();
-    const { entity: foreignPersonalProject } = await buildProject({
-      name: 'Other Personal',
-      ownerModel: 'User',
-      userId: otherUser.id,
-    });
-    const { entity: ownPersonalProject } = await buildProject({
-      name: 'My Personal',
-      ownerModel: 'User',
-      userId: actingUser.id,
-    });
-
-    const authStub = {
-      user: actingUser.__serialize() as unknown as ReturnType<
-        typeof useAppStore.getState
-      >['auth']['user'],
-      organizations: null,
-      organizationUsers: null,
-      spaces: null,
-      spaceUsers: null,
+      ) : (
+        <p>Back to list</p>
+      );
     };
-
-    // Foreign personal project must NOT include acting user's /me/integrations
-    expect(
-      connectableIntegrationScopesForProject(
-        foreignPersonalProject.__serialize() as unknown as ProjectRecord,
-        authStub,
-      ),
-    ).toEqual([]);
-    expect(
-      connectableIntegrationScopesForProject(
-        ownPersonalProject.__serialize() as unknown as ProjectRecord,
-        authStub,
-      ).map((scope) => scope.ownerModel),
-    ).toEqual(['User']);
-
-    // QueryClient matching createAppQueryClient (throwOnError: true globally) renders inline alert + not-found cleanly
-    const throwingClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false, throwOnError: true },
-        mutations: { throwOnError: true },
+    let deleted = false;
+    await withPage(
+      <Detail />,
+      {
+        actor,
+        path: `/projects/${row.id}/settings?org=${actor.organizationId}`,
+        routes: {
+          [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
+          ...settings(endpoint),
+          [`PATCH ${endpoint}`]: async (request) => {
+            expect(await request.json()).toMatchObject({ name: 'New name' });
+            row.name = 'New name';
+            return jsonResponse<ProjectUpdateResponse>({ data: row });
+          },
+          [`DELETE ${endpoint}`]: () => {
+            deleted = true;
+            return new Response(null, { status: 204 });
+          },
+        },
       },
-    });
-    await installRealSession({
-      user: actingUser.__serialize(),
-      context: { type: 'user' },
-    });
-
-    singleResponses[`/api/v1/project/${ownPersonalProject.id}`] = ownPersonalProject.__serialize();
-    failRoutes[`PATCH /api/v1/project/${ownPersonalProject.id}`] = {
-      status: 422,
-      message: 'Project name invalid',
-    };
-
-    render(
-      <QueryClientProvider client={throwingClient}>
-        <ProjectDetailPage projectId={ownPersonalProject.id} view="settings" />
-      </QueryClientProvider>,
+      async ({ client }) => {
+        await screen.findByDisplayValue(row.name);
+        expect(
+          ((await screen.findByLabelText('Default Timezone')) as HTMLSelectElement).disabled,
+        ).toBe(false);
+        client.setQueryData(listKey, { data: [row] });
+        rename('New name');
+        await waitFor(() => expect(client.getQueryState(listKey)?.isInvalidated).toBe(true));
+        expect(row.name).toBe('New name');
+        client.setQueryData(listKey, { data: [row] });
+        expect(client.getQueryState(listKey)?.isInvalidated).toBe(false);
+        click('Delete project');
+        await screen.findByText('Back to list');
+        expect(deleted).toBe(true);
+        expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+        expect(client.getQueryState(projectReadQueryOptions(row.id).queryKey)).toBeUndefined();
+      },
     );
-
-    await screen.findByDisplayValue('My Personal');
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bad Name' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
-    expect((await screen.findByRole('alert')).textContent).toBeTruthy();
-    cleanup();
-
-    failRoutes['GET /api/v1/project/missing-id'] = { status: 404, message: 'Not found' };
-    render(
-      <QueryClientProvider client={throwingClient}>
-        <ProjectDetailPage projectId="missing-id" view="settings" />
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByText('Project not found')).toBeDefined();
-    throwingClient.clear();
   });
+}
+
+for (const role of ['member', 'owner'] as const) {
+  test(`a space project shows only connectable integrations and gates changes for the ${role}`, async () => {
+    const actor = await buildSpaceScenario(
+      role === 'member' ? { space: role } : { organization: role },
+    );
+    const space = {
+      ownerModel: 'Space',
+      organizationId: actor.organizationId,
+      spaceId: actor.spaceId,
+    } as const;
+    const row = await buildProjectRecord('Edge Service', space);
+    const github = await buildIntegrationSummary({ name: 'GitHub Space', ...space });
+    expect(github).toMatchObject({
+      userId: null,
+      provider: null,
+      integrationFamilyId: null,
+      full: false,
+    });
+    const linear = await buildIntegrationSummary({ name: 'Linear Space', ...space });
+    const slack = await buildIntegrationSummary({
+      name: 'Slack Org',
+      ownerModel: 'Organization',
+      organizationId: actor.organizationId,
+    });
+    const link = async (integrationId: string) =>
+      (await buildProjectIntegration({ projectId: row.id, integrationId })).entity.__serialize();
+    const connected = await link(github.id);
+    const projectIntegrations = [connected];
+    const endpoint = `/api/v1/project/${row.id}`;
+    const projectIntegrationPath = `/api/v1/projectIntegration/${connected.id}`;
+    const writes: string[] = [];
+    await withPage(
+      <ProjectDetailPage
+        projectId={row.id}
+        view="integrations"
+        renderProjectIntegrationResources={({ projectIntegration, integration }) => (
+          <div>
+            Custom resources for {integration?.name} ({projectIntegration.id})
+          </div>
+        )}
+      />,
+      {
+        actor,
+        path: `/projects/${row.id}/integrations?org=${actor.organizationId}&space=${actor.spaceId}`,
+        routes: {
+          [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
+          [`GET ${endpoint}/projectIntegrations`]: () =>
+            jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
+              pageBody(projectIntegrations, { pageSize: 100 }),
+            ),
+          [`GET /api/v1/space/${actor.spaceId}/integrations`]: () =>
+            jsonResponse<SpaceReadManyIntegrationsResponse>(
+              pageBody([github, linear], { pageSize: 100 }),
+            ),
+          [`GET /api/v1/organization/${actor.organizationId}/integrations`]: () =>
+            jsonResponse<OrganizationReadManyIntegrationsResponse>(
+              pageBody([slack], { pageSize: 100 }),
+            ),
+          ...settings(projectIntegrationPath),
+          [`POST ${endpoint}/projectIntegrations`]: async (request) => {
+            expect(await request.json()).toMatchObject({ integrationId: slack.id });
+            const added = await link(slack.id);
+            projectIntegrations.push(added);
+            writes.push('connect');
+            return jsonResponse<ProjectCreateProjectIntegrationResponse>({ data: added }, 201);
+          },
+          [`DELETE ${projectIntegrationPath}`]: () => {
+            projectIntegrations.shift();
+            writes.push('disconnect');
+            return new Response(null, { status: 204 });
+          },
+        },
+      },
+      async () => {
+        await screen.findByText('GitHub Space');
+        const available = within(await screen.findByTestId('connectable-scope-Space'));
+        await available.findByText('Linear Space');
+        expect(available.queryByText('GitHub Space')).toBeNull();
+        await within(await screen.findByTestId('connectable-scope-Organization')).findByText(
+          'Slack Org',
+        );
+        if (role === 'member') {
+          expect(button('Connect Linear Space')).toBeNull();
+          expect(button('Disconnect GitHub Space')).toBeNull();
+          expect(writes).toEqual([]);
+          return;
+        }
+        click('Configure GitHub Space');
+        const details = within(
+          await screen.findByTestId(`project-integration-details-${connected.id}`),
+        );
+        expect(
+          details.getByText(`Custom resources for GitHub Space (${connected.id})`),
+        ).toBeDefined();
+        expect(((await details.findByLabelText('Sync Enabled')) as HTMLInputElement).disabled).toBe(
+          false,
+        );
+        click('Connect Slack Org');
+        await screen.findByRole('button', { name: 'Disconnect Slack Org' });
+        click('Disconnect GitHub Space');
+        await screen.findByRole('button', { name: 'Connect GitHub Space' });
+        expect(writes).toEqual(['connect', 'disconnect']);
+      },
+    );
+  });
+}
+
+test('only personal projects belonging to the actor offer their integrations', async () => {
+  const { me } = await buildUserScenario();
+  const other = await buildUserScenario();
+  const auth = {
+    user: me,
+    organizations: null,
+    organizationUsers: null,
+    spaces: null,
+    spaceUsers: null,
+  };
+  const scopes = async (userId: string) =>
+    connectableIntegrationScopesForProject(
+      await buildProjectRecord('Personal', { ownerModel: 'User', userId }),
+      auth,
+    ).map((scope) => scope.ownerModel);
+  expect(await scopes(other.me.id)).toEqual([]);
+  expect(await scopes(me.id)).toEqual(['User']);
+});
+
+test('a rejected personal project edit shows an inline error and keeps the value', async () => {
+  const actor = await buildUserScenario();
+  const row = await buildProjectRecord('My Personal', { ownerModel: 'User', userId: actor.me.id });
+  const endpoint = `/api/v1/project/${row.id}`;
+  await withPage(
+    <ProjectDetailPage projectId={row.id} view="settings" />,
+    {
+      actor,
+      path: `/projects/${row.id}/settings`,
+      routes: {
+        [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
+        ...settings(endpoint),
+        [`PATCH ${endpoint}`]: () =>
+          Response.json({ message: 'Project name invalid' }, { status: 422 }),
+      },
+    },
+    async () => {
+      await screen.findByDisplayValue(row.name);
+      rename('Bad Name');
+      expect((await screen.findByRole('alert')).textContent).toBeTruthy();
+      expect(screen.getByDisplayValue('Bad Name')).toBeDefined();
+    },
+  );
+});
+
+test('missing projects render an inline not-found message', async () => {
+  const actor = await buildUserScenario();
+  await withPage(
+    <ProjectDetailPage projectId="missing-id" view="settings" />,
+    {
+      actor,
+      path: '/projects/missing-id/settings',
+      routes: {
+        'GET /api/v1/project/missing-id': () =>
+          Response.json({ message: 'Not found' }, { status: 404 }),
+      },
+    },
+    async () => {
+      await screen.findByText('Project not found');
+    },
+  );
 });

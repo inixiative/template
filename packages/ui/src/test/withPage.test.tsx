@@ -1,0 +1,107 @@
+/**
+ * @atlas
+ * @kind test
+ * @partOf primitive:ui
+ * @uses primitive:sdk
+ */
+import { expect, test } from 'bun:test';
+import { organizationUserDelete } from '@template/sdk';
+import { apiMutation } from '@template/ui/lib/apiMutation';
+import { useAppStore } from '@template/ui/store';
+import { buildOrganizationScenario } from '@template/ui/test/organizationFixtures';
+import { withPage } from '@template/ui/test/withPage';
+import { screen } from '@testing-library/react';
+
+test('wrong membership ID fails even if the component handles the rejected request', async () => {
+  const actor = await buildOrganizationScenario();
+  const member = await actor.member({ name: 'Example' });
+  const options = {
+    actor,
+    path: '/users/members',
+    routes: {
+      [`DELETE /api/v1/organizationUser/${member.organizationUser.id}`]: () =>
+        new Response(null, { status: 204 }),
+    },
+  };
+  await expect(
+    withPage(<p>Test page</p>, options, async () => {
+      await screen.findByText('Test page');
+      await apiMutation(organizationUserDelete<true>)({ path: { id: member.id } }).catch(
+        () => undefined,
+      );
+    }),
+  ).rejects.toThrow('Unexpected request DELETE');
+});
+
+test('failure restores globals and a new tenant starts with fresh permissions, history and cache', async () => {
+  const previous = useAppStore.getState();
+  const url = window.location.href;
+  const originalFetch = globalThis.fetch;
+  const originalRouter = Reflect.get(window, '__TSR_ROUTER__');
+  const actor = await buildOrganizationScenario('owner');
+  const viewer = await buildOrganizationScenario('viewer');
+  await expect(
+    withPage(
+      <p>First</p>,
+      { actor, path: `/users/members?page=2&org=${actor.organizationId}`, routes: {} },
+      async ({ client }) => {
+        await screen.findByText('First');
+        expect(useAppStore.getState().auth.user?.id).toBe(actor.me.id);
+        expect(window.location.search).toContain('page=2');
+        client.setQueryData(['members'], actor.me);
+        localStorage.setItem('example', 'first');
+        sessionStorage.setItem('example', 'first');
+        throw new Error('Intentional failure');
+      },
+    ),
+  ).rejects.toThrow('Intentional failure');
+  expect(globalThis.fetch).toBe(originalFetch);
+  expect(Reflect.get(window, '__TSR_ROUTER__')).toBe(originalRouter);
+  expect(window.location.href).toBe(url);
+  expect(useAppStore.getState()).toBe(previous);
+  await withPage(
+    <p>Second</p>,
+    { actor: viewer, path: `/users/members?org=${viewer.organizationId}`, routes: {} },
+    async ({ client }) => {
+      await screen.findByText('Second');
+      expect(screen.queryByText('First')).toBeNull();
+      expect(window.location.search).toBe(`?org=${viewer.organizationId}`);
+      expect(localStorage.getItem('example')).toBeNull();
+      expect(sessionStorage.getItem('example')).toBeNull();
+      expect(client.getQueryData(['members'])).toBeUndefined();
+      const { tenant, auth, permissions } = useAppStore.getState();
+      expect(tenant.context.organization?.id).toBe(viewer.organizationId);
+      expect(auth.user?.id).toBe(viewer.me.id);
+      expect(auth.organizationUsers?.[actor.organizationId]).toBeUndefined();
+      expect(permissions.permix).not.toBe(previous.permissions.permix);
+    },
+  );
+});
+
+test('a delayed handler failure still fails the scenario after query cancellation', async () => {
+  const actor = await buildOrganizationScenario();
+  const endpoint = new URL('/delayed', import.meta.env.VITE_API_URL || 'http://localhost:8000');
+  await expect(
+    withPage(
+      <p>Delayed</p>,
+      {
+        actor,
+        path: '/',
+        routes: {
+          'GET /delayed': async () => {
+            await Bun.sleep(15);
+            throw new Error('Delayed handler failed');
+          },
+        },
+      },
+      async ({ client }) => {
+        void client
+          .fetchQuery({
+            queryKey: ['delayed'],
+            queryFn: () => fetch(endpoint).catch(() => null),
+          })
+          .catch(() => undefined);
+      },
+    ),
+  ).rejects.toThrow('Delayed handler failed');
+});

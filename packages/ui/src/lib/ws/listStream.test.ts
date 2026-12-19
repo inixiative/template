@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import { type ListStreamState, listStream } from '@template/ui/lib/ws/listStream';
 
+import { pageBody } from '@template/ui/test/responses';
+
 const { upsert, remove } = listStream.ops;
 
 type Row = { id: string; name?: string; updatedAt?: string };
 const row = (id: string, name?: string): Row => ({ id, ...(name ? { name } : {}) });
-const page = (data: Row[], total = data.length, pageSize = 10): ListStreamState<Row> => ({
-  data,
-  pagination: { page: 1, pageSize, total, totalPages: Math.ceil(total / pageSize) },
-});
+const page = (data: Row[], total = data.length, pageSize = 10): ListStreamState<Row> =>
+  pageBody(data, { page: 1, pageSize, total });
 const ids = (state: { data: Array<{ id: string }> }) => state.data.map((held) => held.id);
 
 describe('listStream', () => {
