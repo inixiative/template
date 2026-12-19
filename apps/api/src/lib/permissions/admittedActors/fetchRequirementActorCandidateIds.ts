@@ -35,7 +35,7 @@ import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles
 import { omit } from 'lodash-es';
 import {
   activeUnexpiredTokenWhere,
-  type DelegateOwnerClause,
+  type DelegateOwnerWhere,
   delegateAccessWhere,
   fetchDelegateTokenIds,
 } from '#/lib/permissions/admittedActors/fetchDelegateTokenIds';
@@ -62,7 +62,7 @@ const rolesHoldingAction = (resource: string, action: string): Role[] => {
   return roleHierarchy.filter((role) => delegatedActions.has(roleToStandardAction(role)));
 };
 
-const addRoles = (map: Map<string, Set<Role>>, id: string, roles: readonly Role[]): void => {
+const addRoles = (map: Map<string, Set<Role>>, id: string, roles: Iterable<Role>): void => {
   let set = map.get(id);
   if (!set) {
     set = new Set();
@@ -335,15 +335,15 @@ export const fetchRequirementActorCandidateIds = async (
 
   const effectiveUserGrantRoles = new Map<string, Set<Role>>();
   for (const [userId, roles] of directUserGrantRoles) {
-    addRoles(effectiveUserGrantRoles, userId, [...roles]);
+    addRoles(effectiveUserGrantRoles, userId, roles);
   }
   for (const row of organizationUserRows) {
     const roles = organizationGrantRoles.get(row.organizationId);
-    if (roles) addRoles(effectiveUserGrantRoles, row.userId, [...roles]);
+    if (roles) addRoles(effectiveUserGrantRoles, row.userId, roles);
   }
   for (const row of spaceUserRows) {
     const roles = spaceGrantRoles.get(row.spaceId);
-    if (roles) addRoles(effectiveUserGrantRoles, row.userId, [...roles]);
+    if (roles) addRoles(effectiveUserGrantRoles, row.userId, roles);
   }
 
   if (includeUsers) {
@@ -351,54 +351,54 @@ export const fetchRequirementActorCandidateIds = async (
   }
 
   if (includeTokens) {
-    const ownerClauses: DelegateOwnerClause[] = [];
+    const ownerWheres: DelegateOwnerWhere[] = [];
     for (const [userId, roles] of effectiveUserGrantRoles) {
-      ownerClauses.push({ ownerModel: 'User', userId, ...delegateAccessWhere([...roles]) });
+      ownerWheres.push({ ownerModel: 'User', userId, ...delegateAccessWhere(roles) });
     }
     for (const [organizationId, roles] of organizationGrantRoles) {
-      ownerClauses.push({
+      ownerWheres.push({
         ownerModel: 'Organization',
         organizationId,
-        ...delegateAccessWhere([...roles]),
+        ...delegateAccessWhere(roles),
       });
     }
     for (const [spaceId, roles] of spaceGrantRoles) {
-      ownerClauses.push({ ownerModel: 'Space', spaceId, ...delegateAccessWhere([...roles]) });
+      ownerWheres.push({ ownerModel: 'Space', spaceId, ...delegateAccessWhere(roles) });
     }
     for (const row of organizationUserRows) {
       const roles = organizationGrantRoles.get(row.organizationId);
       if (roles) {
-        ownerClauses.push({
+        ownerWheres.push({
           ownerModel: 'OrganizationUser',
           organizationId: row.organizationId,
           userId: row.userId,
-          ...delegateAccessWhere([...roles]),
+          ...delegateAccessWhere(roles),
         });
       }
     }
     for (const row of spaceUserRows) {
       const roles = spaceGrantRoles.get(row.spaceId);
       if (roles) {
-        ownerClauses.push({
+        ownerWheres.push({
           ownerModel: 'SpaceUser',
           organizationId: row.organizationId,
           spaceId: row.spaceId,
           userId: row.userId,
-          ...delegateAccessWhere([...roles]),
+          ...delegateAccessWhere(roles),
         });
       }
     }
 
-    if (ownerClauses.length > 0) {
+    if (ownerWheres.length > 0) {
       const allRolesNeeded = new Set<Role>();
       for (const roleMap of [directUserGrantRoles, organizationGrantRoles, spaceGrantRoles]) {
         for (const roles of roleMap.values()) {
           for (const role of roles) allRolesNeeded.add(role);
         }
       }
-      const tokenIds = await fetchDelegateTokenIds(ownerClauses, {
+      const tokenIds = await fetchDelegateTokenIds(ownerWheres, {
         now,
-        integrationTokenRoles: [...allRolesNeeded],
+        integrationTokenRoles: allRolesNeeded,
       });
       for (const tokenId of tokenIds) candidateIds.tokenIds.add(tokenId);
     }

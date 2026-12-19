@@ -26,7 +26,7 @@ type Acting = Pick<UserWithRelations, 'organizationUsers' | 'spaceUsers'> & {
   token: TokenWithRelations | null;
 };
 
-export const setActingOnPermix = async (
+export const resetPermixForActor = async (
   permix: Permix,
   { user, token }: Pick<Acting, 'user' | 'token'>,
 ): Promise<void> => {
@@ -40,13 +40,13 @@ export const installPermissionsFor = async (
   permix: Permix,
   { user, token, organizationUsers, spaceUsers }: Acting,
 ) => {
-  await setActingOnPermix(permix, { user, token });
+  await resetPermixForActor(permix, { user, token });
 
-  const usersPermissions = permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers);
-  if (!token) return installPermissions(permix, usersPermissions);
   const owner =
-    token.ownerModel === 'User' ? usersPermissions : await fetchPermissionsOfDelegateOwner(token);
-  await installPermissions(permix, narrowOwnerPermissionsToDelegate(token, owner));
+    !token || token.ownerModel === 'User'
+      ? permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers)
+      : await fetchPermissionsOfDelegateOwner(token);
+  await installPermissions(permix, token ? narrowOwnerPermissionsToDelegate(token, owner) : owner);
 };
 
 export const fetchPermixForUser = async (userId: string): Promise<Permix | null> => {

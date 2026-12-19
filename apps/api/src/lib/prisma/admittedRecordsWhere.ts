@@ -102,7 +102,9 @@ const fetchTenantsWithPermissionRules = async (
 ): Promise<TenantPermissionRulesRow[]> => {
   if (tenantModels.length === 0) return [];
   const db = c.get('db');
-  const fetchModelRows = (tenantModel: BindableOwnerModel): Promise<TenantPermissionRulesRow[]> =>
+  const fetchTenantPermissionRulesRows = (
+    tenantModel: BindableOwnerModel,
+  ): Promise<TenantPermissionRulesRow[]> =>
     (
       db.delegate(toAccessor(tenantModel)).findMany({
         where: { tenantPermissionRules: { not: Prisma.DbNull } },
@@ -111,7 +113,7 @@ const fetchTenantsWithPermissionRules = async (
     ).then((rows) => rows.map((row) => ({ model: tenantModel, ...row })));
 
   if (db.isInTxn()) {
-    const perTenantModel = await Promise.all(tenantModels.map(fetchModelRows));
+    const perTenantModel = await Promise.all(tenantModels.map(fetchTenantPermissionRulesRows));
     return perTenantModel.flat();
   }
 
@@ -122,7 +124,7 @@ const fetchTenantsWithPermissionRules = async (
       const cacheKey = separatedKey(deletedScopeKey, tenantModel);
       let pending = tenantPermissionRulesRowsByKey.get(cacheKey);
       if (!pending) {
-        pending = fetchModelRows(tenantModel).catch((error) => {
+        pending = fetchTenantPermissionRulesRows(tenantModel).catch((error) => {
           tenantPermissionRulesRowsByKey.delete(cacheKey);
           throw error;
         });
@@ -145,17 +147,14 @@ const fetchDistinctRowRuleShapes = async (
   if (resources.length === 0) return undefined;
 
   const db = c.get('db');
-  const hasRootWhere = Boolean(rootWhere && Object.keys(rootWhere).length > 0);
-  const rootHasDelegationCycle = hasRootWhere
+  const rootHasDelegationCycle = rootWhere
     ? hasDelegationCycleToRoot(rootModelName, rootResource, delegatedResources)
     : false;
   const shapesByResource: Record<string, readonly Record<string, ActionRule>[]> = {};
   await Promise.all(
     resources.map(async (resource) => {
       const scopedWhere =
-        hasRootWhere && resource === rootResource && !rootHasDelegationCycle
-          ? rootWhere
-          : undefined;
+        rootWhere && resource === rootResource && !rootHasDelegationCycle ? rootWhere : undefined;
       const where = scopedWhere
         ? andWhere([scopedWhere, { permissionRules: { not: Prisma.DbNull } }])
         : { permissionRules: { not: Prisma.DbNull } };
@@ -186,6 +185,8 @@ export const fetchAdmittedRecordsWhere = async (
   const permix = c.get('permix');
   const rootModelName = toModelName(model);
   const rootResource = resourceOfModel(rootModelName);
+  const rootWhere =
+    options?.rootWhere && Object.keys(options.rootWhere).length > 0 ? options.rootWhere : undefined;
 
   let additionalRules: ReturnType<typeof scopedTenantPermissionRules> | undefined;
   let rowRuleShapes: Record<string, readonly Record<string, ActionRule>[]> | undefined;
@@ -207,7 +208,7 @@ export const fetchAdmittedRecordsWhere = async (
         rootResource,
         rootModelName,
         delegatedResources,
-        options?.rootWhere,
+        rootWhere,
       ),
     ]);
     rowRuleShapes = fetchedRowRuleShapes;
@@ -238,9 +239,7 @@ export const fetchAdmittedRecordsWhere = async (
     plan,
     c.get('db') as unknown as Record<string, object>,
   );
-  return options?.rootWhere && Object.keys(options.rootWhere).length > 0
-    ? andWhere([options.rootWhere, reflectedWhere])
-    : reflectedWhere;
+  return rootWhere ? andWhere([rootWhere, reflectedWhere]) : reflectedWhere;
 };
 
 /**

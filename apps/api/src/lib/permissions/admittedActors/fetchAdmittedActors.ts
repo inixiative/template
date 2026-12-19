@@ -5,13 +5,15 @@
  * @uses infrastructure:prisma
  */
 import { type AccessorName, db, type HydratedRecord, hydrate } from '@template/db';
-import type { User } from '@template/db/generated/client/client';
+import type { Token, User } from '@template/db/generated/client/client';
 import { ActorModel } from '@template/permissions';
 import { type ActionRule, admittedActors } from '@template/permissions/rebac';
 import { omit } from 'lodash-es';
-import type { TokenWithRelations } from '#/lib/context/types';
 import { fetchAndConfirmAdmittedActors } from '#/lib/permissions/admittedActors/fetchAndConfirmAdmittedActors';
-import { fetchEntitledActorCandidateIds } from '#/lib/permissions/admittedActors/fetchEntitledActorCandidateIds';
+import {
+  entitlementSourcesWhere,
+  fetchEntitledActorCandidateIds,
+} from '#/lib/permissions/admittedActors/fetchEntitledActorCandidateIds';
 import { fetchRequirementActorCandidateIds } from '#/lib/permissions/admittedActors/fetchRequirementActorCandidateIds';
 
 const MANAGED_ACTOR_BRIDGE_KEYS = [
@@ -30,7 +32,7 @@ export type FetchAdmittedActorsOptions = {
 
 export type AdmittedActorsResult = {
   users: User[];
-  tokens: TokenWithRelations[];
+  tokens: Token[];
 };
 
 const fixedNowOf = (bridgeData?: Record<string, Record<string, unknown>[]>): Date => {
@@ -44,9 +46,10 @@ const fixedNowOf = (bridgeData?: Record<string, Record<string, unknown>[]>): Dat
  *    `requirement` and `entitlementCandidates` superset.
  * 2. Batches not-deleted entitlement rows matching intact
  *    `(resource, actions, sourceModel, sourceId, sourcePath)` tuples, expands `full: true`
- *    delegates, loads full memberships and hydrated owner chains in batches (`hydrateMany`),
- *    installs shared owners once into one sequential `BuiltOwners` map, and root-confirms each
- *    candidate actor once with `check()` against the original hydrated record.
+ *    delegates, loads full memberships (with target entitlements narrowed to the intact tuple
+ *    predicate) and full hydrated owner chains in batches (`hydrateMany`), installs shared owners
+ *    once into one sequential `BuiltOwners` map, and root-confirms each candidate actor once with
+ *    `check()` against the original hydrated record.
  */
 export const fetchAdmittedActors = async (
   model: AccessorName,
@@ -84,6 +87,8 @@ export const fetchAdmittedActors = async (
       actionOrRule,
       reflectionBridgeData,
     );
+    const matchingEntitlementWhere =
+      requirement === true ? null : entitlementSourcesWhere(entitlementCandidates);
 
     const [requirementActors, entitledActors] = await Promise.all([
       fetchRequirementActorCandidateIds(requirement, {
@@ -92,13 +97,11 @@ export const fetchAdmittedActors = async (
         includeSuperadmins,
         now,
       }),
-      requirement === true || entitlementCandidates.length === 0
-        ? Promise.resolve({ userIds: new Set<string>(), tokenIds: new Set<string>() })
-        : fetchEntitledActorCandidateIds(entitlementCandidates, {
-            includeUsers,
-            includeTokens,
-            now,
-          }),
+      fetchEntitledActorCandidateIds(matchingEntitlementWhere, {
+        includeUsers,
+        includeTokens,
+        now,
+      }),
     ]);
 
     const candidateUserIds = new Set<string>(requirementActors.userIds);
@@ -114,6 +117,7 @@ export const fetchAdmittedActors = async (
       bridgeData: fixedBridgeData,
       candidateUserIds,
       candidateTokenIds,
+      matchingEntitlementWhere,
       includeSuperadmins,
       now,
     });

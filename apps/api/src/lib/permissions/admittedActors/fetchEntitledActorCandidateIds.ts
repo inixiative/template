@@ -10,7 +10,7 @@ import { EntitlementResourceModel } from '@template/db/generated/client/enums';
 import { accessorOfResource, toModelName } from '@template/db/utils/modelNames';
 import type { EntitlementCandidate } from '@template/permissions/rebac';
 import {
-  type DelegateOwnerClause,
+  type DelegateOwnerWhere,
   fetchDelegateTokenIds,
 } from '#/lib/permissions/admittedActors/fetchDelegateTokenIds';
 import type { ActorCandidateIds } from '#/lib/permissions/admittedActors/fetchRequirementActorCandidateIds';
@@ -29,7 +29,7 @@ const entitlementResourceModelOf = (resource: string): EntitlementResourceModel 
  * intact `(resource, actions, sourceModel, sourceId, sourcePath)` tuples. Never splits `sourceId`
  * and `sourcePath` across independent lists.
  */
-const entitlementSourcesWhere = (
+export const entitlementSourcesWhere = (
   candidates: readonly EntitlementCandidate[],
 ): Prisma.EntitlementWhereInput | null => {
   const bySourceKey = new Map<
@@ -92,7 +92,7 @@ const entitlementSourcesWhere = (
  * inherit their owner's entitlements — their own entitlement rows already match query #1).
  */
 export const fetchEntitledActorCandidateIds = async (
-  candidates: readonly EntitlementCandidate[],
+  entitlementWhere: Prisma.EntitlementWhereInput | null,
   {
     includeUsers,
     includeTokens,
@@ -104,11 +104,10 @@ export const fetchEntitledActorCandidateIds = async (
   },
 ): Promise<ActorCandidateIds> => {
   const candidateIds: ActorCandidateIds = { userIds: new Set(), tokenIds: new Set() };
-  const where = entitlementSourcesWhere(candidates);
-  if (!where) return candidateIds;
+  if (!entitlementWhere) return candidateIds;
 
   const rows = await db.entitlement.findMany({
-    where,
+    where: entitlementWhere,
     select: {
       targetModel: true,
       targetTokenId: true,
@@ -178,18 +177,18 @@ export const fetchEntitledActorCandidateIds = async (
   }
 
   if (includeTokens) {
-    const ownerClauses: DelegateOwnerClause[] = [];
+    const ownerWheres: DelegateOwnerWhere[] = [];
     if (memberUserIds.size > 0) {
-      ownerClauses.push({ ownerModel: 'User', userId: { in: [...memberUserIds] } });
+      ownerWheres.push({ ownerModel: 'User', userId: { in: [...memberUserIds] } });
     }
     for (const { organizationId, userId } of organizationUserKeys.values()) {
-      ownerClauses.push({ ownerModel: 'OrganizationUser', organizationId, userId });
+      ownerWheres.push({ ownerModel: 'OrganizationUser', organizationId, userId });
     }
     for (const { organizationId, spaceId, userId } of spaceUserKeys.values()) {
-      ownerClauses.push({ ownerModel: 'SpaceUser', organizationId, spaceId, userId });
+      ownerWheres.push({ ownerModel: 'SpaceUser', organizationId, spaceId, userId });
     }
 
-    const inheritedTokenIds = await fetchDelegateTokenIds(ownerClauses, {
+    const inheritedTokenIds = await fetchDelegateTokenIds(ownerWheres, {
       now,
       seedIntegrationIds: directIntegrationIds,
       fullOnly: true,

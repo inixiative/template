@@ -11,7 +11,7 @@ export type DelegateAccessWhere =
   | { full: true }
   | { OR: [{ full: true }, { role: { in: Role[] } }] };
 
-export type DelegateOwnerClause = (
+export type DelegateOwnerWhere = (
   | { ownerModel: 'User'; userId: string | { in: string[] } }
   | { ownerModel: 'Organization'; organizationId: string }
   | { ownerModel: 'Space'; spaceId: string }
@@ -25,16 +25,20 @@ export const activeUnexpiredTokenWhere = (now: Date): Prisma.TokenWhereInput => 
   OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
 });
 
-export const delegateAccessWhere = (roles: readonly Role[]): DelegateAccessWhere =>
-  roles.length === 0 ? { full: true } : { OR: [{ full: true }, { role: { in: [...roles] } }] };
+export const delegateAccessWhere = (roles: Iterable<Role>): DelegateAccessWhere => {
+  const roleList = [...roles];
+  return roleList.length === 0
+    ? { full: true }
+    : { OR: [{ full: true }, { role: { in: roleList } }] };
+};
 
 /**
- * Expand delegate owner clauses through `Integration` and `Token` in at most two batched queries
- * (`integration.findMany` + `token.findMany`), respecting `full: true` / role ceilings and
+ * Expand delegate owner `where` fragments through `Integration` and `Token` in at most two batched
+ * queries (`integration.findMany` + `token.findMany`), respecting `full: true` / role ceilings and
  * active unexpired tokens.
  */
 export const fetchDelegateTokenIds = async (
-  ownerClauses: readonly DelegateOwnerClause[],
+  ownerWheres: readonly DelegateOwnerWhere[],
   {
     now,
     seedIntegrationIds = [],
@@ -43,15 +47,15 @@ export const fetchDelegateTokenIds = async (
   }: {
     now: Date;
     seedIntegrationIds?: Iterable<string>;
-    integrationTokenRoles?: readonly Role[];
+    integrationTokenRoles?: Iterable<Role>;
     fullOnly?: boolean;
   },
 ): Promise<string[]> => {
   const integrationIds = new Set<string>(seedIntegrationIds);
-  if (ownerClauses.length > 0) {
+  if (ownerWheres.length > 0) {
     const integrationWhere: Prisma.IntegrationWhereInput = fullOnly
-      ? { full: true, OR: [...ownerClauses] }
-      : { OR: [...ownerClauses] };
+      ? { full: true, OR: [...ownerWheres] }
+      : { OR: [...ownerWheres] };
     const integrations = await db.integration.findMany({
       where: integrationWhere,
       select: { id: true },
@@ -59,8 +63,8 @@ export const fetchDelegateTokenIds = async (
     for (const integration of integrations) integrationIds.add(integration.id);
   }
 
-  const tokenOwnerClauses: Prisma.TokenWhereInput[] = [
-    ...ownerClauses,
+  const tokenOwnerWheres: Prisma.TokenWhereInput[] = [
+    ...ownerWheres,
     ...(integrationIds.size > 0
       ? [
           {
@@ -71,11 +75,11 @@ export const fetchDelegateTokenIds = async (
         ]
       : []),
   ];
-  if (tokenOwnerClauses.length === 0) return [];
+  if (tokenOwnerWheres.length === 0) return [];
 
   const tokenWhere: Prisma.TokenWhereInput = fullOnly
-    ? { AND: [activeUnexpiredTokenWhere(now), { full: true }, { OR: tokenOwnerClauses }] }
-    : { AND: [activeUnexpiredTokenWhere(now), { OR: tokenOwnerClauses }] };
+    ? { AND: [activeUnexpiredTokenWhere(now), { full: true }, { OR: tokenOwnerWheres }] }
+    : { AND: [activeUnexpiredTokenWhere(now), { OR: tokenOwnerWheres }] };
 
   const tokens = await db.token.findMany({
     where: tokenWhere,

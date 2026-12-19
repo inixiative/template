@@ -524,7 +524,7 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     expect(afterBranch2.tokens.map((token) => token.id)).not.toContain(dualToken.id);
   });
 
-  it('scales with batches and shared owners (zero per-holder SQL) across 25 holders sharing one upstream Integration', async () => {
+  it('scales with batches, shared owners, and pruned entitlement transfer (zero per-holder SQL) across 25 wide-grant holders', async () => {
     const { entity: organization } = await createOrganization();
     const { entity: ownerOrganizationUser } = await createOrganizationUser(
       { role: 'owner' },
@@ -536,43 +536,66 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       readAccess: 'private',
       operateAccess: 'private',
     });
+
+    // 31 unrelated projects (32 grants per holder total) to verify transferred entitlement rows stay bounded to 1/holder.
+    const unrelatedProjects = await Promise.all(
+      Array.from({ length: 31 }, () =>
+        createProject({
+          ownerModel: 'Organization',
+          organizationId: organization.id,
+          readAccess: 'private',
+          operateAccess: 'private',
+        }),
+      ),
+    );
+    const unrelatedEntitlements = unrelatedProjects.map(({ entity: unrelatedProject }) => ({
+      sourceModel: 'Project' as const,
+      sourceId: unrelatedProject.id,
+      resource: 'Project' as const,
+      actions: ['read'],
+    }));
+    const targetEntitlement = {
+      sourceModel: 'Project' as const,
+      sourceId: project.id,
+      resource: 'Project' as const,
+      actions: ['read'],
+    };
+
+    const { entity: wideEntitledViewer, context: wideViewerContext } = await createOrganizationUser(
+      {
+        role: 'viewer',
+        entitlements: [...unrelatedEntitlements, targetEntitlement],
+      },
+      { organization },
+    );
+    expect(wideEntitledViewer.id).toBeTruthy();
+
     const { entity: sharedIntegration } = await createIntegration({
       ownerModel: 'OrganizationUser',
       organizationId: organization.id,
       userId: ownerOrganizationUser.userId,
       full: false,
       role: null,
-      entitlements: [
-        {
-          sourceModel: 'Project',
-          sourceId: project.id,
-          resource: 'Project',
-          actions: ['read'],
-        },
-      ],
+      entitlements: [...unrelatedEntitlements, targetEntitlement],
     });
 
     const holderCount = 25;
-    const holderTokens: string[] = [];
-    for (let index = 0; index < holderCount; index++) {
-      const { entity: token } = await createToken({
-        ownerModel: 'Integration',
-        integrationId: sharedIntegration.id,
-        full: false,
-        role: null,
-        entitlements: [
-          {
-            sourceModel: 'Project',
-            sourceId: project.id,
-            resource: 'Project',
-            actions: ['read'],
-          },
-        ],
-      });
-      holderTokens.push(token.id);
-    }
+    const createdTokens = await Promise.all(
+      Array.from({ length: holderCount }, () =>
+        createToken({
+          ownerModel: 'Integration',
+          integrationId: sharedIntegration.id,
+          full: false,
+          role: null,
+          entitlements: [...unrelatedEntitlements, targetEntitlement],
+        }),
+      ),
+    );
+    const holderTokens = createdTokens.map(({ entity: token }) => token.id);
 
     let queryCount = 0;
+    let tokenEntitlementRowsTransferred = 0;
+    let memberEntitlementRowsTransferred = 0;
     const delegates = [
       'user',
       'token',
@@ -592,7 +615,23 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
         if (typeof original !== 'function') continue;
         target[method] = (...args: unknown[]) => {
           queryCount++;
-          return original.apply(target, args);
+          const pending = original.apply(target, args);
+          if (
+            method === 'findMany' &&
+            (name === 'token' || name === 'organizationUser' || name === 'spaceUser')
+          ) {
+            return Promise.resolve(pending).then((rows) => {
+              if (Array.isArray(rows)) {
+                for (const row of rows as { targetEntitlements?: unknown[] }[]) {
+                  const count = row.targetEntitlements?.length ?? 0;
+                  if (name === 'token') tokenEntitlementRowsTransferred += count;
+                  else memberEntitlementRowsTransferred += count;
+                }
+              }
+              return rows;
+            });
+          }
+          return pending;
         };
         originals.push(() => {
           target[method] = original;
@@ -602,7 +641,6 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     let result: Awaited<ReturnType<typeof fetchAdmittedActors>>;
     try {
       result = await fetchAdmittedActors('project', project as unknown as HydratedRecord, 'read', {
-        actorModels: [ActorModel.Token],
         includeSuperadmins: false,
       });
     } finally {
@@ -610,8 +648,24 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
     }
 
     expect(result.tokens.map((token) => token.id).sort()).toEqual(holderTokens.sort());
-    expect(queryCount).toBeLessThanOrEqual(12);
-    // Verify shared upstream Integration memoizes to ONE Permissions reference (BuiltOwners identity).
+    expect(result.users.map((user) => user.id).sort()).toEqual(
+      [ownerOrganizationUser.userId, wideViewerContext.user.id].sort(),
+    );
+    expect(queryCount).toBeLessThanOrEqual(14);
+    // 25 tokens × 32 stored entitlements -> only 25 matching rows transferred (NOT 800!)
+    expect(tokenEntitlementRowsTransferred).toBe(holderCount);
+    // wideEntitledViewer × 32 stored entitlements -> only 1 matching project row (+ at most 1 org self-grant on owner), NOT 32+!
+    expect(memberEntitlementRowsTransferred).toBeLessThanOrEqual(2);
+    // Returned tokens are base Token rows — never presenting pruned targetEntitlements as complete TokenWithRelations.
+    expect(result.tokens[0]).toBeDefined();
+    expect('targetEntitlements' in (result.tokens[0] as Record<string, unknown>)).toBe(false);
+    expect('integration' in (result.tokens[0] as Record<string, unknown>)).toBe(false);
+
+    // Verify shared upstream Integration memoizes in ownerPermissionsCache to one Permissions reference for BuiltOwners.
+    const hydratedPair = (await hydrateMany(
+      'token',
+      result.tokens.slice(0, 2) as unknown as HydratedRecord[],
+    )) as unknown as TokenWithRelations[];
     const cache = new Map<string, ReturnType<typeof delegateOwnerPermissions>>();
     const memoize = (key: string, build: () => ReturnType<typeof delegateOwnerPermissions>) => {
       const existing = cache.get(key);
@@ -620,7 +674,7 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       cache.set(key, built);
       return built;
     };
-    const [firstToken, secondToken] = result.tokens;
+    const [firstToken, secondToken] = hydratedPair;
     expect(firstToken && secondToken).toBeTruthy();
     if (firstToken && secondToken) {
       const firstOwner = delegateOwnerPermissions(firstToken, () => [], memoize);
@@ -628,7 +682,7 @@ describe('fetchAdmittedActors two-pass batched resolution', () => {
       expect(firstOwner).toBe(secondOwner);
       expect(cache.size).toBe(2); // Integration + OrganizationUser
     }
-  });
+  }, 30_000);
 
   it('handles row permissionRules, tenantPermissionRules, actingAsTheRecordsIntegration, and actor:Acting comparisons in parity with check()', async () => {
     const { entity: organization } = await createOrganization();
