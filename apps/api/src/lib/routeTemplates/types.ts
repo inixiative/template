@@ -49,6 +49,7 @@ export type RouteArgs = Omit<RouteConfig, 'path' | 'method' | 'responses' | 'req
   includeDeleted?: boolean;
   forbid?: RouteForbid;
   rateLimits?: readonly MiddlewareHandler[];
+  requireRecentTwoFactor?: true;
   permission?: ActionRule;
   submodelPermission?: Action;
   public?: true;
@@ -79,6 +80,7 @@ export type SubmodelPermissionAuthorization = {
 /** Intentionally answers without authentication or permission checks (emits `x-public: true`). */
 export type PublicRouteAuthorization = {
   public: true;
+  requireRecentTwoFactor?: never;
   permission?: never;
   submodelPermission?: never;
   selfAuthorized?: never;
@@ -109,6 +111,7 @@ export type AdminRouteAuthorization = {
 /** Internal service-to-service route authenticated by `x-internal-secret` (`validateInternalSecret`, mounted under `/api/internal`). */
 export type InternalRouteAuthorization = {
   internal: true;
+  requireRecentTwoFactor?: never;
   admin?: false;
   permission?: never;
   submodelPermission?: never;
@@ -116,10 +119,16 @@ export type InternalRouteAuthorization = {
   selfAuthorized?: never;
 };
 
-export type RouteAuthorization =
+export type RouteTwoFactorRequirement =
+  | { requireRecentTwoFactor?: never }
+  | { requireRecentTwoFactor: true; forbid: RouteForbid & { tokens: true; jwt?: false } };
+
+export type RouteAuthorization = (
   | RecordPermissionAuthorization
   | SubmodelPermissionAuthorization
   | PublicRouteAuthorization
   | SelfAuthorizedRouteAuthorization
   | AdminRouteAuthorization
-  | InternalRouteAuthorization;
+  | InternalRouteAuthorization
+) &
+  RouteTwoFactorRequirement;

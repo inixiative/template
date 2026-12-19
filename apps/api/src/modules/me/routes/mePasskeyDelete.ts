@@ -6,7 +6,6 @@
  */
 import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
-import { requireRecentTwoFactorMiddleware } from '#/middleware/auth/requireRecentTwoFactorMiddleware';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
 import { passkeyDeleteBodySchema } from '#/modules/me/schemas/twoFactorSchemas';
 import { Modules } from '#/modules/modules';
@@ -20,7 +19,7 @@ export const mePasskeyDeleteRoute = actionRoute({
   bodySchema: passkeyDeleteBodySchema,
   permission: UserAction.manageTwoFactor,
   rateLimits: [twoFactorRateLimit],
-  middleware: [requireRecentTwoFactorMiddleware()],
+  requireRecentTwoFactor: true,
   description: 'Removes one of your registered passkeys (requires recent 2FA verification).',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });
