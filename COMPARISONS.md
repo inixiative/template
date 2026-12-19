@@ -229,7 +229,7 @@ The database layer is the deepest engineering in the template. The transaction m
 ## 4. Background Jobs & Cron
 
 ### What the template provides
-BullMQ with three job constructor patterns: `makeJob()` for standard concurrent operations, `makeSingletonJob()` with Redis distributed locks (5-minute TTL, 2-minute heartbeat), `makeSupersedingJob()` where newer jobs cancel older ones by dedupeKey via polling + AbortController. Automatic retries with exponential backoff (3 attempts, 5s base). CronJob database model with schedule persistence, last/next run tracking, and manual triggering via admin endpoints. BullBoard dashboard. Graceful shutdown with 30-second timeout. Post-transaction job queue ensuring jobs fire only after successful commit.
+BullMQ with three job constructor patterns: `makeJob()` for standard concurrent operations, `makeSingletonJob()` with Redis distributed locks (5-minute TTL, 2-minute heartbeat), `makeSupersedingJob()` where newer jobs cancel older ones by dedupeKey via polling + AbortController. Automatic retries with exponential backoff (3 attempts, 5s base). CronJob database model with schedule persistence, last/next run tracking, and manual triggering via admin endpoints. Graceful shutdown with 30-second timeout. Post-transaction job queue ensuring jobs fire only after successful commit.
 
 ### Comparison
 
@@ -241,7 +241,7 @@ BullMQ with three job constructor patterns: `makeJob()` for standard concurrent 
 | Exponential backoff | Yes | Yes | Yes | Yes (per-step) | Yes | Yes (per-activity) |
 | DB-persisted cron schedules | **Yes** (CronJob model) | Redis only | Managed | Managed | PostgreSQL | Managed |
 | Manual cron trigger | **Yes** (admin API) | Manual job add | SDK/API/UI | Send event | `add_job()` | Start workflow |
-| Dashboard | BullBoard | BullBoard | Managed UI | Managed UI | None | Managed UI |
+| Dashboard | None (Redis and superadmin routes) | BullBoard | Managed UI | Managed UI | None | Managed UI |
 | Transaction-aware enqueue | **Yes** (post-tx queue) | N/A (external service) | N/A (external service) | N/A (external service) | **Native** (SQL in tx) | No |
 | Graceful shutdown | Yes (30s timeout) | `worker.close()` | Managed | Managed | `runner.stop()` | Managed |
 

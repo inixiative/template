@@ -7,7 +7,7 @@
  */
 import { createRoute, type RouteConfig } from '@hono/zod-openapi';
 import { securityForRoute } from '#/lib/auth/routeSecurity';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteAuthorization } from '#/lib/routeTemplates/types';
 import {
   buildOperationId,
   buildRequest,
@@ -18,7 +18,7 @@ import {
   prepareMiddleware,
 } from '#/lib/routeTemplates/utils';
 
-export const updateRoute = <const T extends RouteArgs>(args: T) => {
+export const updateRoute = <const T extends RouteArgs>(args: T & RouteAuthorization) => {
   const {
     model,
     submodel,
@@ -26,7 +26,6 @@ export const updateRoute = <const T extends RouteArgs>(args: T) => {
     description,
     skipId = false,
     many = false,
-    middleware = [],
     admin = false,
     internal = false,
     tags,
@@ -34,6 +33,14 @@ export const updateRoute = <const T extends RouteArgs>(args: T) => {
   } = args;
 
   const resourceName = submodel || model;
+  const operationId = buildOperationId({
+    action: action ?? 'update',
+    model,
+    submodel,
+    many,
+    admin,
+    internal,
+  });
   const routePath = buildRoutePath({ submodel, action, skipId, many, operation: 'update' });
   const routeTags = buildTags({ model, submodel, tags, admin, internal });
   const skipResource = !hasIdParam(skipId, submodel, many);
@@ -42,14 +49,7 @@ export const updateRoute = <const T extends RouteArgs>(args: T) => {
     ...routeArgs,
     model,
     submodel,
-    operationId: buildOperationId({
-      action: action ?? 'update',
-      model,
-      submodel,
-      many,
-      admin,
-      internal,
-    }),
+    operationId,
     method: 'patch',
     path: routePath,
     tags: routeTags,
@@ -57,7 +57,11 @@ export const updateRoute = <const T extends RouteArgs>(args: T) => {
     description:
       description ??
       (many ? `Updates ${resourceName} rows.` : `Updates an existing ${resourceName}.`),
-    middleware: prepareMiddleware(args, { skipId: skipResource, route: (): RouteConfig => route }),
+    middleware: prepareMiddleware(args, {
+      skipId: skipResource,
+      operationId,
+      route: (): RouteConfig => route,
+    }),
     request: buildRequest(args),
     responses: buildResponses(args, 200),
   });

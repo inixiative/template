@@ -690,7 +690,7 @@ The key is the Prisma model name. The value maps each ordered field to its scope
 | Action | Behavior |
 |---|---|
 | `create` (single) | If `position` is null → append (MAX+1, `nextSortOrderRaw`). If provided → clamp to `[1, MAX+1]` and shift siblings up (`insertAtRaw`) |
-| `createManyAndReturn` | Per scope, one SELECT MAX + one CTE `UPDATE … FROM (VALUES …)` shifts existing rows; new rows are inserted at pre-computed positions |
+| `createManyAndReturn` | One SELECT MAX (grouped per 500 scopes when multi-scope) + one CTE `UPDATE … FROM (VALUES …)` per non-empty scope that needs shifts; new rows are inserted at pre-computed positions |
 | `update` | Soft-delete → sets `position` to the next distinct negative, compacts siblings. Restore → appends to not-deleted tail. Explicit position change → shifts only siblings using a predicate that excludes the target row, then Prisma writes the new position |
 | `updateManyAndReturn` (BEFORE) | **Throws** if `data` writes any ordered field — bulk position arithmetic can't be reconciled with `[1..N]` semantics. Use single `update()` per row or chunk at the app layer |
 | `updateManyAndReturn` (AFTER) | If `deletedAt` changed, filters `previousRows` by actual state transition (only rows that were not deleted get new negatives; only rows that were deleted get appended back). One `reDensifyNotDeleted` + one `bulkAssignNegatives` per scope on soft-delete; one `bulkAssignAppend` per scope on restore |
@@ -703,7 +703,7 @@ Soft-deleted items keep a row but get a distinct **negative** position outside t
 
 ### Bulk-friendly by construction
 
-Every bulk hook is O(scopes), not O(rows). Importing a 1000-row CSV of Contacts triggers two queries per (owner, type) scope regardless of batch size. Same for bulk soft-delete, bulk restore, and `deleteMany`.
+Every bulk hook scales with scopes, not rows. Multi-scope `createManyAndReturn` reads all scope `MAX` values in one grouped query per 500 scopes and skips `UPDATE`s for empty or append-only scopes. Bulk soft-delete, bulk restore, and `deleteMany` run per scope regardless of batch size.
 
 ### Cache invalidation
 

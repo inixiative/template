@@ -13,6 +13,7 @@ export const spaceUserReadManyProjectsRoute = readRoute({
   model: Modules.spaceUser,
   submodel: Modules.project,
   many: true,
+  selfAuthorized: 'spaceUserReadManyProjects',
   paginate: true,
   filterLens: { parent: lensFor('Project') },
   responseSchema: projectReadResponseSchema,

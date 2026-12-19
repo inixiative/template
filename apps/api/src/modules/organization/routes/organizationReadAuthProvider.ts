@@ -24,6 +24,7 @@ const AuthProvidersResponseSchema = z.object({
 export const organizationReadAuthProviderRoute = readRoute({
   model: Modules.organization,
   submodel: 'authProvider',
+  public: true,
   responseSchema: AuthProvidersResponseSchema,
   description: 'Returns platform and organization-specific auth providers',
 });

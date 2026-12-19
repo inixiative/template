@@ -14,7 +14,8 @@ export const adminUserResetTwoFactorRoute = actionRoute({
   action: 'resetTwoFactor',
   admin: true,
   forbid: { tokens: true, batch: true },
-  middleware: [twoFactorRateLimit, requireRecentTwoFactorMiddleware()],
+  rateLimits: [twoFactorRateLimit],
+  middleware: [requireRecentTwoFactorMiddleware()],
   description:
     "Resets the user's two-factor authentication (clears TOTP, backup codes, and passkeys) and revokes all active JWTs.",
 });

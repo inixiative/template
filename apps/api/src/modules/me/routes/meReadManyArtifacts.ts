@@ -17,6 +17,7 @@ export const meReadManyArtifactsRoute = readRoute({
   submodel: Modules.artifact,
   many: true,
   skipId: true,
+  selfAuthorized: 'meReadManyArtifacts',
   paginate: true,
   filterLens: artifactListFilterLens,
   description: "Lists the user's non-root artifacts with their permissions.",

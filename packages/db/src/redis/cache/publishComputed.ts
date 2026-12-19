@@ -19,10 +19,9 @@ export const publishComputed = async (
   redis: RedisEval,
   key: string,
   capturedGeneration: Generation,
-  holder: string | undefined,
+  holder: string,
   ttlSeconds: number,
   payload: string,
-  overwriteExisting = false,
 ): Promise<void> => {
   try {
     const published = await publishIfCurrent(
@@ -31,13 +30,12 @@ export const publishComputed = async (
         key,
         generationKey: generationKey(key),
         writtenKey: cacheWrittenMarkerKeyFor(key),
-        ...(holder !== undefined ? { lockKey: singleFlightLockKey(key) } : {}),
+        lockKey: singleFlightLockKey(key),
       },
       capturedGeneration,
       holder,
       ttlSeconds,
       payload,
-      overwriteExisting,
     );
     if (published) meterLargeWrite(key, payload, ttlSeconds, 'cache');
     else incrementCounter('cache.publish.skipped', 1, { accessor: cacheAccessor(key) });

@@ -6,7 +6,6 @@
  */
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { providerFilterSchema } from '#/modules/customerRelationship/schemas/customerRelationshipQuerySchemas';
 import {
   customerRelationshipAsCustomerSchema,
@@ -17,7 +16,7 @@ import { OpenApiTags } from '#/modules/openApiTags';
 
 export const meReadManyProvidersRoute = readRoute({
   model: Modules.me,
-  middleware: [validatePermission('read')],
+  permission: 'read',
   submodel: Modules.provider,
   many: true,
   skipId: true,

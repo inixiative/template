@@ -8,7 +8,7 @@
 import type { EmailOwnerModel } from '@template/db/generated/client/client';
 import {
   BIND_NAME_BY_OWNER_MODEL,
-  type BindableOwnerModel,
+  BINDABLE_OWNER_MODELS,
   ownerKindsTheArmIdentifies,
   polymorphicKeyColumns,
 } from '@template/db/registries/polymorphicAxisPointsAt';
@@ -53,7 +53,7 @@ const tierOwnerKeys = (
 ): OwnerKeys => {
   const identified = ownerKindsTheArmIdentifies(model, 'ownerModel', tier).map(({ kind }) => kind);
   const carried = polymorphicKeyColumns(model, 'ownerModel', tier);
-  const kinds = (Object.keys(BIND_NAME_BY_OWNER_MODEL) as BindableOwnerModel[]).filter(
+  const kinds = BINDABLE_OWNER_MODELS.filter(
     (kind) => identified.includes(kind) || !carried.includes(BIND_NAME_BY_OWNER_MODEL[kind]),
   );
   return mapValues(keyBy(kinds), (kind) =>

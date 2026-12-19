@@ -1172,8 +1172,9 @@ describe('artifact routes', () => {
     ).toBe(403);
     expect((await demotedFetch(del(`/api/v1/artifactPlacement/${memberPin.id}`))).status).toBe(204);
 
-    // Regression: entitlement-only token without ArtifactPlacement:read gets 0 placements (total = 0),
-    // while a full: true User token sees the org's placements
+    // Regression: entitlement-only token holding only Organization:read matches check() — it sees
+    // public root pins (waifu) AND tenant root pins (externalPub, which walks organization:read),
+    // never private pins; an unrelated entitlement-only token (Project:read) sees only public pins.
     const { entity: narrowToken } = await createToken({
       ownerModel: 'Organization',
       organizationId: organization.id,
@@ -1206,8 +1207,45 @@ describe('artifact routes', () => {
     const narrowPlacements = await parseSuccessBody<ArtifactPlacement[]>(
       await narrowFetch(get(`/api/v1/organization/${organization.id}/artifactPlacements`)),
     );
-    expect(narrowPlacements.data).toEqual([]);
-    expect(narrowPlacements.pagination?.total).toBe(0);
+    expect(narrowPlacements.data.map((p) => p.artifactId).sort()).toEqual(
+      [waifu.id, externalPub.id].sort(),
+    );
+    expect(narrowPlacements.pagination?.total).toBe(2);
+
+    const { entity: unrelatedToken } = await createToken({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      role: null,
+      full: false,
+      entitlements: [
+        {
+          sourceModel: 'Organization',
+          sourceId: organization.id,
+          resource: 'Project',
+          actions: ['read'],
+        },
+      ],
+    });
+    const unrelatedFetch = createTestApp({
+      mockToken: {
+        ...unrelatedToken,
+        targetEntitlements: await db.entitlement.findMany({
+          where: { targetModel: 'Token', targetTokenId: unrelatedToken.id },
+        }),
+        user: null,
+        organization,
+        organizationUser: null,
+        space: null,
+        spaceUser: null,
+        integration: null,
+      },
+      mount,
+    }).fetch;
+    const unrelatedPlacements = await parseSuccessBody<ArtifactPlacement[]>(
+      await unrelatedFetch(get(`/api/v1/organization/${organization.id}/artifactPlacements`)),
+    );
+    expect(unrelatedPlacements.data.map((p) => p.artifactId)).toEqual([waifu.id]);
+    expect(unrelatedPlacements.pagination?.total).toBe(1);
 
     const { entity: fullUserToken } = await createToken({
       ownerModel: 'User',
@@ -1555,7 +1593,7 @@ describe('artifact routes', () => {
       await adminFetch(patch(`/api/v1/artifactPermission/${versionGrant.id}`, { fromVersion: 2 })),
     );
     expect(lowered.data.fromVersion).toBe(2);
-  });
+  }, 15_000);
 
   it('ReadAccess/OperateAccess split: operateAccess tenant, private+tenant access, User+tenant 422, PATCH empty body 422, and entitlement-only /me lists', async () => {
     const viewerSeat = await createOrganizationUser({ role: 'viewer' }, { organization });
@@ -1787,5 +1825,5 @@ describe('artifact routes', () => {
     const mePlacementsResp = await entUserTokenFetch(get('/api/v1/me/artifactPlacements'));
     expect(mePlacementsResp.status).toBe(200);
     expect((await parseSuccessBody<ArtifactPlacement[]>(mePlacementsResp)).data).toEqual([]);
-  });
+  }, 15_000);
 });

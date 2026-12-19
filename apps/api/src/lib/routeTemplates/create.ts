@@ -7,7 +7,7 @@
  */
 import { createRoute as honoCreateRoute, type RouteConfig } from '@hono/zod-openapi';
 import { securityForRoute } from '#/lib/auth/routeSecurity';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteAuthorization } from '#/lib/routeTemplates/types';
 import {
   buildOperationId,
   buildRequest,
@@ -17,7 +17,7 @@ import {
   prepareMiddleware,
 } from '#/lib/routeTemplates/utils';
 
-export const createRoute = <const T extends RouteArgs>(args: T) => {
+export const createRoute = <const T extends RouteArgs>(args: T & RouteAuthorization) => {
   const {
     model,
     submodel,
@@ -25,7 +25,6 @@ export const createRoute = <const T extends RouteArgs>(args: T) => {
     description,
     skipId,
     many,
-    middleware = [],
     admin,
     internal,
     tags,
@@ -33,6 +32,14 @@ export const createRoute = <const T extends RouteArgs>(args: T) => {
   } = args;
 
   const resourceName = submodel || model;
+  const operationId = buildOperationId({
+    action: 'create',
+    model,
+    submodel,
+    many,
+    admin,
+    internal,
+  });
   const routePath = buildRoutePath({ submodel, action, skipId, many, operation: 'create' });
   const routeTags = buildTags({ model, submodel, tags, admin, internal });
   const skipResource = !submodel;
@@ -42,13 +49,17 @@ export const createRoute = <const T extends RouteArgs>(args: T) => {
     ...routeArgs,
     model,
     submodel,
-    operationId: buildOperationId({ action: 'create', model, submodel, many, admin, internal }),
+    operationId,
     method: 'post',
     path: routePath,
     tags: routeTags,
     security: securityForRoute(args),
     description: description ?? `Creates a new ${resourceName}.`,
-    middleware: prepareMiddleware(args, { skipId: skipResource, route: (): RouteConfig => route }),
+    middleware: prepareMiddleware(args, {
+      skipId: skipResource,
+      operationId,
+      route: (): RouteConfig => route,
+    }),
     request: buildRequest({ ...args, skipId: skipIdForRequest }),
     responses: buildResponses(args, 201),
   });

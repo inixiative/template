@@ -13,6 +13,7 @@ export const projectIntegrationUpdateManySettingsRoute = updateRoute({
   model: Modules.projectIntegration,
   submodel: Modules.setting,
   many: true,
+  selfAuthorized: 'projectIntegrationUpdateManySettings',
   bodySchema: settingUpsertItemSchema,
   responseSchema: SettingScalarSchema,
   description: 'Atomically creates or updates a batch of settings for this project integration.',

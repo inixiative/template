@@ -106,11 +106,11 @@ describe('GET /api/v1/organization/:id/inquiries/sent', () => {
   });
 });
 
-describe('POST /api/v1/organization/:id/inquiries — create and send with autoApprove', () => {
+describe('POST /api/v1/organization/:id/inquiries — create and send with autoResolve', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
-  const origAutoApprove = inquiryServices.inviteOrganizationUser.autoApprove;
+  const originalAutoResolve = inquiryServices.inviteOrganizationUser.autoResolve;
 
   beforeEach(async () => {
     const { entity: adminUser } = await createUser();
@@ -127,11 +127,13 @@ describe('POST /api/v1/organization/:id/inquiries — create and send with autoA
   });
 
   beforeEach(() => {
-    inquiryServices.inviteOrganizationUser.autoApprove = async () => true;
+    inquiryServices.inviteOrganizationUser.autoResolve = async () => ({
+      status: InquiryStatus.approved,
+    });
   });
 
   afterEach(() => {
-    inquiryServices.inviteOrganizationUser.autoApprove = origAutoApprove;
+    inquiryServices.inviteOrganizationUser.autoResolve = originalAutoResolve;
   });
 
   afterEach(async () => {
@@ -165,7 +167,7 @@ describe('POST /api/v1/organization/:id/inquiries — create and send with autoA
     expect(membership?.role).toBe('member');
   });
 
-  it('leaves a draft untouched by autoApprove', async () => {
+  it('leaves a draft untouched by autoResolve', async () => {
     const { entity: invitee } = await createUser();
 
     const response = await fetch(

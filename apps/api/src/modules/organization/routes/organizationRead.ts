@@ -10,5 +10,6 @@ import { Modules } from '#/modules/modules';
 
 export const organizationReadRoute = readRoute({
   model: Modules.organization,
+  public: true,
   responseSchema: OrganizationScalarSchema.omit({ tenantPermissionRules: true }).strip(),
 });

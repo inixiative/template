@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates
  */
 import { actionRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { inquiryResponseSchema } from '#/modules/inquiry/schemas/inquiryResponseSchemas';
 import { inquiryVersionSchema } from '#/modules/inquiry/schemas/inquiryVersionSchema';
 import { Modules } from '#/modules/modules';
@@ -17,5 +16,5 @@ export const inquirySendRoute = actionRoute({
   bodySchema: inquiryVersionSchema,
   responseSchema: inquiryResponseSchema,
   description: 'Sends a draft or changes-requested inquiry to the target; no-op if already sent.',
-  middleware: [validatePermission('send')],
+  permission: 'send',
 });

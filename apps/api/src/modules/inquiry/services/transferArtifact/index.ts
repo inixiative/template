@@ -143,8 +143,6 @@ export const transferArtifactService: InquiryService<
     }
   },
 
-  autoApprove: async () => false,
-
   handleApprove: async (_c, inquiry, content, response) => {
     const source = party(inquiry, 'sourceModel');
     const target = party(inquiry, 'targetModel');

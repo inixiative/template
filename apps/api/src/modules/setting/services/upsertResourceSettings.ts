@@ -21,7 +21,7 @@ import type { AppEnv } from '#/types/appEnv';
 
 /**
  * Shared atomic batch writer for all 8 parent-scoped `PATCH /.../settings` routes:
- * 1. Rejects empty arrays (`[]`) and duplicate keys within the batch (422) before auth/locking.
+ * 1. Rejects duplicate keys within the batch (422) before auth/locking; the route refuses an empty list.
  * 2. Authorizes EVERY item upfront (`db:Setting:manage`) — all-or-nothing (403 writes nothing);
  *    a denied key the resource's tree doesn't hold is 422 instead.
  * 3. Sorts keys lexicographically to avoid lock-ordering deadlocks under concurrent writes.
@@ -34,10 +34,6 @@ export const upsertResourceSettings = async (
   resourceModel: SettingResourceModel,
   items: readonly SettingUpsertItem[],
 ): Promise<Setting[]> => {
-  if (items.length === 0) {
-    throw makeError({ status: 422, message: 'At least one setting item is required' });
-  }
-
   const seenKeys = new Set<string>();
   for (const item of items) {
     if (seenKeys.has(item.key)) {

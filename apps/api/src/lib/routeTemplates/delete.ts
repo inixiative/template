@@ -8,7 +8,7 @@
 import { createRoute, type RouteConfig, z } from '@hono/zod-openapi';
 import { securityForRoute } from '#/lib/auth/routeSecurity';
 import { errorResponses } from '#/lib/routeTemplates/errorResponses';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteAuthorization } from '#/lib/routeTemplates/types';
 import {
   buildOperationId,
   buildRequest,
@@ -30,7 +30,7 @@ const singleDeleteRoutePath = (skipId: boolean, action: string | undefined) => {
   return action ? `/{id}/${action}` : '/{id}';
 };
 
-export const deleteRoute = <const T extends RouteArgs>(args: T) => {
+export const deleteRoute = <const T extends RouteArgs>(args: T & RouteAuthorization) => {
   const {
     model,
     submodel,
@@ -38,7 +38,6 @@ export const deleteRoute = <const T extends RouteArgs>(args: T) => {
     description,
     skipId = false,
     many = false,
-    middleware = [],
     admin = false,
     internal = false,
     tags,
@@ -46,6 +45,14 @@ export const deleteRoute = <const T extends RouteArgs>(args: T) => {
   } = args;
 
   const resourceName = submodel || model;
+  const operationId = buildOperationId({
+    action: action ?? 'delete',
+    model,
+    submodel,
+    many,
+    admin,
+    internal,
+  });
   const routePath = many
     ? buildRoutePath({ submodel, action, skipId, many, operation: 'delete' })
     : singleDeleteRoutePath(skipId, action);
@@ -56,14 +63,7 @@ export const deleteRoute = <const T extends RouteArgs>(args: T) => {
     ...routeArgs,
     model,
     submodel,
-    operationId: buildOperationId({
-      action: action ?? 'delete',
-      model,
-      submodel,
-      many,
-      admin,
-      internal,
-    }),
+    operationId,
     method: 'delete',
     path: routePath,
     tags: routeTags,
@@ -71,7 +71,11 @@ export const deleteRoute = <const T extends RouteArgs>(args: T) => {
     description:
       description ??
       (many ? `Deletes ${resourceName} rows by id.` : `Deletes an existing ${resourceName}.`),
-    middleware: prepareMiddleware(args, { skipId: skipId, route: (): RouteConfig => route }),
+    middleware: prepareMiddleware(args, {
+      skipId: skipId,
+      operationId,
+      route: (): RouteConfig => route,
+    }),
     request: (many ? { ...request, body: deleteManyBody } : request) as T['many'] extends true
       ? typeof request & { body: typeof deleteManyBody }
       : typeof request,

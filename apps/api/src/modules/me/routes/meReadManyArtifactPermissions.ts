@@ -17,6 +17,7 @@ export const meReadManyArtifactPermissionsRoute = readRoute({
   submodel: Modules.artifactPermission,
   many: true,
   skipId: true,
+  selfAuthorized: 'meReadManyArtifactPermissions',
   paginate: true,
   filterLens: artifactPermissionListFilterLens,
   description:

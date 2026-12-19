@@ -1,16 +1,16 @@
-# FIN-001: Financial System - Fiat (BACKLOG)
+# FIN-001: Financial System - Fiat
 
-**Status**: 🆕 Not Started
+**Status**: 🚧 In Progress ([PR #329](https://github.com/inixiative/template/pull/329): billing accounts and a provider-agnostic `BillingClient` adapter, Polar.sh first)
 **Assignee**: TBD
-**Priority**: Low (Backlog)
+**Priority**: High
 **Created**: 2026-02-06
-**Updated**: 2026-02-06
+**Updated**: 2026-12-17
 
 ---
 
 ## Overview
 
-Implement traditional fiat payment processing with subscription management, usage metering, invoicing, and multi-currency support. Alternative to Stripe (user expressed :vomit: reaction).
+Implement traditional fiat payment processing with subscription management, usage metering, invoicing, and multi-currency support.
 
 ## Potential Providers
 
@@ -33,7 +33,6 @@ Implement traditional fiat payment processing with subscription management, usag
 
 ## Reference
 
-- User note: "I know stripe is the go to but... :vomit:"
 - TODO.md: Line 22 (Missing Deps - `stripe`)
 
 ## Related Tickets

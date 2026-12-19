@@ -23,6 +23,7 @@ import {
   type Violation,
 } from './ciRuleRunner';
 import {
+  callNameOf,
   enclosingDeclarationName,
   memberAccessName,
   parseTsxSource,
@@ -53,13 +54,6 @@ const isNullFilterExpression = (expression: ts.Expression): boolean => {
     }
   }
   return false;
-};
-
-const callNameOf = (call: ts.CallExpression): string | null => {
-  const callee = unwrapExpression(call.expression);
-  if (ts.isIdentifier(callee)) return callee.text;
-  const access = memberAccessName(callee);
-  return access ? access.name : null;
 };
 
 const isFindForUpdateWhereArgument = (node: ts.Node, parent: ts.Node): boolean =>

@@ -18,6 +18,7 @@ const responseSchema = OrganizationScalarSchema.extend({
 
 export const organizationCreateRoute = createRoute({
   model: Modules.organization,
+  selfAuthorized: 'organizationCreate',
   bodySchema: OrganizationScalarInputSchema.pick({ name: true, slug: true }),
   responseSchema,
 });
