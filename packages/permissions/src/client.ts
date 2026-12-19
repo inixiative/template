@@ -16,9 +16,9 @@ import {
 import { ActorModel } from '@template/db/schemaMap';
 
 export {
+  applyPermissions,
   coversEntitlement,
   delegate,
-  installPermissions,
   permixOf,
   wellFormedEntitlements,
 } from '@inixiative/permissions';

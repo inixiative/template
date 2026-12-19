@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses primitive:authz
  */
-import { fieldOf } from '@inixiative/field-map';
+import { hasModelColumn } from '@inixiative/field-map';
 import { andWhere, executePrismaPlan, toPrisma } from '@inixiative/json-rules';
 import {
   type AccessorName,
@@ -40,7 +40,7 @@ import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import type { AppEnv } from '#/types/appEnv';
 
 const RESOURCES_WITH_PERMISSION_RULES = modelNames
-  .filter((modelName) => fieldOf(prismaMap, modelName, 'permissionRules') !== undefined)
+  .filter((modelName) => hasModelColumn(prismaMap, modelName, 'permissionRules'))
   .map((modelName) => resourceOfModel(modelName));
 
 const reflectAdmittedRecords = makeAdmittedRecords(schemaMap, {

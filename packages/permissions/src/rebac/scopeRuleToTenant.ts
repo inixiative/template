@@ -4,9 +4,9 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma
  */
-import { hasColumn as fieldHasColumn, fieldOf } from '@inixiative/field-map';
+import { hasModelColumn, hasToOneRelation } from '@inixiative/field-map';
 import type { Condition } from '@inixiative/json-rules';
-import type { ActionRule } from '@inixiative/permissions';
+import { type ActionRule, orActionRules, ruleFieldEqualsValue } from '@inixiative/permissions';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { ownerAxisField } from '@template/db/registries/carriedOwnerKeys';
 import {
@@ -22,24 +22,12 @@ import {
 import { relationsToTenantOnSides } from '@template/db/utils/tenantRowsAbove';
 import { ownSideRelationsOf } from '@template/permissions/rebac/ownSideCheck';
 import { isNull, kindRules, rowIsThereAnd } from '@template/permissions/rebac/rebacSchemaRules';
-import { fieldIs } from '@template/permissions/transitions/utils';
 
-const hasToOneRelation = (model: ModelName, name: string): boolean => {
-  const field = fieldOf(prismaMap, model, name);
-  return Boolean(field && field.kind === 'object' && !field.isList);
+const allowedKindsByTenantModel: Record<BindableOwnerModel, readonly BindableOwnerModel[]> = {
+  User: ['User'],
+  Organization: ['Organization', 'Space'],
+  Space: ['Space'],
 };
-
-const hasModelColumn = (model: ModelName, name: string): boolean => {
-  const field = fieldOf(prismaMap, model, name);
-  return Boolean(field && fieldHasColumn(field));
-};
-
-const ruleFieldEqualsId = (field: string, tenantId: string): ActionRule => ({
-  rule: fieldIs(field, tenantId),
-});
-
-const allowedKindsForTenant = (tenantModel: BindableOwnerModel): readonly BindableOwnerModel[] =>
-  tenantModel === 'Organization' ? ['Organization', 'Space'] : [tenantModel];
 
 const axisKindGuard = (
   resource: string,
@@ -53,7 +41,7 @@ const axisKindGuard = (
       `cannot scope tenant rule for ${resource}: axis \`${axis.field}\` accepts none of ${allowed.join(', ')}`,
     );
   }
-  return kindRules.ruleKindIsOneOf(resource, axis.field, [...matched]);
+  return kindRules.ruleKindIsOneOf(resource, axis.field, matched);
 };
 
 const scopeRuleToTenantOnSide = (
@@ -69,7 +57,7 @@ const scopeRuleToTenantOnSide = (
       `cannot scope ${tenantModel}:${tenantId} rule for ${resource}: missing own-side check`,
     );
   }
-  const allowedKinds = allowedKindsForTenant(tenantModel);
+  const allowedKinds = allowedKindsByTenantModel[tenantModel];
   const axes = axesOtherThanOwnerOf(model);
   const sideGuards: ActionRule[] = sideRelations.map((sideRelation) => {
     const axis = axes.find(
@@ -83,14 +71,63 @@ const scopeRuleToTenantOnSide = (
     return {
       all: [
         axisKindGuard(resource, axis, allowedKinds),
-        ruleFieldEqualsId(`${sideRelation}.id`, tenantId),
+        ruleFieldEqualsValue(`${sideRelation}.id`, tenantId),
       ],
     };
   });
-  const [onlySideGuard] = sideGuards;
-  const sideGuard: ActionRule =
-    sideGuards.length === 1 && onlySideGuard ? onlySideGuard : { any: sideGuards };
-  return { all: [sideGuard, rule] };
+  return { all: [orActionRules(sideGuards), rule] };
+};
+
+type AboveGuardContext = {
+  tenantId: string;
+  resource: string;
+  model: ModelName;
+  ownerAxis: PolymorphicAxis | undefined;
+};
+
+const aboveGuardByTenantModel: Record<
+  BindableOwnerModel,
+  (context: AboveGuardContext) => ActionRule[]
+> = {
+  Space: ({ tenantId, resource, model }) => {
+    if (!hasToOneRelation(prismaMap, model, 'space')) {
+      throw new Error(
+        `cannot scope Space:${tenantId} rule for ${resource}: missing space relation`,
+      );
+    }
+    return [ruleFieldEqualsValue('space.id', tenantId)];
+  },
+  Organization: ({ tenantId, resource, model }) => {
+    const branches: ActionRule[] = [
+      ...(hasToOneRelation(prismaMap, model, 'organization')
+        ? [ruleFieldEqualsValue('organization.id', tenantId)]
+        : []),
+      ...(hasToOneRelation(prismaMap, model, 'space')
+        ? [ruleFieldEqualsValue('space.organization.id', tenantId)]
+        : []),
+    ];
+    if (!branches.length) {
+      throw new Error(
+        `cannot scope Organization:${tenantId} rule for ${resource}: missing organization/space relation`,
+      );
+    }
+    return [orActionRules(branches)];
+  },
+  User: ({ tenantId, resource, model, ownerAxis }) => {
+    if (!hasToOneRelation(prismaMap, model, 'user')) {
+      throw new Error(`cannot scope User:${tenantId} rule for ${resource}: missing user relation`);
+    }
+    const absentTenants: Condition[] = ownerAxis
+      ? []
+      : [
+          ...(hasModelColumn(prismaMap, model, 'organizationId') ? [isNull('organizationId')] : []),
+          ...(hasModelColumn(prismaMap, model, 'spaceId') ? [isNull('spaceId')] : []),
+        ];
+    return [
+      ...(absentTenants.length ? [rowIsThereAnd('id', ...absentTenants)] : []),
+      ruleFieldEqualsValue('user.id', tenantId),
+    ];
+  },
 };
 
 const scopeRuleToTenantAbove = (
@@ -104,52 +141,15 @@ const scopeRuleToTenantAbove = (
     (axis) => axis.field === ownerAxisField,
   );
   const ownerGuards = ownerAxis
-    ? [axisKindGuard(resource, ownerAxis, allowedKindsForTenant(tenantModel))]
+    ? [axisKindGuard(resource, ownerAxis, allowedKindsByTenantModel[tenantModel])]
     : [];
-
-  if (tenantModel === 'Space') {
-    if (!hasToOneRelation(model, 'space')) {
-      throw new Error(
-        `cannot scope Space:${tenantId} rule for ${resource}: missing space relation`,
-      );
-    }
-    return { all: [...ownerGuards, ruleFieldEqualsId('space.id', tenantId), rule] };
-  }
-
-  if (tenantModel === 'Organization') {
-    const branches: ActionRule[] = [
-      ...(hasToOneRelation(model, 'organization')
-        ? [ruleFieldEqualsId('organization.id', tenantId)]
-        : []),
-      ...(hasToOneRelation(model, 'space')
-        ? [ruleFieldEqualsId('space.organization.id', tenantId)]
-        : []),
-    ];
-    const [onlyBranch] = branches;
-    if (!onlyBranch) {
-      throw new Error(
-        `cannot scope Organization:${tenantId} rule for ${resource}: missing organization/space relation`,
-      );
-    }
-    const organizationGuard: ActionRule = branches.length === 1 ? onlyBranch : { any: branches };
-    return { all: [...ownerGuards, organizationGuard, rule] };
-  }
-
-  if (!hasToOneRelation(model, 'user')) {
-    throw new Error(`cannot scope User:${tenantId} rule for ${resource}: missing user relation`);
-  }
-  if (ownerAxis) {
-    return { all: [...ownerGuards, ruleFieldEqualsId('user.id', tenantId), rule] };
-  }
-
-  const absentTenants: Condition[] = [
-    ...(hasModelColumn(model, 'organizationId') ? [isNull('organizationId')] : []),
-    ...(hasModelColumn(model, 'spaceId') ? [isNull('spaceId')] : []),
-  ];
-  const userGuard: ActionRule = absentTenants.length
-    ? rowIsThereAnd('id', fieldIs('user.id', tenantId), ...absentTenants)
-    : ruleFieldEqualsId('user.id', tenantId);
-  return { all: [userGuard, rule] };
+  const tenantGuards = aboveGuardByTenantModel[tenantModel]({
+    tenantId,
+    resource,
+    model,
+    ownerAxis,
+  });
+  return { all: [...ownerGuards, ...tenantGuards, rule] };
 };
 
 /** Wrap a tenant's `ActionRule` on `resource` in the guard restricting it to records governed by that tenant. */

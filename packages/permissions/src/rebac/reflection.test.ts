@@ -7,8 +7,8 @@ import { modelNames, resourceOfModel } from '@template/db/utils/modelNames';
 import { relationsToTenantOnSides } from '@template/db/utils/tenantRowsAbove';
 import {
   ActorModel,
+  applyPermissions,
   createPermissions,
-  installPermissions,
   permissionsOfUser,
 } from '@template/permissions';
 import { admittedActors, admittedRecords, check } from '@template/permissions/rebac';
@@ -36,7 +36,7 @@ const createUserPermix = async (
 ) => {
   const permix = createPermissions();
   permix.setActor({ model: ActorModel.User, record: { id: userId } });
-  await installPermissions(permix, permissionsOfUser(userId, organizations, spaces));
+  await applyPermissions(permix, permissionsOfUser(userId, organizations, spaces));
   return permix;
 };
 

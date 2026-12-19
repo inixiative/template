@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { HydratedRecord } from '@template/db';
 import type { Role } from '@template/db/generated/client/enums';
-import { ActorModel, createPermissions, installPermissions } from '@template/permissions/client';
+import { ActorModel, applyPermissions, createPermissions } from '@template/permissions/client';
 import { canGrantEntitlement } from '@template/permissions/rebac/canGrantEntitlement';
 import { check } from '@template/permissions/rebac/check';
 import { tenantPermissionRulesSchema } from '@template/permissions/rebac/permissionRulesSchema';
@@ -16,7 +16,7 @@ const receiver = (tenantPermissionRules?: Rules) => ({ id: 'o2', tenantPermissio
 
 const reads = async (seat: { o1?: Role; o2?: Role }, inquiry: object) => {
   const permix = createPermissions();
-  await installPermissions(
+  await applyPermissions(
     permix,
     permissionsOfUser(
       'u1',

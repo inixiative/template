@@ -5,7 +5,12 @@
  * @uses infrastructure:prisma
  */
 import { separatedKey } from '@inixiative/field-map';
-import { type ActionRule, type AdditionalRules, validateActionRule } from '@inixiative/permissions';
+import {
+  type ActionRule,
+  type AdditionalRules,
+  orActionRules,
+  validateActionRule,
+} from '@inixiative/permissions';
 import type { BindableOwnerModel } from '@template/db/registries/polymorphicAxisPointsAt';
 import { reasonRuleIsOffItsOwnSide } from '@template/permissions/rebac/ownSideCheck';
 import { scopeRuleToTenant } from '@template/permissions/rebac/scopeRuleToTenant';
@@ -39,14 +44,6 @@ type ScopedTenantPermissionRulesOptions = {
   onInvalidTenantPermissionRule?: (info: InvalidTenantPermissionRule) => void;
 };
 
-const orActionRules = (existing: ActionRule | undefined, next: ActionRule): ActionRule => {
-  if (!existing) return next;
-  if (isPlainObject(existing) && Array.isArray((existing as { any?: unknown }).any)) {
-    return { any: [...(existing as { any: ActionRule[] }).any, next] };
-  }
-  return { any: [existing, next] };
-};
-
 const reportOrThrowInvalidTenantPermissionRule = (
   options: ScopedTenantPermissionRulesOptions,
   info: InvalidTenantPermissionRule,
@@ -60,11 +57,6 @@ const reportOrThrowInvalidTenantPermissionRule = (
   );
 };
 
-const rulesForExtendableActions = (
-  extendableActions: ReadonlySet<string>,
-  rules: Record<string, ActionRule>,
-): Record<string, ActionRule> => pickBy(rules, (_, action) => extendableActions.has(action));
-
 const addScopedTenantRulesForResource = (
   additionalRules: AdditionalRules,
   tenant: TenantPermissionRulesRow,
@@ -73,7 +65,7 @@ const addScopedTenantRulesForResource = (
   rules: Record<string, ActionRule>,
   options: ScopedTenantPermissionRulesOptions,
 ) => {
-  const extendableRules = rulesForExtendableActions(extendableActions, rules);
+  const extendableRules = pickBy(rules, (_, action) => extendableActions.has(action));
   const rowRuleShapesToValidate: readonly (Record<string, ActionRule> | undefined)[] = [
     undefined,
     ...(options.rowRuleShapes?.[resource] ?? []),
@@ -99,7 +91,7 @@ const addScopedTenantRulesForResource = (
     const existingForResource = additionalRules[resource];
     const candidateResourceRules: Record<string, ActionRule> = {
       ...existingForResource,
-      [action]: orActionRules(existingForResource?.[action], scopedRule),
+      [action]: orActionRules([existingForResource?.[action], scopedRule]),
     };
     const candidateAdditionalRules = [extendableRules, candidateResourceRules];
 

@@ -7,7 +7,7 @@
       "dependencies": {
         "@inixiative/api-client": "^0.2.8",
         "@inixiative/infra": "^0.3.8",
-        "@inixiative/json-rules": "^4.11.0",
+        "@inixiative/json-rules": "^4.13.0",
         "@inixiative/vcr": "^0.1.0",
         "ink": "^6.8.0",
         "ink-select-input": "^6.2.0",
@@ -82,9 +82,9 @@
         "@aws-sdk/s3-presigned-post": "^3.1054.0",
         "@aws-sdk/s3-request-presigner": "^3.1054.0",
         "@hono/zod-openapi": "^1.6.3",
-        "@inixiative/field-map": "^0.1.3",
+        "@inixiative/field-map": "^0.2.0",
         "@inixiative/integrations": "^0.7.0",
-        "@inixiative/json-rules": "^4.11.0",
+        "@inixiative/json-rules": "^4.13.0",
         "@inixiative/transitions": "^0.10.1",
         "@sentry/bun": "^10.42.0",
         "@simplewebauthn/server": "^14.1.0",
@@ -174,9 +174,9 @@
       "name": "@template/db",
       "version": "0.0.1",
       "dependencies": {
-        "@inixiative/field-map": "^0.1.3",
-        "@inixiative/json-rules": "^4.11.0",
-        "@inixiative/permissions": "^1.1.0",
+        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/json-rules": "^4.13.0",
+        "@inixiative/permissions": "^1.3.0",
         "@prisma/adapter-pg": "^7.10.1",
         "@prisma/client": "^7.10.1",
         "@supercharge/promise-pool": "^3.3.0",
@@ -204,8 +204,8 @@
       "name": "@template/email",
       "version": "0.0.1",
       "dependencies": {
-        "@inixiative/field-map": "^0.1.2",
-        "@inixiative/json-rules": "^4.11.0",
+        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/json-rules": "^4.13.0",
         "@inixiative/rules-builder": "^0.41.0",
         "@inixiative/vcr": "^0.1.0",
         "@template/db": "workspace:*",
@@ -227,8 +227,8 @@
       "name": "@template/permissions",
       "version": "0.0.1",
       "dependencies": {
-        "@inixiative/field-map": "^0.1.3",
-        "@inixiative/permissions": "^1.1.0",
+        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/permissions": "^1.3.0",
         "@inixiative/transitions": "^0.10.0",
         "@template/db": "workspace:*",
         "@template/shared": "workspace:*",
@@ -241,8 +241,8 @@
       "version": "0.0.0",
       "dependencies": {
         "@hey-api/client-fetch": "^0.13.1",
-        "@inixiative/field-map": "^0.1.2",
-        "@inixiative/json-rules": "^4.11.0",
+        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/json-rules": "^4.13.0",
         "@template/shared": "workspace:*",
         "lodash-es": "^4.18.1",
       },
@@ -260,9 +260,9 @@
       "version": "0.0.1",
       "dependencies": {
         "@hey-api/client-fetch": "^0.13.1",
-        "@inixiative/field-map": "^0.1.2",
+        "@inixiative/field-map": "^0.2.0",
         "@inixiative/integrations": "^0.7.0",
-        "@inixiative/json-rules": "^4.11.0",
+        "@inixiative/json-rules": "^4.13.0",
         "@opentelemetry/api": "^1.9.0",
         "@opentelemetry/api-logs": "^0.218.0",
         "@opentelemetry/context-async-hooks": "^2.6.0",
@@ -670,15 +670,15 @@
 
     "@inixiative/config": ["@inixiative/config@0.5.282", "", { "peerDependencies": { "@biomejs/biome": ">=2.5.0", "tsup": ">=8.5.0", "typescript": ">=6.0.0" }, "optionalPeers": ["@biomejs/biome", "tsup", "typescript"], "bin": { "inixiative-config": "dist/cli.js" } }, "sha512-kwn997u04OC/7rZWxaV8GPX2lkLKvYi91/TrC2Ad8xzSFBVeVCPJ8RpSWudI989/7H3SbwqUk3qGENtgoMsXvg=="],
 
-    "@inixiative/field-map": ["@inixiative/field-map@0.1.3", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-cAWsaR15FvHQPLQKo6KSl4RQHvhfWJCXcen8FtqUFB5z+Yf4aMmogY1VYqqsE58rD9pcrTuzyo+dnjKCTwJRmQ=="],
+    "@inixiative/field-map": ["@inixiative/field-map@0.2.0", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-08B3Qm8wQ6E5VCMVD9UJbpVQ7UULulky5KGlLREH7F+ynj5ksrnkg4kSMRHs/s/qI7lU6RYMhoLm6XuasCJYgg=="],
 
     "@inixiative/infra": ["@inixiative/infra@0.3.8", "", { "dependencies": { "@inixiative/api-client": "^0.2.8" }, "peerDependencies": { "zod": "^4.3.6" } }, "sha512-CQID9uAHS9w2nCrQ2G34Lqk9zguGjgQfZiA50m/PhvSILwoOAqyLRxpjJVik++Xk4X3rD9o0yQMpS3SqZAYtNg=="],
 
     "@inixiative/integrations": ["@inixiative/integrations@0.7.0", "", { "dependencies": { "@inixiative/api-client": "^0.2.8", "@inixiative/signet": "^0.37.0", "jose": "^6.2.3" }, "peerDependencies": { "@inixiative/json-rules": "^4.2.0", "zod": "^4.3.6" } }, "sha512-eO4dl/qIxFH767TIuKMkNRMGsU2HtyfU8kghOrq03A229a9UWnt18mDSNzJcC1zVIrq2JJ6bVhbBSzjpAMq8Xg=="],
 
-    "@inixiative/json-rules": ["@inixiative/json-rules@4.11.0", "", { "dependencies": { "@date-fns/tz": "^1.4.1", "@inixiative/field-map": "^0.1.2", "date-fns": "^4.4.0", "fastest-levenshtein": "^1.0.16", "re2js": "^2.8.6" }, "peerDependencies": { "@prisma/client": ">=6.0.0", "typescript": ">=6.0.0" }, "optionalPeers": ["@prisma/client", "typescript"] }, "sha512-NMkqeuBMDpTZ9J8qxXJ72T2ZiatZwbcuWkNy5ZeMZTn1A3MwSd1Vh8sdTKemQR8dBkeJxaFC/w+/ceI14wDWJg=="],
+    "@inixiative/json-rules": ["@inixiative/json-rules@4.13.0", "", { "dependencies": { "@date-fns/tz": "^1.4.1", "@inixiative/field-map": "^0.1.3", "date-fns": "^4.4.0", "fastest-levenshtein": "^1.0.16", "re2js": "^2.8.6" }, "peerDependencies": { "@prisma/client": ">=6.0.0", "typescript": ">=6.0.0" }, "optionalPeers": ["@prisma/client", "typescript"] }, "sha512-6aXdoUNHLSRcuywk3ulm/nkKFnF8X1/CgT8ft3vqQfpmVnhxx+/VcRrnhJlz9ryh4qxq9F+67hqVEEjjFt/zrQ=="],
 
-    "@inixiative/permissions": ["@inixiative/permissions@1.1.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2", "@inixiative/json-rules": "^4.11.0", "lodash-es": "^4.17.21" }, "peerDependencies": { "typescript": ">=6.0.0" }, "optionalPeers": ["typescript"] }, "sha512-wRa/JxLCnqZcrVQ/nB4iHD9j0FZRiMExF+D4YstZBLf7tIHDYZnWlV5Gc7U/9YvubrPXGVQvGT+0oCLZnlC+9g=="],
+    "@inixiative/permissions": ["@inixiative/permissions@1.3.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.3", "@inixiative/json-rules": "^4.13.0", "lodash-es": "^4.17.21" }, "peerDependencies": { "typescript": ">=6.0.0" }, "optionalPeers": ["typescript"] }, "sha512-v1kbjXl/sZsADZsiObVzpqHHrSA7tKS11PtF1tZjrYdwwdV3hqkBX3fIfhvp5ALxwCG4bOCGUo3IjIRzmxlzHQ=="],
 
     "@inixiative/rules-builder": ["@inixiative/rules-builder@0.41.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2", "lodash-es": "^4.18.1" }, "peerDependencies": { "@inixiative/json-rules": "^4.9.3", "@inixiative/permissions": "^0.30.0", "react": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["@inixiative/permissions"] }, "sha512-h2PVswTpRxBtxvY5SJ/n2WIbpYfEftGQZwl7gynudWctHLYVtq1oj9yLQeOpLz6R4+AB7/ISggHt2+vjCYVsug=="],
 
@@ -2566,7 +2566,15 @@
 
     "@hey-api/shared/semver": ["semver@7.7.4", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA=="],
 
+    "@inixiative/json-rules/@inixiative/field-map": ["@inixiative/field-map@0.1.3", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-cAWsaR15FvHQPLQKo6KSl4RQHvhfWJCXcen8FtqUFB5z+Yf4aMmogY1VYqqsE58rD9pcrTuzyo+dnjKCTwJRmQ=="],
+
+    "@inixiative/permissions/@inixiative/field-map": ["@inixiative/field-map@0.1.3", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-cAWsaR15FvHQPLQKo6KSl4RQHvhfWJCXcen8FtqUFB5z+Yf4aMmogY1VYqqsE58rD9pcrTuzyo+dnjKCTwJRmQ=="],
+
+    "@inixiative/rules-builder/@inixiative/field-map": ["@inixiative/field-map@0.1.3", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-cAWsaR15FvHQPLQKo6KSl4RQHvhfWJCXcen8FtqUFB5z+Yf4aMmogY1VYqqsE58rD9pcrTuzyo+dnjKCTwJRmQ=="],
+
     "@inixiative/rules-builder/@inixiative/permissions": ["@inixiative/permissions@0.30.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2", "@inixiative/json-rules": "^4.7.0", "lodash-es": "^4.17.21" }, "peerDependencies": { "typescript": ">=6.0.0" }, "optionalPeers": ["typescript"] }, "sha512-Tyb9mc62d0MvHNp9/8IOjvUUgQ8DfIRIcCWuH3djKImx1UZr5LAdmq4on0w4a1Wj6ejkyexgcpuui3Q6PaUyGQ=="],
+
+    "@inixiative/signet/@inixiative/field-map": ["@inixiative/field-map@0.1.3", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-cAWsaR15FvHQPLQKo6KSl4RQHvhfWJCXcen8FtqUFB5z+Yf4aMmogY1VYqqsE58rD9pcrTuzyo+dnjKCTwJRmQ=="],
 
     "@inixiative/transitions/@inixiative/permissions": ["@inixiative/permissions@0.30.0", "", { "dependencies": { "@inixiative/field-map": "^0.1.2", "@inixiative/json-rules": "^4.7.0", "lodash-es": "^4.17.21" }, "peerDependencies": { "typescript": ">=6.0.0" }, "optionalPeers": ["typescript"] }, "sha512-Tyb9mc62d0MvHNp9/8IOjvUUgQ8DfIRIcCWuH3djKImx1UZr5LAdmq4on0w4a1Wj6ejkyexgcpuui3Q6PaUyGQ=="],
 
@@ -2763,6 +2771,8 @@
     "wrap-ansi-cjs/string-width": ["string-width@4.2.3", "", { "dependencies": { "emoji-regex": "^8.0.0", "is-fullwidth-code-point": "^3.0.0", "strip-ansi": "^6.0.1" } }, "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g=="],
 
     "wrap-ansi-cjs/strip-ansi": ["strip-ansi@6.0.1", "", { "dependencies": { "ansi-regex": "^5.0.1" } }, "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="],
+
+    "@inixiative/transitions/@inixiative/permissions/@inixiative/field-map": ["@inixiative/field-map@0.1.3", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-cAWsaR15FvHQPLQKo6KSl4RQHvhfWJCXcen8FtqUFB5z+Yf4aMmogY1VYqqsE58rD9pcrTuzyo+dnjKCTwJRmQ=="],
 
     "@opentelemetry/otlp-transformer/@opentelemetry/core/@opentelemetry/api": ["@opentelemetry/api@1.9.1", "", {}, "sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q=="],
 

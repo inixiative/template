@@ -8,16 +8,16 @@ import type { BindableOwnerModel } from '@template/db/registries/polymorphicAxis
 import { modelOfResource } from '@template/db/utils/modelNames';
 import { relationsToTenantOnSides } from '@template/db/utils/tenantRowsAbove';
 import { StandardAction } from '@template/permissions/client';
+import type { RelationCheck } from '@template/permissions/rebac/types';
 import { isPlainObject } from 'lodash-es';
 
 const standardActions: readonly string[] = Object.values(StandardAction);
 
-type StandardActionRelationCheck = { rel: string; action: string };
-
-const isStandardActionRelationCheck = (part: unknown): part is StandardActionRelationCheck =>
+const isStandardActionRelationCheck = (part: unknown): part is RelationCheck =>
   isPlainObject(part) &&
-  typeof (part as StandardActionRelationCheck).rel === 'string' &&
-  standardActions.includes((part as StandardActionRelationCheck).action);
+  typeof (part as RelationCheck).rel === 'string' &&
+  typeof (part as RelationCheck).action === 'string' &&
+  standardActions.includes((part as RelationCheck).action);
 
 const ownSidesOf = (tenantModel: BindableOwnerModel, resource: string): string[] =>
   relationsToTenantOnSides(modelOfResource(resource), tenantModel);
