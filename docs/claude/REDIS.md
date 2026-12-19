@@ -314,11 +314,17 @@ transaction reads through it:
 - The first read of each key fixes its value for the transaction until a local write marks that key.
   Single and batch reads share the same overlay. Each reader gets a fresh copy, including after a
   shared cache change or expiry. Keys first read at different times can reflect different versions.
-- On a Redis hit the overlay keeps the serialized payload in memory until the transaction ends.
-  This avoids repeated Redis reads. A hit alone never publishes at commit or extends the Redis TTL.
-- On a miss the transaction computes `fn` on its own client and keeps the value in the overlay with
-  the key's generation, read before `fn` runs. Nothing reaches Redis before commit, so a rollback leaves
-  nothing behind.
+- On a hit, Redis already has the value. The overlay keeps the serialized payload so later reads
+  can reuse it locally. Writing it back could extend its lifetime or overwrite a newer value.
+  `commitEntries` requires both a generation and a positive TTL to publish, so either field
+  below is enough to prevent a write.
+  - `generation: null` means the transaction has no newly computed result to publish.
+  - `ttlSeconds: 0` means there is no new Redis lifetime to assign. If the key has ten seconds
+    left in Redis, its countdown continues. The local copy lasts until the transaction ends or
+    a local write marks the key.
+- On a miss, the transaction runs `fn` on its own client to produce the missing value. It records
+  the key's generation before running `fn` so it can check at commit whether another writer
+  invalidated the result. A rollback discards the local copy without publishing it.
 - The clear-cache hook marks the keys a write invalidates (`queueCacheClear`, which calls
   `markCacheWritten`). A mark also drops any value the overlay holds for that key. A marked key skips the
   shared cache and recomputes, so the transaction reads its own writes. `markCacheWritten` throws
