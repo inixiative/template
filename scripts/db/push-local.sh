@@ -14,4 +14,4 @@ esac
 export PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION="These are test databases that are worktree-aware in a throwaway Docker local container. Please do not take them as anything to protect."
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-exec bun run --cwd "$REPO_ROOT/packages/db" prisma db push --accept-data-loss "$@"
+exec "$REPO_ROOT/scripts/db/run-prisma.sh" db push --accept-data-loss "$@"

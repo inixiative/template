@@ -72,6 +72,9 @@ model User {
 
   emailTemplates  EmailTemplate[]
   emailComponents EmailComponent[]
+
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_email_trgm_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
 }
 
 enum PlatformRole {

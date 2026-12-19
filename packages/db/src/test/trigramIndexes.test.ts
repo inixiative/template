@@ -1,0 +1,83 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
+import { createUser } from '@template/db/test/factories';
+import { cleanupTouchedTables } from '@template/db/test/testTracker';
+
+type PlanNode = {
+  'Index Name'?: string;
+  Plans?: PlanNode[];
+};
+
+type PlanEnvelope = {
+  Plan: PlanNode;
+};
+
+const EXPECTED_TRIGRAM_INDEXES = [
+  'Contact_valueKey_trgm_idx',
+  'Organization_name_trgm_idx',
+  'Project_name_trgm_idx',
+  'Space_name_trgm_idx',
+  'User_email_trgm_idx',
+  'User_name_trgm_idx',
+];
+
+const indexNamesInPlan = (node: PlanNode): string[] => {
+  const names: string[] = [];
+  if (node['Index Name']) names.push(node['Index Name']);
+  for (const child of node.Plans ?? []) {
+    names.push(...indexNamesInPlan(child));
+  }
+  return names;
+};
+
+const fetchTrigramIndexes = () =>
+  db.$queryRaw<
+    { indexname: string; indexdef: string }[]
+  >`SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexdef LIKE '%gin_trgm_ops%' ORDER BY indexname`;
+
+const fetchPlannedIndexNames = (pattern: string) =>
+  db.txn(async () => {
+    await db.$executeRaw`SET LOCAL enable_seqscan = off`;
+    const rows = await db.$queryRaw<
+      { 'QUERY PLAN': PlanEnvelope[] }[]
+    >`EXPLAIN (FORMAT JSON) SELECT "id" FROM "User" WHERE ("name" ILIKE ${pattern} OR "email" ILIKE ${pattern})`;
+    const plan = rows[0]?.['QUERY PLAN']?.[0]?.Plan;
+    return plan ? indexNamesInPlan(plan) : [];
+  });
+
+describe('pg_trgm extension and trigram indexes', () => {
+  afterEach(async () => {
+    await cleanupTouchedTables(db);
+  });
+
+  it('provisions trigram GIN indexes on the hot searchable text columns', async () => {
+    const rows = await fetchTrigramIndexes();
+    const indexNames = rows.map((row) => row.indexname);
+    expect(indexNames).toEqual(expect.arrayContaining(EXPECTED_TRIGRAM_INDEXES));
+    for (const row of rows) {
+      expect(row.indexdef).toContain('USING gin');
+      expect(row.indexdef).toContain('gin_trgm_ops');
+    }
+  });
+
+  it('uses trigram indexes for case-insensitive OR contains search', async () => {
+    const { entity: user } = await createUser({
+      name: 'Phil Alexander Smith',
+      email: 'phil.alexander.smith@example.com',
+    });
+
+    const plannedIndexes = await fetchPlannedIndexNames('%alexander%');
+    expect(plannedIndexes).toContain('User_name_trgm_idx');
+    expect(plannedIndexes).toContain('User_email_trgm_idx');
+
+    const matchedUsers = await db.user.findMany({
+      where: {
+        OR: [
+          { name: { contains: 'alexander', mode: 'insensitive' } },
+          { email: { contains: 'alexander', mode: 'insensitive' } },
+        ],
+      },
+    });
+    expect(matchedUsers.map((row) => row.id)).toEqual([user.id]);
+  });
+});

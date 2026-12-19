@@ -72,7 +72,10 @@ const config = (stagingEnabled: boolean) => ({
 
 beforeAll(async () => {
   for (const name of Object.values(databaseNames)) await admin.unsafe(`CREATE DATABASE "${name}"`);
-  await prisma(['db', 'push'], databaseUrls.prod);
+  await execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:push'], {
+    encoding: 'utf-8',
+    env: { ...process.env, DATABASE_URL: databaseUrls.prod },
+  });
 }, 60_000);
 
 afterAll(async () => {
