@@ -31,8 +31,17 @@ export const onOverlayKey = <T>(
 ): Promise<T> => {
   let queue = overlay.queues.get(key);
   if (!queue) {
-    queue = makeSerializedQueue();
+    queue = makeSerializedQueue({ onError: () => {} });
     overlay.queues.set(key, queue);
   }
   return queue.run(fn);
 };
+
+export const onOverlayKeys = <T>(
+  overlay: CacheOverlay,
+  keys: readonly string[],
+  fn: () => Promise<T>,
+): Promise<T> =>
+  [...new Set(keys)]
+    .sort()
+    .reduceRight<() => Promise<T>>((next, key) => () => onOverlayKey(overlay, key, next), fn)();

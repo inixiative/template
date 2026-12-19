@@ -7,7 +7,7 @@
 import type { singleFlightLock } from '@template/db/lock/singleFlight/singleFlightLock';
 import { fetchCachedValue } from '@template/db/redis/cache/fetchCachedValue';
 import { cacheAccessor } from '@template/db/redis/cache/telemetry/cacheAccessor';
-import type { CacheResult } from '@template/db/redis/cache/telemetry/withCacheSpan';
+import type { CacheReadResult } from '@template/db/redis/cache/telemetry/withCacheSpan';
 import type { redisClient } from '@template/db/redis/client';
 import { log } from '@template/shared/logger';
 import { recordDuration } from '@template/shared/telemetry';
@@ -23,7 +23,7 @@ export const acquireSingleFlight = async <T>(
   redis: ReturnType<typeof redisClient>,
   key: string,
   lock: ReturnType<typeof singleFlightLock>,
-  setResult: (result: CacheResult) => void,
+  setResult: (result: CacheReadResult) => void,
 ): Promise<SingleFlight<T>> => {
   let holdsLock = false;
   let lockUnavailable = false;
@@ -53,7 +53,16 @@ export const acquireSingleFlight = async <T>(
           log.error(`Cache lock error for key ${key}:`, error);
           break;
         }
-        if (holdsLock) break;
+        if (holdsLock) {
+          const recheck = await fetchCachedValue<T>(redis, key);
+          if (recheck.result === 'hit') {
+            await lock.release();
+            setResult('hit');
+            return { result: 'hit', value: recheck.value };
+          }
+          if (recheck.result === 'error') setResult('error');
+          break;
+        }
       }
     } finally {
       recordDuration('cache.lock.wait', (performance.now() - waitStarted) / 1000, {
