@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { check as checkCondition, Operator } from '@inixiative/json-rules';
+import { validateActionRule } from '@inixiative/permissions';
 import type { HydratedRecord } from '@template/db';
+import { BINDABLE_OWNER_MODELS } from '@template/db/registries/polymorphicAxisPointsAt';
+import { modelNames, resourceOfModel } from '@template/db/utils/modelNames';
+import { relationsToTenantOnSides } from '@template/db/utils/tenantRowsAbove';
 import {
   ActorModel,
   createPermissions,
@@ -9,8 +13,21 @@ import {
 } from '@template/permissions';
 import { admittedActors, admittedRecords, check } from '@template/permissions/rebac';
 import { schemaMap } from '@template/permissions/rebac/schema';
+import {
+  scopedTenantPermissionRules,
+  type TenantPermissionRulesRow,
+  type TenantResourceBinding,
+} from '@template/permissions/rebac/scopedTenantPermissionRules';
+import { scopeRuleToTenant } from '@template/permissions/rebac/scopeRuleToTenant';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
-import { scopedTenantPermissionRules } from '@template/permissions/rebac/tenantPermissionRules';
+import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
+
+const bindingsOf = (tenants: readonly TenantPermissionRulesRow[]): TenantResourceBinding[] =>
+  tenants.flatMap((tenant) =>
+    Object.keys((tenant.tenantPermissionRules ?? {}) as Record<string, unknown>).map(
+      (resource) => ({ tenant, resource }),
+    ),
+  );
 
 const createUserPermix = async (
   userId: string,
@@ -93,7 +110,7 @@ describe('admittedRecords & admittedActors wrappers', () => {
   it('admittedRecords respects Contact rowRuleShapes and scoped tenantPermissionRules', async () => {
     const stranger = await createUserPermix('u-stranger');
     const organizationRules = scopedTenantPermissionRules(
-      [
+      bindingsOf([
         {
           model: 'Organization',
           id: 'o1',
@@ -103,7 +120,7 @@ describe('admittedRecords & admittedActors wrappers', () => {
             },
           },
         },
-      ],
+      ]),
       { schemaMap },
     );
     const rowShape = { read: true };
@@ -205,12 +222,12 @@ describe('admittedRecords & admittedActors wrappers', () => {
         },
       },
     ];
-    expect(() => scopedTenantPermissionRules(badTenants, { schemaMap })).toThrow(
+    expect(() => scopedTenantPermissionRules(bindingsOf(badTenants), { schemaMap })).toThrow(
       StoredPermissionRuleRefusedError,
     );
 
     const quarantined: string[] = [];
-    const quarantinedRules = scopedTenantPermissionRules(badTenants, {
+    const quarantinedRules = scopedTenantPermissionRules(bindingsOf(badTenants), {
       schemaMap,
       onInvalidTenantPermissionRule: ({ resource, action }) =>
         quarantined.push(`${resource}.${action}`),
@@ -223,7 +240,7 @@ describe('admittedRecords & admittedActors wrappers', () => {
     // oB's conflicting rule and keep innocent oC's valid rule intact.
     const cyclicQuarantined: string[] = [];
     const cyclicRules = scopedTenantPermissionRules(
-      [
+      bindingsOf([
         {
           model: 'Organization',
           id: 'oA',
@@ -243,7 +260,7 @@ describe('admittedRecords & admittedActors wrappers', () => {
             },
           },
         },
-      ],
+      ]),
       {
         schemaMap,
         onInvalidTenantPermissionRule: ({ tenantId, resource, action }) =>
@@ -253,6 +270,101 @@ describe('admittedRecords & admittedActors wrappers', () => {
     expect(cyclicQuarantined).toEqual(['oB:db:Artifact.read']);
     expect(JSON.stringify(cyclicRules['db:Artifact']?.read)).toContain('oC');
     expect(JSON.stringify(cyclicRules['db:Artifact']?.read)).not.toContain('oB');
+
+    // Lens-hidden actions must not poison visible actions, while in-lens self-cycles refuse both halves.
+    const lensFilteredRules = scopedTenantPermissionRules(
+      bindingsOf([
+        {
+          model: 'Organization',
+          id: 'o-hidden',
+          tenantPermissionRules: {
+            'db:Artifact': { read: 'delete', delete: 'read' },
+          },
+        },
+      ]),
+      { schemaMap },
+    );
+    expect(lensFilteredRules['db:Artifact']?.read).toBeDefined();
+    expect(lensFilteredRules['db:Artifact']?.delete).toBeUndefined();
+
+    const selfCycleQuarantined: string[] = [];
+    const selfCycleRules = scopedTenantPermissionRules(
+      bindingsOf([
+        {
+          model: 'Organization',
+          id: 'o-self',
+          tenantPermissionRules: {
+            'db:Artifact': { read: 'create', create: 'read' },
+          },
+        },
+      ]),
+      {
+        schemaMap,
+        onInvalidTenantPermissionRule: ({ action }) => selfCycleQuarantined.push(action),
+      },
+    );
+    expect(selfCycleQuarantined).toEqual(['read', 'create']);
+    expect(selfCycleRules['db:Artifact']).toBeUndefined();
+
+    // Malformed non-nullish stored JSON must throw in check mode and report in quarantine mode.
+    const badRootBinding = {
+      tenant: { model: 'Organization' as const, id: 'o-bad-root', tenantPermissionRules: 'bad' },
+      resource: 'db:Contact',
+    };
+    const badResourceBinding = {
+      tenant: {
+        model: 'Organization' as const,
+        id: 'o-bad-resource',
+        tenantPermissionRules: { 'db:Contact': true },
+      },
+      resource: 'db:Contact',
+    };
+    expect(() => scopedTenantPermissionRules([badRootBinding], { schemaMap })).toThrow(
+      StoredPermissionRuleRefusedError,
+    );
+    expect(() => scopedTenantPermissionRules([badResourceBinding], { schemaMap })).toThrow(
+      StoredPermissionRuleRefusedError,
+    );
+    const malformedQuarantined: string[] = [];
+    scopedTenantPermissionRules([badRootBinding, badResourceBinding], {
+      schemaMap,
+      onInvalidTenantPermissionRule: ({ tenantId, resource, action }) =>
+        malformedQuarantined.push(`${tenantId}:${resource}.${action}`),
+    });
+    expect(malformedQuarantined).toEqual([
+      'o-bad-root:db:Contact.*',
+      'o-bad-resource:db:Contact.*',
+    ]);
+  });
+
+  it('scopeRuleToTenant produces valid rules for every (tenantModel, resource) shown by the tenant lens and User non-ownerModel rows', () => {
+    for (const tenantModel of BINDABLE_OWNER_MODELS) {
+      for (const modelName of modelNames) {
+        const resource = resourceOfModel(modelName);
+        const [firstExtendableAction] = actionsTenantMayExtend(tenantModel, resource);
+        if (!firstExtendableAction) continue;
+        const ownSides = relationsToTenantOnSides(modelName, tenantModel);
+        const sampleRule = ownSides[0] ? { rel: ownSides[0], action: 'read' } : true;
+        const scopedRule = scopeRuleToTenant(tenantModel, 't1', resource, sampleRule);
+        expect(
+          validateActionRule(scopedRule, {
+            schemaMap,
+            resource,
+            action: firstExtendableAction,
+          }),
+        ).toEqual({ ok: true, errors: [] });
+      }
+    }
+
+    // Non-ownerModel model with user + organizationId (e.g. OrganizationUser): isNull guard must pair with `id exists`.
+    const scopedUserGuard = scopeRuleToTenant('User', 'u1', 'db:OrganizationUser', true);
+    expect(
+      validateActionRule(scopedUserGuard, {
+        schemaMap,
+        resource: 'db:OrganizationUser',
+        action: 'read',
+      }),
+    ).toEqual({ ok: true, errors: [] });
   });
 
   it('check() binds each tenant strictly to the resource it governs and rejects row+tenant cycles with 409', async () => {

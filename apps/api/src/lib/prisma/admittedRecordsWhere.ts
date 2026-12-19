@@ -17,11 +17,12 @@ import {
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
-  BIND_NAME_BY_OWNER_MODEL,
+  BINDABLE_OWNER_MODELS,
   type BindableOwnerModel,
 } from '@template/db/registries/polymorphicAxisPointsAt';
 import {
   type ActionRule,
+  type AdditionalRules,
   makeAdmittedRecords,
   relationDelegationResources,
   schemaMap,
@@ -29,7 +30,7 @@ import {
 import {
   scopedTenantPermissionRules,
   type TenantPermissionRulesRow,
-} from '@template/permissions/rebac/tenantPermissionRules';
+} from '@template/permissions/rebac/scopedTenantPermissionRules';
 import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
 import { LogScope, log } from '@template/shared/logger';
 import type { Context } from 'hono';
@@ -37,8 +38,6 @@ import { isPlainObject } from 'lodash-es';
 import { pseudoRecordOfSubmodel } from '#/lib/permissions/pseudoRecordOfSubmodel';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import type { AppEnv } from '#/types/appEnv';
-
-const TENANT_MODELS = Object.keys(BIND_NAME_BY_OWNER_MODEL) as BindableOwnerModel[];
 
 const RESOURCES_WITH_PERMISSION_RULES = modelNames
   .filter((modelName) => fieldOf(prismaMap, modelName, 'permissionRules') !== undefined)
@@ -68,6 +67,7 @@ const fetchTenantsWithPermissionRules = async (
       const rows = (await db.delegate(toAccessor(tenantModel)).findMany({
         where: { tenantPermissionRules: { not: Prisma.DbNull } },
         select: { id: true, tenantPermissionRules: true },
+        orderBy: { id: 'asc' },
       })) as { id: string; tenantPermissionRules: unknown }[];
       return rows.map((row) => ({ model: tenantModel, ...row }));
     }),
@@ -90,9 +90,18 @@ const fetchDistinctRowRuleShapes = async (
         select: { permissionRules: true },
         distinct: ['permissionRules'],
       })) as { permissionRules: unknown }[];
-      shapesByResource[resource] = rows
-        .map((row) => row.permissionRules)
-        .filter((value): value is Record<string, ActionRule> => isPlainObject(value));
+      const shapesForResource: Record<string, ActionRule>[] = [];
+      for (const row of rows) {
+        if (isPlainObject(row.permissionRules)) {
+          shapesForResource.push(row.permissionRules as Record<string, ActionRule>);
+        } else if (row.permissionRules != null) {
+          log.warn(
+            `Quarantined malformed stored permissionRules on ${resource}: must be a plain object`,
+            LogScope.auth,
+          );
+        }
+      }
+      shapesByResource[resource] = shapesForResource;
     }),
   );
   return shapesByResource;
@@ -111,15 +120,15 @@ export const fetchAdmittedRecordsWhere = async (
 ): Promise<Record<string, unknown>> => {
   const permix = c.get('permix');
 
-  let additionalRules: ReturnType<typeof scopedTenantPermissionRules> | undefined;
+  let additionalRules: AdditionalRules | undefined;
   let rowRuleShapes: Record<string, readonly Record<string, ActionRule>[]> | undefined;
   if (!permix.isSuperadmin()) {
     const delegatedResources = relationDelegationResources(
       schemaMap,
-      resourceOfModel(toModelName(model)),
+      resourceOfModel(model),
       actionOrRule,
     );
-    const tenantModels = TENANT_MODELS.filter((tenantModel) =>
+    const tenantModels = BINDABLE_OWNER_MODELS.filter((tenantModel) =>
       [...delegatedResources].some(
         (resource) => actionsTenantMayExtend(tenantModel, resource).length > 0,
       ),
@@ -133,9 +142,11 @@ export const fetchAdmittedRecordsWhere = async (
     ]);
     rowRuleShapes = fetchedRowRuleShapes;
     if (tenants.length > 0) {
-      const scopedRules = scopedTenantPermissionRules(tenants, {
+      const bindings = tenants.flatMap((tenant) =>
+        [...delegatedResources].map((resource) => ({ tenant, resource })),
+      );
+      const scopedRules = scopedTenantPermissionRules(bindings, {
         schemaMap,
-        resources: delegatedResources,
         rowRuleShapes,
         onInvalidTenantPermissionRule: ({ tenantModel, tenantId, resource, action, message }) => {
           log.warn(

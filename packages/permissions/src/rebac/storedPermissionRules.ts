@@ -7,25 +7,23 @@
 import { modelOf, relationsOf } from '@inixiative/field-map';
 import { endpointKey, parseEndpointKey } from '@inixiative/json-rules';
 import { type ActionRule, type AdditionalRules, validateActionRule } from '@inixiative/permissions';
-import { isBindableOwnerModel } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { tenantRowsAbove, tenantRowsOnSides } from '@template/db/utils/tenantRowsAbove';
-import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import {
-  scopedTenantPermissionRulesForBindings,
+  scopedTenantPermissionRules,
   type TenantPermissionRulesRow,
-} from '@template/permissions/rebac/tenantPermissionRules';
+  type TenantResourceBinding,
+} from '@template/permissions/rebac/scopedTenantPermissionRules';
+import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import type { SchemaMap } from '@template/permissions/rebac/types';
 import { isPlainObject } from 'lodash-es';
 
 const validateRecordOwnPermissionRules = (
   schemaMap: SchemaMap,
   resource: string,
-  record: Record<string, unknown>,
+  rowRules: Record<string, ActionRule>,
   additionalRules?: AdditionalRules,
 ) => {
-  if (!isPlainObject(record.permissionRules)) return;
-  const rowRules = record.permissionRules as Record<string, ActionRule>;
   const extraForResource = additionalRules?.[resource];
   for (const [action, rule] of Object.entries(rowRules)) {
     const [issue] = validateActionRule(rule, {
@@ -45,9 +43,9 @@ const validateRecordOwnPermissionRules = (
 
 /**
  * Walk a hydrated record graph along `schemaMap`'s relations to:
- * 1. Bind every governing `User`/`Organization`/`Space` tenant (via `tenantRowsAbove` for
- *    non-member-owned rows and `tenantRowsOnSides` for sided records) strictly to the `resource`
- *    each tenant governs, and compile them into a declarative `AdditionalRules` map.
+ * 1. Bind every governing `User`/`Organization`/`Space` tenant (via `tenantRowsAbove` and
+ *    `tenantRowsOnSides`) strictly to the `resource` each tenant governs, and compile them into a
+ *    declarative `AdditionalRules` map.
  * 2. Validate every visited row's own `permissionRules` alongside those compiled `additionalRules`
  *    (throwing `StoredPermissionRuleRefusedError` so the API returns HTTP 409 rather than 500).
  */
@@ -61,15 +59,15 @@ export const additionalRulesForHydratedRecord = (
   if (!fieldMap || !rootModel) return undefined;
 
   const visited = new WeakSet<object>();
-  const bindings: { tenant: TenantPermissionRulesRow; resource: string }[] = [];
-  const rowsWithPermissionRules: { resource: string; row: Record<string, unknown> }[] = [];
+  const bindings: TenantResourceBinding[] = [];
+  const rowsWithPermissionRules: { resource: string; rowRules: Record<string, ActionRule> }[] = [];
 
-  const collectTenantBinding = (
+  const collectTenantResourceBinding = (
     tenantModel: TenantPermissionRulesRow['model'],
     tenantRow: Record<string, unknown>,
     resource: string,
   ) => {
-    if (typeof tenantRow.id !== 'string' || !isPlainObject(tenantRow.tenantPermissionRules)) return;
+    if (typeof tenantRow.id !== 'string' || tenantRow.tenantPermissionRules == null) return;
     bindings.push({
       tenant: {
         model: tenantModel,
@@ -85,27 +83,31 @@ export const additionalRulesForHydratedRecord = (
     visited.add(row);
 
     const resource = endpointKey({ fieldMap: mapName, model: modelName });
-    if (isPlainObject(row.permissionRules)) {
-      rowsWithPermissionRules.push({ resource, row });
+    if (row.permissionRules != null) {
+      if (!isPlainObject(row.permissionRules)) {
+        throw new StoredPermissionRuleRefusedError(
+          `the record's own stored permissionRules for \`${resource}\` is refused: must be a plain object`,
+        );
+      }
+      rowsWithPermissionRules.push({
+        resource,
+        rowRules: row.permissionRules as Record<string, ActionRule>,
+      });
     }
 
-    // Tenant rules above a record apply only when it is not owned by a member (OrganizationUser /
-    // SpaceUser) or Integration — matching `tenantRowsAbove` + `scopeRuleToAboveTenant`.
-    if (typeof row.ownerModel !== 'string' || isBindableOwnerModel(row.ownerModel)) {
-      for (const { model: tenantModel, row: tenantRow } of tenantRowsAbove(row)) {
-        collectTenantBinding(tenantModel, tenantRow, resource);
-      }
-    }
-    if (modelOf(fieldMap, modelName)) {
-      for (const { model: tenantModel, row: tenantRow } of tenantRowsOnSides(
-        modelName as ModelName,
-        row,
-      )) {
-        collectTenantBinding(tenantModel, tenantRow, resource);
-      }
+    for (const { model: tenantModel, row: tenantRow } of tenantRowsAbove(row)) {
+      collectTenantResourceBinding(tenantModel, tenantRow, resource);
     }
 
     if (!modelOf(fieldMap, modelName)) return;
+
+    for (const { model: tenantModel, row: tenantRow } of tenantRowsOnSides(
+      modelName as ModelName,
+      row,
+    )) {
+      collectTenantResourceBinding(tenantModel, tenantRow, resource);
+    }
+
     for (const relation of relationsOf(fieldMap, modelName)) {
       const value = row[relation.field];
       if (!value) continue;
@@ -126,12 +128,10 @@ export const additionalRulesForHydratedRecord = (
   walkHydratedRecord(rootModel, rootRecord);
 
   const additionalRules =
-    bindings.length > 0
-      ? scopedTenantPermissionRulesForBindings(bindings, { schemaMap })
-      : undefined;
+    bindings.length > 0 ? scopedTenantPermissionRules(bindings, { schemaMap }) : undefined;
 
-  for (const { resource, row } of rowsWithPermissionRules) {
-    validateRecordOwnPermissionRules(schemaMap, resource, row, additionalRules);
+  for (const { resource, rowRules } of rowsWithPermissionRules) {
+    validateRecordOwnPermissionRules(schemaMap, resource, rowRules, additionalRules);
   }
 
   return additionalRules && Object.keys(additionalRules).length > 0 ? additionalRules : undefined;

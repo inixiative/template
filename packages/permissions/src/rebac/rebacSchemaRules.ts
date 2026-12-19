@@ -12,7 +12,8 @@ import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles
 
 export const privilegedRoles = ['owner', 'admin'];
 export const unprivilegedRoles = roleHierarchy.filter((role) => !privilegedRoles.includes(role));
-const kind = makeKindRules(schemaMapWithoutPermissions);
+export const kindRules = makeKindRules(schemaMapWithoutPermissions);
+const kind = kindRules;
 
 export const isNull = (field: string): Condition => ({
   field,
@@ -43,8 +44,7 @@ type OwnerModel = (typeof ownerRelations)[number][0];
 
 const everyOwner = ownerRelations.map(([ownerModel]) => ownerModel);
 const organizationOrSpace: OwnerModel[] = ['Organization', 'Space'];
-export const memberOwnerModels: readonly OwnerModel[] = ['OrganizationUser', 'SpaceUser'];
-const members: OwnerModel[] = [...memberOwnerModels];
+const members: OwnerModel[] = ['OrganizationUser', 'SpaceUser'];
 const notIntegration = everyOwner.filter((ownerModel) => ownerModel !== 'Integration');
 
 export const actingAsAPerson: ActionRule = kind.ruleForEachKind('actor:Acting', 'model', {

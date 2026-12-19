@@ -102,7 +102,7 @@ describe('a tenant rule on a two-sided record', () => {
     expect(await reads({ o2: 'viewer' }, inquiry)).toBe(false);
   });
 
-  it('a side check narrowed by a condition still counts', async () => {
+  it('a side check narrowed by a condition still counts, regardless of order in all', async () => {
     const narrowed: ActionRule = {
       all: [
         whoeverReads('targetOrganization'),
@@ -115,6 +115,46 @@ describe('a tenant rule on a two-sided record', () => {
     expect(await reads({ o2: 'viewer' }, { ...inquiry, type: 'inviteOrganizationUser' })).toBe(
       false,
     );
+
+    const otherSideFirst: ActionRule = {
+      all: [whoeverReads('sourceUser'), whoeverReads('targetOrganization')],
+    };
+    expect(
+      tenantPermissionRulesSchema('Organization').safeParse({
+        'db:Inquiry': { read: otherSideFirst },
+      }).success,
+    ).toBe(true);
+    const fromUser = {
+      ...between(sender(), receiver({ 'db:Inquiry': { read: otherSideFirst } })),
+      sourceModel: 'User',
+      sourceOrganizationId: null,
+      sourceOrganization: null,
+      sourceUserId: 'u1',
+      sourceUser: { id: 'u1' },
+    };
+    expect(await reads({ o2: 'viewer' }, fromUser)).toBe(true);
+    expect(
+      await reads({ o2: 'viewer' }, { ...fromUser, sourceUserId: 'u2', sourceUser: { id: 'u2' } }),
+    ).toBe(false);
+
+    const bothOwnSidesSourceFirst: ActionRule = {
+      all: [whoeverReads('sourceOrganization'), whoeverReads('targetOrganization')],
+    };
+    const bothOwnSidesTargetFirst: ActionRule = {
+      all: [whoeverReads('targetOrganization'), whoeverReads('sourceOrganization')],
+    };
+    const withSourceFirst = between(
+      sender(),
+      receiver({ 'db:Inquiry': { read: bothOwnSidesSourceFirst } }),
+    );
+    const withTargetFirst = between(
+      sender(),
+      receiver({ 'db:Inquiry': { read: bothOwnSidesTargetFirst } }),
+    );
+    expect(await reads({ o1: 'viewer', o2: 'viewer' }, withSourceFirst)).toBe(true);
+    expect(await reads({ o1: 'viewer', o2: 'viewer' }, withTargetFirst)).toBe(true);
+    expect(await reads({ o2: 'viewer' }, withSourceFirst)).toBe(false);
+    expect(await reads({ o1: 'viewer' }, withSourceFirst)).toBe(false);
   });
 
   it("is refused on write unless it walks through one of the tenant kind's own sides", () => {
