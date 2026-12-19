@@ -9,7 +9,7 @@ import type { User } from '@template/db/generated/client/client';
 import {
   ActorModel,
   actorFromRecordOmittingSensitiveFields,
-  installPermissions,
+  applyPermissions,
   isSuperadmin,
   permissionsOfUser,
 } from '@template/permissions';
@@ -46,7 +46,7 @@ export const installPermissionsFor = async (
     !token || token.ownerModel === 'User'
       ? permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers)
       : await fetchPermissionsOfDelegateOwner(token);
-  await installPermissions(permix, token ? narrowOwnerPermissionsToDelegate(token, owner) : owner);
+  await applyPermissions(permix, token ? narrowOwnerPermissionsToDelegate(token, owner) : owner);
 };
 
 export const fetchPermixForUser = async (userId: string): Promise<Permix | null> => {

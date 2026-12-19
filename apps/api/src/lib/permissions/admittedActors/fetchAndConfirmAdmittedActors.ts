@@ -15,7 +15,7 @@ import {
 } from '@template/db';
 import type { Token, User } from '@template/db/generated/client/client';
 import {
-  installPermissions,
+  applyPermissions,
   isSuperadmin,
   type Permissions,
   permissionsOfUser,
@@ -40,7 +40,7 @@ const nobody: Permissions = [];
  * Batch-load candidate `User` and `Token` records (full memberships via
  * `fetchMembershipsWithMatchingEntitlements` with target entitlements narrowed to
  * `matchingEntitlementWhere`, and full owner chains via one `hydrateMany`), memoize shared owner
- * `Permissions` by object identity, install sequentially with one `BuiltOwners` map, and
+ * `Permissions` by object identity, apply sequentially with one `BuiltOwners` map, and
  * root-confirm each candidate once with `check()` against the original hydrated record. Returns
  * plain `User` and `Token` rows without entitlements or hydrated relations (never leaking narrowed
  * relation payloads as complete `TokenWithRelations`).
@@ -143,7 +143,7 @@ export const fetchAndConfirmAdmittedActors = async ({
     const userPermissions = memoizeOwnerPermissions(separatedKey('User', user.id), () =>
       permissionsForUserId(user.id),
     );
-    await installPermissions(permix, userPermissions, builtOwners);
+    await applyPermissions(permix, userPermissions, builtOwners);
     if (check(permix, model, hydratedRecord, actionOrRule, bridgeData)) {
       confirmedUsers.push(user);
     }
@@ -160,7 +160,7 @@ export const fetchAndConfirmAdmittedActors = async ({
       permissionsForUserId,
       memoizeOwnerPermissions,
     );
-    await installPermissions(
+    await applyPermissions(
       permix,
       narrowOwnerPermissionsToDelegate(token, ownerPermissions),
       builtOwners,

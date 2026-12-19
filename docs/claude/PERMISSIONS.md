@@ -34,7 +34,7 @@
   - [The Backstop Rules](#the-backstop-rules)
 - [Resolution at Read Time](#resolution-at-read-time)
   - [Hydration](#hydration)
-  - [installPermissions](#installpermissions)
+  - [installPermissionsFor](#installpermissionsfor)
   - [permissionsOfUser](#permissionsofuser)
   - [fetchPermissionsOfDelegateOwner](#fetchpermissionsofdelegateowner)
   - [narrowOwnerPermissionsToDelegate](#narrowownerpermissionstodelegate)
@@ -452,7 +452,7 @@ A delegate that is not `full` and has no role and no entitlements is not refused
 
 `hydrate(accessor, record)` and `hydrateMany(accessor, records)` (`packages/db/src/hydrate/hydrate.ts`) wrap the library's `makeHydrator` over the Prisma field map (`mapName: 'db'`, the same field map the checks walk; one hydrator per field map), loading each layer's parents in batch via `loadMany` → `fetchCachedRecordsWithTargetEntitlements` (backed by `fetchManyThroughCache` — one Redis `MGET` + generation capture, one `findMany` per key shape inside `auditActorContext.withoutDeleted`, and generation-checked `publishComputed`; single-key loads and transactional `db.cacheOverlay()` calls delegate to `fetchThroughCache`). It follows every to-one relation that owns its foreign key, by every column of a composite key, and on a polymorphic record every relation whose columns are set. It owns those relations: a value the caller put under a to-one relation is dropped unless the hydrator loaded it, so attach a hand-made relation after hydrating. A list is left as given unless it is declared `down` ([Crossing a List](#crossing-a-list-down)). A relation tagged `/// @permissions(hydrate: false)` in the Prisma schema is not followed, and an edge back to a record already on the path is cut. Every load computes inside `db.withoutDeleted`, so a check run inside a `db.withDeleted` block never sees a tombstoned member, organization or integration. `fetchCachedRecordWithTargetEntitlements` / `fetchCachedRecordsWithTargetEntitlements` load a `Token`, `Integration`, `OrganizationUser` or `SpaceUser` with its not-deleted entitlement rows (`includeTargetEntitlements(model)`, ordered by `createdAt`, `id`) and any `@permissions(down: [...])` lists, and cache them under one key shape. `findUserWithRelations` and `fetchTokenContext` read the same way. The rows turn into the library's entries at check time, where a holder is handed to the library (`entitlementEntriesOfHolder` in `@template/permissions`, which also prunes them with `wellFormedEntitlements`). A write to an `Entitlement` row clears its target's cache keys (its parent edge, [HOOKS.md](HOOKS.md#parent-edges)), so a revoked row is gone on the very next request.
 
-### installPermissions
+### installPermissionsFor
 
 One builder fills a permix for whoever acts: `installPermissionsFor(permix, { user, token, organizationUsers, spaceUsers })` (`apps/api/src/lib/permissions/userPermissions.ts`). It resets the permix, sets the actor (the token if there is one, else the user) and the superadmin bypass from the user's platform role, then installs:
 
@@ -468,7 +468,7 @@ One builder fills a permix for whoever acts: `installPermissionsFor(permix, { us
 1. one group with the user's own entry (`own` on the user, when a user id is given) and one role entry per member row;
 2. per member row, its well-formed stored entitlements, split in two: the member self-grant, owned by the member's user, and the rest, owned by the tenant's owner.
 
-The library's `installPermissions` sets each group up with its owner, so an owned entitlement holds only while that owner allows it on the record.
+The library's `applyPermissions` sets each group up with its owner, so an owned entitlement holds only while that owner allows it on the record.
 
 ### fetchPermissionsOfDelegateOwner
 
@@ -657,7 +657,7 @@ Permix is the permission checker. Each request gets a fresh instance via `prepar
 
 - `permix.setup(entries, { replace?, owner? })` installs entries: a grant `{ resource, id?, actions }` or an entitlement `{ resource, anchor, where?, actions }`. Entries installed with an `owner` permix hold an action only while that owner still allows it on the record.
 - `permix.setActor(actor)` / `permix.getActor()` set and read who is acting.
-- `permix.setSuperadmin(value)` turns on the bypass; `installPermissions` sets it from `isSuperadmin(actingUser(c))`.
+- `permix.setSuperadmin(value)` turns on the bypass; `installPermissionsFor` sets it from `isSuperadmin(actingUser(c))`.
 
 The engine is `@inixiative/permissions`; `createPermissions` in `packages/permissions/src/client.ts` types it with the app's actions and actor. A check is always `check(permix, model, record, action)` from `@template/permissions/rebac` on a hydrated record. `check` is `makeCheck(schemaMap)`: the map is bound once, in `packages/permissions/src/rebac/check.ts`, and a test with its own rules makes its own with `makeCheck(itsMap)`. The last argument is an action of the schema or a rule given on the spot.
 

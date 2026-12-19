@@ -16,10 +16,10 @@ import {
 import { ActorModel } from '@template/db/schemaMap';
 
 export {
+  applyPermissions,
   type BuiltOwners,
   coversEntitlement,
   delegate,
-  installPermissions,
   permixOf,
   wellFormedEntitlements,
 } from '@inixiative/permissions';
