@@ -50,7 +50,7 @@ const failAppends = (count: number) => {
 const run = async (command: WSInstanceCommand): Promise<unknown> => {
   switch (command.op) {
     case 'socketAccessChange':
-      return publishSocketAccessChange(command.userIds);
+      return publishSocketAccessChange(command.affectedUserIds);
     case 'hold':
       return hold(command);
     case 'append':

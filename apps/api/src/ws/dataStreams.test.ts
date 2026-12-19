@@ -579,7 +579,7 @@ describe('data streams (real app)', () => {
       }
     });
 
-    it('interrupts a removed member at commit and refuses the fresh open before any periodic probe', async () => {
+    it('interrupts a removed member at commit and refuses the fresh open before periodic re-authorization', async () => {
       const { entity: membership, context } = await createOrganizationUser(
         { role: 'member' },
         { organization },

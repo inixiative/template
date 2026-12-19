@@ -52,13 +52,15 @@ export const openDataStream = async (ws: WSSocket, stream: string): Promise<void
   const held: string[] = [];
   ws.data.heldAppends.set(stream, held);
 
-  const { seq, read } = await fetchSeqAndSnapshot(ws, stream).catch((error: unknown) => {
+  const snapshot = await fetchSeqAndSnapshot(ws, stream).catch((error: unknown) => {
+    if (accessChangeCount !== ws.data.accessChangeCount) return null;
     unsubscribeFromStream(ws, stream);
     throw error;
   });
   if (!connectionsById.has(ws.data.connectionId)) return;
 
-  if (accessChangeCount !== ws.data.accessChangeCount) return;
+  if (!snapshot || accessChangeCount !== ws.data.accessChangeCount) return;
+  const { seq, read } = snapshot;
   if (read.access !== 'granted') return rejectDataStream(ws, stream, read.access);
   ws.data.heldAppends.delete(stream);
   sendTo(ws, { type: 'opened', stream });

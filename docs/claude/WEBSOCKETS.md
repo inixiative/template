@@ -258,13 +258,13 @@ all local subscriptions. Activity timestamps alone do not interrupt anything.
 
 On interruption the server removes the subscriptions immediately. An established stream gets
 `resync`. A pending open drops its snapshot and held appends and gets a retryable error. An
-existing channel or a subscribe probe that raced the notice gets a retryable subscribe error.
+existing channel or a subscribe probe that raced the change gets a retryable subscribe error.
 The client opens or subscribes again with its current credential, so the route makes the decision.
 No operation enumerates offline users or computes reverse permissions for each delivered frame.
 
 User JWT rotation changes `jwtVersion`. Bearer tokens are checked for revocation and expiry.
 A socket can receive an event between commit and receipt of the change. If Redis drops a change,
-the periodic check remains the fallback for channels and streams. It also catches time-based expiry.
+periodic re-authorization remains the fallback for channels and streams. It also catches time-based expiry.
 Queue delays and cache freshness affect that window. A committed change cannot retract a frame
 already sent to the network.
 

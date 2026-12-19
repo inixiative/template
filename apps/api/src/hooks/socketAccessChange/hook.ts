@@ -16,14 +16,16 @@ import { isEqual, pick } from 'lodash-es';
 import { ALL_MUTATION_ACTIONS, changedPairs, type HookRow } from '#/hooks/shared/hookRows';
 import { publishSocketAccessChange } from '#/ws/pubsub';
 
-type AccessChange<M extends keyof ModelTypeMap> = {
+type AccessFields<M extends keyof ModelTypeMap> = {
+  everyoneFields?: (keyof ModelTypeMap[M])[];
   userIdField?: keyof ModelTypeMap[M] & string;
   fields: (keyof ModelTypeMap[M])[] | 'all';
 };
 
-const accessChanges = {
+const accessFieldsByModel = {
   User: {
     userIdField: 'id',
+    everyoneFields: ['tenantPermissionRules'],
     fields: [
       'deletedAt',
       'jwtVersion',
@@ -65,41 +67,44 @@ const accessChanges = {
   },
   Session: { userIdField: 'userId', fields: ['userId', 'expiresAt', 'token'] },
   Entitlement: { userIdField: 'targetUserId', fields: 'all' },
-} satisfies { [M in keyof ModelTypeMap]?: AccessChange<M> };
+} satisfies { [M in keyof ModelTypeMap]?: AccessFields<M> };
 
-type AccessModel = keyof typeof accessChanges;
+type AccessModel = keyof typeof accessFieldsByModel;
 
-const affectedUserId = (field: string | undefined, row: HookRow): string | null => {
-  const id = field && row[field];
+const affectedUserId = (userIdField: string | undefined, row: HookRow): string | null => {
+  const id = userIdField && row[userIdField];
   return typeof id === 'string' ? id : null;
 };
 
 const collectSocketAccessChange = async (options: HookOptions) => {
-  const change = accessChanges[options.model as AccessModel];
-  const { fields } = change;
+  const accessFields = accessFieldsByModel[options.model as AccessModel];
+  const { fields } = accessFields;
   const isRemoval = options.action === DbAction.delete || options.action === DbAction.deleteMany;
   for (const { previous, result } of changedPairs(options, { skipNoOp: true })) {
     if (!isRemoval && fields !== 'all') {
       if (!previous) continue;
       if (result && isEqual(pick(previous, fields), pick(result, fields))) continue;
     }
-    const rulesChanged = !isEqual(previous?.tenantPermissionRules, result?.tenantPermissionRules);
-    const field = !rulesChanged && 'userIdField' in change ? change.userIdField : undefined;
+    const affectsEveryone =
+      'everyoneFields' in accessFields &&
+      accessFields.everyoneFields.some((key) => !isEqual(previous?.[key], result?.[key]));
+    const userIdField =
+      !affectsEveryone && 'userIdField' in accessFields ? accessFields.userIdField : undefined;
     for (const row of [previous, result]) {
       if (row)
         db.onCommitCollect(
           'socketAccessChange',
-          affectedUserId(field, row),
+          affectedUserId(userIdField, row),
           publishSocketAccessChange,
         );
     }
   }
 };
 
-export const registerSocketAccessHook = () =>
+export const registerSocketAccessChangeHook = () =>
   registerDbHook(
     'socketAccessChange',
-    Object.keys(accessChanges),
+    Object.keys(accessFieldsByModel),
     HookTiming.after,
     ALL_MUTATION_ACTIONS,
     collectSocketAccessChange,
