@@ -16,7 +16,7 @@ import {
 import { groupBy } from 'lodash-es';
 import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
 import { ALL_MUTATION_ACTIONS, changedPairs } from '#/hooks/shared/hookRows';
-import { tenantRulesChanged } from '#/hooks/shared/tenantRulesChanged';
+import { isTenantPermissionRulesChange } from '#/hooks/shared/isTenantPermissionRulesChange';
 import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
 
 const queueParentCacheClear = async (
@@ -41,7 +41,7 @@ export const registerClearCacheHook = () => {
       const pairs = changedPairs(options, { skipNoOp: true });
       if (
         isBindableOwnerModel(options.model) &&
-        pairs.some((pair) => tenantRulesChanged(options.action, pair))
+        pairs.some((pair) => isTenantPermissionRulesChange(options.action, pair))
       )
         await markCacheWritten([tenantPermissionRulesCacheKey(options.model)]);
       const records = pairs.flatMap(({ result, previous }) => [

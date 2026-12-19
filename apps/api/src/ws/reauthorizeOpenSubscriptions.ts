@@ -27,6 +27,7 @@ const reauthorizeWaitingSockets = async (): Promise<void> => {
       accessChangeCount: ws.data.accessChangeCount,
     }));
     waitingSockets.clear();
+    const { reauthorizeSubscriptions } = await import('#/ws/reauthorizeSubscriptions');
     const probes = new Map<string, Promise<StreamAccess>>();
     const tasks = batch.map(({ ws, accessChangeCount }) => async () => {
       try {
@@ -36,12 +37,11 @@ const reauthorizeWaitingSockets = async (): Promise<void> => {
             accessChangeCount !== ws.data.accessChangeCount
           )
             return;
-          const { reauthorizeSubscriptions } = await import('#/ws/reauthorizeSubscriptions');
           await reauthorizeSubscriptions(ws, accessChangeCount, probes);
         });
       } catch (err) {
         log.error(
-          `ws stream re-authorization failed: ${err instanceof Error ? err.message : String(err)}`,
+          `ws subscription re-authorization failed: ${err instanceof Error ? err.message : String(err)}`,
           LogScope.ws,
         );
         if (ws.readyState === WebSocket.OPEN) ws.close(1011, 're-authorization failed');
@@ -57,7 +57,6 @@ const reauthorizeWaitingSockets = async (): Promise<void> => {
 };
 
 export const reauthorizeOpenSubscriptions = (affected?: WSSocket[]): Promise<void> => {
-  if (!affected && reauthorization) return reauthorization;
   for (const ws of affected ?? connectionsById.values())
     if (ws.data.streams.size || ws.data.channels.size) waitingSockets.add(ws);
   if (!waitingSockets.size) return Promise.resolve();

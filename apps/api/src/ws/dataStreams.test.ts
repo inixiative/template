@@ -539,7 +539,7 @@ describe('data streams (real app)', () => {
     });
   });
 
-  describe('re-authorization of open streams', () => {
+  describe('re-authorization of open subscriptions', () => {
     it('shares checks across tabs with identical credentials and keeps authorized streams live', async () => {
       const second = (await createBearerToken(member)).authorization;
       const tabs = Array.from({ length: 8 }, (_, i) => connect(i < 6 ? memberBearer : second));
@@ -674,10 +674,15 @@ describe('data streams (real app)', () => {
         { ownerModel: 'Organization', organizationId: organization.id, label: 'visible' },
         { organization },
       );
-      await createContact(
-        { ownerModel: 'Organization', organizationId: organization.id, label: 'hidden' },
-        { organization },
-      );
+      await db.contact.createManyAndReturn({
+        data: Array.from({ length: 101 }, (_, index) => ({
+          ownerModel: 'Organization' as const,
+          organizationId: organization.id,
+          type: 'email' as const,
+          value: { address: `hidden${index}@example.com` },
+          label: 'hidden',
+        })),
+      });
       const { rawKey } = await createKeyedToken(
         {
           ownerModel: 'Organization',
@@ -703,14 +708,26 @@ describe('data streams (real app)', () => {
         { organization },
       );
       const { socket, sent } = connect(`Bearer ${rawKey}`);
-      const response = await app.request(
-        `/api/v1/organization/${organization.id}/contacts?pageSize=1`,
-        { headers: socket.data.headers },
-      );
-      expect(await response.json()).toMatchObject({
-        data: [{ id: shown.id }],
-        pagination: { total: 1, totalPages: 1 },
-      });
+      const delegate = db.entitlement;
+      const findMany = delegate.findMany;
+      let lensReads = 0;
+      delegate.findMany = ((args) => {
+        if (args?.select?.lens) lensReads++;
+        return findMany(args);
+      }) as typeof findMany;
+      try {
+        const response = await app.request(
+          `/api/v1/organization/${organization.id}/contacts?pageSize=1`,
+          { headers: socket.data.headers },
+        );
+        expect(await response.json()).toMatchObject({
+          data: [{ id: shown.id }],
+          pagination: { total: 1, totalPages: 1 },
+        });
+        expect(lensReads).toBe(1);
+      } finally {
+        delegate.findMany = findMany;
+      }
       await websocketHandler.message(socket, openFrame(stream));
       expect(sentFrames<SnapshotFrame>(sent)[1].payload.data).toEqual([{ id: shown.id }]);
       sent.length = 0;
@@ -825,6 +842,25 @@ describe('data streams (real app)', () => {
         { type: 'error', action: 'open', stream, retryable: true },
       ]);
       expect(connectionIdsByStream.has(stream)).toBe(false);
+    });
+
+    it('a targeted recheck does not swallow a pending full sweep', async () => {
+      const first = connect(memberBearer);
+      const second = connect((await createBearerToken(member)).authorization);
+      for (const { socket } of [first, second])
+        await websocketHandler.message(socket, openFrame(stream));
+      const probe = spyOn(app, 'request');
+      try {
+        await Promise.all([
+          reauthorizeOpenSubscriptions([first.socket]),
+          reauthorizeOpenSubscriptions(),
+        ]);
+        expect(
+          probe.mock.calls.filter(([input]) => String(input).endsWith('/contacts')),
+        ).toHaveLength(2);
+      } finally {
+        probe.mockRestore();
+      }
     });
 
     it('does not pile up a second recheck while one is still queued', async () => {

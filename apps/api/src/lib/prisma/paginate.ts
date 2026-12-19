@@ -187,7 +187,7 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
 
 // A lens can remove rows. Count and page visible results in bounded batches.
 const fetchProjectedPage = async (
-  read: (skip: number, take: number) => Promise<Record<string, unknown>[]>,
+  read: (take: number, cursor?: string) => Promise<Record<string, unknown>[]>,
   project: ProjectRows,
   page: number,
   pageSize: number,
@@ -195,14 +195,19 @@ const fetchProjectedPage = async (
   const start = (page - 1) * pageSize;
   const data: Record<string, unknown>[] = [];
   let total = 0;
-  const take = 100;
-  for (let skip = 0; ; skip += take) {
-    const rows = await read(skip, take);
+  const take = DEFAULT_CURSOR_PAGE_SIZE;
+  let cursor: string | undefined;
+  while (true) {
+    const rows = await read(take, cursor);
     for (const row of await project(rows)) {
       if (total >= start && data.length < pageSize) data.push(row);
       total++;
     }
     if (rows.length < take) break;
+    const last = rows.at(-1)?.id;
+    if (typeof last !== 'string' || last === cursor)
+      throw new Error('Projected list requires a stable row id');
+    cursor = last;
   }
   return { data, total };
 };
@@ -230,21 +235,21 @@ export const paginate = async <
     clientOrderBy: rawOrderBy,
   });
 
-  const read = (skip: number, take: number) =>
+  const project = c.get('projectRows');
+  const offset = project ? 0 : (page - 1) * pageSize;
+  const read = (take: number, cursor?: string) =>
     delegate.findMany({
       ...findManyOptions,
       where,
       orderBy,
-      skip,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : { skip: offset }),
       take,
     } as unknown as FindManyArgs<T>) as Promise<Record<string, unknown>[]>;
-  const project = c.get('projectRows');
   const { data, total } = project
     ? await fetchProjectedPage(read, project, page, pageSize)
-    : await Promise.all([
-        read((page - 1) * pageSize, pageSize),
-        delegate.count({ where } as Args<T, 'count'>),
-      ]).then(([data, total]) => ({ data, total }));
+    : await Promise.all([read(pageSize), delegate.count({ where } as Args<T, 'count'>)]).then(
+        ([data, total]) => ({ data, total }),
+      );
 
   return {
     data: data as PaginateResultItem<T, TItem, Include, Select, OmitOpt>[],

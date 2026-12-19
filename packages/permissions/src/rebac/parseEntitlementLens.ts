@@ -53,13 +53,13 @@ export const parseEntitlementLens = (
   try {
     const { ok, errors } = validateNarrowing(narrowing);
     if (!ok) return malformed(errors.map(({ path, message }) => `${path}: ${message}`).join('; '));
-    const dropping = lensPathsThatDropId(narrowing);
-    if (dropping.length)
-      return {
-        error: `An entitlement lens always keeps id: ${dropping.join(', ')} does not show it`,
-      };
-    return { narrowing };
   } catch {
     return malformed('a narrowing in it is not an object');
   }
+  const dropping = lensPathsThatDropId(narrowing);
+  if (dropping.length)
+    return {
+      error: `An entitlement lens always keeps id: ${dropping.join(', ')} does not show it`,
+    };
+  return { narrowing };
 };

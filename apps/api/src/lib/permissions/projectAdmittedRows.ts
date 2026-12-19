@@ -14,16 +14,20 @@ import {
 } from '@template/permissions/rebac/projectReadPaths';
 import { uniq } from 'lodash-es';
 
-const fetchEntitlementLensesById = async (paths: Admission[]) => {
+export type EntitlementLensCache = Map<string, { resource: string; lens: unknown }>;
+
+const fetchEntitlementLensesById = async (paths: Admission[], lenses: EntitlementLensCache) => {
   const ids = uniq(paths.flat(2).filter((id) => id !== null));
-  if (!ids.length) return new Map<string, never>();
+  const missing = ids.filter((id) => !lenses.has(id));
+  if (!missing.length) return lenses;
   const rows = await db.withoutDeleted(() =>
     db.entitlement.findMany({
-      where: { id: { in: ids }, sourceDeletedAt: null },
+      where: { id: { in: missing }, sourceDeletedAt: null },
       select: { id: true, resource: true, lens: true },
     }),
   );
-  return new Map(rows.map((row) => [row.id, row]));
+  for (const row of rows) lenses.set(row.id, row);
+  return lenses;
 };
 
 const readAdmissions = (permix: Permix, model: AccessorName, record: HydratedRecord) => {
@@ -35,15 +39,17 @@ export const hasUnrestrictedRead = async (
   permix: Permix,
   model: AccessorName,
   hydratedRecord: HydratedRecord,
+  lenses: EntitlementLensCache,
 ): Promise<boolean> => {
   const paths = readAdmissions(permix, model, hydratedRecord);
-  return hasUnrestrictedReadPath(paths, await fetchEntitlementLensesById(paths));
+  return hasUnrestrictedReadPath(paths, await fetchEntitlementLensesById(paths, lenses));
 };
 
 export const projectAdmittedRows = async (
   permix: Permix,
   model: AccessorName,
   rows: Record<string, unknown>[],
+  lenses: EntitlementLensCache = new Map(),
 ): Promise<Record<string, unknown>[]> => {
   if (!rows.length) return [];
   if (
@@ -60,6 +66,9 @@ export const projectAdmittedRows = async (
   return projectReadPaths(
     lensFor(toModelName(model)),
     reads,
-    await fetchEntitlementLensesById(reads.flatMap(({ paths }) => paths)),
+    await fetchEntitlementLensesById(
+      reads.flatMap(({ paths }) => paths),
+      lenses,
+    ),
   );
 };

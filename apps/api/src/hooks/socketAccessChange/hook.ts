@@ -15,7 +15,7 @@ import {
 } from '@template/db';
 import { isEqual, pick } from 'lodash-es';
 import { ALL_MUTATION_ACTIONS, changedPairs, type HookRow } from '#/hooks/shared/hookRows';
-import { tenantRulesChanged } from '#/hooks/shared/tenantRulesChanged';
+import { isTenantPermissionRulesChange } from '#/hooks/shared/isTenantPermissionRulesChange';
 import { publishSocketAccessChange } from '#/ws/pubsub';
 
 type AccessFields<M extends keyof ModelTypeMap> = {
@@ -76,7 +76,7 @@ const collectSocketAccessChange = async (options: HookOptions) => {
   for (const { previous, result } of changedPairs(options, { skipNoOp: true })) {
     if (
       isBindableOwnerModel(options.model) &&
-      tenantRulesChanged(options.action, { previous, result })
+      isTenantPermissionRulesChange(options.action, { previous, result })
     ) {
       db.onCommitCollect('socketAccessChange', null, publishSocketAccessChange);
       continue;
