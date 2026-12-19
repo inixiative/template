@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:inquiry
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   inquiryCreateBodySchema,
   inquiryCreateServerOwnedKeys,
@@ -20,6 +19,6 @@ export const spaceCreateInquiryRoute = createRoute({
   bodySchema: inquiryCreateBodySchema,
   responseSchema: inquiryResponseSchema,
   sanitizeKeys: inquiryCreateServerOwnedKeys,
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
   tags: [OpenApiTags.space, OpenApiTags.inquiry],
 });

@@ -15,6 +15,7 @@ import {
 export const organizationUserCreateTokenRoute = createRoute({
   model: Modules.organizationUser,
   submodel: Modules.token,
+  selfAuthorized: 'organizationUserCreateToken',
   bodyRefinement: permissionsBodyRefinement,
   bodySchema: tokenCreateBodySchema,
   responseSchema: tokenCreateResponseSchema,

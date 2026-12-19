@@ -7,7 +7,7 @@
  */
 import { createRoute, type RouteConfig } from '@hono/zod-openapi';
 import { securityForRoute } from '#/lib/auth/routeSecurity';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteAuthorization } from '#/lib/routeTemplates/types';
 import {
   buildOperationId,
   buildRequest,
@@ -17,14 +17,13 @@ import {
   prepareMiddleware,
 } from '#/lib/routeTemplates/utils';
 
-export const actionRoute = <const T extends RouteArgs>(args: T) => {
+export const actionRoute = <const T extends RouteArgs>(args: T & RouteAuthorization) => {
   const {
     model,
     submodel,
     action,
     description,
     skipId = false,
-    middleware = [],
     admin = false,
     internal = false,
     tags,
@@ -34,6 +33,7 @@ export const actionRoute = <const T extends RouteArgs>(args: T) => {
   if (!action) throw new Error('action is required for action routes');
 
   const resourceName = submodel || model;
+  const operationId = buildOperationId({ action, model, submodel, admin, internal });
   const routePath = buildRoutePath({ submodel, action, skipId, operation: 'action' });
   const routeTags = buildTags({ model, submodel, tags, admin, internal });
 
@@ -41,13 +41,17 @@ export const actionRoute = <const T extends RouteArgs>(args: T) => {
     ...routeArgs,
     model,
     submodel,
-    operationId: buildOperationId({ action, model, submodel, admin, internal }),
+    operationId,
     method: 'post',
     path: routePath,
     tags: routeTags,
     security: securityForRoute(args),
     description: description ?? `Performs ${action} on a ${resourceName}.`,
-    middleware: prepareMiddleware(args, { skipId: skipId, route: (): RouteConfig => route }),
+    middleware: prepareMiddleware(args, {
+      skipId: skipId,
+      operationId,
+      route: (): RouteConfig => route,
+    }),
     request: buildRequest(args),
     responses: buildResponses(args, 200),
   });

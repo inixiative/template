@@ -21,6 +21,7 @@ export type IdentifyResponse = z.infer<typeof responseSchema>;
 export const identifyReadRoute = readRoute({
   model: Modules.identify,
   skipId: true,
+  selfAuthorized: 'identifyRead',
   responseSchema,
   description: 'Who the credential is: the acting user or token, as the permission rules see it.',
   tags: [OpenApiTags.identify],

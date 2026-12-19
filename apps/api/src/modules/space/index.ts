@@ -4,8 +4,6 @@ import type { AppEnv } from '#/types/appEnv';
 
 export const spaceRouter = new OpenAPIHono<AppEnv>();
 
-// Protected routes use validatePermission middleware individually
-
 await autoRegisterRoutes(spaceRouter, import.meta.dirname);
 
 // Admin router (mounted under /api/admin/space)

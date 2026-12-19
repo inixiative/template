@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:inquiry
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   inquiryCreateBodySchema,
   inquiryCreateServerOwnedKeys,
@@ -16,7 +15,7 @@ import { OpenApiTags } from '#/modules/openApiTags';
 
 export const meCreateInquiryRoute = createRoute({
   model: Modules.me,
-  middleware: [validatePermission('operate')],
+  permission: 'operate',
   submodel: Modules.inquiry,
   skipId: true,
   bodySchema: inquiryCreateBodySchema,

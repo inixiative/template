@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { deleteRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { Modules } from '#/modules/modules';
 
 export const integrationDeleteManyEntitlementsRoute = deleteRoute({
@@ -13,5 +12,5 @@ export const integrationDeleteManyEntitlementsRoute = deleteRoute({
   submodel: Modules.entitlement,
   many: true,
   description: "Removes an integration's entitlements by id.",
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
 });

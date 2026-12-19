@@ -45,6 +45,13 @@ export const memberAccessName = (
   return null;
 };
 
+export const callNameOf = (call: ts.CallExpression): string | null => {
+  const callee = unwrapExpression(call.expression);
+  if (ts.isIdentifier(callee)) return callee.text;
+  const access = memberAccessName(callee);
+  return access ? access.name : null;
+};
+
 export const enclosingDeclarationName = (node: ts.Node, sourceFile: ts.SourceFile): string => {
   let current: ts.Node | undefined = node.parent;
   while (current) {

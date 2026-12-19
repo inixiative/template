@@ -47,6 +47,7 @@ export const batchExecuteRoute = actionRoute({
   model: Modules.batch,
   action: 'execute',
   skipId: true,
+  selfAuthorized: 'batchExecute',
   forbid: { batch: true },
   middleware: [validateAuthenticatedMiddleware],
   bodySchema: batchExecuteBodySchema,

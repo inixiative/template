@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { updateRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { Modules } from '#/modules/modules';
 import {
   PROJECT_IMMUTABLE_FIELDS,
@@ -15,7 +14,7 @@ import {
 
 export const projectUpdateRoute = updateRoute({
   model: Modules.project,
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
   bodySchema: projectUpdateBodySchema,
   sanitizeKeys: PROJECT_IMMUTABLE_FIELDS,
   responseSchema: projectReadResponseSchema,

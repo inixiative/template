@@ -7,7 +7,6 @@
 import { z } from '@hono/zod-openapi';
 import { AuthProviderScalarSchema, AuthProviderTypeSchema } from '@template/db';
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
 
 const AuthProviderCreateBodySchema = z.object({
@@ -33,5 +32,5 @@ export const organizationCreateAuthProviderRoute = createRoute({
     'encryptedSecretsMetadata',
     'encryptedSecretsKeyVersion',
   ],
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
 });

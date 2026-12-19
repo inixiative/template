@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:integrations
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import {
   INTEGRATION_FAMILY_IMMUTABLE_FIELDS,
   integrationFamilyCreateBodySchema,
@@ -20,7 +19,7 @@ export const meCreateIntegrationFamilyRoute = createRoute({
   skipId: true,
   bodySchema: integrationFamilyCreateBodySchema,
   responseSchema: integrationFamilyReadResponseSchema,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   sanitizeKeys: INTEGRATION_FAMILY_IMMUTABLE_FIELDS,
   tags: [OpenApiTags.me, OpenApiTags.integration],
   description:

@@ -17,6 +17,7 @@ export const projectCreateProjectIntegrationBodySchema = z.object({
 export const projectCreateProjectIntegrationRoute = createRoute({
   model: Modules.project,
   submodel: Modules.projectIntegration,
+  selfAuthorized: 'projectCreateProjectIntegration',
   bodySchema: projectCreateProjectIntegrationBodySchema,
   responseSchema: ProjectIntegrationScalarSchema,
   description: 'Links an existing Integration to this Project within the same tenant boundary.',
