@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
-import { db } from '@template/db';
-import { createUser } from '@template/db/test/factories';
+import { isRawWhereClient, isRawWhereLeaf } from '@inixiative/prisma-raw-where';
+import { db, fingerprintRawWhereLeaves, TRIGRAM_FIELDS, trigramFieldFilter } from '@template/db';
+import { createContact, createUser } from '@template/db/test/factories';
 import { cleanupTouchedTables } from '@template/db/test/testTracker';
 
 const dbPackageRoot = join(import.meta.dirname, '../..');
@@ -15,33 +16,9 @@ type PlanEnvelope = {
   Plan: PlanNode;
 };
 
-const EXPECTED_TRIGRAM_INDEX_NAMES = [
-  'Artifact_name_trgm_idx',
-  'Contact_label_trgm_idx',
-  'Contact_valueKey_trgm_idx',
-  'EmailComponent_slug_trgm_idx',
-  'EmailTemplate_name_trgm_idx',
-  'EmailTemplate_slug_trgm_idx',
-  'EmailTemplate_subject_trgm_idx',
-  'IntegrationFamily_name_trgm_idx',
-  'IntegrationResource_name_trgm_idx',
-  'Integration_name_trgm_idx',
-  'Organization_name_trgm_idx',
-  'Organization_slug_trgm_idx',
-  'Project_name_trgm_idx',
-  'Segment_description_trgm_idx',
-  'Segment_name_trgm_idx',
-  'Setting_key_trgm_idx',
-  'Setting_valueText_trgm_idx',
-  'Space_name_trgm_idx',
-  'Space_slug_trgm_idx',
-  'TagCategory_name_trgm_idx',
-  'Tag_name_trgm_idx',
-  'Token_name_trgm_idx',
-  'User_displayName_trgm_idx',
-  'User_email_trgm_idx',
-  'User_name_trgm_idx',
-];
+const EXPECTED_TRIGRAM_INDEX_NAMES = Object.entries(TRIGRAM_FIELDS)
+  .flatMap(([model, fields]) => fields.map((field) => `${model}_${field}_trgm_idx`))
+  .sort();
 
 const indexNamesInPlan = (node: PlanNode): string[] => {
   const names: string[] = [];
@@ -72,7 +49,7 @@ describe('pg_trgm extension and trigram indexes', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('provisions trigram GIN indexes on the searchable text columns', async () => {
+  it('provisions trigram GIN indexes for every column registered in TRIGRAM_FIELDS', async () => {
     const rows = await fetchTrigramIndexes();
     const indexNames = rows.map((row) => row.indexname);
     expect(indexNames).toEqual(expect.arrayContaining(EXPECTED_TRIGRAM_INDEX_NAMES));
@@ -112,5 +89,94 @@ describe('pg_trgm extension and trigram indexes', () => {
       },
     });
     expect(matchedUsers.map((row) => row.id)).toEqual([user.id]);
+  });
+
+  it('executes trigramFieldFilter (wordSimilar and similar) through withRawWhere including 2VL NULL negation', async () => {
+    expect(isRawWhereClient(db, 'postgres')).toBe(true);
+
+    const { entity: phil } = await createUser({
+      name: 'Phil Alexander Smith',
+      email: 'phil.alexander.smith@example.com',
+    });
+    const { entity: other } = await createUser({
+      name: 'Zoraida Quintero',
+      email: 'zoraida.quintero@example.com',
+    });
+    const { entity: unnamed } = await createUser({
+      name: null,
+      email: 'unnamed@example.com',
+    });
+    const { entity: contact } = await createContact({
+      userId: phil.id,
+      ownerModel: 'User',
+      type: 'email',
+      value: { address: 'phil.alexander.smith@example.com' },
+    });
+
+    const userIds = [phil.id, other.id, unnamed.id];
+
+    const wordSimilarUsers = await db.user.findMany({
+      where: {
+        id: { in: userIds },
+        name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alexandr'),
+      },
+    });
+    expect(wordSimilarUsers.map((row) => row.id)).toEqual([phil.id]);
+
+    const shortWordOnFullSimilar = await db.user.findMany({
+      where: {
+        id: { in: userIds },
+        name: trigramFieldFilter('User', 'name', 'similar', 'Phil'),
+      },
+    });
+    expect(shortWordOnFullSimilar).toEqual([]);
+
+    const fullStringSimilarUsers = await db.user.findMany({
+      where: {
+        id: { in: userIds },
+        name: trigramFieldFilter('User', 'name', 'similar', 'Phil Alexandr Smith'),
+      },
+    });
+    expect(fullStringSimilarUsers.map((row) => row.id)).toEqual([phil.id]);
+
+    // Under NOT, nullable `name: null` row MUST be included (2VL via `IS TRUE`).
+    const negatedUsers = await db.user.findMany({
+      where: {
+        id: { in: userIds },
+        NOT: { name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alexandr') },
+      },
+    });
+    expect(negatedUsers.map((row) => row.id).sort()).toEqual([other.id, unnamed.id].sort());
+
+    const relationMatchedContacts = await db.contact.findMany({
+      where: {
+        id: contact.id,
+        user: { name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alexandr') },
+      },
+    });
+    expect(relationMatchedContacts.map((row) => row.id)).toEqual([contact.id]);
+  });
+
+  it('refuses unregistered columns in trigramFieldFilter and fingerprints rawWhere filters deterministically', () => {
+    expect(() => trigramFieldFilter('User', 'image', 'wordSimilar', 'Phil')).toThrow(
+      'User.image is not registered in TRIGRAM_FIELDS',
+    );
+
+    const firstFilter = trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander');
+    const secondFilter = trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander');
+    const differentTerm = trigramFieldFilter('User', 'name', 'wordSimilar', 'Zoraida');
+    const differentOperator = trigramFieldFilter('User', 'name', 'similar', 'Alxander');
+
+    expect(isRawWhereLeaf(firstFilter)).toBe(true);
+    expect(firstFilter).not.toBe(secondFilter);
+    expect(fingerprintRawWhereLeaves({ name: firstFilter })).toEqual(
+      fingerprintRawWhereLeaves({ name: secondFilter }),
+    );
+    expect(fingerprintRawWhereLeaves({ name: firstFilter })).not.toEqual(
+      fingerprintRawWhereLeaves({ name: differentTerm }),
+    );
+    expect(fingerprintRawWhereLeaves({ name: firstFilter })).not.toEqual(
+      fingerprintRawWhereLeaves({ name: differentOperator }),
+    );
   });
 });

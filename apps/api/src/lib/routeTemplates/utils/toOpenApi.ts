@@ -40,6 +40,7 @@ const BUILDER_ONLY_MAP = {
   admin: true,
   internal: true,
   filterLens: true,
+  searchOperators: true,
   includeDeleted: true,
   forbid: true,
 } satisfies Record<BuilderOnlyKey, true>;

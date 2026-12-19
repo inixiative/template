@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import { lensFor } from '@template/db/lens';
 import { buildSearchFieldsSchema } from '#/lib/routeTemplates/filters/buildSearchFieldsSchema';
+import { toOpenApi } from '#/lib/routeTemplates/utils/toOpenApi';
 
 // User → organizationUsers (to-many) → role (enum: owner/admin/member/viewer), narrowed to admin/member.
 const userLens: LensNarrowing = {
@@ -113,5 +114,60 @@ describe('buildSearchFieldsSchema — null + boolean values', () => {
   it('Boolean field takes a boolean value, rejects the string form', () => {
     expect(schema.safeParse({ emailVerified: { equals: true } }).success).toBe(true);
     expect(schema.safeParse({ emailVerified: { equals: 'true' } }).success).toBe(false);
+  });
+});
+
+describe('buildSearchFieldsSchema — opt-in trigram searchOperators', () => {
+  const lens: LensNarrowing = {
+    parent: lensFor('User'),
+    root: {
+      picks: ['name', 'image'],
+      relations: {
+        contacts: { picks: ['valueKey', 'subtype'] },
+        organizationUsers: {
+          picks: ['role'],
+          relations: {
+            organization: { picks: ['name', 'slug'] },
+          },
+        },
+      },
+    },
+  };
+
+  it('rejects trigram operators by default when searchOperators is omitted', () => {
+    const schema = buildSearchFieldsSchema(lens);
+    expect(schema?.safeParse({ name: { wordSimilar: 'Phil' } }).success).toBe(false);
+    expect(schema?.safeParse({ name: { similar: 'Phil' } }).success).toBe(false);
+  });
+
+  it('advertises only the opted-in trigram operators and only on TRIGRAM_FIELDS columns', () => {
+    const wordOnly = buildSearchFieldsSchema(lens, { searchOperators: ['wordSimilar'] });
+    expect(wordOnly?.safeParse({ name: { wordSimilar: 'Phil' } }).success).toBe(true);
+    expect(wordOnly?.safeParse({ name: { similar: 'Phil' } }).success).toBe(false);
+    expect(wordOnly?.safeParse({ image: { wordSimilar: 'Phil' } }).success).toBe(false);
+    expect(
+      wordOnly?.safeParse({
+        organizationUsers: { some: { organization: { name: { wordSimilar: 'Acme' } } } },
+      }).success,
+    ).toBe(true);
+    expect(
+      wordOnly?.safeParse({
+        contacts: { some: { subtype: { wordSimilar: 'work' } } },
+      }).success,
+    ).toBe(false);
+
+    const both = buildSearchFieldsSchema(lens, { searchOperators: ['similar', 'wordSimilar'] });
+    expect(both?.safeParse({ name: { similar: 'Phil' } }).success).toBe(true);
+    expect(both?.safeParse({ name: { wordSimilar: 'Phil' } }).success).toBe(true);
+
+    // Route-builder-only `searchOperators` is stripped from OpenAPI route configs.
+    const openApiRoute = toOpenApi({
+      method: 'get',
+      path: '/users',
+      responses: {},
+      model: 'user',
+      searchOperators: ['wordSimilar'],
+    } as Parameters<typeof toOpenApi>[0]);
+    expect(openApiRoute).not.toHaveProperty('searchOperators');
   });
 });

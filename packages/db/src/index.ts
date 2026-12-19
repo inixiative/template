@@ -108,6 +108,11 @@ export {
 export * from './registries';
 // biome-ignore lint/complexity/noBannedTypes: Prisma GetPayload generics require {}
 export type PrismaBaseArgs = {};
+export {
+  fingerprintRawWhereLeaves,
+  isRawWhereLeaf,
+  RawWhereError,
+} from '@inixiative/prisma-raw-where';
 export { equalsSuppliedBind } from './registries/equalsSuppliedBind';
 export {
   BIND_NAME_BY_OWNER_MODEL,
@@ -221,6 +226,7 @@ export {
   tenantRowsAbove,
   tenantRowsOnSides,
 } from './utils/tenantRowsAbove';
+export { trigramFieldFilter } from './utils/trigramFieldFilter';
 export { type NodeContext, type NodeScope, walkWhere } from './utils/whereWalker';
 export { assertRuleReferencesExist } from './validations/assertRuleReferencesExist';
 export {

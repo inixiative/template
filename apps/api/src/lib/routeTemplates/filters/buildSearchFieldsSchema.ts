@@ -12,16 +12,26 @@ import {
   projectLens,
 } from '@inixiative/json-rules';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
+import type { TrigramFieldOperator } from '@template/shared/bracketQuery';
+import { isTrigramEligibleField } from '#/lib/prisma/scalarOperators';
 import { leafFilterSchema } from '#/lib/routeTemplates/filters/filterComponents';
 
-const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string, z.ZodTypeAny> => {
+type SearchFieldsSchemaOptions = {
+  searchOperators?: readonly TrigramFieldOperator[];
+};
+
+const buildNodeShape = (
+  byPath: PathProjection,
+  nodePath: string,
+  searchOperators?: readonly TrigramFieldOperator[],
+): Record<string, z.ZodTypeAny> => {
   const shape: Record<string, z.ZodTypeAny> = {};
   const visit = byPath[nodePath];
   if (!visit) return shape;
 
   for (const [field, entry] of Object.entries(visit.fields)) {
     if (entry.kind === 'object') {
-      const childShape = buildNodeShape(byPath, `${nodePath}.${field}`);
+      const childShape = buildNodeShape(byPath, `${nodePath}.${field}`, searchOperators);
       if (Object.keys(childShape).length === 0) continue;
       const child = z.object(childShape).strict();
       // to-many → Prisma relation operators; to-one → nest directly.
@@ -34,7 +44,11 @@ const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string
       ).optional();
       continue;
     }
-    const leaf = leafFilterSchema(entry);
+    const fieldSearchOperators =
+      searchOperators?.length && isTrigramEligibleField(entry, visit.model, field)
+        ? searchOperators
+        : undefined;
+    const leaf = leafFilterSchema(entry, fieldSearchOperators);
     if (leaf) shape[field] = leaf.optional();
   }
 
@@ -44,9 +58,12 @@ const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string
 // Typed, Prisma-`where`-shaped filter schema for a route's filterLens: a nested tree
 // of per-kind filter leaves (to-one nested directly, to-many under some/every/none),
 // scoped to the lens's narrowed searchable (sensitive fields omitted) fields.
-export const buildSearchFieldsSchema = (filterLens: LensNarrowing): z.ZodTypeAny | undefined => {
+export const buildSearchFieldsSchema = (
+  filterLens: LensNarrowing,
+  options?: SearchFieldsSchemaOptions,
+): z.ZodTypeAny | undefined => {
   const byPath = projectLens(omitSensitiveFieldsFromLens(filterLens));
-  const shape = buildNodeShape(byPath, getLensRoot(filterLens).model);
+  const shape = buildNodeShape(byPath, getLensRoot(filterLens).model, options?.searchOperators);
   if (Object.keys(shape).length === 0) return undefined;
   // Combinators are advertised exactly one level deep: their children are plain nodes carrying
   // no combinator of their own. The wire accepts a combinator at any node, but a recursive

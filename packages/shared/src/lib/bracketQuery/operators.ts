@@ -27,7 +27,16 @@ export const SCALAR_FIELD_OPERATORS = [
   'not',
 ] as const;
 
-export const FIELD_OPERATORS = [...ARRAY_FIELD_OPERATORS, ...SCALAR_FIELD_OPERATORS] as const;
+// Opt-in PostgreSQL trigram similarity operators (`%` and `<%`, backed by gin_trgm_ops).
+// Not enabled by default on String fields — routes opt in via `searchOperators` and only
+// columns registered in `TRIGRAM_FIELDS` accept them.
+export const TRIGRAM_FIELD_OPERATORS = ['similar', 'wordSimilar'] as const;
+
+export const FIELD_OPERATORS = [
+  ...ARRAY_FIELD_OPERATORS,
+  ...SCALAR_FIELD_OPERATORS,
+  ...TRIGRAM_FIELD_OPERATORS,
+] as const;
 
 // Value operators for Json fields (bracket grammar). `path` is a selector, not a
 // value op, so it's handled separately. Translating these into a Prisma JSON where
@@ -44,11 +53,15 @@ export type RelationOperator = (typeof RELATION_OPERATORS)[number];
 export type CombinatorOperator = (typeof COMBINATOR_OPERATORS)[number];
 export type ArrayFieldOperator = (typeof ARRAY_FIELD_OPERATORS)[number];
 export type ScalarFieldOperator = (typeof SCALAR_FIELD_OPERATORS)[number];
+export type TrigramFieldOperator = (typeof TRIGRAM_FIELD_OPERATORS)[number];
 export type FieldOperator = (typeof FIELD_OPERATORS)[number];
 export type JsonFieldOperator = (typeof JSON_FIELD_OPERATORS)[number];
 
 export const isArrayFieldOperator = (op: string): op is ArrayFieldOperator =>
   (ARRAY_FIELD_OPERATORS as readonly string[]).includes(op);
+
+export const isTrigramFieldOperator = (op: string): op is TrigramFieldOperator =>
+  (TRIGRAM_FIELD_OPERATORS as readonly string[]).includes(op);
 
 export const isRelationOperator = (op: string): op is RelationOperator =>
   (RELATION_OPERATORS as readonly string[]).includes(op);

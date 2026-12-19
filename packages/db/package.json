@@ -49,6 +49,7 @@
     "@inixiative/json-rules": "^4.9.3",
     "@inixiative/permissions": "^0.30.0",
     "@inixiative/prisma-ddl": "^0.1.0",
+    "@inixiative/prisma-raw-where": "^0.2.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@supercharge/promise-pool": "^3.3.0",

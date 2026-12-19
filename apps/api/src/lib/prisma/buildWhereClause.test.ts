@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { Prisma } from '@template/db';
+import type { LensNarrowing } from '@inixiative/json-rules';
+import { fingerprintRawWhereLeaves, Prisma, RawWhereError, trigramFieldFilter } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
 
@@ -958,6 +959,235 @@ describe('buildWhereClause', () => {
       expect(result).toEqual({
         AND: [{ name: { contains: 'aron' } }, { email: { contains: 'aron@x.com' } }],
       });
+    });
+  });
+
+  describe('opt-in trigram operators (searchOperators)', () => {
+    const TRIGRAM_LENS: LensNarrowing = {
+      parent: lensFor('User'),
+      root: {
+        picks: ['name', 'email', 'image'],
+        relations: {
+          contacts: { picks: ['valueKey', 'subtype'] },
+        },
+      },
+    };
+
+    it('rejects similar and wordSimilar with 400 unless opted in via searchOperators', () => {
+      expect(() =>
+        buildWhereClause({
+          filterLens: TRIGRAM_LENS,
+          searchFields: { name: { wordSimilar: 'Alxander' } },
+        }),
+      ).toThrow(/Operator 'wordSimilar' is not valid for field 'name'/);
+      expect(() =>
+        buildWhereClause({
+          filterLens: TRIGRAM_LENS,
+          searchFields: { name: { similar: 'Alxander' } },
+          searchOperators: ['wordSimilar'],
+        }),
+      ).toThrow(/Operator 'similar' is not valid for field 'name'.*Valid:.*wordSimilar/);
+    });
+
+    it('rejects trigram operators on columns not in TRIGRAM_FIELDS even for superadmin', () => {
+      expect(() =>
+        buildWhereClause({
+          filterLens: TRIGRAM_LENS,
+          searchFields: { image: { wordSimilar: 'Phil' } },
+          searchOperators: ['wordSimilar'],
+          skipFieldValidation: true,
+        }),
+      ).toThrow(/Operator 'wordSimilar' is not valid for field 'image'/);
+      expect(() =>
+        buildWhereClause({
+          filterLens: TRIGRAM_LENS,
+          searchFields: { contacts: { some: { subtype: { wordSimilar: 'Work' } } } },
+          searchOperators: ['wordSimilar'],
+          skipFieldValidation: true,
+        }),
+      ).toThrow(/Operator 'wordSimilar' is not valid for field 'contacts\.subtype'/);
+    });
+
+    it('compiles opted-in trigram operators on root fields, relations, combinators, orNullFields, and combined filters', () => {
+      const rootResult = buildWhereClause({
+        filterLens: TRIGRAM_LENS,
+        searchFields: { name: { wordSimilar: 'Alxander' } },
+        searchOperators: ['wordSimilar'],
+      });
+      expect(fingerprintRawWhereLeaves(rootResult)).toEqual(
+        fingerprintRawWhereLeaves({
+          AND: [{ name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander') }],
+        }),
+      );
+
+      const relationResult = buildWhereClause({
+        filterLens: TRIGRAM_LENS,
+        searchFields: {
+          contacts: { some: { valueKey: { similar: 'phil@example.com', not: 'blocked' } } },
+        },
+        searchOperators: ['similar'],
+      });
+      expect(fingerprintRawWhereLeaves(relationResult)).toEqual(
+        fingerprintRawWhereLeaves({
+          AND: [
+            {
+              contacts: {
+                some: {
+                  AND: [
+                    {
+                      valueKey: trigramFieldFilter(
+                        'Contact',
+                        'valueKey',
+                        'similar',
+                        'phil@example.com',
+                      ),
+                    },
+                    { valueKey: { not: 'blocked' } },
+                  ],
+                },
+              },
+            },
+          ],
+        }),
+      );
+
+      // Combined trigram + regular operator including null inside `in` keeps splitNullFromInClause parity
+      const combinedWithNullIn = buildWhereClause({
+        filterLens: TRIGRAM_LENS,
+        searchFields: { name: { wordSimilar: 'Alxander', in: ['Bob', null] } },
+        searchOperators: ['wordSimilar'],
+      });
+      expect(fingerprintRawWhereLeaves(combinedWithNullIn)).toEqual(
+        fingerprintRawWhereLeaves({
+          AND: [
+            { name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander') },
+            { OR: [{ name: { in: ['Bob'] } }, { name: null }] },
+          ],
+        }),
+      );
+
+      // Inside OR combinator + orNullFields
+      const orAndOrNull = buildWhereClause({
+        filterLens: TRIGRAM_LENS,
+        searchFields: {
+          OR: {
+            0: { name: { wordSimilar: 'Alxander', not: 'Admin' } },
+            1: { email: { similar: 'phil@example.com' } },
+          },
+        },
+        searchOperators: ['similar', 'wordSimilar'],
+        orNullFields: ['name'],
+      });
+      expect(fingerprintRawWhereLeaves(orAndOrNull)).toEqual(
+        fingerprintRawWhereLeaves({
+          AND: [
+            {
+              OR: [
+                {
+                  AND: [
+                    {
+                      OR: [
+                        { name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander') },
+                        { name: null },
+                      ],
+                    },
+                    { OR: [{ name: { not: 'Admin' } }, { name: null }] },
+                  ],
+                },
+                { email: trigramFieldFilter('User', 'email', 'similar', 'phil@example.com') },
+              ],
+            },
+          ],
+        }),
+      );
+    });
+
+    it('rejects unknown sibling keys, non-insensitive mode, reserved capability tokens, empty/overlong terms, and >10 predicates with 400', () => {
+      const expect400 = (fn: () => unknown, pattern: RegExp) => {
+        try {
+          fn();
+          throw new Error('Expected 400 error');
+        } catch (err) {
+          expect((err as { status?: number }).status).toBe(400);
+          expect((err as Error).message).toMatch(pattern);
+        }
+      };
+
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: TRIGRAM_LENS,
+            searchFields: { name: { wordSimilar: 'Phil', bogusKey: 'x' } },
+            searchOperators: ['wordSimilar'],
+          }),
+        /Unknown operator 'bogusKey'/,
+      );
+
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: TRIGRAM_LENS,
+            searchFields: { name: { wordSimilar: 'Phil', mode: 'default' } },
+            searchOperators: ['wordSimilar'],
+          }),
+        /always case-insensitive/,
+      );
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: TRIGRAM_LENS,
+          searchFields: {
+            name: { wordSimilar: '__prw_cap_00000000-0000-4000-8000-000000000001' },
+          },
+          searchOperators: ['wordSimilar'],
+        }),
+      ).toThrow(RawWhereError);
+      try {
+        buildWhereClause({
+          filterLens: TRIGRAM_LENS,
+          searchFields: {
+            name: { wordSimilar: '__prw_cap_00000000-0000-4000-8000-000000000001' },
+          },
+          searchOperators: ['wordSimilar'],
+        });
+      } catch (err) {
+        expect(err).toBeInstanceOf(RawWhereError);
+        expect((err as RawWhereError).code).toBe('invalid_value');
+      }
+
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: TRIGRAM_LENS,
+            searchFields: { name: { wordSimilar: '   ' } },
+            searchOperators: ['wordSimilar'],
+          }),
+        /requires a non-empty string/,
+      );
+
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: TRIGRAM_LENS,
+            searchFields: { name: { wordSimilar: 'a'.repeat(101) } },
+            searchOperators: ['wordSimilar'],
+          }),
+        /at most 100 characters/,
+      );
+
+      const elevenGroups: Record<string, { name: { wordSimilar: string } }> = {};
+      for (let i = 0; i < 11; i += 1) {
+        elevenGroups[String(i)] = { name: { wordSimilar: `term${i}` } };
+      }
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: TRIGRAM_LENS,
+            searchFields: { OR: elevenGroups },
+            searchOperators: ['wordSimilar'],
+          }),
+        /At most 10 trigram similarity predicates/,
+      );
     });
   });
 });

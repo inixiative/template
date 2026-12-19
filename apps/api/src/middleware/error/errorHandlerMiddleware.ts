@@ -10,6 +10,7 @@ import {
   isWriteConflictError,
   LockLostError,
   Prisma,
+  RawWhereError,
   RuleReferenceError,
 } from '@template/db';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
@@ -43,6 +44,10 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
   }
 
   if (err instanceof Prisma.PrismaClientValidationError) {
+    return respondAppError(c, makeError({ status: 400, message: 'Invalid query parameters' }));
+  }
+
+  if (err instanceof RawWhereError && err.code === 'invalid_value') {
     return respondAppError(c, makeError({ status: 400, message: 'Invalid query parameters' }));
   }
 

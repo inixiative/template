@@ -125,6 +125,7 @@ export const buildRequest = <const T extends RouteArgs>(
     many = false,
     admin = false,
     filterLens,
+    searchOperators,
     includeDeleted = false,
   } = args;
 
@@ -165,7 +166,7 @@ export const buildRequest = <const T extends RouteArgs>(
   // admin routes skip search field validation at runtime, so expose searchFields even without a lens.
   if (admin || searchableFields?.length) {
     const searchFields =
-      (filterLens && buildSearchFieldsSchema(filterLens)) ||
+      (filterLens && buildSearchFieldsSchema(filterLens, { searchOperators })) ||
       advancedSearchSchemaForFields(searchableFields ?? []);
     querySchema = querySchema.merge(z.object({ search: simpleSearchSchema, searchFields }));
   }

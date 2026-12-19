@@ -12,7 +12,7 @@ import {
   listLensBindings,
   type RuleValue,
 } from '@inixiative/json-rules';
-import type { AnyDelegate, Args, Result } from '@template/db';
+import { type AnyDelegate, type Args, fingerprintRawWhereLeaves, type Result } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { stableHash } from '@template/shared/utils';
 import { isSuperadmin } from '#/lib/context/isSuperadmin';
@@ -165,11 +165,13 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
 
   const model = getLensRoot(filterLens).model;
   const baseWhere = (findManyOptions.where ?? {}) as Record<string, unknown>;
+  const searchOperators = c.get('routeConfig')?.searchOperators;
   const searchWhere = buildWhereClause({
     filterLens,
     search,
     searchFields,
     searchPaths,
+    searchOperators,
     skipFieldValidation: superadmin,
     orNullFields,
   });
@@ -305,7 +307,7 @@ export const cursorPaginate = async <
   // The token binds to the composed filter — lens narrowing, search, not-deleted scope and the caller's
   // where all included — so "same query?" is answered by the system that owns the query, not by
   // the request params.
-  const filterHash = stableHash({ model, where });
+  const filterHash = stableHash(fingerprintRawWhereLeaves({ model, where }));
 
   let scopedWhere = where as Record<string, unknown>;
   if (cursor) {

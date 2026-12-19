@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { type LensNarrowing, matchNothing } from '@inixiative/json-rules';
-import type { AnyDelegate } from '@template/db';
+import { type AnyDelegate, fingerprintRawWhereLeaves, trigramFieldFilter } from '@template/db';
 import { lensFor } from '@template/db/lens';
+import type { TrigramFieldOperator } from '@template/shared/bracketQuery';
 import { AppError } from '#/lib/errors';
 import { cursorPaginate, paginate } from '#/lib/prisma/paginate';
 
@@ -16,10 +17,18 @@ const capturingDelegate = (captured: Captured): AnyDelegate =>
     count: async () => 0,
   }) as unknown as AnyDelegate;
 
-const paginateContext = (filterLens: LensNarrowing, query: Record<string, unknown> = {}) => {
+const paginateContext = (
+  filterLens: LensNarrowing,
+  query: Record<string, unknown> = {},
+  extraVars: {
+    bracketQuery?: Record<string, unknown>;
+    searchOperators?: readonly TrigramFieldOperator[] | null;
+  } = {},
+) => {
   const vars: Record<string, unknown> = {
     filterLens,
-    bracketQuery: {},
+    bracketQuery: extraVars.bracketQuery ?? {},
+    routeConfig: extraVars.searchOperators ? { searchOperators: extraVars.searchOperators } : null,
     permix: { isSuperadmin: () => false },
   };
   return {
@@ -182,5 +191,77 @@ describe('paginate — searchPaths', () => {
     });
 
     expect(captured.findManyArgs).not.toHaveProperty('searchPaths');
+  });
+});
+
+describe('paginate — trigram searchOperators', () => {
+  const lens: LensNarrowing = {
+    parent: lensFor('User'),
+    root: { picks: ['name', 'email'] },
+  };
+
+  it('reads route searchOperators from routeConfig and compiles trigram filters', async () => {
+    const captured: Captured = {};
+    await paginate(
+      paginateContext(
+        lens,
+        {},
+        {
+          bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
+          searchOperators: ['wordSimilar'],
+        },
+      ),
+      capturingDelegate(captured),
+    );
+
+    expect(fingerprintRawWhereLeaves(captured.findManyArgs?.where)).toEqual(
+      fingerprintRawWhereLeaves({
+        AND: [{ name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander') }],
+      }),
+    );
+  });
+
+  it('keeps cursorPaginate filterHash deterministic across pages with rawWhere trigram predicates', async () => {
+    const rows: Row[] = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'].map((id) => ({ id }));
+    const first = await cursorPaginate<AnyDelegate, Row>(
+      paginateContext(
+        lens,
+        { pageSize: 2 },
+        {
+          bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
+          searchOperators: ['wordSimilar'],
+        },
+      ) as unknown as Parameters<typeof cursorPaginate>[0],
+      keysetSeekDelegate(rows),
+    );
+    expect(first.data).toEqual([{ id: 'u-1' }, { id: 'u-2' }]);
+    expect(first.pagination.nextCursor).toBeTruthy();
+
+    const second = await cursorPaginate<AnyDelegate, Row>(
+      paginateContext(
+        lens,
+        { pageSize: 2, cursor: first.pagination.nextCursor },
+        {
+          bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
+          searchOperators: ['wordSimilar'],
+        },
+      ) as unknown as Parameters<typeof cursorPaginate>[0],
+      keysetSeekDelegate(rows),
+    );
+    expect(second.data).toEqual([{ id: 'u-3' }, { id: 'u-4' }]);
+
+    await expect(
+      cursorPaginate<AnyDelegate, Row>(
+        paginateContext(
+          lens,
+          { pageSize: 2, cursor: first.pagination.nextCursor },
+          {
+            bracketQuery: { searchFields: { name: { wordSimilar: 'Different' } } },
+            searchOperators: ['wordSimilar'],
+          },
+        ) as unknown as Parameters<typeof cursorPaginate>[0],
+        keysetSeekDelegate(rows),
+      ),
+    ).rejects.toThrow('Pagination cursor does not match the requested filter');
   });
 });

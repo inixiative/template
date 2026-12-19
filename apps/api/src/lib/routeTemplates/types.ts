@@ -6,6 +6,7 @@
  */
 import type { RouteConfig, z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
+import type { TrigramFieldOperator } from '@template/shared/bracketQuery';
 import type { Module } from '#/modules/modules';
 
 export type ZodSchema = z.ZodObject<Record<string, z.ZodType>>;
@@ -42,6 +43,7 @@ export type RouteArgs = Omit<RouteConfig, 'path' | 'method' | 'responses' | 'req
   admin?: boolean;
   internal?: boolean;
   filterLens?: LensNarrowing;
+  searchOperators?: readonly TrigramFieldOperator[];
   includeDeleted?: boolean;
   forbid?: RouteForbid;
 };

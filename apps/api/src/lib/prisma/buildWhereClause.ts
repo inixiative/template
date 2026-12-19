@@ -5,9 +5,9 @@
  * @uses primitive:shared
  */
 import type { FieldEntry } from '@inixiative/field-map';
-import { fieldAtPath } from '@inixiative/field-map';
+import { fieldAtPath, fieldOf, relationTarget } from '@inixiative/field-map';
 import { getLensRoot, type LensNarrowing, projectLens } from '@inixiative/json-rules';
-import { type ModelName, toModelName } from '@template/db';
+import { isRawWhereLeaf, type ModelName, toModelName, trigramFieldFilter } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { dialect, searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
@@ -17,6 +17,8 @@ import {
   isBracketSymbol,
   isCombinator,
   isRelationOperator,
+  isTrigramFieldOperator,
+  type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
 import { mapValues, pickBy } from 'lodash-es';
 import { makeError } from '#/lib/errors';
@@ -26,7 +28,11 @@ import { escapeLikePattern } from '#/lib/prisma/escapeLikePattern';
 import { fieldSearchOperator } from '#/lib/prisma/fieldSearchOperator';
 import { buildJsonWhere } from '#/lib/prisma/jsonFilter';
 import { isValidPathNotation } from '#/lib/prisma/pathNotation';
-import { defaultOperatorForField, validOperatorsForField } from '#/lib/prisma/scalarOperators';
+import {
+  defaultOperatorForField,
+  isTextField,
+  validOperatorsForField,
+} from '#/lib/prisma/scalarOperators';
 import type {
   BracketQueryPrimitive,
   BracketQueryRecord,
@@ -38,10 +44,74 @@ type BuildWhereOptions = {
   search?: string;
   searchFields?: BracketQueryRecord;
   searchPaths?: string[];
+  searchOperators?: readonly TrigramFieldOperator[];
   // Superadmin: skips the picks whitelist (coercion + op validation still apply).
   skipFieldValidation?: boolean;
   filters?: Record<string, unknown>;
   orNullFields?: string[];
+};
+
+const MAX_TRIGRAM_TERM_LENGTH = 100;
+const MAX_TRIGRAM_PREDICATES = 10;
+
+type ModelField = {
+  model: string;
+  fieldName: string;
+  field: FieldEntry;
+};
+
+type TrigramPredicateCounter = {
+  count: number;
+};
+
+type SearchFieldsContext = {
+  searchableFields: readonly string[];
+  skipFieldValidation: boolean;
+  model: ModelName;
+  enumValuesAt: EnumValuesAt;
+  searchOperators: readonly TrigramFieldOperator[];
+  trigramPredicateCounter: TrigramPredicateCounter;
+};
+
+const modelFieldAtPath = (rootModel: string, dottedPath: string): ModelField | undefined => {
+  const segments = stripRelationOperators(dottedPath).split('.');
+  const fieldName = segments.pop();
+  if (!fieldName) return undefined;
+  const targetModel =
+    segments.length > 0 ? relationTarget(prismaMap, rootModel, segments) : rootModel;
+  if (!targetModel) return undefined;
+  const field = fieldOf(prismaMap, targetModel, fieldName);
+  return field ? { model: targetModel, fieldName, field } : undefined;
+};
+
+const validateAndBuildTrigramFieldFilter = (
+  target: ModelField,
+  operator: TrigramFieldOperator,
+  rawValue: unknown,
+  fieldPath: string,
+  counter: TrigramPredicateCounter,
+): Record<string, unknown> => {
+  if (typeof rawValue !== 'string' || !rawValue.trim()) {
+    throw makeError({
+      status: 400,
+      message: `Operator '${operator}' on field '${fieldPath}' requires a non-empty string.`,
+    });
+  }
+  const term = rawValue.trim();
+  if (term.length > MAX_TRIGRAM_TERM_LENGTH) {
+    throw makeError({
+      status: 400,
+      message: `Operator '${operator}' on field '${fieldPath}' accepts at most ${MAX_TRIGRAM_TERM_LENGTH} characters.`,
+    });
+  }
+  counter.count += 1;
+  if (counter.count > MAX_TRIGRAM_PREDICATES) {
+    throw makeError({
+      status: 400,
+      message: `At most ${MAX_TRIGRAM_PREDICATES} trigram similarity predicates are allowed per request.`,
+    });
+  }
+  return trigramFieldFilter(target.model, target.fieldName, operator, term);
 };
 
 const isPrimitive = (v: BracketQueryValue): v is BracketQueryPrimitive =>
@@ -56,7 +126,12 @@ const isRecord = (v: BracketQueryValue | undefined): v is BracketQueryRecord =>
 const splitNullFromInClause = (
   value: BracketQueryValue | undefined,
 ): { clause: BracketQueryValue | undefined; orNull: boolean } => {
-  if (!isRecord(value) || !Array.isArray(value.in) || !value.in.includes(null)) {
+  if (
+    !isRecord(value) ||
+    isRawWhereLeaf(value) ||
+    !Array.isArray(value.in) ||
+    !value.in.includes(null)
+  ) {
     return { clause: value, orNull: false };
   }
   return { clause: { ...value, in: value.in.filter((v) => v !== null) }, orNull: true };
@@ -105,9 +180,6 @@ const kindLabel = (field: FieldEntry): string => (field.kind === 'enum' ? 'enum'
 const PATTERN_OPS = new Set(['contains', 'startsWith', 'endsWith']);
 const EQUALITY_OPS = new Set(['equals', 'not']);
 
-const isTextField = (field: FieldEntry): boolean =>
-  field.kind === 'scalar' && field.type === 'String' && !field.isList;
-
 const matchesLiterally = (
   field: FieldEntry,
   op: string,
@@ -137,11 +209,17 @@ const wrapBareValue = (
 };
 
 const transformOperatorValue = (
-  field: FieldEntry,
+  target: ModelField,
   value: BracketQueryRecord,
   fieldPath: string,
+  searchOperators: readonly TrigramFieldOperator[],
 ): Record<string, unknown> => {
-  const validOps = validOperatorsForField(field);
+  const { field } = target;
+  const validOps = validOperatorsForField(field, {
+    model: target.model,
+    fieldName: target.fieldName,
+    searchOperators,
+  });
   const coerced = mapValues(value, (opValue, op) => {
     // Non-operator keys (like `mode`) pass through. Anything that looks
     // like an operator must be valid for the field's kind.
@@ -194,17 +272,16 @@ const validateEnumValues = (
 
 const validateAndTransformSearchFields = (
   obj: BracketQueryRecord,
-  searchableFields: readonly string[],
-  skipFieldValidation: boolean,
-  model: ModelName,
-  enumValuesAt: EnumValuesAt,
+  ctx: SearchFieldsContext,
   prefix = '',
   depth = 0,
 ): BracketQueryRecord => {
   if (depth > 10)
     throw makeError({ status: 400, message: 'Search query nesting too deep (max 10 levels)' });
 
+  const { searchableFields, skipFieldValidation, model, enumValuesAt, searchOperators } = ctx;
   const result: BracketQueryRecord = {};
+  const extraAndConditions: BracketQueryRecord[] = [];
 
   for (const [key, value] of Object.entries(obj)) {
     if (value === undefined) continue;
@@ -213,15 +290,7 @@ const validateAndTransformSearchFields = (
     // resolve against the same prefix, and the per-leaf whitelist still applies inside each.
     if (isCombinator(key)) {
       result[key] = indexedChildren(key, value).map((child) =>
-        validateAndTransformSearchFields(
-          child,
-          searchableFields,
-          skipFieldValidation,
-          model,
-          enumValuesAt,
-          prefix,
-          depth + 1,
-        ),
+        validateAndTransformSearchFields(child, ctx, prefix, depth + 1),
       ) as unknown as BracketQueryValue;
       continue;
     }
@@ -306,10 +375,7 @@ const validateAndTransformSearchFields = (
         (opValue) =>
           validateAndTransformSearchFields(
             opValue,
-            searchableFields,
-            skipFieldValidation,
-            model,
-            enumValuesAt,
+            ctx,
             currentPath,
             depth + 1,
           ) as BracketQueryValue,
@@ -327,13 +393,89 @@ const validateAndTransformSearchFields = (
           message: `Field '${currentPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
         });
       }
-      const field = fieldAtPath(prismaMap, model, stripRelationOperators(currentPath));
-      if (!field) {
+      const target = modelFieldAtPath(model, currentPath);
+      if (!target) {
+        if (keys.some(isTrigramFieldOperator)) {
+          throw makeError({
+            status: 400,
+            message: `Trigram operators are not valid for unknown field '${currentPath}'.`,
+          });
+        }
         // Unknown path under skip-bypass — pass through unchanged.
         result[key] = value;
         continue;
       }
-      const operatorValue = transformOperatorValue(field, value, currentPath) as BracketQueryRecord;
+      const { field } = target;
+      const trigramOperators = keys.filter(isTrigramFieldOperator);
+      if (trigramOperators.length > 0) {
+        const regularValue = pickBy(value, (_opValue, op) => !isTrigramFieldOperator(op));
+        const regularKeys = Object.keys(regularValue);
+        const validOps = validOperatorsForField(field, {
+          model: target.model,
+          fieldName: target.fieldName,
+          searchOperators,
+        });
+        for (const op of trigramOperators) {
+          if (!validOps.includes(op)) {
+            throw makeError({
+              status: 400,
+              message: `Operator '${op}' is not valid for field '${currentPath}' (${kindLabel(field)}). Valid: ${validOps.join(', ')}.`,
+            });
+          }
+        }
+        for (const siblingKey of regularKeys) {
+          if (siblingKey === 'mode') {
+            if (regularValue.mode !== 'insensitive') {
+              throw makeError({
+                status: 400,
+                message: `Operator '${trigramOperators[0]}' on field '${currentPath}' is always case-insensitive; mode '${String(regularValue.mode)}' is not supported.`,
+              });
+            }
+            continue;
+          }
+          if (!(FIELD_OPERATORS as readonly string[]).includes(siblingKey)) {
+            throw makeError({
+              status: 400,
+              message: `Unknown operator '${siblingKey}' on field '${currentPath}' (${kindLabel(field)}). Valid: ${validOps.join(', ')}.`,
+            });
+          }
+        }
+        const hasRegularFieldOperator = regularKeys.some((k) =>
+          (FIELD_OPERATORS as readonly string[]).includes(k),
+        );
+        const trigramFilters = trigramOperators.map((op) =>
+          validateAndBuildTrigramFieldFilter(
+            target,
+            op,
+            value[op],
+            currentPath,
+            ctx.trigramPredicateCounter,
+          ),
+        );
+        if (trigramFilters.length === 1 && !hasRegularFieldOperator) {
+          result[key] = trigramFilters[0] as unknown as BracketQueryValue;
+        } else {
+          for (const filter of trigramFilters) {
+            extraAndConditions.push({ [key]: filter as unknown as BracketQueryValue });
+          }
+          if (hasRegularFieldOperator) {
+            const regularClause = transformOperatorValue(
+              target,
+              regularValue,
+              currentPath,
+              searchOperators,
+            ) as BracketQueryRecord;
+            extraAndConditions.push({ [key]: regularClause });
+          }
+        }
+        continue;
+      }
+      const operatorValue = transformOperatorValue(
+        target,
+        value,
+        currentPath,
+        searchOperators,
+      ) as BracketQueryRecord;
       if (field.kind === 'enum') {
         validateEnumValues(
           operatorValue,
@@ -347,13 +489,17 @@ const validateAndTransformSearchFields = (
 
     result[key] = validateAndTransformSearchFields(
       value,
-      searchableFields,
-      skipFieldValidation,
-      model,
-      enumValuesAt,
+      ctx,
       currentPath,
       depth + 1,
     ) as BracketQueryValue;
+  }
+
+  if (extraAndConditions.length > 0) {
+    const existingAnd = Array.isArray(result.AND)
+      ? (result.AND as unknown as BracketQueryRecord[])
+      : [];
+    result.AND = [...existingAnd, ...extraAndConditions] as unknown as BracketQueryValue;
   }
 
   return result;
@@ -407,6 +553,7 @@ export const buildWhereClause = (options: BuildWhereOptions): Record<string, unk
     search,
     searchFields,
     searchPaths,
+    searchOperators = [],
     skipFieldValidation = false,
     filters = {},
     orNullFields = [],
@@ -432,11 +579,11 @@ export const buildWhereClause = (options: BuildWhereOptions): Record<string, unk
     // tokens AND together.
     for (const token of search.trim().split(/\s+/)) {
       const searchConditions = globalSearchFields.flatMap((field) => {
+        if (!isValidPathNotation(field))
+          throw makeError({ status: 400, message: `Invalid searchable field: ${field}` });
         const def = fieldAtPath(prismaMap, model, stripRelationOperators(field));
         const clause = def && fieldSearchOperator(def, token);
         if (!clause) return [];
-        if (!isValidPathNotation(field))
-          throw makeError({ status: 400, message: `Invalid searchable field: ${field}` });
         return [buildSearchPath(model, field, clause)];
       });
       if (searchConditions.length) conditions.push({ OR: searchConditions });
@@ -444,13 +591,14 @@ export const buildWhereClause = (options: BuildWhereOptions): Record<string, unk
   }
 
   if (searchFields && (searchableFields.length || skipFieldValidation)) {
-    const transformed = validateAndTransformSearchFields(
-      searchFields,
+    const transformed = validateAndTransformSearchFields(searchFields, {
       searchableFields,
       skipFieldValidation,
       model,
-      enumValuesLookup(filterLens),
-    );
+      enumValuesAt: enumValuesLookup(filterLens),
+      searchOperators,
+      trigramPredicateCounter: { count: 0 },
+    });
     conditions.push(...toConditions(transformed, orNullFields));
   }
 

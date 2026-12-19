@@ -37,7 +37,7 @@ export type AppVars = {
   requestId: string;
   resource: unknown;
   resourceType: AccessorName | null;
-  routeConfig: (RouteConfig & Pick<RouteArgs, 'model' | 'submodel'>) | null;
+  routeConfig: (RouteConfig & Pick<RouteArgs, 'model' | 'submodel' | 'searchOperators'>) | null;
   filterLens: LensNarrowing | null;
   bracketQuery: BracketQueryRecord;
 };
