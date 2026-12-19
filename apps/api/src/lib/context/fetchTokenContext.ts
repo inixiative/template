@@ -30,7 +30,7 @@ const memberParts: Partial<Record<TokenOwnerModel, readonly string[]>> = {
   SpaceUser: ['organization', 'organizationUser', 'space', 'user'],
 };
 
-const ownerIsPresent = (token: HydratedRecord & Token): boolean => {
+export const ownerIsPresent = (token: HydratedRecord & Token): boolean => {
   const owner = token[toAccessor(token.ownerModel)] as HydratedRecord | undefined;
   return Boolean(owner) && (memberParts[token.ownerModel] ?? []).every((part) => owner?.[part]);
 };

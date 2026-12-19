@@ -37,7 +37,7 @@ export const makeCheck = (schemaMapOfTheCheck: SchemaMap) => {
     model: AccessorName,
     record: HydratedRecord,
     actionOrRule: ActionRule,
-    bridgeData?: Record<string, HydratedRecord[]>,
+    bridgeData?: Record<string, Record<string, unknown>[]>,
   ): boolean => {
     const resource = resourceOfModel(model);
     const additionalRules = additionalRulesForHydratedRecord(schemaMapOfTheCheck, resource, record);
