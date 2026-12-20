@@ -1,6 +1,6 @@
 # AUTH-005: Interrupt WebSocket subscriptions on permission changes
 
-**Status**: 👀 Review ([PR #390](https://github.com/inixiative/template/pull/390))
+**Status**: ✅ Done ([PR #390](https://github.com/inixiative/template/pull/390))
 **Assignee**: Unassigned
 **Priority**: Low
 **Created**: 2026-09-27
