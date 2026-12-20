@@ -8,10 +8,9 @@ import { db } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
 import { ConcurrencyType, minimumConcurrencyLimitFor } from '@template/shared/utils';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
-import type { IdentityResolution } from '#/ws/probe';
+import type { ProbeAccess } from '#/ws/probe';
 import { reauthorizeSubscriptions } from '#/ws/reauthorizeSubscriptions';
 import { connectionsById, removeConnection } from '#/ws/registry';
-import type { RouteAccess } from '#/ws/routeAccess';
 import type { WSSocket } from '#/ws/types';
 
 const REAUTHORIZE_INTERVAL_MS = 45_000;
@@ -27,8 +26,7 @@ const reauthorizeWaitingSockets = async (): Promise<void> => {
         accessChangeCount: ws.data.accessChangeCount,
       }));
       waitingSockets.clear();
-      const probes = new Map<string, Promise<RouteAccess>>();
-      const identities = new Map<string, Promise<IdentityResolution>>();
+      const probes = new Map<string, Promise<ProbeAccess>>();
       const tasks = batch.map(({ ws, accessChangeCount }) => async () => {
         try {
           await ws.data.queue.run(async () => {
@@ -37,7 +35,7 @@ const reauthorizeWaitingSockets = async (): Promise<void> => {
               accessChangeCount !== ws.data.accessChangeCount
             )
               return;
-            await reauthorizeSubscriptions(ws, accessChangeCount, probes, identities);
+            await reauthorizeSubscriptions(ws, accessChangeCount, probes);
           });
         } catch (err) {
           log.error(
@@ -57,8 +55,8 @@ const reauthorizeWaitingSockets = async (): Promise<void> => {
   }
 };
 
-export const reauthorizeOpenSubscriptions = (affected?: WSSocket[]): Promise<void> => {
-  for (const ws of affected ?? connectionsById.values())
+export const reauthorizeOpenSubscriptions = (sockets?: WSSocket[]): Promise<void> => {
+  for (const ws of sockets ?? connectionsById.values())
     if (ws.data.streams.size || ws.data.channels.size) waitingSockets.add(ws);
   if (!waitingSockets.size) return Promise.resolve();
   reauthorization ??= Promise.resolve().then(reauthorizeWaitingSockets);

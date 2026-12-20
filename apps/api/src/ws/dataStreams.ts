@@ -11,6 +11,7 @@ import {
   WS_MAX_STREAM_NAME_LENGTH,
 } from '@template/shared/ws';
 import { sendFrame, sendTo } from '#/ws/delivery';
+import { setSocketIdentityAndDropSubscriptionsOnChange } from '#/ws/identity';
 import { claimStreamSeq } from '#/ws/queries/claimStreamSeq';
 import { fetchStreamSeq } from '#/ws/queries/fetchStreamSeq';
 import { connectionsById } from '#/ws/registry';
@@ -36,7 +37,7 @@ const fetchSeqAndSnapshot = async (
   const redis = redisClient();
   const seqKey = streamSeqKeyFor(stream, ws.data.userId);
   const counter = await fetchStreamSeq(redis, seqKey);
-  const read = await fetchStreamSnapshot(ws.data.headers, stream);
+  const read = await fetchStreamSnapshot(ws.data.headers, stream, ws.data.userId);
   if (read.access !== 'granted' || (await claimStreamSeq(redis, seqKey, counter)))
     return { seq: counter.seq, read };
   if (attempt >= SEQ_CLAIM_ATTEMPTS) return { seq: counter.seq, read: { access: 'retryable' } };
@@ -61,6 +62,12 @@ export const openDataStream = async (ws: WSSocket, stream: string): Promise<void
 
   if (!snapshot || accessChangeCount !== ws.data.accessChangeCount) return;
   const { seq, read } = snapshot;
+  if (read.access === 'spoofRejected') {
+    rejectDataStream(ws, stream, 'rejected');
+    setSocketIdentityAndDropSubscriptionsOnChange(ws, null, {});
+    sendTo(ws, { type: 'spoofRejected' });
+    return;
+  }
   if (read.access !== 'granted') return rejectDataStream(ws, stream, read.access);
   ws.data.heldAppends.delete(stream);
   sendTo(ws, { type: 'opened', stream });

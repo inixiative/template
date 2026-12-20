@@ -4,9 +4,9 @@
  * @partOf primitive:authz, primitive:caching
  * @uses infrastructure:prisma
  */
-import { DbAction } from '@template/db';
+import type { DbAction } from '@template/db';
 import { isEqual } from 'lodash-es';
-import type { HookRow } from '#/hooks/shared/hookRows';
+import { type HookRow, isDeleteAction } from '#/hooks/shared/hookRows';
 
 const visibleTenantPermissionRules = (row?: HookRow) =>
   !row || row.deletedAt || row.tenantPermissionRules == null
@@ -19,7 +19,6 @@ export const isTenantPermissionRulesChange = (
 ): boolean => {
   if (previous && previous.tenantPermissionRules === undefined) return true;
   if (result && result.tenantPermissionRules === undefined) return true;
-  if (action === DbAction.delete || action === DbAction.deleteMany)
-    return visibleTenantPermissionRules(previous ?? result) !== null;
+  if (isDeleteAction(action)) return visibleTenantPermissionRules(previous ?? result) !== null;
   return !isEqual(visibleTenantPermissionRules(previous), visibleTenantPermissionRules(result));
 };

@@ -45,7 +45,7 @@ export const sendToChannelLocal = (channel: string, event: WSOutbound): void => 
   if (!ids) return;
   const message = JSON.stringify(event);
   deliver(ids, (ws) => {
-    if (ws.data.paused) ws.data.paused.missedChannels.add(channel);
+    if (ws.data.pausedDelivery) ws.data.pausedDelivery.missedChannels.add(channel);
     else sendOrEvict(ws, message);
   });
 };
@@ -62,7 +62,7 @@ export const sendToStreamLocal = (
     if (message === null) return;
     const held = ws.data.heldAppends.get(stream);
     if (held) held.push(message);
-    else if (ws.data.paused) ws.data.paused.missedStreams.add(stream);
+    else if (ws.data.pausedDelivery) ws.data.pausedDelivery.missedStreams.add(stream);
     else sendOrEvict(ws, message);
   });
 };

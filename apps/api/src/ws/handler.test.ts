@@ -446,10 +446,55 @@ describe('websocketHandler', () => {
     await waitFor(() => sent.length > 0);
 
     expect(socket.data.channels.size).toBe(0);
-    expect(sentFrames(sent)).toEqual([{ type: 'subscribeRejected', channel }]);
+    expect(socket.data.userId).toBeNull();
+    expect(socket.data.headers).toEqual({});
+    expect(sentFrames(sent)).toEqual([
+      { type: 'subscribeRejected', channel },
+      { type: 'spoofRejected' },
+    ]);
   });
 
-  it('evicts a denied stream during periodic reauthorization before a slower sibling channel probe completes', async () => {
+  it('rejects a subscribe on a spoofed socket whose target email changed while it held no subscriptions', async () => {
+    const { entity: superadmin } = await createUser({
+      platformRole: PlatformRole.superadmin,
+      emailVerified: true,
+    });
+    const { entity: target } = await createUser({ emailVerified: true });
+    const { authorization } = await createUserJwt(superadmin);
+    const inquiry = await createTestInquiry(target.id);
+    const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
+
+    const { socket, sent } = createTestSocket({ connectionId: 'spoofed-idle' });
+    websocketHandler.open(socket);
+    await websocketHandler.message(
+      socket,
+      JSON.stringify({
+        action: 'authenticate',
+        headers: {
+          authorization,
+          'x-spoof-user-email': target.email,
+        },
+      }),
+    );
+    expect(socket.data.userId).toBe(target.id);
+    sent.length = 0;
+
+    await db.user.update({
+      where: { id: target.id },
+      data: { email: `renamed-idle-${Bun.randomUUIDv7()}@example.com` },
+    });
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+
+    expect(socket.data.channels.size).toBe(0);
+    expect(socket.data.userId).toBeNull();
+    expect(socket.data.headers).toEqual({});
+    expect(sentFrames(sent)).toEqual([
+      { type: 'subscribeRejected', channel },
+      { type: 'spoofRejected' },
+    ]);
+  });
+
+  it('evicts a denied stream during periodic re-authorization before a slower sibling channel probe completes', async () => {
     const { entity: organization } = await createOrganization();
     const inquiry = await createTestInquiry();
     const stream = STREAM_DEFINITIONS.organizationReadManyContacts.name({ id: organization.id });

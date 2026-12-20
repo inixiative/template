@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { redisPublisher, redisSubscriber } from '@template/db';
 import { waitFor } from '@template/shared/test/waitFor';
-import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
 import {
   appendToStream,
   initWebSocketPubSub,
   isPubSubEnabled,
   publishSocketAccessChange,
-  registerSocketAccessChangeHandler,
   sendToChannel,
 } from '#/ws/pubsub';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
@@ -20,7 +18,6 @@ import { createTestSocket, type SentFrame, sentFrames } from '#tests/createTestS
 
 describe('ws pubsub (redis round trip)', () => {
   beforeEach(async () => {
-    registerSocketAccessChangeHandler(pauseAndReauthorizeSubscriptions);
     await initWebSocketPubSub();
   });
 
@@ -147,7 +144,7 @@ describe('ws pubsub (redis round trip)', () => {
     expect(pendingStreamQueues()).toBe(0);
   });
 
-  it('retries a lost access notification through the resync queue', async () => {
+  it('retries a lost socket access change through the republish queue', async () => {
     const redis = redisPublisher();
     const spy = spyOn(redis, 'publish').mockRejectedValueOnce(new Error('connection lost'));
     try {

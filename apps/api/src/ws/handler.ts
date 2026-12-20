@@ -9,7 +9,6 @@ import { makeSerializedQueue } from '@template/shared/utils';
 import { retryableErrorFrame, WS_MAX_PENDING_FRAMES } from '@template/shared/ws';
 import type { Server } from 'bun';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
-import { normalizeEmail } from '#/modules/user/utils/normalizeEmail';
 import { closeDataStream, openDataStream } from '#/ws/dataStreams';
 import { sendTo } from '#/ws/delivery';
 import { countFrameAndCheckOverFrameLimit } from '#/ws/frameRateLimit';
@@ -18,7 +17,7 @@ import { cleanupStaleConnections, updateLastPing } from '#/ws/lifecycle';
 import { isMeChannel, meChannel } from '#/ws/meChannel';
 import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
 import { probeChannelAccess, resolveIdentity, sanitizeWSHeaders } from '#/ws/probe';
-import { registerSocketAccessChangeHandler } from '#/ws/pubsub';
+import { addSocketAccessChangeListener } from '#/ws/pubsub';
 import { addConnection, connectionsById, removeConnection } from '#/ws/registry';
 import { subscribeToChannel, unsubscribeFromChannel } from '#/ws/subscriptions';
 import type { StreamFrame, WSData, WSMessage, WSSocket } from '#/ws/types';
@@ -93,16 +92,11 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
         sendTo(ws, retryableErrorFrame(msg));
         return;
       }
-      const actor = identity.status === 'resolved' ? identity : null;
-      // A spoof header /identify doesn't honor (non-superadmin) is a rejection, not a silent keep.
-      const spoofEmail = headers['x-spoof-user-email'];
-      if (
-        spoofEmail &&
-        (!actor?.email || normalizeEmail(actor.email) !== normalizeEmail(spoofEmail))
-      ) {
+      if (identity.status === 'spoofRejected') {
         sendTo(ws, { type: 'spoofRejected' });
         return;
       }
+      const actor = identity.status === 'resolved' ? identity : null;
       setSocketIdentityAndDropSubscriptionsOnChange(
         ws,
         actor?.userId ?? null,
@@ -118,10 +112,16 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
     }
     case 'subscribe': {
       const { accessChangeCount } = ws.data;
-      const access = await probeChannelAccess(ws.data.headers, msg.channel);
+      const access = await probeChannelAccess(ws.data.headers, msg.channel, ws.data.userId);
       if (!connectionsById.has(ws.data.connectionId)) return;
       if (accessChangeCount !== ws.data.accessChangeCount || access === 'retryable') {
         sendTo(ws, retryableErrorFrame(msg));
+        return;
+      }
+      if (access === 'spoofRejected') {
+        sendTo(ws, { type: 'subscribeRejected', channel: msg.channel });
+        setSocketIdentityAndDropSubscriptionsOnChange(ws, null, {});
+        sendTo(ws, { type: 'spoofRejected' });
         return;
       }
       const indexed = filedUnder(ws, msg.channel);
@@ -157,7 +157,7 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
 
 export const websocketHandler = {
   open(ws: WSSocket) {
-    registerSocketAccessChangeHandler(pauseAndReauthorizeSubscriptions);
+    addSocketAccessChangeListener(pauseAndReauthorizeSubscriptions);
     addConnection(ws);
     sendTo(ws, { type: 'connected', connectionId: ws.data.connectionId });
   },

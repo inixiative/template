@@ -14,7 +14,7 @@ export type WSData = {
   headers: Record<string, string>; // the credential behind `userId`, shaped as the HTTP surface expects
   channels: Set<string>; // subscribed channels (normalized query keys)
   streams: Set<string>;
-  paused?: { missedStreams: Set<string>; missedChannels: Set<string> };
+  pausedDelivery?: { missedStreams: Set<string>; missedChannels: Set<string> };
   heldAppends: Map<string, string[]>;
   latestStreamFrames: Map<string, StreamFrame>; // newest queued open/close per stream
   connectedAt: number;

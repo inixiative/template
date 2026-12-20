@@ -17,6 +17,7 @@ export const settleWithin = async <T, F>(
   work: Promise<T>,
   timeoutMs: number,
   onTimeout: () => F,
+  options?: { unref?: boolean },
 ): Promise<T | F> => {
   if (timeoutMs <= 0) {
     const answer = await Promise.race([work, Promise.resolve(TIMED_OUT)]);
@@ -28,6 +29,7 @@ export const settleWithin = async <T, F>(
       work,
       new Promise<typeof TIMED_OUT>((resolve) => {
         timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
+        if (options?.unref) timer.unref?.();
       }),
     ]);
     return answer === TIMED_OUT ? onTimeout() : (answer as T);

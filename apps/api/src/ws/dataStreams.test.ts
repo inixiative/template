@@ -607,7 +607,7 @@ describe('data streams (real app)', () => {
         pauseAndReauthorizeSubscriptions(null, true);
         gate.resolve();
         await reauthorizeOpenSubscriptions();
-        expect(socket.data.paused).toBeUndefined();
+        expect(socket.data.pausedDelivery).toBeUndefined();
         sent.length = 0;
         await websocketHandler.message(socket, openFrame(stream));
         sent.length = 0;
@@ -619,7 +619,7 @@ describe('data streams (real app)', () => {
       }
     });
 
-    it('runs concurrent local reauthorization probes in isolated database scopes', async () => {
+    it('runs concurrent local re-authorization probes in isolated database scopes', async () => {
       const first = connect(memberBearer);
       const second = connect((await createBearerToken(member)).authorization);
       await Promise.all([
@@ -751,7 +751,7 @@ describe('data streams (real app)', () => {
       expect(connectionIdsByStream.has(stream)).toBe(false);
     });
 
-    it('a targeted recheck does not swallow a pending full sweep', async () => {
+    it('a targeted re-authorization does not swallow a pending full re-authorization', async () => {
       const first = connect(memberBearer);
       const second = connect((await createBearerToken(member)).authorization);
       for (const { socket } of [first, second])
@@ -805,14 +805,10 @@ describe('data streams (real app)', () => {
       run: () => Promise<unknown> | undefined,
     ): Promise<void> => {
       const realRequest = app.request.bind(app);
-      const spy = spyOn(app, 'request').mockImplementation(((
-        input: string,
-        init?: RequestInit,
-        bindings?: Parameters<typeof app.request>[2],
-      ) =>
+      const spy = spyOn(app, 'request').mockImplementation(((input: string, init?: RequestInit) =>
         String(input).endsWith('/api/v1/identify')
           ? Promise.resolve(new Response('busy', { status }))
-          : realRequest(input, init, bindings)) as never);
+          : realRequest(input, init)) as never);
       try {
         await run();
       } finally {

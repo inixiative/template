@@ -6,13 +6,11 @@ export {
   websocketHandler,
 } from '#/ws/handler';
 export { connectionStats, drainConnections } from '#/ws/lifecycle';
-export { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
 export { canSubscribe } from '#/ws/probe';
 export {
   broadcast,
   initWebSocketPubSub,
   isPubSubEnabled,
-  registerSocketAccessChangeHandler,
   sendToChannel,
 } from '#/ws/pubsub';
 export { startReauthorizeOpenSubscriptionsInterval } from '#/ws/reauthorizeOpenSubscriptions';

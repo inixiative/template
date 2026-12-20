@@ -21,6 +21,5 @@ export const setSocketIdentityAndDropSubscriptionsOnChange = (
   if (unchanged) return;
   for (const channel of [...ws.data.channels]) unsubscribeFromChannel(ws, channel);
   for (const stream of [...ws.data.streams]) unsubscribeFromStream(ws, stream);
-  ws.data.paused = undefined;
   ws.data.userId = userId;
 };
