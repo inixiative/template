@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { difference } from 'lodash-es';
 import {
   BASELINE_MIGRATION,
   ddlChangePath,
@@ -165,6 +166,26 @@ describe('baselineDeployedDatabases', () => {
     ).resolves.toBeDefined();
   }, 60_000);
 
+  // As if the baseline had been written when ddl.ts declared `extensions`.
+  const withBaselineExtensions = async (
+    extensions: (declared: string[]) => string[],
+    fn: () => Promise<void>,
+  ) => {
+    await createBaseline();
+    const existing = fetchMigrationNames();
+    const saved = readFileSync(baselineChangePath, 'utf8');
+    const change = JSON.parse(saved);
+    const content = { ...change, extensions: extensions(change.extensions) };
+    writeFileSync(baselineChangePath, JSON.stringify(content));
+    try {
+      await fn();
+    } finally {
+      for (const name of difference(fetchMigrationNames(), existing))
+        rmSync(join(migrationsDir, name), { recursive: true });
+      writeFileSync(baselineChangePath, saved);
+    }
+  };
+
   test('refuses a baseline written for an older schema', async () => {
     await createBaseline();
     const path = migrationSqlPath(BASELINE_MIGRATION);
@@ -177,26 +198,15 @@ describe('baselineDeployedDatabases', () => {
     }
   }, 60_000);
 
-  // As if the baseline had been written when ddl.ts declared `extensions`.
-  const withBaselineExtensions = async (
-    extensions: (declared: string[]) => string[],
-    fn: () => Promise<void>,
-  ) => {
-    await createBaseline();
-    const saved = readFileSync(baselineChangePath, 'utf8');
-    const change = JSON.parse(saved);
-    const content = { ...change, extensions: extensions(change.extensions) };
-    writeFileSync(baselineChangePath, JSON.stringify(content));
-    try {
-      await fn();
-    } finally {
-      for (const name of fetchMigrationNames().filter(
-        (migration) => migration !== BASELINE_MIGRATION,
-      ))
-        rmSync(join(migrationsDir, name), { recursive: true });
-      writeFileSync(baselineChangePath, saved);
-    }
-  };
+  test(
+    'refuses a baseline that installs an extension ddl.ts no longer declares',
+    () =>
+      withBaselineExtensions(
+        (declared) => [...declared, 'citext'],
+        () => expect(createBaseline()).rejects.toThrow('was written for an older schema'),
+      ),
+    60_000,
+  );
 
   test(
     'a managed DDL change after launch lands in the next migration, which the next run applies',

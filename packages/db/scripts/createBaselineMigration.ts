@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineDdl } from '@inixiative/prisma-ddl/postgresql';
 import { ddl } from '@template/db/prisma/ddl';
+import { xor } from 'lodash-es';
 import {
   BASELINE_MIGRATION,
   fetchMigrationNames,
@@ -48,7 +49,8 @@ export const createBaselineMigration = async (): Promise<'created' | 'exists'> =
     const written = readFileSync(migrationSqlPath(BASELINE_MIGRATION), 'utf8');
     const saved = fetchMigratedDdlDefinition();
     const { before, after } = ddl.migrationSqlParts(saved);
-    const isCurrent = saved && !before && !after;
+    // A removed extension needs no SQL later, but the baseline would still install it.
+    const isCurrent = saved && !before && !after && !xor(saved.extensions, ddl.extensions).length;
     if (isCurrent && written === defineDdl(saved).composeMigrationSql(null, prismaSql))
       return 'exists';
     throw new Error(

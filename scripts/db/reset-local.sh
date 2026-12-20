@@ -6,6 +6,6 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$REPO_ROOT/scripts/db/require-local-database.sh"
+bun "$REPO_ROOT/scripts/db/requireLocalDatabase.ts"
 
 exec bun run --cwd "$REPO_ROOT/packages/db" prisma migrate reset
