@@ -204,7 +204,7 @@ describe('baselineDeployedDatabases', () => {
           };
 
           await dbMigrate(url, 'add_extensions', '--create-only');
-          // A migration deleted before it is applied takes its claim on the DDL with it.
+          // A migration deleted before it is applied takes its saved DDL change with it.
           rmSync(join(migrationsDir, createdMigration()), { recursive: true });
           await dbMigrate(url, 'add_extensions');
 

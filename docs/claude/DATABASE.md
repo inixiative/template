@@ -381,17 +381,17 @@ Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN i
 
 ### Managed DDL
 
-PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma/ddl.ts`, managed by `@inixiative/prisma-ddl/postgresql`. `packages/db/scripts/runPrisma.ts` wraps every Prisma command that changes a database:
+PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma/ddl.ts`, managed by `@inixiative/prisma-ddl/postgresql`. `packages/db/scripts/runPrisma.ts` wraps the three Prisma commands that apply the schema:
 
 | Command | What the wrapper adds |
 |---|---|
-| `db push` | Installs the extensions first, then creates, replaces and drops managed objects to match `ddl.ts`, and verifies. Refuses `--force-reset`, which drops `public` and its extensions before Prisma creates the indexes that need them: use `bun run reset:db`. |
+| `db push` | Installs the extensions before Prisma runs; afterwards creates, replaces and drops managed objects to match `ddl.ts`, and verifies. Refuses `--force-reset`, which drops `public` and its extensions before Prisma creates the indexes that need them: use `bun run reset:db`. |
 | `migrate dev` (`bun run db:migrate`) | When `ddl.ts` changed in a way that needs SQL, adds it to the migration Prisma creates, then applies and verifies. `--create-only` stops before applying. |
 | `migrate deploy` (`bun run db:deploy`) | Verifies after Prisma. It installs nothing first, so it proves the migrations carry everything. |
 
 `bun run --cwd packages/db db:verify` verifies on its own, and Launch runs it beside `prisma migrate diff`.
 
-**Migrations.** Each migration that carries managed DDL keeps what it changed as `ddl.change.json` in its folder. Replayed in order, those files give the managed DDL the migrations produce, which is what `ddl.ts` is compared with. Deleting a migration that was never applied drops its DDL with it. A change that needs no SQL, such as no longer declaring an extension, creates no migration. A fork that launched before `ddl.ts` gets all of its managed DDL in its next migration. `namespace` and `schema` cannot change after launch.
+**Migrations.** When `db:baseline` or `db:migrate` writes managed DDL into a migration, it saves the change beside it as `ddl.change.json`. Replayed in order, those files give the managed DDL the migrations produce, which is what `ddl.ts` is compared with. Deleting a migration that was never applied removes its change too, so the next one writes that DDL again. A change that needs no SQL, such as no longer declaring an extension, creates no migration. A fork that launched before `ddl.ts` gets all of its managed DDL in its next migration. `namespace` and `schema` cannot change after launch.
 
 **Merged branches.** Branches that changed different objects need no repair. When both touched the same object, check the merged migrations: delete a duplicate add, and if a deployed database got the older change last, write a migration that restores the one you want.
 
