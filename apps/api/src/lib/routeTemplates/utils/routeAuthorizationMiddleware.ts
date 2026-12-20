@@ -4,72 +4,25 @@
  * @partOf primitive:routeTemplates
  * @uses primitive:authz
  */
-import { isAccessorName } from '@template/db';
 import type { MiddlewareHandler } from 'hono';
-import { resolveSubmodelOwnerRelationOrThrow } from '#/lib/permissions/pseudoRecordOfSubmodel';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
-import {
-  AUTHORIZATION_KEYS,
-  authorizationExtensionValueOrThrow,
-} from '#/lib/routeTemplates/utils/routeAuthorization';
+import { validateRouteAuthorization } from '#/lib/routeTemplates/utils/validateRouteAuthorization';
 import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { validateInternalSecret } from '#/middleware/validations/validateInternalSecret';
 import { validatePermission } from '#/middleware/validations/validatePermission';
 import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
-import { resourceAccessorOfModule } from '#/modules/modules';
 
 export const routeAuthorizationMiddleware = (
   args: RouteArgs,
   operationId: string,
 ): MiddlewareHandler[] => {
-  const declaredAuthorizationKeys = AUTHORIZATION_KEYS.filter((key) => key in args);
-  const declaredAuthorizations = [
-    ...(args.admin ? ['admin'] : []),
-    ...(args.internal ? ['internal'] : []),
-    ...declaredAuthorizationKeys,
-  ];
+  validateRouteAuthorization(args, operationId);
 
-  if (declaredAuthorizations.length === 0) {
-    throw new Error(
-      `${operationId}: must declare one of ${AUTHORIZATION_KEYS.join(', ')} (or admin/internal)`,
-    );
-  }
-  if (declaredAuthorizations.length > 1) {
-    throw new Error(`${operationId}: ${declaredAuthorizations.join(', ')} are mutually exclusive`);
-  }
-  if (declaredAuthorizationKeys.some((key) => args[key] === undefined)) {
-    throw new Error(`${operationId}: ${declaredAuthorizationKeys[0]} is declared with no value`);
-  }
-  for (const key of declaredAuthorizationKeys) {
-    authorizationExtensionValueOrThrow(key, args[key], operationId);
-  }
-  if (args.submodelPermission !== undefined) {
-    if (!args.submodel) {
-      throw new Error(`${operationId}: submodelPermission requires submodel`);
-    }
-    const ownerType = resourceAccessorOfModule(args.model);
-    if (!isAccessorName(args.submodel) || !ownerType) {
-      throw new Error(
-        `${operationId}: submodelPermission requires model accessors (got ${args.submodel} under ${args.model})`,
-      );
-    }
-    resolveSubmodelOwnerRelationOrThrow(args.submodel, ownerType);
-  }
-  if (args.selfAuthorized !== undefined) {
-    if (args.selfAuthorized !== operationId) {
-      throw new Error(
-        `${operationId}: selfAuthorized '${args.selfAuthorized}' must match operationId '${operationId}'`,
-      );
-    }
-    return [];
-  }
   if (args.admin) return [validateSuperadmin];
   if (args.internal) return [validateInternalSecret];
   if (args.authenticated) return [validateAuthenticatedMiddleware];
-  if (args.permission !== undefined) return [validatePermission(args.permission)];
-  if (args.submodelPermission !== undefined) {
-    return [validateSubmodelPermission(args.submodelPermission)];
-  }
+  if (args.permission) return [validatePermission(args.permission)];
+  if (args.submodelPermission) return [validateSubmodelPermission(args.submodelPermission)];
   return [];
 };

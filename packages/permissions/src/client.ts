@@ -63,7 +63,15 @@ export const InquiryAction = {
 } as const;
 export type InquiryAction = (typeof InquiryAction)[keyof typeof InquiryAction];
 
-export type Action = UserAction | OrganizationAction | SpaceAction | TokenAction | InquiryAction;
+export type MemberAction = StandardAction | 'changeEntitlements' | 'delete';
+
+export type Action =
+  | UserAction
+  | OrganizationAction
+  | SpaceAction
+  | TokenAction
+  | InquiryAction
+  | MemberAction;
 
 export { ActorModel };
 

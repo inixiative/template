@@ -109,10 +109,6 @@ export const memberRoleWrite = (tenant: 'organization' | 'space'): ActionRule =>
   all: [{ rel: tenant, action: 'manage' }, roleHeldVia((action) => ({ rel: tenant, action }))],
 });
 
-export const memberRemoval = (tenant: 'organization' | 'space'): ActionRule => ({
-  any: ['leave', memberRoleWrite(tenant)],
-});
-
 export const memberRowActions = (tenant: 'organization' | 'space') => ({
   own: { rel: tenant, action: 'own' },
   manage: { any: ['own', { rel: tenant, action: 'manage' }] },
@@ -121,6 +117,8 @@ export const memberRowActions = (tenant: 'organization' | 'space') => ({
     any: ['operate', 'manage', { rel: 'user', action: 'read' }, { rel: tenant, action: 'read' }],
   },
   leave: { rel: 'user', action: 'manage' },
+  changeEntitlements: memberRoleWrite(tenant),
+  delete: { any: ['leave', memberRoleWrite(tenant)] },
   delegateFull: { all: [actorIsUser, 'operate'] },
 });
 

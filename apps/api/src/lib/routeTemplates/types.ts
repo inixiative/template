@@ -7,7 +7,6 @@
 import type { RouteConfig, z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import type { Action } from '@template/permissions/client';
-import type { ActionRule } from '@template/permissions/rebac';
 import type { MiddlewareHandler } from 'hono';
 import type { Module } from '#/modules/modules';
 import type { SelfAuthorizedRouteId } from '#/modules/selfAuthorizedRoutes';
@@ -53,7 +52,7 @@ export type RouteArgs = Omit<
   forbid?: RouteForbid;
   rateLimits?: readonly MiddlewareHandler[];
   requireRecentTwoFactor?: true;
-  permission?: ActionRule;
+  permission?: Action;
   submodelPermission?: Action;
   authenticated?: true;
   public?: true;
@@ -62,7 +61,7 @@ export type RouteArgs = Omit<
 
 /** Checks a ReBAC action or rule on the route's loaded record (`validatePermission`). */
 export type RecordPermissionAuthorization = {
-  permission: ActionRule;
+  permission: Action;
   submodelPermission?: never;
   authenticated?: never;
   public?: never;

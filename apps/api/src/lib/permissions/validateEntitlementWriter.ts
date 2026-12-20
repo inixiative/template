@@ -7,7 +7,6 @@
 import { type EntitlementTarget, type HydratedRecord, hydrate } from '@template/db';
 import { type Permix, TokenAction } from '@template/permissions';
 import { check } from '@template/permissions/rebac';
-import { memberRoleWrite } from '@template/permissions/rebac/rebacSchemaRules';
 import { makeError } from '#/lib/errors';
 import type { EntitlementChanges } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
@@ -35,12 +34,12 @@ const holderWriters: Record<
   Token: validateTokenWriter,
   Integration: (writer, integration) => validateIntegrationRole(writer, integration),
   OrganizationUser: (writer, member) =>
-    validateRecordPermission(writer, 'organizationUser', member, memberRoleWrite('organization')),
+    validateRecordPermission(writer, 'organizationUser', member, 'changeEntitlements'),
   SpaceUser: (writer, member) =>
-    validateRecordPermission(writer, 'spaceUser', member, memberRoleWrite('space')),
+    validateRecordPermission(writer, 'spaceUser', member, 'changeEntitlements'),
 };
 
-/** Whether this writer may change this holder's entitlements (used by token add, integration entitlement routes, and Inquiry approvals; member routes and token delete enforce at the route level). */
+/** Whether this writer may change this holder's entitlements, for a caller whose route did not already check it; `changeEntitlements` checks each added entry. */
 export const validateEntitlementWriter = async (
   writer: Permix,
   model: EntitlementTarget['model'],

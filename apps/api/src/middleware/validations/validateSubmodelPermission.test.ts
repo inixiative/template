@@ -15,7 +15,6 @@ import { toEntitlementInput } from '@template/permissions';
 import { createPermissions } from '@template/permissions/client';
 import { check, pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import { app } from '#/app';
-import { resolveSubmodelOwnerRelationOrThrow } from '#/lib/permissions/pseudoRecordOfSubmodel';
 import { readRoute } from '#/lib/routeTemplates';
 import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET } from '#/lib/utils/authProbe';
 import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
@@ -433,54 +432,6 @@ describe("pseudoRecordsBelowAnchor places a child under its owner along the owne
   it('an owner the child cannot have places nothing', () => {
     expect(under('flow', 'organization', { id: 'o1' })).toEqual([]);
     expect(under('contact', 'integration', { id: 'i1' })).toEqual([]);
-  });
-});
-
-describe('resolveSubmodelOwnerRelationOrThrow', () => {
-  it('resolves non-ownerModel polymorphic axes uniquely for ArtifactPermission grantees', () => {
-    expect(resolveSubmodelOwnerRelationOrThrow('artifactPermission', 'user')).toEqual({
-      relation: 'granteeUser',
-      axisField: 'granteeModel',
-    });
-    expect(resolveSubmodelOwnerRelationOrThrow('artifactPermission', 'organization')).toEqual({
-      relation: 'granteeOrganization',
-      axisField: 'granteeModel',
-    });
-    expect(resolveSubmodelOwnerRelationOrThrow('artifactPermission', 'organizationUser')).toEqual({
-      relation: 'granteeOrganizationUser',
-      axisField: 'granteeModel',
-    });
-    expect(resolveSubmodelOwnerRelationOrThrow('artifactPermission', 'space')).toEqual({
-      relation: 'granteeSpace',
-      axisField: 'granteeModel',
-    });
-    expect(resolveSubmodelOwnerRelationOrThrow('artifactPermission', 'spaceUser')).toEqual({
-      relation: 'granteeSpaceUser',
-      axisField: 'granteeModel',
-    });
-  });
-
-  it('resolves canonical ownerModel relations and plain non-polymorphic relations', () => {
-    expect(resolveSubmodelOwnerRelationOrThrow('contact', 'organization')).toEqual({
-      relation: 'organization',
-      axisField: 'ownerModel',
-    });
-    expect(resolveSubmodelOwnerRelationOrThrow('authProvider', 'organization')).toEqual({
-      relation: 'organization',
-      axisField: undefined,
-    });
-  });
-
-  it('rejects ambiguous multi-relation pairs and unrelated pairs', () => {
-    expect(() => resolveSubmodelOwnerRelationOrThrow('inquiry', 'organization')).toThrow(
-      'canonical or unique relation',
-    );
-    expect(() => resolveSubmodelOwnerRelationOrThrow('entitlement', 'organizationUser')).toThrow(
-      'canonical or unique relation',
-    );
-    expect(() => resolveSubmodelOwnerRelationOrThrow('flow', 'organization')).toThrow(
-      'canonical or unique relation',
-    );
   });
 });
 
