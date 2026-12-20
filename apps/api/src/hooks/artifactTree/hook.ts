@@ -4,11 +4,11 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import { DbAction, type HookOptions, HookTiming, registerDbHook } from '@template/db';
+import { type HookOptions, HookTiming, registerDbHook } from '@template/db';
 import { reparentOrphanedArtifacts } from '#/hooks/artifactTree/reparentOrphanedArtifacts';
 import { syncArtifactAncestors } from '#/hooks/artifactTree/syncArtifactAncestors';
 import { syncPermissionDescendants } from '#/hooks/artifactTree/syncPermissionDescendants';
-import { ALL_MUTATION_ACTIONS, changedPairs } from '#/hooks/shared/hookRows';
+import { ALL_MUTATION_ACTIONS, changedPairs, isDeleteAction } from '#/hooks/shared/hookRows';
 
 export const registerArtifactTreeHook = () => {
   registerDbHook(
@@ -18,7 +18,7 @@ export const registerArtifactTreeHook = () => {
     ALL_MUTATION_ACTIONS,
     async (options: HookOptions) => {
       const pairs = changedPairs(options);
-      const isDelete = options.action === DbAction.delete || options.action === DbAction.deleteMany;
+      const isDelete = isDeleteAction(options.action);
       const artifactIds = pairs.flatMap(({ result, previous }) => {
         const id = result?.artifactId ?? previous?.artifactId;
         return typeof id === 'string' ? [id] : [];
