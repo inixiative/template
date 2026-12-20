@@ -308,11 +308,11 @@ the receiver.
 A model that stores such a URL lists its path in `PublicUrlRegistry`
 (`apps/api/src/hooks/publicUrl/registry.ts`), and the `publicUrl` hook holds every listed path to
 the policy (`validatePublicUrl` alone, no DNS) on every write, so a URL that could never be called
-is refused with a 422 when it is saved. A new stored URL is one registry entry: no hook of its own
+is refused with a 422 when it is stored. A new stored URL is one registry entry: no hook of its own
 and no check in its route schema.
 
 ```ts
-export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlPath[]>> = {
+export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlEntry[]>> = {
   Integration: [
     { path: 'configuration.url', label: 'Integration URL', urlSchema: integrationBaseUrlSchema },
   ],
@@ -322,7 +322,7 @@ export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlPath[]>> = {
 
 - `path` is a column, or a key inside a JSON column.
 - `label` starts the refusal message; use the label the URL's `makePublicUrlFetch` is made with, so
-  saving and calling refuse in the same words.
+  storing and calling refuse in the same words.
 - `urlSchema` (optional) parses the value before the policy reads it, and the parsed value is what
   is stored (422 when it does not parse). The integration URL is stored as `integrationBaseUrlSchema`
   (`@inixiative/integrations`) writes it, one spelling with a trailing slash, because paths are
@@ -330,6 +330,12 @@ export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlPath[]>> = {
 
 That the integration URL cannot move once set is `refuseOnceSet`
 ([Refused once set](#refused-once-set)), not this hook.
+
+`validateIntegrationConfiguration` (`apps/api/src/modules/integration/validations/`) answers another
+question on the API's create and update: is the submitted configuration complete for its provider.
+It is not held on every write, because a configuration may be stored before it is complete (an
+integration whose URL the platform fills in once it exists), and the hook is what holds whatever
+any writer stores at the path.
 
 ### Retries
 

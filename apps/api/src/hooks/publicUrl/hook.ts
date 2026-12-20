@@ -7,14 +7,14 @@
 import { applyWriteDataOverPreviousRow, HookTiming, registerDbHook } from '@template/db';
 import { get, set } from 'lodash-es';
 import { z } from 'zod';
-import { type PublicUrlPath, PublicUrlRegistry } from '#/hooks/publicUrl/registry';
+import { type PublicUrlEntry, PublicUrlRegistry } from '#/hooks/publicUrl/registry';
 import { rowsBeingWritten, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
 const urlAsStoredOrThrow = (
   url: unknown,
-  { label, urlSchema = z.string() }: PublicUrlPath,
+  { label, urlSchema = z.string() }: PublicUrlEntry,
 ): string => {
   const parsed = urlSchema.safeParse(url);
   if (!parsed.success)
@@ -32,15 +32,15 @@ export const registerPublicUrlHook = () => {
     HookTiming.before,
     WRITE_ACTIONS,
     async (options) => {
-      const publicUrlPaths = PublicUrlRegistry[options.model] ?? [];
+      const publicUrlEntries = PublicUrlRegistry[options.model] ?? [];
       for (const row of rowsBeingWritten(options)) {
-        const written = applyWriteDataOverPreviousRow(undefined, row, { model: options.model });
-        for (const publicUrlPath of publicUrlPaths) {
-          const url = get(written, publicUrlPath.path);
+        const projected = applyWriteDataOverPreviousRow(undefined, row, { model: options.model });
+        for (const publicUrlEntry of publicUrlEntries) {
+          const url = get(projected, publicUrlEntry.path);
           if (url === undefined || url === null) continue;
-          const stored = urlAsStoredOrThrow(url, publicUrlPath);
-          validatePublicUrl(stored, { label: publicUrlPath.label });
-          if (stored !== url) set(row, publicUrlPath.path, stored);
+          const stored = urlAsStoredOrThrow(url, publicUrlEntry);
+          validatePublicUrl(stored, { label: publicUrlEntry.label });
+          if (stored !== url) set(row, publicUrlEntry.path, stored);
         }
       }
     },

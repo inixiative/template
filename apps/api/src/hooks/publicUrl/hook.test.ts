@@ -21,8 +21,8 @@ afterEach(async () => {
 
 describe('publicUrl hook', () => {
   it('names a column, or a path into a Json column, in every registry entry', () => {
-    const misnamed = Object.entries(PublicUrlRegistry).flatMap(([model, publicUrlPaths]) =>
-      publicUrlPaths
+    const misnamed = Object.entries(PublicUrlRegistry).flatMap(([model, publicUrlEntries]) =>
+      publicUrlEntries
         .filter(({ path }) => !namesColumnOrPathIntoJsonColumn(model, path))
         .map(({ path }) => `${model}.${path}`),
     );
