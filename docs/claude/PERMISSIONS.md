@@ -693,7 +693,7 @@ The schema is `schemaMap` in `packages/permissions/src/rebac/schema.ts`, keyed b
 | `actorMayCreateTokenAtOwnerWithRole`, `tokenAdministering` | `db:Token`'s `create`; its `manage`, which `read` and `delete` include |
 | `chainedStandardActions`, `ownerActions(rels?)` | the standard chain; the owner fan-out over it |
 
-`integrationRoleWrite` is a rule a validator checks, not a named action, so it cannot be granted as an entitlement. A member row's `changeEntitlements` and `delete` are named, so whoever holds one on a member may grant it on that member. Granting one across a tenant needs a `where` that names the members' role, and the writer must hold that role there: an admin may grant it over the members, never over the owners, and a grant naming no role is refused (`memberEntitlementActions.test.ts`).
+`integrationRoleWrite` is a rule a validator checks, not a named action, so it cannot be granted as an entitlement. A member row's `changeEntitlements` and `delete` are named, so whoever holds one on a member, by role or by an entitlement on that member, may grant it there. Granting one across a tenant needs a `where` that names the members' role, and the writer must hold that role there: an admin may grant it over the members, never over the owners, and a grant naming no role is refused (`memberEntitlementActions.test.ts`).
 
 ### ActionRule Types
 
