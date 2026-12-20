@@ -320,7 +320,7 @@ export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlEntry[]>> = {
 };
 ```
 
-- `path` is a column, or a key inside a JSON column.
+- `path` is a column, or a dotted path into a JSON column.
 - `label` starts the refusal message; use the label the URL's `makePublicUrlFetch` is made with, so
   storing and calling refuse in the same words.
 - `urlSchema` (optional) parses the value before the policy reads it, and the parsed value is what

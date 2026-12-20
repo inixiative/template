@@ -12,7 +12,7 @@ import { rowsBeingWritten, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
-const urlAsStoredOrThrow = (
+const normalizePublicUrl = (
   url: unknown,
   { label, urlSchema = z.string() }: PublicUrlEntry,
 ): string => {
@@ -38,7 +38,7 @@ export const registerPublicUrlHook = () => {
         for (const publicUrlEntry of publicUrlEntries) {
           const url = get(projected, publicUrlEntry.path);
           if (url === undefined || url === null) continue;
-          const stored = urlAsStoredOrThrow(url, publicUrlEntry);
+          const stored = normalizePublicUrl(url, publicUrlEntry);
           validatePublicUrl(stored, { label: publicUrlEntry.label });
           if (stored !== url) set(row, publicUrlEntry.path, stored);
         }
