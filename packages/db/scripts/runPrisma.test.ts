@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { databaseUrlOrThrow, exitCodeFromSpawn, parsePrismaArgs } from './runPrisma';
+import { databaseUrlOrThrow, parsePrismaArgs } from './runPrisma';
+import { exitCodeFromSpawn } from './spawnPrismaCli';
 
 describe('runPrisma CLI helpers', () => {
   describe('parsePrismaArgs', () => {

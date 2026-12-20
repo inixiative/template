@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchMigrationNames, migrationsDir } from '../../../packages/db/scripts/migrations';
+import { ddlChangePath } from '../../../packages/db/scripts/ddlChange';
+import {
+  BASELINE_MIGRATION,
+  fetchMigrationNames,
+  migrationSqlPath,
+  migrationsDir,
+} from '../../../packages/db/scripts/migrations';
 import { execFileAsync } from '../../utils/exec';
 
 const repoRoot = join(import.meta.dirname, '../../..');
@@ -52,7 +58,7 @@ mock.module('../../api/fetchSecretOrThrow', () => ({
 const { baselineDeployedDatabases } = await import('../baselineDeployedDatabases');
 
 const migrationsExisted = existsSync(migrationsDir);
-const baselineDefinitionPath = join(migrationsDir, '0_init/ddl.definition.json');
+const baselineChangePath = ddlChangePath(BASELINE_MIGRATION);
 const admin = new Bun.SQL(adminUrl);
 
 const createBaseline = () =>
@@ -134,7 +140,7 @@ describe('baselineDeployedDatabases', () => {
     await baselineDeployedDatabases(config(false));
     await baselineDeployedDatabases(config(false));
 
-    expect(existsSync(join(migrationsDir, '0_init/migration.sql'))).toBe(true);
+    expect(existsSync(migrationSqlPath('0_init'))).toBe(true);
     expect(await appliedMigrations(databaseUrl('pushed'))).toEqual(['0_init']);
 
     const deploy = await dbDeploy(databaseUrl('pushed'));
@@ -167,16 +173,18 @@ describe('baselineDeployedDatabases', () => {
     fn: () => Promise<void>,
   ) => {
     await createBaseline();
-    const definition = readFileSync(baselineDefinitionPath, 'utf8');
-    const baseline = JSON.parse(definition);
-    const content = { ...baseline, extensions: extensions(baseline.extensions) };
-    writeFileSync(baselineDefinitionPath, JSON.stringify(content));
+    const saved = readFileSync(baselineChangePath, 'utf8');
+    const change = JSON.parse(saved);
+    const content = { ...change, extensions: extensions(change.extensions) };
+    writeFileSync(baselineChangePath, JSON.stringify(content));
     try {
       await fn();
     } finally {
-      for (const name of fetchMigrationNames().filter((migration) => migration !== '0_init'))
+      for (const name of fetchMigrationNames().filter(
+        (migration) => migration !== BASELINE_MIGRATION,
+      ))
         rmSync(join(migrationsDir, name), { recursive: true });
-      writeFileSync(baselineDefinitionPath, definition);
+      writeFileSync(baselineChangePath, saved);
     }
   };
 
@@ -200,10 +208,7 @@ describe('baselineDeployedDatabases', () => {
           rmSync(join(migrationsDir, createdMigration()), { recursive: true });
           await dbMigrate(url, 'add_extensions');
 
-          const sql = readFileSync(
-            join(migrationsDir, createdMigration(), 'migration.sql'),
-            'utf8',
-          );
+          const sql = readFileSync(migrationSqlPath(createdMigration()), 'utf8');
           expect(sql).toContain(createExtension);
           expect(await appliedMigrations(url)).toEqual(['0_init', createdMigration()]);
 

@@ -75,9 +75,8 @@ and the first vendor — as a proposal to discuss, not a schema.
 
 ## Geo (Aron, 2026-10-05: "we need geo also for sure — PostGIS")
 
-- **PostGIS is the store.** The template has no Postgres extension yet (no `CREATE EXTENSION`, no
-  `Unsupported` column), so this is the first: `previewFeatures += ["postgresqlExtensions"]`,
-  `extensions = [postgis]` on the datasource, and on `Address` a
+- **PostGIS is the store.** Add `'postgis'` to `extensions` in `packages/db/prisma/ddl.ts`
+  (DATABASE.md, *Trigram Search Indexes*), and on `Address` a
   `location Unsupported("geography(Point, 4326)")?` column with a GiST index written in the
   migration SQL. `geography`, not `geometry`: distances come back in metres without a projection
   choice, and every use here is "within N km of", not cartography.

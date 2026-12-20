@@ -11,6 +11,9 @@ export const BASELINE_MIGRATION = '0_init';
 
 export const migrationsDir = join(import.meta.dirname, '../prisma/migrations');
 
+export const migrationSqlPath = (migration: string): string =>
+  join(migrationsDir, migration, 'migration.sql');
+
 /** Oldest first, the order Prisma applies them in. */
 export const fetchMigrationNames = (): string[] =>
   existsSync(migrationsDir)
