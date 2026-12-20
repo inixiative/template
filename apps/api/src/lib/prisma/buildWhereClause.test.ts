@@ -495,6 +495,47 @@ describe('buildWhereClause', () => {
       });
     });
 
+    it.each([
+      ['an operator of the field beside it', { similar: 'Phil', some: { name: 'x' } }],
+      ['a relation operator without conditions', { some: 'bad' }],
+      ['both, on a plain field', { similar: 'Phil', some: 'bad' }],
+    ])('refuses %s instead of dropping the filter', (_, tokens) => {
+      const root = { picks: ['name'], relations: { tokens: { picks: ['name'] } } };
+      for (const field of ['tokens', 'name'])
+        expect(() =>
+          buildWhereClause({
+            filterLens: { parent: lensFor('User'), root },
+            searchFields: { [field]: tokens },
+            skipFieldValidation: true,
+          }),
+        ).toThrow(/takes conditions under some, every/);
+    });
+
+    it('splits a NULL out of `in` on the same related row', () => {
+      const filterLens = {
+        parent: lensFor('User'),
+        root: { relations: { tokens: { picks: ['name', 'role'] } } },
+      };
+      const roleOrNull = { OR: [{ role: { in: ['owner'] } }, { role: null }] };
+      const both = { name: 'tok', role: { in: ['owner', null] } };
+      for (const operator of ['some', 'every', 'none'])
+        expect(
+          buildWhereClause({ filterLens, searchFields: { tokens: { [operator]: both } } }),
+        ).toEqual({
+          AND: [{ tokens: { [operator]: { AND: [{ name: { contains: 'tok' } }, roleOrNull] } } }],
+        });
+      expect(
+        buildWhereClause({
+          filterLens,
+          searchFields: {
+            tokens: { some: { OR: { 0: { name: 'tok' }, 1: { role: both.role } } } },
+          },
+        }),
+      ).toEqual({
+        AND: [{ tokens: { some: { OR: [{ name: { contains: 'tok' } }, roleOrNull] } } }],
+      });
+    });
+
     it('rejects non-whitelisted relation paths', () => {
       expect(() =>
         buildWhereClause({

@@ -18,6 +18,8 @@ import {
   isCombinator,
   isRelationOperator,
   isTrigramFieldOperator,
+  MAX_TRIGRAM_TERM_LENGTH,
+  RELATION_OPERATORS,
   type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
 import { mapValues, pickBy } from 'lodash-es';
@@ -51,7 +53,6 @@ type BuildWhereOptions = {
   orNullFields?: string[];
 };
 
-const MAX_TRIGRAM_TERM_LENGTH = 100;
 const MAX_TRIGRAM_PREDICATES = 10;
 
 type ModelField = {
@@ -366,20 +367,17 @@ const validateAndTransformSearchFields = (
           message: `Relation '${currentPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
         });
       }
-      result[key] = mapValues(
-        pickBy(
-          value,
-          (opValue, opKey): opValue is BracketQueryRecord =>
-            isRelationOperator(opKey) && isRecord(opValue),
-        ),
-        (opValue) =>
-          validateAndTransformSearchFields(
-            opValue,
-            ctx,
-            currentPath,
-            depth + 1,
-          ) as BracketQueryValue,
-      );
+      result[key] = mapValues(value, (opValue, op) => {
+        if (!isRelationOperator(op) || !isRecord(opValue)) {
+          throw makeError({
+            status: 400,
+            message: `Relation '${currentPath}' takes conditions under ${RELATION_OPERATORS.join(', ')}; '${op}' is not one.`,
+          });
+        }
+        return splitNullsInRelated(
+          validateAndTransformSearchFields(opValue, ctx, currentPath, depth + 1),
+        );
+      });
       continue;
     }
 
@@ -487,12 +485,9 @@ const validateAndTransformSearchFields = (
       continue;
     }
 
-    result[key] = validateAndTransformSearchFields(
-      value,
-      ctx,
-      currentPath,
-      depth + 1,
-    ) as BracketQueryValue;
+    result[key] = splitNullsInRelated(
+      validateAndTransformSearchFields(value, ctx, currentPath, depth + 1),
+    );
   }
 
   if (extraAndConditions.length > 0) {
@@ -546,6 +541,18 @@ const toConditions = (
 
   return out;
 };
+
+const holdsNullInList = (record: BracketQueryRecord): boolean =>
+  Object.entries(record).some(([key, value]) =>
+    isCombinator(key) && Array.isArray(value)
+      ? (value as unknown as BracketQueryRecord[]).some(holdsNullInList)
+      : splitNullFromInClause(value).orNull,
+  );
+
+// `toConditions` stops at a relation, whose conditions have to stay on one related row. So a NULL in
+// a list below one is split there, in place.
+const splitNullsInRelated = (record: BracketQueryRecord): BracketQueryRecord =>
+  holdsNullInList(record) ? (allOf(toConditions(record, [])) as BracketQueryRecord) : record;
 
 export const buildWhereClause = (options: BuildWhereOptions): Record<string, unknown> => {
   const {

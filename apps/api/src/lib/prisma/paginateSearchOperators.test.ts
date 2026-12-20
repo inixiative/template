@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from 'bun:test';
+import { z } from '@hono/zod-openapi';
+import type { User } from '@template/db/generated/client/client';
+import { lensFor } from '@template/db/lens';
+import { createToken, createUser } from '@template/db/test';
+import { paginate } from '#/lib/prisma/paginate';
+import { readRoute } from '#/lib/routeTemplates';
+import { makeController } from '#/lib/utils/makeController';
+import { Modules } from '#/modules/modules';
+import { createTestApp } from '#tests/createTestApp';
+import { get, parseErrorBody, parseSuccessBody } from '#tests/utils/request';
+
+const route = readRoute({
+  model: Modules.user,
+  action: 'searchOperatorsProbe',
+  skipId: true,
+  many: true,
+  paginate: true,
+  public: true,
+  filterLens: {
+    parent: lensFor('User'),
+    root: { picks: ['name'], relations: { tokens: { picks: ['name', 'role'] } } },
+  },
+  searchOperators: ['wordSimilar'],
+  responseSchema: z.object({ id: z.string() }),
+});
+
+describe('paginate — a route that lists searchOperators', () => {
+  let fetch: ReturnType<typeof createTestApp>['fetch'];
+  let alexander: User;
+  let brigitte: User;
+
+  beforeEach(async () => {
+    ({ entity: alexander } = await createUser({ name: 'Alexander Hamilton' }));
+    ({ entity: brigitte } = await createUser({ name: 'Brigitte Macron' }));
+    const controller = makeController(route, async (c, respond) => {
+      const { data, pagination } = await paginate(c, c.get('db').user, {
+        where: { id: { in: [alexander.id, brigitte.id] } },
+      });
+      return respond.ok(
+        data.map(({ id }) => ({ id })),
+        { pagination },
+      );
+    });
+    ({ fetch } = createTestApp({ mount: [(app) => app.openapi(route, controller)] }));
+  });
+
+  const search = (query: string) => fetch(get(`/searchOperatorsProbe?${query}`));
+  const foundIds = async (query: string) => {
+    const response = await search(query);
+    expect(response.status).toBe(200);
+    return (await parseSuccessBody<{ id: string }[]>(response)).data.map(({ id }) => id);
+  };
+
+  it('finds a misspelled word', async () => {
+    expect(await foundIds('searchFields[name][wordSimilar]=Hamiltn')).toEqual([alexander.id]);
+  });
+
+  it('combines it with a nullable list on the same related row', async () => {
+    const owner = { ownerModel: 'User' as const };
+    await createToken({ ...owner, name: 'deployment', role: null }, { user: alexander });
+    await createToken({ ...owner, name: 'deployment', role: 'viewer' }, { user: brigitte });
+    const token = 'searchFields[tokens][some]';
+    expect(
+      await foundIds(
+        `${token}[name][wordSimilar]=deploymnt&${token}[role][in]=owner&${token}[role][in][:]=null`,
+      ),
+    ).toEqual([alexander.id]);
+  });
+
+  it.each([
+    ['an operator the route does not list', 'searchFields[name][similar]=Hamiltn'],
+    ['a blank term', 'searchFields[name][wordSimilar]=%20'],
+    ['a term over 100 characters', `searchFields[name][wordSimilar]=${'a'.repeat(101)}`],
+    [
+      'a relation operator on a plain field',
+      'searchFields[name][wordSimilar]=Hamiltn&searchFields[name][some]=bad',
+    ],
+  ])('refuses %s', async (_, query) => {
+    const response = await search(query);
+    expect([400, 422]).toContain(response.status);
+    expect(await parseErrorBody(response)).toBeDefined();
+  });
+});

@@ -550,6 +550,14 @@ The two combinators differ in one place. `AND` is associative with the enclosing
 
 **Supported operators:** `contains`, `startsWith`, `endsWith`, `equals`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `some`, `every`, `none`, `is`, `isNot`, plus the `AND` / `OR` combinators above.
 
+**Typo-tolerant operators** are off until a route lists them, and work only on the indexed columns in `TRIGRAM_FIELDS` (DATABASE.md, *Trigram Search Indexes*). `similar` matches a whole value close to the term, `wordSimilar` a word in it. `search=` is not affected.
+```ts
+readRoute({ /* … */ searchOperators: ['wordSimilar'] });
+// GET /api/v1/users?searchFields[name][wordSimilar]=Hamiltn   finds Alexander Hamilton
+```
+How close counts is Postgres's default (`pg_trgm` scores of 0.6 for `wordSimilar`, 0.3 for `similar`). `wordSimilar` finds a longer word with one letter missing, and usually misses swapped letters and short names: "Micheal" does not find Michael.
+A term has 1 to 100 characters, and a request at most 10 of these filters. Anything else is a 400, as is an operator the route does not list.
+
 **Bare values default to the field's operator** — `searchFields[email]=foo` is shorthand for the field's default op (String → `contains`, others → `equals`). The leaf schema accepts either the bare value or the operator object.
 
 **JSON fields** filter (not order) via their own operators: `path` (dotted string or array), `string_contains`, `string_starts_with`, `string_ends_with`, `equals`, `not`. The `path` shape is provider-specific (Postgres key array / MySQL JSONPath) — handled by `dialect` (`packages/db/src/lens/dialect.ts`, imported from `@template/db/lens`).

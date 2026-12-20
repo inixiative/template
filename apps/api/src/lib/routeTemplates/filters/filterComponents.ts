@@ -8,7 +8,12 @@
 import { z } from '@hono/zod-openapi';
 import type { FieldEntry } from '@inixiative/field-map';
 import type { FieldMapEntry } from '@inixiative/json-rules';
-import { JSON_FIELD_OPERATORS, type TrigramFieldOperator } from '@template/shared/bracketQuery';
+import {
+  isTrigramFieldOperator,
+  JSON_FIELD_OPERATORS,
+  MAX_TRIGRAM_TERM_LENGTH,
+  type TrigramFieldOperator,
+} from '@template/shared/bracketQuery';
 import { keyBy, mapValues, upperFirst } from 'lodash-es';
 import { validOperatorsForField } from '#/lib/prisma/scalarOperators';
 
@@ -18,6 +23,7 @@ const ARRAY_OPS = new Set(['in', 'notIn']);
 const NULLABLE_OPS = new Set(['equals', 'not']);
 
 const operatorValueSchema = (op: string, value: z.ZodTypeAny): z.ZodTypeAny => {
+  if (isTrigramFieldOperator(op)) return z.string().trim().min(1).max(MAX_TRIGRAM_TERM_LENGTH);
   if (ARRAY_OPS.has(op)) return z.array(value);
   if (NULLABLE_OPS.has(op)) return value.nullable();
   return value;

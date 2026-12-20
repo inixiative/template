@@ -52,7 +52,7 @@ describe('pg_trgm extension and trigram indexes', () => {
   it('provisions trigram GIN indexes for every column registered in TRIGRAM_FIELDS', async () => {
     const rows = await fetchTrigramIndexes();
     const indexNames = rows.map((row) => row.indexname);
-    expect(indexNames).toEqual(expect.arrayContaining(EXPECTED_TRIGRAM_INDEX_NAMES));
+    expect(indexNames.sort()).toEqual(EXPECTED_TRIGRAM_INDEX_NAMES);
     for (const row of rows) {
       expect(row.indexdef).toContain('USING gin');
       expect(row.indexdef).toContain('gin_trgm_ops');
