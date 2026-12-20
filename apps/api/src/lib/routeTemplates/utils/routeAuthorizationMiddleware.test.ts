@@ -182,10 +182,10 @@ describe('routeAuthorizationMiddleware', () => {
       'public must be true',
     );
     expect(() => toOpenApi({ ...baseRoute, selfAuthorized: 'notARealRoute' as never })).toThrow(
-      'unregistered selfAuthorized key',
+      'not registered in selfAuthorizedRoutes',
     );
     expect(() => toOpenApi({ ...baseRoute, selfAuthorized: 'toString' as never })).toThrow(
-      'unregistered selfAuthorized key',
+      'not registered in selfAuthorizedRoutes',
     );
   });
 });

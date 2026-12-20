@@ -328,7 +328,7 @@ await assertTransition(permix, 'organizationUser', 'changeRole', orgUser, { role
 | member | nothing |
 | viewer | nothing |
 
-The last-owner check stays in code: `validateNotLastOwner(organizationId)` (`apps/api/src/modules/organization/validations/validateNotLastOwner.ts`) answers 400 "Cannot remove last owner" when an organization's only owner is removed (`organizationUserDelete`) or demoted (`organizationUserUpdate`); both controllers call it only when the row being changed is an owner. `memberRoleWrite` also gates writing a member's entitlements (`validateMemberGrant`, `apps/api/src/lib/permissions/validateMemberGrant.ts`).
+The last-owner check stays in code: `validateNotLastOwner(organizationId)` (`apps/api/src/modules/organization/validations/validateNotLastOwner.ts`) answers 400 "Cannot remove last owner" when an organization's only owner is removed (`organizationUserDelete`) or demoted (`organizationUserUpdate`); both controllers call it only when the row being changed is an owner. `memberRoleWrite` also gates writing a member's entitlements directly on the route (`permission: memberRoleWrite('organization' | 'space')`).
 
 Removing a member checks `memberRemoval(tenant)` at the route: `leave` (U1 leaves) or `memberRoleWrite` on the row. Removing tombstones the member row: `softDeleteCascade` tombstones what it owned (its integrations, its tokens, its entitlement rows), and a later invite revives the row with what died with it, except its tokens: a token never revives (`SKIP_REVIVE`), and neither do its entitlement rows (`memberRemoval.test.ts`, `entitlementRows.test.ts`). A tombstoned member is not found by the routes, so its user mints nothing on it.
 
@@ -608,8 +608,8 @@ Entitlements are read on their holder (every read of a token, integration or mem
 | `POST /{token,integration,organizationUser,spaceUser}/:id/entitlements` | a JSON array of `EntitlementInput` rows | 201, every not-deleted row the holder now holds, as stored |
 | `DELETE /{token,integration,organizationUser,spaceUser}/:id/entitlements` | a JSON array of `Entitlement` row ids | 204 |
 
-- The writer must be able to change the holder: `validateMemberGrant` (`memberRoleWrite`) on a member row, `validateIntegrationRole` on an integration (plus `manage` at the route), `validateTokenWrite` on a token.
-- Adding to a token takes `manage` on it at the route (`POST /token/:id/entitlements`), before the writer looks at the body; a create-many body with no rows is 422.
+- The writer must be able to change the holder: `permission: memberRoleWrite('organization' | 'space')` at the route on a member row, `permission: 'manage'` at the route plus `validateIntegrationRole` on an integration, `permission: TokenAction.manage` plus `validateTokenWrite` when adding to a token (`POST /token/:id/entitlements`), and `permission: TokenAction.delete` at the route when removing from a token (`DELETE /token/:id/entitlements`); `validateEntitlementWriter` enforces the same holder checks for Inquiry approval paths.
+- A create-many or delete-many body with no rows is 422.
 - Every added entry goes through the grant check; a removed row does not, whatever became of its anchor. A removal names not-deleted rows the holder holds; any other id is 404 and nothing changes.
 - An added entry already covered (`coversEntitlement`) by a row the holder holds with no lens or the same lens is skipped. A held row equal to an added entry but for its lens (no lens counts as one) is replaced: it is removed, through the same removal check, and the entry is added unless another held row covers it. One grant holds one lens ([the lens](../../packages/permissions/src/rebac/ENTITLEMENTS.md#the-lens)). Of equal entries in one write, the last is written.
 - Rows are immutable (`immutableFields` refuses a change to any column but the tombstones): a change is a removal plus a grant. A removal is a soft delete, audited per row, as is every created row.

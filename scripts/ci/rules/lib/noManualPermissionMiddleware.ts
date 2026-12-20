@@ -65,7 +65,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
         file,
         line: lineAt(source, node.getStart(sourceFile)),
         key: `import: ${specifier}`,
-        detail: `manual import of ${specifier}; declare permission or submodelPermission on the route template instead`,
+        detail: `manual import of ${specifier}; declare permission, submodelPermission, or authenticated on the route template instead`,
       });
     }
 
@@ -81,7 +81,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
         file,
         line: lineAt(source, node.getStart(sourceFile)),
         key: `re-export: ${specifier}`,
-        detail: `manual re-export of ${specifier}; only routeAuthorizationMiddleware may wire permission validators`,
+        detail: `manual re-export of ${specifier}; only routeAuthorizationMiddleware may wire authorization middleware`,
       });
     }
 
@@ -93,7 +93,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
             file,
             line: lineAt(source, node.getStart(sourceFile)),
             key: `dynamic-import: ${specifier}`,
-            detail: `dynamic import of ${specifier}; declare permission or submodelPermission on the route template instead`,
+            detail: `dynamic import of ${specifier}; declare permission, submodelPermission, or authenticated on the route template instead`,
           });
         }
       } else {
@@ -105,7 +105,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
               file,
               line: lineAt(source, node.getStart(sourceFile)),
               key: `require: ${specifier}`,
-              detail: `require(${specifier}); declare permission or submodelPermission on the route template instead`,
+              detail: `require(${specifier}); declare permission, submodelPermission, or authenticated on the route template instead`,
             });
           }
         } else if (calleeName && FORBIDDEN_IDENTIFIERS.has(calleeName)) {
@@ -113,7 +113,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
             file,
             line: lineAt(source, node.getStart(sourceFile)),
             key: `call: ${calleeName}`,
-            detail: `manual call to ${calleeName}(); declare permission or submodelPermission on the route template instead`,
+            detail: `manual call to ${calleeName}(); declare permission, submodelPermission, or authenticated on the route template instead`,
           });
         }
       }

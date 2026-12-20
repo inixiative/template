@@ -82,7 +82,7 @@ resourceContextMiddleware (per-route)
   - Enforces 404 (0 results) or 409 (>1 results)
   - Sets resource, resourceType
     ↓
-The route's declared permission check (validatePermission, validateSubmodelPermission)
+The route's declared authorization check (validatePermission, validateSubmodelPermission, validateAuthenticatedMiddleware)
     ↓
 Route handler
   - Access context via getters

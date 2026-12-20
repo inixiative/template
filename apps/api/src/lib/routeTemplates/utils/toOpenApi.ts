@@ -11,8 +11,8 @@ import {
   AUTHORIZATION_KEYS,
   AUTHORIZATION_OPENAPI_EXTENSIONS,
   type AuthorizationKey,
+  resolveAuthorizationExtensionValueOrThrow,
 } from '#/lib/routeTemplates/utils/routeAuthorization';
-import { selfAuthorizedRoutes } from '#/modules/selfAuthorizedRoutes';
 
 type BuilderOnlyKey = Exclude<keyof RouteArgs, keyof RouteConfig>;
 type ForbidKey = keyof RouteForbid;
@@ -71,39 +71,15 @@ export const toOpenApi = <
   if (route.requireRecentTwoFactor === true) {
     extensions['x-require-recent-two-factor'] = true;
   }
+  const routeLabel = `toOpenApi(${route.operationId ?? route.path})`;
   for (const key of AUTHORIZATION_KEYS) {
     const value = route[key];
     if (value === undefined) continue;
-    if (key === 'authenticated') {
-      if (value !== true) {
-        throw new Error(
-          `toOpenApi(${route.operationId ?? route.path}): authenticated must be true`,
-        );
-      }
-      extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.authenticated] = true;
-      continue;
-    }
-    if (key === 'public') {
-      if (value !== true) {
-        throw new Error(`toOpenApi(${route.operationId ?? route.path}): public must be true`);
-      }
-      extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.public] = true;
-      continue;
-    }
-    if (key === 'selfAuthorized') {
-      if (
-        typeof route.selfAuthorized !== 'string' ||
-        !Object.hasOwn(selfAuthorizedRoutes, route.selfAuthorized)
-      ) {
-        throw new Error(
-          `toOpenApi(${route.operationId ?? route.path}): unregistered selfAuthorized key '${String(route.selfAuthorized)}'`,
-        );
-      }
-      extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.selfAuthorized] =
-        selfAuthorizedRoutes[route.selfAuthorized].category;
-      continue;
-    }
-    extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = value;
+    extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = resolveAuthorizationExtensionValueOrThrow(
+      key,
+      value,
+      routeLabel,
+    );
   }
   return { ...(omit(route, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>), ...extensions };
 };

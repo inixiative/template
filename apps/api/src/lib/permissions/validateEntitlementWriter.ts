@@ -6,11 +6,12 @@
  */
 import { type EntitlementTarget, type HydratedRecord, hydrate } from '@template/db';
 import { type Permix, TokenAction } from '@template/permissions';
-import { check, schemaMap } from '@template/permissions/rebac';
+import { check } from '@template/permissions/rebac';
+import { memberRoleWrite } from '@template/permissions/rebac/rebacSchemaRules';
 import { makeError } from '#/lib/errors';
 import type { EntitlementChanges } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
-import { validateMemberGrant } from '#/lib/permissions/validateMemberGrant';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
 import { validateTokenWrite } from '#/modules/token/validations/validateTokenWrite';
 
@@ -34,8 +35,9 @@ const holderWriters: Record<
   Token: validateTokenWriter,
   Integration: (writer, integration) => validateIntegrationRole(writer, integration),
   OrganizationUser: (writer, member) =>
-    validateMemberGrant(writer, 'organizationUser', member as HydratedRecord),
-  SpaceUser: (writer, member) => validateMemberGrant(writer, 'spaceUser', member as HydratedRecord),
+    validateRecordPermission(writer, 'organizationUser', member, memberRoleWrite('organization')),
+  SpaceUser: (writer, member) =>
+    validateRecordPermission(writer, 'spaceUser', member, memberRoleWrite('space')),
 };
 
 /** Whether this writer may change this holder's entitlements: the one check every add route, remove route and approval runs before the writer. */

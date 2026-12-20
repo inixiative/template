@@ -6,16 +6,18 @@
  */
 import { isAccessorName } from '@template/db';
 import type { MiddlewareHandler } from 'hono';
-import { resolveSubmodelPlacement } from '#/lib/permissions/pseudoRecordOfSubmodel';
+import { resolveSubmodelOwnerRelationOrThrow } from '#/lib/permissions/pseudoRecordOfSubmodel';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
-import { AUTHORIZATION_KEYS } from '#/lib/routeTemplates/utils/routeAuthorization';
+import {
+  AUTHORIZATION_KEYS,
+  resolveAuthorizationExtensionValueOrThrow,
+} from '#/lib/routeTemplates/utils/routeAuthorization';
 import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { validateInternalSecret } from '#/middleware/validations/validateInternalSecret';
 import { validatePermission } from '#/middleware/validations/validatePermission';
 import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
-import { Modules } from '#/modules/modules';
-import { selfAuthorizedRoutes } from '#/modules/selfAuthorizedRoutes';
+import { resourceAccessorOfModule } from '#/modules/modules';
 
 export const routeAuthorizationMiddleware = (
   args: RouteArgs,
@@ -39,30 +41,22 @@ export const routeAuthorizationMiddleware = (
   if (declaredAuthorizationKeys.some((key) => args[key] === undefined)) {
     throw new Error(`${operationId}: ${declaredAuthorizationKeys[0]} is declared with no value`);
   }
-  if ('authenticated' in args && args.authenticated !== true) {
-    throw new Error(`${operationId}: authenticated must be true`);
-  }
-  if ('public' in args && args.public !== true) {
-    throw new Error(`${operationId}: public must be true`);
+  for (const key of declaredAuthorizationKeys) {
+    resolveAuthorizationExtensionValueOrThrow(key, args[key], operationId);
   }
   if (args.submodelPermission !== undefined) {
     if (!args.submodel) {
       throw new Error(`${operationId}: submodelPermission requires submodel`);
     }
-    const ownerType = args.model === Modules.me ? Modules.user : args.model;
-    if (!isAccessorName(args.submodel) || !isAccessorName(ownerType)) {
+    const ownerType = resourceAccessorOfModule(args.model);
+    if (!isAccessorName(args.submodel) || !ownerType) {
       throw new Error(
-        `${operationId}: submodelPermission requires model accessors (got ${args.submodel} under ${ownerType})`,
+        `${operationId}: submodelPermission requires model accessors (got ${args.submodel} under ${args.model})`,
       );
     }
-    resolveSubmodelPlacement(args.submodel, ownerType);
+    resolveSubmodelOwnerRelationOrThrow(args.submodel, ownerType);
   }
   if (args.selfAuthorized !== undefined) {
-    if (!Object.hasOwn(selfAuthorizedRoutes, args.selfAuthorized)) {
-      throw new Error(
-        `${operationId}: selfAuthorized '${args.selfAuthorized}' is not registered in selfAuthorizedRoutes`,
-      );
-    }
     if (args.selfAuthorized !== operationId) {
       throw new Error(
         `${operationId}: selfAuthorized '${args.selfAuthorized}' must match operationId '${operationId}'`,

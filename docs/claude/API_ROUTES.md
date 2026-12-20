@@ -1065,7 +1065,7 @@ readRoute({
   responseSchema,
 });
 
-// Authorizes in its own controller or service, backed by a typed entry in selfAuthorizedRoutes.ts
+// Authorizes in its own controller or service, backed by a typed entry in modules/selfAuthorizedRoutes/
 createRoute({
   model: 'organization',
   selfAuthorized: 'organizationCreate',

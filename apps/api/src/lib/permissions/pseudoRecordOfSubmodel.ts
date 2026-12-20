@@ -4,9 +4,14 @@
  * @partOf primitive:authz
  * @uses primitive:authz, infrastructure:prisma
  */
-import { type AccessorName, isAccessorName, resourceOfModel, toModelName } from '@template/db';
+import {
+  type AccessorName,
+  isAccessorName,
+  relationsOfModel,
+  resourceOfModel,
+  toModelName,
+} from '@template/db';
 import { polymorphicAxisOfRelation } from '@template/db/registries/polymorphicAxisOfRelation';
-import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
 import { pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import type { Context } from 'hono';
 import type { AppEnv } from '#/types/appEnv';
@@ -16,33 +21,35 @@ export type SubmodelPseudoRecord = {
   pseudoRecord: Record<string, unknown>;
 };
 
-export type SubmodelPlacement = {
+export type SubmodelOwnerRelation = {
   relation: string;
   axisField?: string;
 };
 
-export const resolveSubmodelPlacement = (
+export const resolveSubmodelOwnerRelationOrThrow = (
   submodel: AccessorName,
   ownerType: AccessorName,
-): SubmodelPlacement => {
-  const submodelName = toModelName(submodel);
-  const ownerModel = toModelName(ownerType);
-  const forwardToOwner = relationsOfModel(submodelName).filter(
+): SubmodelOwnerRelation => {
+  const submodelModelName = toModelName(submodel);
+  const ownerModelName = toModelName(ownerType);
+  const forwardRelationsToOwner = relationsOfModel(submodelModelName).filter(
     (relation) => relation.foreignKey !== null && relation.targetAccessor === ownerType,
   );
-  const canonical = forwardToOwner.find((relation) => relation.field === ownerType);
-  if (!canonical && forwardToOwner.length !== 1) {
+  const canonicalRelation = forwardRelationsToOwner.find(
+    (relation) => relation.field === ownerType,
+  );
+  if (!canonicalRelation && forwardRelationsToOwner.length !== 1) {
     throw new Error(
-      `${submodel} must have a canonical or unique relation to ${ownerType} (found ${forwardToOwner.length})`,
+      `${submodel} must have a canonical or unique relation to ${ownerType} (found ${forwardRelationsToOwner.length})`,
     );
   }
-  const chosen = canonical ?? forwardToOwner[0];
+  const chosenRelation = canonicalRelation ?? forwardRelationsToOwner[0];
   const axis = polymorphicAxisOfRelation(
-    submodelName,
-    ownerModel,
-    Object.values(chosen.foreignKey ?? {}),
+    submodelModelName,
+    ownerModelName,
+    Object.values(chosenRelation.foreignKey ?? {}),
   );
-  return { relation: chosen.field, axisField: axis?.field };
+  return { relation: chosenRelation.field, axisField: axis?.field };
 };
 
 export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord => {
@@ -54,7 +61,7 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
       `pseudoRecordOfSubmodel needs a route with a model submodel and a loaded owner (got submodel ${submodel}, owner ${ownerType})`,
     );
 
-  const { relation, axisField } = resolveSubmodelPlacement(submodel, ownerType);
+  const { relation, axisField } = resolveSubmodelOwnerRelationOrThrow(submodel, ownerType);
   const pseudoRecords = pseudoRecordsBelowAnchor(
     schemaMap,
     resourceOfModel(submodel),
