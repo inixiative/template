@@ -15,17 +15,13 @@ import { countFrameAndCheckOverFrameLimit } from '#/ws/frameRateLimit';
 import { setSocketIdentityAndDropSubscriptionsOnChange } from '#/ws/identity';
 import { cleanupStaleConnections, updateLastPing } from '#/ws/lifecycle';
 import { isMeChannel, meChannel } from '#/ws/meChannel';
-import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
 import { probeChannelAccess, resolveIdentity, sanitizeWSHeaders } from '#/ws/probe';
-import { addSocketAccessChangeListener } from '#/ws/pubsub';
 import { addConnection, connectionsById, removeConnection } from '#/ws/registry';
 import { rejectSpoofAndClearSocketIdentity } from '#/ws/rejectSpoofAndClearSocketIdentity';
 import { subscribeToChannel, unsubscribeFromChannel } from '#/ws/subscriptions';
 import type { StreamFrame, WSData, WSMessage, WSSocket } from '#/ws/types';
 
 type WSServer = Server<WSData>;
-
-addSocketAccessChangeListener(pauseAndReauthorizeSubscriptions);
 
 const staleConnectionCleanupInterval = makeUnrefInterval({
   intervalMs: 60_000,
@@ -46,7 +42,6 @@ export const acceptWebSocket = (req: Request, server: WSServer): Response | unde
     channels: new Set(),
     streams: new Set(),
     heldAppends: new Map(),
-    accessChangeCount: 0,
     latestStreamFrames: new Map(),
     connectedAt: now,
     lastPing: now,
@@ -114,10 +109,9 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
       return;
     }
     case 'subscribe': {
-      const { accessChangeCount } = ws.data;
       const access = await probeChannelAccess(ws.data.headers, msg.channel, ws.data.userId);
       if (!connectionsById.has(ws.data.connectionId)) return;
-      if (accessChangeCount !== ws.data.accessChangeCount || access === 'retryable') {
+      if (access === 'retryable') {
         sendTo(ws, retryableErrorFrame(msg));
         return;
       }

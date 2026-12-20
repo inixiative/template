@@ -250,39 +250,35 @@ A probe that throws closes its stream as retryable and the re-authorization cont
 ### When access changes
 
 The socket access change hook (`apps/api/src/hooks/socketAccessChange/hook.ts`) collects affected
-users in the write transaction. After commit and cache invalidation the writer pauses local
-delivery and publishes one socket access change message through Redis (`publishSocketAccessChange`
-in `apps/api/src/ws/pubsub.ts`, bounded by a short publish timeout via `settleWithin` so a Redis
-outage falls back to the republish queue rather than hanging committed writes). A worker uses the
-same publisher. Rollbacks and routine activity timestamps cause no re-authorization. The message
-carries `affectedUserIds`; spoofed credentials and credentials without a known user are included
-conservatively because their authority may come from another actor, and when affected users cannot
-be established (organization/space changes, `tenantPermissionRules`, or per-row `permissionRules`)
-every local subscription is checked.
+users in the write transaction and, after commit, publishes one `socketAccessChange` message on the
+`ws:broadcast` Redis channel (`publishSocketAccessChange` in `apps/api/src/ws/pubsub.ts`). The API
+and the job worker publish the same way, without waiting on Redis, so a Redis outage never holds up
+a committed write. Every subscribed API instance, including the writer's own, hears it and runs the
+same re-authorization as the periodic sweep (`reauthorizeAffectedSubscriptions` in
+`apps/api/src/ws/reauthorizeOpenSubscriptions.ts`), limited to the affected sockets. Rollbacks and
+writes that leave access fields alone publish nothing.
 
-Each API instance pauses matching sockets synchronously before it awaits any work. A newer socket
-access change message invalidates an in-flight open, subscribe, or probe via the connection's
-`accessChangeCount`. Checks run inside isolated `db.parallel` scopes on each connection's
-serialized queue. Across connections, one batch shares a probe only for identical credential
-headers (and expected spoofed user ID when spoofing), subscription kind, and wire name, and never
-retains credentials or results between batches. Spoof continuity is verified directly from
-`spoofMiddleware`'s `x-spoofed-user-email` and `x-spoofed-user-id` response headers on the
-rate-limit-exempt system probe (as well as on `open` and `subscribe`), so a fallback to the
-unspoofed superadmin cannot keep old spoofed subscriptions open or poison future opens.
+The message carries `affectedUserIds`. Spoofing sockets and userless (token) sockets are always
+re-checked, because their authority comes from an actor other than their `userId`. When the affected
+users cannot be named (organization or space changes, `tenantPermissionRules`, per-row
+`permissionRules`), the message carries `null` and every open subscription is re-checked.
 
-An unchanged stream stays open; missed appends trigger one `resync`, and a channel that missed
-notifications gets one refetch event after approval. A denial removes the subscription immediately
-and sends a rejection (`openRejected` / `subscribeRejected`); a transient failure removes it with
-a retryable error. Redis reconnection requests fresh stream snapshots and rechecks channels before
-sending refetch hints.
+A re-check runs on the connection's serialized queue, so it always runs after any `open` or
+`subscribe` already in flight and checks what that frame registered. A re-check already queued
+absorbs a new request; a running one does not, so a change that lands mid-check gets a fresh check.
+Spoof continuity is verified from `spoofMiddleware`'s `x-spoofed-user-email` and `x-spoofed-user-id`
+response headers on every probe, so a fallback to the unspoofed superadmin cannot keep spoofed
+subscriptions open.
 
-User JWT rotation (`jwtVersion`) and two-factor enrollment (`twoFactorEnabled`) trigger
-interruption alongside membership, role, entitlement, artifact permission, and token changes. A
-socket can still receive an event between commit and receipt of the socket access change message,
-and an already-sent frame cannot be retracted. If Redis drops a message or a cache publication
-fails, periodic re-authorization (and cache TTL expiry) remains the fallback; periodic checks also
-catch time-based token/JWT expiry. Field-level `Entitlement.lens` read projection is not enforced
-on streams yet.
+This is invisible to the client except for what it already handles: a denied subscription gets
+`openRejected` / `subscribeRejected`, a transient failure gets a retryable `error`, and an allowed
+one is left alone. Delivery is not paused: a socket can receive frames between the commit and the
+end of its re-check, and a sent frame cannot be retracted. Channel frames carry no data (the refetch
+goes back through HTTP auth); a stream append in that window is the residual exposure. A lost
+message (Redis down, subscriber reconnecting) waits for the periodic sweep, which also catches
+time-based token and JWT expiry. User JWT rotation (`jwtVersion`) and two-factor enrollment
+(`twoFactorEnabled`) trigger re-authorization alongside membership, role, entitlement, artifact
+permission, and token changes.
 
 ### Ordering
 

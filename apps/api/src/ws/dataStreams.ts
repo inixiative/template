@@ -49,19 +49,15 @@ export const openDataStream = async (ws: WSSocket, stream: string): Promise<void
   if (!connectionsById.has(ws.data.connectionId)) return;
   if (!isOpenableStreamName(stream)) return rejectDataStream(ws, stream, 'rejected');
   subscribeToStream(ws, stream);
-  const { accessChangeCount } = ws.data;
   const held: string[] = [];
   ws.data.heldAppends.set(stream, held);
 
-  const snapshot = await fetchSeqAndSnapshot(ws, stream).catch((error: unknown) => {
-    if (accessChangeCount !== ws.data.accessChangeCount) return null;
+  const { seq, read } = await fetchSeqAndSnapshot(ws, stream).catch((error: unknown) => {
     unsubscribeFromStream(ws, stream);
     throw error;
   });
   if (!connectionsById.has(ws.data.connectionId)) return;
 
-  if (!snapshot || accessChangeCount !== ws.data.accessChangeCount) return;
-  const { seq, read } = snapshot;
   if (read.access === 'spoofRejected') return rejectSpoofAndClearSocketIdentity(ws);
   if (read.access !== 'granted') return rejectDataStream(ws, stream, read.access);
   ws.data.heldAppends.delete(stream);

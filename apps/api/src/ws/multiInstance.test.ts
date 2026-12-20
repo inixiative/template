@@ -89,10 +89,13 @@ describe('ws data streams across API instances (real Redis, one process per inst
         await api.send({ op: 'clearFrames', connectionId: 'allowed' });
       }
       await worker.send({ op: 'revokeToken', tokenId: token.id });
+      for (const api of [apiA, apiB]) {
+        expect(await waitForFrames(api, 'revoked', 1)).toEqual([{ type: 'openRejected', stream }]);
+      }
       await worker.send({ op: 'append', stream, ids: ['later'] });
       for (const api of [apiA, apiB]) {
         expect(appendIds(await waitForFrames(api, 'allowed', 1))).toEqual(['later']);
-        expect(await waitForFrames(api, 'revoked', 1)).toEqual([{ type: 'openRejected', stream }]);
+        expect(await api.frames('revoked')).toEqual([{ type: 'openRejected', stream }]);
         await api.send({ op: 'clearFrames', connectionId: 'revoked' });
         await api.send({
           op: 'open',

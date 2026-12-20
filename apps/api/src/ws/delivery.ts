@@ -36,18 +36,18 @@ const deliver = (connectionIds: Set<string>, send: (ws: WSSocket) => void): void
   }
 };
 
+const deliverMessage = (connectionIds: Set<string>, event: WSOutbound): void => {
+  const message = JSON.stringify(event);
+  deliver(connectionIds, (ws) => sendOrEvict(ws, message));
+};
+
 export const sendTo = (ws: WSSocket, event: WSOutbound): void => {
   sendFrame(ws, JSON.stringify(event));
 };
 
 export const sendToChannelLocal = (channel: string, event: WSOutbound): void => {
   const ids = connectionIdsByChannel.get(channel);
-  if (!ids) return;
-  const message = JSON.stringify(event);
-  deliver(ids, (ws) => {
-    if (ws.data.pausedDelivery) ws.data.pausedDelivery.missedChannels.add(channel);
-    else sendOrEvict(ws, message);
-  });
+  if (ids) deliverMessage(ids, event);
 };
 
 // `messageFor` answers null for a holder the append is not addressed to.
@@ -62,12 +62,10 @@ export const sendToStreamLocal = (
     if (message === null) return;
     const held = ws.data.heldAppends.get(stream);
     if (held) held.push(message);
-    else if (ws.data.pausedDelivery) ws.data.pausedDelivery.missedStreams.add(stream);
     else sendOrEvict(ws, message);
   });
 };
 
 export const broadcastLocal = (event: WSOutbound): void => {
-  const message = JSON.stringify(event);
-  deliver(new Set(connectionsById.keys()), (ws) => sendOrEvict(ws, message));
+  deliverMessage(new Set(connectionsById.keys()), event);
 };

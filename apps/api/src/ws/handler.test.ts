@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { db } from '@template/db';
 import {
   InquiryResourceModel,
@@ -13,18 +13,13 @@ import {
   createUser,
 } from '@template/db/test';
 import { waitFor } from '@template/shared/test/waitFor';
-import {
-  parseChannelKey,
-  refetchQueryEvent,
-  STREAM_DEFINITIONS,
-  WS_CHANNELS,
-} from '@template/shared/ws';
+import { STREAM_DEFINITIONS, WS_CHANNELS } from '@template/shared/ws';
 import { app } from '#/app';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
-import { sendToChannelLocal, sendToStreamLocal } from '#/ws/delivery';
+import { sendToStreamLocal } from '#/ws/delivery';
 import { websocketHandler } from '#/ws/handler';
 import { meChannel } from '#/ws/meChannel';
-import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
+import { initWebSocketPubSub } from '#/ws/pubsub';
 import { reauthorizeOpenSubscriptions } from '#/ws/reauthorizeOpenSubscriptions';
 import { clearRegistry, connectionIdsByChannel, connectionsById } from '#/ws/registry';
 import { subscribeToChannel } from '#/ws/subscriptions';
@@ -56,6 +51,8 @@ const createTestInquiry = async (targetUserId?: string) => {
 };
 
 describe('websocketHandler', () => {
+  beforeAll(() => initWebSocketPubSub());
+
   afterEach(async () => {
     clearRegistry();
     await cleanupTouchedTables(db);
@@ -224,7 +221,7 @@ describe('websocketHandler', () => {
     expect(connectionsById.has('c1')).toBe(false);
   });
 
-  it('does not register a channel authorized just before its token was revoked', async () => {
+  it('re-checks a channel authorized just before its token was revoked', async () => {
     const { entity: user } = await createUser();
     const { authorization, token } = await createBearerToken(user);
     const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
@@ -240,35 +237,15 @@ describe('websocketHandler', () => {
     });
     try {
       await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+      await waitFor(() => sent.length >= 2);
       expect(socket.data.channels.size).toBe(0);
       expect(sentFrames(sent)).toEqual([
-        { type: 'error', action: 'subscribe', channel, retryable: true },
+        { type: 'subscribed', channel },
+        { type: 'subscribeRejected', channel },
       ]);
     } finally {
       spy.mockRestore();
     }
-  });
-
-  it('coalesces missed events into one refetch after the same channel is granted again', async () => {
-    const inquiry = await createTestInquiry();
-    const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
-    const authorization = await createAdminBearer();
-    const { socket, sent } = createTestSocket({ headers: { authorization } });
-    websocketHandler.open(socket);
-    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
-    sent.length = 0;
-    pauseAndReauthorizeSubscriptions(null);
-    sendToChannelLocal(channel, { secret: 1 });
-    sendToChannelLocal(channel, { secret: 2 });
-    expect(sent).toEqual([]);
-    await reauthorizeOpenSubscriptions();
-    expect(sentFrames(sent)).toEqual([refetchQueryEvent(parseChannelKey(channel))]);
-    expect(sentFrames(sent)[0]).toMatchObject({
-      category: 'query',
-      action: 'refetch',
-      key: parseChannelKey(channel),
-    });
-    expect(socket.data.channels.has(channel)).toBe(true);
   });
 
   it('a subscribe resolving after close does not re-index the dead connection', async () => {

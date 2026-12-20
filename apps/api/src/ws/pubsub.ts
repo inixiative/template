@@ -6,8 +6,8 @@
  */
 import { redisPublisher, redisSubscriber } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
-import { settleWithin } from '@template/shared/utils';
 import { type StreamAppend, streamAppendFrame } from '@template/shared/ws';
+import { uniq } from 'lodash-es';
 import { broadcastLocal, sendToChannelLocal, sendToStreamLocal } from '#/ws/delivery';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
 import { connectionIdsByStream, connectionsById } from '#/ws/registry';
@@ -19,34 +19,16 @@ import type { WSOutbound } from '#/ws/types';
 const WS_CHANNEL = 'ws:broadcast';
 
 type PubSubMessage =
-  | { type: 'socketAccessChange'; affectedUserIds: string[] | null; origin: string }
+  | { type: 'socketAccessChange'; affectedUserIds: string[] | null }
   | { type: 'channel'; target: string; event: WSOutbound }
   | { type: 'broadcast'; event: WSOutbound }
   | { type: 'stream'; target: string; userIds?: string[]; seqs: number[]; append: StreamAppend }
   | { type: 'streamResync'; target: string; origin: string };
 
-const REPUBLISH_RETRY_MS = 1_000;
-const SOCKET_ACCESS_CHANGE_PUBLISH_TIMEOUT_MS = 1_000;
-
-export type SocketAccessChangeListener = (
-  affectedUserIds: string[] | null,
-  hasMissedEvents?: boolean,
-) => void;
+const RESYNC_RETRY_MS = 1_000;
 
 let initialized = false;
 let pubsubEnabled = false;
-const socketAccessChangeListeners = new Set<SocketAccessChangeListener>();
-
-export const addSocketAccessChangeListener = (listener: SocketAccessChangeListener): void => {
-  socketAccessChangeListeners.add(listener);
-};
-
-const notifyLocalSocketAccessChange = (
-  affectedUserIds: string[] | null,
-  hasMissedEvents = false,
-): void => {
-  for (const listener of socketAccessChangeListeners) listener(affectedUserIds, hasMissedEvents);
-};
 
 // An unsequenced append would drift its holders, so they re-open for a snapshot instead.
 const resyncLocalHolders = (stream: string): void => {
@@ -59,6 +41,10 @@ const resyncLocalHolders = (stream: string): void => {
   }
 };
 
+const resyncEveryLocalStream = (): void => {
+  for (const stream of [...connectionIdsByStream.keys()]) resyncLocalHolders(stream);
+};
+
 // Appends published while the subscriber was down never reached this instance, and a quiet stream
 // would never show the gap. The subscribe reply proves the channel is live before the resync.
 const resyncAfterSubscriberReconnect = (sub: ReturnType<typeof redisSubscriber>): void => {
@@ -69,13 +55,10 @@ const resyncAfterSubscriberReconnect = (sub: ReturnType<typeof redisSubscriber>)
   sub.on('ready', () => {
     if (!dropped) return;
     dropped = false;
-    sub.subscribe(WS_CHANNEL).then(
-      () => notifyLocalSocketAccessChange(null, true),
-      (err: unknown) => {
-        dropped = true;
-        log.error('Failed to resubscribe after a Redis reconnect:', err);
-      },
-    );
+    sub.subscribe(WS_CHANNEL).then(resyncEveryLocalStream, (err: unknown) => {
+      dropped = true;
+      log.error('Failed to resubscribe after a Redis reconnect:', err);
+    });
   });
 };
 
@@ -101,7 +84,11 @@ const deliverStreamAppend = ({
 const deliverLocal = (message: PubSubMessage): void => {
   switch (message.type) {
     case 'socketAccessChange':
-      if (message.origin !== INSTANCE_ID) notifyLocalSocketAccessChange(message.affectedUserIds);
+      // why: lazy so the job worker and the hooks never load #/app through this module.
+      void import('#/ws/reauthorizeOpenSubscriptions').then(
+        ({ reauthorizeAffectedSubscriptions }) =>
+          reauthorizeAffectedSubscriptions(message.affectedUserIds),
+      );
       break;
     case 'channel':
       sendToChannelLocal(message.target, message.event);
@@ -123,12 +110,6 @@ export const initWebSocketPubSub = async (): Promise<void> => {
   if (initialized) return;
 
   try {
-    // Load the re-authorization handler only in socket-holding subscribers, never in the job worker.
-    const { pauseAndReauthorizeSubscriptions } = await import(
-      '#/ws/pauseAndReauthorizeSubscriptions'
-    );
-    socketAccessChangeListeners.add(pauseAndReauthorizeSubscriptions);
-
     const sub = redisSubscriber();
     await sub.subscribe(WS_CHANNEL);
 
@@ -154,7 +135,7 @@ export const initWebSocketPubSub = async (): Promise<void> => {
 };
 
 const publish = async (
-  message: Extract<PubSubMessage, { type: 'broadcast' | 'channel' }>,
+  message: Extract<PubSubMessage, { type: 'channel' | 'broadcast' }>,
 ): Promise<void> => {
   try {
     await redisPublisher().publish(WS_CHANNEL, JSON.stringify(message));
@@ -168,93 +149,35 @@ export const sendToChannel = (channel: string, event: WSOutbound): Promise<void>
   publish({ type: 'channel', target: channel, event });
 
 const INSTANCE_ID = Bun.randomUUIDv7();
+const pendingResyncs = new Set<string>();
+let publishingResyncs = false;
 
-const publishSocketAccessChangeMessage = (affectedUserIds: string[] | null): Promise<number> =>
-  settleWithin(
-    redisPublisher().publish(
-      WS_CHANNEL,
-      JSON.stringify({
-        type: 'socketAccessChange',
-        affectedUserIds,
-        origin: INSTANCE_ID,
-      }),
-    ),
-    SOCKET_ACCESS_CHANGE_PUBLISH_TIMEOUT_MS,
-    () => {
-      throw new Error('Timed out publishing socket access change to Redis');
-    },
-    { unref: true },
-  );
-
-export const publishSocketAccessChange = async (
-  affectedUserIds: (string | null)[],
-): Promise<void> => {
-  const uniqueAffectedUserIds = affectedUserIds.includes(null)
-    ? null
-    : [...new Set(affectedUserIds.filter((id) => id !== null))];
-  notifyLocalSocketAccessChange(uniqueAffectedUserIds);
-  try {
-    await publishSocketAccessChangeMessage(uniqueAffectedUserIds);
-  } catch (err) {
-    log.error('Failed to publish socket access change, retrying:', err);
-    hasPendingSocketAccessChangeRepublish = true;
-    retryPendingRepublishes();
-  }
+const retryPendingResyncs = (): void => {
+  setTimeout(() => void publishPendingResyncs(), RESYNC_RETRY_MS).unref?.();
 };
 
-let hasPendingSocketAccessChangeRepublish = false;
-const pendingStreamResyncs = new Set<string>();
-let isRepublishing = false;
-let republishTimer: ReturnType<typeof setTimeout> | undefined;
-
-const retryPendingRepublishes = (): void => {
-  if (republishTimer) return;
-  republishTimer = setTimeout(() => {
-    republishTimer = undefined;
-    void publishPendingRepublishes();
-  }, REPUBLISH_RETRY_MS);
-  republishTimer.unref?.();
-};
-
-// Holders on other instances missed the append or access change too, so every instance recovers once Redis is back.
-const publishPendingRepublishes = async (): Promise<void> => {
-  if (isRepublishing) return;
-  isRepublishing = true;
+// Holders on other instances missed the append too, so every instance hears a resync once Redis is back.
+const publishPendingResyncs = async (): Promise<void> => {
+  if (publishingResyncs) return;
+  publishingResyncs = true;
   try {
-    while (hasPendingSocketAccessChangeRepublish || pendingStreamResyncs.size > 0) {
-      if (hasPendingSocketAccessChangeRepublish) {
-        hasPendingSocketAccessChangeRepublish = false;
-        try {
-          await publishSocketAccessChangeMessage(null);
-        } catch (err) {
-          hasPendingSocketAccessChangeRepublish = true;
-          throw err;
-        }
-        continue;
-      }
-      const [stream] = pendingStreamResyncs;
-      pendingStreamResyncs.delete(stream);
-      try {
-        await redisPublisher().publish(
-          WS_CHANNEL,
-          JSON.stringify({ type: 'streamResync', target: stream, origin: INSTANCE_ID }),
-        );
-      } catch (err) {
-        pendingStreamResyncs.add(stream);
-        throw err;
-      }
+    while (pendingResyncs.size > 0) {
+      const [stream] = pendingResyncs;
+      const message = { type: 'streamResync', target: stream, origin: INSTANCE_ID };
+      await redisPublisher().publish(WS_CHANNEL, JSON.stringify(message));
+      pendingResyncs.delete(stream);
     }
   } catch {
-    retryPendingRepublishes();
+    retryPendingResyncs();
   } finally {
-    isRepublishing = false;
+    publishingResyncs = false;
   }
 };
 
 const resyncEverywhere = (stream: string): void => {
   resyncLocalHolders(stream);
-  pendingStreamResyncs.add(stream);
-  void publishPendingRepublishes();
+  pendingResyncs.add(stream);
+  void publishPendingResyncs();
 };
 
 // Serialized per stream so this instance publishes a stream's appends in emission order.
@@ -284,6 +207,18 @@ export const appendToStream = (
 
 export const broadcast = (event: WSOutbound): Promise<void> =>
   publish({ type: 'broadcast', event });
+
+// Every instance, this one included, hears it through Redis; a lost nudge waits for the periodic sweep.
+export const publishSocketAccessChange = (affectedUserIds: (string | null)[]): void => {
+  const userIds = affectedUserIds.filter((id): id is string => id !== null);
+  const message: PubSubMessage = {
+    type: 'socketAccessChange',
+    affectedUserIds: userIds.length < affectedUserIds.length ? null : uniq(userIds),
+  };
+  redisPublisher()
+    .publish(WS_CHANNEL, JSON.stringify(message))
+    .catch((err: unknown) => log.error('Failed to publish a socket access change:', err));
+};
 
 export const isPubSubEnabled = (): boolean => {
   return pubsubEnabled;

@@ -4,63 +4,60 @@
  * @partOf primitive:websockets
  * @uses feature:auth
  */
-import { db } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
-import { ConcurrencyType, minimumConcurrencyLimitFor } from '@template/shared/utils';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
-import type { ProbeAccess } from '#/ws/probe';
+import { SPOOF_USER_EMAIL_HEADER } from '#/middleware/auth/spoofMiddleware';
 import { reauthorizeSubscriptions } from '#/ws/reauthorizeSubscriptions';
 import { connectionsById, removeConnection } from '#/ws/registry';
 import type { WSSocket } from '#/ws/types';
 
 const REAUTHORIZE_INTERVAL_MS = 45_000;
 
-const waitingSockets = new Set<WSSocket>();
-let reauthorization: Promise<void> | undefined;
+// A queued re-check that has not started yet reads the newest access anyway; a running one may not.
+const queuedSockets = new WeakSet<WSSocket>();
 
-const reauthorizeWaitingSockets = async (): Promise<void> => {
+const reauthorizeQueued = async (ws: WSSocket): Promise<void> => {
+  queuedSockets.add(ws);
   try {
-    while (waitingSockets.size) {
-      const batch = [...waitingSockets].map((ws) => ({
-        ws,
-        accessChangeCount: ws.data.accessChangeCount,
-      }));
-      waitingSockets.clear();
-      const probes = new Map<string, Promise<ProbeAccess>>();
-      const tasks = batch.map(({ ws, accessChangeCount }) => async () => {
-        try {
-          await ws.data.queue.run(async () => {
-            if (
-              !connectionsById.has(ws.data.connectionId) ||
-              accessChangeCount !== ws.data.accessChangeCount
-            )
-              return;
-            await reauthorizeSubscriptions(ws, accessChangeCount, probes);
-          });
-        } catch (err) {
-          log.error(
-            `ws subscription re-authorization failed: ${err instanceof Error ? err.message : String(err)}`,
-            LogScope.ws,
-          );
-          if (ws.readyState === WebSocket.OPEN) ws.close(1011, 're-authorization failed');
-          removeConnection(ws);
-        }
-      });
-      await db.parallel(tasks, {
-        concurrency: minimumConcurrencyLimitFor([ConcurrencyType.db, ConcurrencyType.socket]),
-      });
-    }
-  } finally {
-    reauthorization = undefined;
+    await ws.data.queue.run(() => {
+      queuedSockets.delete(ws);
+      return reauthorizeSubscriptions(ws);
+    });
+  } catch (err) {
+    log.error(
+      `ws subscription re-authorization failed: ${err instanceof Error ? err.message : String(err)}`,
+      LogScope.ws,
+    );
+    if (ws.readyState === WebSocket.OPEN) ws.close(1011, 're-authorization failed');
+    removeConnection(ws);
   }
 };
 
-export const reauthorizeOpenSubscriptions = (sockets?: WSSocket[]): Promise<void> => {
-  for (const ws of sockets ?? connectionsById.values())
-    if (ws.data.streams.size || ws.data.channels.size) waitingSockets.add(ws);
-  if (!waitingSockets.size) return reauthorization ?? Promise.resolve();
-  reauthorization ??= Promise.resolve().then(reauthorizeWaitingSockets);
-  return reauthorization;
+export const reauthorizeOpenSubscriptions = async (
+  sockets: Iterable<WSSocket> = connectionsById.values(),
+): Promise<void> => {
+  const due = [...sockets].filter(
+    (ws) => (ws.data.streams.size > 0 || ws.data.channels.size > 0) && !queuedSockets.has(ws),
+  );
+  await Promise.all(due.map(reauthorizeQueued));
+};
+
+// A spoofing socket also depends on its superadmin, and a userless socket on its token, neither of which is its userId.
+const isAffectedSocket = (ws: WSSocket, affectedUserIds: ReadonlySet<string>): boolean => {
+  const { userId, headers } = ws.data;
+  return userId
+    ? affectedUserIds.has(userId) || Boolean(headers[SPOOF_USER_EMAIL_HEADER])
+    : Object.keys(headers).length > 0;
+};
+
+// `null` means the change can reach anyone, so every open socket re-checks.
+export const reauthorizeAffectedSubscriptions = (
+  affectedUserIds: string[] | null,
+): Promise<void> => {
+  const affected = affectedUserIds && new Set(affectedUserIds);
+  return reauthorizeOpenSubscriptions(
+    [...connectionsById.values()].filter((ws) => !affected || isAffectedSocket(ws, affected)),
+  );
 };
 
 const reauthorizeOpenSubscriptionsInterval = makeUnrefInterval({

@@ -23,7 +23,7 @@ describe('ws pubsub (redis round trip)', () => {
 
   afterEach(() => clearRegistry());
 
-  it('applies a worker socket access change before the next append on this subscriber', async () => {
+  it('re-checks only affected and userless sockets when an access change arrives through redis', async () => {
     const alice = createTestSocket({ userId: 'alice' });
     const bob = createTestSocket({ userId: 'bob' });
     const delegated = createTestSocket({
@@ -34,16 +34,12 @@ describe('ws pubsub (redis round trip)', () => {
       addConnection(socket);
       subscribeToStream(socket, 'worker');
     }
-    await redisPublisher().publish(
-      'ws:broadcast',
-      JSON.stringify({ type: 'socketAccessChange', origin: 'worker', affectedUserIds: ['alice'] }),
-    );
-    await appendToStream('worker', { type: 'remove', payload: { id: 'after' } });
-    await waitFor(() => bob.sent.length > 0 && alice.sent.length > 0 && delegated.sent.length > 0);
+    publishSocketAccessChange(['alice']);
+    await waitFor(() => alice.sent.length > 0 && delegated.sent.length > 0);
     for (const { sent } of [alice, delegated]) {
       expect(sentFrames(sent)).toEqual([{ type: 'openRejected', stream: 'worker' }]);
     }
-    expect(sentFrames(bob.sent)[0]?.action).toBe('append');
+    expect(bob.sent).toEqual([]);
   });
 
   it('delivers a published channel message to a locally registered socket via redis', async () => {
@@ -144,16 +140,12 @@ describe('ws pubsub (redis round trip)', () => {
     expect(pendingStreamQueues()).toBe(0);
   });
 
-  it('retries a lost socket access change through the republish queue', async () => {
+  it('a failed access change publish never throws into the committed write', async () => {
     const redis = redisPublisher();
     const spy = spyOn(redis, 'publish').mockRejectedValueOnce(new Error('connection lost'));
     try {
-      await publishSocketAccessChange(['alice']);
-      await waitFor(() => spy.mock.calls.length >= 2);
-      expect(JSON.parse(String(spy.mock.calls[1][1]))).toMatchObject({
-        type: 'socketAccessChange',
-        affectedUserIds: null,
-      });
+      expect(() => publishSocketAccessChange(['alice'])).not.toThrow();
+      await waitFor(() => spy.mock.calls.length === 1);
     } finally {
       spy.mockRestore();
     }
