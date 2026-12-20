@@ -25,7 +25,7 @@ import {
   schemaMap,
   spaceOwnerPermissions,
 } from '@template/permissions';
-import { findUserWithRelations } from '#/modules/user/services/find';
+import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
 
 type PermissionsRow = {
   role?: Role | null;
@@ -154,7 +154,7 @@ export const fetchPermissionsOfDelegateOwner = async (
   record: DelegateRecord,
 ): Promise<Permissions> => {
   const userId = userOwnerIdOfDelegate(record);
-  const user = userId ? await findUserWithRelations(userId) : null;
+  const user = userId ? await fetchUserWithRelations(userId) : null;
   const userPermissions = user
     ? permissionsOfUser(user.id, user.organizationUsers, user.spaceUsers)
     : nobody;

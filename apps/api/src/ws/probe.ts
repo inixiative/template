@@ -4,6 +4,7 @@
  * @partOf primitive:websockets
  * @uses feature:auth
  */
+import { normalizeEmail } from '@template/shared/utils';
 import { WS_CHANNELS } from '@template/shared/ws';
 import { app } from '#/app';
 import type { ResolvedOperation } from '#/lib/openapi/resolveOperation';
@@ -13,7 +14,6 @@ import {
   SPOOFED_USER_EMAIL_HEADER,
   SPOOFED_USER_ID_HEADER,
 } from '#/lib/utils/spoofHeaders';
-import { normalizeEmail } from '#/modules/user/utils/normalizeEmail';
 import { resolveOperationRoute } from '#/ws/operationRoute';
 import { type RouteAccess, routeAccessOf } from '#/ws/routeAccess';
 
