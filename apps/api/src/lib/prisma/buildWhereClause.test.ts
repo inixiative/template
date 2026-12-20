@@ -508,7 +508,31 @@ describe('buildWhereClause', () => {
             searchFields: { [field]: tokens },
             skipFieldValidation: true,
           }),
-        ).toThrow(/takes conditions under some, every/);
+        ).toThrow(/takes conditions under some, every|is not a relation/);
+    });
+
+    it('keeps an operator beside a nullable list on every row, at the top and in a relation', () => {
+      const role = { in: ['owner', null], not: null };
+      const conditions = [
+        { role: { not: null } },
+        { OR: [{ role: { in: ['owner'] } }, { role: null }] },
+      ];
+      const tokenLens = { parent: lensFor('Token'), root: { picks: ['role'] } };
+      expect(buildWhereClause({ filterLens: tokenLens, searchFields: { role } })).toEqual({
+        AND: conditions,
+      });
+      expect(
+        buildWhereClause({ filterLens: tokenLens, searchFields: { role }, orNullFields: ['role'] }),
+      ).toEqual({ AND: [{ OR: [{ AND: conditions }, { role: null }] }] });
+      expect(
+        buildWhereClause({
+          filterLens: {
+            parent: lensFor('User'),
+            root: { relations: { tokens: { picks: ['role'] } } },
+          },
+          searchFields: { tokens: { some: { role } } },
+        }),
+      ).toEqual({ AND: [{ tokens: { some: { AND: conditions } } }] });
     });
 
     it('splits a NULL out of `in` on the same related row', () => {

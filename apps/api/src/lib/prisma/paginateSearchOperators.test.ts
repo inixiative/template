@@ -59,7 +59,9 @@ describe('paginate — a route that lists searchOperators', () => {
   it('combines it with a nullable list on the same related row', async () => {
     const owner = { ownerModel: 'User' as const };
     await createToken({ ...owner, name: 'deployment', role: null }, { user: alexander });
+    // Each of her tokens meets one condition, and neither meets both.
     await createToken({ ...owner, name: 'deployment', role: 'viewer' }, { user: brigitte });
+    await createToken({ ...owner, name: 'billing', role: null }, { user: brigitte });
     const token = 'searchFields[tokens][some]';
     expect(
       await foundIds(

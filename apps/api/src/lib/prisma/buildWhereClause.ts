@@ -22,7 +22,7 @@ import {
   RELATION_OPERATORS,
   type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
-import { mapValues, pickBy } from 'lodash-es';
+import { isEmpty, mapValues, omit, pickBy } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { buildSearchPath } from '#/lib/prisma/buildSearchPath';
 import { coerceValueForField } from '#/lib/prisma/coerceValue';
@@ -121,21 +121,25 @@ const isPrimitive = (v: BracketQueryValue): v is BracketQueryPrimitive =>
 const isRecord = (v: BracketQueryValue | undefined): v is BracketQueryRecord =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-// Prisma rejects a NULL member inside `in` (a typed `Int | Null` array is invalid). When the bracket
-// query carries one (`[in][:]=null`), pull the NULL out so it can be OR'd back as `{ field: null }` —
-// the only way to match concrete values PLUS NULL in one filter.
-const splitNullFromInClause = (
+// A field's operators whose `in` list holds a NULL (`[in][:]=null`). Prisma rejects one there.
+const isNullableList = (
   value: BracketQueryValue | undefined,
-): { clause: BracketQueryValue | undefined; orNull: boolean } => {
-  if (
-    !isRecord(value) ||
-    isRawWhereLeaf(value) ||
-    !Array.isArray(value.in) ||
-    !value.in.includes(null)
-  ) {
-    return { clause: value, orNull: false };
-  }
-  return { clause: { ...value, in: value.in.filter((v) => v !== null) }, orNull: true };
+): value is BracketQueryRecord & { in: BracketQueryPrimitive[] } =>
+  isRecord(value) && !isRawWhereLeaf(value) && Array.isArray(value.in) && value.in.includes(null);
+
+// One field's conditions, which the caller ANDs together. A NULL in `in` becomes its own OR arm, so it
+// widens the list alone: operators beside the list still hold on every row.
+const conditionsOfField = (
+  key: string,
+  value: BracketQueryValue | undefined,
+): Record<string, unknown>[] => {
+  if (!isNullableList(value)) return [{ [key]: value }];
+  const list = value.in.filter((member) => member !== null);
+  const besideList = omit(value, 'in');
+  const isListAlone = isEmpty(omit(besideList, 'mode'));
+  const listed = { [key]: isListAlone ? { ...value, in: list } : { in: list } };
+  const listOrNull = { OR: [listed, { [key]: null }] };
+  return isListAlone ? [listOrNull] : [{ [key]: besideList }, listOrNull];
 };
 
 // `tokens.some.name` → `tokens.name`. `modelFieldAtPath` walks Prisma model
@@ -341,8 +345,8 @@ const validateAndTransformSearchFields = (
 
     // Json fields use their own operator set (path/string_contains/…), translated
     // to a Prisma JSON where rather than the scalar operator pipeline.
-    const jsonField = fieldAtPath(prismaMap, model, stripRelationOperators(currentPath));
-    if (jsonField?.kind === 'scalar' && jsonField.type === 'Json') {
+    const fieldAtCurrentPath = fieldAtPath(prismaMap, model, stripRelationOperators(currentPath));
+    if (fieldAtCurrentPath?.kind === 'scalar' && fieldAtCurrentPath.type === 'Json') {
       if (!skipFieldValidation && !searchableFields.includes(currentPath)) {
         throw makeError({
           status: 400,
@@ -365,6 +369,12 @@ const validateAndTransformSearchFields = (
         throw makeError({
           status: 400,
           message: `Relation '${currentPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
+        });
+      }
+      if (fieldAtCurrentPath && fieldAtCurrentPath.kind !== 'object') {
+        throw makeError({
+          status: 400,
+          message: `'${currentPath}' is not a relation, so it takes no ${keys.find(isRelationOperator)}.`,
         });
       }
       result[key] = mapValues(value, (opValue, op) => {
@@ -531,12 +541,11 @@ const toConditions = (
       }
       continue;
     }
-    const { clause, orNull } = splitNullFromInClause(value);
-    if (orNull || orNullFields.includes(key)) {
-      out.push({ OR: [{ [key]: clause }, { [key]: null }] });
-    } else {
-      out.push({ [key]: clause });
-    }
+    const conditions = conditionsOfField(key, value);
+    const isWidened = orNullFields.includes(key);
+    // A nullable list on its own already lets NULL through.
+    if (!isWidened || (isNullableList(value) && conditions.length === 1)) out.push(...conditions);
+    else out.push({ OR: [allOf(conditions), { [key]: null }] });
   }
 
   return out;
@@ -546,7 +555,7 @@ const holdsNullInList = (record: BracketQueryRecord): boolean =>
   Object.entries(record).some(([key, value]) =>
     isCombinator(key) && Array.isArray(value)
       ? (value as unknown as BracketQueryRecord[]).some(holdsNullInList)
-      : splitNullFromInClause(value).orNull,
+      : isNullableList(value),
   );
 
 // `toConditions` stops at a relation, whose conditions have to stay on one related row. So a NULL in
@@ -586,11 +595,11 @@ export const buildWhereClause = (options: BuildWhereOptions): Record<string, unk
     // tokens AND together.
     for (const token of search.trim().split(/\s+/)) {
       const searchConditions = globalSearchFields.flatMap((field) => {
-        if (!isValidPathNotation(field))
-          throw makeError({ status: 400, message: `Invalid searchable field: ${field}` });
         const def = fieldAtPath(prismaMap, model, stripRelationOperators(field));
         const clause = def && fieldSearchOperator(def, token);
         if (!clause) return [];
+        if (!isValidPathNotation(field))
+          throw makeError({ status: 400, message: `Invalid searchable field: ${field}` });
         return [buildSearchPath(model, field, clause)];
       });
       if (searchConditions.length) conditions.push({ OR: searchConditions });
