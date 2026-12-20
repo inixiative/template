@@ -15,6 +15,7 @@ export const meUpdateManySettingsRoute = updateRoute({
   submodel: Modules.setting,
   many: true,
   skipId: true,
+  selfAuthorized: 'meUpdateManySettings',
   bodySchema: settingUpsertItemSchema,
   responseSchema: SettingScalarSchema,
   tags: [OpenApiTags.me, OpenApiTags.setting],

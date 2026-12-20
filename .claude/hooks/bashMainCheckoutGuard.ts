@@ -281,7 +281,7 @@ export const guard = (input: HookInput, state: SessionState): string | undefined
   const checkout = findCheckout(input.cwd);
   if (!checkout) return undefined;
   const { root, mainRoot } = checkout;
-  const stateKey = [input.session_id, input.agent_id ?? '', mainRoot].join('\0');
+  const stateKey = JSON.stringify([input.session_id, input.agent_id ?? '', mainRoot]);
   if (root !== mainRoot) state.rememberWorktree(stateKey, root);
 
   const command = input.tool_input?.command;

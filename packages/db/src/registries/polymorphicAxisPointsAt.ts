@@ -22,6 +22,10 @@ export const BIND_NAME_BY_OWNER_MODEL = {
 
 export type BindableOwnerModel = keyof typeof BIND_NAME_BY_OWNER_MODEL;
 
+export const BINDABLE_OWNER_MODELS = Object.keys(
+  BIND_NAME_BY_OWNER_MODEL,
+) as readonly BindableOwnerModel[];
+
 /** Every key column a false-polymorphic axis uses for a value; empty when the value carries no key (platform, admin). */
 export const polymorphicKeyColumns = (
   model: ModelName,

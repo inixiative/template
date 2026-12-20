@@ -13,8 +13,8 @@ import {
   createOrganizationUser,
 } from '@template/db/test';
 import {
+  applyPermissions,
   createPermissions,
-  installPermissions,
   memberSelfGrant,
   permissionsOfUser,
   toEntitlementInput,
@@ -105,7 +105,7 @@ describe("a member's operate on itself grants below it: its own integrations (Ar
   describe('only an unconditional, unlensed self-grant grants below (Aron, 2026-11-14)', () => {
     const grants = async (row: EntitlementFields) => {
       const permix = createPermissions();
-      await installPermissions(
+      await applyPermissions(
         permix,
         narrowOwnerPermissionsToDelegate(
           { full: true },

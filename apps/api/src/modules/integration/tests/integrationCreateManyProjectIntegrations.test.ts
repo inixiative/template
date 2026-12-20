@@ -713,4 +713,154 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
     expect(revived.deletedAt).toBeNull();
     expect(revived.isIdentity).toBe(true);
   });
+
+  it('handles tombstoned identity revivals, input-order tie-breaking, and conflict checks in batched resource upserts', async () => {
+    const { entity: project } = await createProject({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+    });
+    const { entity: projectIntegration } = await createProjectIntegration(
+      {},
+      { project, integration: organizationIntegration },
+    );
+
+    // Tombstone two rows that both stored isIdentity: true (allowed because the partial unique covers live rows only)
+    const deletedAt = new Date();
+    const { entity: firstTombstone } = await createProjectIntegrationResource(
+      { projectIntegrationId: projectIntegration.id, isIdentity: true, deletedAt },
+      { project, integrationResource: repoA },
+    );
+    const { entity: secondTombstone } = await createProjectIntegrationResource(
+      { projectIntegrationId: projectIntegration.id, isIdentity: true, deletedAt },
+      { project, integrationResource: repoB },
+    );
+
+    // Reviving both with omitted isIdentity preserves identity on the first by input order and demotes the second
+    const reviveBoth = await request(
+      'POST',
+      `/integration/${organizationIntegration.id}/projectIntegrations`,
+      adminHeaders,
+      [
+        {
+          projectId: project.id,
+          projectIntegrationResources: [
+            { integrationResourceId: repoA.id },
+            { integrationResourceId: repoB.id },
+          ],
+        },
+      ],
+    );
+    expect(reviveBoth.status).toBe(201);
+    const afterReviveBoth = await db.projectIntegrationResource.findMany({
+      where: { id: { in: [firstTombstone.id, secondTombstone.id] } },
+    });
+    const identityById = new Map(afterReviveBoth.map((row) => [row.id, row.isIdentity]));
+    expect(identityById.get(firstTombstone.id)).toBe(true);
+    expect(identityById.get(secondTombstone.id)).toBe(false);
+
+    // Tombstone repoA (still storing isIdentity: true), then send repoA (omitted) + repoB (explicit true) -> 409
+    await db.projectIntegrationResource.update({
+      where: { id: firstTombstone.id },
+      data: { deletedAt: new Date() },
+    });
+    const conflictOnRevive = await request(
+      'POST',
+      `/integration/${organizationIntegration.id}/projectIntegrations`,
+      adminHeaders,
+      [
+        {
+          projectId: project.id,
+          projectIntegrationResources: [
+            { integrationResourceId: repoA.id },
+            { integrationResourceId: repoB.id, isIdentity: true },
+          ],
+        },
+      ],
+    );
+    expect(conflictOnRevive.status).toBe(409);
+
+    // Explicit demotion of repoA + promotion of repoB in one call succeeds cleanly
+    const swapOnRevive = await request(
+      'POST',
+      `/integration/${organizationIntegration.id}/projectIntegrations`,
+      adminHeaders,
+      [
+        {
+          projectId: project.id,
+          projectIntegrationResources: [
+            { integrationResourceId: repoB.id, isIdentity: true },
+            { integrationResourceId: repoA.id, isIdentity: false },
+          ],
+        },
+      ],
+    );
+    expect(swapOnRevive.status).toBe(201);
+    const afterSwap = await db.projectIntegrationResource.findMany({
+      where: { id: { in: [firstTombstone.id, secondTombstone.id] } },
+    });
+    const swappedIdentityById = new Map(afterSwap.map((row) => [row.id, row.isIdentity]));
+    expect(swappedIdentityById.get(firstTombstone.id)).toBe(false);
+    expect(swappedIdentityById.get(secondTombstone.id)).toBe(true);
+
+    // Reviving a tombstoned stored-true row with omitted isIdentity demotes it when another live identity exists outside the request
+    await db.projectIntegrationResource.update({
+      where: { id: firstTombstone.id },
+      data: { isIdentity: false },
+    });
+    await db.projectIntegrationResource.update({
+      where: { id: firstTombstone.id },
+      data: { deletedAt: new Date(), isIdentity: true },
+    });
+    const demoteAgainstOutsideLive = await request(
+      'POST',
+      `/integration/${organizationIntegration.id}/projectIntegrations`,
+      adminHeaders,
+      [
+        {
+          projectId: project.id,
+          projectIntegrationResources: [{ integrationResourceId: repoA.id }],
+        },
+      ],
+    );
+    expect(demoteAgainstOutsideLive.status).toBe(201);
+    const repoAAfterDemote = await db.projectIntegrationResource.findUniqueOrThrow({
+      where: { id: firstTombstone.id },
+    });
+    expect(repoAAfterDemote.deletedAt).toBeNull();
+    expect(repoAAfterDemote.isIdentity).toBe(false);
+
+    // Creating a brand-new identity resource while demoting the current live identity in the same request succeeds (demote-before-create)
+    const { entity: repoC } = await createIntegrationResource(
+      {
+        integrationId: organizationIntegration.id,
+        kind: 'repository',
+        externalId: 'repo-c',
+        name: 'inixiative/repo-c',
+      },
+      { integration: organizationIntegration },
+    );
+    const createIdentityWithDemote = await request(
+      'POST',
+      `/integration/${organizationIntegration.id}/projectIntegrations`,
+      adminHeaders,
+      [
+        {
+          projectId: project.id,
+          projectIntegrationResources: [
+            { integrationResourceId: repoC.id, isIdentity: true },
+            { integrationResourceId: repoB.id, isIdentity: false },
+          ],
+        },
+      ],
+    );
+    expect(createIdentityWithDemote.status).toBe(201);
+    const afterCreateSwap = await db.projectIntegrationResource.findMany({
+      where: { projectIntegrationId: projectIntegration.id },
+    });
+    const byResourceId = new Map(
+      afterCreateSwap.map((row) => [row.integrationResourceId, row.isIdentity]),
+    );
+    expect(byResourceId.get(repoB.id)).toBe(false);
+    expect(byResourceId.get(repoC.id)).toBe(true);
+  });
 });

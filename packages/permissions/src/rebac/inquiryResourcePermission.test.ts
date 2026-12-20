@@ -7,8 +7,8 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 import { nestIncludedRelations } from '@template/db/utils/nestIncludedRelations';
 import {
   ActorModel,
+  applyPermissions,
   createPermissions,
-  installPermissions,
   type Permix,
 } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
@@ -163,7 +163,7 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
 
   const principal = async (seat: Seat, userId = 'u1') => {
     const permix = createPermissions();
-    await installPermissions(
+    await applyPermissions(
       permix,
       permissionsOfUser(
         userId,

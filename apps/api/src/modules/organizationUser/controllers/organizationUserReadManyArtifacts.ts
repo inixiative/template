@@ -6,10 +6,7 @@
  */
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
-import {
-  ownerArtifactsQuery,
-  shapeAccessibleArtifacts,
-} from '#/modules/artifact/queries/ownerArtifactsQuery';
+import { ownerArtifactsQuery } from '#/modules/artifact/queries/ownerArtifactsQuery';
 import { organizationUserReadManyArtifactsRoute } from '#/modules/organizationUser/routes/organizationUserReadManyArtifacts';
 
 export const organizationUserReadManyArtifactsController = makeController(
@@ -20,6 +17,6 @@ export const organizationUserReadManyArtifactsController = makeController(
       c.get('db').artifact,
       await ownerArtifactsQuery(c),
     );
-    return respond.ok(await shapeAccessibleArtifacts(c, data), { pagination });
+    return respond.ok(data, { pagination });
   },
 );

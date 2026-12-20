@@ -6,7 +6,6 @@
  */
 import { z } from '@hono/zod-openapi';
 import { actionRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { inquiryResolutionStatusSchema } from '#/modules/inquiry/schemas/inquiryResolutionStatusSchema';
 import { inquiryResponseSchema } from '#/modules/inquiry/schemas/inquiryResponseSchemas';
 import { inquiryVersionSchema } from '#/modules/inquiry/schemas/inquiryVersionSchema';
@@ -28,5 +27,5 @@ export const inquiryResolveRoute = actionRoute({
   responseSchema: inquiryResponseSchema,
   description:
     "Resolves an inquiry: approve, deny, or request changes from the source. Other body fields are the type's resolution input; see GET /api/v1/inquiry/info (`types.<type>.resolutionInput`).",
-  middleware: [validatePermission('resolve')],
+  permission: 'resolve',
 });

@@ -7,7 +7,6 @@
 import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   verifyFactorBodyRefinement,
   verifyFactorBodySchema,
@@ -24,7 +23,8 @@ export const meVerifyTwoFactorRoute = actionRoute({
   bodySchema: verifyFactorBodySchema,
   bodyRefinement: verifyFactorBodyRefinement,
   responseSchema: verifyTwoFactorResponseSchema,
-  middleware: [twoFactorRateLimit, validatePermission(UserAction.manageTwoFactor)],
+  permission: UserAction.manageTwoFactor,
+  rateLimits: [twoFactorRateLimit],
   description:
     'Verifies TOTP, passkey, or backup code and issues an upgraded JWT with a fresh 15-minute 2FA verification window.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],

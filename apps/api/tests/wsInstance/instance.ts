@@ -1,4 +1,6 @@
-import { redisPublisher, redisSubscriber } from '@template/db';
+import { db, redisPublisher, redisSubscriber } from '@template/db';
+import { registerHooks } from '#/hooks';
+import { websocketHandler } from '#/ws/handler';
 import { appendToStream, initWebSocketPubSub } from '#/ws/pubsub';
 import { addConnection } from '#/ws/registry';
 import { subscribeToStream } from '#/ws/streamSubscriptions';
@@ -9,7 +11,28 @@ import {
   type WSInstanceReply,
 } from '#tests/wsInstance/protocol';
 
+registerHooks();
+
 const sockets = new Map<string, TestSocketHandle>();
+
+const open = async ({
+  connectionId,
+  stream,
+  userId,
+  authorization,
+}: Extract<WSInstanceCommand, { op: 'open' }>) => {
+  let handle = sockets.get(connectionId);
+  if (!handle) {
+    handle = createTestSocket({
+      connectionId,
+      userId,
+      headers: authorization ? { authorization } : {},
+    });
+    sockets.set(connectionId, handle);
+    websocketHandler.open(handle.socket);
+  }
+  await websocketHandler.message(handle.socket, JSON.stringify({ action: 'open', stream }));
+};
 
 const hold = ({ connectionId, stream, userId }: Extract<WSInstanceCommand, { op: 'hold' }>) => {
   const handle = sockets.get(connectionId) ?? createTestSocket({ connectionId, userId });
@@ -49,12 +72,22 @@ const failAppends = (count: number) => {
 
 const run = async (command: WSInstanceCommand): Promise<unknown> => {
   switch (command.op) {
+    case 'open':
+      return open(command);
+    case 'revokeToken':
+      await db.token.update({ where: { id: command.tokenId }, data: { isActive: false } });
+      return;
     case 'hold':
       return hold(command);
     case 'append':
       return append(command);
     case 'frames':
       return sentFrames(sockets.get(command.connectionId)?.sent ?? []);
+    case 'clearFrames': {
+      const handle = sockets.get(command.connectionId);
+      if (handle) handle.sent.length = 0;
+      return;
+    }
     case 'dropSubscriber':
       return dropSubscriber(command.downMs);
     case 'awaitSubscriber':

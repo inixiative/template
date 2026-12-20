@@ -5,7 +5,6 @@
  * @uses none
  */
 import { DateOperator, Operator } from '@inixiative/json-rules';
-import { makeKindRules } from '@inixiative/permissions';
 import {
   ArtifactKind,
   OperateAccess,
@@ -13,24 +12,22 @@ import {
   type PlacementReadAccess,
   type Role,
 } from '@template/db/generated/client/enums';
-import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import type { StandardAction } from '@template/permissions/client';
 import {
   actorMayPerformActionOnOwner,
   integrationAdministering,
   isNull,
+  kindRules,
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerModelIsOneOf,
-  ownerPrivateRead,
+  ownerPrivateReadBranches,
   ownerTenant,
   roleHeldVia,
   rowIsThereAnd,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { roleHierarchy } from '@template/permissions/roles/shared';
-
-const kind = makeKindRules(schemaMapWithoutPermissions);
 
 const rolesCovering: Record<StandardAction, readonly Role[]> = {
   own: roleHierarchy.slice(roleHierarchy.indexOf('owner')),
@@ -41,8 +38,8 @@ const rolesCovering: Record<StandardAction, readonly Role[]> = {
 
 const nonRootArtifactKinds = Object.values(ArtifactKind).filter((k) => k !== ArtifactKind.root);
 
-const actingAsMemberToken: ActionRule = kind.ruleForEachKind('actor:Acting', 'model', {
-  Token: kind.ruleKindIsOneOf('actor:Token', 'ownerModel', ['OrganizationUser', 'SpaceUser']),
+const actingAsMemberToken: ActionRule = kindRules.ruleForEachKind('actor:Acting', 'model', {
+  Token: kindRules.ruleKindIsOneOf('actor:Token', 'ownerModel', ['OrganizationUser', 'SpaceUser']),
 });
 
 const memberOwns = (
@@ -234,7 +231,7 @@ const placementSharedAccess = (allowInherit: boolean): ActionRule[] => [
 ];
 
 const placementAccessRead = (allowInherit: boolean): ActionRule => ({
-  any: [...placementSharedAccess(allowInherit), ownerPrivateRead('containerArtifact.')],
+  any: [...placementSharedAccess(allowInherit), ...ownerPrivateReadBranches('containerArtifact.')],
 });
 
 export const artifactPlacementResourcePermission: ResourcePermission = {

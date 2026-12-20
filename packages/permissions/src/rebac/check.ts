@@ -8,40 +8,33 @@ import { makeRebacCheck } from '@inixiative/permissions';
 import type { AccessorName, HydratedRecord } from '@template/db';
 import { resourceOfModel } from '@template/db/utils/modelNames';
 import type { Permix } from '@template/permissions/client';
+import { mergeActorBridgeData } from '@template/permissions/rebac/actorBridgeData';
 import { schemaMap } from '@template/permissions/rebac/schema';
-import { storedPermissionRules } from '@template/permissions/rebac/storedPermissionRules';
+import { additionalRulesForHydratedRecord } from '@template/permissions/rebac/storedPermissionRules';
 import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
 
-const rowsOfActor = (permix: Permix): Record<string, Record<string, unknown>[]> => {
-  const actor = permix.getActor();
-  return {
-    'actor:Clock': [{ now: new Date() }],
-    ...(actor
-      ? { 'actor:Acting': [{ model: actor.model }], [`actor:${actor.model}`]: [actor.record] }
-      : {}),
-  };
-};
-
 export const makeCheck = (schemaMapOfTheCheck: SchemaMap) => {
-  const rebacCheck = makeRebacCheck(schemaMapOfTheCheck, {
-    additionalRules: storedPermissionRules,
-  });
+  const rebacCheck = makeRebacCheck(schemaMapOfTheCheck);
   return (
     permix: Permix,
     model: AccessorName,
     record: HydratedRecord,
     actionOrRule: ActionRule,
-    bridgeData?: Record<string, HydratedRecord[]>,
-  ): boolean =>
-    rebacCheck(
+    bridgeData?: Record<string, Record<string, unknown>[]>,
+  ): boolean => {
+    const resource = resourceOfModel(model);
+    const additionalRules = additionalRulesForHydratedRecord(schemaMapOfTheCheck, resource, record);
+    return rebacCheck(
       permix,
       {
-        resource: resourceOfModel(model),
+        resource,
         record,
-        bridgeData: { ...bridgeData, ...rowsOfActor(permix) },
+        bridgeData: mergeActorBridgeData(permix, bridgeData),
+        ...(additionalRules ? { additionalRules } : {}),
       },
       actionOrRule,
     );
+  };
 };
 
 export const check = makeCheck(schemaMap);

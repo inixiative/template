@@ -24,6 +24,7 @@ useRealJobsQueue();
 // matches what production code uses.
 const orgReadRoute = readRoute({
   model: Modules.organization,
+  public: true,
   responseSchema: OrganizationScalarSchema,
 });
 
@@ -36,6 +37,7 @@ const orgReadController = makeController(orgReadRoute, async (c, respond) => {
 // appended for models that carry one.
 const cronJobReadRoute = readRoute({
   model: Modules.cronJob,
+  public: true,
   responseSchema: CronJobScalarSchema,
 });
 
@@ -49,6 +51,7 @@ const orgHistoryRoute = readRoute({
   model: Modules.organization,
   action: 'history',
   includeDeleted: true,
+  public: true,
   responseSchema: OrganizationScalarSchema,
 });
 
@@ -62,6 +65,7 @@ const orgReviveRoute = updateRoute({
   model: Modules.organization,
   action: 'revive',
   includeDeleted: true,
+  public: true,
   bodySchema: OrganizationScalarSchema.pick({ name: true }),
   responseSchema: OrganizationScalarSchema,
 });
@@ -76,6 +80,7 @@ const orgReviveController = makeController(orgReviveRoute, async (c, respond) =>
 
 const tokenReadRoute = readRoute({
   model: Modules.token,
+  public: true,
   responseSchema: TokenScalarSchema,
 });
 

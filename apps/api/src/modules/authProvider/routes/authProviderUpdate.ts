@@ -7,7 +7,6 @@
 import { z } from '@hono/zod-openapi';
 import { AuthProviderScalarSchema } from '@template/db';
 import { updateRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { Modules } from '#/modules/modules';
 
 const AuthProviderUpdateBodySchema = z.object({
@@ -33,5 +32,5 @@ export const authProviderUpdateRoute = updateRoute({
     'encryptedSecretsMetadata',
     'encryptedSecretsKeyVersion',
   ],
-  middleware: [validatePermission('own')],
+  permission: 'own',
 });

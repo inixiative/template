@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { toOpenApi } from '#/lib/routeTemplates/utils';
 import { autoRegisterRoutes } from '#/lib/utils/autoRegisterRoutes';
-import { adminSpaceReadManyRoute } from '#/modules/space/routes/adminSpaceReadMany';
+import { authProviderReadManyRoute } from '#/modules/authProvider/routes/authProviderReadMany';
 import { createTestApp } from '#tests/createTestApp';
 
 const moduleDir = mkdtempSync(resolve(tmpdir(), 'route-order-'));
@@ -13,18 +13,19 @@ mkdirSync(resolve(moduleDir, 'controllers'));
 
 beforeAll(() => {
   const spaceRoutes = resolve(import.meta.dirname, '../../modules/space/routes');
-  for (const [name, source, path] of [
-    ['aResource', 'spaceRead', '/{id}'],
-    ['zBriefing', 'adminSpaceReadMany', '/dashboard'],
-    ['aGeneric', 'adminSpaceReadMany', '/{a}/{child}'],
-    ['zAction', 'adminSpaceReadMany', '/{z}/detail'],
-    ['wildcard', 'adminSpaceReadMany', '/*'],
-    ['aPrefixWildcard', 'adminSpaceReadMany', '/foo/*'],
-    ['zExact', 'adminSpaceReadMany', '/foo'],
+  const authProviderRoutes = resolve(import.meta.dirname, '../../modules/authProvider/routes');
+  for (const [name, dir, source, path] of [
+    ['aResource', spaceRoutes, 'spaceRead', '/{id}'],
+    ['zBriefing', authProviderRoutes, 'authProviderReadMany', '/dashboard'],
+    ['aGeneric', authProviderRoutes, 'authProviderReadMany', '/{a}/{child}'],
+    ['zAction', authProviderRoutes, 'authProviderReadMany', '/{z}/detail'],
+    ['wildcard', authProviderRoutes, 'authProviderReadMany', '/*'],
+    ['aPrefixWildcard', authProviderRoutes, 'authProviderReadMany', '/foo/*'],
+    ['zExact', authProviderRoutes, 'authProviderReadMany', '/foo'],
   ] as const) {
     writeFileSync(
       resolve(moduleDir, 'routes', `${name}.ts`),
-      `import { ${source}Route } from ${JSON.stringify(resolve(spaceRoutes, `${source}.ts`))}; export const ${name}Route = { ...${source}Route${path ? `, path: ${JSON.stringify(path)}` : ''} };`,
+      `import { ${source}Route } from ${JSON.stringify(resolve(dir, `${source}.ts`))}; export const ${name}Route = { ...${source}Route, path: ${JSON.stringify(path)} };`,
     );
     writeFileSync(
       resolve(moduleDir, 'controllers', `${name}.ts`),
@@ -66,11 +67,8 @@ describe('autoRegisterRoutes', () => {
 
   it('skips a route already mounted by hand, so it registers once and the hand mount serves it', async () => {
     const { app: router } = createTestApp();
-    const byHandResponse = {
-      data: [],
-      pagination: { page: 1, pageSize: 10, total: 0, totalPages: 0 },
-    };
-    router.openapi(toOpenApi({ ...adminSpaceReadManyRoute, path: '/foo' }), (c) =>
+    const byHandResponse = { data: [] };
+    router.openapi(toOpenApi({ ...authProviderReadManyRoute, path: '/foo' }), (c) =>
       c.json(byHandResponse, 200),
     );
 

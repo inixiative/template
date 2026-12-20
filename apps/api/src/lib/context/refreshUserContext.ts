@@ -2,14 +2,14 @@
  * @atlas
  * @kind service
  * @partOf primitive:authz, primitive:requestContext
- * @uses infrastructure:prisma, primitive:errors, feature:users
+ * @uses infrastructure:prisma, primitive:errors
  */
 import type { Context } from 'hono';
 import { fetchTokenContext } from '#/lib/context/fetchTokenContext';
+import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
 import { setTokenContext } from '#/lib/context/setTokenContext';
 import { setUserContext } from '#/lib/context/setUserContext';
 import { makeError } from '#/lib/errors';
-import { findUserWithRelations } from '#/modules/user/services/find';
 import type { AppEnv } from '#/types/appEnv';
 
 export const refreshUserContext = async (c: Context<AppEnv>): Promise<void> => {
@@ -23,7 +23,7 @@ export const refreshUserContext = async (c: Context<AppEnv>): Promise<void> => {
   const user = c.get('user');
   if (!user) return;
 
-  const userWithRelations = await findUserWithRelations(user.id);
+  const userWithRelations = await fetchUserWithRelations(user.id);
   if (!userWithRelations) throw makeError({ status: 401, message: 'User no longer exists' });
 
   await setUserContext(c, userWithRelations);

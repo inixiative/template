@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:integrations
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import {
   INTEGRATION_FAMILY_IMMUTABLE_FIELDS,
   integrationFamilyCreateBodySchema,
@@ -18,7 +17,7 @@ export const spaceCreateIntegrationFamilyRoute = createRoute({
   submodel: Modules.integrationFamily,
   bodySchema: integrationFamilyCreateBodySchema,
   responseSchema: integrationFamilyReadResponseSchema,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   sanitizeKeys: INTEGRATION_FAMILY_IMMUTABLE_FIELDS,
   description:
     'Sets up an integration family (the shared access of one vendor) for this owner. An owner may hold several of one key.',

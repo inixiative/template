@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:contact
  */
 import { createRoute, permissionsBodyRefinement } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import {
   CONTACT_CREATE_IMMUTABLE_FIELDS,
   contactCreateBodySchema,
@@ -16,7 +15,7 @@ import { OpenApiTags } from '#/modules/openApiTags';
 
 export const meCreateContactRoute = createRoute({
   model: Modules.me,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   submodel: Modules.contact,
   skipId: true,
   bodyRefinement: permissionsBodyRefinement,

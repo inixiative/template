@@ -17,6 +17,7 @@ export const meReadManyArtifactPlacementsRoute = readRoute({
   submodel: Modules.artifactPlacement,
   many: true,
   skipId: true,
+  selfAuthorized: 'meReadManyArtifactPlacements',
   paginate: true,
   filterLens: artifactPlacementListFilterLens,
   description:

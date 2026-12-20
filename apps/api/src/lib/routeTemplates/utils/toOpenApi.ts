@@ -7,6 +7,12 @@
 import type { RouteConfig } from '@hono/zod-openapi';
 import { omit } from 'lodash-es';
 import type { RouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
+import {
+  AUTHORIZATION_KEYS,
+  AUTHORIZATION_OPENAPI_EXTENSIONS,
+  type AuthorizationKey,
+} from '#/lib/routeTemplates/utils/routeAuthorization';
+import { selfAuthorizedRoutes } from '#/modules/selfAuthorizedRoutes';
 
 type BuilderOnlyKey = Exclude<keyof RouteArgs, keyof RouteConfig>;
 type ForbidKey = keyof RouteForbid;
@@ -42,18 +48,46 @@ const BUILDER_ONLY_MAP = {
   filterLens: true,
   includeDeleted: true,
   forbid: true,
+  rateLimits: true,
+  requireRecentTwoFactor: true,
+  permission: true,
+  submodelPermission: true,
+  public: true,
+  selfAuthorized: true,
 } satisfies Record<BuilderOnlyKey, true>;
 
 const BUILDER_ONLY_KEYS = Object.keys(BUILDER_ONLY_MAP) as readonly BuilderOnlyKey[];
 
-export const toOpenApi = <T extends RouteConfig & Pick<RouteArgs, 'forbid'>>(
+export const toOpenApi = <
+  T extends RouteConfig & Pick<RouteArgs, 'forbid' | 'requireRecentTwoFactor' | AuthorizationKey>,
+>(
   route: T,
 ): Omit<T, BuilderOnlyKey> => {
-  const openApiRoute = omit(route, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>;
-  if (!route.forbid) return openApiRoute;
-  const extensions: Record<string, true> = {};
+  const extensions: Record<string, unknown> = {};
   for (const key of FORBID_KEYS) {
-    if (route.forbid[key]) extensions[FORBID_OPENAPI_EXTENSIONS[key]] = true;
+    if (route.forbid?.[key]) extensions[FORBID_OPENAPI_EXTENSIONS[key]] = true;
   }
-  return { ...openApiRoute, ...extensions };
+  if (route.requireRecentTwoFactor === true) {
+    extensions['x-require-recent-two-factor'] = true;
+  }
+  for (const key of AUTHORIZATION_KEYS) {
+    const value = route[key];
+    if (value === undefined) continue;
+    if (key === 'public') {
+      if (value === true) extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.public] = true;
+      continue;
+    }
+    if (key === 'selfAuthorized') {
+      if (
+        route.selfAuthorized !== undefined &&
+        Object.hasOwn(selfAuthorizedRoutes, route.selfAuthorized)
+      ) {
+        extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.selfAuthorized] =
+          selfAuthorizedRoutes[route.selfAuthorized].category;
+      }
+      continue;
+    }
+    extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = value;
+  }
+  return { ...(omit(route, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>), ...extensions };
 };

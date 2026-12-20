@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   fileVersionCreateBodySchema,
   fileVersionCreateResponseSchema,
@@ -16,7 +15,7 @@ export const artifactCreateFileVersionRoute = createRoute({
   model: Modules.artifact,
   submodel: Modules.fileVersion,
   forbid: { batch: true },
-  middleware: [validatePermission('operate')],
+  permission: 'operate',
   description:
     'Allocates the next pending FileVersion on a file artifact and returns a short-lived presigned POST targeting the user bucket.',
   bodySchema: fileVersionCreateBodySchema,

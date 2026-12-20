@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:segment
  */
 import { actionRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
 import {
   segmentEstimateReachBodySchema,
@@ -18,7 +17,7 @@ export const organizationEstimateReachSegmentRoute = actionRoute({
   action: 'estimateReach',
   bodySchema: segmentEstimateReachBodySchema,
   responseSchema: segmentEstimateReachResponseSchema,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   description:
     'Counts the customers of this organization a candidate segment rule matches today. Nothing is saved.',
 });
