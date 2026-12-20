@@ -61,7 +61,7 @@ describe("changing a member's entitlements: who may, and what they may give", ()
     await cleanupTouchedTables(db);
   });
 
-  it('a writer who may change the member still gives only what it holds', async () => {
+  it('a writer who may change a member’s entitlements still gives only what it holds', async () => {
     const other = await organizationMember('viewer');
     expect(await give(owner, viewer, onMember('changeEntitlements', other))).toBe(201);
     expect(await give(viewer, other, onOrganization('read'))).toBe(201);

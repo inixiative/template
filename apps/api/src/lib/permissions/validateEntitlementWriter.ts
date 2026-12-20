@@ -10,7 +10,7 @@ import { check } from '@template/permissions/rebac';
 import { makeError } from '#/lib/errors';
 import type { EntitlementChanges } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
-import type { HolderModel } from '#/modules/inquiry/services/changeEntitlements';
+import type { RequestableHolderModel } from '#/modules/inquiry/services/changeEntitlements';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
 import { validateTokenWrite } from '#/modules/token/validations/validateTokenWrite';
 
@@ -28,7 +28,7 @@ const validateTokenWriter = async (writer: Permix, token: Holder, { add, remove 
 };
 
 const holderWriters: Record<
-  HolderModel,
+  RequestableHolderModel,
   (writer: Permix, holder: Holder, changes: Changes) => Promise<unknown>
 > = {
   Token: validateTokenWriter,
@@ -38,7 +38,7 @@ const holderWriters: Record<
 /** Whether this writer may change a token's or an integration's entitlements; the `changeEntitlements` service then checks each added entry. */
 export const validateEntitlementWriter = async (
   writer: Permix,
-  model: HolderModel,
+  model: RequestableHolderModel,
   holder: Holder,
   { add = [], remove = [] }: EntitlementChanges,
 ): Promise<void> => {
