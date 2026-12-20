@@ -19,8 +19,8 @@ Two `db.user.create` call sites outside factories:
 
 Normalization:
 
-- `@template/shared/utils` (`packages/shared/src/utils/normalizeEmail.ts`) is `toLowerCase().trim()`, used by `findOrCreateGuest`, `spoofMiddleware`, and `ws/handler`.
-- `hooks/userEmailContact/hook.ts` builds the email contact's `valueKey` with a bare `user.email.toLowerCase()`, so there is no trim and it doesn't go through `normalizeEmail`.
+- `normalizeEmail` (`packages/shared/src/utils/normalizeEmail.ts`) is `toLowerCase().trim()`, used by `findOrCreateGuest`, `spoofMiddleware`, `ws/handler`, and the email contact definition.
+- `hooks/userEmailContact/hook.ts` passes `user.email` as given. The `contactRules` hook derives the `valueKey` through `emailDef` (`packages/shared/src/contact/defs/email.ts`), which refuses a padded address before it normalizes.
 - Better Auth sign-up (`lib/auth.ts`) writes the `User` row itself through its adapter, outside both services.
 
 Constraints that make the races real:
@@ -31,7 +31,7 @@ Constraints that make the races real:
 
 1. **Find-then-create races.** Two concurrent `findUserOrCreateGuest(email)` calls both miss, and the loser's create throws P2002, which surfaces as a 500. `resolveUserByContact` has the same race on the contact `valueKey`.
 2. **A tombstoned address can't be reached.** The soft-delete-scoped `findUnique` misses a deleted `User`, the create then hits the unique on its email, and the result is a 500. Zealot settled this case: the address links to the existing row and revives it (`reactivateFanUserMembership`), rather than refusing.
-3. **Normalization is per call site.** The contact hook keys by its own lowercase, so `" A@x.com"` and `"a@x.com"` can produce different `valueKey`s for one `User`.
+3. **Normalization is per call site.** The contact key is normalized by `emailDef`, but `User.email` is stored as each writer passes it, so `"A@x.com"` and `"a@x.com"` can become two `User` rows that share one contact `valueKey`.
 4. **A third writer.** Better Auth creates users without the shared normalizer or the revive rule.
 
 ## What to build
@@ -43,7 +43,7 @@ Constraints that make the races real:
   - A contended lock that times out is a 409, never a raw P2002.
 - **One resolver** for "which `User` holds this address", used by the writer and by every read-by-email (`fetchUserByEmail`, spoof, inquiry targeting). The resolver takes the raw address and normalizes it itself, so callers can't skip it.
 - **`resolveUserByContact`** fences the contact key (`type`, `valueKey`) the same way, then writes the `User` through the writer.
-- **`userEmailContact` hook** keys by `normalizeEmail(user.email)`.
+- **`userEmailContact` hook** needs no change once every writer stores a normalized `User.email`: `emailDef` already keys by `normalizeEmail`.
 - **Better Auth**: route its user create through the writer (a `databaseHooks.user.create.before` that normalizes and revives), or record why it can't be. Decide which during the work, not here.
 - **Tests**, against a real DB and no mocks:
   - two concurrent guest creates for one address produce one `User`;
