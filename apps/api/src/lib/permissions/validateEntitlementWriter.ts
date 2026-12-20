@@ -4,16 +4,16 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma
  */
-import { type EntitlementTarget, type HydratedRecord, hydrate } from '@template/db';
+import { type HydratedRecord, hydrate } from '@template/db';
 import { type Permix, TokenAction } from '@template/permissions';
 import { check } from '@template/permissions/rebac';
 import { makeError } from '#/lib/errors';
 import type { EntitlementChanges } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
-import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
 import { validateTokenWrite } from '#/modules/token/validations/validateTokenWrite';
 
+type HolderModel = 'Token' | 'Integration';
 type Holder = Record<string, unknown>;
 type Changes = Required<{ [K in keyof EntitlementChanges]: unknown[] }>;
 
@@ -28,21 +28,17 @@ const validateTokenWriter = async (writer: Permix, token: Holder, { add, remove 
 };
 
 const holderWriters: Record<
-  EntitlementTarget['model'],
+  HolderModel,
   (writer: Permix, holder: Holder, changes: Changes) => Promise<unknown>
 > = {
   Token: validateTokenWriter,
   Integration: (writer, integration) => validateIntegrationRole(writer, integration),
-  OrganizationUser: (writer, member) =>
-    validateRecordPermission(writer, 'organizationUser', member, 'changeEntitlements'),
-  SpaceUser: (writer, member) =>
-    validateRecordPermission(writer, 'spaceUser', member, 'changeEntitlements'),
 };
 
-/** Whether this writer may change this holder's entitlements, for a caller whose route did not already check it; `changeEntitlements` checks each added entry. */
+/** Whether this writer may change a token's or an integration's entitlements; the `changeEntitlements` service then checks each added entry. */
 export const validateEntitlementWriter = async (
   writer: Permix,
-  model: EntitlementTarget['model'],
+  model: HolderModel,
   holder: Holder,
   { add = [], remove = [] }: EntitlementChanges,
 ): Promise<void> => {

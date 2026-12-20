@@ -22,7 +22,6 @@ import { callNameOf, parseTsxSource, unwrapExpression } from './tsAst';
 
 const ALLOWED_FILES = new Set([
   'apps/api/src/lib/routeTemplates/utils/routeAuthorizationMiddleware.ts',
-  'apps/api/src/middleware/auth/validateAuthenticatedMiddleware.ts',
   'apps/api/src/middleware/validations/validatePermission.ts',
   'apps/api/src/middleware/validations/validateSubmodelPermission.ts',
 ]);
@@ -81,7 +80,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
         file,
         line: lineAt(source, node.getStart(sourceFile)),
         key: `re-export: ${specifier}`,
-        detail: `manual re-export of ${specifier}; only routeAuthorizationMiddleware may wire authorization middleware`,
+        detail: `manual re-export of ${specifier}; only routeAuthorizationMiddleware may wire it`,
       });
     }
 

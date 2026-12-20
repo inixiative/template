@@ -22,7 +22,7 @@ export const validateRouteAuthorization = (args: RouteArgs, operationId: string)
   if (!declared.length)
     refuse(`must declare one of ${AUTHORIZATION_KEYS.join(', ')} (or admin/internal)`);
   if (declared.length > 1) refuse(`${declared.join(', ')} are mutually exclusive`);
-  const [empty] = AUTHORIZATION_KEYS.filter((key) => key in args && !args[key]);
+  const empty = AUTHORIZATION_KEYS.find((key) => key in args && !args[key]);
   if (empty) refuse(`${empty} is declared as ${args[empty]}`);
   if (args.submodelPermission && !args.submodel) refuse('submodelPermission requires submodel');
   if (args.selfAuthorized && !Object.hasOwn(selfAuthorizedRoutes, args.selfAuthorized))

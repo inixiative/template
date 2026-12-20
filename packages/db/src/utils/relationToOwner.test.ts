@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { relationToOwnerOrThrow } from '@template/db/utils/relationToOwner';
 
 describe('relationToOwnerOrThrow', () => {
-  it('resolves non-ownerModel polymorphic axes uniquely for ArtifactPermission grantees', () => {
+  it('finds the grantee relation of an ArtifactPermission for every kind of owner', () => {
     expect(relationToOwnerOrThrow('ArtifactPermission', 'User')).toEqual({
       relation: 'granteeUser',
       axisField: 'granteeModel',
@@ -25,7 +25,7 @@ describe('relationToOwnerOrThrow', () => {
     });
   });
 
-  it('resolves canonical ownerModel relations and plain non-polymorphic relations', () => {
+  it('finds an owner relation, polymorphic or plain', () => {
     expect(relationToOwnerOrThrow('Contact', 'Organization')).toEqual({
       relation: 'organization',
       axisField: 'ownerModel',
@@ -35,7 +35,7 @@ describe('relationToOwnerOrThrow', () => {
     });
   });
 
-  it('rejects ambiguous multi-relation pairs and unrelated pairs', () => {
+  it('refuses a pair with several relations and none on the owner axis, and a pair with none', () => {
     expect(() => relationToOwnerOrThrow('Inquiry', 'Organization')).toThrow('so none is its owner');
     expect(() => relationToOwnerOrThrow('Entitlement', 'OrganizationUser')).toThrow(
       'so none is its owner',

@@ -1,6 +1,6 @@
 # API-005: A route declares its permission; the route template runs the check
 
-**Status**: 🚧 In Progress (`#384` merged to `template` & `#396` backported to `kingdom`; shrink-path follow-up in `feat/shrink-self-authorized-routes`)
+**Status**: 🚧 In Progress (`template#384` merged, backported as `kingdom#396`; shrink-path follow-up in `feat/shrink-self-authorized-routes`)
 **Assignee**: Unassigned
 **Priority**: Medium
 **Created**: 2026-11-10

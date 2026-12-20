@@ -20,20 +20,6 @@ describe('routeAuthorizationMiddleware', () => {
     expect(
       routeAuthorizationMiddlewareFor({ submodel: Modules.contact, submodelPermission: 'create' }),
     ).toHaveLength(1);
-    expect(
-      routeAuthorizationMiddlewareFor({
-        model: Modules.me,
-        submodel: Modules.artifactPermission,
-        submodelPermission: 'read',
-      }),
-    ).toHaveLength(1);
-    expect(
-      routeAuthorizationMiddlewareFor({
-        model: Modules.spaceUser,
-        submodel: Modules.artifactPermission,
-        submodelPermission: 'read',
-      }),
-    ).toHaveLength(1);
   });
 
   it('returns validateAuthenticatedMiddleware for authenticated: true', () => {

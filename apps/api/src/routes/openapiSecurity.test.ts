@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'bun:test';
 import { app } from '#/app';
-import { AUTHORIZATION_OPENAPI_EXTENSIONS } from '#/lib/routeTemplates/utils/routeAuthorization';
 import {
   type SelfAuthorizedRouteCategory,
   selfAuthorizedRoutes,
@@ -26,7 +25,13 @@ type Spec = {
   paths?: Record<string, Record<string, Operation>>;
 };
 
-const AUTHORIZATION_OPENAPI_EXTENSION_KEYS = Object.values(AUTHORIZATION_OPENAPI_EXTENSIONS);
+const AUTHORIZATION_EXTENSIONS = [
+  'x-permission',
+  'x-submodel-permission',
+  'x-authenticated',
+  'x-public',
+  'x-self-authorized',
+] as const;
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
 const expectedSchemes = (path: string, op: Operation): string[] => {
@@ -123,17 +128,9 @@ describe('OpenAPI security', () => {
       ({ path }) => !path.startsWith('/api/admin') && !path.startsWith('/api/internal'),
     );
 
-    expect(AUTHORIZATION_OPENAPI_EXTENSION_KEYS).toEqual([
-      'x-permission',
-      'x-submodel-permission',
-      'x-authenticated',
-      'x-public',
-      'x-self-authorized',
-    ]);
-
     const leakedAdminOrInternalExtensions = adminOrInternalOperations
       .map(({ path, method, op }) => {
-        const present = AUTHORIZATION_OPENAPI_EXTENSION_KEYS.filter((extension) => extension in op);
+        const present = AUTHORIZATION_EXTENSIONS.filter((extension) => extension in op);
         return present.length === 0
           ? null
           : `${method.toUpperCase()} ${path} (${op.operationId}): admin/internal operation must not carry ${JSON.stringify(present)}`;
@@ -147,7 +144,7 @@ describe('OpenAPI security', () => {
 
     const invalidDeclarations = nonAdminOrInternalOperations
       .map(({ path, method, op }) => {
-        const present = AUTHORIZATION_OPENAPI_EXTENSION_KEYS.filter((extension) => extension in op);
+        const present = AUTHORIZATION_EXTENSIONS.filter((extension) => extension in op);
         if (present.length !== 1) {
           return `${method.toUpperCase()} ${path} (${op.operationId}): expected 1 authorization extension, got ${JSON.stringify(present)}`;
         }

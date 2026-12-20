@@ -4,51 +4,42 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import {
-  BIND_NAME_BY_OWNER_MODEL,
-  isBindableOwnerModel,
-  type Prisma,
-  polymorphicKeyColumnOrThrow,
-} from '@template/db';
+import { isBindableOwnerModel, type Prisma, polymorphicArmKeys } from '@template/db';
+import { contextResource } from '#/lib/context/contextResource';
 import type { ValidatedContext } from '#/lib/context/validatedRequestData';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { defaultOrderBy } from '#/modules/artifact/queries/ownerArtifactsQuery';
-import {
-  contextArtifactOwner,
-  type OwnerRef,
-  ownerColumns,
-} from '#/modules/artifact/services/artifactOwner';
 
-const sharedWithOwnerWhere = (
-  directGrantee: Prisma.ArtifactPermissionWhereInput,
-  owner: OwnerRef,
-): Prisma.ArtifactPermissionWhereInput => {
-  const now = new Date();
-  const columns = ownerColumns(owner);
-  const granteeBranches: Prisma.ArtifactPermissionWhereInput[] = [directGrantee];
-  if (isBindableOwnerModel(owner.ownerModel)) {
-    granteeBranches.push({
+type ListContext = ValidatedContext<'query', { orderBy?: string[] }>;
+
+const granteeBranches = (c: ListContext): Prisma.ArtifactPermissionWhereInput[] => {
+  const directGranteeWhere = submodelOwnerWhere(c);
+  const customerModel = directGranteeWhere.granteeModel;
+  if (!isBindableOwnerModel(customerModel)) return [directGranteeWhere];
+  return [
+    directGranteeWhere,
+    {
       granteeModel: 'CustomerRelationship',
       granteeCustomerRelationship: {
-        customerModel: owner.ownerModel,
-        [polymorphicKeyColumnOrThrow('CustomerRelationship', 'customerModel', owner.ownerModel)]:
-          columns[BIND_NAME_BY_OWNER_MODEL[owner.ownerModel]]!,
+        customerModel,
+        ...polymorphicArmKeys(
+          'CustomerRelationship',
+          'customerModel',
+          customerModel,
+          contextResource(c),
+        ),
       },
-    });
-  }
-
-  return {
-    AND: [{ OR: granteeBranches }, { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }],
-  };
+    },
+  ];
 };
 
-export const ownerArtifactPermissionsQuery = (
-  c: ValidatedContext<'query', { orderBy?: string[] }>,
-) => {
-  const owner = contextArtifactOwner(c);
-  return {
-    where: sharedWithOwnerWhere(submodelOwnerWhere(c), owner),
-    include: { artifact: true },
-    orderBy: defaultOrderBy(c, { createdAt: 'desc' as const }),
-  };
-};
+export const ownerArtifactPermissionsQuery = (c: ListContext) => ({
+  where: {
+    AND: [
+      { OR: granteeBranches(c) },
+      { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    ],
+  } satisfies Prisma.ArtifactPermissionWhereInput,
+  include: { artifact: true },
+  orderBy: defaultOrderBy(c, { createdAt: 'desc' as const }),
+});

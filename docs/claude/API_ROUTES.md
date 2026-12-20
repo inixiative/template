@@ -1032,7 +1032,7 @@ See [BATCH.md](./BATCH.md) for comprehensive batch API documentation.
 Every route declares how it is authorized in its own config (enforced at compile time by `RouteAuthorization` on the five route builders), and the route template installs the check in `prepareMiddleware`:
 
 ```typescript
-// An action (or rule) on the loaded record
+// An action on the loaded record
 readRoute({
   model: 'organizationUser',
   permission: 'read',
@@ -1101,7 +1101,7 @@ Route middleware executes in a fixed order in `prepareMiddleware`:
 5. `includeDeleted` → `resourceContextMiddleware` → `filterLens` — loads the target record
 6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validateAuthenticatedMiddleware` / `validatePermission` / `validateSubmodelPermission`
 7. `routeTwoFactorMiddleware` (`requireRecentTwoFactor: true`) — runs `assertRecentTwoFactor` when declared (requires `forbid: { tokens: true }`), and emits `x-require-recent-two-factor: true` in OpenAPI
-8. `middleware` — route-specific post-authorization middleware (such as `bodyLimit`)
+8. `middleware` — route-specific post-authorization middleware
 
 ```typescript
 actionRoute({

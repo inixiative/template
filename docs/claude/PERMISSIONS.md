@@ -290,7 +290,7 @@ Registering (`register`; `POST /integration/:id/integrationResources`) takes onl
 | `read` | U1, O1's admins and owner, and anyone who reads O1 | `operate`, `manage`, `read` on U1, or `read` on O1 |
 | `leave` | U1 | `{ rel: 'user', action: 'manage' }` |
 | `changeEntitlements` (who may change M1's entitlements) | an admin or owner of O1 who holds there the role M1 has | `memberRoleWrite(tenant)` |
-| `delete` (removing M1) | U1, and whoever holds `changeEntitlements` | `leave`, or `memberRoleWrite(tenant)` |
+| `delete` (removing M1) | U1, and an admin or owner of O1 who holds there the role M1 has | `leave`, or `memberRoleWrite(tenant)` |
 | `delegateFull` | U1, as a person | `actorIsUser` and `operate` |
 
 So the owner of O1 owns M1 and still does not operate it: removing M1 is the owner's, acting as M1 is U1's (`packages/permissions/src/rebac/memberRow.test.ts`). A member's things (its integrations, its tokens) are administered by `operate` on the member row, so they follow the person, not the tenant.
@@ -610,9 +610,17 @@ Entitlements are read on their holder (every read of a token, integration or mem
 | `POST /{token,integration,organizationUser,spaceUser}/:id/entitlements` | a JSON array of `EntitlementInput` rows | 201, every not-deleted row the holder now holds, as stored |
 | `DELETE /{token,integration,organizationUser,spaceUser}/:id/entitlements` | a JSON array of `Entitlement` row ids | 204 |
 
-- The writer must be able to change the holder: `permission: 'changeEntitlements'` at the route on a member row, `permission: 'manage'` at the route plus `validateIntegrationRole` on an integration, `permission: 'manage'` plus `validateTokenWrite` when adding to a token (`POST /token/:id/entitlements`), and `permission: 'delete'` at the route when removing from a token (`DELETE /token/:id/entitlements`); `validateEntitlementWriter` enforces the same holder checks for Inquiry approval paths.
+- The writer must be able to change the holder:
+
+  | Holder | Adding | Removing |
+  |---|---|---|
+  | a member row | `changeEntitlements` at the route | `changeEntitlements` at the route |
+  | a token | `manage` at the route, then `validateTokenWrite` | `delete` at the route |
+  | an integration | `manage` at the route, then `validateIntegrationRole` | the same |
+
+  An approved request has no such route, so it runs the token and integration checks through `validateEntitlementWriter`.
 - A create-many or delete-many body with no rows is 422.
-- That check only opens the holder. Every added entry still goes through the grant check, inside `changeEntitlements`, whoever calls it: a writer gives only what it holds (`memberEntitlementActions.test.ts`); a removed row does not, whatever became of its anchor. A removal names not-deleted rows the holder holds; any other id is 404 and nothing changes.
+- The holder check only decides whether the writer may change this holder. Every added entry still goes through the grant check, inside the `changeEntitlements` service, whoever calls it: a writer gives only what it holds (`memberEntitlementActions.test.ts`); a removed row does not, whatever became of its anchor. A removal names not-deleted rows the holder holds; any other id is 404 and nothing changes.
 - An added entry already covered (`coversEntitlement`) by a row the holder holds with no lens or the same lens is skipped. A held row equal to an added entry but for its lens (no lens counts as one) is replaced: it is removed, through the same removal check, and the entry is added unless another held row covers it. One grant holds one lens ([the lens](../../packages/permissions/src/rebac/ENTITLEMENTS.md#the-lens)). Of equal entries in one write, the last is written.
 - Rows are immutable (`immutableFields` refuses a change to any column but the tombstones): a change is a removal plus a grant. A removal is a soft delete, audited per row, as is every created row.
 - A member's self-grant can't be removed ([The Member Self-Grant](#the-member-self-grant)); a `full` holder takes none. A holder left with no rows holds nothing ([The Backstop Rules](#the-backstop-rules)).
@@ -685,7 +693,7 @@ The schema is `schemaMap` in `packages/permissions/src/rebac/schema.ts`, keyed b
 | `actorMayCreateTokenAtOwnerWithRole`, `tokenAdministering` | `db:Token`'s `create`; its `manage`, which `read` and `delete` include |
 | `chainedStandardActions`, `ownerActions(rels?)` | the standard chain; the owner fan-out over it |
 
-`integrationRoleWrite` is a rule a validator checks, not a named action, so it cannot be granted as an entitlement. A member row's `changeEntitlements` and `delete` are named, so whoever holds one on a member may grant it on that member; no tenant-wide grant of either passes the grant check, because the rule asks for the member's role and a stand-in member has none.
+`integrationRoleWrite` is a rule a validator checks, not a named action, so it cannot be granted as an entitlement. A member row's `changeEntitlements` and `delete` are named, so whoever holds one on a member may grant it on that member. Granting one across a tenant needs a `where` that names the members' role, and the writer must hold that role there: an admin may grant it over the members, never over the owners, and a grant naming no role is refused (`memberEntitlementActions.test.ts`).
 
 ### ActionRule Types
 
@@ -968,7 +976,7 @@ model SpaceUser {
 
 ## Validation Middleware
 
-Located in `apps/api/src/middleware/validations/`. There is no "is there a user" gate: every route declares its action in its route config (`permission` or `submodelPermission`, [API_ROUTES.md](API_ROUTES.md#authorization)), the route template adds the middleware below, and the action's rule decides who may take it.
+Located in `apps/api/src/middleware/validations/`. Every route declares its authorization in its route config ([API_ROUTES.md](API_ROUTES.md#authorization)) and the route template adds the middleware. With `permission` or `submodelPermission`, below, the action's rule decides who may take it; `authenticated: true` asks only for a user or a token.
 
 ### validatePermission
 
@@ -999,7 +1007,7 @@ check(permix, submodel, pseudo, action);
 
 - `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`), which builds the pseudo record along the owner's relation: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row.
 - It never reads the request body. Checks that depend on the body (a token's role or `full`, an integration's role, an inquiry's `send`) stay in their services.
-- The relation comes from `relationToOwnerOrThrow` (`packages/db/src/utils/relationToOwner.ts`): the `ownerModel` axis when it can hold the owner, else the only axis that can (`ArtifactPermission.granteeModel`), else the only plain relation to it. A pair with several throws on each request to that route.
+- The relation comes from `relationToOwnerOrThrow` (`packages/db/src/utils/relationToOwner.ts`): the child's only relation to that owner (`ArtifactPermission.granteeUser`), or of several the one on the `ownerModel` axis. Any other pair throws on each request to that route.
 - `submodelPermission` with no `submodel` does not compile, and throws when the route is built.
 
 Routes that still check an action on the owner (a declared `permission` on spaces, members, inquiries, customer relationships, segments) are not migrated yet.

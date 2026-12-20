@@ -59,7 +59,7 @@ export type RouteArgs = Omit<
   selfAuthorized?: SelfAuthorizedRouteId;
 };
 
-/** Checks a ReBAC action or rule on the route's loaded record (`validatePermission`). */
+/** Checks a ReBAC action on the route's loaded record (`validatePermission`). */
 export type RecordPermissionAuthorization = {
   permission: Action;
   submodelPermission?: never;
