@@ -12,6 +12,7 @@ type Operation = {
   'x-forbid-jwt'?: boolean;
   'x-forbid-spoof'?: boolean;
   'x-forbid-batch'?: boolean;
+  'x-require-recent-two-factor'?: boolean;
   'x-permission'?: unknown;
   'x-submodel-permission'?: unknown;
   'x-public'?: boolean;
@@ -101,6 +102,7 @@ describe('OpenAPI security', () => {
       'x-forbid-tokens': true,
       'x-forbid-spoof': true,
       'x-forbid-batch': true,
+      'x-require-recent-two-factor': true,
     });
 
     const unregistered = all
@@ -170,5 +172,50 @@ describe('OpenAPI security', () => {
         .filter(([, entry]) => !entry.reason.trim())
         .map(([id]) => id),
     ).toEqual([]);
+  });
+
+  it('publishes x-require-recent-two-factor: true on every route that requires recent 2FA', async () => {
+    const spec = await fetchSpec();
+    const all = operations(spec);
+
+    const invalid = all
+      .filter(
+        ({ op }) =>
+          'x-require-recent-two-factor' in op && op['x-require-recent-two-factor'] !== true,
+      )
+      .map(({ op }) => op.operationId);
+    expect(invalid).toEqual([]);
+
+    const recentTwoFactorOperations = all.filter(
+      ({ op }) => op['x-require-recent-two-factor'] === true,
+    );
+
+    const incompatible = recentTwoFactorOperations
+      .filter(
+        ({ path, op }) =>
+          op['x-forbid-tokens'] !== true ||
+          op['x-forbid-jwt'] === true ||
+          op['x-public'] === true ||
+          path.startsWith('/api/internal'),
+      )
+      .map(({ op }) => op.operationId);
+    expect(incompatible).toEqual([]);
+
+    const recentTwoFactorOperationIds = recentTwoFactorOperations
+      .map(({ op }) => op.operationId)
+      .sort();
+
+    expect(recentTwoFactorOperationIds).toEqual([
+      'adminUserResetTwoFactor',
+      'meChangePassword',
+      'meRedact',
+      'meTwoFactorBackupCodesRegenerate',
+      'meTwoFactorPasskeyConfirm',
+      'meTwoFactorPasskeyDelete',
+      'meTwoFactorPasskeyOptions',
+      'meTwoFactorTotpConfirm',
+      'meTwoFactorTotpDisable',
+      'meTwoFactorTotpStart',
+    ]);
   });
 });

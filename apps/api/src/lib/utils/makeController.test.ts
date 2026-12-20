@@ -460,6 +460,22 @@ describe('makeController', () => {
       expect('rateLimits' in openApiRoute).toBe(false);
       expect('public' in openApiRoute).toBe(false);
       expect((openApiRoute as Record<string, unknown>)['x-public']).toBe(true);
+      expect('x-require-recent-two-factor' in openApiRoute).toBe(false);
+
+      const twoFactorRoute = actionRoute({
+        model: Modules.user,
+        action: 'probeTwoFactor',
+        skipId: true,
+        forbid: { tokens: true },
+        permission: 'manage',
+        requireRecentTwoFactor: true,
+        responseSchema: ranResponse,
+      });
+      const openApiTwoFactorRoute = toOpenApi(twoFactorRoute);
+      expect('requireRecentTwoFactor' in openApiTwoFactorRoute).toBe(false);
+      expect(
+        (openApiTwoFactorRoute as Record<string, unknown>)['x-require-recent-two-factor'],
+      ).toBe(true);
     });
 
     it('preserves passthrough and strict catchall behavior in sanitizeRequestSchema', () => {

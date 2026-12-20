@@ -10,6 +10,7 @@ import type { MiddlewareHandler } from 'hono';
 import { castArray } from 'lodash-es';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
+import { routeTwoFactorMiddleware } from '#/lib/routeTemplates/utils/routeTwoFactorMiddleware';
 import { makeForbidMiddleware } from '#/middleware/auth/forbidAuthMiddleware';
 import { includeDeletedMiddleware } from '#/middleware/resources/includeDeletedMiddleware';
 import { meResourceMiddleware } from '#/middleware/resources/meResourceMiddleware';
@@ -55,6 +56,7 @@ export const prepareMiddleware = (
     ...resourceMiddleware,
     ...filterMiddleware,
     ...routeAuthorizationMiddleware(args, operationId),
+    ...routeTwoFactorMiddleware(args, operationId),
     ...middlewareArray,
   ];
 };
