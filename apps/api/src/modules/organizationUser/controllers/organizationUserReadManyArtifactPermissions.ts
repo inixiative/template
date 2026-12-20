@@ -15,7 +15,7 @@ export const organizationUserReadManyArtifactPermissionsController = makeControl
     const { data, pagination } = await paginate(
       c,
       c.get('db').artifactPermission,
-      await ownerArtifactPermissionsQuery(c),
+      ownerArtifactPermissionsQuery(c),
     );
     return respond.ok(data, { pagination });
   },

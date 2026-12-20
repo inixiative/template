@@ -7,7 +7,6 @@
 import { z } from '@hono/zod-openapi';
 import { batchLimits } from '@template/shared/utils';
 import { actionRoute } from '#/lib/routeTemplates';
-import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { batchExecutionStrategyEnum, batchStatusEnum } from '#/modules/batch/constants';
 import { Modules } from '#/modules/modules';
 
@@ -47,9 +46,8 @@ export const batchExecuteRoute = actionRoute({
   model: Modules.batch,
   action: 'execute',
   skipId: true,
-  selfAuthorized: 'batchExecute',
+  authenticated: true,
   forbid: { batch: true },
-  middleware: [validateAuthenticatedMiddleware],
   bodySchema: batchExecuteBodySchema,
   bodyRefinement: ({ requests }: z.infer<typeof batchExecuteBodySchema>, ctx) => {
     if (requests.some((round) => round.length > batchLimits.requestsPerRound))

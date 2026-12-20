@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
+import type { RouteConfig } from '@hono/zod-openapi';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
+import { toOpenApi } from '#/lib/routeTemplates/utils/toOpenApi';
+import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { validateInternalSecret } from '#/middleware/validations/validateInternalSecret';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
 import { Modules } from '#/modules/modules';
@@ -19,6 +22,26 @@ describe('routeAuthorizationMiddleware', () => {
     expect(
       routeAuthorizationMiddlewareFor({ submodel: Modules.contact, submodelPermission: 'create' }),
     ).toHaveLength(1);
+    expect(
+      routeAuthorizationMiddlewareFor({
+        model: Modules.me,
+        submodel: Modules.artifactPermission,
+        submodelPermission: 'read',
+      }),
+    ).toHaveLength(1);
+    expect(
+      routeAuthorizationMiddlewareFor({
+        model: Modules.spaceUser,
+        submodel: Modules.artifactPermission,
+        submodelPermission: 'read',
+      }),
+    ).toHaveLength(1);
+  });
+
+  it('returns validateAuthenticatedMiddleware for authenticated: true', () => {
+    expect(routeAuthorizationMiddlewareFor({ authenticated: true }, 'identifyRead')).toEqual([
+      validateAuthenticatedMiddleware,
+    ]);
   });
 
   it('returns validateSuperadmin for admin routes', () => {
@@ -50,22 +73,44 @@ describe('routeAuthorizationMiddleware', () => {
     expect(() => routeAuthorizationMiddlewareFor({})).toThrow('must declare one of');
   });
 
+  it('refuses authenticated: false', () => {
+    expect(() => routeAuthorizationMiddlewareFor({ authenticated: false as never })).toThrow(
+      'authenticated must be true',
+    );
+  });
+
   it('refuses public: false', () => {
     expect(() => routeAuthorizationMiddlewareFor({ public: false as never })).toThrow(
       'public must be true',
     );
   });
 
-  it('refuses submodelPermission without a submodel', () => {
+  it('refuses submodelPermission without a submodel or on an ambiguous submodel relation', () => {
     expect(() => routeAuthorizationMiddlewareFor({ submodelPermission: 'read' })).toThrow(
       'submodelPermission requires submodel',
     );
+    expect(() =>
+      routeAuthorizationMiddlewareFor({ submodel: Modules.inquiry, submodelPermission: 'read' }),
+    ).toThrow('canonical or unique relation');
+    expect(() =>
+      routeAuthorizationMiddlewareFor({
+        model: Modules.organizationUser,
+        submodel: Modules.entitlement,
+        submodelPermission: 'read',
+      }),
+    ).toThrow('canonical or unique relation');
   });
 
   it('refuses two authorization declarations on one route', () => {
     expect(() => routeAuthorizationMiddlewareFor({ permission: 'read', public: true })).toThrow(
       'mutually exclusive',
     );
+    expect(() => routeAuthorizationMiddlewareFor({ authenticated: true, public: true })).toThrow(
+      'mutually exclusive',
+    );
+    expect(() =>
+      routeAuthorizationMiddlewareFor({ permission: 'read', authenticated: true }),
+    ).toThrow('mutually exclusive');
     expect(() =>
       routeAuthorizationMiddlewareFor({
         submodel: Modules.contact,
@@ -121,5 +166,26 @@ describe('routeAuthorizationMiddleware', () => {
     expect(() =>
       routeAuthorizationMiddlewareFor({ selfAuthorized: 'organizationCreate' }, 'organizationRead'),
     ).toThrow("must match operationId 'organizationRead'");
+  });
+
+  it('toOpenApi fails closed on public: false, authenticated: false, or unregistered selfAuthorized keys', () => {
+    const baseRoute = {
+      method: 'get',
+      path: '/probe',
+      operationId: 'probeRoute',
+      responses: { 200: { description: 'ok' } },
+    } as RouteConfig;
+    expect(() => toOpenApi({ ...baseRoute, authenticated: false as never })).toThrow(
+      'authenticated must be true',
+    );
+    expect(() => toOpenApi({ ...baseRoute, public: false as never })).toThrow(
+      'public must be true',
+    );
+    expect(() => toOpenApi({ ...baseRoute, selfAuthorized: 'notARealRoute' as never })).toThrow(
+      'unregistered selfAuthorized key',
+    );
+    expect(() => toOpenApi({ ...baseRoute, selfAuthorized: 'toString' as never })).toThrow(
+      'unregistered selfAuthorized key',
+    );
   });
 });

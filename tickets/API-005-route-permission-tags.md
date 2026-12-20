@@ -1,10 +1,10 @@
 # API-005: A route declares its permission; the route template runs the check
 
-**Status**: 🚧 In Progress (branch `feat/route-permission-declaration`, started 2026-12-17 on top of #376)
+**Status**: 🚧 In Progress (`#384` merged to `template` & `#396` backported to `kingdom`; shrink-path follow-up in `feat/shrink-self-authorized-routes`)
 **Assignee**: Unassigned
 **Priority**: Medium
 **Created**: 2026-11-10
-**Updated**: 2026-12-17
+**Updated**: 2026-12-20
 
 ---
 
@@ -30,6 +30,6 @@ Why: the check can't be forgotten, a CI rule can require every route to declare 
 - [x] Add `permission` / `submodelPermission` to the template route config types and have `createRoute`, `readRoute`, `updateRoute`, `deleteRoute` and `actionRoute` run the check.
 - [x] Move every route off `middleware: [validatePermission(...)]`.
 - [x] Coverage: every route declares `permission`, `submodelPermission`, `public`, `selfAuthorized` (typed against categorized `modules/selfAuthorizedRoutes/` and validated against `operationId`), `admin`, or `internal`; verified in `openapiSecurity.test.ts` + `no-manual-permission-middleware` CI rule.
-- [ ] Follow-up PR (shrink path): audit and migrate shrinkable `selfAuthorizedRoutes` entries (`granteeCheckedList` ArtifactPermissions, `rootCreate` `organizationCreate`, `tokenDeleteManyEntitlements` policy check, transitions, `authenticated: true`).
+- [x] Follow-up PR (shrink path): migrated all 5 `entitlementWriter` routes (`TokenAction.delete` / `memberRoleWrite`), all 5 `granteeCheckedList` ArtifactPermission routes (`submodelPermission: 'read'` with generalized canonical-or-unique `resolveSubmodelPlacement`), and both `authenticatedOnly` routes (`authenticated: true` / `x-authenticated: true`), shrinking `selfAuthorizedRoutes` from 50 → 38 (7 → 4 categories); verified `rootCreate` (`organizationCreate`) and `transition` (`organizationUserUpdate` / `spaceUserUpdate`) remain self-authorized.
 - [ ] Revisit [API-004](./API-004-route-exposure-tags.md): Zealot's `x-user-only` / `x-agent-hidden` exposure tags are gone after #2859, so its tags-vs-registries question changes.
 - [ ] Docs: `docs/claude/API_ROUTES.md`, `docs/claude/PERMISSIONS.md`; then backport to Kingdom and Tribe.

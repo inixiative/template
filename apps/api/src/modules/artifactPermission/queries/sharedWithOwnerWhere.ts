@@ -2,7 +2,7 @@
  * @atlas
  * @kind query
  * @partOf feature:files
- * @uses infrastructure:prisma, primitive:authz
+ * @uses infrastructure:prisma
  */
 import {
   BIND_NAME_BY_OWNER_MODEL,
@@ -13,8 +13,6 @@ import {
 } from '@template/db';
 import { keyBy, mapValues } from 'lodash-es';
 import type { ValidatedContext } from '#/lib/context/validatedRequestData';
-import { makeError } from '#/lib/errors';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
 import { defaultOrderBy } from '#/modules/artifact/queries/ownerArtifactsQuery';
 import {
   contextArtifactOwner,
@@ -56,24 +54,10 @@ const sharedWithOwnerWhere = (owner: OwnerRef): Prisma.ArtifactPermissionWhereIn
   };
 };
 
-export const ownerArtifactPermissionsQuery = async (
+export const ownerArtifactPermissionsQuery = (
   c: ValidatedContext<'query', { orderBy?: string[] }>,
 ) => {
   const owner = contextArtifactOwner(c);
-  const allowed = await holdsOnRecord(
-    c.get('permix'),
-    'artifactPermission',
-    {
-      id: '',
-      granteeModel: owner.ownerModel,
-      granteeUserId: owner.userId ?? null,
-      granteeOrganizationId: owner.organizationId ?? null,
-      granteeSpaceId: owner.spaceId ?? null,
-      granteeCustomerRelationshipId: null,
-    },
-    'read',
-  );
-  if (!allowed) throw makeError({ status: 403, message: 'Forbidden' });
   return {
     where: sharedWithOwnerWhere(owner),
     include: { artifact: true },

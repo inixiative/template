@@ -184,7 +184,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Hierarchical Inheritance** - An organization's owners own its spaces. Other organization roles reach a space only through a space member row
 
-- ✅ **Declared Route Permissions** - Every route declares `permission`, `submodelPermission`, `public`, `selfAuthorized` (typed against categorized `modules/selfAuthorizedRoutes/`), `admin`, or `internal` in its route config; the route template runs the check, OpenAPI publishes the declaration (`x-permission`, `x-submodel-permission`, `x-public`, `x-self-authorized`), a test over the mounted spec enforces coverage, and a CI rule forbids manual permission middleware
+- ✅ **Declared Route Permissions** - Every route declares `permission`, `submodelPermission`, `authenticated`, `public`, `selfAuthorized` (typed against categorized `modules/selfAuthorizedRoutes/`), `admin`, or `internal` in its route config; the route template runs the check, OpenAPI publishes the declaration (`x-permission`, `x-submodel-permission`, `x-authenticated`, `x-public`, `x-self-authorized`), a test over the mounted spec enforces coverage, and a CI rule forbids manual permission/auth middleware
 
 - ✅ **Superadmin Bypass** - Platform superadmins bypass all permission checks for support scenarios while maintaining audit trails
 

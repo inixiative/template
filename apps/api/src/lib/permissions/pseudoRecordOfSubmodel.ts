@@ -5,6 +5,8 @@
  * @uses primitive:authz, infrastructure:prisma
  */
 import { type AccessorName, isAccessorName, resourceOfModel, toModelName } from '@template/db';
+import { polymorphicAxisOfRelation } from '@template/db/registries/polymorphicAxisOfRelation';
+import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
 import { pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import type { Context } from 'hono';
 import type { AppEnv } from '#/types/appEnv';
@@ -12,6 +14,35 @@ import type { AppEnv } from '#/types/appEnv';
 export type SubmodelPseudoRecord = {
   submodel: AccessorName;
   pseudoRecord: Record<string, unknown>;
+};
+
+export type SubmodelPlacement = {
+  relation: string;
+  axisField?: string;
+};
+
+export const resolveSubmodelPlacement = (
+  submodel: AccessorName,
+  ownerType: AccessorName,
+): SubmodelPlacement => {
+  const submodelName = toModelName(submodel);
+  const ownerModel = toModelName(ownerType);
+  const forwardToOwner = relationsOfModel(submodelName).filter(
+    (relation) => relation.foreignKey !== null && relation.targetAccessor === ownerType,
+  );
+  const canonical = forwardToOwner.find((relation) => relation.field === ownerType);
+  if (!canonical && forwardToOwner.length !== 1) {
+    throw new Error(
+      `${submodel} must have a canonical or unique relation to ${ownerType} (found ${forwardToOwner.length})`,
+    );
+  }
+  const chosen = canonical ?? forwardToOwner[0];
+  const axis = polymorphicAxisOfRelation(
+    submodelName,
+    ownerModel,
+    Object.values(chosen.foreignKey ?? {}),
+  );
+  return { relation: chosen.field, axisField: axis?.field };
 };
 
 export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord => {
@@ -23,14 +54,19 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
       `pseudoRecordOfSubmodel needs a route with a model submodel and a loaded owner (got submodel ${submodel}, owner ${ownerType})`,
     );
 
-  const [pseudoRecord] = pseudoRecordsBelowAnchor(
+  const { relation, axisField } = resolveSubmodelPlacement(submodel, ownerType);
+  const pseudoRecords = pseudoRecordsBelowAnchor(
     schemaMap,
     resourceOfModel(submodel),
-    ownerType,
+    relation,
     resourceOfModel(ownerType),
     owner,
-    { field: 'ownerModel', operator: 'equals', value: toModelName(ownerType) },
+    axisField ? { field: axisField, operator: 'equals', value: toModelName(ownerType) } : undefined,
   );
-  if (!pseudoRecord) throw new Error(`${submodel} has no pseudo record under ${ownerType}`);
-  return { submodel, pseudoRecord };
+  if (pseudoRecords.length !== 1) {
+    throw new Error(
+      `${submodel} must resolve to exactly one pseudo record under ${ownerType} (got ${pseudoRecords.length})`,
+    );
+  }
+  return { submodel, pseudoRecord: pseudoRecords[0] };
 };

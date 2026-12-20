@@ -55,6 +55,7 @@ export type RouteArgs = Omit<
   requireRecentTwoFactor?: true;
   permission?: ActionRule;
   submodelPermission?: Action;
+  authenticated?: true;
   public?: true;
   selfAuthorized?: SelfAuthorizedRouteId;
 };
@@ -63,6 +64,7 @@ export type RouteArgs = Omit<
 export type RecordPermissionAuthorization = {
   permission: ActionRule;
   submodelPermission?: never;
+  authenticated?: never;
   public?: never;
   selfAuthorized?: never;
   admin?: false;
@@ -74,6 +76,18 @@ export type SubmodelPermissionAuthorization = {
   submodel: Module;
   submodelPermission: Action;
   permission?: never;
+  authenticated?: never;
+  public?: never;
+  selfAuthorized?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Requires an authenticated user JWT or API token (`validateAuthenticatedMiddleware`, emits `x-authenticated: true`). */
+export type AuthenticatedRouteAuthorization = {
+  authenticated: true;
+  permission?: never;
+  submodelPermission?: never;
   public?: never;
   selfAuthorized?: never;
   admin?: false;
@@ -86,6 +100,7 @@ export type PublicRouteAuthorization = {
   requireRecentTwoFactor?: never;
   permission?: never;
   submodelPermission?: never;
+  authenticated?: never;
   selfAuthorized?: never;
   admin?: false;
   internal?: false;
@@ -96,6 +111,7 @@ export type SelfAuthorizedRouteAuthorization = {
   selfAuthorized: SelfAuthorizedRouteId;
   permission?: never;
   submodelPermission?: never;
+  authenticated?: never;
   public?: never;
   admin?: false;
   internal?: false;
@@ -107,6 +123,7 @@ export type AdminRouteAuthorization = {
   internal?: false;
   permission?: never;
   submodelPermission?: never;
+  authenticated?: never;
   public?: never;
   selfAuthorized?: never;
 };
@@ -118,6 +135,7 @@ export type InternalRouteAuthorization = {
   admin?: false;
   permission?: never;
   submodelPermission?: never;
+  authenticated?: never;
   public?: never;
   selfAuthorized?: never;
 };
@@ -129,6 +147,7 @@ export type RouteTwoFactorRequirement =
 export type RouteAuthorization = (
   | RecordPermissionAuthorization
   | SubmodelPermissionAuthorization
+  | AuthenticatedRouteAuthorization
   | PublicRouteAuthorization
   | SelfAuthorizedRouteAuthorization
   | AdminRouteAuthorization

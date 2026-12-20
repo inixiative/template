@@ -4,6 +4,7 @@
  * @partOf feature:auth
  * @uses primitive:routeTemplates, primitive:authz
  */
+import { TokenAction } from '@template/permissions/client';
 import { deleteRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 
@@ -11,6 +12,6 @@ export const tokenDeleteManyEntitlementsRoute = deleteRoute({
   model: Modules.token,
   submodel: Modules.entitlement,
   many: true,
-  selfAuthorized: 'tokenDeleteManyEntitlements',
+  permission: TokenAction.delete,
   description: "Removes a token's entitlements by id.",
 });

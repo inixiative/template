@@ -52,6 +52,7 @@ const BUILDER_ONLY_MAP = {
   requireRecentTwoFactor: true,
   permission: true,
   submodelPermission: true,
+  authenticated: true,
   public: true,
   selfAuthorized: true,
 } satisfies Record<BuilderOnlyKey, true>;
@@ -73,18 +74,33 @@ export const toOpenApi = <
   for (const key of AUTHORIZATION_KEYS) {
     const value = route[key];
     if (value === undefined) continue;
+    if (key === 'authenticated') {
+      if (value !== true) {
+        throw new Error(
+          `toOpenApi(${route.operationId ?? route.path}): authenticated must be true`,
+        );
+      }
+      extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.authenticated] = true;
+      continue;
+    }
     if (key === 'public') {
-      if (value === true) extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.public] = true;
+      if (value !== true) {
+        throw new Error(`toOpenApi(${route.operationId ?? route.path}): public must be true`);
+      }
+      extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.public] = true;
       continue;
     }
     if (key === 'selfAuthorized') {
       if (
-        route.selfAuthorized !== undefined &&
-        Object.hasOwn(selfAuthorizedRoutes, route.selfAuthorized)
+        typeof route.selfAuthorized !== 'string' ||
+        !Object.hasOwn(selfAuthorizedRoutes, route.selfAuthorized)
       ) {
-        extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.selfAuthorized] =
-          selfAuthorizedRoutes[route.selfAuthorized].category;
+        throw new Error(
+          `toOpenApi(${route.operationId ?? route.path}): unregistered selfAuthorized key '${String(route.selfAuthorized)}'`,
+        );
       }
+      extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.selfAuthorized] =
+        selfAuthorizedRoutes[route.selfAuthorized].category;
       continue;
     }
     extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = value;

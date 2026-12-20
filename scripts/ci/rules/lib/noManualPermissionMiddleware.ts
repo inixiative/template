@@ -4,9 +4,10 @@
  *   bun scripts/ci/rules/lib/noManualPermissionMiddleware.ts [--write-baseline]
  *
  * Routes declare their authorization on the route template (`permission`, `submodelPermission`,
- * `public`, `selfAuthorized`, `admin`, or `internal`), and `routeAuthorizationMiddleware` installs
- * `validatePermission` / `validateSubmodelPermission`. No other production code under
- * `apps/api/src` may import, re-export, dynamically load, or call either validator directly.
+ * `authenticated`, `public`, `selfAuthorized`, `admin`, or `internal`), and
+ * `routeAuthorizationMiddleware` installs `validatePermission` / `validateSubmodelPermission` /
+ * `validateAuthenticatedMiddleware`. No other production code under `apps/api/src` may import,
+ * re-export, dynamically load, or call them directly.
  */
 import ts from 'typescript';
 import {
@@ -21,14 +22,21 @@ import { callNameOf, parseTsxSource, unwrapExpression } from './tsAst';
 
 const ALLOWED_FILES = new Set([
   'apps/api/src/lib/routeTemplates/utils/routeAuthorizationMiddleware.ts',
+  'apps/api/src/middleware/auth/validateAuthenticatedMiddleware.ts',
   'apps/api/src/middleware/validations/validatePermission.ts',
   'apps/api/src/middleware/validations/validateSubmodelPermission.ts',
 ]);
 
-const FORBIDDEN_IDENTIFIERS = new Set(['validatePermission', 'validateSubmodelPermission']);
+const FORBIDDEN_IDENTIFIERS = new Set([
+  'validateAuthenticatedMiddleware',
+  'validatePermission',
+  'validateSubmodelPermission',
+]);
 
 const isForbiddenModuleSpecifier = (specifier: string): boolean =>
-  /(?:^|\/)validate(?:Submodel)?Permission(?:\.[cm]?[jt]sx?)?$/.test(specifier);
+  /(?:^|\/)(?:validate(?:Submodel)?Permission|validateAuthenticatedMiddleware)(?:\.[cm]?[jt]sx?)?$/.test(
+    specifier,
+  );
 
 const firstStringArgument = (call: ts.CallExpression): string | null => {
   const arg = call.arguments[0];
@@ -42,7 +50,7 @@ const violations: Violation[] = [];
 for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
   if (isTestFile(file) || ALLOWED_FILES.has(file)) continue;
   const source = fetchSource(file);
-  if (!/validate(?:Submodel)?Permission/.test(source)) continue;
+  if (!/validate(?:Submodel)?Permission|validateAuthenticatedMiddleware/.test(source)) continue;
   const sourceFile = parseTsxSource(file, source);
 
   const visit = (node: ts.Node) => {
@@ -121,10 +129,10 @@ applyExemptionsAndBaselineThenExit({
   rule: 'no-manual-permission-middleware',
   violations,
   failureExplanationLines: [
-    'Routes must declare `permission` or `submodelPermission` on the route template rather than',
-    'installing `validatePermission` or `validateSubmodelPermission` manually in route middleware or router `.use(...)`.',
+    'Routes must declare `permission`, `submodelPermission`, or `authenticated` on the route template rather than',
+    'installing `validatePermission`, `validateSubmodelPermission`, or `validateAuthenticatedMiddleware` manually in route middleware or router `.use(...)`.',
     'Only `apps/api/src/lib/routeTemplates/utils/routeAuthorizationMiddleware.ts` may wire them.',
   ],
   passMessage:
-    'No manual validatePermission / validateSubmodelPermission usage outside routeAuthorizationMiddleware.',
+    'No manual validatePermission / validateSubmodelPermission / validateAuthenticatedMiddleware usage outside routeAuthorizationMiddleware.',
 });
