@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import type { User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -11,7 +12,6 @@ import {
   createWebhookSubscription,
 } from '@template/db/test';
 import { setEnvOverride } from '@template/shared/utils';
-import { mapKeys } from 'lodash-es';
 import { sendWebhook } from '#/jobs/handlers/sendWebhook';
 import { createTestApp } from '#tests/createTestApp';
 import { makeTestWorker } from '#tests/makeTestWorker';
@@ -32,7 +32,13 @@ describe('sendWebhook handler', () => {
   let user: User;
   let testCounter = 0;
 
-  const uniqueWebhookUrl = (suffix = '') => `https://test-webhook.local/${++testCounter}${suffix}`;
+  const WEBHOOK_HOST = 'test-webhook.example';
+  const WEBHOOK_ADDRESS = '93.184.216.34';
+  const uniqueWebhookUrl = (suffix = '') => `https://${WEBHOOK_HOST}/${++testCounter}${suffix}`;
+  const resolveWebhookHostTo = (address: string) =>
+    spyOn(dns, 'lookup').mockImplementation((async () => [
+      { address, family: 4 },
+    ]) as unknown as typeof dns.lookup);
   const worker = makeTestWorker();
 
   beforeEach(async () => {
@@ -46,10 +52,9 @@ describe('sendWebhook handler', () => {
   beforeEach(() => {
     setEnvOverride('WEBHOOK_SIGNING_PRIVATE_KEY', privateKey);
     receivedWebhooks.length = 0;
+    resolveWebhookHostTo(WEBHOOK_ADDRESS);
     spyOn(globalThis, 'fetch').mockImplementation(((url: string, init?: RequestInit) => {
-      const headers = init?.headers
-        ? mapKeys(init.headers as Record<string, string>, (_v, k) => k.toLowerCase())
-        : {};
+      const headers = Object.fromEntries(new Headers(init?.headers));
       receivedWebhooks.push({
         url,
         body: init?.body ? JSON.parse(init.body as string) : null,
@@ -94,7 +99,9 @@ describe('sendWebhook handler', () => {
       expect(event?.error).toBeNull();
 
       expect(receivedWebhooks.length).toBe(1);
-      expect(receivedWebhooks[0].url).toBe(testUrl);
+      // why: the request goes to the address that was checked, under the subscription's hostname.
+      expect(receivedWebhooks[0].url).toBe(testUrl.replace(WEBHOOK_HOST, WEBHOOK_ADDRESS));
+      expect(receivedWebhooks[0].headers.host).toBe(WEBHOOK_HOST);
       // timestamp is carried through from the hook unchanged (passthrough, not re-stamped)
       expect(receivedWebhooks[0].body).toEqual({
         model: 'CustomerRelationship',
@@ -204,6 +211,31 @@ describe('sendWebhook handler', () => {
       expect(event).not.toBeNull();
       expect(event?.status).toBe('error');
       expect(event?.error).toContain('Blocked redirect');
+    });
+
+    it('sends nothing to a hostname that resolves to a private address', async () => {
+      resolveWebhookHostTo('10.0.0.5');
+      const { entity: sub } = await createWebhookSubscription({
+        ownerModel: 'User',
+        userId: user.id,
+        url: uniqueWebhookUrl('/private'),
+        resourceModel: 'CustomerRelationship',
+      });
+
+      await sendWebhook(worker, {
+        subscriptionId: sub.id,
+        action: 'create',
+        resourceId: user.id,
+        data: { id: user.id },
+        timestamp: eventTimestamp,
+      });
+
+      const event = await db.webhookEvent.findFirst({
+        where: { webhookSubscriptionId: sub.id },
+      });
+      expect(event?.status).toBe('unreachable');
+      expect(event?.error).toBe('Webhook URL must not resolve to a private or internal address');
+      expect(receivedWebhooks.length).toBe(0);
     });
 
     it('creates error event on network failure', async () => {
@@ -378,8 +410,6 @@ describe('sendWebhook handler', () => {
       const sub = await createSubscription();
       respondWith(503, 'Service Unavailable');
       await expect(deliver(attempt(1), sub.id)).rejects.toThrow('retrying');
-      mock.restore();
-      setEnvOverride('WEBHOOK_SIGNING_PRIVATE_KEY', privateKey);
       respondWith(200, 'OK');
 
       await deliver(attempt(2), sub.id);

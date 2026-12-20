@@ -18,6 +18,8 @@ describe('isPrivateAddress', () => {
     expect(isPrivateAddress('fe80::1')).toBe(true);
     expect(isPrivateAddress('ff02::1')).toBe(true);
     expect(isPrivateAddress('::ffff:192.168.0.1')).toBe(true);
+    expect(isPrivateAddress('64:ff9b::a00:1')).toBe(true);
+    expect(isPrivateAddress('2002:a00:1::1')).toBe(true);
   });
 
   it('returns false for non-IP strings', () => {

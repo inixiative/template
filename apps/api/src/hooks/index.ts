@@ -13,6 +13,7 @@ import { registerCarriedOwnerKeysHook } from '#/hooks/falsePolymorphism/carriedO
 import { registerFileVersionNumberHook } from '#/hooks/fileVersionNumber/hook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
+import { registerIntegrationConfigurationUrlHook } from '#/hooks/integrationConfigurationUrl/hook';
 import { registerIntegrationFamilyMembershipHook } from '#/hooks/integrationFamilyMembership/hook';
 import { registerMemberSelfGrantHook } from '#/hooks/memberSelfGrant/hook';
 import { registerOrderedListHook } from '#/hooks/orderedList/hook';
@@ -48,6 +49,7 @@ export const registerHooks = () => {
   registerContactRulesHook();
   registerCronJobSyncHook();
   registerImmutableFieldsHook();
+  registerIntegrationConfigurationUrlHook();
   registerIntegrationFamilyMembershipHook();
   registerOrderedListHook();
   registerPreventHardDeleteHook();

@@ -14,6 +14,7 @@ import type {
 import { log } from '@template/shared/logger';
 import { isFinalAttempt } from '#/jobs/isFinalAttempt';
 import type { JobHandler } from '#/jobs/types';
+import { fetchPublicUrl } from '#/lib/webhooks/validators/fetchPublicUrl';
 import { isIntegrationRecordPoisoned } from '#/modules/integration/services/isIntegrationRecordPoisoned';
 import { poisonIntegrationRecord } from '#/modules/integration/services/poisonIntegrationRecord';
 
@@ -65,16 +66,17 @@ export const sendWebhook: JobHandler<SendWebhookPayload> = async (ctx, payload) 
   let cause: unknown;
 
   try {
-    const response = await fetch(subscription.url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signature },
-      body: bodyJson,
-      // Never follow redirects: the URL passed SSRF validation at registration, but a
-      // 3xx hop has not — following it would let a receiver bounce us to an internal
-      // address (e.g. cloud metadata) and POST the signed body there.
-      redirect: 'manual',
-      signal: AbortSignal.timeout(5000),
-    });
+    const response = await fetchPublicUrl(
+      subscription.url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signature },
+        body: bodyJson,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(5000),
+      },
+      { label: 'Webhook URL' },
+    );
     httpStatus = response.status;
 
     if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {

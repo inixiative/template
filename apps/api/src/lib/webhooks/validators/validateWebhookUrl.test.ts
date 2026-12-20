@@ -40,6 +40,11 @@ describe('validateWebhookUrl', () => {
       );
     });
 
+    it('rejects private-network DNS suffixes', () => {
+      for (const url of ['https://api.railway.internal/hooks', 'https://printer.local/hooks'])
+        expect(() => validateWebhookUrl(url, enforce)).toThrow('private or internal');
+    });
+
     it('rejects private literal addresses', () => {
       for (const host of [
         '127.0.0.1',
