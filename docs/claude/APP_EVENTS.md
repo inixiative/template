@@ -161,10 +161,8 @@ shape of the route's response for every caller. `appendToStream` publishes each 
 through a per-stream `makeSerializedQueue`, so one instance emits them in order. See
 [WEBSOCKETS.md](WEBSOCKETS.md#data-streams).
 
-Revoking access (membership, role or token removal) does not yet emit an app event that closes
-streams immediately; the periodic re-authorization in
-[WEBSOCKETS.md](WEBSOCKETS.md#authorization-and-re-authorization) closes them within one
-interval.
+Committed access changes make every API instance re-authorize the affected subscriptions at once
+instead of waiting for the periodic re-authorization. See [When access changes](WEBSOCKETS.md#when-access-changes).
 
 Segments also publish member-side `customerRelationship.segmentsAdded` / `customerRelationship.segmentsRemoved`
 events. For User customers those target the user's sockets with a membership-query refetch.

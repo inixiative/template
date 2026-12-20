@@ -7,6 +7,7 @@
 import { redisPublisher, redisSubscriber } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
 import { type StreamAppend, streamAppendFrame } from '@template/shared/ws';
+import { uniq } from 'lodash-es';
 import { broadcastLocal, sendToChannelLocal, sendToStreamLocal } from '#/ws/delivery';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
 import { connectionIdsByStream, connectionsById } from '#/ws/registry';
@@ -18,6 +19,7 @@ import type { WSOutbound } from '#/ws/types';
 const WS_CHANNEL = 'ws:broadcast';
 
 type PubSubMessage =
+  | { type: 'socketAccessChange'; affectedUserIds: string[] | null }
   | { type: 'channel'; target: string; event: WSOutbound }
   | { type: 'broadcast'; event: WSOutbound }
   | { type: 'stream'; target: string; userIds?: string[]; seqs: number[]; append: StreamAppend }
@@ -81,6 +83,14 @@ const deliverStreamAppend = ({
 
 const deliverLocal = (message: PubSubMessage): void => {
   switch (message.type) {
+    case 'socketAccessChange':
+      // why: lazy so the job worker and the hooks never load #/app through this module.
+      import('#/ws/reauthorizeOpenSubscriptions')
+        .then(({ reauthorizeAffectedSubscriptions }) =>
+          reauthorizeAffectedSubscriptions(message.affectedUserIds),
+        )
+        .catch((err: unknown) => log.error('Failed to re-authorize affected subscriptions:', err));
+      break;
     case 'channel':
       sendToChannelLocal(message.target, message.event);
       break;
@@ -126,7 +136,7 @@ export const initWebSocketPubSub = async (): Promise<void> => {
 };
 
 const publish = async (
-  message: Exclude<PubSubMessage, { type: 'stream' | 'streamResync' }>,
+  message: Exclude<PubSubMessage, { type: 'stream' | 'streamResync' | 'socketAccessChange' }>,
 ): Promise<void> => {
   try {
     await redisPublisher().publish(WS_CHANNEL, JSON.stringify(message));
@@ -198,6 +208,18 @@ export const appendToStream = (
 
 export const broadcast = (event: WSOutbound): Promise<void> =>
   publish({ type: 'broadcast', event });
+
+// Every instance, this one included, hears it through Redis; a lost message waits for the periodic re-authorization.
+export const publishSocketAccessChange = (affectedUserIds: (string | null)[]): void => {
+  const userIds = affectedUserIds.filter((id): id is string => id !== null);
+  const message: PubSubMessage = {
+    type: 'socketAccessChange',
+    affectedUserIds: userIds.length < affectedUserIds.length ? null : uniq(userIds),
+  };
+  redisPublisher()
+    .publish(WS_CHANNEL, JSON.stringify(message))
+    .catch((err: unknown) => log.error('Failed to publish a socket access change:', err));
+};
 
 export const isPubSubEnabled = (): boolean => {
   return pubsubEnabled;

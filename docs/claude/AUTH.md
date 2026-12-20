@@ -202,7 +202,7 @@ The token's `iss` picks the issuer; an unknown `iss` is refused. `algorithms: ['
 
 ### Spoofing and WebSockets
 
-A superadmin's JWT is superadmin, so spoofing rides it ([Spoof Middleware](#spoof-middleware)). A WebSocket's `authenticate` frame carries the JWT as its `authorization` header; `apps/api/src/ws/probe.ts` replays `/api/v1/identify` with it (any credential identifies; a token is a token, with no user), and `reauthorizeOpenStreams` drops an identity whose JWT was revoked or expired.
+A superadmin's JWT is superadmin, so spoofing rides it ([Spoof Middleware](#spoof-middleware)). A WebSocket's `authenticate` frame carries the JWT as its `authorization` header; `apps/api/src/ws/probe.ts` replays `/api/v1/identify` with it (any credential identifies; a token is a token, with no user), and `reauthorizeOpenSubscriptions` rejects subscriptions whose JWT was revoked or expired.
 
 
 ---
@@ -647,6 +647,7 @@ export const spoofMiddleware = async (c: Context<AppEnv>, next: Next) => {
   c.set('spoofedBy', user);
   c.header('x-spoofing-user-email', user.email);
   c.header('x-spoofed-user-email', spoofEmail);
+  c.header('x-spoofed-user-id', spoofedUser.id);
 
   await next();
 };

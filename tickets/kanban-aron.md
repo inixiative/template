@@ -38,6 +38,7 @@ kanban
     INFRA-001-init-script
     INFRA-011-railway-buckets
   Review
+    AUTH-005-websocket-permission-change-interruption
     INFRA-030-reference-registry
     FEAT-021-segments
   Done
@@ -105,6 +106,7 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 - [INFRA-011: Railway Buckets](./INFRA-011-railway-buckets.md) - MinIO local + s3 adapter + bucket provisioning built
 
 ### 👀 Review
+- [AUTH-005: WebSocket Permission Changes](./AUTH-005-websocket-permission-change-interruption.md) - An access change re-authorizes the affected open subscriptions at once; PR #390, GitHub #126
 - [INFRA-030: Reference Registry](./INFRA-030-reference-registry.md) - The rows a rule names, as edges: false-polymorphic `RuleReference` both ends + save-path edge writer in `packages/db` + staleness re-resolve; `branchOnRuleHealth` asks two questions (bindings supplied, rule still valid: lens admits it, named rows live) — ruling 2026-09-10 retired the dynamic arm; email conditionals are the first surface, segments the second; json-rules 2.22.0 `bindOptional`
 - [FEAT-021: Segments](./FEAT-021-segments.md) - Zealot's Groups ported onto CustomerRelationship, stacked on INFRA-030: owner = `ProviderModel`, every segment is a rule (static = computed at save, dynamic = continuous, hand-picked = `id in [...]`), lens-driven validation + set/entity reconcile jobs through `branchOnRuleHealth` (degraded, not paused; `ruleIssues` on the owner's reads), Segment → Segment edges, business-event triggers handled by jobs, four membership events (owner + member side), read-many pair on me/user/organization/space, nested Owned/Memberships pages in all three contexts
 
@@ -122,10 +124,10 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 
 ## Quick Stats
 
-- **Total Tickets**: 21
+- **Total Tickets**: 22
 - **Todo**: 13
 - **In Progress**: 6
-- **Review**: 2
+- **Review**: 3
 - **Blocked**: 2 (waiting on rules builder)
 - **Done**: 4
 
