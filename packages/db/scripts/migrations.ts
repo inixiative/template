@@ -11,9 +11,11 @@ export const BASELINE_MIGRATION = '0_init';
 
 export const migrationsDir = join(import.meta.dirname, '../prisma/migrations');
 
+/** Oldest first, the order Prisma applies them in. */
 export const fetchMigrationNames = (): string[] =>
   existsSync(migrationsDir)
     ? readdirSync(migrationsDir, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
         .map((entry) => entry.name)
+        .sort()
     : [];

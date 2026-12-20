@@ -4,13 +4,13 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
 import { join } from 'node:path';
 import type { SqlConnection } from '@inixiative/prisma-ddl/postgresql';
 import { ddl } from '@template/db/prisma/ddl';
 import { Client } from 'pg';
-import { fetchSavedDdlDefinition, saveDdlDefinition } from './ddlDefinition';
+import { fetchSavedDdlDefinition, writeMigrationWithDdl } from './ddlDefinition';
 import { fetchMigrationNames, migrationsDir } from './migrations';
 
 const packageRoot = join(import.meta.dirname, '..');
@@ -161,10 +161,8 @@ const createMigrationWithDdl = (args: readonly string[], createOnly: boolean): n
   const created = fetchMigrationNames().find((name) => !existing.includes(name));
   if (!created) throw new Error('prisma/ddl.ts changed, but Prisma created no migration for it.');
 
-  const migrationPath = join(migrationsDir, created, 'migration.sql');
-  const migrationSql = readFileSync(migrationPath, 'utf8');
-  writeFileSync(migrationPath, ddl.composeMigrationSql(fetchSavedDdlDefinition(), migrationSql));
-  saveDdlDefinition();
+  const prismaSql = readFileSync(join(migrationsDir, created, 'migration.sql'), 'utf8');
+  writeMigrationWithDdl(created, prismaSql);
   return 0;
 };
 
@@ -189,12 +187,17 @@ if (import.meta.main) {
   }
 
   const databaseUrl = databaseUrlOrThrow(parsed.urlOverride);
-  await withDdlConnection(databaseUrl, (connection) => ddl.ensureExtensions(connection));
+  // Only for `db push`: committed migrations create their own extensions, and the check after them proves it.
+  if (parsed.subcommand === 'db push') {
+    await withDdlConnection(databaseUrl, (connection) => ddl.ensureExtensions(connection));
+  }
 
-  const ddlChange = ddl.migrationSqlParts(fetchSavedDdlDefinition());
-  if (parsed.subcommand === 'migrate dev' && (ddlChange.before || ddlChange.after)) {
-    const createExitCode = createMigrationWithDdl(args, parsed.createOnly);
-    if (createExitCode !== 0 || parsed.createOnly) process.exit(createExitCode);
+  if (parsed.subcommand === 'migrate dev') {
+    const { before, after } = ddl.migrationSqlParts(fetchSavedDdlDefinition());
+    if (before || after) {
+      const createExitCode = createMigrationWithDdl(args, parsed.createOnly);
+      if (createExitCode !== 0 || parsed.createOnly) process.exit(createExitCode);
+    }
   }
 
   const exitCode = spawnPrismaCli(args);

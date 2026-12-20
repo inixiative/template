@@ -79,4 +79,4 @@ docs/claude/ZUSTAND.md	hydrateTheme
 docs/claude/ZUSTAND.md	hydrateSettings
 docs/claude/FRONTEND/API_CLIENT.md	usePrefetchQuery
 docs/claude/INIT_SCRIPT_PATTERNS.md	providerStatus
-docs/claude/DATABASE.md	packages/db/prisma/ddl.definition.json
+docs/claude/DATABASE.md	ddl.definition.json

@@ -7,6 +7,7 @@
       "!**/public",
       "!docs/**/*.html",
       "!packages/shared/styles/theme.css",
+      "!packages/db/prisma/migrations/*/ddl.definition.json",
       "!scripts/ci/rule-violations"
     ]
   },
