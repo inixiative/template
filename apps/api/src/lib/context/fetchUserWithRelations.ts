@@ -20,14 +20,6 @@ import { compact, uniqBy } from 'lodash-es';
 
 const USER_CACHE_TTL = 60 * 10 + 6; // 10.1 minutes
 
-export const fetchUserByEmail = async (email: string): Promise<User | null> => {
-  return fetchThroughCache<User | null>(
-    cacheKey('User', { email }),
-    () => db.user.findFirst({ where: { email } }),
-    USER_CACHE_TTL,
-  );
-};
-
 const fetchOrganizationUsersOf = (userId: string): Promise<OrganizationUserWithEntitlements[]> =>
   fetchThroughCache(
     cacheKey('user', userId, ['organizationUsers']),
