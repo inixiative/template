@@ -31,7 +31,7 @@ Constraints that make the races real:
 
 1. **Find-then-create races.** Two concurrent `findUserOrCreateGuest(email)` calls both miss, and the loser's create throws P2002, which surfaces as a 500. `resolveUserByContact` has the same race on the contact `valueKey`.
 2. **A tombstoned address can't be reached.** The soft-delete-scoped `findUnique` misses a deleted `User`, the create then hits the unique on its email, and the result is a 500. Zealot settled this case: the address links to the existing row and revives it (`reactivateFanUserMembership`), rather than refusing.
-3. **Normalization is per call site.** The contact key is normalized by `emailDef`, but `User.email` is stored as each writer passes it, so `"A@x.com"` and `"a@x.com"` can become two `User` rows that share one contact `valueKey`.
+3. **Normalization is per call site.** Every current writer lowercases for itself (`findUserOrCreateGuest` through `normalizeEmail`, Better Auth internally, stub emails by construction), and the `userEmail` hook refuses a padded address. Nothing enforces case, so a new writer that passes `"A@x.com"` would create a second `User` beside `"a@x.com"`, and both would share one contact `valueKey`.
 4. **A third writer.** Better Auth creates users without the shared normalizer or the revive rule.
 
 ## What to build
