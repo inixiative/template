@@ -35,7 +35,7 @@ const privateSubnets: [network: string, prefix: number][] = [
 
 const addressFamily = (address: string) => (isIP(address) === 4 ? 'ipv4' : 'ipv6');
 
-// why: BlockList holds an IPv4-mapped IPv6 address to the IPv4 subnets, in either spelling.
+// why: BlockList checks an IPv4-mapped IPv6 address against the IPv4 subnets, in either spelling.
 const privateAddresses = new BlockList();
 for (const [network, prefix] of privateSubnets)
   privateAddresses.addSubnet(network, prefix, addressFamily(network));

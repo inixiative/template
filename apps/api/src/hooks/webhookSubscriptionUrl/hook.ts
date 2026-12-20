@@ -4,7 +4,7 @@
  * @partOf feature:webhooks
  * @uses infrastructure:prisma
  */
-import { HookTiming, registerDbHook } from '@template/db';
+import { applyWriteDataOverPreviousRow, HookTiming, registerDbHook } from '@template/db';
 import { rowsBeingWritten, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
@@ -15,8 +15,12 @@ export const registerWebhookSubscriptionUrlHook = () => {
     HookTiming.before,
     WRITE_ACTIONS,
     async (options) => {
-      for (const { url } of rowsBeingWritten(options))
+      for (const row of rowsBeingWritten(options)) {
+        const { url } = applyWriteDataOverPreviousRow(undefined, row, {
+          model: 'WebhookSubscription',
+        });
         if (typeof url === 'string') validatePublicUrl(url, { label: 'Webhook URL' });
+      }
     },
   );
 };

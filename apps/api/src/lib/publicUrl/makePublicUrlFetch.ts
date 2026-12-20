@@ -20,6 +20,9 @@ export const makePublicUrlFetch = ({ label }: PublicUrlOptions): typeof fetch =>
   ): Promise<Response> => {
     const url = input instanceof Request ? input.url : String(input);
     validatePublicUrl(url, { label });
+    // why: Bun copies a used Request with an empty body, where fetch refuses to send it.
+    if (input instanceof Request && input.bodyUsed && init?.body == null)
+      throw new TypeError('Request body already used');
     const request = input instanceof Request ? new Request(input, init) : new Request(url, init);
     const redirect = request.redirect === 'manual' ? 'manual' : 'error';
     const target = new URL(request.url);

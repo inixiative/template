@@ -69,6 +69,18 @@ describe('makePublicUrlFetch', () => {
     expect(await requests[3].text()).toBe('second');
   });
 
+  it('refuses a Request whose body was already read, as fetch does', async () => {
+    const url = 'https://proxy.example.com/v1/messages';
+    const used = new Request(url, { method: 'POST', body: 'first' });
+    await used.text();
+
+    await expect(proxyFetch(used)).rejects.toThrow('Request body already used');
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    await proxyFetch(used, { body: 'second' });
+    expect(await sentRequest().request.text()).toBe('second');
+  });
+
   it('brackets an IPv6 address when the hostname has no IPv4 one', async () => {
     resolveEveryHostnameTo('2606:4700::1111');
 

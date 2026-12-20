@@ -5,18 +5,12 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import { integrationBaseUrlSchema } from '@inixiative/integrations/resources/integrationBaseUrlSchema';
-import {
-  applyWriteDataOverPreviousRow,
-  DbAction,
-  type HookOptions,
-  HookTiming,
-  registerDbHook,
-} from '@template/db';
-import { castArray, get, isPlainObject, set } from 'lodash-es';
+import { applyWriteDataOverPreviousRow, HookTiming, registerDbHook } from '@template/db';
+import { castArray, get, set } from 'lodash-es';
 import {
   type HookRow,
   rowsBeingWritten,
-  UPDATE_AND_UPSERT_ACTIONS,
+  updateDataBeingWritten,
   WRITE_ACTIONS,
 } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
@@ -34,11 +28,6 @@ const replaceConfigurationUrlWithValidatedBaseUrl = (row: HookRow) => {
   set(row, configurationUrlPath, parsed.data);
 };
 
-const updateDataOf = ({ action, args }: HookOptions): unknown => {
-  const { data, update } = (args ?? {}) as { data?: unknown; update?: unknown };
-  return action === DbAction.upsert ? update : data;
-};
-
 export const registerIntegrationConfigurationUrlHook = () => {
   registerDbHook(
     'integrationConfigurationUrl',
@@ -48,13 +37,12 @@ export const registerIntegrationConfigurationUrlHook = () => {
     async (options) => {
       for (const row of rowsBeingWritten(options)) replaceConfigurationUrlWithValidatedBaseUrl(row);
 
-      if (!UPDATE_AND_UPSERT_ACTIONS.includes(options.action)) return;
-      const updateData = updateDataOf(options);
-      if (!isPlainObject(updateData)) return;
+      const updateData = updateDataBeingWritten(options);
+      if (!updateData) return;
       for (const previous of castArray(options.previous ?? []) as HookRow[]) {
         const previousUrl = get(previous, configurationUrlPath);
         if (!previousUrl) continue;
-        const updated = applyWriteDataOverPreviousRow(previous, updateData as HookRow, {
+        const updated = applyWriteDataOverPreviousRow(previous, updateData, {
           model: 'Integration',
         });
         if (get(updated, configurationUrlPath) !== previousUrl)
