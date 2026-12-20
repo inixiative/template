@@ -528,18 +528,15 @@ describe('ResourceBinding routes and invariants', () => {
         ).status,
       ).toBe(422);
 
-      // Incomplete targetModel (missing targetUserId) fails closed with 422 before locking, even when another user holds an avatar
-      expect(
-        (
-          await strangerFetch(
-            post('/api/v1/me/resourceBindings', {
-              bindingType: 'avatar',
-              sourceModel: 'url',
-              url: 'https://cdn.example.com/stranger-avatar.png',
-            }),
-          )
-        ).status,
-      ).toBe(201);
+      const strangerAvatar = await parseSuccessBody<ResourceBinding>(
+        await strangerFetch(
+          post('/api/v1/me/resourceBindings', {
+            bindingType: 'avatar',
+            sourceModel: 'url',
+            url: 'https://cdn.example.com/stranger-avatar.png',
+          }),
+        ),
+      );
       expect(
         (
           await ownerFetch(
@@ -552,16 +549,21 @@ describe('ResourceBinding routes and invariants', () => {
           )
         ).status,
       ).toBe(422);
-      // Cross-organization target fails closed with 422 before locking, even when the other organization has a logo
-      await createResourceBinding({
-        ownerModel: 'Organization',
-        organizationId: otherOrganization.id,
-        targetModel: 'Organization',
-        targetOrganizationId: otherOrganization.id,
-        bindingType: 'logo',
-        sourceModel: 'url',
-        url: 'https://cdn.example.com/other-organization-logo.png',
-      });
+      expect(
+        await db.resourceBinding.findFirst({ where: { id: strangerAvatar.data.id } }),
+      ).not.toBeNull();
+
+      const otherOrganizationLogo = (
+        await createResourceBinding({
+          ownerModel: 'Organization',
+          organizationId: otherOrganization.id,
+          targetModel: 'Organization',
+          targetOrganizationId: otherOrganization.id,
+          bindingType: 'logo',
+          sourceModel: 'url',
+          url: 'https://cdn.example.com/other-organization-logo.png',
+        })
+      ).entity;
       expect(
         (
           await adminFetch(
@@ -575,6 +577,9 @@ describe('ResourceBinding routes and invariants', () => {
           )
         ).status,
       ).toBe(422);
+      expect(
+        await db.resourceBinding.findFirst({ where: { id: otherOrganizationLogo.id } }),
+      ).not.toBeNull();
 
       // Non-HTTPS URLs rejected
       expect(

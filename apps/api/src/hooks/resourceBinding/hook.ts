@@ -8,7 +8,6 @@ import { separatedKey } from '@inixiative/field-map';
 import { DbAction, HookTiming, registerDbHook } from '@template/db';
 import type { ResourceBinding } from '@template/db/generated/client/client';
 import { ResourceBindingSourceModel } from '@template/db/generated/client/enums';
-import { resourceBindingTypeDefinition } from '@template/shared/resourceBinding';
 import { castArray, isPlainObject } from 'lodash-es';
 import {
   type BoundArtifactCheck,
@@ -47,7 +46,7 @@ const singleCardinalityEntryFor = (
   };
 };
 
-const validateCreatedRows = async (notDeletedRows: BindingWrite[]): Promise<void> => {
+const validateResourceBindingRows = async (notDeletedRows: BindingWrite[]): Promise<void> => {
   const targets: ResourceBindingTargetColumns[] = [];
   const singleScopeEntries: SingleCardinalityEntry[] = [];
   const artifactChecks: BoundArtifactCheck[] = [];
@@ -117,7 +116,7 @@ export const registerResourceBindingHook = () => {
 
       if (isCreate) {
         const notDeletedRows = rowsAfterWrite(options).filter((row) => !row.deletedAt);
-        if (notDeletedRows.length > 0) await validateCreatedRows(notDeletedRows);
+        if (notDeletedRows.length > 0) await validateResourceBindingRows(notDeletedRows);
         return;
       }
 
@@ -131,31 +130,7 @@ export const registerResourceBindingHook = () => {
       const revivingRows = rowsAfterWrite(options).filter(
         (row, index) => previousRows[index]?.deletedAt != null && !row.deletedAt,
       );
-      if (revivingRows.length === 0) return;
-
-      const targets: ResourceBindingTargetColumns[] = [];
-      const artifactChecks: BoundArtifactCheck[] = [];
-      const singleScopeEntries: SingleCardinalityEntry[] = [];
-      for (const row of revivingRows) {
-        const target = resourceBindingTargetColumns(row);
-        if (target.targetModel) targets.push(target);
-        const bindingType = row.bindingType ?? null;
-        const definition = bindingType ? resourceBindingTypeDefinition(bindingType) : null;
-        if (row.sourceModel === ResourceBindingSourceModel.Artifact && row.sourceArtifactId) {
-          artifactChecks.push({
-            artifactId: row.sourceArtifactId,
-            bindingType,
-            definition,
-          });
-        }
-        if (definition?.cardinality === 'single' && bindingType) {
-          const entry = singleCardinalityEntryFor(row, target, bindingType);
-          if (entry) singleScopeEntries.push(entry);
-        }
-      }
-      await validateTargetsNotDeleted(targets);
-      await validateBoundArtifacts(artifactChecks);
-      await validateSingleCardinality(singleScopeEntries);
+      if (revivingRows.length > 0) await validateResourceBindingRows(revivingRows);
     },
   );
 };
