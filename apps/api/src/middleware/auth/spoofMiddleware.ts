@@ -5,8 +5,11 @@
  * @uses none
  */
 import { isSuperadmin as isSuperadminUser } from '@template/permissions';
+import { normalizeEmail } from '@template/shared/utils';
 import type { Context, Next } from 'hono';
 import { actingUser } from '#/lib/context/actingUser';
+import { fetchUserByEmail } from '#/lib/context/fetchUserByEmail';
+import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
 import { isBatchSubRequest } from '#/lib/context/isBatchSubRequest';
 import { isSuperadmin } from '#/lib/context/isSuperadmin';
 import { setUserContext } from '#/lib/context/setUserContext';
@@ -18,8 +21,6 @@ import {
   SPOOFED_USER_ID_HEADER,
   SPOOFING_USER_EMAIL_HEADER,
 } from '#/lib/utils/spoofHeaders';
-import { findUserByEmail, findUserWithRelations } from '#/modules/user/services/find';
-import { normalizeEmail } from '#/modules/user/utils/normalizeEmail';
 import type { AppEnv } from '#/types/appEnv';
 
 export const spoofMiddleware = async (c: Context<AppEnv>, next: Next) => {
@@ -40,12 +41,12 @@ export const spoofMiddleware = async (c: Context<AppEnv>, next: Next) => {
 
   const spoofEmail = normalizeEmail(rawEmail);
 
-  const spoofedBasic = await findUserByEmail(spoofEmail);
+  const spoofedBasic = await fetchUserByEmail(spoofEmail);
   if (!spoofedBasic) return next();
   if (isSuperadminUser(spoofedBasic))
     throw makeError({ status: 403, message: 'A superadmin cannot be spoofed' });
 
-  const spoofedUser = await findUserWithRelations(spoofedBasic.id);
+  const spoofedUser = await fetchUserWithRelations(spoofedBasic.id);
   if (!spoofedUser) return next();
 
   c.set('spoofedBy', spoofer);

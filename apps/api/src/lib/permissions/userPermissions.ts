@@ -14,12 +14,12 @@ import {
   permissionsOfUser,
 } from '@template/permissions';
 import { createPermissions, type Permix } from '@template/permissions/client';
+import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
 import type { TokenWithRelations } from '#/lib/context/types';
 import {
   fetchPermissionsOfDelegateOwner,
   narrowOwnerPermissionsToDelegate,
 } from '#/lib/permissions/ownerPermissions';
-import { findUserWithRelations } from '#/modules/user/services/find';
 
 type Acting = Pick<UserWithRelations, 'organizationUsers' | 'spaceUsers'> & {
   user: User | null;
@@ -43,7 +43,7 @@ export const installPermissionsFor = async (
 };
 
 export const fetchPermixForUser = async (userId: string): Promise<Permix | null> => {
-  const userWithRelations = await findUserWithRelations(userId);
+  const userWithRelations = await fetchUserWithRelations(userId);
   if (!userWithRelations) return null;
   const {
     organizationUsers,
