@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
+import { cleanupTouchedTables, createOrganizationUser } from '@template/db/test';
+import { STREAM_DEFINITIONS } from '@template/shared/ws';
 import { range } from 'lodash-es';
+import { createBearerToken } from '#tests/utils/createBearerToken';
 import { startWsCluster, type WSCluster, type WSInstance } from '#tests/wsInstance/startWsCluster';
 
 type Frame = Record<string, unknown>;
@@ -47,6 +51,65 @@ describe('ws data streams across API instances (real Redis, one process per inst
   }, 120_000);
 
   afterAll(() => cluster?.stop());
+
+  it('rejects a stream whose token a worker revoked, on both instances, and rejects its reopen', async () => {
+    const { context: revocable } = await createOrganizationUser({ role: 'member' });
+    const { context: staying } = await createOrganizationUser(
+      { role: 'member' },
+      { organization: revocable.organization },
+    );
+    try {
+      const { token, authorization: revokedAuth } = await createBearerToken(revocable.user);
+      const { authorization: stayingAuth } = await createBearerToken(staying.user);
+      const stream = STREAM_DEFINITIONS.organizationReadManyContacts.name({
+        id: revocable.organization.id,
+      });
+      for (const api of [apiA, apiB]) {
+        await api.send({
+          op: 'open',
+          stream,
+          connectionId: 'revoked',
+          userId: revocable.user.id,
+          authorization: revokedAuth,
+        });
+        await api.send({
+          op: 'open',
+          stream,
+          connectionId: 'allowed',
+          userId: staying.user.id,
+          authorization: stayingAuth,
+        });
+        expect((await api.frames('revoked')).some((frame) => frame.action === 'snapshot')).toBe(
+          true,
+        );
+        expect((await api.frames('allowed')).some((frame) => frame.action === 'snapshot')).toBe(
+          true,
+        );
+        await api.send({ op: 'clearFrames', connectionId: 'revoked' });
+        await api.send({ op: 'clearFrames', connectionId: 'allowed' });
+      }
+      await worker.send({ op: 'revokeToken', tokenId: token.id });
+      for (const api of [apiA, apiB]) {
+        expect(await waitForFrames(api, 'revoked', 1)).toEqual([{ type: 'openRejected', stream }]);
+      }
+      await worker.send({ op: 'append', stream, ids: ['later'] });
+      for (const api of [apiA, apiB]) {
+        expect(appendIds(await waitForFrames(api, 'allowed', 1))).toEqual(['later']);
+        expect(await api.frames('revoked')).toEqual([{ type: 'openRejected', stream }]);
+        await api.send({ op: 'clearFrames', connectionId: 'revoked' });
+        await api.send({
+          op: 'open',
+          stream,
+          connectionId: 'revoked',
+          userId: revocable.user.id,
+          authorization: revokedAuth,
+        });
+        expect(await api.frames('revoked')).toEqual([{ type: 'openRejected', stream }]);
+      }
+    } finally {
+      await cleanupTouchedTables(db);
+    }
+  }, 30000);
 
   it('every holder on every instance hears every append of a shared stream, in one gap-free seq order', async () => {
     const stream = `shared:${Bun.randomUUIDv7()}`;

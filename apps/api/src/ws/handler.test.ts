@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { db } from '@template/db';
+import { afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { db, redisPublisher } from '@template/db';
 import {
   InquiryResourceModel,
   InquiryStatus,
@@ -12,15 +12,20 @@ import {
   createOrganization,
   createUser,
 } from '@template/db/test';
+import { waitFor } from '@template/shared/test/waitFor';
 import { WS_CHANNELS } from '@template/shared/ws';
 import { app } from '#/app';
+import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
 import { websocketHandler } from '#/ws/handler';
 import { meChannel } from '#/ws/meChannel';
-import { reauthorizeOpenStreams } from '#/ws/reauthorizeOpenStreams';
+import { initWebSocketPubSub } from '#/ws/pubsub';
+import { reauthorizeOpenSubscriptions } from '#/ws/reauthorizeOpenSubscriptions';
 import { clearRegistry, connectionIdsByChannel, connectionsById } from '#/ws/registry';
 import { subscribeToChannel } from '#/ws/subscriptions';
 import { createTestSocket, sentFrames } from '#tests/createTestSocket';
 import { createBearerToken } from '#tests/utils/createBearerToken';
+import { createUserJwt } from '#tests/utils/createUserJwt';
+import { publishedSocketAccessChanges } from '#tests/utils/publishedSocketAccessChanges';
 
 // Transport tests against the REAL app — probes are requests. Credentialed acceptance
 // and spoof authority live in probe.test.ts.
@@ -46,6 +51,8 @@ const createTestInquiry = async (targetUserId?: string) => {
 };
 
 describe('websocketHandler', () => {
+  beforeAll(() => initWebSocketPubSub());
+
   afterEach(async () => {
     clearRegistry();
     await cleanupTouchedTables(db);
@@ -214,6 +221,37 @@ describe('websocketHandler', () => {
     expect(connectionsById.has('c1')).toBe(false);
   });
 
+  it('re-authorizes a first subscribe whose token was revoked while its probe was in flight', async () => {
+    const { entity: user } = await createUser();
+    const { authorization, token } = await createBearerToken(user);
+    const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
+    const { socket, sent } = createTestSocket({ userId: user.id, headers: { authorization } });
+    websocketHandler.open(socket);
+    sent.length = 0;
+    const queueRun = spyOn(socket.data.queue, 'run');
+    const realRequest = app.request.bind(app);
+    const spy = spyOn(app, 'request').mockImplementationOnce(async (input, init) => {
+      const response = await realRequest(input, init);
+      expect(response.ok).toBe(true);
+      await db.token.update({ where: { id: token.id }, data: { isActive: false } });
+      // The subscribe itself is the first queued run; the second is the re-authorization the change asked for.
+      await waitFor(() => queueRun.mock.calls.length === 2);
+      expect(socket.data.channels.size).toBe(0);
+      return response;
+    });
+    try {
+      await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+      await waitFor(() => sent.length >= 2);
+      expect(socket.data.channels.size).toBe(0);
+      expect(sentFrames(sent)).toEqual([
+        { type: 'subscribed', channel },
+        { type: 'subscribeRejected', channel },
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('a subscribe resolving after close does not re-index the dead connection', async () => {
     const inquiry = await createTestInquiry();
     const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
@@ -240,7 +278,7 @@ describe('websocketHandler', () => {
     expect(sent.length).toBe(before);
   });
 
-  it('reauthorizes subscribed channels and evicts revoked subscriptions including /me channels', async () => {
+  it('rejects subscribed channels including /me channels only when token revocation commits', async () => {
     const { entity: user } = await createUser();
     const { authorization, token } = await createBearerToken(user);
     const inquiry = await createTestInquiry(user.id);
@@ -263,13 +301,27 @@ describe('websocketHandler', () => {
     );
     sent.length = 0;
 
-    await reauthorizeOpenStreams();
+    await reauthorizeOpenSubscriptions();
     expect(sentFrames(sent)).toEqual([]);
     expect(connectionIdsByChannel.has(inquiryChannel)).toBe(true);
     expect(connectionIdsByChannel.has(meChannel(meWireChannel, user.id))).toBe(true);
 
-    await db.token.update({ where: { id: token.id }, data: { isActive: false } });
-    await reauthorizeOpenStreams();
+    const revoke = () => db.token.update({ where: { id: token.id }, data: { isActive: false } });
+    const publish = spyOn(redisPublisher(), 'publish');
+    try {
+      await expect(
+        db.txn(async () => {
+          await revoke();
+          throw new Error('rollback');
+        }),
+      ).rejects.toThrow('rollback');
+      await db.token.update({ where: { id: token.id }, data: { lastUsedAt: new Date() } });
+      expect(publishedSocketAccessChanges(publish)).toEqual([]);
+    } finally {
+      publish.mockRestore();
+    }
+    await revoke();
+    await waitFor(() => sent.length >= 2);
 
     expect(connectionIdsByChannel.has(inquiryChannel)).toBe(false);
     expect(connectionIdsByChannel.has(meChannel(meWireChannel, user.id))).toBe(false);
@@ -293,7 +345,7 @@ describe('websocketHandler', () => {
     const spy = spyOn(app, 'request').mockImplementationOnce((() =>
       Promise.resolve(new Response('busy', { status: 503 }))) as never);
     try {
-      await reauthorizeOpenStreams();
+      await reauthorizeOpenSubscriptions();
     } finally {
       spy.mockRestore();
     }
@@ -301,6 +353,130 @@ describe('websocketHandler', () => {
     expect(connectionIdsByChannel.has(channel)).toBe(false);
     expect(sentFrames(sent)).toEqual([
       { type: 'error', action: 'subscribe', channel, retryable: true },
+    ]);
+  });
+
+  it('rejects an open JWT subscription on rotateUserJwts without waiting for the periodic re-authorization', async () => {
+    const { entity: user } = await createUser({ emailVerified: true });
+    const { authorization } = await createUserJwt(user);
+    const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
+    const { socket, sent } = createTestSocket({
+      connectionId: 'jwt-rotate',
+      userId: user.id,
+      headers: { authorization },
+    });
+    websocketHandler.open(socket);
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    expect(sentFrames(sent).at(-1)).toEqual({ type: 'subscribed', channel });
+    sent.length = 0;
+
+    await rotateUserJwts(user.id);
+    await waitFor(() => sent.length > 0);
+
+    expect(socket.data.channels.size).toBe(0);
+    expect(sentFrames(sent)).toEqual([{ type: 'subscribeRejected', channel }]);
+  });
+
+  it('rejects an unverified JWT subscription when two-factor authentication is enabled', async () => {
+    const { entity: user } = await createUser({ emailVerified: true, twoFactorEnabled: false });
+    const { authorization } = await createUserJwt(user);
+    const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
+    const { socket, sent } = createTestSocket({
+      connectionId: 'jwt-2fa',
+      userId: user.id,
+      headers: { authorization },
+    });
+    websocketHandler.open(socket);
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    expect(sentFrames(sent).at(-1)).toEqual({ type: 'subscribed', channel });
+    sent.length = 0;
+
+    await db.user.update({ where: { id: user.id }, data: { twoFactorEnabled: true } });
+    await waitFor(() => sent.length > 0);
+
+    expect(socket.data.channels.size).toBe(0);
+    expect(sentFrames(sent)).toEqual([{ type: 'subscribeRejected', channel }]);
+  });
+
+  it('rejects spoofed subscriptions when the spoofed email stops resolving even if the superadmin still has access', async () => {
+    const { entity: superadmin } = await createUser({
+      platformRole: PlatformRole.superadmin,
+      emailVerified: true,
+    });
+    const { entity: target } = await createUser({ emailVerified: true });
+    const { authorization } = await createUserJwt(superadmin);
+    const inquiry = await createTestInquiry(target.id);
+    const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
+
+    const { socket, sent } = createTestSocket({ connectionId: 'spoofed' });
+    websocketHandler.open(socket);
+    await websocketHandler.message(
+      socket,
+      JSON.stringify({
+        action: 'authenticate',
+        headers: {
+          authorization,
+          'x-spoof-user-email': target.email,
+        },
+      }),
+    );
+    expect(socket.data.userId).toBe(target.id);
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    expect(sentFrames(sent).at(-1)).toEqual({ type: 'subscribed', channel });
+    sent.length = 0;
+
+    await db.user.update({
+      where: { id: target.id },
+      data: { email: `renamed-${Bun.randomUUIDv7()}@example.com` },
+    });
+    await waitFor(() => sent.length > 0);
+
+    expect(socket.data.channels.size).toBe(0);
+    expect(socket.data.userId).toBeNull();
+    expect(socket.data.headers).toEqual({});
+    expect(sentFrames(sent)).toEqual([
+      { type: 'subscribeRejected', channel },
+      { type: 'spoofRejected' },
+    ]);
+  });
+
+  it('rejects a subscribe on a spoofed socket whose target email changed while it held no subscriptions', async () => {
+    const { entity: superadmin } = await createUser({
+      platformRole: PlatformRole.superadmin,
+      emailVerified: true,
+    });
+    const { entity: target } = await createUser({ emailVerified: true });
+    const { authorization } = await createUserJwt(superadmin);
+    const inquiry = await createTestInquiry(target.id);
+    const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
+
+    const { socket, sent } = createTestSocket({ connectionId: 'spoofed-idle' });
+    websocketHandler.open(socket);
+    await websocketHandler.message(
+      socket,
+      JSON.stringify({
+        action: 'authenticate',
+        headers: {
+          authorization,
+          'x-spoof-user-email': target.email,
+        },
+      }),
+    );
+    expect(socket.data.userId).toBe(target.id);
+    sent.length = 0;
+
+    await db.user.update({
+      where: { id: target.id },
+      data: { email: `renamed-idle-${Bun.randomUUIDv7()}@example.com` },
+    });
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+
+    expect(socket.data.channels.size).toBe(0);
+    expect(socket.data.userId).toBeNull();
+    expect(socket.data.headers).toEqual({});
+    expect(sentFrames(sent)).toEqual([
+      { type: 'subscribeRejected', channel },
+      { type: 'spoofRejected' },
     ]);
   });
 });

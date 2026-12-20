@@ -13,5 +13,5 @@ export {
   isPubSubEnabled,
   sendToChannel,
 } from '#/ws/pubsub';
-export { startReauthorizeOpenStreamsInterval } from '#/ws/reauthorizeOpenStreams';
+export { startReauthorizeOpenSubscriptionsInterval } from '#/ws/reauthorizeOpenSubscriptions';
 export type { WSData, WSMessage, WSSocket } from '#/ws/types';

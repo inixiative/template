@@ -1,7 +1,7 @@
 /**
  * @atlas
  * @kind utils
- * @partOf feature:users
+ * @partOf primitive:shared
  * @uses none
  */
 export const normalizeEmail = (email: string): string => email.toLowerCase().trim();

@@ -23,7 +23,7 @@ import {
   computeDiff,
   omitNoopFieldsForAudit,
 } from '#/hooks/auditLog/utils';
-import { ALL_MUTATION_ACTIONS, changedPairs } from '#/hooks/shared/hookRows';
+import { ALL_MUTATION_ACTIONS, changedPairs, isDeleteAction } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
 
 const dbActionToAuditAction = (
@@ -43,9 +43,6 @@ const dbActionToAuditAction = (
   if (dbAction === DbAction.deleteMany) return AuditAction.delete;
   return AuditAction.delete;
 };
-
-const isDeleteAction = (action: DbAction): action is DbAction.delete | DbAction.deleteMany =>
-  action === DbAction.delete || action === DbAction.deleteMany;
 
 const buildDeleteContextFkFields = (model: AuditSubjectModel, context: ContextRow) => {
   if (model === 'Organization') return {};

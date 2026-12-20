@@ -4,17 +4,15 @@
  * @partOf infrastructure:prisma
  * @uses primitive:authz
  */
-import { hasModelColumn } from '@inixiative/field-map';
 import { andWhere } from '@inixiative/json-rules';
 import {
   accessorOfResource,
   type ModelName,
-  modelNames,
+  PERMISSION_RULES_MODELS,
   Prisma,
   relationsOfModel,
   resourceOfModel,
 } from '@template/db';
-import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   type ActionRule,
   relationDelegationResources,
@@ -25,9 +23,7 @@ import type { Context } from 'hono';
 import { isPlainObject } from 'lodash-es';
 import type { AppEnv } from '#/types/appEnv';
 
-const RESOURCES_WITH_PERMISSION_RULES = modelNames
-  .filter((modelName) => hasModelColumn(prismaMap, modelName, 'permissionRules'))
-  .map((modelName) => resourceOfModel(modelName));
+const RESOURCES_WITH_PERMISSION_RULES = PERMISSION_RULES_MODELS.map(resourceOfModel);
 
 const hasDelegationCycleToRoot = (
   rootModelName: ModelName,

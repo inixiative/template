@@ -6,6 +6,7 @@
 import { cors } from 'hono/cors';
 import type { Env } from '#/config/env';
 import { makeError } from '#/lib/errors';
+import { SPOOF_USER_EMAIL_HEADER } from '#/lib/utils/spoofHeaders';
 
 const allowedOrigins: Record<Env['ENVIRONMENT'], string[]> = {
   local: ['*'],
@@ -110,7 +111,7 @@ export const corsMiddleware = cors({
   allowHeaders: [
     'Content-Type',
     'Authorization',
-    'x-spoof-user-email',
+    SPOOF_USER_EMAIL_HEADER,
     'traceparent',
     'tracestate',
   ],
