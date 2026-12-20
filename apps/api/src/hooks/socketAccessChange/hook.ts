@@ -5,30 +5,25 @@
  * @uses infrastructure:prisma, infrastructure:redis
  */
 import {
-  BINDABLE_OWNER_MODELS,
+  DbAction,
   db,
   type HookOptions,
   HookTiming,
-  hasPermissionRules,
-  isBindableOwnerModel,
   type ModelTypeMap,
   PERMISSION_RULES_MODELS,
   registerDbHook,
 } from '@template/db';
-import { uniq } from 'lodash-es';
+import { isEqual, uniq } from 'lodash-es';
 import {
   ALL_MUTATION_ACTIONS,
+  CREATE_ACTIONS,
   changedPairs,
   type HookRow,
   isDeleteAction,
 } from '#/hooks/shared/hookRows';
-import {
-  isRowPermissionRulesChange,
-  isTenantPermissionRulesChange,
-} from '#/hooks/shared/permissionRulesChange';
 import { publishSocketAccessChange } from '#/ws/pubsub';
 
-// The user a row's access reaches; `null` when it reaches a whole tenant.
+// The column naming the user a row gives access to; a row that names none re-checks every socket.
 const affectedUserIdFieldByModel: {
   [M in keyof ModelTypeMap]?: (keyof ModelTypeMap[M] & string) | null;
 } = {
@@ -48,18 +43,17 @@ const affectedUserId = (userIdField: string | null, row: HookRow): string | null
   return typeof id === 'string' ? id : null;
 };
 
+const storedRulesOf = (row?: HookRow) =>
+  !row || row.deletedAt ? null : (row.tenantPermissionRules ?? row.permissionRules ?? null);
+
 const collectSocketAccessChange = async (options: HookOptions) => {
+  // Access is additive, so a created row never takes any away from an open subscription.
+  if (CREATE_ACTIONS.includes(options.action)) return;
   const userIdField = affectedUserIdFieldByModel[options.model as keyof ModelTypeMap];
-  const isDelete = isDeleteAction(options.action);
   for (const { previous, result } of changedPairs(options, { skipNoOp: true })) {
-    // Access is additive, so a created row never takes any away from an open subscription.
-    if (!previous && !isDelete) continue;
-    const isRulesChange =
-      (isBindableOwnerModel(options.model) &&
-        isTenantPermissionRulesChange(options.action, { previous, result })) ||
-      (hasPermissionRules(options.model) &&
-        isRowPermissionRulesChange(options.action, { previous, result }));
-    if (isRulesChange) {
+    if (options.action === DbAction.upsert && !previous) continue;
+    const rulesAfter = isDeleteAction(options.action) ? null : storedRulesOf(result);
+    if (!isEqual(storedRulesOf(previous), rulesAfter)) {
       db.onCommitCollect('socketAccessChange', null, publishSocketAccessChange);
       continue;
     }
@@ -78,11 +72,7 @@ const collectSocketAccessChange = async (options: HookOptions) => {
 export const registerSocketAccessChangeHook = () =>
   registerDbHook(
     'socketAccessChange',
-    uniq([
-      ...Object.keys(affectedUserIdFieldByModel),
-      ...BINDABLE_OWNER_MODELS,
-      ...PERMISSION_RULES_MODELS,
-    ]),
+    uniq([...Object.keys(affectedUserIdFieldByModel), ...PERMISSION_RULES_MODELS]),
     HookTiming.after,
     ALL_MUTATION_ACTIONS,
     collectSocketAccessChange,

@@ -85,10 +85,11 @@ const deliverLocal = (message: PubSubMessage): void => {
   switch (message.type) {
     case 'socketAccessChange':
       // why: lazy so the job worker and the hooks never load #/app through this module.
-      void import('#/ws/reauthorizeOpenSubscriptions').then(
-        ({ reauthorizeAffectedSubscriptions }) =>
+      import('#/ws/reauthorizeOpenSubscriptions')
+        .then(({ reauthorizeAffectedSubscriptions }) =>
           reauthorizeAffectedSubscriptions(message.affectedUserIds),
-      );
+        )
+        .catch((err: unknown) => log.error('Failed to re-check affected subscriptions:', err));
       break;
     case 'channel':
       sendToChannelLocal(message.target, message.event);

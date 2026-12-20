@@ -36,9 +36,8 @@ const reauthorizeQueued = async (ws: WSSocket): Promise<void> => {
 export const reauthorizeOpenSubscriptions = async (
   sockets: Iterable<WSSocket> = connectionsById.values(),
 ): Promise<void> => {
-  const due = [...sockets].filter(
-    (ws) => (ws.data.streams.size > 0 || ws.data.channels.size > 0) && !queuedSockets.has(ws),
-  );
+  // A socket with no subscriptions yet still queues: an in-flight subscribe registers only after its probe.
+  const due = [...sockets].filter((ws) => !queuedSockets.has(ws));
   await Promise.all(due.map(reauthorizeQueued));
 };
 

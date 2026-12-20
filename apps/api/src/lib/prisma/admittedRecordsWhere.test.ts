@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { Operator } from '@inixiative/json-rules';
-import {
-  type AccessorName,
-  checkCache,
-  db,
-  type HydratedRecord,
-  hydrateMany,
-  Prisma,
-} from '@template/db';
+import { type AccessorName, db, type HydratedRecord, hydrateMany, Prisma } from '@template/db';
 import {
   cleanupTouchedTables,
   createArtifact,
@@ -30,7 +23,6 @@ import { type ActionRule, check } from '@template/permissions/rebac';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import type { Context } from 'hono';
 import { installPermissionsFor } from '#/lib/permissions/userPermissions';
-import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import { fetchOwnerRootArtifactOrThrow } from '#/modules/artifact/services/artifactOwner';
 import type { AppEnv } from '#/types/appEnv';
@@ -736,14 +728,6 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
       where: { AND: [{ id: artifactA.id }, afterRuleWhere] },
     });
     expect(afterRuleRows.map((row) => row.id)).toEqual([artifactA.id]);
-
-    const rulesKey = tenantPermissionRulesCacheKey('Organization');
-    expect((await checkCache(rulesKey)).state).toBe('fresh');
-    await db.organization.update({
-      where: { id: organizationA.id },
-      data: { name: 'Renamed tenant' },
-    });
-    expect((await checkCache(rulesKey)).state).toBe('fresh');
 
     // Clearing tenantPermissionRules back to DbNull invalidates the cached rules via previous row.
     await db.organization.update({

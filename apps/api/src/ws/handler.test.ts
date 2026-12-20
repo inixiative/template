@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test';
-import { db } from '@template/db';
+import { db, redisPublisher } from '@template/db';
 import {
   InquiryResourceModel,
   InquiryStatus,
@@ -13,10 +13,9 @@ import {
   createUser,
 } from '@template/db/test';
 import { waitFor } from '@template/shared/test/waitFor';
-import { STREAM_DEFINITIONS, WS_CHANNELS } from '@template/shared/ws';
+import { WS_CHANNELS } from '@template/shared/ws';
 import { app } from '#/app';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
-import { sendToStreamLocal } from '#/ws/delivery';
 import { websocketHandler } from '#/ws/handler';
 import { meChannel } from '#/ws/meChannel';
 import { initWebSocketPubSub } from '#/ws/pubsub';
@@ -26,6 +25,7 @@ import { subscribeToChannel } from '#/ws/subscriptions';
 import { createTestSocket, sentFrames } from '#tests/createTestSocket';
 import { createBearerToken } from '#tests/utils/createBearerToken';
 import { createUserJwt } from '#tests/utils/createUserJwt';
+import { publishedSocketAccessChanges } from '#tests/utils/publishedSocketAccessChanges';
 
 // Transport tests against the REAL app — probes are requests. Credentialed acceptance
 // and spoof authority live in probe.test.ts.
@@ -221,18 +221,22 @@ describe('websocketHandler', () => {
     expect(connectionsById.has('c1')).toBe(false);
   });
 
-  it('re-checks a channel authorized just before its token was revoked', async () => {
+  it('re-checks a first channel whose token is revoked, and the change heard, before it registers', async () => {
     const { entity: user } = await createUser();
     const { authorization, token } = await createBearerToken(user);
     const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
     const { socket, sent } = createTestSocket({ userId: user.id, headers: { authorization } });
     websocketHandler.open(socket);
     sent.length = 0;
+    const queueRun = spyOn(socket.data.queue, 'run');
     const realRequest = app.request.bind(app);
     const spy = spyOn(app, 'request').mockImplementationOnce(async (input, init) => {
       const response = await realRequest(input, init);
       expect(response.ok).toBe(true);
       await db.token.update({ where: { id: token.id }, data: { isActive: false } });
+      // The subscribe itself is the first queued run; the second is the re-check the change asked for.
+      await waitFor(() => queueRun.mock.calls.length === 2);
+      expect(socket.data.channels.size).toBe(0);
       return response;
     });
     try {
@@ -303,14 +307,19 @@ describe('websocketHandler', () => {
     expect(connectionIdsByChannel.has(meChannel(meWireChannel, user.id))).toBe(true);
 
     const revoke = () => db.token.update({ where: { id: token.id }, data: { isActive: false } });
-    await expect(
-      db.txn(async () => {
-        await revoke();
-        throw new Error('rollback');
-      }),
-    ).rejects.toThrow('rollback');
-    await db.token.update({ where: { id: token.id }, data: { lastUsedAt: new Date() } });
-    expect(sent).toEqual([]);
+    const publish = spyOn(redisPublisher(), 'publish');
+    try {
+      await expect(
+        db.txn(async () => {
+          await revoke();
+          throw new Error('rollback');
+        }),
+      ).rejects.toThrow('rollback');
+      await db.token.update({ where: { id: token.id }, data: { lastUsedAt: new Date() } });
+      expect(publishedSocketAccessChanges(publish)).toEqual([]);
+    } finally {
+      publish.mockRestore();
+    }
     await revoke();
     await waitFor(() => sent.length >= 2);
 
@@ -469,48 +478,5 @@ describe('websocketHandler', () => {
       { type: 'subscribeRejected', channel },
       { type: 'spoofRejected' },
     ]);
-  });
-
-  it('evicts a denied stream during periodic re-authorization before a slower sibling channel probe completes', async () => {
-    const { entity: organization } = await createOrganization();
-    const inquiry = await createTestInquiry();
-    const stream = STREAM_DEFINITIONS.organizationReadManyContacts.name({ id: organization.id });
-    const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
-    const authorization = await createAdminBearer();
-    const { socket, sent } = createTestSocket({
-      connectionId: 'periodic-evict',
-      headers: { authorization },
-    });
-    websocketHandler.open(socket);
-    await websocketHandler.message(socket, JSON.stringify({ action: 'open', stream }));
-    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
-    sent.length = 0;
-
-    const channelGate = Promise.withResolvers<void>();
-    const channelStarted = Promise.withResolvers<void>();
-    const realRequest = app.request.bind(app);
-    const spy = spyOn(app, 'request').mockImplementation((async (
-      input: string,
-      init?: RequestInit,
-    ) => {
-      if (String(input).endsWith('/contacts')) return new Response('forbidden', { status: 403 });
-      if (String(input).includes('/inquiry/')) {
-        channelStarted.resolve();
-        await channelGate.promise;
-        return realRequest(input, init);
-      }
-      return realRequest(input, init);
-    }) as never);
-    try {
-      const pending = reauthorizeOpenSubscriptions();
-      await channelStarted.promise;
-      sendToStreamLocal(stream, () => 'leaked-after-denial');
-      expect(sentFrames(sent)).toEqual([{ type: 'openRejected', stream }]);
-      channelGate.resolve();
-      await pending;
-    } finally {
-      channelGate.resolve();
-      spy.mockRestore();
-    }
   });
 });

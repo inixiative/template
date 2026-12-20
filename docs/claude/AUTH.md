@@ -647,6 +647,7 @@ export const spoofMiddleware = async (c: Context<AppEnv>, next: Next) => {
   c.set('spoofedBy', user);
   c.header('x-spoofing-user-email', user.email);
   c.header('x-spoofed-user-email', spoofEmail);
+  c.header('x-spoofed-user-id', spoofedUser.id);
 
   await next();
 };

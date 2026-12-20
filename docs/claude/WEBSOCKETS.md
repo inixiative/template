@@ -260,7 +260,8 @@ same re-authorization as the periodic sweep (`reauthorizeAffectedSubscriptions` 
 Any committed update or delete of an identity, membership, token, entitlement or artifact permission
 row counts; the hook keeps no list of access columns, because an extra re-check only costs a probe.
 Rollbacks, creates (access is additive, so a new row takes none away) and bookkeeping writes
-(`NOOP_FIELDS`, such as a token's `lastUsedAt`) publish nothing.
+(`NOOP_FIELDS`, such as a token's `lastUsedAt`) publish nothing. Changed stored permission rules
+(`tenantPermissionRules`, `permissionRules`) count on any model that has them.
 
 The message carries `affectedUserIds`. Spoofing sockets and userless (token) sockets are always
 re-checked, because their authority comes from an actor other than their `userId`. When the affected
@@ -280,9 +281,8 @@ one is left alone. Delivery is not paused: a socket can receive frames between t
 end of its re-check, and a sent frame cannot be retracted. Channel frames carry no data (the refetch
 goes back through HTTP auth); a stream append in that window is the residual exposure. A lost
 message (Redis down, subscriber reconnecting) waits for the periodic sweep, which also catches
-time-based token and JWT expiry. User JWT rotation (`jwtVersion`) and two-factor enrollment
-(`twoFactorEnabled`) trigger re-authorization alongside membership, role, entitlement, artifact
-permission, and token changes.
+time-based token and JWT expiry. So do changes to the row a
+subscription is about, such as an inquiry's parties or a segment's owner.
 
 ### Ordering
 

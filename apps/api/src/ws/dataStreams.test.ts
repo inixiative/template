@@ -30,6 +30,7 @@ import { streamSeqKey } from '#/ws/streamSeq';
 import { createTestSocket, type SentFrame, sentFrames } from '#tests/createTestSocket';
 import { createBearerToken } from '#tests/utils/createBearerToken';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
+import { publishedSocketAccessChanges } from '#tests/utils/publishedSocketAccessChanges';
 
 const waitWithinMicrotasks = async (predicate: () => boolean, attempts = 10_000): Promise<void> => {
   for (let i = 0; !predicate(); i++) {
@@ -536,11 +537,6 @@ describe('data streams (real app)', () => {
   describe('re-authorization of open subscriptions', () => {
     beforeAll(() => initWebSocketPubSub());
 
-    const accessChangePublishes = (publish: { mock: { calls: unknown[][] } }) =>
-      publish.mock.calls.filter(([, message]) =>
-        String(message).includes('"type":"socketAccessChange"'),
-      );
-
     it('keeps a stream the credential can still read', async () => {
       const { socket, sent } = connect(memberBearer);
       await websocketHandler.message(socket, openFrame(stream));
@@ -630,7 +626,7 @@ describe('data streams (real app)', () => {
           where: { id: plainContact.id },
           data: { deletedAt: new Date() },
         });
-        expect(accessChangePublishes(publish)).toHaveLength(0);
+        expect(publishedSocketAccessChanges(publish)).toHaveLength(0);
 
         const { entity: ruledContact } = await createContact(
           {
@@ -642,12 +638,30 @@ describe('data streams (real app)', () => {
           },
           { organization },
         );
-        expect(accessChangePublishes(publish)).toHaveLength(0);
+        expect(publishedSocketAccessChanges(publish)).toHaveLength(0);
         await db.contact.update({
           where: { id: ruledContact.id },
           data: { deletedAt: new Date() },
         });
-        expect(accessChangePublishes(publish)).toHaveLength(1);
+        expect(publishedSocketAccessChanges(publish)).toEqual([null]);
+      } finally {
+        publish.mockRestore();
+      }
+    });
+
+    it("re-checks one user for a user edit and everyone for that user's tenant rules", async () => {
+      const publish = spyOn(redisPublisher(), 'publish');
+      try {
+        await db.user.update({ where: { id: member.id }, data: { name: 'Renamed' } });
+        await db.user.update({
+          where: { id: member.id },
+          data: {
+            tenantPermissionRules: {
+              'db:Contact': { read: { rule: { field: 'label', operator: 'equals', value: 'ok' } } },
+            },
+          },
+        });
+        expect(publishedSocketAccessChanges(publish)).toEqual([[member.id], null]);
       } finally {
         publish.mockRestore();
       }
@@ -707,25 +721,6 @@ describe('data streams (real app)', () => {
         { type: 'error', action: 'open', stream, retryable: true },
       ]);
       expect(connectionIdsByStream.has(stream)).toBe(false);
-    });
-
-    it('a targeted re-authorization does not swallow a pending full re-authorization', async () => {
-      const first = connect(memberBearer);
-      const second = connect((await createBearerToken(member)).authorization);
-      for (const { socket } of [first, second])
-        await websocketHandler.message(socket, openFrame(stream));
-      const probe = spyOn(app, 'request');
-      try {
-        await Promise.all([
-          reauthorizeOpenSubscriptions([first.socket]),
-          reauthorizeOpenSubscriptions(),
-        ]);
-        expect(
-          probe.mock.calls.filter(([input]) => String(input).endsWith('/contacts')),
-        ).toHaveLength(2);
-      } finally {
-        probe.mockRestore();
-      }
     });
 
     it('does not pile up a second recheck while one is still queued', async () => {

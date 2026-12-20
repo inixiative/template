@@ -12,8 +12,7 @@ import { type ModelName, modelNames } from '@template/db/utils/modelNames';
 export const hasDeletedAt = (modelName: string): boolean =>
   fieldOf(prismaMap, modelName, 'deletedAt') !== undefined;
 
-/** Whether a model stores per-row permission rules: it has a `permissionRules` column. */
-export const hasPermissionRules = (modelName: string): boolean =>
-  fieldOf(prismaMap, modelName, 'permissionRules') !== undefined;
-
-export const PERMISSION_RULES_MODELS: readonly ModelName[] = modelNames.filter(hasPermissionRules);
+/** The models that store per-row permission rules: they have a `permissionRules` column. */
+export const PERMISSION_RULES_MODELS: readonly ModelName[] = modelNames.filter(
+  (modelName) => fieldOf(prismaMap, modelName, 'permissionRules') !== undefined,
+);

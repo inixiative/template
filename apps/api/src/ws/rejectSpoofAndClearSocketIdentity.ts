@@ -6,18 +6,13 @@
  */
 import { sendTo } from '#/ws/delivery';
 import { setSocketIdentityAndDropSubscriptionsOnChange } from '#/ws/identity';
-import { wireChannelOf } from '#/ws/meChannel';
+import { rejectChannel } from '#/ws/rejectChannel';
 import { rejectDataStream } from '#/ws/rejectDataStream';
-import { unsubscribeFromChannel } from '#/ws/subscriptions';
 import type { WSSocket } from '#/ws/types';
 
 export const rejectSpoofAndClearSocketIdentity = (ws: WSSocket): void => {
   for (const stream of [...ws.data.streams]) rejectDataStream(ws, stream, 'rejected');
-  for (const channel of [...ws.data.channels]) {
-    const wireChannel = wireChannelOf(channel);
-    unsubscribeFromChannel(ws, channel);
-    sendTo(ws, { type: 'subscribeRejected', channel: wireChannel });
-  }
+  for (const channel of [...ws.data.channels]) rejectChannel(ws, channel, 'rejected');
   setSocketIdentityAndDropSubscriptionsOnChange(ws, null, {});
   sendTo(ws, { type: 'spoofRejected' });
 };

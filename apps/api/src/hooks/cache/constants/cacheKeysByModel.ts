@@ -4,17 +4,19 @@
  * @partOf primitive:caching
  * @uses infrastructure:prisma
  */
-import type { DbAction, ModelTypeMap, Prisma } from '@template/db';
-import { cacheKey, isBindableOwnerModel } from '@template/db';
-import type { HookRow } from '#/hooks/shared/hookRows';
-import { isTenantPermissionRulesChange } from '#/hooks/shared/permissionRulesChange';
+import type { ModelTypeMap, Prisma } from '@template/db';
+import { cacheKey } from '@template/db';
 import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
 import { ownerRootCacheKey } from '#/modules/artifact/services/artifactOwner';
 
 type CacheKeysByModel = { [M in Prisma.ModelName]?: (r: ModelTypeMap[M]) => string[] };
 
 export const cacheKeysByModel: CacheKeysByModel = {
-  User: (r) => [cacheKey('user', r.id), cacheKey('user', { email: r.email })],
+  User: (r) => [
+    cacheKey('user', r.id),
+    cacheKey('user', { email: r.email }),
+    ...(r.tenantPermissionRules != null ? [tenantPermissionRulesCacheKey('User')] : []),
+  ],
 
   Token: (r) => [cacheKey('token', { keyHash: r.keyHash }), cacheKey('token', r.id)],
 
@@ -39,7 +41,11 @@ export const cacheKeysByModel: CacheKeysByModel = {
     cacheKey('setting', { resourceModel: r.resourceModel, resourceId: r.resourceId }),
   ],
 
-  Organization: (r) => [cacheKey('organization', r.id), cacheKey('organization', { slug: r.slug })],
+  Organization: (r) => [
+    cacheKey('organization', r.id),
+    cacheKey('organization', { slug: r.slug }),
+    ...(r.tenantPermissionRules != null ? [tenantPermissionRulesCacheKey('Organization')] : []),
+  ],
 
   OrganizationUser: (r) => [
     cacheKey('organizationUser', r.id),
@@ -52,6 +58,7 @@ export const cacheKeysByModel: CacheKeysByModel = {
     cacheKey('space', { organizationId: r.organizationId, id: r.id }),
     cacheKey('space', { organizationId: r.organizationId, slug: r.slug }),
     cacheKey('organization', r.organizationId, ['spaces']),
+    ...(r.tenantPermissionRules != null ? [tenantPermissionRulesCacheKey('Space')] : []),
   ],
 
   SpaceUser: (r) => [
@@ -108,12 +115,3 @@ export const cacheKeysForRecord = (
   if (!fn) return [];
   return fn(record);
 };
-
-export const cacheKeysForChange = (
-  model: Prisma.ModelName,
-  action: DbAction,
-  pair: { previous?: HookRow; result?: HookRow },
-): string[] =>
-  isBindableOwnerModel(model) && isTenantPermissionRulesChange(action, pair)
-    ? [tenantPermissionRulesCacheKey(model)]
-    : [];

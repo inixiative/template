@@ -166,11 +166,7 @@ export {
   fetchRuleReferenceTargetsDeletedAtForUpdate,
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
-export {
-  hasDeletedAt,
-  hasPermissionRules,
-  PERMISSION_RULES_MODELS,
-} from './utils/fieldMetadata';
+export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
 export { isUniqueConstraintError } from './utils/isUniqueConstraintError';
