@@ -109,6 +109,7 @@ import { readRoute, createRoute, updateRoute, deleteRoute, actionRoute } from '#
 | `selfAuthorized` | SelfAuthorizedRouteId | Marks a route whose controller/service authorizes itself; must match its `operationId` in `modules/selfAuthorizedRoutes/` |
 | `forbid` | RouteForbid | Forbids specific credential or transport kinds (`tokens`, `jwt`, `spoof`, `batch`) |
 | `rateLimits` | MiddlewareHandler[] | Ordered route-specific rate limiters run after `forbid` and before resource loading / permission checks |
+| `requireRecentTwoFactor` | `true` | Requires a fresh `twoFactorVerifiedAt` claim when 2FA is active (`assertRecentTwoFactor`, requires `forbid: { tokens: true }`, emits `x-require-recent-two-factor: true`) |
 | `skipId` | boolean | Omit `:id` param from path |
 | `bodySchema` | ZodSchema | Request body validation (no object-level `.refine()`; route build throws) |
 | `bodyRefinement` / `queryRefinement` / `paramsRefinement` | `(value, ctx) => void` | Cross-field checks on the validated body/query/params, run before the controller; not in OpenAPI/SDK |
@@ -1083,7 +1084,7 @@ createRoute({
 
 Every route declares exactly one of these; omitting a declaration, combining two, passing `undefined` / `public: false`, passing `submodelPermission` without `submodel`, or passing a `selfAuthorized` key that does not match the route's `operationId` throws when the route is built. A route never lists `validatePermission` or `validateSubmodelPermission` manually (`scripts/ci/rules/no-manual-permission-middleware.sh` enforces this across `apps/api/src`).
 
-Why: a check a route can forget is a check nothing can count. Each declaration is published in the OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-public`, `x-self-authorized: <category>`, beside `x-forbid-*`), and `routes/openapiSecurity.test.ts` reads the spec of the mounted app: every non-admin/non-internal operation must carry exactly one authorization extension, `/api/admin` and `/api/internal` operations must carry none, and every key in `modules/selfAuthorizedRoutes/` must match a mounted operation (stale entries fail too).
+Why: a check a route can forget is a check nothing can count. Each declaration is published in the OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-public`, `x-self-authorized: <category>`, beside `x-forbid-*` and `x-require-recent-two-factor`), and `routes/openapiSecurity.test.ts` reads the spec of the mounted app: every non-admin/non-internal operation must carry exactly one authorization extension, `/api/admin` and `/api/internal` operations must carry none, and every key in `modules/selfAuthorizedRoutes/` must match a mounted operation (stale entries fail too).
 
 Self-authorized routes are split into one file per category under `modules/selfAuthorizedRoutes/` (ordered by module within each file, with category injected by `registry.ts`): `filteredList`, `granteeCheckedList`, `bodyScoped`, `entitlementWriter`, `transition`, `authenticatedOnly`, and `rootCreate`.
 
@@ -1094,10 +1095,11 @@ Route middleware executes in a fixed order in `prepareMiddleware`:
 1. `meResourceMiddleware` (for `model: Modules.me`) — rejects unauthenticated callers (`401`) and binds `c.resource`
 2. `routeConfigSetter` — attaches the OpenAPI route config to context
 3. `forbid` — credential-kind gates (`tokens`, `jwt`, `spoof`, `batch`), so refused tokens/spoofs cannot exhaust a person's per-user rate-limit buckets
-4. `rateLimits` — ordered route-specific limiters (`authRateLimit`, `credentialChangeRateLimit`, `twoFactorRateLimit`), run ahead of DB loads, permission checks, and step-up 2FA
+4. `rateLimits` — ordered route-specific limiters (`authRateLimit`, `credentialChangeRateLimit`, `twoFactorRateLimit`), run ahead of DB loads, permission checks, and recent 2FA checks
 5. `includeDeleted` → `resourceContextMiddleware` → `filterLens` — loads the target record
 6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validatePermission` / `validateSubmodelPermission`
-7. `middleware` — route-specific post-authorization middleware (such as `requireRecentTwoFactorMiddleware()` or `batchExecute`'s `validateAuthenticatedMiddleware`)
+7. `routeTwoFactorMiddleware` (`requireRecentTwoFactor: true`) — runs `assertRecentTwoFactor` when declared (requires `forbid: { tokens: true }`), and emits `x-require-recent-two-factor: true` in OpenAPI
+8. `middleware` — route-specific post-authorization middleware (such as `batchExecute`'s `validateAuthenticatedMiddleware`)
 
 ```typescript
 actionRoute({
@@ -1107,7 +1109,7 @@ actionRoute({
   forbid: { tokens: true, spoof: true, batch: true },
   permission: UserAction.manageTwoFactor,
   rateLimits: [credentialChangeRateLimit, twoFactorRateLimit],
-  middleware: [requireRecentTwoFactorMiddleware()],
+  requireRecentTwoFactor: true,
 });
 ```
 

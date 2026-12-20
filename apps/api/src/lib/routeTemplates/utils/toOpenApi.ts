@@ -49,6 +49,7 @@ const BUILDER_ONLY_MAP = {
   includeDeleted: true,
   forbid: true,
   rateLimits: true,
+  requireRecentTwoFactor: true,
   permission: true,
   submodelPermission: true,
   public: true,
@@ -57,12 +58,17 @@ const BUILDER_ONLY_MAP = {
 
 const BUILDER_ONLY_KEYS = Object.keys(BUILDER_ONLY_MAP) as readonly BuilderOnlyKey[];
 
-export const toOpenApi = <T extends RouteConfig & Pick<RouteArgs, 'forbid' | AuthorizationKey>>(
+export const toOpenApi = <
+  T extends RouteConfig & Pick<RouteArgs, 'forbid' | 'requireRecentTwoFactor' | AuthorizationKey>,
+>(
   route: T,
 ): Omit<T, BuilderOnlyKey> => {
   const extensions: Record<string, unknown> = {};
   for (const key of FORBID_KEYS) {
     if (route.forbid?.[key]) extensions[FORBID_OPENAPI_EXTENSIONS[key]] = true;
+  }
+  if (route.requireRecentTwoFactor === true) {
+    extensions['x-require-recent-two-factor'] = true;
   }
   for (const key of AUTHORIZATION_KEYS) {
     const value = route[key];
