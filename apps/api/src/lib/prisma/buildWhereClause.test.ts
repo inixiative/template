@@ -1167,7 +1167,7 @@ describe('buildWhereClause', () => {
       );
     });
 
-    it('rejects unknown sibling keys, non-insensitive mode, reserved capability tokens, empty/overlong terms, and >10 predicates with 400', () => {
+    it('rejects unknown sibling keys, non-insensitive mode, reserved capability tokens, empty/overlong terms, and >3 predicates with 400', () => {
       const expect400 = (fn: () => unknown, pattern: RegExp) => {
         try {
           fn();
@@ -1234,24 +1234,24 @@ describe('buildWhereClause', () => {
         () =>
           buildWhereClause({
             filterLens: TRIGRAM_LENS,
-            searchFields: { name: { wordSimilar: 'a'.repeat(101) } },
+            searchFields: { name: { wordSimilar: 'a'.repeat(51) } },
             searchOperators: ['wordSimilar'],
           }),
-        /at most 100 characters/,
+        /at most 50 characters/,
       );
 
-      const elevenGroups: Record<string, { name: { wordSimilar: string } }> = {};
-      for (let i = 0; i < 11; i += 1) {
-        elevenGroups[String(i)] = { name: { wordSimilar: `term${i}` } };
+      const fourGroups: Record<string, { name: { wordSimilar: string } }> = {};
+      for (let i = 0; i < 4; i += 1) {
+        fourGroups[String(i)] = { name: { wordSimilar: `term${i}` } };
       }
       expect400(
         () =>
           buildWhereClause({
             filterLens: TRIGRAM_LENS,
-            searchFields: { OR: elevenGroups },
+            searchFields: { OR: fourGroups },
             searchOperators: ['wordSimilar'],
           }),
-        /At most 10 trigram similarity predicates/,
+        /At most 3 trigram similarity predicates/,
       );
     });
   });

@@ -31,7 +31,9 @@ export const SCALAR_FIELD_OPERATORS = [
 // Not enabled by default on String fields — routes opt in via `searchOperators` and only
 // columns registered in `TRIGRAM_FIELDS` accept them.
 export const TRIGRAM_FIELD_OPERATORS = ['similar', 'wordSimilar'] as const;
-export const MAX_TRIGRAM_TERM_LENGTH = 100;
+// Scoring every row by similarity costs far more than `contains`, so a request gets few and short ones.
+export const MAX_TRIGRAM_TERM_LENGTH = 50;
+export const MAX_TRIGRAM_PREDICATES = 3;
 
 export const FIELD_OPERATORS = [
   ...ARRAY_FIELD_OPERATORS,

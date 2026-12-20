@@ -73,7 +73,7 @@ describe('paginate — a route that lists searchOperators', () => {
   it.each([
     ['an operator the route does not list', 'searchFields[name][similar]=Hamiltn'],
     ['a blank term', 'searchFields[name][wordSimilar]=%20'],
-    ['a term over 100 characters', `searchFields[name][wordSimilar]=${'a'.repeat(101)}`],
+    ['a term over 50 characters', `searchFields[name][wordSimilar]=${'a'.repeat(51)}`],
     [
       'a relation operator on a plain field',
       'searchFields[name][wordSimilar]=Hamiltn&searchFields[name][some]=bad',

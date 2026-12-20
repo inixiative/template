@@ -79,3 +79,6 @@ export const isValidOperatorForField = (
   operator: string,
   options?: ValidOperatorsOptions,
 ): boolean => validOperatorsForField(field, options).includes(operator);
+
+export const fieldKindLabel = (field: FieldEntry): string =>
+  field.kind === 'enum' ? 'enum' : field.type;
