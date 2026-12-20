@@ -535,6 +535,21 @@ describe('buildWhereClause', () => {
       ).toEqual({ AND: [{ tokens: { some: { AND: conditions } } }] });
     });
 
+    it('keeps a nullable list case-insensitive beside another operator', () => {
+      const insensitive = { mode: 'insensitive' };
+      expect(
+        buildWhereClause({
+          filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
+          searchFields: { name: { in: ['alice', null], startsWith: 'a', ...insensitive } },
+        }),
+      ).toEqual({
+        AND: [
+          { name: { startsWith: 'a', ...insensitive } },
+          { OR: [{ name: { in: ['alice'], ...insensitive } }, { name: null }] },
+        ],
+      });
+    });
+
     it('splits a NULL out of `in` on the same related row', () => {
       const filterLens = {
         parent: lensFor('User'),

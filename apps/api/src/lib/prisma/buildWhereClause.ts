@@ -22,7 +22,7 @@ import {
   TRIGRAM_FIELD_OPERATORS,
   type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
-import { isEmpty, mapValues, omit, pickBy } from 'lodash-es';
+import { isEmpty, mapValues, omit, pick } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { buildSearchPath } from '#/lib/prisma/buildSearchPath';
 import { buildTrigramFilters, type ModelField } from '#/lib/prisma/buildTrigramFilters';
@@ -97,7 +97,7 @@ const conditionsOfField = (
   const list = value.in.filter((member) => member !== null);
   const besideList = omit(value, 'in');
   const isListAlone = isEmpty(omit(besideList, 'mode'));
-  const listed = { [key]: isListAlone ? { ...value, in: list } : { in: list } };
+  const listed = { [key]: { ...pick(value, 'mode'), in: list } };
   const listOrNull = { OR: [listed, { [key]: null }] };
   return isListAlone ? [listOrNull] : [{ [key]: besideList }, listOrNull];
 };
