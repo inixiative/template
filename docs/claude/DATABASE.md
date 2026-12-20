@@ -25,6 +25,7 @@
   - [DateTime Fields](#datetime-fields)
   - [Enum Naming](#enum-naming)
   - [Trigram Search Indexes](#trigram-search-indexes)
+  - [Managed DDL](#managed-ddl)
   - [Reference Data (Code, Not Rows)](#reference-data-code-not-rows)
 - [Model Utilities](#model-utilities)
   - [PascalCase (ModelName)](#pascalcase-modelname)
@@ -376,7 +377,31 @@ enum InquiryType {
 
 Searchable text columns (`User.{email,name,displayName}`, `Organization.{name,slug}`, `Space.{name,slug}`, `Project.name`, `Contact.{valueKey,label}`, `Artifact.name`, `Integration.name`, `IntegrationFamily.name`, `IntegrationResource.name`, `Segment.{name,description}`, `Setting.{key,valueText}`, `Tag.name`, `TagCategory.name`, `EmailTemplate.{name,subject,slug}`, `EmailComponent.slug`, `Token.name`) carry PostgreSQL trigram GIN indexes (`pg_trgm`, using `@@index([column(ops: raw("gin_trgm_ops"))], type: Gin, map: "<Model>_<column>_trgm_idx")`) so case-insensitive `contains` (`ILIKE '%…%'`) and trigram similarity queries use bitmap index scans instead of sequential scans.
 
-Required PostgreSQL extensions and non-Prisma DDL (the managed DDL: check constraints, expression indexes, exclusion constraints) live in `packages/db/prisma/ddl.ts`, managed by `@inixiative/prisma-ddl/postgresql`. `packages/db/scripts/runPrisma.ts` wraps Prisma schema and migration commands (`packages/db/package.json` `db:push`/`db:migrate`/`db:deploy`, `scripts/db/push-local.sh`, `scripts/db/release.sh`): `db push` runs `ddl.ensureExtensions` before Prisma and `ddl.sync(..., { replaceChanged: true, prune: true })` + `ddl.verifyOrThrow` after (refusing `--force-reset` up front); `migrate deploy` and `migrate dev` run `ddl.verifyOrThrow` after Prisma (not with `--create-only`), and install nothing first, so it proves the migrations carry every extension and managed object. `bun run --cwd packages/db db:verify` runs `ddl.verifyOrThrow` standalone (and launch baselining checks it alongside `prisma migrate diff`). Because `prisma db push --force-reset` drops and recreates `public` (removing extensions installed there) inside Prisma before creating indexes, reset locally via `bun run reset:db`. Baseline migrations include extensions and managed DDL, so they replay on a shadow database. Every migration that carries managed DDL keeps what it changed as `ddl.change.json` in its folder; replayed in order, those files give the managed DDL the migrations produce. When `ddl.ts` differs from that in a way that needs SQL, `bun run db:migrate` has Prisma create the migration, adds the managed DDL to it, saves its change, then applies it (`--create-only` stops before applying). A change that needs none, such as no longer declaring an extension, creates no migration. Merged branches need no repair, and deleting an unapplied migration drops its DDL with it. A fork that launched before `ddl.ts` gets all of its managed DDL in its next migration. Three cases stop `db:migrate` with an error: a managed object already pushed with `db push` (reset the local database first); a managed object Prisma dropped with its column (add its `CREATE` to the migration that recreates the column); and a Prisma change that fails on existing rows, such as a new required column, in the same run as a DDL change (delete the migration it wrote, then fix the schema). Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN index never collides with a B-tree `@@index([column])` on the same column.
+Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN index never collides with a B-tree `@@index([column])` on the same column.
+
+### Managed DDL
+
+PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma/ddl.ts`, managed by `@inixiative/prisma-ddl/postgresql`. `packages/db/scripts/runPrisma.ts` wraps every Prisma command that changes a database:
+
+| Command | What the wrapper adds |
+|---|---|
+| `db push` | Installs the extensions first, then creates, replaces and drops managed objects to match `ddl.ts`, and verifies. Refuses `--force-reset`, which drops `public` and its extensions before Prisma creates the indexes that need them: use `bun run reset:db`. |
+| `migrate dev` (`bun run db:migrate`) | When `ddl.ts` changed in a way that needs SQL, adds it to the migration Prisma creates, then applies and verifies. `--create-only` stops before applying. |
+| `migrate deploy` (`bun run db:deploy`) | Verifies after Prisma. It installs nothing first, so it proves the migrations carry everything. |
+
+`bun run --cwd packages/db db:verify` verifies on its own, and Launch runs it beside `prisma migrate diff`.
+
+**Migrations.** Each migration that carries managed DDL keeps what it changed as `ddl.change.json` in its folder. Replayed in order, those files give the managed DDL the migrations produce, which is what `ddl.ts` is compared with. Deleting a migration that was never applied drops its DDL with it. A change that needs no SQL, such as no longer declaring an extension, creates no migration. A fork that launched before `ddl.ts` gets all of its managed DDL in its next migration. `namespace` and `schema` cannot change after launch.
+
+**Merged branches.** Branches that changed different objects need no repair. When both touched the same object, check the merged migrations: delete a duplicate add, and if a deployed database got the older change last, write a migration that restores the one you want.
+
+**When `db:migrate` stops with an error:**
+
+| Cause | Fix |
+|---|---|
+| The object is already there from `db push` | Empty the local database and replay the migrations: `bun run with local api bun run --cwd packages/db prisma migrate reset`. Not `reset:db`, which pushes again. |
+| Existing rows break a new check, or a Prisma change such as a new required column | Delete the migration it wrote, fix the schema or the rows, and empty the local database the same way. |
+| Prisma dropped the object with its column | Copy the object's `CREATE` and the `DO` block after it into the migration that recreates the column. |
 
 ### Reference Data (Code, Not Rows)
 

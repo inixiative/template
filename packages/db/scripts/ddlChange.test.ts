@@ -50,6 +50,28 @@ describe('replaying the DDL change each migration saved', () => {
     expect(replayed?.extensions).toEqual(['pg_trgm']);
   });
 
+  it('takes the last change when two branches touched the same object', () => {
+    const check = (sql: string) => define({ User: { checkConstraints: { a: sql } } });
+    const [older, newer] = [check('"a" > 1'), check('"a" > 2')];
+    expect(replay(baseline, since(older), since(newer))?.tables).toEqual(newer.definition.tables);
+    expect(replay(baseline, since(user()), since(newer))?.tables).toEqual(newer.definition.tables);
+    expect(replay(baseline, since(newer), since(user()))?.tables).toEqual({});
+  });
+
+  it('holds one object when a name moved between a check and an exclusion', () => {
+    const exclusion = define({
+      User: { exclusionConstraints: { a: { elements: ['"a" WITH ='] } } },
+    });
+    const changedCheck = define({ User: { checkConstraints: { a: '"a" > 2' } } });
+    const merged = replay(baseline, since(exclusion), since(changedCheck));
+    expect(merged?.tables).toEqual(changedCheck.definition.tables);
+  });
+
+  it('keeps names an object prototype also has', () => {
+    const odd = define({ toString: { checkConstraints: checks('constructor', 'valueOf') } });
+    expect(replay(ddlChangeSince(null, odd.definition))?.tables).toEqual(odd.definition.tables);
+  });
+
   it('has nothing to replay before any migration saved a change', () => {
     expect(replay()).toBeNull();
   });
