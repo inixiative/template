@@ -10,7 +10,6 @@ kanban
   Backlog
     AUTH-006-webhook-tenant-isolation
     AUTH-007-user-one-writer
-    AUTH-005-websocket-permission-change-interruption
     FEAT-017-audit-log-hardening-lineage-and-explorer
     FEAT-019-extensible-actor-attribution
     FEAT-016-inquiry-lineage-and-nesting
@@ -21,6 +20,7 @@ kanban
     API-001-idempotency-and-safe-retries
     API-003-cursor-pagination-mode
     API-005-route-permission-tags
+    API-006-public-vs-private-openapi-and-sdk
     INFRA-006-tenant-isolation-test-matrix
     INFRA-007-data-lifecycle-retention-export-delete
     INFRA-008-disaster-recovery-and-restore-drills
@@ -115,7 +115,6 @@ kanban
 
 **Security & Encryption:**
 - [AUTH-006: Webhook Tenant Isolation](./AUTH-006-webhook-tenant-isolation.md) - High-priority confirmed defect: scope recipients and payloads to the subscription owner's authorized records
-- [AUTH-005: WebSocket Permission Changes](./AUTH-005-websocket-permission-change-interruption.md) - Event-driven subscription interruption; deferred scaffolding follow-up, tracked in GitHub #126
 - [FEAT-013: Encryption](./FEAT-013-encryption.md) - Key escrow/backup, lifecycle management, feature visibility
 
 **AI Developer Experience:**
@@ -164,14 +163,14 @@ kanban
 
 ## Quick Stats
 
-- **Total Backlog Items**: 37
+- **Total Backlog Items**: 36
 - **Polish**: 3
 - **Enterprise**: 2
 - **Financial**: 2
 - **Communication**: 3
 - **Infrastructure**: 10
 - **Audit & Compliance**: 1
-- **Security & Encryption**: 3
+- **Security & Encryption**: 2
 - **AI Developer Experience**: 2
 - **Frontend Architecture**: 3
 - **Documentation & Discovery**: 2

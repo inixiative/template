@@ -68,10 +68,11 @@ See [DATABASE.md](DATABASE.md#seeding) for full seed documentation.
 ### Code Quality
 
 ```bash
-bun run lint          # Check
-bun run lint:fix      # Fix
-bun run format        # Format
-bun run test          # Run tests
+bun run lint            # Check
+bun run lint:fix        # Fix
+bun run format          # Format
+bun run check:lockfile  # Verify bun.lock matches package manifests without installing
+bun run test            # Run tests
 ```
 
 ### Environment

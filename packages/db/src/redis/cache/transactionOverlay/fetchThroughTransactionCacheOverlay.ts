@@ -35,7 +35,10 @@ export const fetchThroughTransactionCacheOverlay = <T>(
     if (!isWrittenInTransaction(overlay, key)) {
       const cached = await fetchCachedValue<T>(redis, key);
       setResult(cached.result);
-      if (cached.result === 'hit') return cached.value;
+      if (cached.result === 'hit') {
+        overlay.values.set(key, { payload: cached.payload, generation: null, ttlSeconds: 0 });
+        return cached.value;
+      }
     }
 
     const generation = await fetchCacheGeneration(redis, key);

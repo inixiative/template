@@ -13,6 +13,7 @@ export const organizationUserUpdateManySettingsRoute = updateRoute({
   model: Modules.organizationUser,
   submodel: Modules.setting,
   many: true,
+  selfAuthorized: 'organizationUserUpdateManySettings',
   bodySchema: settingUpsertItemSchema,
   responseSchema: SettingScalarSchema,
   description:

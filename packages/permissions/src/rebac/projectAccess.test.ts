@@ -3,9 +3,9 @@ import type { HydratedRecord } from '@template/db';
 import { OperateAccess, ReadAccess, Role } from '@template/db/generated/client/enums';
 import {
   ActorModel,
+  applyPermissions,
   createPermissions,
   type EntitlementEntry,
-  installPermissions,
   type Permix,
 } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
@@ -80,7 +80,7 @@ const principal = async (spec: PrincipalSpec = {}): Promise<Permix> => {
       ? [{ id: `su-${spec.userId ?? 'anon'}`, spaceId: space.id, role: spec.spaceRole }]
       : [],
   );
-  await installPermissions(permix, [
+  await applyPermissions(permix, [
     ...entries,
     ...(spec.entitlements?.length
       ? [{ entries: spec.entitlements, owner: organizationOwnerPermissions(org.id) }]
@@ -523,7 +523,7 @@ describe('db:Project access (ReadAccess × OperateAccess)', () => {
     const owner = await principal({ userId: uOwner.id });
     const other = await principal({ userId: uOutsider.id });
     const viewerToken = createPermissions();
-    await installPermissions(viewerToken, [
+    await applyPermissions(viewerToken, [
       { entries: [{ resource: 'db:User', id: uOwner.id, actions: { read: true } }] },
     ]);
     viewerToken.setActor({

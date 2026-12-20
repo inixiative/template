@@ -6,8 +6,12 @@
  */
 import type { RouteConfig, z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
+import type { Action } from '@template/permissions/client';
+import type { ActionRule } from '@template/permissions/rebac';
 import type { TrigramFieldOperator } from '@template/shared/bracketQuery';
+import type { MiddlewareHandler } from 'hono';
 import type { Module } from '#/modules/modules';
+import type { SelfAuthorizedRouteId } from '#/modules/selfAuthorizedRoutes';
 
 export type ZodSchema = z.ZodObject<Record<string, z.ZodType>>;
 
@@ -24,7 +28,10 @@ export type RouteForbid = {
   batch?: boolean;
 };
 
-export type RouteArgs = Omit<RouteConfig, 'path' | 'method' | 'responses' | 'request'> & {
+export type RouteArgs = Omit<
+  RouteConfig,
+  'path' | 'method' | 'responses' | 'request' | 'operationId'
+> & {
   model: Module;
   submodel?: Module;
   action?: string;
@@ -46,4 +53,87 @@ export type RouteArgs = Omit<RouteConfig, 'path' | 'method' | 'responses' | 'req
   searchOperators?: readonly TrigramFieldOperator[];
   includeDeleted?: boolean;
   forbid?: RouteForbid;
+  rateLimits?: readonly MiddlewareHandler[];
+  requireRecentTwoFactor?: true;
+  permission?: ActionRule;
+  submodelPermission?: Action;
+  public?: true;
+  selfAuthorized?: SelfAuthorizedRouteId;
 };
+
+/** Checks a ReBAC action or rule on the route's loaded record (`validatePermission`). */
+export type RecordPermissionAuthorization = {
+  permission: ActionRule;
+  submodelPermission?: never;
+  public?: never;
+  selfAuthorized?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Checks a ReBAC action on a pseudo submodel record placed under the loaded owner (`validateSubmodelPermission`). */
+export type SubmodelPermissionAuthorization = {
+  submodel: Module;
+  submodelPermission: Action;
+  permission?: never;
+  public?: never;
+  selfAuthorized?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Intentionally answers without authentication or permission checks (emits `x-public: true`). */
+export type PublicRouteAuthorization = {
+  public: true;
+  requireRecentTwoFactor?: never;
+  permission?: never;
+  submodelPermission?: never;
+  selfAuthorized?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Authorized in the controller or service; must match an entry in `modules/selfAuthorizedRoutes` (`x-self-authorized: <category>`). */
+export type SelfAuthorizedRouteAuthorization = {
+  selfAuthorized: SelfAuthorizedRouteId;
+  permission?: never;
+  submodelPermission?: never;
+  public?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Platform superadmin-only route (`validateSuperadmin`, mounted under `/api/admin`). */
+export type AdminRouteAuthorization = {
+  admin: true;
+  internal?: false;
+  permission?: never;
+  submodelPermission?: never;
+  public?: never;
+  selfAuthorized?: never;
+};
+
+/** Internal service-to-service route authenticated by `x-internal-secret` (`validateInternalSecret`, mounted under `/api/internal`). */
+export type InternalRouteAuthorization = {
+  internal: true;
+  requireRecentTwoFactor?: never;
+  admin?: false;
+  permission?: never;
+  submodelPermission?: never;
+  public?: never;
+  selfAuthorized?: never;
+};
+
+export type RouteTwoFactorRequirement =
+  | { requireRecentTwoFactor?: never }
+  | { requireRecentTwoFactor: true; forbid: RouteForbid & { tokens: true; jwt?: false } };
+
+export type RouteAuthorization = (
+  | RecordPermissionAuthorization
+  | SubmodelPermissionAuthorization
+  | PublicRouteAuthorization
+  | SelfAuthorizedRouteAuthorization
+  | AdminRouteAuthorization
+  | InternalRouteAuthorization
+) &
+  RouteTwoFactorRequirement;

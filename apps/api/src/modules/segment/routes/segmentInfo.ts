@@ -11,6 +11,7 @@ import { segmentInfoResponseSchema } from '#/modules/segment/schemas/segmentInfo
 export const segmentInfoRoute = readRoute({
   model: Modules.segment,
   action: 'info',
+  public: true,
   skipId: true,
   responseSchema: segmentInfoResponseSchema,
   description:

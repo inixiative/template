@@ -4,68 +4,39 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:authz
  */
-import { hydrateMany, type Prisma } from '@template/db';
-import type { Artifact, ArtifactPermission } from '@template/db/generated/client/client';
+import { andWhere } from '@inixiative/json-rules';
+import type { Prisma } from '@template/db';
 import { ArtifactKind } from '@template/db/generated/client/enums';
-import { check } from '@template/permissions/rebac';
-import type { Context } from 'hono';
 import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
 import {
-  accessibleArtifactWhereForOwner,
-  type OwnerArtifactAccessProbe,
-} from '#/modules/artifact/queries/accessibleArtifactWhere';
-import {
-  contextArtifactOwner,
-  type OwnerRef,
-  ownerColumns,
-} from '#/modules/artifact/services/artifactOwner';
-import type { AppEnv } from '#/types/appEnv';
-
-type ArtifactWithPermissions = Artifact & { artifactPermissions: ArtifactPermission[] };
-
-const includeArtifactList = {
-  artifactPermissions: { orderBy: { createdAt: 'asc' as const } },
-} satisfies Prisma.ArtifactInclude;
+  fetchAdmittedRecordsWhere,
+  fetchSubmodelAdmittedRecordsWhere,
+} from '#/lib/prisma/admittedRecordsWhere';
 
 export const defaultOrderBy = <T>(
   c: ValidatedContext<'query', { orderBy?: string[] }>,
   fallback: T,
 ): T | undefined => (validatedQuery(c).orderBy?.length ? undefined : fallback);
 
-export const ownerArtifactsWhere = async (
-  c: Context<AppEnv>,
-  owner: OwnerRef,
-  probed?: OwnerArtifactAccessProbe,
-): Promise<Prisma.ArtifactWhereInput> => {
-  const ownerWhere: Prisma.ArtifactWhereInput = {
-    kind: { not: ArtifactKind.root },
-    ...ownerColumns(owner),
+export const ownerArtifactsQuery = async (c: ValidatedContext<'query', { orderBy?: string[] }>) => {
+  const [admittedReadWhere, admittedManageWhere] = await Promise.all([
+    fetchSubmodelAdmittedRecordsWhere(c),
+    fetchAdmittedRecordsWhere(c, 'artifact', 'manage'),
+  ]);
+
+  return {
+    where: andWhere([
+      { kind: { not: ArtifactKind.root } },
+      admittedReadWhere,
+    ]) as Prisma.ArtifactWhereInput,
+    include: {
+      artifactPermissions: {
+        ...(Object.keys(admittedManageWhere).length > 0
+          ? { where: { artifact: admittedManageWhere as Prisma.ArtifactWhereInput } }
+          : {}),
+        orderBy: { createdAt: 'asc' as const },
+      },
+    } satisfies Prisma.ArtifactInclude,
+    orderBy: defaultOrderBy(c, { name: 'asc' as const }),
   };
-  const accessWhere = await accessibleArtifactWhereForOwner(c, owner, probed);
-  return accessWhere ? { AND: [ownerWhere, accessWhere] } : ownerWhere;
-};
-
-export const ownerArtifactsQuery = async (
-  c: ValidatedContext<'query', { orderBy?: string[] }>,
-) => ({
-  where: await ownerArtifactsWhere(c, contextArtifactOwner(c)),
-  include: includeArtifactList,
-  orderBy: defaultOrderBy(c, { name: 'asc' as const }),
-});
-
-export const shapeAccessibleArtifacts = async (
-  c: Context<AppEnv>,
-  rows: ArtifactWithPermissions[],
-): Promise<ArtifactWithPermissions[]> => {
-  if (!c.get('user') && !c.get('token')) {
-    return rows.map((row) => ({ ...row, artifactPermissions: [] }));
-  }
-  const permix = c.get('permix');
-  const hydratedRows = await hydrateMany('artifact', rows);
-  return rows.flatMap((row, index) => {
-    const hydrated = hydratedRows[index]!;
-    if (!check(permix, 'artifact', hydrated, 'read')) return [];
-    const canManage = check(permix, 'artifact', hydrated, 'manage');
-    return [{ ...row, artifactPermissions: canManage ? row.artifactPermissions : [] }];
-  });
 };

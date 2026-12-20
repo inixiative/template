@@ -6,6 +6,9 @@
  */
 export type {
   ActionRule,
+  AdditionalRules,
+  AdmittedActors,
+  AdmittedRecordsOptions,
   RelationCheck,
   ResourcePermission,
   RuleCheck,

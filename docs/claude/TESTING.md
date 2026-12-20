@@ -132,7 +132,7 @@ Why: the dependency inference depends on it. A factory infers a dependency from 
 ```typescript
 import { buildUser, createUser } from '@template/db/test';
 
-// build - in-memory only, no database write (fast, for unit tests)
+// build - in-memory only, no database reads or writes
 const { entity: user } = await buildUser();
 
 // create - persists to database (for integration tests)
@@ -140,6 +140,19 @@ const { entity: user } = await createUser();
 ```
 
 Both have same signature: `(overrides?, context?) => Promise<{ entity, context }>`
+
+When a record carries keys from another owner, pass the matching built parent.
+For example, `buildToken({ ownerModel: 'Integration' }, { integration })`
+takes its organization and user keys from that integration. A bare integration
+ID cannot supply those keys. Missing or mismatched parents fail the build.
+For two different parents of the same kind, pass the built rows directly on
+their relations, such as `sourceIntegration` and `targetIntegration` on an
+inquiry. A direct parent applies to its own relation. Persisted factories
+still resolve the authoritative row, including tombstones.
+
+To reject even a caught database read, run the in-memory tests in a separate
+process from `packages/db` with
+`bun test --preload ./src/test/forbidDatabase.ts src/test/buildWithoutDatabase.test.ts src/test/factory.test.ts src/test/dependencyInference.test.ts`.
 
 ### Serialization for API/UI-Shaped Assertions
 

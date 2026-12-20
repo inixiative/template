@@ -5,7 +5,7 @@
  * @uses infrastructure:redis
  */
 
-import type { Identifier } from '@inixiative/field-map';
+import { type Identifier, separatedKey } from '@inixiative/field-map';
 import { toLensSelect } from '@inixiative/json-rules';
 import { declaredListsOf, lensesAtListItem } from '@inixiative/permissions';
 import { db } from '@template/db/client';
@@ -99,7 +99,7 @@ export const fetchCachedRecordsWithTargetEntitlements = async <T extends Hydrate
       for (const key of missedKeys) {
         const where = whereByKey.get(key)!;
         const columns = Object.keys(where).sort();
-        const signature = columns.join('\0');
+        const signature = separatedKey(...columns);
         let group = groups.get(signature);
         if (!group) {
           group = { columns, wheres: [] };

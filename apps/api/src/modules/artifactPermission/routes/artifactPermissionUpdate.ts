@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { updateRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   artifactPermissionReadResponseSchema,
   artifactPermissionUpdateBodySchema,
@@ -16,5 +15,5 @@ export const artifactPermissionUpdateRoute = updateRoute({
   model: Modules.artifactPermission,
   bodySchema: artifactPermissionUpdateBodySchema,
   responseSchema: artifactPermissionReadResponseSchema,
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
 });

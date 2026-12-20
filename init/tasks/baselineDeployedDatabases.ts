@@ -1,8 +1,7 @@
+import { BASELINE_MIGRATION } from '../../packages/db/scripts/migrations';
 import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
 import { execFileAsync } from '../utils/exec';
 import type { ProjectConfig } from '../utils/fetchProjectConfig';
-
-const BASELINE_MIGRATION = '0_init';
 
 type ExecError = Error & { code?: number; stdout?: string; stderr?: string };
 

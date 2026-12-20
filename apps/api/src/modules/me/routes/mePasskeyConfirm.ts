@@ -6,9 +6,7 @@
  */
 import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
-import { requireRecentTwoFactorMiddleware } from '#/middleware/auth/requireRecentTwoFactorMiddleware';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   passkeyConfirmBodySchema,
   passkeyConfirmResponseSchema,
@@ -23,11 +21,9 @@ export const mePasskeyConfirmRoute = actionRoute({
   forbid: { tokens: true, spoof: true, batch: true },
   bodySchema: passkeyConfirmBodySchema,
   responseSchema: passkeyConfirmResponseSchema,
-  middleware: [
-    twoFactorRateLimit,
-    validatePermission(UserAction.manageTwoFactor),
-    requireRecentTwoFactorMiddleware(),
-  ],
+  permission: UserAction.manageTwoFactor,
+  rateLimits: [twoFactorRateLimit],
+  requireRecentTwoFactor: true,
   description: 'Verifies a WebAuthn registration response and saves the new passkey.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

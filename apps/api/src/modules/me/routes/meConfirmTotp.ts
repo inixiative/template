@@ -6,9 +6,7 @@
  */
 import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
-import { requireRecentTwoFactorMiddleware } from '#/middleware/auth/requireRecentTwoFactorMiddleware';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   totpConfirmBodySchema,
   totpConfirmResponseSchema,
@@ -23,11 +21,9 @@ export const meConfirmTotpRoute = actionRoute({
   forbid: { tokens: true, spoof: true, batch: true },
   bodySchema: totpConfirmBodySchema,
   responseSchema: totpConfirmResponseSchema,
-  middleware: [
-    twoFactorRateLimit,
-    validatePermission(UserAction.manageTwoFactor),
-    requireRecentTwoFactorMiddleware(),
-  ],
+  permission: UserAction.manageTwoFactor,
+  rateLimits: [twoFactorRateLimit],
+  requireRecentTwoFactor: true,
   description:
     'Confirms a pending authenticator app (TOTP) setup with a 6-digit code and enables TOTP.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],

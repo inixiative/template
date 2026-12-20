@@ -58,6 +58,7 @@ export const fetchManyThroughTransactionCacheOverlay = <T>(
         : ({ result: 'error' } as const);
       if (parsed.result === 'hit') {
         setResult(key, 'hit');
+        overlay.values.set(key, { payload: parsed.payload, generation: null, ttlSeconds: 0 });
         valueByKey.set(key, parsed.value);
       } else {
         if (parsed.result === 'error') setResult(key, 'error');

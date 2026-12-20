@@ -6,13 +6,13 @@
  */
 import type { Integration } from '@template/db/generated/client/client';
 import { makeError } from '#/lib/errors';
-import { fetchOtherOnePerProjectLink } from '#/modules/projectIntegration/services/fetchOtherOnePerProjectLink';
+import { fetchOtherOnePerProjectLinks } from '#/modules/projectIntegration/services/fetchOtherOnePerProjectLinks';
 
 export const validateNoOtherOnePerProjectLink = async (
   projectId: string,
   integration: Pick<Integration, 'id' | 'provider'>,
 ) => {
-  const existing = await fetchOtherOnePerProjectLink(projectId, integration);
+  const [existing] = await fetchOtherOnePerProjectLinks([projectId], integration);
   if (existing)
     throw makeError({
       status: 409,

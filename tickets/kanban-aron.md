@@ -41,6 +41,7 @@ kanban
     INFRA-030-reference-registry
     FEAT-021-segments
   Done
+    AUTH-005-websocket-permission-change-interruption
     FEAT-027-status-changes-as-transitions
     DB-006-compiled-wheres-compose-through-the-fold
     DB-003-endpoint-decides-soft-delete-visibility
@@ -110,6 +111,7 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 
 ### ✅ Done
 
+- [AUTH-005: WebSocket Permission Changes](./AUTH-005-websocket-permission-change-interruption.md) - An access change re-authorizes the affected open subscriptions at once; PR #390, GitHub #126
 - [FEAT-027: Status and Role Changes as Transitions](./FEAT-027-status-changes-as-transitions.md) - Integration resource status, re-registration and member role through `@inixiative/transitions` 0.9.0; one revive pattern (upsert)
 - [DB-006: A rule that matches nobody matches nobody wherever it is composed](./DB-006-compiled-wheres-compose-through-the-fold.md) - compiled wheres compose through json-rules' `andWhere` / `orWhere`; a segment whose rule matched nobody had admitted every customer (Zealot ZLT-5489)
 - [DB-003: The endpoint decides soft-delete visibility](./DB-003-endpoint-decides-soft-delete-visibility.md) - Declared superadmin endpoints (the admin router) run unscoped; every other endpoint is live-scoped for every actor, superadmin included (ZLT-5486)
@@ -122,12 +124,12 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 
 ## Quick Stats
 
-- **Total Tickets**: 21
+- **Total Tickets**: 22
 - **Todo**: 13
 - **In Progress**: 6
 - **Review**: 2
 - **Blocked**: 2 (waiting on rules builder)
-- **Done**: 4
+- **Done**: 5
 
 ## Dependency Map
 

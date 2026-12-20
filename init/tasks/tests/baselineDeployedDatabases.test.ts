@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  BASELINE_MIGRATION,
+  ddlChangePath,
+  fetchMigrationNames,
+  migrationSqlPath,
+  migrationsDir,
+} from '../../../packages/db/scripts/migrations';
 import { execFileAsync } from '../../utils/exec';
 
 const repoRoot = join(import.meta.dirname, '../../..');
@@ -27,38 +34,52 @@ const testDatabaseUrl = (): string => {
 const adminUrl = testDatabaseUrl();
 
 const suffix = Date.now().toString(36);
+// Tests run in any order, so each reads and writes its own databases.
 const databaseNames = {
-  prod: `launch_prod_${suffix}`,
-  staging: `launch_staging_${suffix}`,
-  shadow: `launch_shadow_${suffix}`,
+  pushed: `launch_pushed_${suffix}`,
+  unrecorded: `launch_unrecorded_${suffix}`,
+  empty: `launch_empty_${suffix}`,
+  fresh: `launch_fresh_${suffix}`,
+  changed: `launch_changed_${suffix}`,
+  noSqlNeeded: `launch_no_sql_needed_${suffix}`,
 };
-const databaseUrl = (name: string) => {
+const databaseUrl = (name: keyof typeof databaseNames) => {
   const url = new URL(adminUrl);
-  url.pathname = `/${name}`;
+  url.pathname = `/${databaseNames[name]}`;
   return url.toString();
 };
-const databaseUrls: Record<string, string> = {
-  prod: databaseUrl(databaseNames.prod),
-  staging: databaseUrl(databaseNames.staging),
-  shadow: databaseUrl(databaseNames.shadow),
-};
+let deployedDatabases: Record<string, keyof typeof databaseNames> = {};
 
 mock.module('../../api/fetchSecretOrThrow', () => ({
   fetchSecretOrThrow: async (_key: string, options: { environment: string }) =>
-    databaseUrls[options.environment],
+    databaseUrl(deployedDatabases[options.environment] ?? 'empty'),
 }));
 
 const { baselineDeployedDatabases } = await import('../baselineDeployedDatabases');
 
-const migrationsDir = join(repoRoot, 'packages/db/prisma/migrations');
 const migrationsExisted = existsSync(migrationsDir);
+const baselineChangePath = ddlChangePath(BASELINE_MIGRATION);
 const admin = new Bun.SQL(adminUrl);
+
+const createBaseline = () =>
+  execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:baseline'], { encoding: 'utf-8' });
 
 const dbDeploy = (url: string) =>
   execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:deploy'], {
     encoding: 'utf-8',
     env: { ...process.env, DATABASE_URL: url },
   });
+
+const dbMigrate = async (url: string, name: string, ...flags: string[]) => {
+  const output: string[] = [];
+  // `prisma migrate dev` refuses to run without a terminal.
+  const migrate = Bun.spawn(['bun', 'run', 'db:migrate', '--name', name, ...flags], {
+    cwd: repoRoot,
+    env: { ...process.env, DATABASE_URL: url },
+    terminal: { data: (_terminal, data) => void output.push(Buffer.from(data).toString()) },
+  });
+  if ((await migrate.exited) !== 0) throw new Error(output.join(''));
+};
 
 const prisma = (args: string[], url: string) =>
   execFileAsync('bun', ['run', '--cwd', 'packages/db', 'prisma', ...args], {
@@ -82,11 +103,13 @@ const config = (stagingEnabled: boolean) => ({
 });
 
 beforeAll(async () => {
-  for (const name of Object.values(databaseNames)) await admin.unsafe(`CREATE DATABASE "${name}"`);
+  const { unrecorded, ...created } = databaseNames;
+  for (const name of Object.values(created)) await admin.unsafe(`CREATE DATABASE "${name}"`);
   await execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:push'], {
     encoding: 'utf-8',
-    env: { ...process.env, DATABASE_URL: databaseUrls.prod },
+    env: { ...process.env, DATABASE_URL: databaseUrl('pushed') },
   });
+  await admin.unsafe(`CREATE DATABASE "${unrecorded}" TEMPLATE "${databaseNames.pushed}"`);
 }, 60_000);
 
 afterAll(async () => {
@@ -99,48 +122,112 @@ afterAll(async () => {
 
 describe('baselineDeployedDatabases', () => {
   test('refuses a deployed database that differs from the schema, and records nothing', async () => {
+    deployedDatabases = { prod: 'unrecorded', staging: 'empty' };
     await expect(baselineDeployedDatabases(config(true))).rejects.toThrow(
       'The staging database differs from prisma/schema',
     );
     expect(
-      await admin`SELECT 1 FROM pg_database WHERE datname = ${databaseNames.prod}`,
+      await admin`SELECT 1 FROM pg_database WHERE datname = ${databaseNames.unrecorded}`,
     ).toHaveLength(1);
-    await expect(appliedMigrations(databaseUrls.prod)).rejects.toThrow();
+    await expect(appliedMigrations(databaseUrl('unrecorded'))).rejects.toThrow();
   }, 60_000);
 
   test('creates 0_init and records it as applied on a pushed database, idempotently', async () => {
+    deployedDatabases = { prod: 'pushed' };
     await baselineDeployedDatabases(config(false));
     await baselineDeployedDatabases(config(false));
 
-    expect(existsSync(join(migrationsDir, '0_init/migration.sql'))).toBe(true);
-    expect(await appliedMigrations(databaseUrls.prod)).toEqual(['0_init']);
+    expect(existsSync(migrationSqlPath('0_init'))).toBe(true);
+    expect(await appliedMigrations(databaseUrl('pushed'))).toEqual(['0_init']);
 
-    const deploy = await dbDeploy(databaseUrls.prod);
+    const deploy = await dbDeploy(databaseUrl('pushed'));
     expect(deploy.stdout).toContain('No pending migrations to apply');
   }, 60_000);
 
   test('a database created after launch builds from the baseline', async () => {
-    const deploy = await dbDeploy(databaseUrls.staging);
+    await createBaseline();
+    const deploy = await dbDeploy(databaseUrl('fresh'));
     expect(deploy.stdout).toContain('All migrations have been successfully applied');
 
-    // Proves 0_init/migration.sql is self-contained without runPrisma.ts pre-installing extensions (shadow DB replay).
-    const rawDeploy = await prisma(['migrate', 'deploy'], databaseUrls.shadow);
-    expect(rawDeploy.stdout).toContain('All migrations have been successfully applied');
-
-    for (const url of [databaseUrls.staging, databaseUrls.shadow]) {
-      await expect(
-        prisma(
-          [
-            'migrate',
-            'diff',
-            '--from-config-datasource',
-            '--to-schema',
-            'prisma/schema',
-            '--exit-code',
-          ],
-          url,
-        ),
-      ).resolves.toBeDefined();
-    }
+    await expect(
+      prisma(
+        [
+          'migrate',
+          'diff',
+          '--from-config-datasource',
+          '--to-schema',
+          'prisma/schema',
+          '--exit-code',
+        ],
+        databaseUrl('fresh'),
+      ),
+    ).resolves.toBeDefined();
   }, 60_000);
+
+  // As if the baseline had been written when ddl.ts declared `extensions`.
+  const withBaselineExtensions = async (
+    extensions: (declared: string[]) => string[],
+    fn: () => Promise<void>,
+  ) => {
+    await createBaseline();
+    const saved = readFileSync(baselineChangePath, 'utf8');
+    const change = JSON.parse(saved);
+    const content = { ...change, extensions: extensions(change.extensions) };
+    writeFileSync(baselineChangePath, JSON.stringify(content));
+    try {
+      await fn();
+    } finally {
+      for (const name of fetchMigrationNames().filter(
+        (migration) => migration !== BASELINE_MIGRATION,
+      ))
+        rmSync(join(migrationsDir, name), { recursive: true });
+      writeFileSync(baselineChangePath, saved);
+    }
+  };
+
+  test(
+    'a managed DDL change after launch lands in the next migration and applies',
+    () =>
+      withBaselineExtensions(
+        () => [],
+        async () => {
+          const url = databaseUrl('changed');
+          await dbDeploy(url);
+          const createExtension = 'CREATE EXTENSION IF NOT EXISTS "pg_trgm"';
+          const createdMigration = () => {
+            const [, ...created] = fetchMigrationNames();
+            expect(created).toHaveLength(1);
+            return created[0] as string;
+          };
+
+          await dbMigrate(url, 'add_extensions', '--create-only');
+          // A migration deleted before it is applied takes its saved DDL change with it.
+          rmSync(join(migrationsDir, createdMigration()), { recursive: true });
+          await dbMigrate(url, 'add_extensions');
+
+          const sql = readFileSync(migrationSqlPath(createdMigration()), 'utf8');
+          expect(sql).toContain(createExtension);
+          expect(await appliedMigrations(url)).toEqual(['0_init', createdMigration()]);
+
+          await dbMigrate(url, 'nothing_left');
+          createdMigration();
+        },
+      ),
+    120_000,
+  );
+
+  test(
+    'a ddl.ts change that needs no SQL creates no migration',
+    () =>
+      withBaselineExtensions(
+        // An extension ddl.ts no longer declares stays installed.
+        (declared) => [...declared, 'citext'],
+        async () => {
+          await dbDeploy(databaseUrl('noSqlNeeded'));
+          await dbMigrate(databaseUrl('noSqlNeeded'), 'nothing_to_do');
+          expect(fetchMigrationNames()).toEqual(['0_init']);
+        },
+      ),
+    120_000,
+  );
 });

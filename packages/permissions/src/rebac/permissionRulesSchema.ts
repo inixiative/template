@@ -7,8 +7,8 @@
 import { validateActionRule } from '@inixiative/permissions';
 import type { AccessorName, BindableOwnerModel } from '@template/db';
 import { accessorOfResource, resourceOfModel } from '@template/db/utils/modelNames';
+import { reasonRuleIsOffItsOwnSide } from '@template/permissions/rebac/ownSideCheck';
 import { schemaMap } from '@template/permissions/rebac/schema';
-import { reasonRuleIsOffItsOwnSide } from '@template/permissions/rebac/tenantPermissionRules';
 import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
 import { z } from 'zod';
 

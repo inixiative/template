@@ -27,10 +27,13 @@ const loaded = (value: unknown): Row | undefined =>
 /**
  * The tenant rows a hydrated record sits under, nearest first: its space, then the organization
  * (its own, or the space's). Its user only when no organization or space holds it: a member row
- * and what it owns carry `userId` too, and belong to the organization. The id columns say who holds
- * it, so a record whose organization or space is not loaded never reads its user's.
+ * carries `userId` too and belongs to the organization, while member-owned (`OrganizationUser` /
+ * `SpaceUser`) and integration-owned records return empty so they stay isolated from tenant rules.
+ * The id columns say who holds it, so a record whose organization or space is not loaded never
+ * reads its user's.
  */
 export const tenantRowsAbove = (record: Row): { model: BindableOwnerModel; row: Row }[] => {
+  if (typeof record.ownerModel === 'string' && !isBindableOwnerModel(record.ownerModel)) return [];
   const space = loaded(record.space);
   const organization = loaded(record.organization) ?? loaded(space?.organization);
   const tenants = [
