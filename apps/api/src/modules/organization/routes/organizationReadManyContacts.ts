@@ -4,12 +4,10 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, feature:contact
  */
-
+import { ContactScalarSchema } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { attachSubmodelReadProjection } from '#/middleware/validations/attachSubmodelReadProjection';
 import { contactPicks } from '#/modules/contact/schemas/contactPicks';
-import { contactReadSchema } from '#/modules/contact/schemas/contactReadSchema';
 import { Modules } from '#/modules/modules';
 
 export const organizationReadManyContactsRoute = readRoute({
@@ -21,7 +19,6 @@ export const organizationReadManyContactsRoute = readRoute({
     parent: lensFor('Contact'),
     root: { picks: contactPicks },
   },
-  responseSchema: contactReadSchema,
+  responseSchema: ContactScalarSchema,
   submodelPermission: 'read',
-  middleware: [attachSubmodelReadProjection],
 });

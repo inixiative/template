@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { redisPublisher, redisSubscriber } from '@template/db';
 import { waitFor } from '@template/shared/test/waitFor';
+import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
 import {
   appendToStream,
   initWebSocketPubSub,
   isPubSubEnabled,
   publishSocketAccessChange,
+  registerSocketAccessChangeHandler,
   sendToChannel,
 } from '#/ws/pubsub';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
@@ -18,6 +20,7 @@ import { createTestSocket, type SentFrame, sentFrames } from '#tests/createTestS
 
 describe('ws pubsub (redis round trip)', () => {
   beforeEach(async () => {
+    registerSocketAccessChangeHandler(pauseAndReauthorizeSubscriptions);
     await initWebSocketPubSub();
   });
 

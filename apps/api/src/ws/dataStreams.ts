@@ -15,7 +15,6 @@ import { claimStreamSeq } from '#/ws/queries/claimStreamSeq';
 import { fetchStreamSeq } from '#/ws/queries/fetchStreamSeq';
 import { connectionsById } from '#/ws/registry';
 import { rejectDataStream } from '#/ws/rejectDataStream';
-import { resyncDataStream } from '#/ws/resyncDataStream';
 import { streamSeqKeyFor } from '#/ws/streamSeq';
 import { fetchStreamSnapshot, type StreamRead } from '#/ws/streamSnapshot';
 import { subscribeToStream, unsubscribeFromStream } from '#/ws/streamSubscriptions';
@@ -64,11 +63,8 @@ export const openDataStream = async (ws: WSSocket, stream: string): Promise<void
   const { seq, read } = snapshot;
   if (read.access !== 'granted') return rejectDataStream(ws, stream, read.access);
   ws.data.heldAppends.delete(stream);
-  if (read.project) ws.data.projectedStreams.set(stream, read.project);
-  else ws.data.projectedStreams.delete(stream);
   sendTo(ws, { type: 'opened', stream });
   sendTo(ws, streamSnapshotFrame(stream, seq, read.payload));
-  if (read.project && held.length) return resyncDataStream(ws, stream);
   for (const message of held) sendFrame(ws, message);
 };
 

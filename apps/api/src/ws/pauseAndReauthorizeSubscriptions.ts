@@ -5,7 +5,7 @@
  * @uses primitive:shared
  */
 
-import { canActForAnyUser } from '#/ws/identity';
+import { canActForAnyUser } from '#/ws/canActForAnyUser';
 import { reauthorizeOpenSubscriptions } from '#/ws/reauthorizeOpenSubscriptions';
 import { connectionsById } from '#/ws/registry';
 import { rejectDataStream } from '#/ws/rejectDataStream';
@@ -24,7 +24,10 @@ export const pauseAndReauthorizeSubscriptions = (
     ws.data.accessChangeCount++;
     for (const stream of heldAppends.keys()) rejectDataStream(ws, stream, 'retryable');
     if (hasMissedEvents) for (const stream of streams) resyncDataStream(ws, stream);
-    if (!streams.size && !channels.size) continue;
+    if (!streams.size && !channels.size) {
+      ws.data.paused = undefined;
+      continue;
+    }
     ws.data.paused ??= { missedStreams: new Set(), missedChannels: new Set() };
     if (hasMissedEvents) for (const channel of channels) ws.data.paused.missedChannels.add(channel);
     affected.push(ws);

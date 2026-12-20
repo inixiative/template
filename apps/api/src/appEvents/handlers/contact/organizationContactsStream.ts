@@ -13,12 +13,6 @@ import { organizationReadManyContactsRoute } from '#/modules/organization/routes
 
 const stream = STREAM_DEFINITIONS.organizationReadManyContacts;
 
-export const parseOrganizationContactAppend = (contact: Contact) => {
-  const row = parseRowWithRouteResponseSchema(organizationReadManyContactsRoute, contact);
-  if (!row.updatedAt) throw new Error('Expected a versioned contact append');
-  return { ...row, updatedAt: row.updatedAt };
-};
-
 export const organizationContactUpsert = (contact: Contact): WSHandoff[] | null =>
   contact.organizationId
     ? [
@@ -26,7 +20,7 @@ export const organizationContactUpsert = (contact: Contact): WSHandoff[] | null 
           stream,
           { id: contact.organizationId },
           'upsert',
-          parseOrganizationContactAppend(contact),
+          parseRowWithRouteResponseSchema(organizationReadManyContactsRoute, contact),
         ),
       ]
     : null;

@@ -18,7 +18,6 @@ import { keyBy, mapValues } from 'lodash-es';
 
 /** A row as stored, written, or serialized to a client: what the transformer reads. */
 export type EntitlementFields = {
-  id?: string;
   resource: string;
   actions: string[];
   where?: unknown;
@@ -75,7 +74,6 @@ export const entitlementEntriesOfHolder = (holder: {
   wellFormedEntitlements(
     (holder.targetEntitlements ?? []).map((row) => ({
       ...toEntitlementEntry(row),
-      ...(row.id ? { ref: row.id } : {}),
       ...(grantsBelow(row) ? { grantsBelow: true as const } : {}),
     })),
   );

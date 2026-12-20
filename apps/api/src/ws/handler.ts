@@ -16,7 +16,9 @@ import { countFrameAndCheckOverFrameLimit } from '#/ws/frameRateLimit';
 import { setSocketIdentityAndDropSubscriptionsOnChange } from '#/ws/identity';
 import { cleanupStaleConnections, updateLastPing } from '#/ws/lifecycle';
 import { isMeChannel, meChannel } from '#/ws/meChannel';
+import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
 import { probeChannelAccess, resolveIdentity, sanitizeWSHeaders } from '#/ws/probe';
+import { registerSocketAccessChangeHandler } from '#/ws/pubsub';
 import { addConnection, connectionsById, removeConnection } from '#/ws/registry';
 import { subscribeToChannel, unsubscribeFromChannel } from '#/ws/subscriptions';
 import type { StreamFrame, WSData, WSMessage, WSSocket } from '#/ws/types';
@@ -41,7 +43,6 @@ export const acceptWebSocket = (req: Request, server: WSServer): Response | unde
     headers: {},
     channels: new Set(),
     streams: new Set(),
-    projectedStreams: new Map(),
     heldAppends: new Map(),
     accessChangeCount: 0,
     latestStreamFrames: new Map(),
@@ -156,6 +157,7 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
 
 export const websocketHandler = {
   open(ws: WSSocket) {
+    registerSocketAccessChangeHandler(pauseAndReauthorizeSubscriptions);
     addConnection(ws);
     sendTo(ws, { type: 'connected', connectionId: ws.data.connectionId });
   },

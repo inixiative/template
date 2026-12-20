@@ -4,15 +4,14 @@
  * @partOf primitive:websockets
  * @uses feature:auth
  */
+import { db } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
-import {
-  ConcurrencyType,
-  minimumConcurrencyLimitFor,
-  runAllWithConcurrencyLimit,
-} from '@template/shared/utils';
+import { ConcurrencyType, minimumConcurrencyLimitFor } from '@template/shared/utils';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
+import type { IdentityResolution } from '#/ws/probe';
+import { reauthorizeSubscriptions } from '#/ws/reauthorizeSubscriptions';
 import { connectionsById, removeConnection } from '#/ws/registry';
-import type { StreamAccess } from '#/ws/streamProbe';
+import type { RouteAccess } from '#/ws/routeAccess';
 import type { WSSocket } from '#/ws/types';
 
 const REAUTHORIZE_INTERVAL_MS = 45_000;
@@ -21,39 +20,41 @@ const waitingSockets = new Set<WSSocket>();
 let reauthorization: Promise<void> | undefined;
 
 const reauthorizeWaitingSockets = async (): Promise<void> => {
-  while (waitingSockets.size) {
-    const batch = [...waitingSockets].map((ws) => ({
-      ws,
-      accessChangeCount: ws.data.accessChangeCount,
-    }));
-    waitingSockets.clear();
-    const { reauthorizeSubscriptions } = await import('#/ws/reauthorizeSubscriptions');
-    const probes = new Map<string, Promise<StreamAccess>>();
-    const tasks = batch.map(({ ws, accessChangeCount }) => async () => {
-      try {
-        await ws.data.queue.run(async () => {
-          if (
-            !connectionsById.has(ws.data.connectionId) ||
-            accessChangeCount !== ws.data.accessChangeCount
-          )
-            return;
-          await reauthorizeSubscriptions(ws, accessChangeCount, probes);
-        });
-      } catch (err) {
-        log.error(
-          `ws subscription re-authorization failed: ${err instanceof Error ? err.message : String(err)}`,
-          LogScope.ws,
-        );
-        if (ws.readyState === WebSocket.OPEN) ws.close(1011, 're-authorization failed');
-        removeConnection(ws);
-      }
-    });
-    await runAllWithConcurrencyLimit(
-      tasks,
-      minimumConcurrencyLimitFor([ConcurrencyType.db, ConcurrencyType.socket]),
-    );
+  try {
+    while (waitingSockets.size) {
+      const batch = [...waitingSockets].map((ws) => ({
+        ws,
+        accessChangeCount: ws.data.accessChangeCount,
+      }));
+      waitingSockets.clear();
+      const probes = new Map<string, Promise<RouteAccess>>();
+      const identities = new Map<string, Promise<IdentityResolution>>();
+      const tasks = batch.map(({ ws, accessChangeCount }) => async () => {
+        try {
+          await ws.data.queue.run(async () => {
+            if (
+              !connectionsById.has(ws.data.connectionId) ||
+              accessChangeCount !== ws.data.accessChangeCount
+            )
+              return;
+            await reauthorizeSubscriptions(ws, accessChangeCount, probes, identities);
+          });
+        } catch (err) {
+          log.error(
+            `ws subscription re-authorization failed: ${err instanceof Error ? err.message : String(err)}`,
+            LogScope.ws,
+          );
+          if (ws.readyState === WebSocket.OPEN) ws.close(1011, 're-authorization failed');
+          removeConnection(ws);
+        }
+      });
+      await db.parallel(tasks, {
+        concurrency: minimumConcurrencyLimitFor([ConcurrencyType.db, ConcurrencyType.socket]),
+      });
+    }
+  } finally {
+    reauthorization = undefined;
   }
-  reauthorization = undefined;
 };
 
 export const reauthorizeOpenSubscriptions = (affected?: WSSocket[]): Promise<void> => {

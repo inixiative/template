@@ -9,8 +9,6 @@ Work sprawls faster than anyone reviews it: a helper that already exists, a seco
 
 Scope is the outgoing diff: `git diff origin/<default-branch>...HEAD` plus anything uncommitted. Fix what you find in the code, re-run the checks, then record. Commits whose entire unscanned, unpushed diff touches only markdown docs/tickets (`*.md`), `tsconfig*.json`, `biome.json`, or git/editor/runtime-version dotfiles are exempt from the push gate (`R-2026-11-27-04`).
 
-Run the full shared cleanup and five review passes alongside this checklist. Use the workspace `config/skills/` while a release is pending, otherwise `node_modules/@inixiative/config/skills/`. Read `cleanup-scan/SKILL.md` and each `review-{adversarial,subtractor,dedupe,naming,cutouts}/SKILL.md`. Trace existing consumers through recovery, including the actual data and cost at each output.
-
 ## 1. Duplicates and parallel machinery
 
 Before anything the diff adds counts as new, prove nothing already does its job: in this repository,

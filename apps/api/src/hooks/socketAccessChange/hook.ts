@@ -26,7 +26,14 @@ type AccessFields<M extends keyof ModelTypeMap> = {
 const accessFieldsByModel = {
   User: {
     userIdField: 'id',
-    fields: ['deletedAt', 'jwtVersion', 'platformRole', 'email', 'emailVerified'],
+    fields: [
+      'deletedAt',
+      'jwtVersion',
+      'platformRole',
+      'email',
+      'emailVerified',
+      'twoFactorEnabled',
+    ],
   },
   Organization: { fields: ['deletedAt'] },
   Space: { fields: ['deletedAt', 'organizationId'] },
@@ -58,7 +65,6 @@ const accessFieldsByModel = {
     userIdField: 'userId',
     fields: ['deletedAt', 'userId', 'organizationId', 'spaceId', 'role'],
   },
-  Session: { userIdField: 'userId', fields: ['userId', 'expiresAt', 'token'] },
   Entitlement: { userIdField: 'targetUserId', fields: 'all' },
 } satisfies { [M in keyof ModelTypeMap]?: AccessFields<M> };
 

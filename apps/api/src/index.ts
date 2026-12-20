@@ -10,6 +10,8 @@ import {
   acceptWebSocket,
   drainConnections,
   initWebSocketPubSub,
+  pauseAndReauthorizeSubscriptions,
+  registerSocketAccessChangeHandler,
   startReauthorizeOpenSubscriptionsInterval,
   startStaleConnectionCleanupInterval,
   websocketHandler,
@@ -24,6 +26,7 @@ registerHooks();
 initGracefulShutdown({ timeout: 30_000 });
 
 // Initialize WebSocket pub/sub for cross-server broadcasting
+registerSocketAccessChangeHandler(pauseAndReauthorizeSubscriptions);
 initWebSocketPubSub();
 
 startStaleConnectionCleanupInterval();

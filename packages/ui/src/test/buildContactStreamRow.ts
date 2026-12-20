@@ -5,7 +5,7 @@ export type ContactStreamRow = OrganizationContactsStream['data'][number];
 
 export const buildContactStreamRow = async (
   overrides: { id?: string; organizationId?: string } = {},
-): Promise<ContactStreamRow & { updatedAt: string }> => {
+): Promise<ContactStreamRow> => {
   const { entity } = await buildContact({
     ownerModel: 'Organization',
     organizationId: overrides.organizationId ?? 'org-1',

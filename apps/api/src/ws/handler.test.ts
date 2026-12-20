@@ -13,9 +13,15 @@ import {
   createUser,
 } from '@template/db/test';
 import { waitFor } from '@template/shared/test/waitFor';
-import { parseChannelKey, refetchQueryEvent, WS_CHANNELS } from '@template/shared/ws';
+import {
+  parseChannelKey,
+  refetchQueryEvent,
+  STREAM_DEFINITIONS,
+  WS_CHANNELS,
+} from '@template/shared/ws';
 import { app } from '#/app';
-import { sendToChannelLocal } from '#/ws/delivery';
+import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
+import { sendToChannelLocal, sendToStreamLocal } from '#/ws/delivery';
 import { websocketHandler } from '#/ws/handler';
 import { meChannel } from '#/ws/meChannel';
 import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
@@ -24,6 +30,7 @@ import { clearRegistry, connectionIdsByChannel, connectionsById } from '#/ws/reg
 import { subscribeToChannel } from '#/ws/subscriptions';
 import { createTestSocket, sentFrames } from '#tests/createTestSocket';
 import { createBearerToken } from '#tests/utils/createBearerToken';
+import { createUserJwt } from '#tests/utils/createUserJwt';
 
 // Transport tests against the REAL app — probes are requests. Credentialed acceptance
 // and spoof authority live in probe.test.ts.
@@ -255,7 +262,12 @@ describe('websocketHandler', () => {
     sendToChannelLocal(channel, { secret: 2 });
     expect(sent).toEqual([]);
     await reauthorizeOpenSubscriptions();
-    expect(sentFrames(sent)).toEqual([{ data: refetchQueryEvent(parseChannelKey(channel)) }]);
+    expect(sentFrames(sent)).toEqual([refetchQueryEvent(parseChannelKey(channel))]);
+    expect(sentFrames(sent)[0]).toMatchObject({
+      category: 'query',
+      action: 'refetch',
+      key: parseChannelKey(channel),
+    });
     expect(socket.data.channels.has(channel)).toBe(true);
   });
 
@@ -356,5 +368,127 @@ describe('websocketHandler', () => {
     expect(sentFrames(sent)).toEqual([
       { type: 'error', action: 'subscribe', channel, retryable: true },
     ]);
+  });
+
+  it('interrupts an open JWT subscription on rotateUserJwts without waiting for periodic recheck', async () => {
+    const { entity: user } = await createUser({ emailVerified: true });
+    const { authorization } = await createUserJwt(user);
+    const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
+    const { socket, sent } = createTestSocket({
+      connectionId: 'jwt-rotate',
+      userId: user.id,
+      headers: { authorization },
+    });
+    websocketHandler.open(socket);
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    expect(sentFrames(sent).at(-1)).toEqual({ type: 'subscribed', channel });
+    sent.length = 0;
+
+    await rotateUserJwts(user.id);
+    await waitFor(() => sent.length > 0);
+
+    expect(socket.data.channels.size).toBe(0);
+    expect(sentFrames(sent)).toEqual([{ type: 'subscribeRejected', channel }]);
+  });
+
+  it('interrupts an unverified JWT subscription when two-factor authentication is enabled', async () => {
+    const { entity: user } = await createUser({ emailVerified: true, twoFactorEnabled: false });
+    const { authorization } = await createUserJwt(user);
+    const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
+    const { socket, sent } = createTestSocket({
+      connectionId: 'jwt-2fa',
+      userId: user.id,
+      headers: { authorization },
+    });
+    websocketHandler.open(socket);
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    expect(sentFrames(sent).at(-1)).toEqual({ type: 'subscribed', channel });
+    sent.length = 0;
+
+    await db.user.update({ where: { id: user.id }, data: { twoFactorEnabled: true } });
+    await waitFor(() => sent.length > 0);
+
+    expect(socket.data.channels.size).toBe(0);
+    expect(sentFrames(sent)).toEqual([{ type: 'subscribeRejected', channel }]);
+  });
+
+  it('evicts spoofed subscriptions when the spoofed email stops resolving even if the superadmin still has access', async () => {
+    const { entity: superadmin } = await createUser({
+      platformRole: PlatformRole.superadmin,
+      emailVerified: true,
+    });
+    const { entity: target } = await createUser({ emailVerified: true });
+    const { authorization } = await createUserJwt(superadmin);
+    const inquiry = await createTestInquiry(target.id);
+    const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
+
+    const { socket, sent } = createTestSocket({ connectionId: 'spoofed' });
+    websocketHandler.open(socket);
+    await websocketHandler.message(
+      socket,
+      JSON.stringify({
+        action: 'authenticate',
+        headers: {
+          authorization,
+          'x-spoof-user-email': target.email,
+        },
+      }),
+    );
+    expect(socket.data.userId).toBe(target.id);
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    expect(sentFrames(sent).at(-1)).toEqual({ type: 'subscribed', channel });
+    sent.length = 0;
+
+    await db.user.update({
+      where: { id: target.id },
+      data: { email: `renamed-${Bun.randomUUIDv7()}@example.com` },
+    });
+    await waitFor(() => sent.length > 0);
+
+    expect(socket.data.channels.size).toBe(0);
+    expect(sentFrames(sent)).toEqual([{ type: 'subscribeRejected', channel }]);
+  });
+
+  it('evicts a denied stream during periodic reauthorization before a slower sibling channel probe completes', async () => {
+    const { entity: organization } = await createOrganization();
+    const inquiry = await createTestInquiry();
+    const stream = STREAM_DEFINITIONS.organizationReadManyContacts.name({ id: organization.id });
+    const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
+    const authorization = await createAdminBearer();
+    const { socket, sent } = createTestSocket({
+      connectionId: 'periodic-evict',
+      headers: { authorization },
+    });
+    websocketHandler.open(socket);
+    await websocketHandler.message(socket, JSON.stringify({ action: 'open', stream }));
+    await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
+    sent.length = 0;
+
+    const channelGate = Promise.withResolvers<void>();
+    const channelStarted = Promise.withResolvers<void>();
+    const realRequest = app.request.bind(app);
+    const spy = spyOn(app, 'request').mockImplementation((async (
+      input: string,
+      init?: RequestInit,
+    ) => {
+      if (String(input).endsWith('/contacts')) return new Response('forbidden', { status: 403 });
+      if (String(input).includes('/inquiry/')) {
+        channelStarted.resolve();
+        await channelGate.promise;
+        return realRequest(input, init);
+      }
+      return realRequest(input, init);
+    }) as never);
+    try {
+      const pending = reauthorizeOpenSubscriptions();
+      await channelStarted.promise;
+      sendToStreamLocal(stream, () => 'leaked-after-denial');
+      expect(sentFrames(sent)).toEqual([{ type: 'openRejected', stream }]);
+      channelGate.resolve();
+      await pending;
+    } finally {
+      channelGate.resolve();
+      spy.mockRestore();
+    }
   });
 });

@@ -16,13 +16,12 @@ export {
   makeAdmittedRecords,
 } from './admittedRecords';
 export { canGrantEntitlement } from './canGrantEntitlement';
-export { check, makeCheck, recordAdmissions } from './check';
+export { check, makeCheck } from './check';
 export { entitlementInputSchema, entitlementInputsSchema } from './entitlementInputSchema';
 export { schemaMap } from './schema';
 export type {
   ActionRule,
   AdditionalRules,
-  Admission,
   AdmittedActors,
   AdmittedRecordsOptions,
 } from './types';

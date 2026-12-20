@@ -52,29 +52,56 @@ describe('ws data streams across API instances (real Redis, one process per inst
 
   afterAll(() => cluster?.stop());
 
-  it('interrupts a revoked user on both instances before a subsequent worker append', async () => {
-    const { context } = await createOrganizationUser({ role: 'member' });
+  it('interrupts a revoked user on both instances via a real worker DB mutation and rejects reopen', async () => {
+    const { context: revocable } = await createOrganizationUser({ role: 'member' });
+    const { context: staying } = await createOrganizationUser(
+      { role: 'member' },
+      { organization: revocable.organization },
+    );
     try {
-      const { token, authorization } = await createBearerToken(context.user);
+      const { token, authorization: revokedAuth } = await createBearerToken(revocable.user);
+      const { authorization: stayingAuth } = await createBearerToken(staying.user);
       const stream = STREAM_DEFINITIONS.organizationReadManyContacts.name({
-        id: context.organization.id,
+        id: revocable.organization.id,
       });
       for (const api of [apiA, apiB]) {
         await api.send({
-          op: 'hold',
+          op: 'open',
           stream,
           connectionId: 'revoked',
-          userId: context.user.id,
-          authorization,
+          userId: revocable.user.id,
+          authorization: revokedAuth,
         });
-        await api.send({ op: 'hold', stream, connectionId: 'allowed', userId: 'allowed' });
+        await api.send({
+          op: 'open',
+          stream,
+          connectionId: 'allowed',
+          userId: staying.user.id,
+          authorization: stayingAuth,
+        });
+        expect((await api.frames('revoked')).some((frame) => frame.action === 'snapshot')).toBe(
+          true,
+        );
+        expect((await api.frames('allowed')).some((frame) => frame.action === 'snapshot')).toBe(
+          true,
+        );
+        await api.send({ op: 'clearFrames', connectionId: 'revoked' });
+        await api.send({ op: 'clearFrames', connectionId: 'allowed' });
       }
-      await db.token.update({ where: { id: token.id }, data: { isActive: false } });
-      await worker.send({ op: 'socketAccessChange', affectedUserIds: [context.user.id] });
+      await worker.send({ op: 'revokeToken', tokenId: token.id });
       await worker.send({ op: 'append', stream, ids: ['later'] });
       for (const api of [apiA, apiB]) {
         expect(appendIds(await waitForFrames(api, 'allowed', 1))).toEqual(['later']);
         expect(await waitForFrames(api, 'revoked', 1)).toEqual([{ type: 'openRejected', stream }]);
+        await api.send({ op: 'clearFrames', connectionId: 'revoked' });
+        await api.send({
+          op: 'open',
+          stream,
+          connectionId: 'revoked',
+          userId: revocable.user.id,
+          authorization: revokedAuth,
+        });
+        expect(await api.frames('revoked')).toEqual([{ type: 'openRejected', stream }]);
       }
     } finally {
       await cleanupTouchedTables(db);

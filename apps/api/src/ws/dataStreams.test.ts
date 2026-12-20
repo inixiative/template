@@ -17,8 +17,6 @@ import {
   WS_MAX_STREAM_NAME_LENGTH,
 } from '@template/shared/ws';
 import { app } from '#/app';
-import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
-import { fetchPermixForUser } from '#/lib/permissions/userPermissions';
 import { sendToStreamLocal } from '#/ws/delivery';
 import { websocketHandler } from '#/ws/handler';
 import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscriptions';
@@ -45,14 +43,10 @@ const withStreamRouteStatus = async (
   run: () => Promise<unknown> | undefined,
 ): Promise<void> => {
   const realRequest = app.request.bind(app);
-  const spy = spyOn(app, 'request').mockImplementation(((
-    input: string,
-    init?: RequestInit,
-    bindings?: Parameters<typeof app.request>[2],
-  ) =>
+  const spy = spyOn(app, 'request').mockImplementation(((input: string, init?: RequestInit) =>
     String(input).endsWith('/contacts')
       ? Promise.resolve(new Response('unavailable', { status }))
-      : realRequest(input, init, bindings)) as never);
+      : realRequest(input, init)) as never);
   try {
     await run();
   } finally {
@@ -62,7 +56,7 @@ const withStreamRouteStatus = async (
 
 type SnapshotFrame = SentFrame & {
   seq: number;
-  payload: { data: Array<{ id: string; label?: string | null }>; pagination: { total: number } };
+  payload: { data: Array<{ id: string }>; pagination: { total: number } };
 };
 
 describe('data streams (real app)', () => {
@@ -394,12 +388,11 @@ describe('data streams (real app)', () => {
       const spy = spyOn(app, 'request').mockImplementation((async (
         input: string,
         init?: RequestInit,
-        bindings?: Parameters<typeof app.request>[2],
       ) => {
-        if (!String(input).endsWith('/contacts')) return realRequest(input, init, bindings);
+        if (!String(input).endsWith('/contacts')) return realRequest(input, init);
         reading = true;
         await gate;
-        return realRequest(input, init, bindings);
+        return realRequest(input, init);
       }) as never);
       try {
         const pending = websocketHandler.message(socket, openFrame(stream));
@@ -508,12 +501,11 @@ describe('data streams (real app)', () => {
       const spy = spyOn(app, 'request').mockImplementation((async (
         input: string,
         init?: RequestInit,
-        bindings?: Parameters<typeof app.request>[2],
       ) => {
-        if (!String(input).endsWith('/contacts')) return realRequest(input, init, bindings);
+        if (!String(input).endsWith('/contacts')) return realRequest(input, init);
         if (++reads === 1)
           await appendToStream(fresh.name, { type: 'remove', payload: { id: 'racing' } });
-        return realRequest(input, init, bindings);
+        return realRequest(input, init);
       }) as never);
       try {
         await websocketHandler.message(socket, openFrame(fresh.name));
@@ -572,8 +564,8 @@ describe('data streams (real app)', () => {
       const gate = Promise.withResolvers<void>();
       const started = Promise.withResolvers<void>();
       const real = app.request.bind(app);
-      const spy = spyOn(app, 'request').mockImplementationOnce(async (input, init, env) => {
-        const response = await real(input, init, env);
+      const spy = spyOn(app, 'request').mockImplementationOnce(async (input, init) => {
+        const response = await real(input, init);
         started.resolve();
         await gate.promise;
         return response;
@@ -596,148 +588,64 @@ describe('data streams (real app)', () => {
       }
     });
 
-    it('projects the actual contact page per token and never forwards a raw append to a limited reader', async () => {
-      const {
-        context: { user: owner },
-      } = await createOrganizationUser({ role: 'owner' }, { organization });
-      const entitlement = {
-        sourceModel: 'Organization' as const,
-        sourceId: organization.id,
-        resource: 'Contact' as const,
-        sourcePath: 'organization',
-        actions: ['read'],
-      };
-      const { entity: token, rawKey } = await createKeyedToken(
-        {
-          ownerModel: 'Organization',
-          organizationId: organization.id,
-          role: null,
-          full: false,
-          entitlements: [{ ...entitlement, lens: { root: { picks: ['id', 'label'] } } }],
-        },
-        { organization },
-      );
-      const { socket, sent } = connect(`Bearer ${rawKey}`);
+    it('clears paused state on overlapping reconnect so a reopened stream receives appends immediately', async () => {
+      const { socket, sent } = connect(memberBearer);
       await websocketHandler.message(socket, openFrame(stream));
-      expect(sentFrames(sent)).toMatchObject([
-        { type: 'opened', stream },
-        { action: 'snapshot', payload: { data: [{ id: contact.id, label: contact.label }] } },
-      ]);
-      expect(sentFrames<SnapshotFrame>(sent)[1].payload.data).toEqual([
-        { id: contact.id, label: contact.label },
-      ]);
       sent.length = 0;
-      const response = await app.request(`/api/v1/organization/${organization.id}/contacts`, {
-        headers: socket.data.headers,
+      const gate = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      const real = app.request.bind(app);
+      const spy = spyOn(app, 'request').mockImplementationOnce(async (input, init) => {
+        started.resolve();
+        await gate.promise;
+        return real(input, init);
       });
-      expect(((await response.json()) as { data: unknown }).data).toEqual([
-        { id: contact.id, label: contact.label },
-      ]);
-      const detail = await app.request(`/api/v1/contact/${contact.id}`, {
-        headers: socket.data.headers,
-      });
-      expect(await detail.json()).toEqual({ data: { id: contact.id, label: contact.label } });
-      const update = streamAppendFrame(stream, 123, {
-        type: 'upsert',
-        payload: { ...contact, label: 'changed' },
-      });
-      sendToStreamLocal(stream, () => JSON.stringify(update));
-      await waitFor(() => sent.length > 0);
-      expect(sentFrames(sent)).toEqual([
-        { ...update, payload: { id: contact.id, label: 'changed' } },
-      ]);
-      sent.length = 0;
-      const writer = await fetchPermixForUser(owner.id);
-      if (!writer) throw new Error('Missing organization owner');
-      await changeEntitlements(
-        writer,
-        { model: 'Token', id: token.id },
-        { add: [{ ...entitlement, lens: { root: { picks: ['id'] } } }] },
-      );
-      sendToStreamLocal(stream, () => JSON.stringify(update));
-      await reauthorizeOpenSubscriptions();
-      expect(sentFrames(sent)).toEqual([{ type: 'resync', stream }]);
-      await websocketHandler.message(socket, openFrame(stream));
-      expect(sentFrames<SnapshotFrame>(sent).at(-1)?.payload.data).toEqual([{ id: contact.id }]);
-      sent.length = 0;
-      sendToStreamLocal(stream, () =>
-        JSON.stringify(
-          streamAppendFrame(stream, 124, { type: 'remove', payload: { id: contact.id } }),
-        ),
-      );
-      await waitFor(() => sent.length > 0);
-      expect(sentFrames(sent)).toEqual([{ type: 'resync', stream }]);
+      try {
+        pauseAndReauthorizeSubscriptions(null);
+        await started.promise;
+        // Simulate Redis reconnect resyncing the sole stream while the older probe is still in flight.
+        pauseAndReauthorizeSubscriptions(null, true);
+        gate.resolve();
+        await reauthorizeOpenSubscriptions();
+        expect(socket.data.paused).toBeUndefined();
+        sent.length = 0;
+        await websocketHandler.message(socket, openFrame(stream));
+        sent.length = 0;
+        sendToStreamLocal(stream, () => 'delivered-immediately');
+        expect(sent).toEqual(['delivered-immediately']);
+      } finally {
+        gate.resolve();
+        spy.mockRestore();
+      }
     });
 
-    it('filters rows before counting or paging and hides ids on a newly excluded update', async () => {
-      const { entity: shown } = await createContact(
-        { ownerModel: 'Organization', organizationId: organization.id, label: 'visible' },
-        { organization },
-      );
-      await db.contact.createManyAndReturn({
-        data: Array.from({ length: 101 }, (_, index) => ({
-          ownerModel: 'Organization' as const,
-          organizationId: organization.id,
-          type: 'email' as const,
-          value: { address: `hidden${index}@example.com` },
-          label: 'hidden',
-        })),
+    it('runs concurrent local reauthorization probes in isolated database scopes', async () => {
+      const first = connect(memberBearer);
+      const second = connect((await createBearerToken(member)).authorization);
+      await Promise.all([
+        websocketHandler.message(first.socket, openFrame(stream)),
+        websocketHandler.message(second.socket, openFrame(stream)),
+      ]);
+      const seenScopes: (string | null)[] = [];
+      const real = app.request.bind(app);
+      const spy = spyOn(app, 'request').mockImplementation((input, init) => {
+        seenScopes.push(db.currentScopeId());
+        return real(input, init);
       });
-      const { rawKey } = await createKeyedToken(
-        {
-          ownerModel: 'Organization',
-          organizationId: organization.id,
-          role: null,
-          full: false,
-          entitlements: [
-            {
-              sourceModel: 'Organization',
-              sourceId: organization.id,
-              sourcePath: 'organization',
-              resource: 'Contact',
-              actions: ['read'],
-              lens: {
-                root: {
-                  picks: ['id'],
-                  where: { field: 'label', operator: 'equals', value: 'visible' },
-                },
-              },
-            },
-          ],
-        },
-        { organization },
-      );
-      const { socket, sent } = connect(`Bearer ${rawKey}`);
-      const delegate = db.entitlement;
-      const findMany = delegate.findMany;
-      let lensReads = 0;
-      delegate.findMany = ((args) => {
-        if (args?.select?.lens) lensReads++;
-        return findMany(args);
-      }) as typeof findMany;
       try {
-        const response = await app.request(
-          `/api/v1/organization/${organization.id}/contacts?pageSize=1`,
-          { headers: socket.data.headers },
-        );
-        expect(await response.json()).toMatchObject({
-          data: [{ id: shown.id }],
-          pagination: { total: 1, totalPages: 1 },
+        await db.scope('outer-scope', async () => {
+          pauseAndReauthorizeSubscriptions(null);
+          await reauthorizeOpenSubscriptions();
         });
-        expect(lensReads).toBe(1);
+        expect(seenScopes).toHaveLength(2);
+        expect(seenScopes[0]).not.toBeNull();
+        expect(seenScopes[1]).not.toBeNull();
+        expect(seenScopes[0]).not.toBe('outer-scope');
+        expect(seenScopes[1]).not.toBe('outer-scope');
+        expect(seenScopes[0]).not.toBe(seenScopes[1]);
       } finally {
-        delegate.findMany = findMany;
+        spy.mockRestore();
       }
-      await websocketHandler.message(socket, openFrame(stream));
-      expect(sentFrames<SnapshotFrame>(sent)[1].payload.data).toEqual([{ id: shown.id }]);
-      sent.length = 0;
-      sendToStreamLocal(stream, () =>
-        JSON.stringify(
-          streamAppendFrame(stream, 2, { type: 'upsert', payload: { ...shown, label: 'hidden' } }),
-        ),
-      );
-      await waitFor(() => sent.length > 0);
-      expect(sentFrames(sent)).toEqual([{ type: 'resync', stream }]);
     });
 
     it('requests just one new snapshot when an authorized stream missed multiple updates', async () => {
@@ -771,9 +679,8 @@ describe('data streams (real app)', () => {
       const spy = spyOn(app, 'request').mockImplementation((async (
         input: string,
         init?: RequestInit,
-        bindings?: Parameters<typeof app.request>[2],
       ) => {
-        const response = await realRequest(input, init, bindings);
+        const response = await realRequest(input, init);
         if (String(input).endsWith('/contacts')) {
           ready.resolve();
           await gate.promise;

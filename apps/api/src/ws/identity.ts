@@ -24,10 +24,3 @@ export const setSocketIdentityAndDropSubscriptionsOnChange = (
   ws.data.paused = undefined;
   ws.data.userId = userId;
 };
-
-export const canActForAnyUser = (ws: WSSocket, userIds: ReadonlySet<string>): boolean => {
-  const { userId, headers } = ws.data;
-  return userId
-    ? userIds.has(userId) || Boolean(headers['x-spoof-user-email'])
-    : Boolean(headers.authorization);
-};
