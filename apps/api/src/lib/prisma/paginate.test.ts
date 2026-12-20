@@ -216,7 +216,7 @@ describe('paginate — trigram searchOperators', () => {
 
     expect(fingerprintRawWhereLeaves(captured.findManyArgs?.where)).toEqual(
       fingerprintRawWhereLeaves({
-        AND: [{ name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander') }],
+        name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander'),
       }),
     );
   });
