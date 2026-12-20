@@ -5,23 +5,27 @@
  * @uses none
  */
 import { readFileSync } from 'node:fs';
+import { uniq } from 'lodash-es';
 import { fetchMigrationNames, migrationSqlPath } from './migrations';
 import { spawnPrismaCli } from './spawnPrismaCli';
 import { writeMigrationWithDdl } from './writeMigrationWithDdl';
 
 /**
- * Create a migration without applying it, so the managed DDL that changed can join Prisma's SQL
- * first. Returns Prisma's exit code.
+ * Have Prisma create a migration, and add the managed DDL that changed. It is not applied: under
+ * `--create-only` Prisma also writes steps it would refuse to run, for a person to read first.
+ * Returns Prisma's exit code.
  */
-export const createMigrationWithDdl = (args: readonly string[]): number => {
+export const createMigrationWithDdl = (flags: string[]): number => {
   const existing = fetchMigrationNames();
-  const exitCode = spawnPrismaCli([...args, '--create-only']);
+  const exitCode = spawnPrismaCli(['migrate', 'dev', ...uniq([...flags, '--create-only'])]);
   if (exitCode !== 0) return exitCode;
 
   const created = fetchMigrationNames().find((name) => !existing.includes(name));
   if (!created) throw new Error('prisma/ddl.ts changed, but Prisma created no migration for it.');
 
-  const prismaSql = readFileSync(migrationSqlPath(created), 'utf8');
-  writeMigrationWithDdl(created, prismaSql);
+  writeMigrationWithDdl(created, readFileSync(migrationSqlPath(created), 'utf8'));
+  console.log(
+    `Added the prisma/ddl.ts changes to prisma/migrations/${created}. Read it, then run db:migrate again to apply it.`,
+  );
   return 0;
 };

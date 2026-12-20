@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import type { PostgresDdlDefinition } from '@inixiative/prisma-ddl/postgresql';
+import { defineDdl, type PostgresDdlDefinition } from '@inixiative/prisma-ddl/postgresql';
 import {
   difference,
   differenceBy,
@@ -80,6 +80,18 @@ export const replayDdlChanges = (changes: DdlChange[]): PostgresDdlDefinition | 
   } as PostgresDdlDefinition;
 };
 
+// The library decides, as it does when it writes the SQL: a default spelled out is no change.
+const isUnchanged = (next: DdlObject, previous: DdlObject): boolean => {
+  if (!isEqual(next.path, previous.path)) return false;
+  const [table, field, name] = next.path;
+  const define = (declaration: unknown) =>
+    defineDdl({ namespace: 'compare', tables: { [table]: { [field]: { [name]: declaration } } } });
+  const { before, after } = define(next.declaration).migrationSqlParts(
+    define(previous.declaration).definition,
+  );
+  return !before && !after;
+};
+
 /** What turns the `migrated` definition into `definition`. An extension is only ever added. */
 export const ddlChangeSince = (
   migrated: PostgresDdlDefinition | null,
@@ -87,7 +99,9 @@ export const ddlChangeSince = (
 ): DdlChange => {
   const migratedObjects = objectsOf(migrated);
   const declaredObjects = objectsOf(definition);
-  const { namespace, schema, extensions = [] } = definition;
+  const { namespace, schema } = definition;
+  // As the library reads them: it trims a name before it compares or installs it.
+  const { extensions } = defineDdl({ namespace: 'compare', extensions: definition.extensions });
   const dropped = differenceBy(migratedObjects, declaredObjects, ({ path }) =>
     ddlObjectPathKey(path),
   );
@@ -97,7 +111,7 @@ export const ddlChangeSince = (
     extensions: difference(extensions, migrated?.extensions ?? []),
     objects: [
       ...dropped.map(({ path }) => ({ path, declaration: null })),
-      ...differenceWith(declaredObjects, migratedObjects, isEqual),
+      ...differenceWith(declaredObjects, migratedObjects, isUnchanged),
     ],
   };
 };

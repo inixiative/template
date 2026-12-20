@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { difference } from 'lodash-es';
 import {
   BASELINE_MIGRATION,
   ddlChangePath,
@@ -103,13 +104,14 @@ const config = (stagingEnabled: boolean) => ({
 });
 
 beforeAll(async () => {
-  const { unrecorded, ...created } = databaseNames;
+  // `db push` creates `pushed`, and `unrecorded` is a copy of it.
+  const { pushed, unrecorded, ...created } = databaseNames;
   for (const name of Object.values(created)) await admin.unsafe(`CREATE DATABASE "${name}"`);
   await execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:push'], {
     encoding: 'utf-8',
     env: { ...process.env, DATABASE_URL: databaseUrl('pushed') },
   });
-  await admin.unsafe(`CREATE DATABASE "${unrecorded}" TEMPLATE "${databaseNames.pushed}"`);
+  await admin.unsafe(`CREATE DATABASE "${unrecorded}" TEMPLATE "${pushed}"`);
 }, 60_000);
 
 afterAll(async () => {
@@ -170,6 +172,7 @@ describe('baselineDeployedDatabases', () => {
     fn: () => Promise<void>,
   ) => {
     await createBaseline();
+    const existing = fetchMigrationNames();
     const saved = readFileSync(baselineChangePath, 'utf8');
     const change = JSON.parse(saved);
     const content = { ...change, extensions: extensions(change.extensions) };
@@ -177,16 +180,49 @@ describe('baselineDeployedDatabases', () => {
     try {
       await fn();
     } finally {
-      for (const name of fetchMigrationNames().filter(
-        (migration) => migration !== BASELINE_MIGRATION,
-      ))
+      for (const name of difference(fetchMigrationNames(), existing))
         rmSync(join(migrationsDir, name), { recursive: true });
       writeFileSync(baselineChangePath, saved);
     }
   };
 
+  test('refuses a baseline written for an older schema', async () => {
+    await createBaseline();
+    const path = migrationSqlPath(BASELINE_MIGRATION);
+    const sql = readFileSync(path, 'utf8');
+    try {
+      writeFileSync(path, sql.replace('CREATE TABLE', 'CREATE UNLOGGED TABLE'));
+      await expect(createBaseline()).rejects.toThrow('was written for an older schema');
+    } finally {
+      writeFileSync(path, sql);
+    }
+  }, 60_000);
+
   test(
-    'a managed DDL change after launch lands in the next migration and applies',
+    'refuses a baseline that installs an extension ddl.ts no longer declares',
+    () =>
+      withBaselineExtensions(
+        (declared) => [...declared, 'citext'],
+        async () => {
+          const path = migrationSqlPath(BASELINE_MIGRATION);
+          const sql = readFileSync(path, 'utf8');
+          const trigram = 'CREATE EXTENSION IF NOT EXISTS "pg_trgm";';
+          const citext = trigram.replace('pg_trgm', 'citext');
+          expect(sql).toContain(trigram);
+          try {
+            // A baseline written when both were declared: only its extension list is stale.
+            writeFileSync(path, sql.replace(trigram, `${trigram}\n\n${citext}`));
+            await expect(createBaseline()).rejects.toThrow('was written for an older schema');
+          } finally {
+            writeFileSync(path, sql);
+          }
+        },
+      ),
+    60_000,
+  );
+
+  test(
+    'a managed DDL change after launch lands in the next migration, which the next run applies',
     () =>
       withBaselineExtensions(
         () => [],
@@ -200,17 +236,17 @@ describe('baselineDeployedDatabases', () => {
             return created[0] as string;
           };
 
-          await dbMigrate(url, 'add_extensions', '--create-only');
+          await dbMigrate(url, 'add_extensions');
           // A migration deleted before it is applied takes its saved DDL change with it.
           rmSync(join(migrationsDir, createdMigration()), { recursive: true });
-          await dbMigrate(url, 'add_extensions');
+          await dbMigrate(url, 'add_extensions', '--create-only');
 
           const sql = readFileSync(migrationSqlPath(createdMigration()), 'utf8');
           expect(sql).toContain(createExtension);
-          expect(await appliedMigrations(url)).toEqual(['0_init', createdMigration()]);
+          expect(await appliedMigrations(url)).toEqual(['0_init']);
 
-          await dbMigrate(url, 'nothing_left');
-          createdMigration();
+          await dbMigrate(url, 'nothing_to_add');
+          expect(await appliedMigrations(url)).toEqual(['0_init', createdMigration()]);
         },
       ),
     120_000,

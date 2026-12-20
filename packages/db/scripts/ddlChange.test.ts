@@ -50,6 +50,41 @@ describe('replaying the DDL change each migration saved', () => {
     expect(replayed?.extensions).toEqual(['pg_trgm']);
   });
 
+  it('records no change for a default spelled out, so a deleted migration’s object comes back', () => {
+    const index = (options: object, ...names: string[]) =>
+      define({
+        User: {
+          expressionIndexes: { n: { expression: 'lower("email")', ...options } },
+          checkConstraints: checks(...names),
+        },
+      });
+    const addIndex = ddlChangeSince(replay(baseline), index({}, 'a').definition);
+    const spelledOut = index({ unique: false, where: undefined }, 'a', 'b');
+    const addCheck = ddlChangeSince(replay(baseline, addIndex), spelledOut.definition);
+    expect(addCheck.objects.map(({ path }) => path)).toEqual([['User', 'checkConstraints', 'b']]);
+
+    const { after } = spelledOut.migrationSqlParts(replay(baseline, addCheck));
+    expect(after).toContain('ixddl_test_User_n');
+
+    const makeUnique = ddlChangeSince(
+      replay(baseline, addIndex),
+      index({ unique: true }, 'a').definition,
+    );
+    const merged = replay(baseline, addIndex, makeUnique, addCheck);
+    expect(index({ unique: true }, 'a', 'b').migrationSqlParts(merged)).toEqual({
+      before: '',
+      after: '',
+    });
+  });
+
+  it('records an extension once, however its name is spaced', () => {
+    const addExtension = ddlChangeSince(null, define({}, ['pg_trgm']).definition);
+    const spaced = define({ User: { checkConstraints: checks('a') } }, [' pg_trgm ']);
+    const addCheck = ddlChangeSince(replay(addExtension), spaced.definition);
+    expect(addCheck.extensions).toEqual([]);
+    expect(spaced.migrationSqlParts(replay(addCheck)).before).toContain('"pg_trgm"');
+  });
+
   it('takes the last change when two branches touched the same object', () => {
     const check = (sql: string) => define({ User: { checkConstraints: { a: sql } } });
     const [older, newer] = [check('"a" > 1'), check('"a" > 2')];

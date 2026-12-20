@@ -27,8 +27,7 @@ export const fetchMigratedDdlDefinition = (): PostgresDdlDefinition | null =>
 export const writeMigrationWithDdl = (migration: string, prismaSql: string): void => {
   const saved = fetchSavedDdlChanges();
   const migrated = replayDdlChanges(saved);
-  // As JSON, the form a saved change is compared in: an option set to `undefined` is no change.
-  const change = ddlChangeSince(migrated, JSON.parse(JSON.stringify(ddl.definition)));
+  const change = ddlChangeSince(migrated, ddl.definition);
   const { before, after } = ddl.migrationSqlParts(replayDdlChanges([...saved, change]));
   if (before || after)
     throw new Error('prisma/ddl.ts holds managed DDL that ddl.change.json cannot record.');
