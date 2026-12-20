@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ddlChangePath } from '../../../packages/db/scripts/ddlChange';
 import {
   BASELINE_MIGRATION,
+  ddlChangePath,
   fetchMigrationNames,
   migrationSqlPath,
   migrationsDir,
@@ -73,14 +73,11 @@ const dbDeploy = (url: string) =>
 const dbMigrate = async (url: string, name: string, ...flags: string[]) => {
   const output: string[] = [];
   // `prisma migrate dev` refuses to run without a terminal.
-  const migrate = Bun.spawn(
-    ['bun', 'run', '--cwd', 'packages/db', 'db:migrate', '--name', name, ...flags],
-    {
-      cwd: repoRoot,
-      env: { ...process.env, DATABASE_URL: url },
-      terminal: { data: (_terminal, data) => void output.push(Buffer.from(data).toString()) },
-    },
-  );
+  const migrate = Bun.spawn(['bun', 'run', 'db:migrate', '--name', name, ...flags], {
+    cwd: repoRoot,
+    env: { ...process.env, DATABASE_URL: url },
+    terminal: { data: (_terminal, data) => void output.push(Buffer.from(data).toString()) },
+  });
   if ((await migrate.exited) !== 0) throw new Error(output.join(''));
 };
 

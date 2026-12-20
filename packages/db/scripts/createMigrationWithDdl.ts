@@ -5,20 +5,17 @@
  * @uses none
  */
 import { readFileSync } from 'node:fs';
-import { writeMigrationWithDdl } from './ddlChange';
 import { fetchMigrationNames, migrationSqlPath } from './migrations';
 import { spawnPrismaCli } from './spawnPrismaCli';
+import { writeMigrationWithDdl } from './writeMigrationWithDdl';
 
 /**
  * Create a migration without applying it, so the managed DDL that changed can join Prisma's SQL
  * first. Returns Prisma's exit code.
  */
-export const createMigrationWithDdl = (
-  args: readonly string[],
-  argsIncludeCreateOnly: boolean,
-): number => {
+export const createMigrationWithDdl = (args: readonly string[]): number => {
   const existing = fetchMigrationNames();
-  const exitCode = spawnPrismaCli(argsIncludeCreateOnly ? args : [...args, '--create-only']);
+  const exitCode = spawnPrismaCli([...args, '--create-only']);
   if (exitCode !== 0) return exitCode;
 
   const created = fetchMigrationNames().find((name) => !existing.includes(name));

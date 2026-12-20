@@ -401,7 +401,7 @@ PostgreSQL extensions, check constraints, expression indexes and exclusion const
 |---|---|
 | The object is already there from `db push` | Empty the local database and replay the migrations: `bun run with local api bun run --cwd packages/db prisma migrate reset`. Not `reset:db`, which pushes again. |
 | Existing rows break a new check, or a Prisma change such as a new required column | Delete the migration it wrote, fix the schema or the rows, and empty the local database the same way. |
-| Prisma dropped the object with its column | Copy the object's `CREATE` and the `DO` block after it into the migration that recreates the column. |
+| Prisma dropped the object with its column | Copy the statement that creates the object (`CREATE INDEX` or `ALTER TABLE … ADD CONSTRAINT`) and the `DO` block after it into the migration that recreates the column, then empty the local database the same way. |
 
 ### Reference Data (Code, Not Rows)
 

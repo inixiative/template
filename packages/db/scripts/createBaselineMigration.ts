@@ -6,8 +6,8 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeMigrationWithDdl } from './ddlChange';
 import { BASELINE_MIGRATION, fetchMigrationNames, migrationsDir } from './migrations';
+import { writeMigrationWithDdl } from './writeMigrationWithDdl';
 
 const packageRoot = join(import.meta.dirname, '..');
 

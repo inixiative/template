@@ -65,6 +65,12 @@ describe('replaying the DDL change each migration saved', () => {
     const changedCheck = define({ User: { checkConstraints: { a: '"a" > 2' } } });
     const merged = replay(baseline, since(exclusion), since(changedCheck));
     expect(merged?.tables).toEqual(changedCheck.definition.tables);
+
+    // The older branch made it a check; the newer one's DROP CONSTRAINT takes that check.
+    const exclusionBase = ddlChangeSince(null, exclusion.definition);
+    const from = (definition: ReturnType<typeof define>) =>
+      ddlChangeSince(replay(exclusionBase), definition.definition);
+    expect(replay(exclusionBase, from(user('a')), from(user()))?.tables).toEqual({});
   });
 
   it('keeps names an object prototype also has', () => {

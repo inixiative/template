@@ -14,6 +14,9 @@ export const migrationsDir = join(import.meta.dirname, '../prisma/migrations');
 export const migrationSqlPath = (migration: string): string =>
   join(migrationsDir, migration, 'migration.sql');
 
+export const ddlChangePath = (migration: string): string =>
+  join(migrationsDir, migration, 'ddl.change.json');
+
 /** Oldest first, the order Prisma applies them in. */
 export const fetchMigrationNames = (): string[] =>
   existsSync(migrationsDir)

@@ -77,8 +77,8 @@ and the first vendor — as a proposal to discuss, not a schema.
 
 - **PostGIS is the store.** Add `'postgis'` to `extensions` in `packages/db/prisma/ddl.ts`
   (DATABASE.md, *Managed DDL*), and on `Address` a
-  `location Unsupported("geography(Point, 4326)")?` column with a GiST index written in the
-  migration SQL. `geography`, not `geometry`: distances come back in metres without a projection
+  `location Unsupported("geography(Point, 4326)")?` column with a GiST index declared in
+  `schema.prisma` (`@@index([location], type: Gist)`). `geography`, not `geometry`: distances come back in metres without a projection
   choice, and every use here is "within N km of", not cartography.
 - **The geocoding adapter writes it.** `validate` returns the point with the verdict; the service
   stores it beside the structured fields and clears it with the verification state on any edit.
@@ -163,5 +163,5 @@ vendor before a consumer asks. Localized display beyond what the provider return
 ## Related
 
 - **Blocks**: FIN-001 (billing address), physical fulfilment.
-- **Rides on**: false-polymorphism registry, INFRA-009, `reference/countries.ts`, PostGIS (first extension; `postgresqlExtensions`).
+- **Rides on**: false-polymorphism registry, INFRA-009, `reference/countries.ts`, PostGIS (`extensions` in `packages/db/prisma/ddl.ts`).
 - **Feeds**: FEAT-021 (country/region in the lens), FEAT-020 (anything finer).

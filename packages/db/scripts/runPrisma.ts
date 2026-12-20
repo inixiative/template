@@ -8,8 +8,8 @@ import type { SqlConnection } from '@inixiative/prisma-ddl/postgresql';
 import { ddl } from '@template/db/prisma/ddl';
 import { Client } from 'pg';
 import { createMigrationWithDdl } from './createMigrationWithDdl';
-import { fetchMigratedDdlDefinition } from './ddlChange';
 import { spawnPrismaCli } from './spawnPrismaCli';
+import { fetchMigratedDdlDefinition } from './writeMigrationWithDdl';
 
 const SUPPORTED_SUBCOMMANDS = new Set(['db push', 'migrate deploy', 'migrate dev']);
 const VALUE_FLAGS = new Set([
@@ -152,7 +152,7 @@ if (import.meta.main) {
   if (parsed.subcommand === 'migrate dev') {
     const { before, after } = ddl.migrationSqlParts(fetchMigratedDdlDefinition());
     if (before || after) {
-      const createExitCode = createMigrationWithDdl(args, parsed.createOnly);
+      const createExitCode = createMigrationWithDdl(args);
       if (createExitCode !== 0 || parsed.createOnly) process.exit(createExitCode);
     }
   }
