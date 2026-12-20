@@ -14,7 +14,6 @@ import { makeError } from '#/lib/errors';
 
 export type ResourceBindingSourceInput = {
   sourceModel: ResourceBindingSourceModel;
-  sourceArtifactId?: string | null;
   url?: string | null;
 };
 

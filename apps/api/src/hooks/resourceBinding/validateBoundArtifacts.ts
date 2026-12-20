@@ -31,7 +31,7 @@ export const validateBoundArtifacts = async (checks: BoundArtifactCheck[]): Prom
     { id: true, kind: true, effectiveReadAccess: true },
   );
 
-  const mimeChecks: {
+  const contentTypeChecks: {
     artifactId: string;
     bindingType: string;
     definition: ResourceBindingTypeDefinition;
@@ -62,7 +62,7 @@ export const validateBoundArtifacts = async (checks: BoundArtifactCheck[]): Prom
       check.definition.accepts.contentTypePrefixes?.length &&
       check.bindingType
     ) {
-      mimeChecks.push({
+      contentTypeChecks.push({
         artifactId: artifact.id,
         bindingType: check.bindingType,
         definition: check.definition,
@@ -70,11 +70,11 @@ export const validateBoundArtifacts = async (checks: BoundArtifactCheck[]): Prom
     }
   }
 
-  if (mimeChecks.length === 0) return;
+  if (contentTypeChecks.length === 0) return;
 
   const latestVersions = await db.fileVersion.findMany({
     where: {
-      artifactId: { in: uniq(mimeChecks.map((check) => check.artifactId)) },
+      artifactId: { in: uniq(contentTypeChecks.map((check) => check.artifactId)) },
       status: FileVersionStatus.active,
     },
     orderBy: [{ artifactId: 'asc' }, { version: 'desc' }],
@@ -85,18 +85,18 @@ export const validateBoundArtifacts = async (checks: BoundArtifactCheck[]): Prom
     latestVersions.map((version) => [version.artifactId, version.contentType]),
   );
 
-  for (const mimeCheck of mimeChecks) {
-    const contentType = contentTypeByArtifactId.get(mimeCheck.artifactId);
+  for (const contentTypeCheck of contentTypeChecks) {
+    const contentType = contentTypeByArtifactId.get(contentTypeCheck.artifactId);
     if (!contentType) {
       throw makeError({
         status: 422,
-        message: `Binding type '${mimeCheck.bindingType}' requires a file with an active uploaded version`,
+        message: `Binding type '${contentTypeCheck.bindingType}' requires a file with an active uploaded version`,
       });
     }
-    if (!isResourceBindingContentTypeAllowed(mimeCheck.definition, contentType)) {
+    if (!isResourceBindingContentTypeAllowed(contentTypeCheck.definition, contentType)) {
       throw makeError({
         status: 422,
-        message: `File contentType '${contentType}' is not accepted by binding type '${mimeCheck.bindingType}'`,
+        message: `File contentType '${contentType}' is not accepted by binding type '${contentTypeCheck.bindingType}'`,
       });
     }
   }

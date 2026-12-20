@@ -5,15 +5,15 @@ import { applyPermissions, createPermissions, type Permix } from '@template/perm
 import { check } from '@template/permissions/rebac/check';
 import { permissionsOfUser } from '@template/permissions/roles/permissionsOfUser';
 
-const userPermix = (
+const userPermix = async (
   userId: string,
   memberships?: {
     organizations?: { id: string; role: Role }[];
     spaces?: { id: string; organizationId: string; role: Role }[];
   },
-): Permix => {
+): Promise<Permix> => {
   const permix = createPermissions();
-  applyPermissions(
+  await applyPermissions(
     permix,
     permissionsOfUser(
       userId,
@@ -63,7 +63,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     expect(check(anon, 'resourceBinding', targetlessBinding, 'delete')).toBe(false);
   });
 
-  it('gates User bindings on operate/manage for writes and read for read', () => {
+  it('gates User bindings on operate/manage for writes and read for read', async () => {
     const binding = {
       id: 'rb-user',
       ownerModel: 'User',
@@ -73,8 +73,8 @@ describe('db:ResourceBinding ReBAC rules', () => {
       bindingType: null,
     } as unknown as HydratedRecord;
 
-    const self = userPermix('user-1');
-    const other = userPermix('user-2');
+    const self = await userPermix('user-1');
+    const other = await userPermix('user-2');
 
     expect(check(self, 'resourceBinding', binding, 'create')).toBe(true);
     expect(check(self, 'resourceBinding', binding, 'manage')).toBe(true);
@@ -85,7 +85,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     expect(check(other, 'resourceBinding', binding, 'manage')).toBe(false);
   });
 
-  it('gates Organization, Space, OrganizationUser, and SpaceUser bindings on 5-way owner rules', () => {
+  it('gates Organization, Space, OrganizationUser, and SpaceUser bindings on 5-way owner rules', async () => {
     const organizationBinding = {
       id: 'rb-organization',
       ownerModel: 'Organization',
@@ -121,19 +121,19 @@ describe('db:ResourceBinding ReBAC rules', () => {
       bindingType: null,
     } as unknown as HydratedRecord;
 
-    const organizationOwner = userPermix('u-owner', {
+    const organizationOwner = await userPermix('u-owner', {
       organizations: [{ id: 'org-1', role: Role.owner }],
     });
-    const organizationAdmin = userPermix('u-admin', {
+    const organizationAdmin = await userPermix('u-admin', {
       organizations: [{ id: 'org-1', role: Role.admin }],
     });
-    const organizationMember = userPermix('u-member', {
+    const organizationMember = await userPermix('u-member', {
       organizations: [{ id: 'org-1', role: Role.member }],
     });
-    const spaceAdmin = userPermix('u-space-admin', {
+    const spaceAdmin = await userPermix('u-space-admin', {
       spaces: [{ id: 'space-1', organizationId: 'org-1', role: Role.admin }],
     });
-    const spaceMember = userPermix('u-space-member', {
+    const spaceMember = await userPermix('u-space-member', {
       spaces: [{ id: 'space-1', organizationId: 'org-1', role: Role.member }],
     });
 

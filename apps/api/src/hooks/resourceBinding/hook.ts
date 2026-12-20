@@ -19,15 +19,15 @@ import {
   validateSingleCardinality,
   validateTargetsNotDeleted,
 } from '#/hooks/resourceBinding/validateTargetAndCardinality';
-import { CREATE_ACTIONS, rowsAfterWrite, UPDATE_AND_UPSERT_ACTIONS } from '#/hooks/shared/hookRows';
+import { validateResourceBindingTypeAndSource } from '#/hooks/resourceBinding/validateTypeAndSource';
+import { CREATE_ACTIONS, rowsAfterWrite, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import {
   isResourceBindingTargetMatchingOwner,
   type ResourceBindingTargetColumns,
+  resourceBindingTargetColumns,
   resourceBindingTargetWhere,
-  targetColumnsOfRow,
 } from '#/modules/resourceBinding/validations/resolveResourceBindingTarget';
-import { validateResourceBindingTypeAndSource } from '#/modules/resourceBinding/validations/validateResourceBindingTypeAndSource';
 
 type BindingWrite = Partial<ResourceBinding>;
 
@@ -53,12 +53,16 @@ const validateCreatedRows = async (notDeletedRows: BindingWrite[]): Promise<void
   const artifactChecks: BoundArtifactCheck[] = [];
 
   for (const row of notDeletedRows) {
-    if (!row.sourceModel || !row.ownerModel) continue;
-    const target = targetColumnsOfRow(row);
+    if (!row.sourceModel || !row.ownerModel) {
+      throw makeError({
+        status: 422,
+        message: 'ResourceBinding requires ownerModel and sourceModel',
+      });
+    }
+    const target = resourceBindingTargetColumns(row);
     const bindingType = row.bindingType ?? null;
     const definition = validateResourceBindingTypeAndSource(target.targetModel, bindingType, {
       sourceModel: row.sourceModel,
-      sourceArtifactId: row.sourceArtifactId,
       url: row.url,
     });
 
@@ -105,21 +109,13 @@ export const registerResourceBindingHook = () => {
     'resourceBinding',
     'ResourceBinding',
     HookTiming.before,
-    CREATE_ACTIONS,
+    WRITE_ACTIONS,
     async (options) => {
-      const notDeletedRows = rowsAfterWrite(options).filter((row) => !row.deletedAt);
-      if (notDeletedRows.length === 0) return;
-      await validateCreatedRows(notDeletedRows);
-    },
-  );
+      const isCreate =
+        CREATE_ACTIONS.includes(options.action) ||
+        (options.action === DbAction.upsert && !options.previous);
 
-  registerDbHook<ResourceBinding>(
-    'resourceBinding:revive',
-    'ResourceBinding',
-    HookTiming.before,
-    UPDATE_AND_UPSERT_ACTIONS,
-    async (options) => {
-      if (options.action === DbAction.upsert && !options.previous) {
+      if (isCreate) {
         const notDeletedRows = rowsAfterWrite(options).filter((row) => !row.deletedAt);
         if (notDeletedRows.length > 0) await validateCreatedRows(notDeletedRows);
         return;
@@ -138,18 +134,27 @@ export const registerResourceBindingHook = () => {
       if (revivingRows.length === 0) return;
 
       const targets: ResourceBindingTargetColumns[] = [];
+      const artifactChecks: BoundArtifactCheck[] = [];
       const singleScopeEntries: SingleCardinalityEntry[] = [];
       for (const row of revivingRows) {
-        const target = targetColumnsOfRow(row);
+        const target = resourceBindingTargetColumns(row);
         if (target.targetModel) targets.push(target);
         const bindingType = row.bindingType ?? null;
         const definition = bindingType ? resourceBindingTypeDefinition(bindingType) : null;
+        if (row.sourceModel === ResourceBindingSourceModel.Artifact && row.sourceArtifactId) {
+          artifactChecks.push({
+            artifactId: row.sourceArtifactId,
+            bindingType,
+            definition,
+          });
+        }
         if (definition?.cardinality === 'single' && bindingType) {
           const entry = singleCardinalityEntryFor(row, target, bindingType);
           if (entry) singleScopeEntries.push(entry);
         }
       }
       await validateTargetsNotDeleted(targets);
+      await validateBoundArtifacts(artifactChecks);
       await validateSingleCardinality(singleScopeEntries);
     },
   );

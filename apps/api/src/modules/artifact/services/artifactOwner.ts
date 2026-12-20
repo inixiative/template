@@ -20,11 +20,11 @@ import type { Context } from 'hono';
 import { actingUser } from '#/lib/context/actingUser';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
-import type { BindingOwner } from '#/lib/permissions/ownerPermissions';
+import type { OwnerRef } from '#/lib/permissions/ownerPermissions';
 import type { AppEnv } from '#/types/appEnv';
 
+export type { OwnerRef };
 export type OwnedArtifact = Pick<Artifact, 'ownerModel' | 'userId' | 'organizationId' | 'spaceId'>;
-export type OwnerRef = BindingOwner;
 
 export const artifactOwner = (
   artifact: OwnedArtifact,

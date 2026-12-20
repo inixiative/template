@@ -5,12 +5,10 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import { emptySideKeyColumns, polymorphicAxis, polymorphicKeyColumns } from '@template/db';
-import {
-  ResourceBindingOwnerModel,
-  type ResourceBindingTargetModel,
-} from '@template/db/generated/client/enums';
+import type { ResourceBindingTargetModel } from '@template/db/generated/client/enums';
+import { mapValues } from 'lodash-es';
 import { makeError } from '#/lib/errors';
-import type { BindingOwner } from '#/lib/permissions/ownerPermissions';
+import type { OwnerRef } from '#/lib/permissions/ownerPermissions';
 
 export type ResourceBindingTargetColumns = {
   targetModel: ResourceBindingTargetModel | null;
@@ -35,9 +33,7 @@ const EMPTY_TARGET: ResourceBindingTargetColumns = {
   ...emptyTargetKeys,
 };
 
-const OWNER_MODELS = new Set<string>(Object.values(ResourceBindingOwnerModel));
-
-const targetColumnsFromOwner = (owner: BindingOwner): ResourceBindingTargetColumns => ({
+const targetColumnsFromOwner = (owner: OwnerRef): ResourceBindingTargetColumns => ({
   ...EMPTY_TARGET,
   targetModel: owner.ownerModel as ResourceBindingTargetModel,
   targetUserId: owner.userId ?? null,
@@ -45,18 +41,25 @@ const targetColumnsFromOwner = (owner: BindingOwner): ResourceBindingTargetColum
   targetSpaceId: owner.spaceId ?? null,
 });
 
-export const targetColumnsOfRow = (
+export const resourceBindingTargetColumns = (
   row: Partial<ResourceBindingTargetColumns>,
-): ResourceBindingTargetColumns => {
-  const columns = { ...EMPTY_TARGET, targetModel: row.targetModel ?? null };
-  for (const column of TARGET_KEY_COLUMNS) columns[column] = row[column] ?? null;
-  return columns;
-};
+): ResourceBindingTargetColumns => ({
+  targetModel: row.targetModel ?? null,
+  ...(mapValues(
+    emptyTargetKeys,
+    (_, column) => row[column as keyof typeof emptyTargetKeys] ?? null,
+  ) as Omit<ResourceBindingTargetColumns, 'targetModel'>),
+});
 
 export const resourceBindingTargetWhere = (
   target: ResourceBindingTargetColumns,
 ): Record<string, string> => {
-  if (!target.targetModel) return {};
+  if (!target.targetModel) {
+    throw makeError({
+      status: 422,
+      message: 'targetModel is required to build a ResourceBinding target scope',
+    });
+  }
   const where: Record<string, string> = { targetModel: target.targetModel };
   for (const column of polymorphicKeyColumns(
     'ResourceBinding',
@@ -64,18 +67,22 @@ export const resourceBindingTargetWhere = (
     target.targetModel,
   )) {
     const value = target[column as keyof ResourceBindingTargetColumns];
-    if (typeof value === 'string') where[column] = value;
+    if (typeof value !== 'string' || value.length === 0) {
+      throw makeError({
+        status: 422,
+        message: `${column} is required when targetModel is ${target.targetModel}`,
+      });
+    }
+    where[column] = value;
   }
   return where;
 };
 
 export const isResourceBindingTargetMatchingOwner = (
-  owner: BindingOwner,
+  owner: OwnerRef,
   target: ResourceBindingTargetColumns,
 ): boolean => {
   if (!target.targetModel) return true;
-  if (!OWNER_MODELS.has(target.targetModel)) return false;
-
   const expected = targetColumnsFromOwner(owner);
   return (
     target.targetModel === expected.targetModel &&
@@ -84,7 +91,7 @@ export const isResourceBindingTargetMatchingOwner = (
 };
 
 export const resolveResourceBindingTarget = (
-  owner: BindingOwner,
+  owner: OwnerRef,
   input: ResourceBindingTargetInput,
 ): ResourceBindingTargetColumns => {
   if (input.targetModel === undefined) {
@@ -98,24 +105,12 @@ export const resolveResourceBindingTarget = (
     return input.bindingType != null ? targetColumnsFromOwner(owner) : EMPTY_TARGET;
   }
 
-  const target = targetColumnsOfRow(input);
-  if (target.targetModel === null) return target;
-
-  const requiredColumns = polymorphicKeyColumns(
-    'ResourceBinding',
-    'targetModel',
-    target.targetModel,
-  );
-  if (
-    owner.organizationId &&
-    target.targetOrganizationId === null &&
-    requiredColumns.includes('targetOrganizationId')
-  ) {
-    target.targetOrganizationId = owner.organizationId;
+  const target = resourceBindingTargetColumns(input);
+  if (!isResourceBindingTargetMatchingOwner(owner, target)) {
+    throw makeError({
+      status: 422,
+      message: `Target ${target.targetModel} must match this ${owner.ownerModel}`,
+    });
   }
-  if (owner.spaceId && target.targetSpaceId === null && requiredColumns.includes('targetSpaceId')) {
-    target.targetSpaceId = owner.spaceId;
-  }
-
   return target;
 };

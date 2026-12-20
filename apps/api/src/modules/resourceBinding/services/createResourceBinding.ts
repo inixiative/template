@@ -9,19 +9,29 @@ import type { ResourceBinding } from '@template/db/generated/client/client';
 import { ResourceBindingSourceModel } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { resourceBindingTypeDefinition } from '@template/shared/resourceBinding';
-import type { BindingOwner } from '#/lib/permissions/ownerPermissions';
+import type { OwnerRef } from '#/lib/permissions/ownerPermissions';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { ownerColumns } from '#/modules/artifact/services/artifactOwner';
-import type { ResourceBindingCreateBody } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
+import type {
+  ResourceBindingCreateBody,
+  ResourceBindingUpdateBody,
+} from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 import {
   resolveResourceBindingTarget,
   resourceBindingTargetWhere,
 } from '#/modules/resourceBinding/validations/resolveResourceBindingTarget';
 import { validateResourceBindingArtifact } from '#/modules/resourceBinding/validations/validateResourceBindingArtifact';
 
+export const resourceBindingAttributeData = (body: ResourceBindingUpdateBody) => ({
+  order: body.order,
+  mediaSettings: toPrismaJsonValue(body.mediaSettings),
+  conditions: toPrismaJsonValue(body.conditions),
+  preserveOnRevoke: body.preserveOnRevoke,
+});
+
 export const createResourceBinding = async (
   permix: Permix,
-  owner: BindingOwner,
+  owner: OwnerRef,
   body: ResourceBindingCreateBody,
 ): Promise<ResourceBinding> => {
   const target = resolveResourceBindingTarget(owner, body);
@@ -58,14 +68,7 @@ export const createResourceBinding = async (
         sourceModel: body.sourceModel,
         sourceArtifactId: body.sourceArtifactId ?? null,
         url: body.url ?? null,
-        ...(body.order !== undefined ? { order: body.order } : {}),
-        ...(body.mediaSettings !== undefined
-          ? { mediaSettings: toPrismaJsonValue(body.mediaSettings) }
-          : {}),
-        ...(body.conditions !== undefined
-          ? { conditions: toPrismaJsonValue(body.conditions) }
-          : {}),
-        ...(body.preserveOnRevoke !== undefined ? { preserveOnRevoke: body.preserveOnRevoke } : {}),
+        ...resourceBindingAttributeData(body),
       },
     });
   });

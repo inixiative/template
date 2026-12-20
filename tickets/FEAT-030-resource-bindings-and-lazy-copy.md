@@ -20,5 +20,5 @@
 
 ## Deferred to separate PRs
 
-- `transferSpace` cross-org grant/placement policy & cross-scope submit/adopt workflow (separate transfer PR).
+- `transferSpace` cross-organization grant/placement policy & cross-scope submit/adopt workflow (separate transfer PR).
 - `CustomerRelationship` bindings & per-relationship retention setting overrides.

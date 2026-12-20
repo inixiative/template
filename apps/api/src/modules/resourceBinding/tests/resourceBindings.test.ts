@@ -513,7 +513,7 @@ describe('ResourceBinding routes and invariants', () => {
           )
         ).status,
       ).toBe(422);
-      // Nonexistent member target returns 422 (not 500 P2003)
+      // Mismatched member target on Organization route returns 422
       expect(
         (
           await adminFetch(
@@ -523,6 +523,54 @@ describe('ResourceBinding routes and invariants', () => {
               bindingType: 'avatar',
               sourceModel: 'url',
               url: 'https://cdn.example.com/missing-member.png',
+            }),
+          )
+        ).status,
+      ).toBe(422);
+
+      // Incomplete targetModel (missing targetUserId) fails closed with 422 before locking, even when another user holds an avatar
+      expect(
+        (
+          await strangerFetch(
+            post('/api/v1/me/resourceBindings', {
+              bindingType: 'avatar',
+              sourceModel: 'url',
+              url: 'https://cdn.example.com/stranger-avatar.png',
+            }),
+          )
+        ).status,
+      ).toBe(201);
+      expect(
+        (
+          await ownerFetch(
+            post('/api/v1/me/resourceBindings', {
+              targetModel: 'User',
+              bindingType: 'avatar',
+              sourceModel: 'url',
+              url: 'https://cdn.example.com/incomplete-target.png',
+            }),
+          )
+        ).status,
+      ).toBe(422);
+      // Cross-organization target fails closed with 422 before locking, even when the other organization has a logo
+      await createResourceBinding({
+        ownerModel: 'Organization',
+        organizationId: otherOrganization.id,
+        targetModel: 'Organization',
+        targetOrganizationId: otherOrganization.id,
+        bindingType: 'logo',
+        sourceModel: 'url',
+        url: 'https://cdn.example.com/other-organization-logo.png',
+      });
+      expect(
+        (
+          await adminFetch(
+            post(`/api/v1/organization/${organization.id}/resourceBindings`, {
+              targetModel: 'Organization',
+              targetOrganizationId: otherOrganization.id,
+              bindingType: 'logo',
+              sourceModel: 'url',
+              url: 'https://cdn.example.com/cross-organization-target.png',
             }),
           )
         ).status,
@@ -921,10 +969,10 @@ describe('ResourceBinding routes and invariants', () => {
       expect(resA.status).toBe(201);
       expect(resB.status).toBe(201);
 
-      const activeSpaceLogos = await db.resourceBinding.findMany({
+      const notDeletedSpaceLogos = await db.resourceBinding.findMany({
         where: { targetModel: 'Space', targetSpaceId: space.id, bindingType: 'logo' },
       });
-      expect(activeSpaceLogos).toHaveLength(1);
+      expect(notDeletedSpaceLogos).toHaveLength(1);
 
       // DB hook rejects duplicate single-cardinality writes and unregistered bindingTypes directly
       await expect(

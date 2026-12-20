@@ -36,14 +36,16 @@ export const spaceOwnerPermissions = (spaceId: string): Permissions => [
   { entries: [permissionEntryForSpaceRole('owner', spaceId)] },
 ];
 
-export type BindingOwnerPermissionsInput =
+export type ResourceBindingOwnerPermissionsInput =
   | { ownerModel: 'User'; userId: string }
   | { ownerModel: 'Organization'; organizationId: string }
   | { ownerModel: 'Space'; spaceId: string }
-  | { ownerModel: 'OrganizationUser'; organizationId: string; seatId: string }
-  | { ownerModel: 'SpaceUser'; spaceId: string; seatId: string };
+  | { ownerModel: 'OrganizationUser'; organizationId: string; organizationUserId: string }
+  | { ownerModel: 'SpaceUser'; spaceId: string; spaceUserId: string };
 
-export const bindingOwnerPermissions = (owner: BindingOwnerPermissionsInput): Permissions => {
+export const resourceBindingOwnerPermissions = (
+  owner: ResourceBindingOwnerPermissionsInput,
+): Permissions => {
   switch (owner.ownerModel) {
     case 'User':
       return [{ entries: [permissionEntryForOwnUser(owner.userId)] }];
@@ -56,7 +58,11 @@ export const bindingOwnerPermissions = (owner: BindingOwnerPermissionsInput): Pe
         {
           entries: [
             permissionEntryForOrganizationRole('viewer', owner.organizationId),
-            { resource: 'db:OrganizationUser', id: owner.seatId, actions: { operate: true } },
+            {
+              resource: 'db:OrganizationUser',
+              id: owner.organizationUserId,
+              actions: { operate: true },
+            },
           ],
         },
       ];
@@ -65,7 +71,7 @@ export const bindingOwnerPermissions = (owner: BindingOwnerPermissionsInput): Pe
         {
           entries: [
             permissionEntryForSpaceRole('viewer', owner.spaceId),
-            { resource: 'db:SpaceUser', id: owner.seatId, actions: { operate: true } },
+            { resource: 'db:SpaceUser', id: owner.spaceUserId, actions: { operate: true } },
           ],
         },
       ];

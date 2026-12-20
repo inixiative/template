@@ -37,10 +37,10 @@ export { isMemberSelfGrant, type MemberResource, memberSelfGrant } from './roles
 // Organization permissions
 export { permissionEntryForOrganizationRole } from './roles/organization';
 export {
-  type BindingOwnerPermissionsInput,
-  bindingOwnerPermissions,
   organizationOwnerPermissions,
   permissionsOfUser,
+  type ResourceBindingOwnerPermissionsInput,
+  resourceBindingOwnerPermissions,
   spaceOwnerPermissions,
 } from './roles/permissionsOfUser';
 // Shared role utilities

@@ -19,7 +19,6 @@ import type {
 } from '@template/db/generated/client/client';
 import {
   applyPermissions,
-  bindingOwnerPermissions,
   createPermissions,
   delegate,
   entitlementEntriesOfHolder,
@@ -27,6 +26,8 @@ import {
   type Permissions,
   type Permix,
   permissionsOfUser,
+  type ResourceBindingOwnerPermissionsInput,
+  resourceBindingOwnerPermissions,
   roleToStandardAction,
   schemaMap,
   spaceOwnerPermissions,
@@ -168,84 +169,64 @@ export const fetchPermissionsOfDelegateOwner = async (
   return permissionsOfDelegateOwner(record, () => userPermissions);
 };
 
-export type BindingOwner = {
+export type OwnerRef = {
   ownerModel: ArtifactOwnerModel;
   userId?: string | null;
   organizationId?: string | null;
   spaceId?: string | null;
 };
 
-const requireOwnerKey = (value: string | null | undefined, field: string): string => {
+const ownerKeyOrThrow = (value: string | null | undefined, field: string): string => {
   if (!value) throw makeError({ status: 422, message: `Missing ${field} for binding owner` });
   return value;
 };
 
-export const fetchBindingOwnerPermixOrThrow = async (owner: BindingOwner): Promise<Permix> => {
-  const permix = createPermissions();
+const fetchResourceBindingOwnerInputOrThrow = async (
+  owner: OwnerRef,
+): Promise<ResourceBindingOwnerPermissionsInput> => {
   switch (owner.ownerModel) {
     case 'User':
-      applyPermissions(
-        permix,
-        bindingOwnerPermissions({
-          ownerModel: 'User',
-          userId: requireOwnerKey(owner.userId, 'userId'),
-        }),
-      );
-      return permix;
+      return { ownerModel: 'User', userId: ownerKeyOrThrow(owner.userId, 'userId') };
     case 'Organization':
-      applyPermissions(
-        permix,
-        bindingOwnerPermissions({
-          ownerModel: 'Organization',
-          organizationId: requireOwnerKey(owner.organizationId, 'organizationId'),
-        }),
-      );
-      return permix;
+      return {
+        ownerModel: 'Organization',
+        organizationId: ownerKeyOrThrow(owner.organizationId, 'organizationId'),
+      };
     case 'Space':
-      applyPermissions(
-        permix,
-        bindingOwnerPermissions({
-          ownerModel: 'Space',
-          spaceId: requireOwnerKey(owner.spaceId, 'spaceId'),
-        }),
-      );
-      return permix;
+      return { ownerModel: 'Space', spaceId: ownerKeyOrThrow(owner.spaceId, 'spaceId') };
     case 'OrganizationUser': {
-      const organizationId = requireOwnerKey(owner.organizationId, 'organizationId');
-      const userId = requireOwnerKey(owner.userId, 'userId');
-      const seat = await db.organizationUser.findUnique({
+      const organizationId = ownerKeyOrThrow(owner.organizationId, 'organizationId');
+      const userId = ownerKeyOrThrow(owner.userId, 'userId');
+      const organizationUser = await db.organizationUser.findUnique({
         where: { organizationId_userId: { organizationId, userId } },
         select: { id: true },
       });
-      if (!seat) throw makeError({ status: 404, message: 'OrganizationUser not found' });
-      applyPermissions(
-        permix,
-        bindingOwnerPermissions({
-          ownerModel: 'OrganizationUser',
-          organizationId,
-          seatId: seat.id,
-        }),
-      );
-      return permix;
+      if (!organizationUser) {
+        throw makeError({ status: 404, message: 'OrganizationUser not found' });
+      }
+      return {
+        ownerModel: 'OrganizationUser',
+        organizationId,
+        organizationUserId: organizationUser.id,
+      };
     }
     case 'SpaceUser': {
-      const organizationId = requireOwnerKey(owner.organizationId, 'organizationId');
-      const spaceId = requireOwnerKey(owner.spaceId, 'spaceId');
-      const userId = requireOwnerKey(owner.userId, 'userId');
-      const seat = await db.spaceUser.findUnique({
+      const organizationId = ownerKeyOrThrow(owner.organizationId, 'organizationId');
+      const spaceId = ownerKeyOrThrow(owner.spaceId, 'spaceId');
+      const userId = ownerKeyOrThrow(owner.userId, 'userId');
+      const spaceUser = await db.spaceUser.findUnique({
         where: { organizationId_spaceId_userId: { organizationId, spaceId, userId } },
         select: { id: true },
       });
-      if (!seat) throw makeError({ status: 404, message: 'SpaceUser not found' });
-      applyPermissions(
-        permix,
-        bindingOwnerPermissions({
-          ownerModel: 'SpaceUser',
-          spaceId,
-          seatId: seat.id,
-        }),
-      );
-      return permix;
+      if (!spaceUser) throw makeError({ status: 404, message: 'SpaceUser not found' });
+      return { ownerModel: 'SpaceUser', spaceId, spaceUserId: spaceUser.id };
     }
   }
+};
+
+export const fetchResourceBindingOwnerPermixOrThrow = async (owner: OwnerRef): Promise<Permix> => {
+  const permix = createPermissions();
+  const input = await fetchResourceBindingOwnerInputOrThrow(owner);
+  await applyPermissions(permix, resourceBindingOwnerPermissions(input));
+  return permix;
 };
