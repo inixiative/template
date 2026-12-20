@@ -77,6 +77,14 @@ describe('replaying the DDL change each migration saved', () => {
     });
   });
 
+  it('records an extension once, however its name is spaced', () => {
+    const addExtension = ddlChangeSince(null, define({}, ['pg_trgm']).definition);
+    const spaced = define({ User: { checkConstraints: checks('a') } }, [' pg_trgm ']);
+    const addCheck = ddlChangeSince(replay(addExtension), spaced.definition);
+    expect(addCheck.extensions).toEqual([]);
+    expect(spaced.migrationSqlParts(replay(addCheck)).before).toContain('"pg_trgm"');
+  });
+
   it('takes the last change when two branches touched the same object', () => {
     const check = (sql: string) => define({ User: { checkConstraints: { a: sql } } });
     const [older, newer] = [check('"a" > 1'), check('"a" > 2')];

@@ -103,13 +103,14 @@ const config = (stagingEnabled: boolean) => ({
 });
 
 beforeAll(async () => {
-  const { unrecorded, ...created } = databaseNames;
+  // `db push` creates `pushed`, and `unrecorded` is a copy of it.
+  const { pushed, unrecorded, ...created } = databaseNames;
   for (const name of Object.values(created)) await admin.unsafe(`CREATE DATABASE "${name}"`);
   await execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:push'], {
     encoding: 'utf-8',
     env: { ...process.env, DATABASE_URL: databaseUrl('pushed') },
   });
-  await admin.unsafe(`CREATE DATABASE "${unrecorded}" TEMPLATE "${databaseNames.pushed}"`);
+  await admin.unsafe(`CREATE DATABASE "${unrecorded}" TEMPLATE "${pushed}"`);
 }, 60_000);
 
 afterAll(async () => {

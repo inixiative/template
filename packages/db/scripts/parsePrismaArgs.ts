@@ -26,8 +26,8 @@ export const parsePrismaArgs = (args: string[]): PrismaArgs => {
     throw new Error(`runPrisma.ts runs ${Object.keys(COMMANDS).join(', ')}, not '${command}'.`);
   // Strict: an unknown flag, a value on a boolean flag or an extra argument throws.
   const { values } = parseArgs({ args: args.slice(2), options, strict: true });
-  const flags = Object.entries(values).flatMap(([flag, value]) =>
-    value === true ? [`--${flag}`] : [`--${flag}`, String(value)],
+  const flags = Object.entries(values).map(([flag, value]) =>
+    value === true ? `--${flag}` : `--${flag}=${value}`,
   );
   return { command, flags, createOnly: values['create-only'] === true };
 };

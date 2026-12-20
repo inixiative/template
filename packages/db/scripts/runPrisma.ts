@@ -7,6 +7,7 @@
 import type { SqlConnection } from '@inixiative/prisma-ddl/postgresql';
 import { ddl } from '@template/db/prisma/ddl';
 import { Client } from 'pg';
+import { createDatabaseIfMissing } from './createDatabaseIfMissing';
 import { createMigrationWithDdl } from './createMigrationWithDdl';
 import { parsePrismaArgs } from './parsePrismaArgs';
 import { spawnPrismaCli } from './spawnPrismaCli';
@@ -50,6 +51,7 @@ if (import.meta.main) {
 
   // Only for `db push`: committed migrations create their own extensions, and the check after them proves it.
   if (command === 'db push') {
+    await createDatabaseIfMissing(databaseUrl);
     await withDdlConnection(databaseUrl, (connection) => ddl.ensureExtensions(connection));
   }
 

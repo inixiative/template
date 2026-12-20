@@ -99,7 +99,9 @@ export const ddlChangeSince = (
 ): DdlChange => {
   const migratedObjects = objectsOf(migrated);
   const declaredObjects = objectsOf(definition);
-  const { namespace, schema, extensions = [] } = definition;
+  const { namespace, schema } = definition;
+  // As the library reads them: it trims a name before it compares or installs it.
+  const { extensions } = defineDdl({ namespace: 'compare', extensions: definition.extensions });
   const dropped = differenceBy(migratedObjects, declaredObjects, ({ path }) =>
     ddlObjectPathKey(path),
   );

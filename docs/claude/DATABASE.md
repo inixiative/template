@@ -129,6 +129,7 @@ Run from repo root or `packages/db`:
 |--------|---------|---------|
 | Generate | `bun run db:generate` | Generate Prisma client + Zod schemas |
 | Push | `bun run db:push` | Push schema to DB, no migration (`db:push:dev` = worktree-aware local + test push) |
+| Reset | `bun run db:reset:local` | Empty this checkout's local database and replay the migrations; other worktrees keep theirs |
 | Migrate | `bun run db:migrate` | Create a migration file (`prisma migrate dev`) — after launch |
 | Deploy | `bun run db:deploy` | Apply migrations (`prisma migrate deploy`) — after launch |
 | Baseline | `bun run db:baseline` | Create `prisma/migrations/0_init` from the schema; the Launch step runs it |
@@ -385,9 +386,9 @@ PostgreSQL extensions, check constraints, expression indexes and exclusion const
 
 | Command | What the wrapper adds |
 |---|---|
-| `db push` | Installs the extensions before Prisma runs; afterwards creates, replaces and drops managed objects to match `ddl.ts`, and verifies. |
+| `db push` | Creates the database if it is missing, and installs the extensions before Prisma runs; afterwards creates, replaces and drops managed objects to match `ddl.ts`, and verifies. |
 | `migrate dev` (`bun run db:migrate`) | When `ddl.ts` changed in a way that needs SQL, adds it to the migration Prisma creates and stops, so you can read it. Run it again to apply. With nothing to add, it is plain `prisma migrate dev` and verifies afterwards. |
-| `migrate deploy` (`bun run db:deploy`) | Verifies after Prisma. It installs nothing first, so it proves the migrations carry everything. |
+| `migrate deploy` (`bun run db:deploy`) | Verifies after Prisma, and installs nothing first. On an empty database that proves the migrations carry everything. |
 
 It takes only the flags the repository uses (`--accept-data-loss`, `--name`, `--create-only`) and always runs on `DATABASE_URL`, so Prisma and the managed DDL cannot work on different databases.
 
@@ -401,7 +402,7 @@ It takes only the flags the repository uses (`--accept-data-loss`, `--name`, `--
 
 | Cause | Fix |
 |---|---|
-| The object is already there from `db push` | Empty the local database and replay the migrations: `bun run with local api bun run --cwd packages/db prisma migrate reset`. Not `reset:db`: it recreates the containers every worktree shares, which deletes their databases too, and pushes again. |
+| The object is already there from `db push` | Empty this checkout's local database and replay the migrations: `bun run db:reset:local`, which refuses a database that is not local. Not `reset:db`: it recreates the containers every worktree shares, which deletes their databases too, and pushes again. |
 | Existing rows break a new check, or a Prisma change such as a new required column | Delete the migration it wrote, fix the schema or the rows, and empty the local database the same way. |
 | Prisma dropped the object with its column | Copy the statement that creates the object (`CREATE INDEX` or `ALTER TABLE … ADD CONSTRAINT`) and the `DO` block after it into the migration that recreates the column, then empty the local database the same way. |
 

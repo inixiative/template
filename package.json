@@ -39,6 +39,7 @@
     "db:generate": "bun run --filter=@template/db db:generate",
     "db:push": "bun run --filter=@template/db db:push",
     "db:push:dev": "./scripts/db/push-dev.sh",
+    "db:reset:local": "bun run with local api ./scripts/db/reset-local.sh",
     "db:push:force": "bun run --filter=@template/db db:push:force",
     "db:migrate": "bun run --cwd packages/db db:migrate",
     "db:deploy": "bun run --filter=@template/db db:deploy",

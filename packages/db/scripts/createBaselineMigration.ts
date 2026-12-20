@@ -6,6 +6,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { defineDdl } from '@inixiative/prisma-ddl/postgresql';
 import { ddl } from '@template/db/prisma/ddl';
 import {
   BASELINE_MIGRATION,
@@ -13,7 +14,7 @@ import {
   migrationSqlPath,
   migrationsDir,
 } from './migrations';
-import { writeMigrationWithDdl } from './writeMigrationWithDdl';
+import { fetchMigratedDdlDefinition, writeMigrationWithDdl } from './writeMigrationWithDdl';
 
 const packageRoot = join(import.meta.dirname, '..');
 
@@ -45,7 +46,11 @@ export const createBaselineMigration = async (): Promise<'created' | 'exists'> =
 
   if (hasBaseline) {
     const written = readFileSync(migrationSqlPath(BASELINE_MIGRATION), 'utf8');
-    if (written === ddl.composeMigrationSql(null, prismaSql)) return 'exists';
+    const saved = fetchMigratedDdlDefinition();
+    const { before, after } = ddl.migrationSqlParts(saved);
+    const isCurrent = saved && !before && !after;
+    if (isCurrent && written === defineDdl(saved).composeMigrationSql(null, prismaSql))
+      return 'exists';
     throw new Error(
       `prisma/migrations/${BASELINE_MIGRATION} was written for an older schema. Delete it and launch again.`,
     );

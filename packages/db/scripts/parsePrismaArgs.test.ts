@@ -10,10 +10,14 @@ describe('parsePrismaArgs', () => {
     });
     expect(parsePrismaArgs(['migrate', 'dev', '-n', 'add_foo', '--create-only'])).toEqual({
       command: 'migrate dev',
-      flags: ['--name', 'add_foo', '--create-only'],
+      flags: ['--name=add_foo', '--create-only'],
       createOnly: true,
     });
     expect(parsePrismaArgs(['migrate', 'deploy']).flags).toEqual([]);
+    // Passed on as two arguments, Prisma would read the second as its own flag.
+    expect(parsePrismaArgs(['migrate', 'dev', '--name=--config=other.ts']).flags).toEqual([
+      '--name=--config=other.ts',
+    ]);
   });
 
   // Prisma reads `--force-reset=false` as `--force-reset`, and a flag after `--` as a plain argument.
