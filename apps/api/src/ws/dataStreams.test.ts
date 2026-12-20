@@ -642,12 +642,12 @@ describe('data streams (real app)', () => {
           },
           { organization },
         );
-        expect(accessChangePublishes(publish)).toHaveLength(1);
+        expect(accessChangePublishes(publish)).toHaveLength(0);
         await db.contact.update({
           where: { id: ruledContact.id },
           data: { deletedAt: new Date() },
         });
-        expect(accessChangePublishes(publish)).toHaveLength(2);
+        expect(accessChangePublishes(publish)).toHaveLength(1);
       } finally {
         publish.mockRestore();
       }

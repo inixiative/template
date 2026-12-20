@@ -255,8 +255,12 @@ users in the write transaction and, after commit, publishes one `socketAccessCha
 and the job worker publish the same way, without waiting on Redis, so a Redis outage never holds up
 a committed write. Every subscribed API instance, including the writer's own, hears it and runs the
 same re-authorization as the periodic sweep (`reauthorizeAffectedSubscriptions` in
-`apps/api/src/ws/reauthorizeOpenSubscriptions.ts`), limited to the affected sockets. Rollbacks and
-writes that leave access fields alone publish nothing.
+`apps/api/src/ws/reauthorizeOpenSubscriptions.ts`), limited to the affected sockets.
+
+Any committed update or delete of an identity, membership, token, entitlement or artifact permission
+row counts; the hook keeps no list of access columns, because an extra re-check only costs a probe.
+Rollbacks, creates (access is additive, so a new row takes none away) and bookkeeping writes
+(`NOOP_FIELDS`, such as a token's `lastUsedAt`) publish nothing.
 
 The message carries `affectedUserIds`. Spoofing sockets and userless (token) sockets are always
 re-checked, because their authority comes from an actor other than their `userId`. When the affected

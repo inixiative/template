@@ -15,7 +15,7 @@ import {
   PERMISSION_RULES_MODELS,
   registerDbHook,
 } from '@template/db';
-import { isEqual, pick, uniq } from 'lodash-es';
+import { uniq } from 'lodash-es';
 import {
   ALL_MUTATION_ACTIONS,
   changedPairs,
@@ -28,85 +28,42 @@ import {
 } from '#/hooks/shared/permissionRulesChange';
 import { publishSocketAccessChange } from '#/ws/pubsub';
 
-export type SocketAccessFields<M extends keyof ModelTypeMap = keyof ModelTypeMap> = {
-  userIdField?: keyof ModelTypeMap[M] & string;
-  fields: (keyof ModelTypeMap[M])[] | 'all';
+// The user a row's access reaches; `null` when it reaches a whole tenant.
+const affectedUserIdFieldByModel: {
+  [M in keyof ModelTypeMap]?: (keyof ModelTypeMap[M] & string) | null;
+} = {
+  User: 'id',
+  Organization: null,
+  Space: null,
+  Token: 'userId',
+  Integration: 'userId',
+  OrganizationUser: 'userId',
+  SpaceUser: 'userId',
+  Entitlement: 'targetUserId',
+  ArtifactPermission: 'granteeUserId',
 };
 
-export type SocketAccessFieldsByModel = {
-  [M in keyof ModelTypeMap]?: SocketAccessFields<M>;
-};
-
-export const socketAccessFieldsByModel: SocketAccessFieldsByModel = {
-  User: {
-    userIdField: 'id',
-    fields: [
-      'deletedAt',
-      'jwtVersion',
-      'platformRole',
-      'email',
-      'emailVerified',
-      'twoFactorEnabled',
-    ],
-  },
-  Organization: { fields: ['deletedAt'] },
-  Space: { fields: ['deletedAt', 'organizationId'] },
-  Token: {
-    userIdField: 'userId',
-    fields: [
-      'deletedAt',
-      'keyHash',
-      'isActive',
-      'expiresAt',
-      'role',
-      'full',
-      'ownerModel',
-      'userId',
-      'spaceId',
-      'organizationId',
-      'integrationId',
-    ],
-  },
-  Integration: {
-    userIdField: 'userId',
-    fields: ['deletedAt', 'role', 'full', 'ownerModel', 'userId', 'spaceId', 'organizationId'],
-  },
-  OrganizationUser: {
-    userIdField: 'userId',
-    fields: ['deletedAt', 'userId', 'organizationId', 'role'],
-  },
-  SpaceUser: {
-    userIdField: 'userId',
-    fields: ['deletedAt', 'userId', 'organizationId', 'spaceId', 'role'],
-  },
-  Entitlement: { userIdField: 'targetUserId', fields: 'all' },
-  ArtifactPermission: { userIdField: 'granteeUserId', fields: 'all' },
-};
-
-const affectedUserId = (userIdField: string | undefined, row: HookRow): string | null => {
+const affectedUserId = (userIdField: string | null, row: HookRow): string | null => {
   const id = userIdField && row[userIdField];
   return typeof id === 'string' ? id : null;
 };
 
 const collectSocketAccessChange = async (options: HookOptions) => {
-  const accessFields = socketAccessFieldsByModel[options.model as keyof ModelTypeMap];
+  const userIdField = affectedUserIdFieldByModel[options.model as keyof ModelTypeMap];
   const isDelete = isDeleteAction(options.action);
   for (const { previous, result } of changedPairs(options, { skipNoOp: true })) {
-    if (
+    // Access is additive, so a created row never takes any away from an open subscription.
+    if (!previous && !isDelete) continue;
+    const isRulesChange =
       (isBindableOwnerModel(options.model) &&
         isTenantPermissionRulesChange(options.action, { previous, result })) ||
       (hasPermissionRules(options.model) &&
-        isRowPermissionRulesChange(options.action, { previous, result }))
-    ) {
+        isRowPermissionRulesChange(options.action, { previous, result }));
+    if (isRulesChange) {
       db.onCommitCollect('socketAccessChange', null, publishSocketAccessChange);
       continue;
     }
-    if (!accessFields) continue;
-    const { fields, userIdField } = accessFields;
-    if (!isDelete && fields !== 'all') {
-      if (!previous) continue;
-      if (result && isEqual(pick(previous, fields), pick(result, fields))) continue;
-    }
+    if (userIdField === undefined) continue;
     for (const row of [previous, result]) {
       if (row)
         db.onCommitCollect(
@@ -122,7 +79,7 @@ export const registerSocketAccessChangeHook = () =>
   registerDbHook(
     'socketAccessChange',
     uniq([
-      ...Object.keys(socketAccessFieldsByModel),
+      ...Object.keys(affectedUserIdFieldByModel),
       ...BINDABLE_OWNER_MODELS,
       ...PERMISSION_RULES_MODELS,
     ]),
