@@ -5,20 +5,13 @@
  * @uses infrastructure:prisma
  */
 import type { DbAction, ModelTypeMap, Prisma } from '@template/db';
-import { cacheKey } from '@template/db';
-import { BINDABLE_OWNER_MODELS } from '@template/db/registries/polymorphicAxisPointsAt';
+import { cacheKey, isBindableOwnerModel } from '@template/db';
 import type { HookRow } from '#/hooks/shared/hookRows';
 import { isTenantPermissionRulesChange } from '#/hooks/shared/isTenantPermissionRulesChange';
 import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
 import { ownerRootCacheKey } from '#/modules/artifact/services/artifactOwner';
 
 type CacheKeysByModel = { [M in Prisma.ModelName]?: (r: ModelTypeMap[M]) => string[] };
-type ChangeCacheKeysByModel = {
-  [M in Prisma.ModelName]?: (
-    action: DbAction,
-    pair: { previous?: HookRow; result?: HookRow },
-  ) => string[];
-};
 
 export const cacheKeysByModel: CacheKeysByModel = {
   User: (r) => [cacheKey('user', r.id), cacheKey('user', { email: r.email })],
@@ -107,14 +100,6 @@ export const cacheKeysByModel: CacheKeysByModel = {
   },
 };
 
-export const changeCacheKeysByModel: ChangeCacheKeysByModel = Object.fromEntries(
-  BINDABLE_OWNER_MODELS.map((model) => [
-    model,
-    (action: DbAction, pair: { previous?: HookRow; result?: HookRow }) =>
-      isTenantPermissionRulesChange(action, pair) ? [tenantPermissionRulesCacheKey(model)] : [],
-  ]),
-);
-
 export const cacheKeysForRecord = (
   model: Prisma.ModelName,
   record: Record<string, unknown>,
@@ -128,8 +113,7 @@ export const cacheKeysForChange = (
   model: Prisma.ModelName,
   action: DbAction,
   pair: { previous?: HookRow; result?: HookRow },
-): string[] => {
-  const fn = changeCacheKeysByModel[model];
-  if (!fn) return [];
-  return fn(action, pair);
-};
+): string[] =>
+  isBindableOwnerModel(model) && isTenantPermissionRulesChange(action, pair)
+    ? [tenantPermissionRulesCacheKey(model)]
+    : [];

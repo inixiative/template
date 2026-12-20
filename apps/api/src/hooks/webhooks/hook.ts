@@ -11,7 +11,7 @@ import {
 import type { WebhookSubscription } from '@template/db/generated/client/client';
 import { auditActorContext, auditActorStore } from '@template/db/lib/auditActorContext';
 import { ConcurrencyType } from '@template/shared/utils';
-import { ALL_MUTATION_ACTIONS, changedPairs } from '#/hooks/shared/hookRows';
+import { ALL_MUTATION_ACTIONS, changedPairs, isDeleteAction } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
 import { fetchWebhookPartiesByRow, type WebhookRow } from '#/hooks/webhooks/parties';
 import { findPartySubscriptions, isPartyTo } from '#/hooks/webhooks/subscriptions';
@@ -52,7 +52,7 @@ const dbActionToWebhookAction = (
   if (dbAction === DbAction.createManyAndReturn || dbAction === DbAction.create) {
     return WebhookAction.create;
   }
-  if (dbAction === DbAction.delete || dbAction === DbAction.deleteMany) return WebhookAction.delete;
+  if (isDeleteAction(dbAction)) return WebhookAction.delete;
   if (dbAction === DbAction.upsert && !previous) return WebhookAction.create;
   return isSoftDeleteTransition(previous, record) ? WebhookAction.delete : WebhookAction.update;
 };

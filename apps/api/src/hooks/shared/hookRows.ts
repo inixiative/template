@@ -61,7 +61,7 @@ export const isManyAction = (action: DbAction): action is ManyAction =>
   action === DbAction.updateManyAndReturn ||
   action === DbAction.deleteMany;
 
-export const isDeleteAction = (action: DbAction): boolean =>
+export const isDeleteAction = (action: DbAction): action is DbAction.delete | DbAction.deleteMany =>
   action === DbAction.delete || action === DbAction.deleteMany;
 
 const isUpdateAction = (action: DbAction): boolean =>

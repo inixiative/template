@@ -8,16 +8,17 @@ import { WS_CHANNELS } from '@template/shared/ws';
 import { app } from '#/app';
 import type { ResolvedOperation } from '#/lib/openapi/resolveOperation';
 import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET, SYSTEM_PROBE_SECRET } from '#/lib/utils/authProbe';
+import {
+  SPOOF_USER_EMAIL_HEADER,
+  SPOOFED_USER_EMAIL_HEADER,
+  SPOOFED_USER_ID_HEADER,
+} from '#/middleware/auth/spoofMiddleware';
 import { normalizeEmail } from '#/modules/user/utils/normalizeEmail';
 import { resolveOperationRoute } from '#/ws/operationRoute';
 import { type RouteAccess, routeAccessOf } from '#/ws/routeAccess';
 
 export type WSHeaders = Record<string, string>;
 export type ProbeAccess = RouteAccess | 'spoofRejected';
-
-export const SPOOF_USER_EMAIL_HEADER = 'x-spoof-user-email';
-const SPOOFED_USER_EMAIL_HEADER = 'x-spoofed-user-email';
-const SPOOFED_USER_ID_HEADER = 'x-spoofed-user-id';
 
 // Only credential headers may cross into internal requests; a client must never smuggle x-auth-probe.
 const ALLOWED_HEADERS = new Set(['authorization', SPOOF_USER_EMAIL_HEADER]);
@@ -32,10 +33,8 @@ export const sanitizeWSHeaders = (headers: unknown): WSHeaders => {
   return out;
 };
 
-// spoofMiddleware falls back to the unspoofed actor if the spoofed email stops resolving or
-// superadmin authority is lost; checking its response headers ensures a spoofed socket never runs
-// as the unspoofed actor or silently switches to a different user with the same email.
-export const isSpoofResponseHonored = (
+// why: spoofMiddleware falls back to the unspoofed actor when a spoof fails, so WS verifies its response headers.
+export const isSpoofHonoredByResponse = (
   headers: WSHeaders,
   res: Response,
   expectedUserId?: string | null,
@@ -49,7 +48,7 @@ export const isSpoofResponseHonored = (
 };
 
 export type IdentityResolution =
-  | { status: 'resolved'; model: 'User' | 'Token'; userId: string | null; email: string | null }
+  | { status: 'resolved'; model: 'User' | 'Token'; userId: string | null }
   | { status: 'anonymous' }
   | { status: 'spoofRejected' }
   | { status: 'retryable' };
@@ -57,7 +56,7 @@ export type IdentityResolution =
 type Identified = {
   data?: {
     model: 'User' | 'Token';
-    record: { id: string; email?: string; ownerModel?: string; userId?: string | null };
+    record: { id: string; ownerModel?: string; userId?: string | null };
   };
 };
 
@@ -73,15 +72,13 @@ export const resolveIdentity = async (headers: WSHeaders): Promise<IdentityResol
   if (access === 'retryable') return { status: 'retryable' };
   if (access === 'rejected')
     return headers[SPOOF_USER_EMAIL_HEADER] ? { status: 'spoofRejected' } : { status: 'anonymous' };
-  if (!isSpoofResponseHonored(headers, res)) return { status: 'spoofRejected' };
+  if (!isSpoofHonoredByResponse(headers, res)) return { status: 'spoofRejected' };
   const { data } = (await res.json()) as Identified;
   if (!data) return { status: 'anonymous' };
-  const isUser = data.model === 'User';
   return {
     status: 'resolved',
     model: data.model,
     userId: meOf(data),
-    email: isUser ? (data.record.email ?? null) : null,
   };
 };
 
@@ -97,7 +94,7 @@ export const probeRouteAccess = async (
     headers: { ...headers, [AUTH_PROBE_HEADER]: secret },
   });
   const access = routeAccessOf(res.status);
-  if (access === 'granted' && !isSpoofResponseHonored(headers, res, expectedUserId))
+  if (access === 'granted' && !isSpoofHonoredByResponse(headers, res, expectedUserId))
     return 'spoofRejected';
   return access;
 };

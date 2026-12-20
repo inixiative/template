@@ -6,15 +6,11 @@
  */
 
 import { parseChannelKey, refetchQueryEvent, retryableErrorFrame } from '@template/shared/ws';
+import { SPOOF_USER_EMAIL_HEADER } from '#/middleware/auth/spoofMiddleware';
 import { sendTo } from '#/ws/delivery';
-import { setSocketIdentityAndDropSubscriptionsOnChange } from '#/ws/identity';
+import { evictInvalidatedSpoof } from '#/ws/evictInvalidatedSpoof';
 import { wireChannelOf } from '#/ws/meChannel';
-import {
-  type ProbeAccess,
-  reprobeChannelAccess,
-  SPOOF_USER_EMAIL_HEADER,
-  type WSHeaders,
-} from '#/ws/probe';
+import { type ProbeAccess, reprobeChannelAccess, type WSHeaders } from '#/ws/probe';
 import { connectionsById } from '#/ws/registry';
 import { rejectDataStream } from '#/ws/rejectDataStream';
 import { resyncDataStream } from '#/ws/resyncDataStream';
@@ -42,13 +38,6 @@ const rejectChannel = (
       ? { type: 'subscribeRejected', channel: wireChannel }
       : retryableErrorFrame({ action: 'subscribe', channel: wireChannel }),
   );
-};
-
-const evictInvalidatedSpoof = (ws: WSSocket): void => {
-  for (const stream of [...ws.data.streams]) rejectDataStream(ws, stream, 'rejected');
-  for (const channel of [...ws.data.channels]) rejectChannel(ws, channel, 'rejected');
-  setSocketIdentityAndDropSubscriptionsOnChange(ws, null, {});
-  sendTo(ws, { type: 'spoofRejected' });
 };
 
 export const reauthorizeSubscriptions = async (

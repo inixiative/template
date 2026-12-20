@@ -738,6 +738,42 @@ describe('data streams (real app)', () => {
       expect(sentFrames(staying.sent).map((frame) => frame.action)).toEqual(['append']);
     });
 
+    it('does not interrupt sockets when deleting a Contact without permissionRules, but interrupts when permissionRules change', async () => {
+      const { socket, sent } = connect(memberBearer);
+      await websocketHandler.message(socket, openFrame(stream));
+      sent.length = 0;
+      const beforeCount = socket.data.accessChangeCount;
+
+      const { entity: plainContact } = await createContact(
+        { ownerModel: 'Organization', organizationId: organization.id },
+        { organization },
+      );
+      await db.contact.update({
+        where: { id: plainContact.id },
+        data: { deletedAt: new Date() },
+      });
+      expect(socket.data.accessChangeCount).toBe(beforeCount);
+      expect(socket.data.pausedDelivery).toBeUndefined();
+
+      const { entity: ruledContact } = await createContact(
+        {
+          ownerModel: 'Organization',
+          organizationId: organization.id,
+          permissionRules: { read: { rule: { field: 'label', operator: 'equals', value: 'ok' } } },
+        },
+        { organization },
+      );
+      expect(socket.data.accessChangeCount).toBeGreaterThan(beforeCount);
+      await reauthorizeOpenSubscriptions();
+      const afterCreateCount = socket.data.accessChangeCount;
+      await db.contact.update({
+        where: { id: ruledContact.id },
+        data: { deletedAt: new Date() },
+      });
+      expect(socket.data.accessChangeCount).toBeGreaterThan(afterCreateCount);
+      await reauthorizeOpenSubscriptions();
+    });
+
     it('closes a stream with a retryable error when the recheck hits a 5xx', async () => {
       const { socket, sent } = connect(memberBearer);
       await websocketHandler.message(socket, openFrame(stream));

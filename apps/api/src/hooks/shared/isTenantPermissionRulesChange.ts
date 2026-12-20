@@ -8,17 +8,26 @@ import type { DbAction } from '@template/db';
 import { isEqual } from 'lodash-es';
 import { type HookRow, isDeleteAction } from '#/hooks/shared/hookRows';
 
-const visibleTenantPermissionRules = (row?: HookRow) =>
-  !row || row.deletedAt || row.tenantPermissionRules == null
-    ? null
-    : { id: row.id, rules: row.tenantPermissionRules };
+const visibleRulesColumn = (column: 'tenantPermissionRules' | 'permissionRules', row?: HookRow) =>
+  !row || row.deletedAt || row[column] == null ? null : { id: row.id, rules: row[column] };
 
-export const isTenantPermissionRulesChange = (
+const isPermissionRulesColumnChange = (
+  column: 'tenantPermissionRules' | 'permissionRules',
   action: DbAction,
   { previous, result }: { previous?: HookRow; result?: HookRow },
 ): boolean => {
-  if (previous && previous.tenantPermissionRules === undefined) return true;
-  if (result && result.tenantPermissionRules === undefined) return true;
-  if (isDeleteAction(action)) return visibleTenantPermissionRules(previous ?? result) !== null;
-  return !isEqual(visibleTenantPermissionRules(previous), visibleTenantPermissionRules(result));
+  if (previous && previous[column] === undefined) return true;
+  if (result && result[column] === undefined) return true;
+  if (isDeleteAction(action)) return visibleRulesColumn(column, previous ?? result) !== null;
+  return !isEqual(visibleRulesColumn(column, previous), visibleRulesColumn(column, result));
 };
+
+export const isTenantPermissionRulesChange = (
+  action: DbAction,
+  pair: { previous?: HookRow; result?: HookRow },
+): boolean => isPermissionRulesColumnChange('tenantPermissionRules', action, pair);
+
+export const isRowPermissionRulesChange = (
+  action: DbAction,
+  pair: { previous?: HookRow; result?: HookRow },
+): boolean => isPermissionRulesColumnChange('permissionRules', action, pair);

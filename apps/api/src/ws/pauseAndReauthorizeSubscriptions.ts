@@ -5,19 +5,17 @@
  * @uses primitive:shared
  */
 
-import { SPOOF_USER_EMAIL_HEADER } from '#/ws/probe';
+import { SPOOF_USER_EMAIL_HEADER } from '#/middleware/auth/spoofMiddleware';
 import { reauthorizeOpenSubscriptions } from '#/ws/reauthorizeOpenSubscriptions';
 import { connectionsById } from '#/ws/registry';
 import { rejectDataStream } from '#/ws/rejectDataStream';
 import { resyncDataStream } from '#/ws/resyncDataStream';
 import type { WSSocket } from '#/ws/types';
 
-export type SocketAccessTargetMatcher = (
+const isSocketAffectedByUserAccessChange = (
   ws: WSSocket,
   affectedUserIds: ReadonlySet<string>,
-) => boolean;
-
-const isSocketAffectedByUserAccessChange: SocketAccessTargetMatcher = (ws, affectedUserIds) => {
+): boolean => {
   const { userId, headers } = ws.data;
   return userId
     ? affectedUserIds.has(userId) || Boolean(headers[SPOOF_USER_EMAIL_HEADER])
@@ -27,13 +25,12 @@ const isSocketAffectedByUserAccessChange: SocketAccessTargetMatcher = (ws, affec
 export const pauseAndReauthorizeSubscriptions = (
   affectedUserIds: string[] | null,
   hasMissedEvents = false,
-  isAffected: SocketAccessTargetMatcher = isSocketAffectedByUserAccessChange,
 ): void => {
   const affectedUserIdSet = affectedUserIds && new Set(affectedUserIds);
   const affectedSockets: WSSocket[] = [];
   for (const ws of connectionsById.values()) {
     const { channels, streams, heldAppends } = ws.data;
-    if (affectedUserIdSet && !isAffected(ws, affectedUserIdSet)) continue;
+    if (affectedUserIdSet && !isSocketAffectedByUserAccessChange(ws, affectedUserIdSet)) continue;
     ws.data.accessChangeCount++;
     for (const stream of heldAppends.keys()) rejectDataStream(ws, stream, 'retryable');
     if (hasMissedEvents) for (const stream of streams) resyncDataStream(ws, stream);

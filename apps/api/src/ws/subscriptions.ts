@@ -21,6 +21,7 @@ export const subscribeToChannel = (ws: WSSocket, channel: string): void => {
 
 export const unsubscribeFromChannel = (ws: WSSocket, channel: string): void => {
   ws.data.channels.delete(channel);
+  ws.data.pausedDelivery?.missedChannels.delete(channel);
   if (!ws.data.streams.size && !ws.data.channels.size) ws.data.pausedDelivery = undefined;
   removeConnectionIdFromIndex(connectionIdsByChannel, channel, ws.data.connectionId);
 };

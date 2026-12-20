@@ -25,7 +25,7 @@ type PubSubMessage =
   | { type: 'stream'; target: string; userIds?: string[]; seqs: number[]; append: StreamAppend }
   | { type: 'streamResync'; target: string; origin: string };
 
-const RESYNC_RETRY_MS = 1_000;
+const REPUBLISH_RETRY_MS = 1_000;
 const SOCKET_ACCESS_CHANGE_PUBLISH_TIMEOUT_MS = 1_000;
 
 export type SocketAccessChangeListener = (
@@ -70,13 +70,7 @@ const resyncAfterSubscriberReconnect = (sub: ReturnType<typeof redisSubscriber>)
     if (!dropped) return;
     dropped = false;
     sub.subscribe(WS_CHANNEL).then(
-      () => {
-        if (socketAccessChangeListeners.size > 0) {
-          notifyLocalSocketAccessChange(null, true);
-          return;
-        }
-        for (const stream of [...connectionIdsByStream.keys()]) resyncLocalHolders(stream);
-      },
+      () => notifyLocalSocketAccessChange(null, true),
       (err: unknown) => {
         dropped = true;
         log.error('Failed to resubscribe after a Redis reconnect:', err);
@@ -218,7 +212,7 @@ const retryPendingRepublishes = (): void => {
   republishTimer = setTimeout(() => {
     republishTimer = undefined;
     void publishPendingRepublishes();
-  }, RESYNC_RETRY_MS);
+  }, REPUBLISH_RETRY_MS);
   republishTimer.unref?.();
 };
 

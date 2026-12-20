@@ -11,6 +11,7 @@ import type { Server } from 'bun';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
 import { closeDataStream, openDataStream } from '#/ws/dataStreams';
 import { sendTo } from '#/ws/delivery';
+import { evictInvalidatedSpoof } from '#/ws/evictInvalidatedSpoof';
 import { countFrameAndCheckOverFrameLimit } from '#/ws/frameRateLimit';
 import { setSocketIdentityAndDropSubscriptionsOnChange } from '#/ws/identity';
 import { cleanupStaleConnections, updateLastPing } from '#/ws/lifecycle';
@@ -23,6 +24,8 @@ import { subscribeToChannel, unsubscribeFromChannel } from '#/ws/subscriptions';
 import type { StreamFrame, WSData, WSMessage, WSSocket } from '#/ws/types';
 
 type WSServer = Server<WSData>;
+
+addSocketAccessChangeListener(pauseAndReauthorizeSubscriptions);
 
 const staleConnectionCleanupInterval = makeUnrefInterval({
   intervalMs: 60_000,
@@ -120,8 +123,7 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
       }
       if (access === 'spoofRejected') {
         sendTo(ws, { type: 'subscribeRejected', channel: msg.channel });
-        setSocketIdentityAndDropSubscriptionsOnChange(ws, null, {});
-        sendTo(ws, { type: 'spoofRejected' });
+        evictInvalidatedSpoof(ws);
         return;
       }
       const indexed = filedUnder(ws, msg.channel);
@@ -157,7 +159,6 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
 
 export const websocketHandler = {
   open(ws: WSSocket) {
-    addSocketAccessChangeListener(pauseAndReauthorizeSubscriptions);
     addConnection(ws);
     sendTo(ws, { type: 'connected', connectionId: ws.data.connectionId });
   },
