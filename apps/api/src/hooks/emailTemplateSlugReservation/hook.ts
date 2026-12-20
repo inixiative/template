@@ -4,41 +4,13 @@
  * @partOf feature:email
  * @uses infrastructure:prisma, infrastructure:redis, primitive:errors
  */
-import { DbAction, db, type HookOptions, HookTiming, registerDbHook } from '@template/db';
+import { db, HookTiming, registerDbHook } from '@template/db';
 import type { EmailOwnerModel, EmailTemplate } from '@template/db/generated/client/client';
-import { castArray, groupBy, isPlainObject } from 'lodash-es';
-import { WRITE_ACTIONS } from '#/hooks/shared/hookRows';
+import { groupBy } from 'lodash-es';
+import { rowsAfterWrite, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
 type TemplateWrite = Partial<Pick<EmailTemplate, 'id' | 'slug' | 'ownerModel' | 'deletedAt'>>;
-
-const isRecord = (value: unknown): value is Record<string, unknown> => isPlainObject(value);
-
-const merge = (previous: unknown, data: unknown): TemplateWrite => ({
-  ...(isRecord(previous) ? previous : {}),
-  ...(isRecord(data) ? data : {}),
-});
-
-const rowsAfterWrite = ({
-  action,
-  args,
-  previous,
-}: HookOptions<EmailTemplate>): TemplateWrite[] => {
-  const { data, create, update } = (isRecord(args) ? args : {}) as Record<string, unknown>;
-  switch (action) {
-    case DbAction.create:
-    case DbAction.createManyAndReturn:
-      return castArray(data).filter(isRecord) as TemplateWrite[];
-    case DbAction.update:
-      return [merge(previous, data)];
-    case DbAction.updateManyAndReturn:
-      return castArray(previous ?? []).map((row) => merge(row, data));
-    case DbAction.upsert:
-      return [previous ? merge(previous, update) : merge(undefined, create)];
-    default:
-      return [];
-  }
-};
 
 const tierOf = (row: TemplateWrite): EmailOwnerModel => row.ownerModel ?? 'default';
 

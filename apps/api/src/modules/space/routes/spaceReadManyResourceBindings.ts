@@ -5,10 +5,9 @@
  * @uses primitive:routeTemplates
  */
 import { ResourceBindingScalarSchema } from '@template/db';
-import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
-import { resourceBindingPicks } from '#/modules/resourceBinding/schemas/resourceBindingPicks';
+import { resourceBindingListFilterLens } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 
 export const spaceReadManyResourceBindingsRoute = readRoute({
   model: Modules.space,
@@ -16,10 +15,7 @@ export const spaceReadManyResourceBindingsRoute = readRoute({
   many: true,
   selfAuthorized: 'spaceReadManyResourceBindings',
   paginate: true,
-  filterLens: {
-    parent: lensFor('ResourceBinding'),
-    root: { picks: resourceBindingPicks },
-  },
+  filterLens: resourceBindingListFilterLens,
   responseSchema: ResourceBindingScalarSchema,
   description:
     'Lists ResourceBindings owned by this space. Anonymous and non-member callers see public binding types only (logo, banner); callers with read access on the space see all bindings.',

@@ -6,6 +6,7 @@
  */
 import { ResourceBindingSourceModel } from '@template/db/generated/client/enums';
 import {
+  isHttpsUrl,
   type ResourceBindingTypeDefinition,
   resourceBindingTypeDefinition,
 } from '@template/shared/resourceBinding';
@@ -15,17 +16,6 @@ export type ResourceBindingSourceInput = {
   sourceModel: ResourceBindingSourceModel;
   sourceArtifactId?: string | null;
   url?: string | null;
-};
-
-const validateHttpsUrl = (url: string) => {
-  try {
-    if (new URL(url).protocol !== 'https:') {
-      throw makeError({ status: 422, message: 'URL must use https' });
-    }
-  } catch (error) {
-    if (error instanceof Error && 'status' in error) throw error;
-    throw makeError({ status: 422, message: 'url must be a valid https URL' });
-  }
 };
 
 export const validateResourceBindingTypeAndSource = (
@@ -53,7 +43,7 @@ export const validateResourceBindingTypeAndSource = (
     if (!definition) {
       throw makeError({ status: 422, message: `Unknown bindingType '${bindingType}'` });
     }
-    if (!(definition.targets as readonly string[]).includes(targetModel)) {
+    if (!(definition.targetModels as readonly string[]).includes(targetModel)) {
       throw makeError({
         status: 422,
         message: `Binding type '${bindingType}' is not allowed on ${targetModel}`,
@@ -71,7 +61,9 @@ export const validateResourceBindingTypeAndSource = (
     if (!source.url) {
       throw makeError({ status: 422, message: 'url is required when sourceModel is url' });
     }
-    validateHttpsUrl(source.url);
+    if (!isHttpsUrl(source.url)) {
+      throw makeError({ status: 422, message: 'URL must be a valid https URL' });
+    }
     if (source.sourceArtifactId) {
       throw makeError({
         status: 422,

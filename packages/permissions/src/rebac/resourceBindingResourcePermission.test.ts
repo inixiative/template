@@ -36,7 +36,7 @@ const userPermix = (
 const anonPermix = (): Permix => createPermissions();
 
 describe('db:ResourceBinding ReBAC rules', () => {
-  it('allows anonymous read for public binding types and denies null-target bindings', () => {
+  it('allows anonymous read for public binding types and denies targetless bindings', () => {
     const publicLogo = {
       id: 'rb-1',
       ownerModel: 'Organization',
@@ -47,7 +47,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
       bindingType: 'logo',
     } as unknown as HydratedRecord;
 
-    const standaloneTracking = {
+    const targetlessBinding = {
       id: 'rb-2',
       ownerModel: 'Organization',
       organizationId: 'org-1',
@@ -59,8 +59,8 @@ describe('db:ResourceBinding ReBAC rules', () => {
     const anon = anonPermix();
     expect(check(anon, 'resourceBinding', publicLogo, 'read')).toBe(true);
     expect(check(anon, 'resourceBinding', publicLogo, 'manage')).toBe(false);
-    expect(check(anon, 'resourceBinding', standaloneTracking, 'read')).toBe(false);
-    expect(check(anon, 'resourceBinding', standaloneTracking, 'delete')).toBe(false);
+    expect(check(anon, 'resourceBinding', targetlessBinding, 'read')).toBe(false);
+    expect(check(anon, 'resourceBinding', targetlessBinding, 'delete')).toBe(false);
   });
 
   it('gates User bindings on operate/manage for writes and read for read', () => {
@@ -105,8 +105,8 @@ describe('db:ResourceBinding ReBAC rules', () => {
       bindingType: null,
     } as unknown as HydratedRecord;
 
-    const orgUserBinding = {
-      id: 'rb-org-user',
+    const organizationUserBinding = {
+      id: 'rb-organization-user',
       ownerModel: 'OrganizationUser',
       organizationId: 'org-1',
       userId: 'u-member',
@@ -147,12 +147,24 @@ describe('db:ResourceBinding ReBAC rules', () => {
     expect(check(spaceMember, 'resourceBinding', spaceBinding, 'manage')).toBe(false);
 
     // OrganizationUser: member operates/manages/reads; org owner has break-glass read/delete; org admin cannot read private seat binding
-    expect(check(organizationMember, 'resourceBinding', orgUserBinding, 'create')).toBe(true);
-    expect(check(organizationMember, 'resourceBinding', orgUserBinding, 'manage')).toBe(true);
-    expect(check(organizationMember, 'resourceBinding', orgUserBinding, 'read')).toBe(true);
-    expect(check(organizationOwner, 'resourceBinding', orgUserBinding, 'read')).toBe(true);
-    expect(check(organizationOwner, 'resourceBinding', orgUserBinding, 'delete')).toBe(true);
-    expect(check(organizationOwner, 'resourceBinding', orgUserBinding, 'manage')).toBe(false);
-    expect(check(organizationAdmin, 'resourceBinding', orgUserBinding, 'read')).toBe(false);
+    expect(check(organizationMember, 'resourceBinding', organizationUserBinding, 'create')).toBe(
+      true,
+    );
+    expect(check(organizationMember, 'resourceBinding', organizationUserBinding, 'manage')).toBe(
+      true,
+    );
+    expect(check(organizationMember, 'resourceBinding', organizationUserBinding, 'read')).toBe(
+      true,
+    );
+    expect(check(organizationOwner, 'resourceBinding', organizationUserBinding, 'read')).toBe(true);
+    expect(check(organizationOwner, 'resourceBinding', organizationUserBinding, 'delete')).toBe(
+      true,
+    );
+    expect(check(organizationOwner, 'resourceBinding', organizationUserBinding, 'manage')).toBe(
+      false,
+    );
+    expect(check(organizationAdmin, 'resourceBinding', organizationUserBinding, 'read')).toBe(
+      false,
+    );
   });
 });

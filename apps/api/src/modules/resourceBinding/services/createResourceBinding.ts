@@ -4,36 +4,42 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:authz
  */
-import { db, type Prisma } from '@template/db';
+import { db, toPrismaJsonValue } from '@template/db';
 import type { ResourceBinding } from '@template/db/generated/client/client';
 import { ResourceBindingSourceModel } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
+import { resourceBindingTypeDefinition } from '@template/shared/resourceBinding';
 import { makeError } from '#/lib/errors';
 import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
 import { type OwnerRef, ownerColumns } from '#/modules/artifact/services/artifactOwner';
 import type { ResourceBindingCreateBody } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 import {
-  resourceBindingJsonValue,
-  resourceBindingSourceData,
-} from '#/modules/resourceBinding/services/resourceBindingMutationData';
-import { validateResourceBindingArtifact } from '#/modules/resourceBinding/validations/validateResourceBindingArtifact';
-import {
+  resolveResourceBindingTarget,
   resourceBindingTargetWhere,
-  validateResourceBindingTarget,
-} from '#/modules/resourceBinding/validations/validateResourceBindingTarget';
-import { validateResourceBindingTypeAndSource } from '#/modules/resourceBinding/validations/validateResourceBindingTypeAndSource';
+} from '#/modules/resourceBinding/validations/resolveResourceBindingTarget';
+import { validateResourceBindingArtifact } from '#/modules/resourceBinding/validations/validateResourceBindingArtifact';
 
 export const createResourceBinding = async (
   permix: Permix,
   owner: OwnerRef,
   body: ResourceBindingCreateBody,
 ): Promise<ResourceBinding> => {
-  const target = validateResourceBindingTarget(owner, body);
+  const target = resolveResourceBindingTarget(owner, body);
   const bindingType = body.bindingType ?? null;
-  const definition = validateResourceBindingTypeAndSource(target.targetModel, bindingType, body);
+  const definition = bindingType ? resourceBindingTypeDefinition(bindingType) : null;
 
-  const sourceData = resourceBindingSourceData(body);
-  const ownerData = ownerColumns(owner);
+  const sourceData =
+    body.sourceModel === ResourceBindingSourceModel.url
+      ? {
+          sourceModel: ResourceBindingSourceModel.url,
+          sourceArtifactId: null,
+          url: body.url ?? null,
+        }
+      : {
+          sourceModel: ResourceBindingSourceModel.Artifact,
+          sourceArtifactId: body.sourceArtifactId ?? null,
+          url: null,
+        };
 
   return db.txn(async () => {
     const existing =
@@ -45,14 +51,11 @@ export const createResourceBinding = async (
           )
         : [];
 
-    if (sourceData.sourceModel === ResourceBindingSourceModel.Artifact) {
-      await validateResourceBindingArtifact(
-        permix,
-        owner,
-        bindingType,
-        definition,
-        sourceData.sourceArtifactId,
-      );
+    if (
+      sourceData.sourceModel === ResourceBindingSourceModel.Artifact &&
+      sourceData.sourceArtifactId
+    ) {
+      await validateResourceBindingArtifact(permix, owner, sourceData.sourceArtifactId);
     }
 
     for (const row of existing) {
@@ -67,19 +70,19 @@ export const createResourceBinding = async (
 
     return db.resourceBinding.create({
       data: {
-        ...ownerData,
+        ...ownerColumns(owner),
         ...target,
         bindingType,
         ...sourceData,
         ...(body.order !== undefined ? { order: body.order } : {}),
         ...(body.mediaSettings !== undefined
-          ? { mediaSettings: resourceBindingJsonValue(body.mediaSettings) }
+          ? { mediaSettings: toPrismaJsonValue(body.mediaSettings) }
           : {}),
         ...(body.conditions !== undefined
-          ? { conditions: resourceBindingJsonValue(body.conditions) }
+          ? { conditions: toPrismaJsonValue(body.conditions) }
           : {}),
         ...(body.preserveOnRevoke !== undefined ? { preserveOnRevoke: body.preserveOnRevoke } : {}),
-      } as Prisma.ResourceBindingUncheckedCreateInput,
+      },
     });
   });
 };

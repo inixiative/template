@@ -44,4 +44,5 @@ export {
 // Shared role utilities
 export { isSuperadmin, roleToStandardAction } from './roles/shared';
 export { permissionEntryForSpaceRole } from './roles/space';
+export { permissionEntryForOwnUser } from './roles/user';
 export type { PermissionsCheck } from './types';

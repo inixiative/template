@@ -6,15 +6,16 @@
  */
 import { type ArtifactKind, normalizedContentType } from '@template/shared/artifact';
 
-export const RESOURCE_BINDING_TARGETS = [
+export const RESOURCE_BINDING_TARGET_MODELS = [
   'User',
   'OrganizationUser',
   'Organization',
   'Space',
   'SpaceUser',
+  'CustomerRelationship',
 ] as const;
 
-export type ResourceBindingTarget = (typeof RESOURCE_BINDING_TARGETS)[number];
+export type ResourceBindingTargetModelName = (typeof RESOURCE_BINDING_TARGET_MODELS)[number];
 
 export type ResourceBindingCardinality = 'single' | 'many';
 
@@ -25,7 +26,7 @@ export type ResourceBindingAccepts = {
 };
 
 export type ResourceBindingTypeDefinition = {
-  readonly targets: readonly ResourceBindingTarget[];
+  readonly targetModels: readonly ResourceBindingTargetModelName[];
   readonly cardinality: ResourceBindingCardinality;
   readonly accepts: ResourceBindingAccepts;
   readonly requiresPublic: boolean;
@@ -33,19 +34,19 @@ export type ResourceBindingTypeDefinition = {
 
 export const RESOURCE_BINDING_TYPES = {
   avatar: {
-    targets: ['User', 'OrganizationUser', 'SpaceUser'],
+    targetModels: ['User', 'OrganizationUser', 'SpaceUser'],
     cardinality: 'single',
     accepts: { kinds: ['file'], contentTypePrefixes: ['image/'], allowUrl: true },
     requiresPublic: true,
   },
   logo: {
-    targets: ['Organization', 'Space'],
+    targetModels: ['Organization', 'Space'],
     cardinality: 'single',
     accepts: { kinds: ['file'], contentTypePrefixes: ['image/'], allowUrl: true },
     requiresPublic: true,
   },
   banner: {
-    targets: ['Organization', 'Space'],
+    targetModels: ['Organization', 'Space'],
     cardinality: 'single',
     accepts: { kinds: ['file'], contentTypePrefixes: ['image/'], allowUrl: true },
     requiresPublic: true,
@@ -68,6 +69,9 @@ export const resourceBindingTypeDefinition = (
 export const publicResourceBindingTypes: readonly ResourceBindingType[] = (
   Object.keys(RESOURCE_BINDING_TYPES) as ResourceBindingType[]
 ).filter((bindingType) => RESOURCE_BINDING_TYPES[bindingType].requiresPublic);
+
+export const isHttpsUrl = (value: string): boolean =>
+  URL.canParse(value) && new URL(value).protocol === 'https:';
 
 export const isResourceBindingContentTypeAllowed = (
   definition: ResourceBindingTypeDefinition,

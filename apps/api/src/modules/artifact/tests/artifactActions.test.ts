@@ -308,8 +308,19 @@ describe('artifact actions', () => {
         kind: 'file',
         ownerModel: 'Organization',
         organizationId: organization.id,
+        effectiveReadAccess: 'public',
       })
     ).entity;
+    await db.fileVersion.create({
+      data: {
+        artifactId: logo.id,
+        status: 'active',
+        contentType: 'image/png',
+        key: `objects/test-${logo.id}`,
+        size: 64,
+        sha256: 'a'.repeat(64),
+      },
+    });
     await createArtifactPlacement({
       artifactId: logo.id,
       containerArtifactId: hidden.id,
@@ -317,6 +328,7 @@ describe('artifact actions', () => {
     await createArtifactPlacement({
       artifactId: logo.id,
       containerArtifactId: shown.id,
+      readAccess: 'public',
     });
     for (const artifact of [logo, shown]) {
       await createArtifactPermission({

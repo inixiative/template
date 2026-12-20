@@ -10,21 +10,29 @@ import type {
   SpaceUserWithEntitlements,
   StoredEntitlement,
 } from '@template/db';
+import { db } from '@template/db';
 import type {
+  ArtifactOwnerModel,
   IntegrationOwnerModel,
   Role,
   TokenOwnerModel,
 } from '@template/db/generated/client/client';
 import {
+  applyPermissions,
+  createPermissions,
   delegate,
   entitlementEntriesOfHolder,
   organizationOwnerPermissions,
   type Permissions,
+  type Permix,
+  permissionEntryForOrganizationRole,
+  permissionEntryForSpaceRole,
   permissionsOfUser,
   roleToStandardAction,
   schemaMap,
   spaceOwnerPermissions,
 } from '@template/permissions';
+import { makeError } from '#/lib/errors';
 import { findUserWithRelations } from '#/modules/user/services/find';
 
 type PermissionsRow = {
@@ -159,4 +167,83 @@ export const fetchPermissionsOfDelegateOwner = async (
     ? permissionsOfUser(user.id, user.organizationUsers, user.spaceUsers)
     : nobody;
   return permissionsOfDelegateOwner(record, () => userPermissions);
+};
+
+export type OwnerScope = {
+  ownerModel: ArtifactOwnerModel;
+  userId?: string | null;
+  organizationId?: string | null;
+  spaceId?: string | null;
+};
+
+/**
+ * Isolated actorless Permix representing a tenancy's own access ceiling without break-glass
+ * ownership (`admin` for Organization/Space, `own` for User, tenant `viewer` + seat `operate`
+ * for OrganizationUser/SpaceUser).
+ */
+export const fetchBindingOwnerPermix = async (owner: OwnerScope): Promise<Permix> => {
+  const permix = createPermissions();
+  switch (owner.ownerModel) {
+    case 'User':
+      applyPermissions(permix, permissionsOfUser(owner.userId ?? null, [], []));
+      return permix;
+    case 'Organization':
+      applyPermissions(
+        permix,
+        narrowOwnerPermissionsToDelegate(
+          { role: 'admin' },
+          organizationOwnerPermissions(owner.organizationId!),
+        ),
+      );
+      return permix;
+    case 'Space':
+      applyPermissions(
+        permix,
+        narrowOwnerPermissionsToDelegate({ role: 'admin' }, spaceOwnerPermissions(owner.spaceId!)),
+      );
+      return permix;
+    case 'OrganizationUser': {
+      const seat = await db.organizationUser.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId: owner.organizationId!,
+            userId: owner.userId!,
+          },
+        },
+        select: { id: true },
+      });
+      if (!seat) throw makeError({ status: 404, message: 'OrganizationUser not found' });
+      applyPermissions(permix, [
+        {
+          entries: [
+            permissionEntryForOrganizationRole('viewer', owner.organizationId!),
+            { resource: 'db:OrganizationUser', id: seat.id, actions: { operate: true } },
+          ],
+        },
+      ]);
+      return permix;
+    }
+    case 'SpaceUser': {
+      const seat = await db.spaceUser.findUnique({
+        where: {
+          organizationId_spaceId_userId: {
+            organizationId: owner.organizationId!,
+            spaceId: owner.spaceId!,
+            userId: owner.userId!,
+          },
+        },
+        select: { id: true },
+      });
+      if (!seat) throw makeError({ status: 404, message: 'SpaceUser not found' });
+      applyPermissions(permix, [
+        {
+          entries: [
+            permissionEntryForSpaceRole('viewer', owner.spaceId!),
+            { resource: 'db:SpaceUser', id: seat.id, actions: { operate: true } },
+          ],
+        },
+      ]);
+      return permix;
+    }
+  }
 };

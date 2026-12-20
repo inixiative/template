@@ -74,7 +74,7 @@ const validateTransferableArtifact = (
   return artifact;
 };
 
-const grantSourceRead = async (artifactId: string, source: Party) => {
+const grantSourceRead = async (artifactId: string, source: Party, owner: OwnedArtifact) => {
   await db.artifactPermission.create({
     data: {
       artifactId,
@@ -83,7 +83,6 @@ const grantSourceRead = async (artifactId: string, source: Party) => {
       [polymorphicKeyColumnOrThrow('ArtifactPermission', 'granteeModel', source.model)]: source.id,
     },
   });
-  const owner = await fetchOwnerOf(source);
   const existingBinding = await db.resourceBinding.findFirst({
     where: {
       ...owner,
@@ -194,7 +193,7 @@ export const transferArtifactService: InquiryService<
           containerArtifact: { OR: [sourceOwner, targetOwner] },
         },
       });
-      if (tracked) await grantSourceRead(artifact.id, source);
+      if (tracked) await grantSourceRead(artifact.id, source, sourceOwner);
     });
   },
 };

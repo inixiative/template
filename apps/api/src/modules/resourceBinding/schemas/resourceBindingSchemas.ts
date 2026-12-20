@@ -4,44 +4,30 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import {
-  PreserveOnRevoke,
-  ResourceBindingSourceModel,
-  ResourceBindingTargetModel,
-} from '@template/db/generated/client/enums';
+import type { LensNarrowing } from '@inixiative/json-rules';
+import { ResourceBindingScalarInputSchema } from '@template/db';
+import { lensFor } from '@template/db/lens';
+import { isHttpsUrl } from '@template/shared/resourceBinding';
 import { z } from 'zod';
 
-export const RESOURCE_BINDING_CREATE_IMMUTABLE_FIELDS = [
-  'ownerModel',
-  'userId',
-  'organizationId',
-  'spaceId',
-] as const;
-
-export const RESOURCE_BINDING_UPDATE_IMMUTABLE_FIELDS = [
-  ...RESOURCE_BINDING_CREATE_IMMUTABLE_FIELDS,
-  'sourceModel',
-  'sourceArtifactId',
-  'url',
-  'targetModel',
-  'targetUserId',
-  'targetOrganizationId',
-  'targetSpaceId',
-  'targetCustomerRelationshipId',
-  'bindingType',
-] as const;
-
-const httpsUrlSchema = z.url().refine((value) => new URL(value).protocol === 'https:', {
-  message: 'URL must use https',
+const httpsUrlSchema = z.string().refine(isHttpsUrl, {
+  message: 'URL must be a valid https URL',
 });
 
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 
-export const resourceBindingCreateBodySchema = z.object({
-  sourceModel: z.enum(ResourceBindingSourceModel),
+export const resourceBindingCreateBodySchema = ResourceBindingScalarInputSchema.omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  deletedAt: true,
+  ownerModel: true,
+  userId: true,
+  organizationId: true,
+  spaceId: true,
+}).extend({
   sourceArtifactId: z.string().min(1).nullable().optional(),
   url: httpsUrlSchema.nullable().optional(),
-  targetModel: z.enum(ResourceBindingTargetModel).nullable().optional(),
   targetUserId: z.string().min(1).nullable().optional(),
   targetOrganizationId: z.string().min(1).nullable().optional(),
   targetSpaceId: z.string().min(1).nullable().optional(),
@@ -50,15 +36,32 @@ export const resourceBindingCreateBodySchema = z.object({
   order: z.number().int().min(1).optional(),
   mediaSettings: jsonObjectSchema.nullable().optional(),
   conditions: jsonObjectSchema.nullable().optional(),
-  preserveOnRevoke: z.enum(PreserveOnRevoke).optional(),
 });
 
-export const resourceBindingUpdateBodySchema = z.object({
-  order: z.number().int().min(1).optional(),
-  mediaSettings: jsonObjectSchema.nullable().optional(),
-  conditions: jsonObjectSchema.nullable().optional(),
-  preserveOnRevoke: z.enum(PreserveOnRevoke).optional(),
-});
+export const resourceBindingUpdateBodySchema = resourceBindingCreateBodySchema
+  .pick({
+    order: true,
+    mediaSettings: true,
+    conditions: true,
+    preserveOnRevoke: true,
+  })
+  .partial();
+
+export const resourceBindingListFilterLens: LensNarrowing = {
+  parent: lensFor('ResourceBinding'),
+  root: {
+    picks: [
+      'bindingType',
+      'sourceModel',
+      'sourceArtifactId',
+      'targetModel',
+      'targetUserId',
+      'targetOrganizationId',
+      'targetSpaceId',
+      'preserveOnRevoke',
+    ],
+  },
+};
 
 export type ResourceBindingCreateBody = z.infer<typeof resourceBindingCreateBodySchema>;
 export type ResourceBindingUpdateBody = z.infer<typeof resourceBindingUpdateBodySchema>;

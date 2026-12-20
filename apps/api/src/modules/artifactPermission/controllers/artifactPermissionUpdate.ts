@@ -29,7 +29,7 @@ export const artifactPermissionUpdateController = makeController(
       if (body.fromVersion !== undefined) {
         validateArtifactPermissionFromVersion(permix, hydrated, body.fromVersion);
       }
-      // why: moving fromVersion forward (revoking older versions) triggers preserveOnRevoke / copy-on-revoke in FEAT-030.
+      // why: moving fromVersion forward (revoking older versions) triggers copy-on-revoke for active ResourceBindings in FEAT-030.
       return db.artifactPermission.update({ where: { id: current.id }, data: body });
     });
     return respond.ok(updated);

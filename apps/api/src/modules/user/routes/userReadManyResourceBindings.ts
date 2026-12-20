@@ -5,10 +5,9 @@
  * @uses primitive:routeTemplates
  */
 import { ResourceBindingScalarSchema } from '@template/db';
-import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
-import { resourceBindingPicks } from '#/modules/resourceBinding/schemas/resourceBindingPicks';
+import { resourceBindingListFilterLens } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 
 export const userReadManyResourceBindingsRoute = readRoute({
   model: Modules.user,
@@ -16,10 +15,7 @@ export const userReadManyResourceBindingsRoute = readRoute({
   many: true,
   selfAuthorized: 'userReadManyResourceBindings',
   paginate: true,
-  filterLens: {
-    parent: lensFor('ResourceBinding'),
-    root: { picks: resourceBindingPicks },
-  },
+  filterLens: resourceBindingListFilterLens,
   responseSchema: ResourceBindingScalarSchema,
   description:
     'Lists ResourceBindings owned by this user. Anonymous and non-owner callers see public binding types only (avatar); callers with read access on the user see all bindings.',

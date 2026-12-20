@@ -22,7 +22,7 @@ model ResourceBinding {
   sourceArtifact   Artifact?                  @relation(fields: [sourceArtifactId], references: [id])
   url              String?
 
-  // Target (nullable, immutable) — null represents standalone tracking / retention without a target slot
+  // Target (nullable, immutable) — null represents a targetless tracking / retention binding without a slot
   targetModel                  ResourceBindingTargetModel?
   targetUserId                 String?                     @db.VarChar(36)
   targetOrganizationId         String?                     @db.VarChar(36)

@@ -3,7 +3,14 @@
  * @kind registry
  * @uses infrastructure:prisma
  */
-import { ATTRIBUTE_MODELS, type ModelName, relationsOfModel, toModelName } from '@template/db';
+import {
+  ATTRIBUTE_MODELS,
+  type ModelName,
+  polymorphismConfigForModel,
+  relationsOfModel,
+  sideKeyColumns,
+  toModelName,
+} from '@template/db';
 import { mapKeys, mapValues, values } from 'lodash-es';
 import { polymorphismImmutableFields } from '#/hooks/falsePolymorphism/toImmutableFields';
 
@@ -72,20 +79,15 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
   ResourceBinding: {
     ...polymorphismImmutableFields.ResourceBinding,
     refuse: [
-      ...(polymorphismImmutableFields.ResourceBinding?.refuse ?? []),
-      'ownerModel',
-      'userId',
-      'organizationId',
-      'spaceId',
-      'sourceModel',
-      'sourceArtifactId',
-      'url',
-      'targetModel',
-      'targetUserId',
-      'targetOrganizationId',
-      'targetSpaceId',
-      'targetCustomerRelationshipId',
-      'bindingType',
+      ...new Set([
+        ...(polymorphismImmutableFields.ResourceBinding?.refuse ?? []),
+        ...(polymorphismConfigForModel('ResourceBinding')?.axes.flatMap((axis) => [
+          axis.field,
+          ...sideKeyColumns(axis),
+        ]) ?? []),
+        'url',
+        'bindingType',
+      ]),
     ],
   },
   WebhookSubscription: {
