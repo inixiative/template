@@ -69,7 +69,7 @@
 
 ```bash
 bun run local:db   # Start Postgres (and Redis) via Docker
-bun run reset:db   # Full reset: down → up → db:push → db:seed
+bun run reset:db   # Full reset for every worktree: down → up → db:push → db:seed
 ```
 
 Default: `postgres://postgres:postgres@localhost:5432/template`
@@ -375,7 +375,7 @@ enum InquiryType {
 
 ### Trigram Search Indexes
 
-Searchable text columns (`User.{email,name,displayName}`, `Organization.{name,slug}`, `Space.{name,slug}`, `Project.name`, `Contact.{valueKey,label}`, `Artifact.name`, `Integration.name`, `IntegrationFamily.name`, `IntegrationResource.name`, `Segment.{name,description}`, `Setting.{key,valueText}`, `Tag.name`, `TagCategory.name`, `EmailTemplate.{name,subject,slug}`, `EmailComponent.slug`, `Token.name`) carry PostgreSQL trigram GIN indexes (`pg_trgm`, using `@@index([column(ops: raw("gin_trgm_ops"))], type: Gin, map: "<Model>_<column>_trgm_idx")`) so case-insensitive `contains` (`ILIKE '%…%'`) and trigram similarity queries use bitmap index scans instead of sequential scans.
+Searchable text columns (`User.{email,name,displayName}`, `Organization.{name,slug}`, `Space.{name,slug}`, `Project.name`, `Contact.{valueKey,label}`, `Artifact.name`, `Integration.name`, `IntegrationFamily.name`, `IntegrationResource.name`, `Segment.{name,description}`, `Setting.{key,valueText}`, `Tag.name`, `TagCategory.name`, `EmailTemplate.{name,subject,slug}`, `EmailComponent.slug`, `Token.name`) carry PostgreSQL trigram GIN indexes (`pg_trgm`, using `@@index([column(ops: raw("gin_trgm_ops"))], type: Gin, map: "<Model>_<column>_trgm_idx")`) so case-insensitive `contains` (`ILIKE '%…%'`) and trigram similarity queries can use an index instead of scanning the table.
 
 Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN index never collides with a B-tree `@@index([column])` on the same column.
 
@@ -385,9 +385,11 @@ PostgreSQL extensions, check constraints, expression indexes and exclusion const
 
 | Command | What the wrapper adds |
 |---|---|
-| `db push` | Installs the extensions before Prisma runs; afterwards creates, replaces and drops managed objects to match `ddl.ts`, and verifies. Refuses `--force-reset`, which drops `public` and its extensions before Prisma creates the indexes that need them: use `bun run reset:db`. |
-| `migrate dev` (`bun run db:migrate`) | When `ddl.ts` changed in a way that needs SQL, adds it to the migration Prisma creates, then applies and verifies. `--create-only` stops before applying. |
+| `db push` | Installs the extensions before Prisma runs; afterwards creates, replaces and drops managed objects to match `ddl.ts`, and verifies. |
+| `migrate dev` (`bun run db:migrate`) | When `ddl.ts` changed in a way that needs SQL, adds it to the migration Prisma creates and stops, so you can read it. Run it again to apply. With nothing to add, it is plain `prisma migrate dev` and verifies afterwards. |
 | `migrate deploy` (`bun run db:deploy`) | Verifies after Prisma. It installs nothing first, so it proves the migrations carry everything. |
+
+It takes only the flags the repository uses (`--accept-data-loss`, `--name`, `--create-only`) and always runs on `DATABASE_URL`, so Prisma and the managed DDL cannot work on different databases.
 
 `bun run --cwd packages/db db:verify` verifies on its own, and Launch runs it beside `prisma migrate diff`.
 
@@ -399,7 +401,7 @@ PostgreSQL extensions, check constraints, expression indexes and exclusion const
 
 | Cause | Fix |
 |---|---|
-| The object is already there from `db push` | Empty the local database and replay the migrations: `bun run with local api bun run --cwd packages/db prisma migrate reset`. Not `reset:db`, which pushes again. |
+| The object is already there from `db push` | Empty the local database and replay the migrations: `bun run with local api bun run --cwd packages/db prisma migrate reset`. Not `reset:db`: it recreates the containers every worktree shares, which deletes their databases too, and pushes again. |
 | Existing rows break a new check, or a Prisma change such as a new required column | Delete the migration it wrote, fix the schema or the rows, and empty the local database the same way. |
 | Prisma dropped the object with its column | Copy the statement that creates the object (`CREATE INDEX` or `ALTER TABLE … ADD CONSTRAINT`) and the `DO` block after it into the migration that recreates the column, then empty the local database the same way. |
 

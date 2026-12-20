@@ -164,6 +164,18 @@ describe('baselineDeployedDatabases', () => {
     ).resolves.toBeDefined();
   }, 60_000);
 
+  test('refuses a baseline written for an older schema', async () => {
+    await createBaseline();
+    const path = migrationSqlPath(BASELINE_MIGRATION);
+    const sql = readFileSync(path, 'utf8');
+    try {
+      writeFileSync(path, sql.replace('CREATE TABLE', 'CREATE UNLOGGED TABLE'));
+      await expect(createBaseline()).rejects.toThrow('was written for an older schema');
+    } finally {
+      writeFileSync(path, sql);
+    }
+  }, 60_000);
+
   // As if the baseline had been written when ddl.ts declared `extensions`.
   const withBaselineExtensions = async (
     extensions: (declared: string[]) => string[],
@@ -186,7 +198,7 @@ describe('baselineDeployedDatabases', () => {
   };
 
   test(
-    'a managed DDL change after launch lands in the next migration and applies',
+    'a managed DDL change after launch lands in the next migration, which the next run applies',
     () =>
       withBaselineExtensions(
         () => [],
@@ -200,17 +212,17 @@ describe('baselineDeployedDatabases', () => {
             return created[0] as string;
           };
 
-          await dbMigrate(url, 'add_extensions', '--create-only');
+          await dbMigrate(url, 'add_extensions');
           // A migration deleted before it is applied takes its saved DDL change with it.
           rmSync(join(migrationsDir, createdMigration()), { recursive: true });
-          await dbMigrate(url, 'add_extensions');
+          await dbMigrate(url, 'add_extensions', '--create-only');
 
           const sql = readFileSync(migrationSqlPath(createdMigration()), 'utf8');
           expect(sql).toContain(createExtension);
-          expect(await appliedMigrations(url)).toEqual(['0_init', createdMigration()]);
+          expect(await appliedMigrations(url)).toEqual(['0_init']);
 
-          await dbMigrate(url, 'nothing_left');
-          createdMigration();
+          await dbMigrate(url, 'nothing_to_add');
+          expect(await appliedMigrations(url)).toEqual(['0_init', createdMigration()]);
         },
       ),
     120_000,
