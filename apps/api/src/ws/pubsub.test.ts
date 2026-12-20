@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { redisPublisher, redisSubscriber } from '@template/db';
 import { waitFor } from '@template/shared/test/waitFor';
-import { appendToStream, initWebSocketPubSub, isPubSubEnabled, sendToChannel } from '#/ws/pubsub';
+import {
+  appendToStream,
+  initWebSocketPubSub,
+  isPubSubEnabled,
+  publishSocketAccessChange,
+  sendToChannel,
+} from '#/ws/pubsub';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
 import { addConnection, clearRegistry } from '#/ws/registry';
 import { pendingStreamQueues } from '#/ws/streamPublishOrder';
@@ -16,6 +22,25 @@ describe('ws pubsub (redis round trip)', () => {
   });
 
   afterEach(() => clearRegistry());
+
+  it('re-authorizes only affected and userless sockets when an access change arrives through redis', async () => {
+    const alice = createTestSocket({ userId: 'alice' });
+    const bob = createTestSocket({ userId: 'bob' });
+    const userless = createTestSocket({
+      userId: null,
+      headers: { authorization: 'Bearer userless' },
+    });
+    for (const { socket } of [alice, bob, userless]) {
+      addConnection(socket);
+      subscribeToStream(socket, 'worker');
+    }
+    publishSocketAccessChange(['alice']);
+    await waitFor(() => alice.sent.length > 0 && userless.sent.length > 0);
+    for (const { sent } of [alice, userless]) {
+      expect(sentFrames(sent)).toEqual([{ type: 'openRejected', stream: 'worker' }]);
+    }
+    expect(bob.sent).toEqual([]);
+  });
 
   it('delivers a published channel message to a locally registered socket via redis', async () => {
     expect(isPubSubEnabled()).toBe(true);
@@ -113,6 +138,17 @@ describe('ws pubsub (redis round trip)', () => {
     expect(sentFrames(handle.sent)).toEqual([{ type: 'resync', stream: 'pubsub:down' }]);
     expect(handle.socket.data.streams.has('pubsub:down')).toBe(false);
     expect(pendingStreamQueues()).toBe(0);
+  });
+
+  it('a failed access change publish never throws into the committed write', async () => {
+    const redis = redisPublisher();
+    const spy = spyOn(redis, 'publish').mockRejectedValueOnce(new Error('connection lost'));
+    try {
+      expect(() => publishSocketAccessChange(['alice'])).not.toThrow();
+      await waitFor(() => spy.mock.calls.length === 1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('an append Redis cannot sequence is re-published as a resync until Redis takes it', async () => {

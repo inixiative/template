@@ -19,7 +19,7 @@ Two `db.user.create` call sites outside factories:
 
 Normalization:
 
-- `normalizeEmail` (`packages/shared/src/utils/normalizeEmail.ts`) is `toLowerCase().trim()`, used by `findOrCreateGuest`, `spoofMiddleware`, `ws/handler`, and the email contact definition.
+- `normalizeEmail` (`packages/shared/src/utils/normalizeEmail.ts`) is `toLowerCase().trim()`, used by `findOrCreateGuest`, `spoofMiddleware`, `ws/probe`, and the email contact definition.
 - `hooks/userEmailContact/hook.ts` passes `user.email` as given. The `contactRules` hook derives the `valueKey` through `emailDef` (`packages/shared/src/contact/defs/email.ts`), which refuses a padded address before it normalizes.
 - Better Auth sign-up (`lib/auth.ts`) writes the `User` row itself through its adapter, outside both services.
 

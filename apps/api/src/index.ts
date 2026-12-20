@@ -10,7 +10,7 @@ import {
   acceptWebSocket,
   drainConnections,
   initWebSocketPubSub,
-  startReauthorizeOpenStreamsInterval,
+  startReauthorizeOpenSubscriptionsInterval,
   startStaleConnectionCleanupInterval,
   websocketHandler,
 } from '#/ws';
@@ -27,7 +27,7 @@ initGracefulShutdown({ timeout: 30_000 });
 initWebSocketPubSub();
 
 startStaleConnectionCleanupInterval();
-startReauthorizeOpenStreamsInterval();
+startReauthorizeOpenSubscriptionsInterval();
 
 const server = Bun.serve({
   port: process.env.PORT,

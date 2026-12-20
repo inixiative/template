@@ -8,8 +8,8 @@ A socket receives two kinds of traffic today:
 
 - **Channels and streams** it subscribed to, named by content (`inquiryRead:id:X`). Each is
   authorized by replaying its GET route with the socket's own credential (`canSubscribe`,
-  `streamProbe`), so a token sees exactly what its claim reads. Streams are re-probed every 45s
-  (`reauthorizeOpenStreams.ts`); channels are not re-checked after subscribe.
+  `streamProbe`), so a token sees exactly what its claim reads. Streams and channels are re-probed
+  every 45s (`reauthorizeOpenSubscriptions.ts`) and on committed access changes.
 - **Pushes addressed to a user**: an app event's websocket handoff targets `userIds`
   (`appEvents/channels/websocket.ts`), delivered through `sendToUser` → the `byUser` index of sockets
   keyed by `ws.data.userId` (`ws/identity.ts`, `ws/pubsub.ts`). `perRecipient` streams key their seq
@@ -94,6 +94,6 @@ built; ideally it becomes the same channel, later.
       Organization or Space customer through its own channel; the user's session and own token
       receive it, a member token cannot subscribe (#220).
 - [ ] `perRecipient` is gone; the contacts stream (and any new stream) is named by content.
-- [ ] One recheck sweep covers channels and streams; a revoked token loses both within an interval.
+- [x] One periodic re-authorization covers channels and streams; a revoked token loses both within an interval.
 - [ ] WEBSOCKETS.md: everything a socket receives is content it subscribed to, authorized by the
       content's route.

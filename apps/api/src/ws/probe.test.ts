@@ -126,6 +126,12 @@ describe('ws subscribe probe (real app)', () => {
     expect(me).toMatchObject({ status: 'resolved', model: 'User', userId: targetUser.id });
   });
 
+  it('resolveIdentity rejects a spoof header sent without authorization', async () => {
+    expect(await resolveIdentity({ 'x-spoof-user-email': targetUser.email })).toEqual({
+      status: 'spoofRejected',
+    });
+  });
+
   it('a spoofed probe carries the TARGET authority, not the admin', async () => {
     const { entity: outsider } = await createUser();
     const channel = WS_CHANNELS.inquiryRead.name(inquiryId);

@@ -9,6 +9,7 @@ import type { Hono } from 'hono';
 import { omitBy } from 'lodash-es';
 import { clientIpHeader } from '#/lib/clientAddress';
 import { AUTH_PROBE_HEADER } from '#/lib/utils/authProbe';
+import { SPOOF_USER_EMAIL_HEADER } from '#/lib/utils/spoofHeaders';
 import type { BatchRequest, RequestResult } from '#/modules/batch/services/strategies/types';
 import type { AppEnv } from '#/types/appEnv';
 
@@ -33,7 +34,7 @@ const parseResponseBody = async (response: Response): Promise<unknown> => {
 const STRIPPED_SUBREQUEST_HEADERS = new Set([
   'authorization',
   'cookie',
-  'x-spoof-user-email',
+  SPOOF_USER_EMAIL_HEADER,
   'x-forwarded-for',
   'x-real-ip',
   'x-batch-id',

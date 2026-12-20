@@ -5,7 +5,7 @@
  * @uses none
  */
 import { LogScope, log } from '@template/shared/logger';
-import { makeSerializedQueue, normalizeEmail } from '@template/shared/utils';
+import { makeSerializedQueue } from '@template/shared/utils';
 import { retryableErrorFrame, WS_MAX_PENDING_FRAMES } from '@template/shared/ws';
 import type { Server } from 'bun';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
@@ -17,6 +17,7 @@ import { cleanupStaleConnections, updateLastPing } from '#/ws/lifecycle';
 import { isMeChannel, meChannel } from '#/ws/meChannel';
 import { probeChannelAccess, resolveIdentity, sanitizeWSHeaders } from '#/ws/probe';
 import { addConnection, connectionsById, removeConnection } from '#/ws/registry';
+import { rejectSpoofAndClearSocketIdentity } from '#/ws/rejectSpoofAndClearSocketIdentity';
 import { subscribeToChannel, unsubscribeFromChannel } from '#/ws/subscriptions';
 import type { StreamFrame, WSData, WSMessage, WSSocket } from '#/ws/types';
 
@@ -89,16 +90,11 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
         sendTo(ws, retryableErrorFrame(msg));
         return;
       }
-      const actor = identity.status === 'resolved' ? identity : null;
-      // A spoof header /identify doesn't honor (non-superadmin) is a rejection, not a silent keep.
-      const spoofEmail = headers['x-spoof-user-email'];
-      if (
-        spoofEmail &&
-        (!actor?.email || normalizeEmail(actor.email) !== normalizeEmail(spoofEmail))
-      ) {
+      if (identity.status === 'spoofRejected') {
         sendTo(ws, { type: 'spoofRejected' });
         return;
       }
+      const actor = identity.status === 'resolved' ? identity : null;
       setSocketIdentityAndDropSubscriptionsOnChange(
         ws,
         actor?.userId ?? null,
@@ -113,7 +109,7 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
       return;
     }
     case 'subscribe': {
-      const access = await probeChannelAccess(ws.data.headers, msg.channel);
+      const access = await probeChannelAccess(ws.data.headers, msg.channel, ws.data.userId);
       if (!connectionsById.has(ws.data.connectionId)) return;
       if (access === 'retryable') {
         sendTo(ws, retryableErrorFrame(msg));
@@ -122,6 +118,7 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
       const indexed = filedUnder(ws, msg.channel);
       if (access !== 'granted' || !indexed) {
         sendTo(ws, { type: 'subscribeRejected', channel: msg.channel });
+        if (access === 'spoofRejected') rejectSpoofAndClearSocketIdentity(ws);
         return;
       }
       subscribeToChannel(ws, indexed);
@@ -166,7 +163,7 @@ export const websocketHandler = {
     }
     const msg = parseFrame(raw);
     if (!msg) return;
-    // Liveness must not wait behind queued snapshot reads or the periodic stream re-authorization.
+    // Liveness must not wait behind queued snapshot reads or the periodic re-authorization.
     if (msg.action === 'ping') {
       updateLastPing(ws);
       sendTo(ws, { type: 'pong' });
