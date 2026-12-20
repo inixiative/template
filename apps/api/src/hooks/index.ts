@@ -13,7 +13,6 @@ import { registerCarriedOwnerKeysHook } from '#/hooks/falsePolymorphism/carriedO
 import { registerFileVersionNumberHook } from '#/hooks/fileVersionNumber/hook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
-import { registerIntegrationConfigurationUrlHook } from '#/hooks/integrationConfigurationUrl/hook';
 import { registerIntegrationFamilyMembershipHook } from '#/hooks/integrationFamilyMembership/hook';
 import { registerMemberSelfGrantHook } from '#/hooks/memberSelfGrant/hook';
 import { registerOrderedListHook } from '#/hooks/orderedList/hook';
@@ -21,6 +20,7 @@ import { registerOwnerRootArtifactHook } from '#/hooks/ownerRootArtifact/hook';
 import { registerPreventHardDeleteHook } from '#/hooks/preventHardDelete/hook';
 import { registerProjectIntegrationOwnerHook } from '#/hooks/projectIntegrationOwner/hook';
 import { registerProjectIntegrationResourceHook } from '#/hooks/projectIntegrationResource/hook';
+import { registerPublicUrlHook } from '#/hooks/publicUrl/hook';
 import { registerRuleReferenceHook } from '#/hooks/ruleReference/hook';
 import { registerRuleReferenceTargetHook } from '#/hooks/ruleReference/targetHook';
 import { registerRulesHook } from '#/hooks/rules/hook';
@@ -30,7 +30,6 @@ import { registerSoftDeleteCascadeHook } from '#/hooks/softDeleteCascade/hook';
 import { registerTagOwnerCategoryHook } from '#/hooks/tagOwnerCategory/hook';
 import { registerUserEmailAddressValidationHook } from '#/hooks/userEmail/hook';
 import { registerUserEmailContactHook } from '#/hooks/userEmailContact/hook';
-import { registerWebhookSubscriptionUrlHook } from '#/hooks/webhookSubscriptionUrl/hook';
 import { registerWebhookHook } from '#/hooks/webhooks/hook';
 
 export const registerHooks = () => {
@@ -49,12 +48,12 @@ export const registerHooks = () => {
   registerContactRulesHook();
   registerCronJobSyncHook();
   registerImmutableFieldsHook();
-  registerIntegrationConfigurationUrlHook();
   registerIntegrationFamilyMembershipHook();
   registerOrderedListHook();
   registerPreventHardDeleteHook();
   registerProjectIntegrationOwnerHook();
   registerProjectIntegrationResourceHook();
+  registerPublicUrlHook();
   registerRuleReferenceHook();
   registerRuleReferenceTargetHook();
   registerSegmentConditionsHook();
@@ -68,5 +67,4 @@ export const registerHooks = () => {
   registerUserEmailAddressValidationHook();
   registerUserEmailContactHook();
   registerWebhookHook();
-  registerWebhookSubscriptionUrlHook();
 };
