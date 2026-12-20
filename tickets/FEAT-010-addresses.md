@@ -78,8 +78,9 @@ and the first vendor — as a proposal to discuss, not a schema.
 - **PostGIS is the store.** Add `'postgis'` to `extensions` in `packages/db/prisma/ddl.ts`
   (DATABASE.md, *Managed DDL*), and on `Address` a
   `location Unsupported("geography(Point, 4326)")?` column with a GiST index declared in
-  `schema.prisma` (`@@index([location], type: Gist)`). `geography`, not `geometry`: distances come back in metres without a projection
-  choice, and every use here is "within N km of", not cartography.
+  `schema.prisma` (`@@index([location], type: Gist)`). `geography`, not `geometry`: distances
+  come back in metres without a projection choice, and every use here is "within N km of", not
+  cartography.
 - **The geocoding adapter writes it.** `validate` returns the point with the verdict; the service
   stores it beside the structured fields and clears it with the verification state on any edit.
   Nothing user-entered reaches `location`.

@@ -381,7 +381,7 @@ Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN i
 
 ### Managed DDL
 
-PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma/ddl.ts`, managed by `@inixiative/prisma-ddl/postgresql`. `packages/db/scripts/runPrisma.ts` wraps the three Prisma commands that apply the schema:
+PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma/ddl.ts`, managed by `@inixiative/prisma-ddl/postgresql`. `packages/db/scripts/runPrisma.ts` wraps three Prisma commands:
 
 | Command | What the wrapper adds |
 |---|---|

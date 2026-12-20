@@ -134,7 +134,7 @@
 
 ### Database
 
-- [ ] DB-level constraint helpers (CHECK constraints, partial unique indexes, GIST indexes, exactly-one-FK polymorphic guards) in `packages/db/src/constraints/`, wired into the db lifecycle (local setup + CI/CD). App-level validation is the rules hook today ([HOOKS.md](docs/claude/HOOKS.md#rules-registry))
+- [ ] Exactly-one-FK guards on polymorphic models: declare them as `checkConstraints` in `packages/db/prisma/ddl.ts`.
 
 ### Developer Experience
 
