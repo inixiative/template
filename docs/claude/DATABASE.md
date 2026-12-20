@@ -129,7 +129,7 @@ Run from repo root or `packages/db`:
 |--------|---------|---------|
 | Generate | `bun run db:generate` | Generate Prisma client + Zod schemas |
 | Push | `bun run db:push` | Push schema to DB, no migration (`db:push:dev` = worktree-aware local + test push) |
-| Reset | `bun run db:reset:local` | Empty this checkout's local database and replay the migrations; other worktrees keep theirs |
+| Reset | `bun run db:reset:local` | Empty this checkout's local database and replay the migrations; other worktrees keep theirs. Repo root only |
 | Migrate | `bun run db:migrate` | Create a migration file (`prisma migrate dev`) — after launch |
 | Deploy | `bun run db:deploy` | Apply migrations (`prisma migrate deploy`) — after launch |
 | Baseline | `bun run db:baseline` | Create `prisma/migrations/0_init` from the schema; the Launch step runs it |
@@ -387,7 +387,7 @@ PostgreSQL extensions, check constraints, expression indexes and exclusion const
 | Command | What the wrapper adds |
 |---|---|
 | `db push` | Creates the database if it is missing, and installs the extensions before Prisma runs; afterwards creates, replaces and drops managed objects to match `ddl.ts`, and verifies. |
-| `migrate dev` (`bun run db:migrate`) | When `ddl.ts` changed in a way that needs SQL, adds it to the migration Prisma creates and stops, so you can read it. Run it again to apply. With nothing to add, it is plain `prisma migrate dev` and verifies afterwards. |
+| `migrate dev` (`bun run db:migrate`) | When `ddl.ts` changed in a way that needs SQL, adds it to the migration Prisma creates and stops, so you can read it. Run it again to apply. With nothing to add, it is plain `prisma migrate dev` and verifies afterwards, except under `--create-only`, which applies nothing. |
 | `migrate deploy` (`bun run db:deploy`) | Verifies after Prisma, and installs nothing first. On an empty database that proves the migrations carry everything. |
 
 It takes only the flags the repository uses (`--accept-data-loss`, `--name`, `--create-only`) and always runs on `DATABASE_URL`, so Prisma and the managed DDL cannot work on different databases.
