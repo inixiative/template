@@ -242,7 +242,7 @@ Open streams and subscribed channels are re-authorized. `startReauthorizeOpenSub
 every open stream and subscribed channel every 45 seconds through the cheap `x-auth-probe` path (middleware runs, the
 controller does not) with the connection's credential. A rejection closes the stream with
 `openRejected` or evicts the channel with `subscribeRejected`; a retryable status drops it with a retryable `error`. The re-authorization runs on each
-connection's serialized queue and never queues a second recheck behind an unfinished one. Its
+connection's serialized queue and never queues a second re-authorization behind one that has not started. Its
 probes carry a server-only system probe secret that every rate limit exempts, so the re-authorization
 spends no caller's or organization's HTTP budget; client-driven opens and subscribes still count.
 A probe that throws closes its stream as retryable and the re-authorization continues with the rest.
@@ -254,24 +254,25 @@ users in the write transaction and, after commit, publishes one `socketAccessCha
 `ws:broadcast` Redis channel (`publishSocketAccessChange` in `apps/api/src/ws/pubsub.ts`). The API
 and the job worker publish the same way, without waiting on Redis, so a Redis outage never holds up
 a committed write. Every subscribed API instance, including the writer's own, hears it and runs the
-same re-authorization as the periodic sweep (`reauthorizeAffectedSubscriptions` in
+same code as the periodic re-authorization (`reauthorizeAffectedSubscriptions` in
 `apps/api/src/ws/reauthorizeOpenSubscriptions.ts`), limited to the affected sockets.
 
-Any committed update or delete of an identity, membership, token, entitlement or artifact permission
-row counts; the hook keeps no list of access columns, because an extra re-check only costs a probe.
+Any committed update or delete of a user, organization, space, membership, token, integration,
+entitlement or artifact permission row counts; the hook keeps no list of access columns, because an
+extra re-authorization only costs a probe.
 Rollbacks, creates (access is additive, so a new row takes none away) and bookkeeping writes
 (`NOOP_FIELDS`, such as a token's `lastUsedAt`) publish nothing. Changed per-row
 `permissionRules` count on any model that has the column. A new model that gives access, in template or a
-fork, goes in the hook's `affectedUserIdFieldByModel`; one left out waits for the periodic sweep.
+fork, goes in the hook's `affectedUserIdFieldByModel`; one left out waits for the periodic re-authorization.
 
 The message carries `affectedUserIds`. Spoofing sockets and userless (token) sockets are always
-re-checked, because their authority comes from an actor other than their `userId`. When the affected
+re-authorized, because their authority comes from an actor other than their `userId`. When the affected
 users cannot be named (organization or space changes, `tenantPermissionRules`, per-row
-`permissionRules`), the message carries `null` and every open subscription is re-checked.
+`permissionRules`), the message carries `null` and every open subscription is re-authorized.
 
-A re-check runs on the connection's serialized queue, so it always runs after any `open` or
-`subscribe` already in flight and checks what that frame registered. A re-check already queued
-absorbs a new request; a running one does not, so a change that lands mid-check gets a fresh check.
+A re-authorization runs on the connection's serialized queue, so it always runs after any `open` or
+`subscribe` already in flight and checks what that frame registered. A re-authorization already queued
+absorbs a new request; a running one does not, so a change that lands mid-check gets a fresh one.
 Spoof continuity is verified from `spoofMiddleware`'s `x-spoofed-user-email` and `x-spoofed-user-id`
 response headers on every probe, so a fallback to the unspoofed superadmin cannot keep spoofed
 subscriptions open.
@@ -279,11 +280,11 @@ subscriptions open.
 This is invisible to the client except for what it already handles: a denied subscription gets
 `openRejected` / `subscribeRejected`, a transient failure gets a retryable `error`, and an allowed
 one is left alone. Delivery is not paused: a socket can receive frames between the commit and the
-end of its re-check, and a sent frame cannot be retracted. Channel frames carry no data (the refetch
+end of its re-authorization, and a sent frame cannot be retracted. Channel frames carry no data (the refetch
 goes back through HTTP auth); a stream append in that window is the residual exposure. A lost
-message (Redis down, subscriber reconnecting) waits for the periodic sweep, which also catches
-time-based token and JWT expiry. So do changes to the row a
-subscription is about, such as an inquiry's parties or a segment's owner.
+message (Redis down, subscriber reconnecting) waits for the periodic re-authorization, which also catches
+time-based token and JWT expiry. Changes to the row a subscription is about, such as an inquiry's
+parties or a segment's owner, wait for it too.
 
 ### Ordering
 

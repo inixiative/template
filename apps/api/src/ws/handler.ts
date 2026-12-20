@@ -163,7 +163,7 @@ export const websocketHandler = {
     }
     const msg = parseFrame(raw);
     if (!msg) return;
-    // Liveness must not wait behind queued snapshot reads or the periodic stream re-authorization.
+    // Liveness must not wait behind queued snapshot reads or the periodic re-authorization.
     if (msg.action === 'ping') {
       updateLastPing(ws);
       sendTo(ws, { type: 'pong' });

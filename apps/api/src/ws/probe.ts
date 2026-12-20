@@ -18,7 +18,7 @@ import { resolveOperationRoute } from '#/ws/operationRoute';
 import { type RouteAccess, routeAccessOf } from '#/ws/routeAccess';
 
 export type WSHeaders = Record<string, string>;
-export type ProbeAccess = RouteAccess | 'spoofRejected';
+export type SocketAccess = RouteAccess | 'spoofRejected';
 
 // Only credential headers may cross into internal requests; a client must never smuggle x-auth-probe.
 const ALLOWED_HEADERS = new Set(['authorization', SPOOF_USER_EMAIL_HEADER]);
@@ -46,11 +46,11 @@ const isSpoofHonoredByResponse = (
 };
 
 // why: spoofMiddleware falls back to the unspoofed actor when a spoof fails, so a 2xx alone grants nothing.
-export const probeAccessOf = (
+export const socketAccessOf = (
   headers: WSHeaders,
   res: Response,
   expectedUserId: string | null,
-): ProbeAccess => {
+): SocketAccess => {
   const access = routeAccessOf(res.status);
   return access === 'granted' && !isSpoofHonoredByResponse(headers, res, expectedUserId)
     ? 'spoofRejected'
@@ -81,7 +81,7 @@ const unauthenticatedIdentity = (headers: WSHeaders): IdentityResolution =>
 export const resolveIdentity = async (headers: WSHeaders): Promise<IdentityResolution> => {
   if (!headers.authorization) return unauthenticatedIdentity(headers);
   const res = await app.request('/api/v1/identify', { headers });
-  const access = probeAccessOf(headers, res, null);
+  const access = socketAccessOf(headers, res, null);
   if (access === 'retryable') return { status: 'retryable' };
   if (access === 'rejected') return unauthenticatedIdentity(headers);
   if (access === 'spoofRejected') return { status: 'spoofRejected' };
@@ -99,13 +99,13 @@ export const probeRouteAccess = async (
   headers: WSHeaders,
   secret: string,
   expectedUserId: string | null,
-): Promise<ProbeAccess> => {
+): Promise<SocketAccess> => {
   if (!route) return 'rejected';
   const res = await app.request(route.path, {
     method: route.method,
     headers: { ...headers, [AUTH_PROBE_HEADER]: secret },
   });
-  return probeAccessOf(headers, res, expectedUserId);
+  return socketAccessOf(headers, res, expectedUserId);
 };
 
 const resolveChannelRoute = async (channel: string): Promise<ResolvedOperation | null> => {
@@ -117,7 +117,7 @@ export const probeChannelAccess = async (
   headers: WSHeaders,
   channel: string,
   expectedUserId: string | null,
-): Promise<ProbeAccess> =>
+): Promise<SocketAccess> =>
   probeRouteAccess(await resolveChannelRoute(channel), headers, AUTH_PROBE_SECRET, expectedUserId);
 
 export const canSubscribe = async (headers: WSHeaders, channel: string): Promise<boolean> =>
@@ -127,7 +127,7 @@ export const reprobeChannelAccess = async (
   headers: WSHeaders,
   channel: string,
   expectedUserId: string | null,
-): Promise<ProbeAccess> =>
+): Promise<SocketAccess> =>
   probeRouteAccess(
     await resolveChannelRoute(channel),
     headers,

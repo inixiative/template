@@ -5,7 +5,7 @@
  * @uses feature:auth
  */
 import { wireChannelOf } from '#/ws/meChannel';
-import { type ProbeAccess, reprobeChannelAccess } from '#/ws/probe';
+import { reprobeChannelAccess, type SocketAccess } from '#/ws/probe';
 import { connectionsById } from '#/ws/registry';
 import { rejectChannel } from '#/ws/rejectChannel';
 import { rejectDataStream } from '#/ws/rejectDataStream';
@@ -13,8 +13,8 @@ import { rejectSpoofAndClearSocketIdentity } from '#/ws/rejectSpoofAndClearSocke
 import { reprobeStreamAccess } from '#/ws/streamProbe';
 import type { WSSocket } from '#/ws/types';
 
-const reprobeOrRetryable = (probe: Promise<ProbeAccess>): Promise<ProbeAccess> =>
-  probe.catch((): ProbeAccess => 'retryable');
+const reprobeOrRetryable = (probe: Promise<SocketAccess>): Promise<SocketAccess> =>
+  probe.catch((): SocketAccess => 'retryable');
 
 export const reauthorizeSubscriptions = async (ws: WSSocket): Promise<void> => {
   const { headers, userId, streams, channels } = ws.data;

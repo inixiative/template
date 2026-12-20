@@ -221,7 +221,7 @@ describe('websocketHandler', () => {
     expect(connectionsById.has('c1')).toBe(false);
   });
 
-  it('re-checks a first channel whose token is revoked, and the change heard, before it registers', async () => {
+  it('re-authorizes a first subscribe whose token was revoked while its probe was in flight', async () => {
     const { entity: user } = await createUser();
     const { authorization, token } = await createBearerToken(user);
     const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
@@ -234,7 +234,7 @@ describe('websocketHandler', () => {
       const response = await realRequest(input, init);
       expect(response.ok).toBe(true);
       await db.token.update({ where: { id: token.id }, data: { isActive: false } });
-      // The subscribe itself is the first queued run; the second is the re-check the change asked for.
+      // The subscribe itself is the first queued run; the second is the re-authorization the change asked for.
       await waitFor(() => queueRun.mock.calls.length === 2);
       expect(socket.data.channels.size).toBe(0);
       return response;
@@ -278,7 +278,7 @@ describe('websocketHandler', () => {
     expect(sent.length).toBe(before);
   });
 
-  it('interrupts subscribed channels including /me channels only when token revocation commits', async () => {
+  it('rejects subscribed channels including /me channels only when token revocation commits', async () => {
     const { entity: user } = await createUser();
     const { authorization, token } = await createBearerToken(user);
     const inquiry = await createTestInquiry(user.id);
@@ -356,7 +356,7 @@ describe('websocketHandler', () => {
     ]);
   });
 
-  it('interrupts an open JWT subscription on rotateUserJwts without waiting for periodic recheck', async () => {
+  it('rejects an open JWT subscription on rotateUserJwts without waiting for the periodic re-authorization', async () => {
     const { entity: user } = await createUser({ emailVerified: true });
     const { authorization } = await createUserJwt(user);
     const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
@@ -377,7 +377,7 @@ describe('websocketHandler', () => {
     expect(sentFrames(sent)).toEqual([{ type: 'subscribeRejected', channel }]);
   });
 
-  it('interrupts an unverified JWT subscription when two-factor authentication is enabled', async () => {
+  it('rejects an unverified JWT subscription when two-factor authentication is enabled', async () => {
     const { entity: user } = await createUser({ emailVerified: true, twoFactorEnabled: false });
     const { authorization } = await createUserJwt(user);
     const channel = WS_CHANNELS.meReadManySegmentMemberships.name();
@@ -398,7 +398,7 @@ describe('websocketHandler', () => {
     expect(sentFrames(sent)).toEqual([{ type: 'subscribeRejected', channel }]);
   });
 
-  it('evicts spoofed subscriptions when the spoofed email stops resolving even if the superadmin still has access', async () => {
+  it('rejects spoofed subscriptions when the spoofed email stops resolving even if the superadmin still has access', async () => {
     const { entity: superadmin } = await createUser({
       platformRole: PlatformRole.superadmin,
       emailVerified: true,

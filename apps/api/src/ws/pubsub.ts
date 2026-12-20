@@ -89,7 +89,7 @@ const deliverLocal = (message: PubSubMessage): void => {
         .then(({ reauthorizeAffectedSubscriptions }) =>
           reauthorizeAffectedSubscriptions(message.affectedUserIds),
         )
-        .catch((err: unknown) => log.error('Failed to re-check affected subscriptions:', err));
+        .catch((err: unknown) => log.error('Failed to re-authorize affected subscriptions:', err));
       break;
     case 'channel':
       sendToChannelLocal(message.target, message.event);
@@ -209,7 +209,7 @@ export const appendToStream = (
 export const broadcast = (event: WSOutbound): Promise<void> =>
   publish({ type: 'broadcast', event });
 
-// Every instance, this one included, hears it through Redis; a lost nudge waits for the periodic sweep.
+// Every instance, this one included, hears it through Redis; a lost message waits for the periodic re-authorization.
 export const publishSocketAccessChange = (affectedUserIds: (string | null)[]): void => {
   const userIds = affectedUserIds.filter((id): id is string => id !== null);
   const message: PubSubMessage = {

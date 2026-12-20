@@ -23,20 +23,20 @@ describe('ws pubsub (redis round trip)', () => {
 
   afterEach(() => clearRegistry());
 
-  it('re-checks only affected and userless sockets when an access change arrives through redis', async () => {
+  it('re-authorizes only affected and userless sockets when an access change arrives through redis', async () => {
     const alice = createTestSocket({ userId: 'alice' });
     const bob = createTestSocket({ userId: 'bob' });
-    const delegated = createTestSocket({
+    const userless = createTestSocket({
       userId: null,
-      headers: { authorization: 'Bearer delegated' },
+      headers: { authorization: 'Bearer userless' },
     });
-    for (const { socket } of [alice, bob, delegated]) {
+    for (const { socket } of [alice, bob, userless]) {
       addConnection(socket);
       subscribeToStream(socket, 'worker');
     }
     publishSocketAccessChange(['alice']);
-    await waitFor(() => alice.sent.length > 0 && delegated.sent.length > 0);
-    for (const { sent } of [alice, delegated]) {
+    await waitFor(() => alice.sent.length > 0 && userless.sent.length > 0);
+    for (const { sent } of [alice, userless]) {
       expect(sentFrames(sent)).toEqual([{ type: 'openRejected', stream: 'worker' }]);
     }
     expect(bob.sent).toEqual([]);

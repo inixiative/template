@@ -161,8 +161,8 @@ shape of the route's response for every caller. `appendToStream` publishes each 
 through a per-stream `makeSerializedQueue`, so one instance emits them in order. See
 [WEBSOCKETS.md](WEBSOCKETS.md#data-streams).
 
-Committed permission changes make every API instance re-check the affected subscriptions at once
-instead of waiting for the periodic sweep. See [When access changes](WEBSOCKETS.md#when-access-changes).
+Committed access changes make every API instance re-authorize the affected subscriptions at once
+instead of waiting for the periodic re-authorization. See [When access changes](WEBSOCKETS.md#when-access-changes).
 
 Segments also publish member-side `customerRelationship.segmentsAdded` / `customerRelationship.segmentsRemoved`
 events. For User customers those target the user's sockets with a membership-query refetch.

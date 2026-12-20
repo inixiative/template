@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { db, redisClient, redisNamespace, redisPublisher } from '@template/db';
-import type { Contact, Organization, User } from '@template/db/generated/client/client';
+import type { Contact, Organization, Prisma, User } from '@template/db/generated/client/client';
 import { PlatformRole, TokenOwnerModel } from '@template/db/generated/client/enums';
 import {
   cleanupTouchedTables,
@@ -548,7 +548,7 @@ describe('data streams (real app)', () => {
       expect(connectionIdsByStream.has(stream)).toBe(true);
     });
 
-    it('re-checks a stream whose open was authorized just before access was revoked', async () => {
+    it('re-authorizes a stream whose open was authorized just before access was revoked', async () => {
       const { socket, sent } = connect(memberBearer);
       socket.data.userId = member.id;
       const gate = Promise.withResolvers<void>();
@@ -585,7 +585,7 @@ describe('data streams (real app)', () => {
       }
     });
 
-    it('rejects a removed member without waiting for a periodic check', async () => {
+    it('rejects a removed member without waiting for the periodic re-authorization', async () => {
       const { entity: membership, context } = await createOrganizationUser(
         { role: 'member' },
         { organization },
@@ -639,17 +639,24 @@ describe('data streams (real app)', () => {
           { organization },
         );
         expect(publishedSocketAccessChanges(publish)).toHaveLength(0);
-        await db.contact.update({
-          where: { id: ruledContact.id },
-          data: { deletedAt: new Date() },
+        const updateRuledContact = (data: Prisma.ContactUncheckedUpdateInput) =>
+          db.contact.update({ where: { id: ruledContact.id }, data });
+        await updateRuledContact({ label: 'renamed' });
+        expect(publishedSocketAccessChanges(publish)).toHaveLength(0);
+        await updateRuledContact({
+          permissionRules: {
+            read: { rule: { field: 'label', operator: 'equals', value: 'changed' } },
+          },
         });
         expect(publishedSocketAccessChanges(publish)).toEqual([null]);
+        await updateRuledContact({ deletedAt: new Date() });
+        expect(publishedSocketAccessChanges(publish)).toEqual([null, null]);
       } finally {
         publish.mockRestore();
       }
     });
 
-    it("re-checks one user for a user edit and everyone for that user's tenant rules", async () => {
+    it("re-authorizes one user for a user edit and everyone for that user's tenant rules", async () => {
       const publish = spyOn(redisPublisher(), 'publish');
       try {
         await db.user.update({ where: { id: member.id }, data: { name: 'Renamed' } });
@@ -667,7 +674,7 @@ describe('data streams (real app)', () => {
       }
     });
 
-    it('runs again for an access change that arrives while a re-check is already running', async () => {
+    it('runs again for an access change that arrives while a re-authorization is already running', async () => {
       const { socket } = connect(memberBearer);
       socket.data.userId = member.id;
       await websocketHandler.message(socket, openFrame(stream));
@@ -710,7 +717,7 @@ describe('data streams (real app)', () => {
       }
     });
 
-    it('closes a stream with a retryable error when the recheck hits a 5xx', async () => {
+    it('closes a stream with a retryable error when the re-authorization hits a 5xx', async () => {
       const { socket, sent } = connect(memberBearer);
       await websocketHandler.message(socket, openFrame(stream));
       sent.length = 0;
@@ -723,7 +730,7 @@ describe('data streams (real app)', () => {
       expect(connectionIdsByStream.has(stream)).toBe(false);
     });
 
-    it('does not pile up a second recheck while one is still queued', async () => {
+    it('does not pile up a second re-authorization while one is still queued', async () => {
       const { socket } = connect(memberBearer);
       await websocketHandler.message(socket, openFrame(stream));
       const probe = spyOn(app, 'request');
@@ -737,10 +744,12 @@ describe('data streams (real app)', () => {
       }
     });
 
-    it('evicts the connection when the recheck itself throws', async () => {
+    it('evicts the connection when the re-authorization itself throws', async () => {
       const { socket, closeInfo } = connect(memberBearer);
       await websocketHandler.message(socket, openFrame(stream));
-      const run = spyOn(socket.data.queue, 'run').mockRejectedValue(new Error('recheck broke'));
+      const run = spyOn(socket.data.queue, 'run').mockRejectedValue(
+        new Error('re-authorization broke'),
+      );
       try {
         await reauthorizeOpenSubscriptions();
       } finally {
@@ -810,7 +819,7 @@ describe('data streams (real app)', () => {
       ]);
     });
 
-    it('a probe that throws closes that stream as retryable and still rechecks the rest', async () => {
+    it('a probe that throws closes that stream as retryable and still re-authorizes the rest', async () => {
       const { entity: user } = await createUser();
       const { context: other } = await createOrganizationUser({ role: 'member' }, { user });
       await createOrganizationUser({ role: 'member' }, { organization, user });

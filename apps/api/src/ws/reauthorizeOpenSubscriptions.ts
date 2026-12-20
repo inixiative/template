@@ -13,7 +13,7 @@ import type { WSSocket } from '#/ws/types';
 
 const REAUTHORIZE_INTERVAL_MS = 45_000;
 
-// A queued re-check that has not started yet reads the newest access anyway; a running one may not.
+// A queued re-authorization that has not started yet reads the newest access anyway; a running one may not.
 const queuedSockets = new WeakSet<WSSocket>();
 
 const reauthorizeQueued = async (ws: WSSocket): Promise<void> => {
@@ -49,7 +49,7 @@ const isAffectedSocket = (ws: WSSocket, affectedUserIds: ReadonlySet<string>): b
     : Object.keys(headers).length > 0;
 };
 
-// `null` means the change can reach anyone, so every open socket re-checks.
+// `null` means the change can reach anyone, so every open socket is re-authorized.
 export const reauthorizeAffectedSubscriptions = (
   affectedUserIds: string[] | null,
 ): Promise<void> => {

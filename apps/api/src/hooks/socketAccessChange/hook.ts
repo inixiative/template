@@ -22,7 +22,7 @@ import {
 } from '#/hooks/shared/hookRows';
 import { publishSocketAccessChange } from '#/ws/pubsub';
 
-// The column naming the user a row gives access to; a row that names none re-checks every socket.
+// The column naming the user a row gives access to; a row that names none re-authorizes every socket.
 const affectedUserIdFieldByModel: {
   [M in keyof ModelTypeMap]?: (keyof ModelTypeMap[M] & string) | null;
 } = {
