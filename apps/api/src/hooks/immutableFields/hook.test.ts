@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { fieldOf, hasModelColumn } from '@inixiative/field-map';
+import { hasModelColumn } from '@inixiative/field-map';
 import { db } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { cleanupTouchedTables, createIntegration, createOrganizationUser } from '@template/db/test';
@@ -8,6 +8,7 @@ import {
   ImmutableFieldsOverrides,
   setImmutableFieldsCache,
 } from '#/hooks/immutableFields/registry';
+import { namesColumnOrPathIntoJsonColumn } from '#tests/utils/namesColumnOrPathIntoJsonColumn';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -106,12 +107,7 @@ describe('immutableFields hook', () => {
           ...[...include, ...exclude, ...refuse].filter(
             (field) => !hasModelColumn(prismaMap, model, field),
           ),
-          ...refuseOnceSet.filter((path) => {
-            const [field, ...keys] = path.split('.');
-            if (!keys.length) return !hasModelColumn(prismaMap, model, field);
-            const column = fieldOf(prismaMap, model, field);
-            return column?.kind !== 'scalar' || column.type !== 'Json';
-          }),
+          ...refuseOnceSet.filter((path) => !namesColumnOrPathIntoJsonColumn(model, path)),
         ].map((entry) => `${model}.${entry}`),
     );
 

@@ -7,6 +7,8 @@ import {
   createWebhookSubscription,
 } from '@template/db/test';
 import { registerHooks } from '#/hooks';
+import { PublicUrlRegistry } from '#/hooks/publicUrl/registry';
+import { namesColumnOrPathIntoJsonColumn } from '#tests/utils/namesColumnOrPathIntoJsonColumn';
 
 beforeEach(() => {
   clearHookRegistry();
@@ -18,6 +20,16 @@ afterEach(async () => {
 });
 
 describe('publicUrl hook', () => {
+  it('names a column, or a path into a Json column, in every registry entry', () => {
+    const misnamed = Object.entries(PublicUrlRegistry).flatMap(([model, publicUrlPaths]) =>
+      publicUrlPaths
+        .filter(({ path }) => !namesColumnOrPathIntoJsonColumn(model, path))
+        .map(({ path }) => `${model}.${path}`),
+    );
+
+    expect(misnamed).toEqual([]);
+  });
+
   it('holds a registered column to the public URL policy on every way of writing it', async () => {
     const refused = 'Webhook URL must not target a private or internal address';
     const { entity: user } = await createUser();
