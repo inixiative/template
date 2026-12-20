@@ -37,6 +37,8 @@ export { isMemberSelfGrant, type MemberResource, memberSelfGrant } from './roles
 // Organization permissions
 export { permissionEntryForOrganizationRole } from './roles/organization';
 export {
+  type BindingOwnerPermissionsInput,
+  bindingOwnerPermissions,
   organizationOwnerPermissions,
   permissionsOfUser,
   spaceOwnerPermissions,
@@ -44,5 +46,4 @@ export {
 // Shared role utilities
 export { isSuperadmin, roleToStandardAction } from './roles/shared';
 export { permissionEntryForSpaceRole } from './roles/space';
-export { permissionEntryForOwnUser } from './roles/user';
 export type { PermissionsCheck } from './types';

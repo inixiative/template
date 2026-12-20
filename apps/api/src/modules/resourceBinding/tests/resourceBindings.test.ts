@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
-import { db } from '@template/db';
+import { db, revive } from '@template/db';
 import type {
   Artifact,
   Organization,
@@ -414,7 +414,7 @@ describe('ResourceBinding routes and invariants', () => {
     });
   });
 
-  describe('registry invariants, owner-target match, live target, and immutability', () => {
+  describe('registry invariants, owner-target match, not-deleted target, and immutability', () => {
     it('enforces bindingType registry, owner-target match, URL protocol, kind, MIME, requiresPublic, and immutable connectors', async () => {
       // Unknown bindingType
       expect(
@@ -877,6 +877,29 @@ describe('ResourceBinding routes and invariants', () => {
           db.resourceBinding.update({ where: { id: first.data.id }, data: { deletedAt: null } }),
         ),
       ).rejects.toThrow(/already has an active binding/);
+
+      // Tombstoning the current logo frees the slot so reviving it succeeds despite the older tombstone
+      expect((await adminFetch(del(`/api/v1/resourceBinding/${second.data.id}`))).status).toBe(204);
+      const [revivedLogo] = await revive(db.resourceBinding, { id: second.data.id });
+      expect(revivedLogo?.id).toBe(second.data.id);
+      expect(revivedLogo?.deletedAt).toBeNull();
+
+      // Soft-deleting and reviving the Organization after a prior logo replacement revives cleanly with one active logo
+      await db.organization.update({
+        where: { id: organization.id },
+        data: { deletedAt: new Date() },
+      });
+      const [revivedOrganization] = await revive(db.organization, { id: organization.id });
+      expect(revivedOrganization?.id).toBe(organization.id);
+      expect(revivedOrganization?.deletedAt).toBeNull();
+      const revivedOrganizationLogos = await db.resourceBinding.findMany({
+        where: {
+          targetModel: 'Organization',
+          targetOrganizationId: organization.id,
+          bindingType: 'logo',
+        },
+      });
+      expect(revivedOrganizationLogos.map((row) => row.id)).toEqual([second.data.id]);
 
       // Concurrent binds on a fresh Space produce exactly one active logo row
       const [resA, resB] = await Promise.all([

@@ -17,10 +17,10 @@ const userPermix = (
     permix,
     permissionsOfUser(
       userId,
-      (memberships?.organizations ?? []).map((org) => ({
-        organizationId: org.id,
+      (memberships?.organizations ?? []).map((organization) => ({
+        organizationId: organization.id,
         userId,
-        role: org.role,
+        role: organization.role,
       })),
       (memberships?.spaces ?? []).map((space) => ({
         organizationId: space.organizationId,
@@ -146,7 +146,7 @@ describe('db:ResourceBinding ReBAC rules', () => {
     expect(check(spaceMember, 'resourceBinding', spaceBinding, 'read')).toBe(true);
     expect(check(spaceMember, 'resourceBinding', spaceBinding, 'manage')).toBe(false);
 
-    // OrganizationUser: member operates/manages/reads; org owner has break-glass read/delete; org admin cannot read private seat binding
+    // OrganizationUser: member operates/manages/reads; organization owner has break-glass read/delete; organization admin cannot read private seat binding
     expect(check(organizationMember, 'resourceBinding', organizationUserBinding, 'create')).toBe(
       true,
     );

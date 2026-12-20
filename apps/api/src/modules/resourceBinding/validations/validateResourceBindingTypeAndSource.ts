@@ -64,21 +64,9 @@ export const validateResourceBindingTypeAndSource = (
     if (!isHttpsUrl(source.url)) {
       throw makeError({ status: 422, message: 'URL must be a valid https URL' });
     }
-    if (source.sourceArtifactId) {
-      throw makeError({
-        status: 422,
-        message: 'sourceArtifactId must not be provided when sourceModel is url',
-      });
-    }
     return definition;
   }
 
-  if (!source.sourceArtifactId) {
-    throw makeError({
-      status: 422,
-      message: 'sourceArtifactId is required when sourceModel is Artifact',
-    });
-  }
   if (source.url) {
     throw makeError({
       status: 422,

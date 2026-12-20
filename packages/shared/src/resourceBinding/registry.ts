@@ -64,7 +64,7 @@ const bindingDefinitions: Record<string, ResourceBindingTypeDefinition> = RESOUR
 export const resourceBindingTypeDefinition = (
   bindingType: string,
 ): ResourceBindingTypeDefinition | null =>
-  Object.hasOwn(bindingDefinitions, bindingType) ? bindingDefinitions[bindingType]! : null;
+  Object.hasOwn(bindingDefinitions, bindingType) ? (bindingDefinitions[bindingType] ?? null) : null;
 
 export const publicResourceBindingTypes: readonly ResourceBindingType[] = (
   Object.keys(RESOURCE_BINDING_TYPES) as ResourceBindingType[]

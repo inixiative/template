@@ -9,9 +9,9 @@ import type { ResourceBinding } from '@template/db/generated/client/client';
 import { ResourceBindingSourceModel } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { resourceBindingTypeDefinition } from '@template/shared/resourceBinding';
-import { makeError } from '#/lib/errors';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
-import { type OwnerRef, ownerColumns } from '#/modules/artifact/services/artifactOwner';
+import type { BindingOwner } from '#/lib/permissions/ownerPermissions';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
+import { ownerColumns } from '#/modules/artifact/services/artifactOwner';
 import type { ResourceBindingCreateBody } from '#/modules/resourceBinding/schemas/resourceBindingSchemas';
 import {
   resolveResourceBindingTarget,
@@ -21,29 +21,16 @@ import { validateResourceBindingArtifact } from '#/modules/resourceBinding/valid
 
 export const createResourceBinding = async (
   permix: Permix,
-  owner: OwnerRef,
+  owner: BindingOwner,
   body: ResourceBindingCreateBody,
 ): Promise<ResourceBinding> => {
   const target = resolveResourceBindingTarget(owner, body);
   const bindingType = body.bindingType ?? null;
   const definition = bindingType ? resourceBindingTypeDefinition(bindingType) : null;
 
-  const sourceData =
-    body.sourceModel === ResourceBindingSourceModel.url
-      ? {
-          sourceModel: ResourceBindingSourceModel.url,
-          sourceArtifactId: null,
-          url: body.url ?? null,
-        }
-      : {
-          sourceModel: ResourceBindingSourceModel.Artifact,
-          sourceArtifactId: body.sourceArtifactId ?? null,
-          url: null,
-        };
-
   return db.txn(async () => {
     const existing =
-      definition?.cardinality === 'single' && bindingType
+      definition?.cardinality === 'single' && bindingType && target.targetModel
         ? await db.findForUpdate<ResourceBinding>(
             'ResourceBinding',
             { ...resourceBindingTargetWhere(target), bindingType },
@@ -51,17 +38,12 @@ export const createResourceBinding = async (
           )
         : [];
 
-    if (
-      sourceData.sourceModel === ResourceBindingSourceModel.Artifact &&
-      sourceData.sourceArtifactId
-    ) {
-      await validateResourceBindingArtifact(permix, owner, sourceData.sourceArtifactId);
+    if (body.sourceModel === ResourceBindingSourceModel.Artifact && body.sourceArtifactId) {
+      await validateResourceBindingArtifact(permix, owner, body.sourceArtifactId);
     }
 
     for (const row of existing) {
-      if (!(await holdsOnRecord(permix, 'resourceBinding', row, 'delete'))) {
-        throw makeError({ status: 403, message: 'Access denied' });
-      }
+      await validateRecordPermission(permix, 'resourceBinding', row, 'delete');
       await db.resourceBinding.update({
         where: { id: row.id },
         data: { deletedAt: new Date() },
@@ -73,7 +55,9 @@ export const createResourceBinding = async (
         ...ownerColumns(owner),
         ...target,
         bindingType,
-        ...sourceData,
+        sourceModel: body.sourceModel,
+        sourceArtifactId: body.sourceArtifactId ?? null,
+        url: body.url ?? null,
         ...(body.order !== undefined ? { order: body.order } : {}),
         ...(body.mediaSettings !== undefined
           ? { mediaSettings: toPrismaJsonValue(body.mediaSettings) }

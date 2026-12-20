@@ -10,7 +10,7 @@ import {
   type ResourceBindingTargetModel,
 } from '@template/db/generated/client/enums';
 import { makeError } from '#/lib/errors';
-import type { OwnerRef } from '#/modules/artifact/services/artifactOwner';
+import type { BindingOwner } from '#/lib/permissions/ownerPermissions';
 
 export type ResourceBindingTargetColumns = {
   targetModel: ResourceBindingTargetModel | null;
@@ -37,7 +37,7 @@ const EMPTY_TARGET: ResourceBindingTargetColumns = {
 
 const OWNER_MODELS = new Set<string>(Object.values(ResourceBindingOwnerModel));
 
-const targetColumnsFromOwner = (owner: OwnerRef): ResourceBindingTargetColumns => ({
+const targetColumnsFromOwner = (owner: BindingOwner): ResourceBindingTargetColumns => ({
   ...EMPTY_TARGET,
   targetModel: owner.ownerModel as ResourceBindingTargetModel,
   targetUserId: owner.userId ?? null,
@@ -69,8 +69,8 @@ export const resourceBindingTargetWhere = (
   return where;
 };
 
-export const isResourceBindingTargetWithinOwner = (
-  owner: OwnerRef,
+export const isResourceBindingTargetMatchingOwner = (
+  owner: BindingOwner,
   target: ResourceBindingTargetColumns,
 ): boolean => {
   if (!target.targetModel) return true;
@@ -84,12 +84,11 @@ export const isResourceBindingTargetWithinOwner = (
 };
 
 export const resolveResourceBindingTarget = (
-  owner: OwnerRef,
+  owner: BindingOwner,
   input: ResourceBindingTargetInput,
 ): ResourceBindingTargetColumns => {
-  const hasAnyTargetId = TARGET_KEY_COLUMNS.some((column) => input[column] != null);
-
   if (input.targetModel === undefined) {
+    const hasAnyTargetId = TARGET_KEY_COLUMNS.some((column) => input[column] != null);
     if (hasAnyTargetId) {
       throw makeError({
         status: 422,
@@ -99,21 +98,13 @@ export const resolveResourceBindingTarget = (
     return input.bindingType != null ? targetColumnsFromOwner(owner) : EMPTY_TARGET;
   }
 
-  if (input.targetModel === null) {
-    if (hasAnyTargetId) {
-      throw makeError({
-        status: 422,
-        message: 'target IDs must not be provided when targetModel is null',
-      });
-    }
-    return EMPTY_TARGET;
-  }
-
   const target = targetColumnsOfRow(input);
+  if (target.targetModel === null) return target;
+
   const requiredColumns = polymorphicKeyColumns(
     'ResourceBinding',
     'targetModel',
-    input.targetModel,
+    target.targetModel,
   );
   if (
     owner.organizationId &&
@@ -124,13 +115,6 @@ export const resolveResourceBindingTarget = (
   }
   if (owner.spaceId && target.targetSpaceId === null && requiredColumns.includes('targetSpaceId')) {
     target.targetSpaceId = owner.spaceId;
-  }
-
-  if (!isResourceBindingTargetWithinOwner(owner, target)) {
-    throw makeError({
-      status: 422,
-      message: `Target ${input.targetModel} must match this ${owner.ownerModel}`,
-    });
   }
 
   return target;
