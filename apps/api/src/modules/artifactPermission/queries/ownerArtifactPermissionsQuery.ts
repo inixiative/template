@@ -10,32 +10,41 @@ import type { ValidatedContext } from '#/lib/context/validatedRequestData';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { defaultOrderBy } from '#/modules/artifact/queries/ownerArtifactsQuery';
 
-type ListContext = ValidatedContext<'query', { orderBy?: string[] }>;
-
-const granteeBranches = (c: ListContext): Prisma.ArtifactPermissionWhereInput[] => {
-  const directGranteeWhere = submodelOwnerWhere(c);
-  const customerModel = directGranteeWhere.granteeModel;
-  if (!isBindableOwnerModel(customerModel)) return [directGranteeWhere];
+const sharedThroughCustomerRelationship = (
+  ownerModel: string,
+  ownerId: string,
+): Prisma.ArtifactPermissionWhereInput[] => {
+  if (!isBindableOwnerModel(ownerModel)) return [];
   return [
-    directGranteeWhere,
     {
       granteeModel: 'CustomerRelationship',
       granteeCustomerRelationship: wherePolymorphicSideIsOneOf(
         'CustomerRelationship',
         'customerModel',
-        [{ model: customerModel, id: contextResource<'user' | 'organization' | 'space'>(c).id }],
+        [{ model: ownerModel, id: ownerId }],
       ),
     },
   ];
 };
 
-export const ownerArtifactPermissionsQuery = (c: ListContext) => ({
-  where: {
-    AND: [
-      { OR: granteeBranches(c) },
-      { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-    ],
-  } satisfies Prisma.ArtifactPermissionWhereInput,
-  include: { artifact: true },
-  orderBy: defaultOrderBy(c, { createdAt: 'desc' as const }),
-});
+export const ownerArtifactPermissionsQuery = (
+  c: ValidatedContext<'query', { orderBy?: string[] }>,
+) => {
+  const owner = contextResource<'user' | 'organization' | 'space'>(c);
+  const sharedDirectly = submodelOwnerWhere(c);
+  return {
+    where: {
+      AND: [
+        {
+          OR: [
+            sharedDirectly,
+            ...sharedThroughCustomerRelationship(sharedDirectly.granteeModel, owner.id),
+          ],
+        },
+        { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      ],
+    } satisfies Prisma.ArtifactPermissionWhereInput,
+    include: { artifact: true },
+    orderBy: defaultOrderBy(c, { createdAt: 'desc' as const }),
+  };
+};
