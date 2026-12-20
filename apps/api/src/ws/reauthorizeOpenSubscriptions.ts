@@ -7,11 +7,37 @@
 import { LogScope, log } from '@template/shared/logger';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
 import { SPOOF_USER_EMAIL_HEADER } from '#/lib/utils/spoofHeaders';
-import { reauthorizeSubscriptions } from '#/ws/reauthorizeSubscriptions';
+import { wireChannelOf } from '#/ws/meChannel';
+import { reprobeChannelAccess, type SocketAccess } from '#/ws/probe';
 import { connectionsById, removeConnection } from '#/ws/registry';
+import { rejectChannel } from '#/ws/rejectChannel';
+import { rejectDataStream } from '#/ws/rejectDataStream';
+import { rejectSpoofAndClearSocketIdentity } from '#/ws/rejectSpoofAndClearSocketIdentity';
+import { reprobeStreamAccess } from '#/ws/streamProbe';
 import type { WSSocket } from '#/ws/types';
 
 const REAUTHORIZE_INTERVAL_MS = 45_000;
+
+const reprobeOrRetryable = (probe: Promise<SocketAccess>): Promise<SocketAccess> =>
+  probe.catch((): SocketAccess => 'retryable');
+
+const reauthorizeSubscriptions = async (ws: WSSocket): Promise<void> => {
+  const { headers, userId, streams, channels } = ws.data;
+  for (const stream of [...streams]) {
+    const access = await reprobeOrRetryable(reprobeStreamAccess(headers, stream, userId));
+    if (!connectionsById.has(ws.data.connectionId)) return;
+    if (access === 'spoofRejected') return rejectSpoofAndClearSocketIdentity(ws);
+    if (access !== 'granted' && streams.has(stream)) rejectDataStream(ws, stream, access);
+  }
+  for (const channel of [...channels]) {
+    const access = await reprobeOrRetryable(
+      reprobeChannelAccess(headers, wireChannelOf(channel), userId),
+    );
+    if (!connectionsById.has(ws.data.connectionId)) return;
+    if (access === 'spoofRejected') return rejectSpoofAndClearSocketIdentity(ws);
+    if (access !== 'granted' && channels.has(channel)) rejectChannel(ws, channel, access);
+  }
+};
 
 // A queued re-authorization that has not started yet reads the newest access anyway; a running one may not.
 const queuedSockets = new WeakSet<WSSocket>();
