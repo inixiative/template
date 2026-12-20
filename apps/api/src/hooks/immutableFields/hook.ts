@@ -1,12 +1,17 @@
 import { type FieldEntry, modelOf } from '@inixiative/field-map';
-import { HookTiming, type ModelName, registerDbHook } from '@template/db';
+import { type HookOptions, HookTiming, type ModelName, registerDbHook } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { unset } from 'lodash-es';
+import { get, isEqual } from 'lodash-es';
 import {
   fieldsRefusedAfterCreate,
   immutableFieldsForModel,
+  pathsRefusedOnceSet,
 } from '#/hooks/immutableFields/registry';
-import { UPDATE_AND_UPSERT_ACTIONS } from '#/hooks/shared/hookRows';
+import {
+  changedPairs,
+  UPDATE_AND_UPSERT_ACTIONS,
+  updateDataBeingWritten,
+} from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
 const relationBackedByRefusedField = (
@@ -32,18 +37,23 @@ const stripFromObject = (obj: Record<string, unknown>, model: ModelName): void =
     relationBackedByRefusedField(model, obj, refusedFields);
   if (refused)
     throw makeError({ status: 422, message: `${model}.${refused} cannot change after create` });
-  for (const field of immutableFieldsForModel(model)) {
-    unset(obj, field);
-  }
+  for (const field of immutableFieldsForModel(model)) delete obj[field];
 };
 
-const processArgs = (args: unknown, model: ModelName): void => {
-  const record = args as Record<string, unknown> | null;
-  if (record?.data && typeof record.data === 'object' && !Array.isArray(record.data)) {
-    stripFromObject(record.data as Record<string, unknown>, model);
-  }
-  if (record?.update && typeof record.update === 'object' && !Array.isArray(record.update)) {
-    stripFromObject(record.update as Record<string, unknown>, model);
+const refuseChangeToPathsOnceSet = (options: HookOptions): void => {
+  const paths = pathsRefusedOnceSet(options.model);
+  if (!paths.length) return;
+  for (const { result, previous } of changedPairs(options)) {
+    if (!result || !previous) continue;
+    const changedPath = paths.find((path) => {
+      const held = get(previous, path);
+      return held != null && !isEqual(get(result, path), held);
+    });
+    if (changedPath)
+      throw makeError({
+        status: 422,
+        message: `${options.model}.${changedPath} cannot change once set`,
+      });
   }
 };
 
@@ -53,6 +63,16 @@ export const registerImmutableFieldsHook = () => {
     '*',
     HookTiming.before,
     UPDATE_AND_UPSERT_ACTIONS,
-    async ({ model, args }) => processArgs(args, model),
+    async (options) => {
+      const updateData = updateDataBeingWritten(options);
+      if (updateData) stripFromObject(updateData, options.model);
+    },
+  );
+  registerDbHook(
+    'immutableFields:refuseOnceSet',
+    '*',
+    HookTiming.after,
+    UPDATE_AND_UPSERT_ACTIONS,
+    async (options) => refuseChangeToPathsOnceSet(options),
   );
 };

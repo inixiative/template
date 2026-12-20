@@ -55,6 +55,7 @@
 - [Immutable Fields](#immutable-fields)
   - [**Global fields are always immutable**](#global-fields-are-always-immutable)
   - [**FK fields are automatically immutable**](#fk-fields-are-automatically-immutable)
+  - [Refused once set](#refused-once-set)
   - [Why Strip Instead of Throw?](#why-strip-instead-of-throw)
 - [Supported Operations](#supported-operations)
   - [Libraries that call createMany or updateMany](#libraries-that-call-createmany-or-updatemany)
@@ -111,7 +112,7 @@ registerDbHook(
 
 ### Run order
 
-Global (`'*'`) hooks wrap model hooks. Before a write, global hooks run first, then model hooks: `immutableFields` strips or refuses the fields an update may not change before any model hook validates the write, so a validator (`rules:update`, `contactRules:update`) only ever sees fields that will be written, and the outcome never depends on which validators read a stripped field. After a write, model hooks run first, then global hooks: `emailVersioning` (global) reads the audit row `auditLog` (model) has just written. Within each group, hooks run in registration order (`registerHooks()` in `apps/api/src/hooks/index.ts`). The rule is `orderHooks` in `packages/db/src/extensions/hookRegistry.ts`.
+Global (`'*'`) hooks wrap model hooks. Before a write, global hooks run first, then model hooks: `immutableFields` strips the fields an update may not change, and refuses its `refuse` fields, before any model hook validates the write, so a validator (`rules:update`, `contactRules:update`) only ever sees fields that will be written, and the outcome never depends on which validators read a stripped field. Its `refuseOnceSet` paths are checked after the write, on the stored rows ([Refused once set](#refused-once-set)). After a write, model hooks run first, then global hooks: `emailVersioning` (global) reads the audit row `auditLog` (model) has just written. Within each group, hooks run in registration order (`registerHooks()` in `apps/api/src/hooks/index.ts`). The rule is `orderHooks` in `packages/db/src/extensions/hookRegistry.ts`.
 
 ---
 
@@ -128,13 +129,13 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `contactRules` | Per-type Contact validation + canonicalization (registry-driven) |
 | `entitlementLens` | On `Entitlement` (`create`, `createManyAndReturn`, `upsert`'s create): a `lens` must be a valid json-rules narrowing over the resource's base lens that never hides `id` (422 otherwise), whoever writes it ([PERMISSIONS.md](PERMISSIONS.md#lenses-keep-id-paths-merge-by-id)) |
 | `fullDelegate` | On `Token` and `Integration`: a row written `full` gets `role: null` before the write, and its not-deleted entitlement rows are tombstoned after it. On `Entitlement`, a create whose target is a `full` delegate is refused (422 `full takes no entitlements`), whoever writes it |
-| `immutableFields` | Strips immutable fields (FKs, `id`, `createdAt`) from updates |
+| `immutableFields` | Strips immutable fields (FKs, `id`, `createdAt`) from updates, and refuses (422) an update that names a `refuse` field or changes a `refuseOnceSet` path that holds a value |
 | `memberSelfGrant` | After an `OrganizationUser` or `SpaceUser` is created (`create`, `createManyAndReturn`, an `upsert` that creates), writes its self-grant as an `Entitlement` row, tombstoned with the member's own `deletedAt` when the member is created tombstoned. `memberSelfGrant:kept` refuses (422) tombstoning a not-deleted member's self-grant; only the member's own tombstone takes it ([PERMISSIONS.md](PERMISSIONS.md#the-member-self-grant)) |
 | `orderedList` | Dense `[1..N]` position columns + soft-delete sentinels + bulk re-densify (registry-driven) |
 | `ownerRootArtifact` | Eagerly provisions an `ArtifactKind.root` container whenever a `User`, `Organization`, `Space`, `OrganizationUser`, or `SpaceUser` is created (not soft-deleted) or revived ([ARTIFACTS.md](ARTIFACTS.md)) |
 | `preventHardDelete` | Blocks `delete` / `deleteMany` on models that should only be soft-deleted |
 | `defaultIntegrationFamilies` | Creates one family of each `DEFAULT_INTEGRATION_FAMILIES` key for every new integration owner (`User`, `Organization`, `OrganizationUser`, `Space`, `SpaceUser`) (`apps/api/src/hooks/defaultIntegrationFamilies/hook.ts`) |
-| `integrationConfigurationUrl` | Holds an `Integration`'s `configuration.url`: stored as `integrationBaseUrlSchema` (`@inixiative/integrations`) parses it, held to `validatePublicUrl`, and refused once set if an update changes or clears it (422). Why: the integration's stored credentials are sent to that URL, so moving it would hand them to a new destination; a different destination is a new integration (`apps/api/src/hooks/integrationConfigurationUrl/hook.ts`) |
+| `integrationConfigurationUrl` | Rewrites an `Integration`'s `configuration.url` to its base URL as `integrationBaseUrlSchema` (`@inixiative/integrations`) parses it, and holds it to `validatePublicUrl`. Refused once set: `refuseOnceSet` ([Refused once set](#refused-once-set)) (`apps/api/src/hooks/integrationConfigurationUrl/hook.ts`) |
 | `integrationFamilyMembership` | Refuses an `Integration` create or upsert whose family (`integrationFamilyId` or a nested `integrationFamily: { connect }`) is missing, has another owner (owner model and every `polymorphicKeyColumns` key must match), or is not the family the catalog names for the integration's provider (`apps/api/src/hooks/integrationFamilyMembership/hook.ts`) |
 | `projectIntegrationOwner` | Enforces tenant-boundary ownership (same organization, same user for personal, same space for space-scoped integrations) on `ProjectIntegration` creates and upserts (`apps/api/src/hooks/projectIntegrationOwner/hook.ts`) |
 | `projectIntegrationResource` | Cross-table consistency check on `ProjectIntegrationResource` writes delegating to `validateProjectIntegrationResources` (verifies `Project`, `IntegrationResource`, and optional `ProjectIntegration` belong to the same `Project` and `Integration` under the default deletion scope; immutability and `isIdentity` rules live in `immutableFields` and `rules`) (`apps/api/src/hooks/projectIntegrationResource/hook.ts`) |
@@ -785,11 +786,13 @@ export const ImmutableFieldsOverrides = {
 
 **Important:** When a new inquiry handler needs to update a FK field (e.g. moving a resource between owners), add an `exclude` override here. The silent-strip behavior would otherwise make the `handleApprove` update a no-op with a 200 response, with no error.
 
-Supports dot notation for JSON paths: `'payload.canInvite'` on a `CronJob` locks one key of the JSON column.
-
 `Entitlement` rows are immutable: an update naming `resource`, `actions`, `where`, `lens`, `sourcePath` or either axis is a 422; only `deletedAt` and `sourceDeletedAt` move.
 
 `immutableFieldsForModel(model)` (`apps/api/src/hooks/immutableFields/registry.ts`) is the one list the hook strips: the global fields, the inferred FKs and the overrides, cached per model. Read it there rather than listing a model's fixed columns again. Every false-polymorphic axis field is added to it from `PolymorphismRegistry` (`polymorphismImmutableFields`, `apps/api/src/hooks/falsePolymorphism/toImmutableFields.ts`). On a model with dual polymorphism ids, the axis's FK columns and the materialized ones are also `refuse`d: an update that names one of them is a 422 "`<Model>.<field>` cannot change after create" instead of a silent strip (`fieldsRefusedAfterCreate`).
+
+### Refused once set
+
+A `refuseOnceSet` path may be written while it holds nothing; from then on an update that leaves it with another value, or none, is a 422 "`<Model>.<path>` cannot change once set" (`pathsRefusedOnceSet`). It is for a value that arrives after create and must then stay: `Integration` lists `configuration.url`, because the integration's stored credentials are sent to that URL, so moving it would hand them to a new destination (a different destination is a new integration). The path is a column or a key inside a JSON column. The check runs after the write, in the same transaction, and compares the stored row with the previous row, so it judges what was stored, after every hook that rewrites the value, and not how the update spelled it; its error rolls the write back. The other lists take columns only.
 
 ### Why Strip Instead of Throw?
 
@@ -800,7 +803,7 @@ Immutable fields are **silently stripped** rather than throwing errors because:
 3. **API stability** - Adding immutable fields doesn't break existing clients
 4. **Idempotency** - Sending the same value back is harmless, not an error
 
-If you need strict validation (throw on attempt to change), add the field to the override's `refuse` list (a 422), or use the Rules Registry for a conditional rule.
+If you need strict validation (throw on attempt to change), add the field to the override's `refuse` list (a 422); for a value that arrives after create and must then stay, add its path to `refuseOnceSet`; or use the Rules Registry for a conditional rule.
 
 ---
 
@@ -867,6 +870,8 @@ await db.txn(async () => {
 
 For `updateManyAndReturn`, rules run **after** the mutation (in the same transaction) because we can't merge `previous` with update data for each record efficiently. If validation fails, the transaction rolls back.
 
+A hook that refuses after the write (`rules:updateManyAndReturn`, `immutableFields:refuseOnceSet`) undoes it only by its error leaving the transaction. Code that catches a write's error inside a `db.txn` and carries on commits the refused write; let the error leave the transaction.
+
 ### Immutable Fields: Strips Unless Refused
 
-By design, immutable field violations are silently fixed, not rejected. Only a field on the model's `refuse` list is rejected (422); to reject another, add it to `refuse` or use a rule.
+By design, immutable field violations are silently fixed, not refused. Only a field on the model's `refuse` list, or a `refuseOnceSet` path that holds a value and the write changes, is refused (422); to refuse another, add it to one of the lists or use a rule.
