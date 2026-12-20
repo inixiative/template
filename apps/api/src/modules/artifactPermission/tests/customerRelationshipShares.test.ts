@@ -50,14 +50,17 @@ describe('sharing over a customer relationship: a party shares, the other party 
   const ownFolderOf = async (user: User) =>
     (await createArtifact({ kind: 'folder', ownerModel: 'User', userId: user.id })).entity.id;
 
+  const share = (user: User, artifactId: string, grant: Record<string, string>) =>
+    request(user, 'POST', `/artifact/${artifactId}/artifactPermissions`, grant);
+
+  const overRelationship = () => ({
+    role: 'viewer',
+    granteeModel: 'CustomerRelationship',
+    granteeCustomerRelationshipId: relationshipId,
+  });
+
   const shareOver = async (user: User, artifactId: string) =>
-    (
-      await request(user, 'POST', `/artifact/${artifactId}/artifactPermissions`, {
-        role: 'viewer',
-        granteeModel: 'CustomerRelationship',
-        granteeCustomerRelationshipId: relationshipId,
-      })
-    ).status;
+    (await share(user, artifactId, overRelationship())).status;
 
   const sharedWith = async ({ id, admin }: Party) => {
     const response = await request(admin, 'GET', `/organization/${id}/artifactPermissions`);
@@ -98,6 +101,23 @@ describe('sharing over a customer relationship: a party shares, the other party 
     expect(await shareOver(provider.member, await ownFolderOf(provider.member))).toBe(403);
     expect(await sharedWith(customer)).toEqual([]);
     expect(await shareOver(provider.admin, await ownFolderOf(provider.admin))).toBe(201);
+  });
+
+  it('only a party changes a share, while anyone who manages the artifact may remove it', async () => {
+    const quote = await folderOf(provider, 'quote');
+    const { data } = await parseSuccessBody<{ id: string }>(
+      await share(provider.admin, quote, overRelationship()),
+    );
+    const managesQuote = stranger.admin;
+    await share(provider.admin, quote, {
+      role: 'admin',
+      granteeModel: 'User',
+      granteeUserId: managesQuote.id,
+    });
+    const path = `/artifactPermission/${data.id}`;
+    expect((await request(managesQuote, 'PATCH', path, { role: 'member' })).status).toBe(403);
+    expect((await request(provider.admin, 'PATCH', path, { role: 'member' })).status).toBe(200);
+    expect((await request(managesQuote, 'DELETE', path)).status).toBe(204);
   });
 
   it('ends with the relationship', async () => {

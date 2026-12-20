@@ -124,7 +124,7 @@ Why both: with direct shares alone, ending a relationship means finding and remo
 
 - Both parties come from [`partyActions`](PERMISSIONS.md) on `db:CustomerRelationship` (`customerRelationshipShares.test.ts`).
 - "Both" includes the sharer's side: a private artifact shared over a relationship also opens to the sharer's own organization, at the role given.
-- Changing or removing a share takes `manage` on the artifact, so a sharer who is no longer a party can still take it back. Either party leaves one with `manage` on that party.
+- Changing a share takes what creating it takes. Removing one takes only `manage` on the artifact, so a sharer who is no longer a party can still take it back. Either party leaves one with `manage` on that party.
 
 Not in this cut: per-placement explicit user grants, row-level `permissionRules`, `Entitlement` targeting artifacts, `Integration` grantees, or Artifact webhooks (`tickets/FEAT-031-artifact-webhooks.md`).
 

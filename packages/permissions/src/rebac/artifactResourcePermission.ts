@@ -163,7 +163,7 @@ const mayShareWithGrantee: ActionRule = kindRules.ruleForEachKind(
 
 export const artifactPermissionResourcePermission: ResourcePermission = {
   actions: {
-    manage: artifactPermissionRoleWrite,
+    manage: { all: [artifactPermissionRoleWrite, mayShareWithGrantee] },
     read: {
       any: [
         'manage',
@@ -172,7 +172,7 @@ export const artifactPermissionResourcePermission: ResourcePermission = {
         { rel: 'artifact', action: 'manage' },
       ],
     },
-    create: { all: [artifactPermissionRoleWrite, mayShareWithGrantee] },
+    create: 'manage',
     leave: granteeWalk({ user: 'operate', tenant: 'manage' }),
     delete: { any: ['leave', artifactPermissionRoleWrite] },
   },
