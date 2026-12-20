@@ -111,6 +111,17 @@ Removing an artifact from a `public` or `tenant` folder automatically drops its 
 
 **Explicit grants (`ArtifactPermission`):** stay on `Artifact` (surviving folder moves) and are materialized onto inheriting descendants via `ArtifactEffectivePermission` (1 `down` jump from `Artifact`; see `tickets/AUTH-014-nested-down-list-walks.md`), with `expiresAt` evaluated live against `actor:Clock.now`. Denied access returns `403` (`404` only when the row does not exist). `db:ArtifactPermission` uses `roleHeldVia` so a grant can't be created, changed or revoked by someone whose access is below it, and defines `leave` so grantees can revoke themselves via `DELETE /artifactPermission/:id`.
 
+**Sharing directly, or over a customer relationship.** An `ArtifactPermission` can name a party itself (a user, organization, space or member) or a `CustomerRelationship`:
+
+| | Directly | Over the customer relationship |
+|---|---|---|
+| Means | "Acme may see this" | "Acme may see this while we do business" |
+| Who may share | anyone who manages the artifact | the same, and they must also manage a party to the relationship |
+| Who receives | the grantee | both parties; each one's "shared with" list leaves out its own artifacts |
+| When the relationship ends | nothing changes | the share ends with it |
+
+Why both: with direct shares alone, ending a relationship means finding and removing each share by hand; with relationship shares alone, nobody could share with someone who isn't a customer. Why a sharer must be a party: a relationship is between its two parties, so an outsider who knows its id may not put files in front of them. Either party may share, since `db:CustomerRelationship` (`packages/permissions/src/rebac/customerRelationshipResourcePermission.ts`) asks the same action of the customer and the provider (`customerRelationshipShares.test.ts`). Changing or removing a share takes only `manage` on the artifact, so a sharer who is no longer a party can still take it back.
+
 Not in this cut: per-placement explicit user grants, row-level `permissionRules`, `Entitlement` targeting artifacts, `Integration` grantees, or Artifact webhooks (`tickets/FEAT-031-artifact-webhooks.md`).
 
 ---

@@ -12,6 +12,7 @@ import {
   artifactPlacementResourcePermission,
   artifactResourcePermission,
 } from '@template/permissions/rebac/artifactResourcePermission';
+import { customerRelationshipResourcePermission } from '@template/permissions/rebac/customerRelationshipResourcePermission';
 import { inquiryResourcePermission } from '@template/permissions/rebac/inquiryResourcePermission';
 import {
   actorIsUser,
@@ -184,6 +185,7 @@ export const schemaMap: SchemaMap = {
     'db:Artifact': artifactResourcePermission,
     'db:ArtifactPermission': artifactPermissionResourcePermission,
     'db:ArtifactPlacement': artifactPlacementResourcePermission,
+    'db:CustomerRelationship': customerRelationshipResourcePermission,
     'db:FileVersion': {
       actions: {
         operate: { rel: 'artifact', action: 'operate' },

@@ -20,9 +20,14 @@ const sharedThroughCustomerRelationship = (
       granteeModel: 'CustomerRelationship',
       granteeCustomerRelationship: wherePolymorphicSideIsOneOf(
         'CustomerRelationship',
-        'customerModel',
+        ['customerModel', 'providerModel'],
         [{ model: ownerModel, id: ownerId }],
       ),
+      artifact: {
+        NOT: wherePolymorphicSideIsOneOf('Artifact', 'ownerModel', [
+          { model: ownerModel, id: ownerId },
+        ]),
+      },
     },
   ];
 };

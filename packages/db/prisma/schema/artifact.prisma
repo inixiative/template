@@ -29,7 +29,7 @@ model Artifact {
   artifactAncestorsAsDescendant ArtifactAncestor[] @relation("ArtifactAncestorDescendant")
   artifactAncestorsAsAncestor   ArtifactAncestor[] @relation("ArtifactAncestorAncestor")
 
-  /// @permissions(down: [artifactPermission.granteeUser, artifactPermission.granteeOrganization, artifactPermission.granteeSpace.organization, artifactPermission.granteeOrganizationUser.user, artifactPermission.granteeOrganizationUser.organization, artifactPermission.granteeSpaceUser.user, artifactPermission.granteeSpaceUser.space.organization, artifactPermission.granteeCustomerRelationship.customerUser, artifactPermission.granteeCustomerRelationship.customerOrganization, artifactPermission.granteeCustomerRelationship.customerSpace.organization])
+  /// @permissions(down: [artifactPermission.granteeUser, artifactPermission.granteeOrganization, artifactPermission.granteeSpace.organization, artifactPermission.granteeOrganizationUser.user, artifactPermission.granteeOrganizationUser.organization, artifactPermission.granteeSpaceUser.user, artifactPermission.granteeSpaceUser.space.organization, artifactPermission.granteeCustomerRelationship.customerUser, artifactPermission.granteeCustomerRelationship.customerOrganization, artifactPermission.granteeCustomerRelationship.customerSpace.organization, artifactPermission.granteeCustomerRelationship.providerUser, artifactPermission.granteeCustomerRelationship.providerOrganization, artifactPermission.granteeCustomerRelationship.providerSpace.organization])
   artifactEffectivePermissions ArtifactEffectivePermission[]
 
   auditLogs AuditLog[]

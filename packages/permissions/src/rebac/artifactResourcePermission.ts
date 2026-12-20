@@ -81,22 +81,7 @@ const granteeWalk = (
       {
         all: [
           granteeIs('CustomerRelationship', prefix),
-          {
-            any: [
-              {
-                rel: `${prefix}granteeCustomerRelationship.customerUser`,
-                action: actions.user,
-              },
-              {
-                rel: `${prefix}granteeCustomerRelationship.customerOrganization`,
-                action: actions.tenant,
-              },
-              {
-                rel: `${prefix}granteeCustomerRelationship.customerSpace`,
-                action: actions.tenant,
-              },
-            ],
-          },
+          { rel: `${prefix}granteeCustomerRelationship`, action: actions.tenant },
         ],
       },
     ],
@@ -173,6 +158,19 @@ const artifactPermissionRoleWrite: ActionRule = {
   ],
 };
 
+const mayShareWithGrantee: ActionRule = kindRules.ruleForEachKind(
+  'db:ArtifactPermission',
+  'granteeModel',
+  {
+    User: true,
+    Organization: true,
+    Space: true,
+    OrganizationUser: true,
+    SpaceUser: true,
+    CustomerRelationship: { rel: 'granteeCustomerRelationship', action: 'manage' },
+  },
+);
+
 export const artifactPermissionResourcePermission: ResourcePermission = {
   actions: {
     manage: artifactPermissionRoleWrite,
@@ -184,7 +182,7 @@ export const artifactPermissionResourcePermission: ResourcePermission = {
         { rel: 'artifact', action: 'manage' },
       ],
     },
-    create: artifactPermissionRoleWrite,
+    create: { all: [artifactPermissionRoleWrite, mayShareWithGrantee] },
     leave: granteeWalk({ user: 'operate', tenant: 'manage' }),
     delete: { any: ['leave', artifactPermissionRoleWrite] },
   },
