@@ -4,7 +4,7 @@
 **Assignee**: Unassigned
 **Priority**: Medium (the find-then-create races surface as 500s today)
 **Created**: 2026-10-05
-**Updated**: 2026-10-05
+**Updated**: 2026-12-20
 
 Port of Zealot #2447 (ZLT-4988, merged 2026-10-03). Zealot had a create/alias/race dance copied into every path that made a member from an email address. It replaced them with one writer (`createFanUserAtBrand`) and one resolver (`findFanUserForAddress`), and put every inline trim + lowercase behind `normalizeFanUserEmail`. The template has the same shape in miniature: two paths create a `User`, and neither is race-safe.
 
@@ -31,8 +31,9 @@ Constraints that make the races real:
 
 1. **Find-then-create races.** Two concurrent `findUserOrCreateGuest(email)` calls both miss, and the loser's create throws P2002, which surfaces as a 500. `resolveUserByContact` has the same race on the contact `valueKey`.
 2. **A tombstoned address can't be reached.** The soft-delete-scoped `findUnique` misses a deleted `User`, the create then hits the unique on its email, and the result is a 500. Zealot settled this case: the address links to the existing row and revives it (`reactivateFanUserMembership`), rather than refusing.
-3. **Normalization is per call site.** Every current writer lowercases for itself (`findUserOrCreateGuest` through `normalizeEmail`, Better Auth internally, stub emails by construction), and the `userEmail` hook refuses a padded address. Nothing enforces case, so a new writer that passes `"A@x.com"` would create a second `User` beside `"a@x.com"`, and both would share one contact `valueKey`.
+3. **Normalization is per call site.** Every current writer lowercases for itself (`findUserOrCreateGuest` through `normalizeEmail`, Better Auth internally, stub handles by construction), and the `userEmail` hook refuses a padded address. Nothing enforces case, so a new writer that passes `"A@x.com"` would create a second `User` beside `"a@x.com"`, and both would share one contact `valueKey`.
 4. **A third writer.** Better Auth creates users without the shared normalizer or the revive rule.
+5. **A hyphenated `PROJECT_NAME` breaks stub emails.** `stubEmailDomain` (`packages/shared/src/contact/stubEmail.ts`) ends the address with `PROJECT_NAME` as given, so `my-awesome-app` (the value in `.env.init.agent.example`) gives `1555@phone.my-awesome-app`. `emailAddressSchema` refuses that, so the `userEmail` hook refuses the `User` that `resolveUserByContact` creates. Capitals in the name are stored as given too.
 
 ## What to build
 
@@ -45,6 +46,7 @@ Constraints that make the races real:
 - **`resolveUserByContact`** fences the contact key (`type`, `valueKey`) the same way, then writes the `User` through the writer.
 - **`userEmailContact` hook** needs no change once every writer stores a normalized `User.email`: `emailDef` already keys by `normalizeEmail`.
 - **Better Auth**: route its user create through the writer (a `databaseHooks.user.create.before` that normalizes and revives), or record why it can't be. Decide which during the work, not here.
+- **Stub email domain** is always a valid lowercase domain, whatever `PROJECT_NAME` holds.
 - **Tests**, against a real DB and no mocks:
   - two concurrent guest creates for one address produce one `User`;
   - creating for a tombstoned address revives that row;
