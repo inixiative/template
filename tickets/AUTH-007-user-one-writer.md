@@ -19,7 +19,7 @@ Two `db.user.create` call sites outside factories:
 
 Normalization:
 
-- `modules/user/utils/normalizeEmail.ts` is `toLowerCase().trim()`, used by `findOrCreateGuest` and `spoofMiddleware`.
+- `@template/shared/utils` (`packages/shared/src/utils/normalizeEmail.ts`) is `toLowerCase().trim()`, used by `findOrCreateGuest`, `spoofMiddleware`, and `ws/handler`.
 - `hooks/userEmailContact/hook.ts` builds the email contact's `valueKey` with a bare `user.email.toLowerCase()`, so there is no trim and it doesn't go through `normalizeEmail`.
 - Better Auth sign-up (`lib/auth.ts`) writes the `User` row itself through its adapter, outside both services.
 
@@ -41,7 +41,7 @@ Constraints that make the races real:
   - calls `db.findForUpdate('User', { email }, { upserting: true })` inside `db.txn`, reaching tombstones via `db.withDeleted`;
   - returns a live row, revives a tombstone in place, and otherwise creates one row and emits `user.created`.
   - A contended lock that times out is a 409, never a raw P2002.
-- **One resolver** for "which `User` holds this address", used by the writer and by every read-by-email (`findUserByEmail`, spoof, inquiry targeting). The resolver takes the raw address and normalizes it itself, so callers can't skip it.
+- **One resolver** for "which `User` holds this address", used by the writer and by every read-by-email (`fetchUserByEmail`, spoof, inquiry targeting). The resolver takes the raw address and normalizes it itself, so callers can't skip it.
 - **`resolveUserByContact`** fences the contact key (`type`, `valueKey`) the same way, then writes the `User` through the writer.
 - **`userEmailContact` hook** keys by `normalizeEmail(user.email)`.
 - **Better Auth**: route its user create through the writer (a `databaseHooks.user.create.before` that normalizes and revives), or record why it can't be. Decide which during the work, not here.

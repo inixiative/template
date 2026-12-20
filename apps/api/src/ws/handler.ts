@@ -5,11 +5,10 @@
  * @uses none
  */
 import { LogScope, log } from '@template/shared/logger';
-import { makeSerializedQueue } from '@template/shared/utils';
+import { makeSerializedQueue, normalizeEmail } from '@template/shared/utils';
 import { retryableErrorFrame, WS_MAX_PENDING_FRAMES } from '@template/shared/ws';
 import type { Server } from 'bun';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
-import { normalizeEmail } from '#/modules/user/utils/normalizeEmail';
 import { closeDataStream, openDataStream } from '#/ws/dataStreams';
 import { sendTo } from '#/ws/delivery';
 import { countFrameAndCheckOverFrameLimit } from '#/ws/frameRateLimit';

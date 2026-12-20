@@ -405,7 +405,7 @@ await refreshUserContext(c);
 
 **What it does:**
 1. With a token: re-runs the token sign-in (`fetchTokenContext` with the token's `keyHash`) and rebuilds through `setTokenContext`, so a member's token keeps exactly its own member row and a revoked token stops with a 401
-2. With a user: reloads the user with all relations via cached `findUserWithRelations` and rebuilds through `setUserContext`
+2. With a user: reloads the user with all relations via cached `fetchUserWithRelations` and rebuilds through `setUserContext`
 3. Either way the table is replaced, never added to
 
 **When to use:**
@@ -425,7 +425,7 @@ export const refreshUserContext = async (c: Context<AppEnv>): Promise<void> => {
   await permix.setup([], { replace: true });
 
   // Reload user with all relations (uses cache, optimized queries)
-  const userWithRelations = await findUserWithRelations(user.id);
+  const userWithRelations = await fetchUserWithRelations(user.id);
   if (!userWithRelations) return;
 
   // Set up fresh context and permissions
@@ -434,7 +434,7 @@ export const refreshUserContext = async (c: Context<AppEnv>): Promise<void> => {
 ```
 
 **Performance:**
-- Uses cached `findUserWithRelations` (10-minute TTL)
+- Uses cached `fetchUserWithRelations` (10-minute TTL)
 - Optimized queries: 1 query with include + 3 parallel queries
 - Much faster than sequential queries
 
