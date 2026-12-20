@@ -1096,7 +1096,7 @@ Route middleware executes in a fixed order in `prepareMiddleware`:
 4. `rateLimits` — ordered route-specific limiters (`authRateLimit`, `credentialChangeRateLimit`, `twoFactorRateLimit`), run ahead of DB loads, permission checks, and recent 2FA checks
 5. `includeDeleted` → `resourceContextMiddleware` → `filterLens` — loads the target record
 6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validatePermission` / `validateSubmodelPermission`
-7. `requireRecentTwoFactor` — runs `assertRecentTwoFactor` when declared (requires `forbid: { tokens: true }`), and emits `x-require-recent-two-factor: true` in OpenAPI
+7. `routeTwoFactorMiddleware` (`requireRecentTwoFactor: true`) — runs `assertRecentTwoFactor` when declared (requires `forbid: { tokens: true }`), and emits `x-require-recent-two-factor: true` in OpenAPI
 8. `middleware` — route-specific post-authorization middleware (such as `batchExecute`'s `validateAuthenticatedMiddleware`)
 
 ```typescript

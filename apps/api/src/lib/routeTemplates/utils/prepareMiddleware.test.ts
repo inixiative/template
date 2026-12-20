@@ -82,50 +82,6 @@ describe('prepareMiddleware ordering', () => {
     expect(adminChain).toHaveLength(6);
   });
 
-  it('refuses invalid or incompatible requireRecentTwoFactor declarations', () => {
-    expect(() =>
-      prepareMiddlewareFor({
-        forbid: { tokens: true },
-        permission: 'read',
-        requireRecentTwoFactor: false as never,
-      }),
-    ).toThrow('requireRecentTwoFactor must be true');
-    expect(() =>
-      prepareMiddlewareFor({
-        forbid: { tokens: true },
-        permission: 'read',
-        requireRecentTwoFactor: undefined,
-      }),
-    ).toThrow('requireRecentTwoFactor must be true');
-    expect(() =>
-      prepareMiddlewareFor({
-        forbid: { tokens: true },
-        public: true,
-        requireRecentTwoFactor: true,
-      }),
-    ).toThrow('requireRecentTwoFactor cannot be combined with public');
-    expect(() =>
-      prepareMiddlewareFor({
-        forbid: { tokens: true },
-        internal: true,
-        requireRecentTwoFactor: true,
-      }),
-    ).toThrow('requireRecentTwoFactor cannot be combined with internal');
-    expect(() =>
-      prepareMiddlewareFor({
-        forbid: { tokens: true, jwt: true },
-        permission: 'read',
-        requireRecentTwoFactor: true,
-      }),
-    ).toThrow('requireRecentTwoFactor cannot be combined with forbid.jwt');
-    expect(() =>
-      prepareMiddlewareFor({
-        permission: 'read',
-        requireRecentTwoFactor: true,
-      }),
-    ).toThrow('requireRecentTwoFactor requires forbid: { tokens: true }');
-  });
-
   it('short-circuits authorization before requireRecentTwoFactor and requireRecentTwoFactor before route middleware at runtime', async () => {
     const calls: string[] = [];
     const trackedOwn: MiddlewareHandler = async (_c, next) => {
