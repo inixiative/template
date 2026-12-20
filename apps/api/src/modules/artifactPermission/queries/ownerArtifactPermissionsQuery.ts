@@ -15,18 +15,17 @@ const sharedThroughCustomerRelationship = (
   ownerId: string,
 ): Prisma.ArtifactPermissionWhereInput[] => {
   if (!isBindableOwnerModel(ownerModel)) return [];
+  const owner = [{ model: ownerModel, id: ownerId }];
   return [
     {
       granteeModel: 'CustomerRelationship',
       granteeCustomerRelationship: wherePolymorphicSideIsOneOf(
         'CustomerRelationship',
         ['customerModel', 'providerModel'],
-        [{ model: ownerModel, id: ownerId }],
+        owner,
       ),
       artifact: {
-        NOT: wherePolymorphicSideIsOneOf('Artifact', 'ownerModel', [
-          { model: ownerModel, id: ownerId },
-        ]),
+        NOT: wherePolymorphicSideIsOneOf('Artifact', 'ownerModel', owner),
       },
     },
   ];

@@ -47,6 +47,9 @@ describe('sharing over a customer relationship: a party shares, the other party 
       })
     ).entity.id;
 
+  const ownFolderOf = async (user: User) =>
+    (await createArtifact({ kind: 'folder', ownerModel: 'User', userId: user.id })).entity.id;
+
   const shareOver = async (user: User, artifactId: string) =>
     (
       await request(user, 'POST', `/artifact/${artifactId}/artifactPermissions`, {
@@ -92,19 +95,19 @@ describe('sharing over a customer relationship: a party shares, the other party 
 
   it('refuses a sharer who is not a party, and a member who does not manage one', async () => {
     expect(await shareOver(stranger.admin, await folderOf(stranger, 'spam'))).toBe(403);
-    expect(await shareOver(provider.member, await folderOf(provider, 'quote'))).toBe(403);
+    expect(await shareOver(provider.member, await ownFolderOf(provider.member))).toBe(403);
     expect(await sharedWith(customer)).toEqual([]);
+    expect(await shareOver(provider.admin, await ownFolderOf(provider.admin))).toBe(201);
   });
 
   it('ends with the relationship', async () => {
     const quote = await folderOf(provider, 'quote');
     expect(await shareOver(provider.admin, quote)).toBe(201);
-    await db.withoutDeleted(() =>
-      db.customerRelationship.update({
-        where: { id: relationshipId },
-        data: { deletedAt: new Date() },
-      }),
-    );
+    expect((await request(customer.member, 'GET', `/artifact/${quote}`)).status).toBe(200);
+    await db.customerRelationship.update({
+      where: { id: relationshipId },
+      data: { deletedAt: new Date() },
+    });
     expect(await sharedWith(customer)).toEqual([]);
     expect((await request(customer.member, 'GET', `/artifact/${quote}`)).status).toBe(403);
   });

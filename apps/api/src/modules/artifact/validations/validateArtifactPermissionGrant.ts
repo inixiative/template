@@ -28,12 +28,10 @@ export const validateArtifactPermissionGrant = async (
   grant: Pick<ArtifactPermission, 'role' | 'granteeModel'> & Partial<ArtifactPermission>,
 ): Promise<void> => {
   const hydrated = await hydrate('artifact', artifact);
-  const permission = await hydrate('artifactPermission', {
-    ...grant,
-    id: '',
-    artifactId: artifact.id,
+  const permission = {
+    ...(await hydrate('artifactPermission', { ...grant, id: '', artifactId: artifact.id })),
     artifact: hydrated,
-  });
+  };
   if (!check(permix, 'artifactPermission', permission, 'create'))
     throw makeError({ status: 403, message: 'Forbidden' });
   validateArtifactPermissionFromVersion(permix, hydrated, grant.fromVersion ?? 1);
