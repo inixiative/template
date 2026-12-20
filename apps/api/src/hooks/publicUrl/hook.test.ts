@@ -59,6 +59,10 @@ describe('publicUrl hook', () => {
       }),
     ).rejects.toThrow(refused);
 
+    await expect(update({ url: ['https://hooks.example.com/hook'] as never })).rejects.toThrow(
+      'Webhook URL is not valid',
+    );
+
     const moved = await update({ url: { set: 'https://hooks.example.com/moved?token=1' } });
     expect(moved.url).toBe('https://hooks.example.com/moved?token=1');
     const paused = await update({ isActive: false });

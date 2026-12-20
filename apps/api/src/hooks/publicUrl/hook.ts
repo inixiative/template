@@ -6,13 +6,16 @@
  */
 import { applyWriteDataOverPreviousRow, HookTiming, registerDbHook } from '@template/db';
 import { get, set } from 'lodash-es';
+import { z } from 'zod';
 import { type PublicUrlPath, PublicUrlRegistry } from '#/hooks/publicUrl/registry';
 import { rowsBeingWritten, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
-const urlAsStoredOrThrow = (url: unknown, { label, urlSchema }: PublicUrlPath): string => {
-  if (!urlSchema) return String(url);
+const urlAsStoredOrThrow = (
+  url: unknown,
+  { label, urlSchema = z.string() }: PublicUrlPath,
+): string => {
   const parsed = urlSchema.safeParse(url);
   if (!parsed.success)
     throw makeError({
