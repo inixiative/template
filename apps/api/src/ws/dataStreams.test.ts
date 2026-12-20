@@ -603,7 +603,6 @@ describe('data streams (real app)', () => {
       try {
         pauseAndReauthorizeSubscriptions(null);
         await started.promise;
-        // Simulate Redis reconnect resyncing the sole stream while the older probe is still in flight.
         pauseAndReauthorizeSubscriptions(null, true);
         gate.resolve();
         await reauthorizeOpenSubscriptions();

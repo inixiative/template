@@ -8,11 +8,11 @@
 import { parseChannelKey, refetchQueryEvent, retryableErrorFrame } from '@template/shared/ws';
 import { SPOOF_USER_EMAIL_HEADER } from '#/middleware/auth/spoofMiddleware';
 import { sendTo } from '#/ws/delivery';
-import { evictInvalidatedSpoof } from '#/ws/evictInvalidatedSpoof';
 import { wireChannelOf } from '#/ws/meChannel';
 import { type ProbeAccess, reprobeChannelAccess, type WSHeaders } from '#/ws/probe';
 import { connectionsById } from '#/ws/registry';
 import { rejectDataStream } from '#/ws/rejectDataStream';
+import { rejectSpoofAndClearSocketIdentity } from '#/ws/rejectSpoofAndClearSocketIdentity';
 import { resyncDataStream } from '#/ws/resyncDataStream';
 import type { RouteAccess } from '#/ws/routeAccess';
 import { reprobeStreamAccess } from '#/ws/streamProbe';
@@ -65,7 +65,7 @@ export const reauthorizeSubscriptions = async (
     if (!isCurrent()) return;
     const access = await probe('stream', stream);
     if (!isCurrent()) return;
-    if (access === 'spoofRejected') return evictInvalidatedSpoof(ws);
+    if (access === 'spoofRejected') return rejectSpoofAndClearSocketIdentity(ws);
     if (!streams.has(stream)) continue;
     if (access !== 'granted') rejectDataStream(ws, stream, access);
   }
@@ -73,7 +73,7 @@ export const reauthorizeSubscriptions = async (
     if (!isCurrent()) return;
     const access = await probe('channel', wireChannelOf(channel));
     if (!isCurrent()) return;
-    if (access === 'spoofRejected') return evictInvalidatedSpoof(ws);
+    if (access === 'spoofRejected') return rejectSpoofAndClearSocketIdentity(ws);
     if (!channels.has(channel)) continue;
     if (access !== 'granted') rejectChannel(ws, channel, access);
   }

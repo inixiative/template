@@ -5,6 +5,7 @@
  * @uses infrastructure:prisma, infrastructure:redis
  */
 import {
+  BINDABLE_OWNER_MODELS,
   db,
   type HookOptions,
   HookTiming,
@@ -24,7 +25,7 @@ import {
 import {
   isRowPermissionRulesChange,
   isTenantPermissionRulesChange,
-} from '#/hooks/shared/isTenantPermissionRulesChange';
+} from '#/hooks/shared/permissionRulesChange';
 import { publishSocketAccessChange } from '#/ws/pubsub';
 
 export type SocketAccessFields<M extends keyof ModelTypeMap = keyof ModelTypeMap> = {
@@ -89,7 +90,7 @@ const affectedUserId = (userIdField: string | undefined, row: HookRow): string |
 
 const collectSocketAccessChange = async (options: HookOptions) => {
   const accessFields = socketAccessFieldsByModel[options.model as keyof ModelTypeMap];
-  const isRemoval = isDeleteAction(options.action);
+  const isDelete = isDeleteAction(options.action);
   for (const { previous, result } of changedPairs(options, { skipNoOp: true })) {
     if (
       (isBindableOwnerModel(options.model) &&
@@ -102,7 +103,7 @@ const collectSocketAccessChange = async (options: HookOptions) => {
     }
     if (!accessFields) continue;
     const { fields, userIdField } = accessFields;
-    if (!isRemoval && fields !== 'all') {
+    if (!isDelete && fields !== 'all') {
       if (!previous) continue;
       if (result && isEqual(pick(previous, fields), pick(result, fields))) continue;
     }
@@ -120,7 +121,11 @@ const collectSocketAccessChange = async (options: HookOptions) => {
 export const registerSocketAccessChangeHook = () =>
   registerDbHook(
     'socketAccessChange',
-    uniq([...Object.keys(socketAccessFieldsByModel), ...PERMISSION_RULES_MODELS]),
+    uniq([
+      ...Object.keys(socketAccessFieldsByModel),
+      ...BINDABLE_OWNER_MODELS,
+      ...PERMISSION_RULES_MODELS,
+    ]),
     HookTiming.after,
     ALL_MUTATION_ACTIONS,
     collectSocketAccessChange,

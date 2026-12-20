@@ -11,7 +11,6 @@ import type { Server } from 'bun';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
 import { closeDataStream, openDataStream } from '#/ws/dataStreams';
 import { sendTo } from '#/ws/delivery';
-import { evictInvalidatedSpoof } from '#/ws/evictInvalidatedSpoof';
 import { countFrameAndCheckOverFrameLimit } from '#/ws/frameRateLimit';
 import { setSocketIdentityAndDropSubscriptionsOnChange } from '#/ws/identity';
 import { cleanupStaleConnections, updateLastPing } from '#/ws/lifecycle';
@@ -20,6 +19,7 @@ import { pauseAndReauthorizeSubscriptions } from '#/ws/pauseAndReauthorizeSubscr
 import { probeChannelAccess, resolveIdentity, sanitizeWSHeaders } from '#/ws/probe';
 import { addSocketAccessChangeListener } from '#/ws/pubsub';
 import { addConnection, connectionsById, removeConnection } from '#/ws/registry';
+import { rejectSpoofAndClearSocketIdentity } from '#/ws/rejectSpoofAndClearSocketIdentity';
 import { subscribeToChannel, unsubscribeFromChannel } from '#/ws/subscriptions';
 import type { StreamFrame, WSData, WSMessage, WSSocket } from '#/ws/types';
 
@@ -123,7 +123,7 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
       }
       if (access === 'spoofRejected') {
         sendTo(ws, { type: 'subscribeRejected', channel: msg.channel });
-        evictInvalidatedSpoof(ws);
+        rejectSpoofAndClearSocketIdentity(ws);
         return;
       }
       const indexed = filedUnder(ws, msg.channel);

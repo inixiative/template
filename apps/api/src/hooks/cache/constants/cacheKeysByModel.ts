@@ -7,7 +7,7 @@
 import type { DbAction, ModelTypeMap, Prisma } from '@template/db';
 import { cacheKey, isBindableOwnerModel } from '@template/db';
 import type { HookRow } from '#/hooks/shared/hookRows';
-import { isTenantPermissionRulesChange } from '#/hooks/shared/isTenantPermissionRulesChange';
+import { isTenantPermissionRulesChange } from '#/hooks/shared/permissionRulesChange';
 import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
 import { ownerRootCacheKey } from '#/modules/artifact/services/artifactOwner';
 

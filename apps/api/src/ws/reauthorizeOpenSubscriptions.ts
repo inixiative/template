@@ -58,7 +58,7 @@ const reauthorizeWaitingSockets = async (): Promise<void> => {
 export const reauthorizeOpenSubscriptions = (sockets?: WSSocket[]): Promise<void> => {
   for (const ws of sockets ?? connectionsById.values())
     if (ws.data.streams.size || ws.data.channels.size) waitingSockets.add(ws);
-  if (!waitingSockets.size) return Promise.resolve();
+  if (!waitingSockets.size) return reauthorization ?? Promise.resolve();
   reauthorization ??= Promise.resolve().then(reauthorizeWaitingSockets);
   return reauthorization;
 };

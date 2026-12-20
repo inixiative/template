@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { DbAction } from '@template/db';
-import { isTenantPermissionRulesChange } from '#/hooks/shared/isTenantPermissionRulesChange';
+import { isTenantPermissionRulesChange } from '#/hooks/shared/permissionRulesChange';
 
 const owner = { id: 'owner', deletedAt: null, tenantPermissionRules: { read: true } };
 const deleted = { ...owner, deletedAt: new Date() };

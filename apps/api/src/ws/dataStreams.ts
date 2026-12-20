@@ -11,11 +11,11 @@ import {
   WS_MAX_STREAM_NAME_LENGTH,
 } from '@template/shared/ws';
 import { sendFrame, sendTo } from '#/ws/delivery';
-import { evictInvalidatedSpoof } from '#/ws/evictInvalidatedSpoof';
 import { claimStreamSeq } from '#/ws/queries/claimStreamSeq';
 import { fetchStreamSeq } from '#/ws/queries/fetchStreamSeq';
 import { connectionsById } from '#/ws/registry';
 import { rejectDataStream } from '#/ws/rejectDataStream';
+import { rejectSpoofAndClearSocketIdentity } from '#/ws/rejectSpoofAndClearSocketIdentity';
 import { streamSeqKeyFor } from '#/ws/streamSeq';
 import { fetchStreamSnapshot, type StreamRead } from '#/ws/streamSnapshot';
 import { subscribeToStream, unsubscribeFromStream } from '#/ws/streamSubscriptions';
@@ -62,7 +62,7 @@ export const openDataStream = async (ws: WSSocket, stream: string): Promise<void
 
   if (!snapshot || accessChangeCount !== ws.data.accessChangeCount) return;
   const { seq, read } = snapshot;
-  if (read.access === 'spoofRejected') return evictInvalidatedSpoof(ws);
+  if (read.access === 'spoofRejected') return rejectSpoofAndClearSocketIdentity(ws);
   if (read.access !== 'granted') return rejectDataStream(ws, stream, read.access);
   ws.data.heldAppends.delete(stream);
   sendTo(ws, { type: 'opened', stream });

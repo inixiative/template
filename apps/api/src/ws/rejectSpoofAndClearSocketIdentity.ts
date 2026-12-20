@@ -11,7 +11,7 @@ import { rejectDataStream } from '#/ws/rejectDataStream';
 import { unsubscribeFromChannel } from '#/ws/subscriptions';
 import type { WSSocket } from '#/ws/types';
 
-export const evictInvalidatedSpoof = (ws: WSSocket): void => {
+export const rejectSpoofAndClearSocketIdentity = (ws: WSSocket): void => {
   for (const stream of [...ws.data.streams]) rejectDataStream(ws, stream, 'rejected');
   for (const channel of [...ws.data.channels]) {
     const wireChannel = wireChannelOf(channel);

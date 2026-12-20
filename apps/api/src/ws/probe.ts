@@ -65,13 +65,15 @@ const meOf = ({ model, record }: NonNullable<Identified['data']>): string | null
   return record.ownerModel === 'User' ? (record.userId ?? null) : null;
 };
 
+const unauthenticatedIdentity = (headers: WSHeaders): IdentityResolution =>
+  headers[SPOOF_USER_EMAIL_HEADER] ? { status: 'spoofRejected' } : { status: 'anonymous' };
+
 export const resolveIdentity = async (headers: WSHeaders): Promise<IdentityResolution> => {
-  if (!headers.authorization) return { status: 'anonymous' };
+  if (!headers.authorization) return unauthenticatedIdentity(headers);
   const res = await app.request('/api/v1/identify', { headers });
   const access = routeAccessOf(res.status);
   if (access === 'retryable') return { status: 'retryable' };
-  if (access === 'rejected')
-    return headers[SPOOF_USER_EMAIL_HEADER] ? { status: 'spoofRejected' } : { status: 'anonymous' };
+  if (access === 'rejected') return unauthenticatedIdentity(headers);
   if (!isSpoofHonoredByResponse(headers, res)) return { status: 'spoofRejected' };
   const { data } = (await res.json()) as Identified;
   if (!data) return { status: 'anonymous' };
