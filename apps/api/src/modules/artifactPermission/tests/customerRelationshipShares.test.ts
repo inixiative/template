@@ -14,7 +14,7 @@ import { parseSuccessBody } from '#tests/utils/request';
 
 type Party = { id: string; admin: User; member: User };
 
-describe('sharing over a customer relationship: a party shares, the other party receives', () => {
+describe('sharing through a customer relationship: either party shares, and it reaches the other', () => {
   let provider: Party;
   let customer: Party;
   let stranger: Party;
@@ -53,14 +53,14 @@ describe('sharing over a customer relationship: a party shares, the other party 
   const share = (user: User, artifactId: string, grant: Record<string, string>) =>
     request(user, 'POST', `/artifact/${artifactId}/artifactPermissions`, grant);
 
-  const overRelationship = () => ({
+  const relationshipGrant = () => ({
     role: 'viewer',
     granteeModel: 'CustomerRelationship',
     granteeCustomerRelationshipId: relationshipId,
   });
 
-  const shareOver = async (user: User, artifactId: string) =>
-    (await share(user, artifactId, overRelationship())).status;
+  const shareThroughRelationship = async (user: User, artifactId: string) =>
+    (await share(user, artifactId, relationshipGrant())).status;
 
   const sharedWith = async ({ id, admin }: Party) => {
     const response = await request(admin, 'GET', `/organization/${id}/artifactPermissions`);
@@ -87,8 +87,8 @@ describe('sharing over a customer relationship: a party shares, the other party 
   it('either party shares, and only the other one is shown it', async () => {
     const quote = await folderOf(provider, 'quote');
     const order = await folderOf(customer, 'order');
-    expect(await shareOver(provider.admin, quote)).toBe(201);
-    expect(await shareOver(customer.admin, order)).toBe(201);
+    expect(await shareThroughRelationship(provider.admin, quote)).toBe(201);
+    expect(await shareThroughRelationship(customer.admin, order)).toBe(201);
 
     expect(await sharedWith(customer)).toEqual(['quote']);
     expect(await sharedWith(provider)).toEqual(['order']);
@@ -97,32 +97,38 @@ describe('sharing over a customer relationship: a party shares, the other party 
   });
 
   it('refuses a sharer who is not a party, and a member who does not manage one', async () => {
-    expect(await shareOver(stranger.admin, await folderOf(stranger, 'spam'))).toBe(403);
-    expect(await shareOver(provider.member, await ownFolderOf(provider.member))).toBe(403);
+    expect(await shareThroughRelationship(stranger.admin, await folderOf(stranger, 'spam'))).toBe(
+      403,
+    );
+    expect(
+      await shareThroughRelationship(provider.member, await ownFolderOf(provider.member)),
+    ).toBe(403);
     expect(await sharedWith(customer)).toEqual([]);
-    expect(await shareOver(provider.admin, await ownFolderOf(provider.admin))).toBe(201);
+    expect(await shareThroughRelationship(provider.admin, await ownFolderOf(provider.admin))).toBe(
+      201,
+    );
   });
 
-  it('only a party changes a share, while anyone who manages the artifact may remove it', async () => {
+  it('only someone who manages a party changes a share, while anyone who manages the artifact may remove it', async () => {
     const quote = await folderOf(provider, 'quote');
     const { data } = await parseSuccessBody<{ id: string }>(
-      await share(provider.admin, quote, overRelationship()),
+      await share(provider.admin, quote, relationshipGrant()),
     );
-    const managesQuote = stranger.admin;
+    const quoteManager = stranger.admin;
     await share(provider.admin, quote, {
       role: 'admin',
       granteeModel: 'User',
-      granteeUserId: managesQuote.id,
+      granteeUserId: quoteManager.id,
     });
     const path = `/artifactPermission/${data.id}`;
-    expect((await request(managesQuote, 'PATCH', path, { role: 'member' })).status).toBe(403);
+    expect((await request(quoteManager, 'PATCH', path, { role: 'member' })).status).toBe(403);
     expect((await request(provider.admin, 'PATCH', path, { role: 'member' })).status).toBe(200);
-    expect((await request(managesQuote, 'DELETE', path)).status).toBe(204);
+    expect((await request(quoteManager, 'DELETE', path)).status).toBe(204);
   });
 
   it('ends with the relationship', async () => {
     const quote = await folderOf(provider, 'quote');
-    expect(await shareOver(provider.admin, quote)).toBe(201);
+    expect(await shareThroughRelationship(provider.admin, quote)).toBe(201);
     expect((await request(customer.member, 'GET', `/artifact/${quote}`)).status).toBe(200);
     await db.customerRelationship.update({
       where: { id: relationshipId },

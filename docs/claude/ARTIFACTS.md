@@ -111,20 +111,20 @@ Removing an artifact from a `public` or `tenant` folder automatically drops its 
 
 **Explicit grants (`ArtifactPermission`):** stay on `Artifact` (surviving folder moves) and are materialized onto inheriting descendants via `ArtifactEffectivePermission` (1 `down` jump from `Artifact`; see `tickets/AUTH-014-nested-down-list-walks.md`), with `expiresAt` evaluated live against `actor:Clock.now`. Denied access returns `403` (`404` only when the row does not exist). `db:ArtifactPermission` uses `roleHeldVia` so a grant can't be created, changed or revoked by someone whose access is below it, and defines `leave` so grantees can revoke themselves via `DELETE /artifactPermission/:id`.
 
-**Sharing directly, or over a customer relationship.** An `ArtifactPermission` can name a party itself (a user, organization, space or member) or a `CustomerRelationship`:
+**Sharing directly, or through a customer relationship.** An `ArtifactPermission`'s grantee is either a user, organization, space or member, or a `CustomerRelationship`, whose two parties are its customer and its provider:
 
-| | Directly | Over the customer relationship |
+| | Directly | Through the customer relationship |
 |---|---|---|
 | Means | "Acme may see this" | "Acme may see this while we do business" |
 | Who may share | anyone who manages the artifact | the same, and they must also manage a party to the relationship |
 | Who receives | the grantee | both parties; each one's "shared with" list leaves out its own artifacts |
 | When the relationship ends | nothing changes | the share ends with it |
 
-Why both: with direct shares alone, ending a relationship means finding and removing each share by hand; with relationship shares alone, nobody could share outside a relationship. Why a sharer must be a party: an outsider who knows a relationship's id may not put files in front of its parties.
+Why both: with direct shares alone, ending a relationship means finding and removing each share by hand; with relationship shares alone, nobody could share outside a relationship. Why a sharer must manage a party: an outsider who knows a relationship's id may not put files in front of its parties.
 
 - Both parties come from [`partyActions`](PERMISSIONS.md) on `db:CustomerRelationship` (`customerRelationshipShares.test.ts`).
-- "Both" includes the sharer's side: a private artifact shared over a relationship also opens to the sharer's own organization, at the role given.
-- Changing a share takes what creating it takes. Removing one takes only `manage` on the artifact, so a sharer who is no longer a party can still take it back. Either party leaves one with `manage` on that party.
+- "Both" includes the sharer's side: a private artifact shared through a relationship also opens to the sharer's own organization, at the role given.
+- Changing a share takes what creating it takes. Removing one does not take managing a party, so a sharer who no longer manages one can still take it back. Either party leaves one with `manage` on that party.
 
 Not in this cut: per-placement explicit user grants, row-level `permissionRules`, `Entitlement` targeting artifacts, `Integration` grantees, or Artifact webhooks (`tickets/FEAT-031-artifact-webhooks.md`).
 

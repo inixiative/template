@@ -459,6 +459,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **`ownerActions()` Helper** - Spreadable rebac action block for owner-polymorphic models. Each of `own`/`manage`/`operate`/`read` fans out across the configured owner relations (default: user/organization/space) — only the populated FK resolves, the others' rel returns false. `contact: { actions: ownerActions() }` is the entire schema entry
 
+- ✅ **`partyActions()` Helper** - The same action block for a record between several equal parties (`CustomerRelationship`): whoever may act for any one party may act on the record
+
 - ✅ **Endpoints** - `GET /contact/:id`, `PATCH /contact/:id`, `DELETE /contact/:id`, `GET /admin/contacts`, plus owner-scoped create/list under `POST/GET /me/contacts`, `POST/GET /organization/:id/contacts`, `POST/GET /space/:id/contacts`. Owner FKs are stripped from request bodies via `sanitizeKeys` and re-injected from auth context — clients can't transfer rows across owners
 
 - ✅ **Test Coverage** - `contactCrud.test.ts` covers per-type input normalization, per-owner uniqueness (two users can claim the same handle), `permissionRules` granting cross-user read while writes stay owner-gated, and rejection of permissionRules for non-overridable actions. `contactRules` hook has its own `hook.test.ts` for validation. The orderedList hook is exercised by 45 tests split across `hooks/orderedList/tests/{create,delete,restore,update,invariants}.test.ts` covering single + bulk, soft-delete / restore / hard-delete, multi-scope isolation, density invariants, and the bulk-position-write throw
