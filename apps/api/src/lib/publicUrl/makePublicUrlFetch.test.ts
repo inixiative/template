@@ -122,7 +122,7 @@ describe('makePublicUrlFetch', () => {
       new URL('https://[::ffff:10.0.0.5]/'),
       new Request('https://proxy.internal/'),
     ])
-      await expect(proxyFetch(input)).rejects.toMatchObject({ status: 400 });
+      await expect(proxyFetch(input)).rejects.toMatchObject({ status: 422 });
 
     expect(lookupSpy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();

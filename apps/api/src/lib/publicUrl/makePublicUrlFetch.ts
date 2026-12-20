@@ -31,10 +31,10 @@ export const makePublicUrlFetch = ({ label }: PublicUrlOptions): typeof fetch =>
 
     const addresses = await dns.lookup(hostname, { all: true }).catch(() => []);
     if (!addresses.length)
-      throw makeError({ status: 400, message: `${label} hostname could not be resolved` });
+      throw makeError({ status: 422, message: `${label} hostname could not be resolved` });
     if (addresses.some(({ address }) => isPrivateAddress(address)))
       throw makeError({
-        status: 400,
+        status: 422,
         message: `${label} must not resolve to a private or internal address`,
       });
 

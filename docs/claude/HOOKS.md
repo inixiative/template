@@ -24,6 +24,7 @@
   - [Tenancy (AUTH-006 stopgap)](#tenancy-auth-006-stopgap)
   - [Webhook Payload](#webhook-payload)
   - [Calling a Public URL](#calling-a-public-url)
+  - [Storing a Public URL](#storing-a-public-url)
   - [Retries](#retries)
   - [Circuit Breaker](#circuit-breaker)
   - [Poisoned Records](#poisoned-records)
@@ -135,7 +136,7 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `ownerRootArtifact` | Eagerly provisions an `ArtifactKind.root` container whenever a `User`, `Organization`, `Space`, `OrganizationUser`, or `SpaceUser` is created (not soft-deleted) or revived ([ARTIFACTS.md](ARTIFACTS.md)) |
 | `preventHardDelete` | Blocks `delete` / `deleteMany` on models that should only be soft-deleted |
 | `defaultIntegrationFamilies` | Creates one family of each `DEFAULT_INTEGRATION_FAMILIES` key for every new integration owner (`User`, `Organization`, `OrganizationUser`, `Space`, `SpaceUser`) (`apps/api/src/hooks/defaultIntegrationFamilies/hook.ts`) |
-| `publicUrl` | Holds every URL path in `PublicUrlRegistry` (`apps/api/src/hooks/publicUrl/registry.ts`) to `validatePublicUrl` on write (the public URL policy alone, no DNS; see [Calling a Public URL](#calling-a-public-url)): `WebhookSubscription.url` and `Integration` `configuration.url`. A path is a column or a key inside a JSON column. An entry with a `urlSchema` is stored as that schema parses it (422 when it does not parse): the integration URL is stored as `integrationBaseUrlSchema` (`@inixiative/integrations`) writes it, one spelling with a trailing slash, because paths are joined onto it. A new stored URL the platform will call is one registry entry, not a new hook. That the integration URL cannot move is `refuseOnceSet` ([Refused once set](#refused-once-set)) |
+| `publicUrl` | Holds every path in `PublicUrlRegistry` to `validatePublicUrl` on write, stored as the entry's `urlSchema` parses it ([Storing a Public URL](#storing-a-public-url)) |
 | `integrationFamilyMembership` | Refuses an `Integration` create or upsert whose family (`integrationFamilyId` or a nested `integrationFamily: { connect }`) is missing, has another owner (owner model and every `polymorphicKeyColumns` key must match), or is not the family the catalog names for the integration's provider (`apps/api/src/hooks/integrationFamilyMembership/hook.ts`) |
 | `projectIntegrationOwner` | Enforces tenant-boundary ownership (same organization, same user for personal, same space for space-scoped integrations) on `ProjectIntegration` creates and upserts (`apps/api/src/hooks/projectIntegrationOwner/hook.ts`) |
 | `projectIntegrationResource` | Cross-table consistency check on `ProjectIntegrationResource` writes delegating to `validateProjectIntegrationResources` (verifies `Project`, `IntegrationResource`, and optional `ProjectIntegration` belong to the same `Project` and `Integration` under the default deletion scope; immutability and `isIdentity` rules live in `immutableFields` and `rules`) (`apps/api/src/hooks/projectIntegrationResource/hook.ts`) |
@@ -299,12 +300,36 @@ check with a public address and the request with an internal one. Redirects are 
 because the next hop has not been checked. Local development checks nothing
 (`isPublicUrlPolicyEnforced`), so a local receiver works.
 
-A model that stores such a URL lists its path in `PublicUrlRegistry`
-(`apps/api/src/hooks/publicUrl/registry.ts`); the `publicUrl` hook holds every listed path to the
-policy on every write, so a URL that could never be called is refused when it is saved.
-
 A refusal throws before anything is sent; `sendWebhook` records it like any other failure to reach
 the receiver.
+
+### Storing a Public URL
+
+A model that stores such a URL lists its path in `PublicUrlRegistry`
+(`apps/api/src/hooks/publicUrl/registry.ts`), and the `publicUrl` hook holds every listed path to
+the policy (`validatePublicUrl` alone, no DNS) on every write, so a URL that could never be called
+is refused with a 422 when it is saved. A new stored URL is one registry entry: no hook of its own
+and no check in its route schema.
+
+```ts
+export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlPath[]>> = {
+  Integration: [
+    { path: 'configuration.url', label: 'Integration URL', urlSchema: integrationBaseUrlSchema },
+  ],
+  WebhookSubscription: [{ path: 'url', label: 'Webhook URL' }],
+};
+```
+
+- `path` is a column, or a key inside a JSON column.
+- `label` starts the refusal message; use the label the URL's `makePublicUrlFetch` is made with, so
+  saving and calling refuse in the same words.
+- `urlSchema` (optional) parses the value before the policy reads it, and the parsed value is what
+  is stored (422 when it does not parse). The integration URL is stored as `integrationBaseUrlSchema`
+  (`@inixiative/integrations`) writes it, one spelling with a trailing slash, because paths are
+  joined onto it. Without one the value only has to be a string.
+
+That the integration URL cannot move once set is `refuseOnceSet`
+([Refused once set](#refused-once-set)), not this hook.
 
 ### Retries
 

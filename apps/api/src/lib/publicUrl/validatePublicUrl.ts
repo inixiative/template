@@ -12,16 +12,16 @@ import { isPublicUrlPolicyEnforced } from '#/lib/publicUrl/isPublicUrlPolicyEnfo
 export type PublicUrlOptions = { label: string };
 
 export const validatePublicUrl = (url: string, { label }: PublicUrlOptions): void => {
-  if (!URL.canParse(url)) throw makeError({ status: 400, message: `${label} must be a valid URL` });
+  if (!URL.canParse(url)) throw makeError({ status: 422, message: `${label} must be a valid URL` });
   const parsed = new URL(url);
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
-    throw makeError({ status: 400, message: `${label} must use http or https` });
+    throw makeError({ status: 422, message: `${label} must use http or https` });
 
   if (!isPublicUrlPolicyEnforced()) return;
 
   if (parsed.protocol !== 'https:')
-    throw makeError({ status: 400, message: `${label} must use https` });
+    throw makeError({ status: 422, message: `${label} must use https` });
 
   const hostname = hostnameOf(parsed);
   if (
@@ -33,7 +33,7 @@ export const validatePublicUrl = (url: string, { label }: PublicUrlOptions): voi
     isPrivateAddress(hostname)
   )
     throw makeError({
-      status: 400,
+      status: 422,
       message: `${label} must not target a private or internal address`,
     });
 };
