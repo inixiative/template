@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { createPermissions } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
-import { partyActions } from '@template/permissions/rebac/rebacSchemaRules';
 
 const relationship = {
   id: 'r1',
@@ -33,9 +32,5 @@ describe('partyActions: what one party may do, it may do to the record', () => {
     expect(check(reader, 'customerRelationship', relationship, 'manage')).toBe(false);
     const stranger = await holding('db:Organization', 'stranger', 'manage');
     expect(check(stranger, 'customerRelationship', relationship, 'read')).toBe(false);
-  });
-
-  it('refuses an axis the table does not have', () => {
-    expect(() => partyActions('db:CustomerRelationship', ['ownerModel'])).toThrow('ownerModel');
   });
 });

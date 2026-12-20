@@ -4,7 +4,6 @@
  * @partOf feature:files
  * @uses primitive:routeTemplates, primitive:authz
  */
-import { hydrate } from '@template/db';
 import { check } from '@template/permissions/rebac';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeError } from '#/lib/errors';
@@ -21,12 +20,8 @@ export const artifactPermissionUpdateController = makeController(
     const body = c.req.valid('json');
     const permix = c.get('permix');
     const updated = await withLockedArtifactPermission(permission, async (current, hydrated) => {
-      const hydratedPermission = {
-        ...(await hydrate('artifactPermission', current)),
-        artifact: hydrated,
-      };
       const canWrite = (role: typeof current.role) =>
-        check(permix, 'artifactPermission', { ...hydratedPermission, role }, 'manage');
+        check(permix, 'artifactPermission', { ...current, role }, 'manage');
       if (!canWrite(current.role) || (body.role && !canWrite(body.role))) {
         throw makeError({ status: 403, message: 'Forbidden' });
       }
