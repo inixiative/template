@@ -40,7 +40,7 @@ const holderWriters: Record<
     validateRecordPermission(writer, 'spaceUser', member, memberRoleWrite('space')),
 };
 
-/** Whether this writer may change this holder's entitlements: the one check every add route, remove route and approval runs before the writer. */
+/** Whether this writer may change this holder's entitlements (used by token add, integration entitlement routes, and Inquiry approvals; member routes and token delete enforce at the route level). */
 export const validateEntitlementWriter = async (
   writer: Permix,
   model: EntitlementTarget['model'],

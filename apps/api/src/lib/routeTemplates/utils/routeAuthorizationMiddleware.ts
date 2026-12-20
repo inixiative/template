@@ -10,7 +10,7 @@ import { resolveSubmodelOwnerRelationOrThrow } from '#/lib/permissions/pseudoRec
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import {
   AUTHORIZATION_KEYS,
-  resolveAuthorizationExtensionValueOrThrow,
+  authorizationExtensionValueOrThrow,
 } from '#/lib/routeTemplates/utils/routeAuthorization';
 import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { validateInternalSecret } from '#/middleware/validations/validateInternalSecret';
@@ -42,7 +42,7 @@ export const routeAuthorizationMiddleware = (
     throw new Error(`${operationId}: ${declaredAuthorizationKeys[0]} is declared with no value`);
   }
   for (const key of declaredAuthorizationKeys) {
-    resolveAuthorizationExtensionValueOrThrow(key, args[key], operationId);
+    authorizationExtensionValueOrThrow(key, args[key], operationId);
   }
   if (args.submodelPermission !== undefined) {
     if (!args.submodel) {

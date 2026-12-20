@@ -11,7 +11,7 @@ import {
   AUTHORIZATION_KEYS,
   AUTHORIZATION_OPENAPI_EXTENSIONS,
   type AuthorizationKey,
-  resolveAuthorizationExtensionValueOrThrow,
+  authorizationExtensionValueOrThrow,
 } from '#/lib/routeTemplates/utils/routeAuthorization';
 
 type BuilderOnlyKey = Exclude<keyof RouteArgs, keyof RouteConfig>;
@@ -75,7 +75,7 @@ export const toOpenApi = <
   for (const key of AUTHORIZATION_KEYS) {
     const value = route[key];
     if (value === undefined) continue;
-    extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = resolveAuthorizationExtensionValueOrThrow(
+    extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = authorizationExtensionValueOrThrow(
       key,
       value,
       routeLabel,

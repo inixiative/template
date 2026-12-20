@@ -20,7 +20,7 @@ export const AUTHORIZATION_KEYS = Object.keys(
   AUTHORIZATION_OPENAPI_EXTENSIONS,
 ) as readonly AuthorizationKey[];
 
-export const resolveAuthorizationExtensionValueOrThrow = (
+export const authorizationExtensionValueOrThrow = (
   key: AuthorizationKey,
   value: unknown,
   routeLabel: string,
