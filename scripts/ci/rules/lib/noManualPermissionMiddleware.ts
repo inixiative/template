@@ -32,10 +32,11 @@ const FORBIDDEN_IDENTIFIERS = new Set([
   'validateSubmodelPermission',
 ]);
 
-const isForbiddenModuleSpecifier = (specifier: string): boolean =>
-  /(?:^|\/)(?:validate(?:Submodel)?Permission|validateAuthenticatedMiddleware)(?:\.[cm]?[jt]sx?)?$/.test(
-    specifier,
-  );
+const anyForbiddenName = [...FORBIDDEN_IDENTIFIERS].join('|');
+const forbiddenName = new RegExp(anyForbiddenName);
+const forbiddenModule = new RegExp(`(?:^|/)(?:${anyForbiddenName})(?:\\.[cm]?[jt]sx?)?$`);
+
+const isForbiddenModuleSpecifier = (specifier: string): boolean => forbiddenModule.test(specifier);
 
 const firstStringArgument = (call: ts.CallExpression): string | null => {
   const arg = call.arguments[0];
@@ -49,7 +50,7 @@ const violations: Violation[] = [];
 for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
   if (isTestFile(file) || ALLOWED_FILES.has(file)) continue;
   const source = fetchSource(file);
-  if (!/validate(?:Submodel)?Permission|validateAuthenticatedMiddleware/.test(source)) continue;
+  if (!forbiddenName.test(source)) continue;
   const sourceFile = parseTsxSource(file, source);
 
   const visit = (node: ts.Node) => {

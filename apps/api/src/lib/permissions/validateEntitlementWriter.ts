@@ -10,10 +10,10 @@ import { check } from '@template/permissions/rebac';
 import { makeError } from '#/lib/errors';
 import type { EntitlementChanges } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
+import type { HolderModel } from '#/modules/inquiry/services/changeEntitlements';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
 import { validateTokenWrite } from '#/modules/token/validations/validateTokenWrite';
 
-type HolderModel = 'Token' | 'Integration';
 type Holder = Record<string, unknown>;
 type Changes = Required<{ [K in keyof EntitlementChanges]: unknown[] }>;
 

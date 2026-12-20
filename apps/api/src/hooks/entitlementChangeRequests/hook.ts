@@ -18,12 +18,11 @@ import { chunk, groupBy, sortBy, uniqBy } from 'lodash-es';
 import { changedPairs, HOOK_FETCH_CHUNK_SIZE, UPDATE_ACTIONS } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
 import { cancelInquiry } from '#/modules/inquiry/services/cancelInquiry';
-import { holderModels } from '#/modules/inquiry/services/changeEntitlements';
+import { type HolderModel, holderModels } from '#/modules/inquiry/services/changeEntitlements';
 import type { ChangeEntitlementsContent } from '#/modules/inquiry/services/changeEntitlements/schema';
 import { inquiryTerminalStatuses } from '#/modules/inquiry/validations/validateInquiryStatus';
 
 type Row = Pick<Entitlement, 'id' | 'targetModel' | 'targetId' | 'deletedAt'>;
-type HolderModel = (typeof holderModels)[number];
 type HeldRow = Omit<Row, 'targetModel' | 'targetId'> & {
   targetModel: HolderModel;
   targetId: string;

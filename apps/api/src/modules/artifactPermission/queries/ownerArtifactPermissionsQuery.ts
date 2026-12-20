@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
-import { isBindableOwnerModel, type Prisma, polymorphicArmKeys } from '@template/db';
+import { isBindableOwnerModel, type Prisma, wherePolymorphicSideIsOneOf } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import type { ValidatedContext } from '#/lib/context/validatedRequestData';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
@@ -20,15 +20,11 @@ const granteeBranches = (c: ListContext): Prisma.ArtifactPermissionWhereInput[] 
     directGranteeWhere,
     {
       granteeModel: 'CustomerRelationship',
-      granteeCustomerRelationship: {
-        customerModel,
-        ...polymorphicArmKeys(
-          'CustomerRelationship',
-          'customerModel',
-          customerModel,
-          contextResource(c),
-        ),
-      },
+      granteeCustomerRelationship: wherePolymorphicSideIsOneOf(
+        'CustomerRelationship',
+        'customerModel',
+        [{ model: customerModel, id: contextResource<'user' | 'organization' | 'space'>(c).id }],
+      ),
     },
   ];
 };

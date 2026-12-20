@@ -19,6 +19,7 @@ import {
 import type { Inquiry, InquiryService } from '#/modules/inquiry/services/types';
 
 export const holderModels = ['Token', 'Integration'] as const;
+export type HolderModel = (typeof holderModels)[number];
 
 // why: the same check the writer runs, so a request the writer would refuse is refused when asked
 const validate = async (_inquiry: Partial<Inquiry>, content: ChangeEntitlementsContent) => {
