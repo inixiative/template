@@ -41,6 +41,17 @@ const assertMatchesSchema = async (environment: string, databaseUrl: string) => 
     }
     throw error;
   }
+  try {
+    await execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:verify'], {
+      encoding: 'utf-8',
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+    });
+  } catch (error) {
+    const detail = (error as ExecError).stderr || (error as ExecError).message;
+    throw new Error(
+      `The ${environment} database differs from prisma/ddl.ts. Deploy the current schema there (the pre-launch release pushes it), then launch.\n${detail}`,
+    );
+  }
 };
 
 const recordBaselineApplied = async (databaseUrl: string) => {

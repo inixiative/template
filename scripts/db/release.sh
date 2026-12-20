@@ -14,10 +14,10 @@ LAUNCHED="$(bun run "$ROOT_DIR/scripts/checkLaunched.ts")" || {
 }
 if [ "$LAUNCHED" = "true" ]; then
   echo "[release] Project launched — applying migrations (prisma migrate deploy)"
-  "$ROOT_DIR/scripts/db/run-prisma.sh" migrate deploy
+  bun run --cwd "$ROOT_DIR/packages/db" scripts/runPrisma.ts migrate deploy
 else
   echo "[release] Project pre-launch — pushing schema (prisma db push --accept-data-loss)"
-  "$ROOT_DIR/scripts/db/run-prisma.sh" db push --accept-data-loss
+  bun run --cwd "$ROOT_DIR/packages/db" scripts/runPrisma.ts db push --accept-data-loss
 fi
 
 # Idempotent seed: upserts non-prime entries (e.g. the platform admin user

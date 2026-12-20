@@ -4,8 +4,9 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ddl } from '@template/db/prisma/ddl';
 
 export const BASELINE_MIGRATION = '0_init';
 
@@ -43,17 +44,7 @@ export const createBaselineMigration = async (): Promise<'created' | 'exists'> =
   );
   if (diff.exitCode !== 0) throw new Error(`prisma migrate diff failed: ${diff.stderr.toString()}`);
 
-  const extensionsSql = readFileSync(join(packageRoot, 'prisma/extensions.sql'), 'utf-8').trim();
-  const diffSql = diff.stdout.toString();
-  let migrationSql = diffSql;
-  if (extensionsSql && !diffSql.includes(extensionsSql)) {
-    const createSchemaMatch = diffSql.match(
-      /^(?:--[^\n]*\n)*CREATE SCHEMA IF NOT EXISTS "public";\n/m,
-    );
-    migrationSql = createSchemaMatch
-      ? diffSql.replace(createSchemaMatch[0], () => `${createSchemaMatch[0]}\n${extensionsSql}\n`)
-      : `CREATE SCHEMA IF NOT EXISTS "public";\n\n${extensionsSql}\n\n${diffSql}`;
-  }
+  const migrationSql = ddl.composeMigrationSql(null, diff.stdout.toString());
 
   mkdirSync(baselineDir, { recursive: true });
   writeFileSync(join(baselineDir, 'migration.sql'), migrationSql);

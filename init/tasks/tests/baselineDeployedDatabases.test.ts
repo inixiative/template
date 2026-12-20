@@ -27,7 +27,11 @@ const testDatabaseUrl = (): string => {
 const adminUrl = testDatabaseUrl();
 
 const suffix = Date.now().toString(36);
-const databaseNames = { prod: `launch_prod_${suffix}`, staging: `launch_staging_${suffix}` };
+const databaseNames = {
+  prod: `launch_prod_${suffix}`,
+  staging: `launch_staging_${suffix}`,
+  shadow: `launch_shadow_${suffix}`,
+};
 const databaseUrl = (name: string) => {
   const url = new URL(adminUrl);
   url.pathname = `/${name}`;
@@ -36,6 +40,7 @@ const databaseUrl = (name: string) => {
 const databaseUrls: Record<string, string> = {
   prod: databaseUrl(databaseNames.prod),
   staging: databaseUrl(databaseNames.staging),
+  shadow: databaseUrl(databaseNames.shadow),
 };
 
 mock.module('../../api/fetchSecretOrThrow', () => ({
@@ -48,6 +53,12 @@ const { baselineDeployedDatabases } = await import('../baselineDeployedDatabases
 const migrationsDir = join(repoRoot, 'packages/db/prisma/migrations');
 const migrationsExisted = existsSync(migrationsDir);
 const admin = new Bun.SQL(adminUrl);
+
+const dbDeploy = (url: string) =>
+  execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:deploy'], {
+    encoding: 'utf-8',
+    env: { ...process.env, DATABASE_URL: url },
+  });
 
 const prisma = (args: string[], url: string) =>
   execFileAsync('bun', ['run', '--cwd', 'packages/db', 'prisma', ...args], {
@@ -104,25 +115,32 @@ describe('baselineDeployedDatabases', () => {
     expect(existsSync(join(migrationsDir, '0_init/migration.sql'))).toBe(true);
     expect(await appliedMigrations(databaseUrls.prod)).toEqual(['0_init']);
 
-    const deploy = await prisma(['migrate', 'deploy'], databaseUrls.prod);
+    const deploy = await dbDeploy(databaseUrls.prod);
     expect(deploy.stdout).toContain('No pending migrations to apply');
   }, 60_000);
 
   test('a database created after launch builds from the baseline', async () => {
-    const deploy = await prisma(['migrate', 'deploy'], databaseUrls.staging);
+    const deploy = await dbDeploy(databaseUrls.staging);
     expect(deploy.stdout).toContain('All migrations have been successfully applied');
-    await expect(
-      prisma(
-        [
-          'migrate',
-          'diff',
-          '--from-config-datasource',
-          '--to-schema',
-          'prisma/schema',
-          '--exit-code',
-        ],
-        databaseUrls.staging,
-      ),
-    ).resolves.toBeDefined();
+
+    // Proves 0_init/migration.sql is self-contained without runPrisma.ts pre-installing extensions (shadow DB replay).
+    const rawDeploy = await prisma(['migrate', 'deploy'], databaseUrls.shadow);
+    expect(rawDeploy.stdout).toContain('All migrations have been successfully applied');
+
+    for (const url of [databaseUrls.staging, databaseUrls.shadow]) {
+      await expect(
+        prisma(
+          [
+            'migrate',
+            'diff',
+            '--from-config-datasource',
+            '--to-schema',
+            'prisma/schema',
+            '--exit-code',
+          ],
+          url,
+        ),
+      ).resolves.toBeDefined();
+    }
   }, 60_000);
 });
