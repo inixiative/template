@@ -94,6 +94,6 @@ built; ideally it becomes the same channel, later.
       Organization or Space customer through its own channel; the user's session and own token
       receive it, a member token cannot subscribe (#220).
 - [ ] `perRecipient` is gone; the contacts stream (and any new stream) is named by content.
-- [ ] One recheck sweep covers channels and streams; a revoked token loses both within an interval.
+- [x] One periodic re-authorization covers channels and streams; a revoked token loses both within an interval.
 - [ ] WEBSOCKETS.md: everything a socket receives is content it subscribed to, authorized by the
       content's route.

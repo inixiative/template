@@ -52,7 +52,7 @@ describe('ws data streams across API instances (real Redis, one process per inst
 
   afterAll(() => cluster?.stop());
 
-  it('rejects a revoked user on both instances via a real worker DB mutation and rejects reopen', async () => {
+  it('rejects a stream whose token a worker revoked, on both instances, and rejects its reopen', async () => {
     const { context: revocable } = await createOrganizationUser({ role: 'member' });
     const { context: staying } = await createOrganizationUser(
       { role: 'member' },

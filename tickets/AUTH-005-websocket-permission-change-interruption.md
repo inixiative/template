@@ -8,7 +8,7 @@
 
 ## Overview
 
-The contacts stream is scaffolding for exercising the stream primitive. Permission-change interruption is deferred by the owner and does not block the current Template sync. Before a real permission-sensitive consumer uses streams, connect committed authorization changes to the existing app-event and WebSocket infrastructure.
+When someone's access may have changed, every API instance re-authorizes the affected open subscriptions right away and rejects the ones that fail. The 45-second periodic re-authorization stays as the backstop. See [When access changes](../docs/claude/WEBSOCKETS.md#when-access-changes).
 
 ## Definition of Done
 
@@ -21,5 +21,3 @@ The contacts stream is scaffolding for exercising the stream primitive. Permissi
 ## Coordination
 
 - [GitHub issue #126](https://github.com/inixiative/template/issues/126) is the external tracker.
-- [Unmerged PR #124](https://github.com/inixiative/template/pull/124) adds periodic reauthorization and credential-change cleanup. Coordinate with that work; event-driven interruption remains separate.
-- Main at `337ae572` clears authorization cache entries but does not interrupt existing streams. The review reproduction was a controlled lifecycle probe, not a production membership-removal test.

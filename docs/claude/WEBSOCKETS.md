@@ -241,7 +241,7 @@ answers `openRejected`.
 Open streams and subscribed channels are re-authorized. `startReauthorizeOpenSubscriptionsInterval` (started at API boot) re-probes
 every open stream and subscribed channel every 45 seconds through the cheap `x-auth-probe` path (middleware runs, the
 controller does not) with the connection's credential. A rejection closes the stream with
-`openRejected` or evicts the channel with `subscribeRejected`; a retryable status drops it with a retryable `error`. The re-authorization runs on each
+`openRejected` or rejects the channel with `subscribeRejected`; a retryable status drops it with a retryable `error`. The re-authorization runs on each
 connection's serialized queue and never queues a second re-authorization behind one that has not started. Its
 probes carry a server-only system probe secret that every rate limit exempts, so the re-authorization
 spends no caller's or organization's HTTP budget; client-driven opens and subscribes still count.

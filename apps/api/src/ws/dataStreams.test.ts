@@ -656,7 +656,7 @@ describe('data streams (real app)', () => {
       }
     });
 
-    it("re-authorizes one user for a user edit and everyone for that user's tenant rules", async () => {
+    it("publishes an access change for one user on a user edit and for everyone on that user's tenant rules", async () => {
       const publish = spyOn(redisPublisher(), 'publish');
       try {
         await db.user.update({ where: { id: member.id }, data: { name: 'Renamed' } });
