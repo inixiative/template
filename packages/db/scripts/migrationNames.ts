@@ -7,6 +7,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+export const BASELINE_MIGRATION = '0_init';
+
 export const migrationsDir = join(import.meta.dirname, '../prisma/migrations');
 
 export const migrationNames = (): string[] =>

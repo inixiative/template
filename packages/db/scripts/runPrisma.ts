@@ -9,7 +9,6 @@ import { constants as osConstants } from 'node:os';
 import { join } from 'node:path';
 import type { SqlConnection } from '@inixiative/prisma-ddl/postgresql';
 import { ddl } from '@template/db/prisma/ddl';
-import { isEqual } from 'lodash-es';
 import { Client } from 'pg';
 import { saveDdlDefinition, savedDdlDefinition } from './ddlDefinition';
 import { migrationNames, migrationsDir } from './migrationNames';
@@ -192,7 +191,8 @@ if (import.meta.main) {
   const databaseUrl = databaseUrlOrThrow(parsed.urlOverride);
   await withDdlConnection(databaseUrl, (connection) => ddl.ensureExtensions(connection));
 
-  if (parsed.subcommand === 'migrate dev' && !isEqual(savedDdlDefinition(), ddl.definition)) {
+  const ddlChange = ddl.migrationSqlParts(savedDdlDefinition());
+  if (parsed.subcommand === 'migrate dev' && (ddlChange.before || ddlChange.after)) {
     const createExitCode = createMigrationWithDdl(args, parsed.createOnly);
     if (createExitCode !== 0 || parsed.createOnly) process.exit(createExitCode);
   }

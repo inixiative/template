@@ -8,9 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ddl } from '@template/db/prisma/ddl';
 import { saveDdlDefinition } from './ddlDefinition';
-import { migrationNames, migrationsDir } from './migrationNames';
-
-export const BASELINE_MIGRATION = '0_init';
+import { BASELINE_MIGRATION, migrationNames, migrationsDir } from './migrationNames';
 
 const packageRoot = join(import.meta.dirname, '..');
 const baselineDir = join(migrationsDir, BASELINE_MIGRATION);

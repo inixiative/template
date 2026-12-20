@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ddlDefinitionPath } from '../../../packages/db/scripts/ddlDefinition';
+import { migrationNames, migrationsDir } from '../../../packages/db/scripts/migrationNames';
 import { execFileAsync } from '../../utils/exec';
 
 const repoRoot = join(import.meta.dirname, '../../..');
@@ -35,6 +37,7 @@ const databaseNames = {
   fresh: `launch_fresh_${suffix}`,
   replayed: `launch_replayed_${suffix}`,
   changed: `launch_changed_${suffix}`,
+  unchanged: `launch_unchanged_${suffix}`,
 };
 const databaseUrl = (name: keyof typeof databaseNames) => {
   const url = new URL(adminUrl);
@@ -50,8 +53,6 @@ mock.module('../../api/fetchSecretOrThrow', () => ({
 
 const { baselineDeployedDatabases } = await import('../baselineDeployedDatabases');
 
-const migrationsDir = join(repoRoot, 'packages/db/prisma/migrations');
-const ddlDefinitionPath = join(repoRoot, 'packages/db/prisma/ddl.definition.json');
 const migrationsExisted = existsSync(migrationsDir);
 const admin = new Bun.SQL(adminUrl);
 
@@ -63,6 +64,17 @@ const dbDeploy = (url: string) =>
     encoding: 'utf-8',
     env: { ...process.env, DATABASE_URL: url },
   });
+
+const dbMigrate = async (url: string, name: string) => {
+  const output: string[] = [];
+  // `prisma migrate dev` refuses to run without a terminal.
+  const migrate = Bun.spawn(['bun', 'run', '--cwd', 'packages/db', 'db:migrate', '--name', name], {
+    cwd: repoRoot,
+    env: { ...process.env, DATABASE_URL: url },
+    terminal: { data: (_terminal, data) => void output.push(Buffer.from(data).toString()) },
+  });
+  if ((await migrate.exited) !== 0) throw new Error(output.join(''));
+};
 
 const prisma = (args: string[], url: string) =>
   execFileAsync('bun', ['run', '--cwd', 'packages/db', 'prisma', ...args], {
@@ -160,27 +172,16 @@ describe('baselineDeployedDatabases', () => {
     await createBaseline();
     await dbDeploy(databaseUrl('changed'));
     const definition = readFileSync(ddlDefinitionPath, 'utf8');
-    const { namespace, schema } = JSON.parse(definition);
     const createdMigration = () =>
-      readdirSync(migrationsDir).find((name) => name.endsWith('_add_extensions'));
+      migrationNames().find((name) => name.endsWith('_add_extensions'));
 
     try {
       // As if the baseline had been written before ddl.ts declared its extensions.
-      writeFileSync(ddlDefinitionPath, JSON.stringify({ namespace, schema }));
-
-      const output: string[] = [];
-      // `prisma migrate dev` refuses to run without a terminal.
-      const migrate = Bun.spawn(
-        ['bun', 'run', '--cwd', 'packages/db', 'db:migrate', '--name', 'add_extensions'],
-        {
-          cwd: repoRoot,
-          env: { ...process.env, DATABASE_URL: databaseUrl('changed') },
-          terminal: { data: (_terminal, data) => void output.push(Buffer.from(data).toString()) },
-        },
+      writeFileSync(
+        ddlDefinitionPath,
+        JSON.stringify({ ...JSON.parse(definition), extensions: [] }),
       );
-      expect({ exitCode: await migrate.exited, output: output.join('') }).toMatchObject({
-        exitCode: 0,
-      });
+      await dbMigrate(databaseUrl('changed'), 'add_extensions');
 
       const migration = createdMigration();
       expect(readFileSync(join(migrationsDir, `${migration}/migration.sql`), 'utf8')).toContain(
@@ -191,6 +192,23 @@ describe('baselineDeployedDatabases', () => {
     } finally {
       const migration = createdMigration();
       if (migration) rmSync(join(migrationsDir, migration), { recursive: true });
+      writeFileSync(ddlDefinitionPath, definition);
+    }
+  }, 120_000);
+
+  test('a ddl.ts change that needs no SQL creates no migration', async () => {
+    await createBaseline();
+    await dbDeploy(databaseUrl('unchanged'));
+    const definition = readFileSync(ddlDefinitionPath, 'utf8');
+    const saved = JSON.parse(definition);
+
+    try {
+      // An extension ddl.ts no longer declares stays installed.
+      const extensions = [...saved.extensions, 'citext'];
+      writeFileSync(ddlDefinitionPath, JSON.stringify({ ...saved, extensions }));
+      await dbMigrate(databaseUrl('unchanged'), 'nothing_to_do');
+      expect(migrationNames()).toEqual(['0_init']);
+    } finally {
       writeFileSync(ddlDefinitionPath, definition);
     }
   }, 120_000);
