@@ -12,7 +12,7 @@ import {
   SPOOF_USER_EMAIL_HEADER,
   SPOOFED_USER_EMAIL_HEADER,
   SPOOFED_USER_ID_HEADER,
-} from '#/middleware/auth/spoofMiddleware';
+} from '#/lib/utils/spoofHeaders';
 import { normalizeEmail } from '#/modules/user/utils/normalizeEmail';
 import { resolveOperationRoute } from '#/ws/operationRoute';
 import { type RouteAccess, routeAccessOf } from '#/ws/routeAccess';
@@ -33,18 +33,28 @@ export const sanitizeWSHeaders = (headers: unknown): WSHeaders => {
   return out;
 };
 
-// why: spoofMiddleware falls back to the unspoofed actor when a spoof fails, so WS verifies its response headers.
-export const isSpoofHonoredByResponse = (
+const isSpoofHonoredByResponse = (
   headers: WSHeaders,
   res: Response,
-  expectedUserId?: string | null,
+  expectedUserId: string | null,
 ): boolean => {
   const spoofEmail = headers[SPOOF_USER_EMAIL_HEADER];
   if (!spoofEmail) return true;
   const honoredEmail = res.headers.get(SPOOFED_USER_EMAIL_HEADER);
   if (!honoredEmail || normalizeEmail(honoredEmail) !== normalizeEmail(spoofEmail)) return false;
-  if (expectedUserId && res.headers.get(SPOOFED_USER_ID_HEADER) !== expectedUserId) return false;
-  return true;
+  return !expectedUserId || res.headers.get(SPOOFED_USER_ID_HEADER) === expectedUserId;
+};
+
+// why: spoofMiddleware falls back to the unspoofed actor when a spoof fails, so a 2xx alone grants nothing.
+export const probeAccessOf = (
+  headers: WSHeaders,
+  res: Response,
+  expectedUserId: string | null,
+): ProbeAccess => {
+  const access = routeAccessOf(res.status);
+  return access === 'granted' && !isSpoofHonoredByResponse(headers, res, expectedUserId)
+    ? 'spoofRejected'
+    : access;
 };
 
 export type IdentityResolution =
@@ -71,10 +81,10 @@ const unauthenticatedIdentity = (headers: WSHeaders): IdentityResolution =>
 export const resolveIdentity = async (headers: WSHeaders): Promise<IdentityResolution> => {
   if (!headers.authorization) return unauthenticatedIdentity(headers);
   const res = await app.request('/api/v1/identify', { headers });
-  const access = routeAccessOf(res.status);
+  const access = probeAccessOf(headers, res, null);
   if (access === 'retryable') return { status: 'retryable' };
   if (access === 'rejected') return unauthenticatedIdentity(headers);
-  if (!isSpoofHonoredByResponse(headers, res)) return { status: 'spoofRejected' };
+  if (access === 'spoofRejected') return { status: 'spoofRejected' };
   const { data } = (await res.json()) as Identified;
   if (!data) return { status: 'anonymous' };
   return {
@@ -88,17 +98,14 @@ export const probeRouteAccess = async (
   route: ResolvedOperation | null,
   headers: WSHeaders,
   secret: string,
-  expectedUserId?: string | null,
+  expectedUserId: string | null,
 ): Promise<ProbeAccess> => {
   if (!route) return 'rejected';
   const res = await app.request(route.path, {
     method: route.method,
     headers: { ...headers, [AUTH_PROBE_HEADER]: secret },
   });
-  const access = routeAccessOf(res.status);
-  if (access === 'granted' && !isSpoofHonoredByResponse(headers, res, expectedUserId))
-    return 'spoofRejected';
-  return access;
+  return probeAccessOf(headers, res, expectedUserId);
 };
 
 const resolveChannelRoute = async (channel: string): Promise<ResolvedOperation | null> => {
@@ -109,17 +116,17 @@ const resolveChannelRoute = async (channel: string): Promise<ResolvedOperation |
 export const probeChannelAccess = async (
   headers: WSHeaders,
   channel: string,
-  expectedUserId?: string | null,
+  expectedUserId: string | null,
 ): Promise<ProbeAccess> =>
   probeRouteAccess(await resolveChannelRoute(channel), headers, AUTH_PROBE_SECRET, expectedUserId);
 
 export const canSubscribe = async (headers: WSHeaders, channel: string): Promise<boolean> =>
-  (await probeChannelAccess(headers, channel)) === 'granted';
+  (await probeChannelAccess(headers, channel, null)) === 'granted';
 
 export const reprobeChannelAccess = async (
   headers: WSHeaders,
   channel: string,
-  expectedUserId?: string | null,
+  expectedUserId: string | null,
 ): Promise<ProbeAccess> =>
   probeRouteAccess(
     await resolveChannelRoute(channel),

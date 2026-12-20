@@ -115,14 +115,10 @@ const dispatch = async (ws: WSSocket, msg: WSMessage): Promise<void> => {
         sendTo(ws, retryableErrorFrame(msg));
         return;
       }
-      if (access === 'spoofRejected') {
-        sendTo(ws, { type: 'subscribeRejected', channel: msg.channel });
-        rejectSpoofAndClearSocketIdentity(ws);
-        return;
-      }
       const indexed = filedUnder(ws, msg.channel);
       if (access !== 'granted' || !indexed) {
         sendTo(ws, { type: 'subscribeRejected', channel: msg.channel });
+        if (access === 'spoofRejected') rejectSpoofAndClearSocketIdentity(ws);
         return;
       }
       subscribeToChannel(ws, indexed);

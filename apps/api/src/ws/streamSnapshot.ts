@@ -5,8 +5,7 @@
  * @uses feature:auth
  */
 import { app } from '#/app';
-import { isSpoofHonoredByResponse, type ProbeAccess, type WSHeaders } from '#/ws/probe';
-import { routeAccessOf } from '#/ws/routeAccess';
+import { type ProbeAccess, probeAccessOf, type WSHeaders } from '#/ws/probe';
 import { resolveStreamRoute } from '#/ws/streamRoute';
 
 export type StreamRead =
@@ -17,13 +16,12 @@ export type StreamRead =
 export const fetchStreamSnapshot = async (
   headers: WSHeaders,
   stream: string,
-  expectedUserId?: string | null,
+  expectedUserId: string | null,
 ): Promise<StreamRead> => {
   const resolved = await resolveStreamRoute(stream);
   if (!resolved) return { access: 'rejected' };
   const res = await app.request(resolved.route.path, { headers });
-  const access = routeAccessOf(res.status);
+  const access = probeAccessOf(headers, res, expectedUserId);
   if (access !== 'granted') return { access };
-  if (!isSpoofHonoredByResponse(headers, res, expectedUserId)) return { access: 'spoofRejected' };
   return { access, payload: await res.json() };
 };

@@ -260,8 +260,9 @@ same re-authorization as the periodic sweep (`reauthorizeAffectedSubscriptions` 
 Any committed update or delete of an identity, membership, token, entitlement or artifact permission
 row counts; the hook keeps no list of access columns, because an extra re-check only costs a probe.
 Rollbacks, creates (access is additive, so a new row takes none away) and bookkeeping writes
-(`NOOP_FIELDS`, such as a token's `lastUsedAt`) publish nothing. Changed stored permission rules
-(`tenantPermissionRules`, `permissionRules`) count on any model that has them.
+(`NOOP_FIELDS`, such as a token's `lastUsedAt`) publish nothing. Changed per-row
+`permissionRules` count on any model that has the column. A new model that gives access, in template or a
+fork, goes in the hook's `affectedUserIdFieldByModel`; one left out waits for the periodic sweep.
 
 The message carries `affectedUserIds`. Spoofing sockets and userless (token) sockets are always
 re-checked, because their authority comes from an actor other than their `userId`. When the affected

@@ -15,11 +15,10 @@ import {
 } from '@template/db';
 import { isEqual, uniq } from 'lodash-es';
 import {
-  ALL_MUTATION_ACTIONS,
-  CREATE_ACTIONS,
   changedPairs,
   type HookRow,
   isDeleteAction,
+  UPDATE_AND_UPSERT_ACTIONS,
 } from '#/hooks/shared/hookRows';
 import { publishSocketAccessChange } from '#/ws/pubsub';
 
@@ -38,21 +37,23 @@ const affectedUserIdFieldByModel: {
   ArtifactPermission: 'granteeUserId',
 };
 
+const NO_RULES = [null, null];
+
 const affectedUserId = (userIdField: string | null, row: HookRow): string | null => {
   const id = userIdField && row[userIdField];
   return typeof id === 'string' ? id : null;
 };
 
 const storedRulesOf = (row?: HookRow) =>
-  !row || row.deletedAt ? null : (row.tenantPermissionRules ?? row.permissionRules ?? null);
+  row && !row.deletedAt
+    ? [row.tenantPermissionRules ?? null, row.permissionRules ?? null]
+    : NO_RULES;
 
 const collectSocketAccessChange = async (options: HookOptions) => {
-  // Access is additive, so a created row never takes any away from an open subscription.
-  if (CREATE_ACTIONS.includes(options.action)) return;
   const userIdField = affectedUserIdFieldByModel[options.model as keyof ModelTypeMap];
   for (const { previous, result } of changedPairs(options, { skipNoOp: true })) {
     if (options.action === DbAction.upsert && !previous) continue;
-    const rulesAfter = isDeleteAction(options.action) ? null : storedRulesOf(result);
+    const rulesAfter = isDeleteAction(options.action) ? NO_RULES : storedRulesOf(result);
     if (!isEqual(storedRulesOf(previous), rulesAfter)) {
       db.onCommitCollect('socketAccessChange', null, publishSocketAccessChange);
       continue;
@@ -69,11 +70,12 @@ const collectSocketAccessChange = async (options: HookOptions) => {
   }
 };
 
+// No creates: access is additive, so a new row never takes any away from an open subscription.
 export const registerSocketAccessChangeHook = () =>
   registerDbHook(
     'socketAccessChange',
     uniq([...Object.keys(affectedUserIdFieldByModel), ...PERMISSION_RULES_MODELS]),
     HookTiming.after,
-    ALL_MUTATION_ACTIONS,
+    [...UPDATE_AND_UPSERT_ACTIONS, DbAction.delete, DbAction.deleteMany],
     collectSocketAccessChange,
   );

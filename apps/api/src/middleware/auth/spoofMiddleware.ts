@@ -12,14 +12,15 @@ import { isSuperadmin } from '#/lib/context/isSuperadmin';
 import { setUserContext } from '#/lib/context/setUserContext';
 import { makeError } from '#/lib/errors';
 import { pendingTwoFactorAction } from '#/lib/twoFactor/pendingTwoFactorAction';
+import {
+  SPOOF_USER_EMAIL_HEADER,
+  SPOOFED_USER_EMAIL_HEADER,
+  SPOOFED_USER_ID_HEADER,
+  SPOOFING_USER_EMAIL_HEADER,
+} from '#/lib/utils/spoofHeaders';
 import { findUserByEmail, findUserWithRelations } from '#/modules/user/services/find';
 import { normalizeEmail } from '#/modules/user/utils/normalizeEmail';
 import type { AppEnv } from '#/types/appEnv';
-
-export const SPOOF_USER_EMAIL_HEADER = 'x-spoof-user-email';
-export const SPOOFING_USER_EMAIL_HEADER = 'x-spoofing-user-email';
-export const SPOOFED_USER_EMAIL_HEADER = 'x-spoofed-user-email';
-export const SPOOFED_USER_ID_HEADER = 'x-spoofed-user-id';
 
 export const spoofMiddleware = async (c: Context<AppEnv>, next: Next) => {
   // why: batch sub-requests inherit the parent batch's already-resolved identity and cannot re-spoof

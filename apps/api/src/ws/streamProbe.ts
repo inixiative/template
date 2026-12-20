@@ -11,7 +11,7 @@ import { resolveStreamRoute } from '#/ws/streamRoute';
 export const reprobeStreamAccess = async (
   headers: WSHeaders,
   stream: string,
-  expectedUserId?: string | null,
+  expectedUserId: string | null,
 ): Promise<ProbeAccess> => {
   const resolved = await resolveStreamRoute(stream);
   return probeRouteAccess(resolved?.route ?? null, headers, SYSTEM_PROBE_SECRET, expectedUserId);

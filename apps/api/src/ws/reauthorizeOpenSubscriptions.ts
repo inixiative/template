@@ -6,7 +6,7 @@
  */
 import { LogScope, log } from '@template/shared/logger';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
-import { SPOOF_USER_EMAIL_HEADER } from '#/middleware/auth/spoofMiddleware';
+import { SPOOF_USER_EMAIL_HEADER } from '#/lib/utils/spoofHeaders';
 import { reauthorizeSubscriptions } from '#/ws/reauthorizeSubscriptions';
 import { connectionsById, removeConnection } from '#/ws/registry';
 import type { WSSocket } from '#/ws/types';

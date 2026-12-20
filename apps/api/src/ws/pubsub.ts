@@ -136,7 +136,7 @@ export const initWebSocketPubSub = async (): Promise<void> => {
 };
 
 const publish = async (
-  message: Extract<PubSubMessage, { type: 'channel' | 'broadcast' }>,
+  message: Exclude<PubSubMessage, { type: 'stream' | 'streamResync' | 'socketAccessChange' }>,
 ): Promise<void> => {
   try {
     await redisPublisher().publish(WS_CHANNEL, JSON.stringify(message));
