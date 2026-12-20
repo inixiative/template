@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import crypto from 'node:crypto';
-import dns from 'node:dns/promises';
 import type { User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -15,6 +14,7 @@ import { setEnvOverride } from '@template/shared/utils';
 import { sendWebhook } from '#/jobs/handlers/sendWebhook';
 import { createTestApp } from '#tests/createTestApp';
 import { makeTestWorker } from '#tests/makeTestWorker';
+import { resolveEveryHostnameTo } from '#tests/utils/resolveEveryHostnameTo';
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -35,10 +35,6 @@ describe('sendWebhook handler', () => {
   const WEBHOOK_HOST = 'test-webhook.example';
   const WEBHOOK_ADDRESS = '93.184.216.34';
   const uniqueWebhookUrl = (suffix = '') => `https://${WEBHOOK_HOST}/${++testCounter}${suffix}`;
-  const resolveWebhookHostTo = (address: string) =>
-    spyOn(dns, 'lookup').mockImplementation((async () => [
-      { address, family: 4 },
-    ]) as unknown as typeof dns.lookup);
   const worker = makeTestWorker();
 
   beforeEach(async () => {
@@ -52,15 +48,15 @@ describe('sendWebhook handler', () => {
   beforeEach(() => {
     setEnvOverride('WEBHOOK_SIGNING_PRIVATE_KEY', privateKey);
     receivedWebhooks.length = 0;
-    resolveWebhookHostTo(WEBHOOK_ADDRESS);
-    spyOn(globalThis, 'fetch').mockImplementation(((url: string, init?: RequestInit) => {
-      const headers = Object.fromEntries(new Headers(init?.headers));
+    resolveEveryHostnameTo(WEBHOOK_ADDRESS);
+    spyOn(globalThis, 'fetch').mockImplementation((async (input: Request, init?: RequestInit) => {
+      const request = new Request(input, init);
       receivedWebhooks.push({
-        url,
-        body: init?.body ? JSON.parse(init.body as string) : null,
-        headers,
+        url: request.url,
+        body: await request.json(),
+        headers: Object.fromEntries(request.headers),
       });
-      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }) as typeof fetch);
   });
 
@@ -99,7 +95,6 @@ describe('sendWebhook handler', () => {
       expect(event?.error).toBeNull();
 
       expect(receivedWebhooks.length).toBe(1);
-      // why: the request goes to the address that was checked, under the subscription's hostname.
       expect(receivedWebhooks[0].url).toBe(testUrl.replace(WEBHOOK_HOST, WEBHOOK_ADDRESS));
       expect(receivedWebhooks[0].headers.host).toBe(WEBHOOK_HOST);
       // timestamp is carried through from the hook unchanged (passthrough, not re-stamped)
@@ -214,7 +209,7 @@ describe('sendWebhook handler', () => {
     });
 
     it('sends nothing to a hostname that resolves to a private address', async () => {
-      resolveWebhookHostTo('10.0.0.5');
+      resolveEveryHostnameTo('10.0.0.5');
       const { entity: sub } = await createWebhookSubscription({
         ownerModel: 'User',
         userId: user.id,

@@ -14,7 +14,7 @@ import type {
 import { log } from '@template/shared/logger';
 import { isFinalAttempt } from '#/jobs/isFinalAttempt';
 import type { JobHandler } from '#/jobs/types';
-import { fetchPublicUrl } from '#/lib/publicUrl/fetchPublicUrl';
+import { makePublicUrlFetch } from '#/lib/publicUrl/makePublicUrlFetch';
 import { isIntegrationRecordPoisoned } from '#/modules/integration/services/isIntegrationRecordPoisoned';
 import { poisonIntegrationRecord } from '#/modules/integration/services/poisonIntegrationRecord';
 
@@ -25,6 +25,8 @@ export type SendWebhookPayload = {
   data: Record<string, unknown>; // JSON payload to send
   timestamp: string; // ISO-8601 event time, stamped once at the hook
 };
+
+const webhookFetch = makePublicUrlFetch({ label: 'Webhook URL' });
 
 export const sendWebhook: JobHandler<SendWebhookPayload> = async (ctx, payload) => {
   const { subscriptionId, action, resourceId, data, timestamp } = payload;
@@ -66,17 +68,13 @@ export const sendWebhook: JobHandler<SendWebhookPayload> = async (ctx, payload) 
   let cause: unknown;
 
   try {
-    const response = await fetchPublicUrl(
-      subscription.url,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signature },
-        body: bodyJson,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(5000),
-      },
-      { label: 'Webhook URL' },
-    );
+    const response = await webhookFetch(subscription.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signature },
+      body: bodyJson,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5000),
+    });
     httpStatus = response.status;
 
     if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {

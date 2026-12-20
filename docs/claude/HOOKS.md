@@ -23,7 +23,7 @@
   - [How It Works](#how-it-works)
   - [Tenancy (AUTH-006 stopgap)](#tenancy-auth-006-stopgap)
   - [Webhook Payload](#webhook-payload)
-  - [Where a Delivery Is Sent](#where-a-delivery-is-sent)
+  - [Calling a Public URL](#calling-a-public-url)
   - [Retries](#retries)
   - [Circuit Breaker](#circuit-breaker)
   - [Poisoned Records](#poisoned-records)
@@ -145,7 +145,7 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `segmentMemberOwner` | A SegmentMember's customer relationship must belong to the segment's owner as its provider |
 | `softDeleteCascade` | Cascades `deletedAt` to owned children (`tombstoneChildren` in `apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts`; shared `deletedAt` timestamp = the revive group; revive matches it exactly). Revivals execute as a topological parents-before-children cascade (`reviveOrder` in `reviveGraph.ts`, `reviveCascade` in `reviveCascade.ts`) so multi-parent diamonds (e.g. `Integration` → `{ProjectIntegration, IntegrationResource}` → `ProjectIntegrationResource`, or `Organization` → `{OrganizationUser, Space}` → `SpaceUser`) revive every reachable parent before its join rows, require all applicable soft-deletable parents of each reviving child to be not-deleted (`parentRelations`), and defer post-revive repair hooks (`runAfterReviveCascade`, e.g. `ownerRootArtifact`) until soft-deletable descendants finish reviving. Each delete/revive behavior has its own registry, keyed by the child model: `HARD_DELETE_ON_TOMBSTONE` (`@template/db` registries) hard-deletes ephemeral or derived rows that must not survive a revive — `Session`, `WebhookSubscription`, `WebhookEvent`, `RuleReference`, `Flow`, `ArtifactPlacement`, `ArtifactAncestor`, `ArtifactEffectivePermission`; `REGENERATE_ON_REVIVE` rebuilds the derived ones (`RuleReference`, `ArtifactPlacement` placed fresh at root) when the parent is revived; `SINGLETON_ON_REVIVE` (`@template/db` registries, e.g. `ProjectIntegrationResource.isIdentity`; enforced by `reviveModelRows.ts`) locks candidate singleton scopes and demotes colliding conditional singletons on cascaded revive instead of failing with a unique constraint error while preserving non-colliding rows; `SKIP_REVIVE` (`@template/db` registries: `Token`, `TwoFactor`, `Passkey`) tombstones a row with its parent and never revives it (a grant has to be issued again), and the cascade never reaches its children (a token's entitlement rows stay dead); `CLOSE_ON_PARENT_DELETE` closes a child instead of burying it: its open rows get the close written and nothing is tombstoned, so every row stays as the record (an `Inquiry` whose party is tombstoned is canceled unless already decided), and every parent of such a model must be soft-delete; `CASCADE_EXEMPT` lists the reference relations that never cascade (every `Entitlement` source, every `RuleReference` target, `ResourceBinding.sourceArtifact`, `CustomerRelationship.customer*`); `validateDeleteBehavior` refuses an inconsistent registry or revivable-graph cycle at boot; `unclassifiedChildViolations` names a child of a soft-delete parent with none of these behaviours, which the cascade would leave not-deleted under a deleted parent ([DATABASE.md](DATABASE.md#soft-delete-cascade-every-child-is-classified)) |
 | `tagOwnerCategory` | A created Tag's ownerModel + FK must match its TagCategory's owner. A tag never moves: `tagCategoryId` is refused on update (422) and the owner fields are stripped |
-| `webhookSubscriptionUrl` | Holds every `WebhookSubscription` URL to `validatePublicUrl` on write (the URL policy alone, no DNS; see [Where a Delivery Is Sent](#where-a-delivery-is-sent)) |
+| `webhookSubscriptionUrl` | Holds every `WebhookSubscription` URL to `validatePublicUrl` on write (the public URL policy alone, no DNS; see [Calling a Public URL](#calling-a-public-url)) |
 | `webhooks` | Webhook delivery on mutations (post-commit) |
 
 `apps/api/src/hooks/falsePolymorphism/` lives under `hooks/` but is **not** a runtime hook — it's a pair of transformers (`toRules.ts`, `toImmutableFields.ts`) that inject polymorphism constraints into the rules and immutableFields registries at module load time.
@@ -278,17 +278,25 @@ A subscription receives a CustomerRelationship change when its owner (User, Orga
 
 Headers: `Content-Type: application/json`, `X-Webhook-Signature: <base64>`
 
-### Where a Delivery Is Sent
+### Calling a Public URL
 
 Call a URL the platform did not choose (a webhook subscription's, an integration's
-`configuration.url`) through `fetchPublicUrl` (`apps/api/src/lib/publicUrl/fetchPublicUrl.ts`),
-never a bare `fetch`. It applies the URL policy (`validatePublicUrl`: https, no localhost,
-`.internal`, `.local` or literal private address), resolves the hostname, refuses it when any
-address is private (`isPrivateAddress`), and sends the request to the address it checked, with the
-hostname kept for the `Host` header and the TLS certificate. Why the same call resolves and sends:
-a check followed by a separate `fetch` resolves the name twice, and a receiver who controls its DNS
-can answer the check with a public address and the request with an internal one. Redirects are
-never followed, because the next hop has not been checked. Local development checks nothing
+`configuration.url`) through a fetch made by `makePublicUrlFetch`
+(`apps/api/src/lib/publicUrl/makePublicUrlFetch.ts`), never a bare `fetch`. It takes what `fetch`
+takes, so it is also what a client that accepts a `fetch` is given:
+
+```ts
+const webhookFetch = makePublicUrlFetch({ label: 'Webhook URL' });
+await webhookFetch(subscription.url, { method: 'POST', body });
+```
+
+It applies the public URL policy (`validatePublicUrl`: https, no localhost, `.internal`, `.local`
+or literal private address), resolves the hostname, refuses it when any address is private
+(`isPrivateAddress`), and sends the request to the address it checked, with the hostname kept for
+the `Host` header and the TLS certificate. Why the same call resolves and sends: a check followed
+by a separate `fetch` resolves the name twice, and a receiver who controls its DNS can answer the
+check with a public address and the request with an internal one. Redirects are never followed,
+because the next hop has not been checked. Local development checks nothing
 (`isPublicUrlPolicyEnforced`), so a local receiver works.
 
 A refusal throws before anything is sent; `sendWebhook` records it like any other failure to reach

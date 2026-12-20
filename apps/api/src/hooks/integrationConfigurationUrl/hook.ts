@@ -1,11 +1,17 @@
 /**
  * @atlas
- * @kind handler
+ * @kind hook
  * @partOf feature:integrations
  * @uses infrastructure:prisma, primitive:errors
  */
 import { integrationBaseUrlSchema } from '@inixiative/integrations/resources/integrationBaseUrlSchema';
-import { DbAction, type HookOptions, HookTiming, registerDbHook } from '@template/db';
+import {
+  applyWriteDataOverPreviousRow,
+  DbAction,
+  type HookOptions,
+  HookTiming,
+  registerDbHook,
+} from '@template/db';
 import { castArray, get, isPlainObject, set } from 'lodash-es';
 import {
   type HookRow,
@@ -16,19 +22,19 @@ import {
 import { makeError } from '#/lib/errors';
 import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
-const URL_PATH = 'configuration.url';
+const configurationUrlPath = 'configuration.url';
 
-const storeCheckedUrl = (row: HookRow) => {
-  const url = get(row, URL_PATH);
+const replaceConfigurationUrlWithValidatedBaseUrl = (row: HookRow) => {
+  const url = get(row, configurationUrlPath);
   if (url === undefined || url === null) return;
   const parsed = integrationBaseUrlSchema.safeParse(url);
   if (!parsed.success)
     throw makeError({ status: 422, message: 'Integration URL is not a valid base URL' });
   validatePublicUrl(parsed.data, { label: 'Integration URL' });
-  set(row, URL_PATH, parsed.data);
+  set(row, configurationUrlPath, parsed.data);
 };
 
-const updateOf = ({ action, args }: HookOptions): unknown => {
+const updateDataOf = ({ action, args }: HookOptions): unknown => {
   const { data, update } = (args ?? {}) as { data?: unknown; update?: unknown };
   return action === DbAction.upsert ? update : data;
 };
@@ -40,14 +46,18 @@ export const registerIntegrationConfigurationUrlHook = () => {
     HookTiming.before,
     WRITE_ACTIONS,
     async (options) => {
-      for (const row of rowsBeingWritten(options)) storeCheckedUrl(row);
+      for (const row of rowsBeingWritten(options)) replaceConfigurationUrlWithValidatedBaseUrl(row);
 
       if (!UPDATE_AND_UPSERT_ACTIONS.includes(options.action)) return;
-      const update = updateOf(options);
-      if (!isPlainObject(update) || get(update, 'configuration') === undefined) return;
-      for (const previous of castArray(options.previous ?? [])) {
-        const previousUrl = get(previous, URL_PATH);
-        if (previousUrl && get(update, URL_PATH) !== previousUrl)
+      const updateData = updateDataOf(options);
+      if (!isPlainObject(updateData)) return;
+      for (const previous of castArray(options.previous ?? []) as HookRow[]) {
+        const previousUrl = get(previous, configurationUrlPath);
+        if (!previousUrl) continue;
+        const updated = applyWriteDataOverPreviousRow(previous, updateData as HookRow, {
+          model: 'Integration',
+        });
+        if (get(updated, configurationUrlPath) !== previousUrl)
           throw makeError({ status: 422, message: 'Integration URL cannot change once set' });
       }
     },
