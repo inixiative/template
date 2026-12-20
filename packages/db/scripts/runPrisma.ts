@@ -4,11 +4,15 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
+import { readFileSync, writeFileSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
 import { join } from 'node:path';
 import type { SqlConnection } from '@inixiative/prisma-ddl/postgresql';
 import { ddl } from '@template/db/prisma/ddl';
+import { isEqual } from 'lodash-es';
 import { Client } from 'pg';
+import { saveDdlDefinition, savedDdlDefinition } from './ddlDefinition';
+import { migrationNames, migrationsDir } from './migrationNames';
 
 const packageRoot = join(import.meta.dirname, '..');
 
@@ -149,6 +153,22 @@ const spawnPrismaCli = (args: readonly string[]): number =>
     }),
   );
 
+// Prisma writes the migration without applying it, so the managed DDL can join it first.
+const createMigrationWithDdl = (args: readonly string[], createOnly: boolean): number => {
+  const existing = migrationNames();
+  const exitCode = spawnPrismaCli(createOnly ? args : [...args, '--create-only']);
+  if (exitCode !== 0) return exitCode;
+
+  const created = migrationNames().find((name) => !existing.includes(name));
+  if (!created) throw new Error('prisma/ddl.ts changed, but Prisma created no migration for it.');
+
+  const migrationPath = join(migrationsDir, created, 'migration.sql');
+  const migrationSql = readFileSync(migrationPath, 'utf8');
+  writeFileSync(migrationPath, ddl.composeMigrationSql(savedDdlDefinition(), migrationSql));
+  saveDdlDefinition();
+  return 0;
+};
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const parsed = parsePrismaArgs(args);
@@ -171,6 +191,11 @@ if (import.meta.main) {
 
   const databaseUrl = databaseUrlOrThrow(parsed.urlOverride);
   await withDdlConnection(databaseUrl, (connection) => ddl.ensureExtensions(connection));
+
+  if (parsed.subcommand === 'migrate dev' && !isEqual(savedDdlDefinition(), ddl.definition)) {
+    const createExitCode = createMigrationWithDdl(args, parsed.createOnly);
+    if (createExitCode !== 0 || parsed.createOnly) process.exit(createExitCode);
+  }
 
   const exitCode = spawnPrismaCli(args);
   if (exitCode !== 0) process.exit(exitCode);
