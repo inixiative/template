@@ -692,6 +692,7 @@ The schema is `schemaMap` in `packages/permissions/src/rebac/schema.ts`, keyed b
 | `integrationRoleWrite`, `roleHeldAtOwner(at?)` | writing an integration's role; the role on the row held at its owner |
 | `actorMayCreateTokenAtOwnerWithRole`, `tokenAdministering` | `db:Token`'s `create`; its `manage`, which `read` and `delete` include |
 | `chainedStandardActions`, `ownerActions(rels?)` | the standard chain; the owner fan-out over it |
+| `partyActions(resource, axes)` | the same fan-out for a record between several equal parties: whoever may do it to any one party may do it to the record. Name the axes, since a side is not always a party (an inquiry's source and target hold different rights; an entitlement's are not parties) |
 
 `integrationRoleWrite` is a rule a validator checks, not a named action, so it cannot be granted as an entitlement. A member row's `changeEntitlements` and `delete` are named, so whoever holds one on a member, by role or by an entitlement on that member, may grant it there. Granting one across a tenant needs a `where` that names the members' role, and the writer must hold that role there: an admin may grant it over the members, never over the owners, and a grant naming no role is refused (`memberEntitlementActions.test.ts`).
 
