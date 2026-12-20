@@ -311,16 +311,16 @@ describe('artifact actions', () => {
         effectiveReadAccess: 'public',
       })
     ).entity;
-    await db.fileVersion.create({
-      data: {
-        artifactId: logo.id,
+    await createFileVersion(
+      {
         status: 'active',
         contentType: 'image/png',
         key: `objects/test-${logo.id}`,
         size: 64,
         sha256: 'a'.repeat(64),
       },
-    });
+      { artifact: logo },
+    );
     await createArtifactPlacement({
       artifactId: logo.id,
       containerArtifactId: hidden.id,
