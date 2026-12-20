@@ -8,13 +8,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ddl } from '@template/db/prisma/ddl';
 import { saveDdlDefinition } from './ddlDefinition';
-import { BASELINE_MIGRATION, migrationNames, migrationsDir } from './migrationNames';
+import { BASELINE_MIGRATION, fetchMigrationNames, migrationsDir } from './migrations';
 
 const packageRoot = join(import.meta.dirname, '..');
 const baselineDir = join(migrationsDir, BASELINE_MIGRATION);
 
 export const createBaselineMigration = async (): Promise<'created' | 'exists'> => {
-  const migrations = migrationNames();
+  const migrations = fetchMigrationNames();
   if (migrations.length === 1 && migrations[0] === BASELINE_MIGRATION) return 'exists';
   if (migrations.length > 0) {
     throw new Error(

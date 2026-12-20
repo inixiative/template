@@ -11,7 +11,7 @@ export const BASELINE_MIGRATION = '0_init';
 
 export const migrationsDir = join(import.meta.dirname, '../prisma/migrations');
 
-export const migrationNames = (): string[] =>
+export const fetchMigrationNames = (): string[] =>
   existsSync(migrationsDir)
     ? readdirSync(migrationsDir, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())

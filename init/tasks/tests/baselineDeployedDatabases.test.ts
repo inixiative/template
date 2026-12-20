@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ddlDefinitionPath } from '../../../packages/db/scripts/ddlDefinition';
-import { migrationNames, migrationsDir } from '../../../packages/db/scripts/migrationNames';
+import { fetchMigrationNames, migrationsDir } from '../../../packages/db/scripts/migrations';
 import { execFileAsync } from '../../utils/exec';
 
 const repoRoot = join(import.meta.dirname, '../../..');
@@ -32,12 +32,12 @@ const suffix = Date.now().toString(36);
 // Tests run in any order, so each reads and writes its own databases.
 const databaseNames = {
   pushed: `launch_pushed_${suffix}`,
-  refused: `launch_refused_${suffix}`,
+  unrecorded: `launch_unrecorded_${suffix}`,
   empty: `launch_empty_${suffix}`,
   fresh: `launch_fresh_${suffix}`,
   replayed: `launch_replayed_${suffix}`,
   changed: `launch_changed_${suffix}`,
-  unchanged: `launch_unchanged_${suffix}`,
+  noSqlNeeded: `launch_no_sql_needed_${suffix}`,
 };
 const databaseUrl = (name: keyof typeof databaseNames) => {
   const url = new URL(adminUrl);
@@ -98,13 +98,13 @@ const config = (stagingEnabled: boolean) => ({
 });
 
 beforeAll(async () => {
-  const { refused, ...created } = databaseNames;
+  const { unrecorded, ...created } = databaseNames;
   for (const name of Object.values(created)) await admin.unsafe(`CREATE DATABASE "${name}"`);
   await execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:push'], {
     encoding: 'utf-8',
     env: { ...process.env, DATABASE_URL: databaseUrl('pushed') },
   });
-  await admin.unsafe(`CREATE DATABASE "${refused}" TEMPLATE "${databaseNames.pushed}"`);
+  await admin.unsafe(`CREATE DATABASE "${unrecorded}" TEMPLATE "${databaseNames.pushed}"`);
 }, 60_000);
 
 afterAll(async () => {
@@ -120,14 +120,14 @@ afterAll(async () => {
 
 describe('baselineDeployedDatabases', () => {
   test('refuses a deployed database that differs from the schema, and records nothing', async () => {
-    deployedDatabases = { prod: 'refused', staging: 'empty' };
+    deployedDatabases = { prod: 'unrecorded', staging: 'empty' };
     await expect(baselineDeployedDatabases(config(true))).rejects.toThrow(
       'The staging database differs from prisma/schema',
     );
     expect(
-      await admin`SELECT 1 FROM pg_database WHERE datname = ${databaseNames.refused}`,
+      await admin`SELECT 1 FROM pg_database WHERE datname = ${databaseNames.unrecorded}`,
     ).toHaveLength(1);
-    await expect(appliedMigrations(databaseUrl('refused'))).rejects.toThrow();
+    await expect(appliedMigrations(databaseUrl('unrecorded'))).rejects.toThrow();
   }, 60_000);
 
   test('creates 0_init and records it as applied on a pushed database, idempotently', async () => {
@@ -173,7 +173,7 @@ describe('baselineDeployedDatabases', () => {
     await dbDeploy(databaseUrl('changed'));
     const definition = readFileSync(ddlDefinitionPath, 'utf8');
     const createdMigration = () =>
-      migrationNames().find((name) => name.endsWith('_add_extensions'));
+      fetchMigrationNames().find((name) => name.endsWith('_add_extensions'));
 
     try {
       // As if the baseline had been written before ddl.ts declared its extensions.
@@ -198,7 +198,7 @@ describe('baselineDeployedDatabases', () => {
 
   test('a ddl.ts change that needs no SQL creates no migration', async () => {
     await createBaseline();
-    await dbDeploy(databaseUrl('unchanged'));
+    await dbDeploy(databaseUrl('noSqlNeeded'));
     const definition = readFileSync(ddlDefinitionPath, 'utf8');
     const saved = JSON.parse(definition);
 
@@ -206,8 +206,8 @@ describe('baselineDeployedDatabases', () => {
       // An extension ddl.ts no longer declares stays installed.
       const extensions = [...saved.extensions, 'citext'];
       writeFileSync(ddlDefinitionPath, JSON.stringify({ ...saved, extensions }));
-      await dbMigrate(databaseUrl('unchanged'), 'nothing_to_do');
-      expect(migrationNames()).toEqual(['0_init']);
+      await dbMigrate(databaseUrl('noSqlNeeded'), 'nothing_to_do');
+      expect(fetchMigrationNames()).toEqual(['0_init']);
     } finally {
       writeFileSync(ddlDefinitionPath, definition);
     }
