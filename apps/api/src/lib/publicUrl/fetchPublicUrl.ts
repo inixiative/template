@@ -1,29 +1,26 @@
 /**
  * @atlas
  * @kind utils
- * @partOf feature:webhooks
+ * @partOf feature:webhooks, feature:integrations
  * @uses primitive:errors
  */
 import dns from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { sortBy } from 'lodash-es';
 import { makeError } from '#/lib/errors';
-import { hostnameOf } from '#/lib/webhooks/validators/hostnameOf';
-import { isEnforcedEnvironment } from '#/lib/webhooks/validators/isEnforcedEnvironment';
-import { isPrivateAddress } from '#/lib/webhooks/validators/isPrivateAddress';
-import {
-  type ValidateOptions,
-  validateWebhookUrl,
-} from '#/lib/webhooks/validators/validateWebhookUrl';
+import { hostnameOf } from '#/lib/publicUrl/hostnameOf';
+import { isPrivateAddress } from '#/lib/publicUrl/isPrivateAddress';
+import { isPublicUrlPolicyEnforced } from '#/lib/publicUrl/isPublicUrlPolicyEnforced';
+import { type PublicUrlOptions, validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
 export const fetchPublicUrl = async (
   url: string,
-  init: RequestInit = {},
-  { enforce = isEnforcedEnvironment(), label = 'URL' }: ValidateOptions = {},
+  init: RequestInit,
+  { label }: PublicUrlOptions,
 ): Promise<Response> => {
-  validateWebhookUrl(url, { enforce, label });
+  validatePublicUrl(url, { label });
   const request = { ...init, redirect: init.redirect === 'manual' ? 'manual' : 'error' } as const;
-  if (!enforce) return fetch(url, request);
+  if (!isPublicUrlPolicyEnforced()) return fetch(url, request);
 
   const target = new URL(url);
   const hostname = hostnameOf(target);

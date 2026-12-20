@@ -9,11 +9,11 @@ import {
   WebhookSubscriptionScalarSchema,
 } from '@template/db';
 import { z } from 'zod';
-import { validateWebhookUrl } from '#/lib/webhooks/validators/validateWebhookUrl';
+import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
 export const webhookUrlSchema = z.string().superRefine((url, ctx) => {
   try {
-    validateWebhookUrl(url);
+    validatePublicUrl(url, { label: 'Webhook URL' });
   } catch (error) {
     ctx.addIssue({
       code: 'custom',

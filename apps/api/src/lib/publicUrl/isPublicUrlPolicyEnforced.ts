@@ -1,13 +1,12 @@
 /**
  * @atlas
  * @kind utils
- * @partOf feature:webhooks
+ * @partOf feature:webhooks, feature:integrations
  * @uses infrastructure:env
  */
 import type { Env } from '#/config/env';
 
-// SSRF rules apply everywhere except local (where dev loops hit localhost). test enforces so the
-// rules are exercised as in prod. `?? true` keeps it fail-closed for any unexpected ENVIRONMENT.
+// why: local development calls localhost; test enforces so the policy is exercised as deployed.
 const enforcedEnvironments: Record<Env['ENVIRONMENT'], boolean> = {
   local: false,
   test: true,
@@ -16,5 +15,5 @@ const enforcedEnvironments: Record<Env['ENVIRONMENT'], boolean> = {
   prod: true,
 };
 
-export const isEnforcedEnvironment = (): boolean =>
+export const isPublicUrlPolicyEnforced = (): boolean =>
   enforcedEnvironments[process.env.ENVIRONMENT as Env['ENVIRONMENT']] ?? true;

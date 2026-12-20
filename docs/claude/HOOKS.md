@@ -134,7 +134,7 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `ownerRootArtifact` | Eagerly provisions an `ArtifactKind.root` container whenever a `User`, `Organization`, `Space`, `OrganizationUser`, or `SpaceUser` is created (not soft-deleted) or revived ([ARTIFACTS.md](ARTIFACTS.md)) |
 | `preventHardDelete` | Blocks `delete` / `deleteMany` on models that should only be soft-deleted |
 | `defaultIntegrationFamilies` | Creates one family of each `DEFAULT_INTEGRATION_FAMILIES` key for every new integration owner (`User`, `Organization`, `OrganizationUser`, `Space`, `SpaceUser`) (`apps/api/src/hooks/defaultIntegrationFamilies/hook.ts`) |
-| `integrationConfigurationUrl` | On every `Integration` write that carries `configuration.url` (Archive today; any provider whose catalog configuration has a `url`): stores the URL as `integrationBaseUrlSchema` (`@inixiative/integrations`) parses it, so the stored value always ends in one slash and a relative join keeps its path, and holds it to `validateWebhookUrl`. Once a row has a URL, an update that changes or clears it is refused (422 `Integration URL cannot change once set`), comparing parsed forms. Why: the integration's stored credentials are sent to that URL, so moving it would hand them to a new destination; a different destination is a new integration (`apps/api/src/hooks/integrationConfigurationUrl/hook.ts`) |
+| `integrationConfigurationUrl` | Holds an `Integration`'s `configuration.url`: stored as `integrationBaseUrlSchema` (`@inixiative/integrations`) parses it, held to `validatePublicUrl`, and refused once set if an update changes or clears it (422). Why: the integration's stored credentials are sent to that URL, so moving it would hand them to a new destination; a different destination is a new integration (`apps/api/src/hooks/integrationConfigurationUrl/hook.ts`) |
 | `integrationFamilyMembership` | Refuses an `Integration` create or upsert whose family (`integrationFamilyId` or a nested `integrationFamily: { connect }`) is missing, has another owner (owner model and every `polymorphicKeyColumns` key must match), or is not the family the catalog names for the integration's provider (`apps/api/src/hooks/integrationFamilyMembership/hook.ts`) |
 | `projectIntegrationOwner` | Enforces tenant-boundary ownership (same organization, same user for personal, same space for space-scoped integrations) on `ProjectIntegration` creates and upserts (`apps/api/src/hooks/projectIntegrationOwner/hook.ts`) |
 | `projectIntegrationResource` | Cross-table consistency check on `ProjectIntegrationResource` writes delegating to `validateProjectIntegrationResources` (verifies `Project`, `IntegrationResource`, and optional `ProjectIntegration` belong to the same `Project` and `Integration` under the default deletion scope; immutability and `isIdentity` rules live in `immutableFields` and `rules`) (`apps/api/src/hooks/projectIntegrationResource/hook.ts`) |
@@ -145,7 +145,7 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `segmentMemberOwner` | A SegmentMember's customer relationship must belong to the segment's owner as its provider |
 | `softDeleteCascade` | Cascades `deletedAt` to owned children (`tombstoneChildren` in `apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts`; shared `deletedAt` timestamp = the revive group; revive matches it exactly). Revivals execute as a topological parents-before-children cascade (`reviveOrder` in `reviveGraph.ts`, `reviveCascade` in `reviveCascade.ts`) so multi-parent diamonds (e.g. `Integration` → `{ProjectIntegration, IntegrationResource}` → `ProjectIntegrationResource`, or `Organization` → `{OrganizationUser, Space}` → `SpaceUser`) revive every reachable parent before its join rows, require all applicable soft-deletable parents of each reviving child to be not-deleted (`parentRelations`), and defer post-revive repair hooks (`runAfterReviveCascade`, e.g. `ownerRootArtifact`) until soft-deletable descendants finish reviving. Each delete/revive behavior has its own registry, keyed by the child model: `HARD_DELETE_ON_TOMBSTONE` (`@template/db` registries) hard-deletes ephemeral or derived rows that must not survive a revive — `Session`, `WebhookSubscription`, `WebhookEvent`, `RuleReference`, `Flow`, `ArtifactPlacement`, `ArtifactAncestor`, `ArtifactEffectivePermission`; `REGENERATE_ON_REVIVE` rebuilds the derived ones (`RuleReference`, `ArtifactPlacement` placed fresh at root) when the parent is revived; `SINGLETON_ON_REVIVE` (`@template/db` registries, e.g. `ProjectIntegrationResource.isIdentity`; enforced by `reviveModelRows.ts`) locks candidate singleton scopes and demotes colliding conditional singletons on cascaded revive instead of failing with a unique constraint error while preserving non-colliding rows; `SKIP_REVIVE` (`@template/db` registries: `Token`, `TwoFactor`, `Passkey`) tombstones a row with its parent and never revives it (a grant has to be issued again), and the cascade never reaches its children (a token's entitlement rows stay dead); `CLOSE_ON_PARENT_DELETE` closes a child instead of burying it: its open rows get the close written and nothing is tombstoned, so every row stays as the record (an `Inquiry` whose party is tombstoned is canceled unless already decided), and every parent of such a model must be soft-delete; `CASCADE_EXEMPT` lists the reference relations that never cascade (every `Entitlement` source, every `RuleReference` target, `ResourceBinding.sourceArtifact`, `CustomerRelationship.customer*`); `validateDeleteBehavior` refuses an inconsistent registry or revivable-graph cycle at boot; `unclassifiedChildViolations` names a child of a soft-delete parent with none of these behaviours, which the cascade would leave not-deleted under a deleted parent ([DATABASE.md](DATABASE.md#soft-delete-cascade-every-child-is-classified)) |
 | `tagOwnerCategory` | A created Tag's ownerModel + FK must match its TagCategory's owner. A tag never moves: `tagCategoryId` is refused on update (422) and the owner fields are stripped |
-| `webhookSubscriptionUrl` | Holds every `WebhookSubscription` URL to `validateWebhookUrl` on write (the URL policy alone, no DNS; see [Where a Delivery Is Sent](#where-a-delivery-is-sent)) |
+| `webhookSubscriptionUrl` | Holds every `WebhookSubscription` URL to `validatePublicUrl` on write (the URL policy alone, no DNS; see [Where a Delivery Is Sent](#where-a-delivery-is-sent)) |
 | `webhooks` | Webhook delivery on mutations (post-commit) |
 
 `apps/api/src/hooks/falsePolymorphism/` lives under `hooks/` but is **not** a runtime hook — it's a pair of transformers (`toRules.ts`, `toImmutableFields.ts`) that inject polymorphism constraints into the rules and immutableFields registries at module load time.
@@ -280,17 +280,16 @@ Headers: `Content-Type: application/json`, `X-Webhook-Signature: <base64>`
 
 ### Where a Delivery Is Sent
 
-A URL the platform did not choose (a webhook subscription, an integration's `configuration.url`) is
-called through `fetchPublicUrl` (`apps/api/src/lib/webhooks/validators/fetchPublicUrl.ts`), never a
-bare `fetch`. It applies the URL policy (`validateWebhookUrl`: https, no localhost, `.internal`,
-`.local` or literal private address), resolves the hostname, refuses it when any address is private
-(`isPrivateAddress`), and sends the request to the address it checked, with the hostname kept for
-the `Host` header and the TLS certificate. Why the same call resolves and sends: a check followed
-by a separate `fetch` resolves the name twice, and a receiver who controls its DNS can answer the
-check with a public address and the request with an internal one. Redirects are never followed
-(`redirect: 'manual'` hands the 3xx back, anything else is an error), because the next hop has not
-been checked. Local development (`isEnforcedEnvironment()` false) checks nothing, so a local
-receiver works.
+Call a URL the platform did not choose (a webhook subscription's, an integration's
+`configuration.url`) through `fetchPublicUrl` (`apps/api/src/lib/publicUrl/fetchPublicUrl.ts`),
+never a bare `fetch`. It applies the URL policy (`validatePublicUrl`: https, no localhost,
+`.internal`, `.local` or literal private address), resolves the hostname, refuses it when any
+address is private (`isPrivateAddress`), and sends the request to the address it checked, with the
+hostname kept for the `Host` header and the TLS certificate. Why the same call resolves and sends:
+a check followed by a separate `fetch` resolves the name twice, and a receiver who controls its DNS
+can answer the check with a public address and the request with an internal one. Redirects are
+never followed, because the next hop has not been checked. Local development checks nothing
+(`isPublicUrlPolicyEnforced`), so a local receiver works.
 
 A refusal throws before anything is sent; `sendWebhook` records it like any other failure to reach
 the receiver.

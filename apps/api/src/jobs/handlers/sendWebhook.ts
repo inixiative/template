@@ -14,7 +14,7 @@ import type {
 import { log } from '@template/shared/logger';
 import { isFinalAttempt } from '#/jobs/isFinalAttempt';
 import type { JobHandler } from '#/jobs/types';
-import { fetchPublicUrl } from '#/lib/webhooks/validators/fetchPublicUrl';
+import { fetchPublicUrl } from '#/lib/publicUrl/fetchPublicUrl';
 import { isIntegrationRecordPoisoned } from '#/modules/integration/services/isIntegrationRecordPoisoned';
 import { poisonIntegrationRecord } from '#/modules/integration/services/poisonIntegrationRecord';
 

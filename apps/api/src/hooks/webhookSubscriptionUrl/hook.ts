@@ -6,7 +6,7 @@
  */
 import { DbAction, HookTiming, registerDbHook } from '@template/db';
 import { castArray } from 'lodash-es';
-import { validateWebhookUrl } from '#/lib/webhooks/validators/validateWebhookUrl';
+import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
 // SSRF guard on every WebhookSubscription write: reject URLs targeting a private/internal
 // address at create/update time (sync policy only — no DNS, no per-write latency).
@@ -30,7 +30,7 @@ export const registerWebhookSubscriptionUrlHook = () => {
       };
       for (const payload of [data, create, update].flatMap((d) => castArray(d))) {
         const url = (payload as { url?: unknown } | undefined)?.url;
-        if (typeof url === 'string') validateWebhookUrl(url);
+        if (typeof url === 'string') validatePublicUrl(url, { label: 'Webhook URL' });
       }
     },
   );

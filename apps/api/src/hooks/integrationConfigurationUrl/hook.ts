@@ -14,19 +14,18 @@ import {
   WRITE_ACTIONS,
 } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
-import { validateWebhookUrl } from '#/lib/webhooks/validators/validateWebhookUrl';
+import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
 
 const URL_PATH = 'configuration.url';
-
-const storedUrl = (row: unknown) => integrationBaseUrlSchema.safeParse(get(row, URL_PATH)).data;
 
 const storeCheckedUrl = (row: HookRow) => {
   const url = get(row, URL_PATH);
   if (url === undefined || url === null) return;
-  const stored = storedUrl(row);
-  if (!stored) throw makeError({ status: 422, message: 'Integration URL is not a valid base URL' });
-  validateWebhookUrl(stored, { label: 'Integration URL' });
-  set(row, URL_PATH, stored);
+  const parsed = integrationBaseUrlSchema.safeParse(url);
+  if (!parsed.success)
+    throw makeError({ status: 422, message: 'Integration URL is not a valid base URL' });
+  validatePublicUrl(parsed.data, { label: 'Integration URL' });
+  set(row, URL_PATH, parsed.data);
 };
 
 const updateOf = ({ action, args }: HookOptions): unknown => {
@@ -47,12 +46,9 @@ export const registerIntegrationConfigurationUrlHook = () => {
       const update = updateOf(options);
       if (!isPlainObject(update) || get(update, 'configuration') === undefined) return;
       for (const previous of castArray(options.previous ?? [])) {
-        const previousUrl = storedUrl(previous);
-        if (previousUrl && storedUrl(update) !== previousUrl)
-          throw makeError({
-            status: 422,
-            message: 'Integration URL cannot change once set',
-          });
+        const previousUrl = get(previous, URL_PATH);
+        if (previousUrl && get(update, URL_PATH) !== previousUrl)
+          throw makeError({ status: 422, message: 'Integration URL cannot change once set' });
       }
     },
   );
