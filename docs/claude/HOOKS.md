@@ -311,6 +311,11 @@ the policy (`validatePublicUrl` alone, no DNS) on every write, so a URL that cou
 is refused with a 422 when it is stored. A new stored URL is one registry entry: no hook of its own
 and no check in its route schema.
 
+List only a URL that must be public. A URL that may be local is left out of the registry and
+nothing checks it; the hook never branches on which row it is. An entry holds its path on every row
+of the model (`Integration.configuration.url` is every provider's), so a value that may be local is
+stored at a path the registry does not list.
+
 ```ts
 export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlEntry[]>> = {
   Integration: [
