@@ -7,7 +7,7 @@ import {
   createWebhookSubscription,
 } from '@template/db/test';
 import { registerHooks } from '#/hooks';
-import { PublicUrlRegistry } from '#/hooks/publicUrl/registry';
+import { PUBLIC_URL_MODELS } from '#/hooks/publicUrl/registry';
 import { namesColumnOrPathIntoJsonColumn } from '#tests/utils/namesColumnOrPathIntoJsonColumn';
 
 beforeEach(() => {
@@ -21,7 +21,7 @@ afterEach(async () => {
 
 describe('publicUrl hook', () => {
   it('names a column, or a path into a Json column, in every registry entry', () => {
-    const misnamed = Object.entries(PublicUrlRegistry).flatMap(([model, publicUrlEntries]) =>
+    const misnamed = Object.entries(PUBLIC_URL_MODELS).flatMap(([model, publicUrlEntries]) =>
       publicUrlEntries
         .filter(({ path }) => !namesColumnOrPathIntoJsonColumn(model, path))
         .map(({ path }) => `${model}.${path}`),

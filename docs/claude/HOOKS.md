@@ -136,7 +136,7 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `ownerRootArtifact` | Eagerly provisions an `ArtifactKind.root` container whenever a `User`, `Organization`, `Space`, `OrganizationUser`, or `SpaceUser` is created (not soft-deleted) or revived ([ARTIFACTS.md](ARTIFACTS.md)) |
 | `preventHardDelete` | Blocks `delete` / `deleteMany` on models that should only be soft-deleted |
 | `defaultIntegrationFamilies` | Creates one family of each `DEFAULT_INTEGRATION_FAMILIES` key for every new integration owner (`User`, `Organization`, `OrganizationUser`, `Space`, `SpaceUser`) (`apps/api/src/hooks/defaultIntegrationFamilies/hook.ts`) |
-| `publicUrl` | Holds every path in `PublicUrlRegistry` to `validatePublicUrl` on write, stored as the entry's `urlSchema` parses it ([Storing a Public URL](#storing-a-public-url)) |
+| `publicUrl` | Holds every path in `PUBLIC_URL_MODELS` to `validatePublicUrl` on write, stored as the entry's `urlSchema` parses it ([Storing a Public URL](#storing-a-public-url)) |
 | `integrationFamilyMembership` | Refuses an `Integration` create or upsert whose family (`integrationFamilyId` or a nested `integrationFamily: { connect }`) is missing, has another owner (owner model and every `polymorphicKeyColumns` key must match), or is not the family the catalog names for the integration's provider (`apps/api/src/hooks/integrationFamilyMembership/hook.ts`) |
 | `projectIntegrationOwner` | Enforces tenant-boundary ownership (same organization, same user for personal, same space for space-scoped integrations) on `ProjectIntegration` creates and upserts (`apps/api/src/hooks/projectIntegrationOwner/hook.ts`) |
 | `projectIntegrationResource` | Cross-table consistency check on `ProjectIntegrationResource` writes delegating to `validateProjectIntegrationResources` (verifies `Project`, `IntegrationResource`, and optional `ProjectIntegration` belong to the same `Project` and `Integration` under the default deletion scope; immutability and `isIdentity` rules live in `immutableFields` and `rules`) (`apps/api/src/hooks/projectIntegrationResource/hook.ts`) |
@@ -305,7 +305,7 @@ the receiver.
 
 ### Storing a Public URL
 
-A model that stores such a URL lists its path in `PublicUrlRegistry`
+A model that stores such a URL lists its path in `PUBLIC_URL_MODELS`
 (`apps/api/src/hooks/publicUrl/registry.ts`), and the `publicUrl` hook holds every listed path to
 the policy (`validatePublicUrl` alone, no DNS) on every write, so a URL that could never be called
 is refused with a 422 when it is stored. A new stored URL is one registry entry: no hook of its own
@@ -318,7 +318,7 @@ branches on which row it is. An entry holds its path on every row of the model
 path the registry does not list.
 
 ```ts
-export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlEntry[]>> = {
+export const PUBLIC_URL_MODELS: Partial<Record<ModelName, PublicUrlEntry[]>> = {
   Integration: [
     { path: 'configuration.url', label: 'Integration URL', urlSchema: integrationBaseUrlSchema },
   ],

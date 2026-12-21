@@ -14,7 +14,7 @@ export type PublicUrlEntry = {
   urlSchema?: z.ZodType<string>;
 };
 
-export const PublicUrlRegistry: Partial<Record<ModelName, PublicUrlEntry[]>> = {
+export const PUBLIC_URL_MODELS: Partial<Record<ModelName, PublicUrlEntry[]>> = {
   Integration: [
     { path: 'configuration.url', label: 'Integration URL', urlSchema: integrationBaseUrlSchema },
   ],

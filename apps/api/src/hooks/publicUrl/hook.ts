@@ -7,7 +7,7 @@
 import { applyWriteDataOverPreviousRow, HookTiming, registerDbHook } from '@template/db';
 import { get, set } from 'lodash-es';
 import { z } from 'zod';
-import { type PublicUrlEntry, PublicUrlRegistry } from '#/hooks/publicUrl/registry';
+import { PUBLIC_URL_MODELS, type PublicUrlEntry } from '#/hooks/publicUrl/registry';
 import { rowsBeingWritten, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { validatePublicUrl } from '#/lib/publicUrl/validatePublicUrl';
@@ -28,11 +28,11 @@ const normalizePublicUrl = (
 export const registerPublicUrlHook = () => {
   registerDbHook(
     'publicUrl',
-    Object.keys(PublicUrlRegistry),
+    Object.keys(PUBLIC_URL_MODELS),
     HookTiming.before,
     WRITE_ACTIONS,
     async (options) => {
-      const publicUrlEntries = PublicUrlRegistry[options.model] ?? [];
+      const publicUrlEntries = PUBLIC_URL_MODELS[options.model] ?? [];
       for (const row of rowsBeingWritten(options)) {
         const projected = applyWriteDataOverPreviousRow(undefined, row, { model: options.model });
         for (const publicUrlEntry of publicUrlEntries) {
