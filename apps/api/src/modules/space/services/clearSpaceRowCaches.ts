@@ -4,7 +4,7 @@
  * @partOf feature:tenancy, primitive:caching
  * @uses infrastructure:prisma
  */
-import { db, type Prisma } from '@template/db';
+import { db, type Prisma, wherePolymorphicSideIsOneOf } from '@template/db';
 import { cacheKeysByModel } from '#/hooks/cache/constants/cacheKeysByModel';
 import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
 import { spaceKeyColumns } from '#/modules/space/services/spaceKeyColumns';
@@ -27,8 +27,13 @@ export const clearSpaceRowCaches = async (spaceId: string, organizationId: strin
       artifactPermission: {
         OR: [
           { granteeSpaceId: spaceId },
-          { granteeCustomerRelationship: { customerSpaceId: spaceId } },
-          { granteeCustomerRelationship: { providerSpaceId: spaceId } },
+          {
+            granteeCustomerRelationship: wherePolymorphicSideIsOneOf(
+              'CustomerRelationship',
+              ['customerModel', 'providerModel'],
+              [{ model: 'Space', id: spaceId }],
+            ),
+          },
         ],
       },
     },

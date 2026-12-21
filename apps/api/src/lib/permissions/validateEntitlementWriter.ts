@@ -5,9 +5,7 @@
  * @uses infrastructure:prisma
  */
 import { type HydratedRecord, hydrate } from '@template/db';
-import { type Permix, TokenAction } from '@template/permissions';
-import { check } from '@template/permissions/rebac';
-import { makeError } from '#/lib/errors';
+import type { Permix } from '@template/permissions';
 import type { EntitlementChanges } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
 import type { RequestableHolderModel } from '#/modules/inquiry/services/changeEntitlements';
@@ -17,14 +15,10 @@ import { validateTokenWrite } from '#/modules/token/validations/validateTokenWri
 type Holder = Record<string, unknown>;
 type Changes = Required<{ [K in keyof EntitlementChanges]: unknown[] }>;
 
-const validateTokenWriter = async (writer: Permix, token: Holder, { add, remove }: Changes) => {
-  const row = await hydrate('token', token as HydratedRecord);
-  if (add.length) {
-    await validateTokenWrite(writer, token);
-    validateDelegateRole(row);
-  }
-  if (remove.length && !check(writer, 'token', row, TokenAction.delete))
-    throw makeError({ status: 403, message: 'Access denied' });
+const validateTokenWriter = async (writer: Permix, token: Holder, { add }: Changes) => {
+  if (!add.length) return;
+  await validateTokenWrite(writer, token);
+  validateDelegateRole(await hydrate('token', token as HydratedRecord));
 };
 
 const holderWriters: Record<
@@ -35,7 +29,7 @@ const holderWriters: Record<
   Integration: (writer, integration) => validateIntegrationRole(writer, integration),
 };
 
-/** Whether this writer may change a token's or an integration's entitlements; the `changeEntitlements` service then checks each added entry. */
+/** Whether this writer may add to a token's or change an integration's entitlements; the `changeEntitlements` service then checks each added entry. Removing from a token takes `delete` on it, at its route or as the inquiry's `resolve` level. */
 export const validateEntitlementWriter = async (
   writer: Permix,
   model: RequestableHolderModel,

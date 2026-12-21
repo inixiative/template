@@ -5,7 +5,7 @@
  * @uses primitive:authz, infrastructure:prisma
  */
 import { db, rowPolymorphicAxisPointsAt } from '@template/db';
-import { toEntitlementEntry } from '@template/permissions';
+import { INQUIRY_TYPES, toEntitlementEntry } from '@template/permissions';
 import { entitlementProblem } from '@template/permissions/rebac';
 import { makeError } from '#/lib/errors';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
@@ -18,8 +18,10 @@ import {
 } from '#/modules/inquiry/services/changeEntitlements/schema';
 import type { Inquiry, InquiryService } from '#/modules/inquiry/services/types';
 
-export const requestableHolderModels = ['Token', 'Integration'] as const;
-export type RequestableHolderModel = (typeof requestableHolderModels)[number];
+export type RequestableHolderModel =
+  (typeof INQUIRY_TYPES.changeEntitlements.targets)[number]['model'];
+export const requestableHolderModels: readonly RequestableHolderModel[] =
+  INQUIRY_TYPES.changeEntitlements.targets.map(({ model }) => model);
 
 // why: the same check the writer runs, so a request the writer would refuse is refused when asked
 const validate = async (_inquiry: Partial<Inquiry>, content: ChangeEntitlementsContent) => {
