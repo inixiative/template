@@ -377,9 +377,15 @@ enum InquiryType {
 
 ### Trigram Search Indexes
 
-Searchable text columns (`User.{email,name,displayName}`, `Organization.{name,slug}`, `Space.{name,slug}`, `Project.name`, `Contact.{valueKey,label}`, `Artifact.name`, `Integration.name`, `IntegrationFamily.name`, `IntegrationResource.name`, `Segment.{name,description}`, `Setting.{key,valueText}`, `Tag.name`, `TagCategory.name`, `EmailTemplate.{name,subject,slug}`, `EmailComponent.slug`, `Token.name`) carry PostgreSQL trigram GIN indexes (`pg_trgm`, using `@@index([column(ops: raw("gin_trgm_ops"))], type: Gin, map: "<Model>_<column>_trgm_idx")`) so case-insensitive `contains` (`ILIKE '%…%'`) and trigram similarity queries can use an index instead of scanning the table. Those columns are registered once in `TRIGRAM_FIELDS` (`packages/db/src/registries/trigramFields.ts`), which is asserted against live `pg_indexes` in `packages/db/src/test/trigramIndexes.test.ts`.
+A searchable String column (one the route's filter lens lets callers filter) that has a PostgreSQL trigram GIN index (`pg_trgm`, operator class `gin_trgm_ops`) accepts the `similar` and `wordSimilar` search operators, and its case-insensitive `contains` (`ILIKE '%…%'`) can use the index instead of scanning the table. Declare the index on the model:
 
-`packages/db/src/client.ts` configures the client via `withRawWhere` from `@inixiative/prisma-raw-where`, and `trigramFieldFilter` (`packages/db/src/utils/trigramFieldFilter.ts`) compiles opted-in `similar` (`%`, full-string) and `wordSimilar` (`<%`, word/substring) predicates against `TRIGRAM_FIELDS` columns. Both operators are strictly opt-in: routes declare `searchOperators` on `readRoute(...)` (which advertises them in OpenAPI only on `TRIGRAM_FIELDS` columns and enforces them in `buildWhereClause`, read via `c.get('routeConfig')?.searchOperators` in `paginate`). `cursorPaginate` fingerprints raw-where leaves via `fingerprintRawWhereLeaves` before computing `stableHash`, keeping cursor validation deterministic without weakening per-call ephemeral wire capabilities.
+```prisma
+@@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
+```
+
+There is no list to keep beside the schema: field-map records each index's `type` and each column's `ops` in `prismaMap`, and `hasTrigramIndex(model, field)` (`packages/db/src/utils/hasTrigramIndex.ts`) reads them. The `db:verify` test in `packages/db/src/test/trigramIndexes.test.ts` proves the database holds the declared indexes.
+
+`packages/db/src/client.ts` configures the client via `withRawWhere` from `@inixiative/prisma-raw-where`, and `trigramFieldFilter` (`packages/db/src/utils/trigramFieldFilter.ts`) compiles `similar` (`%`, full-string) and `wordSimilar` (`<%`, word/substring) predicates on a column with a trigram index. `buildWhereClause` validates them and the OpenAPI `searchFields` schema advertises them (`TrigramStringFilter`) on exactly those columns. `cursorPaginate` fingerprints raw-where leaves via `fingerprintRawWhereLeaves` before computing `stableHash`, keeping cursor validation deterministic without weakening per-call ephemeral wire capabilities.
 
 Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN index never collides with a B-tree `@@index([column])` on the same column.
 

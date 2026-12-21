@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import {
-  defaultOperatorForField,
-  isValidOperatorForField,
-  validOperatorsForField,
-} from '#/lib/prisma/scalarOperators';
+import { defaultOperatorForField, validOperatorsForField } from '#/lib/prisma/scalarOperators';
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
 describe('validOperatorsForField', () => {
@@ -59,6 +55,28 @@ describe('validOperatorsForField', () => {
   it('returns empty list for unknown scalar types', () => {
     expect(validOperatorsForField(scalarField('Bytes'))).toEqual([]);
   });
+
+  it('adds similar and wordSimilar to a trigram-indexed String column', () => {
+    expect(validOperatorsForField(scalarField('String'), { trigramIndexed: true })).toEqual([
+      'contains',
+      'startsWith',
+      'endsWith',
+      'equals',
+      'in',
+      'notIn',
+      'not',
+      'similar',
+      'wordSimilar',
+    ]);
+  });
+
+  it('adds no trigram operators to a list or non-String column', () => {
+    const trigramIndexed = { trigramIndexed: true };
+    expect(validOperatorsForField(scalarField('String', true), trigramIndexed)).not.toContain(
+      'similar',
+    );
+    expect(validOperatorsForField(scalarField('Int'), trigramIndexed)).not.toContain('similar');
+  });
 });
 
 describe('defaultOperatorForField', () => {
@@ -73,33 +91,5 @@ describe('defaultOperatorForField', () => {
     expect(defaultOperatorForField(scalarField('Int'))).toBe('equals');
     expect(defaultOperatorForField(scalarField('Boolean'))).toBe('equals');
     expect(defaultOperatorForField(scalarField('DateTime'))).toBe('equals');
-  });
-});
-
-describe('isValidOperatorForField', () => {
-  it('accepts valid ops for the field kind', () => {
-    expect(isValidOperatorForField(scalarField('String'), 'contains')).toBe(true);
-    expect(
-      isValidOperatorForField(enumField('PlatformRole', ['user', 'superadmin']), 'equals'),
-    ).toBe(true);
-    expect(isValidOperatorForField(scalarField('DateTime'), 'gte')).toBe(true);
-  });
-
-  it("rejects 'contains' on enum (no fuzzy match for enums)", () => {
-    expect(
-      isValidOperatorForField(enumField('PlatformRole', ['user', 'superadmin']), 'contains'),
-    ).toBe(false);
-  });
-
-  it("rejects 'gt' on string (numeric comparison meaningless for text)", () => {
-    expect(isValidOperatorForField(scalarField('String'), 'gt')).toBe(false);
-  });
-
-  it("rejects 'in' on DateTime (Prisma DateTime filter doesn't support in)", () => {
-    expect(isValidOperatorForField(scalarField('DateTime'), 'in')).toBe(false);
-  });
-
-  it('rejects any operator on Json', () => {
-    expect(isValidOperatorForField(scalarField('Json'), 'equals')).toBe(false);
   });
 });

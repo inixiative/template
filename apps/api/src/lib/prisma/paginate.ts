@@ -165,13 +165,11 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
 
   const model = getLensRoot(filterLens).model;
   const baseWhere = (findManyOptions.where ?? {}) as Record<string, unknown>;
-  const searchOperators = c.get('routeConfig')?.searchOperators;
   const searchWhere = buildWhereClause({
     filterLens,
     search,
     searchFields,
     searchPaths,
-    searchOperators,
     skipFieldValidation: superadmin,
     orNullFields,
   });

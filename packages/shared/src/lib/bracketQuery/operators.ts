@@ -27,9 +27,8 @@ export const SCALAR_FIELD_OPERATORS = [
   'not',
 ] as const;
 
-// Opt-in PostgreSQL trigram similarity operators (`%` and `<%`, backed by gin_trgm_ops).
-// Not enabled by default on String fields — routes opt in via `searchOperators` and only
-// columns registered in `TRIGRAM_FIELDS` accept them.
+// PostgreSQL trigram similarity operators (`%` and `<%`). A searchable String column accepts them
+// when it has a `gin_trgm_ops` GIN index (`hasTrigramIndex` in @template/db).
 export const TRIGRAM_FIELD_OPERATORS = ['similar', 'wordSimilar'] as const;
 // Scoring every row by similarity costs far more than `contains`, so a request gets few and short ones.
 export const MAX_TRIGRAM_TERM_LENGTH = 50;

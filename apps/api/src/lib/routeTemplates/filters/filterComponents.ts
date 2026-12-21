@@ -12,10 +12,9 @@ import {
   isTrigramFieldOperator,
   JSON_FIELD_OPERATORS,
   MAX_TRIGRAM_TERM_LENGTH,
-  type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
-import { keyBy, mapValues, upperFirst } from 'lodash-es';
-import { validOperatorsForField } from '#/lib/prisma/scalarOperators';
+import { keyBy, mapValues } from 'lodash-es';
+import { isTextField, validOperatorsForField } from '#/lib/prisma/scalarOperators';
 
 const ARRAY_OPS = new Set(['in', 'notIn']);
 // Operators that accept a null symbol value (is-null / is-set). On the wire null
@@ -56,8 +55,7 @@ export const jsonFilterSchema = z
 
 // One shared `<Type>Filter` $ref per scalar type, operators sourced from the same
 // validOperatorsForField the server validates with (so the schema can never advertise an
-// operator the server rejects). Built once for the fixed scalar set; String variants with
-// opt-in trigram searchOperators are cached lazily in the same map.
+// operator the server rejects). Built once for the fixed scalar set.
 // Only types scalarOperators actually defines operators for. (BigInt/Float/Decimal
 // aren't filterable server-side yet — adding them is scalarOperators + coerceValue work.)
 const SCALAR_TYPES = ['String', 'Int', 'DateTime', 'Boolean'] as const;
@@ -69,6 +67,14 @@ const SCALAR_FILTERS = new Map<string, z.ZodObject<z.ZodRawShape>>(
     return [[type, operatorObject(operators, value).openapi(`${type}Filter`)]];
   }),
 );
+
+// A String column with a trigram index also takes `similar` / `wordSimilar`: one more shared $ref.
+const TRIGRAM_STRING_FILTER = operatorObject(
+  validOperatorsForField({ kind: 'scalar', type: 'String' } as FieldEntry, {
+    trigramIndexed: true,
+  }),
+  z.string(),
+).openapi('TrigramStringFilter');
 
 // Enums are inlined (not a shared $ref): their value set is the lens-narrowed list,
 // which varies per route, so a single named component can't represent them.
@@ -85,26 +91,12 @@ const enumFilterSchema = (values: readonly string[]): z.ZodType => {
 // symbol marker. Json is excluded — it always requires an explicit operator.
 const BARE_VALUE = z.union([z.string(), z.boolean(), z.null()]);
 
-const stringFilterWithSearchOperators = (
-  searchOperators: readonly TrigramFieldOperator[],
-): z.ZodObject<z.ZodRawShape> => {
-  const sorted = [...new Set(searchOperators)].sort();
-  const cacheKey = `String:${sorted.join(',')}`;
-  const cached = SCALAR_FILTERS.get(cacheKey);
-  if (cached) return cached;
-  const baseOperators = validOperatorsForField({ kind: 'scalar', type: 'String' } as FieldEntry);
-  const name = `String${sorted.map(upperFirst).join('And')}Filter`;
-  const schema = operatorObject([...baseOperators, ...sorted], z.string()).openapi(name);
-  SCALAR_FILTERS.set(cacheKey, schema);
-  return schema;
-};
-
 // The filter schema for a single leaf field, or undefined when the field isn't
 // filterable (e.g. a type the server allows no operators on). Scalars/enums accept
 // either a bare value (`field=foo`) or the operator object (`field[contains]=foo`).
 export const leafFilterSchema = (
   entry: FieldMapEntry,
-  searchOperators?: readonly TrigramFieldOperator[],
+  options?: { trigramIndexed?: boolean },
 ): z.ZodType | undefined => {
   if (entry.kind === 'enum') {
     const values = entry.values ?? [];
@@ -114,8 +106,8 @@ export const leafFilterSchema = (
   if (entry.kind !== 'scalar') return undefined;
   if (entry.type === 'Json') return jsonFilterSchema;
   const filter =
-    entry.type === 'String' && searchOperators?.length
-      ? stringFilterWithSearchOperators(searchOperators)
+    options?.trigramIndexed && isTextField(entry)
+      ? TRIGRAM_STRING_FILTER
       : SCALAR_FILTERS.get(entry.type);
   return filter ? z.union([BARE_VALUE, filter]) : undefined;
 };

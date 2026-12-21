@@ -7,7 +7,6 @@
 import type { RouteConfig, z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import type { Action } from '@template/permissions/client';
-import type { TrigramFieldOperator } from '@template/shared/bracketQuery';
 import type { MiddlewareHandler } from 'hono';
 import type { Module } from '#/modules/modules';
 import type { SelfAuthorizedRouteId } from '#/modules/selfAuthorizedRoutes';
@@ -49,7 +48,6 @@ export type RouteArgs = Omit<
   admin?: boolean;
   internal?: boolean;
   filterLens?: LensNarrowing;
-  searchOperators?: readonly TrigramFieldOperator[];
   includeDeleted?: boolean;
   forbid?: RouteForbid;
   rateLimits?: readonly MiddlewareHandler[];

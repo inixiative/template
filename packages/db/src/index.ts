@@ -172,6 +172,7 @@ export {
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
 export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
+export { hasTrigramIndex } from './utils/hasTrigramIndex';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
 export { isUniqueConstraintError } from './utils/isUniqueConstraintError';

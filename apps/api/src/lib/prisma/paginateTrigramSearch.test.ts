@@ -12,20 +12,19 @@ import { get, parseErrorBody, parseSuccessBody } from '#tests/utils/request';
 
 const route = readRoute({
   model: Modules.user,
-  action: 'searchOperatorsProbe',
+  action: 'trigramSearchProbe',
   skipId: true,
   many: true,
   paginate: true,
   public: true,
   filterLens: {
     parent: lensFor('User'),
-    root: { picks: ['name'], relations: { tokens: { picks: ['name', 'role'] } } },
+    root: { picks: ['name', 'image'], relations: { tokens: { picks: ['name', 'role'] } } },
   },
-  searchOperators: ['wordSimilar'],
   responseSchema: z.object({ id: z.string() }),
 });
 
-describe('paginate — a route that lists searchOperators', () => {
+describe('paginate — trigram search on a list route', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let alexander: User;
   let brigitte: User;
@@ -45,7 +44,7 @@ describe('paginate — a route that lists searchOperators', () => {
     ({ fetch } = createTestApp({ mount: [(app) => app.openapi(route, controller)] }));
   });
 
-  const search = (query: string) => fetch(get(`/searchOperatorsProbe?${query}`));
+  const search = (query: string) => fetch(get(`/trigramSearchProbe?${query}`));
   const foundIds = async (query: string) => {
     const response = await search(query);
     expect(response.status).toBe(200);
@@ -54,6 +53,12 @@ describe('paginate — a route that lists searchOperators', () => {
 
   it('finds a misspelled word', async () => {
     expect(await foundIds('searchFields[name][wordSimilar]=Hamiltn')).toEqual([alexander.id]);
+  });
+
+  it('finds a misspelled whole value', async () => {
+    expect(await foundIds('searchFields[name][similar]=Alexander%20Hamiltn')).toEqual([
+      alexander.id,
+    ]);
   });
 
   it('combines it with a nullable list on the same related row', async () => {
@@ -71,7 +76,10 @@ describe('paginate — a route that lists searchOperators', () => {
   });
 
   it.each([
-    ['an operator the route does not list', 'searchFields[name][similar]=Hamiltn'],
+    [
+      'a trigram operator on a column with no trigram index',
+      'searchFields[image][wordSimilar]=Hamiltn',
+    ],
     ['a blank term', 'searchFields[name][wordSimilar]=%20'],
     ['a term over 50 characters', `searchFields[name][wordSimilar]=${'a'.repeat(51)}`],
     [

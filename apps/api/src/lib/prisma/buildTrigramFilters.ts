@@ -5,13 +5,12 @@
  * @uses primitive:shared
  */
 import type { FieldEntry } from '@inixiative/field-map';
-import { trigramFieldFilter } from '@template/db';
+import { hasTrigramIndex, trigramFieldFilter } from '@template/db';
 import {
   FIELD_OPERATORS,
   isTrigramFieldOperator,
   MAX_TRIGRAM_PREDICATES,
   MAX_TRIGRAM_TERM_LENGTH,
-  type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
 import { fieldKindLabel, validOperatorsForField } from '#/lib/prisma/scalarOperators';
@@ -24,8 +23,6 @@ type TrigramFiltersOptions = {
   /** The field's operators, trigram and others. */
   value: BracketQueryRecord;
   fieldPath: string;
-  /** The trigram operators the route turned on. */
-  searchOperators: readonly TrigramFieldOperator[];
   /** Counts the request's trigram filters, across every field. */
   counter: { count: number };
 };
@@ -34,16 +31,17 @@ const refuse = (message: string): never => {
   throw makeError({ status: 400, message });
 };
 
-/** One filter per trigram operator in `value`. Refuses any the route did not turn on, and siblings it cannot honor. */
+/** One filter per trigram operator in `value`. Refuses them on a column with no trigram index, and siblings they cannot honor. */
 export const buildTrigramFilters = ({
   target,
   value,
   fieldPath,
-  searchOperators,
   counter,
 }: TrigramFiltersOptions): Record<string, unknown>[] => {
   const { model, fieldName, field } = target;
-  const validOps = validOperatorsForField(field, { model, fieldName, searchOperators });
+  const validOps = validOperatorsForField(field, {
+    trigramIndexed: hasTrigramIndex(model, fieldName),
+  });
   const operators = Object.keys(value).filter(isTrigramFieldOperator);
   const where = `field '${fieldPath}'`;
 

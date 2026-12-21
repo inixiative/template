@@ -7,7 +7,7 @@
 import type { FieldEntry } from '@inixiative/field-map';
 import { fieldAtPath, fieldOf, relationTarget } from '@inixiative/field-map';
 import { getLensRoot, type LensNarrowing, projectLens } from '@inixiative/json-rules';
-import { isRawWhereLeaf, type ModelName, toModelName } from '@template/db';
+import { hasTrigramIndex, isRawWhereLeaf, type ModelName, toModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { dialect, searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
@@ -20,7 +20,6 @@ import {
   isTrigramFieldOperator,
   RELATION_OPERATORS,
   TRIGRAM_FIELD_OPERATORS,
-  type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
 import { isEmpty, mapValues, omit, pick } from 'lodash-es';
 import { makeError } from '#/lib/errors';
@@ -48,7 +47,6 @@ type BuildWhereOptions = {
   search?: string;
   searchFields?: BracketQueryRecord;
   searchPaths?: string[];
-  searchOperators?: readonly TrigramFieldOperator[];
   // Superadmin: skips the picks whitelist (coercion + op validation still apply).
   skipFieldValidation?: boolean;
   filters?: Record<string, unknown>;
@@ -60,7 +58,6 @@ type SearchFieldsContext = {
   skipFieldValidation: boolean;
   model: ModelName;
   enumValuesAt: EnumValuesAt;
-  searchOperators: readonly TrigramFieldOperator[];
   trigramPredicateCounter: { count: number };
 };
 
@@ -175,13 +172,10 @@ const transformOperatorValue = (
   target: ModelField,
   value: BracketQueryRecord,
   fieldPath: string,
-  searchOperators: readonly TrigramFieldOperator[],
 ): Record<string, unknown> => {
   const { field } = target;
   const validOps = validOperatorsForField(field, {
-    model: target.model,
-    fieldName: target.fieldName,
-    searchOperators,
+    trigramIndexed: hasTrigramIndex(target.model, target.fieldName),
   });
   const coerced = mapValues(value, (opValue, op) => {
     // Non-operator keys (like `mode`) pass through. Anything that looks
@@ -242,14 +236,8 @@ const validateAndTransformSearchFields = (
   if (depth > 10)
     throw makeError({ status: 400, message: 'Search query nesting too deep (max 10 levels)' });
 
-  const {
-    searchableFields,
-    skipFieldValidation,
-    model,
-    enumValuesAt,
-    searchOperators,
-    trigramPredicateCounter,
-  } = ctx;
+  const { searchableFields, skipFieldValidation, model, enumValuesAt, trigramPredicateCounter } =
+    ctx;
   const result: BracketQueryRecord = {};
   const extraAndConditions: BracketQueryRecord[] = [];
 
@@ -384,16 +372,12 @@ const validateAndTransformSearchFields = (
           target,
           value,
           fieldPath: currentPath,
-          searchOperators,
           counter: trigramPredicateCounter,
         });
         const otherOperators = omit(value, TRIGRAM_FIELD_OPERATORS);
         const conditions = isEmpty(omit(otherOperators, 'mode'))
           ? filters
-          : [
-              ...filters,
-              transformOperatorValue(target, otherOperators, currentPath, searchOperators),
-            ];
+          : [...filters, transformOperatorValue(target, otherOperators, currentPath)];
         if (conditions.length === 1) result[key] = conditions[0] as BracketQueryValue;
         else
           for (const condition of conditions)
@@ -404,7 +388,6 @@ const validateAndTransformSearchFields = (
         target,
         value,
         currentPath,
-        searchOperators,
       ) as BracketQueryRecord;
       if (field.kind === 'enum') {
         validateEnumValues(
@@ -491,7 +474,6 @@ export const buildWhereClause = (options: BuildWhereOptions): Record<string, unk
     search,
     searchFields,
     searchPaths,
-    searchOperators = [],
     skipFieldValidation = false,
     filters = {},
     orNullFields = [],
@@ -534,7 +516,6 @@ export const buildWhereClause = (options: BuildWhereOptions): Record<string, unk
       skipFieldValidation,
       model,
       enumValuesAt: enumValuesLookup(filterLens),
-      searchOperators,
       trigramPredicateCounter: { count: 0 },
     });
     conditions.push(...toConditions(transformed, orNullFields));

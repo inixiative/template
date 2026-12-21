@@ -1,6 +1,5 @@
 import type { FieldEntry } from '@inixiative/field-map';
-import { isTrigramField } from '@template/db';
-import type { TrigramFieldOperator } from '@template/shared/bracketQuery';
+import { TRIGRAM_FIELD_OPERATORS } from '@template/shared/bracketQuery';
 
 /**
  * @atlas
@@ -41,16 +40,9 @@ type FieldLike = {
 export const isTextField = (field: FieldLike): boolean =>
   field.kind === 'scalar' && field.type === 'String' && !field.isList;
 
-export const isTrigramEligibleField = (
-  field: FieldLike,
-  model: string,
-  fieldName: string,
-): boolean => isTextField(field) && isTrigramField(model, fieldName);
-
 type ValidOperatorsOptions = {
-  model?: string;
-  fieldName?: string;
-  searchOperators?: readonly TrigramFieldOperator[];
+  /** The column has a `gin_trgm_ops` GIN index (`hasTrigramIndex`). */
+  trigramIndexed?: boolean;
 };
 
 export const validOperatorsForField = (
@@ -60,25 +52,12 @@ export const validOperatorsForField = (
   if (field.kind === 'enum') return ENUM_OPS;
   if (field.kind !== 'scalar') return [];
   const base = OPERATORS_BY_TYPE[field.type] ?? [];
-  if (
-    options?.searchOperators?.length &&
-    options.model &&
-    options.fieldName &&
-    isTrigramEligibleField(field, options.model, options.fieldName)
-  ) {
-    return [...base, ...options.searchOperators];
-  }
-  return base;
+  if (!options?.trigramIndexed || !isTextField(field)) return base;
+  return [...base, ...TRIGRAM_FIELD_OPERATORS];
 };
 
 export const defaultOperatorForField = (field: FieldEntry): string =>
   field.kind === 'scalar' ? (DEFAULT_OP_BY_TYPE[field.type] ?? 'equals') : 'equals';
-
-export const isValidOperatorForField = (
-  field: FieldEntry,
-  operator: string,
-  options?: ValidOperatorsOptions,
-): boolean => validOperatorsForField(field, options).includes(operator);
 
 export const fieldKindLabel = (field: FieldEntry): string =>
   field.kind === 'enum' ? 'enum' : field.type;

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'bun:test';
 import { type LensNarrowing, matchNothing } from '@inixiative/json-rules';
 import { type AnyDelegate, fingerprintRawWhereLeaves, trigramFieldFilter } from '@template/db';
 import { lensFor } from '@template/db/lens';
-import type { TrigramFieldOperator } from '@template/shared/bracketQuery';
 import { AppError } from '#/lib/errors';
 import { cursorPaginate, paginate } from '#/lib/prisma/paginate';
 
@@ -20,15 +19,11 @@ const capturingDelegate = (captured: Captured): AnyDelegate =>
 const paginateContext = (
   filterLens: LensNarrowing,
   query: Record<string, unknown> = {},
-  extraVars: {
-    bracketQuery?: Record<string, unknown>;
-    searchOperators?: readonly TrigramFieldOperator[] | null;
-  } = {},
+  extraVars: { bracketQuery?: Record<string, unknown> } = {},
 ) => {
   const vars: Record<string, unknown> = {
     filterLens,
     bracketQuery: extraVars.bracketQuery ?? {},
-    routeConfig: extraVars.searchOperators ? { searchOperators: extraVars.searchOperators } : null,
     permix: { isSuperadmin: () => false },
   };
   return {
@@ -194,13 +189,13 @@ describe('paginate — searchPaths', () => {
   });
 });
 
-describe('paginate — trigram searchOperators', () => {
+describe('paginate — trigram search', () => {
   const lens: LensNarrowing = {
     parent: lensFor('User'),
     root: { picks: ['name', 'email'] },
   };
 
-  it('reads route searchOperators from routeConfig and compiles trigram filters', async () => {
+  it('compiles trigram filters on a trigram-indexed column', async () => {
     const captured: Captured = {};
     await paginate(
       paginateContext(
@@ -208,7 +203,6 @@ describe('paginate — trigram searchOperators', () => {
         {},
         {
           bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
-          searchOperators: ['wordSimilar'],
         },
       ),
       capturingDelegate(captured),
@@ -229,7 +223,6 @@ describe('paginate — trigram searchOperators', () => {
         { pageSize: 2 },
         {
           bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
-          searchOperators: ['wordSimilar'],
         },
       ) as unknown as Parameters<typeof cursorPaginate>[0],
       keysetSeekDelegate(rows),
@@ -243,7 +236,6 @@ describe('paginate — trigram searchOperators', () => {
         { pageSize: 2, cursor: first.pagination.nextCursor },
         {
           bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
-          searchOperators: ['wordSimilar'],
         },
       ) as unknown as Parameters<typeof cursorPaginate>[0],
       keysetSeekDelegate(rows),
@@ -257,7 +249,6 @@ describe('paginate — trigram searchOperators', () => {
           { pageSize: 2, cursor: first.pagination.nextCursor },
           {
             bracketQuery: { searchFields: { name: { wordSimilar: 'Different' } } },
-            searchOperators: ['wordSimilar'],
           },
         ) as unknown as Parameters<typeof cursorPaginate>[0],
         keysetSeekDelegate(rows),

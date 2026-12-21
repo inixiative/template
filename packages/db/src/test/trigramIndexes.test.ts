@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
 import { isRawWhereClient, isRawWhereLeaf } from '@inixiative/prisma-raw-where';
-import { db, fingerprintRawWhereLeaves, TRIGRAM_FIELDS, trigramFieldFilter } from '@template/db';
+import { db, fingerprintRawWhereLeaves, hasTrigramIndex, trigramFieldFilter } from '@template/db';
 import { createContact, createUser } from '@template/db/test/factories';
 import { cleanupTouchedTables } from '@template/db/test/testTracker';
 
@@ -16,10 +16,6 @@ type PlanEnvelope = {
   Plan: PlanNode;
 };
 
-const EXPECTED_TRIGRAM_INDEX_NAMES = Object.entries(TRIGRAM_FIELDS)
-  .flatMap(([model, fields]) => fields.map((field) => `${model}_${field}_trgm_idx`))
-  .sort();
-
 const indexNamesInPlan = (node: PlanNode): string[] => {
   const names: string[] = [];
   if (node['Index Name']) names.push(node['Index Name']);
@@ -28,11 +24,6 @@ const indexNamesInPlan = (node: PlanNode): string[] => {
   }
   return names;
 };
-
-const fetchTrigramIndexes = () =>
-  db.$queryRaw<
-    { indexname: string; indexdef: string }[]
-  >`SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexdef LIKE '%gin_trgm_ops%' ORDER BY indexname`;
 
 const fetchPlannedIndexNames = (pattern: string) =>
   db.txn(async () => {
@@ -49,14 +40,10 @@ describe('pg_trgm extension and trigram indexes', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('provisions trigram GIN indexes for every column registered in TRIGRAM_FIELDS', async () => {
-    const rows = await fetchTrigramIndexes();
-    const indexNames = rows.map((row) => row.indexname);
-    expect(indexNames.sort()).toEqual(EXPECTED_TRIGRAM_INDEX_NAMES);
-    for (const row of rows) {
-      expect(row.indexdef).toContain('USING gin');
-      expect(row.indexdef).toContain('gin_trgm_ops');
-    }
+  it('reads trigram indexes from the field map', () => {
+    expect(hasTrigramIndex('User', 'email')).toBe(true);
+    expect(hasTrigramIndex('User', 'image')).toBe(false);
+    expect(hasTrigramIndex('NotAModel', 'email')).toBe(false);
   });
 
   it('matches the declared @inixiative/prisma-ddl specification', () => {
@@ -157,9 +144,9 @@ describe('pg_trgm extension and trigram indexes', () => {
     expect(relationMatchedContacts.map((row) => row.id)).toEqual([contact.id]);
   });
 
-  it('refuses unregistered columns in trigramFieldFilter and fingerprints rawWhere filters deterministically', () => {
+  it('refuses columns with no trigram index in trigramFieldFilter and fingerprints rawWhere filters deterministically', () => {
     expect(() => trigramFieldFilter('User', 'image', 'wordSimilar', 'Phil')).toThrow(
-      'User.image is not registered in TRIGRAM_FIELDS',
+      'User.image has no trigram index',
     );
 
     const firstFilter = trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander');

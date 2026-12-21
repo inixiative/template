@@ -205,20 +205,7 @@ describe('baselineDeployedDatabases', () => {
     () =>
       withBaselineExtensions(
         (declared) => [...declared, 'citext'],
-        async () => {
-          const path = migrationSqlPath(BASELINE_MIGRATION);
-          const sql = readFileSync(path, 'utf8');
-          const trigram = 'CREATE EXTENSION IF NOT EXISTS "pg_trgm";';
-          const citext = trigram.replace('pg_trgm', 'citext');
-          expect(sql).toContain(trigram);
-          try {
-            // A baseline written when both were declared: only its extension list is stale.
-            writeFileSync(path, sql.replace(trigram, `${trigram}\n\n${citext}`));
-            await expect(createBaseline()).rejects.toThrow('was written for an older schema');
-          } finally {
-            writeFileSync(path, sql);
-          }
-        },
+        () => expect(createBaseline()).rejects.toThrow('was written for an older schema'),
       ),
     60_000,
   );
