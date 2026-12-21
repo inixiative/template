@@ -76,7 +76,7 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | CommunicationLog | - | - | senderModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | Contact | soft | - | ownerModel | - | - | - | yes | noop, immutable-override | yes | - | - | - | yes |
 | CronJob | - | - | - | - | - | - | - | - | - | - | - | - | - |
-| CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | - |
+| CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | yes |
 | EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
 | EmailTemplate | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
 | Entitlement | soft, cascade-exempt | yes | sourceModel, targetModel | axis: targetModel | - | - | - | immutable-override | yes | yes | - | - | - |

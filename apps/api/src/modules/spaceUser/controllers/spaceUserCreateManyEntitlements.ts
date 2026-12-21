@@ -7,7 +7,6 @@
 
 import { contextResource } from '#/lib/context/contextResource';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
-import { validateEntitlementWriter } from '#/lib/permissions/validateEntitlementWriter';
 import { makeController } from '#/lib/utils/makeController';
 import { spaceUserCreateManyEntitlementsRoute } from '#/modules/spaceUser/routes/spaceUserCreateManyEntitlements';
 
@@ -17,7 +16,6 @@ export const spaceUserCreateManyEntitlementsController = makeController(
     const permix = c.get('permix');
     const spaceUser = contextResource<'spaceUser'>(c);
     const changes = { add: c.req.valid('json') };
-    await validateEntitlementWriter(permix, 'SpaceUser', spaceUser, changes);
     const entitlements = await changeEntitlements(
       permix,
       { model: 'SpaceUser', id: spaceUser.id },

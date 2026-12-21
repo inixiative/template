@@ -116,7 +116,7 @@ Added 2026-11-25 (Aron: "I think the plan was to make a two-condition adapter. B
 
 Both directions target a `toCondition` adapter emitting a plain `json-rules` `Condition` (handed to `json-rules`'s existing Prisma `where` or in-memory evaluator rather than building a second query compiler):
 
-- **Row reflection (`toCondition` over `row`):** bind `actor` + `action` as constants, leave `row` free → `Condition` on `db:Model` (*"give me every row this actor can touch"*). Eliminates hand-rolled SQL reflection across visibility-aware lists (`accessibleArtifactWhere`, `ownerArtifactPlacementsQuery`, `sharedWithOwnerWhere` in `#72`; `fetchSubmodelAccessWhere` in `#341`).
+- **Row reflection (`toCondition` over `row`):** bind `actor` + `action` as constants, leave `row` free → `Condition` on `db:Model` (*"give me every row this actor can touch"*). Eliminates hand-rolled SQL reflection across visibility-aware lists (`accessibleArtifactWhere`, `ownerArtifactPlacementsQuery`, `ownerArtifactPermissionsQuery` in `#72`; `fetchSubmodelAccessWhere` in `#341`).
 - **Actor reflection (`toCondition` over `actor`):** bind `row` + `action` as constants, leave `actor` free → `Condition` on actor models (`db:User`, `db:Token`, etc.) (*"give me everyone who can touch this row"*). Powers WebSocket fan-out audiences, notification/email recipients (`COMM-005`), and access UIs.
 
 Hard complications added since the original ticket (access visibility, artifacts, inheritance, and entitlements):

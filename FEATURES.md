@@ -184,7 +184,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Hierarchical Inheritance** - An organization's owners own its spaces. Other organization roles reach a space only through a space member row
 
-- ✅ **Declared Route Permissions** - Every route declares `permission`, `submodelPermission`, `public`, `selfAuthorized` (typed against categorized `modules/selfAuthorizedRoutes/`), `admin`, or `internal` in its route config; the route template runs the check, OpenAPI publishes the declaration (`x-permission`, `x-submodel-permission`, `x-public`, `x-self-authorized`), a test over the mounted spec enforces coverage, and a CI rule forbids manual permission middleware
+- ✅ **Declared Route Permissions** - Every route declares `permission`, `submodelPermission`, `authenticated`, `public`, `selfAuthorized` (typed against categorized `modules/selfAuthorizedRoutes/`), `admin`, or `internal` in its route config; the route template runs the check, OpenAPI publishes the declaration (`x-permission`, `x-submodel-permission`, `x-authenticated`, `x-public`, `x-self-authorized`), a test over the mounted spec enforces coverage, and a CI rule forbids installing a permission or authentication check by hand
 
 - ✅ **Superadmin Bypass** - Platform superadmins bypass all permission checks for support scenarios while maintaining audit trails
 
@@ -458,6 +458,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Tenant Permission Rules** - `tenantPermissionRules: Json?` on `User`, `Organization` and `Space` lets a tenant extend the permission schema for every record under it (`{ "db:contact": { "read": true } }`). `tenantRowsAbove` names a record's tenants; `check()` ORs each one's rule with the schema rule (the library's `additionalRules`), so it only widens and cannot add an action. Written by the tenant's owner through `POST .../setTenantPermissionRules`; validated by `tenantPermissionRulesSchema`. A user's rules reach only what no organization or space holds. A lens over the schema (`tenantPermissionRulesLens`) says what a tenant may extend: product records it can hold (contacts and segments by default) and, for an organization, `read` or `operate` on its spaces; never the rest of the permission system's own resources, never `own`
 
 - ✅ **`ownerActions()` Helper** - Spreadable rebac action block for owner-polymorphic models. Each of `own`/`manage`/`operate`/`read` fans out across the configured owner relations (default: user/organization/space) — only the populated FK resolves, the others' rel returns false. `contact: { actions: ownerActions() }` is the entire schema entry
+
+- ✅ **`partyActions()` Helper** - The same action block for a record between several equal parties (`CustomerRelationship`): whoever may act for any one party may act on the record
 
 - ✅ **Endpoints** - `GET /contact/:id`, `PATCH /contact/:id`, `DELETE /contact/:id`, `GET /admin/contacts`, plus owner-scoped create/list under `POST/GET /me/contacts`, `POST/GET /organization/:id/contacts`, `POST/GET /space/:id/contacts`. Owner FKs are stripped from request bodies via `sanitizeKeys` and re-injected from auth context — clients can't transfer rows across owners
 

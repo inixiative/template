@@ -6,7 +6,7 @@
  */
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
-import { ownerArtifactPermissionsQuery } from '#/modules/artifactPermission/queries/sharedWithOwnerWhere';
+import { ownerArtifactPermissionsQuery } from '#/modules/artifactPermission/queries/ownerArtifactPermissionsQuery';
 import { meReadManyArtifactPermissionsRoute } from '#/modules/me/routes/meReadManyArtifactPermissions';
 
 export const meReadManyArtifactPermissionsController = makeController(
@@ -15,7 +15,7 @@ export const meReadManyArtifactPermissionsController = makeController(
     const { data, pagination } = await paginate(
       c,
       c.get('db').artifactPermission,
-      await ownerArtifactPermissionsQuery(c),
+      ownerArtifactPermissionsQuery(c),
     );
     return respond.ok(data, { pagination });
   },

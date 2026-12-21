@@ -4,7 +4,7 @@
  * @partOf feature:inquiry
  * @uses primitive:authz, infrastructure:prisma
  */
-import { db, type EntitlementTarget, rowPolymorphicAxisPointsAt } from '@template/db';
+import { db, rowPolymorphicAxisPointsAt } from '@template/db';
 import { toEntitlementEntry } from '@template/permissions';
 import { entitlementProblem } from '@template/permissions/rebac';
 import { makeError } from '#/lib/errors';
@@ -18,7 +18,8 @@ import {
 } from '#/modules/inquiry/services/changeEntitlements/schema';
 import type { Inquiry, InquiryService } from '#/modules/inquiry/services/types';
 
-export const holderModels: readonly EntitlementTarget['model'][] = ['Token', 'Integration'];
+export const requestableHolderModels = ['Token', 'Integration'] as const;
+export type RequestableHolderModel = (typeof requestableHolderModels)[number];
 
 // why: the same check the writer runs, so a request the writer would refuse is refused when asked
 const validate = async (_inquiry: Partial<Inquiry>, content: ChangeEntitlementsContent) => {
@@ -33,7 +34,7 @@ const validate = async (_inquiry: Partial<Inquiry>, content: ChangeEntitlementsC
 
 const holderOf = async (inquiry: Inquiry) => {
   const target = rowPolymorphicAxisPointsAt(inquiry, 'Inquiry', 'targetModel');
-  const model = holderModels.find((holderModel) => holderModel === target?.model);
+  const model = requestableHolderModels.find((holderModel) => holderModel === target?.model);
   const holder =
     target && model ? await db.delegate(model).findUnique({ where: { id: target.id } }) : null;
   if (!model || !holder)
