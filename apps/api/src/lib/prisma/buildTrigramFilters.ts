@@ -70,9 +70,7 @@ export const buildTrigramFilters = ({
       );
     counter.count += 1;
     if (counter.count > MAX_TRIGRAM_PREDICATES)
-      refuse(
-        `At most ${MAX_TRIGRAM_PREDICATES} trigram similarity predicates are allowed per request.`,
-      );
+      refuse(`Too many trigram similarity filters: a request may hold ${MAX_TRIGRAM_PREDICATES}.`);
     return trigramFieldFilter(model, fieldName, operator, term);
   });
 };

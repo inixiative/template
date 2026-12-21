@@ -1246,7 +1246,7 @@ describe('buildWhereClause', () => {
             filterLens: TRIGRAM_LENS,
             searchFields: { OR: fourGroups },
           }),
-        /At most 3 trigram similarity predicates/,
+        /Too many trigram similarity filters/,
       );
     });
   });

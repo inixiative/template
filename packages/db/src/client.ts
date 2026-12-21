@@ -46,6 +46,7 @@ import {
 } from '@template/db/redis/cache/transactionOverlay/cacheOverlay';
 import { commitEntries } from '@template/db/redis/cache/transactionOverlay/commitEntries';
 import { publishKeys } from '@template/db/redis/cache/transactionOverlay/publishKeys';
+import { TRIGRAM_THRESHOLDS } from '@template/db/registries/trigramThresholds';
 import { registerTestTracker } from '@template/db/test/testTracker';
 import type { RuntimeDelegate } from '@template/db/utils/delegates';
 import { hasDeletedAt } from '@template/db/utils/fieldMetadata';
@@ -101,6 +102,7 @@ const createClient = (): Db => {
   return withRawWhere(
     new PrismaPg({
       connectionString: process.env.DATABASE_URL,
+      options: `-c pg_trgm.similarity_threshold=${TRIGRAM_THRESHOLDS.similarity} -c pg_trgm.word_similarity_threshold=${TRIGRAM_THRESHOLDS.wordSimilarity}`,
       ...(max !== undefined ? { max } : {}),
     }),
     (adapter) =>

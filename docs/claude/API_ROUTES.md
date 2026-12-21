@@ -556,7 +556,7 @@ The two combinators differ in one place. `AND` is associative with the enclosing
 GET /api/v1/users?searchFields[name][wordSimilar]=Hamiltn   finds Alexander Hamilton
 ```
 How close counts is Postgres's default (`pg_trgm` scores of 0.6 for `wordSimilar`, 0.3 for `similar`). `wordSimilar` finds a longer word with one letter missing, and usually misses swapped letters and short names: "Micheal" does not find Michael.
-A term has 1 to 50 characters, and a request at most 3 of these filters, because each scores every row the index does not rule out. Anything else is a 400, as is either operator on a column with no trigram index. A NULL is never close to a term, so it counts as no match under `every`, `none` and `isNot` too, where `contains` leaves it unknown.
+A term has 1 to 50 characters, and a request holds at most one of these filters, because each scores every row the index does not rule out. Anything else is a 400, as is either operator on a column with no trigram index. A NULL is never close to a term, so it counts as no match under `every`, `none` and `isNot` too, where `contains` leaves it unknown.
 
 **Bare values default to the field's operator** — `searchFields[email]=foo` is shorthand for the field's default op (String → `contains`, others → `equals`). The leaf schema accepts either the bare value or the operator object.
 

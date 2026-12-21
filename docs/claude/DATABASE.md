@@ -389,6 +389,14 @@ There is no list to keep beside the schema: field-map records each index's `type
 
 Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN index never collides with a B-tree `@@index([column])` on the same column.
 
+**Limits, and where to go next**
+
+- **One fuzzy filter per request, of at most 50 characters** (`MAX_TRIGRAM_PREDICATES`, `MAX_TRIGRAM_TERM_LENGTH`). Each filter scores every row the index cannot rule out: on 200,000 rows one 50-character filter took 10 ms and ten 100-character filters took 3.1 s.
+- **Fuzzy matching is per column.** `search=` stays `contains` across every searchable path. Making it fuzzy would score every searchable column for each term, which is the expensive case above.
+- **The cut-offs are Postgres's defaults** (`TRIGRAM_THRESHOLDS`, set on every connection). They are strict: swapped letters and short names miss ("Micheal" does not find "Michael"). Lower `wordSimilarity` (around 0.5 has worked on real data) only after measuring what a real route misses.
+- **Typo-tolerant search across many columns or models** scales as one denormalized search table, not as trigram checks spread over many columns: a row per searchable record with a weighted full-text vector and trigram-indexed key columns (title, name), kept in step on write, searched once and ranked. Past that, a hosted search service (keyword plus semantic).
+- **A small, cached set of values** (a field's distinct values, say) can be fuzzy-matched in application code by edit distance, with no database query at all.
+
 ### Managed DDL
 
 PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma-ddl.config.ts`, beside `prisma.config.ts`. [`@inixiative/prisma-ddl`](https://github.com/inixiative/prisma-ddl) manages them, and its `prisma-ddl` command runs Prisma's own commands with them. Template only calls the command:
