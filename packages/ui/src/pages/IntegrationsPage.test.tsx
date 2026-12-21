@@ -975,4 +975,41 @@ describe('IntegrationsPage', () => {
     fireEvent.click(action);
     expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
   });
+
+  it('keeps an open connect flow and its state when the list gains that provider', async () => {
+    const StatefulConnectFlow = () => {
+      const [clicks, setClicks] = useState(0);
+      return (
+        <button type="button" onClick={() => setClicks((count) => count + 1)}>
+          Stateful flow ({clicks})
+        </button>
+      );
+    };
+    renderPage({ connectFlows: { githubOrganization: StatefulConnectFlow } });
+    await waitForOwnerListRequest();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stateful flow (0)' }));
+
+    stored['/api/v1/me/integrations'] = [
+      await buildStoredIntegrationRow('Mid sign-in', 'githubOrganization'),
+    ];
+    await client.invalidateQueries();
+    await screen.findByText('Mid sign-in');
+
+    expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
+
+    const intercept = fetchSpy.getMockImplementation();
+    const failIntegrationList = async (input: RequestInfo | URL, init?: RequestInit) =>
+      new URL((input as Request).url).pathname === '/api/v1/me/integrations'
+        ? Response.json({ error: 'INTERNAL' }, { status: 500 })
+        : ((await intercept?.(input, init)) as Response);
+    fetchSpy.mockImplementation(
+      Object.assign(failIntegrationList, { preconnect: fetch.preconnect }),
+    );
+    await client.invalidateQueries();
+    await screen.findByText('Integrations could not be loaded.');
+
+    expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
+  });
 });

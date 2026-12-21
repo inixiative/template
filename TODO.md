@@ -134,7 +134,7 @@
 
 ### Database
 
-- [ ] Exactly-one-FK guards on polymorphic models: declare them as `checkConstraints` in `packages/db/prisma/ddl.ts`.
+- [ ] Exactly-one-FK guards on polymorphic models: declare them as `checkConstraints` in `packages/db/prisma-ddl.config.ts`.
 
 ### Developer Experience
 

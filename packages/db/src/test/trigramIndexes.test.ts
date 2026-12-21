@@ -67,7 +67,7 @@ describe('pg_trgm extension and trigram indexes', () => {
       stderr: 'pipe',
     });
     expect(result.exitCode).toBe(0);
-    expect(result.stderr.toString()).toBe('');
+    expect(result.stdout.toString()).not.toContain('Managed DDL');
   });
 
   it('uses trigram indexes for case-insensitive OR contains search', async () => {

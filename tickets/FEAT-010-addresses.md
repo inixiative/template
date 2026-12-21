@@ -75,7 +75,7 @@ and the first vendor — as a proposal to discuss, not a schema.
 
 ## Geo (Aron, 2026-10-05: "we need geo also for sure — PostGIS")
 
-- **PostGIS is the store.** Add `'postgis'` to `extensions` in `packages/db/prisma/ddl.ts`
+- **PostGIS is the store.** Add `'postgis'` to `extensions` in `packages/db/prisma-ddl.config.ts`
   (DATABASE.md, *Managed DDL*), and on `Address` a
   `location Unsupported("geography(Point, 4326)")?` column with a GiST index declared in
   `schema.prisma` (`@@index([location], type: Gist)`). `geography`, not `geometry`: distances
@@ -164,5 +164,5 @@ vendor before a consumer asks. Localized display beyond what the provider return
 ## Related
 
 - **Blocks**: FIN-001 (billing address), physical fulfilment.
-- **Rides on**: false-polymorphism registry, INFRA-009, `reference/countries.ts`, PostGIS (`extensions` in `packages/db/prisma/ddl.ts`).
+- **Rides on**: false-polymorphism registry, INFRA-009, `reference/countries.ts`, PostGIS (`extensions` in `packages/db/prisma-ddl.config.ts`).
 - **Feeds**: FEAT-021 (country/region in the lens), FEAT-020 (anything finer).
