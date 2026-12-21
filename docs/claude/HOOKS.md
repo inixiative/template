@@ -296,7 +296,8 @@ or literal private address), resolves the hostname, refuses it when any address 
 the `Host` header and the TLS certificate. Why the same call resolves and sends: a check followed
 by a separate `fetch` resolves the name twice, and a receiver who controls its DNS can answer the
 check with a public address and the request with an internal one. Redirects are never followed,
-because the next hop has not been checked. Local development checks nothing
+because the next hop has not been checked: one is an error, or the 3xx response itself when the
+caller passes `redirect: 'manual'`. Local development checks nothing
 (`isPublicUrlPolicyEnforced`), so a local receiver works.
 
 A refusal throws before anything is sent; `sendWebhook` records it like any other failure to reach

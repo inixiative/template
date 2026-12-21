@@ -9,9 +9,7 @@ import { hostnameOf } from '#/lib/publicUrl/hostnameOf';
 import { isPrivateAddress } from '#/lib/publicUrl/isPrivateAddress';
 import { isPublicUrlPolicyEnforced } from '#/lib/publicUrl/isPublicUrlPolicyEnforced';
 
-export type PublicUrlOptions = { label: string };
-
-export const validatePublicUrl = (url: string, { label }: PublicUrlOptions): void => {
+export const validatePublicUrl = (url: string, { label }: { label: string }): void => {
   if (!URL.canParse(url)) throw makeError({ status: 422, message: `${label} must be a valid URL` });
   const parsed = new URL(url);
 
