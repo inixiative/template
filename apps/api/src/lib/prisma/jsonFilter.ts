@@ -16,7 +16,12 @@ import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBra
 // `path` arrives as dotted string or array; normalize to segments, then let the
 // dialect render the provider form (Postgres key array / MySQL JSONPath string).
 const toSegments = (value: BracketQueryValue): string[] => {
-  if (Array.isArray(value)) return value.map(String);
+  if (
+    Array.isArray(value) &&
+    value.every((segment): segment is string => typeof segment === 'string')
+  ) {
+    return value;
+  }
   if (typeof value === 'string') return value.split('.').filter(Boolean);
   throw makeError({ status: 400, message: 'json filter `path` must be a string or string[]' });
 };

@@ -39,9 +39,15 @@ describe('buildJsonWhere (Postgres)', () => {
     }
   });
 
-  it('rejects path-only filters and non-scalar equals/not values', () => {
+  it('rejects path-only filters, non-string path elements, and non-scalar equals/not values', () => {
     expect(() => buildJsonWhere({ path: ['a'] }, 'meta')).toThrow(
       /requires an operator alongside 'path'/,
+    );
+    expect(() => buildJsonWhere({ path: [null, 'a'], equals: 'x' }, 'meta')).toThrow(
+      /must be a string or string\[\]/,
+    );
+    expect(() => buildJsonWhere({ path: [1, 2], equals: 'x' }, 'meta')).toThrow(
+      /must be a string or string\[\]/,
     );
     expect(() => buildJsonWhere({ equals: { nested: 'x' } }, 'meta')).toThrow(
       /expects a scalar JSON value/,

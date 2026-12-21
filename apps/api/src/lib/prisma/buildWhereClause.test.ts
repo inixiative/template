@@ -388,6 +388,29 @@ describe('buildWhereClause', () => {
       ).toThrow(/does not accept null/);
     });
 
+    it('keeps sibling operators ANDed outside the `in` null-split OR so NULL rows cannot bypass them', () => {
+      expect(
+        buildWhereClause({
+          filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
+          searchFields: { name: { in: ['alice', null], not: null } },
+        }),
+      ).toEqual({
+        AND: [{ OR: [{ name: { in: ['alice'] } }, { name: null }] }, { name: { not: null } }],
+      });
+
+      expect(
+        buildWhereClause({
+          filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
+          searchFields: { name: { in: ['alice', null], startsWith: 'a', mode: 'insensitive' } },
+        }),
+      ).toEqual({
+        AND: [
+          { OR: [{ name: { in: ['alice'], mode: 'insensitive' } }, { name: null }] },
+          { name: { startsWith: 'a', mode: 'insensitive' } },
+        ],
+      });
+    });
+
     it('splits a NULL member out of `in` inside nested to-many and to-one relations', () => {
       expect(
         buildWhereClause({

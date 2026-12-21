@@ -468,13 +468,23 @@ const validateAndTransformSearchFields = (
         validateEnumValues(value, enumValuesAt(schemaPath), currentPath, capability);
       }
       // why: Prisma rejects a NULL member inside `in` (`String | Null` array), so pull NULL out
-      // into an OR clause at the leaf (covering top-level, combinator, and nested relation leaves).
+      // into an OR clause for `in` alone and AND any sibling operators separately so NULL rows
+      // cannot bypass them.
       if (Array.isArray(operatorValue.in) && operatorValue.in.includes(null)) {
-        const clauseWithoutNull = {
-          ...operatorValue,
-          in: operatorValue.in.filter((item) => item !== null),
-        };
-        appendAnd([{ OR: [{ [key]: clauseWithoutNull }, { [key]: null }] }]);
+        const { in: inValues, mode, ...otherOperators } = operatorValue;
+        const modeEntry = mode !== undefined ? { mode } : {};
+        const clauses: Record<string, unknown>[] = [
+          {
+            OR: [
+              { [key]: { in: inValues.filter((item) => item !== null), ...modeEntry } },
+              { [key]: null },
+            ],
+          },
+        ];
+        if (Object.keys(otherOperators).length > 0) {
+          clauses.push({ [key]: { ...otherOperators, ...modeEntry } });
+        }
+        appendAnd(clauses);
         continue;
       }
       // why: Prisma 7 list filters (*NullableListFilter) accept at most one operator per object,

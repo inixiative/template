@@ -449,6 +449,41 @@ const CONTRACT_CASES: readonly ContractCase[] = [
     input: { permissionRules: { equals: { nested: 'x' } } },
     expectAccepted: false,
   },
+  {
+    name: 'User.name in with concrete value and null plus sibling not: null',
+    lens: userLens,
+    model: 'user',
+    input: { name: { in: ['alice', null], not: null } },
+    expectAccepted: true,
+  },
+  {
+    name: 'User.name in with concrete value and null plus sibling startsWith and mode insensitive',
+    lens: userLens,
+    model: 'user',
+    input: { name: { in: ['alice', null], startsWith: 'a', mode: 'insensitive' } },
+    expectAccepted: true,
+  },
+  {
+    name: 'User.name rejects empty filter object',
+    lens: userLens,
+    model: 'user',
+    input: { name: {} },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.jwtVersion rejects empty filter object',
+    lens: userLens,
+    model: 'user',
+    input: { jwtVersion: {} },
+    expectAccepted: false,
+  },
+  {
+    name: 'Contact.permissionRules rejects non-string path array elements',
+    lens: contactLens,
+    model: 'contact',
+    input: { permissionRules: { path: [null, 'a'], equals: 'x' } },
+    expectAccepted: false,
+  },
   // Nested relation null-in-`in` lowering
   {
     name: 'Organization.contacts.some.label in with concrete value and null',

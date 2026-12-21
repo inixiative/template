@@ -85,13 +85,13 @@ const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodT
     ...mapValues(capability.operators, (operand) => operandSchema(operand, fieldValue).optional()),
     ...(capability.acceptsMode ? { mode: MODE_SCHEMA.optional() } : {}),
   };
-  const objectSchema = z.object(shape).strict();
-  return capability.acceptsMode
-    ? objectSchema.refine(
-        (value) => Object.entries(value).some(([key, val]) => key !== 'mode' && val !== undefined),
-        "Filter requires an operator alongside 'mode'",
-      )
-    : objectSchema;
+  return z
+    .object(shape)
+    .strict()
+    .refine(
+      (value) => Object.entries(value).some(([key, val]) => key !== 'mode' && val !== undefined),
+      'Filter requires at least one operator',
+    );
 };
 
 // One lazy cache of named `<Type>[Nullable|List]Filter` $refs. Narrowed enums stay inline
