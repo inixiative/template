@@ -33,6 +33,9 @@ export const createMigrationWithDdl = (
   const { before, after } = ddl.migrationSqlParts(fetchMigratedDdlDefinition(created));
   if (!createOnly && hasNoStatements(prismaSql) && !before && !after) {
     rmSync(dirname(migrationSqlPath(created)), { recursive: true });
+    console.log(
+      `Nothing new to migrate; deleted the empty ${created} and applying pending migrations.`,
+    );
     return { exitCode, created: null };
   }
 

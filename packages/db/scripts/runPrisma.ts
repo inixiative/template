@@ -46,13 +46,13 @@ const withDdlConnection = async <T>(
 export const verifyDdlOrThrow = (databaseUrl: string): Promise<void> =>
   withDdlConnection(databaseUrl, (connection) => ddl.verifyOrThrow(connection));
 
-const fetchAppliedMigrationNames = async (connection: SqlConnection): Promise<string[]> => {
+const fetchRecordedMigrationNames = async (connection: SqlConnection): Promise<string[]> => {
   const [table] = await connection.query<{ found: boolean }>(
     `SELECT to_regclass('_prisma_migrations') IS NOT NULL AS found`,
   );
   if (!table?.found) return [];
   const rows = await connection.query<{ migration_name: string }>(
-    'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL',
+    'SELECT migration_name FROM _prisma_migrations WHERE rolled_back_at IS NULL',
   );
   return rows.map((row) => row.migration_name);
 };
@@ -60,9 +60,9 @@ const fetchAppliedMigrationNames = async (connection: SqlConnection): Promise<st
 // An empty database is left alone, so the check after deploy proves the migrations carry everything.
 const prebuildPendingIndexesConcurrently = (databaseUrl: string): Promise<void> =>
   withDdlConnection(databaseUrl, async (connection) => {
-    const applied = await fetchAppliedMigrationNames(connection);
-    const pending = fetchMigrationNames().filter((name) => !applied.includes(name));
-    if (!applied.length || !pending.length) return;
+    const recorded = await fetchRecordedMigrationNames(connection);
+    const pending = fetchMigrationNames().filter((name) => !recorded.includes(name));
+    if (!recorded.length || !pending.length) return;
     const { created, repaired } = await ddl.prebuildConcurrentPrismaIndexes(
       connection,
       pending.map((name) => readFileSync(migrationSqlPath(name), 'utf8')),
