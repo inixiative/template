@@ -56,6 +56,8 @@ kanban
     FE-006-conditional-form-v2
     COMM-009-component-slots-passthrough-children
     COMM-016-per-org-sending-domains
+    COMM-017-email-component-crud-and-backend-cleanup
+    COMM-018-scheduled-send-digest-fill-rules
     DEV-005-pr-reader
     DEV-006-adopt-gloss
 ```
@@ -74,6 +76,8 @@ kanban
 **Communications:**
 - [COMM-009: Component Slots](./COMM-009-component-slots-passthrough-children.md) - `{{slot:name}}` passthrough children for wrapper components (not registered/cascading subcomponents); from ZLT-3139
 - [COMM-016: Per-org Sending Domains](./COMM-016-per-org-sending-domains.md) - Stub. Each org signs with its own verified domain; port of Zealot's "Per-brand email domains" once its shape settles
+- [COMM-017: EmailComponent CRUD & Backend Cleanup](./COMM-017-email-component-crud-and-backend-cleanup.md) - Immediate follow-up PR to #363: direct `EmailComponent` CRUD + dependent validation & delete impact, `foldConditionTree`, `validateEmailTemplateSave`, owner-cascade admin delete counting
+- [COMM-018: Scheduled-Send Digest Fill Rules](./COMM-018-scheduled-send-digest-fill-rules.md) - Stub. Per-list fill rules, preview picks, and `RuleReference` gating for scheduled digest sends (from Zealot ZLT-7232/7233/7257)
 
 **Enterprise:**
 - [AUTH-001: SSO](./AUTH-001-sso.md) - SAML/OIDC, JIT provisioning, SCIM
