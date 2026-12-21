@@ -46,7 +46,7 @@ const isTestDatabase = process.env.NODE_ENV === 'test' || process.env.ENVIRONMEN
 const ONE_TEST_RUN_PER_DATABASE = 219_013;
 
 const holdTestDatabase = async () => {
-  const connection = await new SQL().reserve();
+  const connection = await new SQL({ max: 1 }).reserve();
   const [{ held, database }] = await connection<{ held: boolean; database: string }[]>`
     SELECT pg_try_advisory_lock(${ONE_TEST_RUN_PER_DATABASE}) AS held, current_database() AS database
   `;
