@@ -287,6 +287,19 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
       role: 'viewer',
     });
 
+    // The other way over the same relationship: the customer's artifact reaches the provider
+    const { entity: sharedByCustomer } = await createArtifact({
+      kind: 'file',
+      ownerModel: 'Organization',
+      organizationId: organizationB.id,
+    });
+    await createArtifactPermission({
+      artifactId: sharedByCustomer.id,
+      granteeModel: 'CustomerRelationship',
+      granteeCustomerRelationshipId: customerRelationship.id,
+      role: 'viewer',
+    });
+
     // Cross-tenant Space grant: organizationA artifact shared with spaceB (under organizationB,
     // which opens db:Space:read to its own organization readers).
     const { entity: crossTenantSpaceSharedFile } = await createArtifact({

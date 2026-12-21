@@ -28,6 +28,7 @@ export const clearSpaceRowCaches = async (spaceId: string, organizationId: strin
         OR: [
           { granteeSpaceId: spaceId },
           { granteeCustomerRelationship: { customerSpaceId: spaceId } },
+          { granteeCustomerRelationship: { providerSpaceId: spaceId } },
         ],
       },
     },

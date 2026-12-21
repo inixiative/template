@@ -11,7 +11,10 @@ import { withLockedArtifacts } from '#/modules/artifact/services/artifactOwner';
 
 export const withLockedArtifactPermission = async <T>(
   permission: ArtifactPermission,
-  fn: (current: ArtifactPermission, hydratedArtifact: HydratedRecord) => Promise<T>,
+  fn: (
+    current: ArtifactPermission & HydratedRecord,
+    hydratedArtifact: HydratedRecord,
+  ) => Promise<T>,
 ): Promise<T> => {
   const artifact = await db.artifact.findUnique({ where: { id: permission.artifactId } });
   if (!artifact) throw makeError({ status: 404, message: 'Artifact not found' });
@@ -21,6 +24,10 @@ export const withLockedArtifactPermission = async <T>(
     if (!current || current.artifactId !== target.id) {
       throw makeError({ status: 404, message: 'ArtifactPermission not found' });
     }
-    return fn(current, await hydrate('artifact', target));
+    const hydratedArtifact = await hydrate('artifact', target);
+    return fn(
+      { ...(await hydrate('artifactPermission', current)), artifact: hydratedArtifact },
+      hydratedArtifact,
+    );
   });
 };

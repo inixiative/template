@@ -19,19 +19,22 @@ export const artifactPermissionUpdateController = makeController(
     const permission = contextResource<'artifactPermission'>(c);
     const body = c.req.valid('json');
     const permix = c.get('permix');
-    const updated = await withLockedArtifactPermission(permission, async (current, hydrated) => {
-      const canWrite = (role: typeof current.role) =>
-        check(permix, 'artifactPermission', { ...current, role, artifact: hydrated }, 'manage');
-      if (!canWrite(current.role) || (body.role && !canWrite(body.role))) {
-        throw makeError({ status: 403, message: 'Forbidden' });
-      }
-      validateArtifactPermissionFromVersion(permix, hydrated, current.fromVersion);
-      if (body.fromVersion !== undefined) {
-        validateArtifactPermissionFromVersion(permix, hydrated, body.fromVersion);
-      }
-      // why: moving fromVersion forward (revoking older versions) triggers preserveOnRevoke / copy-on-revoke in FEAT-030.
-      return db.artifactPermission.update({ where: { id: current.id }, data: body });
-    });
+    const updated = await withLockedArtifactPermission(
+      permission,
+      async (current, hydratedArtifact) => {
+        const canWrite = (role: typeof current.role) =>
+          check(permix, 'artifactPermission', { ...current, role }, 'manage');
+        if (!canWrite(current.role) || (body.role && !canWrite(body.role))) {
+          throw makeError({ status: 403, message: 'Forbidden' });
+        }
+        validateArtifactPermissionFromVersion(permix, hydratedArtifact, current.fromVersion);
+        if (body.fromVersion !== undefined) {
+          validateArtifactPermissionFromVersion(permix, hydratedArtifact, body.fromVersion);
+        }
+        // why: moving fromVersion forward (revoking older versions) triggers preserveOnRevoke / copy-on-revoke in FEAT-030.
+        return db.artifactPermission.update({ where: { id: current.id }, data: body });
+      },
+    );
     return respond.ok(updated);
   },
 );

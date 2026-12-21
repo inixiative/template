@@ -52,10 +52,6 @@ const memberOwns = (
   ],
 });
 
-const granteeIs = (granteeModel: string, prefix: string): ActionRule => ({
-  rule: { field: `${prefix}granteeModel`, operator: Operator.equals, value: granteeModel },
-});
-
 const granteeWalk = (
   actions: { user: StandardAction; tenant: StandardAction; member?: 'own' | 'operate' },
   prefix = '',
@@ -64,43 +60,22 @@ const granteeWalk = (
     actions.member === 'own'
       ? memberOwns(rel, prefix)
       : { rel: `${prefix}${rel}`, action: 'operate' };
-  return {
-    any: [
-      { all: [granteeIs('User', prefix), { rel: `${prefix}granteeUser`, action: actions.user }] },
-      {
-        all: [
-          granteeIs('Organization', prefix),
-          { rel: `${prefix}granteeOrganization`, action: actions.tenant },
-        ],
+  return kindRules.ruleForEachKind(
+    'db:ArtifactPermission',
+    'granteeModel',
+    {
+      User: { rel: `${prefix}granteeUser`, action: actions.user },
+      Organization: { rel: `${prefix}granteeOrganization`, action: actions.tenant },
+      Space: { rel: `${prefix}granteeSpace`, action: actions.tenant },
+      OrganizationUser: memberRule('granteeOrganizationUser'),
+      SpaceUser: memberRule('granteeSpaceUser'),
+      CustomerRelationship: {
+        rel: `${prefix}granteeCustomerRelationship`,
+        action: actions.tenant,
       },
-      {
-        all: [granteeIs('Space', prefix), { rel: `${prefix}granteeSpace`, action: actions.tenant }],
-      },
-      { all: [granteeIs('OrganizationUser', prefix), memberRule('granteeOrganizationUser')] },
-      { all: [granteeIs('SpaceUser', prefix), memberRule('granteeSpaceUser')] },
-      {
-        all: [
-          granteeIs('CustomerRelationship', prefix),
-          {
-            any: [
-              {
-                rel: `${prefix}granteeCustomerRelationship.customerUser`,
-                action: actions.user,
-              },
-              {
-                rel: `${prefix}granteeCustomerRelationship.customerOrganization`,
-                action: actions.tenant,
-              },
-              {
-                rel: `${prefix}granteeCustomerRelationship.customerSpace`,
-                action: actions.tenant,
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+    },
+    prefix,
+  );
 };
 
 const grantNotExpired: ActionRule = {
@@ -173,9 +148,22 @@ const artifactPermissionRoleWrite: ActionRule = {
   ],
 };
 
+const mayShareWithGrantee: ActionRule = kindRules.ruleForEachKind(
+  'db:ArtifactPermission',
+  'granteeModel',
+  {
+    User: true,
+    Organization: true,
+    Space: true,
+    OrganizationUser: true,
+    SpaceUser: true,
+    CustomerRelationship: { rel: 'granteeCustomerRelationship', action: 'manage' },
+  },
+);
+
 export const artifactPermissionResourcePermission: ResourcePermission = {
   actions: {
-    manage: artifactPermissionRoleWrite,
+    manage: { all: [artifactPermissionRoleWrite, mayShareWithGrantee] },
     read: {
       any: [
         'manage',
@@ -184,7 +172,7 @@ export const artifactPermissionResourcePermission: ResourcePermission = {
         { rel: 'artifact', action: 'manage' },
       ],
     },
-    create: artifactPermissionRoleWrite,
+    create: 'manage',
     leave: granteeWalk({ user: 'operate', tenant: 'manage' }),
     delete: { any: ['leave', artifactPermissionRoleWrite] },
   },
