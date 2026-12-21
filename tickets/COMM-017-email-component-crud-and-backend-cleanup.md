@@ -17,7 +17,7 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
 ## Scope (this follow-up PR)
 
 1. **Direct `EmailComponent` CRUD routes (port of Zealot `ZLT-3284` to `template`'s polymorphic owner model):**
-   - `GET /api/v1/{me,organization/{id},space/{id}}/emailComponents` (`submodelPermission: 'read'`, owner cascade library tagged `ownership: own | inherited`)
+   - `GET /api/v1/{me,organization/{id},space/{id}}/emailComponents` (`submodelPermission: 'read'`, owner cascade library returning scalar rows with `ownerModel` and FKs)
    - `POST /api/v1/{me,organization/{id},space/{id}}/emailComponents` (`submodelPermission: 'create'`, 409 on not-deleted duplicate; revives tombstoned natural key in place)
    - `GET / PATCH / DELETE /api/v1/emailComponent/{id}` (`permission: 'read'` / `'manage'`, `DELETE` returns `204`)
    - `GET / POST / PATCH / DELETE /api/admin/emailComponent` (`admin: true`, `polymorphicBodyRefinement` on writes)

@@ -30,9 +30,6 @@ const unsubText = '<mj-text><a href="{{system.unsubscribeUrl}}">Unsubscribe</a><
 const wrapTemplate = (content: string) =>
   `<mjml><mj-head><mj-preview>Inbox preview line</mj-preview></mj-head><mj-body><mj-section><mj-column>${content}</mj-column></mj-section></mj-body></mjml>`;
 
-type ComponentLibraryRow = EmailComponent & { ownership: 'own' | 'inherited' };
-type TemplateLibraryRow = EmailTemplate & { ownership: 'own' | 'inherited' };
-
 const mount: MountFn[] = [
   (app) => {
     app.route('/api/v1/organization', organizationRouter);
@@ -178,9 +175,9 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
     // Space listing its emailTemplates sees the inherited Org template hydrated with Space's footer.
     const spaceListRes = await spaceAdminFetch(get(`/api/v1/space/${space.id}/emailTemplates`));
     expect(spaceListRes.status).toBe(200);
-    const { data: spaceRows } = await parseSuccessBody<TemplateLibraryRow[]>(spaceListRes);
+    const { data: spaceRows } = await parseSuccessBody<EmailTemplate[]>(spaceListRes);
     const inheritedRow = spaceRows.find((row) => row.slug === tplSlug);
-    expect(inheritedRow?.ownership).toBe('inherited');
+    expect(inheritedRow?.ownerModel).toBe('Organization');
     expect(inheritedRow?.mjml).toContain('Space Footer');
     expect(inheritedRow?.mjml).not.toContain('Org Footer');
 
@@ -306,8 +303,8 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
 
     const adminList = await superadminFetch(get('/api/admin/emailComponent?ownerModel=default'));
     expect(adminList.status).toBe(200);
-    const { data: defRows } = await parseSuccessBody<ComponentLibraryRow[]>(adminList);
-    expect(defRows.some((row) => row.slug === defSlug && row.ownership === 'own')).toBe(true);
+    const { data: defRows } = await parseSuccessBody<EmailComponent[]>(adminList);
+    expect(defRows.some((row) => row.slug === defSlug && row.ownerModel === 'default')).toBe(true);
 
     // /me create + list includes own + inherited default.
     const meSlug = slug('me-sig');
@@ -323,9 +320,9 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
     ).toBe(201);
     const meList = await adminFetch(get('/api/v1/me/emailComponents'));
     expect(meList.status).toBe(200);
-    const { data: meRows } = await parseSuccessBody<ComponentLibraryRow[]>(meList);
-    expect(meRows.some((row) => row.slug === meSlug && row.ownership === 'own')).toBe(true);
-    expect(meRows.some((row) => row.slug === defSlug && row.ownership === 'inherited')).toBe(true);
+    const { data: meRows } = await parseSuccessBody<EmailComponent[]>(meList);
+    expect(meRows.some((row) => row.slug === meSlug && row.ownerModel === 'User')).toBe(true);
+    expect(meRows.some((row) => row.slug === defSlug && row.ownerModel === 'default')).toBe(true);
 
     // submodelPermission: 'read' honors tenantPermissionRules on db:EmailComponent.
     expect((await outsiderFetch(get(orgCmpPath()))).status).toBe(403);
@@ -380,7 +377,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
     // Space list remains 200 so the author can open and repair the cyclic override.
     const spaceList = await spaceAdminFetch(get(spaceCmpPath()));
     expect(spaceList.status).toBe(200);
-    const { data: rows } = await parseSuccessBody<ComponentLibraryRow[]>(spaceList);
+    const { data: rows } = await parseSuccessBody<EmailComponent[]>(spaceList);
     expect(rows.some((row) => row.slug === ctaSlug)).toBe(true);
     expect(rows.some((row) => row.slug === bannerSlug)).toBe(true);
   });

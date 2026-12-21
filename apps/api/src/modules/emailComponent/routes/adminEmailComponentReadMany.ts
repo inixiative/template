@@ -7,7 +7,7 @@
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { adminEmailComponentReadManyQuerySchema } from '#/modules/emailComponent/schemas/adminEmailComponentReadMany.schema';
-import { emailComponentLibraryRowSchema } from '#/modules/emailComponent/schemas/emailComponentRead.schema';
+import { emailComponentReadResponseSchema } from '#/modules/emailComponent/schemas/emailComponentRead.schema';
 import { Modules } from '#/modules/modules';
 
 export const adminEmailComponentReadManyRoute = readRoute({
@@ -17,6 +17,6 @@ export const adminEmailComponentReadManyRoute = readRoute({
   admin: true,
   query: adminEmailComponentReadManyQuerySchema,
   filterLens: { parent: lensFor('EmailComponent') },
-  responseSchema: emailComponentLibraryRowSchema,
+  responseSchema: emailComponentReadResponseSchema,
   description: 'The email components one platform tier holds (default or admin).',
 });
