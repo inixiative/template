@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { difference } from 'lodash-es';
+import ddl from '../../../packages/db/prisma-ddl.config';
 import {
   BASELINE_MIGRATION,
   ddlChangePath,
@@ -9,7 +10,6 @@ import {
   migrationSqlPath,
   migrationsDir,
 } from '../../../packages/db/scripts/migrations';
-import { writeMigrationWithDdl } from '../../../packages/db/scripts/writeMigrationWithDdl';
 import { execFileAsync } from '../../utils/exec';
 
 const repoRoot = join(import.meta.dirname, '../../..');
@@ -266,16 +266,21 @@ describe('baselineDeployedDatabases', () => {
           await dbDeploy(url);
           const migration = '29991231000000_index_existing_table';
           mkdirSync(join(migrationsDir, migration));
-          writeMigrationWithDdl(
-            migration,
-            'CREATE INDEX "User_emailVerified_idx" ON "User"("emailVerified");\n',
+          const prismaSql = 'CREATE INDEX "User_emailVerified_idx" ON "User"("emailVerified");\n';
+          const previous = ddl.replayMigrationChanges([
+            JSON.parse(readFileSync(baselineChangePath, 'utf8')),
+          ]);
+          writeFileSync(migrationSqlPath(migration), ddl.composeMigrationSql(previous, prismaSql));
+          writeFileSync(
+            ddlChangePath(migration),
+            JSON.stringify(ddl.migrationChangeSince(previous, prismaSql)),
           );
           expect(readFileSync(migrationSqlPath(migration), 'utf8')).toContain(
             'CREATE INDEX IF NOT EXISTS "User_emailVerified_idx"',
           );
 
           const deploy = await dbDeploy(url);
-          expect(deploy.stdout).toContain('Built User_emailVerified_idx concurrently.');
+          expect(deploy.stderr).toContain('built User_emailVerified_idx concurrently.');
           expect(await appliedMigrations(url)).toEqual(['0_init', migration]);
         },
       ),

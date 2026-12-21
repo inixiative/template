@@ -9,7 +9,7 @@ import { defineDdl } from '@inixiative/prisma-ddl/postgresql';
 
 engineGlobals.set('prismaDdl.concurrentIndexes', true);
 
-export const ddl = defineDdl({
+export default defineDdl({
   namespace: 'template',
   extensions: ['pg_trgm'],
   tables: {},

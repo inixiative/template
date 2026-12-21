@@ -4,20 +4,42 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineDdl } from '@inixiative/prisma-ddl/postgresql';
-import { ddl } from '@template/db/prisma/ddl';
-import { xor } from 'lodash-es';
 import {
   BASELINE_MIGRATION,
+  ddlChangePath,
   fetchMigrationNames,
   migrationSqlPath,
   migrationsDir,
 } from './migrations';
-import { fetchMigratedDdlDefinition, writeMigrationWithDdl } from './writeMigrationWithDdl';
 
 const packageRoot = join(import.meta.dirname, '..');
+
+const writeBaseline = (folder: string): void => {
+  const diff = Bun.spawnSync(
+    [
+      'bun',
+      'run',
+      'prisma-ddl',
+      'migrate',
+      'diff',
+      '--from-empty',
+      '--to-schema',
+      'prisma/schema',
+      '--script',
+      '-o',
+      join(folder, 'migration.sql'),
+    ],
+    { cwd: packageRoot, stdout: 'pipe', stderr: 'pipe' },
+  );
+  if (diff.exitCode !== 0)
+    throw new Error(`prisma-ddl migrate diff failed: ${diff.stderr.toString()}`);
+};
+
+const sameFile = (written: string, candidate: string): boolean =>
+  readFileSync(written, 'utf8') === readFileSync(candidate, 'utf8');
 
 export const createBaselineMigration = async (): Promise<'created' | 'exists'> => {
   const migrations = fetchMigrationNames();
@@ -28,40 +50,26 @@ export const createBaselineMigration = async (): Promise<'created' | 'exists'> =
     );
   }
 
-  const diff = Bun.spawnSync(
-    [
-      'bun',
-      'run',
-      'prisma',
-      'migrate',
-      'diff',
-      '--from-empty',
-      '--to-schema',
-      'prisma/schema',
-      '--script',
-    ],
-    { cwd: packageRoot, stdout: 'pipe', stderr: 'pipe' },
-  );
-  if (diff.exitCode !== 0) throw new Error(`prisma migrate diff failed: ${diff.stderr.toString()}`);
-  const prismaSql = diff.stdout.toString();
-
-  if (hasBaseline) {
-    const written = readFileSync(migrationSqlPath(BASELINE_MIGRATION), 'utf8');
-    const saved = fetchMigratedDdlDefinition();
-    const { before, after } = ddl.migrationSqlParts(saved);
-    // A removed extension needs no SQL later, but the baseline would still install it.
-    const isCurrent = saved && !before && !after && !xor(saved.extensions, ddl.extensions).length;
-    if (isCurrent && written === defineDdl(saved).composeMigrationSql(null, prismaSql))
-      return 'exists';
-    throw new Error(
-      `prisma/migrations/${BASELINE_MIGRATION} was written for an older schema. Delete it and launch again.`,
-    );
+  const candidate = join(mkdtempSync(join(tmpdir(), 'baseline-')), BASELINE_MIGRATION);
+  try {
+    writeBaseline(candidate);
+    const candidateSql = join(candidate, 'migration.sql');
+    const candidateChange = join(candidate, 'ddl.change.json');
+    if (hasBaseline) {
+      const current =
+        sameFile(migrationSqlPath(BASELINE_MIGRATION), candidateSql) &&
+        sameFile(ddlChangePath(BASELINE_MIGRATION), candidateChange);
+      if (current) return 'exists';
+      throw new Error(
+        `prisma/migrations/${BASELINE_MIGRATION} was written for an older schema. Delete it and launch again.`,
+      );
+    }
+    cpSync(candidate, join(migrationsDir, BASELINE_MIGRATION), { recursive: true });
+    writeFileSync(join(migrationsDir, 'migration_lock.toml'), 'provider = "postgresql"\n');
+    return 'created';
+  } finally {
+    rmSync(join(candidate, '..'), { recursive: true, force: true });
   }
-
-  mkdirSync(join(migrationsDir, BASELINE_MIGRATION), { recursive: true });
-  writeMigrationWithDdl(BASELINE_MIGRATION, prismaSql);
-  writeFileSync(join(migrationsDir, 'migration_lock.toml'), 'provider = "postgresql"\n');
-  return 'created';
 };
 
 if (import.meta.main) {

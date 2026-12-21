@@ -90,7 +90,6 @@ Split schema in `packages/db/prisma/schema/`:
 
 ```
 packages/db/prisma/
-├── ddl.ts            # Declarative extensions & non-Prisma DDL (@inixiative/prisma-ddl/postgresql)
 ├── schema/           # One file per model
 │   ├── user.prisma
 │   ├── account.prisma
@@ -107,6 +106,8 @@ packages/db/prisma/
 ├── seed.ts           # Seed script
 └── seeds/            # Seed data files
 ```
+
+Beside `prisma/`, `packages/db/prisma.config.ts` is Prisma's config and `packages/db/prisma-ddl.config.ts` declares the managed DDL ([Managed DDL](#managed-ddl)).
 
 **For model definitions and relationships:** See the schema files directly at `packages/db/prisma/schema/`. Each file is self-documenting with Prisma schema syntax.
 
@@ -382,19 +383,17 @@ Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN i
 
 ### Managed DDL
 
-PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma/ddl.ts`, managed by `@inixiative/prisma-ddl/postgresql`. `packages/db/scripts/runPrisma.ts` wraps three Prisma commands:
+PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma-ddl.config.ts`, beside `prisma.config.ts`. [`@inixiative/prisma-ddl`](https://github.com/inixiative/prisma-ddl) manages them, and its `prisma-ddl` command runs Prisma's own commands with them. Template only calls the command:
 
-| Command | What the wrapper adds |
-|---|---|
-| `db push` | Creates the database if it is missing, and installs the extensions before Prisma runs; afterwards creates, replaces and drops managed objects to match `ddl.ts`, and verifies. |
-| `migrate dev` (`bun run db:migrate`) | Has Prisma create the migration with `--create-only`, adds the managed DDL that changed, rewrites Prisma's `CREATE INDEX` on existing tables to `IF NOT EXISTS`, and stops so you can read it. Run it again to apply: with nothing new, the empty migration Prisma creates is deleted, pending migrations are applied, and it verifies. Under `--create-only` it applies nothing and keeps even an empty migration. |
-| `migrate deploy` (`bun run db:deploy`) | On a database that already has migrations, first builds the pending migrations' new indexes on existing tables `CONCURRENTLY`, outside a transaction, so writes to those tables are not blocked; the migration's `CREATE INDEX IF NOT EXISTS` then does nothing. Verifies after Prisma. On an empty database it installs nothing first, which proves the migrations carry everything. |
+| Script (`packages/db`) | Command | What prisma-ddl adds to Prisma's |
+|---|---|---|
+| `db:push` | `prisma-ddl db push` | Creates the database if missing and installs the extensions first; afterwards syncs the managed objects and verifies them. |
+| `db:migrate` | `prisma-ddl migrate dev` | Adds the managed DDL that changed to the new migration and saves the change as `ddl.change.json` beside it, then stops so you can read it. Run it again to apply. |
+| `db:deploy` | `prisma-ddl migrate deploy` | On a database that already has migrations, builds new indexes on existing tables `CONCURRENTLY` first (`prismaDdl.concurrentIndexes` is on in the config); verifies after. |
+| `db:verify` | `prisma-ddl migrate diff --from-config-datasource --to-schema prisma/schema --exit-code` | Exits 2 when the database differs from the schema or from the managed DDL. Launch runs it on each deployed database. |
+| `db:baseline` | `prisma-ddl migrate diff --from-empty --to-schema prisma/schema --script -o …/0_init/migration.sql` | Launch's baseline, with its own rules around it: only before any migration, and refused when `0_init` was written for an older schema. |
 
-It takes only the flags the repository uses (`--accept-data-loss`, `--name`, `--create-only`) and always runs on `DATABASE_URL`, so Prisma and the managed DDL cannot work on different databases.
-
-`bun run --cwd packages/db db:verify` verifies on its own, and Launch runs it beside `prisma migrate diff`.
-
-**Migrations.** `db:baseline` and `db:migrate` save each migration's managed DDL change beside it as `ddl.change.json`, including what Prisma's own SQL removed (a dropped table or column takes its checks and indexes). `ddl.ts` turns on `prismaDdl.concurrentIndexes`. Replayed in order, those files give the managed DDL the migrations produce, which is what `ddl.ts` is compared with. Deleting a migration that was never applied removes its change too, so the next one writes that DDL again. A change that needs no SQL, such as no longer declaring an extension, creates no migration. A fork that launched before `ddl.ts` gets all of its managed DDL in its next migration. `namespace` and `schema` cannot change after launch.
+Each takes Prisma's flags; the [prisma-ddl README](https://github.com/inixiative/prisma-ddl#commands) has the details. Every other Prisma command (`generate`, `studio`, `migrate resolve`) runs as `prisma`. `namespace` and `schema` in the config cannot change after launch.
 
 **Merged branches.** Branches that changed different objects need no repair. When both touched the same object, check the merged migrations: delete a duplicate add, and if a deployed database got the older change last, write a migration that restores the one you want.
 

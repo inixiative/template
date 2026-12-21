@@ -21,34 +21,14 @@ const deployedEnvironments = (config: LaunchConfig): string[] =>
 
 const assertMatchesSchema = async (environment: string, databaseUrl: string) => {
   try {
-    await prisma(
-      [
-        'migrate',
-        'diff',
-        '--from-config-datasource',
-        '--to-schema',
-        'prisma/schema',
-        '--exit-code',
-      ],
-      databaseUrl,
-    );
-  } catch (error) {
-    if ((error as ExecError).code === 2) {
-      throw new Error(
-        `The ${environment} database differs from prisma/schema. Deploy the current schema there (the pre-launch release pushes it), then launch.`,
-      );
-    }
-    throw error;
-  }
-  try {
     await execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:verify'], {
       encoding: 'utf-8',
       env: { ...process.env, DATABASE_URL: databaseUrl },
     });
   } catch (error) {
-    const detail = (error as ExecError).stderr || (error as ExecError).message;
+    if ((error as ExecError).code !== 2) throw error;
     throw new Error(
-      `The ${environment} database differs from prisma/ddl.ts. Deploy the current schema there (the pre-launch release pushes it), then launch.\n${detail}`,
+      `The ${environment} database differs from prisma/schema or prisma-ddl.config.ts. Deploy the current schema there (the pre-launch release pushes it), then launch.\n${(error as ExecError).stdout ?? ''}`,
     );
   }
 };
