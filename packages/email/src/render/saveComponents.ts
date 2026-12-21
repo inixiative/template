@@ -68,6 +68,16 @@ const depthFirstOrder = (inputs: EmailComponent[]): EmailComponent[] => {
   return ordered;
 };
 
+export const validateComponentDraft = async (
+  input: Pick<EmailComponent, 'slug' | 'mjml'>,
+  lens?: EmailLens,
+): Promise<string[]> => {
+  await validateComponentMjml(input.mjml);
+  assertNoDuplicateExposedSlots(parseBlocks(input.mjml), input.slug);
+  assertValidConditions(input.mjml, { lens });
+  return deriveComponentExpectations(input.mjml);
+};
+
 export const saveComponents = async (
   inputs: EmailComponent[],
   ctx: OwnerScope,
@@ -85,13 +95,7 @@ const saveComponent = async (
   ctx: OwnerScope,
   lens: EmailLens | undefined,
 ): Promise<EmailComponent> => {
-  await validateComponentMjml(input.mjml);
-  assertNoDuplicateExposedSlots(parseBlocks(input.mjml), input.slug);
-  assertValidConditions(input.mjml, { lens });
+  const expectations = await validateComponentDraft(input, lens);
 
-  return saveScopedRow(
-    'emailComponent',
-    { ...input, expectations: deriveComponentExpectations(input.mjml) },
-    ctx,
-  );
+  return saveScopedRow('emailComponent', { ...input, expectations }, ctx);
 };

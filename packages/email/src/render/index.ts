@@ -7,6 +7,14 @@ export {
   composeTemplate,
 } from './compose';
 export {
+  computeEmailComponentDeleteImpact,
+  type EmailComponentDeleteImpact,
+} from './computeEmailComponentDeleteImpact';
+export {
+  computeEmailTemplateDeleteImpact,
+  type EmailTemplateDeleteImpact,
+} from './computeEmailTemplateDeleteImpact';
+export {
   type ComponentWrite,
   collectSlugs,
   type DecomposeResult,
@@ -71,8 +79,18 @@ export {
   type SaveTemplateOptions,
   type SaveTemplateResult,
   saveEmailTemplate,
+  type ValidatedTemplateSave,
+  validateEmailTemplateSave,
 } from './save';
-export { saveComponents } from './saveComponents';
+export { saveComponents, validateComponentDraft } from './saveComponents';
+export {
+  type SaveComponentInput,
+  type SaveComponentOptions,
+  type SaveComponentResult,
+  saveEmailComponent,
+  type ValidatedComponentSave,
+  validateEmailComponentSave,
+} from './saveEmailComponent';
 export { SYSTEM_TOKENS, type SystemToken, type SystemTokenName } from './systemTokens';
 export {
   type EmailModel,

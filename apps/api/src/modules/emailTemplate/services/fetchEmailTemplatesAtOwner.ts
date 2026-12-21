@@ -7,8 +7,9 @@
 import { ownerCascadeWhere } from '@template/email/render';
 import { type EmailOwnerRef, ownerTierWhere } from '@template/email/render/owner';
 import type { Context } from 'hono';
+import { tagEmailLibraryRows } from '#/lib/email/emailOwnerHelpers';
+import { hydrateEmailRows } from '#/lib/email/hydrateEmailRows';
 import { paginate } from '#/lib/prisma/paginate';
-import { emailTemplateLibraryRows } from '#/modules/emailTemplate/services/emailTemplateLibraryRows';
 import type { AppEnv } from '#/types/appEnv';
 
 export const fetchEmailTemplatesAtOwner = async (
@@ -23,5 +24,6 @@ export const fetchEmailTemplatesAtOwner = async (
       : ownerTierWhere('EmailTemplate', owner),
     orderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
   });
-  return { data: emailTemplateLibraryRows(data, owner), pagination };
+  const hydrated = await hydrateEmailRows(data, cascade ? owner : undefined);
+  return { data: tagEmailLibraryRows(hydrated, owner), pagination };
 };

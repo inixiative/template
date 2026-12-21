@@ -441,13 +441,23 @@ in the save path; R-2026-12-01-01).
 | `GET …/emailTemplate/lens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/lens` accepts any polymorphic owner. |
 | `GET /admin/emailTemplate?ownerModel=default\|admin` | Superadmin: one platform tier's rows, every one `own` (the tiers never share a slug: `emailTemplateSlugReservation`) |
 | `POST /admin/emailTemplate` | Superadmin: create at any polymorphic owner (`ownerModel` + owner FKs validated via `polymorphicBodyRefinement`, default `'default'`), through the same save path |
-| `GET /emailTemplate/{id}` (`read`) | Read a single row (includes `default` rows for authenticated users) |
-| `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path |
-| `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row; the slug falls back to the tier above, so delete is "reset to default" |
+| `GET /emailTemplate/{id}` (`read`) | Read a single row with `mjml` hydrated in its owner scope (includes `default` rows for authenticated users) |
+| `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path and returns hydrated `mjml`. Components it carries are decomposed and written with it. |
+| `GET /emailTemplate/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ overrideCount }` across the inverse owner cascade |
+| `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row (`204 No Content`); the slug falls back to the tier above, so delete is "reset to default" |
+| `GET /{organization,space}/{id}/emailComponents`, `GET /me/emailComponents` | The owner's components and every component inherited down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope and tagged `ownership: own \| inherited` |
+| `POST …/emailComponents` | Create a component at the owner (`409` on live duplicate; revives tombstoned natural key in place); supports nested `{{#component:slug}}…` writes with `db:EmailComponent` permission checks |
+| `GET /admin/emailComponent?ownerModel=default\|admin`, `POST /admin/emailComponent` | Superadmin platform component list and polymorphic create (`polymorphicBodyRefinement`) |
+| `GET /emailComponent/{id}` (`read`) | Read a single component with nested components hydrated |
+| `PATCH /emailComponent/{id}` (`manage`) | Edit a component (including nested inline components and `inheritToSpaces`); validates cycles and every effective dependent template (owned or inherited) in the editing owner's scope |
+| `GET /emailComponent/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ unshadowedTemplateCount, degradedTemplateCount }` across inverse-cascade and inherited templates, verifying fallback health |
+| `DELETE /emailComponent/{id}` (`manage`) | Tombstone the component (`204 No Content`) |
 
-**Every save goes through `saveEmailTemplateAtOwner`**, running `assertEmailTemplatePreflightPasses`
+**Every template save goes through `saveEmailTemplateAtOwner`** (backed by the no-write `validateEmailTemplateSave` dry-run helper), running `assertEmailTemplatePreflightPasses`
 before acquiring `withOwnerLock(owner, 'email')` + `db.txn`: a draft with a preflight error is
-refused (422) before any lock is held or row is written. Preview and the save gate share one
+refused (422) before any lock is held or row is written. All template and component API reads and
+save responses return hydrated `mjml` (`hydrateEmailRows`, batched per `(owner, locale)` lane),
+while Postgres stores decomposed `mjml` so `decompose(hydrated)` round-trips with zero spurious writes. Preview and the save gate share one
 service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). Any non-system email
 without an unsubscribe link is an error in preflight; `system` and untyped drafts get a warning,
 and save also enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email

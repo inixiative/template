@@ -13,7 +13,10 @@ import { ownerCascade, ownerScopeOfRow, ownerTierWhere } from '@template/email/r
 import { isNil, omitBy } from 'lodash-es';
 
 export const assertNoOverrideIsPinnedToChangingKind = async (
-  template: EmailTemplate,
+  template: Pick<
+    EmailTemplate,
+    'slug' | 'locale' | 'kind' | 'ownerModel' | 'organizationId' | 'spaceId' | 'userId'
+  > & { inheritToSpaces?: boolean },
 ): Promise<void> => {
   const tiers = Object.values(EmailOwnerModel).filter((tier) =>
     ownerCascade(tier).slice(1).includes(template.ownerModel),
@@ -30,11 +33,24 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
     },
   });
   for (const row of sameSlugRows) {
+    const cascade = ownerCascade(row.ownerModel).slice(1);
+    const myRank = cascade.indexOf(template.ownerModel);
+    if (myRank === -1) continue;
+    if (
+      template.ownerModel === 'Organization' &&
+      template.inheritToSpaces === false &&
+      row.ownerModel === 'Space'
+    ) {
+      continue;
+    }
     const overridden = await fetchTemplateInheritedThroughOwnerCascade(
       template.slug,
       ownerScopeOfRow(row),
     );
-    if (overridden?.id !== template.id) continue;
+    const currentRank = overridden
+      ? cascade.indexOf(overridden.ownerModel)
+      : Number.MAX_SAFE_INTEGER;
+    if (currentRank < myRank) continue;
     const ownerIds = polymorphicKeyColumns('EmailTemplate', 'ownerModel', row.ownerModel)
       .map((column) => row[column as keyof typeof row])
       .filter((value): value is string => typeof value === 'string' && value.length > 0);
