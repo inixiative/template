@@ -27,6 +27,7 @@ import {
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerActions,
+  partyActions,
   rowIsThereAnd,
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
@@ -184,6 +185,9 @@ export const schemaMap: SchemaMap = {
     'db:Artifact': artifactResourcePermission,
     'db:ArtifactPermission': artifactPermissionResourcePermission,
     'db:ArtifactPlacement': artifactPlacementResourcePermission,
+    'db:CustomerRelationship': {
+      actions: partyActions('db:CustomerRelationship', ['customerModel', 'providerModel']),
+    },
     'db:FileVersion': {
       actions: {
         operate: { rel: 'artifact', action: 'operate' },

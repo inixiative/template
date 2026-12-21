@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { isPrivateAddress } from '#/lib/webhooks/validators/isPrivateAddress';
+import { isPrivateAddress } from '#/lib/publicUrl/isPrivateAddress';
 
 describe('isPrivateAddress', () => {
   it('classifies IPv4 ranges', () => {
@@ -18,6 +18,11 @@ describe('isPrivateAddress', () => {
     expect(isPrivateAddress('fe80::1')).toBe(true);
     expect(isPrivateAddress('ff02::1')).toBe(true);
     expect(isPrivateAddress('::ffff:192.168.0.1')).toBe(true);
+    expect(isPrivateAddress('::ffff:c0a8:1')).toBe(true);
+    expect(isPrivateAddress('::ffff:8.8.8.8')).toBe(false);
+    expect(isPrivateAddress('fe80::1%eth0')).toBe(true);
+    expect(isPrivateAddress('64:ff9b::a00:1')).toBe(true);
+    expect(isPrivateAddress('2002:a00:1::1')).toBe(true);
   });
 
   it('returns false for non-IP strings', () => {

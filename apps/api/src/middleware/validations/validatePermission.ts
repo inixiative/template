@@ -1,9 +1,10 @@
 import { hydrate } from '@template/db';
-import { type ActionRule, check } from '@template/permissions/rebac';
+import type { Action } from '@template/permissions/client';
+import { check } from '@template/permissions/rebac';
 import { makeError } from '#/lib/errors';
 import { makeMiddleware } from '#/lib/utils/makeMiddleware';
 
-export const validatePermission = makeMiddleware<ActionRule>((action) => async (c, next) => {
+export const validatePermission = makeMiddleware<Action>((action) => async (c, next) => {
   const resource = c.get('resource');
   const resourceType = c.get('resourceType');
   const permix = c.get('permix');

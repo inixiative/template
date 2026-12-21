@@ -15,6 +15,7 @@ type Operation = {
   'x-require-recent-two-factor'?: boolean;
   'x-permission'?: unknown;
   'x-submodel-permission'?: unknown;
+  'x-authenticated'?: boolean;
   'x-public'?: boolean;
   'x-self-authorized'?: SelfAuthorizedRouteCategory;
 };
@@ -27,6 +28,7 @@ type Spec = {
 const AUTHORIZATION_EXTENSIONS = [
   'x-permission',
   'x-submodel-permission',
+  'x-authenticated',
   'x-public',
   'x-self-authorized',
 ] as const;
@@ -128,7 +130,7 @@ describe('OpenAPI security', () => {
 
     const leakedAdminOrInternalExtensions = adminOrInternalOperations
       .map(({ path, method, op }) => {
-        const present = AUTHORIZATION_EXTENSIONS.filter((ext) => ext in op);
+        const present = AUTHORIZATION_EXTENSIONS.filter((extension) => extension in op);
         return present.length === 0
           ? null
           : `${method.toUpperCase()} ${path} (${op.operationId}): admin/internal operation must not carry ${JSON.stringify(present)}`;
@@ -142,7 +144,7 @@ describe('OpenAPI security', () => {
 
     const invalidDeclarations = nonAdminOrInternalOperations
       .map(({ path, method, op }) => {
-        const present = AUTHORIZATION_EXTENSIONS.filter((ext) => ext in op);
+        const present = AUTHORIZATION_EXTENSIONS.filter((extension) => extension in op);
         if (present.length !== 1) {
           return `${method.toUpperCase()} ${path} (${op.operationId}): expected 1 authorization extension, got ${JSON.stringify(present)}`;
         }
@@ -153,10 +155,20 @@ describe('OpenAPI security', () => {
         if (extension === 'x-public' && op['x-public'] !== true) {
           return `${method.toUpperCase()} ${path} (${op.operationId}): x-public must be true`;
         }
+        if (extension === 'x-authenticated' && op['x-authenticated'] !== true) {
+          return `${method.toUpperCase()} ${path} (${op.operationId}): x-authenticated must be true`;
+        }
         return null;
       })
       .filter((entry): entry is string => entry !== null);
     expect(invalidDeclarations).toEqual([]);
+
+    expect(
+      nonAdminOrInternalOperations
+        .filter(({ op }) => op['x-authenticated'] === true)
+        .map(({ op }) => op.operationId)
+        .sort(),
+    ).toEqual(['batchExecute', 'identifyRead']);
 
     const selfAuthorizedInSpec = nonAdminOrInternalOperations
       .filter(({ op }) => 'x-self-authorized' in op)

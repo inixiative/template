@@ -13,7 +13,7 @@ import {
 } from '@template/db/test';
 import { webhookSubscriptionRouter } from '#/modules/webhookSubscription';
 import { createTestApp } from '#tests/createTestApp';
-import { del, get, parseSuccessBody, patch } from '#tests/utils/request';
+import { del, get, parseErrorBody, parseSuccessBody, patch } from '#tests/utils/request';
 
 describe('WebhookSubscription CRUD', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
@@ -142,8 +142,10 @@ describe('WebhookSubscription CRUD', () => {
       const response = await fetch(
         patch(`/api/v1/webhookSubscription/${sub.id}`, { url: 'https://10.0.0.1/hook' }),
       );
+      const { message } = await parseErrorBody(response);
 
       expect(response.status).toBe(422);
+      expect(message).toBe('Webhook URL must not target a private or internal address');
     });
 
     it('keeps inactive when explicitly set', async () => {

@@ -10,7 +10,7 @@
 
 ## Overview
 
-With API-005 (PR #384), the generated OpenAPI 3.1 spec has become a rich, legible contract carrying `x-permission`, `x-submodel-permission`, `x-public`, `x-self-authorized`, `x-forbid-*`, and `x-require-recent-two-factor`. That makes it genuinely useful to publish for external API consumers and to back a public SDK — which forces a clean separation between **public `/api/v1/*`** and **private `/api/admin/*` + `/api/internal/*`** surfaces.
+With API-005 (PR #384), the generated OpenAPI 3.1 spec has become a rich, legible contract carrying `x-permission`, `x-submodel-permission`, `x-authenticated`, `x-public`, `x-self-authorized`, `x-forbid-*`, and `x-require-recent-two-factor`. That makes it genuinely useful to publish for external API consumers and to back a public SDK — which forces a clean separation between **public `/api/v1/*`** and **private `/api/admin/*` + `/api/internal/*`** surfaces.
 
 ### Current state
 

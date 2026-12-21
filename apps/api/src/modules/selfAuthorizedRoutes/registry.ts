@@ -4,21 +4,15 @@
  * @partOf feature:api
  * @uses none
  */
-import { authenticatedOnlyRoutes } from '#/modules/selfAuthorizedRoutes/authenticatedOnly';
 import { bodyScopedRoutes } from '#/modules/selfAuthorizedRoutes/bodyScoped';
-import { entitlementWriterRoutes } from '#/modules/selfAuthorizedRoutes/entitlementWriter';
 import { filteredListRoutes } from '#/modules/selfAuthorizedRoutes/filteredList';
-import { granteeCheckedListRoutes } from '#/modules/selfAuthorizedRoutes/granteeCheckedList';
 import { rootCreateRoutes } from '#/modules/selfAuthorizedRoutes/rootCreate';
 import { transitionRoutes } from '#/modules/selfAuthorizedRoutes/transition';
 
 const routesByCategory = {
   filteredList: filteredListRoutes,
-  granteeCheckedList: granteeCheckedListRoutes,
   bodyScoped: bodyScopedRoutes,
-  entitlementWriter: entitlementWriterRoutes,
   transition: transitionRoutes,
-  authenticatedOnly: authenticatedOnlyRoutes,
   rootCreate: rootCreateRoutes,
 } as const;
 

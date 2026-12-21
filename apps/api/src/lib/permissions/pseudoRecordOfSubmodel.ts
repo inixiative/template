@@ -4,7 +4,13 @@
  * @partOf primitive:authz
  * @uses primitive:authz, infrastructure:prisma
  */
-import { type AccessorName, isAccessorName, resourceOfModel, toModelName } from '@template/db';
+import {
+  type AccessorName,
+  isAccessorName,
+  relationToOwnerOrThrow,
+  resourceOfModel,
+  toModelName,
+} from '@template/db';
 import { pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import type { Context } from 'hono';
 import type { AppEnv } from '#/types/appEnv';
@@ -23,13 +29,15 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
       `pseudoRecordOfSubmodel needs a route with a model submodel and a loaded owner (got submodel ${submodel}, owner ${ownerType})`,
     );
 
+  const ownerModel = toModelName(ownerType);
+  const { relation, axisField } = relationToOwnerOrThrow(toModelName(submodel), ownerModel);
   const [pseudoRecord] = pseudoRecordsBelowAnchor(
     schemaMap,
     resourceOfModel(submodel),
-    ownerType,
+    relation,
     resourceOfModel(ownerType),
     owner,
-    { field: 'ownerModel', operator: 'equals', value: toModelName(ownerType) },
+    axisField ? { field: axisField, operator: 'equals', value: ownerModel } : undefined,
   );
   if (!pseudoRecord) throw new Error(`${submodel} has no pseudo record under ${ownerType}`);
   return { submodel, pseudoRecord };
