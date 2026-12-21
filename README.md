@@ -4,7 +4,7 @@
 
 **An open-source full-stack TypeScript SaaS monorepo you fork and own: Bun, Hono, Prisma 7 on PostgreSQL, Redis/BullMQ, and React 19 with TanStack Router, wired end to end with the inixiative data, rules, authorization, and UI packages.**
 
-Four applications, six shared packages, 262 auto-registered OpenAPI 3.1 route modules, 49 Prisma models, 41 self-tested CI architecture rules, and 537 test files. MIT licensed.
+Four applications, six shared packages, 280 OpenAPI 3.1 route modules, 49 Prisma models, 41 self-tested CI architecture rules, and 533 workspace test files. MIT licensed.
 
 [Compare across 17 subsystems](./COMPARISONS.md) | [Feature catalog](./FEATURES.md) | [Developer guide](./docs/claude/DEVELOPER.md) | [AI entrypoint](./AI/ENTRYPOINT.md)
 
@@ -24,7 +24,7 @@ Starting a new product from this repository? Run `bun run init` (interactive CLI
 
 | Workspace | Package | Responsibility |
 | --- | --- | --- |
-| [`apps/api`](./apps/api/package.json) | `api` | Hono HTTP API (`@hono/zod-openapi`), BullMQ background worker, BetterAuth + bearer token auth, WebSockets, and 262 route modules under [`apps/api/src/modules/`](./apps/api/src/modules/). |
+| [`apps/api`](./apps/api/package.json) | `api` | Hono HTTP API (`@hono/zod-openapi`), BullMQ background worker, BetterAuth + bearer token auth, WebSockets, and 280 route modules under [`apps/api/src/modules/`](./apps/api/src/modules/). |
 | [`apps/web`](./apps/web/package.json) | `web` | Consumer and end-user React 19 + TanStack Router app with Personal, Organization, and Space context switching. |
 | [`apps/admin`](./apps/admin/package.json) | `admin` | Provider and operator app (Personal, Organization, and Space contexts) sharing `@template/ui`, `@template/sdk`, and the same Zustand store. |
 | [`apps/superadmin`](./apps/superadmin/package.json) | `superadmin` | Platform operations app locked to platform-superadmin context (`<AppShell lockedContext>`). |
@@ -174,11 +174,11 @@ export const organizationCreateWebhookSubscriptionController = makeController(
 - **`#/` and `Modules`:** `#/` is the `apps/api` local import alias; `Modules` ([`apps/api/src/modules/modules.ts`](./apps/api/src/modules/modules.ts)) is the registry of singular module names that `createRoute` turns into the URL path and OpenAPI tags.
 - **`createRoute({ model, submodel, submodelPermission })`:** Derives the OpenAPI path, tags, `operationId` (`organizationCreateWebhookSubscription`), request/response schemas, and authorization middleware. `submodelPermission: 'create'` loads the parent `Organization` and builds an unsaved stand-in record for the new `WebhookSubscription` (carrying `ownerModel: 'Organization'` and the parent's `organizationId`), so `db:WebhookSubscription.create` can be checked before the row exists.
 - **`webhookSubscriptionCreateBodySchema` / `webhookSubscriptionReadResponseSchema`:** Derived from the generated Prisma Zod schemas (`WebhookSubscriptionScalarInputSchema.pick({ resourceModel: true, url: true })` and `WebhookSubscriptionScalarSchema`) in [`webhookSubscriptionSchemas.ts`](./apps/api/src/modules/webhookSubscription/schemas/webhookSubscriptionSchemas.ts).
-- **`makeController(route, handler)`:** Passes the Hono request context `c` and only the status responders the route declared (`respond.created` here; calling an undeclared status fails TypeScript compilation), then validates the outgoing payload against `responseSchema` at runtime. Used across all 262 route controllers in `apps/api/src/`.
+- **`makeController(route, handler)`:** Passes the Hono request context `c` and only the status responders the route declared (`respond.created` here; calling an undeclared status fails TypeScript compilation), then validates the outgoing payload against `responseSchema` at runtime. Used across all 280 route controllers in `apps/api/src/`.
 - **`contextResource<'organization'>(c)` and `c.req.valid('json')`:** `contextResource` reads the parent `Organization` already loaded and permission-checked by route middleware; `c.req.valid('json')` returns the request body validated against `bodySchema`.
 - **`c.get('db')`:** Request-scoped Prisma client ([`packages/db/src/client.ts`](./packages/db/src/client.ts)) whose writes run `before`/`after` hooks (writing audit logs in the same transaction and queuing webhooks on commit) and whose reads skip soft-deleted rows; see [`docs/claude/HOOKS.md`](./docs/claude/HOOKS.md) and [`docs/claude/DATABASE.md`](./docs/claude/DATABASE.md).
 
-Other request-layer primitives wired across the API: structured errors via [`makeError`](./apps/api/src/lib/errors/makeError.ts) (called in 131 `apps/api` source files; [`docs/claude/ERRORS.md`](./docs/claude/ERRORS.md)), bracket-notation filtering and pagination (`?searchFields[email][contains]=@example.com`; [`docs/claude/API_ROUTES.md`](./docs/claude/API_ROUTES.md)), batch requests ([`docs/claude/BATCH.md`](./docs/claude/BATCH.md)), WebSockets ([`docs/claude/WEBSOCKETS.md`](./docs/claude/WEBSOCKETS.md)), and field-level encryption with key rotation ([`docs/claude/ENCRYPTION.md`](./docs/claude/ENCRYPTION.md)).
+Other request-layer primitives wired across the API: structured errors via [`makeError`](./apps/api/src/lib/errors/makeError.ts) (called in 135 `apps/api` source files; [`docs/claude/ERRORS.md`](./docs/claude/ERRORS.md)), bracket-notation filtering and pagination (`?searchFields[email][contains]=@example.com`; [`docs/claude/API_ROUTES.md`](./docs/claude/API_ROUTES.md)), batch requests ([`docs/claude/BATCH.md`](./docs/claude/BATCH.md)), WebSockets ([`docs/claude/WEBSOCKETS.md`](./docs/claude/WEBSOCKETS.md)), and field-level encryption with key rotation ([`docs/claude/ENCRYPTION.md`](./docs/claude/ENCRYPTION.md)).
 
 ### Database lifecycle, worktree slots, and CI architecture rules
 
