@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { difference } from 'lodash-es';
 import {
@@ -9,6 +9,7 @@ import {
   migrationSqlPath,
   migrationsDir,
 } from '../../../packages/db/scripts/migrations';
+import { writeMigrationWithDdl } from '../../../packages/db/scripts/writeMigrationWithDdl';
 import { execFileAsync } from '../../utils/exec';
 
 const repoRoot = join(import.meta.dirname, '../../..');
@@ -43,6 +44,7 @@ const databaseNames = {
   fresh: `launch_fresh_${suffix}`,
   changed: `launch_changed_${suffix}`,
   noSqlNeeded: `launch_no_sql_needed_${suffix}`,
+  indexedLater: `launch_indexed_later_${suffix}`,
 };
 const databaseUrl = (name: keyof typeof databaseNames) => {
   const url = new URL(adminUrl);
@@ -249,6 +251,32 @@ describe('baselineDeployedDatabases', () => {
           await dbDeploy(databaseUrl('noSqlNeeded'));
           await dbMigrate(databaseUrl('noSqlNeeded'), 'nothing_to_do');
           expect(fetchMigrationNames()).toEqual(['0_init']);
+        },
+      ),
+    120_000,
+  );
+
+  test(
+    'deploy builds a new index on an existing table concurrently, and its migration only checks it',
+    () =>
+      withBaselineExtensions(
+        (declared) => declared,
+        async () => {
+          const url = databaseUrl('indexedLater');
+          await dbDeploy(url);
+          const migration = '29991231000000_index_existing_table';
+          mkdirSync(join(migrationsDir, migration));
+          writeMigrationWithDdl(
+            migration,
+            'CREATE INDEX "User_emailVerified_idx" ON "User"("emailVerified");\n',
+          );
+          expect(readFileSync(migrationSqlPath(migration), 'utf8')).toContain(
+            'CREATE INDEX IF NOT EXISTS "User_emailVerified_idx"',
+          );
+
+          const deploy = await dbDeploy(url);
+          expect(deploy.stdout).toContain('Built User_emailVerified_idx concurrently.');
+          expect(await appliedMigrations(url)).toEqual(['0_init', migration]);
         },
       ),
     120_000,

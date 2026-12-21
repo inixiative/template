@@ -387,14 +387,14 @@ PostgreSQL extensions, check constraints, expression indexes and exclusion const
 | Command | What the wrapper adds |
 |---|---|
 | `db push` | Creates the database if it is missing, and installs the extensions before Prisma runs; afterwards creates, replaces and drops managed objects to match `ddl.ts`, and verifies. |
-| `migrate dev` (`bun run db:migrate`) | When `ddl.ts` changed in a way that needs SQL, adds it to the migration Prisma creates and stops, so you can read it. Run it again to apply. With nothing to add, it is plain `prisma migrate dev` and verifies afterwards, except under `--create-only`, which applies nothing. |
-| `migrate deploy` (`bun run db:deploy`) | Verifies after Prisma, and installs nothing first. On an empty database that proves the migrations carry everything. |
+| `migrate dev` (`bun run db:migrate`) | Has Prisma create the migration with `--create-only`, adds the managed DDL that changed, rewrites Prisma's `CREATE INDEX` on existing tables to `IF NOT EXISTS`, and stops so you can read it. Run it again to apply: with nothing new, the empty migration Prisma creates is deleted, pending migrations are applied, and it verifies. Under `--create-only` it applies nothing and keeps even an empty migration. |
+| `migrate deploy` (`bun run db:deploy`) | On a database that already has migrations, first builds the pending migrations' new indexes on existing tables `CONCURRENTLY`, outside a transaction, so writes to those tables are not blocked; the migration's `CREATE INDEX IF NOT EXISTS` then does nothing. Verifies after Prisma. On an empty database it installs nothing first, which proves the migrations carry everything. |
 
 It takes only the flags the repository uses (`--accept-data-loss`, `--name`, `--create-only`) and always runs on `DATABASE_URL`, so Prisma and the managed DDL cannot work on different databases.
 
 `bun run --cwd packages/db db:verify` verifies on its own, and Launch runs it beside `prisma migrate diff`.
 
-**Migrations.** When `db:baseline` or `db:migrate` writes managed DDL into a migration, it saves the change beside it as `ddl.change.json`. Replayed in order, those files give the managed DDL the migrations produce, which is what `ddl.ts` is compared with. Deleting a migration that was never applied removes its change too, so the next one writes that DDL again. A change that needs no SQL, such as no longer declaring an extension, creates no migration. A fork that launched before `ddl.ts` gets all of its managed DDL in its next migration. `namespace` and `schema` cannot change after launch.
+**Migrations.** `db:baseline` and `db:migrate` save each migration's managed DDL change beside it as `ddl.change.json`, including what Prisma's own SQL removed (a dropped table or column takes its checks and indexes). `ddl.ts` turns on `prismaDdl.concurrentIndexes`. Replayed in order, those files give the managed DDL the migrations produce, which is what `ddl.ts` is compared with. Deleting a migration that was never applied removes its change too, so the next one writes that DDL again. A change that needs no SQL, such as no longer declaring an extension, creates no migration. A fork that launched before `ddl.ts` gets all of its managed DDL in its next migration. `namespace` and `schema` cannot change after launch.
 
 **Merged branches.** Branches that changed different objects need no repair. When both touched the same object, check the merged migrations: delete a duplicate add, and if a deployed database got the older change last, write a migration that restores the one you want.
 
@@ -404,7 +404,6 @@ It takes only the flags the repository uses (`--accept-data-loss`, `--name`, `--
 |---|---|
 | The object is already there from `db push` | Empty this checkout's local database and replay the migrations: `bun run db:reset:local`, which refuses a database that is not local. Not `reset:db`: it recreates the containers every worktree shares, which deletes their databases too, and pushes again. |
 | Existing rows break a new check, or a Prisma change such as a new required column | Delete the migration it wrote, fix the schema or the rows, and empty the local database the same way. |
-| Prisma dropped the object with its column | Copy the statement that creates the object (`CREATE INDEX` or `ALTER TABLE … ADD CONSTRAINT`) and the `DO` block after it into the migration that recreates the column, then empty the local database the same way. |
 
 ### Reference Data (Code, Not Rows)
 
