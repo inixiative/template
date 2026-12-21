@@ -9,17 +9,17 @@ import {
   type FetchComponents,
 } from '@template/email/render/expandComponentTags';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
-import type { OwnerScope } from '@template/email/render/types';
+import type { OwnerScope, RenderObserver } from '@template/email/render/types';
 
-export const makeOverlayComponentFetcher = (
-  overlay: ReadonlyMap<string, { mjml: string }>,
+const makePendingComponentFetcher = (
+  pendingComponents: ReadonlyMap<string, { mjml: string }>,
   ctx: OwnerScope,
 ): FetchComponents => {
   return async (slugs) => {
     const out: Record<string, { mjml: string } | undefined> = Object.create(null);
     const missing: string[] = [];
     for (const slug of slugs) {
-      const pending = overlay.get(slug);
+      const pending = pendingComponents.get(slug);
       if (pending !== undefined) out[slug] = pending;
       else missing.push(slug);
     }
@@ -31,9 +31,14 @@ export const makeOverlayComponentFetcher = (
   };
 };
 
-export const expandWithComponentOverlay = (
+export const expandWithPendingComponents = (
   mjml: string,
-  overlay: ReadonlyMap<string, { mjml: string }>,
+  pendingComponents: ReadonlyMap<string, { mjml: string }>,
   ctx: OwnerScope,
+  observer?: RenderObserver,
 ): Promise<string> =>
-  expandComponentTagsWithFetcher(mjml, makeOverlayComponentFetcher(overlay, ctx));
+  expandComponentTagsWithFetcher(
+    mjml,
+    makePendingComponentFetcher(pendingComponents, ctx),
+    observer,
+  );

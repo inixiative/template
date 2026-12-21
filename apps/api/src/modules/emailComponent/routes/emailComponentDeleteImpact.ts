@@ -14,5 +14,5 @@ export const emailComponentDeleteImpactRoute = readRoute({
   permission: 'manage',
   responseSchema: emailComponentDeleteImpactResponseSchema,
   description:
-    'Pre-delete impact for this component: counts templates that would fall back cleanly (`unshadowedTemplateCount`) versus degrade with missing components (`degradedTemplateCount`).',
+    'Pre-delete impact for this component: counts templates that would fall back cleanly (`fallbackTemplateCount`) versus degrade with missing components or broken unsubscribe (`degradedTemplateCount`).',
 });

@@ -11,9 +11,22 @@ import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetch
 import type { ComponentNode, Node, SlotNode } from '@template/email/render/nodes';
 import { parseBlocks } from '@template/email/render/parseBlocks';
 import type { OwnerScope } from '@template/email/render/types';
-import { mapValues } from 'lodash-es';
 
 export type ResolveHydrateBodies = (slugs: string[]) => Promise<Record<string, string | undefined>>;
+
+export const makeCascadeHydrateBodyResolver = (ctx: OwnerScope): ResolveHydrateBodies => {
+  const bodiesBySlug = new Map<string, string | undefined>();
+  return async (slugs) => {
+    const missing = slugs.filter((slug) => !bodiesBySlug.has(slug));
+    if (missing.length) {
+      const fetched = await fetchComponentsThroughOwnerCascade(missing, ctx);
+      for (const slug of missing) bodiesBySlug.set(slug, fetched[slug]?.mjml);
+    }
+    const out: Record<string, string | undefined> = Object.create(null);
+    for (const slug of slugs) out[slug] = bodiesBySlug.get(slug);
+    return out;
+  };
+};
 
 export const hydrateEmailComponentTags = async (
   mjml: string,
@@ -23,13 +36,7 @@ export const hydrateEmailComponentTags = async (
 export const hydrateEmailComponentTagsFromOwnerCascade = (
   mjml: string,
   ctx: OwnerScope,
-): Promise<string> => {
-  const resolve: ResolveHydrateBodies = async (slugs) => {
-    const components = await fetchComponentsThroughOwnerCascade(slugs, ctx);
-    return mapValues(components, (component) => component?.mjml);
-  };
-  return hydrateEmailComponentTags(mjml, resolve);
-};
+): Promise<string> => hydrateEmailComponentTags(mjml, makeCascadeHydrateBodyResolver(ctx));
 
 const hydrateNodes = async (
   nodes: Node[],

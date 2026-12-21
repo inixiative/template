@@ -196,20 +196,20 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
       ).status,
     ).toBe(422);
 
-    // Pre-delete impact on Space's footer sees 1 unshadowed template (falls back cleanly to Org footer).
+    // Pre-delete impact on Space's footer sees 1 fallback template (falls back cleanly to Org footer).
     const spaceImpactRes = await spaceAdminFetch(
       get(`/api/v1/emailComponent/${spaceFooter.id}/deleteImpact`),
     );
     expect(spaceImpactRes.status).toBe(200);
     expect((await parseSuccessBody(spaceImpactRes)).data).toEqual({
-      unshadowedTemplateCount: 1,
+      fallbackTemplateCount: 1,
       degradedTemplateCount: 0,
     });
 
     // Template deleteImpact reports downstream overrides via cascade (0 before Space override, 1 after).
     const beforeImpact = await adminFetch(get(`/api/v1/emailTemplate/${orgTpl.id}/deleteImpact`));
     expect(beforeImpact.status).toBe(200);
-    expect((await parseSuccessBody(beforeImpact)).data).toEqual({ overrideCount: 0 });
+    expect((await parseSuccessBody(beforeImpact)).data).toEqual({ overrideTemplateCount: 0 });
 
     await spaceAdminFetch(
       post(`/api/v1/space/${space.id}/emailTemplates`, {
@@ -223,7 +223,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
     );
     const afterImpact = await adminFetch(get(`/api/v1/emailTemplate/${orgTpl.id}/deleteImpact`));
     expect(afterImpact.status).toBe(200);
-    expect((await parseSuccessBody(afterImpact)).data).toEqual({ overrideCount: 1 });
+    expect((await parseSuccessBody(afterImpact)).data).toEqual({ overrideTemplateCount: 1 });
   });
 
   it('refuses nested component writes when caller only holds manage on the outer component', async () => {

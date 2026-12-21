@@ -7,14 +7,6 @@ export {
   composeTemplate,
 } from './compose';
 export {
-  computeEmailComponentDeleteImpact,
-  type EmailComponentDeleteImpact,
-} from './computeEmailComponentDeleteImpact';
-export {
-  computeEmailTemplateDeleteImpact,
-  type EmailTemplateDeleteImpact,
-} from './computeEmailTemplateDeleteImpact';
-export {
   type ComponentWrite,
   collectSlugs,
   type DecomposeResult,
@@ -32,6 +24,14 @@ export {
   type FetchComponents,
 } from './expandComponentTags';
 export { fetchComponentsThroughOwnerCascade } from './fetchComponentsThroughOwnerCascade';
+export {
+  type EmailComponentDeleteImpact,
+  fetchEmailComponentDeleteImpact,
+} from './fetchEmailComponentDeleteImpact';
+export {
+  type EmailTemplateDeleteImpact,
+  fetchEmailTemplateDeleteImpact,
+} from './fetchEmailTemplateDeleteImpact';
 export { fetchMissingComponentSlugs } from './fetchMissingComponentSlugs';
 export {
   fetchComponentThroughOwnerCascade,
@@ -42,6 +42,7 @@ export {
 export {
   hydrateEmailComponentTags,
   hydrateEmailComponentTagsFromOwnerCascade,
+  makeCascadeHydrateBodyResolver,
   type ResolveHydrateBodies,
 } from './hydrateEmailComponentTags';
 export { type InterpolateOptions, interpolate, type Variables } from './interpolate';
@@ -56,15 +57,18 @@ export {
   type TextNode,
 } from './nodes';
 export {
+  EMAIL_OWNER_FIELDS,
   type EmailOwnerRef,
   emailLensOwnerOf,
   fetchersPerOwnerTier,
   ownerCascade,
+  ownerScopeKey,
   ownerScopeOfRow,
   ownerWhere,
   parentOwner,
 } from './owner';
 export { ownerCascadeWhere } from './ownerCascadeWhere';
+export { ownerInverseCascadeWhere } from './ownerInverseCascadeWhere';
 export { parseBlocks } from './parseBlocks';
 export {
   PLATFORM_EMAIL_OWNER_MODELS,
@@ -82,7 +86,11 @@ export {
   type ValidatedTemplateSave,
   validateEmailTemplateSave,
 } from './save';
-export { saveComponents, validateComponentDraft } from './saveComponents';
+export {
+  persistValidatedComponents,
+  saveComponents,
+  validateComponentDraftAndDeriveExpectations,
+} from './saveComponents';
 export {
   type SaveComponentInput,
   type SaveComponentOptions,

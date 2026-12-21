@@ -7,8 +7,8 @@
 import { ownerCascadeWhere } from '@template/email/render';
 import { type EmailOwnerRef, ownerTierWhere } from '@template/email/render/owner';
 import type { Context } from 'hono';
-import { tagEmailLibraryRows } from '#/lib/email/emailOwnerHelpers';
 import { hydrateEmailRows } from '#/lib/email/hydrateEmailRows';
+import { tagEmailLibraryRows } from '#/lib/email/tagEmailLibraryRows';
 import { paginate } from '#/lib/prisma/paginate';
 import type { AppEnv } from '#/types/appEnv';
 

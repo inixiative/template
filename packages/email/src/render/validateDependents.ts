@@ -5,161 +5,101 @@
  * @uses infrastructure:prisma
  */
 import { db } from '@template/db';
-import type { CommunicationKind, EmailOwnerModel } from '@template/db/generated/client/client';
+import type { EmailTemplate } from '@template/db/generated/client/client';
 import {
   DependentTemplateError,
   type DependentTemplateIssue,
 } from '@template/email/errors/DependentTemplateError';
-import { expandComponentTagsFromOwnerCascade } from '@template/email/render/expandComponentTags';
+import { fetchEmbeddingComponentSlugs } from '@template/email/render/fetchEmbeddingComponentSlugs';
+import { fetchTemplateThroughOwnerCascade } from '@template/email/render/fetchTemplateThroughOwnerCascade';
 import { ownerCascade, ownerWhere } from '@template/email/render/owner';
 import type { LensForSlug } from '@template/email/render/save';
-import type { OwnerScope } from '@template/email/render/types';
-import { withoutConditionals } from '@template/email/render/withoutConditionals';
+import type { OwnerScope, RenderObserver } from '@template/email/render/types';
+import {
+  hasUnconditionalUnsubscribe,
+  unconditionalUnsubscribeIssue,
+} from '@template/email/render/withoutConditionals';
 import { validateConditions } from '@template/email/validations/validateConditions';
 import { validateTokens } from '@template/email/validations/validateTokens';
 
-type EffectiveTemplate = {
-  slug: string;
-  mjml: string;
-  subject: string;
-  kind: CommunicationKind;
-  ownerModel: EmailOwnerModel;
+export type TemplateExpander = (mjml: string, observer?: RenderObserver) => Promise<string>;
+
+export type ValidateDependentsExpanders = {
+  expandPending: TemplateExpander;
+  expandPrevious: TemplateExpander;
 };
 
-const effectiveTemplatesInScope = async (
-  slugs: string[],
+export const fetchEffectiveTemplatesInOwnerScope = async (
+  componentSlugs: readonly string[],
   ctx: OwnerScope,
-): Promise<EffectiveTemplate[]> => {
+): Promise<EmailTemplate[]> => {
   const cascade = ownerCascade(ctx.ownerModel);
-  const rankOf = (ownerModel: EmailOwnerModel) => {
-    const index = cascade.indexOf(ownerModel);
-    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  const componentCascadeWhere = {
+    OR: cascade.map((tier) => ownerWhere('EmailComponent', ctx, tier)),
   };
+  const affectedSlugs = await fetchEmbeddingComponentSlugs(componentSlugs, componentCascadeWhere);
+  if (!affectedSlugs.length) return [];
 
-  // Find every template slug whose cascade winner at `ctx` transitively embeds any of `slugs`.
-  // Start with all components/templates in `ctx`'s cascade that reference the frontier slugs,
-  // then keep only the winning template per slug (Space beats Organization beats default) so an
-  // inherited template rendered in a Space's scope is validated when Space overrides a component,
-  // while a shadowed parent template is not.
-  const seen = new Set<string>();
-  const matchedBySlug = new Map<string, EffectiveTemplate>();
-  let frontier = [...new Set(slugs)];
-
-  while (frontier.length) {
-    const batch = frontier.filter((slug) => !seen.has(slug));
-    if (!batch.length) break;
-    for (const slug of batch) seen.add(slug);
-
-    const [components, templates] = await db.withoutDeleted(() =>
-      Promise.all([
-        db.emailComponent.findMany({
-          where: {
-            OR: cascade.map((tier) => ownerWhere('EmailComponent', ctx, tier)),
-            componentSlugs: { hasSome: batch },
-          },
-        }),
-        db.emailTemplate.findMany({
-          where: {
-            OR: cascade.map((tier) => ownerWhere('EmailTemplate', ctx, tier)),
-            componentSlugs: { hasSome: batch },
-          },
-        }),
-      ]),
-    );
-
-    frontier = components.map((component) => component.slug).filter((slug) => !seen.has(slug));
-
-    for (const template of templates) {
-      const current = matchedBySlug.get(template.slug);
-      if (!current || rankOf(template.ownerModel) < rankOf(current.ownerModel)) {
-        matchedBySlug.set(template.slug, template);
-      }
-    }
-  }
-
-  if (!matchedBySlug.size) return [];
-
-  // Confirm no closer-tier template overrides a matched inherited template with a body that no
-  // longer references the component.
-  const candidateSlugs = [...matchedBySlug.keys()];
-  const allAtSlugs = await db.withoutDeleted(() =>
+  const matched = await db.withoutDeleted(() =>
     db.emailTemplate.findMany({
       where: {
-        slug: { in: candidateSlugs },
         OR: cascade.map((tier) => ownerWhere('EmailTemplate', ctx, tier)),
+        componentSlugs: { hasSome: affectedSlugs },
       },
     }),
   );
-  const winnerBySlug = new Map<string, EffectiveTemplate>();
-  for (const row of allAtSlugs) {
-    const current = winnerBySlug.get(row.slug);
-    if (!current || rankOf(row.ownerModel) < rankOf(current.ownerModel)) {
-      winnerBySlug.set(row.slug, row);
-    }
-  }
+  if (!matched.length) return [];
 
-  return candidateSlugs
-    .map((slug) => {
-      const winner = winnerBySlug.get(slug);
-      const matched = matchedBySlug.get(slug);
-      return winner && matched && winner.ownerModel === matched.ownerModel ? winner : null;
-    })
-    .filter((template): template is EffectiveTemplate => template !== null);
-};
-
-const hasUnconditionalUnsubscribe = (composed: string): boolean =>
-  withoutConditionals(composed).includes('{{system.unsubscribeUrl}}');
-
-const tryExpand = async (
-  expand: (mjml: string) => Promise<string>,
-  mjml: string,
-): Promise<string | null> => {
-  try {
-    return await expand(mjml);
-  } catch {
-    return null;
-  }
+  const matchedIds = new Set(matched.map((template) => template.id));
+  const candidateSlugs = [...new Set(matched.map((template) => template.slug))];
+  const winners = await Promise.all(
+    candidateSlugs.map((slug) => fetchTemplateThroughOwnerCascade(slug, ctx)),
+  );
+  return winners.filter(
+    (winner): winner is NonNullable<typeof winner> => winner !== null && matchedIds.has(winner.id),
+  );
 };
 
 /**
- * A component save must keep every effective template at `ctx` (both owned by `ctx` and inherited
- * into `ctx`) that embeds it valid against that template's own lens, and must not remove an
- * unconditional `{{system.unsubscribeUrl}}` from a non-system template.
+ * Validates that every effective template at `ctx` (owned or inherited) embedding any of
+ * `componentSlugs` remains valid against its lens and keeps an unconditional unsubscribe link
+ * when it previously had one.
  */
 export const validateDependents = async (
-  componentSlug: string,
+  componentSlugs: readonly string[],
   savingTemplateSlug: string | null,
   ctx: OwnerScope,
   lensFor: LensForSlug,
-  expand = (mjml: string) => expandComponentTagsFromOwnerCascade(mjml, ctx),
-  previousExpand?: (mjml: string) => Promise<string>,
+  { expandPending, expandPrevious }: ValidateDependentsExpanders,
 ): Promise<void> => {
+  if (!componentSlugs.length) return;
   const broken: DependentTemplateIssue[] = [];
-  for (const template of await effectiveTemplatesInScope([componentSlug], ctx)) {
+  for (const template of await fetchEffectiveTemplatesInOwnerScope(componentSlugs, ctx)) {
     if (savingTemplateSlug && template.slug === savingTemplateSlug) continue;
     const lens = await lensFor(template.slug, ctx);
     if (!lens) continue;
 
-    const composed = await expand(template.mjml);
+    const composed = await expandPending(template.mjml);
     const issues = [
       ...validateConditions(composed, { lens }),
       ...validateTokens(composed, { lens }),
       ...validateTokens(template.subject, { lens, isSubject: true }),
     ];
 
-    if (template.kind !== 'system' && !hasUnconditionalUnsubscribe(composed)) {
-      const previousComposed = previousExpand
-        ? await tryExpand(previousExpand, template.mjml)
-        : null;
-      if (previousComposed === null || hasUnconditionalUnsubscribe(previousComposed)) {
-        issues.push({
-          path: 'system.unsubscribeUrl',
-          message: `Non-system email template "${template.slug}" must include an unconditional unsubscribe link {{system.unsubscribeUrl}}.`,
-        });
+    const unsubscribeIssue = unconditionalUnsubscribeIssue(template, composed);
+    if (unsubscribeIssue) {
+      let previousRenderFailed = false;
+      const previousComposed = await expandPrevious(template.mjml, {
+        onRenderFailure: () => {
+          previousRenderFailed = true;
+        },
+      });
+      if (previousRenderFailed || hasUnconditionalUnsubscribe(previousComposed)) {
+        issues.push(unsubscribeIssue);
       }
     }
 
     if (issues.length) broken.push({ slug: template.slug, issues });
   }
-  if (broken.length) throw new DependentTemplateError(componentSlug, broken);
+  if (broken.length) throw new DependentTemplateError(componentSlugs[0]!, broken);
 };

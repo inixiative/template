@@ -7,17 +7,17 @@
 import { db } from '@template/db';
 import type { EmailComponent, EmailOwnerModel } from '@template/db/generated/client/client';
 import { decomposeNodes } from '@template/email/render/decompose';
-import { expandComponentTagsFromOwnerCascade } from '@template/email/render/expandComponentTags';
-import { expandWithComponentOverlay } from '@template/email/render/expandWithComponentOverlay';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
 import { collectSlugsFromNodes } from '@template/email/render/nodes';
 import { parseBlocks } from '@template/email/render/parseBlocks';
-import { type LensForSlug, ownerScopeOf } from '@template/email/render/save';
-import { saveComponents, validateComponentDraft } from '@template/email/render/saveComponents';
+import { ownerScopeOf } from '@template/email/render/save';
+import { persistValidatedComponents } from '@template/email/render/saveComponents';
 import type { OwnerScope } from '@template/email/render/types';
-import { validateDependents } from '@template/email/render/validateDependents';
-import type { EmailLens } from '@template/email/rules';
-import { validateNoCycle } from '@template/email/validations/validateNoCycle';
+import {
+  type SaveEmailOptions,
+  validatePendingComponentDependents,
+  validatePendingComponents,
+} from '@template/email/render/validatePendingComponents';
 
 export type SaveComponentInput = Partial<EmailComponent> & {
   mjml: string;
@@ -29,30 +29,20 @@ export type SaveComponentInput = Partial<EmailComponent> & {
   locale?: string;
 };
 
-export type SaveComponentOptions = {
-  lens?: EmailLens;
-  lensFor?: LensForSlug;
-  assertCanWriteComponents?: (
-    components: readonly Pick<EmailComponent, 'slug' | 'locale'>[],
-  ) => Promise<void>;
-};
-
-export type ValidatedComponentSave = {
-  component: EmailComponent;
-  nestedComponents: EmailComponent[];
-  ctx: OwnerScope;
-};
+export type SaveComponentOptions = SaveEmailOptions;
 
 export type SaveComponentResult = {
   component: EmailComponent;
   nestedComponents: EmailComponent[];
 };
 
+export type ValidatedComponentSave = SaveComponentResult & {
+  ctx: OwnerScope;
+};
+
 /**
- * Validates a direct `EmailComponent` write — including any nested `{{#component:slug}}...` blocks
- * carried inside its MJML — without writing to Postgres. Checks cycles across the entire pending
- * batch, component permissions on nested writes, MJML fragment validity, and every effective
- * template (owned or inherited) in the editing owner's scope.
+ * Validates a direct `EmailComponent` write — including nested `{{#component:slug}}...` blocks —
+ * without writing to Postgres.
  */
 export const validateEmailComponentSave = async (
   input: SaveComponentInput,
@@ -60,14 +50,10 @@ export const validateEmailComponentSave = async (
 ): Promise<ValidatedComponentSave> => {
   const ctx = ownerScopeOf(input);
   const nodes = parseBlocks(input.mjml);
-  const referencedSlugs = collectSlugsFromNodes(nodes);
-
-  const existing = referencedSlugs.length
-    ? await fetchComponentsThroughOwnerCascade(referencedSlugs, ctx)
-    : {};
+  const existing = await fetchComponentsThroughOwnerCascade(collectSlugsFromNodes(nodes), ctx);
   const { mjml, refs, writes } = decomposeNodes(nodes, (slug) => existing[slug]?.mjml);
 
-  const nestedComponents = writes
+  const nestedDrafts = writes
     .filter((write) => write.slug !== input.slug)
     .map((write) => ({
       slug: write.slug,
@@ -76,7 +62,7 @@ export const validateEmailComponentSave = async (
       componentSlugs: [...new Set(write.refs)],
     })) as EmailComponent[];
 
-  const primaryComponent = {
+  const primaryDraft = {
     ...input,
     slug: input.slug,
     locale: ctx.locale,
@@ -84,42 +70,17 @@ export const validateEmailComponentSave = async (
     componentSlugs: [...new Set(refs)],
   } as EmailComponent;
 
-  const allComponents = [...nestedComponents, primaryComponent];
-  const pendingRefs = new Map(
-    allComponents.map((component) => [component.slug, component.componentSlugs ?? []]),
+  const validatedPending = await validatePendingComponents(
+    [...nestedDrafts, primaryDraft],
+    nestedDrafts,
+    ctx,
+    options,
   );
-  for (const component of allComponents) {
-    await validateNoCycle(component.slug, component.componentSlugs ?? [], ctx, pendingRefs);
-  }
+  await validatePendingComponentDependents(validatedPending, null, ctx, options.lensFor);
 
-  if (nestedComponents.length) {
-    await options.assertCanWriteComponents?.(nestedComponents);
-  }
-
-  for (const component of allComponents) {
-    await validateComponentDraft(component, options.lens);
-  }
-
-  if (options.lensFor) {
-    const overlay = new Map(allComponents.map((component) => [component.slug, component]));
-    const expandOverlay = (sourceMjml: string) =>
-      expandWithComponentOverlay(sourceMjml, overlay, ctx);
-    const expandBefore = (sourceMjml: string) =>
-      expandComponentTagsFromOwnerCascade(sourceMjml, ctx);
-
-    for (const component of allComponents) {
-      await validateDependents(
-        component.slug,
-        null,
-        ctx,
-        options.lensFor,
-        expandOverlay,
-        expandBefore,
-      );
-    }
-  }
-
-  return { component: primaryComponent, nestedComponents, ctx };
+  const component = validatedPending.components.find((row) => row.slug === input.slug)!;
+  const nestedComponents = validatedPending.components.filter((row) => row.slug !== input.slug);
+  return { component, nestedComponents, ctx };
 };
 
 export const saveEmailComponent = async (
@@ -129,14 +90,11 @@ export const saveEmailComponent = async (
   db.txn(
     async () => {
       const validated = await validateEmailComponentSave(input, options);
-      const saved = await saveComponents(
+      const saved = await persistValidatedComponents(
         [...validated.nestedComponents, validated.component],
         validated.ctx,
-        options.lens,
       );
-      const component = saved.find((row) => row.slug === validated.component.slug);
-      if (!component)
-        throw new Error(`saveComponents did not return "${validated.component.slug}"`);
+      const component = saved.find((row) => row.slug === validated.component.slug)!;
       const nestedComponents = saved.filter((row) => row.slug !== validated.component.slug);
       return { component, nestedComponents };
     },

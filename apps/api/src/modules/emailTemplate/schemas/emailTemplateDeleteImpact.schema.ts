@@ -8,6 +8,6 @@ import { z } from '@hono/zod-openapi';
 
 export const emailTemplateDeleteImpactResponseSchema = z
   .object({
-    overrideCount: z.number().int().nonnegative(),
+    overrideTemplateCount: z.number().int().nonnegative(),
   })
   .openapi('EmailTemplateDeleteImpactResponse');

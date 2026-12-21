@@ -68,7 +68,7 @@ const depthFirstOrder = (inputs: EmailComponent[]): EmailComponent[] => {
   return ordered;
 };
 
-export const validateComponentDraft = async (
+export const validateComponentDraftAndDeriveExpectations = async (
   input: Pick<EmailComponent, 'slug' | 'mjml'>,
   lens?: EmailLens,
 ): Promise<string[]> => {
@@ -78,24 +78,26 @@ export const validateComponentDraft = async (
   return deriveComponentExpectations(input.mjml);
 };
 
+export const persistValidatedComponents = async (
+  inputs: EmailComponent[],
+  ctx: OwnerScope,
+): Promise<EmailComponent[]> => {
+  const saved: EmailComponent[] = [];
+  for (const input of depthFirstOrder(inputs)) {
+    saved.push(await saveScopedRow('emailComponent', input, ctx));
+  }
+  return saved;
+};
+
 export const saveComponents = async (
   inputs: EmailComponent[],
   ctx: OwnerScope,
   lens?: EmailLens,
 ): Promise<EmailComponent[]> => {
-  const saved: EmailComponent[] = [];
+  const validated: EmailComponent[] = [];
   for (const input of depthFirstOrder(inputs)) {
-    saved.push(await saveComponent(input, ctx, lens));
+    const expectations = await validateComponentDraftAndDeriveExpectations(input, lens);
+    validated.push({ ...input, expectations });
   }
-  return saved;
-};
-
-const saveComponent = async (
-  input: EmailComponent,
-  ctx: OwnerScope,
-  lens: EmailLens | undefined,
-): Promise<EmailComponent> => {
-  const expectations = await validateComponentDraft(input, lens);
-
-  return saveScopedRow('emailComponent', { ...input, expectations }, ctx);
+  return persistValidatedComponents(validated, ctx);
 };

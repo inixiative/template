@@ -8,9 +8,10 @@ import { db } from '@template/db';
 import type { EmailComponent } from '@template/db/generated/client/client';
 import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
 import type { Permix } from '@template/permissions/client';
-import { assertCanWriteComponents, emailOwnerLockKey } from '#/lib/email/emailOwnerHelpers';
+import { assertCanWriteEmailComponents } from '#/lib/email/assertCanWriteEmailComponents';
+import { emailOwnerLockKey } from '#/lib/email/emailOwnerLockKey';
 import { hydrateEmailRow } from '#/lib/email/hydrateEmailRows';
-import { saveEmailComponent } from '#/lib/email/saveEmailTemplate';
+import { saveEmailComponent } from '#/lib/email/saveEmailComponent';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 
@@ -40,7 +41,7 @@ export const saveEmailComponentAtOwner = async (
           { ...normalized, ...owner },
           {
             assertCanWriteComponents: (components) =>
-              assertCanWriteComponents(permix, owner, components),
+              assertCanWriteEmailComponents(permix, owner, components),
           },
         );
         return saved.component;

@@ -8,8 +8,8 @@ import {
   nextFactorySequenceNumber,
 } from '@template/db/test';
 import {
-  computeEmailComponentDeleteImpact,
-  computeEmailTemplateDeleteImpact,
+  fetchEmailComponentDeleteImpact,
+  fetchEmailTemplateDeleteImpact,
   saveEmailComponent,
   saveEmailTemplate,
 } from '@template/email/render';
@@ -21,12 +21,12 @@ const wrapDoc = (body: string) =>
 
 const unsubText = '<mj-text><a href="{{system.unsubscribeUrl}}">Unsubscribe</a></mj-text>';
 
-describe('computeEmailComponentDeleteImpact & computeEmailTemplateDeleteImpact', () => {
+describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
   });
 
-  it('reports unshadowed vs degraded component delete impact across Space/Org cascade and checks fallback health', async () => {
+  it('reports fallback vs degraded component delete impact across Space/Org cascade and checks fallback health', async () => {
     const { entity: org } = await createOrganization();
     const { entity: space } = await createSpace({}, { organization: org });
     const footerSlug = slug('impact-footer');
@@ -46,7 +46,7 @@ describe('computeEmailComponentDeleteImpact & computeEmailTemplateDeleteImpact',
       inheritToSpaces: true,
     });
 
-    // Space overrides footer cleanly -> deleting Space's override unshadows Org's healthy footer.
+    // Space overrides footer cleanly -> deleting Space's override falls back to Org's healthy footer.
     const { component: spaceFooter } = await saveEmailComponent({
       slug: footerSlug,
       mjml: `<mj-text>Space footer</mj-text>${unsubText}`,
@@ -54,13 +54,13 @@ describe('computeEmailComponentDeleteImpact & computeEmailTemplateDeleteImpact',
       organizationId: org.id,
       spaceId: space.id,
     });
-    expect(await computeEmailComponentDeleteImpact(spaceFooter)).toEqual({
-      unshadowedTemplateCount: 1,
+    expect(await fetchEmailComponentDeleteImpact(spaceFooter)).toEqual({
+      fallbackTemplateCount: 1,
       degradedTemplateCount: 0,
     });
 
     // If the Org fallback itself references a missing child component, deleting Space's override
-    // degrades the inherited template instead of counting it as healthy/unshadowed.
+    // degrades the inherited template instead of counting it as a healthy fallback.
     await saveEmailComponent({
       slug: footerSlug,
       mjml: `{{#component:${missingChildSlug}}}{{/component:${missingChildSlug}}}${unsubText}`,
@@ -68,8 +68,8 @@ describe('computeEmailComponentDeleteImpact & computeEmailTemplateDeleteImpact',
       organizationId: org.id,
       inheritToSpaces: true,
     });
-    expect(await computeEmailComponentDeleteImpact(spaceFooter)).toEqual({
-      unshadowedTemplateCount: 0,
+    expect(await fetchEmailComponentDeleteImpact(spaceFooter)).toEqual({
+      fallbackTemplateCount: 0,
       degradedTemplateCount: 1,
     });
 
@@ -77,13 +77,73 @@ describe('computeEmailComponentDeleteImpact & computeEmailTemplateDeleteImpact',
     const orgFooter = await db.emailComponent.findFirstOrThrow({
       where: { slug: footerSlug, ownerModel: 'Organization', organizationId: org.id },
     });
-    expect(await computeEmailComponentDeleteImpact(orgFooter)).toEqual({
-      unshadowedTemplateCount: 0,
+    expect(await fetchEmailComponentDeleteImpact(orgFooter)).toEqual({
+      fallbackTemplateCount: 0,
       degradedTemplateCount: 1,
     });
   });
 
-  it('computes template override counts across the inverse owner cascade', async () => {
+  it('counts admin templates when deleting a default component and flags fallback missing unsubscribe as degraded', async () => {
+    const footerSlug = slug('default-admin-footer');
+    const adminTplSlug = slug('admin-tpl');
+
+    const { component: defFooter } = await saveEmailComponent({
+      slug: footerSlug,
+      mjml: `<mj-text>Default footer</mj-text>${unsubText}`,
+      ownerModel: 'default',
+    });
+    await saveEmailTemplate({
+      slug: adminTplSlug,
+      name: 'Admin Digest',
+      subject: 'Digest',
+      mjml: wrapDoc(
+        `<mj-text>Admin body</mj-text>{{#component:${footerSlug}}}{{/component:${footerSlug}}}`,
+      ),
+      ownerModel: 'admin',
+    });
+
+    expect(await fetchEmailComponentDeleteImpact(defFooter)).toEqual({
+      fallbackTemplateCount: 0,
+      degradedTemplateCount: 1,
+    });
+
+    // Space override provides the unsubscribe link; Org fallback omits it -> deleting Space's
+    // override breaks the non-system Space template's unconditional unsubscribe requirement.
+    const { entity: org } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization: org });
+    const unsubFooterSlug = slug('unsub-footer');
+    await saveEmailComponent({
+      slug: unsubFooterSlug,
+      mjml: '<mj-text>Org footer without unsub</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    const { component: spaceFooter } = await saveEmailComponent({
+      slug: unsubFooterSlug,
+      mjml: `<mj-text>Space footer with unsub</mj-text>${unsubText}`,
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    await saveEmailTemplate({
+      slug: slug('space-only-tpl'),
+      name: 'Space Promo',
+      subject: 'Promo',
+      mjml: wrapDoc(
+        `<mj-text>Promo</mj-text>{{#component:${unsubFooterSlug}}}{{/component:${unsubFooterSlug}}}`,
+      ),
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    expect(await fetchEmailComponentDeleteImpact(spaceFooter)).toEqual({
+      fallbackTemplateCount: 0,
+      degradedTemplateCount: 1,
+    });
+  });
+
+  it('fetches template override counts across the inverse owner cascade', async () => {
     const { entity: org } = await createOrganization();
     const { entity: space } = await createSpace({}, { organization: org });
     const { entity: user } = await createUser();
@@ -124,16 +184,16 @@ describe('computeEmailComponentDeleteImpact & computeEmailTemplateDeleteImpact',
       userId: user.id,
     });
 
-    expect(await computeEmailTemplateDeleteImpact(defTpl)).toEqual({ overrideCount: 3 });
-    expect(await computeEmailTemplateDeleteImpact(orgTpl)).toEqual({ overrideCount: 1 });
-    expect(await computeEmailTemplateDeleteImpact(spaceTpl)).toEqual({ overrideCount: 0 });
+    expect(await fetchEmailTemplateDeleteImpact(defTpl)).toEqual({ overrideTemplateCount: 3 });
+    expect(await fetchEmailTemplateDeleteImpact(orgTpl)).toEqual({ overrideTemplateCount: 1 });
+    expect(await fetchEmailTemplateDeleteImpact(spaceTpl)).toEqual({ overrideTemplateCount: 0 });
 
     const nonInheritingOrgTpl = await db.emailTemplate.update({
       where: { id: orgTpl.id },
       data: { inheritToSpaces: false },
     });
-    expect(await computeEmailTemplateDeleteImpact(nonInheritingOrgTpl)).toEqual({
-      overrideCount: 0,
+    expect(await fetchEmailTemplateDeleteImpact(nonInheritingOrgTpl)).toEqual({
+      overrideTemplateCount: 0,
     });
   });
 });

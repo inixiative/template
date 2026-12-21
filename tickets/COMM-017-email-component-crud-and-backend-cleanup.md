@@ -21,7 +21,7 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
    - `POST /api/v1/{me,organization/{id},space/{id}}/emailComponents` (`submodelPermission: 'create'`, 409 on live duplicate; revives tombstoned natural key in place)
    - `GET / PATCH / DELETE /api/v1/emailComponent/{id}` (`permission: 'read'` / `'manage'`, `DELETE` returns `204`)
    - `GET / POST / PATCH / DELETE /api/admin/emailComponent` (`admin: true`, `polymorphicBodyRefinement` on writes)
-   - Reuse `saveComponents`, `withOwnerLock(owner, 'email')`, `assertCanWriteComponents`, and existing `db:EmailComponent` ReBAC rules (plus `EmailComponent` reflection parity tests in `packages/permissions/src/rebac/reflection.test.ts`).
+   - Reuse `saveComponents`, `withOwnerLock(owner, 'email')`, `assertCanWriteEmailComponents`, and existing `db:EmailComponent` ReBAC rules (plus `EmailComponent` reflection parity tests in `packages/permissions/src/rebac/reflection.test.ts`).
    - Member tiers (`OrganizationUser` / `SpaceUser`) stay admin-only for now, symmetric with `EmailTemplate`.
 2. **Dependent validation across inherited templates in the editing scope:**
    - When a tier (e.g. a `Space`) edits a component override (e.g. `footer`), validate both templates owned at that tier and templates inherited into that tier (e.g. an `Organization` template with `inheritToSpaces: true` or a `default` template) rendered in the editing owner's scope.
@@ -31,8 +31,8 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
 4. **Pre-delete impact reads (`204` stays on `DELETE`):**
    - Keep `DELETE /api/v1/emailTemplate/{id}` and `DELETE /api/v1/emailComponent/{id}` returning `204 No Content`.
    - Expose pre-delete impact reads (`GET /api/v1/emailComponent/{id}/deleteImpact` and `GET /api/v1/emailTemplate/{id}/deleteImpact`, plus admin equivalents if needed) so UI confirm dialogs can inspect impact *before* deleting:
-     - For components: count affected templates across the inverse owner cascade (`unshadowedTemplateCount` vs `degradedTemplateCount`, checking that any fallback actually composes cleanly rather than hiding missing children).
-     - For templates: count downstream tenant overrides via the owner cascade (`overrideCount`), never a hand-written owner filter (Zealot `ZLT-5920` / #4028).
+     - For components: count affected templates across the inverse owner cascade (`fallbackTemplateCount` vs `degradedTemplateCount`, checking that any fallback actually composes cleanly rather than hiding missing children or dropping unconditional unsubscribe).
+     - For templates: count downstream tenant overrides via the owner cascade (`overrideTemplateCount`), never a hand-written owner filter (Zealot `ZLT-5920` / #4028).
 5. **Dry-run save validator (`validateEmailTemplateSave`, `ZLT-7349` / Zealot #3960):**
    - Split `saveEmailTemplate` / `saveComponents` into a no-write validation half and a write half so save, preview, tests, and any future AI author run the exact same checks without writing to Postgres.
 

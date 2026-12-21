@@ -6,11 +6,10 @@
  */
 import { db, polymorphicKeyColumns } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
-import { EmailOwnerModel } from '@template/db/generated/client/enums';
 import { EmailKindValidationError } from '@template/email/errors/EmailKindValidationError';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
-import { ownerCascade, ownerScopeOfRow, ownerTierWhere } from '@template/email/render/owner';
-import { isNil, omitBy } from 'lodash-es';
+import { ownerCascade, ownerScopeOfRow } from '@template/email/render/owner';
+import { ownerInverseCascadeWhere } from '@template/email/render/ownerInverseCascadeWhere';
 
 export const assertNoOverrideIsPinnedToChangingKind = async (
   template: Pick<
@@ -18,15 +17,14 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
     'slug' | 'locale' | 'kind' | 'ownerModel' | 'organizationId' | 'spaceId' | 'userId'
   > & { inheritToSpaces?: boolean },
 ): Promise<void> => {
-  const tiers = Object.values(EmailOwnerModel).filter((tier) =>
-    ownerCascade(tier).slice(1).includes(template.ownerModel),
-  );
-  if (!tiers.length) return;
-  const ownerKeys = omitBy(ownerTierWhere('EmailTemplate', template), isNil);
+  const downstreamWhere = ownerInverseCascadeWhere('EmailTemplate', template, {
+    includeOwnTier: false,
+  });
+  if (!downstreamWhere) return;
+
   const sameSlugRows = await db.emailTemplate.findMany({
     where: {
-      ...ownerKeys,
-      ownerModel: { in: tiers },
+      ...downstreamWhere,
       slug: template.slug,
       locale: template.locale,
       kind: { not: template.kind },
@@ -35,14 +33,6 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
   for (const row of sameSlugRows) {
     const cascade = ownerCascade(row.ownerModel).slice(1);
     const myRank = cascade.indexOf(template.ownerModel);
-    if (myRank === -1) continue;
-    if (
-      template.ownerModel === 'Organization' &&
-      template.inheritToSpaces === false &&
-      row.ownerModel === 'Space'
-    ) {
-      continue;
-    }
     const overridden = await fetchTemplateInheritedThroughOwnerCascade(
       template.slug,
       ownerScopeOfRow(row),

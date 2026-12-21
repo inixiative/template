@@ -14,5 +14,5 @@ export const emailTemplateDeleteImpactRoute = readRoute({
   permission: 'manage',
   responseSchema: emailTemplateDeleteImpactResponseSchema,
   description:
-    'Pre-delete impact for this template: counts downstream live overrides across the inverse owner cascade.',
+    'Pre-delete impact for this template: counts downstream not-deleted overrides across the inverse owner cascade.',
 });

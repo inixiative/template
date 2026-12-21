@@ -94,10 +94,15 @@ export const fetchFirstNonEmptyResult = async <T>(
   return null;
 };
 
+export const EMAIL_OWNER_FIELDS = ['ownerModel', 'organizationId', 'spaceId', 'userId'] as const;
+
 export type EmailOwnerRef = Pick<
   OwnerScope,
   'ownerModel' | 'organizationId' | 'spaceId' | 'userId'
 >;
+
+export const ownerScopeKey = (scope: OwnerScope): string =>
+  `${scope.ownerModel}:${scope.organizationId ?? ''}:${scope.spaceId ?? ''}:${scope.userId ?? ''}:${scope.locale}`;
 
 export const ownerScopeOfRow = (row: EmailOwnerRef & { locale: string }): OwnerScope => ({
   ownerModel: row.ownerModel,
