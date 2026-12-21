@@ -8,11 +8,12 @@ import type { EmailOwnerModel } from '@template/db/generated/client/client';
 import {
   type EmailOwnerRef,
   hydrateEmailComponentTags,
-  makeCascadeHydrateBodyResolver,
+  makeOwnerCascadeHydrateBodyResolver,
   type OwnerScope,
   ownerScopeKey,
   ownerScopeOfRow,
 } from '@template/email/render';
+import { LogScope, log } from '@template/shared/logger';
 
 type HydratableEmailRow = {
   id: string;
@@ -26,22 +27,16 @@ type HydratableEmailRow = {
   userId: string | null;
 };
 
-/**
- * Hydrates stored decomposed `mjml` for a batch of `EmailTemplate` or `EmailComponent` rows,
- * sharing one memoized component-cascade resolver per `(owner, locale)` owner scope. When
- * `scopeOverride` is provided (e.g. a Space listing its library), inherited rows hydrate in the
- * caller's scope so lower-tier component overrides appear inline.
- */
 export const hydrateEmailRows = async <T extends HydratableEmailRow>(
   rows: T[],
-  scopeOverride?: EmailOwnerRef,
+  readingOwner?: EmailOwnerRef,
 ): Promise<T[]> => {
   if (!rows.length) return [];
 
   const rowsByOwnerScope = new Map<string, { ownerScope: OwnerScope; indexes: number[] }>();
   rows.forEach((row, index) => {
-    const ownerScope: OwnerScope = scopeOverride
-      ? { ...scopeOverride, locale: row.locale }
+    const ownerScope: OwnerScope = readingOwner
+      ? { ...readingOwner, locale: row.locale }
       : ownerScopeOfRow(row);
     const key = ownerScopeKey(ownerScope);
     const group = rowsByOwnerScope.get(key);
@@ -52,7 +47,7 @@ export const hydrateEmailRows = async <T extends HydratableEmailRow>(
   const hydrated: T[] = [...rows];
   await Promise.all(
     [...rowsByOwnerScope.values()].map(async ({ ownerScope, indexes }) => {
-      const resolveBodies = makeCascadeHydrateBodyResolver(ownerScope);
+      const resolveBodies = makeOwnerCascadeHydrateBodyResolver(ownerScope);
       const groupRows = indexes.map((index) => rows[index]!);
       const rootSlugs = [...new Set(groupRows.flatMap((row) => row.componentSlugs ?? []))];
       if (rootSlugs.length) await resolveBodies(rootSlugs);
@@ -60,7 +55,14 @@ export const hydrateEmailRows = async <T extends HydratableEmailRow>(
       const out = await Promise.all(
         groupRows.map(async (row) => ({
           ...row,
-          mjml: await hydrateEmailComponentTags(row.mjml, resolveBodies),
+          mjml: await hydrateEmailComponentTags(row.mjml, resolveBodies, {
+            onRenderFailure: (error) => {
+              log.warn(
+                `Email row ${row.id} (${row.slug}, ${ownerScopeKey(ownerScope)}) hit ${error.type} on component "${error.slug}"; leaving ref unhydrated`,
+                LogScope.email,
+              );
+            },
+          }),
         })),
       );
       out.forEach((row, position) => {
@@ -74,5 +76,5 @@ export const hydrateEmailRows = async <T extends HydratableEmailRow>(
 
 export const hydrateEmailRow = async <T extends HydratableEmailRow>(
   row: T,
-  scopeOverride?: EmailOwnerRef,
-): Promise<T> => (await hydrateEmailRows([row], scopeOverride))[0]!;
+  readingOwner?: EmailOwnerRef,
+): Promise<T> => (await hydrateEmailRows([row], readingOwner))[0]!;

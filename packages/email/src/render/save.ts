@@ -11,20 +11,16 @@ import type {
   EmailTemplate,
 } from '@template/db/generated/client/client';
 import { TokenValidationError } from '@template/email/errors/TokenValidationError';
-import { decomposeNodes } from '@template/email/render/decompose';
-import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
-import { collectSlugsFromNodes } from '@template/email/render/nodes';
-import { ownerWhere } from '@template/email/render/owner';
-import { parseBlocks } from '@template/email/render/parseBlocks';
-import { persistValidatedComponents } from '@template/email/render/saveComponents';
+import { decomposeDraftFromOwnerCascade } from '@template/email/render/decomposeDraftFromOwnerCascade';
+import { saveValidatedComponents } from '@template/email/render/saveComponents';
 import type { OwnerScope } from '@template/email/render/types';
+import { unconditionalUnsubscribeIssue } from '@template/email/render/unconditionalUnsubscribe';
 import { upsertEmailTemplateRowAtOwnerScope } from '@template/email/render/upsertEmailTemplateRowAtOwnerScope';
 import {
   type SaveEmailOptions,
   validatePendingComponentDependents,
   validatePendingComponents,
 } from '@template/email/render/validatePendingComponents';
-import { unconditionalUnsubscribeIssue } from '@template/email/render/withoutConditionals';
 import type { EmailLens } from '@template/email/rules';
 import { assertNoOverrideIsPinnedToChangingKind } from '@template/email/validations/assertNoOverrideIsPinnedToChangingKind';
 import { resolveEmailTemplateKindAtOwnerOrThrow } from '@template/email/validations/resolveEmailTemplateKindAtOwnerOrThrow';
@@ -68,30 +64,16 @@ export const ownerScopeOf = (
   locale: input.locale ?? 'en',
 });
 
-/**
- * Runs every validation and normalization step of `saveEmailTemplate` without writing to Postgres.
- */
 export const validateEmailTemplateSave = async (
   input: SaveTemplateInput,
   options: SaveTemplateOptions = {},
 ): Promise<ValidatedTemplateSave> => {
   await validateMjml(input.mjml);
-  const nodes = parseBlocks(input.mjml);
   assertValidConditions(input.mjml, { lens: options.lens });
   if (input.subject) assertValidConditions(input.subject, { isSubject: true, lens: options.lens });
 
   const ctx = ownerScopeOf(input);
-  const slugs = collectSlugsFromNodes(nodes);
-
-  const existing = await fetchComponentsThroughOwnerCascade(slugs, ctx);
-  const { mjml, refs, writes } = decomposeNodes(nodes, (slug) => existing[slug]?.mjml);
-
-  const pendingComponents = writes.map((write) => ({
-    slug: write.slug,
-    locale: ctx.locale,
-    mjml: write.mjml,
-    componentSlugs: [...new Set(write.refs)],
-  })) as EmailComponent[];
+  const { mjml, refs, pendingComponents } = await decomposeDraftFromOwnerCascade(input.mjml, ctx);
 
   const kind = await resolveEmailTemplateKindAtOwnerOrThrow(ctx, {
     slug: input.slug,
@@ -103,7 +85,7 @@ export const validateEmailTemplateSave = async (
     ...input,
     kind,
     mjml,
-    componentSlugs: [...new Set(refs)],
+    componentSlugs: refs,
     locale: ctx.locale,
   } as EmailTemplate;
 
@@ -114,16 +96,6 @@ export const validateEmailTemplateSave = async (
     options,
   );
 
-  let effectiveInheritToSpaces = finalTemplate.inheritToSpaces;
-  if (ctx.ownerModel === 'Organization' && effectiveInheritToSpaces === undefined) {
-    const storedRow = await db.withoutDeleted(() =>
-      db.emailTemplate.findFirst({
-        where: { slug: finalTemplate.slug, ...ownerWhere('EmailTemplate', ctx) },
-      }),
-    );
-    effectiveInheritToSpaces = storedRow?.inheritToSpaces ?? true;
-  }
-
   await assertNoOverrideIsPinnedToChangingKind({
     slug: finalTemplate.slug,
     locale: finalTemplate.locale,
@@ -132,7 +104,7 @@ export const validateEmailTemplateSave = async (
     organizationId: ctx.organizationId ?? null,
     spaceId: ctx.spaceId ?? null,
     userId: ctx.userId ?? null,
-    inheritToSpaces: effectiveInheritToSpaces ?? true,
+    inheritToSpaces: finalTemplate.inheritToSpaces,
   });
 
   const composed = await validatedPending.expandPending(finalTemplate.mjml);
@@ -162,7 +134,7 @@ export const saveEmailTemplate = async (
     async () => {
       const validated = await validateEmailTemplateSave(input, options);
       const components = validated.components.length
-        ? await persistValidatedComponents(validated.components, validated.ctx)
+        ? await saveValidatedComponents(validated.components, validated.ctx)
         : [];
       const template = await upsertEmailTemplateRowAtOwnerScope(validated.template, validated.ctx);
       return { template, components };

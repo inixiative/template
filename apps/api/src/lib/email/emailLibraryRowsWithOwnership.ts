@@ -11,7 +11,7 @@ type EmailLibraryRow<T extends { ownerModel: EmailOwnerModel }> = T & {
   ownership: 'own' | 'inherited';
 };
 
-export const tagEmailLibraryRows = <T extends { ownerModel: EmailOwnerModel }>(
+export const emailLibraryRowsWithOwnership = <T extends { ownerModel: EmailOwnerModel }>(
   rows: T[],
   owner: EmailOwnerRef,
 ): EmailLibraryRow<T>[] =>

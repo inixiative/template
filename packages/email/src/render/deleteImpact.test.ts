@@ -143,6 +143,83 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
     });
   });
 
+  it('counts default templates when deleting an admin component override and flags introduced circular_ref as degraded', async () => {
+    const footerSlug = slug('admin-override-footer');
+    await saveEmailComponent({
+      slug: footerSlug,
+      mjml: `<mj-text>Default footer</mj-text>${unsubText}`,
+      ownerModel: 'default',
+    });
+    await saveEmailTemplate({
+      slug: slug('default-welcome'),
+      name: 'Default Welcome',
+      subject: 'Welcome',
+      mjml: wrapDoc(
+        `<mj-text>Hello</mj-text>{{#component:${footerSlug}}}{{/component:${footerSlug}}}`,
+      ),
+      ownerModel: 'default',
+    });
+    const { component: adminFooter } = await saveEmailComponent({
+      slug: footerSlug,
+      mjml: `<mj-text>Admin footer</mj-text>${unsubText}`,
+      ownerModel: 'admin',
+    });
+    expect(await fetchEmailComponentDeleteImpact(adminFooter)).toEqual({
+      fallbackTemplateCount: 1,
+      degradedTemplateCount: 0,
+    });
+
+    // Deleting a Space override can expose a cycle between Space Y -> Org X -> Space Y.
+    const { entity: org } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization: org });
+    const xSlug = slug('cycle-x');
+    const ySlug = slug('cycle-y');
+
+    await saveEmailComponent({
+      slug: ySlug,
+      mjml: '<mj-text>Org Y</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    await saveEmailComponent({
+      slug: xSlug,
+      mjml: `<mj-text>Org X</mj-text>{{#component:${ySlug}}}{{/component:${ySlug}}}`,
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    const { component: spaceX } = await saveEmailComponent({
+      slug: xSlug,
+      mjml: `<mj-text>Space X</mj-text>${unsubText}`,
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    await saveEmailComponent({
+      slug: ySlug,
+      mjml: `<mj-text>Space Y</mj-text>{{#component:${xSlug}}}{{/component:${xSlug}}}`,
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    await saveEmailTemplate({
+      slug: slug('space-cycle-tpl'),
+      name: 'Space Cycle',
+      subject: 'Hi',
+      mjml: wrapDoc(
+        `<mj-text>Hi</mj-text>{{#component:${ySlug}}}{{/component:${ySlug}}}${unsubText}`,
+      ),
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    expect(await fetchEmailComponentDeleteImpact(spaceX)).toEqual({
+      fallbackTemplateCount: 0,
+      degradedTemplateCount: 1,
+    });
+  });
+
   it('fetches template override counts across the inverse owner cascade', async () => {
     const { entity: org } = await createOrganization();
     const { entity: space } = await createSpace({}, { organization: org });

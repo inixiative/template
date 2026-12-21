@@ -107,7 +107,7 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
       `{{#component:${innerSlug}}}<mj-text>Logo v1</mj-text>{{/component:${innerSlug}}}`,
     );
 
-    // Live duplicate slug at the same owner is refused with 409.
+    // Not-deleted duplicate slug at the same owner is refused with 409.
     expect(
       (await adminFetch(post(orgCmpPath(), { slug: outerSlug, mjml: '<mj-text>Dup</mj-text>' })))
         .status,
@@ -334,5 +334,54 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
       data: { tenantPermissionRules: { 'db:EmailComponent': { read: true } } },
     });
     expect((await outsiderFetch(get(orgCmpPath()))).status).toBe(200);
+  });
+
+  it('keeps Space component list readable when a cross-tier cycle forms between Org and Space', async () => {
+    const bannerSlug = slug('banner');
+    const ctaSlug = slug('cta');
+
+    // Org creates banner; Space creates cta embedding Org's banner.
+    expect(
+      (
+        await adminFetch(
+          post(orgCmpPath(), { slug: bannerSlug, mjml: '<mj-text>Banner</mj-text>' }),
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await spaceAdminFetch(
+          post(spaceCmpPath(), {
+            slug: ctaSlug,
+            mjml: `<mj-text>Space CTA</mj-text>{{#component:${bannerSlug}}}{{/component:${bannerSlug}}}`,
+          }),
+        )
+      ).status,
+    ).toBe(201);
+
+    // Org later adds its own cta and updates banner to embed cta -> valid at Org scope, cyclic at Space scope.
+    expect(
+      (await adminFetch(post(orgCmpPath(), { slug: ctaSlug, mjml: '<mj-text>Org CTA</mj-text>' })))
+        .status,
+    ).toBe(201);
+    const orgBanner = await testDb.emailComponent.findFirstOrThrow({
+      where: { slug: bannerSlug, ownerModel: 'Organization', organizationId: org.id },
+    });
+    expect(
+      (
+        await adminFetch(
+          patch(`/api/v1/emailComponent/${orgBanner.id}`, {
+            mjml: `<mj-text>Banner</mj-text>{{#component:${ctaSlug}}}{{/component:${ctaSlug}}}`,
+          }),
+        )
+      ).status,
+    ).toBe(200);
+
+    // Space list remains 200 so the author can open and repair the cyclic override.
+    const spaceList = await spaceAdminFetch(get(spaceCmpPath()));
+    expect(spaceList.status).toBe(200);
+    const { data: rows } = await parseSuccessBody<ComponentLibraryRow[]>(spaceList);
+    expect(rows.some((row) => row.slug === ctaSlug)).toBe(true);
+    expect(rows.some((row) => row.slug === bannerSlug)).toBe(true);
   });
 });

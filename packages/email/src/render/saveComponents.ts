@@ -78,7 +78,7 @@ export const validateComponentDraftAndDeriveExpectations = async (
   return deriveComponentExpectations(input.mjml);
 };
 
-export const persistValidatedComponents = async (
+export const saveValidatedComponents = async (
   inputs: EmailComponent[],
   ctx: OwnerScope,
 ): Promise<EmailComponent[]> => {
@@ -99,5 +99,5 @@ export const saveComponents = async (
     const expectations = await validateComponentDraftAndDeriveExpectations(input, lens);
     validated.push({ ...input, expectations });
   }
-  return persistValidatedComponents(validated, ctx);
+  return saveValidatedComponents(validated, ctx);
 };

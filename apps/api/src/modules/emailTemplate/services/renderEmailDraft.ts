@@ -7,16 +7,12 @@
 import { deadRuleReferences } from '@template/db';
 import { DependentTemplateError } from '@template/email/errors/DependentTemplateError';
 import { PREFLIGHT_CODE, type PreflightFinding } from '@template/email/preflight';
-import { decomposeNodes } from '@template/email/render/decompose';
+import { decomposeDraftFromOwnerCascade } from '@template/email/render/decomposeDraftFromOwnerCascade';
 import type { RuleErrorSink } from '@template/email/render/evaluateTemplate';
-import { expandComponentTagsFromOwnerCascade } from '@template/email/render/expandComponentTags';
-import { expandWithPendingComponents } from '@template/email/render/expandWithPendingComponents';
-import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
+import { makePendingComponentExpanders } from '@template/email/render/expandComponentTagsWithPending';
 import { interpolate, type Variables } from '@template/email/render/interpolate';
-import { collectSlugsFromNodes } from '@template/email/render/nodes';
 import type { EmailOwnerRef } from '@template/email/render/owner';
-import { parseBlocks } from '@template/email/render/parseBlocks';
-import type { OwnerScope, RenderObserver } from '@template/email/render/types';
+import type { OwnerScope } from '@template/email/render/types';
 import { validateDependents } from '@template/email/render/validateDependents';
 import type { EmailLens } from '@template/email/rules/emailLens';
 import { emptyRowFor } from '@template/email/rules/emptyRowFor';
@@ -54,20 +50,17 @@ const SAMPLE_VARIABLES: Variables = {
 };
 
 const expandDraft = async (input: EmailDraftInput, owner: OwnerScope) => {
-  const nodes = parseBlocks(input.mjml);
-  const existing = await fetchComponentsThroughOwnerCascade(collectSlugsFromNodes(nodes), owner);
-  const { mjml, writes } = decomposeNodes(nodes, (slug) => existing[slug]?.mjml);
-  const pendingBySlug = new Map(writes.map((write) => [write.slug, { mjml: write.mjml }]));
-  const expandPending = (source: string, observer?: RenderObserver) =>
-    expandWithPendingComponents(source, pendingBySlug, owner, observer);
-  const expandPrevious = (source: string, observer?: RenderObserver) =>
-    expandComponentTagsFromOwnerCascade(source, owner, observer);
+  const { mjml, pendingComponents } = await decomposeDraftFromOwnerCascade(input.mjml, owner);
+  const pendingBySlug = new Map(
+    pendingComponents.map((component) => [component.slug, { mjml: component.mjml }]),
+  );
+  const { expandPending, expandPrevious } = makePendingComponentExpanders(pendingBySlug, owner);
   const expandedMjml = await expandPending(mjml);
   const dependents = new Map<string, PreflightFinding>();
-  if (writes.length) {
+  if (pendingComponents.length) {
     try {
       await validateDependents(
-        writes.map((write) => write.slug),
+        pendingComponents.map((component) => component.slug),
         input.slug ?? null,
         owner,
         fetchStoredLensAndBuildEmailLens,

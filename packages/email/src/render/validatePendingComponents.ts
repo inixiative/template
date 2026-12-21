@@ -5,11 +5,10 @@
  * @uses infrastructure:prisma
  */
 import type { EmailComponent } from '@template/db/generated/client/client';
-import { expandComponentTagsFromOwnerCascade } from '@template/email/render/expandComponentTags';
-import { expandWithPendingComponents } from '@template/email/render/expandWithPendingComponents';
+import { makePendingComponentExpanders } from '@template/email/render/expandComponentTagsWithPending';
 import type { LensForSlug } from '@template/email/render/save';
 import { validateComponentDraftAndDeriveExpectations } from '@template/email/render/saveComponents';
-import type { OwnerScope, RenderObserver } from '@template/email/render/types';
+import type { OwnerScope } from '@template/email/render/types';
 import {
   type TemplateExpander,
   validateDependents,
@@ -31,12 +30,6 @@ export type ValidatedPendingComponents = {
   expandPrevious: TemplateExpander;
 };
 
-/**
- * Shared validation pipeline for pending component writes across both template saves and direct
- * component saves: checks cycles across the batch, runs caller component-write permission checks,
- * validates each draft once (attaching derived `expectations`), and returns pending/previous
- * expanders for template composition and dependent validation.
- */
 export const validatePendingComponents = async (
   pendingComponents: EmailComponent[],
   componentsRequiringPermissionCheck: readonly Pick<EmailComponent, 'slug' | 'locale'>[],
@@ -61,10 +54,7 @@ export const validatePendingComponents = async (
   }
 
   const pendingBySlug = new Map(validated.map((component) => [component.slug, component]));
-  const expandPending: TemplateExpander = (mjml: string, observer?: RenderObserver) =>
-    expandWithPendingComponents(mjml, pendingBySlug, ctx, observer);
-  const expandPrevious: TemplateExpander = (mjml: string, observer?: RenderObserver) =>
-    expandComponentTagsFromOwnerCascade(mjml, ctx, observer);
+  const { expandPending, expandPrevious } = makePendingComponentExpanders(pendingBySlug, ctx);
 
   return { components: validated, expandPending, expandPrevious };
 };

@@ -4,11 +4,13 @@
  * @partOf feature:email
  * @uses infrastructure:prisma
  */
-import { type EmailOwnerRef, ownerCascade, ownerTierWhere } from '@template/email/render/owner';
+import {
+  type EmailOwnedModel,
+  type EmailOwnerRef,
+  ownerCascade,
+  ownerTierWhere,
+} from '@template/email/render/owner';
 
-export const ownerCascadeWhere = (
-  model: 'EmailTemplate' | 'EmailComponent',
-  owner: EmailOwnerRef,
-) => ({
+export const ownerCascadeWhere = (model: EmailOwnedModel, owner: EmailOwnerRef) => ({
   OR: ownerCascade(owner.ownerModel).map((tier) => ownerTierWhere(model, owner, tier)),
 });

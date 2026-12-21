@@ -446,7 +446,7 @@ in the save path; R-2026-12-01-01).
 | `GET /emailTemplate/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ overrideTemplateCount }` across the inverse owner cascade |
 | `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row (`204 No Content`); the slug falls back to the tier above, so delete is "reset to default" |
 | `GET /{organization,space}/{id}/emailComponents`, `GET /me/emailComponents` | The owner's components and every component inherited down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope and tagged `ownership: own \| inherited` |
-| `POST …/emailComponents` | Create a component at the owner (`409` on live duplicate; revives tombstoned natural key in place); supports nested `{{#component:slug}}…` writes with `db:EmailComponent` permission checks |
+| `POST …/emailComponents` | Create a component at the owner (`409` on not-deleted duplicate; revives tombstoned natural key in place); supports nested `{{#component:slug}}…` writes with `db:EmailComponent` permission checks |
 | `GET /admin/emailComponent?ownerModel=default\|admin`, `POST /admin/emailComponent` | Superadmin platform component list and polymorphic create (`polymorphicBodyRefinement`) |
 | `GET /emailComponent/{id}` (`read`) | Read a single component with nested components hydrated |
 | `PATCH /emailComponent/{id}` (`manage`) | Edit a component (including nested inline components and `inheritToSpaces`); validates cycles and every effective dependent template (owned or inherited) in the editing owner's scope |

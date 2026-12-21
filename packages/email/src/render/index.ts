@@ -42,7 +42,7 @@ export {
 export {
   hydrateEmailComponentTags,
   hydrateEmailComponentTagsFromOwnerCascade,
-  makeCascadeHydrateBodyResolver,
+  makeOwnerCascadeHydrateBodyResolver,
   type ResolveHydrateBodies,
 } from './hydrateEmailComponentTags';
 export { type InterpolateOptions, interpolate, type Variables } from './interpolate';
@@ -57,7 +57,6 @@ export {
   type TextNode,
 } from './nodes';
 export {
-  EMAIL_OWNER_FIELDS,
   type EmailOwnerRef,
   emailLensOwnerOf,
   fetchersPerOwnerTier,
@@ -68,7 +67,6 @@ export {
   parentOwner,
 } from './owner';
 export { ownerCascadeWhere } from './ownerCascadeWhere';
-export { ownerInverseCascadeWhere } from './ownerInverseCascadeWhere';
 export { parseBlocks } from './parseBlocks';
 export {
   PLATFORM_EMAIL_OWNER_MODELS,
@@ -83,21 +81,14 @@ export {
   type SaveTemplateOptions,
   type SaveTemplateResult,
   saveEmailTemplate,
-  type ValidatedTemplateSave,
   validateEmailTemplateSave,
 } from './save';
-export {
-  persistValidatedComponents,
-  saveComponents,
-  validateComponentDraftAndDeriveExpectations,
-} from './saveComponents';
+export { saveComponents } from './saveComponents';
 export {
   type SaveComponentInput,
   type SaveComponentOptions,
   type SaveComponentResult,
   saveEmailComponent,
-  type ValidatedComponentSave,
-  validateEmailComponentSave,
 } from './saveEmailComponent';
 export { SYSTEM_TOKENS, type SystemToken, type SystemTokenName } from './systemTokens';
 export {

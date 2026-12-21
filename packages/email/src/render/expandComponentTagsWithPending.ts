@@ -5,11 +5,16 @@
  * @uses none
  */
 import {
+  expandComponentTagsFromOwnerCascade,
   expandComponentTagsWithFetcher,
   type FetchComponents,
 } from '@template/email/render/expandComponentTags';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
 import type { OwnerScope, RenderObserver } from '@template/email/render/types';
+import type {
+  TemplateExpander,
+  ValidateDependentsExpanders,
+} from '@template/email/render/validateDependents';
 
 const makePendingComponentFetcher = (
   pendingComponents: ReadonlyMap<string, { mjml: string }>,
@@ -31,7 +36,7 @@ const makePendingComponentFetcher = (
   };
 };
 
-export const expandWithPendingComponents = (
+export const expandComponentTagsWithPending = (
   mjml: string,
   pendingComponents: ReadonlyMap<string, { mjml: string }>,
   ctx: OwnerScope,
@@ -42,3 +47,14 @@ export const expandWithPendingComponents = (
     makePendingComponentFetcher(pendingComponents, ctx),
     observer,
   );
+
+export const makePendingComponentExpanders = (
+  pendingComponents: ReadonlyMap<string, { mjml: string }>,
+  ctx: OwnerScope,
+): ValidateDependentsExpanders => {
+  const expandPending: TemplateExpander = (mjml, observer) =>
+    expandComponentTagsWithPending(mjml, pendingComponents, ctx, observer);
+  const expandPrevious: TemplateExpander = (mjml, observer) =>
+    expandComponentTagsFromOwnerCascade(mjml, ctx, observer);
+  return { expandPending, expandPrevious };
+};

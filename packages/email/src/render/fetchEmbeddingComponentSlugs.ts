@@ -6,10 +6,6 @@
  */
 import { db } from '@template/db';
 
-/**
- * Transitively walks `EmailComponent.componentSlugs` upward within `componentScopeWhere`,
- * returning `seedSlugs` plus every component slug that embeds them directly or indirectly.
- */
 export const fetchEmbeddingComponentSlugs = async (
   seedSlugs: readonly string[],
   componentScopeWhere: Record<string, unknown>,

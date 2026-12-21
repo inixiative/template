@@ -8,7 +8,12 @@ import { db, polymorphicKeyColumns } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
 import { EmailKindValidationError } from '@template/email/errors/EmailKindValidationError';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
-import { ownerCascade, ownerScopeOfRow } from '@template/email/render/owner';
+import {
+  ownerCascade,
+  ownerScopeOfRow,
+  ownerTierHasOptionalChildInheritance,
+  ownerWhere,
+} from '@template/email/render/owner';
 import { ownerInverseCascadeWhere } from '@template/email/render/ownerInverseCascadeWhere';
 
 export const assertNoOverrideIsPinnedToChangingKind = async (
@@ -17,9 +22,21 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
     'slug' | 'locale' | 'kind' | 'ownerModel' | 'organizationId' | 'spaceId' | 'userId'
   > & { inheritToSpaces?: boolean },
 ): Promise<void> => {
-  const downstreamWhere = ownerInverseCascadeWhere('EmailTemplate', template, {
-    includeOwnTier: false,
-  });
+  let inheritToSpaces = template.inheritToSpaces;
+  if (inheritToSpaces === undefined && ownerTierHasOptionalChildInheritance(template.ownerModel)) {
+    const storedRow = await db.withoutDeleted(() =>
+      db.emailTemplate.findFirst({
+        where: { slug: template.slug, ...ownerWhere('EmailTemplate', ownerScopeOfRow(template)) },
+      }),
+    );
+    inheritToSpaces = storedRow?.inheritToSpaces;
+  }
+
+  const downstreamWhere = ownerInverseCascadeWhere(
+    'EmailTemplate',
+    { ...template, inheritToSpaces },
+    { includeOwnTier: false },
+  );
   if (!downstreamWhere) return;
 
   const sameSlugRows = await db.emailTemplate.findMany({

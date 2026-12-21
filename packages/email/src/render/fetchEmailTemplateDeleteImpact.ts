@@ -12,10 +12,6 @@ export type EmailTemplateDeleteImpact = {
   overrideTemplateCount: number;
 };
 
-/**
- * Counts not-deleted downstream template overrides for the same `(slug, locale)` across the
- * inverse owner cascade.
- */
 export const fetchEmailTemplateDeleteImpact = async (
   template: Pick<
     EmailTemplate,
