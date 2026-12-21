@@ -40,7 +40,7 @@ import {
   type BracketQueryRecord,
   type BracketQueryValue,
   isBracketQueryRecord,
-} from '#/lib/utils/parseBracketQuery';
+} from '#/lib/utils/parseBracketNotation';
 
 type BuildWhereOptions = {
   filterLens: LensNarrowing;
@@ -178,12 +178,6 @@ const transformOperatorValue = (
       );
     }
     if (Array.isArray(opValue)) {
-      if (hasBracketFieldReference(opValue)) {
-        throw makeError({
-          status: 400,
-          message: `Operator '${op}' on field '${fieldPath}' does not support array field references.`,
-        });
-      }
       if (opValue.some((item) => !isPrimitive(item))) {
         throw makeError({
           status: 400,
@@ -274,7 +268,7 @@ const validateAndTransformSearchFields = (
     }
 
     const currentPath = prefix ? `${prefix}.${key}` : key;
-    if (key.includes('.')) {
+    if (key.includes('.') || isRelationOperator(key)) {
       throw makeError({ status: 400, message: `Invalid search field: ${currentPath}` });
     }
 

@@ -7,7 +7,7 @@
 import type { Context, Input } from 'hono';
 import type { InputToDataByTarget, ValidationTargets } from 'hono/types';
 import { makeError } from '#/lib/errors';
-import { type BracketQueryRecord, isBracketQueryRecord } from '#/lib/utils/parseBracketQuery';
+import { type BracketQueryRecord, isBracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 import type { AppEnv } from '#/types/appEnv';
 
 type EmptyInputOut = Record<never, never>;
@@ -43,14 +43,9 @@ export function validatedQuery<T = Record<string, unknown>>(c: Context<AppEnv>):
   return c.req.valid('query' as never) as T;
 }
 
-// Post-auth reader for `searchFields`: rejects any malformed bracket syntax recorded for
-// `searchFields` and rejects non-record root values (`?searchFields[@]=foo`) with HTTP 400
-// instead of failing open or rejecting pre-auth in `prepareRequestMiddleware`.
+// Post-auth reader for `searchFields`: rejects non-record root values (`?searchFields[@]=foo`)
+// with HTTP 400 instead of silently falling back to `undefined`.
 export const searchFieldsFromContext = (c: Context<AppEnv>): BracketQueryRecord | undefined => {
-  const bracketError = c.get('bracketQueryErrors').searchFields;
-  if (bracketError) {
-    throw makeError({ status: 400, message: bracketError });
-  }
   const bracketSearchFields = c.get('bracketQuery').searchFields;
   if (bracketSearchFields !== undefined) {
     if (!isBracketQueryRecord(bracketSearchFields)) {

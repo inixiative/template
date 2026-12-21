@@ -34,7 +34,7 @@ import {
   hydrateCursorValues,
   type SortKey,
 } from '#/lib/prisma/keysetCursor';
-import type { BracketQueryRecord } from '#/lib/utils/parseBracketQuery';
+import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 const DEFAULT_CURSOR_PAGE_SIZE = 100;
 

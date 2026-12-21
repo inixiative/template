@@ -214,7 +214,7 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
   });
 
-  it('returns HTTP 400 for cross-model paths, non-searchable fields, unsupported operators, unknown sibling keys, raw [$field], and malformed [@] tokens', async () => {
+  it('returns HTTP 400 for cross-model paths, non-searchable fields, unsupported operators, unknown sibling keys, and malformed [@] tokens', async () => {
     const crossModelResponse = await fetch(
       get('/fieldReferenceProbe?searchFields[label][equals][@]=organization.name'),
     );
@@ -247,14 +247,6 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
       "Operator 'bogus' is not valid",
     );
 
-    const rawFieldKeyResponse = await fetch(
-      get('/fieldReferenceProbe?searchFields[label][equals][$field]=valueKey'),
-    );
-    expect(rawFieldKeyResponse.status).toBe(400);
-    expect((await parseErrorBody(rawFieldKeyResponse)).message).toContain(
-      "Key segment '$field' is not allowed",
-    );
-
     const malformedTokenResponse = await fetch(
       get('/fieldReferenceProbe?searchFields[label][equals][@]=bad%20value'),
     );
@@ -268,12 +260,12 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
     expect(hiddenFieldMalformedResponse.status).toBe(400);
     expect((await parseErrorBody(hiddenFieldMalformedResponse)).message).toContain(
-      'Invalid field reference',
+      "Field 'subtype' is not searchable",
     );
 
     const mixedValidAndMalformedResponse = await fetch(
       get(
-        '/fieldReferenceProbe?searchFields[label][equals]=foo&searchFields[label][gt][@]=bad%20value',
+        '/fieldReferenceProbe?searchFields[label][equals]=foo&searchFields[label][not][@]=bad%20value',
       ),
     );
     expect(mixedValidAndMalformedResponse.status).toBe(400);
@@ -295,11 +287,6 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
       get('/fieldReferenceProtectedProbe?searchFields[label][equals][@]=!'),
     );
     expect(unauthenticatedMalformedResponse.status).toBe(401);
-
-    const unauthenticatedRawFieldResponse = await fetch(
-      get('/fieldReferenceProtectedProbe?searchFields[label][equals][$field]=valueKey'),
-    );
-    expect(unauthenticatedRawFieldResponse.status).toBe(401);
 
     const unrelatedResponse = await fetch(get('/health?foo[$field]=bar&baz[@]=!'));
     expect(unrelatedResponse.status).toBe(200);

@@ -3,12 +3,12 @@ import {
   bracketFieldReferenceToken,
   bracketNumberToken,
   bracketSymbolToken,
-  castBracketFieldReference,
   castBracketNumber,
   castBracketSymbol,
   isBracketFieldReference,
   isBracketNumber,
   isBracketSymbol,
+  isValidFieldReferenceToken,
 } from '@template/shared/bracketQuery';
 
 describe('bracket symbols', () => {
@@ -77,38 +77,35 @@ describe('bracket numbers', () => {
 });
 
 describe('bracket field references', () => {
-  it('castBracketFieldReference accepts single and dotted identifier paths', () => {
-    expect(castBracketFieldReference('createdAt')).toEqual({ $field: 'createdAt' });
-    expect(castBracketFieldReference('organization.id')).toEqual({ $field: 'organization.id' });
-    expect(castBracketFieldReference('a_1.b2')).toEqual({ $field: 'a_1.b2' });
+  it('isValidFieldReferenceToken accepts single and dotted identifier paths', () => {
+    expect(isValidFieldReferenceToken('createdAt')).toBe(true);
+    expect(isValidFieldReferenceToken('organization.id')).toBe(true);
+    expect(isValidFieldReferenceToken('a_1.b2')).toBe(true);
   });
 
-  it('castBracketFieldReference rejects empty, malformed, or prototype-segment tokens', () => {
-    expect(castBracketFieldReference('')).toBeUndefined();
-    expect(castBracketFieldReference('123bad')).toBeUndefined();
-    expect(castBracketFieldReference('a..b')).toBeUndefined();
-    expect(castBracketFieldReference('.a')).toBeUndefined();
-    expect(castBracketFieldReference('a.')).toBeUndefined();
-    expect(castBracketFieldReference('a b')).toBeUndefined();
-    expect(castBracketFieldReference('__proto__')).toBeUndefined();
-    expect(castBracketFieldReference('a.constructor')).toBeUndefined();
-    expect(castBracketFieldReference('prototype.id')).toBeUndefined();
+  it('isValidFieldReferenceToken rejects empty, malformed, or prototype-segment tokens', () => {
+    expect(isValidFieldReferenceToken('')).toBe(false);
+    expect(isValidFieldReferenceToken('123bad')).toBe(false);
+    expect(isValidFieldReferenceToken('a..b')).toBe(false);
+    expect(isValidFieldReferenceToken('.a')).toBe(false);
+    expect(isValidFieldReferenceToken('a.')).toBe(false);
+    expect(isValidFieldReferenceToken('a b')).toBe(false);
+    expect(isValidFieldReferenceToken('__proto__')).toBe(false);
+    expect(isValidFieldReferenceToken('a.constructor')).toBe(false);
+    expect(isValidFieldReferenceToken('prototype.id')).toBe(false);
   });
 
-  it('isBracketFieldReference matches valid single-key { $field } objects only', () => {
+  it('isBracketFieldReference matches single-key { $field: string } objects only', () => {
     expect(isBracketFieldReference({ $field: 'createdAt' })).toBe(true);
     expect(isBracketFieldReference({ $field: 'organization.id' })).toBe(true);
-    expect(isBracketFieldReference({ $field: '' })).toBe(false);
-    expect(isBracketFieldReference({ $field: '__proto__' })).toBe(false);
+    expect(isBracketFieldReference({ $field: '' })).toBe(true);
+    expect(isBracketFieldReference({ $field: 123 })).toBe(false);
     expect(isBracketFieldReference({ $field: 'createdAt', extra: 1 })).toBe(false);
     expect(isBracketFieldReference('createdAt')).toBe(false);
     expect(isBracketFieldReference(null)).toBe(false);
   });
 
-  it('bracketFieldReferenceToken round-trips through castBracketFieldReference', () => {
-    const fieldReference = { $field: 'organization.id' } as const;
-    expect(castBracketFieldReference(bracketFieldReferenceToken(fieldReference))).toEqual(
-      fieldReference,
-    );
+  it('bracketFieldReferenceToken extracts the wire token', () => {
+    expect(bracketFieldReferenceToken({ $field: 'organization.id' })).toBe('organization.id');
   });
 });

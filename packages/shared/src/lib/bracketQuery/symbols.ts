@@ -74,16 +74,14 @@ export const isValidFieldReferenceToken = (token: string): boolean =>
   FIELD_REFERENCE_TOKEN_PATTERN.test(token) &&
   !token.split('.').some((segment) => FORBIDDEN_BRACKET_SEGMENTS.has(segment));
 
-// Decode an `[@]`-marked token → `{ $field }`, or undefined if not a valid identifier path.
-export const castBracketFieldReference = (token: string): BracketFieldReference | undefined =>
-  isValidFieldReferenceToken(token) ? { $field: token } : undefined;
-
 export const isBracketFieldReference = (value: unknown): value is BracketFieldReference => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const keys = Object.keys(value);
-  if (keys.length !== 1 || keys[0] !== '$field') return false;
-  const field = (value as { $field: unknown }).$field;
-  return typeof field === 'string' && isValidFieldReferenceToken(field);
+  return (
+    keys.length === 1 &&
+    keys[0] === '$field' &&
+    typeof (value as { $field: unknown }).$field === 'string'
+  );
 };
 
 // Encode a field reference back to its wire token (`{ $field: 'createdAt' }` → "createdAt").

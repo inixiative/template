@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { parseBracketQuery } from '#/lib/utils/parseBracketQuery';
+import { parseBracketNotation } from '#/lib/utils/parseBracketNotation';
 
-const recordOf = (url: string) => parseBracketQuery(url).record;
-
-describe('parseBracketQuery', () => {
+describe('parseBracketNotation', () => {
   it('parses single-level bracket notation', () => {
     const url = '?filters[status]=active&filters[type]=admin';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       filters: {
@@ -18,7 +16,7 @@ describe('parseBracketQuery', () => {
 
   it('parses multi-level bracket notation', () => {
     const url = '?searchFields[user][name][contains]=dragon';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       searchFields: {
@@ -34,7 +32,7 @@ describe('parseBracketQuery', () => {
   it('merges multiple params at same path', () => {
     const url =
       '?searchFields[user][name][contains]=dragon&searchFields[user][createdAt][gte]=2024-01-01';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       searchFields: {
@@ -53,7 +51,7 @@ describe('parseBracketQuery', () => {
   it('collects repeated leaf params into arrays', () => {
     const url =
       '?searchFields[type][in]=inviteOrganizationUser&searchFields[type][in]=transferSpace&searchFields[status][notIn]=denied&searchFields[status][notIn]=canceled';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       searchFields: {
@@ -69,7 +67,7 @@ describe('parseBracketQuery', () => {
 
   it('handles URL encoding', () => {
     const url = '?filters[name]=John%20Doe';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       filters: {
@@ -80,7 +78,7 @@ describe('parseBracketQuery', () => {
 
   it('handles plus signs as spaces', () => {
     const url = '?filters[name]=John+Doe';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       filters: {
@@ -90,17 +88,17 @@ describe('parseBracketQuery', () => {
   });
 
   it('does not double-decode: literal % survives and encoded + stays a plus', () => {
-    expect(recordOf('?filters[promo]=50%25off')).toEqual({
+    expect(parseBracketNotation('?filters[promo]=50%25off')).toEqual({
       filters: { promo: '50%off' },
     });
-    expect(recordOf('?filters[email]=a%2Bb%40x.com')).toEqual({
+    expect(parseBracketNotation('?filters[email]=a%2Bb%40x.com')).toEqual({
       filters: { email: 'a+b@x.com' },
     });
   });
 
   it('ignores non-bracket params', () => {
     const url = '?page=1&filters[status]=active&limit=10';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       filters: {
@@ -111,7 +109,7 @@ describe('parseBracketQuery', () => {
 
   it('handles deep nesting', () => {
     const url = '?data[level1][level2][level3][level4]=value';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       data: {
@@ -128,7 +126,7 @@ describe('parseBracketQuery', () => {
 
   it('handles empty values', () => {
     const url = '?filters[status]=';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       filters: {
@@ -139,7 +137,7 @@ describe('parseBracketQuery', () => {
 
   it('trims whitespace from values', () => {
     const url = '?filters[name]=%20%20John%20Doe%20%20';
-    const result = recordOf(url);
+    const result = parseBracketNotation(url);
 
     expect(result).toEqual({
       filters: {
@@ -149,81 +147,84 @@ describe('parseBracketQuery', () => {
   });
 });
 
-describe('parseBracketQuery — symbol values ([:] marker)', () => {
+describe('parseBracketNotation — symbol values ([:] marker)', () => {
   it('casts [:]-marked null/true/false to symbols', () => {
-    expect(recordOf('?searchFields[a][equals][:]=null').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals][:]=null').searchFields).toEqual({
       a: { equals: null },
     });
-    expect(recordOf('?searchFields[a][equals][:]=true').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals][:]=true').searchFields).toEqual({
       a: { equals: true },
     });
-    expect(recordOf('?searchFields[a][equals][:]=false').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals][:]=false').searchFields).toEqual({
       a: { equals: false },
     });
   });
 
   it('keeps plain (un-marked) values as strings', () => {
-    expect(recordOf('?searchFields[a][equals]=null').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals]=null').searchFields).toEqual({
       a: { equals: 'null' },
     });
-    expect(recordOf('?searchFields[a][equals]=true').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals]=true').searchFields).toEqual({
       a: { equals: 'true' },
     });
   });
 
-  it('skips a [:] marker whose value is not a valid symbol and records an error without mutating record', () => {
-    const bogus = parseBracketQuery('?searchFields[a][equals][:]=bogus');
-    expect(bogus.record).toEqual({});
-    expect(bogus.errors.searchFields).toBe("Invalid symbol value 'bogus'.");
-
-    const bare = parseBracketQuery('?searchFields[name][:]=dragon');
-    expect(bare.record).toEqual({});
-    expect(bare.errors.searchFields).toBe("Invalid symbol value 'dragon'.");
-
-    const mixed = parseBracketQuery('?searchFields[name][:]=dragon&searchFields[email]=a@b.com');
-    expect(mixed.record.searchFields).toEqual({ email: 'a@b.com' });
-    expect(mixed.errors.searchFields).toBe("Invalid symbol value 'dragon'.");
+  it('skips a [:] marker whose value is not a valid symbol (no eval, no raw-string fallback)', () => {
+    // `[:]` marks a symbol (null/true/false); a non-symbol value is malformed and
+    // the leaf is dropped rather than silently stored as a raw string. The
+    // intermediate parent object is still created before the skip.
+    expect(parseBracketNotation('?searchFields[a][equals][:]=bogus').searchFields).toEqual({
+      a: {},
+    });
+    expect(parseBracketNotation('?searchFields[name][:]=dragon').searchFields).toEqual({});
+    expect(
+      parseBracketNotation('?searchFields[name][:]=dragon&searchFields[email]=a@b.com')
+        .searchFields,
+    ).toEqual({
+      email: 'a@b.com',
+    });
   });
 
   it('supports a bare [:] symbol value', () => {
-    expect(recordOf('?searchFields[a][:]=null').searchFields).toEqual({ a: null });
+    expect(parseBracketNotation('?searchFields[a][:]=null').searchFields).toEqual({ a: null });
   });
 
   it('casts lenient boolean spellings (0/1/t/f)', () => {
-    expect(recordOf('?searchFields[a][equals][:]=1').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals][:]=1').searchFields).toEqual({
       a: { equals: true },
     });
-    expect(recordOf('?searchFields[a][equals][:]=0').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals][:]=0').searchFields).toEqual({
       a: { equals: false },
     });
-    expect(recordOf('?searchFields[a][equals][:]=t').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals][:]=t').searchFields).toEqual({
       a: { equals: true },
     });
-    expect(recordOf('?searchFields[a][equals][:]=f').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[a][equals][:]=f').searchFields).toEqual({
       a: { equals: false },
     });
   });
 });
 
-describe('parseBracketQuery — number values ([$] marker)', () => {
+describe('parseBracketNotation — number values ([$] marker)', () => {
   it('casts [$]-marked tokens to numbers', () => {
-    expect(recordOf('?searchFields[age][gte][$]=18').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[age][gte][$]=18').searchFields).toEqual({
       age: { gte: 18 },
     });
-    expect(recordOf('?searchFields[score][equals][$]=-2.5').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[score][equals][$]=-2.5').searchFields).toEqual({
       score: { equals: -2.5 },
     });
   });
 
   it('keeps plain (un-marked) numeric values as strings', () => {
-    expect(recordOf('?searchFields[age][gte]=18').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[age][gte]=18').searchFields).toEqual({
       age: { gte: '18' },
     });
   });
 
   it('collects repeated [$]-marked params into a number array', () => {
     expect(
-      recordOf('?searchFields[score][in][$]=1&searchFields[score][in][$]=2').searchFields,
+      parseBracketNotation('?searchFields[score][in][$]=1&searchFields[score][in][$]=2')
+        .searchFields,
     ).toEqual({
       score: { in: [1, 2] },
     });
@@ -231,86 +232,81 @@ describe('parseBracketQuery — number values ([$] marker)', () => {
 
   it('accumulates mixed-typed items at the same leaf', () => {
     const url = '?searchFields[a][in][$]=1&searchFields[a][in]=x&searchFields[a][in][:]=null';
-    expect(recordOf(url).searchFields).toEqual({ a: { in: [1, 'x', null] } });
+    expect(parseBracketNotation(url).searchFields).toEqual({ a: { in: [1, 'x', null] } });
   });
 
-  it('skips a [$] marker whose value is not a finite number and records an error without mutating record', () => {
-    for (const [url, expectedValue] of [
-      ['?searchFields[a][equals][$]=abc', 'abc'],
-      ['?searchFields[a][equals][$]=Infinity', 'Infinity'],
-      ['?searchFields[a][equals][$]=', ''],
-    ] as const) {
-      const parsed = parseBracketQuery(url);
-      expect(parsed.record).toEqual({});
-      expect(parsed.errors.searchFields).toBe(`Invalid number value '${expectedValue}'.`);
-    }
+  it('skips a [$] marker whose value is not a finite number', () => {
+    expect(parseBracketNotation('?searchFields[a][equals][$]=abc').searchFields).toEqual({ a: {} });
+    expect(parseBracketNotation('?searchFields[a][equals][$]=Infinity').searchFields).toEqual({
+      a: {},
+    });
+    expect(parseBracketNotation('?searchFields[a][equals][$]=').searchFields).toEqual({ a: {} });
   });
 
   it('supports a bare [$] number value', () => {
-    expect(recordOf('?searchFields[a][$]=7').searchFields).toEqual({ a: 7 });
+    expect(parseBracketNotation('?searchFields[a][$]=7').searchFields).toEqual({ a: 7 });
   });
 });
 
-describe('parseBracketQuery — prototype pollution', () => {
+describe('parseBracketNotation — prototype pollution', () => {
   it('does not write through a __proto__ segment', () => {
-    parseBracketQuery('?searchFields[__proto__][polluted]=YES');
+    parseBracketNotation('?searchFields[__proto__][polluted]=YES');
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
   it('does not write through constructor/prototype segments', () => {
-    parseBracketQuery('?searchFields[constructor][prototype][polluted]=YES');
+    parseBracketNotation('?searchFields[constructor][prototype][polluted]=YES');
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
   it('drops the whole entry when a path segment is a prototype key', () => {
     // The dangerous keys name no real field, so the entire param is skipped — not even the
     // top-level `searchFields` slot is created for it.
-    expect(recordOf('?searchFields[__proto__][zzz]=1')).toEqual({});
+    expect(parseBracketNotation('?searchFields[__proto__][zzz]=1')).toEqual({});
   });
 
   it('still parses a legitimately-named field unaffected', () => {
-    expect(recordOf('?searchFields[name][equals]=ok').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[name][equals]=ok').searchFields).toEqual({
       name: { equals: 'ok' },
     });
   });
 });
 
-describe('parseBracketQuery — field references ([@] marker)', () => {
+describe('parseBracketNotation — field references ([@] marker)', () => {
   it('casts [@]-marked tokens into { $field } field references', () => {
-    expect(recordOf('?searchFields[updatedAt][gt][@]=createdAt').searchFields).toEqual({
+    expect(parseBracketNotation('?searchFields[updatedAt][gt][@]=createdAt').searchFields).toEqual({
       updatedAt: { gt: { $field: 'createdAt' } },
     });
     expect(
-      recordOf('?searchFields[tokens][some][expiresAt][gt][@]=createdAt').searchFields,
+      parseBracketNotation('?searchFields[tokens][some][expiresAt][gt][@]=createdAt').searchFields,
     ).toEqual({
       tokens: { some: { expiresAt: { gt: { $field: 'createdAt' } } } },
     });
-    expect(recordOf('?searchFields[id][equals][@]=organization.id').searchFields).toEqual({
+    expect(
+      parseBracketNotation('?searchFields[id][equals][@]=organization.id').searchFields,
+    ).toEqual({
       id: { equals: { $field: 'organization.id' } },
     });
   });
 
-  it('skips malformed, empty, or prototype-segment [@] values and records an error without mutating record', () => {
-    for (const [url, expectedValue] of [
-      ['?searchFields[a][equals][@]=', ''],
-      ['?searchFields[a][equals][@]=bad value', 'bad value'],
-      ['?searchFields[a][equals][@]=__proto__', '__proto__'],
-    ] as const) {
-      const parsed = parseBracketQuery(url);
-      expect(parsed.record).toEqual({});
-      expect(parsed.errors.searchFields).toBe(`Invalid field reference '${expectedValue}'.`);
-    }
+  it('passes malformed [@] tokens through as { $field } so buildWhereClause rejects them post-auth', () => {
+    expect(parseBracketNotation('?searchFields[a][equals][@]=bad value').searchFields).toEqual({
+      a: { equals: { $field: 'bad value' } },
+    });
+    expect(parseBracketNotation('?searchFields[a][equals][@]=__proto__').searchFields).toEqual({
+      a: { equals: { $field: '__proto__' } },
+    });
   });
 
-  it('drops raw [$field] key segments and records an error on the root key without throwing', () => {
-    const parsed = parseBracketQuery('?searchFields[label][equals][$field]=valueKey');
-    expect(parsed.record).toEqual({});
-    expect(parsed.errors.searchFields).toContain("Key segment '$field' is not allowed");
-    expect(recordOf('?searchFields[label][equals][$field]=bad+value')).toEqual({});
+  it('drops raw [$field] key segments like prototype keys so field references only enter through [@]', () => {
+    expect(parseBracketNotation('?searchFields[label][equals][$field]=valueKey')).toEqual({});
+    expect(parseBracketNotation('?searchFields[label][equals][$field]=bad+value')).toEqual({});
   });
 
   it('does not mutate a parsed { $field } when a deeper sibling overwrites the same path', () => {
-    const result = recordOf('?searchFields[a][@]=b&searchFields[a][equals]=literal').searchFields;
+    const result = parseBracketNotation(
+      '?searchFields[a][@]=b&searchFields[a][equals]=literal',
+    ).searchFields;
     expect(result).toEqual({ a: { equals: 'literal' } });
   });
 });

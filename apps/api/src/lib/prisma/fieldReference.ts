@@ -13,6 +13,7 @@ import {
   FIELD_REFERENCE_OPERATORS,
   isBracketFieldReference,
   isFieldReferenceOperator,
+  isValidFieldReferenceToken,
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
@@ -37,10 +38,9 @@ export const hasBracketFieldReference = (value: unknown): boolean => {
 const typeLabel = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
 
-const modelAtPrefix = (rootModel: ModelName, relationPrefix: string): ModelName | undefined => {
+const modelAtPrefix = (rootModel: ModelName, relationPrefix: string): ModelName => {
   if (!relationPrefix) return rootModel;
-  const target = relationTarget(prismaMap, rootModel, relationPrefix);
-  return target ? toModelName(target) : undefined;
+  return toModelName(relationTarget(prismaMap, rootModel, relationPrefix) as string);
 };
 
 const unwrapSameModelField = (nodeModel: ModelName, targetPath: string): string | undefined => {
@@ -80,22 +80,22 @@ export const validateAndTransformFieldReference = (
       message: `Operator '${operator}' on field '${fieldPath}' does not support field references. Supported: ${FIELD_REFERENCE_OPERATORS.join(', ')}.`,
     });
   }
-  if (field.isList || (field.kind === 'scalar' && field.type === 'Json')) {
+  if (field.isList) {
     throw makeError({
       status: 400,
       message: `Field '${fieldPath}' (${typeLabel(field)}) does not support field references.`,
     });
   }
-  const relationPrefix = stripRelationOperators(context.prefix);
-  const nodeModel = modelAtPrefix(context.rootModel, relationPrefix);
-  if (!nodeModel) {
+  const targetPath = fieldReference.$field;
+  if (!isValidFieldReferenceToken(targetPath)) {
     throw makeError({
       status: 400,
-      message: `Cannot resolve model for field reference on '${fieldPath}'.`,
+      message: `Invalid field reference '${targetPath}'.`,
     });
   }
 
-  const targetPath = fieldReference.$field;
+  const relationPrefix = stripRelationOperators(context.prefix);
+  const nodeModel = modelAtPrefix(context.rootModel, relationPrefix);
   const targetFieldName = unwrapSameModelField(nodeModel, targetPath);
   if (!targetFieldName) throw crossModelError(targetPath, nodeModel);
 
@@ -126,14 +126,10 @@ export const validateAndTransformFieldReference = (
     });
   }
 
-  const delegateFields = db.delegate(nodeModel).fields;
-  const prismaFieldReference = delegateFields ? own(delegateFields, targetFieldName) : undefined;
-  if (prismaFieldReference === undefined) {
-    throw makeError({
-      status: 500,
-      message: `Prisma delegate '${nodeModel}' has no field reference '${targetFieldName}'.`,
-    });
-  }
+  const prismaFieldReference = own(
+    db.delegate(nodeModel).fields as Record<string, unknown>,
+    targetFieldName,
+  );
   // why: Prisma 7's scalar `not` takes a nested filter (`{ equals: <prismaFieldReference> }`), not a bare FieldRef.
   return operator === 'not' ? { equals: prismaFieldReference } : prismaFieldReference;
 };

@@ -452,13 +452,15 @@ describe('buildFilterQuery — field references ([@])', () => {
     });
   });
 
-  it('drops { $field } on unsupported operators like contains or in', () => {
+  it('drops { $field } on unsupported operators or invalid tokens', () => {
     const query = buildFilterQuery(
       '',
       [],
       {
         name: { operator: 'contains', value: { $field: 'email' } as never },
         status: { operator: 'in', value: [{ $field: 'other' }] as never },
+        label: { operator: 'equals', value: { $field: 'bad value' } },
+        email: { operator: 'equals', value: { $field: '__proto__' } },
       },
       [],
     );

@@ -1153,7 +1153,7 @@ describe('buildWhereClause', () => {
           filterLens: contactLens,
           searchFields: { label: { in: [{ $field: 'valueKey' }] } },
         }),
-      ).toThrow(/does not support array field references/);
+      ).toThrow(/expects scalar values/);
 
       // Case-insensitive mode beside field reference
       expect(() =>
@@ -1171,13 +1171,13 @@ describe('buildWhereClause', () => {
         }),
       ).toThrow(/Operator 'bogus' is not valid/);
 
-      // Malformed { $field } object passed programmatically
+      // Malformed { $field } token
       expect(() =>
         buildWhereClause({
           filterLens: contactLens,
           searchFields: { label: { equals: { $field: 'bad value' } } },
         }),
-      ).toThrow(/expects a scalar value/);
+      ).toThrow(/Invalid field reference/);
 
       // Field reference directly under a relation operator (must 400, never fail open)
       expect(() =>
@@ -1268,6 +1268,14 @@ describe('buildWhereClause', () => {
           searchFields: { ghostField: { equals: { $field: 'label' } } },
         }),
       ).toThrow(/unknown field 'ghostField'/);
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          skipFieldValidation: true,
+          searchFields: { label: { is: { some: { equals: { $field: 'valueKey' } } } } },
+        }),
+      ).toThrow(/Invalid search field: label\.some/);
     });
   });
 });

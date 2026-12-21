@@ -12,6 +12,7 @@ import {
   isBracketFieldReference,
   isCombinator,
   isFieldReferenceOperator,
+  isValidFieldReferenceToken,
   type ScalarFieldOperator,
   serializeBracketQuery,
 } from '@template/shared/bracketQuery';
@@ -57,7 +58,8 @@ const isFilterState = (value: unknown): value is FilterState => {
   const { operator, value: leaf } = value as { operator?: unknown; value?: unknown };
   if (typeof operator !== 'string') return false;
   if (isArrayFieldOperator(operator)) return Array.isArray(leaf) && leaf.every(isScalarFilterValue);
-  if (isBracketFieldReference(leaf)) return isFieldReferenceOperator(operator);
+  if (isBracketFieldReference(leaf))
+    return isFieldReferenceOperator(operator) && isValidFieldReferenceToken(leaf.$field);
   return isScalarFilterValue(leaf);
 };
 

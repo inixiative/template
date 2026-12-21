@@ -10,7 +10,7 @@ import { mapValues, pickBy } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { escapeLikePattern } from '#/lib/prisma/escapeLikePattern';
 import { hasBracketFieldReference } from '#/lib/prisma/fieldReference';
-import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketQuery';
+import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
 
 const JSON_VALUE_OPERATORS = new Set<string>(JSON_FIELD_OPERATORS);
 const JSON_PATTERN_OPERATORS = new Set([

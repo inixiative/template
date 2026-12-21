@@ -718,12 +718,12 @@ The API automatically parses bracket notation in query strings into nested objec
 ```
 
 **How it works:**
-1. `prepareRequestMiddleware` calls `parseBracketQuery(url)` (pure, never throws pre-auth)
-2. Parsed `{ record, errors }` are stored in context as `c.get('bracketQuery')` and `c.get('bracketQueryErrors')`
-3. Controllers read `searchFields` post-auth via `searchFieldsFromContext(c)` (`#/lib/context/validatedRequestData`), which throws HTTP 400 on recorded `searchFields` parse errors or non-record root values
+1. `prepareRequestMiddleware` calls `parseBracketNotation(url)`
+2. Result stored in context as `c.get('bracketQuery')`
+3. Controllers read `searchFields` post-auth via `searchFieldsFromContext(c)` (`#/lib/context/validatedRequestData`)
 4. Downstream utilities like `buildWhereClause` validate operators, types, and field references against the route's `filterLens`
 
-**Implementation:** `apps/api/src/lib/utils/parseBracketQuery.ts` (`parseBracketQuery(url)` returns `{ record, errors }`).
+**Implementation:** `apps/api/src/lib/utils/parseBracketNotation.ts`.
 
 **Use cases:**
 - `searchFields[name]=value` for field-specific search
