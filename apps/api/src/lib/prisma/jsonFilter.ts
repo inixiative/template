@@ -48,8 +48,15 @@ export const buildJsonWhere = (
         });
       }
       if (value === null) return dialect.jsonNull;
-      return JSON_PATTERN_OPERATORS.has(op) && typeof value === 'string'
-        ? escapeLikePattern(value)
-        : value;
+      if (JSON_PATTERN_OPERATORS.has(op)) {
+        if (typeof value !== 'string') {
+          throw makeError({
+            status: 400,
+            message: `Operator '${op}' on json field '${fieldPath}' expects a string value.`,
+          });
+        }
+        return escapeLikePattern(value);
+      }
+      return value;
     },
   );

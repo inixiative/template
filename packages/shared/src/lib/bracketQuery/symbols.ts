@@ -48,7 +48,7 @@ export type BracketSymbol = (typeof SYMBOLS)[keyof typeof SYMBOLS]; // null | bo
 
 // Decode a `[:]`-marked token → its symbol, or undefined if not an allowed symbol.
 export const castBracketSymbol = (token: string): BracketSymbol | undefined =>
-  token in SYMBOLS ? SYMBOLS[token as keyof typeof SYMBOLS] : undefined;
+  Object.hasOwn(SYMBOLS, token) ? SYMBOLS[token as keyof typeof SYMBOLS] : undefined;
 
 export const isBracketSymbol = (value: unknown): value is BracketSymbol =>
   value === null || typeof value === 'boolean';

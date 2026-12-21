@@ -19,12 +19,11 @@ const capturingDelegate = (captured: Captured): AnyDelegate =>
 const paginateContext = (filterLens: LensNarrowing, query: Record<string, unknown> = {}) => {
   const vars: Record<string, unknown> = {
     filterLens,
-    bracketQuery: {},
     permix: { isSuperadmin: () => false },
   };
   return {
     get: (key: string) => vars[key],
-    req: { valid: () => query },
+    req: { url: 'http://localhost/test', valid: () => query },
   } as unknown as Parameters<typeof paginate>[0];
 };
 

@@ -3,6 +3,7 @@
  * @kind utils
  * @uses primitive:shared
  */
+import { own } from '@inixiative/field-map';
 import {
   BRACKET_FIELD_REFERENCE_SEGMENT,
   BRACKET_NUMBER_SEGMENT,
@@ -44,18 +45,28 @@ const BRACKET_MARKERS: Record<string, BracketMarker> = {
   },
 };
 
+const VALID_BRACKET_KEY_PATTERN = /^[^[\]]+(?:\[[^[\]]+\])+$/;
+
 export const parseBracketNotation = (url: string, rootKey?: string): BracketQueryRecord => {
-  const params = new URLSearchParams(url.split('?')[1] || '');
+  const queryStart = url.indexOf('?');
+  const params = new URLSearchParams(queryStart === -1 ? '' : url.slice(queryStart + 1));
   const result: BracketQueryRecord = {};
 
   for (const [key, value] of params.entries()) {
-    const bracketMatch = key.match(/^([^[]+)(\[[^\]]+\])+$/);
-    if (!bracketMatch) continue;
+    const firstBracketIndex = key.search(/[[\]]/);
+    if (firstBracketIndex === -1) continue;
 
-    const rawKeys = key.match(/[^[\]]+/g);
-    if (!rawKeys || rawKeys.length < 2) continue;
-    if (rootKey !== undefined && rawKeys[0] !== rootKey) continue;
+    const root = key.slice(0, firstBracketIndex);
+    if (rootKey !== undefined && root !== rootKey) continue;
 
+    if (!VALID_BRACKET_KEY_PATTERN.test(key)) {
+      throw makeError({
+        status: 400,
+        message: `Invalid query parameter '${key}' in '${root || rootKey || key}'.`,
+      });
+    }
+
+    const rawKeys = key.match(/[^[\]]+/g) as string[];
     const forbiddenSegment = rawKeys.find(
       (segment) => FORBIDDEN_BRACKET_SEGMENTS.has(segment) || segment === '$field',
     );
@@ -70,9 +81,7 @@ export const parseBracketNotation = (url: string, rootKey?: string): BracketQuer
     // `[$]` = number, `[@]` = same-model field reference (`{ $field }`). Drop the marker
     // from the key path and cast the value below before mutating `result`.
     const lastSegment = rawKeys[rawKeys.length - 1];
-    const marker = Object.hasOwn(BRACKET_MARKERS, lastSegment)
-      ? BRACKET_MARKERS[lastSegment]
-      : undefined;
+    const marker = own(BRACKET_MARKERS, lastSegment);
     const keys = marker ? rawKeys.slice(0, -1) : rawKeys;
 
     // URLSearchParams already percent-decodes and converts `+` -> ' ' per the
@@ -90,19 +99,32 @@ export const parseBracketNotation = (url: string, rootKey?: string): BracketQuer
 
     let current: BracketQueryRecord = result;
     for (let i = 0; i < keys.length - 1; i++) {
-      const currentValue = current[keys[i]];
-      if (!isBracketQueryRecord(currentValue)) {
-        current[keys[i]] = {};
+      const segment = keys[i];
+      const currentValue = own(current, segment);
+      if (currentValue === undefined) {
+        current[segment] = {};
+      } else if (!isBracketQueryRecord(currentValue)) {
+        throw makeError({
+          status: 400,
+          message: `Conflicting query parameter path '${keys.slice(0, i + 1).join('.')}' in '${rawKeys[0]}'.`,
+        });
       }
-      current = current[keys[i]] as BracketQueryRecord;
+      current = current[segment] as BracketQueryRecord;
     }
 
     const leafKey = keys[keys.length - 1];
-    const existingValue = current[leafKey];
+    const existingValue = own(current, leafKey);
 
     if (existingValue === undefined) {
       current[leafKey] = decodedValue;
       continue;
+    }
+
+    if (isBracketQueryRecord(existingValue)) {
+      throw makeError({
+        status: 400,
+        message: `Conflicting query parameter path '${keys.join('.')}' in '${rawKeys[0]}'.`,
+      });
     }
 
     if (Array.isArray(existingValue)) {

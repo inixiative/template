@@ -14,14 +14,14 @@ import {
 } from '@template/shared/bracketQuery';
 import { keyBy, mapValues } from 'lodash-es';
 import {
-  type BareValueCapability,
-  type FieldFilterCapability,
+  type FieldValueType,
   fieldFilterCapability,
+  type OperatorFieldFilterCapability,
   type OperatorOperand,
-} from '#/lib/prisma/scalarOperators';
+} from '#/lib/prisma/fieldFilterCapability';
 
 // Same-model field reference leaf (`searchFields[a][gt][@]=b`). Advertised on operators
-// where `fieldFilterCapability` marks `fieldReference: true`.
+// where `fieldFilterCapability` marks `acceptsFieldReference: true`.
 export const fieldReferenceSchema = z
   .object({
     $field: z
@@ -50,59 +50,64 @@ export const jsonFilterSchema = z
   .strict()
   .openapi('JsonFilter');
 
-const enumValueSchema = (values?: readonly string[]): z.ZodTypeAny =>
-  values?.length ? z.enum(values as [string, ...string[]]) : z.string();
-
-const fieldValueSchema = (capability: FieldFilterCapability): z.ZodTypeAny => {
-  if (capability.valueType === 'boolean') return z.boolean();
-  if (capability.valueType === 'number') return NUMERIC_VALUE_SCHEMA;
-  if (capability.valueType === 'enum') return enumValueSchema(capability.enumValues);
+const valueSchema = (
+  valueType: FieldValueType | 'null',
+  enumValues?: readonly string[],
+): z.ZodTypeAny => {
+  if (valueType === 'null') return z.null();
+  if (valueType === 'boolean') return z.boolean();
+  if (valueType === 'number') return NUMERIC_VALUE_SCHEMA;
+  if (valueType === 'enum') {
+    return enumValues?.length ? z.enum(enumValues as [string, ...string[]]) : z.string();
+  }
   return z.string();
 };
 
-const bareValueArms = (
-  bare: BareValueCapability,
-  capability: FieldFilterCapability,
-): z.ZodTypeAny[] =>
-  bare.valueTypes.map((kind): z.ZodTypeAny => {
-    if (kind === 'null') return z.null();
-    if (kind === 'boolean') return z.boolean();
-    if (kind === 'number') return NUMERIC_VALUE_SCHEMA;
-    if (kind === 'enum') return enumValueSchema(capability.enumValues);
-    return z.string();
-  });
-
 const operandSchema = (operand: OperatorOperand, fieldValue: z.ZodTypeAny): z.ZodTypeAny => {
-  const elem = operand.valueKind === 'boolean' ? z.boolean() : fieldValue;
+  const elementSchema = operand.valueKind === 'boolean' ? z.boolean() : fieldValue;
   const body =
     operand.cardinality === 'many'
-      ? z.array(operand.nullableElement ? elem.nullable() : elem)
-      : elem;
-  const withNull = operand.nullable ? body.nullable() : body;
-  return operand.fieldReference ? z.union([withNull, fieldReferenceSchema]) : withNull;
+      ? z.array(operand.acceptsNullElement ? elementSchema.nullable() : elementSchema)
+      : elementSchema;
+  const withNull = operand.acceptsNull ? body.nullable() : body;
+  return operand.acceptsFieldReference ? z.union([withNull, fieldReferenceSchema]) : withNull;
 };
 
-const buildOperatorObject = (capability: FieldFilterCapability): z.ZodObject<z.ZodRawShape> => {
-  const value = fieldValueSchema(capability);
+const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodTypeAny => {
+  const fieldValue = valueSchema(capability.valueType, capability.enumValues);
   const shape: Record<string, z.ZodTypeAny> = {
-    ...mapValues(capability.operators, (operand) => operandSchema(operand, value).optional()),
+    ...mapValues(capability.operators, (operand) => operandSchema(operand, fieldValue).optional()),
     ...(capability.acceptsMode ? { mode: MODE_SCHEMA.optional() } : {}),
   };
-  return z.object(shape).strict();
+  const objectSchema = z.object(shape).strict();
+  return capability.acceptsMode
+    ? objectSchema.refine(
+        (value) => Object.keys(value).some((key) => key !== 'mode'),
+        "Filter requires an operator alongside 'mode'",
+      )
+    : objectSchema;
 };
 
-// One lazy cache of named `<ComponentName>Filter` $refs (StringFilter, StringListFilter,
-// IntFilter, FloatFilter, DateTimeFilter, BooleanFilter, …). Narrowed enums have no
-// componentName and stay inline because their allowed value set varies per route.
-const FILTER_COMPONENTS = new Map<string, z.ZodObject<z.ZodRawShape>>();
+// One lazy cache of named `<Type>[Nullable|List]Filter` $refs. Narrowed enums stay inline
+// because their allowed value set varies per route.
+const __filterComponents = new Map<string, z.ZodTypeAny>();
 
-const operatorFilterSchema = (capability: FieldFilterCapability): z.ZodObject<z.ZodRawShape> => {
-  if (capability.kind === 'json') return jsonFilterSchema;
-  if (!capability.componentName) return buildOperatorObject(capability);
-  const cached = FILTER_COMPONENTS.get(capability.componentName);
+const componentNameFor = (entry: FieldMapEntry): string | undefined => {
+  if (entry.kind !== 'scalar') return undefined;
+  if (entry.isList) return `${entry.type}ListFilter`;
+  return entry.isRequired ? `${entry.type}Filter` : `${entry.type}NullableFilter`;
+};
+
+const operatorFilterSchema = (
+  entry: FieldMapEntry,
+  capability: OperatorFieldFilterCapability,
+): z.ZodTypeAny => {
+  const componentName = componentNameFor(entry);
+  if (!componentName) return operatorObjectSchema(capability);
+  const cached = __filterComponents.get(componentName);
   if (cached) return cached;
-  const schema = buildOperatorObject(capability).openapi(`${capability.componentName}Filter`);
-  FILTER_COMPONENTS.set(capability.componentName, schema);
+  const schema = operatorObjectSchema(capability).openapi(componentName);
+  __filterComponents.set(componentName, schema);
   return schema;
 };
 
@@ -110,8 +115,12 @@ const operatorFilterSchema = (capability: FieldFilterCapability): z.ZodObject<z.
 export const leafFilterSchema = (entry: FieldMapEntry): z.ZodType | undefined => {
   const capability = fieldFilterCapability(entry);
   if (!capability) return undefined;
-  const filter = operatorFilterSchema(capability);
-  if (!capability.bare) return filter;
-  const arms = [...bareValueArms(capability.bare, capability), filter];
+  const filter =
+    capability.kind === 'json' ? jsonFilterSchema : operatorFilterSchema(entry, capability);
+  const enumValues = capability.kind === 'json' ? undefined : capability.enumValues;
+  const arms = [
+    ...capability.bare.valueTypes.map((valueType) => valueSchema(valueType, enumValues)),
+    filter,
+  ];
   return z.union(arms as [z.ZodTypeAny, z.ZodTypeAny, ...z.ZodTypeAny[]]);
 };

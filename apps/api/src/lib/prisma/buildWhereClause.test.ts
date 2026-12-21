@@ -369,13 +369,44 @@ describe('buildWhereClause', () => {
       });
     });
 
-    it('pulls a NULL member out of `in` and ORs it back (Prisma rejects NULL inside in)', () => {
+    it('pulls a NULL member out of `in` on a nullable field and ORs it back (Prisma rejects NULL inside in)', () => {
       const result = buildWhereClause({
-        filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
-        searchFields: { platformRole: { in: ['superadmin', null] } },
+        filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
+        searchFields: { deliverability: { in: ['deliverable', null] } },
       });
       expect(result).toEqual({
-        AND: [{ OR: [{ platformRole: { in: ['superadmin'] } }, { platformRole: null }] }],
+        AND: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
+      });
+    });
+
+    it('rejects a NULL member inside `in` on a required field', () => {
+      expect(() =>
+        buildWhereClause({
+          filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
+          searchFields: { platformRole: { in: ['superadmin', null] } },
+        }),
+      ).toThrow(/does not accept null/);
+    });
+
+    it('splits multi-operator list filters into ANDed single-operator clauses without clobbering sibling AND groups', () => {
+      const lens = {
+        parent: lensFor('EmailTemplate'),
+        root: { picks: ['componentSlugs', 'locale'] },
+      };
+      expect(
+        buildWhereClause({
+          filterLens: lens,
+          searchFields: {
+            componentSlugs: { has: 'header', isEmpty: false },
+            AND: { 0: { locale: 'en' } },
+          },
+        }),
+      ).toEqual({
+        AND: [
+          { componentSlugs: { has: 'header' } },
+          { componentSlugs: { isEmpty: false } },
+          { locale: { contains: 'en' } },
+        ],
       });
     });
   });
@@ -874,13 +905,17 @@ describe('buildWhereClause', () => {
 
     it('splits a NULL member out of `in` inside an OR arm', () => {
       const result = buildWhereClause({
-        filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
-        searchFields: { OR: { 0: { platformRole: { in: ['superadmin', null] } } } },
+        filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
+        searchFields: { OR: { 0: { deliverability: { in: ['deliverable', null] } } } },
       });
       // The inner OR is the null-split; the outer one is the arm. Pushed raw the arm would
-      // emit `in: ['superadmin', null]`, which Prisma rejects for a typed array.
+      // emit `in: ['deliverable', null]`, which Prisma rejects for a typed array.
       expect(result).toEqual({
-        AND: [{ OR: [{ OR: [{ platformRole: { in: ['superadmin'] } }, { platformRole: null }] }] }],
+        AND: [
+          {
+            OR: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
+          },
+        ],
       });
     });
 
@@ -922,11 +957,11 @@ describe('buildWhereClause', () => {
 
     it('splits a NULL member out of `in` inside an AND group, as it does at the top level', () => {
       const result = buildWhereClause({
-        filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
-        searchFields: { AND: { 0: { platformRole: { in: ['superadmin', null] } } } },
+        filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
+        searchFields: { AND: { 0: { deliverability: { in: ['deliverable', null] } } } },
       });
       expect(result).toEqual({
-        AND: [{ OR: [{ platformRole: { in: ['superadmin'] } }, { platformRole: null }] }],
+        AND: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
       });
     });
 

@@ -10,8 +10,6 @@ import { db, type ModelName, toModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   type BracketFieldReference,
-  FIELD_REFERENCE_OPERATORS,
-  isFieldReferenceOperator,
   isValidFieldReferenceToken,
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
@@ -63,18 +61,6 @@ export const validateAndTransformFieldReference = (
   operator: string,
   context: FieldReferenceContext,
 ): unknown => {
-  if (!isFieldReferenceOperator(operator)) {
-    throw makeError({
-      status: 400,
-      message: `Operator '${operator}' on field '${fieldPath}' does not support field references. Supported: ${FIELD_REFERENCE_OPERATORS.join(', ')}.`,
-    });
-  }
-  if (field.isList) {
-    throw makeError({
-      status: 400,
-      message: `Field '${fieldPath}' (${typeLabel(field)}) does not support field references.`,
-    });
-  }
   const targetPath = fieldReference.$field;
   if (!isValidFieldReferenceToken(targetPath)) {
     throw makeError({

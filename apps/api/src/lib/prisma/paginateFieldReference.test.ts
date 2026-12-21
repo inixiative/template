@@ -297,6 +297,17 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
       "Invalid symbol value 'maybe'",
     );
 
+    for (const malformedKey of [
+      'searchFields[label][equals]x=a',
+      'searchFields[label][equals=a',
+      'searchFields[]=a',
+      'searchFields[label][]=a',
+    ]) {
+      const response = await fetch(get(`/fieldReferenceProbe?${malformedKey}`));
+      expect(response.status).toBe(400);
+      expect((await parseErrorBody(response)).message).toContain('Invalid query parameter');
+    }
+
     const unrelatedMalformedParamResponse = await fetch(
       get('/fieldReferenceProbe?unrelated[:]=bogus&searchFields[label][equals][@]=valueKey'),
     );
@@ -322,6 +333,11 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
       ),
     );
     expect(unauthenticatedMalformedSymbolResponse.status).toBe(401);
+
+    const unauthenticatedMalformedKeyResponse = await fetch(
+      get('/fieldReferenceProtectedProbe?searchFields[label][equals]x=a'),
+    );
+    expect(unauthenticatedMalformedKeyResponse.status).toBe(401);
 
     const unrelatedResponse = await fetch(get('/health?foo[$field]=bar&baz[@]=!'));
     expect(unrelatedResponse.status).toBe(200);

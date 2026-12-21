@@ -1,11 +1,7 @@
-import type { FieldEntry } from '@inixiative/field-map';
-import type { FieldMapEntry } from '@inixiative/json-rules';
+import { type FieldEntry, own } from '@inixiative/field-map';
+import { type FieldMapEntry, NUMERIC_KINDS } from '@inixiative/json-rules';
 import { dialect } from '@template/db/lens';
-import {
-  isArrayFieldOperator,
-  isFieldReferenceOperator,
-  isNullableFieldOperator,
-} from '@template/shared/bracketQuery';
+import { isArrayFieldOperator, isFieldReferenceOperator } from '@template/shared/bracketQuery';
 import { keyBy, mapValues } from 'lodash-es';
 
 /**
@@ -15,36 +11,41 @@ import { keyBy, mapValues } from 'lodash-es';
  * @uses primitive:shared
  */
 
-export type FieldValueType = 'string' | 'number' | 'boolean' | 'enum' | 'json';
+export type FieldValueType = 'string' | 'number' | 'boolean' | 'enum';
 
 export type OperatorOperand = {
   readonly valueKind: 'field' | 'boolean';
   readonly cardinality: 'one' | 'many';
-  readonly nullable: boolean;
-  readonly nullableElement: boolean;
-  readonly fieldReference: boolean;
+  readonly acceptsNull: boolean;
+  readonly acceptsNullElement: boolean;
+  readonly acceptsFieldReference: boolean;
 };
 
 export type BareValueCapability = {
   readonly operator: string;
-  readonly valueTypes: readonly (Exclude<FieldValueType, 'json'> | 'null')[];
+  readonly valueTypes: readonly (FieldValueType | 'null')[];
 };
 
-export type FieldFilterCapability = {
-  readonly kind: 'scalar' | 'enum' | 'json';
-  readonly scalarType?: string;
+export type JsonFieldFilterCapability = {
+  readonly kind: 'json';
+  readonly bare: BareValueCapability;
+};
+
+export type OperatorFieldFilterCapability = {
+  readonly kind: 'scalar' | 'enum';
   readonly isList: boolean;
   readonly valueType: FieldValueType;
   readonly operators: Readonly<Record<string, OperatorOperand>>;
-  readonly bare?: BareValueCapability;
+  readonly bare: BareValueCapability;
   readonly acceptsMode: boolean;
-  readonly componentName?: string;
   readonly enumValues?: readonly string[];
 };
 
-const ENUM_OPS = ['equals', 'in', 'notIn', 'not'] as const;
+export type FieldFilterCapability = JsonFieldFilterCapability | OperatorFieldFilterCapability;
 
-const OPERATORS_BY_SCALAR_TYPE: Record<string, readonly string[]> = {
+const ENUM_OPERATOR_NAMES = ['equals', 'in', 'notIn', 'not'] as const;
+
+const SCALAR_OPERATOR_NAMES_BY_TYPE: Record<string, readonly string[]> = {
   String: ['contains', 'startsWith', 'endsWith', 'equals', 'in', 'notIn', 'not'],
   Int: ['equals', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not'],
   BigInt: ['equals', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not'],
@@ -54,72 +55,88 @@ const OPERATORS_BY_SCALAR_TYPE: Record<string, readonly string[]> = {
   Boolean: ['equals', 'not'],
 };
 
-const NUMERIC_SCALAR_TYPES = new Set(['Int', 'BigInt', 'Float', 'Decimal']);
+const NUMERIC_KIND_SET: ReadonlySet<string> = new Set(NUMERIC_KINDS);
 
 const LIST_OPERATORS: Readonly<Record<string, OperatorOperand>> = {
   equals: {
     valueKind: 'field',
     cardinality: 'many',
-    nullable: true,
-    nullableElement: false,
-    fieldReference: false,
+    acceptsNull: true,
+    acceptsNullElement: false,
+    acceptsFieldReference: false,
   },
   has: {
     valueKind: 'field',
     cardinality: 'one',
-    nullable: true,
-    nullableElement: false,
-    fieldReference: false,
+    acceptsNull: true,
+    acceptsNullElement: false,
+    acceptsFieldReference: false,
   },
   hasEvery: {
     valueKind: 'field',
     cardinality: 'many',
-    nullable: false,
-    nullableElement: false,
-    fieldReference: false,
+    acceptsNull: false,
+    acceptsNullElement: false,
+    acceptsFieldReference: false,
   },
   hasSome: {
     valueKind: 'field',
     cardinality: 'many',
-    nullable: false,
-    nullableElement: false,
-    fieldReference: false,
+    acceptsNull: false,
+    acceptsNullElement: false,
+    acceptsFieldReference: false,
   },
   isEmpty: {
     valueKind: 'boolean',
     cardinality: 'one',
-    nullable: false,
-    nullableElement: false,
-    fieldReference: false,
+    acceptsNull: false,
+    acceptsNullElement: false,
+    acceptsFieldReference: false,
   },
 };
 
-const buildScalarOperators = (
-  operators: readonly string[],
+const operatorOperandsFor = (
+  operatorNames: readonly string[],
+  acceptsNull: boolean,
 ): Readonly<Record<string, OperatorOperand>> =>
   mapValues(
-    keyBy(operators),
-    (op): OperatorOperand => ({
+    keyBy(operatorNames),
+    (operatorName): OperatorOperand => ({
       valueKind: 'field',
-      cardinality: isArrayFieldOperator(op) ? 'many' : 'one',
-      nullable: isNullableFieldOperator(op),
-      nullableElement: op === 'in',
-      fieldReference: isFieldReferenceOperator(op),
+      cardinality: isArrayFieldOperator(operatorName) ? 'many' : 'one',
+      acceptsNull: acceptsNull && (operatorName === 'equals' || operatorName === 'not'),
+      acceptsNullElement: acceptsNull && operatorName === 'in',
+      acceptsFieldReference: isFieldReferenceOperator(operatorName),
     }),
   );
 
-const SCALAR_OPERATORS_BY_TYPE: Record<
+const NULLABLE_SCALAR_OPERATORS_BY_TYPE: Record<
   string,
   Readonly<Record<string, OperatorOperand>>
-> = mapValues(OPERATORS_BY_SCALAR_TYPE, buildScalarOperators);
+> = mapValues(SCALAR_OPERATOR_NAMES_BY_TYPE, (operatorNames) =>
+  operatorOperandsFor(operatorNames, true),
+);
 
-const ENUM_OPERATORS = buildScalarOperators(ENUM_OPS);
+const REQUIRED_SCALAR_OPERATORS_BY_TYPE: Record<
+  string,
+  Readonly<Record<string, OperatorOperand>>
+> = mapValues(SCALAR_OPERATOR_NAMES_BY_TYPE, (operatorNames) =>
+  operatorOperandsFor(operatorNames, false),
+);
 
-const scalarValueType = (type: string): Exclude<FieldValueType, 'enum' | 'json'> => {
+const NULLABLE_ENUM_OPERATORS = operatorOperandsFor(ENUM_OPERATOR_NAMES, true);
+const REQUIRED_ENUM_OPERATORS = operatorOperandsFor(ENUM_OPERATOR_NAMES, false);
+
+const scalarValueType = (type: string): Exclude<FieldValueType, 'enum'> => {
   if (type === 'Boolean') return 'boolean';
-  if (NUMERIC_SCALAR_TYPES.has(type)) return 'number';
+  if (NUMERIC_KIND_SET.has(type)) return 'number';
   return 'string';
 };
+
+const bareValueTypes = (
+  valueType: FieldValueType,
+  acceptsNull: boolean,
+): readonly (FieldValueType | 'null')[] => (acceptsNull ? [valueType, 'null'] : [valueType]);
 
 // Single source of truth for per-field filter capabilities, consumed by both runtime
 // `buildWhereClause` and OpenAPI/Zod `filterComponents` so schema and execution never drift.
@@ -128,17 +145,13 @@ export const fieldFilterCapability = (
 ): FieldFilterCapability | undefined => {
   if (field.kind === 'object') return undefined;
 
+  const acceptsNull = !field.isRequired;
+
   if (field.kind === 'scalar' && field.type === 'Json') {
     if (field.isList) return undefined;
     return {
       kind: 'json',
-      scalarType: 'Json',
-      isList: false,
-      valueType: 'json',
-      operators: {},
       bare: { operator: 'equals', valueTypes: ['boolean', 'null'] },
-      acceptsMode: false,
-      componentName: 'Json',
     };
   }
 
@@ -155,17 +168,15 @@ export const fieldFilterCapability = (
         enumValues: 'values' in field ? field.values : undefined,
       };
     }
-    if (!(field.type in SCALAR_OPERATORS_BY_TYPE)) return undefined;
+    if (!own(SCALAR_OPERATOR_NAMES_BY_TYPE, field.type)) return undefined;
     const valueType = scalarValueType(field.type);
     return {
       kind: 'scalar',
-      scalarType: field.type,
       isList: true,
       valueType,
       operators: LIST_OPERATORS,
       bare: { operator: 'has', valueTypes: [valueType, 'null'] },
       acceptsMode: false,
-      componentName: `${field.type}List`,
     };
   }
 
@@ -174,43 +185,28 @@ export const fieldFilterCapability = (
       kind: 'enum',
       isList: false,
       valueType: 'enum',
-      operators: ENUM_OPERATORS,
-      bare: { operator: 'equals', valueTypes: ['enum', 'null'] },
+      operators: acceptsNull ? NULLABLE_ENUM_OPERATORS : REQUIRED_ENUM_OPERATORS,
+      bare: { operator: 'equals', valueTypes: bareValueTypes('enum', acceptsNull) },
       acceptsMode: false,
       enumValues: 'values' in field ? field.values : undefined,
     };
   }
 
-  const operators = SCALAR_OPERATORS_BY_TYPE[field.type];
+  const operators = own(
+    acceptsNull ? NULLABLE_SCALAR_OPERATORS_BY_TYPE : REQUIRED_SCALAR_OPERATORS_BY_TYPE,
+    field.type,
+  );
   if (!operators) return undefined;
   const valueType = scalarValueType(field.type);
   return {
     kind: 'scalar',
-    scalarType: field.type,
     isList: false,
     valueType,
     operators,
     bare: {
       operator: field.type === 'String' ? 'contains' : 'equals',
-      valueTypes: [valueType, 'null'],
+      valueTypes: bareValueTypes(valueType, acceptsNull),
     },
-    acceptsMode: field.type === 'String',
-    componentName: field.type,
+    acceptsMode: field.type === 'String' && Boolean(dialect.stringMode),
   };
-};
-
-export const validOperatorsForField = (field: FieldEntry | FieldMapEntry): readonly string[] => {
-  const cap = fieldFilterCapability(field);
-  return cap ? Object.keys(cap.operators) : [];
-};
-
-export const defaultOperatorForField = (field: FieldEntry | FieldMapEntry): string =>
-  fieldFilterCapability(field)?.bare?.operator ?? 'equals';
-
-export const isValidOperatorForField = (
-  field: FieldEntry | FieldMapEntry,
-  operator: string,
-): boolean => {
-  const cap = fieldFilterCapability(field);
-  return Boolean(cap && Object.hasOwn(cap.operators, operator));
 };

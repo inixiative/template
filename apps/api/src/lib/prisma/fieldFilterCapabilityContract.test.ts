@@ -2,9 +2,14 @@ import { describe, expect, it } from 'bun:test';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import { db } from '@template/db';
 import { lensFor } from '@template/db/lens';
+import { serializeBracketQuery } from '@template/shared/bracketQuery';
 import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
 import { buildSearchFieldsSchema } from '#/lib/routeTemplates/filters/buildSearchFieldsSchema';
-import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
+import {
+  type BracketQueryRecord,
+  isBracketQueryRecord,
+  parseBracketNotation,
+} from '#/lib/utils/parseBracketNotation';
 
 type ContractCase = {
   readonly name: string;
@@ -16,7 +21,17 @@ type ContractCase = {
 
 const userLens: LensNarrowing = {
   parent: lensFor('User'),
-  root: { picks: ['name', 'email', 'emailVerified', 'jwtVersion', 'createdAt', 'updatedAt'] },
+  root: {
+    picks: [
+      'name',
+      'email',
+      'emailVerified',
+      'jwtVersion',
+      'platformRole',
+      'createdAt',
+      'updatedAt',
+    ],
+  },
 };
 
 const settingLens: LensNarrowing = {
@@ -36,7 +51,7 @@ const entitlementLens: LensNarrowing = {
 
 const contactLens: LensNarrowing = {
   parent: lensFor('Contact'),
-  root: { picks: ['permissionRules', 'acceptedKinds'] },
+  root: { picks: ['permissionRules', 'acceptedKinds', 'deliverability'] },
 };
 
 const CONTRACT_CASES: readonly ContractCase[] = [
@@ -68,6 +83,112 @@ const CONTRACT_CASES: readonly ContractCase[] = [
     model: 'user',
     input: { name: { contains: null } },
     expectAccepted: false,
+  },
+  {
+    name: 'User.name rejects standalone mode without operator',
+    lens: userLens,
+    model: 'user',
+    input: { name: { mode: 'insensitive' } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.name rejects [$] number on String equals',
+    lens: userLens,
+    model: 'user',
+    input: { name: { equals: 123 } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.name rejects [$] number on bare String',
+    lens: userLens,
+    model: 'user',
+    input: { name: 123 },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.name in with only null',
+    lens: userLens,
+    model: 'user',
+    input: { name: { in: [null] } },
+    expectAccepted: true,
+  },
+  // Required (non-nullable) fields reject null on bare, equals, not, and in
+  {
+    name: 'User.email (required String) rejects bare null',
+    lens: userLens,
+    model: 'user',
+    input: { email: null },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.email (required String) rejects equals null',
+    lens: userLens,
+    model: 'user',
+    input: { email: { equals: null } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.email (required String) rejects not null',
+    lens: userLens,
+    model: 'user',
+    input: { email: { not: null } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.email (required String) rejects null inside in',
+    lens: userLens,
+    model: 'user',
+    input: { email: { in: ['a@b.com', null] } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.jwtVersion (required Int) rejects equals null',
+    lens: userLens,
+    model: 'user',
+    input: { jwtVersion: { equals: null } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.emailVerified (required Boolean) rejects equals null',
+    lens: userLens,
+    model: 'user',
+    input: { emailVerified: { equals: null } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.createdAt (required DateTime) rejects equals null',
+    lens: userLens,
+    model: 'user',
+    input: { createdAt: { equals: null } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.platformRole (required enum) rejects equals null',
+    lens: userLens,
+    model: 'user',
+    input: { platformRole: { equals: null } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.platformRole (required enum) rejects null inside in',
+    lens: userLens,
+    model: 'user',
+    input: { platformRole: { in: ['user', null] } },
+    expectAccepted: false,
+  },
+  {
+    name: 'User.platformRole (required enum) rejects [$] number',
+    lens: userLens,
+    model: 'user',
+    input: { platformRole: { equals: 123 } },
+    expectAccepted: false,
+  },
+  {
+    name: 'Contact.deliverability (nullable enum) accepts null in equals and in',
+    lens: contactLens,
+    model: 'contact',
+    input: { deliverability: { in: ['deliverable', null] } },
+    expectAccepted: true,
   },
   {
     name: 'User.updatedAt gt field reference to createdAt',
@@ -184,6 +305,27 @@ const CONTRACT_CASES: readonly ContractCase[] = [
     expectAccepted: true,
   },
   {
+    name: 'EmailTemplate.componentSlugs multi-operator list filter (has + isEmpty)',
+    lens: emailTemplateLens,
+    model: 'emailTemplate',
+    input: { componentSlugs: { has: 'header', isEmpty: false } },
+    expectAccepted: true,
+  },
+  {
+    name: 'EmailTemplate.componentSlugs multi-operator list filter (has + hasSome)',
+    lens: emailTemplateLens,
+    model: 'emailTemplate',
+    input: { componentSlugs: { has: 'header', hasSome: ['footer'] } },
+    expectAccepted: true,
+  },
+  {
+    name: 'EmailTemplate.componentSlugs rejects [$] number',
+    lens: emailTemplateLens,
+    model: 'emailTemplate',
+    input: { componentSlugs: { has: 123 } },
+    expectAccepted: false,
+  },
+  {
     name: 'EmailTemplate.componentSlugs rejects contains (invalid on Prisma String[])',
     lens: emailTemplateLens,
     model: 'emailTemplate',
@@ -218,6 +360,20 @@ const CONTRACT_CASES: readonly ContractCase[] = [
     model: 'contact',
     input: { acceptedKinds: { isEmpty: false } },
     expectAccepted: true,
+  },
+  {
+    name: 'Contact.acceptedKinds multi-operator enum list filter (has + hasEvery)',
+    lens: contactLens,
+    model: 'contact',
+    input: { acceptedKinds: { has: 'platform', hasEvery: ['activity'] } },
+    expectAccepted: true,
+  },
+  {
+    name: 'Contact.acceptedKinds rejects [$] number',
+    lens: contactLens,
+    model: 'contact',
+    input: { acceptedKinds: { has: 123 } },
+    expectAccepted: false,
   },
   {
     name: 'Contact.acceptedKinds rejects invalid enum member',
@@ -273,4 +429,27 @@ describe('fieldFilterCapability schema ↔ runtime ↔ Prisma contract', () => {
       expect(Array.isArray(rows)).toBe(true);
     });
   }
+
+  it('round-trips single-element null `in` over the bracket wire (serialize → parse → Prisma)', async () => {
+    const query = decodeURIComponent(
+      serializeBracketQuery({ name: { in: [null] } }, 'searchFields').toString(),
+    );
+    expect(query).toBe('searchFields[name][in][:]=null');
+    const parsed = parseBracketNotation(`?${query}`, 'searchFields').searchFields;
+    expect(parsed).toEqual({ name: { in: null } });
+    if (!isBracketQueryRecord(parsed)) throw new Error('expected bracket query record');
+    const where = buildWhereClause({ filterLens: userLens, searchFields: parsed });
+    const rows = await db.user.findMany({ where });
+    expect(Array.isArray(rows)).toBe(true);
+  });
+
+  it('rejects invalid mode even under skipFieldValidation (superadmin)', () => {
+    expect(() =>
+      buildWhereClause({
+        filterLens: userLens,
+        searchFields: { name: { mode: 'bogus' } },
+        skipFieldValidation: true,
+      }),
+    ).toThrow(/requires an operator alongside 'mode'/);
+  });
 });

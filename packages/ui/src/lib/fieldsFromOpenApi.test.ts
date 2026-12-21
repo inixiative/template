@@ -13,12 +13,12 @@ describe('fieldsFromOpenApiOperation', () => {
     const contacts = fieldsFromOpenApiOperation('/api/admin/contact');
     expect(contacts.searchableFields).toContain('permissionRules');
     expect(contacts.searchableFields).toContain('acceptedKinds');
-    expect(
-      contacts.enumFilters?.some((f) => f.field === 'deliverability' && f.values.length > 0),
-    ).toBe(true);
-    expect(
-      contacts.enumFilters?.some((f) => f.field === 'acceptedKinds' && f.values.length > 0),
-    ).toBe(true);
+    const deliverability = contacts.enumFilters?.find((f) => f.field === 'deliverability');
+    expect(deliverability?.values.length).toBeGreaterThan(0);
+    expect(deliverability?.operators).toEqual(['in', 'notIn']);
+    const acceptedKinds = contacts.enumFilters?.find((f) => f.field === 'acceptedKinds');
+    expect(acceptedKinds?.values.length).toBeGreaterThan(0);
+    expect(acceptedKinds?.operators).toEqual(['hasSome', 'hasEvery']);
 
     const settings = fieldsFromOpenApiOperation('/api/admin/setting');
     expect(settings.searchableFields).toContain('valueNumber');

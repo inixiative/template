@@ -3,19 +3,23 @@ import { coerceBooleanValue, coerceValueForField } from '#/lib/prisma/coerceValu
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
 describe('coerceValueForField', () => {
-  describe('pass-through types', () => {
-    it('returns string values unchanged', () => {
+  describe('String and enum types', () => {
+    it('returns string values unchanged and rejects non-strings', () => {
       expect(coerceValueForField(scalarField('String'), 'foo')).toBe('foo');
       expect(coerceValueForField(scalarField('String'), '')).toBe('');
+      expect(() => coerceValueForField(scalarField('String'), 123)).toThrow(/Cannot coerce/);
     });
 
-    it('returns enum values unchanged (Prisma validates at query time)', () => {
+    it('returns string enum values unchanged and rejects non-strings', () => {
       expect(
         coerceValueForField(enumField('PlatformRole', ['user', 'superadmin']), 'superadmin'),
       ).toBe('superadmin');
       expect(
         coerceValueForField(enumField('PlatformRole', ['user', 'superadmin']), 'not-a-real-role'),
       ).toBe('not-a-real-role');
+      expect(() =>
+        coerceValueForField(enumField('PlatformRole', ['user', 'superadmin']), 123),
+      ).toThrow(/Cannot coerce/);
     });
   });
 
@@ -30,9 +34,11 @@ describe('coerceValueForField', () => {
       expect(coerceValueForField(scalarField('Int'), 99)).toBe(99);
     });
 
-    it('throws on non-numeric inputs', () => {
+    it('throws on non-numeric or blank inputs', () => {
       expect(() => coerceValueForField(scalarField('Int'), 'abc')).toThrow(/Cannot coerce/);
       expect(() => coerceValueForField(scalarField('Int'), 'NaN')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Int'), '')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Int'), '   ')).toThrow(/Cannot coerce/);
     });
 
     it('rejects non-integer floats (Prisma Int would error at query time)', () => {
@@ -60,8 +66,10 @@ describe('coerceValueForField', () => {
       expect(coerceValueForField(scalarField('Float'), '42')).toBe(42);
     });
 
-    it('throws on non-numeric inputs', () => {
+    it('throws on non-numeric or blank inputs', () => {
       expect(() => coerceValueForField(scalarField('Float'), 'abc')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Float'), '')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Float'), '   ')).toThrow(/Cannot coerce/);
     });
   });
 
