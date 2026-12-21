@@ -271,3 +271,42 @@ describe('parseBracketNotation — prototype pollution', () => {
     });
   });
 });
+
+describe('parseBracketNotation — field references ([@] marker)', () => {
+  it('casts [@]-marked tokens into { $field } field references', () => {
+    expect(parseBracketNotation('?searchFields[updatedAt][gt][@]=createdAt').searchFields).toEqual({
+      updatedAt: { gt: { $field: 'createdAt' } },
+    });
+    expect(
+      parseBracketNotation('?searchFields[tokens][some][expiresAt][gt][@]=createdAt').searchFields,
+    ).toEqual({
+      tokens: { some: { expiresAt: { gt: { $field: 'createdAt' } } } },
+    });
+    expect(
+      parseBracketNotation('?searchFields[id][equals][@]=organization.id').searchFields,
+    ).toEqual({
+      id: { equals: { $field: 'organization.id' } },
+    });
+  });
+
+  it('passes malformed [@] tokens through as { $field } so buildWhereClause rejects them post-auth', () => {
+    expect(parseBracketNotation('?searchFields[a][equals][@]=bad value').searchFields).toEqual({
+      a: { equals: { $field: 'bad value' } },
+    });
+    expect(parseBracketNotation('?searchFields[a][equals][@]=__proto__').searchFields).toEqual({
+      a: { equals: { $field: '__proto__' } },
+    });
+  });
+
+  it('drops raw [$field] key segments like prototype keys so field references only enter through [@]', () => {
+    expect(parseBracketNotation('?searchFields[label][equals][$field]=valueKey')).toEqual({});
+    expect(parseBracketNotation('?searchFields[label][equals][$field]=bad+value')).toEqual({});
+  });
+
+  it('does not mutate a parsed { $field } when a deeper sibling overwrites the same path', () => {
+    const result = parseBracketNotation(
+      '?searchFields[a][@]=b&searchFields[a][equals]=literal',
+    ).searchFields;
+    expect(result).toEqual({ a: { equals: 'literal' } });
+  });
+});

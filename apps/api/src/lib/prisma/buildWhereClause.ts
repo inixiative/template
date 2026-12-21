@@ -12,25 +12,34 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 import { dialect, searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import {
-  FIELD_OPERATORS,
+  FIELD_REFERENCE_OPERATORS,
   isArrayFieldOperator,
+  isBracketFieldReference,
   isBracketSymbol,
   isCombinator,
+  isFieldOperator,
   isRelationOperator,
+  stripRelationOperators,
 } from '@template/shared/bracketQuery';
-import { mapValues, pickBy } from 'lodash-es';
+import { mapValues } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { buildSearchPath } from '#/lib/prisma/buildSearchPath';
 import { coerceValueForField } from '#/lib/prisma/coerceValue';
 import { escapeLikePattern } from '#/lib/prisma/escapeLikePattern';
+import {
+  type FieldReferenceContext,
+  hasBracketFieldReference,
+  validateAndTransformFieldReference,
+} from '#/lib/prisma/fieldReference';
 import { fieldSearchOperator } from '#/lib/prisma/fieldSearchOperator';
 import { buildJsonWhere } from '#/lib/prisma/jsonFilter';
 import { isValidPathNotation } from '#/lib/prisma/pathNotation';
 import { defaultOperatorForField, validOperatorsForField } from '#/lib/prisma/scalarOperators';
-import type {
-  BracketQueryPrimitive,
-  BracketQueryRecord,
-  BracketQueryValue,
+import {
+  type BracketQueryPrimitive,
+  type BracketQueryRecord,
+  type BracketQueryValue,
+  isBracketQueryRecord,
 } from '#/lib/utils/parseBracketNotation';
 
 type BuildWhereOptions = {
@@ -47,29 +56,19 @@ type BuildWhereOptions = {
 const isPrimitive = (v: BracketQueryValue): v is BracketQueryPrimitive =>
   typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null;
 
-const isRecord = (v: BracketQueryValue | undefined): v is BracketQueryRecord =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-
 // Prisma rejects a NULL member inside `in` (a typed `Int | Null` array is invalid). When the bracket
 // query carries one (`[in][:]=null`), pull the NULL out so it can be OR'd back as `{ field: null }` —
 // the only way to match concrete values PLUS NULL in one filter.
 const splitNullFromInClause = (
   value: BracketQueryValue | undefined,
 ): { clause: BracketQueryValue | undefined; orNull: boolean } => {
-  if (!isRecord(value) || !Array.isArray(value.in) || !value.in.includes(null)) {
+  if (!isBracketQueryRecord(value)) return { clause: value, orNull: false };
+  const record = value as BracketQueryRecord;
+  if (!Array.isArray(record.in) || !record.in.includes(null)) {
     return { clause: value, orNull: false };
   }
-  return { clause: { ...value, in: value.in.filter((v) => v !== null) }, orNull: true };
+  return { clause: { ...record, in: record.in.filter((v) => v !== null) }, orNull: true };
 };
-
-// `tokens.some.name` → `tokens.name`. `modelFieldAtPath` walks Prisma model
-// relations but doesn't know about Prisma's relation operators, so we strip
-// them before calling.
-const stripRelationOperators = (path: string): string =>
-  path
-    .split('.')
-    .filter((seg) => !isRelationOperator(seg))
-    .join('.');
 
 const MAX_COMBINATOR_CHILDREN = 25;
 
@@ -80,8 +79,11 @@ const indexedChildren = (
   combinator: string,
   value: BracketQueryValue | undefined,
 ): BracketQueryRecord[] => {
-  const entries = isRecord(value) ? Object.entries(value) : [];
-  if (!entries.length || entries.some(([key, child]) => !/^\d+$/.test(key) || !isRecord(child))) {
+  const entries = isBracketQueryRecord(value) ? Object.entries(value) : [];
+  if (
+    !entries.length ||
+    entries.some(([key, child]) => !/^\d+$/.test(key) || !isBracketQueryRecord(child))
+  ) {
     throw makeError({
       status: 400,
       message: `'${combinator}' requires indexed children, e.g. ${combinator}[0][field]`,
@@ -140,19 +142,57 @@ const transformOperatorValue = (
   field: FieldEntry,
   value: BracketQueryRecord,
   fieldPath: string,
+  fieldReferenceContext: FieldReferenceContext,
 ): Record<string, unknown> => {
   const validOps = validOperatorsForField(field);
+  // Prisma applies `mode: 'insensitive'` to the whole StringFilter (including FieldRef equality,
+  // compiling it to ILIKE where the referenced field's `%`/`_` act as wildcards), so refuse `mode`
+  // beside `[@]`.
+  if (value.mode !== undefined && hasBracketFieldReference(value)) {
+    throw makeError({
+      status: 400,
+      message: `Field reference on field '${fieldPath}' does not support 'mode'.`,
+    });
+  }
   const coerced = mapValues(value, (opValue, op) => {
-    // Non-operator keys (like `mode`) pass through. Anything that looks
-    // like an operator must be valid for the field's kind.
-    if (!(FIELD_OPERATORS as readonly string[]).includes(op)) return opValue;
+    if (
+      op === 'mode' &&
+      isTextField(field) &&
+      (opValue === 'default' || opValue === 'insensitive')
+    ) {
+      return opValue;
+    }
     if (!validOps.includes(op)) {
       throw makeError({
         status: 400,
         message: `Operator '${op}' is not valid for field '${fieldPath}' (${kindLabel(field)}). Valid: ${validOps.join(', ')}.`,
       });
     }
-    return isArrayFieldOperator(op) && !Array.isArray(opValue)
+    if (isBracketFieldReference(opValue)) {
+      return validateAndTransformFieldReference(
+        opValue,
+        field,
+        fieldPath,
+        op,
+        fieldReferenceContext,
+      );
+    }
+    if (Array.isArray(opValue)) {
+      if (opValue.some((item) => !isPrimitive(item))) {
+        throw makeError({
+          status: 400,
+          message: `Operator '${op}' on field '${fieldPath}' expects scalar values.`,
+        });
+      }
+      return coerceValueForField(field, opValue);
+    }
+    if (opValue === undefined || !isPrimitive(opValue)) {
+      throw makeError({
+        status: 400,
+        message: `Operator '${op}' on field '${fieldPath}' expects a scalar value.`,
+      });
+    }
+    return isArrayFieldOperator(op)
       ? [coerceValueForField(field, opValue)]
       : coerceValueForField(field, opValue);
   });
@@ -180,9 +220,10 @@ const validateEnumValues = (
   fieldPath: string,
 ): void => {
   if (!allowed) return;
-  const candidates = isRecord(value) ? Object.values(value).flat() : [value];
+  const candidates = isBracketQueryRecord(value) ? Object.values(value).flat() : [value];
   for (const candidate of candidates) {
-    if (candidate === null || candidate === undefined) continue;
+    if (candidate === null || candidate === undefined || isBracketFieldReference(candidate))
+      continue;
     if (!allowed.includes(String(candidate))) {
       throw makeError({
         status: 400,
@@ -227,6 +268,9 @@ const validateAndTransformSearchFields = (
     }
 
     const currentPath = prefix ? `${prefix}.${key}` : key;
+    if (key.includes('.') || isRelationOperator(key)) {
+      throw makeError({ status: 400, message: `Invalid search field: ${currentPath}` });
+    }
 
     // Bare scalar — apply field's default operator + coerce.
     if (isPrimitive(value)) {
@@ -261,18 +305,34 @@ const validateAndTransformSearchFields = (
       continue;
     }
 
+    if (isBracketFieldReference(value)) {
+      throw makeError({
+        status: 400,
+        message: `Field reference on field '${currentPath}' requires an explicit operator (${FIELD_REFERENCE_OPERATORS.join(', ')}).`,
+      });
+    }
+
     if (Array.isArray(value)) {
       throw makeError({
         status: 400,
         message: `Field '${currentPath}' does not support array values without an operator`,
       });
     }
-    if (!isRecord(value)) continue;
+    if (!isBracketQueryRecord(value)) continue;
+
+    const keys = Object.keys(value);
+    if (keys.length === 0) {
+      throw makeError({
+        status: 400,
+        message: `Filter on '${currentPath}' cannot be empty.`,
+      });
+    }
 
     // Json fields use their own operator set (path/string_contains/…), translated
     // to a Prisma JSON where rather than the scalar operator pipeline.
-    const jsonField = fieldAtPath(prismaMap, model, stripRelationOperators(currentPath));
-    if (jsonField?.kind === 'scalar' && jsonField.type === 'Json') {
+    const schemaPath = stripRelationOperators(currentPath);
+    const field = fieldAtPath(prismaMap, model, schemaPath);
+    if (field?.kind === 'scalar' && field.type === 'Json') {
       if (!skipFieldValidation && !searchableFields.includes(currentPath)) {
         throw makeError({
           status: 400,
@@ -283,9 +343,8 @@ const validateAndTransformSearchFields = (
       continue;
     }
 
-    const keys = Object.keys(value);
     const hasRelationOp = keys.some(isRelationOperator);
-    const hasFieldOp = keys.some((k) => (FIELD_OPERATORS as readonly string[]).includes(k));
+    const hasFieldOp = keys.some(isFieldOperator);
 
     if (hasRelationOp) {
       if (
@@ -297,23 +356,32 @@ const validateAndTransformSearchFields = (
           message: `Relation '${currentPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
         });
       }
-      result[key] = mapValues(
-        pickBy(
-          value,
-          (opValue, opKey): opValue is BracketQueryRecord =>
-            isRelationOperator(opKey) && isRecord(opValue),
-        ),
-        (opValue) =>
-          validateAndTransformSearchFields(
-            opValue,
-            searchableFields,
-            skipFieldValidation,
-            model,
-            enumValuesAt,
-            currentPath,
-            depth + 1,
-          ) as BracketQueryValue,
-      );
+      const transformedRelation: BracketQueryRecord = {};
+      for (const [opKey, opValue] of Object.entries(value)) {
+        if (opValue === undefined) continue;
+        if (!isRelationOperator(opKey)) {
+          throw makeError({
+            status: 400,
+            message: `Unknown relation operator '${opKey}' on '${currentPath}'.`,
+          });
+        }
+        if (!isBracketQueryRecord(opValue)) {
+          throw makeError({
+            status: 400,
+            message: `Relation operator '${opKey}' on '${currentPath}' requires nested field filters.`,
+          });
+        }
+        transformedRelation[opKey] = validateAndTransformSearchFields(
+          opValue,
+          searchableFields,
+          skipFieldValidation,
+          model,
+          enumValuesAt,
+          currentPath,
+          depth + 1,
+        ) as BracketQueryValue;
+      }
+      result[key] = transformedRelation;
       continue;
     }
 
@@ -327,19 +395,25 @@ const validateAndTransformSearchFields = (
           message: `Field '${currentPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
         });
       }
-      const field = fieldAtPath(prismaMap, model, stripRelationOperators(currentPath));
       if (!field) {
+        if (hasBracketFieldReference(value)) {
+          throw makeError({
+            status: 400,
+            message: `Field reference is not valid for unknown field '${currentPath}'.`,
+          });
+        }
         // Unknown path under skip-bypass — pass through unchanged.
         result[key] = value;
         continue;
       }
-      const operatorValue = transformOperatorValue(field, value, currentPath) as BracketQueryRecord;
+      const operatorValue = transformOperatorValue(field, value, currentPath, {
+        rootModel: model,
+        prefix,
+        searchableFields,
+        skipFieldValidation,
+      }) as BracketQueryRecord;
       if (field.kind === 'enum') {
-        validateEnumValues(
-          operatorValue,
-          enumValuesAt(stripRelationOperators(currentPath)),
-          currentPath,
-        );
+        validateEnumValues(value, enumValuesAt(schemaPath), currentPath);
       }
       result[key] = operatorValue;
       continue;

@@ -8,10 +8,8 @@ import { andWhere } from '@inixiative/json-rules';
 import type { Prisma } from '@template/db';
 import { ArtifactKind } from '@template/db/generated/client/enums';
 import type { Context } from 'hono';
-import { isPlainObject } from 'lodash-es';
-import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
+import { searchFieldsFromContext, type ValidatedContext } from '#/lib/context/validatedRequestData';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
-import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 import { defaultOrderBy } from '#/modules/artifact/queries/ownerArtifactsQuery';
 import {
   contextArtifactOwner,
@@ -21,11 +19,7 @@ import {
 import type { AppEnv } from '#/types/appEnv';
 
 const hasContainerFilter = (c: Context<AppEnv>): boolean => {
-  const bracketSearchFields = c.get('bracketQuery').searchFields;
-  const searchFields = isPlainObject(bracketSearchFields)
-    ? (bracketSearchFields as BracketQueryRecord)
-    : validatedQuery(c as ValidatedContext<'query', { searchFields?: BracketQueryRecord }>)
-        .searchFields;
+  const searchFields = searchFieldsFromContext(c);
   return Boolean(
     searchFields && ('containerArtifactId' in searchFields || 'containerArtifact' in searchFields),
   );

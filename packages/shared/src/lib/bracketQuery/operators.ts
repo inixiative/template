@@ -27,6 +27,11 @@ export const SCALAR_FIELD_OPERATORS = [
   'not',
 ] as const;
 
+// Scalar/enum operators that accept a same-model field reference (`[@]`).
+// Pattern operators (`contains`/`startsWith`/`endsWith`) are excluded because Prisma compiles
+// field-reference pattern filters to LIKE where the referenced field's `%`/`_` act as wildcards.
+export const FIELD_REFERENCE_OPERATORS = ['equals', 'not', 'lt', 'lte', 'gt', 'gte'] as const;
+
 export const FIELD_OPERATORS = [...ARRAY_FIELD_OPERATORS, ...SCALAR_FIELD_OPERATORS] as const;
 
 // Value operators for Json fields (bracket grammar). `path` is a selector, not a
@@ -44,14 +49,27 @@ export type RelationOperator = (typeof RELATION_OPERATORS)[number];
 export type CombinatorOperator = (typeof COMBINATOR_OPERATORS)[number];
 export type ArrayFieldOperator = (typeof ARRAY_FIELD_OPERATORS)[number];
 export type ScalarFieldOperator = (typeof SCALAR_FIELD_OPERATORS)[number];
+export type FieldReferenceOperator = (typeof FIELD_REFERENCE_OPERATORS)[number];
 export type FieldOperator = (typeof FIELD_OPERATORS)[number];
 export type JsonFieldOperator = (typeof JSON_FIELD_OPERATORS)[number];
 
 export const isArrayFieldOperator = (op: string): op is ArrayFieldOperator =>
   (ARRAY_FIELD_OPERATORS as readonly string[]).includes(op);
 
+export const isFieldOperator = (op: string): op is FieldOperator =>
+  (FIELD_OPERATORS as readonly string[]).includes(op);
+
+export const isFieldReferenceOperator = (op: string): op is FieldReferenceOperator =>
+  (FIELD_REFERENCE_OPERATORS as readonly string[]).includes(op);
+
 export const isRelationOperator = (op: string): op is RelationOperator =>
   (RELATION_OPERATORS as readonly string[]).includes(op);
+
+export const stripRelationOperators = (path: string): string =>
+  path
+    .split('.')
+    .filter((segment) => !isRelationOperator(segment))
+    .join('.');
 
 export const isCombinator = (op: string): op is CombinatorOperator =>
   (COMBINATOR_OPERATORS as readonly string[]).includes(op);
