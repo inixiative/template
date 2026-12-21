@@ -282,13 +282,12 @@ Headers: `Content-Type: application/json`, `X-Webhook-Signature: <base64>`
 ### Calling a Public URL
 
 Call a URL the platform did not choose (a webhook subscription's, an integration's
-`configuration.url`) through a fetch made by `makePublicUrlFetch`
-(`apps/api/src/lib/publicUrl/makePublicUrlFetch.ts`), never a bare `fetch`. It takes what `fetch`
-takes, so it is also what a client that accepts a `fetch` is given:
+`configuration.url`) with `publicUrlFetch` (`apps/api/src/lib/publicUrl/publicUrlFetch.ts`), never a
+bare `fetch`. It is `fetch` with the check in front: it takes what `fetch` takes, so it is also
+what a client that accepts a `fetch` is given:
 
 ```ts
-const webhookFetch = makePublicUrlFetch({ label: 'Webhook URL' });
-await webhookFetch(subscription.url, { method: 'POST', body });
+await publicUrlFetch(subscription.url, { method: 'POST', body });
 ```
 
 It applies the public URL policy (`validatePublicUrl`: https, no localhost, `.internal`, `.local`
@@ -327,8 +326,7 @@ export const PUBLIC_URL_MODELS: Partial<Record<ModelName, PublicUrlEntry[]>> = {
 ```
 
 - `path` is a column, or a dotted path into a JSON column.
-- `label` starts the refusal message; use the label the URL's `makePublicUrlFetch` is made with, so
-  storing and calling refuse in the same words.
+- `label` starts the refusal message (`Webhook URL must use https`).
 - `urlSchema` (optional) parses the value before the policy reads it, and the parsed value is what
   is stored (422 when it does not parse). The integration URL is stored as `integrationBaseUrlSchema`
   (`@inixiative/integrations`) writes it, one spelling with a trailing slash, because paths are

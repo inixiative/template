@@ -229,7 +229,7 @@ describe('sendWebhook handler', () => {
         where: { webhookSubscriptionId: sub.id },
       });
       expect(event?.status).toBe('unreachable');
-      expect(event?.error).toBe('Webhook URL must not resolve to a private or internal address');
+      expect(event?.error).toBe('URL must not resolve to a private or internal address');
       expect(receivedWebhooks.length).toBe(0);
     });
 

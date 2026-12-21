@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, spyOn } from 'bun:test';
 import type dns from 'node:dns/promises';
 import { withEnv } from '@template/shared/utils';
-import { makePublicUrlFetch } from '#/lib/publicUrl/makePublicUrlFetch';
+import { publicUrlFetch } from '#/lib/publicUrl/publicUrlFetch';
 import { resolveEveryHostnameTo } from '#tests/utils/resolveEveryHostnameTo';
-
-const proxyFetch = makePublicUrlFetch({ label: 'Proxy URL' });
 
 let fetchSpy: Mock<typeof fetch>;
 let lookupSpy: Mock<typeof dns.lookup>;
@@ -29,11 +27,11 @@ afterEach(() => {
   lookupSpy.mockRestore();
 });
 
-describe('makePublicUrlFetch', () => {
+describe('publicUrlFetch', () => {
   it('sends the request to the checked address, keeping the hostname for Host and TLS', async () => {
     resolveEveryHostnameTo('2606:4700::1111', '93.184.216.34');
 
-    await proxyFetch('https://proxy.example.com:8443/v1/messages?beta=1', {
+    await publicUrlFetch('https://proxy.example.com:8443/v1/messages?beta=1', {
       method: 'POST',
       headers: { 'x-api-key': 'key' },
       body: '{}',
@@ -52,10 +50,10 @@ describe('makePublicUrlFetch', () => {
   it('takes what fetch takes: a string, a URL or a Request, with an init over it', async () => {
     const url = 'https://proxy.example.com/v1/models';
 
-    await proxyFetch(url);
-    await proxyFetch(new URL(url));
-    await proxyFetch(new Request(url, { headers: { 'x-api-key': 'key' } }));
-    await proxyFetch(new Request(url, { method: 'POST', body: 'first' }), { body: 'second' });
+    await publicUrlFetch(url);
+    await publicUrlFetch(new URL(url));
+    await publicUrlFetch(new Request(url, { headers: { 'x-api-key': 'key' } }));
+    await publicUrlFetch(new Request(url, { method: 'POST', body: 'first' }), { body: 'second' });
 
     const requests = sentRequests().map(({ request }) => request);
     expect(requests.map((request) => request.url)).toEqual(
@@ -74,17 +72,17 @@ describe('makePublicUrlFetch', () => {
     const used = new Request(url, { method: 'POST', body: 'first' });
     await used.text();
 
-    await expect(proxyFetch(used)).rejects.toThrow('Request body already used');
+    await expect(publicUrlFetch(used)).rejects.toThrow('Request body already used');
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    await proxyFetch(used, { body: 'second' });
+    await publicUrlFetch(used, { body: 'second' });
     expect(await sentRequest().request.text()).toBe('second');
   });
 
   it('brackets an IPv6 address when the hostname has no IPv4 one', async () => {
     resolveEveryHostnameTo('2606:4700::1111');
 
-    await proxyFetch('https://proxy.example.com/health');
+    await publicUrlFetch('https://proxy.example.com/health');
 
     expect(sentRequest().request.url).toBe('https://[2606:4700::1111]/health');
   });
@@ -92,8 +90,8 @@ describe('makePublicUrlFetch', () => {
   it('refuses a hostname with any private address, and sends nothing', async () => {
     resolveEveryHostnameTo('93.184.216.34', '10.0.0.5');
 
-    await expect(proxyFetch('https://proxy.example.com/')).rejects.toThrow(
-      'Proxy URL must not resolve to a private or internal address',
+    await expect(publicUrlFetch('https://proxy.example.com/')).rejects.toThrow(
+      'URL must not resolve to a private or internal address',
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -102,13 +100,13 @@ describe('makePublicUrlFetch', () => {
     lookupSpy.mockImplementation((async () => {
       throw new Error('ENOTFOUND');
     }) as unknown as typeof dns.lookup);
-    await expect(proxyFetch('https://proxy.example.com/')).rejects.toThrow(
-      'Proxy URL hostname could not be resolved',
+    await expect(publicUrlFetch('https://proxy.example.com/')).rejects.toThrow(
+      'URL hostname could not be resolved',
     );
 
     resolveEveryHostnameTo();
-    await expect(proxyFetch('https://proxy.example.com/')).rejects.toThrow(
-      'Proxy URL hostname could not be resolved',
+    await expect(publicUrlFetch('https://proxy.example.com/')).rejects.toThrow(
+      'URL hostname could not be resolved',
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -122,14 +120,14 @@ describe('makePublicUrlFetch', () => {
       new URL('https://[::ffff:10.0.0.5]/'),
       new Request('https://proxy.internal/'),
     ])
-      await expect(proxyFetch(input)).rejects.toMatchObject({ status: 422 });
+      await expect(publicUrlFetch(input)).rejects.toMatchObject({ status: 422 });
 
     expect(lookupSpy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('sends a public literal address as written, with no lookup', async () => {
-    await proxyFetch('https://93.184.216.34/health');
+    await publicUrlFetch('https://93.184.216.34/health');
 
     expect(lookupSpy).not.toHaveBeenCalled();
     expect(sentRequest().request.url).toBe('https://93.184.216.34/health');
@@ -139,10 +137,10 @@ describe('makePublicUrlFetch', () => {
   it('never follows a redirect: manual stays manual, anything else is an error', async () => {
     const url = 'https://proxy.example.com/';
 
-    await proxyFetch(url, { redirect: 'manual' });
-    await proxyFetch(url, { redirect: 'follow' });
-    await proxyFetch(new Request(url, { redirect: 'follow' }));
-    await proxyFetch(url);
+    await publicUrlFetch(url, { redirect: 'manual' });
+    await publicUrlFetch(url, { redirect: 'follow' });
+    await publicUrlFetch(new Request(url, { redirect: 'follow' }));
+    await publicUrlFetch(url);
 
     expect(sentRequests().map(({ request }) => request.redirect)).toEqual([
       'manual',
@@ -155,14 +153,14 @@ describe('makePublicUrlFetch', () => {
   it('opens no connection for a preconnect', () => {
     const preconnectSpy = spyOn(fetch, 'preconnect');
 
-    proxyFetch.preconnect('https://10.0.0.5/');
+    publicUrlFetch.preconnect('https://10.0.0.5/');
 
     expect(preconnectSpy).not.toHaveBeenCalled();
     preconnectSpy.mockRestore();
   });
 
   it('checks nothing in local development', async () => {
-    await withEnv({ ENVIRONMENT: 'local' }, () => proxyFetch('http://localhost:7500/health'));
+    await withEnv({ ENVIRONMENT: 'local' }, () => publicUrlFetch('http://localhost:7500/health'));
 
     expect(lookupSpy).not.toHaveBeenCalled();
     expect(sentRequest().request.url).toBe('http://localhost:7500/health');
