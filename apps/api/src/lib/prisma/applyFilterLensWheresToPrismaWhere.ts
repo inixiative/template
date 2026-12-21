@@ -79,10 +79,10 @@ const visitWheres = async (
       const plan = toPrisma(clause, { map: lens, mapName: visit.mapName, model: visit.model });
       const step = plan.steps[0];
       let where: Record<string, unknown>;
-      if (plan.steps.length === 1 && step && 'where' in step) {
+      if (plan.steps.length === 1 && step && 'where' in step && !step.refs?.length) {
         where = step.where;
       } else {
-        if (key === rootKey) scopePlan(plan, visit.model, rootScope);
+        if (key === rootKey && plan.steps.length > 1) scopePlan(plan, visit.model, rootScope);
         where = await executePrismaPlan(plan, db as never);
       }
       if (Object.keys(where).length > 0) clauses.push(where);
