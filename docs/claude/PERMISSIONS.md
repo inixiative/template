@@ -618,7 +618,7 @@ Entitlements are read on their holder (every read of a token, integration or mem
   | a token | `manage` at the route, then `validateTokenWrite` | `delete` at the route |
   | an integration | `manage` at the route, then `validateIntegrationRole` | the same |
 
-  An approved request has no such route, so it runs the token and integration checks through `validateEntitlementWriter`.
+  An approved request has no such route. Its `resolve` level in `INQUIRY_TYPES` takes the route's place (`delete` on a token, `manage` on an integration), and `validateEntitlementWriter` runs the add checks (`validateTokenWrite`, `validateIntegrationRole`).
 - A create-many or delete-many body with no rows is 422.
 - The holder check only decides whether the writer may change this holder. Every added entry still goes through the grant check, inside the `changeEntitlements` service, whoever calls it: a writer gives only what it holds (`memberEntitlementActions.test.ts`). A removed row gets no grant check, whatever became of its anchor. A removal names not-deleted rows the holder holds; any other id is 404 and nothing changes.
 - An added entry already covered (`coversEntitlement`) by a row the holder holds with no lens or the same lens is skipped. A held row equal to an added entry but for its lens (no lens counts as one) is replaced: it is removed, and the entry is added unless another held row covers it. One grant holds one lens ([the lens](../../packages/permissions/src/rebac/ENTITLEMENTS.md#the-lens)). Of equal entries in one write, the last is written.
