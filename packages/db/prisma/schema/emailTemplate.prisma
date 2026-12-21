@@ -61,4 +61,7 @@ model EmailTemplate {
   @@index([organizationId])
   @@index([userId])
   @@index([componentSlugs(ops: ArrayOps)], type: Gin)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "EmailTemplate_name_trgm_idx")
+  @@index([subject(ops: raw("gin_trgm_ops"))], type: Gin, map: "EmailTemplate_subject_trgm_idx")
+  @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "EmailTemplate_slug_trgm_idx")
 }

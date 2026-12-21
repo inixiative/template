@@ -38,4 +38,5 @@ model TagCategory {
   @@unique([spaceId, name], where: { spaceId: { not: null } })
   @@unique([name], where: raw("\"ownerModel\" = 'platform'"))
   @@index([ownerModel])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "TagCategory_name_trgm_idx")
 }

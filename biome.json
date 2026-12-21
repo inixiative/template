@@ -7,6 +7,7 @@
       "!**/public",
       "!docs/**/*.html",
       "!packages/shared/styles/theme.css",
+      "!packages/db/prisma/migrations/*/ddl.change.json",
       "!scripts/ci/rule-violations"
     ]
   },
@@ -95,7 +96,11 @@
       }
     },
     {
-      "includes": ["**/tests/mocks/**", "project.config.template-internal.ts"],
+      "includes": [
+        "**/tests/mocks/**",
+        "project.config.template-internal.ts",
+        "**/prisma-ddl.config.ts"
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -110,6 +115,7 @@
         "**/postcss.config.mjs",
         "**/app.config.ts",
         "**/prisma.config.ts",
+        "**/prisma-ddl.config.ts",
         "**/openapiTs.config.ts",
         ".atlas/config.ts",
         "**/app/ssr.tsx"

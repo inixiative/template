@@ -24,6 +24,8 @@
   - [Foreign Keys](#foreign-keys)
   - [DateTime Fields](#datetime-fields)
   - [Enum Naming](#enum-naming)
+  - [Trigram Search Indexes](#trigram-search-indexes)
+  - [Managed DDL](#managed-ddl)
   - [Reference Data (Code, Not Rows)](#reference-data-code-not-rows)
 - [Model Utilities](#model-utilities)
   - [PascalCase (ModelName)](#pascalcase-modelname)
@@ -67,7 +69,7 @@
 
 ```bash
 bun run local:db   # Start Postgres (and Redis) via Docker
-bun run reset:db   # Full reset: down → up → db:push → db:seed
+bun run reset:db   # Full reset for every worktree: down → up → db:push → db:seed
 ```
 
 Default: `postgres://postgres:postgres@localhost:5432/template`
@@ -105,6 +107,8 @@ packages/db/prisma/
 └── seeds/            # Seed data files
 ```
 
+Beside `prisma/`, `packages/db/prisma.config.ts` is Prisma's config and `packages/db/prisma-ddl.config.ts` declares the managed DDL ([Managed DDL](#managed-ddl)).
+
 **For model definitions and relationships:** See the schema files directly at `packages/db/prisma/schema/`. Each file is self-documenting with Prisma schema syntax.
 
 ### Generator Output
@@ -126,6 +130,7 @@ Run from repo root or `packages/db`:
 |--------|---------|---------|
 | Generate | `bun run db:generate` | Generate Prisma client + Zod schemas |
 | Push | `bun run db:push` | Push schema to DB, no migration (`db:push:dev` = worktree-aware local + test push) |
+| Reset | `bun run db:reset:local` | Empty this checkout's local database and replay the migrations; other worktrees keep theirs. Repo root only |
 | Migrate | `bun run db:migrate` | Create a migration file (`prisma migrate dev`) — after launch |
 | Deploy | `bun run db:deploy` | Apply migrations (`prisma migrate deploy`) — after launch |
 | Baseline | `bun run db:baseline` | Create `prisma/migrations/0_init` from the schema; the Launch step runs it |
@@ -145,7 +150,7 @@ The cut-over is `launched` in `project.config.ts`, flipped by the init script's 
 
 `scripts/checkLaunched.ts` reads the flag for the shell scripts. Guards that hold either way: `db:push:force` refuses outside `test`/`local`, and both it and `push-dev.sh` push through `scripts/db/push-local.sh`, which refuses a non-local `DATABASE_URL`. Those databases are throwaway per-worktree Docker containers, so `push-local.sh` carries the owner's consent for Prisma's AI-agent guard and agents can run the tests; `release.sh` never does.
 
-**What Launch does** (init → Launch, [#197](https://github.com/inixiative/template/pull/197)): `bun run db:baseline` writes `prisma/migrations/0_init` as the diff from an empty database to `prisma/schema` (once); for prod, and staging when enabled, it checks the deployed database matches `prisma/schema` and otherwise blocks launch ("deploy the current schema there, then launch"); it records `0_init` as applied on each (`prisma migrate resolve --applied 0_init`); then it sets `launched = true`. Commit `prisma/migrations` and `project.config.ts` together.
+**What Launch does** (init → Launch, [#197](https://github.com/inixiative/template/pull/197)): `bun run db:baseline` writes `prisma/migrations/0_init` as the diff from an empty database to `prisma/schema` (once) with the managed DDL, and saves that DDL beside it; for prod, and staging when enabled, it checks the deployed database matches `prisma/schema` and otherwise blocks launch ("deploy the current schema there, then launch"); it records `0_init` as applied on each (`prisma migrate resolve --applied 0_init`); then it sets `launched = true`. Commit `prisma/migrations` and `project.config.ts` together.
 
 **Not built:** nothing invokes `scripts/db/release.sh`. The Railway services the init creates run only `db:generate` at build and start the API/worker, and `scripts/deployment/deploy.sh` is a stub. Until a deploy hook runs it, the release step is run by hand against the target database.
 
@@ -369,6 +374,35 @@ enum InquiryType {
   memberApplication
 }
 ```
+
+### Trigram Search Indexes
+
+Searchable text columns (`User.{email,name,displayName}`, `Organization.{name,slug}`, `Space.{name,slug}`, `Project.name`, `Contact.{valueKey,label}`, `Artifact.name`, `Integration.name`, `IntegrationFamily.name`, `IntegrationResource.name`, `Segment.{name,description}`, `Setting.{key,valueText}`, `Tag.name`, `TagCategory.name`, `EmailTemplate.{name,subject,slug}`, `EmailComponent.slug`, `Token.name`) carry PostgreSQL trigram GIN indexes (`pg_trgm`, using `@@index([column(ops: raw("gin_trgm_ops"))], type: Gin, map: "<Model>_<column>_trgm_idx")`) so case-insensitive `contains` (`ILIKE '%…%'`) and trigram similarity queries can use an index instead of scanning the table.
+
+Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN index never collides with a B-tree `@@index([column])` on the same column.
+
+### Managed DDL
+
+PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma-ddl.config.ts`, beside `prisma.config.ts`. [`@inixiative/prisma-ddl`](https://github.com/inixiative/prisma-ddl) manages them, and its `prisma-ddl` command runs Prisma's own commands with them. Template only calls the command:
+
+| Script (`packages/db`) | Command | What prisma-ddl adds to Prisma's |
+|---|---|---|
+| `db:push` | `prisma-ddl db push` | Creates the database if missing and installs the extensions first; afterwards syncs the managed objects and verifies them. |
+| `db:migrate` | `prisma-ddl migrate dev` | Adds the managed DDL that changed to the new migration and saves the change as `ddl.change.json` beside it, then stops so you can read it. Run it again to apply. |
+| `db:deploy` | `prisma-ddl migrate deploy` | On a database that already has migrations, builds new indexes on existing tables `CONCURRENTLY` first (`prismaDdl.concurrentIndexes` is on in the config); verifies after. |
+| `db:verify` | `prisma-ddl migrate diff --from-config-datasource --to-schema prisma/schema --exit-code` | Exits 2 when the database differs from the schema or from the managed DDL. Launch runs it on each deployed database. |
+| `db:baseline` | `prisma-ddl migrate diff --from-empty --to-schema prisma/schema --script -o …/0_init/migration.sql` | Launch's baseline, with its own rules around it: only before any migration, and refused when `0_init` was written for an older schema. |
+
+Each takes Prisma's flags; the [prisma-ddl README](https://github.com/inixiative/prisma-ddl#commands) has the details. Every other Prisma command (`generate`, `studio`, `migrate resolve`) runs as `prisma`. `namespace` and `schema` in the config cannot change after launch.
+
+**Merged branches.** Branches that changed different objects need no repair. When both touched the same object, check the merged migrations: delete a duplicate add, and if a deployed database got the older change last, write a migration that restores the one you want.
+
+**When `db:migrate` stops with an error:**
+
+| Cause | Fix |
+|---|---|
+| The object is already there from `db push` | Empty this checkout's local database and replay the migrations: `bun run db:reset:local`, which refuses a database that is not local. Not `reset:db`: it recreates the containers every worktree shares, which deletes their databases too, and pushes again. |
+| Existing rows break a new check, or a Prisma change such as a new required column | Delete the migration it wrote, fix the schema or the rows, and empty the local database the same way. |
 
 ### Reference Data (Code, Not Rows)
 

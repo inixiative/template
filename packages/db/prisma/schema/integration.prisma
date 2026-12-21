@@ -64,6 +64,7 @@ model Integration {
   @@index([spaceId])
   @@index([provider])
   @@index([integrationFamilyId])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Integration_name_trgm_idx")
 }
 
 enum IntegrationOwnerModel {
