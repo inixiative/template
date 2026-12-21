@@ -224,7 +224,7 @@ Why not let the browser hold a short-lived session for one call (the first desig
 
 ### Change password
 
-`POST /api/v1/me/changePassword` (`modules/me/routes/meChangePassword.ts`), body `{ currentPassword, newPassword }`, response `{ token, expiresAt }`:
+`POST /api/v1/me/changePassword` (`apps/api/src/modules/me/routes/meChangePassword.ts`), body `{ currentPassword, newPassword }`, response `{ token, expiresAt }`:
 
 - **Who:** a user. `permission: UserAction.changePassword` on the user, `actorIsUser` in the schema: an API token cannot change its user's password, whatever it holds. A superadmin passes on any credential. A superadmin spoofing a user can change that user's password like any other action (no spoof guard: a superadmin passes every check, on any credential); the response is then `{ token: null, expiresAt: null }`, so the spoofed user's new JWT never leaves the API, and the UI keeps its own JWT while spoofing or when the answer has no JWT. A superadmin cannot be spoofed ([Spoof Middleware](#spoof-middleware)), so a superadmin never changes their own password through a spoof.
 - **Not in a batch:** the route sets `forbid: { tokens: true, batch: true }`, which emits `x-forbid-tokens: true` and `x-forbid-batch: true` in OpenAPI; a batch that reaches it is refused before anything runs ([BATCH.md](./BATCH.md#routes-that-cannot-batch)).

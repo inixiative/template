@@ -38,7 +38,7 @@ static rule over customer-relationship IDs. There is no direct member add/remove
   `fetchLens` hydrate per page of relationships, `check()` per dynamic segment in dependency order,
   and one membership diff per segment for the whole page. It is a plain job, not superseding: two runs
   over the same customer read not-deleted rows, so the second only repeats work. Enqueue it through
-  `enqueueSegmentReconcileForCustomers` (`modules/segment/lib/enqueueSegmentReconcileForCustomers.ts`),
+  `enqueueSegmentReconcileForCustomers` (`apps/api/src/modules/segment/lib/enqueueSegmentReconcileForCustomers.ts`),
   which drops duplicates and sends every customer it is given in one job: an event that carries many
   rows (`tag.deleted`) makes one job, not one per row.
 - `reconcileEveryHealthyDynamicSegment`, seeded for 04:00 UTC, queues healthy dynamic segments in dependency order.

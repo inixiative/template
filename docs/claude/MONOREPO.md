@@ -282,7 +282,7 @@ If `packages/permissions` needs to import from `packages/ui`:
 import { Button } from '@template/ui/components/Button';
 ```
 
-The `permissions/tsconfig.json` must include:
+The `packages/permissions/tsconfig.json` must include:
 
 ```json
 "@template/ui/*": ["../ui/src/*"]

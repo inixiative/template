@@ -642,7 +642,7 @@ chain (user or org) down to the `default` floor, carrying the user id for interp
 
 #### Deliver (`deliverEmail`) — per recipient
 
-The body lives in `lib/email/deliverEmailMessage.ts`; `deliverEmail` is its job wrapper. **The claim reads
+The body lives in `apps/api/src/lib/email/deliverEmailMessage.ts`; `deliverEmail` is its job wrapper. **The claim reads
 the row and nothing else: only a `queued` row is open.** `sending`, `sent`, `failed`, `suppressed` and
 `undeliverable` are all closed — a retry, a duplicate job, or a re-dispatch never resends. A crash between
 claim and the recorded outcome leaves `sending` for a person to resolve (an explicit resend with a staleness bound), never

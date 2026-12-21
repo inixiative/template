@@ -318,12 +318,12 @@ Lua script (`apps/api/src/ws/queries/publishStreamAppend.ts`) that `INCR`s the c
 recipient's, for a per-recipient append) and `PUBLISH`es the append with those seqs, so publish
 order is seq order and two instances publishing one stream never produce a false gap. Each
 instance hands every holder the seq of its own counter. `openDataStream` reads the caller's counter
-(`queries/fetchStreamSeq.ts`, key from `streamSeqKeyFor`) **before** the snapshot read starts and
+(`apps/api/src/ws/queries/fetchStreamSeq.ts`, key from `streamSeqKeyFor`) **before** the snapshot read starts and
 stamps the snapshot with it: appends are published after their transaction commits, so every
 append at or below the stamp is already in the snapshot.
 
 The read writes nothing, because the open is not authorized yet: an absent counter reads as Redis
-`TIME` in microseconds. Only once the route grants the open does `queries/claimStreamSeq.ts` persist
+`TIME` in microseconds. Only once the route grants the open does `apps/api/src/ws/queries/claimStreamSeq.ts` persist
 it: it refreshes the TTL of a counter that existed, or seeds an absent one with the read value
 (`SET NX`). If the counter appeared in between (an append or another open created it), the read
 cannot stamp the snapshot, so the open reads the seq and the snapshot again (up to three times,
