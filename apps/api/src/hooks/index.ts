@@ -20,6 +20,7 @@ import { registerOwnerRootArtifactHook } from '#/hooks/ownerRootArtifact/hook';
 import { registerPreventHardDeleteHook } from '#/hooks/preventHardDelete/hook';
 import { registerProjectIntegrationOwnerHook } from '#/hooks/projectIntegrationOwner/hook';
 import { registerProjectIntegrationResourceHook } from '#/hooks/projectIntegrationResource/hook';
+import { registerPublicUrlHook } from '#/hooks/publicUrl/hook';
 import { registerRuleReferenceHook } from '#/hooks/ruleReference/hook';
 import { registerRuleReferenceTargetHook } from '#/hooks/ruleReference/targetHook';
 import { registerRulesHook } from '#/hooks/rules/hook';
@@ -30,7 +31,6 @@ import { registerSoftDeleteCascadeHook } from '#/hooks/softDeleteCascade/hook';
 import { registerTagOwnerCategoryHook } from '#/hooks/tagOwnerCategory/hook';
 import { registerUserEmailAddressValidationHook } from '#/hooks/userEmail/hook';
 import { registerUserEmailContactHook } from '#/hooks/userEmailContact/hook';
-import { registerWebhookSubscriptionUrlHook } from '#/hooks/webhookSubscriptionUrl/hook';
 import { registerWebhookHook } from '#/hooks/webhooks/hook';
 
 export const registerHooks = () => {
@@ -55,6 +55,7 @@ export const registerHooks = () => {
   registerPreventHardDeleteHook();
   registerProjectIntegrationOwnerHook();
   registerProjectIntegrationResourceHook();
+  registerPublicUrlHook();
   registerRuleReferenceHook();
   registerRuleReferenceTargetHook();
   registerSegmentConditionsHook();
@@ -68,5 +69,4 @@ export const registerHooks = () => {
   registerUserEmailAddressValidationHook();
   registerUserEmailContactHook();
   registerWebhookHook();
-  registerWebhookSubscriptionUrlHook();
 };

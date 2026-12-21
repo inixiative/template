@@ -110,10 +110,6 @@ export default defineConfig({
       partOf: 'feature:auth',
     },
     {
-      include: ['apps/api/src/lib/webhooks/**', 'apps/api/src/hooks/webhookSubscriptionUrl/**'],
-      partOf: 'feature:webhooks',
-    },
-    {
       include: ['packages/db/src/redis/**', 'packages/db/src/lock/**'],
       partOf: 'infrastructure:redis',
     },
