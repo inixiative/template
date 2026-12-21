@@ -6,8 +6,6 @@
  */
 import type { Context, Input } from 'hono';
 import type { InputToDataByTarget, ValidationTargets } from 'hono/types';
-import { makeError } from '#/lib/errors';
-import { type BracketQueryRecord, isBracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 import type { AppEnv } from '#/types/appEnv';
 
 type EmptyInputOut = Record<never, never>;
@@ -42,19 +40,3 @@ export function validatedQuery<T = Record<string, unknown>>(c: Context<AppEnv>):
 export function validatedQuery<T = Record<string, unknown>>(c: Context<AppEnv>): T {
   return c.req.valid('query' as never) as T;
 }
-
-// Post-auth reader for `searchFields`: rejects non-record root values (`?searchFields[@]=foo`)
-// with HTTP 400 instead of silently falling back to `undefined`.
-export const searchFieldsFromContext = (c: Context<AppEnv>): BracketQueryRecord | undefined => {
-  const bracketSearchFields = c.get('bracketQuery').searchFields;
-  if (bracketSearchFields !== undefined) {
-    if (!isBracketQueryRecord(bracketSearchFields)) {
-      throw makeError({
-        status: 400,
-        message: "Query parameter 'searchFields' must be an object of field filters.",
-      });
-    }
-    return bracketSearchFields;
-  }
-  return validatedQuery<{ searchFields?: BracketQueryRecord }>(c).searchFields;
-};

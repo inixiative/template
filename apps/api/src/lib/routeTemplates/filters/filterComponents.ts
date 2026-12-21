@@ -6,24 +6,22 @@
  */
 
 import { z } from '@hono/zod-openapi';
-import type { FieldEntry } from '@inixiative/field-map';
 import type { FieldMapEntry } from '@inixiative/json-rules';
 import {
   FIELD_REFERENCE_TOKEN_PATTERN,
-  isArrayFieldOperator,
-  isFieldReferenceOperator,
   isValidFieldReferenceToken,
   JSON_FIELD_OPERATORS,
 } from '@template/shared/bracketQuery';
 import { keyBy, mapValues } from 'lodash-es';
-import { validOperatorsForField } from '#/lib/prisma/scalarOperators';
+import {
+  type BareValueCapability,
+  type FieldFilterCapability,
+  fieldFilterCapability,
+  type OperatorOperand,
+} from '#/lib/prisma/scalarOperators';
 
-// Operators that accept a null symbol value (is-null / is-set). On the wire null
-// arrives via the `[:]` marker; here the value is simply nullable.
-const NULLABLE_OPS = new Set(['equals', 'not']);
-
-// Same-model field reference leaf (`searchFields[a][gt][@]=b`). Advertised on the
-// `FIELD_REFERENCE_OPERATORS` arms of scalar and enum filters.
+// Same-model field reference leaf (`searchFields[a][gt][@]=b`). Advertised on operators
+// where `fieldFilterCapability` marks `fieldReference: true`.
 export const fieldReferenceSchema = z
   .object({
     $field: z
@@ -34,38 +32,12 @@ export const fieldReferenceSchema = z
   .strict()
   .openapi('FieldReference');
 
-const operatorValueSchema = (
-  op: string,
-  value: z.ZodTypeAny,
-  allowFieldReference = true,
-): z.ZodTypeAny => {
-  if (isArrayFieldOperator(op)) return z.array(value);
-  const base = NULLABLE_OPS.has(op) ? value.nullable() : value;
-  return allowFieldReference && isFieldReferenceOperator(op)
-    ? z.union([base, fieldReferenceSchema])
-    : base;
-};
-
-// `{ contains?: …, in?: […], … }` for a set of operators over a value schema.
-// strict so an unsupported operator is rejected (→ additionalProperties:false in the spec).
-const operatorObject = (
-  operators: readonly string[],
-  value: z.ZodTypeAny,
-  allowFieldReference = true,
-): z.ZodObject<z.ZodRawShape> =>
-  z
-    .object(
-      mapValues(keyBy(operators), (op) =>
-        operatorValueSchema(op, value, allowFieldReference).optional(),
-      ),
-    )
-    .strict();
+const MODE_SCHEMA = z.enum(['default', 'insensitive']);
+const NUMERIC_VALUE_SCHEMA = z.union([z.string(), z.number()]);
 
 // JSON operator values: the backend buildJsonWhere accepts non-string scalars
 // (null→provider json-null, booleans, numbers) in addition to strings, so the
-// schema must not reject those. NULLABLE_OPS (equals/not) carry the null is-null
-// symbol; string-prefix ops (string_contains/…) are string-only by nature, but
-// the shared value union keeps the schema permissive in line with the server.
+// schema must not reject those.
 const JSON_VALUE = z.union([z.string(), z.boolean(), z.number(), z.null()]);
 
 // Open-ended JSON filter — its own shared $ref. `path` is string|string[] to cover
@@ -78,53 +50,68 @@ export const jsonFilterSchema = z
   .strict()
   .openapi('JsonFilter');
 
-// One shared `<Type>Filter` $ref per scalar type, operators sourced from the same
-// validOperatorsForField the server validates with (so the schema can never advertise an
-// operator the server rejects). Built once for the fixed scalar set.
-// Only types scalarOperators actually defines operators for. (BigInt/Float/Decimal
-// aren't filterable server-side yet — adding them is scalarOperators + coerceValue work.)
-const SCALAR_TYPES = ['String', 'Int', 'DateTime', 'Boolean'] as const;
-const buildScalarFilters = (allowFieldReference: boolean) =>
-  new Map<string, z.ZodObject<z.ZodRawShape>>(
-    SCALAR_TYPES.flatMap((type) => {
-      const operators = validOperatorsForField({ kind: 'scalar', type } as FieldEntry);
-      if (!operators.length) return [];
-      const value = type === 'Boolean' ? z.boolean() : z.string();
-      const schema = operatorObject(operators, value, allowFieldReference);
-      return [[type, allowFieldReference ? schema.openapi(`${type}Filter`) : schema]];
-    }),
-  );
+const enumValueSchema = (values?: readonly string[]): z.ZodTypeAny =>
+  values?.length ? z.enum(values as [string, ...string[]]) : z.string();
 
-const SCALAR_FILTERS = buildScalarFilters(true);
-const SCALAR_LIST_FILTERS = buildScalarFilters(false);
-
-// Enums are inlined (not a shared $ref): their value set is the lens-narrowed list,
-// which varies per route, so a single named component can't represent them.
-const enumFilterSchema = (values: readonly string[], allowFieldReference: boolean): z.ZodType => {
-  const value = values.length ? z.enum(values as [string, ...string[]]) : z.string();
-  return operatorObject(
-    validOperatorsForField({ kind: 'enum', type: 'Enum' } as FieldEntry),
-    value,
-    allowFieldReference,
-  );
+const fieldValueSchema = (capability: FieldFilterCapability): z.ZodTypeAny => {
+  if (capability.valueType === 'boolean') return z.boolean();
+  if (capability.valueType === 'number') return NUMERIC_VALUE_SCHEMA;
+  if (capability.valueType === 'enum') return enumValueSchema(capability.enumValues);
+  return z.string();
 };
 
-// A bare value (no operator) defaults to the field's operator at runtime
-// (wrapBareValue). Wire primitives are string, or null/boolean via the `[:]`
-// symbol marker. Json is excluded — it always requires an explicit operator.
-const BARE_VALUE = z.union([z.string(), z.boolean(), z.null()]);
+const bareValueArms = (
+  bare: BareValueCapability,
+  capability: FieldFilterCapability,
+): z.ZodTypeAny[] =>
+  bare.valueTypes.map((kind): z.ZodTypeAny => {
+    if (kind === 'null') return z.null();
+    if (kind === 'boolean') return z.boolean();
+    if (kind === 'number') return NUMERIC_VALUE_SCHEMA;
+    if (kind === 'enum') return enumValueSchema(capability.enumValues);
+    return z.string();
+  });
 
-// The filter schema for a single leaf field, or undefined when the field isn't
-// filterable (e.g. a type the server allows no operators on). Scalars/enums accept
-// either a bare value (`field=foo`) or the operator object (`field[contains]=foo`).
+const operandSchema = (operand: OperatorOperand, fieldValue: z.ZodTypeAny): z.ZodTypeAny => {
+  const elem = operand.valueKind === 'boolean' ? z.boolean() : fieldValue;
+  const body =
+    operand.cardinality === 'many'
+      ? z.array(operand.nullableElement ? elem.nullable() : elem)
+      : elem;
+  const withNull = operand.nullable ? body.nullable() : body;
+  return operand.fieldReference ? z.union([withNull, fieldReferenceSchema]) : withNull;
+};
+
+const buildOperatorObject = (capability: FieldFilterCapability): z.ZodObject<z.ZodRawShape> => {
+  const value = fieldValueSchema(capability);
+  const shape: Record<string, z.ZodTypeAny> = {
+    ...mapValues(capability.operators, (operand) => operandSchema(operand, value).optional()),
+    ...(capability.acceptsMode ? { mode: MODE_SCHEMA.optional() } : {}),
+  };
+  return z.object(shape).strict();
+};
+
+// One lazy cache of named `<ComponentName>Filter` $refs (StringFilter, StringListFilter,
+// IntFilter, FloatFilter, DateTimeFilter, BooleanFilter, …). Narrowed enums have no
+// componentName and stay inline because their allowed value set varies per route.
+const FILTER_COMPONENTS = new Map<string, z.ZodObject<z.ZodRawShape>>();
+
+const operatorFilterSchema = (capability: FieldFilterCapability): z.ZodObject<z.ZodRawShape> => {
+  if (capability.kind === 'json') return jsonFilterSchema;
+  if (!capability.componentName) return buildOperatorObject(capability);
+  const cached = FILTER_COMPONENTS.get(capability.componentName);
+  if (cached) return cached;
+  const schema = buildOperatorObject(capability).openapi(`${capability.componentName}Filter`);
+  FILTER_COMPONENTS.set(capability.componentName, schema);
+  return schema;
+};
+
+// Mechanical Zod emitter over `fieldFilterCapability`: zero domain rules live here.
 export const leafFilterSchema = (entry: FieldMapEntry): z.ZodType | undefined => {
-  if (entry.kind === 'enum') {
-    const values = entry.values ?? [];
-    const bare = values.length ? z.enum(values as [string, ...string[]]) : z.string();
-    return z.union([bare, enumFilterSchema(values, !entry.isList)]);
-  }
-  if (entry.kind !== 'scalar') return undefined;
-  if (entry.type === 'Json') return jsonFilterSchema;
-  const filter = (entry.isList ? SCALAR_LIST_FILTERS : SCALAR_FILTERS).get(entry.type);
-  return filter ? z.union([BARE_VALUE, filter]) : undefined;
+  const capability = fieldFilterCapability(entry);
+  if (!capability) return undefined;
+  const filter = operatorFilterSchema(capability);
+  if (!capability.bare) return filter;
+  const arms = [...bareValueArms(capability.bare, capability), filter];
+  return z.union(arms as [z.ZodTypeAny, z.ZodTypeAny, ...z.ZodTypeAny[]]);
 };

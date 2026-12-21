@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   defaultOperatorForField,
+  fieldFilterCapability,
   isValidOperatorForField,
   validOperatorsForField,
 } from '#/lib/prisma/scalarOperators';
@@ -101,5 +102,64 @@ describe('isValidOperatorForField', () => {
 
   it('rejects any operator on Json', () => {
     expect(isValidOperatorForField(scalarField('Json'), 'equals')).toBe(false);
+  });
+});
+
+describe('fieldFilterCapability', () => {
+  it('returns Prisma list operators (not String contains) for scalar and enum lists', () => {
+    const stringList = fieldFilterCapability({ ...scalarField('String'), isList: true });
+    expect(stringList?.componentName).toBe('StringList');
+    expect(stringList?.acceptsMode).toBe(false);
+    expect(stringList?.bare).toEqual({ operator: 'has', valueTypes: ['string', 'null'] });
+    expect(Object.keys(stringList?.operators ?? {})).toEqual([
+      'equals',
+      'has',
+      'hasEvery',
+      'hasSome',
+      'isEmpty',
+    ]);
+    expect(stringList?.operators.isEmpty).toEqual({
+      valueKind: 'boolean',
+      cardinality: 'one',
+      nullable: false,
+      nullableElement: false,
+      fieldReference: false,
+    });
+    expect(stringList?.operators.equals?.cardinality).toBe('many');
+    expect(stringList?.operators.equals?.nullable).toBe(true);
+
+    const enumList = fieldFilterCapability({
+      ...enumField('CommunicationKind', ['platform', 'activity']),
+      isList: true,
+    });
+    expect(enumList?.componentName).toBeUndefined();
+    expect(enumList?.bare).toEqual({ operator: 'has', valueTypes: ['enum', 'null'] });
+    expect(Object.keys(enumList?.operators ?? {})).toEqual([
+      'equals',
+      'has',
+      'hasEvery',
+      'hasSome',
+      'isEmpty',
+    ]);
+  });
+
+  it('exposes numeric capabilities for Int, BigInt, Float, and Decimal', () => {
+    for (const type of ['Int', 'BigInt', 'Float', 'Decimal'] as const) {
+      const cap = fieldFilterCapability(scalarField(type));
+      expect(cap?.valueType).toBe('number');
+      expect(cap?.componentName).toBe(type);
+      expect(cap?.operators.gt?.fieldReference).toBe(true);
+      expect(cap?.operators.gt?.nullable).toBe(false);
+      expect(cap?.operators.in?.nullableElement).toBe(true);
+      expect(cap?.operators.notIn?.nullableElement).toBe(false);
+    }
+  });
+
+  it('marks mode only on non-list String and bare symbols on Json', () => {
+    expect(fieldFilterCapability(scalarField('String'))?.acceptsMode).toBe(true);
+    expect(fieldFilterCapability(scalarField('Int'))?.acceptsMode).toBe(false);
+    const jsonCap = fieldFilterCapability(scalarField('Json'));
+    expect(jsonCap?.kind).toBe('json');
+    expect(jsonCap?.bare).toEqual({ operator: 'equals', valueTypes: ['boolean', 'null'] });
   });
 });

@@ -27,12 +27,21 @@ export const SCALAR_FIELD_OPERATORS = [
   'not',
 ] as const;
 
+export const LIST_FIELD_OPERATORS = ['has', 'hasSome', 'hasEvery', 'isEmpty'] as const;
+
+// Operators that accept an explicit `null` operand (is-null / is-set / list-contains-null).
+export const NULLABLE_FIELD_OPERATORS = ['equals', 'not', 'has'] as const;
+
 // Scalar/enum operators that accept a same-model field reference (`[@]`).
 // Pattern operators (`contains`/`startsWith`/`endsWith`) are excluded because Prisma compiles
 // field-reference pattern filters to LIKE where the referenced field's `%`/`_` act as wildcards.
 export const FIELD_REFERENCE_OPERATORS = ['equals', 'not', 'lt', 'lte', 'gt', 'gte'] as const;
 
-export const FIELD_OPERATORS = [...ARRAY_FIELD_OPERATORS, ...SCALAR_FIELD_OPERATORS] as const;
+export const FIELD_OPERATORS = [
+  ...ARRAY_FIELD_OPERATORS,
+  ...SCALAR_FIELD_OPERATORS,
+  ...LIST_FIELD_OPERATORS,
+] as const;
 
 // Value operators for Json fields (bracket grammar). `path` is a selector, not a
 // value op, so it's handled separately. Translating these into a Prisma JSON where
@@ -49,12 +58,20 @@ export type RelationOperator = (typeof RELATION_OPERATORS)[number];
 export type CombinatorOperator = (typeof COMBINATOR_OPERATORS)[number];
 export type ArrayFieldOperator = (typeof ARRAY_FIELD_OPERATORS)[number];
 export type ScalarFieldOperator = (typeof SCALAR_FIELD_OPERATORS)[number];
+export type ListFieldOperator = (typeof LIST_FIELD_OPERATORS)[number];
+export type NullableFieldOperator = (typeof NULLABLE_FIELD_OPERATORS)[number];
 export type FieldReferenceOperator = (typeof FIELD_REFERENCE_OPERATORS)[number];
 export type FieldOperator = (typeof FIELD_OPERATORS)[number];
 export type JsonFieldOperator = (typeof JSON_FIELD_OPERATORS)[number];
 
 export const isArrayFieldOperator = (op: string): op is ArrayFieldOperator =>
   (ARRAY_FIELD_OPERATORS as readonly string[]).includes(op);
+
+export const isListFieldOperator = (op: string): op is ListFieldOperator =>
+  (LIST_FIELD_OPERATORS as readonly string[]).includes(op);
+
+export const isNullableFieldOperator = (op: string): op is NullableFieldOperator =>
+  (NULLABLE_FIELD_OPERATORS as readonly string[]).includes(op);
 
 export const isFieldOperator = (op: string): op is FieldOperator =>
   (FIELD_OPERATORS as readonly string[]).includes(op);

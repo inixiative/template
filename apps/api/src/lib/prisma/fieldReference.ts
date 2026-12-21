@@ -11,7 +11,6 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   type BracketFieldReference,
   FIELD_REFERENCE_OPERATORS,
-  isBracketFieldReference,
   isFieldReferenceOperator,
   isValidFieldReferenceToken,
   stripRelationOperators,
@@ -23,16 +22,6 @@ export type FieldReferenceContext = {
   prefix: string;
   searchableFields: readonly string[];
   skipFieldValidation: boolean;
-};
-
-export const hasBracketFieldReference = (value: unknown): boolean => {
-  if (isBracketFieldReference(value)) return true;
-  if (Array.isArray(value)) return value.some(hasBracketFieldReference);
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Object.values(value).some(hasBracketFieldReference)
-  );
 };
 
 const typeLabel = (field: FieldEntry): string =>

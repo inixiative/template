@@ -38,6 +38,20 @@ const COERCERS: Record<string, Coercer> = {
     return num;
   },
 
+  Decimal: (value) => {
+    if (typeof value === 'number') {
+      if (Number.isFinite(value)) return value;
+      throw makeError({
+        status: 400,
+        message: `Cannot coerce ${JSON.stringify(value)} to Decimal`,
+      });
+    }
+    if (typeof value === 'string' && /^-?(?:\d+\.?\d*|\.\d+)$/.test(value)) {
+      return value;
+    }
+    throw makeError({ status: 400, message: `Cannot coerce ${JSON.stringify(value)} to Decimal` });
+  },
+
   Boolean: (value) => {
     if (typeof value === 'boolean') return value;
     if (value === 'true') return true;
@@ -77,6 +91,8 @@ const COERCERS: Record<string, Coercer> = {
 };
 
 const kindLabel = (field: FieldEntry): string => (field.kind === 'enum' ? 'enum' : field.type);
+
+export const coerceBooleanValue = (value: unknown): boolean => COERCERS.Boolean(value) as boolean;
 
 export const coerceValueForField = (field: FieldEntry, value: unknown): unknown => {
   // null is the `[:]` is-null wire symbol — valid on any field, pass through.

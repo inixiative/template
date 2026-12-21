@@ -13,6 +13,7 @@ import {
   FORBIDDEN_BRACKET_SEGMENTS,
   isBracketFieldReference,
 } from '@template/shared/bracketQuery';
+import { makeError } from '#/lib/errors';
 
 export type BracketQueryPrimitive = string | number | boolean | null;
 export type BracketQueryLeaf = BracketQueryPrimitive | BracketFieldReference;
@@ -27,28 +28,23 @@ export const isBracketQueryRecord = (value: unknown): value is BracketQueryRecor
   !Array.isArray(value) &&
   !isBracketFieldReference(value);
 
-type BracketMarker = 'symbol' | 'number' | 'fieldReference';
-
-const bracketMarkerOf = (segment: string | undefined): BracketMarker | undefined => {
-  if (segment === BRACKET_SYMBOL_SEGMENT) return 'symbol';
-  if (segment === BRACKET_NUMBER_SEGMENT) return 'number';
-  if (segment === BRACKET_FIELD_REFERENCE_SEGMENT) return 'fieldReference';
-  return undefined;
+type BracketMarker = {
+  readonly label: string;
+  readonly cast: (decoded: string) => BracketQueryLeaf | undefined;
 };
 
-const castMarkedValue = (
-  marker: BracketMarker | undefined,
-  decoded: string,
-): BracketQueryLeaf | undefined => {
-  if (marker === 'symbol') return castBracketSymbol(decoded);
-  if (marker === 'number') return castBracketNumber(decoded);
-  // Emit `{ $field }` verbatim so malformed `[@]` tokens flow post-auth to `buildWhereClause`
-  // and fail closed with HTTP 400 instead of silently dropping or throwing pre-auth.
-  if (marker === 'fieldReference') return { $field: decoded };
-  return undefined;
+const BRACKET_MARKERS: Record<string, BracketMarker> = {
+  [BRACKET_SYMBOL_SEGMENT]: { label: 'symbol', cast: castBracketSymbol },
+  [BRACKET_NUMBER_SEGMENT]: { label: 'number', cast: castBracketNumber },
+  // Emit `{ $field }` verbatim so `buildWhereClause` / `fieldReference.ts` validates the token
+  // with field-path context and rejects malformed or disallowed references with HTTP 400.
+  [BRACKET_FIELD_REFERENCE_SEGMENT]: {
+    label: 'field reference',
+    cast: (decoded) => ({ $field: decoded }),
+  },
 };
 
-export const parseBracketNotation = (url: string): BracketQueryRecord => {
+export const parseBracketNotation = (url: string, rootKey?: string): BracketQueryRecord => {
   const params = new URLSearchParams(url.split('?')[1] || '');
   const result: BracketQueryRecord = {};
 
@@ -58,16 +54,39 @@ export const parseBracketNotation = (url: string): BracketQueryRecord => {
 
     const rawKeys = key.match(/[^[\]]+/g);
     if (!rawKeys || rawKeys.length < 2) continue;
-    if (rawKeys.some((segment) => FORBIDDEN_BRACKET_SEGMENTS.has(segment) || segment === '$field'))
-      continue;
+    if (rootKey !== undefined && rawKeys[0] !== rootKey) continue;
+
+    const forbiddenSegment = rawKeys.find(
+      (segment) => FORBIDDEN_BRACKET_SEGMENTS.has(segment) || segment === '$field',
+    );
+    if (forbiddenSegment) {
+      throw makeError({
+        status: 400,
+        message: `Invalid query parameter segment '${forbiddenSegment}' in '${rawKeys[0]}'.`,
+      });
+    }
 
     // A trailing marker segment types the leaf value: `[:]` = symbol (null/boolean),
     // `[$]` = number, `[@]` = same-model field reference (`{ $field }`). Drop the marker
-    // from the key path and cast the value below.
+    // from the key path and cast the value below before mutating `result`.
     const lastSegment = rawKeys[rawKeys.length - 1];
-    const marker = bracketMarkerOf(lastSegment);
+    const marker = Object.hasOwn(BRACKET_MARKERS, lastSegment)
+      ? BRACKET_MARKERS[lastSegment]
+      : undefined;
     const keys = marker ? rawKeys.slice(0, -1) : rawKeys;
-    if (keys.length < 1) continue;
+
+    // URLSearchParams already percent-decodes and converts `+` -> ' ' per the
+    // WHATWG URL Standard; a second decodeURIComponent would throw on any literal
+    // `%` in the value ("50%off") and re-space literal `+` ("a+b@x.com").
+    const decoded = value.trim();
+    const cast = marker ? marker.cast(decoded) : undefined;
+    if (marker && cast === undefined) {
+      throw makeError({
+        status: 400,
+        message: `Invalid ${marker.label} value '${decoded}' in '${rawKeys[0]}'.`,
+      });
+    }
+    const decodedValue: BracketQueryLeaf = cast !== undefined ? cast : decoded;
 
     let current: BracketQueryRecord = result;
     for (let i = 0; i < keys.length - 1; i++) {
@@ -78,16 +97,6 @@ export const parseBracketNotation = (url: string): BracketQueryRecord => {
       current = current[keys[i]] as BracketQueryRecord;
     }
 
-    // URLSearchParams already percent-decodes and converts `+` -> ' ' per the
-    // WHATWG URL Standard; a second decodeURIComponent would throw on any literal
-    // `%` in the value ("50%off") and re-space literal `+` ("a+b@x.com").
-    const decoded = value.trim();
-    // Cast marked tokens through the allowlist (no eval); a `[:]`/`[$]` marker whose value
-    // doesn't cast is malformed — skip the leaf rather than silently storing the raw string.
-    // `=== undefined` so the valid null symbol survives.
-    const cast = castMarkedValue(marker, decoded);
-    if (marker && cast === undefined) continue;
-    const decodedValue: BracketQueryLeaf = cast !== undefined ? cast : decoded;
     const leafKey = keys[keys.length - 1];
     const existingValue = current[leafKey];
 

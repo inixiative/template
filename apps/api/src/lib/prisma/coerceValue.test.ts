@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { coerceValueForField } from '#/lib/prisma/coerceValue';
+import { coerceBooleanValue, coerceValueForField } from '#/lib/prisma/coerceValue';
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
 describe('coerceValueForField', () => {
@@ -62,6 +62,34 @@ describe('coerceValueForField', () => {
 
     it('throws on non-numeric inputs', () => {
       expect(() => coerceValueForField(scalarField('Float'), 'abc')).toThrow(/Cannot coerce/);
+    });
+  });
+
+  describe('Decimal', () => {
+    it('accepts decimal strings and finite numbers without losing precision', () => {
+      expect(coerceValueForField(scalarField('Decimal'), '12.34567890123456789')).toBe(
+        '12.34567890123456789',
+      );
+      expect(coerceValueForField(scalarField('Decimal'), '-0.5')).toBe('-0.5');
+      expect(coerceValueForField(scalarField('Decimal'), 42.25)).toBe(42.25);
+    });
+
+    it('rejects non-decimal strings and non-finite numbers', () => {
+      expect(() => coerceValueForField(scalarField('Decimal'), 'abc')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Decimal'), '')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Decimal'), Number.POSITIVE_INFINITY)).toThrow(
+        /Cannot coerce/,
+      );
+    });
+  });
+
+  describe('coerceBooleanValue', () => {
+    it('coerces booleans and boolean strings and rejects invalid values', () => {
+      expect(coerceBooleanValue(true)).toBe(true);
+      expect(coerceBooleanValue(false)).toBe(false);
+      expect(coerceBooleanValue('true')).toBe(true);
+      expect(coerceBooleanValue('false')).toBe(false);
+      expect(() => coerceBooleanValue('yes')).toThrow(/Cannot coerce/);
     });
   });
 

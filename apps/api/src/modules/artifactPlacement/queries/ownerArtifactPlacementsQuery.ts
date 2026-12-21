@@ -8,7 +8,8 @@ import { andWhere } from '@inixiative/json-rules';
 import type { Prisma } from '@template/db';
 import { ArtifactKind } from '@template/db/generated/client/enums';
 import type { Context } from 'hono';
-import { searchFieldsFromContext, type ValidatedContext } from '#/lib/context/validatedRequestData';
+import { searchFieldsFromContext } from '#/lib/context/searchFieldsFromContext';
+import type { ValidatedContext } from '#/lib/context/validatedRequestData';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import { defaultOrderBy } from '#/modules/artifact/queries/ownerArtifactsQuery';
 import {

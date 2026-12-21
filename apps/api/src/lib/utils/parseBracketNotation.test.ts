@@ -169,20 +169,16 @@ describe('parseBracketNotation — symbol values ([:] marker)', () => {
     });
   });
 
-  it('skips a [:] marker whose value is not a valid symbol (no eval, no raw-string fallback)', () => {
-    // `[:]` marks a symbol (null/true/false); a non-symbol value is malformed and
-    // the leaf is dropped rather than silently stored as a raw string. The
-    // intermediate parent object is still created before the skip.
-    expect(parseBracketNotation('?searchFields[a][equals][:]=bogus').searchFields).toEqual({
-      a: {},
-    });
-    expect(parseBracketNotation('?searchFields[name][:]=dragon').searchFields).toEqual({});
-    expect(
-      parseBracketNotation('?searchFields[name][:]=dragon&searchFields[email]=a@b.com')
-        .searchFields,
-    ).toEqual({
-      email: 'a@b.com',
-    });
+  it('rejects a [:] marker whose value is not a valid symbol with HTTP 400 (no silent drop)', () => {
+    expect(() => parseBracketNotation('?searchFields[a][equals][:]=bogus')).toThrow(
+      "Invalid symbol value 'bogus' in 'searchFields'.",
+    );
+    expect(() => parseBracketNotation('?searchFields[name][:]=dragon')).toThrow(
+      "Invalid symbol value 'dragon' in 'searchFields'.",
+    );
+    expect(() =>
+      parseBracketNotation('?searchFields[label][contains]=a&searchFields[label][not][:]=maybe'),
+    ).toThrow("Invalid symbol value 'maybe' in 'searchFields'.");
   });
 
   it('supports a bare [:] symbol value', () => {
@@ -235,12 +231,16 @@ describe('parseBracketNotation — number values ([$] marker)', () => {
     expect(parseBracketNotation(url).searchFields).toEqual({ a: { in: [1, 'x', null] } });
   });
 
-  it('skips a [$] marker whose value is not a finite number', () => {
-    expect(parseBracketNotation('?searchFields[a][equals][$]=abc').searchFields).toEqual({ a: {} });
-    expect(parseBracketNotation('?searchFields[a][equals][$]=Infinity').searchFields).toEqual({
-      a: {},
-    });
-    expect(parseBracketNotation('?searchFields[a][equals][$]=').searchFields).toEqual({ a: {} });
+  it('rejects a [$] marker whose value is not a finite number with HTTP 400', () => {
+    expect(() => parseBracketNotation('?searchFields[a][equals][$]=abc')).toThrow(
+      "Invalid number value 'abc' in 'searchFields'.",
+    );
+    expect(() => parseBracketNotation('?searchFields[a][equals][$]=Infinity')).toThrow(
+      "Invalid number value 'Infinity' in 'searchFields'.",
+    );
+    expect(() => parseBracketNotation('?searchFields[a][equals][$]=')).toThrow(
+      "Invalid number value '' in 'searchFields'.",
+    );
   });
 
   it('supports a bare [$] number value', () => {
@@ -249,20 +249,29 @@ describe('parseBracketNotation — number values ([$] marker)', () => {
 });
 
 describe('parseBracketNotation — prototype pollution', () => {
-  it('does not write through a __proto__ segment', () => {
-    parseBracketNotation('?searchFields[__proto__][polluted]=YES');
+  it('rejects __proto__ segments with HTTP 400 without polluting Object.prototype', () => {
+    expect(() => parseBracketNotation('?searchFields[__proto__][polluted]=YES')).toThrow(
+      "Invalid query parameter segment '__proto__' in 'searchFields'.",
+    );
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
-  it('does not write through constructor/prototype segments', () => {
-    parseBracketNotation('?searchFields[constructor][prototype][polluted]=YES');
+  it('rejects constructor/prototype segments with HTTP 400 without polluting Object.prototype', () => {
+    expect(() =>
+      parseBracketNotation('?searchFields[constructor][prototype][polluted]=YES'),
+    ).toThrow("Invalid query parameter segment 'constructor' in 'searchFields'.");
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
-  it('drops the whole entry when a path segment is a prototype key', () => {
-    // The dangerous keys name no real field, so the entire param is skipped — not even the
-    // top-level `searchFields` slot is created for it.
-    expect(parseBracketNotation('?searchFields[__proto__][zzz]=1')).toEqual({});
+  it('ignores malformed params under other root keys when scoped to a rootKey', () => {
+    expect(
+      parseBracketNotation(
+        '?other[:]=bogus&other[$field]=x&other[__proto__]=1&searchFields[name][equals]=ok',
+        'searchFields',
+      ),
+    ).toEqual({
+      searchFields: { name: { equals: 'ok' } },
+    });
   });
 
   it('still parses a legitimately-named field unaffected', () => {
@@ -298,9 +307,13 @@ describe('parseBracketNotation — field references ([@] marker)', () => {
     });
   });
 
-  it('drops raw [$field] key segments like prototype keys so field references only enter through [@]', () => {
-    expect(parseBracketNotation('?searchFields[label][equals][$field]=valueKey')).toEqual({});
-    expect(parseBracketNotation('?searchFields[label][equals][$field]=bad+value')).toEqual({});
+  it('rejects raw [$field] key segments with HTTP 400 so field references only enter through [@]', () => {
+    expect(() => parseBracketNotation('?searchFields[label][equals][$field]=valueKey')).toThrow(
+      "Invalid query parameter segment '$field' in 'searchFields'.",
+    );
+    expect(() => parseBracketNotation('?searchFields[label][equals][$field]=bad+value')).toThrow(
+      "Invalid query parameter segment '$field' in 'searchFields'.",
+    );
   });
 
   it('does not mutate a parsed { $field } when a deeper sibling overwrites the same path', () => {

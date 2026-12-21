@@ -143,12 +143,21 @@ describe('buildSearchFieldsSchema — field references ({ $field })', () => {
     );
   });
 
-  it('rejects { $field } on scalar list and enum list fields', () => {
+  it('rejects { $field } on scalar list and enum list fields and advertises Prisma list operators', () => {
     const scalarListSchema = buildSearchFieldsSchema({
       parent: lensFor('Entitlement'),
       root: { picks: ['actions'] },
     });
     expect(scalarListSchema).toBeDefined();
+    expect(scalarListSchema?.safeParse({ actions: 'read' }).success).toBe(true);
+    expect(scalarListSchema?.safeParse({ actions: { has: 'read' } }).success).toBe(true);
+    expect(scalarListSchema?.safeParse({ actions: { hasSome: ['read', 'write'] } }).success).toBe(
+      true,
+    );
+    expect(scalarListSchema?.safeParse({ actions: { hasEvery: ['read'] } }).success).toBe(true);
+    expect(scalarListSchema?.safeParse({ actions: { equals: ['read'] } }).success).toBe(true);
+    expect(scalarListSchema?.safeParse({ actions: { isEmpty: true } }).success).toBe(true);
+    expect(scalarListSchema?.safeParse({ actions: { contains: 'read' } }).success).toBe(false);
     expect(
       scalarListSchema?.safeParse({ actions: { equals: { $field: 'actions' } } }).success,
     ).toBe(false);
@@ -158,8 +167,38 @@ describe('buildSearchFieldsSchema — field references ({ $field })', () => {
       root: { picks: ['acceptedKinds'] },
     });
     expect(enumListSchema).toBeDefined();
+    expect(enumListSchema?.safeParse({ acceptedKinds: 'platform' }).success).toBe(true);
+    expect(enumListSchema?.safeParse({ acceptedKinds: { has: 'activity' } }).success).toBe(true);
+    expect(enumListSchema?.safeParse({ acceptedKinds: { hasSome: ['platform'] } }).success).toBe(
+      true,
+    );
+    expect(enumListSchema?.safeParse({ acceptedKinds: { isEmpty: false } }).success).toBe(true);
+    expect(enumListSchema?.safeParse({ acceptedKinds: { has: 'bogus' } }).success).toBe(false);
     expect(
       enumListSchema?.safeParse({ acceptedKinds: { equals: { $field: 'acceptedKinds' } } }).success,
     ).toBe(false);
+  });
+
+  it('aligns schema with runtime for Float, mode, Json bare symbols, DateTime bare booleans, and null in `in`', () => {
+    const settingSchema = buildSearchFieldsSchema({
+      parent: lensFor('Setting'),
+      root: { picks: ['valueNumber'] },
+    });
+    expect(settingSchema?.safeParse({ valueNumber: { gt: '1.5' } }).success).toBe(true);
+    expect(settingSchema?.safeParse({ valueNumber: { gt: 1.5 } }).success).toBe(true);
+
+    expect(schema.safeParse({ name: { contains: 'a', mode: 'insensitive' } }).success).toBe(true);
+    expect(schema.safeParse({ name: { contains: 'a', mode: 'bogus' } }).success).toBe(false);
+    expect(schema.safeParse({ createdAt: true }).success).toBe(false);
+    expect(schema.safeParse({ name: { in: ['a', null] } }).success).toBe(true);
+    expect(schema.safeParse({ name: { notIn: ['a', null] } }).success).toBe(false);
+
+    const contactSchema = buildSearchFieldsSchema({
+      parent: lensFor('Contact'),
+      root: { picks: ['permissionRules'] },
+    });
+    expect(contactSchema?.safeParse({ permissionRules: false }).success).toBe(true);
+    expect(contactSchema?.safeParse({ permissionRules: null }).success).toBe(true);
+    expect(contactSchema?.safeParse({ permissionRules: 'plain' }).success).toBe(false);
   });
 });

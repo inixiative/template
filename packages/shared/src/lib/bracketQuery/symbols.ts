@@ -86,3 +86,13 @@ export const isBracketFieldReference = (value: unknown): value is BracketFieldRe
 
 // Encode a field reference back to its wire token (`{ $field: 'createdAt' }` → "createdAt").
 export const bracketFieldReferenceToken = (value: BracketFieldReference): string => value.$field;
+
+export const hasBracketFieldReference = (value: unknown): boolean => {
+  if (isBracketFieldReference(value)) return true;
+  if (Array.isArray(value)) return value.some(hasBracketFieldReference);
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Object.values(value).some(hasBracketFieldReference)
+  );
+};
