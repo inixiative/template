@@ -83,4 +83,16 @@ describe('paginate — a route that lists searchOperators', () => {
     expect([400, 422]).toContain(response.status);
     expect(await parseErrorBody(response)).toBeDefined();
   });
+  const reserved = '__prw_cap_01a296d3-81f1-71ad-9e20-f3d5bd1b41ad';
+  it.each([
+    ['as the search term', `searchFields[name][wordSimilar]=${reserved}`],
+    [
+      'beside a search term',
+      `searchFields[name][wordSimilar]=Hamiltn&searchFields[tokens][some][name][equals]=${reserved}`,
+    ],
+  ])('answers 400 for a value in prisma-raw-where’s reserved format %s', async (_, query) => {
+    const response = await search(query);
+    expect(response.status).toBe(400);
+    expect(await parseErrorBody(response)).toBeDefined();
+  });
 });

@@ -7,7 +7,6 @@
 import type { RouteConfig, z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import type { Action } from '@template/permissions/client';
-import type { ActionRule } from '@template/permissions/rebac';
 import type { TrigramFieldOperator } from '@template/shared/bracketQuery';
 import type { MiddlewareHandler } from 'hono';
 import type { Module } from '#/modules/modules';
@@ -55,16 +54,18 @@ export type RouteArgs = Omit<
   forbid?: RouteForbid;
   rateLimits?: readonly MiddlewareHandler[];
   requireRecentTwoFactor?: true;
-  permission?: ActionRule;
+  permission?: Action;
   submodelPermission?: Action;
+  authenticated?: true;
   public?: true;
   selfAuthorized?: SelfAuthorizedRouteId;
 };
 
-/** Checks a ReBAC action or rule on the route's loaded record (`validatePermission`). */
+/** Checks a ReBAC action on the route's loaded record (`validatePermission`). */
 export type RecordPermissionAuthorization = {
-  permission: ActionRule;
+  permission: Action;
   submodelPermission?: never;
+  authenticated?: never;
   public?: never;
   selfAuthorized?: never;
   admin?: false;
@@ -76,6 +77,18 @@ export type SubmodelPermissionAuthorization = {
   submodel: Module;
   submodelPermission: Action;
   permission?: never;
+  authenticated?: never;
+  public?: never;
+  selfAuthorized?: never;
+  admin?: false;
+  internal?: false;
+};
+
+/** Requires an authenticated user JWT or API token (`validateAuthenticatedMiddleware`, emits `x-authenticated: true`). */
+export type AuthenticatedRouteAuthorization = {
+  authenticated: true;
+  permission?: never;
+  submodelPermission?: never;
   public?: never;
   selfAuthorized?: never;
   admin?: false;
@@ -88,6 +101,7 @@ export type PublicRouteAuthorization = {
   requireRecentTwoFactor?: never;
   permission?: never;
   submodelPermission?: never;
+  authenticated?: never;
   selfAuthorized?: never;
   admin?: false;
   internal?: false;
@@ -98,6 +112,7 @@ export type SelfAuthorizedRouteAuthorization = {
   selfAuthorized: SelfAuthorizedRouteId;
   permission?: never;
   submodelPermission?: never;
+  authenticated?: never;
   public?: never;
   admin?: false;
   internal?: false;
@@ -109,6 +124,7 @@ export type AdminRouteAuthorization = {
   internal?: false;
   permission?: never;
   submodelPermission?: never;
+  authenticated?: never;
   public?: never;
   selfAuthorized?: never;
 };
@@ -120,6 +136,7 @@ export type InternalRouteAuthorization = {
   admin?: false;
   permission?: never;
   submodelPermission?: never;
+  authenticated?: never;
   public?: never;
   selfAuthorized?: never;
 };
@@ -131,6 +148,7 @@ export type RouteTwoFactorRequirement =
 export type RouteAuthorization = (
   | RecordPermissionAuthorization
   | SubmodelPermissionAuthorization
+  | AuthenticatedRouteAuthorization
   | PublicRouteAuthorization
   | SelfAuthorizedRouteAuthorization
   | AdminRouteAuthorization

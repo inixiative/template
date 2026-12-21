@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
+import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { validateInternalSecret } from '#/middleware/validations/validateInternalSecret';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
 import { Modules } from '#/modules/modules';
@@ -19,6 +20,12 @@ describe('routeAuthorizationMiddleware', () => {
     expect(
       routeAuthorizationMiddlewareFor({ submodel: Modules.contact, submodelPermission: 'create' }),
     ).toHaveLength(1);
+  });
+
+  it('returns validateAuthenticatedMiddleware for authenticated: true', () => {
+    expect(routeAuthorizationMiddlewareFor({ authenticated: true }, 'identifyRead')).toEqual([
+      validateAuthenticatedMiddleware,
+    ]);
   });
 
   it('returns validateSuperadmin for admin routes', () => {
@@ -50,9 +57,15 @@ describe('routeAuthorizationMiddleware', () => {
     expect(() => routeAuthorizationMiddlewareFor({})).toThrow('must declare one of');
   });
 
+  it('refuses authenticated: false', () => {
+    expect(() => routeAuthorizationMiddlewareFor({ authenticated: false as never })).toThrow(
+      'authenticated is declared as false',
+    );
+  });
+
   it('refuses public: false', () => {
     expect(() => routeAuthorizationMiddlewareFor({ public: false as never })).toThrow(
-      'public must be true',
+      'public is declared as false',
     );
   });
 
@@ -66,6 +79,12 @@ describe('routeAuthorizationMiddleware', () => {
     expect(() => routeAuthorizationMiddlewareFor({ permission: 'read', public: true })).toThrow(
       'mutually exclusive',
     );
+    expect(() => routeAuthorizationMiddlewareFor({ authenticated: true, public: true })).toThrow(
+      'mutually exclusive',
+    );
+    expect(() =>
+      routeAuthorizationMiddlewareFor({ permission: 'read', authenticated: true }),
+    ).toThrow('mutually exclusive');
     expect(() =>
       routeAuthorizationMiddlewareFor({
         submodel: Modules.contact,
@@ -95,13 +114,13 @@ describe('routeAuthorizationMiddleware', () => {
 
   it('refuses a declaration passed as undefined', () => {
     expect(() => routeAuthorizationMiddlewareFor({ permission: undefined })).toThrow(
-      'declared with no value',
+      'is declared as undefined',
     );
     expect(() =>
       routeAuthorizationMiddlewareFor({ submodel: Modules.contact, submodelPermission: undefined }),
-    ).toThrow('declared with no value');
+    ).toThrow('is declared as undefined');
     expect(() => routeAuthorizationMiddlewareFor({ selfAuthorized: undefined })).toThrow(
-      'declared with no value',
+      'is declared as undefined',
     );
   });
 

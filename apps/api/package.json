@@ -23,7 +23,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1054.0",
     "@hono/zod-openapi": "^1.6.3",
     "@inixiative/field-map": "^0.2.0",
-    "@inixiative/integrations": "^0.8.0",
+    "@inixiative/integrations": "^0.9.1",
     "@inixiative/json-rules": "^4.13.0",
     "@inixiative/transitions": "^0.10.1",
     "@sentry/bun": "^10.42.0",

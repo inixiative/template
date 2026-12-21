@@ -53,6 +53,7 @@ const BUILDER_ONLY_MAP = {
   requireRecentTwoFactor: true,
   permission: true,
   submodelPermission: true,
+  authenticated: true,
   public: true,
   selfAuthorized: true,
 } satisfies Record<BuilderOnlyKey, true>;

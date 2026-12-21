@@ -110,3 +110,10 @@ export const rowsBeingWritten = ({ action, args }: HookOptions): HookRow[] => {
   const written = action === DbAction.upsert ? [create, update] : castArray(data);
   return written.filter((row): row is HookRow => isPlainObject(row));
 };
+
+export const updateDataBeingWritten = ({ action, args }: HookOptions): HookRow | undefined => {
+  if (!UPDATE_AND_UPSERT_ACTIONS.includes(action)) return undefined;
+  const { data, update } = (args ?? {}) as { data?: unknown; update?: unknown };
+  const updateData = action === DbAction.upsert ? update : data;
+  return isPlainObject(updateData) ? (updateData as HookRow) : undefined;
+};

@@ -21,6 +21,7 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   fieldsRefusedAfterCreate,
   immutableFieldsForModel,
+  pathsRefusedOnceSet,
 } from '#/hooks/immutableFields/registry';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
 import {
@@ -151,10 +152,11 @@ export const singletonOnReviveViolations = (
       );
     } else if (
       immutableFieldsForModel(model).includes(rule.singletonField) ||
-      fieldsRefusedAfterCreate(model).includes(rule.singletonField)
+      fieldsRefusedAfterCreate(model).includes(rule.singletonField) ||
+      pathsRefusedOnceSet(model).includes(rule.singletonField)
     ) {
       violations.push(
-        `${model}.${rule.singletonField} in SINGLETON_ON_REVIVE.singletonField is immutable or refused after create and cannot be demoted on revive.`,
+        `${model}.${rule.singletonField} in SINGLETON_ON_REVIVE.singletonField is immutable or refused after create or once set, and cannot be demoted on revive.`,
       );
     }
 

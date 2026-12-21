@@ -70,8 +70,9 @@ afterEach(async () => {
   await cleanupTouchedTables(db);
 });
 
-// why: Artifact models use ArtifactPermission for sharing and are intentionally outside EntitlementResourceModel for now.
+// why: Artifact models use ArtifactPermission for sharing, and nobody is granted a customer relationship yet: its parties hold it.
 const RESOURCES_OUTSIDE_ENTITLEMENTS = new Set([
+  'db:CustomerRelationship',
   'db:Artifact',
   'db:ArtifactPermission',
   'db:ArtifactPlacement',
