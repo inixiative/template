@@ -13,6 +13,7 @@ export const organizationReadManyProjectsRoute = readRoute({
   model: Modules.organization,
   submodel: Modules.project,
   many: true,
+  selfAuthorized: 'organizationReadManyProjects',
   paginate: true,
   filterLens: { parent: lensFor('Project') },
   responseSchema: projectReadResponseSchema,

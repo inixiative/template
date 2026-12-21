@@ -15,6 +15,7 @@ export const organizationUserReadManyArtifactPlacementsRoute = readRoute({
   model: Modules.organizationUser,
   submodel: Modules.artifactPlacement,
   many: true,
+  selfAuthorized: 'organizationUserReadManyArtifactPlacements',
   paginate: true,
   filterLens: artifactPlacementListFilterLens,
   description:

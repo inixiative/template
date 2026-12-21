@@ -1,10 +1,10 @@
 # INFRA-026: compile the permission algebra to a query (row-level authorization)
 
-**Status**: 🆕 Not Started — direction set, mechanism not chosen. Target: `@inixiative/permissions` 1.0.
+**Status**: ✅ Shipped in `@inixiative/permissions@1.0.0` (`makeRebacAdmittedRecords` + `makeRebacAdmittedActors` + declarative `AdditionalRules<R>`) and adopted in `template` (`packages/permissions/src/rebac/{admittedRecords,admittedActors}.ts`, `apps/api/src/lib/prisma/admittedRecordsWhere.ts`, deleting `accessibleArtifactWhere.ts`, `fetchSubmodelAccessWhere.ts`, `permixIdsWithAction`, `filterAccessibleArtifactPlacements`, and `shapeAccessibleArtifacts`). Follow-ups tracked separately: `AUTH-008` (converting owner-gated list routes to reflection-filtered collections), `COMM-005` (`admittedActors` recipient fan-out), and selective hydration (`inixiative/permissions#39`).
 **Assignee**: Aron
 **Priority**: Medium (ambitious; the payoff is query-level authz that scales)
 **Created**: 2026-07-02
-**Updated**: 2026-11-25
+**Updated**: 2026-12-15
 
 `@inixiative/permissions` today only **evaluates** — `check(permix, schema, subject, action)` walks a hydrated object graph for one record and returns allow/deny. To answer *"which records can this actor `<action>`?"* you must fetch candidates and `check()` each. This ticket is to **compile** the permission algebra to a query predicate — a Prisma/SQL `WHERE` that selects exactly the authorized rows — so authorization becomes indexable, paginatable, and one round-trip, the same way json-rules compiles a rule to `toPrisma`/`toSql`. This is the authorization analogue of "author once, run three ways," and it's what makes authz scale (no fetch-all-then-filter).
 
@@ -116,7 +116,7 @@ Added 2026-11-25 (Aron: "I think the plan was to make a two-condition adapter. B
 
 Both directions target a `toCondition` adapter emitting a plain `json-rules` `Condition` (handed to `json-rules`'s existing Prisma `where` or in-memory evaluator rather than building a second query compiler):
 
-- **Row reflection (`toCondition` over `row`):** bind `actor` + `action` as constants, leave `row` free → `Condition` on `db:Model` (*"give me every row this actor can touch"*). Eliminates hand-rolled SQL reflection across visibility-aware lists (`accessibleArtifactWhere`, `ownerArtifactPlacementsQuery`, `sharedWithOwnerWhere` in `#72`; `fetchSubmodelAccessWhere` in `#341`).
+- **Row reflection (`toCondition` over `row`):** bind `actor` + `action` as constants, leave `row` free → `Condition` on `db:Model` (*"give me every row this actor can touch"*). Eliminates hand-rolled SQL reflection across visibility-aware lists (`accessibleArtifactWhere`, `ownerArtifactPlacementsQuery`, `ownerArtifactPermissionsQuery` in `#72`; `fetchSubmodelAccessWhere` in `#341`).
 - **Actor reflection (`toCondition` over `actor`):** bind `row` + `action` as constants, leave `actor` free → `Condition` on actor models (`db:User`, `db:Token`, etc.) (*"give me everyone who can touch this row"*). Powers WebSocket fan-out audiences, notification/email recipients (`COMM-005`), and access UIs.
 
 Hard complications added since the original ticket (access visibility, artifacts, inheritance, and entitlements):

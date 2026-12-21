@@ -100,8 +100,8 @@ export const INQUIRY_TYPES = {
     targets: [{ model: 'Organization', resolve: 'own' }],
   },
   // Addressed to the record whose entitlements change. Only someone who can read that record asks,
-  // so a stranger cannot probe ids or have its owner shown to them. Whoever administers it may answer (a token
-  // has no manage; delete is its administering action); the handler then runs the direct routes'
+  // so a stranger cannot probe ids or have its owner shown to them. Whoever administers it may answer (for a
+  // token that is delete, which its own user holds too); the handler then runs the direct routes'
   // own checks, so an approver who could not grant it gets the refusal and the inquiry stays open. A person
   // answers, never a token: a token may approve one day, for now it neither approves nor denies.
   changeEntitlements: {

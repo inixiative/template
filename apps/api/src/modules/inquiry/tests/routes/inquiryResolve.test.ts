@@ -12,6 +12,8 @@ import {
   createOrganizationUser,
   createUser,
 } from '@template/db/test';
+import { baseResolutionInputSchema } from '@template/shared/inquiry';
+import { z } from 'zod';
 import * as emitModule from '#/appEvents/emit';
 import { inquiryRouter } from '#/modules/inquiry';
 import { inquiryServices } from '#/modules/inquiry/services';
@@ -64,6 +66,38 @@ describe('POST /api/v1/inquiry/:id/resolve', () => {
 
     expect(response.status).toBe(200);
     expect(data.status).toBe(InquiryStatus.approved);
+  });
+
+  it('drops a resolve body field that only the stored resolution schema carries', async () => {
+    const originalResolutionSchema = inquiryServices.inviteOrganizationUser.resolutionSchema;
+    inquiryServices.inviteOrganizationUser.resolutionSchema = baseResolutionInputSchema.extend({
+      decidedByRule: z.string().optional(),
+    });
+    const { entity: invitee } = await createUser();
+    const { entity: inquiry } = await createInquiry({
+      type: InquiryType.inviteOrganizationUser,
+      status: InquiryStatus.sent,
+      sourceModel: InquiryResourceModel.Organization,
+      sourceOrganizationId: org.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: invitee.id,
+      content: { organizationId: org.id, role: 'member' },
+    });
+
+    const targetFetch = createTestApp({ mockUser: invitee, mount }).fetch;
+    const response = await targetFetch(
+      post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
+        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
+        status: 'approved',
+        explanation: 'Welcome',
+        decidedByRule: 'set-by-the-request',
+      }),
+    );
+    inquiryServices.inviteOrganizationUser.resolutionSchema = originalResolutionSchema;
+
+    const record = await db.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } });
+    expect(response.status).toBe(200);
+    expect(record.resolution).toEqual({ explanation: 'Welcome' });
   });
 
   it('approving an invite for someone already a not-deleted member leaves their role alone', async () => {

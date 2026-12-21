@@ -219,4 +219,20 @@ describe('emailTemplateSlugReservation hook', () => {
     expect((rejected as PromiseRejectedResult).reason).toMatchObject({ status: 409 });
     expect(await db.emailTemplate.count({ where: { slug: 'contested' } })).toBe(1);
   });
+
+  it('checks multi-slug bulk creates in one batch and rejects when any slug collides across tiers', async () => {
+    await saveEmailTemplate({ ...templateInput('reserved-admin'), ownerModel: 'admin' });
+
+    await expectConflict(
+      db.txn(() =>
+        db.emailTemplate.createManyAndReturn({
+          data: [
+            { ...templateInput('batch-free'), ownerModel: 'default' },
+            { ...templateInput('reserved-admin'), ownerModel: 'default' },
+          ],
+        }),
+      ),
+    );
+    expect(await db.emailTemplate.count({ where: { slug: 'batch-free' } })).toBe(0);
+  });
 });

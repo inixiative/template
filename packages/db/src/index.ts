@@ -111,6 +111,7 @@ export type PrismaBaseArgs = {};
 export { equalsSuppliedBind } from './registries/equalsSuppliedBind';
 export {
   BIND_NAME_BY_OWNER_MODEL,
+  BINDABLE_OWNER_MODELS,
   type BindableOwnerModel,
   conditionPolymorphicAxisPointsAtBoundRow,
   isArmColumns,
@@ -165,7 +166,7 @@ export {
   fetchRuleReferenceTargetsDeletedAtForUpdate,
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
-export { hasDeletedAt } from './utils/fieldMetadata';
+export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
 export { isUniqueConstraintError } from './utils/isUniqueConstraintError';
@@ -182,6 +183,7 @@ export {
   ModelNames,
   type ModelTypeMap,
   modelNames,
+  modelOfResource,
   resourceOfModel,
   toAccessor,
   toModelName,
@@ -194,6 +196,7 @@ export {
 } from './utils/polymorphicArmKeys';
 export { relationsOfModel } from './utils/prismaMapRelations';
 export { isCleared, isPrismaNull } from './utils/prismaNull';
+export { relationToOwnerOrThrow } from './utils/relationToOwner';
 export { revive } from './utils/revive';
 export { RULE_REFERENCEABLE_MODELS } from './utils/ruleReferenceable';
 export { RuleReferenceError } from './utils/ruleReferenceError';

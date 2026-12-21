@@ -174,7 +174,7 @@ export const buildRequest = <const T extends RouteArgs>(
     ? sanitizeRequestSchema(bodySchema, sanitizeKeys)
     : undefined;
   const finalBodySchema =
-    sanitizedBodySchema && many ? z.array(sanitizedBodySchema) : sanitizedBodySchema;
+    sanitizedBodySchema && many ? z.array(sanitizedBodySchema).min(1) : sanitizedBodySchema;
 
   if (finalBodySchema) {
     return {

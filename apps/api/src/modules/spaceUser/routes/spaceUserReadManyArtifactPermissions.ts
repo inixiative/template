@@ -15,6 +15,7 @@ export const spaceUserReadManyArtifactPermissionsRoute = readRoute({
   model: Modules.spaceUser,
   submodel: Modules.artifactPermission,
   many: true,
+  submodelPermission: 'read',
   paginate: true,
   filterLens: artifactPermissionListFilterLens,
   description:

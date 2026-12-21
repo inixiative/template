@@ -68,10 +68,11 @@ See [DATABASE.md](DATABASE.md#seeding) for full seed documentation.
 ### Code Quality
 
 ```bash
-bun run lint          # Check
-bun run lint:fix      # Fix
-bun run format        # Format
-bun run test          # Run tests
+bun run lint            # Check
+bun run lint:fix        # Fix
+bun run format          # Format
+bun run check:lockfile  # Verify bun.lock matches package manifests without installing
+bun run test            # Run tests
 ```
 
 ### Environment
@@ -148,4 +149,4 @@ docker exec -it ${PROJECT_NAME:-template}_redis redis-cli
 
 ### Network
 
-BullBoard UI at `<API_URL>/bullBoard` for job inspection.
+Jobs are inspected in Redis and re-run through the superadmin routes; see [JOBS.md](JOBS.md#inspecting-jobs).

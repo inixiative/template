@@ -52,8 +52,6 @@
 | `ioredis` | Redis client | Connection management, pub/sub |
 | `ioredis-mock` | Redis mock | In-memory mock for tests |
 | `bullmq` | Job queue | Background jobs, cron scheduling |
-| `@bull-board/api` | Queue UI | Web dashboard for BullMQ |
-| `@bull-board/hono` | Queue UI adapter | Hono integration |
 
 ---
 

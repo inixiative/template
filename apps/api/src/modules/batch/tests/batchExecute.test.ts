@@ -751,6 +751,27 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[0][0].error).toContain('Absolute URLs are not allowed');
     });
 
+    for (const path of [
+      '/api/../health',
+      '/api/v1/../../openapi/docs',
+      '/api/%2e%2e/health',
+      '//evil.test/api/v1/me',
+      '/\\evil.test/api/v1/me',
+      '\\\\evil.test/api/v1/me',
+    ])
+      it(`rejects ${path}, which resolves outside this host's /api/`, async () => {
+        const response = await fetch(
+          post('/api/v1/batch/execute', {
+            requests: [[{ method: 'GET', path }]],
+            strategy: 'allowFailures',
+          }),
+        );
+
+        const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
+        expect(data.batch[0][0].status).toBe(500);
+        expect(data.batch[0][0].error).toContain('must start with /api/');
+      });
+
     it('enforces maximum rounds limit', async () => {
       const tooManyRounds = Array(11).fill([{ method: 'GET', path: '/api/v1/me' }]);
 

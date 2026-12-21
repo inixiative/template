@@ -15,10 +15,9 @@ import {
 import { inquiryResourcePermission } from '@template/permissions/rebac/inquiryResourcePermission';
 import {
   actorIsAuthenticated,
-  actorIsDelegateOfUser,
   actorIsUser,
+  actorIsUserOrDelegateOfUser,
   actorMayCreateTokenAtOwnerWithRole,
-  actorMayPerformActionOnOwner,
   actorOperatesOwnerUserOrManagesOwnerTenant,
   chainedStandardActions,
   integrationAccess,
@@ -30,11 +29,12 @@ import {
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerActions,
+  partyActions,
   rowIsThereAnd,
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
-import type { ActionRule, ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
+import type { ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
 import { omit } from 'lodash-es';
 
 // Default rows are readable by every authenticated actor (tenants see and override them);
@@ -79,7 +79,7 @@ export const schemaMap: SchemaMap = {
         manage: 'own',
         operate: 'manage',
         read: 'operate',
-        create: { any: [actorIsUser, actorIsDelegateOfUser] },
+        create: actorIsUserOrDelegateOfUser,
         delete: { all: [actorIsUser, 'own'] },
       },
     },
@@ -208,6 +208,9 @@ export const schemaMap: SchemaMap = {
     'db:Artifact': artifactResourcePermission,
     'db:ArtifactPermission': artifactPermissionResourcePermission,
     'db:ArtifactPlacement': artifactPlacementResourcePermission,
+    'db:CustomerRelationship': {
+      actions: partyActions('db:CustomerRelationship', ['customerModel', 'providerModel']),
+    },
     'db:FileVersion': {
       actions: {
         operate: { rel: 'artifact', action: 'operate' },
@@ -223,9 +226,10 @@ export const schemaMap: SchemaMap = {
     'db:Token': {
       actions: {
         leave: { rel: 'user', action: 'operate' },
-        read: { any: ['leave', tokenAdministering] },
+        manage: tokenAdministering,
+        read: { any: ['leave', 'manage'] },
         create: { all: [actorIsUser, actorMayCreateTokenAtOwnerWithRole] },
-        delete: { any: ['leave', tokenAdministering] },
+        delete: { any: ['leave', 'manage'] },
       },
     },
 

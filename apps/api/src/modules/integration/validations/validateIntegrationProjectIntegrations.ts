@@ -12,12 +12,6 @@ const MAX_PROJECT_INTEGRATIONS_PER_REQUEST = 200;
 export const validateIntegrationProjectIntegrations = (
   entries: readonly IntegrationCreateProjectIntegrationInput[],
 ): void => {
-  if (entries.length === 0) {
-    throw makeError({
-      status: 422,
-      message: 'At least one ProjectIntegration entry is required',
-    });
-  }
   if (entries.length > MAX_PROJECT_INTEGRATIONS_PER_REQUEST) {
     throw makeError({
       status: 422,

@@ -11,6 +11,7 @@ import { spaceUserReadResponseSchema } from '#/modules/spaceUser/schemas/spaceUs
 
 export const spaceUserUpdateRoute = updateRoute({
   model: Modules.spaceUser,
+  selfAuthorized: 'spaceUserUpdate',
   bodySchema: SpaceUserScalarInputSchema.pick({ role: true }).partial(),
   responseSchema: spaceUserReadResponseSchema,
 });

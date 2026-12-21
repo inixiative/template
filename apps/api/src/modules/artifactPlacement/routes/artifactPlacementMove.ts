@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { actionRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   artifactPlacementMoveBodySchema,
   artifactPlacementReadResponseSchema,
@@ -19,5 +18,5 @@ export const artifactPlacementMoveRoute = actionRoute({
     "Moves an artifact placement to another container owned by the same owner (omit targetContainerArtifactId to move to that owner's root). Refuses cross-owner moves; create a new placement instead.",
   bodySchema: artifactPlacementMoveBodySchema,
   responseSchema: artifactPlacementReadResponseSchema,
-  middleware: [validatePermission('delete')],
+  permission: 'delete',
 });

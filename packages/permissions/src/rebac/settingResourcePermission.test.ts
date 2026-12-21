@@ -6,8 +6,8 @@ import { Role } from '@template/db/generated/client/enums';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   ActorModel,
+  applyPermissions,
   createPermissions,
-  installPermissions,
   type Permix,
 } from '@template/permissions/client';
 import { check, makeCheck } from '@template/permissions/rebac/check';
@@ -196,7 +196,7 @@ describe('settingResourcePermission & db:ProjectIntegration through the real che
 
   const principal = async (seat: Seat, userId = u1.id) => {
     const permix = createPermissions();
-    await installPermissions(
+    await applyPermissions(
       permix,
       permissionsOfUser(
         userId,

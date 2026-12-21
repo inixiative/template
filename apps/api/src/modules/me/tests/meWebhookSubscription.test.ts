@@ -8,7 +8,7 @@ import {
 } from '@template/db/test';
 import { meRouter } from '#/modules/me';
 import { createTestApp } from '#tests/createTestApp';
-import { get, parseSuccessBody, post } from '#tests/utils/request';
+import { get, parseErrorBody, parseSuccessBody, post } from '#tests/utils/request';
 
 describe('me/webhookSubscriptions', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
@@ -75,6 +75,20 @@ describe('me/webhookSubscriptions', () => {
         post('/api/v1/me/webhookSubscriptions', { resourceModel: 'CustomerRelationship', url }),
       );
       expect(response.status).toBe(409);
+    });
+
+    it('refuses a url the public URL policy refuses, and stores nothing', async () => {
+      const response = await fetch(
+        post('/api/v1/me/webhookSubscriptions', {
+          resourceModel: 'CustomerRelationship',
+          url: 'https://169.254.169.254/hook',
+        }),
+      );
+      const { message } = await parseErrorBody(response);
+
+      expect(response.status).toBe(422);
+      expect(message).toBe('Webhook URL must not target a private or internal address');
+      expect(await db.webhookSubscription.count({ where: { userId: user.id } })).toBe(0);
     });
   });
 

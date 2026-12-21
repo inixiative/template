@@ -73,7 +73,7 @@ Request
   ├─► tokenAuthMiddleware # API token auth
   ├─► spoofMiddleware    # Superadmin impersonation
   │
-  ├─► Route middleware   # validatePermission, validateSubmodelPermission, etc.
+  ├─► Route middleware   # rate limits, then the route's declared permission check
   ├─► Controller         # Business logic
   │     │
   │     └─► db.model.create/update/delete

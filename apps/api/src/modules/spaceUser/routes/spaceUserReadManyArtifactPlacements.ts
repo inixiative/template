@@ -15,6 +15,7 @@ export const spaceUserReadManyArtifactPlacementsRoute = readRoute({
   model: Modules.spaceUser,
   submodel: Modules.artifactPlacement,
   many: true,
+  selfAuthorized: 'spaceUserReadManyArtifactPlacements',
   paginate: true,
   filterLens: artifactPlacementListFilterLens,
   description:

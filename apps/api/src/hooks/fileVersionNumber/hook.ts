@@ -5,11 +5,34 @@
  * @uses infrastructure:prisma
  */
 import { db, HookTiming, registerDbHook } from '@template/db';
+import { chunk } from 'lodash-es';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
-import { CREATE_ACTIONS, type HookRow, rowsBeingWritten } from '#/hooks/shared/hookRows';
+import {
+  CREATE_ACTIONS,
+  HOOK_FETCH_CHUNK_SIZE,
+  type HookRow,
+  rowsBeingWritten,
+} from '#/hooks/shared/hookRows';
 
 const needsVersionAllocation = (row: HookRow): boolean =>
   row.version === undefined || row.version === 0;
+
+const lockArtifactsAndFetchMaxVersions = (artifactIds: string[]): Promise<Map<string, number>> =>
+  db.withDeleted(async () => {
+    const maxStoredByArtifact = new Map<string, number>();
+    for (const artifactIdChunk of chunk(artifactIds, HOOK_FETCH_CHUNK_SIZE)) {
+      await db.findForUpdate('Artifact', { id: { in: artifactIdChunk } });
+      const maxVersionRows = await db.fileVersion.groupBy({
+        by: ['artifactId'],
+        where: { artifactId: { in: artifactIdChunk } },
+        _max: { version: true },
+      });
+      for (const { artifactId, _max } of maxVersionRows) {
+        maxStoredByArtifact.set(artifactId, _max.version ?? 0);
+      }
+    }
+    return maxStoredByArtifact;
+  });
 
 export const registerFileVersionNumberHook = () => {
   registerDbHook(
@@ -42,21 +65,17 @@ export const registerFileVersionNumberHook = () => {
 
       if (pendingByArtifact.size === 0) return;
 
-      const artifactIds = [...pendingByArtifact.keys()].sort();
-      await db.withDeleted(async () => {
-        for (const artifactId of artifactIds) {
-          if (db.isInTxn()) await db.findForUpdate('Artifact', { id: artifactId });
-          const result = await db.fileVersion.aggregate({
-            where: { artifactId },
-            _max: { version: true },
-          });
-          let nextVersion =
-            Math.max(result._max.version ?? 0, maxExplicitByArtifact.get(artifactId) ?? 0) + 1;
-          for (const row of pendingByArtifact.get(artifactId)!) {
-            row.version = nextVersion++;
-          }
-        }
-      });
+      const maxStoredByArtifact = await lockArtifactsAndFetchMaxVersions(
+        [...pendingByArtifact.keys()].sort(),
+      );
+      for (const [artifactId, pendingRows] of pendingByArtifact) {
+        let nextVersion =
+          Math.max(
+            maxStoredByArtifact.get(artifactId) ?? 0,
+            maxExplicitByArtifact.get(artifactId) ?? 0,
+          ) + 1;
+        for (const row of pendingRows) row.version = nextVersion++;
+      }
     },
   );
 };

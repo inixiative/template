@@ -6,30 +6,17 @@
  * @constructs appEventHandler
  */
 import { db } from '@template/db';
+import { throwIfFailures } from '@template/shared/utils';
 import { deliverEmailHandoffs } from '#/appEvents/channels/email';
 import { deliverWSHandoffs } from '#/appEvents/channels/websocket';
 import type { AppEventHandlerDefinition, AppEventPayload } from '#/appEvents/types';
-import { observeRegistry } from '#/lib/observe';
 
 export type AppEventHandlerFn = (event: AppEventPayload) => Promise<void>;
-
-const throwIfFailures = (errors: unknown[]): void => {
-  if (errors.length === 0) return;
-
-  if (errors.length === 1) {
-    const error = errors[0];
-    throw error instanceof Error ? error : new Error(String(error));
-  }
-
-  throw new AggregateError(errors, `${errors.length} app event channel failures`);
-};
 
 export const makeAppEvent = <T>(handler: AppEventHandlerDefinition<T>): AppEventHandlerFn => {
   return async (event: AppEventPayload) => {
     const data = event.data as T;
-    const tasks: (() => Promise<unknown>)[] = [
-      () => observeRegistry.broadcast((adapter) => adapter.record(event)),
-    ];
+    const tasks: (() => Promise<unknown>)[] = [];
 
     // Flatten each handoff into its own task so the outer Promise.allSettled
     // isolates per-handoff failures — one bad email recipient doesn't fail the
@@ -62,6 +49,7 @@ export const makeAppEvent = <T>(handler: AppEventHandlerDefinition<T>): AppEvent
 
     const results = await db.parallel(tasks, { resolution: 'allSettled' });
     throwIfFailures(
+      'app event channel failed',
       results.filter((result) => result.status === 'rejected').map((result) => result.reason),
     );
   };

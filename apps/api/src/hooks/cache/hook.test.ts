@@ -20,7 +20,7 @@ import {
 } from '@template/db/test';
 import * as telemetry from '@template/shared/telemetry';
 import { fetchTokenContext } from '#/lib/context/fetchTokenContext';
-import { findUserWithRelations } from '#/modules/user/services/find';
+import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 
 const rollingBack = (fn: () => Promise<unknown>) =>
@@ -79,7 +79,7 @@ describe('a read through the cache inside a transaction', () => {
   it('leaves no uncommitted membership in a user’s relations after a rollback', async () => {
     const { entity: user } = await createUser();
     const member = await createOrganizationUser({ role: 'viewer' }, { user });
-    await findUserWithRelations(user.id);
+    await fetchUserWithRelations(user.id);
     await rollingBack(async () => {
       await db.organizationUser.update({
         where: { id: member.entity.id },
@@ -87,9 +87,9 @@ describe('a read through the cache inside a transaction', () => {
       });
       await clearCacheKeysMatchingPattern(cacheKey('user', user.id, ['organizationUsers']));
       await clearCacheKeysMatchingPattern(memberKeyOf(member.entity));
-      await findUserWithRelations(user.id);
+      await fetchUserWithRelations(user.id);
     });
-    expect((await findUserWithRelations(user.id))?.organizationUsers[0]?.role).toBe('viewer');
+    expect((await fetchUserWithRelations(user.id))?.organizationUsers[0]?.role).toBe('viewer');
     expect(
       (
         await fetchCachedRecordWithTargetEntitlements<OrganizationUser>('organizationUser', {
@@ -230,12 +230,12 @@ describe('a read through the cache inside a transaction', () => {
   it('drops a member’s cached relations when their organization is soft-deleted', async () => {
     const { entity: user } = await createUser();
     const member = await createOrganizationUser({ role: 'owner' }, { user });
-    expect((await findUserWithRelations(user.id))?.organizations).toHaveLength(1);
+    expect((await fetchUserWithRelations(user.id))?.organizations).toHaveLength(1);
     await db.organization.update({
       where: { id: member.entity.organizationId },
       data: { deletedAt: new Date() },
     });
-    expect((await findUserWithRelations(user.id))?.organizations).toHaveLength(0);
+    expect((await fetchUserWithRelations(user.id))?.organizations).toHaveLength(0);
   });
 
   it('throws a failed clear at commit only after the onCommit batches ran', async () => {
@@ -414,8 +414,8 @@ describe('a read through the cache inside a transaction', () => {
   it('lists a space created in an organization the user owns', async () => {
     const { entity: user } = await createUser();
     const member = await createOrganizationUser({ role: 'owner' }, { user });
-    expect((await findUserWithRelations(user.id))?.spaces).toHaveLength(0);
+    expect((await fetchUserWithRelations(user.id))?.spaces).toHaveLength(0);
     const { entity: space } = await createSpace({}, { organization: member.context.organization });
-    expect((await findUserWithRelations(user.id))?.spaces.map((s) => s.id)).toEqual([space.id]);
+    expect((await fetchUserWithRelations(user.id))?.spaces.map((s) => s.id)).toEqual([space.id]);
   });
 });

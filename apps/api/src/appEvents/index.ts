@@ -1,2 +1,2 @@
-export { emitAppEvent } from '#/appEvents/emit';
-export { AppEventName, type AppEventPayloads } from '#/appEvents/handlers';
+export { emitAppEvent, emitAppEvents } from '#/appEvents/emit';
+export { type AppEventEmission, AppEventName, type AppEventPayloads } from '#/appEvents/handlers';

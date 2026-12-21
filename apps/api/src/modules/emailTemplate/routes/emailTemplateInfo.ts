@@ -11,6 +11,7 @@ import { Modules } from '#/modules/modules';
 export const emailTemplateInfoRoute = readRoute({
   model: Modules.emailTemplate,
   action: 'info',
+  public: true,
   skipId: true,
   responseSchema: emailTemplateInfoResponseSchema,
   description:

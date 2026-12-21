@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 
 import {
   artifactCreateBodySchema,
@@ -18,7 +17,7 @@ export const meCreateArtifactRoute = createRoute({
   model: Modules.me,
   submodel: Modules.artifact,
   skipId: true,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   description:
     'Creates a folder or file artifact. Inside a container it inherits access by default.',
   bodySchema: artifactCreateBodySchema,

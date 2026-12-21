@@ -6,9 +6,7 @@
  */
 import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
-import { requireRecentTwoFactorMiddleware } from '#/middleware/auth/requireRecentTwoFactorMiddleware';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 
@@ -17,11 +15,9 @@ export const meDisableTotpRoute = actionRoute({
   action: 'twoFactor/totp/disable',
   skipId: true,
   forbid: { tokens: true, spoof: true, batch: true },
-  middleware: [
-    twoFactorRateLimit,
-    validatePermission(UserAction.manageTwoFactor),
-    requireRecentTwoFactorMiddleware(),
-  ],
+  permission: UserAction.manageTwoFactor,
+  rateLimits: [twoFactorRateLimit],
+  requireRecentTwoFactor: true,
   description: 'Disables authenticator app (TOTP) two-factor authentication.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

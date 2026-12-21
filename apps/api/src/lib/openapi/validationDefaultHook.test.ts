@@ -16,6 +16,7 @@ const bodyProbeRoute = actionRoute({
   model: Modules.user,
   action: 'probeBody',
   skipId: true,
+  public: true,
   bodySchema: z.object({ email: z.email() }),
   responseSchema: probeResponse,
 });
@@ -23,6 +24,7 @@ const bodyProbeRoute = actionRoute({
 const queryProbeRoute = readRoute({
   model: Modules.user,
   skipId: true,
+  public: true,
   query: z.object({ email: z.email() }),
   responseSchema: probeResponse,
 });

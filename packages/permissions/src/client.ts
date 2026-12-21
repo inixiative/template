@@ -16,9 +16,10 @@ import {
 import { ActorModel } from '@template/db/schemaMap';
 
 export {
+  applyPermissions,
+  type BuiltOwners,
   coversEntitlement,
   delegate,
-  installPermissions,
   permixOf,
   wellFormedEntitlements,
 } from '@inixiative/permissions';
@@ -52,7 +53,7 @@ export const UserAction = {
 } as const;
 export type UserAction = (typeof UserAction)[keyof typeof UserAction];
 
-export const TokenAction = { create: 'create', delete: 'delete' } as const;
+export const TokenAction = { create: 'create', delete: 'delete', manage: 'manage' } as const;
 export type TokenAction = (typeof TokenAction)[keyof typeof TokenAction];
 
 export const InquiryAction = {
@@ -62,7 +63,15 @@ export const InquiryAction = {
 } as const;
 export type InquiryAction = (typeof InquiryAction)[keyof typeof InquiryAction];
 
-export type Action = UserAction | OrganizationAction | SpaceAction | TokenAction | InquiryAction;
+export type MemberAction = 'changeEntitlements' | 'delete';
+
+export type Action =
+  | UserAction
+  | OrganizationAction
+  | SpaceAction
+  | TokenAction
+  | InquiryAction
+  | MemberAction;
 
 export { ActorModel };
 

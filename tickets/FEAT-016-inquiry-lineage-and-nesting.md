@@ -99,6 +99,8 @@ model Inquiry {
 
 Some inquiry types don't need manual review — they should approve immediately on create.
 
+**Superseded in part (2026-12-17):** the function form shipped as `autoResolve?(c, inquiry)` on `InquiryService`, called by `sendInquiry` and able to approve, deny, request changes or cancel (`docs/claude/INQUIRIES.md`). What stays open below is the declarative `Condition` form.
+
 **Proposed**: `autoApprove` on `InquiryService` is either a **function** or a **JSON condition object**:
 
 ```ts

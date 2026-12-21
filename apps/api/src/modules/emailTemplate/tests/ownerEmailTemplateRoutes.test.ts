@@ -423,4 +423,24 @@ describe('email template routes at an owner', () => {
       ).status,
     ).toBe(403);
   });
+
+  it('honors submodelPermission on readMany so a tenantPermissionRule on db:EmailTemplate admits the list', async () => {
+    const emailSlug = slug();
+    await createEmailTemplate({
+      slug: emailSlug,
+      ownerModel: 'Organization',
+      organizationId: org.id,
+    });
+    expect((await outsiderFetch(get(orgPath()))).status).toBe(403);
+
+    await testDb.organization.update({
+      where: { id: org.id },
+      data: { tenantPermissionRules: { 'db:EmailTemplate': { read: true } } },
+    });
+
+    const listRes = await outsiderFetch(get(orgPath()));
+    expect(listRes.status).toBe(200);
+    const { data } = await parseSuccessBody<LibraryRow[]>(listRes);
+    expect(data.some((row) => row.slug === emailSlug && row.ownership === 'own')).toBe(true);
+  });
 });

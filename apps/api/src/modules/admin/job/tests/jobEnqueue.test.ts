@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { User } from '@template/db/generated/client/client';
+import { PlatformRole } from '@template/db/generated/client/enums';
 import { cleanupTouchedTables, createUser } from '@template/db/test';
 import { SLOW_LANE_PRIORITY } from '#/jobs/lanePriority';
 import { adminJobRouter } from '#/modules/admin/job';
@@ -13,7 +14,7 @@ describe('admin/job', () => {
   let user: User;
 
   beforeEach(async () => {
-    const { entity: u } = await createUser();
+    const { entity: u } = await createUser({ platformRole: PlatformRole.superadmin });
     user = u;
 
     const harness = createTestApp({

@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates
  */
 import { readRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import {
   emailTemplateLensQuerySchema,
   emailTemplateLensResponseSchema,
@@ -15,10 +14,10 @@ import { Modules } from '#/modules/modules';
 export const organizationLensEmailTemplateRoute = readRoute({
   model: Modules.organization,
   submodel: Modules.emailTemplate,
+  submodelPermission: 'create',
   action: 'lens',
   query: emailTemplateLensQuerySchema,
   responseSchema: emailTemplateLensResponseSchema,
-  middleware: [validateSubmodelPermission('create')],
   description:
     'The authoring lens for an email of this organization: narrowed projection, owner-scoped sourceValues, and facet decoration.',
 });

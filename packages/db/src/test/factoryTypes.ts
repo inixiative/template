@@ -6,6 +6,7 @@
  */
 import type * as runtime from '@prisma/client/runtime/client';
 import type { Prisma } from '@template/db/generated/client/client';
+import type { PrismaMap } from '@template/db/generated/prismaMap';
 
 export type ModelName = Prisma.ModelName;
 
@@ -16,6 +17,22 @@ export type ModelOf<K extends ModelName> = runtime.Types.Result.DefaultSelection
 
 export type CreateInputOf<K extends ModelName> =
   Prisma.TypeMap['model'][K]['operations']['create']['args']['data'];
+
+type FieldsOf<K extends ModelName> = PrismaMap['models'][K]['fields'];
+type BuiltParents<K extends ModelName> = {
+  [P in keyof FieldsOf<K> as FieldsOf<K>[P] extends { kind: 'object' }
+    ? P
+    : never]?: FieldsOf<K>[P] extends {
+    type: infer M extends ModelName;
+    fromFields: readonly [string, ...string[]];
+  }
+    ? ModelOf<M>
+    : never;
+};
+
+export type BuildOverrides<K extends ModelName> =
+  | Partial<CreateInputOf<K>>
+  | (Partial<ModelOf<K>> & BuiltParents<K>);
 
 export type WhereUniqueOf<K extends ModelName> =
   Prisma.TypeMap['model'][K]['operations']['upsert']['args']['where'];
@@ -44,7 +61,7 @@ type ApplyOverrides<Base, Overrides> = Overrides extends object
 
 export type ModelWithOverrides<
   K extends ModelName,
-  O extends Partial<CreateInputOf<K>> | undefined = undefined,
+  O extends BuildOverrides<K> | undefined = undefined,
 > = ApplyOverrides<ModelOf<K>, O>;
 
 export type BuildContext = {
@@ -53,7 +70,7 @@ export type BuildContext = {
 
 export type BuildResult<
   K extends ModelName,
-  O extends Partial<CreateInputOf<K>> | undefined = undefined,
+  O extends BuildOverrides<K> | undefined = undefined,
 > = {
   entity: ModelWithOverrides<K, O> & {
     __serialize(): Serialized<ModelWithOverrides<K, O>>;
@@ -65,7 +82,7 @@ export type BuildResult<
 export type TypedBuildResult<
   K extends ModelName,
   Deps extends ModelName[],
-  O extends Partial<CreateInputOf<K>> | undefined = undefined,
+  O extends BuildOverrides<K> | undefined = undefined,
 > = {
   entity: ModelWithOverrides<K, O> & {
     __serialize(): Serialized<ModelWithOverrides<K, O>>;
@@ -87,7 +104,7 @@ export type FactoryConfig<K extends ModelName> = {
 };
 
 export type Factory<K extends ModelName> = {
-  build: <O extends Partial<CreateInputOf<K>> | undefined = undefined>(
+  build: <O extends BuildOverrides<K> | undefined = undefined>(
     overrides?: O,
     context?: BuildContext,
   ) => Promise<BuildResult<K, O>>;

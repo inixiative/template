@@ -42,7 +42,9 @@ Every cross-cutting behavior in `template` (soft delete, auditing, polymorphism,
 | Capability | Registry file | Primary exports | Key convention | Enforced / consumed by |
 |---|---|---|---|---|
 | Redis cache keys & invalidation | [cacheKeysByModel.ts](../../apps/api/src/hooks/cache/constants/cacheKeysByModel.ts) | `cacheKeysByModel`, `cacheKeysForRecord` | `ModelName` (PascalCase) | [cache/hook.ts](../../apps/api/src/hooks/cache/hook.ts) |
+| WebSocket re-authorization on access changes | [socketAccessChange/hook.ts](../../apps/api/src/hooks/socketAccessChange/hook.ts) | `affectedUserIdFieldByModel` (file-private) | `ModelName` (PascalCase) | [reauthorizeOpenSubscriptions.ts](../../apps/api/src/ws/reauthorizeOpenSubscriptions.ts) |
 | Immutable field overrides | [immutableFields/registry.ts](../../apps/api/src/hooks/immutableFields/registry.ts) | `ImmutableFieldsOverrides` | `ModelName` (PascalCase) | [immutableFields/hook.ts](../../apps/api/src/hooks/immutableFields/hook.ts) |
+| Stored URLs held to the public URL policy | [publicUrl/registry.ts](../../apps/api/src/hooks/publicUrl/registry.ts) | `PUBLIC_URL_MODELS` | `ModelName` (PascalCase) | [publicUrl/hook.ts](../../apps/api/src/hooks/publicUrl/hook.ts) |
 | Close on parent delete | [closeOnParentDelete.ts](../../apps/api/src/hooks/softDeleteCascade/closeOnParentDelete.ts) | `CLOSE_ON_PARENT_DELETE`, `isClosedOnParentDelete` | `ModelName` (PascalCase) | [tombstoneChildren.ts](../../apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts), [reviveGraph.ts](../../apps/api/src/hooks/softDeleteCascade/reviveGraph.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
 | Regenerate on parent revive | [regenerateOnRevive.ts](../../apps/api/src/hooks/softDeleteCascade/regenerateOnRevive.ts) | `REGENERATE_ON_REVIVE` | `ModelName` (PascalCase) | [reviveCascade.ts](../../apps/api/src/hooks/softDeleteCascade/reviveCascade.ts) |
 | Cascade-exempt FK relations | [cascadeExempt.ts](../../apps/api/src/hooks/softDeleteCascade/cascadeExempt.ts) | `CASCADE_EXEMPT` | `ModelName` (PascalCase) | [softDeleteCascade/childRelations.ts](../../apps/api/src/hooks/softDeleteCascade/childRelations.ts) |
@@ -75,7 +77,7 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | CommunicationLog | - | - | senderModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | Contact | soft | - | ownerModel | - | - | - | yes | noop, immutable-override | yes | - | - | - | yes |
 | CronJob | - | - | - | - | - | - | - | - | - | - | - | - | - |
-| CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | - |
+| CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | yes |
 | EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
 | EmailTemplate | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
 | Entitlement | soft, cascade-exempt | yes | sourceModel, targetModel | axis: targetModel | - | - | - | immutable-override | yes | yes | - | - | - |

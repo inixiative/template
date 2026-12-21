@@ -9,17 +9,17 @@ import type { User } from '@template/db/generated/client/client';
 import {
   ActorModel,
   actorFromRecordOmittingSensitiveFields,
-  installPermissions,
+  applyPermissions,
   isSuperadmin,
   permissionsOfUser,
 } from '@template/permissions';
 import { createPermissions, type Permix } from '@template/permissions/client';
+import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
 import type { TokenWithRelations } from '#/lib/context/types';
 import {
   fetchPermissionsOfDelegateOwner,
   narrowOwnerPermissionsToDelegate,
 } from '#/lib/permissions/ownerPermissions';
-import { findUserWithRelations } from '#/modules/user/services/find';
 
 type Acting = Pick<UserWithRelations, 'organizationUsers' | 'spaceUsers'> & {
   user: User | null;
@@ -36,14 +36,14 @@ export const installPermissionsFor = async (
   permix.setSuperadmin(isSuperadmin(user));
 
   const usersPermissions = permissionsOfUser(user?.id ?? null, organizationUsers, spaceUsers);
-  if (!token) return installPermissions(permix, usersPermissions);
+  if (!token) return applyPermissions(permix, usersPermissions);
   const owner =
     token.ownerModel === 'User' ? usersPermissions : await fetchPermissionsOfDelegateOwner(token);
-  await installPermissions(permix, narrowOwnerPermissionsToDelegate(token, owner));
+  await applyPermissions(permix, narrowOwnerPermissionsToDelegate(token, owner));
 };
 
 export const fetchPermixForUser = async (userId: string): Promise<Permix | null> => {
-  const userWithRelations = await findUserWithRelations(userId);
+  const userWithRelations = await fetchUserWithRelations(userId);
   if (!userWithRelations) return null;
   const {
     organizationUsers,

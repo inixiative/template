@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:webhooks
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
 import {
   webhookSubscriptionCreateBodySchema,
@@ -17,5 +16,5 @@ export const organizationCreateWebhookSubscriptionRoute = createRoute({
   submodel: Modules.webhookSubscription,
   bodySchema: webhookSubscriptionCreateBodySchema,
   responseSchema: webhookSubscriptionReadResponseSchema,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
 });

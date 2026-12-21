@@ -14,6 +14,7 @@ type ImmutableFieldsOverride = {
   exclude?: string[];
   include?: string[];
   refuse?: string[];
+  refuseOnceSet?: string[];
 };
 
 const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOverride>> = {
@@ -42,6 +43,7 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
       'provider',
       'integrationFamilyId',
     ],
+    refuseOnceSet: ['configuration.url'],
   },
   IntegrationFamily: {
     ...polymorphismImmutableFields.IntegrationFamily,
@@ -128,3 +130,6 @@ export const immutableFieldsForModel = (model: ModelName): readonly string[] => 
 
 export const fieldsRefusedAfterCreate = (model: ModelName): readonly string[] =>
   ImmutableFieldsOverrides[model]?.refuse ?? [];
+
+export const pathsRefusedOnceSet = (model: ModelName): readonly string[] =>
+  ImmutableFieldsOverrides[model]?.refuseOnceSet ?? [];

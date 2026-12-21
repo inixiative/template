@@ -82,7 +82,7 @@ resourceContextMiddleware (per-route)
   - Enforces 404 (0 results) or 409 (>1 results)
   - Sets resource, resourceType
     ↓
-Validation middleware (validatePermission, validateSubmodelPermission, etc.)
+The route's declared authorization check (validatePermission, validateSubmodelPermission, validateAuthenticatedMiddleware)
     ↓
 Route handler
   - Access context via getters
@@ -405,7 +405,7 @@ await refreshUserContext(c);
 
 **What it does:**
 1. With a token: re-runs the token sign-in (`fetchTokenContext` with the token's `keyHash`) and rebuilds through `setTokenContext`, so a member's token keeps exactly its own member row and a revoked token stops with a 401
-2. With a user: reloads the user with all relations via cached `findUserWithRelations` and rebuilds through `setUserContext`
+2. With a user: reloads the user with all relations via `fetchUserWithRelations` (cached for 10 minutes) and rebuilds through `setUserContext`; a user who no longer exists stops with a 401
 3. Either way the table is replaced, never added to
 
 **When to use:**
@@ -413,30 +413,6 @@ await refreshUserContext(c);
 - After changing user's role in org or space
 - When you need fresh member data mid-request
 - In batch operations between rounds (data may have changed)
-
-**Implementation:**
-```typescript
-export const refreshUserContext = async (c: Context<AppEnv>): Promise<void> => {
-  const user = c.get('user');
-  if (!user) return;
-
-  // Clear stale permissions
-  const permix = c.get('permix');
-  await permix.setup([], { replace: true });
-
-  // Reload user with all relations (uses cache, optimized queries)
-  const userWithRelations = await findUserWithRelations(user.id);
-  if (!userWithRelations) return;
-
-  // Set up fresh context and permissions
-  await setUserContext(c, userWithRelations);
-};
-```
-
-**Performance:**
-- Uses cached `findUserWithRelations` (10-minute TTL)
-- Optimized queries: 1 query with include + 3 parallel queries
-- Much faster than sequential queries
 
 **Note:** Refreshes ALL permissions (user, org, space) to ensure consistency after member changes.
 
@@ -572,8 +548,6 @@ type WorkerContext = {
   queue: JobsQueue;
   job: Job;
   signal?: AbortSignal;  // For superseding jobs
-  /** Logs to both stdout AND BullBoard job logs */
-  log: (message: string) => void;
 };
 ```
 
@@ -581,7 +555,7 @@ type WorkerContext = {
 
 ```typescript
 // worker.ts
-await db.scope(`job:${job.name}:${job.id}`, async () => {
+await db.scope(`${job.name}:${job.id}`, async () => {
   const ctx: WorkerContext = { queue, job };
   await handler(ctx, job.data.payload);
 });
@@ -597,11 +571,11 @@ export const myJob = makeJob<MyPayload>(async (ctx, payload) => {
   // ctx.queue - for enqueueing follow-up jobs
   // ctx.job - BullMQ job instance (id, attemptsMade, etc.)
   // ctx.signal - abort signal (if using makeSupersedingJob)
-  // ctx.log - dual-write to stdout AND BullBoard
+  // log (imported from '@template/shared/logger') also writes to the job's log in Redis
 
-  ctx.log('Starting processing');  // Visible in console AND BullBoard UI
+  log.info('Starting processing');
   // ... job logic ...
-  ctx.log('Completed');
+  log.info('Completed');
 });
 ```
 
@@ -610,7 +584,7 @@ export const myJob = makeJob<MyPayload>(async (ctx, payload) => {
 | Aspect | Request Context | Job Context |
 |--------|-----------------|-------------|
 | Auth | User/token/permissions | None (system-level) |
-| Scope ID | `{requestId}` | `job:{name}:{id}` |
+| Scope ID | `{requestId}` | `{name}:{id}` |
 | Context type | `'api'` | `'worker'` |
-| Logging | Use `log` from `@template/shared` | Use `ctx.log()` for BullBoard visibility |
+| Logging | Use `log` from `@template/shared` | The same `log`; the worker also copies each line to the job's log |
 | Available in | Controllers/middleware | Job handlers |

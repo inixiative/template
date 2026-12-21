@@ -34,7 +34,7 @@
   - [The Backstop Rules](#the-backstop-rules)
 - [Resolution at Read Time](#resolution-at-read-time)
   - [Hydration](#hydration)
-  - [installPermissions](#installpermissions)
+  - [installPermissionsFor](#installpermissionsfor)
   - [permissionsOfUser](#permissionsofuser)
   - [fetchPermissionsOfDelegateOwner](#fetchpermissionsofdelegateowner)
   - [narrowOwnerPermissionsToDelegate](#narrowownerpermissionstodelegate)
@@ -232,7 +232,7 @@ Every action lives on the model it acts on; a dotted action is named after its m
 // packages/permissions/src/client.ts
 export const OrganizationAction = { ...StandardAction, create: 'create', delete: 'delete' };
 export const UserAction = { ...StandardAction, redactUser: 'user.redact', rotateUserJwts: 'user.rotateJwts', changePassword: 'user.changePassword' };
-export const TokenAction = { create: 'create', delete: 'delete' };
+export const TokenAction = { create: 'create', delete: 'delete', manage: 'manage' };
 ```
 
 Creating checks `create` on a pseudo record of the model being created (token create in `createToken`, organization create in `organizationCreate`).
@@ -289,6 +289,8 @@ Registering (`register`; `POST /integration/:id/integrationResources`) takes onl
 | `own` | the owner of O1 | `own` on O1 |
 | `read` | U1, O1's admins and owner, and anyone who reads O1 | `operate`, `manage`, `read` on U1, or `read` on O1 |
 | `leave` | U1 | `{ rel: 'user', action: 'manage' }` |
+| `changeEntitlements` (who may change M1's entitlements) | an admin or owner of O1 who holds there the role M1 has | `memberRoleWrite(tenant)` |
+| `delete` (removing M1) | U1, and an admin or owner of O1 who holds there the role M1 has | `leave`, or `memberRoleWrite(tenant)` |
 | `delegateFull` | U1, as a person | `actorIsUser` and `operate` |
 
 So the owner of O1 owns M1 and still does not operate it: removing M1 is the owner's, acting as M1 is U1's (`packages/permissions/src/rebac/memberRow.test.ts`). A member's things (its integrations, its tokens) are administered by `operate` on the member row, so they follow the person, not the tenant.
@@ -328,9 +330,9 @@ await assertTransition(permix, 'organizationUser', 'changeRole', orgUser, { role
 | member | nothing |
 | viewer | nothing |
 
-The last-owner check stays in code: `validateNotLastOwner(organizationId)` (`apps/api/src/modules/organization/validations/validateNotLastOwner.ts`) answers 400 "Cannot remove last owner" when an organization's only owner is removed (`organizationUserDelete`) or demoted (`organizationUserUpdate`); both controllers call it only when the row being changed is an owner. `memberRoleWrite` also gates writing a member's entitlements (`validateMemberGrant`, `apps/api/src/lib/permissions/validateMemberGrant.ts`).
+The last-owner check stays in code: `validateNotLastOwner(organizationId)` (`apps/api/src/modules/organization/validations/validateNotLastOwner.ts`) answers 400 "Cannot remove last owner" when an organization's only owner is removed (`organizationUserDelete`) or demoted (`organizationUserUpdate`); both controllers call it only when the row being changed is an owner. The same rule, named `changeEntitlements` on the member row, gates writing a member's entitlements.
 
-Removing a member checks `memberRemoval(tenant)` at the route: `leave` (U1 leaves) or `memberRoleWrite` on the row. Removing tombstones the member row: `softDeleteCascade` tombstones what it owned (its integrations, its tokens, its entitlement rows), and a later invite revives the row with what died with it, except its tokens: a token never revives (`SKIP_REVIVE`), and neither do its entitlement rows (`memberRemoval.test.ts`, `entitlementRows.test.ts`). A tombstoned member is not found by the routes, so its user mints nothing on it.
+Removing a member checks `delete` at the route: `leave` (U1 leaves) or `memberRoleWrite` on the row. Removing tombstones the member row: `softDeleteCascade` tombstones what it owned (its integrations, its tokens, its entitlement rows), and a later invite revives the row with what died with it, except its tokens: a token never revives (`SKIP_REVIVE`), and neither do its entitlement rows (`memberRemoval.test.ts`, `entitlementRows.test.ts`). A tombstoned member is not found by the routes, so its user mints nothing on it.
 
 ---
 
@@ -363,7 +365,7 @@ Every kind under O1, for the owner and an admin of O1:
 
 ### Creating an Integration
 
-Each create route checks `create` on a pseudo integration placed under the loaded owner (`validateSubmodelPermission('create')`), then `createIntegration` (`apps/api/src/modules/integration/services/createIntegration.ts`) checks the role with `validateIntegrationRole` and writes the row and its entitlements in one transaction.
+Each create route checks `create` on a pseudo integration placed under the loaded owner (`submodelPermission: 'create'`), then `createIntegration` (`apps/api/src/modules/integration/services/createIntegration.ts`) checks the role with `validateIntegrationRole` and writes the row and its entitlements in one transaction.
 
 | Route | `create` passes when |
 |---|---|
@@ -375,9 +377,9 @@ So U1 adds I1 on M1 as a member of O1; a viewer of O1 adds none, and a role toke
 
 ### Tokens
 
-`db:Token` has `leave`, `read`, `create` and `delete`; `read` and `delete` are `leave` or `tokenAdministering`, which follows the token's owner kind:
+`db:Token` has `leave`, `manage`, `read`, `create` and `delete`. `manage` is `tokenAdministering`, which follows the token's owner kind; `read` and `delete` are `leave` or `manage`:
 
-| Token owned by | `read` and `delete` |
+| Token owned by | `manage` (and so `read` and `delete`) |
 |---|---|
 | a user | that user (`manage` on the user) |
 | a tenant | `manage` on the tenant (an admin of O1 reads and revokes O1's tokens) |
@@ -396,7 +398,7 @@ Every create-token route calls `createToken` (`apps/api/src/modules/me/services/
 
 Then `validateDelegateRole` refuses a role on a token whose integration has no role and is not `full` (422: the role would narrow nothing), `validateFullGrant` runs when the body sets `full` ([Full and delegateFull](#full-and-delegatefull)). The token row and its entitlements are written in one transaction: the token first, then the body's entries through the one writer, `changeEntitlements` ([Changing Entitlements](#changing-entitlements)), which checks every entry. A token with no role and no entitlements is minted and holds nothing. Creating an integration does the same (`apps/api/src/modules/integration/services/createIntegration.ts`).
 
-`PATCH /token/:id` changes `name`, `role` and `full`; `validateTokenWrite` checks `create` on the token as it is and as it will be, plus `validateFullGrant` when it will be `full`, so changing a tenant's token takes `manage` on the tenant too. A token never changes itself.
+`PATCH /token/:id` changes `name`, `role` and `full`. The route requires `manage` on the token, so the first check never depends on what the body holds. `validateTokenWrite` then checks `create` on the token as it is and as it will be, plus `validateFullGrant` when it will be `full`, so changing a tenant's token takes `manage` on the tenant too. A token never changes itself.
 
 An entitlement on a token is its own row, anchored at the resource: one an admin copied onto a tenant's token stays when the admin's own row is revoked. Revoke it on the token.
 
@@ -450,9 +452,9 @@ A delegate that is not `full` and has no role and no entitlements is not refused
 
 ### Hydration
 
-`hydrate(accessor, record)` and `hydrateMany(accessor, records)` (`packages/db/src/hydrate/hydrate.ts`) wrap the library's `makeHydrator` over the Prisma field map (`mapName: 'db'`, the same field map the checks walk; one hydrator per field map), loading each layer's parents in batch via `loadMany` → `fetchCachedRecordsWithTargetEntitlements` (backed by `fetchManyThroughCache` — one Redis `MGET` + generation capture, one `findMany` per key shape inside `auditActorContext.withoutDeleted`, and generation-checked `publishComputed`; single-key loads and transactional `db.cacheOverlay()` calls delegate to `fetchThroughCache`). It follows every to-one relation that owns its foreign key, by every column of a composite key, and on a polymorphic record every relation whose columns are set. It owns those relations: a value the caller put under a to-one relation is dropped unless the hydrator loaded it, so attach a hand-made relation after hydrating. A list is left as given unless it is declared `down` ([Crossing a List](#crossing-a-list-down)). A relation tagged `/// @permissions(hydrate: false)` in the Prisma schema is not followed, and an edge back to a record already on the path is cut. Every load computes inside `db.withoutDeleted`, so a check run inside a `db.withDeleted` block never sees a tombstoned member, organization or integration. `fetchCachedRecordWithTargetEntitlements` / `fetchCachedRecordsWithTargetEntitlements` load a `Token`, `Integration`, `OrganizationUser` or `SpaceUser` with its not-deleted entitlement rows (`includeTargetEntitlements(model)`, ordered by `createdAt`, `id`) and any `@permissions(down: [...])` lists, and cache them under one key shape. `findUserWithRelations` and `fetchTokenContext` read the same way. The rows turn into the library's entries at check time, where a holder is handed to the library (`entitlementEntriesOfHolder` in `@template/permissions`, which also prunes them with `wellFormedEntitlements`). A write to an `Entitlement` row clears its target's cache keys (its parent edge, [HOOKS.md](HOOKS.md#parent-edges)), so a revoked row is gone on the very next request.
+`hydrate(accessor, record)` and `hydrateMany(accessor, records)` (`packages/db/src/hydrate/hydrate.ts`) wrap the library's `makeHydrator` over the Prisma field map (`mapName: 'db'`, the same field map the checks walk; one hydrator per field map), loading each layer's parents in batch via `loadMany` → `fetchCachedRecordsWithTargetEntitlements` (backed by `fetchManyThroughCache` — one Redis `MGET`, per-key single-flight locks with post-lock recheck + generation capture, one `findMany` per key shape inside `auditActorContext.withoutDeleted`, lock-and-generation-fenced `publishComputed`, and contested keys delegated to `fetchThroughRedisWithSingleFlight`; transactional `db.cacheOverlay()` batches run through `fetchManyThroughTransactionCacheOverlay`, and only single-key loads delegate to `fetchThroughCache`). It follows every to-one relation that owns its foreign key, by every column of a composite key, and on a polymorphic record every relation whose columns are set. It owns those relations: a value the caller put under a to-one relation is dropped unless the hydrator loaded it, so attach a hand-made relation after hydrating. A list is left as given unless it is declared `down` ([Crossing a List](#crossing-a-list-down)). A relation tagged `/// @permissions(hydrate: false)` in the Prisma schema is not followed, and an edge back to a record already on the path is cut. Every load computes inside `db.withoutDeleted`, so a check run inside a `db.withDeleted` block never sees a tombstoned member, organization or integration. `fetchCachedRecordWithTargetEntitlements` / `fetchCachedRecordsWithTargetEntitlements` load a `Token`, `Integration`, `OrganizationUser` or `SpaceUser` with its not-deleted entitlement rows (`includeTargetEntitlements(model)`, ordered by `createdAt`, `id`) and any `@permissions(down: [...])` lists, and cache them under one key shape. `fetchUserWithRelations` and `fetchTokenContext` read the same way. The rows turn into the library's entries at check time, where a holder is handed to the library (`entitlementEntriesOfHolder` in `@template/permissions`, which also prunes them with `wellFormedEntitlements`). A write to an `Entitlement` row clears its target's cache keys (its parent edge, [HOOKS.md](HOOKS.md#parent-edges)), so a revoked row is gone on the very next request.
 
-### installPermissions
+### installPermissionsFor
 
 One builder fills a permix for whoever acts: `installPermissionsFor(permix, { user, token, organizationUsers, spaceUsers })` (`apps/api/src/lib/permissions/userPermissions.ts`). It resets the permix, sets the actor (the token if there is one, else the user) and the superadmin bypass from the user's platform role, then installs:
 
@@ -468,7 +470,7 @@ One builder fills a permix for whoever acts: `installPermissionsFor(permix, { us
 1. one group with the user's own entry (`own` on the user, when a user id is given) and one role entry per member row;
 2. per member row, its well-formed stored entitlements, split in two: the member self-grant, owned by the member's user, and the rest, owned by the tenant's owner.
 
-The library's `installPermissions` sets each group up with its owner, so an owned entitlement holds only while that owner allows it on the record.
+The library's `applyPermissions` sets each group up with its owner, so an owned entitlement holds only while that owner allows it on the record.
 
 ### fetchPermissionsOfDelegateOwner
 
@@ -608,9 +610,18 @@ Entitlements are read on their holder (every read of a token, integration or mem
 | `POST /{token,integration,organizationUser,spaceUser}/:id/entitlements` | a JSON array of `EntitlementInput` rows | 201, every not-deleted row the holder now holds, as stored |
 | `DELETE /{token,integration,organizationUser,spaceUser}/:id/entitlements` | a JSON array of `Entitlement` row ids | 204 |
 
-- The writer must be able to change the holder: `validateMemberGrant` (`memberRoleWrite`) on a member row, `validateIntegrationRole` on an integration (plus `manage` at the route), `validateTokenWrite` on a token.
-- Every added entry goes through the grant check; a removed row does not, whatever became of its anchor. A removal names not-deleted rows the holder holds; any other id is 404 and nothing changes.
-- An added entry already covered (`coversEntitlement`) by a row the holder holds with no lens or the same lens is skipped. A held row equal to an added entry but for its lens (no lens counts as one) is replaced: it is removed, through the same removal check, and the entry is added unless another held row covers it. One grant holds one lens ([the lens](../../packages/permissions/src/rebac/ENTITLEMENTS.md#the-lens)). Of equal entries in one write, the last is written.
+- The writer must be able to change the holder:
+
+  | Holder | Adding | Removing |
+  |---|---|---|
+  | a member row | `changeEntitlements` at the route | `changeEntitlements` at the route |
+  | a token | `manage` at the route, then `validateTokenWrite` | `delete` at the route |
+  | an integration | `manage` at the route, then `validateIntegrationRole` | the same |
+
+  An approved request has no such route. Its `resolve` level in `INQUIRY_TYPES` takes the route's place (`delete` on a token, `manage` on an integration), and `validateEntitlementWriter` runs the add checks (`validateTokenWrite`, `validateIntegrationRole`).
+- A create-many or delete-many body with no rows is 422.
+- The holder check only decides whether the writer may change this holder. Every added entry still goes through the grant check, inside the `changeEntitlements` service, whoever calls it: a writer gives only what it holds (`memberEntitlementActions.test.ts`). A removed row gets no grant check, whatever became of its anchor. A removal names not-deleted rows the holder holds; any other id is 404 and nothing changes.
+- An added entry already covered (`coversEntitlement`) by a row the holder holds with no lens or the same lens is skipped. A held row equal to an added entry but for its lens (no lens counts as one) is replaced: it is removed, and the entry is added unless another held row covers it. One grant holds one lens ([the lens](../../packages/permissions/src/rebac/ENTITLEMENTS.md#the-lens)). Of equal entries in one write, the last is written.
 - Rows are immutable (`immutableFields` refuses a change to any column but the tombstones): a change is a removal plus a grant. A removal is a soft delete, audited per row, as is every created row.
 - A member's self-grant can't be removed ([The Member Self-Grant](#the-member-self-grant)); a `full` holder takes none. A holder left with no rows holds nothing ([The Backstop Rules](#the-backstop-rules)).
 - The create body of a token or an integration may carry `entitlements`; they are written by the same writer in the same transaction as the row.
@@ -646,7 +657,7 @@ A holder can be admitted along several delegation paths, each with its own lens 
 3. **Person-only acts** add `actorIsUser` to their rule. Never use the actor to decide relationships.
 4. **Declare deviations.** If the model does not chain all four standard actions, list exactly which links it misses in `notStandard` in `standardActionsChain.test.ts`.
 5. **Hydration.** The check walks hydrated to-one relations, and a list only where it is declared ([Crossing a List](#crossing-a-list-down)). `hydrate` (`packages/db/src/hydrate/hydrate.ts`) loads every foreign-key relation of the model, recursively and not-deleted rows only, so a new relation is reachable once the Prisma schema has it.
-6. **Routes.** A route on the record names its action with `validatePermission(action)`; a create or collection under an owner uses `validateSubmodelPermission(action)`. Checks that need the body run in the controller with the same `check`.
+6. **Routes.** A route on the record declares its action with `permission: action`; a create or collection under an owner declares `submodelPermission: action`. The route template runs the check ([API_ROUTES.md](API_ROUTES.md#authorization)). Checks that need the body run in the controller with the same `check`.
 7. **Tests first**, in the situations' own sentences, including attempts to get around the rule (another member's row, a token actor, a lower role, another tenant). Factories only.
 
 ---
@@ -657,7 +668,7 @@ Permix is the permission checker. Each request gets a fresh instance via `prepar
 
 - `permix.setup(entries, { replace?, owner? })` installs entries: a grant `{ resource, id?, actions }` or an entitlement `{ resource, anchor, where?, actions }`. Entries installed with an `owner` permix hold an action only while that owner still allows it on the record.
 - `permix.setActor(actor)` / `permix.getActor()` set and read who is acting.
-- `permix.setSuperadmin(value)` turns on the bypass; `installPermissions` sets it from `isSuperadmin(actingUser(c))`.
+- `permix.setSuperadmin(value)` turns on the bypass; `installPermissionsFor` sets it from `isSuperadmin(actingUser(c))`.
 
 The engine is `@inixiative/permissions`; `createPermissions` in `packages/permissions/src/client.ts` types it with the app's actions and actor. A check is always `check(permix, model, record, action)` from `@template/permissions/rebac` on a hydrated record. `check` is `makeCheck(schemaMap)`: the map is bound once, in `packages/permissions/src/rebac/check.ts`, and a test with its own rules makes its own with `makeCheck(itsMap)`. The last argument is an action of the schema or a rule given on the spot.
 
@@ -675,14 +686,15 @@ The schema is `schemaMap` in `packages/permissions/src/rebac/schema.ts`, keyed b
 | `ownerModelIsOneOf(owners, at?)` | the record's `ownerModel` is one of these |
 | `actorManagesRecordUser(at?)` | `manage` on the record's `user` |
 | `memberRowActions(tenant)` | a member row's actions |
-| `memberRoleWrite(tenant)`, `memberRemoval(tenant)` | writing a member's role; removing a member |
+| `memberRoleWrite(tenant)` | writing a member's role; the rule behind a member row's `changeEntitlements` and part of its `delete` |
 | `integrationAdministering`, `integrationAccess` | `db:Integration`'s `create`, `manage`, `delete`, `delegateFull`; its `operate` and `read` |
-| `ownerTenant(action, at?)`, `ownerPrivateRead(at?)` | tenant `read`/`operate` (`Organization`, `Space`, `OrganizationUser`, `SpaceUser` via `${at}organization` / `${at}space`) and private-owner `read`, shared by `readAccess`/`operateAccess` rules (e.g. `db:Project`) |
+| `ownerTenant(action, at?)`, `ownerPrivateReadBranches(at?)` | tenant `read`/`operate` (`Organization`, `Space`, `OrganizationUser`, `SpaceUser` via `${at}organization` / `${at}space`) and private-owner `read` branches, shared by `readAccess`/`operateAccess` rules (e.g. `db:Project`, `db:Artifact`) |
 | `integrationRoleWrite`, `roleHeldAtOwner(at?)` | writing an integration's role; the role on the row held at its owner |
-| `actorMayCreateTokenAtOwnerWithRole`, `tokenAdministering` | `db:Token`'s `create`; its `read` and `delete` |
+| `actorMayCreateTokenAtOwnerWithRole`, `tokenAdministering` | `db:Token`'s `create`; its `manage`, which `read` and `delete` include |
 | `chainedStandardActions`, `ownerActions(rels?)` | the standard chain; the owner fan-out over it |
+| `partyActions(resource, axes)` | the same fan-out for a record between several equal parties: whoever may do it to any one party may do it to the record. Name the axes, since a side is not always a party (an inquiry's source and target hold different rights; an entitlement's are not parties) |
 
-`memberRoleWrite`, `memberRemoval` and `integrationRoleWrite` are rules that routes and controllers check, not named actions, so they cannot be granted as entitlements.
+`integrationRoleWrite` is a rule a validator checks, not a named action, so it cannot be granted as an entitlement. A member row's `changeEntitlements` and `delete` are named, so whoever holds one on a member, by role or by an entitlement on that member, may grant it there. Granting one across a tenant needs a `where` that names the members' role, and the writer must hold that role there: an admin may grant it over the members, never over the owners, and a grant naming no role is refused (`memberEntitlementActions.test.ts`).
 
 ### ActionRule Types
 
@@ -801,7 +813,7 @@ Beside role rules, row `permissionRules`, and `tenantPermissionRules`, access-be
   - **`private` (default):** Only `manage` (or explicit grants / `User` owner) can `operate`.
   - **`tenant`:** Opens `operate` (and by implication `read`) to anyone with `operate` on the owning tenant via `ownerTenant('operate')` (`member`+ on the org or space, never `viewer` and never `manage`/`delete`). Independent of `readAccess`: e.g. `readAccess: 'public', operateAccess: 'private'` is a public read-only showcase; `readAccess: 'private', operateAccess: 'tenant'` is member-only (hidden from viewers); `readAccess: 'tenant', operateAccess: 'tenant'` is a team workspace. Refused (`422`) on `User`-owned rows.
 
-Owner list routes (`/me/projects`, `/user/:id/projects`, `/organization/:id/projects`, `/space/:id/projects`, `/organizationUser/:id/projects`, `/spaceUser/:id/projects`) use `fetchSubmodelAccessWhere(c)` with plain `paginate(...)` to reflect `readAccess`, `operateAccess`, and verified direct entitlements in SQL (returning `200 []` when a caller has no accessible rows).
+Owner list routes (`/me/projects`, `/user/:id/projects`, `/organization/:id/projects`, `/space/:id/projects`, `/organizationUser/:id/projects`, `/spaceUser/:id/projects`) use `fetchSubmodelAdmittedRecordsWhere(c)` (`apps/api/src/lib/prisma/admittedRecordsWhere.ts`) with plain `paginate(...)` to reflect `readAccess`, `operateAccess`, entitlements, and tenant rules into Prisma SQL via `@inixiative/permissions` `makeRebacAdmittedRecords` + `@inixiative/json-rules` `toPrisma` + `executePrismaPlan` (returning `200 []` when a caller has no admitted rows).
 
 ### Why `validateEntitlementGrants` strips access fields (`withoutAccessFields`)
 
@@ -892,13 +904,13 @@ Every contact under this organization is now readable by anyone signed in. A rul
 
 `tenantRowsAbove(record)` (`@template/db`) names them from the hydrated record: its space, then the organization (its own, or the space's). So an organization's rule reaches the records of its spaces, and a space's rule reaches only that space. The id columns say who holds the record: one with `organizationId` or `spaceId` set whose tenant row did not load (a deleted organization) reads no rules, and never falls to its user's.
 
-**A user's rules reach only what no organization or space holds.** A member row, and a project, token or integration a member row owns, carry `userId` too. They belong to the organization, so they read its rules and never the member's personal ones. Otherwise a member could open what they hold for an organization to people outside it.
+**A user's rules reach only what no organization or space holds.** A member row, and a project, token or integration a member row owns, carry `userId` too. They are never governed by the member's personal user rules (and member-owned or integration-owned records stay isolated from organization/space tenant rules as well). Otherwise a member could open what they hold for an organization to people outside it.
 
-`tenantPermissionRulesAbove` (`packages/permissions/src/rebac/tenantPermissionRules.ts`) reads each of those rows' rules for the record's resource and hands them, cut to what that tenant's lens shows, to the library as `additionalRules`. The library ORs them in, in the [one merge](#how-check-merges) a row rule uses, for every record a check reaches. The library knows nothing about tenants.
+`scopedTenantPermissionRules` (`packages/permissions/src/rebac/scopedTenantPermissionRules.ts`) compiles each `(tenant, resource)` binding into a declarative `@inixiative/permissions` `AdditionalRules` map, cut to what that tenant's lens shows and guarded to records belonging to (or on that side of) that specific tenant (`scopeRuleToTenant.ts`). The library ORs them in, in the [one merge](#how-check-merges) a row rule uses, across `check`, `canGrantEntitlement`, `admittedRecords`, and `admittedActors`. The library knows nothing about tenants.
 
-A stored rule that is refused throws: something has gone wrong and the owner has to fix it. `storedPermissionRules` (`packages/permissions/src/rebac/storedPermissionRules.ts`) is what every engine entry is given as `additionalRules`. As it reads a record's own `permissionRules` and each tenant's rules, it checks them with the library's own `validateActionRule` (shape, positive, no loop back to its own action, no read the record does not have) and throws `StoredPermissionRuleRefusedError` before the check runs. The API answers 409, saying an owner sets the rules again (`setTenantPermissionRules`: saving says what is wrong, null clears them), and logs the reason instead of showing it to a caller who may be anyone. Saving validates with the same function, so this takes a rule stored another way, or a schema change that removes what a stored rule reads.
+A stored rule that is refused throws in single-record checks: something has gone wrong and the owner has to fix it. `additionalRulesForHydratedRecord` (`packages/permissions/src/rebac/storedPermissionRules.ts`) walks a hydrated record graph for `check`, `canGrantEntitlement`, and `admittedActors`, binds each governing tenant (`tenantRowsAbove` on non-member-owned rows and `tenantRowsOnSides` on sided rows) strictly to the resource it governs, compiles and validates those tenant rules and each visited row's own `permissionRules` with `validateActionRule` (shape, positive, no loop back to its own action, no read the record does not have), and throws `StoredPermissionRuleRefusedError` before the check runs. The API answers 409, saying an owner sets the rules again (`setTenantPermissionRules`: saving says what is wrong, null clears them), and logs the reason instead of showing it to a caller who may be anyone. In query-level list reflection (`fetchAdmittedRecordsWhere`), invalid stored rules are quarantined (logged and treated as `false`) via `onInvalidStoredRule` / `onInvalidTenantPermissionRule` so one stale rule never breaks an entire collection query. Saving validates with the same function, so this takes a rule stored another way, or a schema change that removes what a stored rule reads.
 
-**A two-sided record reads the tenant on each side.** A record with named sides (an inquiry's `source` and `target`; every polymorphic axis but the owner, from the registry) has no plain owner, so `tenantRowsOnSides` names the party on each side when it is itself a user, an organization or a space, with the relation that reaches it (`targetOrganization`), and a space's organization above it: an organization's rule reaches what its spaces received or sent, as it reaches their records. A side that is a member, or a token, integration or project, names no tenant: what is addressed to a member is the member's. A tenant's rule for such a record holds a check on one of that tenant's own sides: `{ rel: 'targetOrganization', action: 'read' }` asking `read`, `operate`, `manage` or `own`, alone or in the rule's own `all` beside whatever else it asks (`sideCheckHeldBy`). It applies on the side it names, so a rule for what the tenant received does nothing on what it sent. So a tenant opens such a record only to people who already hold a role's action on that tenant. `true`, a bare condition, an `any`, a check on the other party's side, or an action anyone holds (`create` on an organization) is refused when saved (422) and, if stored another way, throws as above. If an organization has opened `read` on its spaces to everyone, a space's side rule asking `read` on the space reaches everyone too: each rule is its owner's.
+**A two-sided record reads the tenant on each side.** A record with named sides (an inquiry's `source` and `target`; every polymorphic axis but the owner, from the registry) has no plain owner, so `tenantRowsOnSides` names the party on each side when it is itself a user, an organization or a space, with the relation that reaches it (`targetOrganization`), and a space's organization above it: an organization's rule reaches what its spaces received or sent, as it reaches their records. A side that is a member, or a token, integration or project, names no tenant: what is addressed to a member is the member's. A tenant's rule for such a record holds a check on one of that tenant's own sides: `{ rel: 'targetOrganization', action: 'read' }` asking `read`, `operate`, `manage` or `own`, alone or in the rule's own `all` beside whatever else it asks (`ownSideRelationsOf`). It applies on the side it names, so a rule for what the tenant received does nothing on what it sent. So a tenant opens such a record only to people who already hold a role's action on that tenant. `true`, a bare condition, an `any`, a check on the other party's side, or an action anyone holds (`create` on an organization) is refused when saved (422) and, if stored another way, throws as above. If an organization has opened `read` on its spaces to everyone, a space's side rule asking `read` on the space reaches everyone too: each rule is its owner's.
 
 ### Writing it
 
@@ -937,7 +949,7 @@ The default lens:
 
 Still open, on purpose: `manage` on a shown resource goes around a lock the schema sets (`"db:Contact": { "manage": true }` opens the login-mirror contact), and whoever a rule covers can hand that access to their own tokens as an entitlement. An app that wants less narrows the lens.
 
-The lens applies twice: when the rules are written (a hidden resource or action is a 422), and when they are read (`tenantPermissionRulesAbove` cuts each tenant's stored rules to the actions its lens shows, so a rule stored before the lens narrowed widens nothing).
+The lens applies twice: when the rules are written (a hidden resource or action is a 422), and when they are read (`scopedTenantPermissionRules` cuts each tenant's stored rules to the actions its lens shows, so a rule stored before the lens narrowed widens nothing).
 
 ---
 
@@ -965,15 +977,15 @@ model SpaceUser {
 
 ## Validation Middleware
 
-Located in `apps/api/src/middleware/validations/`. There is no "is there a user" gate: every route names its action, and the action's rule decides who may take it.
+Located in `apps/api/src/middleware/validations/`. Every route declares its authorization in its route config ([API_ROUTES.md](API_ROUTES.md#authorization)) and the route template adds the middleware. With `permission` or `submodelPermission`, below, the action's rule decides who may take it; `authenticated: true` asks only for a user or a token.
 
 ### validatePermission
 
 Checks an action on the route's loaded record:
 
 ```typescript
-router.get('/:id', validatePermission('read'), handler);
-router.patch('/:id', validatePermission('manage'), handler);
+readRoute({ model: Modules.organizationUser, permission: 'read', responseSchema });
+updateRoute({ model: Modules.organizationUser, permission: 'manage', bodySchema, responseSchema });
 ```
 
 1. Gets the loaded `resource` and `resourceType` from context.
@@ -996,15 +1008,16 @@ check(permix, submodel, pseudo, action);
 
 - `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`), which builds the pseudo record along the owner's relation: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row.
 - It never reads the request body. Checks that depend on the body (a token's role or `full`, an integration's role, an inquiry's `send`) stay in their services.
-- Using it on a route with no submodel throws on each request to that route (`validateSubmodelPermission.test.ts`).
+- The relation comes from `relationToOwnerOrThrow` (`packages/db/src/utils/relationToOwner.ts`): the child's only relation to that owner (`ArtifactPermission.granteeUser`), or of several the one on the `ownerModel` axis. Any other pair throws on each request to that route.
+- `submodelPermission` with no `submodel` does not compile, and throws when the route is built.
 
-Routes that still check an action on the owner (`validatePermission` on spaces, members, inquiries, customer relationships, segments) are not migrated yet.
+Routes that still check an action on the owner (a declared `permission` on spaces, members, inquiries, customer relationships, segments) are not migrated yet.
 
 ### Lists under an owner
 
 A model with a five-way owner (`User`, `OrganizationUser`, `Organization`, `Space`, `SpaceUser`; a token also has `Integration`) gets one list per owner kind: `/me/tokens`, `/organizationUser/:id/tokens`, `/organization/:id/tokens`, `/space/:id/tokens`, `/spaceUser/:id/tokens`, `/integration/:id/tokens`. Each tenant and member list returns exactly that owner's rows: an organization's list holds no member's rows. `/me/tokens` is the user's view across tenants: their own tokens and every membership's, each with its `organization`, `organizationUser`, `space` and `spaceUser`.
 
-The controller filters with `submodelOwnerWhere(c)` (`apps/api/src/lib/prisma/submodelOwnerWhere.ts`): the owner keys and kind of the same placement the route's `validateSubmodelPermission('read')` checked. One check on the owner covers every row the list returns, and the two can't drift apart. Models with `readAccess` / `operateAccess` (`Project`) instead omit `validateSubmodelPermission('read')` on their owner list routes (`/me/projects`, `/user/:id/projects`, `/organization/:id/projects`, `/space/:id/projects`, `/organizationUser/:id/projects`, `/spaceUser/:id/projects`) and filter with `fetchSubmodelAccessWhere(c)` (`apps/api/src/lib/prisma/fetchSubmodelAccessWhere.ts`), which evaluates `readAccess`, `operateAccess`, and verified direct entitlements on the hydrated placement.
+The controller filters with `submodelOwnerWhere(c)` (`apps/api/src/lib/prisma/submodelOwnerWhere.ts`): the owner keys and kind of the same placement the route's `validateSubmodelPermission('read')` checked. One check on the owner covers every row the list returns, and the two can't drift apart. Visibility-aware and cross-tenant list routes (`Project`, `Artifact`, `ArtifactPlacement`, and `integrationReadManyProjectIntegrations`) instead reflect the actor's permissions directly into Prisma `where` clauses via `fetchAdmittedRecordsWhere` / `fetchSubmodelAdmittedRecordsWhere` (`apps/api/src/lib/prisma/admittedRecordsWhere.ts`), backed by `@inixiative/permissions`' `makeRebacAdmittedRecords` (`packages/permissions/src/rebac/admittedRecords.ts`) and `@inixiative/json-rules`' `toPrisma` + `executePrismaPlan`. Reverse reflection (`admittedActors` in `packages/permissions/src/rebac/admittedActors.ts`) wraps `makeRebacAdmittedActors` beside it for future actor/recipient queries.
 
 ```typescript
 const { data, pagination } = await paginate(c, db.token, {
@@ -1020,10 +1033,10 @@ A member's non-visibility list (integrations, tokens) is read by the member and 
 `/me/*` routes check their action like any other route; `meResourceMiddleware` loads `actingUser(c)` as the resource, typed `user`. `actingUser(c)` is the request's user (a user JWT or a spoof), or the user of a User-owned token; anything else has no me and gets 401.
 
 ```typescript
-middleware: [validateSubmodelPermission('read')]     // meReadManyContacts, -Integrations, -WebhookSubscriptions, -Tokens
-middleware: [validateSubmodelPermission('create')]   // meCreateContact, -Flow, -Integration, -WebhookSubscription
-middleware: [validatePermission('read')]             // the other meReadMany*
-middleware: [validatePermission('operate')]          // meCreateInquiry, meCreateSegment, meEstimateReachSegment
+submodelPermission: 'read'     // meReadManyContacts, -EmailTemplates, -Integrations, -WebhookSubscriptions, -Tokens
+submodelPermission: 'create'   // meCreateContact, -EmailTemplate (+ lens/preview), -Flow, -Integration, -WebhookSubscription
+permission: 'read'             // the other meReadMany*
+permission: 'operate'          // meCreateInquiry, meCreateSegment, meEstimateReachSegment
 ```
 
 Person-only situations: `apps/api/src/middleware/validations/userOnlyActions.test.ts`, `apps/api/src/lib/context/userActsDirectly.test.ts`.
@@ -1036,7 +1049,7 @@ The frontend runs the same ReBAC engine. `permissions.installPermissionsForUser(
 
 | Layer | Entry point |
 |-------|-------------|
-| Route | `validatePermission`, naming the action ([Validation Middleware](#validation-middleware)) |
+| Route | the route's declared `permission`, naming the action ([Validation Middleware](#validation-middleware)) |
 | Page | `_authenticated.tsx`, `useSyncTenantContextWithUrlAndAuthorizeRoute`, then `findFirstTenantContextThatCanOpenPath`: the nav item's `access` decides "can view"; on failure it falls back to the org (from a space), then user, then public context, else renders `Unauthorized` |
 | Nav item | `access(permissions, context, page?)` on `NavItem`; the Sidebar hides items that fail it |
 | Component | `canActOnRecordIfPresent(permissions, model, record, action)` / `permissions.check(model, record, action)` |

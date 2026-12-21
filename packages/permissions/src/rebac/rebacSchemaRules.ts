@@ -12,7 +12,8 @@ import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles
 
 export const privilegedRoles = ['owner', 'admin'];
 export const unprivilegedRoles = roleHierarchy.filter((role) => !privilegedRoles.includes(role));
-const kind = makeKindRules(schemaMapWithoutPermissions);
+export const kindRules = makeKindRules(schemaMapWithoutPermissions);
+const kind = kindRules;
 
 export const isNull = (field: string): Condition => ({
   field,
@@ -35,6 +36,10 @@ export const actorIsUser: ActionRule = kind.ruleKindIsOneOf('actor:Acting', 'mod
 export const actorIsDelegateOfUser: ActionRule = kind.ruleForEachKind('actor:Acting', 'model', {
   Token: kind.ruleKindIsOneOf('actor:Token', 'ownerModel', ['User']),
 });
+
+export const actorIsUserOrDelegateOfUser: ActionRule = {
+  any: [actorIsUser, actorIsDelegateOfUser],
+};
 
 export const ownerRelations = [
   ['User', 'user'],
@@ -110,10 +115,6 @@ export const memberRoleWrite = (tenant: 'organization' | 'space'): ActionRule =>
   all: [{ rel: tenant, action: 'manage' }, roleHeldVia((action) => ({ rel: tenant, action }))],
 });
 
-export const memberRemoval = (tenant: 'organization' | 'space'): ActionRule => ({
-  any: ['leave', memberRoleWrite(tenant)],
-});
-
 export const memberRowActions = (tenant: 'organization' | 'space') => ({
   own: { rel: tenant, action: 'own' },
   manage: { any: ['own', { rel: tenant, action: 'manage' }] },
@@ -122,6 +123,8 @@ export const memberRowActions = (tenant: 'organization' | 'space') => ({
     any: ['operate', 'manage', { rel: 'user', action: 'read' }, { rel: tenant, action: 'read' }],
   },
   leave: { rel: 'user', action: 'manage' },
+  changeEntitlements: memberRoleWrite(tenant),
+  delete: { any: ['leave', memberRoleWrite(tenant)] },
   delegateFull: { all: [actorIsUser, 'operate'] },
 });
 
@@ -206,13 +209,10 @@ export const ownerTenant = (action: 'read' | 'operate', at = ''): ActionRule => 
   ],
 });
 
-export const ownerPrivateRead = (at = ''): ActionRule => ({
-  any: [
-    at ? { rel: at.slice(0, -1), action: 'manage' } : 'manage',
-    actorMayPerformActionOnOwner('read', at, ['User']),
-    actorMayPerformActionOnOwner('own', at, ['OrganizationUser', 'SpaceUser']),
-  ],
-});
+export const ownerPrivateReadBranches = (at = ''): ActionRule[] => [
+  actorMayPerformActionOnOwner('read', at, ['User']),
+  actorMayPerformActionOnOwner('own', at, ['OrganizationUser', 'SpaceUser']),
+];
 
 export const ownerAccessOperateBranches = (operateField = 'operateAccess'): ActionRule[] => [
   'manage',
@@ -227,7 +227,7 @@ export const ownerAccessOperateBranches = (operateField = 'operateAccess'): Acti
 
 export const ownerAccessReadBranches = (readField = 'readAccess'): ActionRule[] => [
   'operate',
-  ownerPrivateRead(),
+  ...ownerPrivateReadBranches(),
   { rule: { field: readField, operator: Operator.equals, value: 'public' } },
   {
     all: [
@@ -300,16 +300,24 @@ export const memberOwnedActions: ResourcePermission['actions'] = chainedStandard
   read: memberOwnedRead,
 });
 
+const standardActionsFrom = (ruleFor: (action: string) => ActionRule) =>
+  chainedStandardActions({
+    own: ruleFor('own'),
+    manage: ruleFor('manage'),
+    operate: ruleFor('operate'),
+    read: ruleFor('read'),
+  });
+
 export const ownerActions = (
   rels: readonly string[] = ['user', 'organization', 'space'],
-): ResourcePermission['actions'] => {
-  const fanout = (action: string): ActionRule => ({
-    any: rels.map((rel) => ({ rel, action })),
-  });
-  return chainedStandardActions({
-    own: fanout('own'),
-    manage: fanout('manage'),
-    operate: fanout('operate'),
-    read: fanout('read'),
-  });
-};
+): ResourcePermission['actions'] =>
+  standardActionsFrom((action) => ({ any: rels.map((rel) => ({ rel, action })) }));
+
+/** Whoever may do it to any one party may do it to the record. `axes` names the sides that are equal parties: not every axis is one. */
+export const partyActions = (
+  resource: string,
+  axes: readonly string[],
+): ResourcePermission['actions'] =>
+  standardActionsFrom((action) => ({
+    any: axes.map((axis) => kind.ruleActionThroughEachKind(resource, axis, action)),
+  }));

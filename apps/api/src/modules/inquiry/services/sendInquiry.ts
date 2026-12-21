@@ -10,6 +10,7 @@ import type { Context } from 'hono';
 import { makeError } from '#/lib/errors';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { inquiryServices } from '#/modules/inquiry/services';
+import { cancelInquiry } from '#/modules/inquiry/services/cancelInquiry';
 import { commitInquiryTransition } from '#/modules/inquiry/services/commitInquiryTransition';
 import { computeExpiresAt } from '#/modules/inquiry/services/computeExpiresAt';
 import { lockInquiryAtVersion } from '#/modules/inquiry/services/lockInquiryAtVersion';
@@ -52,17 +53,20 @@ export const sendInquiry = async (
           expiresAt: computeExpiresAt(fresh.type),
         });
 
-        if (await service.autoApprove(sent)) {
-          return resolveInquiry(
-            c,
-            sent,
-            InquiryStatus.approved,
-            sent.content as Record<string, unknown>,
-            sent.updatedAt,
-          );
-        }
+        const autoResolution = await service.autoResolve?.(c, sent);
+        if (!autoResolution) return sent;
+        if (autoResolution.status === InquiryStatus.canceled)
+          return cancelInquiry(sent, sent.updatedAt);
 
-        return sent;
+        const requestCopy = autoResolution.status === InquiryStatus.approved ? sent.content : {};
+        return resolveInquiry(
+          c,
+          sent,
+          autoResolution.status,
+          (autoResolution.response ?? requestCopy) as Record<string, unknown>,
+          sent.updatedAt,
+          autoResolution.resolution,
+        );
       }),
   );
 };
