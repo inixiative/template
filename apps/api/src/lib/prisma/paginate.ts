@@ -16,7 +16,11 @@ import type { AnyDelegate, Args, Result } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { stableHash } from '@template/shared/utils';
 import { isSuperadmin } from '#/lib/context/isSuperadmin';
-import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
+import {
+  searchFieldsFromContext,
+  type ValidatedContext,
+  validatedQuery,
+} from '#/lib/context/validatedRequestData';
 import { makeError } from '#/lib/errors';
 import { applyFilterLensWheresToPrismaWhere } from '#/lib/prisma/applyFilterLensWheresToPrismaWhere';
 import { buildOrderBy } from '#/lib/prisma/buildOrderBy';
@@ -30,7 +34,7 @@ import {
   hydrateCursorValues,
   type SortKey,
 } from '#/lib/prisma/keysetCursor';
-import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
+import type { BracketQueryRecord } from '#/lib/utils/parseBracketQuery';
 
 const DEFAULT_CURSOR_PAGE_SIZE = 100;
 
@@ -121,9 +125,6 @@ type PaginatedResult<T> = {
   pagination: PaginationResult;
 };
 
-const isBracketQueryRecord = (value: BracketQueryValue | undefined): value is BracketQueryRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 // Everything up to the terminal findMany is shared by offset and cursor mode: lens binding
 // resolution, search composition, authorization narrowing and not-deleted scope. Only the tail differs.
 const composeScopedFindMany = async <T extends AnyDelegate>(
@@ -140,10 +141,7 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
     ...findManyOptions
   } = (options ?? {}) as PaginateOptions<T>;
 
-  const bracketQuery = c.get('bracketQuery');
-  const searchFields = isBracketQueryRecord(bracketQuery.searchFields)
-    ? bracketQuery.searchFields
-    : query.searchFields;
+  const searchFields = searchFieldsFromContext(c);
 
   const declaredLens = c.get('filterLens');
   if (!declaredLens) {

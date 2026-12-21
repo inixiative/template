@@ -564,7 +564,13 @@ GET /api/v1/orgs?searchFields[deletedAt][equals][:]=null   # is-null
 GET /api/v1/users?searchFields[emailVerified][:]=true
 ```
 
-**Typed SDK surface:** the `searchFields` schema is generated from the route's `filterLens` — shared `<Type>Filter` components (`StringFilter`/`IntFilter`/`DateTimeFilter`/`BooleanFilter`) plus a `JsonFilter`, with operators sourced from the server's own `validOperatorsForField` so the schema can never advertise an operator the server rejects. Enum fields inline their lens-narrowed value set. The FE reads this back via `fieldsFromOpenApiOperation` (no `x-*` vendor extensions).
+**Same-model field references via the `[@]` marker** — compares two fields on the same model using Prisma's native `prisma.<model>.fields.<field>` (and `{ not: { equals: fields.<field> } }` for `not`, following Prisma's SQL 3-valued NULL semantics). Supported on `equals`, `not`, `lt`, `lte`, `gt`, `gte` (explicit operator required; no `mode: 'insensitive'`, `in`/`notIn`, pattern operators, lists, or `Json`). Works inside nested relation hops (the referenced field is relative to the hop's model) and unwraps 1-hop single-column forward FKs (`organization.id` → `organizationId`) when the resolved FK field is searchable in the lens; cross-model paths return 400.
+```
+GET /api/v1/contacts?searchFields[updatedAt][gt][@]=createdAt
+GET /api/v1/users?searchFields[tokens][some][expiresAt][gt][@]=createdAt
+```
+
+**Typed SDK surface:** the `searchFields` schema is generated from the route's `filterLens` — shared `<Type>Filter` components (`StringFilter`/`IntFilter`/`DateTimeFilter`/`BooleanFilter`) plus `JsonFilter` and `FieldReference`, with operators sourced from the server's own `validOperatorsForField` so the schema can never advertise an operator the server rejects. Enum fields inline their lens-narrowed value set. The FE reads this back via `fieldsFromOpenApiOperation` (no `x-*` vendor extensions).
 
 ### Route declaration (lens narrowing)
 
@@ -712,26 +718,12 @@ The API automatically parses bracket notation in query strings into nested objec
 ```
 
 **How it works:**
-1. `prepareRequestMiddleware` calls `parseBracketNotation(url)`
-2. Result stored in context as `c.get('bracketQuery')`
-3. Controllers read from context (e.g., `paginate` reads `bracketQuery.searchFields`)
-4. Zod validates the final query object
+1. `prepareRequestMiddleware` calls `parseBracketQuery(url)` (pure, never throws pre-auth)
+2. Parsed `{ record, errors }` are stored in context as `c.get('bracketQuery')` and `c.get('bracketQueryErrors')`
+3. Controllers read `searchFields` post-auth via `searchFieldsFromContext(c)` (`#/lib/context/validatedRequestData`), which throws HTTP 400 on recorded `searchFields` parse errors or non-record root values
+4. Downstream utilities like `buildWhereClause` validate operators, types, and field references against the route's `filterLens`
 
-**Implementation:**
-```typescript
-// apps/api/src/lib/utils/parseBracketNotation.ts
-export function parseBracketNotation(url: string): Record<string, any> {
-  const matches = url.matchAll(/([^?&=]+)\[([^\]]+)\]=([^&]*)/g);
-  const result: Record<string, any> = {};
-
-  for (const [, param, key, value] of matches) {
-    if (!result[param]) result[param] = {};
-    result[param][key] = decodeURIComponent(value.replace(/\+/g, ' '));
-  }
-
-  return result;
-}
-```
+**Implementation:** `apps/api/src/lib/utils/parseBracketQuery.ts` (`parseBracketQuery(url)` returns `{ record, errors }`).
 
 **Use cases:**
 - `searchFields[name]=value` for field-specific search

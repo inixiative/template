@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { Prisma } from '@template/db';
+import { db, Prisma } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
 
@@ -958,6 +958,316 @@ describe('buildWhereClause', () => {
       expect(result).toEqual({
         AND: [{ name: { contains: 'aron' } }, { email: { contains: 'aron@x.com' } }],
       });
+    });
+  });
+
+  describe('field references ([@])', () => {
+    it('compiles equals, lt, lte, gt, gte to prisma.<model>.fields.<field>', () => {
+      const filterLens = {
+        parent: lensFor('Contact'),
+        root: { picks: ['label', 'valueKey', 'createdAt', 'updatedAt'] },
+      };
+      expect(
+        buildWhereClause({
+          filterLens,
+          searchFields: {
+            label: { equals: { $field: 'valueKey' } },
+            updatedAt: { gt: { $field: 'createdAt' } },
+          },
+        }),
+      ).toEqual({
+        AND: [
+          { label: { equals: db.contact.fields.valueKey } },
+          { updatedAt: { gt: db.contact.fields.createdAt } },
+        ],
+      });
+    });
+
+    it('compiles `not` to nested `{ not: { equals: fields.<field> } }`', () => {
+      const result = buildWhereClause({
+        filterLens: {
+          parent: lensFor('Contact'),
+          root: { picks: ['label', 'valueKey'] },
+        },
+        searchFields: { label: { not: { $field: 'valueKey' } } },
+      });
+      expect(result).toEqual({
+        AND: [{ label: { not: { equals: db.contact.fields.valueKey } } }],
+      });
+    });
+
+    it('resolves field references inside nested to-one, to-many, and combinator hops', () => {
+      const filterLens = {
+        parent: lensFor('User'),
+        root: {
+          picks: ['name'],
+          relations: {
+            tokens: { picks: ['createdAt', 'expiresAt'] },
+            organizationUsers: {
+              picks: ['role'],
+              relations: { organization: { picks: ['createdAt', 'updatedAt'] } },
+            },
+          },
+        },
+      };
+      expect(
+        buildWhereClause({
+          filterLens,
+          searchFields: {
+            tokens: { some: { expiresAt: { gt: { $field: 'createdAt' } } } },
+            organizationUsers: {
+              some: { organization: { updatedAt: { gte: { $field: 'createdAt' } } } },
+            },
+          },
+        }),
+      ).toEqual({
+        AND: [
+          { tokens: { some: { expiresAt: { gt: db.token.fields.createdAt } } } },
+          {
+            organizationUsers: {
+              some: { organization: { updatedAt: { gte: db.organization.fields.createdAt } } },
+            },
+          },
+        ],
+      });
+    });
+
+    it('unwraps 1-hop single-column forward FK when the resolved FK field is searchable', () => {
+      const result = buildWhereClause({
+        filterLens: {
+          parent: lensFor('Contact'),
+          root: { picks: ['id', 'organizationId'] },
+        },
+        searchFields: { id: { not: { $field: 'organization.id' } } },
+      });
+      expect(result).toEqual({
+        AND: [{ id: { not: { equals: db.contact.fields.organizationId } } }],
+      });
+    });
+
+    it('refuses forward-FK unwrap when the resolved FK field is not searchable without leaking the FK name', () => {
+      expect(() =>
+        buildWhereClause({
+          filterLens: {
+            parent: lensFor('Contact'),
+            root: {
+              picks: ['id'],
+              relations: {
+                organization: {
+                  picks: ['id'],
+                  where: { field: 'name', operator: 'equals', value: 'Allowed' },
+                },
+              },
+            },
+          },
+          searchFields: { id: { equals: { $field: 'organization.id' } } },
+        }),
+      ).toThrow(/Field reference 'organization\.id' crosses out of Contact/);
+    });
+
+    it('supports same-type enum field references without rejecting them as invalid enum literals', () => {
+      const result = buildWhereClause({
+        filterLens: {
+          parent: lensFor('Inquiry'),
+          root: { picks: ['sourceModel', 'targetModel'] },
+        },
+        searchFields: { sourceModel: { equals: { $field: 'targetModel' } } },
+      });
+      expect(result).toEqual({
+        AND: [{ sourceModel: { equals: db.inquiry.fields.targetModel } }],
+      });
+    });
+
+    it('names both enum types when rejecting mismatched enum field references', () => {
+      expect(() =>
+        buildWhereClause({
+          filterLens: {
+            parent: lensFor('Contact'),
+            root: { picks: ['type', 'ownerModel'] },
+          },
+          searchFields: { type: { equals: { $field: 'ownerModel' } } },
+        }),
+      ).toThrow(/enum ContactOwnerModel.*enum ContactType/);
+    });
+
+    it('refuses non-searchable targets, cross-model paths, type mismatches, bare field references, pattern/array operators, mode, Json, empty filter objects, unknown sibling keys, relation-operator field references, dotted keys, and malformed objects', () => {
+      const contactLens = {
+        parent: lensFor('Contact'),
+        root: {
+          picks: ['id', 'label', 'valueKey', 'createdAt', 'permissionRules'],
+          relations: { organization: { picks: ['name', 'id', 'updatedAt'] } },
+        },
+      };
+
+      // Non-searchable target (hidden field not in picks)
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { equals: { $field: 'subtype' } } },
+        }),
+      ).toThrow(/Field 'subtype' is not searchable/);
+
+      // Cross-model path
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { equals: { $field: 'organization.name' } } },
+        }),
+      ).toThrow(/crosses out of Contact/);
+
+      // Deep dotted path (a.b.c)
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { equals: { $field: 'organization.parent.name' } } },
+        }),
+      ).toThrow(/crosses out of Contact/);
+
+      // Type mismatch (String vs DateTime)
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { equals: { $field: 'createdAt' } } },
+        }),
+      ).toThrow(/does not match/);
+
+      // Bare field reference (no operator)
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { $field: 'valueKey' } },
+        }),
+      ).toThrow(/requires an explicit operator/);
+
+      // Pattern operator (`contains`)
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { contains: { $field: 'valueKey' } } },
+        }),
+      ).toThrow(/does not support field references/);
+
+      // Array operator (`in`)
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { in: [{ $field: 'valueKey' }] } },
+        }),
+      ).toThrow(/does not support array field references/);
+
+      // Case-insensitive mode beside field reference
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { equals: { $field: 'valueKey' }, mode: 'insensitive' } },
+        }),
+      ).toThrow(/does not support 'mode'/);
+
+      // Unknown non-operator sibling key carrying a field reference
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { equals: 'foo', bogus: { $field: 'valueKey' } } },
+        }),
+      ).toThrow(/Operator 'bogus' is not valid/);
+
+      // Malformed { $field } object passed programmatically
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { equals: { $field: 'bad value' } } },
+        }),
+      ).toThrow(/expects a scalar value/);
+
+      // Field reference directly under a relation operator (must 400, never fail open)
+      expect(() =>
+        buildWhereClause({
+          filterLens: {
+            parent: lensFor('User'),
+            root: { picks: ['name'], relations: { tokens: { picks: ['createdAt'] } } },
+          },
+          searchFields: { tokens: { some: { $field: 'createdAt' } } },
+        }),
+      ).toThrow(/requires nested field filters/);
+
+      // Dotted top-level key must 400 instead of resolving against the wrong model
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { 'organization.updatedAt': { gt: { $field: 'createdAt' } } },
+        }),
+      ).toThrow(/Invalid search field/);
+
+      // Json field (top-level and nested inside a Json filter object)
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { permissionRules: { equals: { $field: 'label' } } },
+        }),
+      ).toThrow(/does not support field references/);
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { permissionRules: { equals: { nested: { $field: 'label' } } } },
+        }),
+      ).toThrow(/does not support field references/);
+
+      // Empty filter object (must 400, never fail open)
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: {} },
+        }),
+      ).toThrow(/cannot be empty/);
+
+      // Invalid mode value or mode on non-String field
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { label: { equals: 'foo', mode: 'bogus' } },
+        }),
+      ).toThrow(/Operator 'mode' is not valid/);
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          searchFields: { createdAt: { equals: '2026-01-01T00:00:00Z', mode: 'insensitive' } },
+        }),
+      ).toThrow(/Operator 'mode' is not valid/);
+    });
+
+    it('still enforces type and same-model validation when skipFieldValidation (superadmin) is true', () => {
+      const contactLens = {
+        parent: lensFor('Contact'),
+        root: { picks: [] },
+      };
+
+      expect(
+        buildWhereClause({
+          filterLens: contactLens,
+          skipFieldValidation: true,
+          searchFields: { label: { equals: { $field: 'valueKey' } } },
+        }),
+      ).toEqual({
+        AND: [{ label: { equals: db.contact.fields.valueKey } }],
+      });
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          skipFieldValidation: true,
+          searchFields: { label: { equals: { $field: 'createdAt' } } },
+        }),
+      ).toThrow(/does not match/);
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          skipFieldValidation: true,
+          searchFields: { ghostField: { equals: { $field: 'label' } } },
+        }),
+      ).toThrow(/unknown field 'ghostField'/);
     });
   });
 });

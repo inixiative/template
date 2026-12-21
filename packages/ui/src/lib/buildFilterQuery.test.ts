@@ -434,3 +434,34 @@ describe('buildFilterQuery with paging — combined', () => {
     expect(result.pageSize).toBe(25);
   });
 });
+
+describe('buildFilterQuery — field references ([@])', () => {
+  it('serializes { $field } values on comparison operators with the [@] marker', () => {
+    const query = buildFilterQuery(
+      '',
+      [],
+      {
+        updatedAt: { operator: 'gt', value: { $field: 'createdAt' } },
+        'tokens.some.expiresAt': { operator: 'lte', value: { $field: 'createdAt' } },
+      },
+      [],
+    );
+    expect(query).toEqual({
+      'searchFields[updatedAt][gt][@]': 'createdAt',
+      'searchFields[tokens][some][expiresAt][lte][@]': 'createdAt',
+    });
+  });
+
+  it('drops { $field } on unsupported operators like contains or in', () => {
+    const query = buildFilterQuery(
+      '',
+      [],
+      {
+        name: { operator: 'contains', value: { $field: 'email' } as never },
+        status: { operator: 'in', value: [{ $field: 'other' }] as never },
+      },
+      [],
+    );
+    expect(query).toEqual({});
+  });
+});

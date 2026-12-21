@@ -20,6 +20,7 @@ const paginateContext = (filterLens: LensNarrowing, query: Record<string, unknow
   const vars: Record<string, unknown> = {
     filterLens,
     bracketQuery: {},
+    bracketQueryErrors: {},
     permix: { isSuperadmin: () => false },
   };
   return {

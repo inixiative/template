@@ -122,6 +122,7 @@ type CountArgs = {
 };
 
 export type RuntimeDelegate = {
+  readonly fields?: Record<string, unknown>;
   findFirst: (args?: FindArgs) => Promise<Record_ | null>;
   findFirstOrThrow: (args?: FindArgs) => Promise<Record_>;
   findUnique: (args: FindUniqueArgs) => Promise<Record_ | null>;

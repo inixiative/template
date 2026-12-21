@@ -115,3 +115,51 @@ describe('buildSearchFieldsSchema — null + boolean values', () => {
     expect(schema.safeParse({ emailVerified: { equals: 'true' } }).success).toBe(false);
   });
 });
+
+describe('buildSearchFieldsSchema — field references ({ $field })', () => {
+  const schema = buildSearchFieldsSchema(userLens);
+  if (!schema) throw new Error('expected a schema');
+
+  it('accepts { $field } on equals, not, lt, lte, gt, gte for scalar and enum fields', () => {
+    expect(schema.safeParse({ name: { equals: { $field: 'email' } } }).success).toBe(true);
+    expect(schema.safeParse({ name: { not: { $field: 'email' } } }).success).toBe(true);
+    expect(schema.safeParse({ createdAt: { gt: { $field: 'updatedAt' } } }).success).toBe(true);
+    expect(
+      schema.safeParse({
+        organizationUsers: { some: { role: { equals: { $field: 'role' } } } },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects { $field } on contains, in, bare leaves, and malformed or forbidden tokens', () => {
+    expect(schema.safeParse({ name: { contains: { $field: 'email' } } }).success).toBe(false);
+    expect(schema.safeParse({ name: { in: [{ $field: 'email' }] } }).success).toBe(false);
+    expect(schema.safeParse({ name: { $field: 'email' } }).success).toBe(false);
+    expect(schema.safeParse({ name: { equals: { $field: '' } } }).success).toBe(false);
+    expect(schema.safeParse({ name: { equals: { $field: 'bad value' } } }).success).toBe(false);
+    expect(schema.safeParse({ name: { equals: { $field: '__proto__' } } }).success).toBe(false);
+    expect(schema.safeParse({ name: { equals: { $field: 'email', extra: 1 } } }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects { $field } on scalar list and enum list fields', () => {
+    const scalarListSchema = buildSearchFieldsSchema({
+      parent: lensFor('Entitlement'),
+      root: { picks: ['actions'] },
+    });
+    expect(scalarListSchema).toBeDefined();
+    expect(
+      scalarListSchema?.safeParse({ actions: { equals: { $field: 'actions' } } }).success,
+    ).toBe(false);
+
+    const enumListSchema = buildSearchFieldsSchema({
+      parent: lensFor('Contact'),
+      root: { picks: ['acceptedKinds'] },
+    });
+    expect(enumListSchema).toBeDefined();
+    expect(
+      enumListSchema?.safeParse({ acceptedKinds: { equals: { $field: 'acceptedKinds' } } }).success,
+    ).toBe(false);
+  });
+});
