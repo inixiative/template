@@ -4,19 +4,14 @@
  * @partOf infrastructure:prisma
  * @uses primitive:shared
  */
+import { own } from '@inixiative/field-map';
 import { dialect } from '@template/db/lens';
-import { hasBracketFieldReference, JSON_FIELD_OPERATORS } from '@template/shared/bracketQuery';
+import { hasBracketFieldReference } from '@template/shared/bracketQuery';
 import { mapValues, pickBy } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { escapeLikePattern } from '#/lib/prisma/escapeLikePattern';
+import { JSON_FILTER_OPERATORS } from '#/lib/prisma/fieldFilterCapability';
 import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
-
-const JSON_VALUE_OPERATORS = new Set<string>(JSON_FIELD_OPERATORS);
-const JSON_PATTERN_OPERATORS = new Set([
-  'string_contains',
-  'string_starts_with',
-  'string_ends_with',
-]);
 
 // `path` arrives as dotted string or array; normalize to segments, then let the
 // dialect render the provider form (Postgres key array / MySQL JSONPath string).
@@ -30,33 +25,45 @@ const toSegments = (value: BracketQueryValue): string[] => {
 export const buildJsonWhere = (
   input: BracketQueryRecord,
   fieldPath: string,
-): Record<string, unknown> =>
-  mapValues(
-    pickBy(input, (value): value is BracketQueryValue => value !== undefined),
-    (value, op) => {
-      if (hasBracketFieldReference(value)) {
+): Record<string, unknown> => {
+  const defined = pickBy(input, (value): value is BracketQueryValue => value !== undefined);
+  if (Object.keys(defined).every((key) => key === 'path')) {
+    throw makeError({
+      status: 400,
+      message: `Json filter on '${fieldPath}' requires an operator alongside 'path'.`,
+    });
+  }
+  return mapValues(defined, (value, op) => {
+    if (hasBracketFieldReference(value)) {
+      throw makeError({
+        status: 400,
+        message: `Json field '${fieldPath}' does not support field references.`,
+      });
+    }
+    if (op === 'path') return dialect.jsonPath(toSegments(value));
+    const operand = own(JSON_FILTER_OPERATORS, op);
+    if (!operand) {
+      throw makeError({
+        status: 400,
+        message: `Operator '${op}' is not valid for json field '${fieldPath}'. Valid: path, ${Object.keys(JSON_FILTER_OPERATORS).join(', ')}.`,
+      });
+    }
+    if (operand.valueKind === 'string') {
+      if (typeof value !== 'string') {
         throw makeError({
           status: 400,
-          message: `Json field '${fieldPath}' does not support field references.`,
+          message: `Operator '${op}' on json field '${fieldPath}' expects a string value.`,
         });
       }
-      if (op === 'path') return dialect.jsonPath(toSegments(value));
-      if (!JSON_VALUE_OPERATORS.has(op)) {
-        throw makeError({
-          status: 400,
-          message: `Operator '${op}' is not valid for json field '${fieldPath}'. Valid: path, ${JSON_FIELD_OPERATORS.join(', ')}.`,
-        });
-      }
-      if (value === null) return dialect.jsonNull;
-      if (JSON_PATTERN_OPERATORS.has(op)) {
-        if (typeof value !== 'string') {
-          throw makeError({
-            status: 400,
-            message: `Operator '${op}' on json field '${fieldPath}' expects a string value.`,
-          });
-        }
-        return escapeLikePattern(value);
-      }
-      return value;
-    },
-  );
+      return escapeLikePattern(value);
+    }
+    if (value === null) return dialect.jsonNull;
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+      throw makeError({
+        status: 400,
+        message: `Operator '${op}' on json field '${fieldPath}' expects a scalar JSON value.`,
+      });
+    }
+    return value;
+  });
+};

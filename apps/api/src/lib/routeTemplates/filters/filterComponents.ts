@@ -10,12 +10,12 @@ import type { FieldMapEntry } from '@inixiative/json-rules';
 import {
   FIELD_REFERENCE_TOKEN_PATTERN,
   isValidFieldReferenceToken,
-  JSON_FIELD_OPERATORS,
 } from '@template/shared/bracketQuery';
-import { keyBy, mapValues } from 'lodash-es';
+import { mapValues } from 'lodash-es';
 import {
   type FieldValueType,
   fieldFilterCapability,
+  JSON_FILTER_OPERATORS,
   type OperatorFieldFilterCapability,
   type OperatorOperand,
 } from '#/lib/prisma/fieldFilterCapability';
@@ -35,19 +35,25 @@ export const fieldReferenceSchema = z
 const MODE_SCHEMA = z.enum(['default', 'insensitive']);
 const NUMERIC_VALUE_SCHEMA = z.union([z.string(), z.number()]);
 
-// JSON operator values: the backend buildJsonWhere accepts non-string scalars
-// (null→provider json-null, booleans, numbers) in addition to strings, so the
-// schema must not reject those.
+// JSON equality operator values (`equals` / `not`): buildJsonWhere accepts scalar JSON values
+// (null → provider json-null, booleans, numbers, strings); string_* operators take strings only.
 const JSON_VALUE = z.union([z.string(), z.boolean(), z.number(), z.null()]);
 
-// Open-ended JSON filter — its own shared $ref. `path` is string|string[] to cover
-// both providers (MySQL string, Postgres array); server translates per provider.
+// Open-ended JSON filter — its own shared $ref, driven by JSON_FILTER_OPERATORS. `path` is
+// string|string[] to cover both providers (MySQL string, Postgres array); server translates per
+// provider and requires at least one value operator alongside `path`.
 export const jsonFilterSchema = z
   .object({
     path: z.union([z.string(), z.array(z.string())]).optional(),
-    ...mapValues(keyBy(JSON_FIELD_OPERATORS), () => JSON_VALUE.optional()),
+    ...mapValues(JSON_FILTER_OPERATORS, (operand) =>
+      (operand.valueKind === 'string' ? z.string() : JSON_VALUE).optional(),
+    ),
   })
   .strict()
+  .refine(
+    (value) => Object.entries(value).some(([key, val]) => key !== 'path' && val !== undefined),
+    "Json filter requires an operator alongside 'path'",
+  )
   .openapi('JsonFilter');
 
 const valueSchema = (
@@ -82,7 +88,7 @@ const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodT
   const objectSchema = z.object(shape).strict();
   return capability.acceptsMode
     ? objectSchema.refine(
-        (value) => Object.keys(value).some((key) => key !== 'mode'),
+        (value) => Object.entries(value).some(([key, val]) => key !== 'mode' && val !== undefined),
         "Filter requires an operator alongside 'mode'",
       )
     : objectSchema;

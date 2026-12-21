@@ -13,7 +13,7 @@ export const RELATION_OPERATORS = ['some', 'every', 'none', 'is', 'isNot'] as co
 // enclosing AND and flattens into it, OR is not and must stay one condition.
 export const COMBINATOR_OPERATORS = ['AND', 'OR'] as const;
 
-export const ARRAY_FIELD_OPERATORS = ['in', 'notIn'] as const;
+export const ARRAY_FIELD_OPERATORS = ['in', 'notIn', 'hasSome', 'hasEvery'] as const;
 
 export const SCALAR_FIELD_OPERATORS = [
   'contains',
@@ -25,20 +25,16 @@ export const SCALAR_FIELD_OPERATORS = [
   'startsWith',
   'endsWith',
   'not',
+  'has',
+  'isEmpty',
 ] as const;
-
-export const LIST_FIELD_OPERATORS = ['has', 'hasSome', 'hasEvery', 'isEmpty'] as const;
 
 // Scalar/enum operators that accept a same-model field reference (`[@]`).
 // Pattern operators (`contains`/`startsWith`/`endsWith`) are excluded because Prisma compiles
 // field-reference pattern filters to LIKE where the referenced field's `%`/`_` act as wildcards.
 export const FIELD_REFERENCE_OPERATORS = ['equals', 'not', 'lt', 'lte', 'gt', 'gte'] as const;
 
-export const FIELD_OPERATORS = [
-  ...ARRAY_FIELD_OPERATORS,
-  ...SCALAR_FIELD_OPERATORS,
-  ...LIST_FIELD_OPERATORS,
-] as const;
+export const FIELD_OPERATORS = [...ARRAY_FIELD_OPERATORS, ...SCALAR_FIELD_OPERATORS] as const;
 
 // Value operators for Json fields (bracket grammar). `path` is a selector, not a
 // value op, so it's handled separately. Translating these into a Prisma JSON where

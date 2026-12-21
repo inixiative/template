@@ -30,4 +30,21 @@ describe('buildJsonWhere (Postgres)', () => {
     expect(buildJsonWhere({ equals: null }, 'meta')).toEqual({ equals: Prisma.AnyNull });
     expect(buildJsonWhere({ not: null }, 'meta')).toEqual({ not: Prisma.AnyNull });
   });
+
+  it('rejects null and non-strings on string_* pattern operators', () => {
+    for (const op of ['string_contains', 'string_starts_with', 'string_ends_with'] as const) {
+      expect(() => buildJsonWhere({ [op]: null }, 'meta')).toThrow(/expects a string value/);
+      expect(() => buildJsonWhere({ [op]: 123 }, 'meta')).toThrow(/expects a string value/);
+      expect(() => buildJsonWhere({ [op]: true }, 'meta')).toThrow(/expects a string value/);
+    }
+  });
+
+  it('rejects path-only filters and non-scalar equals/not values', () => {
+    expect(() => buildJsonWhere({ path: ['a'] }, 'meta')).toThrow(
+      /requires an operator alongside 'path'/,
+    );
+    expect(() => buildJsonWhere({ equals: { nested: 'x' } }, 'meta')).toThrow(
+      /expects a scalar JSON value/,
+    );
+  });
 });

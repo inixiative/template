@@ -92,7 +92,7 @@ const COERCERS: Record<string, Coercer> = {
   // handled by buildJsonWhere, not coercion — pass through unchanged.
 };
 
-export const kindLabel = (field: FieldEntry): string =>
+export const fieldTypeLabel = (field: FieldEntry): string =>
   field.kind === 'enum' ? 'enum' : field.type;
 
 export const coerceBooleanValue = (value: unknown): boolean => COERCERS.Boolean(value) as boolean;
@@ -105,14 +105,14 @@ export const coerceValueForField = (field: FieldEntry, value: unknown): unknown 
     if (field.kind === 'scalar' && field.type === 'Boolean') return value;
     throw makeError({
       status: 400,
-      message: `Cannot coerce ${JSON.stringify(value)} to ${kindLabel(field)}`,
+      message: `Cannot coerce ${JSON.stringify(value)} to ${fieldTypeLabel(field)}`,
     });
   }
   if (field.kind === 'enum') {
     if (typeof value === 'string') return value;
     throw makeError({
       status: 400,
-      message: `Cannot coerce ${JSON.stringify(value)} to ${kindLabel(field)}`,
+      message: `Cannot coerce ${JSON.stringify(value)} to ${fieldTypeLabel(field)}`,
     });
   }
   if (field.kind !== 'scalar') return value; // relations pass through

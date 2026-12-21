@@ -388,6 +388,26 @@ describe('buildWhereClause', () => {
       ).toThrow(/does not accept null/);
     });
 
+    it('splits a NULL member out of `in` inside nested to-many and to-one relations', () => {
+      expect(
+        buildWhereClause({
+          filterLens: {
+            parent: lensFor('Organization'),
+            root: { relations: { contacts: { picks: ['label'] } } },
+          },
+          searchFields: { contacts: { some: { label: { in: ['a', null] } } } },
+        }),
+      ).toEqual({
+        AND: [
+          {
+            contacts: {
+              some: { AND: [{ OR: [{ label: { in: ['a'] } }, { label: null }] }] },
+            },
+          },
+        ],
+      });
+    });
+
     it('splits multi-operator list filters into ANDed single-operator clauses without clobbering sibling AND groups', () => {
       const lens = {
         parent: lensFor('EmailTemplate'),
@@ -1310,7 +1330,15 @@ describe('buildWhereClause', () => {
           skipFieldValidation: true,
           searchFields: { label: { is: { some: { equals: { $field: 'valueKey' } } } } },
         }),
-      ).toThrow(/Invalid search field: label\.some/);
+      ).toThrow(/Operator 'is' is not valid for field 'label' \(String\)/);
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          skipFieldValidation: true,
+          searchFields: { label: { some: { foo: 'bar' } } },
+        }),
+      ).toThrow(/Operator 'some' is not valid for field 'label' \(String\)/);
     });
   });
 });

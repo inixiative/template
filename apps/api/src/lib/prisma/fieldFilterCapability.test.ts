@@ -7,7 +7,6 @@ describe('fieldFilterCapability', () => {
     const nullable = fieldFilterCapability({ ...scalarField('String'), isRequired: false });
     expect(nullable?.kind).toBe('scalar');
     if (!nullable || nullable.kind === 'json') throw new Error('expected scalar capability');
-    expect(nullable.isList).toBe(false);
     expect(nullable.valueType).toBe('string');
     expect(nullable.acceptsMode).toBe(true);
     expect(nullable.bare).toEqual({ operator: 'contains', valueTypes: ['string', 'null'] });
@@ -83,7 +82,6 @@ describe('fieldFilterCapability', () => {
   it('models scalar and enum lists with Prisma list operators and no field references', () => {
     const stringList = fieldFilterCapability({ ...scalarField('String'), isList: true });
     if (!stringList || stringList.kind === 'json') throw new Error('expected list capability');
-    expect(stringList.isList).toBe(true);
     expect(stringList.acceptsMode).toBe(false);
     expect(stringList.bare).toEqual({ operator: 'has', valueTypes: ['string', 'null'] });
     expect(Object.keys(stringList.operators)).toEqual([
@@ -102,7 +100,6 @@ describe('fieldFilterCapability', () => {
     });
     if (!enumList || enumList.kind === 'json') throw new Error('expected enum list capability');
     expect(enumList.kind).toBe('enum');
-    expect(enumList.isList).toBe(true);
     expect(enumList.enumValues).toEqual(['platform', 'activity']);
     expect(enumList.bare).toEqual({ operator: 'has', valueTypes: ['enum', 'null'] });
   });
@@ -118,10 +115,12 @@ describe('fieldFilterCapability', () => {
     expect(requiredEnum.operators.equals.acceptsNull).toBe(false);
     expect(requiredEnum.operators.in.acceptsNullElement).toBe(false);
 
-    expect(fieldFilterCapability({ ...scalarField('Json'), isRequired: true })).toEqual({
-      kind: 'json',
-      bare: { operator: 'equals', valueTypes: ['boolean', 'null'] },
-    });
+    const jsonCap = fieldFilterCapability({ ...scalarField('Json'), isRequired: true });
+    expect(jsonCap?.kind).toBe('json');
+    if (!jsonCap || jsonCap.kind !== 'json') throw new Error('expected json capability');
+    expect(jsonCap.bare).toEqual({ operator: 'equals', valueTypes: ['boolean', 'null'] });
+    expect(jsonCap.operators.equals).toEqual({ valueKind: 'json', acceptsNull: true });
+    expect(jsonCap.operators.string_contains).toEqual({ valueKind: 'string', acceptsNull: false });
     expect(fieldFilterCapability({ ...scalarField('Json'), isList: true })).toBeUndefined();
     expect(fieldFilterCapability(scalarField('Bytes'))).toBeUndefined();
     expect(fieldFilterCapability(relationField('User'))).toBeUndefined();

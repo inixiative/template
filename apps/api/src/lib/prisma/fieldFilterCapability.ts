@@ -1,7 +1,11 @@
 import { type FieldEntry, own } from '@inixiative/field-map';
 import { type FieldMapEntry, NUMERIC_KINDS } from '@inixiative/json-rules';
 import { dialect } from '@template/db/lens';
-import { isArrayFieldOperator, isFieldReferenceOperator } from '@template/shared/bracketQuery';
+import {
+  isArrayFieldOperator,
+  isFieldReferenceOperator,
+  type JsonFieldOperator,
+} from '@template/shared/bracketQuery';
 import { keyBy, mapValues } from 'lodash-es';
 
 /**
@@ -21,6 +25,11 @@ export type OperatorOperand = {
   readonly acceptsFieldReference: boolean;
 };
 
+export type JsonOperatorOperand = {
+  readonly valueKind: 'json' | 'string';
+  readonly acceptsNull: boolean;
+};
+
 export type BareValueCapability = {
   readonly operator: string;
   readonly valueTypes: readonly (FieldValueType | 'null')[];
@@ -28,12 +37,12 @@ export type BareValueCapability = {
 
 export type JsonFieldFilterCapability = {
   readonly kind: 'json';
+  readonly operators: Readonly<Record<JsonFieldOperator, JsonOperatorOperand>>;
   readonly bare: BareValueCapability;
 };
 
 export type OperatorFieldFilterCapability = {
   readonly kind: 'scalar' | 'enum';
-  readonly isList: boolean;
   readonly valueType: FieldValueType;
   readonly operators: Readonly<Record<string, OperatorOperand>>;
   readonly bare: BareValueCapability;
@@ -43,14 +52,23 @@ export type OperatorFieldFilterCapability = {
 
 export type FieldFilterCapability = JsonFieldFilterCapability | OperatorFieldFilterCapability;
 
+export const JSON_FILTER_OPERATORS: Readonly<Record<JsonFieldOperator, JsonOperatorOperand>> = {
+  equals: { valueKind: 'json', acceptsNull: true },
+  not: { valueKind: 'json', acceptsNull: true },
+  string_contains: { valueKind: 'string', acceptsNull: false },
+  string_starts_with: { valueKind: 'string', acceptsNull: false },
+  string_ends_with: { valueKind: 'string', acceptsNull: false },
+};
+
 const ENUM_OPERATOR_NAMES = ['equals', 'in', 'notIn', 'not'] as const;
+const NUMERIC_OPERATOR_NAMES = ['equals', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not'] as const;
 
 const SCALAR_OPERATOR_NAMES_BY_TYPE: Record<string, readonly string[]> = {
   String: ['contains', 'startsWith', 'endsWith', 'equals', 'in', 'notIn', 'not'],
-  Int: ['equals', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not'],
-  BigInt: ['equals', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not'],
-  Float: ['equals', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not'],
-  Decimal: ['equals', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'not'],
+  Int: NUMERIC_OPERATOR_NAMES,
+  BigInt: NUMERIC_OPERATOR_NAMES,
+  Float: NUMERIC_OPERATOR_NAMES,
+  Decimal: NUMERIC_OPERATOR_NAMES,
   DateTime: ['equals', 'gt', 'gte', 'lt', 'lte', 'not'],
   Boolean: ['equals', 'not'],
 };
@@ -138,52 +156,44 @@ const bareValueTypes = (
   acceptsNull: boolean,
 ): readonly (FieldValueType | 'null')[] => (acceptsNull ? [valueType, 'null'] : [valueType]);
 
-// Single source of truth for per-field filter capabilities, consumed by both runtime
-// `buildWhereClause` and OpenAPI/Zod `filterComponents` so schema and execution never drift.
+// Single source of truth for per-field filter capabilities, consumed by runtime
+// (`buildWhereClause`, `jsonFilter`) and OpenAPI/Zod (`filterComponents`) so schema and
+// execution never drift.
 export const fieldFilterCapability = (
   field: FieldEntry | FieldMapEntry,
 ): FieldFilterCapability | undefined => {
-  if (field.kind === 'object') return undefined;
-
-  const acceptsNull = !field.isRequired;
+  if (field.kind !== 'scalar' && field.kind !== 'enum') return undefined;
 
   if (field.kind === 'scalar' && field.type === 'Json') {
     if (field.isList) return undefined;
     return {
       kind: 'json',
+      operators: JSON_FILTER_OPERATORS,
       bare: { operator: 'equals', valueTypes: ['boolean', 'null'] },
     };
   }
 
   if (field.isList) {
     if (!dialect.supportsScalarListSearch) return undefined;
-    if (field.kind === 'enum') {
-      return {
-        kind: 'enum',
-        isList: true,
-        valueType: 'enum',
-        operators: LIST_OPERATORS,
-        bare: { operator: 'has', valueTypes: ['enum', 'null'] },
-        acceptsMode: false,
-        enumValues: 'values' in field ? field.values : undefined,
-      };
+    if (field.kind === 'scalar' && !own(SCALAR_OPERATOR_NAMES_BY_TYPE, field.type)) {
+      return undefined;
     }
-    if (!own(SCALAR_OPERATOR_NAMES_BY_TYPE, field.type)) return undefined;
-    const valueType = scalarValueType(field.type);
+    const valueType: FieldValueType = field.kind === 'enum' ? 'enum' : scalarValueType(field.type);
     return {
-      kind: 'scalar',
-      isList: true,
+      kind: field.kind,
       valueType,
       operators: LIST_OPERATORS,
       bare: { operator: 'has', valueTypes: [valueType, 'null'] },
       acceptsMode: false,
+      ...(field.kind === 'enum' && 'values' in field ? { enumValues: field.values } : {}),
     };
   }
+
+  const acceptsNull = !field.isRequired;
 
   if (field.kind === 'enum') {
     return {
       kind: 'enum',
-      isList: false,
       valueType: 'enum',
       operators: acceptsNull ? NULLABLE_ENUM_OPERATORS : REQUIRED_ENUM_OPERATORS,
       bare: { operator: 'equals', valueTypes: bareValueTypes('enum', acceptsNull) },
@@ -200,7 +210,6 @@ export const fieldFilterCapability = (
   const valueType = scalarValueType(field.type);
   return {
     kind: 'scalar',
-    isList: false,
     valueType,
     operators,
     bare: {

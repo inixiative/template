@@ -22,7 +22,7 @@ export type FieldReferenceContext = {
   skipFieldValidation: boolean;
 };
 
-const typeLabel = (field: FieldEntry): string =>
+const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
 
 const modelAtPrefix = (rootModel: ModelName, relationPrefix: string): ModelName => {
@@ -97,7 +97,7 @@ export const validateAndTransformFieldReference = (
   if (field.kind !== targetField.kind || field.type !== targetField.type || targetField.isList) {
     throw makeError({
       status: 400,
-      message: `Field reference '${targetPath}' (${typeLabel(targetField)}) does not match '${fieldPath}' (${typeLabel(field)}).`,
+      message: `Field reference '${targetPath}' (${fieldTypeLabelWithEnum(targetField)}) does not match '${fieldPath}' (${fieldTypeLabelWithEnum(field)}).`,
     });
   }
 

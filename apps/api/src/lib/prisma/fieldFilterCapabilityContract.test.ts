@@ -14,7 +14,14 @@ import {
 type ContractCase = {
   readonly name: string;
   readonly lens: LensNarrowing;
-  readonly model: 'user' | 'setting' | 'emailTemplate' | 'entitlement' | 'contact';
+  readonly model:
+    | 'user'
+    | 'setting'
+    | 'emailTemplate'
+    | 'entitlement'
+    | 'contact'
+    | 'organization'
+    | 'organizationUser';
   readonly input: BracketQueryRecord;
   readonly expectAccepted: boolean;
 };
@@ -52,6 +59,16 @@ const entitlementLens: LensNarrowing = {
 const contactLens: LensNarrowing = {
   parent: lensFor('Contact'),
   root: { picks: ['permissionRules', 'acceptedKinds', 'deliverability'] },
+};
+
+const organizationLens: LensNarrowing = {
+  parent: lensFor('Organization'),
+  root: { relations: { contacts: { picks: ['label'] } } },
+};
+
+const organizationUserLens: LensNarrowing = {
+  parent: lensFor('OrganizationUser'),
+  root: { relations: { user: { picks: ['name'] } } },
 };
 
 const CONTRACT_CASES: readonly ContractCase[] = [
@@ -403,6 +420,49 @@ const CONTRACT_CASES: readonly ContractCase[] = [
     model: 'contact',
     input: { permissionRules: 'plain' },
     expectAccepted: false,
+  },
+  {
+    name: 'Contact.permissionRules rejects null on string_contains',
+    lens: contactLens,
+    model: 'contact',
+    input: { permissionRules: { string_contains: null } },
+    expectAccepted: false,
+  },
+  {
+    name: 'Contact.permissionRules rejects [$] number on string_contains',
+    lens: contactLens,
+    model: 'contact',
+    input: { permissionRules: { string_contains: 123 } },
+    expectAccepted: false,
+  },
+  {
+    name: 'Contact.permissionRules rejects path-only filter',
+    lens: contactLens,
+    model: 'contact',
+    input: { permissionRules: { path: ['a'] } },
+    expectAccepted: false,
+  },
+  {
+    name: 'Contact.permissionRules rejects nested object on equals',
+    lens: contactLens,
+    model: 'contact',
+    input: { permissionRules: { equals: { nested: 'x' } } },
+    expectAccepted: false,
+  },
+  // Nested relation null-in-`in` lowering
+  {
+    name: 'Organization.contacts.some.label in with concrete value and null',
+    lens: organizationLens,
+    model: 'organization',
+    input: { contacts: { some: { label: { in: ['primary', null] } } } },
+    expectAccepted: true,
+  },
+  {
+    name: 'OrganizationUser.user.name in with only null (to-one relation)',
+    lens: organizationUserLens,
+    model: 'organizationUser',
+    input: { user: { name: { in: [null] } } },
+    expectAccepted: true,
   },
 ];
 

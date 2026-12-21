@@ -24,7 +24,7 @@ import {
 import { castArray, mapValues } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { buildSearchPath } from '#/lib/prisma/buildSearchPath';
-import { coerceBooleanValue, coerceValueForField, kindLabel } from '#/lib/prisma/coerceValue';
+import { coerceBooleanValue, coerceValueForField, fieldTypeLabel } from '#/lib/prisma/coerceValue';
 import { escapeLikePattern } from '#/lib/prisma/escapeLikePattern';
 import {
   type FieldFilterCapability,
@@ -58,20 +58,6 @@ type BuildWhereOptions = {
 
 const isPrimitive = (v: unknown): v is BracketQueryPrimitive =>
   typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null;
-
-// Prisma rejects a NULL member inside `in` (a typed `Int | Null` array is invalid). When the bracket
-// query carries one (`[in][:]=null`), pull the NULL out so it can be OR'd back as `{ field: null }` —
-// the only way to match concrete values PLUS NULL in one filter.
-const splitNullFromInClause = (
-  value: BracketQueryValue | undefined,
-): { clause: BracketQueryValue | undefined; orNull: boolean } => {
-  if (!isBracketQueryRecord(value)) return { clause: value, orNull: false };
-  const record = value as BracketQueryRecord;
-  if (!Array.isArray(record.in) || !record.in.includes(null)) {
-    return { clause: value, orNull: false };
-  }
-  return { clause: { ...record, in: record.in.filter((v) => v !== null) }, orNull: true };
-};
 
 const MAX_COMBINATOR_CHILDREN = 25;
 
@@ -131,7 +117,7 @@ const wrapBareValue = (
   if (!capability) {
     throw makeError({
       status: 400,
-      message: `Field '${fieldPath}' (${kindLabel(field)}) does not support bare values.`,
+      message: `Field '${fieldPath}' (${fieldTypeLabel(field)}) does not support bare values.`,
     });
   }
   if (capability.kind === 'json') {
@@ -147,7 +133,7 @@ const wrapBareValue = (
     if (!capability.bare.valueTypes.includes('null')) {
       throw makeError({
         status: 400,
-        message: `Field '${fieldPath}' (${kindLabel(field)}) does not accept null.`,
+        message: `Field '${fieldPath}' (${fieldTypeLabel(field)}) does not accept null.`,
       });
     }
     return { equals: null };
@@ -164,12 +150,6 @@ const transformOperatorValue = (
   fieldReferenceContext: FieldReferenceContext,
 ): Record<string, unknown> => {
   const validOps = capability ? Object.keys(capability.operators) : [];
-  if (Object.keys(value).every((key) => key === 'mode')) {
-    throw makeError({
-      status: 400,
-      message: `Filter on '${fieldPath}' requires an operator alongside 'mode'.`,
-    });
-  }
 
   const coerced = mapValues(value, (opValue, op) => {
     if (
@@ -183,14 +163,14 @@ const transformOperatorValue = (
     if (!operand) {
       throw makeError({
         status: 400,
-        message: `Operator '${op}' is not valid for field '${fieldPath}' (${kindLabel(field)}). Valid: ${validOps.join(', ')}.`,
+        message: `Operator '${op}' is not valid for field '${fieldPath}' (${fieldTypeLabel(field)}). Valid: ${validOps.join(', ')}.`,
       });
     }
     if (isBracketFieldReference(opValue)) {
       if (!operand.acceptsFieldReference) {
         throw makeError({
           status: 400,
-          message: `Operator '${op}' on field '${fieldPath}' (${kindLabel(field)}) does not support field references.`,
+          message: `Operator '${op}' on field '${fieldPath}' (${fieldTypeLabel(field)}) does not support field references.`,
         });
       }
       // Prisma applies `mode: 'insensitive'` to the whole StringFilter (including FieldRef equality,
@@ -214,36 +194,21 @@ const transformOperatorValue = (
       return coerceBooleanValue(opValue);
     }
     if (operand.cardinality === 'many') {
-      if (opValue === null) {
-        if (operand.acceptsNull) return null;
-        if (operand.acceptsNullElement) return [null];
-        throw makeError({
-          status: 400,
-          message: `Operator '${op}' on field '${fieldPath}' does not accept null.`,
-        });
-      }
-      if (Array.isArray(opValue)) {
-        if (opValue.some((item) => !isPrimitive(item))) {
-          throw makeError({
-            status: 400,
-            message: `Operator '${op}' on field '${fieldPath}' expects scalar values.`,
-          });
-        }
-        if (!operand.acceptsNullElement && opValue.includes(null)) {
-          throw makeError({
-            status: 400,
-            message: `Operator '${op}' on field '${fieldPath}' does not accept null values.`,
-          });
-        }
-        return coerceValueForField(field, opValue);
-      }
-      if (!isPrimitive(opValue)) {
+      if (opValue === null && operand.acceptsNull) return null;
+      const items = castArray<unknown>(opValue);
+      if (items.some((item) => !isPrimitive(item))) {
         throw makeError({
           status: 400,
           message: `Operator '${op}' on field '${fieldPath}' expects scalar values.`,
         });
       }
-      return [coerceValueForField(field, opValue)];
+      if (!operand.acceptsNullElement && items.includes(null)) {
+        throw makeError({
+          status: 400,
+          message: `Operator '${op}' on field '${fieldPath}' does not accept null values.`,
+        });
+      }
+      return coerceValueForField(field, items);
     }
     if (!isPrimitive(opValue)) {
       throw makeError({
@@ -284,11 +249,12 @@ const validateEnumValues = (
   capability?: OperatorFieldFilterCapability,
 ): void => {
   if (!allowed) return;
-  const candidates = isBracketQueryRecord(value)
-    ? Object.entries(value)
-        .filter(([op]) => !capability || own(capability.operators, op)?.valueKind === 'field')
-        .flatMap(([, v]) => castArray(v))
-    : [value];
+  const candidates =
+    isBracketQueryRecord(value) && capability
+      ? Object.entries(value)
+          .filter(([op]) => own(capability.operators, op)?.valueKind === 'field')
+          .flatMap(([, v]) => castArray(v))
+      : [value];
   for (const candidate of candidates) {
     if (candidate === null || candidate === undefined || isBracketFieldReference(candidate))
       continue;
@@ -314,6 +280,10 @@ const validateAndTransformSearchFields = (
     throw makeError({ status: 400, message: 'Search query nesting too deep (max 10 levels)' });
 
   const result: BracketQueryRecord = {};
+  const appendAnd = (clauses: Record<string, unknown>[]) => {
+    const existing = Array.isArray(result.AND) ? result.AND : [];
+    result.AND = [...existing, ...clauses] as unknown as BracketQueryValue;
+  };
 
   for (const [key, value] of Object.entries(obj)) {
     if (value === undefined) continue;
@@ -321,21 +291,22 @@ const validateAndTransformSearchFields = (
     // Combinators group clauses and name no field, so they do NOT extend the path — children
     // resolve against the same prefix, and the per-leaf whitelist still applies inside each.
     if (isCombinator(key)) {
-      const existing = key === 'AND' && Array.isArray(result.AND) ? result.AND : [];
-      result[key] = [
-        ...existing,
-        ...indexedChildren(key, value).map((child) =>
-          validateAndTransformSearchFields(
-            child,
-            searchableFields,
-            skipFieldValidation,
-            model,
-            enumValuesAt,
-            prefix,
-            depth + 1,
-          ),
+      const transformedChildren = indexedChildren(key, value).map((child) =>
+        validateAndTransformSearchFields(
+          child,
+          searchableFields,
+          skipFieldValidation,
+          model,
+          enumValuesAt,
+          prefix,
+          depth + 1,
         ),
-      ] as unknown as BracketQueryValue;
+      );
+      if (key === 'AND') {
+        appendAnd(transformedChildren);
+      } else {
+        result[key] = transformedChildren as unknown as BracketQueryValue;
+      }
       continue;
     }
 
@@ -399,11 +370,15 @@ const validateAndTransformSearchFields = (
       });
     }
 
-    // Resolve the field and its capability once so Json, scalar/enum/list operators,
-    // and relation filters dispatch cleanly without parallel checks.
+    // When `field` resolves from `prismaMap`, dispatch strictly on `field.kind` so wire key names
+    // never hijack a scalar into relation traversal or a relation into scalar operator parsing.
+    // Only fall back to key-name heuristics when `!field` (unknown/synthetic path under bypass).
     const schemaPath = stripRelationOperators(currentPath);
     const field = fieldAtPath(prismaMap, model, schemaPath);
     const capability = field ? fieldFilterCapability(field) : undefined;
+    const hasRelationOp = keys.some(isRelationOperator);
+    const hasFieldOp = keys.some(isFieldOperator);
+
     if (capability?.kind === 'json') {
       if (!skipFieldValidation && !searchableFields.includes(currentPath)) {
         throw makeError({
@@ -415,10 +390,8 @@ const validateAndTransformSearchFields = (
       continue;
     }
 
-    const hasRelationOp = keys.some(isRelationOperator);
-    const hasFieldOp = keys.some(isFieldOperator);
-
-    if (hasRelationOp) {
+    const isRelationBranch = field ? field.kind === 'object' && hasRelationOp : hasRelationOp;
+    if (isRelationBranch) {
       if (
         !skipFieldValidation &&
         !searchableFields.some((f) => f === currentPath || f.startsWith(`${currentPath}.`))
@@ -457,7 +430,8 @@ const validateAndTransformSearchFields = (
       continue;
     }
 
-    if ((field && field.kind !== 'object') || hasFieldOp || keys.includes('mode')) {
+    const isOperatorLeaf = field ? field.kind !== 'object' : hasFieldOp || keys.includes('mode');
+    if (isOperatorLeaf) {
       if (!isValidPathNotation(currentPath)) {
         throw makeError({ status: 400, message: `Invalid search field: ${currentPath}` });
       }
@@ -467,13 +441,13 @@ const validateAndTransformSearchFields = (
           message: `Field '${currentPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
         });
       }
+      if (keys.every((k) => k === 'mode')) {
+        throw makeError({
+          status: 400,
+          message: `Filter on '${currentPath}' requires an operator alongside 'mode'.`,
+        });
+      }
       if (!field) {
-        if (keys.every((k) => k === 'mode')) {
-          throw makeError({
-            status: 400,
-            message: `Filter on '${currentPath}' requires an operator alongside 'mode'.`,
-          });
-        }
         if (hasBracketFieldReference(value)) {
           throw makeError({
             status: 400,
@@ -493,15 +467,21 @@ const validateAndTransformSearchFields = (
       if (field.kind === 'enum') {
         validateEnumValues(value, enumValuesAt(schemaPath), currentPath, capability);
       }
+      // why: Prisma rejects a NULL member inside `in` (`String | Null` array), so pull NULL out
+      // into an OR clause at the leaf (covering top-level, combinator, and nested relation leaves).
+      if (Array.isArray(operatorValue.in) && operatorValue.in.includes(null)) {
+        const clauseWithoutNull = {
+          ...operatorValue,
+          in: operatorValue.in.filter((item) => item !== null),
+        };
+        appendAnd([{ OR: [{ [key]: clauseWithoutNull }, { [key]: null }] }]);
+        continue;
+      }
       // why: Prisma 7 list filters (*NullableListFilter) accept at most one operator per object,
       // so split multi-operator list filters into ANDed single-operator clauses on the same node.
       const operatorEntries = Object.entries(operatorValue);
       if (field.isList && operatorEntries.length > 1) {
-        const existingAnd = Array.isArray(result.AND) ? result.AND : [];
-        result.AND = [
-          ...existingAnd,
-          ...operatorEntries.map(([op, opVal]) => ({ [key]: { [op]: opVal } })),
-        ] as unknown as BracketQueryValue;
+        appendAnd(operatorEntries.map(([op, opVal]) => ({ [key]: { [op]: opVal } })));
       } else {
         result[key] = operatorValue;
       }
@@ -530,7 +510,7 @@ const allOf = (conditions: Record<string, unknown>[]): Record<string, unknown> =
 
 // One transformed record → the conditions it contributes, which the caller ANDs together.
 // Combinator children recurse through here rather than being pushed raw, so a grouped leaf gets
-// the same null-in-`in` split and orNull treatment a top-level leaf gets.
+// the same orNull treatment a top-level leaf gets.
 //
 // AND is the ONLY combinator associative with the caller's AND, so it alone flattens into the
 // caller's list. Every other combinator contributes exactly one condition, whose arms are each
@@ -553,11 +533,10 @@ const toConditions = (
       }
       continue;
     }
-    const { clause, orNull } = splitNullFromInClause(value);
-    if (orNull || orNullFields.includes(key)) {
-      out.push({ OR: [{ [key]: clause }, { [key]: null }] });
+    if (orNullFields.includes(key) && value !== null) {
+      out.push({ OR: [{ [key]: value }, { [key]: null }] });
     } else {
-      out.push({ [key]: clause });
+      out.push({ [key]: value });
     }
   }
 

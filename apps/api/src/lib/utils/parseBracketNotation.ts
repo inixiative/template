@@ -62,14 +62,12 @@ export const parseBracketNotation = (url: string, rootKey?: string): BracketQuer
     if (!VALID_BRACKET_KEY_PATTERN.test(key)) {
       throw makeError({
         status: 400,
-        message: `Invalid query parameter '${key}' in '${root || rootKey || key}'.`,
+        message: `Invalid query parameter '${key}' in '${root || key}'.`,
       });
     }
 
     const rawKeys = key.match(/[^[\]]+/g) as string[];
-    const forbiddenSegment = rawKeys.find(
-      (segment) => FORBIDDEN_BRACKET_SEGMENTS.has(segment) || segment === '$field',
-    );
+    const forbiddenSegment = rawKeys.find((segment) => FORBIDDEN_BRACKET_SEGMENTS.has(segment));
     if (forbiddenSegment) {
       throw makeError({
         status: 400,

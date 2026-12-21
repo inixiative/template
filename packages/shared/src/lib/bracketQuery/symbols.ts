@@ -23,11 +23,13 @@ export const BRACKET_FIELD_REFERENCE_SEGMENT = '@';
 
 export type BracketFieldReference = { readonly $field: string };
 
-// Prototype-chain keys rejected anywhere in bracket paths or field-reference tokens.
+// Prototype-chain keys and internal sentinel segments rejected anywhere in bracket paths
+// or field-reference tokens.
 export const FORBIDDEN_BRACKET_SEGMENTS: ReadonlySet<string> = new Set([
   '__proto__',
   'constructor',
   'prototype',
+  '$field',
 ]);
 
 export const FIELD_REFERENCE_TOKEN_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;

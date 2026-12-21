@@ -485,7 +485,7 @@ If you need relation data, pass `include` in the options first. In many cases th
 
 **What paginate() handles automatically:**
 - Reads `page`, `pageSize` from query params
-- Reads `search`, `searchFields` from bracket notation (parsed in prepareRequestMiddleware)
+- Reads `search`, `searchFields` from bracket notation (parsed post-auth via `searchFieldsFromContext`)
 - Reads `filterLens` from route context (set by middleware) — used for picks-based whitelist + server-side where
 - Reads `orderBy` from query and parses it
 - Appends `{ id: desc }` as stable pagination tiebreaker
@@ -549,9 +549,9 @@ Indices are required — repeated keys merge, so siblings need them to stay dist
 
 The two combinators differ in one place. `AND` is associative with the enclosing `AND`, so its groups flatten into it. `OR` is not, so it stays one condition whose arms are each group's own leaves AND'd together. Nest them freely on the wire; the typed `searchFields` schema advertises only one level, because each advertised level multiplies the inlined shape across every read route's OpenAPI doc.
 
-**Supported operators:** `contains`, `startsWith`, `endsWith`, `equals`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `some`, `every`, `none`, `is`, `isNot`, plus the `AND` / `OR` combinators above.
+**Supported operators:** `contains`, `startsWith`, `endsWith`, `equals`, `not`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `has`, `hasSome`, `hasEvery`, `isEmpty` (list fields), `some`, `every`, `none`, `is`, `isNot`, plus the `AND` / `OR` combinators above.
 
-**Bare values default to the field's operator** — `searchFields[email]=foo` is shorthand for the field's default op (String → `contains`, others → `equals`). The leaf schema accepts either the bare value or the operator object.
+**Bare values default to the field's operator** — `searchFields[email]=foo` is shorthand for the field's default op (String → `contains`, scalar/enum lists → `has`, others → `equals`). The leaf schema accepts either the bare value or the operator object.
 
 **JSON fields** filter (not order) via their own operators: `path` (dotted string or array), `string_contains`, `string_starts_with`, `string_ends_with`, `equals`, `not`. The `path` shape is provider-specific (Postgres key array / MySQL JSONPath) — handled by `dialect` (`packages/db/src/lens/dialect.ts`, imported from `@template/db/lens`).
 ```
