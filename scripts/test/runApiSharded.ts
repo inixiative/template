@@ -169,7 +169,8 @@ const dropMatchingShardDatabases = async (sql: SQL) => {
   }
 };
 
-const adminSql = new SQL(adminUrl.toString());
+// why: Bun opens a pool's whole size (10) at once, and every worktree shares this server's 100.
+const adminSql = new SQL(adminUrl.toString(), { max: 1 });
 const runningProcs: Bun.Subprocess[] = [];
 let signalExitCode: number | null = null;
 let teardownPromise: Promise<void> | null = null;
