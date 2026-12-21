@@ -48,7 +48,7 @@ const embeddingTemplates = async (
     }
     frontier = next;
   }
-  return templates;
+  return [...new Map(templates.map((template) => [template.slug, template])).values()];
 };
 
 /**
@@ -60,13 +60,14 @@ export const validateDependents = async (
   savingTemplateSlug: string,
   ctx: OwnerScope,
   lensFor: LensForSlug,
+  expand = (mjml: string) => expandComponentTagsFromOwnerCascade(mjml, ctx),
 ): Promise<void> => {
   const broken: DependentTemplateIssue[] = [];
   for (const template of await embeddingTemplates([componentSlug], ctx)) {
     if (template.slug === savingTemplateSlug) continue;
     const lens = await lensFor(template.slug, ctx);
     if (!lens) continue;
-    const composed = await expandComponentTagsFromOwnerCascade(template.mjml, ctx);
+    const composed = await expand(template.mjml);
     const issues = [
       ...validateConditions(composed, { lens }),
       ...validateTokens(composed, { lens }),

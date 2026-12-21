@@ -22,6 +22,7 @@ import {
 import type { EmailClient, SendEmailOptions, SendEmailResult } from '@template/email/client/types';
 import { EmailProviderError } from '@template/email/errors/EmailProviderError';
 import { saveEmailTemplate } from '@template/email/render';
+import { omit } from 'lodash-es';
 import { emailRegistry, emailVerifier } from '#/lib/email';
 import { type DeliverEmailPayload, deliverEmailMessage } from '#/lib/email/deliverEmailMessage';
 
@@ -268,16 +269,26 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     recipientId: string,
     sender: DeliverEmailPayload['sender'] = { type: 'platform' },
     data: Record<string, unknown> = {},
-    extra: Pick<DeliverEmailPayload, 'targeting' | 'cc' | 'bcc'> = {},
+    extra: Pick<DeliverEmailPayload, 'targeting' | 'cc' | 'bcc'> & {
+      recipientContactId?: string;
+    } = {},
   ) => {
     const log = (
       await createCommunicationLog({
         senderModel: 'platform',
         address: `${recipientId}@example.com`,
+        ...(extra.recipientContactId && { recipientContactId: extra.recipientContactId }),
       })
     ).entity;
     await deliverEmailMessage(
-      { template, sender, recipientId, data, communicationLogId: log.id, ...extra },
+      {
+        template,
+        sender,
+        recipientId,
+        data,
+        communicationLogId: log.id,
+        ...omit(extra, 'recipientContactId'),
+      },
       { sleep },
     );
     return db.communicationLog.findUniqueOrThrow({ where: { id: log.id } });
@@ -337,13 +348,12 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
       { user, organization },
     );
     await createSpaceUser({ role: 'owner' }, { user, organization, space, organizationUser });
+    await saveTemplate('org-default-spaces', 'PLATFORM');
     await saveTemplate(
       'org-default-spaces',
       '{{#each recipient.spaceUsers as=m}}[{{m.space.name}}]{{/each}}',
       { ownerModel: 'Organization', organizationId: organization.id },
     );
-
-    await saveTemplate('org-default-spaces', 'PLATFORM');
 
     const row = await deliver('org-default-spaces', user.id, {
       type: 'Organization',
@@ -369,6 +379,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
       { role: 'viewer' },
       { user, organization, space: sibling, organizationUser },
     );
+    await saveTemplate('space-memberships', 'PLATFORM');
     await saveTemplate(
       'space-memberships',
       '{{#each recipient.spaceUsers as=m}}[{{m.space.name}}:{{m.role}}]{{/each}}',
@@ -392,13 +403,12 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     const { entity: space } = await createSpace({ name: 'Default Space' }, { organization });
     const { entity: user } = await createUser();
     await createOrganizationUser({ role: 'member' }, { user, organization });
+    await saveTemplate('space-default-org', 'PLATFORM');
     await saveTemplate(
       'space-default-org',
       '{{#each recipient.organizationUsers as=o}}[{{o.organization.name}}]{{/each}}',
       { ownerModel: 'Organization', organizationId: organization.id, inheritToSpaces: true },
     );
-
-    await saveTemplate('space-default-org', 'PLATFORM');
 
     const row = await deliver('space-default-org', user.id, {
       type: 'Space',
@@ -437,6 +447,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
       { role: 'owner' },
       { user, organization: other, space: foreign, organizationUser: otherUser },
     );
+    await saveTemplate('space-lens-org', 'PLATFORM');
     await saveTemplate(
       'space-lens-org',
       '{{#each recipient.organizationUsers as=o}}[{{o.organization.name}}:{{o.role}}]{{/each}}|{{#each recipient.spaceUsers as=m}}[{{m.space.name}}:{{m.role}}]{{/each}}',
@@ -478,6 +489,10 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     const inviteFrom = async (organizationName: string) => {
       const { entity: organization } = await createOrganization({ name: organizationName });
       const { entity: user } = await createUser();
+      const { entity: contact } = await createContact(
+        { ownerModel: 'User', userId: user.id },
+        { user },
+      );
       const { entity: inquiry } = await createInquiry({
         sourceModel: 'Organization',
         targetModel: 'User',
@@ -485,17 +500,22 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
         sourceOrganizationId: organization.id,
         targetUserId: user.id,
       });
-      return { organization, user, inquiry };
+      return { organization, user, contact, inquiry };
     };
 
     const saveOverride = (organizationId: string) =>
-      saveTemplate(INVITE, 'Join [{{data.sourceOrganization.name}}] as {{data.content.role}}', {
-        ownerModel: 'Organization',
-        organizationId,
-      });
+      saveTemplate(
+        INVITE,
+        'Join [{{data.sourceOrganization.name}}] as {{data.content.role}} {{system.unsubscribeUrl}}',
+        {
+          kind: 'activity',
+          ownerModel: 'Organization',
+          organizationId,
+        },
+      );
 
     it("an organization's override renders its own organization's name, read when the send runs", async () => {
-      const { organization, user, inquiry } = await inviteFrom('Inviting Org');
+      const { organization, user, contact, inquiry } = await inviteFrom('Inviting Org');
       await saveOverride(organization.id);
 
       const row = await deliver(
@@ -503,6 +523,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
         user.id,
         { type: 'Organization', organizationId: organization.id },
         { id: inquiry.id, sourceOrganization: { name: 'Queued Name' } },
+        { recipientContactId: contact.id },
       );
 
       expect(row.status).toBe(CommunicationStatus.sent);

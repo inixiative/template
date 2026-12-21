@@ -10,6 +10,7 @@ import type {
   EmailOwnerModel,
   EmailTemplate,
 } from '@template/db/generated/client/client';
+import { TokenValidationError } from '@template/email/errors/TokenValidationError';
 import { visitTemplateBlocks } from '@template/email/render/conditionParser';
 import { decomposeNodes } from '@template/email/render/decompose';
 import { expandComponentTagsFromOwnerCascade } from '@template/email/render/expandComponentTags';
@@ -21,6 +22,8 @@ import type { OwnerScope } from '@template/email/render/types';
 import { upsertEmailTemplateRowAtOwnerScope } from '@template/email/render/upsertEmailTemplateRowAtOwnerScope';
 import { validateDependents } from '@template/email/render/validateDependents';
 import type { EmailLens } from '@template/email/rules';
+import { assertNoOverrideIsPinnedToChangingKind } from '@template/email/validations/assertNoOverrideIsPinnedToChangingKind';
+import { resolveEmailTemplateKindAtOwnerOrThrow } from '@template/email/validations/resolveEmailTemplateKindAtOwnerOrThrow';
 import { assertValidConditions } from '@template/email/validations/validateConditions';
 import { validateMjml } from '@template/email/validations/validateMjml';
 import { validateNoCycle } from '@template/email/validations/validateNoCycle';
@@ -46,6 +49,9 @@ export type LensForSlug = (slug: string, owner: OwnerScope) => Promise<EmailLens
 export type SaveTemplateOptions = {
   lens?: EmailLens;
   lensFor?: LensForSlug;
+  assertCanWriteComponents?: (
+    components: readonly Pick<EmailComponent, 'slug' | 'locale'>[],
+  ) => Promise<void>;
 };
 
 const withoutConditionals = (mjml: string): string => {
@@ -97,8 +103,15 @@ export const saveEmailTemplate = async (
         componentSlugs: [...new Set(write.refs)],
       })) as EmailComponent[];
 
+      const kind = await resolveEmailTemplateKindAtOwnerOrThrow(ctx, {
+        slug: input.slug,
+        locale: ctx.locale,
+        kind: input.kind,
+      });
+
       const finalTemplate = {
         ...input,
+        kind,
         mjml,
         componentSlugs: [...new Set(refs)],
         locale: ctx.locale,
@@ -108,10 +121,12 @@ export const saveEmailTemplate = async (
         await validateNoCycle(component.slug, component.componentSlugs ?? [], ctx);
       }
 
+      if (finalComponents.length) await options.assertCanWriteComponents?.(finalComponents);
       const components = finalComponents.length
         ? await saveComponents(finalComponents, ctx, options.lens)
         : [];
       const template = await upsertEmailTemplateRowAtOwnerScope(finalTemplate, ctx);
+      await assertNoOverrideIsPinnedToChangingKind(template);
 
       const composed = await expandComponentTagsFromOwnerCascade(template.mjml, ctx);
       assertValidConditions(composed, { lens: options.lens });
@@ -121,9 +136,12 @@ export const saveEmailTemplate = async (
 
       if (template.kind && template.kind !== 'system') {
         if (!withoutConditionals(composed).includes('{{system.unsubscribeUrl}}')) {
-          throw new Error(
-            `Non-system email template "${template.slug}" must include an unconditional unsubscribe link {{system.unsubscribeUrl}}.`,
-          );
+          throw new TokenValidationError([
+            {
+              path: 'system.unsubscribeUrl',
+              message: `Non-system email template "${template.slug}" must include an unconditional unsubscribe link {{system.unsubscribeUrl}}.`,
+            },
+          ]);
         }
       }
 
