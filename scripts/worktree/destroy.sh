@@ -119,8 +119,8 @@ else
   else
     if [ "$(container_state "$PG_CONTAINER")" = "true" ]; then
       PSQL=("$DOCKER" exec "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -q)
-      info "Dropping databases: $DB_LOCAL, $DB_TEST (and any ${DB_TEST}_s* shards)..."
-      SHARD_DBS=$("${PSQL[@]}" -tA -c "SELECT datname FROM pg_database WHERE datname ~ '^${DB_TEST}_s[0-9]+$';" || true)
+      info "Dropping databases: $DB_LOCAL, $DB_TEST (and its _s* shards and _pages copy)..."
+      SHARD_DBS=$("${PSQL[@]}" -tA -c "SELECT datname FROM pg_database WHERE datname ~ '^${DB_TEST}_(s[0-9]+|pages)$';" || true)
       SHARD_DROP_OK=1
       for SHARD_DB in $SHARD_DBS; do
         [ -z "$SHARD_DB" ] && continue

@@ -5,6 +5,7 @@ import { navConfig as adminNavConfig } from '../../apps/admin/app/config/nav';
 import { navConfig as superadminNavConfig } from '../../apps/superadmin/app/config/nav';
 import { navConfig as webNavConfig } from '../../apps/web/app/config/nav';
 import { findRoute } from '../../packages/ui/src/lib/findRoute';
+import { flattenNavPaths } from '../flattenNavPaths';
 
 const fetchRouteTargetsFromRouteTree = (filePath: string): Set<string> => {
   const source = readFileSync(filePath, 'utf8');
@@ -12,30 +13,6 @@ const fetchRouteTargetsFromRouteTree = (filePath: string): Set<string> => {
   if (!toMatch) return new Set();
   const targets = Array.from(toMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   return new Set(targets);
-};
-
-const joinNavPath = (parentPath: string | null, path: string): string => {
-  if (!parentPath) return path;
-  if (!path.startsWith('/')) return path;
-  if (path.startsWith(`${parentPath}/`)) return path;
-  if (parentPath === '/') return path;
-  return `${parentPath}${path}`;
-};
-
-type FlatNavItem = { path?: string; items?: FlatNavItem[] };
-
-const flattenNavPaths = (items: FlatNavItem[]): string[] => {
-  const paths: string[] = [];
-  const visit = (itemList: FlatNavItem[], parentPath: string | null = null) => {
-    if (!itemList) return;
-    for (const item of itemList) {
-      const resolvedPath = item.path ? joinNavPath(parentPath, item.path) : parentPath;
-      if (resolvedPath) paths.push(resolvedPath);
-      if (item.items?.length) visit(item.items, resolvedPath);
-    }
-  };
-  visit(items);
-  return paths;
 };
 
 const normalizeNavPath = (path: string): string =>

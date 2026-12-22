@@ -769,7 +769,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - 🟣 Encryption key escrow & lifecycle (ticket FEAT-013, key backup, recovery, admin visibility)
 - 🟣 AI Developer Experience (ticket FEAT-014, skills, rules, agents, MCP servers for AI-native development)
 - 🟣 Mobile app template (React Native app with shared API/types)
-- 🟣 End-to-End Tests (Playwright/Cypress suite not configured)
+- 🟣 End-to-End User Flows (Playwright opens every page; no test clicks through a flow)
 - 🟣 S3/AWS integration - client scaffolds exist
 - 🟣 Stripe integration - client scaffolds exist
 
