@@ -58,11 +58,13 @@ Three things keep a test independent of what ran before it:
 
 ### Concurrency
 
-The API and db suites run their files across Bun's own workers (`--parallel=4 --no-isolate`; `TEST_WORKERS=8 bun run --cwd apps/api test` changes the count). `scripts/test/workerDatabase.ts`, preloaded by each workspace's `bunfig.toml`, gives every worker its own copy of the test database (`<test database>_w1`, `_w2`, …), made with `CREATE DATABASE … TEMPLATE` when the worker starts. The email suite runs in one process, on its own copy (`_w0`). The test database itself only ever holds the pushed schema.
+DB-backed tests must run with `--max-concurrency=1` to prevent cross-file interference. Every test process tracks the tables it writes in one shared set (see [Cleanup](#cleanup)); concurrent file execution would let `cleanupTouchedTables` from one file clear tables another file is still using.
 
-Inside a worker, tests run one at a time (`--max-concurrency=1`). Every test process tracks the tables it writes in one shared set (see [Cleanup](#cleanup)); concurrent tests would let one test's `cleanupTouchedTables` clear tables another is still using.
+One API test run per database: `apps/api/tests/globalSetup.ts` takes a Postgres advisory lock (`pg_try_advisory_lock`) on a dedicated connection before it truncates, and holds it until the process exits. A second run against the same slot database fails at once with `another test run is using <database>`.
 
-A worker holds a Postgres advisory lock on its database until the process exits. A second run against the same slot fails at once with `another test run is using <database>`.
+```json
+"test": "bun run --cwd ../.. with test api bun test --max-concurrency=1"
+```
 
 ### Real Redis
 
@@ -76,7 +78,7 @@ an interrupted run leaves nothing behind.
 
 ### Environment Composition
 
-Each package's test script uses the `with` script to load environment variables from `.env.test`. When adding a new package with DB-backed tests, copy `packages/db`: its `test` script (with `--max-concurrency=1`), and a `bunfig.toml` that preloads `scripts/test/workerDatabase.ts`, without which its tests write to the database every worker copies.
+Each package's test script uses the `with` script to load environment variables from `.env.test`. When adding a new package with DB-backed tests, follow this pattern and include `--max-concurrency=1`.
 
 ---
 
@@ -563,4 +565,4 @@ bunx playwright install chromium   # once per machine; bun run setup does it
 bun run build && bun run test:pages
 ```
 
-`bun run check` runs it last, on its own: beside the other suites it slows them until tests time out. It needs Docker, and starts its own API on a free port, with its own copy of the test database (`_w90`) and a throwaway Redis. The browser resolves every address to that API and the built files, so a running dev stack is never touched.
+`bun run check` runs it last, on its own: beside the other suites it slows them until tests time out. It needs Docker, and starts its own API on a free port, with its own copy of the test database (`<test database>_pages`) and a throwaway Redis. The browser resolves every address to that API and the built files, so a running dev stack is never touched.

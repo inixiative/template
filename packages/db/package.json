@@ -30,7 +30,7 @@
     "./prisma/seeds": "./prisma/seeds/index.ts"
   },
   "scripts": {
-    "test": "bun run --cwd ../.. with test api bun test --cwd packages/db --parallel=${TEST_WORKERS:-4} --no-isolate --max-concurrency=1",
+    "test": "bun run --cwd ../.. with test api env __TEST_REDIRECT__=1 bun test --max-concurrency=1 packages/db/",
     "db:generate": "rm -rf src/generated/zod && PRISMA_HIDE_UPDATE_MESSAGE=1 CHECKPOINT_DISABLE=1 bunx prisma generate && field-map generate --client src/generated/client --out src/generated/prismaMap.gen.ts && bun run scripts/generateScalarSchemas.ts && echo $(date) > .prisma.gen",
     "db:push": "prisma-ddl db push",
     "db:push:force": "if [ \"$ENV\" = \"test\" ] || [ \"$ENV\" = \"local\" ]; then ../../scripts/db/push-local.sh; else echo \"ERROR: db:push:force only allowed in test/local env\" >&2; exit 1; fi",

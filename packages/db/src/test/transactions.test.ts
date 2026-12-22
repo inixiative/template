@@ -97,7 +97,7 @@ describe('transactions', () => {
 
     it('gives up waiting to start after maxWait', async () => {
       const { promise: released, resolve: release } = Promise.withResolvers<void>();
-      // At least as many as the pool holds, so every connection stays busy until release().
+      // pg's default pool size: every connection is held open until release().
       const holders = Array.from({ length: 10 }, () => db.txn(() => released));
       try {
         await Bun.sleep(200);

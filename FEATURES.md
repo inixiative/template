@@ -255,7 +255,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Request Scoping** - Database client scoped per-request for tracing and logging. All queries tagged with request ID for debugging
 
-- ✅ **DB-Backed Test Isolation** - Tests write real rows through the real client (factories). The db client registers a test tracker in every test process; `cleanupTouchedTables()` empties the tables a file wrote. API and db test files run across parallel workers, each on its own copy of the database. [Learn more: TESTING.md](docs/claude/TESTING.md#cleanup)
+- ✅ **DB-Backed Test Isolation** - Tests write real rows through the real client (factories). The db client registers a test tracker in every test process; `cleanupTouchedTables()` empties the tables a file wrote. Files run one at a time (`--max-concurrency=1`). [Learn more: TESTING.md](docs/claude/TESTING.md#cleanup)
 
 - ✅ **36 Database Models** - account, appEvent, auditLog, authProvider, communicationLog, communicationComponentVersion, contact, cronJob, customerRelationship, emailTemplate, emailComponent, flow, integrationRecord, integrationResource, integration, jobOutbox, inquiry, organizationUser, organization, project, projectIntegrationResource, jwks, segment, segmentMember, session, ruleReference, spaceUser, tag, space, tagAttachment, user, token, tagCategory, verification, webhookSubscription, webhookEvent
 

@@ -28,7 +28,7 @@
 - Ids: `@id @default(dbgenerated("uuidv7()")) @db.VarChar(36)`
 
 ## Testing
-- Run tests with `bun run test` (DB-backed, files spread over workers that each have their own database; see `docs/claude/TESTING.md`)
+- Run tests with `bun run test` (DB-backed, one file at a time; see `docs/claude/TESTING.md`)
 - Tests live next to their source or in a module's `tests/` folder
 - Use `describe`, `it`, `expect` from `bun:test`; build data with the factories in `@template/db/test`
 

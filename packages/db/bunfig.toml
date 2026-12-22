@@ -1,4 +1,0 @@
-# bun test --cwd packages/db loads this bunfig (not the root one).
-[test]
-randomize = true
-preload = ["../../scripts/test/workerDatabase.ts", "../../scripts/testEnvOverrides.ts"]

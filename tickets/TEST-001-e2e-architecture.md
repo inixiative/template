@@ -21,7 +21,7 @@ The core lesson: **use what already exists** (factories, lodash, framework asser
 It settles three choices this ticket left open:
 
 - **Route registry:** each app's `navConfig`, which the sidebar and the route guards already read. No `pages.ts`.
-- **Runner:** `bun test` driving the `playwright` library, so the database copy per worker (`scripts/test/workerDatabase.ts`) and the factories work as they do in every other suite.
+- **Runner:** `bun test` driving the `playwright` library, on its own copy of the test database (`tests/e2e/ownDatabase.ts`), so the factories work as they do in every other suite.
 - **Isolation:** the API it starts has its own port, database and Redis, and the browser resolves every other address to it, so a running dev stack is never touched.
 
 ## What Worked

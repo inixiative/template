@@ -4,6 +4,7 @@ import { clearHookRegistry, db, redisClient, redisNamespace } from '@template/db
 import { BINDABLE_OWNER_MODELS } from '@template/db/registries/polymorphicAxisPointsAt';
 import { cleanupTouchedTables } from '@template/db/test';
 import { resetEnvOverrides } from '@template/shared/utils';
+import { SQL } from 'bun';
 import { registerHooks } from '#/hooks';
 import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
 
@@ -42,6 +43,17 @@ afterEach(async () => {
 
 const isTestDatabase = process.env.NODE_ENV === 'test' || process.env.ENVIRONMENT === 'test';
 
+const ONE_TEST_RUN_PER_DATABASE = 219_013;
+
+const holdTestDatabase = async () => {
+  const connection = await new SQL({ max: 1 }).reserve();
+  const [{ held, database }] = await connection<{ held: boolean; database: string }[]>`
+    SELECT pg_try_advisory_lock(${ONE_TEST_RUN_PER_DATABASE}) AS held, current_database() AS database
+  `;
+  if (!held) throw new Error(`another test run is using ${database}`);
+  return connection;
+};
+
 const truncateAll = async () => {
   if (!isTestDatabase) return;
 
@@ -63,5 +75,6 @@ const truncateAll = async () => {
   }
 };
 
+const _testDatabaseHold = isTestDatabase ? await holdTestDatabase() : null;
 await truncateAll();
 await clearTenantPermissionRulesCache();

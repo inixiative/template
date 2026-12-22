@@ -192,7 +192,7 @@ bun run worktree:list                             # show active slots and ports
 bun run worktree:destroy feature-my-feature       # tear down worktree, slot DBs, and buckets (slashes -> dashes)
 ```
 
-- **Full checks and 41 CI rules:** `bun run check` runs `check:all` ([`scripts/check/runCheckAll.ts`](./scripts/check/runCheckAll.ts)), executing codegen and test DB push once, then running DB tests (`packages/db`, `packages/email`, `apps/api`) in parallel with Biome lint (`bun run lint`), TypeScript checks, unit and frontend tests, full workspace builds, a browser check that signs in and opens every page, and 41 architectural rules in [`scripts/ci/rules/`](./scripts/ci/rules/) (such as `no-db-params.sh`, `no-manual-deleted-at-null.sh`, `no-manual-permission-middleware.sh`, `no-raw-transaction.sh`, and `openapi-path-params.sh`). Every CI rule ships with pass/fail fixtures verified via `bash scripts/ci/run-ci-rules.sh --test`.
+- **Full checks and 41 CI rules:** `bun run check` runs `check:all` ([`scripts/check/runCheckAll.ts`](./scripts/check/runCheckAll.ts)), executing codegen and test DB push once, then running DB tests (`packages/db`, `packages/email`, sharded `apps/api`) in parallel with Biome lint (`bun run lint`), TypeScript checks, unit and frontend tests, full workspace builds, a browser check that signs in and opens every page, and 41 architectural rules in [`scripts/ci/rules/`](./scripts/ci/rules/) (such as `no-db-params.sh`, `no-manual-deleted-at-null.sh`, `no-manual-permission-middleware.sh`, `no-raw-transaction.sh`, and `openapi-path-params.sh`). Every CI rule ships with pass/fail fixtures verified via `bash scripts/ci/run-ci-rules.sh --test`.
 
 ## How the building blocks compose
 

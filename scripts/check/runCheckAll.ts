@@ -3,7 +3,7 @@
  * Runs the full check pipeline with zero duplicate codegen and parallel DB vs CPU tracks:
  *   Stage 1 (serial):   check:setup (codegen once) + pretest (push test DB schema once)
  *   Stage 2 (parallel):
- *     - DB track:  packages/db test -> packages/email test -> apps/api test
+ *     - DB track:  packages/db test -> packages/email test -> sharded apps/api test
  *     - CPU track: lint -> typecheck -> non-DB package tests -> test:fe:run -> build -> ci-rules
  *   Stage 3 (alone):    test:pages (Chromium beside the DB track makes its tests time out)
  */
@@ -114,7 +114,7 @@ if (!setupOk) process.exit(1);
 const dbTrack: Step[] = [
   { label: 'packages/db test', cmd: ['bun', 'run', '--cwd', 'packages/db', 'test'] },
   { label: 'packages/email test', cmd: ['bun', 'run', '--cwd', 'packages/email', 'test'] },
-  { label: 'apps/api test', cmd: ['bun', 'run', '--cwd', 'apps/api', 'test'] },
+  { label: 'apps/api test (sharded)', cmd: ['bun', 'run', '--cwd', 'apps/api', 'test'] },
 ];
 
 const cpuTrack: Step[] = [

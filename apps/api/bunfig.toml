@@ -5,4 +5,4 @@
 
 [test]
 randomize = true
-preload = ["../../scripts/test/workerDatabase.ts", "./tests/globalSetup.ts"]
+preload = ["./tests/globalSetup.ts"]
