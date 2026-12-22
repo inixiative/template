@@ -7,8 +7,9 @@ import type {
   User,
 } from '@template/db/generated/client/client';
 import type { SeedFile } from '@template/db/prisma/seed';
-import { seeds } from '@template/db/prisma/seeds';
+import { PRIME_USER_PASSWORD, seeds } from '@template/db/prisma/seeds';
 import { isUuidV7 } from '@template/shared/utils';
+import { verifyPassword } from 'better-auth/crypto';
 
 describe('Seed System', () => {
   describe('UUID Validation', () => {
@@ -82,21 +83,16 @@ describe('Seed System', () => {
       expect(emails).toContain('customer@inixiative.com');
     });
 
-    test('prime accounts have passwords', () => {
+    test('prime accounts are what better-auth looks up when their user signs in', async () => {
       const accountSeed = seeds.find((s) => s.model === 'account') as SeedFile<Account> | undefined;
-      expect(accountSeed).toBeDefined();
-
       const primeAccounts = accountSeed!.records.filter((r) => r.prime);
       expect(primeAccounts.length).toBeGreaterThan(0);
 
-      for (const account of primeAccounts) {
-        expect(account).toHaveProperty('password');
-        expect(typeof account.password).toBe('string');
-        // Format-agnostic: matches bcryptjs (`$2[ab]$…`) and better-auth's
-        // scrypt (`<salt-hex>:<key-hex>`). The point is the password must be
-        // hashed, not stored as plaintext or empty.
-        expect(account.password).not.toBe('asd123!');
-        expect(account.password!.length).toBeGreaterThan(30);
+      for (const { accountId, userId, password } of primeAccounts) {
+        expect(accountId).toBe(userId as string);
+        expect(
+          await verifyPassword({ hash: password as string, password: PRIME_USER_PASSWORD }),
+        ).toBe(true);
       }
     });
 
