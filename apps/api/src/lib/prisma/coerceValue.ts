@@ -5,9 +5,10 @@
  * @uses none
  *
  * null (the `[:]` is-null wire symbol) passes through untouched for any field —
- * it's the is-null sentinel, valid on every field. A boolean is only accepted for
- * a Boolean-kind field; on any other field it is rejected with an error (so e.g.
- * `searchFields[createdAt][:]=true` no longer builds an invalid Prisma filter).
+ * nullability per operator/column is enforced by `buildWhereClause` via
+ * `fieldFilterCapability`. Booleans are only accepted for Boolean fields, and
+ * String/enum fields reject non-string wire values (such as `[$]` numbers) with 400
+ * rather than crashing Prisma at query time.
  */
 import type { FieldEntry } from '@inixiative/field-map';
 import { makeError } from '#/lib/errors';
@@ -15,7 +16,14 @@ import { makeError } from '#/lib/errors';
 type Coercer = (value: unknown) => unknown;
 
 const COERCERS: Record<string, Coercer> = {
+  String: (value) => {
+    if (typeof value === 'string') return value;
+    throw makeError({ status: 400, message: `Cannot coerce ${JSON.stringify(value)} to String` });
+  },
+
   Int: (value) => {
+    if (typeof value === 'string' && value.trim() === '')
+      throw makeError({ status: 400, message: `Cannot coerce ${JSON.stringify(value)} to Int` });
     const num = typeof value === 'number' ? value : Number(value);
     // isFinite alone accepts floats like 3.5; Prisma's Int field then errors at query time with an
     // unhelpful "expected Int got Float" — reject at the coercion boundary so the 400 is precise.
@@ -32,10 +40,18 @@ const COERCERS: Record<string, Coercer> = {
   },
 
   Float: (value) => {
+    if (typeof value === 'string' && value.trim() === '')
+      throw makeError({ status: 400, message: `Cannot coerce ${JSON.stringify(value)} to Float` });
     const num = typeof value === 'number' ? value : Number(value);
     if (!Number.isFinite(num))
       throw makeError({ status: 400, message: `Cannot coerce ${JSON.stringify(value)} to Float` });
     return num;
+  },
+
+  Decimal: (value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && /^-?(?:\d+\.?\d*|\.\d+)$/.test(value)) return value;
+    throw makeError({ status: 400, message: `Cannot coerce ${JSON.stringify(value)} to Decimal` });
   },
 
   Boolean: (value) => {
@@ -76,21 +92,29 @@ const COERCERS: Record<string, Coercer> = {
   // handled by buildJsonWhere, not coercion — pass through unchanged.
 };
 
-const kindLabel = (field: FieldEntry): string => (field.kind === 'enum' ? 'enum' : field.type);
+export const fieldTypeLabel = (field: FieldEntry): string =>
+  field.kind === 'enum' ? 'enum' : field.type;
+
+export const coerceBooleanValue = (value: unknown): boolean => COERCERS.Boolean(value) as boolean;
 
 export const coerceValueForField = (field: FieldEntry, value: unknown): unknown => {
-  // null is the `[:]` is-null wire symbol — valid on any field, pass through.
+  // null is the `[:]` is-null wire symbol — valid when allowed by fieldFilterCapability.
   if (value === null) return value;
   if (Array.isArray(value)) return value.map((item) => coerceValueForField(field, item));
-  // A boolean is only valid for a Boolean-kind field. For everything else it must
-  // be rejected here rather than passing through and building an invalid Prisma filter.
   if (typeof value === 'boolean') {
     if (field.kind === 'scalar' && field.type === 'Boolean') return value;
     throw makeError({
       status: 400,
-      message: `Cannot coerce ${JSON.stringify(value)} to ${kindLabel(field)}`,
+      message: `Cannot coerce ${JSON.stringify(value)} to ${fieldTypeLabel(field)}`,
     });
   }
-  if (field.kind !== 'scalar') return value; // enums + relations pass through
+  if (field.kind === 'enum') {
+    if (typeof value === 'string') return value;
+    throw makeError({
+      status: 400,
+      message: `Cannot coerce ${JSON.stringify(value)} to ${fieldTypeLabel(field)}`,
+    });
+  }
+  if (field.kind !== 'scalar') return value; // relations pass through
   return COERCERS[field.type]?.(value) ?? value;
 };

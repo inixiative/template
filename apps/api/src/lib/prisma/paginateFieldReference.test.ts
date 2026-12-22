@@ -282,11 +282,62 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
   });
 
+  it('rejects raw [$field] segments and malformed sibling [:] / [$] markers with HTTP 400 instead of widening results', async () => {
+    const rawDollarFieldResponse = await fetch(
+      get('/fieldReferenceProbe?searchFields[valueKey][equals][$field]=label'),
+    );
+    expect(rawDollarFieldResponse.status).toBe(400);
+    expect((await parseErrorBody(rawDollarFieldResponse)).message).toContain("'$field'");
+
+    const malformedSiblingSymbolResponse = await fetch(
+      get('/fieldReferenceProbe?searchFields[label][contains]=a&searchFields[label][not][:]=maybe'),
+    );
+    expect(malformedSiblingSymbolResponse.status).toBe(400);
+    expect((await parseErrorBody(malformedSiblingSymbolResponse)).message).toContain(
+      "Invalid symbol value 'maybe'",
+    );
+
+    for (const malformedKey of [
+      'searchFields[label][equals]x=a',
+      'searchFields[label][equals=a',
+      'searchFields[]=a',
+      'searchFields[label][]=a',
+    ]) {
+      const response = await fetch(get(`/fieldReferenceProbe?${malformedKey}`));
+      expect(response.status).toBe(400);
+      expect((await parseErrorBody(response)).message).toContain('Invalid query parameter');
+    }
+
+    const unrelatedMalformedParamResponse = await fetch(
+      get('/fieldReferenceProbe?unrelated[:]=bogus&searchFields[label][equals][@]=valueKey'),
+    );
+    expect(unrelatedMalformedParamResponse.status).toBe(200);
+    const body = await parseSuccessBody<{ id: string }[]>(unrelatedMalformedParamResponse);
+    expect(body.data.map((row) => row.id)).toEqual([matching.id]);
+  });
+
   it('rejects malformed bracket queries post-auth (401 before 400) and leaves unrelated routes untouched', async () => {
     const unauthenticatedMalformedResponse = await fetch(
       get('/fieldReferenceProtectedProbe?searchFields[label][equals][@]=!'),
     );
     expect(unauthenticatedMalformedResponse.status).toBe(401);
+
+    const unauthenticatedDollarFieldResponse = await fetch(
+      get('/fieldReferenceProtectedProbe?searchFields[valueKey][equals][$field]=label'),
+    );
+    expect(unauthenticatedDollarFieldResponse.status).toBe(401);
+
+    const unauthenticatedMalformedSymbolResponse = await fetch(
+      get(
+        '/fieldReferenceProtectedProbe?searchFields[label][contains]=a&searchFields[label][not][:]=maybe',
+      ),
+    );
+    expect(unauthenticatedMalformedSymbolResponse.status).toBe(401);
+
+    const unauthenticatedMalformedKeyResponse = await fetch(
+      get('/fieldReferenceProtectedProbe?searchFields[label][equals]x=a'),
+    );
+    expect(unauthenticatedMalformedKeyResponse.status).toBe(401);
 
     const unrelatedResponse = await fetch(get('/health?foo[$field]=bar&baz[@]=!'));
     expect(unrelatedResponse.status).toBe(200);

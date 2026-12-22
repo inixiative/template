@@ -14,7 +14,6 @@
   - [Direct Setters](#direct-setters)
 - [Context Access](#context-access)
   - [Direct Access for Simple Values](#direct-access-for-simple-values)
-    - [bracketQuery](#bracketquery)
     - [filterLens](#filterlens)
   - [Context Types](#context-types)
     - [TokenWithRelations](#tokenwithrelations)
@@ -110,7 +109,6 @@ type AppVars = {
   requestId: string;
   resource: unknown;
   resourceType: string | null;
-  bracketQuery: Record<string, any>;
   filterLens: LensNarrowing | null;
 };
 
@@ -129,7 +127,6 @@ type AppEnv = { Variables: AppVars };
 | `spaces` | `Space[] \| null` | All spaces user has access to (member + org owner) |
 | `token` | `TokenWithRelations \| null` | API token with relations |
 | `spoofedBy` | `User \| null` | Original admin when spoofing |
-| `bracketQuery` | `Record<string, any>` | Parsed URL search params (bracket notation) |
 | `filterLens` | `LensNarrowing \| null` | Lens narrowing — controls FILTER surface (picks, enumOmits, server-enforced where). Set from the route's static narrowing. NOT response shape. |
 | `permix` | `Permix` | Permission checker instance |
 | `requestId` | `string` | UUID for request tracing |
@@ -161,9 +158,6 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
   // Request tracing
   c.set('requestId', requestId);
   c.header('request-id', requestId);
-
-  // Parse bracket query params (?filter[role]=admin → { filter: { role: 'admin' } })
-  c.set('bracketQuery', parseBracketQuery(c.req.query()));
 
   // Fresh permission instance per request
   c.set('permix', createPermissions());
@@ -256,34 +250,10 @@ const spaceUsers = c.get('spaceUsers');        // SpaceUser[] | null
 const spaces = c.get('spaces');                // Space[] | null
 const requestId = c.get('requestId');          // string
 const db = c.get('db');                        // Db
-const bracketQuery = c.get('bracketQuery');    // Record<string, any>
 const filterLens = c.get('filterLens');        // LensNarrowing | null
 ```
 
 There are no getter helpers for these values: read them with `c.get()`, which is typed by the app's context variables.
-
-#### bracketQuery
-
-**Purpose:** Parsed URL search parameters using bracket notation for Prisma-style queries.
-
-**Example:**
-```typescript
-// URL: /api/users?filter[role]=admin&filter[status]=active&sort[name]=asc
-
-const bracketQuery = c.get('bracketQuery');
-// { filter: { role: 'admin', status: 'active' }, sort: { name: 'asc' } }
-
-// Use directly in Prisma query
-const users = await db.user.findMany({
-  where: bracketQuery.filter || {},
-  orderBy: bracketQuery.sort || {},
-});
-```
-
-**Common patterns:**
-- `?filter[field]=value` → `{ filter: { field: 'value' } }`
-- `?sort[field]=asc` → `{ sort: { field: 'asc' } }`
-- `?include[relation]=true` → `{ include: { relation: true } }`
 
 #### filterLens
 

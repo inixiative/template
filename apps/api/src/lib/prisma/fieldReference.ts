@@ -10,9 +10,6 @@ import { db, type ModelName, toModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   type BracketFieldReference,
-  FIELD_REFERENCE_OPERATORS,
-  isBracketFieldReference,
-  isFieldReferenceOperator,
   isValidFieldReferenceToken,
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
@@ -25,17 +22,7 @@ export type FieldReferenceContext = {
   skipFieldValidation: boolean;
 };
 
-export const hasBracketFieldReference = (value: unknown): boolean => {
-  if (isBracketFieldReference(value)) return true;
-  if (Array.isArray(value)) return value.some(hasBracketFieldReference);
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Object.values(value).some(hasBracketFieldReference)
-  );
-};
-
-const typeLabel = (field: FieldEntry): string =>
+const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
 
 const modelAtPrefix = (rootModel: ModelName, relationPrefix: string): ModelName => {
@@ -74,18 +61,6 @@ export const validateAndTransformFieldReference = (
   operator: string,
   context: FieldReferenceContext,
 ): unknown => {
-  if (!isFieldReferenceOperator(operator)) {
-    throw makeError({
-      status: 400,
-      message: `Operator '${operator}' on field '${fieldPath}' does not support field references. Supported: ${FIELD_REFERENCE_OPERATORS.join(', ')}.`,
-    });
-  }
-  if (field.isList) {
-    throw makeError({
-      status: 400,
-      message: `Field '${fieldPath}' (${typeLabel(field)}) does not support field references.`,
-    });
-  }
   const targetPath = fieldReference.$field;
   if (!isValidFieldReferenceToken(targetPath)) {
     throw makeError({
@@ -122,7 +97,7 @@ export const validateAndTransformFieldReference = (
   if (field.kind !== targetField.kind || field.type !== targetField.type || targetField.isList) {
     throw makeError({
       status: 400,
-      message: `Field reference '${targetPath}' (${typeLabel(targetField)}) does not match '${fieldPath}' (${typeLabel(field)}).`,
+      message: `Field reference '${targetPath}' (${fieldTypeLabelWithEnum(targetField)}) does not match '${fieldPath}' (${fieldTypeLabelWithEnum(field)}).`,
     });
   }
 

@@ -369,13 +369,87 @@ describe('buildWhereClause', () => {
       });
     });
 
-    it('pulls a NULL member out of `in` and ORs it back (Prisma rejects NULL inside in)', () => {
+    it('pulls a NULL member out of `in` on a nullable field and ORs it back (Prisma rejects NULL inside in)', () => {
       const result = buildWhereClause({
-        filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
-        searchFields: { platformRole: { in: ['superadmin', null] } },
+        filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
+        searchFields: { deliverability: { in: ['deliverable', null] } },
       });
       expect(result).toEqual({
-        AND: [{ OR: [{ platformRole: { in: ['superadmin'] } }, { platformRole: null }] }],
+        AND: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
+      });
+    });
+
+    it('rejects a NULL member inside `in` on a required field', () => {
+      expect(() =>
+        buildWhereClause({
+          filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
+          searchFields: { platformRole: { in: ['superadmin', null] } },
+        }),
+      ).toThrow(/does not accept null/);
+    });
+
+    it('keeps sibling operators ANDed outside the `in` null-split OR so NULL rows cannot bypass them', () => {
+      expect(
+        buildWhereClause({
+          filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
+          searchFields: { name: { in: ['alice', null], not: null } },
+        }),
+      ).toEqual({
+        AND: [{ OR: [{ name: { in: ['alice'] } }, { name: null }] }, { name: { not: null } }],
+      });
+
+      expect(
+        buildWhereClause({
+          filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
+          searchFields: { name: { in: ['alice', null], startsWith: 'a', mode: 'insensitive' } },
+        }),
+      ).toEqual({
+        AND: [
+          { OR: [{ name: { in: ['alice'], mode: 'insensitive' } }, { name: null }] },
+          { name: { startsWith: 'a', mode: 'insensitive' } },
+        ],
+      });
+    });
+
+    it('splits a NULL member out of `in` inside nested to-many and to-one relations', () => {
+      expect(
+        buildWhereClause({
+          filterLens: {
+            parent: lensFor('Organization'),
+            root: { relations: { contacts: { picks: ['label'] } } },
+          },
+          searchFields: { contacts: { some: { label: { in: ['a', null] } } } },
+        }),
+      ).toEqual({
+        AND: [
+          {
+            contacts: {
+              some: { AND: [{ OR: [{ label: { in: ['a'] } }, { label: null }] }] },
+            },
+          },
+        ],
+      });
+    });
+
+    it('splits multi-operator list filters into ANDed single-operator clauses without clobbering sibling AND groups', () => {
+      const lens = {
+        parent: lensFor('EmailTemplate'),
+        root: { picks: ['componentSlugs', 'locale'] },
+      };
+      expect(
+        buildWhereClause({
+          filterLens: lens,
+          searchFields: {
+            componentSlugs: { has: 'header', isEmpty: false },
+            AND: { 0: { locale: 'en' } },
+          },
+        }),
+      ).toEqual({
+        AND: [
+          { componentSlugs: { has: 'header' } },
+          { componentSlugs: { isEmpty: false } },
+          { locale: { contains: 'en' } },
+        ],
       });
     });
   });
@@ -501,6 +575,33 @@ describe('buildWhereClause', () => {
           searchFields: { tokens: { some: { name: 'x' } } },
         }),
       ).toThrow(/'tokens' is not searchable/);
+    });
+
+    it('enforces to-many vs to-one relation cardinality with HTTP 400', () => {
+      const orgLens = {
+        parent: lensFor('Organization'),
+        root: { relations: { contacts: { picks: ['label'] } } },
+      };
+      expect(() =>
+        buildWhereClause({ filterLens: orgLens, searchFields: { contacts: { label: 'x' } } }),
+      ).toThrow(/To-many relation 'contacts' requires a relation operator/);
+      expect(() =>
+        buildWhereClause({
+          filterLens: orgLens,
+          searchFields: { contacts: { is: { label: 'x' } } },
+        }),
+      ).toThrow(/Relation operator 'is' is not valid on to-many relation 'contacts'/);
+
+      const orgUserLens = {
+        parent: lensFor('OrganizationUser'),
+        root: { relations: { user: { picks: ['name'] } } },
+      };
+      expect(() =>
+        buildWhereClause({
+          filterLens: orgUserLens,
+          searchFields: { user: { some: { name: 'alice' } } },
+        }),
+      ).toThrow(/Relation operator 'some' is not valid on to-one relation 'user'/);
     });
   });
 
@@ -874,13 +975,17 @@ describe('buildWhereClause', () => {
 
     it('splits a NULL member out of `in` inside an OR arm', () => {
       const result = buildWhereClause({
-        filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
-        searchFields: { OR: { 0: { platformRole: { in: ['superadmin', null] } } } },
+        filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
+        searchFields: { OR: { 0: { deliverability: { in: ['deliverable', null] } } } },
       });
       // The inner OR is the null-split; the outer one is the arm. Pushed raw the arm would
-      // emit `in: ['superadmin', null]`, which Prisma rejects for a typed array.
+      // emit `in: ['deliverable', null]`, which Prisma rejects for a typed array.
       expect(result).toEqual({
-        AND: [{ OR: [{ OR: [{ platformRole: { in: ['superadmin'] } }, { platformRole: null }] }] }],
+        AND: [
+          {
+            OR: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
+          },
+        ],
       });
     });
 
@@ -922,11 +1027,11 @@ describe('buildWhereClause', () => {
 
     it('splits a NULL member out of `in` inside an AND group, as it does at the top level', () => {
       const result = buildWhereClause({
-        filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
-        searchFields: { AND: { 0: { platformRole: { in: ['superadmin', null] } } } },
+        filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
+        searchFields: { AND: { 0: { deliverability: { in: ['deliverable', null] } } } },
       });
       expect(result).toEqual({
-        AND: [{ OR: [{ platformRole: { in: ['superadmin'] } }, { platformRole: null }] }],
+        AND: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
       });
     });
 
@@ -1227,7 +1332,7 @@ describe('buildWhereClause', () => {
           filterLens: contactLens,
           searchFields: { label: { equals: 'foo', mode: 'bogus' } },
         }),
-      ).toThrow(/Operator 'mode' is not valid/);
+      ).toThrow(/Invalid 'mode' value 'bogus'/);
 
       expect(() =>
         buildWhereClause({
@@ -1275,7 +1380,15 @@ describe('buildWhereClause', () => {
           skipFieldValidation: true,
           searchFields: { label: { is: { some: { equals: { $field: 'valueKey' } } } } },
         }),
-      ).toThrow(/Invalid search field: label\.some/);
+      ).toThrow(/Operator 'is' is not valid for field 'label' \(String\)/);
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: contactLens,
+          skipFieldValidation: true,
+          searchFields: { label: { some: { foo: 'bar' } } },
+        }),
+      ).toThrow(/Operator 'some' is not valid for field 'label' \(String\)/);
     });
   });
 });

@@ -12,7 +12,7 @@ import openApiSpec from '@template/sdk/openapi.gen.json';
 export type EnumFilter = {
   field: string;
   values: string[];
-  operators: ['in', 'notIn'];
+  operators: ['in', 'notIn'] | ['hasSome', 'hasEvery'];
 };
 
 export type ListFieldsFromOpenApi = {
@@ -45,22 +45,15 @@ const stringValues = (values: SdkSchema['enum']): string[] | undefined =>
   values?.filter((v): v is string => typeof v === 'string');
 
 const RELATION_KEYS = new Set(['some', 'every', 'none']);
-// A json leaf's keys are exactly the json operators — distinguishes it from a
-// to-one relation (whose keys are field names) without descending into it.
-const JSON_LEAF_KEYS = new Set([
-  'path',
-  'equals',
-  'not',
-  'string_contains',
-  'string_starts_with',
-  'string_ends_with',
-]);
 
-// A scalar/enum leaf is a `bare value | <Type>Filter` union (anyOf). A json leaf is a
-// plain object keyed by json operators. A relation is an object keyed by field names.
-const isJsonLeaf = (schema: SpecNode): boolean => {
-  const props = schema?.properties;
-  return !!props && Object.keys(props).every((k) => JSON_LEAF_KEYS.has(k));
+const enumOperatorsOf = (leaf: SpecNode): EnumFilter['operators'] | undefined => {
+  const arms = leaf.anyOf ? leaf.anyOf.map(resolveRef) : [leaf];
+  const operatorProperties = arms.find((arm) => arm?.properties)?.properties;
+  if (!operatorProperties) return undefined;
+  if ('in' in operatorProperties && 'notIn' in operatorProperties) return ['in', 'notIn'];
+  if ('hasSome' in operatorProperties && 'hasEvery' in operatorProperties)
+    return ['hasSome', 'hasEvery'];
+  return undefined;
 };
 
 // Enum leaves carry a bare `{ enum: [...] }` arm (the clean narrowed set); fall back to
@@ -90,11 +83,12 @@ const walkSearchFields = (
     const path = prefix ? `${prefix}.${key}` : key;
     const child = resolveRef(raw);
 
-    // scalar/enum leaf (bare | operator union)
+    // scalar/enum/json leaf (bare | operator union)
     if (child?.anyOf) {
       out.searchable.push(path);
       const values = enumValuesOf(child);
-      if (values) out.enums.push({ field: path, values, operators: ['in', 'notIn'] });
+      const operators = values ? enumOperatorsOf(child) : undefined;
+      if (values && operators) out.enums.push({ field: path, values, operators });
       continue;
     }
 
@@ -103,8 +97,6 @@ const walkSearchFields = (
     // to-many relations nest under some/every/none (identical shape) — descend `some`.
     if (Object.keys(childProps).some((k) => RELATION_KEYS.has(k))) {
       walkSearchFields(childProps.some, path, out);
-    } else if (isJsonLeaf(child)) {
-      out.searchable.push(path);
     } else {
       walkSearchFields(child, path, out);
     }
