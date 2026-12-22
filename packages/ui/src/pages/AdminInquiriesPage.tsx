@@ -29,7 +29,7 @@ import {
   inquiryFiltersToSearchFields,
   narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
-import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
+import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/typeComponents';
 import type * as React from 'react';
 import { useMemo, useState } from 'react';
 

@@ -26,7 +26,7 @@ import {
   inquiryFiltersToSearchFields,
   narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
-import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
+import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/typeComponents';
 import { useAppStore } from '@template/ui/store';
 import { useMemo, useState } from 'react';
 

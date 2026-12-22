@@ -371,4 +371,4 @@ Direct imports:
 - Easier to find source
 - Better IDE navigation
 
-`packages/ui` and `packages/sdk` declare `sideEffects`, so importing one name from a barrel does not pull the whole package into an app's entry file. List a `packages/ui` module that works by being imported (`src/lib/inquiries/registrations/*`), and every barrel that imports it, in `package.json`: otherwise a production build drops it, while dev and tests still run it.
+`packages/ui` and `packages/sdk` declare `sideEffects`, so importing one name from a barrel does not pull the whole package into an app's entry file. A module there that only works by being imported is dropped from a production build, while dev and tests still run it: export a value and import it by name.
