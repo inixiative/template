@@ -7,7 +7,13 @@
 import type { FieldEntry } from '@inixiative/field-map';
 import { fieldAtPath, own } from '@inixiative/field-map';
 import { getLensRoot, type LensNarrowing, projectLens } from '@inixiative/json-rules';
-import { hasTrigramIndex, type ModelName, toModelName } from '@template/db';
+import {
+  hasTrigramIndex,
+  isRawWhereLeaf,
+  type ModelName,
+  toModelName,
+  trigramFieldFilter,
+} from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { dialect, searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
@@ -19,12 +25,15 @@ import {
   isCombinator,
   isFieldOperator,
   isRelationOperator,
+  isTrigramFieldOperator,
+  MAX_TRIGRAM_PREDICATES,
+  MAX_TRIGRAM_TERM_LENGTH,
   stripRelationOperators,
+  type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
 import { castArray, flatMap, isEmpty, map, mapValues, omit, pickBy, size, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { buildSearchPath } from '#/lib/prisma/buildSearchPath';
-import { buildTrigramFilters } from '#/lib/prisma/buildTrigramFilters';
 import { coerceBooleanValue, coerceValueForField, fieldTypeLabel } from '#/lib/prisma/coerceValue';
 import { escapeLikePattern } from '#/lib/prisma/escapeLikePattern';
 import {
@@ -146,12 +155,49 @@ const wrapBareValue = (
   return { [op]: matchesLiterally(field, op, coerceValueForField(field, value), false) };
 };
 
+type TrigramFilterContext = {
+  model: ModelName;
+  fieldName: string;
+  trigramFilterCount: { count: number };
+};
+
+const trigramTermFilter = (
+  operator: TrigramFieldOperator,
+  value: BracketQueryPrimitive,
+  mode: unknown,
+  fieldPath: string,
+  { model, fieldName, trigramFilterCount }: TrigramFilterContext,
+): Record<string, unknown> => {
+  if (mode === 'default') {
+    throw makeError({
+      status: 400,
+      message: `Operator '${operator}' on field '${fieldPath}' is always case-insensitive; mode 'default' is not supported.`,
+    });
+  }
+  const term = typeof value === 'string' ? value.trim() : '';
+  if (!term || term.length > MAX_TRIGRAM_TERM_LENGTH) {
+    throw makeError({
+      status: 400,
+      message: `Operator '${operator}' on field '${fieldPath}' takes a string of 1 to ${MAX_TRIGRAM_TERM_LENGTH} characters.`,
+    });
+  }
+  trigramFilterCount.count += 1;
+  if (trigramFilterCount.count > MAX_TRIGRAM_PREDICATES) {
+    throw makeError({
+      status: 400,
+      message: `Too many trigram similarity filters: a request may hold ${MAX_TRIGRAM_PREDICATES}.`,
+    });
+  }
+  return trigramFieldFilter(model, fieldName, operator, term);
+};
+
 const transformOperatorValue = (
   field: FieldEntry,
   capability: OperatorFieldFilterCapability | undefined,
   value: BracketQueryRecord,
   fieldPath: string,
   fieldReferenceContext: FieldReferenceContext,
+  trigramFilterContext: TrigramFilterContext,
 ): Record<string, unknown> => {
   const validOps = capability ? Object.keys(capability.operators) : [];
 
@@ -225,6 +271,9 @@ const transformOperatorValue = (
         status: 400,
         message: `Operator '${op}' on field '${fieldPath}' does not accept null.`,
       });
+    }
+    if (isTrigramFieldOperator(op)) {
+      return trigramTermFilter(op, opValue, value.mode, fieldPath, trigramFilterContext);
     }
     return coerceValueForField(field, opValue);
   });
@@ -480,29 +529,24 @@ const validateAndTransformSearchFields = (
         result[key] = value;
         continue;
       }
-      const trigramOperators = pickBy(
+      const transformedOperators = transformOperatorValue(
+        field,
+        capability,
         value,
-        (_, op) => own(capability?.operators ?? {}, op)?.valueKind === 'trigramTerm',
+        currentPath,
+        { rootModel: model, prefix, searchableFields, skipFieldValidation },
+        { model: nodeModel, fieldName: key, trigramFilterCount },
+      ) as BracketQueryRecord;
+      // why: a raw-where leaf fills a field's whole filter object, so it cannot sit beside other operators.
+      const rawWhereLeaves = pickBy(transformedOperators, (operand) => isRawWhereLeaf(operand));
+      const operatorValue: BracketQueryRecord = omit(
+        transformedOperators,
+        Object.keys(rawWhereLeaves),
       );
-      const fieldOperators = omit(value, Object.keys(trigramOperators));
-      if (!isEmpty(trigramOperators)) {
-        const trigramFilters = buildTrigramFilters({
-          model: nodeModel,
-          fieldName: key,
-          trigramOperators,
-          mode: value.mode,
-          fieldPath: currentPath,
-          trigramFilterCount,
-        });
-        appendAnd(trigramFilters.map((filter) => ({ [key]: filter })));
-        if (isEmpty(omit(fieldOperators, 'mode'))) continue;
+      if (!isEmpty(rawWhereLeaves)) {
+        appendAnd(map(rawWhereLeaves, (leaf) => ({ [key]: leaf })));
+        if (isEmpty(omit(operatorValue, 'mode'))) continue;
       }
-      const operatorValue = transformOperatorValue(field, capability, fieldOperators, currentPath, {
-        rootModel: model,
-        prefix,
-        searchableFields,
-        skipFieldValidation,
-      }) as BracketQueryRecord;
       if (field.kind === 'enum') {
         validateEnumValues(value, enumValuesAt(schemaPath), currentPath, capability);
       }

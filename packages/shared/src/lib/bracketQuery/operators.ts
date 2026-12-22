@@ -77,6 +77,9 @@ export const isFieldOperator = (op: string): op is FieldOperator =>
 export const isFieldReferenceOperator = (op: string): op is FieldReferenceOperator =>
   (FIELD_REFERENCE_OPERATORS as readonly string[]).includes(op);
 
+export const isTrigramFieldOperator = (op: string): op is TrigramFieldOperator =>
+  (TRIGRAM_FIELD_OPERATORS as readonly string[]).includes(op);
+
 export const isRelationOperator = (op: string): op is RelationOperator =>
   (RELATION_OPERATORS as readonly string[]).includes(op);
 

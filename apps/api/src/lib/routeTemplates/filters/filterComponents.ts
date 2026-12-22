@@ -72,7 +72,12 @@ const valueSchema = (
   return z.string();
 };
 
-const TRIGRAM_TERM_SCHEMA = z.string().trim().min(1).max(MAX_TRIGRAM_TERM_LENGTH);
+const TRIGRAM_TERM_SCHEMA = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_TRIGRAM_TERM_LENGTH)
+  .describe(`A request may hold ${MAX_TRIGRAM_PREDICATES} trigram filter, across every field.`);
 
 const operandSchema = (operand: OperatorOperand, fieldValue: z.ZodTypeAny): z.ZodTypeAny => {
   if (operand.valueKind === 'trigramTerm') return TRIGRAM_TERM_SCHEMA;

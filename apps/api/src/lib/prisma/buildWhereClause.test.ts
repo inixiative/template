@@ -1285,7 +1285,7 @@ describe('buildWhereClause', () => {
             filterLens: TRIGRAM_LENS,
             searchFields: { name: { wordSimilar: '   ' } },
           }),
-        /requires a non-empty string/,
+        /takes a string of 1 to 50 characters/,
       );
 
       expect400(
@@ -1294,7 +1294,7 @@ describe('buildWhereClause', () => {
             filterLens: TRIGRAM_LENS,
             searchFields: { name: { wordSimilar: 'a'.repeat(51) } },
           }),
-        /at most 50 characters/,
+        /takes a string of 1 to 50 characters/,
       );
 
       for (const searchFields of [
