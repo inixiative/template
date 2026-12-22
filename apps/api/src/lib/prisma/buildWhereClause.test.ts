@@ -9,6 +9,7 @@ import {
 } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
+import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 describe('buildWhereClause', () => {
   describe('global search (single term, fan-out across fields)', () => {
@@ -1227,6 +1228,16 @@ describe('buildWhereClause', () => {
             },
           ],
         }),
+      );
+    });
+
+    it('resolves nothing below an unknown path, even a name the root model has', () => {
+      const build = (searchFields: BracketQueryRecord) =>
+        buildWhereClause({ filterLens: TRIGRAM_LENS, searchFields, skipFieldValidation: true });
+      const unknownPath = { bogus: { name: { contains: 'a%' } } };
+      expect(build(unknownPath)).toEqual({ AND: [unknownPath] });
+      expect(() => build({ bogus: { name: { equals: { $field: 'email' } } } })).toThrow(
+        /unknown field 'bogus.name'/,
       );
     });
 

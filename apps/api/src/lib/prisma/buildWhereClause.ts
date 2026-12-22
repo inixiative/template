@@ -5,7 +5,7 @@
  * @uses primitive:shared
  */
 import type { FieldEntry } from '@inixiative/field-map';
-import { fieldAtPath, own } from '@inixiative/field-map';
+import { fieldAtPath, fieldOf, own } from '@inixiative/field-map';
 import { getLensRoot, type LensNarrowing, projectLens } from '@inixiative/json-rules';
 import {
   hasTrigramIndex,
@@ -47,7 +47,6 @@ import {
 } from '#/lib/prisma/fieldReference';
 import { fieldSearchOperator } from '#/lib/prisma/fieldSearchOperator';
 import { buildJsonWhere } from '#/lib/prisma/jsonFilter';
-import { modelAtPrefix } from '#/lib/prisma/modelAtPrefix';
 import { isValidPathNotation } from '#/lib/prisma/pathNotation';
 import {
   type BracketQueryPrimitive,
@@ -325,7 +324,7 @@ const validateAndTransformSearchFields = (
   obj: BracketQueryRecord,
   searchableFields: readonly string[],
   skipFieldValidation: boolean,
-  model: ModelName,
+  model: ModelName | undefined,
   enumValuesAt: EnumValuesAt,
   trigramFilterCount: { count: number },
   prefix = '',
@@ -383,7 +382,7 @@ const validateAndTransformSearchFields = (
         });
       }
       const schemaPath = stripRelationOperators(currentPath);
-      const field = fieldAtPath(prismaMap, model, schemaPath);
+      const field = model && fieldOf(prismaMap, model, key);
       if (!field) {
         // Path doesn't resolve in the schema (admin bypass let through an
         // unknown field, or it's a synthetic path). Pass through as-is.
@@ -430,11 +429,12 @@ const validateAndTransformSearchFields = (
     // never hijack a scalar into relation traversal or a relation into scalar operator parsing.
     // Only fall back to key-name heuristics when `!field` (unknown/synthetic path under bypass).
     const schemaPath = stripRelationOperators(currentPath);
-    const field = fieldAtPath(prismaMap, model, schemaPath);
-    const nodeModel = field ? modelAtPrefix(model, stripRelationOperators(prefix)) : model;
-    const capability = field
-      ? fieldFilterCapability(field, { trigramIndexed: hasTrigramIndex(nodeModel, key) })
-      : undefined;
+    const field = model && fieldOf(prismaMap, model, key);
+    const relatedModel = field?.kind === 'object' ? toModelName(field.type) : undefined;
+    const capability =
+      model && field
+        ? fieldFilterCapability(field, { trigramIndexed: hasTrigramIndex(model, key) })
+        : undefined;
     const hasRelationOp = keys.some(isRelationOperator);
     const hasFieldOp = keys.some(isFieldOperator);
 
@@ -490,7 +490,7 @@ const validateAndTransformSearchFields = (
           opValue,
           searchableFields,
           skipFieldValidation,
-          model,
+          relatedModel,
           enumValuesAt,
           trigramFilterCount,
           currentPath,
@@ -518,7 +518,7 @@ const validateAndTransformSearchFields = (
           message: `Filter on '${currentPath}' requires an operator alongside 'mode'.`,
         });
       }
-      if (!field) {
+      if (!model || !field) {
         if (hasBracketFieldReference(value)) {
           throw makeError({
             status: 400,
@@ -534,8 +534,8 @@ const validateAndTransformSearchFields = (
         capability,
         value,
         currentPath,
-        { rootModel: model, prefix, searchableFields, skipFieldValidation },
-        { model: nodeModel, fieldName: key, trigramFilterCount },
+        { model, prefix, searchableFields, skipFieldValidation },
+        { model, fieldName: key, trigramFilterCount },
       ) as BracketQueryRecord;
       // why: a raw-where leaf fills a field's whole filter object, so it cannot sit beside other operators.
       const rawWhereLeaves = pickBy(transformedOperators, (operand) => isRawWhereLeaf(operand));
@@ -591,7 +591,7 @@ const validateAndTransformSearchFields = (
       value,
       searchableFields,
       skipFieldValidation,
-      model,
+      relatedModel,
       enumValuesAt,
       trigramFilterCount,
       currentPath,

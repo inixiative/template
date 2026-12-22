@@ -14,10 +14,9 @@ import {
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import { modelAtPrefix } from '#/lib/prisma/modelAtPrefix';
 
 export type FieldReferenceContext = {
-  rootModel: ModelName;
+  model: ModelName;
   prefix: string;
   searchableFields: readonly string[];
   skipFieldValidation: boolean;
@@ -26,12 +25,12 @@ export type FieldReferenceContext = {
 const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
 
-const unwrapSameModelField = (nodeModel: ModelName, targetPath: string): string | undefined => {
+const unwrapSameModelField = (model: ModelName, targetPath: string): string | undefined => {
   const segments = targetPath.split('.');
   if (segments.length === 1) return targetPath;
   if (segments.length !== 2) return undefined;
   const [relationName, targetRelationField] = segments as [string, string];
-  const relation = fieldOf(prismaMap, nodeModel, relationName);
+  const relation = fieldOf(prismaMap, model, relationName);
   if (
     relation?.kind === 'object' &&
     !relation.isList &&
@@ -44,10 +43,10 @@ const unwrapSameModelField = (nodeModel: ModelName, targetPath: string): string 
   return undefined;
 };
 
-const crossModelError = (targetPath: string, nodeModel: ModelName) =>
+const crossModelError = (targetPath: string, model: ModelName) =>
   makeError({
     status: 400,
-    message: `Field reference '${targetPath}' crosses out of ${nodeModel}. Field references only support fields on the same model.`,
+    message: `Field reference '${targetPath}' crosses out of ${model}. Field references only support fields on the same model.`,
   });
 
 export const validateAndTransformFieldReference = (
@@ -65,10 +64,10 @@ export const validateAndTransformFieldReference = (
     });
   }
 
+  const { model } = context;
   const relationPrefix = stripRelationOperators(context.prefix);
-  const nodeModel = modelAtPrefix(context.rootModel, relationPrefix);
-  const targetFieldName = unwrapSameModelField(nodeModel, targetPath);
-  if (!targetFieldName) throw crossModelError(targetPath, nodeModel);
+  const targetFieldName = unwrapSameModelField(model, targetPath);
+  if (!targetFieldName) throw crossModelError(targetPath, model);
 
   // why: check searchability before prismaMap lookup so hidden/non-existent 1-segment fields and
   // unexposed 2-segment forward FKs do not leak schema names or bypass relation clamps.
@@ -76,18 +75,18 @@ export const validateAndTransformFieldReference = (
     ? `${relationPrefix}.${targetFieldName}`
     : targetFieldName;
   if (!context.skipFieldValidation && !context.searchableFields.includes(targetSearchPath)) {
-    if (targetPath.includes('.')) throw crossModelError(targetPath, nodeModel);
+    if (targetPath.includes('.')) throw crossModelError(targetPath, model);
     throw makeError({
       status: 400,
       message: `Field '${targetSearchPath}' is not searchable. Allowed fields: ${context.searchableFields.join(', ')}`,
     });
   }
 
-  const targetField = fieldOf(prismaMap, nodeModel, targetFieldName);
+  const targetField = fieldOf(prismaMap, model, targetFieldName);
   if (!targetField || !hasColumn(targetField)) {
     throw makeError({
       status: 400,
-      message: `Field reference '${targetPath}' is not a scalar or enum field on ${nodeModel}.`,
+      message: `Field reference '${targetPath}' is not a scalar or enum field on ${model}.`,
     });
   }
   if (field.kind !== targetField.kind || field.type !== targetField.type || targetField.isList) {
@@ -98,7 +97,7 @@ export const validateAndTransformFieldReference = (
   }
 
   const prismaFieldReference = own(
-    db.delegate(nodeModel).fields as Record<string, unknown>,
+    db.delegate(model).fields as Record<string, unknown>,
     targetFieldName,
   );
   // why: Prisma 7's scalar `not` takes a nested filter (`{ equals: <prismaFieldReference> }`), not a bare FieldRef.
