@@ -54,7 +54,6 @@
     "./telemetry/*": "./src/telemetry/*.ts"
   },
   "dependencies": {
-    "@hey-api/client-fetch": "^0.13.1",
     "@inixiative/field-map": "^0.3.0",
     "@inixiative/integrations": "^0.9.0",
     "@inixiative/json-rules": "^4.13.0",
@@ -76,7 +75,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@hey-api/openapi-ts": "^0.97.3",
+    "@hey-api/openapi-ts": "^0.99.0",
     "@tanstack/react-query": "^5.108.9",
     "@types/lodash-es": "^4.17.12"
   },
