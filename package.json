@@ -88,13 +88,13 @@
     "@types/lodash-es": "^4.17.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^5.2.0",
+    "@vitejs/plugin-react": "^6.3.0",
     "enhanced-resolve": "^5.27.3",
     "lefthook": "2.1.9",
     "tailwindcss": "^4.3.5",
     "turbo": "^2.11.17",
     "typescript": "6.0.3",
-    "vite": "^7.3.8",
+    "vite": "^8.4.4",
     "vite-tsconfig-paths": "^6.1.1"
   },
   "resolutions": {
