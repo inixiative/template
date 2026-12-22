@@ -1056,10 +1056,19 @@ readRoute({
   responseSchema,
 });
 
-// Authorizes in its own controller or service, backed by a typed entry in modules/selfAuthorizedRoutes/
+// A top-level create: authenticates in middleware, authorizes the validated draft in makeController
 createRoute({
   model: 'organization',
-  selfAuthorized: 'organizationCreate',
+  permission: 'create',
+  bodySchema,
+  responseSchema,
+});
+
+// Authorizes in its own controller or service, backed by a typed entry in modules/selfAuthorizedRoutes/
+createRoute({
+  model: 'project',
+  submodel: 'projectIntegration',
+  selfAuthorized: 'projectCreateProjectIntegration',
   bodySchema,
   responseSchema,
 });
@@ -1067,8 +1076,8 @@ createRoute({
 
 | Declaration | Who passes |
 |---|---|
-| `permission` | whoever holds the action on the loaded record (`validatePermission`) |
-| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`) |
+| `permission` | whoever holds the action on the loaded record (`validatePermission`), or on the validated draft(s) in `makeController` for root `permission: 'create'` |
+| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`), or on the validated draft(s) merged over the pinned owner pseudo record in `makeController` for `submodelPermission: 'create'` routes with `bodySchema` or `query` |
 | `authenticated: true` | any authenticated user JWT or API token (`validateAuthenticatedMiddleware`) |
 | `public: true` | anyone, with or without a credential |
 | `selfAuthorized` | authorized inside the controller/service; must name a registered key in `modules/selfAuthorizedRoutes/` matching the route's `operationId` |
@@ -1079,7 +1088,7 @@ Every route declares exactly one of these, and `permission` / `submodelPermissio
 
 Why: a check a route can forget is a check nothing can count. Each declaration is published in the OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-authenticated`, `x-public`, `x-self-authorized: <category>`, beside `x-forbid-*` and `x-require-recent-two-factor`), and `apps/api/src/routes/openapiSecurity.test.ts` reads the spec of the mounted app: every non-admin/non-internal operation must carry exactly one authorization extension, `/api/admin` and `/api/internal` operations must carry none, and every key in `modules/selfAuthorizedRoutes/` must match a mounted operation (stale entries fail too).
 
-Self-authorized routes are split into one file per category under `modules/selfAuthorizedRoutes/` (ordered by module within each file, with category injected by `registry.ts`): `filteredList`, `bodyScoped`, `transition`, and `rootCreate`.
+Self-authorized routes are split into one file per category under `modules/selfAuthorizedRoutes/` (ordered by module within each file, with category injected by `registry.ts`): `filteredList`, `bodyScoped`, and `transition`.
 
 ## Rate Limits and Middleware
 

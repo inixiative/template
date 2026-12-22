@@ -8,6 +8,8 @@ import { resolve } from 'node:path';
 import type { OpenAPIHono, RouteConfig } from '@hono/zod-openapi';
 import { log } from '@template/shared/logger';
 import { toOpenApi } from '#/lib/routeTemplates/utils';
+import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
+import { hasMakeControllerPlan } from '#/lib/utils/makeController';
 import type { AppEnv } from '#/types/appEnv';
 
 const routeFilePrefix = (options?: { admin?: boolean; internal?: boolean }) => {
@@ -84,6 +86,12 @@ export const autoRegisterRoutes = async (
   });
 
   for (const { route, controller } of registrations) {
+    const plan = deferredCreateAuthorization(route);
+    if (plan && !hasMakeControllerPlan(controller, plan)) {
+      throw new Error(
+        `Route ${route.operationId ?? `${route.method.toUpperCase()} ${route.path}`} uses deferred create authorization and must be wrapped with makeController(route, handler)`,
+      );
+    }
     router.openapi(toOpenApi(route), controller);
   }
 };

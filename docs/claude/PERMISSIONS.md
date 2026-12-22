@@ -390,7 +390,7 @@ So U1 adds I1 on M1 as a member of O1; a viewer of O1 adds none, and a role toke
 
 ### Minting a Token
 
-Every create-token route calls `createToken` (`apps/api/src/modules/me/services/createToken.ts`), which checks `create` on a pseudo token. The rule is `actorIsUser` and `actorMayCreateTokenAtOwnerWithRole`:
+Every create-token route declares `submodelPermission: 'create'` (checked post-body by `makeController` on the pseudo token under the loaded owner) and calls `createToken` (`apps/api/src/modules/me/services/createToken.ts`). The rule is `actorIsUser` and `actorMayCreateTokenAtOwnerWithRole`:
 
 - the owner is an organization or space you may `manage` (admin and above), or a user you manage (a token on M1 carries U1, so only U1 mints on M1). A member below admin mints on their own user, member row and integrations, and a token on a member row or its integration ends with the membership; a tenant's token is durable, and outlasts the admin who minted it;
 - for a token on an integration, the same is asked of the integration's owner;
@@ -1006,8 +1006,9 @@ const pseudo = await hydrate(submodel, { id: '', ...pseudoRecord });
 check(permix, submodel, pseudo, action);
 ```
 
-- `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`), which builds the pseudo record along the owner's relation: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row.
-- It never reads the request body. Checks that depend on the body (a token's role or `full`, an integration's role, an inquiry's `send`) stay in their services.
+- `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`), which builds the pseudo record along the owner's relation and pins all unused owner-axis columns to `null` underneath the loaded owner: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row.
+- For deferred `create` routes — top-level `permission: 'create'` (e.g. `POST /organization`) and `submodelPermission: 'create'` routes with `bodySchema` (creates, draft `actionRoute`s, `*CreateToken`) or `query` (e.g. `GET …/emailTemplate/lens`) — `routeAuthorizationMiddleware` installs `validateAuthenticatedMiddleware` (rejecting anonymous callers with `401` before parsing), and `makeController` runs `validateDeferredCreatePermission` once right after Zod validation and `requestRefinements`. Each validated draft has `permissionRules`/`tenantPermissionRules` omitted, all owner-axis columns pinned to the route's trusted `pseudoRecordOfSubmodel`, and `id: ''` pinned last, then batch-hydrates via `hydrateMany` and checks `'create'` (rejecting the entire batch on `many: true` if any item fails, and failing closed with `403` on `isAuthProbe`). `autoRegisterRoutes` refuses at boot any deferred create route not wrapped by `makeController`.
+- Checks that need extra post-create-gate invariants (a token's recent 2FA, `validateDelegateRole`, `validateFullGrant`, an integration's role, an inquiry's `send`) stay in their services.
 - The relation comes from `relationToOwnerOrThrow` (`packages/db/src/utils/relationToOwner.ts`): the child's only relation to that owner (`ArtifactPermission.granteeUser`), or of several the one on the `ownerModel` axis. Any other pair throws on each request to that route.
 - `submodelPermission` with no `submodel` does not compile, and throws when the route is built.
 
@@ -1034,9 +1035,9 @@ A member's non-visibility list (integrations, tokens) is read by the member and 
 
 ```typescript
 submodelPermission: 'read'     // meReadManyContacts, -EmailTemplates, -Integrations, -WebhookSubscriptions, -Tokens
-submodelPermission: 'create'   // meCreateContact, -EmailTemplate (+ lens/preview), -Flow, -Integration, -WebhookSubscription
+submodelPermission: 'create'   // meCreateArtifact, -Contact, -EmailTemplate (+ lens/preview), -Flow, -Integration, -IntegrationFamily, -Project, -Segment (+ estimateReach), -Token, -WebhookSubscription
 permission: 'read'             // the other meReadMany*
-permission: 'operate'          // meCreateInquiry, meCreateSegment, meEstimateReachSegment
+permission: 'operate'          // meCreateInquiry
 ```
 
 Person-only situations: `apps/api/src/middleware/validations/userOnlyActions.test.ts`, `apps/api/src/lib/context/userActsDirectly.test.ts`.

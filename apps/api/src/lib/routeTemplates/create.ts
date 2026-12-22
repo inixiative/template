@@ -49,6 +49,7 @@ export const createRoute = <const T extends RouteArgs>(args: T & RouteAuthorizat
     ...routeArgs,
     model,
     submodel,
+    many,
     operationId,
     method: 'post',
     path: routePath,

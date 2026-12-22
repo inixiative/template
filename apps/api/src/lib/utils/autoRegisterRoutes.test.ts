@@ -85,4 +85,31 @@ describe('autoRegisterRoutes', () => {
     const response = await router.request('/foo');
     expect(await response.json()).toEqual(byHandResponse);
   });
+
+  it('refuses to register a deferred create route whose controller bypasses makeController', async () => {
+    const bypassDir = mkdtempSync(resolve(tmpdir(), 'deferred-create-bypass-'));
+    mkdirSync(resolve(bypassDir, 'routes'));
+    mkdirSync(resolve(bypassDir, 'controllers'));
+    try {
+      const organizationCreatePath = resolve(
+        import.meta.dirname,
+        '../../modules/organization/routes/organizationCreate.ts',
+      );
+      writeFileSync(
+        resolve(bypassDir, 'routes', 'organizationCreate.ts'),
+        `export { organizationCreateRoute } from ${JSON.stringify(organizationCreatePath)};`,
+      );
+      writeFileSync(
+        resolve(bypassDir, 'controllers', 'organizationCreate.ts'),
+        `export const organizationCreateController = (c) => c.json({ data: {} }, 201);`,
+      );
+
+      const { app: router } = createTestApp();
+      await expect(autoRegisterRoutes(router, bypassDir)).rejects.toThrow(
+        'uses deferred create authorization and must be wrapped with makeController(route, handler)',
+      );
+    } finally {
+      rmSync(bypassDir, { recursive: true, force: true });
+    }
+  });
 });
