@@ -33,7 +33,7 @@
 - Use `describe`, `it`, `expect` from `bun:test`; build data with the factories in `@template/db/test`
 
 ## API Documentation
-- OpenAPI 3.1 spec served as JSON at `/openapi/docs` (via `app.doc31`)
+- OpenAPI 3.1 spec served as JSON at `/openapi/docs`, built once at server start (`openApiDocumentJson` in `src/app.ts`)
 - Build routes with the route templates in `#/lib/routeTemplates`; the spec and SDK are generated from them
 
 ---
