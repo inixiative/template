@@ -10,14 +10,13 @@ import {
   createTagCategory,
 } from '@template/db/test';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
-import { saveEmailTemplate } from '@template/email/render';
 import { renderEmailTemplateWithFallback } from '#/lib/emailTemplate';
 
 const mjml = (content: string) =>
   `<mjml><mj-body><mj-section><mj-column><mj-text>${content}</mj-text></mj-column></mj-section></mj-body></mjml>`;
 
 const save = (slug: string, content: string, subject = 'Hello {{recipient.name}}') =>
-  saveEmailTemplate({
+  createEmailTemplate({
     slug,
     name: slug,
     subject,
@@ -27,7 +26,7 @@ const save = (slug: string, content: string, subject = 'Hello {{recipient.name}}
   });
 
 const saveForOrganization = (organizationId: string, slug: string, content: string) =>
-  saveEmailTemplate({
+  createEmailTemplate({
     slug,
     name: slug,
     subject: 'Hello {{recipient.name}}',

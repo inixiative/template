@@ -9,6 +9,7 @@ import {
   cleanupTouchedTables,
   createCommunicationLog,
   createContact,
+  createEmailTemplate,
   createInquiry,
   createOrganization,
   createOrganizationUser,
@@ -253,16 +254,20 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     await cleanupTouchedTables(db);
   });
 
-  const saveTemplate = (slug: string, content: string, owner: Record<string, unknown> = {}) =>
-    saveEmailTemplate({
+  const saveTemplate = (slug: string, content: string, owner: Record<string, unknown> = {}) => {
+    const input = {
       slug,
       name: slug,
       subject: 'Hi',
-      kind: 'system',
+      kind: 'system' as const,
       mjml: documentMjml(`<mj-text>${content}</mj-text>`),
-      ownerModel: 'default',
+      ownerModel: 'default' as const,
       ...owner,
-    });
+    };
+    return content.includes('{{#component:')
+      ? saveEmailTemplate(input)
+      : createEmailTemplate(input);
+  };
 
   const deliver = async (
     template: string,
