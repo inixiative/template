@@ -14,7 +14,7 @@ With API-005 (PR #384), the generated OpenAPI 3.1 spec has become a rich, legibl
 
 ### Current state
 
-- `apps/api/src/app.ts` exposes one unfiltered spec at `GET /openapi/docs` (`app.doc31('/openapi/docs', ...)`).
+- `apps/api/src/app.ts` exposes one unfiltered spec at `GET /openapi/docs` (`openApiDocumentJson`, built once at server start).
 - `apps/api/scripts/generateOpenapiSpec.ts` calls `app.getOpenAPI31Document(...)` directly in-process to write `packages/sdk/openapi.gen.json` for `packages/sdk`.
 - `/api/admin/*` routes are already included in both `/openapi/docs` and `packages/sdk`.
 - `/api/internal/health` does not appear today only because it is mounted with plain `internalRouter.get(...)`. As soon as any `internal: true` route is built through `routeTemplates` and mounted via `autoRegisterInternalRoutes`, it will appear in `/openapi/docs` and `packages/sdk` with `security: [{ internalSecret: [] }]` (`internalSecret` is already registered in `securitySchemes`).

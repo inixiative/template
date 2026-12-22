@@ -1,7 +1,7 @@
 import '#/config/env';
 import { redisClient } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
-import { app } from '#/app';
+import { app, openApiDocumentJson } from '#/app';
 import { initializeOpenTelemetry, shutdownOpenTelemetry } from '#/config/otel';
 import { registerHooks } from '#/hooks';
 import { flushOutbox } from '#/jobs/outbox';
@@ -28,6 +28,9 @@ initWebSocketPubSub();
 
 startStaleConnectionCleanupInterval();
 startReauthorizeOpenSubscriptionsInterval();
+
+// Otherwise the first request for it blocks every other request while it builds
+openApiDocumentJson();
 
 const server = Bun.serve({
   port: process.env.PORT,

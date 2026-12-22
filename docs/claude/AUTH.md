@@ -191,6 +191,8 @@ The token's `iss` picks the issuer; an unknown `iss` is refused. `algorithms: ['
 | Password reset (BetterAuth `onPasswordReset`) | Every JWT this API signed for that user |
 | `POST /api/v1/me/changePassword` | Every JWT this API signed for the caller before the change (jwtHandoffPlugin rotates on `/change-password`); the response carries the new one, or nulls on a spoof |
 
+The web apps sign out on load only when `GET /me` answers 401. Any other failure (a 429, a 503, no network) shows the error and keeps the JWT, so a reload tries again.
+
 `jwtVersion` is never returned: every user response schema is `userResponseSchema` (`apps/api/src/modules/user/schemas/userResponseSchema.ts`, `UserScalarSchema.omit({ jwtVersion: true }).strip()`), `jwtHandoffPlugin` omits it from the sign-in `user`, and BetterAuth declares it `returned: false`, so none of its own responses carry it (a sign-up still waiting for email verification answers with BetterAuth's raw `user`). Nothing accepts it as input: BetterAuth declares it `input: false`, and no route takes a user body.
 
 **Future: profile editing.** No profile-editing route exists yet (FEATURES.md, 🟡 Profile Editing). When it lands, the protection of `jwtVersion` and the other server-owned columns belongs in that route's body schema, not in a new mechanism.

@@ -34,7 +34,19 @@ export const SCALAR_FIELD_OPERATORS = [
 // field-reference pattern filters to LIKE where the referenced field's `%`/`_` act as wildcards.
 export const FIELD_REFERENCE_OPERATORS = ['equals', 'not', 'lt', 'lte', 'gt', 'gte'] as const;
 
-export const FIELD_OPERATORS = [...ARRAY_FIELD_OPERATORS, ...SCALAR_FIELD_OPERATORS] as const;
+// Typo-tolerant match on a word in the value (PostgreSQL `<%`). A searchable String column takes it
+// when it has a `gin_trgm_ops` GIN index (`hasTrigramIndex` in @template/db).
+export const FUZZY_OPERATOR = 'fuzzy';
+// One request with ten 100-character fuzzy filters took 3.1 s over 200,000 rows; one of 50 characters
+// took 10 ms (local Postgres, 2026-12-21). A search box sends one term.
+export const MAX_FUZZY_TERM_LENGTH = 50;
+export const MAX_FUZZY_FILTERS = 1;
+
+export const FIELD_OPERATORS = [
+  ...ARRAY_FIELD_OPERATORS,
+  ...SCALAR_FIELD_OPERATORS,
+  FUZZY_OPERATOR,
+] as const;
 
 // Value operators for Json fields (bracket grammar). `path` is a selector, not a
 // value op, so it's handled separately. Translating these into a Prisma JSON where

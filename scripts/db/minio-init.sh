@@ -17,4 +17,4 @@ mkdir -p \
   "/data/${PROJECT}-system-test" \
   "/data/${PROJECT}-user-test"
 
-exec minio server /data --console-address ":9001"
+exec silo server /data --console-address ":9001"

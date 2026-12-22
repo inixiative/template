@@ -302,13 +302,14 @@ const seeds = [
 
 ### Password Seeding
 
-Prime users include pre-hashed passwords (bcrypt):
+Prime users sign in with `asd123!`. better-auth checks two things on an email login, so both have to match what it writes itself: the password hash comes from its own `hashPassword`, and a credential account's `accountId` is its user's id.
 
 ```typescript
 // packages/db/prisma/seeds/account.seed.ts
-import { hashSync } from 'bcryptjs';
+import { hashPassword } from 'better-auth/crypto';
 
-const HASHED_PASSWORD = hashSync('asd123!', 10);
+export const PRIME_USER_PASSWORD = 'asd123!';
+const HASHED_PASSWORD = await hashPassword(PRIME_USER_PASSWORD);
 
 export const accountSeeds: SeedFile = {
   model: 'account',
@@ -317,7 +318,7 @@ export const accountSeeds: SeedFile = {
     {
       id: '01936d42-8c4a-7000-8000-000000000011',
       userId: '01936d42-8c4a-7000-8000-000000000001',
-      accountId: 'user@example.com',
+      accountId: '01936d42-8c4a-7000-8000-000000000001',
       providerId: 'credential',
       password: HASHED_PASSWORD,
       prime: true,
@@ -377,9 +378,25 @@ enum InquiryType {
 
 ### Trigram Search Indexes
 
-Searchable text columns (`User.{email,name,displayName}`, `Organization.{name,slug}`, `Space.{name,slug}`, `Project.name`, `Contact.{valueKey,label}`, `Artifact.name`, `Integration.name`, `IntegrationFamily.name`, `IntegrationResource.name`, `Segment.{name,description}`, `Setting.{key,valueText}`, `Tag.name`, `TagCategory.name`, `EmailTemplate.{name,subject,slug}`, `EmailComponent.slug`, `Token.name`) carry PostgreSQL trigram GIN indexes (`pg_trgm`, using `@@index([column(ops: raw("gin_trgm_ops"))], type: Gin, map: "<Model>_<column>_trgm_idx")`) so case-insensitive `contains` (`ILIKE '%…%'`) and trigram similarity queries can use an index instead of scanning the table.
+A searchable String column (one the route's filter lens lets callers filter) that has a PostgreSQL trigram GIN index (`pg_trgm`, operator class `gin_trgm_ops`) accepts the `fuzzy` search operator, and its case-insensitive `contains` (`ILIKE '%…%'`) can use the index instead of scanning the table. Declare the index on the model:
+
+```prisma
+@@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
+```
+
+There is no list to keep beside the schema: field-map records each index's `type` and each column's `ops` in `prismaMap`, and `hasTrigramIndex(model, field)` (`packages/db/src/utils/hasTrigramIndex.ts`) reads them. `fieldFilterCapability(field, { trigramIndexed })` (`apps/api/src/lib/prisma/fieldFilterCapability.ts`) adds `fuzzy` for such a column, so the where-builder and the OpenAPI filter (`FuzzyStringFilter`, `FuzzyStringNullableFilter`) follow the same answer. The `db:verify` test in `packages/db/src/test/trigramIndexes.test.ts` proves the database holds the declared indexes.
+
+`packages/db/src/client.ts` configures the client via `withRawWhere` from `@inixiative/prisma-raw-where`, and `fuzzyFieldFilter` (`packages/db/src/utils/fuzzyFieldFilter.ts`) compiles `fuzzy` into Postgres's word similarity (`<%`) on a column with a trigram index. `cursorPaginate` fingerprints raw-where leaves via `fingerprintRawWhereLeaves` before computing `stableHash`, keeping cursor validation deterministic without weakening per-call ephemeral wire capabilities.
 
 Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN index never collides with a B-tree `@@index([column])` on the same column.
+
+**Limits, and where to go next**
+
+- **One fuzzy filter per request, of at most 50 characters** (`MAX_FUZZY_FILTERS`, `MAX_FUZZY_TERM_LENGTH`). Each filter scores every row the index cannot rule out: on 200,000 rows one 50-character filter took 10 ms and ten 100-character filters took 3.1 s.
+- **Fuzzy matching is per column.** `search=` stays `contains` across every searchable path. Making it fuzzy would score every searchable column for each term, which is the expensive case above.
+- **The cut-off is Postgres's default** (0.6); nothing sets it. It is strict: swapped letters and short names miss ("Micheal" does not find "Michael"). Tuning it is a ticket: `tickets/DB-008-tune-trigram-thresholds.md`.
+- **Typo-tolerant search across many columns or models** scales as one denormalized search table, not as trigram checks spread over many columns: a row per searchable record with a weighted full-text vector and trigram-indexed key columns (title, name), kept in step on write, searched once and ranked. Past that, a hosted search service (keyword plus semantic).
+- **A small, cached set of values** (a field's distinct values, say) can be fuzzy-matched in application code by edit distance, with no database query at all.
 
 ### Managed DDL
 
