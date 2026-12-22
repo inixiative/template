@@ -22,6 +22,7 @@ import {
   createSpace,
   createSpaceUser,
   createToken,
+  storeEntitlements,
 } from '@template/db/test';
 import type { DeleteImpact } from '#/lib/deleteImpact/deleteImpactSchema';
 import { artifactRouter } from '#/modules/artifact';
@@ -46,14 +47,14 @@ const acmeEmailRule = {
   value: '@acme.test',
 };
 
-describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () => {
+describe('GET /api/v1/{project,segment,artifact,integration}/{id}/deleteImpact', () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
   });
 
   it('Project & Integration routes return 200 for authorized managers and 403 for read-only members', async () => {
     const { entity: ownerMember, context } = await createOrganizationUser({ role: Role.owner });
-    const { entity: viewerMember, context: viewerCtx } = await createOrganizationUser(
+    const { entity: viewerMember, context: viewerContext } = await createOrganizationUser(
       { role: Role.viewer },
       { organization: context.organization },
     );
@@ -82,7 +83,7 @@ describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () 
       mount,
     });
     const viewerApp = createTestApp({
-      mockUser: viewerCtx.user,
+      mockUser: viewerContext.user,
       mockOrganizationUsers: [viewerMember],
       mount,
     });
@@ -107,7 +108,6 @@ describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () 
       references: {},
     });
 
-    // Viewer can read tenant-readable project/integration, but cannot call deleteImpact.
     expect((await viewerApp.fetch(get(`/api/v1/project/${project.id}/deleteImpact`))).status).toBe(
       403,
     );
@@ -116,10 +116,75 @@ describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () 
     ).toBe(403);
   });
 
+  it('Project route enforces narrow entitlement scope: read/operate are 403, delete on A allows A and denies B', async () => {
+    const { context } = await createOrganizationUser({ role: Role.owner });
+    const { entity: projectA } = await createProject(
+      { ownerModel: 'Organization' },
+      { organization: context.organization },
+    );
+    const { entity: projectB } = await createProject(
+      { ownerModel: 'Organization' },
+      { organization: context.organization },
+    );
+
+    const { entity: readOnlyToken } = await createToken(
+      { ownerModel: 'Organization', role: Role.viewer },
+      { organization: context.organization },
+    );
+    const readOnlyGrants = await storeEntitlements({ model: 'Token', row: readOnlyToken }, [
+      {
+        resource: 'Project',
+        actions: ['read', 'operate'],
+        sourceModel: 'Project',
+        sourceId: projectA.id,
+      },
+    ]);
+
+    const { entity: deleteAToken } = await createToken(
+      { ownerModel: 'Organization', role: Role.viewer },
+      { organization: context.organization },
+    );
+    const deleteAGrants = await storeEntitlements({ model: 'Token', row: deleteAToken }, [
+      {
+        resource: 'Project',
+        actions: ['delete'],
+        sourceModel: 'Project',
+        sourceId: projectA.id,
+      },
+    ]);
+
+    const tokenRelations = {
+      user: null,
+      organization: context.organization,
+      organizationUser: null,
+      space: null,
+      spaceUser: null,
+      integration: null,
+    };
+    const readOnlyApp = createTestApp({
+      mockToken: { ...readOnlyToken, ...tokenRelations, targetEntitlements: readOnlyGrants },
+      mount,
+    });
+    const deleteAApp = createTestApp({
+      mockToken: { ...deleteAToken, ...tokenRelations, targetEntitlements: deleteAGrants },
+      mount,
+    });
+
+    expect(
+      (await readOnlyApp.fetch(get(`/api/v1/project/${projectA.id}/deleteImpact`))).status,
+    ).toBe(403);
+    expect(
+      (await deleteAApp.fetch(get(`/api/v1/project/${projectA.id}/deleteImpact`))).status,
+    ).toBe(200);
+    expect(
+      (await deleteAApp.fetch(get(`/api/v1/project/${projectB.id}/deleteImpact`))).status,
+    ).toBe(403);
+  });
+
   it('Segment route requires manage permission and reports transitive degraded segments', async () => {
     const { entity: ownerMember, context } = await createOrganizationUser({ role: Role.owner });
     const { entity: space } = await createSpace({}, { organization: context.organization });
-    const { entity: viewerOrgUser, context: viewerCtx } = await createOrganizationUser(
+    const { entity: viewerOrganizationUser, context: viewerContext } = await createOrganizationUser(
       { role: Role.viewer },
       { organization: context.organization },
     );
@@ -127,13 +192,13 @@ describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () 
       { role: Role.viewer },
       {
         organization: context.organization,
-        organizationUser: viewerOrgUser,
+        organizationUser: viewerOrganizationUser,
         space,
-        user: viewerCtx.user,
+        user: viewerContext.user,
       },
     );
 
-    const { entity: segA } = await createSegment(
+    const { entity: segmentA } = await createSegment(
       { ownerModel: 'Space', conditions: acmeEmailRule },
       { space },
     );
@@ -143,7 +208,7 @@ describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () 
         conditions: {
           field: 'segmentMembers',
           arrayOperator: 'any',
-          condition: { field: 'segment.id', operator: Operator.equals, value: segA.id },
+          condition: { field: 'segment.id', operator: Operator.equals, value: segmentA.id },
         },
       },
       { space },
@@ -155,13 +220,13 @@ describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () 
       mount,
     });
     const viewerApp = createTestApp({
-      mockUser: viewerCtx.user,
-      mockOrganizationUsers: [viewerOrgUser],
+      mockUser: viewerContext.user,
+      mockOrganizationUsers: [viewerOrganizationUser],
       mockSpaceUsers: [viewerSpaceUser],
       mount,
     });
 
-    const res = await ownerApp.fetch(get(`/api/v1/segment/${segA.id}/deleteImpact`));
+    const res = await ownerApp.fetch(get(`/api/v1/segment/${segmentA.id}/deleteImpact`));
     expect(res.status).toBe(200);
     expect((await parseSuccessBody<DeleteImpact>(res)).data).toEqual({
       removed: {},
@@ -170,14 +235,14 @@ describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () 
       references: {},
     });
 
-    expect((await viewerApp.fetch(get(`/api/v1/segment/${segA.id}/deleteImpact`))).status).toBe(
+    expect((await viewerApp.fetch(get(`/api/v1/segment/${segmentA.id}/deleteImpact`))).status).toBe(
       403,
     );
   });
 
   it('Artifact route returns reparentedArtifactCount + ResourceBinding references, refuses root containers with 422, and denies viewers with 403', async () => {
     const { entity: ownerMember, context } = await createOrganizationUser({ role: Role.owner });
-    const { entity: viewerMember, context: viewerCtx } = await createOrganizationUser(
+    const { entity: viewerMember, context: viewerContext } = await createOrganizationUser(
       { role: Role.viewer },
       { organization: context.organization },
     );
@@ -216,7 +281,7 @@ describe('GET /v1/{project,segment,artifact,integration}/{id}/deleteImpact', () 
       mount,
     });
     const viewerApp = createTestApp({
-      mockUser: viewerCtx.user,
+      mockUser: viewerContext.user,
       mockOrganizationUsers: [viewerMember],
       mount,
     });

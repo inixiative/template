@@ -4,13 +4,10 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { db, isHardDeletedOnTombstone } from '@template/db';
+import { db } from '@template/db';
 import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
-import {
-  CLOSE_ON_PARENT_DELETE,
-  closeChildren,
-} from '#/hooks/softDeleteCascade/closeOnParentDelete';
+import { closeChildren } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 import { type CascadeRow, fkWhere } from '#/hooks/softDeleteCascade/fkWhere';
 
 // Depth-first: deleteMany is not one of the hook's actions, so a hard delete does not re-enter the
@@ -22,7 +19,7 @@ const hardDelete = async (model: string, where: Record<string, unknown>) => {
   if (doomed.length) {
     const ids = doomed.map((row) => row.id);
     for (const child of childRelations(model)) {
-      if (!isHardDeletedOnTombstone(child.model)) continue;
+      if (childDeleteAction(child.model).kind !== 'hardDelete') continue;
       const [from] = child.fromFields;
       if (child.fromFields.length === 1 && from)
         await hardDelete(child.model, { ...child.arm, [from]: { in: ids } });
@@ -36,12 +33,11 @@ export const tombstoneChildren = async (model: string, rows: CascadeRow[], delet
   for (const child of childRelations(model)) {
     const where = fkWhere(child, rows);
     if (!where) continue;
-    switch (childDeleteAction(child.model)) {
-      case 'close': {
-        const rule = CLOSE_ON_PARENT_DELETE[child.model];
-        if (rule) await closeChildren(child.model, where, rule);
+    const action = childDeleteAction(child.model);
+    switch (action.kind) {
+      case 'close':
+        await closeChildren(child.model, where, action.rule);
         break;
-      }
       case 'hardDelete':
         await hardDelete(child.model, where);
         break;

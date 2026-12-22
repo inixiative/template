@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'bun:test';
 import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import {
+  cascadeExemptRelations,
   childRelations,
-  exemptRelations,
   parentRelations,
 } from '#/hooks/softDeleteCascade/childRelations';
-import { reviveGraphCycle, reviveOrder } from '#/hooks/softDeleteCascade/reviveGraph';
+import {
+  cascadeGraphCycle,
+  cascadeOrder,
+  reviveGraphCycle,
+  reviveOrder,
+} from '#/hooks/softDeleteCascade/reviveGraph';
 
 describe('childRelations', () => {
   it('a polymorphic arm reaches only the rows of its own arm, though a deeper arm shares its keys', () => {
@@ -59,27 +64,32 @@ describe('childRelations', () => {
     expect(order).not.toContain('Inquiry');
   });
 
-  it('reviveGraphCycle reports an acyclic revivable schema graph', () => {
+  it('reviveGraphCycle and cascadeGraphCycle report acyclic schema graphs', () => {
     expect(reviveGraphCycle()).toBeNull();
+    expect(cascadeGraphCycle()).toBeNull();
+    const order = cascadeOrder();
+    expect(order.indexOf('Token')).toBeGreaterThan(order.indexOf('Integration'));
+    expect(order.indexOf('Entitlement')).toBeGreaterThan(order.indexOf('Token'));
+    expect(order.indexOf('Inquiry')).toBeGreaterThan(order.indexOf('Token'));
   });
 
-  it('exemptRelations is the exact CASCADE_EXEMPT complement of childRelations', () => {
+  it('cascadeExemptRelations is the exact CASCADE_EXEMPT complement of childRelations', () => {
     expect(
-      exemptRelations('Project')
+      cascadeExemptRelations('Project')
         .map((rel) => `${rel.model}.${rel.field}`)
         .sort(),
     ).toEqual(['Entitlement.sourceProject', 'RuleReference.targetProject']);
     expect(
-      exemptRelations('Artifact')
+      cascadeExemptRelations('Artifact')
         .map((rel) => `${rel.model}.${rel.field}`)
         .sort(),
     ).toEqual(['ResourceBinding.sourceArtifact']);
   });
 
   it('childDeleteAction classifies close, hardDelete, tombstone, and leave consistently', () => {
-    expect(childDeleteAction('Inquiry')).toBe('close');
-    expect(childDeleteAction('WebhookSubscription')).toBe('hardDelete');
-    expect(childDeleteAction('Project')).toBe('tombstone');
-    expect(childDeleteAction('AuditLog')).toBe('leave');
+    expect(childDeleteAction('Inquiry').kind).toBe('close');
+    expect(childDeleteAction('WebhookSubscription').kind).toBe('hardDelete');
+    expect(childDeleteAction('Project').kind).toBe('tombstone');
+    expect(childDeleteAction('AuditLog').kind).toBe('leave');
   });
 });

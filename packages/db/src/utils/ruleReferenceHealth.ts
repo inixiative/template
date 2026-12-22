@@ -29,7 +29,7 @@ const purged = (edge: RuleReferenceRow): boolean => {
   return !column || edge[column] == null;
 };
 
-const targetStateOf = (edge: RuleReferenceRow): RuleReferenceTarget['state'] => {
+export const ruleReferenceTargetState = (edge: RuleReferenceRow): RuleReferenceTarget['state'] => {
   if (edge.targetDeletedAt != null) return 'deleted';
   if (purged(edge)) return 'purged';
   return 'existing';
@@ -44,5 +44,5 @@ export const ruleReferenceTargets = (edges: RuleReferenceRow[]): RuleReferenceTa
     model: edge.targetModel,
     id: edge.targetId,
     key: referenceKey({ model: edge.targetModel, id: edge.targetId }),
-    state: targetStateOf(edge),
+    state: ruleReferenceTargetState(edge),
   }));

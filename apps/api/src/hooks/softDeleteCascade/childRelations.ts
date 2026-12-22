@@ -14,7 +14,6 @@ import { CASCADE_EXEMPT } from '#/hooks/softDeleteCascade/cascadeExempt';
 export type ChildRelation = {
   model: string;
   field: string;
-  hasDeletedAt: boolean;
   fromFields: readonly string[];
   toFields: readonly string[];
   arm: Record<string, string>;
@@ -39,50 +38,52 @@ const armOf = (
   return axis ? { [axis.field]: parent } : {};
 };
 
-const childCache = new Map<string, ChildRelation[]>();
-const exemptCache = new Map<string, ChildRelation[]>();
+type PartitionedInboundRelations = {
+  child: ChildRelation[];
+  cascadeExempt: ChildRelation[];
+};
 
-const relationsPointingAt = (model: string, exempt: boolean): ChildRelation[] =>
-  modelNames.flatMap((child) =>
-    Object.entries(modelOf(prismaMap, child)?.fields ?? {}).flatMap(([field, def]) => {
+const relationsCache = new Map<string, PartitionedInboundRelations>();
+
+const inboundRelations = (model: string): PartitionedInboundRelations => {
+  const cached = relationsCache.get(model);
+  if (cached) return cached;
+
+  const child: ChildRelation[] = [];
+  const cascadeExempt: ChildRelation[] = [];
+
+  for (const sourceModel of modelNames) {
+    const exemptFields: readonly string[] | undefined =
+      CASCADE_EXEMPT[sourceModel as keyof typeof CASCADE_EXEMPT];
+    for (const [field, def] of Object.entries(modelOf(prismaMap, sourceModel)?.fields ?? {})) {
       if (
         def.kind !== 'object' ||
         def.type !== model ||
         !def.fromFields?.length ||
         !def.toFields?.length
       )
-        return [];
-      const isExempt = Boolean(CASCADE_EXEMPT[child]?.includes(field));
-      if (isExempt !== exempt) return [];
-      return [
-        {
-          model: child,
-          field,
-          hasDeletedAt: hasDeletedAt(child),
-          fromFields: def.fromFields,
-          toFields: def.toFields,
-          arm: armOf(child, model, def.fromFields),
-        },
-      ];
-    }),
-  );
+        continue;
+      const relation: ChildRelation = {
+        model: sourceModel,
+        field,
+        fromFields: def.fromFields,
+        toFields: def.toFields,
+        arm: armOf(sourceModel, model, def.fromFields),
+      };
+      if (exemptFields?.includes(field)) cascadeExempt.push(relation);
+      else child.push(relation);
+    }
+  }
 
-export const childRelations = (model: string): ChildRelation[] => {
-  const cached = childCache.get(model);
-  if (cached) return cached;
-  const children = relationsPointingAt(model, false);
-  childCache.set(model, children);
-  return children;
+  const partitioned = { child, cascadeExempt };
+  relationsCache.set(model, partitioned);
+  return partitioned;
 };
 
-/** Non-cascading inbound relations listed in `CASCADE_EXEMPT` that point at `model`. */
-export const exemptRelations = (model: string): ChildRelation[] => {
-  const cached = exemptCache.get(model);
-  if (cached) return cached;
-  const relations = relationsPointingAt(model, true);
-  exemptCache.set(model, relations);
-  return relations;
-};
+export const childRelations = (model: string): ChildRelation[] => inboundRelations(model).child;
+
+export const cascadeExemptRelations = (model: string): ChildRelation[] =>
+  inboundRelations(model).cascadeExempt;
 
 let parentCache: Record<string, ParentRelation[]> | undefined;
 

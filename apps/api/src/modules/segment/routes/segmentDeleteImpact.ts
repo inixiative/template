@@ -14,5 +14,5 @@ export const segmentDeleteImpactRoute = readRoute({
   permission: 'manage',
   responseSchema: deleteImpactResponseSchema,
   description:
-    'Pre-delete impact for this segment: counts removed memberships, transitively degraded segments/emails, and surviving anchored references.',
+    'Pre-delete impact for this segment: counts removed memberships, newly degraded segments and emails, and surviving references.',
 });

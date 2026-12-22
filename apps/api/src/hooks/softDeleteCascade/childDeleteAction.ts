@@ -5,13 +5,21 @@
  * @uses none
  */
 import { hasDeletedAt, isHardDeletedOnTombstone } from '@template/db';
-import { isClosedOnParentDelete } from '#/hooks/softDeleteCascade/closeOnParentDelete';
+import {
+  CLOSE_ON_PARENT_DELETE,
+  type CloseOnParentDeleteRule,
+} from '#/hooks/softDeleteCascade/closeOnParentDelete';
 
-export type ChildDeleteAction = 'close' | 'hardDelete' | 'tombstone' | 'leave';
+export type ChildDeleteAction =
+  | { kind: 'close'; rule: CloseOnParentDeleteRule }
+  | { kind: 'hardDelete' }
+  | { kind: 'tombstone' }
+  | { kind: 'leave' };
 
 export const childDeleteAction = (model: string): ChildDeleteAction => {
-  if (isClosedOnParentDelete(model)) return 'close';
-  if (isHardDeletedOnTombstone(model)) return 'hardDelete';
-  if (hasDeletedAt(model)) return 'tombstone';
-  return 'leave';
+  const closeRule = CLOSE_ON_PARENT_DELETE[model];
+  if (closeRule) return { kind: 'close', rule: closeRule };
+  if (isHardDeletedOnTombstone(model)) return { kind: 'hardDelete' };
+  if (hasDeletedAt(model)) return { kind: 'tombstone' };
+  return { kind: 'leave' };
 };

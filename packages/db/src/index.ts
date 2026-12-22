@@ -198,11 +198,16 @@ export { relationsOfModel } from './utils/prismaMapRelations';
 export { isCleared, isPrismaNull } from './utils/prismaNull';
 export { relationToOwnerOrThrow } from './utils/relationToOwner';
 export { revive } from './utils/revive';
-export { RULE_REFERENCEABLE_MODELS } from './utils/ruleReferenceable';
+export {
+  isRuleReferenceableModel,
+  RULE_REFERENCEABLE_MODEL_SET,
+  RULE_REFERENCEABLE_MODELS,
+} from './utils/ruleReferenceable';
 export { RuleReferenceError } from './utils/ruleReferenceError';
 export {
   type RuleReferenceRow,
   type RuleReferenceTarget,
+  ruleReferenceTargetState,
   ruleReferenceTargets,
 } from './utils/ruleReferenceHealth';
 export {

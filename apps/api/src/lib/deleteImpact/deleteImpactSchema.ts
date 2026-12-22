@@ -14,7 +14,6 @@ export const deleteImpactResponseSchema = z
     closed: modelCountMapSchema,
     degraded: modelCountMapSchema,
     references: modelCountMapSchema,
-    truncated: z.boolean().optional(),
   })
   .openapi('DeleteImpactResponse');
 

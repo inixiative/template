@@ -182,7 +182,7 @@ export const unclassifiedChildViolations = (
 ): string[] =>
   parents.flatMap((parent) =>
     childRelations(parent)
-      .filter((child) => childDeleteAction(child.model) === 'leave')
+      .filter((child) => childDeleteAction(child.model).kind === 'leave')
       .map(
         (child) =>
           `${child.model}.${child.fromFields.join('+')} belongs to ${parent}, which is soft-deleted, but ${child.model} has no deletedAt and is in neither HARD_DELETE_ON_TOMBSTONE nor CLOSE_ON_PARENT_DELETE: tombstoning ${parent} would leave it not-deleted under a deleted parent. Give it deletedAt, list it in one of those, or exempt the relation in CASCADE_EXEMPT.`,

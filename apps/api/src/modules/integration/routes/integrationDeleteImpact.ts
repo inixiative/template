@@ -14,5 +14,5 @@ export const integrationDeleteImpactRoute = readRoute({
   permission: 'delete',
   responseSchema: deleteImpactResponseSchema,
   description:
-    'Pre-delete impact for this integration: counts cascaded resources, project links, tokens, entitlements, webhooks, canceled open inquiries, newly degraded rules, and surviving anchored references.',
+    'Pre-delete impact for this integration: counts removed resources, project links, tokens, entitlements, webhooks, canceled open inquiries, newly degraded rules, and surviving references.',
 });
