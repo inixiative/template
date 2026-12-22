@@ -55,7 +55,7 @@ export const prepareMiddleware = (
     ...deletedMiddleware,
     ...resourceMiddleware,
     ...filterMiddleware,
-    ...routeAuthorizationMiddleware(args, operationId, { hasLoadedResource: !skipId }),
+    ...routeAuthorizationMiddleware(args, operationId, { hasResourceContextMiddleware: !skipId }),
     ...routeTwoFactorMiddleware(args, operationId),
     ...middlewareArray,
   ];

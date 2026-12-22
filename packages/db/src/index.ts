@@ -144,7 +144,7 @@ export {
   type ApplyWriteDataOptions,
   applyWriteDataOverPreviousRow,
 } from './utils/applyWriteDataOverPreviousRow';
-export { carryOwnerKeys } from './utils/carryOwnerKeys';
+export { carriedOwnerKeysFromOwner, carryOwnerKeys } from './utils/carryOwnerKeys';
 // Type-safe delegate helpers (pass-the-delegate pattern)
 export {
   type AnyCrudDelegate,

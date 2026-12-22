@@ -59,7 +59,7 @@ export type RouteArgs = Omit<
   selfAuthorized?: SelfAuthorizedRouteId;
 };
 
-/** Checks a ReBAC action on the route's loaded record (`validatePermission`), or on the validated pseudo record in `makeController` for top-level `permission: 'create'`. */
+/** Checks a ReBAC action on the route's loaded record (`validatePermission`), or on the pseudo record built from the validated input in `makeController` for top-level `permission: 'create'`. */
 export type RecordPermissionAuthorization = {
   permission: Action;
   submodelPermission?: never;

@@ -1056,7 +1056,7 @@ readRoute({
   responseSchema,
 });
 
-// A top-level create: authenticates in middleware, authorizes the validated pseudo record in makeController
+// A top-level create: authenticates in middleware, authorizes the pseudo record built from the validated input in makeController
 createRoute({
   model: 'organization',
   permission: 'create',
@@ -1076,7 +1076,7 @@ createRoute({
 
 | Declaration | Who passes |
 |---|---|
-| `permission` | whoever holds the action on the loaded record (`validatePermission`), or on the validated pseudo record(s) in `makeController` for top-level `permission: 'create'` |
+| `permission` | whoever holds the action on the loaded record (`validatePermission`), or on the pseudo record(s) built from the validated input in `makeController` for top-level `permission: 'create'` |
 | `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`), or for `submodelPermission: 'create'` on the submodel's pseudo record in `makeController`: the validated input, with the loaded owner's fields written over it |
 | `authenticated: true` | any authenticated user JWT or API token (`validateAuthenticatedMiddleware`) |
 | `public: true` | anyone, with or without a credential |
@@ -1179,12 +1179,12 @@ export const userRouter = new OpenAPIHono<AppEnv>();
 export const adminUserRouter = new OpenAPIHono<AppEnv>();
 ```
 
-Mount in module index:
+Mount in module index (`autoRegisterRoutes` is the default; use `registerRoute` for hand mounts — never call `.openapi()` directly):
 
 ```typescript
 // index.ts
-userRouter.openapi(userReadRoute, userReadController);
-adminUserRouter.openapi(adminUserReadManyRoute, adminUserReadManyController);
+registerRoute(userRouter, userReadRoute, userReadController);
+registerRoute(adminUserRouter, adminUserReadManyRoute, adminUserReadManyController);
 
 export { userRouter, adminUserRouter };
 ```

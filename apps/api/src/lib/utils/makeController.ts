@@ -2,7 +2,7 @@
  * @atlas
  * @kind constructor, utils
  * @partOf primitive:routeTemplates
- * @uses none
+ * @uses primitive:authz
  * @constructs controller
  */
 import type { RouteConfig, RouteHandler } from '@hono/zod-openapi';

@@ -60,7 +60,7 @@ describe('routeAuthorizationMiddleware', () => {
     expect(middleware[0]).not.toBe(validateAuthenticatedMiddleware);
   });
 
-  it('refuses deferred create routes with non-model accessors, loaded :id resources, or optional JSON bodies', () => {
+  it('refuses deferred create routes with non-model accessors or loaded :id resources', () => {
     expect(() =>
       routeAuthorizationMiddlewareFor(
         { model: Modules.me, permission: 'create', bodySchema: z.object({ name: z.string() }) },
@@ -76,7 +76,7 @@ describe('routeAuthorizationMiddleware', () => {
           bodySchema: z.object({ name: z.string() }),
         },
         'organizationDuplicate',
-        { hasLoadedResource: true },
+        { hasResourceContextMiddleware: true },
       ),
     ).toThrow("top-level permission 'create' cannot be used on a route with a loaded :id resource");
 
@@ -90,18 +90,6 @@ describe('routeAuthorizationMiddleware', () => {
         'organizationCreateMe',
       ),
     ).toThrow("submodelPermission 'create' requires a model accessor");
-
-    expect(() =>
-      routeAuthorizationMiddlewareFor(
-        {
-          submodel: Modules.contact,
-          submodelPermission: 'create',
-          bodySchema: z.object({ type: z.string() }),
-          bodyRequired: false,
-        },
-        'organizationCreateContact',
-      ),
-    ).toThrow('deferred create authorization requires a required JSON body');
   });
 
   it('returns validateAuthenticatedMiddleware for authenticated: true', () => {

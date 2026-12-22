@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { OpenAPIHono, z } from '@hono/zod-openapi';
+import { z } from '@hono/zod-openapi';
 import { Operator } from '@inixiative/json-rules';
 import {
   db,
@@ -34,7 +34,6 @@ import { makeController } from '#/lib/utils/makeController';
 import { registerRoute } from '#/lib/utils/registerRoute';
 import { Modules } from '#/modules/modules';
 import { organizationCreateRoute } from '#/modules/organization/routes/organizationCreate';
-import type { AppEnv } from '#/types/appEnv';
 import { createTestApp } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { createUserJwt } from '#tests/utils/createUserJwt';
@@ -347,7 +346,7 @@ describe('deferred create authorization', () => {
       expect(withNonNullLabel.status).toBe(403);
     });
 
-    it('carries the integration owner keys onto the token pseudo record on integration token create', async () => {
+    it('enforces the role ceiling on integration token create', async () => {
       const { entity: org } = await createOrganization();
       const { context: adminContext } = await createOrganizationUser(
         { role: 'admin' },
@@ -376,6 +375,80 @@ describe('deferred create authorization', () => {
         ),
       );
       expect(escalated.status).toBe(403);
+    });
+
+    it('carries integration owner keys on both create and list pseudo records so rules on organizationId agree', async () => {
+      const { entity: org } = await createOrganization();
+      const { entity: otherOrg } = await createOrganization();
+      const { entity: integration } = await createIntegration(
+        { ownerModel: 'Organization', role: 'admin' },
+        { organization: org },
+      );
+      const { context: matchingViewer } = await createOrganizationUser(
+        {
+          role: 'viewer',
+          entitlements: [
+            toEntitlementInput({
+              resource: 'db:Token',
+              anchor: { resource: 'db:Integration', id: integration.id, path: 'integration' },
+              where: { field: 'organizationId', operator: Operator.equals, value: org.id },
+              actions: { read: true, create: true },
+            }),
+          ],
+        },
+        { organization: org },
+      );
+      const { context: nonMatchingViewer } = await createOrganizationUser(
+        {
+          role: 'viewer',
+          entitlements: [
+            toEntitlementInput({
+              resource: 'db:Token',
+              anchor: { resource: 'db:Integration', id: integration.id, path: 'integration' },
+              where: { field: 'organizationId', operator: Operator.equals, value: otherOrg.id },
+              actions: { read: true, create: true },
+            }),
+          ],
+        },
+        { organization: org },
+      );
+      const matchingHeaders = await jwtHeaders(matchingViewer.user);
+      const nonMatchingHeaders = await jwtHeaders(nonMatchingViewer.user);
+
+      const created = await app.request(
+        post(
+          `/api/v1/integration/${integration.id}/tokens`,
+          { name: 'Carried Owner Key Token' },
+          matchingHeaders,
+        ),
+      );
+      expect(created.status).toBe(201);
+
+      const listed = await app.request(`/api/v1/integration/${integration.id}/tokens`, {
+        headers: matchingHeaders,
+      });
+      expect(listed.status).toBe(200);
+      const listedBody = (await listed.json()) as { data: { name: string }[] };
+      expect(listedBody.data.map((token) => token.name)).toContain('Carried Owner Key Token');
+
+      expect(
+        (
+          await app.request(
+            post(
+              `/api/v1/integration/${integration.id}/tokens`,
+              { name: 'Wrong Org Token' },
+              nonMatchingHeaders,
+            ),
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await app.request(`/api/v1/integration/${integration.id}/tokens`, {
+            headers: nonMatchingHeaders,
+          })
+        ).status,
+      ).toBe(403);
     });
   });
 
@@ -671,7 +744,7 @@ describe('deferred create authorization', () => {
     };
 
     it('refuses to mount a deferred create route through registerRoute without makeController', () => {
-      const router = new OpenAPIHono<AppEnv>();
+      const { app: router } = createTestApp();
       expect(() =>
         registerRoute(router, organizationCreateRoute, ((c: { json: (v: unknown) => Response }) =>
           c.json({ data: {} })) as never),
