@@ -1,13 +1,16 @@
 /**
  * @atlas
- * @kind registry
+ * @kind component
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
 import type { InquiryItem } from '@template/sdk';
-import { Button, Label, Modal, SlugInput } from '@template/ui/components';
+import { Modal } from '@template/ui/components/layout/Modal';
+import { Button } from '@template/ui/components/primitives/Button';
+import { Label } from '@template/ui/components/primitives/Label';
+import { SlugInput } from '@template/ui/components/primitives/SlugInput';
 import { useResolveInquiryMutation } from '@template/ui/hooks/inquiry';
-import { registerInquiryType } from '@template/ui/lib/inquiries/registry';
+import type { InquiryTypeComponents } from '@template/ui/lib/inquiries/typeComponents/types';
 import { useState } from 'react';
 
 const TransferSourceSummary = ({ inquiry }: { inquiry: InquiryItem }) => (
@@ -64,7 +67,7 @@ const TransferTargetReview = ({
   );
 };
 
-registerInquiryType('transferSpace', {
+export const transferSpaceComponents: InquiryTypeComponents = {
   label: 'Space Transfer',
   source: { summary: TransferSourceSummary },
   target: {
@@ -72,4 +75,4 @@ registerInquiryType('transferSpace', {
     review: TransferTargetReview,
     canApproveWithoutReview: true,
   },
-});
+};

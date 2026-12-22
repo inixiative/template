@@ -21,7 +21,7 @@ export {
 } from './extensions/hookRegistry';
 // Prisma namespace for advanced types (Prisma.UserWhereInput, etc.)
 export { Prisma } from './generated/client/client';
-// Enum schemas (from prisma-zod-generator); object/input schemas live at @template/db/zod/*
+// Enum schemas (from prisma-zod-generator); one file each at @template/db/zod/enums/*
 export * from './generated/zod/enums.gen';
 // Scalar schemas (model schemas without relations)
 export * from './generated/zod/scalarSchemas.gen';
