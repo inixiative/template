@@ -105,7 +105,6 @@
         "@types/mjml": "^5.4.2",
         "@types/pluralize": "^0.0.33",
         "ioredis-mock": "^9.0.0",
-        "undici-types": "^7.30.5",
       },
     },
     "apps/superadmin": {
