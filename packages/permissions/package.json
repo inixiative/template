@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test --max-concurrency=1",
+    "test": "bun --no-env-file ../../scripts/test/runBunTest.ts --max-concurrency=1",
     "typecheck": "bun check"
   },
   "exports": {

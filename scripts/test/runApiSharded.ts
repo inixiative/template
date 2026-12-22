@@ -11,6 +11,10 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { SQL } from 'bun';
+import { recordSlowTests } from './recordSlowTests';
+import { runForwardingSignals } from './runForwardingSignals';
+import { testTimingReportPath } from './testTimingReportPath';
+import { timedBunTestArgs } from './timedBunTestArgs';
 
 const REPO_ROOT = resolve(import.meta.dir, '../..');
 const API_DIR = join(REPO_ROOT, 'apps/api');
@@ -21,25 +25,21 @@ const DEFAULT_SHARD_POOL_MAX = '6';
 const extraArgs = process.argv.slice(2);
 
 const runDirect = async (args: string[]): Promise<number> => {
-  const proc = Bun.spawn(['bun', 'test', '--max-concurrency=1', '--cwd', API_DIR, ...args], {
-    stdin: 'inherit',
-    stdout: 'inherit',
-    stderr: 'inherit',
-    env: process.env,
-  });
-  let signalCode: number | null = null;
-  const forward = (code: number) => {
-    signalCode = code;
-    try {
-      proc.kill('SIGTERM');
-    } catch {
-      // ignore
-    }
-  };
-  process.on('SIGINT', () => forward(130));
-  process.on('SIGTERM', () => forward(143));
-  const code = await proc.exited;
-  return signalCode ?? code;
+  const reportPath = testTimingReportPath('api');
+  const exitCode = await runForwardingSignals(
+    [
+      'bun',
+      'test',
+      '--max-concurrency=1',
+      ...timedBunTestArgs(reportPath),
+      '--cwd',
+      API_DIR,
+      ...args,
+    ],
+    { env: process.env },
+  );
+  recordSlowTests([{ reportPath, testDirectory: API_DIR }]);
+  return exitCode;
 };
 
 const requestedShards = (() => {
@@ -230,9 +230,18 @@ try {
       const shardUrl = new URL(rawDatabaseUrl);
       shardUrl.pathname = `/${shardDb}`;
       const shardStart = Date.now();
+      const reportPath = testTimingReportPath(`api-shard-${index}`);
 
       const proc = Bun.spawn(
-        ['bun', 'test', '--max-concurrency=1', '--cwd', API_DIR, ...bucket.files],
+        [
+          'bun',
+          'test',
+          '--max-concurrency=1',
+          ...timedBunTestArgs(reportPath),
+          '--cwd',
+          API_DIR,
+          ...bucket.files,
+        ],
         {
           stdin: 'ignore',
           stdout: 'pipe',
@@ -252,7 +261,7 @@ try {
         proc.exited,
       ]);
       if (signalExitCode !== null) {
-        return { index, code, elapsedSec: '0.0' };
+        return { index, code, elapsedSec: '0.0', reportPath };
       }
 
       const elapsedSec = ((Date.now() - shardStart) / 1000).toFixed(1);
@@ -275,11 +284,12 @@ try {
         if (stderr.trim()) console.error(stderr);
       }
 
-      return { index, code, elapsedSec };
+      return { index, code, elapsedSec, reportPath };
     }),
   );
 
   if (signalExitCode === null) {
+    recordSlowTests(shardResults.map(({ reportPath }) => ({ reportPath, testDirectory: API_DIR })));
     const failed = shardResults.filter((result) => result.code !== 0);
     const totalSec = ((Date.now() - startedAt) / 1000).toFixed(1);
     if (failed.length > 0) {

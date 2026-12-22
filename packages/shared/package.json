@@ -7,8 +7,8 @@
   "types": "./src/index.ts",
   "scripts": {
     "typecheck": "bun check",
-    "test": "ENVIRONMENT=test NODE_ENV=test bun test --concurrency=1",
-    "test:watch": "ENVIRONMENT=test NODE_ENV=test bun test --concurrency=1 --watch"
+    "test": "ENVIRONMENT=test NODE_ENV=test bun --no-env-file ../../scripts/test/runBunTest.ts --concurrency=1",
+    "test:watch": "ENVIRONMENT=test NODE_ENV=test bun --no-env-file ../../scripts/test/runBunTest.ts --concurrency=1 --watch"
   },
   "exports": {
     ".": "./src/index.ts",
