@@ -5,8 +5,8 @@
  * @uses primitive:shared
  */
 import type { FieldEntry } from '@inixiative/field-map';
-import { fieldOf, hasColumn, own, relationTarget } from '@inixiative/field-map';
-import { db, type ModelName, toModelName } from '@template/db';
+import { fieldOf, hasColumn, own } from '@inixiative/field-map';
+import { db, type ModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   type BracketFieldReference,
@@ -14,6 +14,7 @@ import {
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
+import { modelAtPrefix } from '#/lib/prisma/modelAtPrefix';
 
 export type FieldReferenceContext = {
   rootModel: ModelName;
@@ -24,11 +25,6 @@ export type FieldReferenceContext = {
 
 const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
-
-const modelAtPrefix = (rootModel: ModelName, relationPrefix: string): ModelName => {
-  if (!relationPrefix) return rootModel;
-  return toModelName(relationTarget(prismaMap, rootModel, relationPrefix) as string);
-};
 
 const unwrapSameModelField = (nodeModel: ModelName, targetPath: string): string | undefined => {
   const segments = targetPath.split('.');

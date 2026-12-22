@@ -1182,7 +1182,6 @@ describe('buildWhereClause', () => {
         }),
       );
 
-      // Combined trigram + regular operator including null inside `in` keeps splitNullFromInClause parity
       const combinedWithNullIn = buildWhereClause({
         filterLens: TRIGRAM_LENS,
         searchFields: { name: { wordSimilar: 'Alxander', in: ['Bob', null] } },

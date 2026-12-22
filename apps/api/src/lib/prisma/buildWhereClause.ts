@@ -7,7 +7,7 @@
 import type { FieldEntry } from '@inixiative/field-map';
 import { fieldAtPath, own } from '@inixiative/field-map';
 import { getLensRoot, type LensNarrowing, projectLens } from '@inixiative/json-rules';
-import { type ModelName, toModelName } from '@template/db';
+import { hasTrigramIndex, type ModelName, toModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { dialect, searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
@@ -19,7 +19,6 @@ import {
   isCombinator,
   isFieldOperator,
   isRelationOperator,
-  isTrigramFieldOperator,
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
 import { castArray, flatMap, isEmpty, map, mapValues, omit, pickBy, size, some } from 'lodash-es';
@@ -39,8 +38,8 @@ import {
 } from '#/lib/prisma/fieldReference';
 import { fieldSearchOperator } from '#/lib/prisma/fieldSearchOperator';
 import { buildJsonWhere } from '#/lib/prisma/jsonFilter';
+import { modelAtPrefix } from '#/lib/prisma/modelAtPrefix';
 import { isValidPathNotation } from '#/lib/prisma/pathNotation';
-import { trigramColumnAtPath } from '#/lib/prisma/trigramColumnAtPath';
 import {
   type BracketQueryPrimitive,
   type BracketQueryRecord,
@@ -383,9 +382,9 @@ const validateAndTransformSearchFields = (
     // Only fall back to key-name heuristics when `!field` (unknown/synthetic path under bypass).
     const schemaPath = stripRelationOperators(currentPath);
     const field = fieldAtPath(prismaMap, model, schemaPath);
-    const trigramColumn = field ? trigramColumnAtPath(model, schemaPath) : undefined;
+    const nodeModel = field ? modelAtPrefix(model, stripRelationOperators(prefix)) : model;
     const capability = field
-      ? fieldFilterCapability(field, { trigramIndexed: Boolean(trigramColumn) })
+      ? fieldFilterCapability(field, { trigramIndexed: hasTrigramIndex(nodeModel, key) })
       : undefined;
     const hasRelationOp = keys.some(isRelationOperator);
     const hasFieldOp = keys.some(isFieldOperator);
@@ -477,12 +476,6 @@ const validateAndTransformSearchFields = (
             message: `Field reference is not valid for unknown field '${currentPath}'.`,
           });
         }
-        if (keys.some(isTrigramFieldOperator)) {
-          throw makeError({
-            status: 400,
-            message: `Trigram operators are not valid for unknown field '${currentPath}'.`,
-          });
-        }
         // Unknown path under skip-bypass — pass through unchanged.
         result[key] = value;
         continue;
@@ -492,9 +485,10 @@ const validateAndTransformSearchFields = (
         (_, op) => own(capability?.operators ?? {}, op)?.valueKind === 'trigramTerm',
       );
       const fieldOperators = omit(value, Object.keys(trigramOperators));
-      if (trigramColumn && !isEmpty(trigramOperators)) {
+      if (!isEmpty(trigramOperators)) {
         const trigramFilters = buildTrigramFilters({
-          column: trigramColumn,
+          model: nodeModel,
+          fieldName: key,
           trigramOperators,
           mode: value.mode,
           fieldPath: currentPath,

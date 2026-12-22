@@ -11,9 +11,10 @@ import {
   FIELD_REFERENCE_TOKEN_PATTERN,
   isBracketFieldReference,
   isValidFieldReferenceToken,
+  MAX_TRIGRAM_PREDICATES,
   MAX_TRIGRAM_TERM_LENGTH,
 } from '@template/shared/bracketQuery';
-import { mapValues, some } from 'lodash-es';
+import { mapValues, pickBy, some } from 'lodash-es';
 import {
   type FieldValueType,
   fieldFilterCapability,
@@ -84,12 +85,16 @@ const operandSchema = (operand: OperatorOperand, fieldValue: z.ZodTypeAny): z.Zo
   return operand.acceptsFieldReference ? z.union([withNull, fieldReferenceSchema]) : withNull;
 };
 
+const trigramOperatorNames = (capability: OperatorFieldFilterCapability): string[] =>
+  Object.keys(pickBy(capability.operators, ({ valueKind }) => valueKind === 'trigramTerm'));
+
 const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodTypeAny => {
   const fieldValue = valueSchema(capability.valueType, capability.enumValues);
   const shape: Record<string, z.ZodTypeAny> = {
     ...mapValues(capability.operators, (operand) => operandSchema(operand, fieldValue).optional()),
     ...(capability.acceptsMode ? { mode: MODE_SCHEMA.optional() } : {}),
   };
+  const trigramNames = trigramOperatorNames(capability);
   const objectSchema = z
     .object(shape)
     .strict()
@@ -97,12 +102,22 @@ const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodT
       (value) => some(value, (val, key) => key !== 'mode' && val !== undefined),
       'Filter requires at least one operator',
     );
-  return capability.acceptsMode
-    ? objectSchema.refine(
-        (value) => !(value.mode !== undefined && some(value, isBracketFieldReference)),
-        "Field reference does not support 'mode'",
-      )
-    : objectSchema;
+  if (!capability.acceptsMode) return objectSchema;
+  const modeCheckedSchema = objectSchema.refine(
+    (value) => !(value.mode !== undefined && some(value, isBracketFieldReference)),
+    "Field reference does not support 'mode'",
+  );
+  if (!trigramNames.length) return modeCheckedSchema;
+  return modeCheckedSchema
+    .refine(
+      (value) => value.mode !== 'default' || trigramNames.every((op) => value[op] === undefined),
+      'Trigram operators are always case-insensitive',
+    )
+    .refine(
+      (value) =>
+        trigramNames.filter((op) => value[op] !== undefined).length <= MAX_TRIGRAM_PREDICATES,
+      `A request may hold ${MAX_TRIGRAM_PREDICATES} trigram filter`,
+    );
 };
 
 // One lazy cache of named `<Type>[Nullable|List]Filter` $refs. Narrowed enums stay inline
@@ -115,9 +130,7 @@ const componentNameFor = (
 ): string | undefined => {
   if (entry.kind !== 'scalar') return undefined;
   if (entry.isList) return `${entry.type}ListFilter`;
-  const trigram = some(capability.operators, ({ valueKind }) => valueKind === 'trigramTerm')
-    ? 'Trigram'
-    : '';
+  const trigram = trigramOperatorNames(capability).length ? 'Trigram' : '';
   return `${trigram}${entry.type}${entry.isRequired ? '' : 'Nullable'}Filter`;
 };
 
