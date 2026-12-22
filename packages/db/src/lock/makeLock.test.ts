@@ -817,7 +817,7 @@ describe('makeLock', () => {
         await lock.release();
         await Promise.all(churners);
       }
-    }, 20_000);
+    });
 
     it('two overlapping sets acquired at once both finish: one waits for the other', async () => {
       const letters = 'abcdefghijklmnopqrstuvwxyz'.split('');
@@ -831,7 +831,7 @@ describe('makeLock', () => {
       };
 
       expect(await Promise.all([holdBriefly(first), holdBriefly(second)])).toEqual([true, true]);
-    }, 20_000);
+    });
 
     it('keeps the keys it has won alive while it waits on a held one', async () => {
       const holder = makeLock(opts('wait-2'));
@@ -851,7 +851,7 @@ describe('makeLock', () => {
       expect(await redis.get(key('wait-2'))).toBe(token);
       expect(await redis.get(key('wait-3'))).toBe(token);
       expect(await lock.release()).toBe('released');
-    }, 20_000);
+    });
 
     it('a key won and then lost while waiting on another restarts the acquire from the first key', async () => {
       const holder = makeLock(opts('restart-2'));
@@ -876,7 +876,7 @@ describe('makeLock', () => {
       await redis.del(key('restart-3'));
       await waitFor(() => counter.lost === 2, 1_000);
       expect(await lock.release()).toBe('notHeld');
-    }, 20_000);
+    });
 
     it('release is fenced per key and reports notHeld unless it removed every key', async () => {
       const lock = batch(['r1', 'r2']);
