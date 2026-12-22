@@ -18,7 +18,7 @@
     "./validations/*": "./src/validations/*.ts"
   },
   "scripts": {
-    "test": "bun run --cwd ../.. with test api bun run --cwd packages/db db:push:force && bun run --cwd ../.. with test api bun test --max-concurrency=1 --cwd packages/email src/",
+    "test": "bun run --cwd ../.. with test api bun run --cwd packages/db db:push:force && bun run --cwd ../.. with test api bun --no-env-file scripts/test/runBunTest.ts --max-concurrency=1 --cwd packages/email src/",
     "typecheck": "bun check"
   },
   "dependencies": {
