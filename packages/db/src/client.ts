@@ -101,6 +101,7 @@ const createClient = (): Db => {
   return withRawWhere(
     new PrismaPg({
       connectionString: process.env.DATABASE_URL,
+      allowExitOnIdle: true,
       ...(max !== undefined ? { max } : {}),
     }),
     (adapter) =>

@@ -16,7 +16,7 @@ import {
   type WithTargetEntitlements,
 } from '@template/db';
 import type { Token, TokenOwnerModel } from '@template/db/generated/client/client';
-import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
+import { fetchRelationsOfUser } from '#/lib/context/fetchUserWithRelations';
 import type { TokenWithRelations } from '#/lib/context/types';
 
 export type TokenContext = { token: TokenWithRelations; user: UserWithRelations | null };
@@ -69,6 +69,8 @@ export const fetchTokenContext = async (keyHash: string): Promise<TokenSignIn | 
   if (!isTokenOwnerPresent(token)) return null;
 
   const user =
-    token.ownerModel === 'User' && token.userId ? await fetchUserWithRelations(token.userId) : null;
+    token.ownerModel === 'User' && token.user
+      ? { ...token.user, ...(await fetchRelationsOfUser(token.user.id)) }
+      : null;
   return { context: { token, user }, fetched };
 };

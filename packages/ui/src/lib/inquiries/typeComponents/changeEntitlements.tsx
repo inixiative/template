@@ -1,6 +1,6 @@
 /**
  * @atlas
- * @kind registry
+ * @kind component
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
@@ -10,7 +10,7 @@ import { Modal } from '@template/ui/components/layout/Modal';
 import { Button } from '@template/ui/components/primitives/Button';
 import { useResolveInquiryMutation } from '@template/ui/hooks/inquiry';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
-import { registerInquiryType } from '@template/ui/lib/inquiries/registry';
+import type { InquiryTypeComponents } from '@template/ui/lib/inquiries/typeComponents/types';
 import { useState } from 'react';
 
 const ReviewPermissions = ({ inquiry, onClose }: { inquiry: InquiryItem; onClose: () => void }) => {
@@ -96,7 +96,7 @@ const ReviewPermissions = ({ inquiry, onClose }: { inquiry: InquiryItem; onClose
   );
 };
 
-registerInquiryType('changeEntitlements', {
+export const changeEntitlementsComponents: InquiryTypeComponents = {
   label: 'Permission Request',
   target: { review: ReviewPermissions },
-});
+};

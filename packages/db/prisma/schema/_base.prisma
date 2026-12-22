@@ -9,6 +9,7 @@ generator zod {
   output               = "../../src/generated/zod"
   showModelDescription = false
   zodImportTarget      = "v4"
+  config               = "../zod-generator.config.json"
 }
 
 datasource db {

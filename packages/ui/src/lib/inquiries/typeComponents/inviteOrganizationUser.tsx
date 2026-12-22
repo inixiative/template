@@ -1,12 +1,12 @@
 /**
  * @atlas
- * @kind registry
+ * @kind component
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
 import type { InquiryItem } from '@template/sdk';
 import type { InviteOrganizationUserContent } from '@template/shared/inquiry';
-import { registerInquiryType } from '@template/ui/lib/inquiries/registry';
+import type { InquiryTypeComponents } from '@template/ui/lib/inquiries/typeComponents/types';
 
 const InviteSourceSummary = ({ inquiry }: { inquiry: InquiryItem }) => {
   const content = inquiry.content as Partial<InviteOrganizationUserContent> | null | undefined;
@@ -32,8 +32,8 @@ const InviteTargetSummary = ({ inquiry }: { inquiry: InquiryItem }) => {
   );
 };
 
-registerInquiryType('inviteOrganizationUser', {
+export const inviteOrganizationUserComponents: InquiryTypeComponents = {
   label: 'Organization Invitation',
   source: { summary: InviteSourceSummary },
   target: { summary: InviteTargetSummary },
-});
+};

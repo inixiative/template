@@ -370,3 +370,5 @@ Direct imports:
 - Clearer dependency graph
 - Easier to find source
 - Better IDE navigation
+
+`packages/ui` and `packages/sdk` declare `sideEffects`, so importing one name from a barrel does not pull the whole package into an app's entry file. A module there that only works by being imported is dropped from a production build, while dev and tests still run it: export a value and import it by name.
