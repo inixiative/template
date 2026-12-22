@@ -26,9 +26,9 @@ export type ScalarFilterValue = string | number | boolean | null;
 export type FilterValue = ScalarFilterValue | BracketFieldReference;
 
 // One `value` field, mirroring the json-rules engine's `Rule` (the source of truth for this
-// shape): an array for the array operators (`in`/`notIn`), a scalar (or `{ $field }` field
-// reference on `FieldReferenceOperator`) otherwise. Reads like the rule it becomes —
-// `{ operator: 'equals', value: 'gold' }`, `{ operator: 'gt', value: { $field: 'createdAt' } }`.
+// shape): an array for the array operators (`in`/`notIn`/`hasSome`/`hasEvery`), a scalar (or
+// `{ $field }` field reference on `FieldReferenceOperator`) otherwise. Reads like the rule it
+// becomes — `{ operator: 'equals', value: 'gold' }`, `{ operator: 'gt', value: { $field: 'createdAt' } }`.
 export type FilterState =
   | { operator: ArrayFieldOperator; value: ScalarFilterValue[] }
   | { operator: FieldReferenceOperator; value: FilterValue }
@@ -49,10 +49,11 @@ const isScalarFilterValue = (value: unknown): value is ScalarFilterValue =>
   value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
 // A leaf clause is an operator plus a `value` shaped to match it: an array of scalars for
-// `in`/`notIn`, a scalar (or `{ $field }` on `FieldReferenceOperator`) otherwise — the same
-// value/operator pairing the server enforces. A missing value (`undefined`), a scalar under `in`,
-// an array under a scalar op, or a field reference on `contains` all fail here, which is how
-// absence-of-filter and mismatched shapes drop out. `null`/`false`/`0` pass — they are real filters.
+// `in`/`notIn`/`hasSome`/`hasEvery`, a scalar (or `{ $field }` on `FieldReferenceOperator`)
+// otherwise — the same value/operator pairing the server enforces. A missing value (`undefined`),
+// a scalar under `in`, an array under a scalar op, or a field reference on `contains` all fail
+// here, which is how absence-of-filter and mismatched shapes drop out. `null`/`false`/`0` pass —
+// they are real filters.
 const isFilterState = (value: unknown): value is FilterState => {
   if (!isFilterMap(value)) return false;
   const { operator, value: leaf } = value as { operator?: unknown; value?: unknown };

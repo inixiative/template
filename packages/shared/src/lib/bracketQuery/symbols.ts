@@ -4,6 +4,8 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { some } from 'lodash-es';
+
 // Bracket-query values are string-only on the wire, so a trailing marker
 // segment distinguishes a typed value from the literal string of the same
 // text: `[:]` marks a SYMBOL (null / boolean), `[$]` marks a NUMBER, and
@@ -23,11 +25,13 @@ export const BRACKET_FIELD_REFERENCE_SEGMENT = '@';
 
 export type BracketFieldReference = { readonly $field: string };
 
-// Prototype-chain keys rejected anywhere in bracket paths or field-reference tokens.
+// Prototype-chain keys and internal sentinel segments rejected anywhere in bracket paths
+// or field-reference tokens.
 export const FORBIDDEN_BRACKET_SEGMENTS: ReadonlySet<string> = new Set([
   '__proto__',
   'constructor',
   'prototype',
+  '$field',
 ]);
 
 export const FIELD_REFERENCE_TOKEN_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
@@ -48,7 +52,7 @@ export type BracketSymbol = (typeof SYMBOLS)[keyof typeof SYMBOLS]; // null | bo
 
 // Decode a `[:]`-marked token → its symbol, or undefined if not an allowed symbol.
 export const castBracketSymbol = (token: string): BracketSymbol | undefined =>
-  token in SYMBOLS ? SYMBOLS[token as keyof typeof SYMBOLS] : undefined;
+  Object.hasOwn(SYMBOLS, token) ? SYMBOLS[token as keyof typeof SYMBOLS] : undefined;
 
 export const isBracketSymbol = (value: unknown): value is BracketSymbol =>
   value === null || typeof value === 'boolean';
@@ -86,3 +90,9 @@ export const isBracketFieldReference = (value: unknown): value is BracketFieldRe
 
 // Encode a field reference back to its wire token (`{ $field: 'createdAt' }` → "createdAt").
 export const bracketFieldReferenceToken = (value: BracketFieldReference): string => value.$field;
+
+export const hasBracketFieldReference = (value: unknown): boolean =>
+  isBracketFieldReference(value) ||
+  (typeof value === 'object' &&
+    value !== null &&
+    some(value, (item) => hasBracketFieldReference(item)));

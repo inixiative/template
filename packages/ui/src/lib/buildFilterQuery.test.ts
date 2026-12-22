@@ -7,6 +7,27 @@ describe('buildFilterQuery', () => {
     expect(query).toEqual({ 'searchFields[status][in]': 'active' });
   });
 
+  it('serializes list field operators (hasSome, hasEvery, has, isEmpty)', () => {
+    expect(
+      buildFilterQuery(
+        '',
+        [],
+        {
+          acceptedKinds: { operator: 'hasSome', value: ['platform', 'activity'] },
+          componentSlugs: { operator: 'hasEvery', value: ['header'] },
+          tags: { operator: 'has', value: 'featured' },
+          emptyList: { operator: 'isEmpty', value: false },
+        },
+        [],
+      ),
+    ).toEqual({
+      'searchFields[acceptedKinds][hasSome]': ['platform', 'activity'],
+      'searchFields[componentSlugs][hasEvery]': 'header',
+      'searchFields[tags][has]': 'featured',
+      'searchFields[emptyList][isEmpty][:]': 'false',
+    });
+  });
+
   describe('combinator keys', () => {
     it('emits one indexed child per group under AND', () => {
       const filters: FilterMap = {

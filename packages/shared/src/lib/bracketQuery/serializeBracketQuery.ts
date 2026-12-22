@@ -23,8 +23,7 @@ export const serializeBracketQuery = (
   const params = new URLSearchParams();
   // Typed leaf encoding, shared by bare values and array items. Numbers are only
   // marked when nested — top-level scalars (page, pageSize) must stay plain params
-  // (hey-api-default-compatible, zod-coerced server-side), not move into the
-  // bracketQuery record.
+  // (hey-api-default-compatible, zod-coerced server-side) rather than bracket params.
   const appendLeaf = (key: string, val: unknown) => {
     if (isBracketFieldReference(val)) {
       params.append(`${key}[${BRACKET_FIELD_REFERENCE_SEGMENT}]`, bracketFieldReferenceToken(val));

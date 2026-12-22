@@ -15,7 +15,7 @@
   },
   "scripts": {
     "typecheck": "bun check",
-    "test": "bun test src/lenses/ src/batch/",
+    "test": "bun --no-env-file ../../scripts/test/runBunTest.ts src/lenses/ src/batch/",
     "generate:sdk": "OPENAPI_SPEC_PATH=./openapi.gen.json openapi-ts -f openapiTs.config.ts"
   },
   "dependencies": {

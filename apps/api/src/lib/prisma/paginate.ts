@@ -16,11 +16,8 @@ import type { AnyDelegate, Args, Result } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { stableHash } from '@template/shared/utils';
 import { isSuperadmin } from '#/lib/context/isSuperadmin';
-import {
-  searchFieldsFromContext,
-  type ValidatedContext,
-  validatedQuery,
-} from '#/lib/context/validatedRequestData';
+import { searchFieldsFromContext } from '#/lib/context/searchFieldsFromContext';
+import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
 import { makeError } from '#/lib/errors';
 import { applyFilterLensWheresToPrismaWhere } from '#/lib/prisma/applyFilterLensWheresToPrismaWhere';
 import { buildOrderBy } from '#/lib/prisma/buildOrderBy';

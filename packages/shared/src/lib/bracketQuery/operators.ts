@@ -13,7 +13,7 @@ export const RELATION_OPERATORS = ['some', 'every', 'none', 'is', 'isNot'] as co
 // enclosing AND and flattens into it, OR is not and must stay one condition.
 export const COMBINATOR_OPERATORS = ['AND', 'OR'] as const;
 
-export const ARRAY_FIELD_OPERATORS = ['in', 'notIn'] as const;
+export const ARRAY_FIELD_OPERATORS = ['in', 'notIn', 'hasSome', 'hasEvery'] as const;
 
 export const SCALAR_FIELD_OPERATORS = [
   'contains',
@@ -25,6 +25,8 @@ export const SCALAR_FIELD_OPERATORS = [
   'startsWith',
   'endsWith',
   'not',
+  'has',
+  'isEmpty',
 ] as const;
 
 // Scalar/enum operators that accept a same-model field reference (`[@]`).
