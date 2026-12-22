@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 export const RouteError = ({ error }: { error: unknown }) => {
   const { message, detail } = describeError(error);
   return (
-    <div className="p-8">
+    <div role="alert" className="p-8">
       <Card className="border-destructive/40">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-destructive">

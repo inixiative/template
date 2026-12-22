@@ -31,6 +31,7 @@
 - [Test App](#test-app)
 - [Request Helpers](#request-helpers)
 - [Frontend Testing (happy-dom)](#frontend-testing-happy-dom)
+- [Page Check (Chromium)](#page-check-chromium)
 
 <!-- toc:end -->
 
@@ -549,3 +550,16 @@ bun test packages/ui/src
 ```
 
 The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import `@testing-library/react` or other libs — ES module imports are hoisted and those libs evaluate before the DOM exists.
+
+---
+
+## Page Check (Chromium)
+
+`tests/e2e/everyNavPageOpens.test.ts` signs in with the seeded logins, then opens every page of the navigation in the built web, admin and superadmin apps, in each context. It fails when a page crashes, does not exist, is refused though the sidebar offers it, or gets an error from the API. A page added to an app's `navConfig` is covered without touching the test.
+
+```bash
+bunx playwright install chromium   # once per machine; bun run setup does it
+bun run build && bun run test:pages
+```
+
+`bun run check` runs it after the build. It needs the Postgres and Redis containers, and starts its own API on a free port, with its own copy of the test database (`_w90`) and Redis database 15. The browser resolves every address to that API and the built files, so a running dev stack is never touched.

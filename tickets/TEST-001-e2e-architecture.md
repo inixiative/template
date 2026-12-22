@@ -1,10 +1,10 @@
 # TEST-001: E2E Test Architecture
 
-**Status**: 🆕 Not Started
+**Status**: 🚧 In Progress
 **Assignee**: TBD
 **Priority**: High
 **Created**: 2026-05-05
-**Updated**: 2026-05-05
+**Updated**: 2026-12-22
 
 ---
 
@@ -13,6 +13,16 @@
 Define the E2E testing architecture. Based on a review of an E2E infrastructure PR in a production monorepo (Zealot PR #587 — Playwright, 77 tests, 19 files, 3-stage CI pipeline), this captures what worked, what didn't, and the target design.
 
 The core lesson: **use what already exists** (factories, lodash, framework assertions) and avoid abstraction layers that reimplement them with weaker types.
+
+## What Exists
+
+`bun run test:pages` (`tests/e2e/`, part of `bun run check`) signs in with the seeded logins, then opens every page of the navigation in all three built apps, in each context. It fails on a page that crashes, does not exist, is refused unexpectedly, or gets an error from the API. It clicks nothing, so the user flows below are still to do.
+
+It settles three choices this ticket left open:
+
+- **Route registry:** each app's `navConfig`, which the sidebar and the route guards already read. No `pages.ts`.
+- **Runner:** `bun test` driving the `playwright` library, so the database copy per worker (`scripts/test/workerDatabase.ts`) and the factories work as they do in every other suite.
+- **Isolation:** the API it starts has its own port, database and Redis database, and the browser resolves every other address to it, so a running dev stack is never touched.
 
 ## What Worked
 
@@ -117,7 +127,7 @@ expect(record!.status).toBe('pending');
 
 - [ ] Set up Playwright config (projects for each app, web server commands, reporter config)
 - [ ] Build base fixture (seed org + users, inject auth, expose authenticated pages)
-- [ ] Build route registry (`pages.ts`)
+- [x] Route registry: each app's `navConfig`
 - [ ] Build third-party stubs (analytics, IdP, external APIs)
 - [ ] Build scenario-specific fixtures extending base (compose factories + auth per scenario)
 
@@ -125,7 +135,7 @@ expect(record!.status).toBe('pending');
 
 - [ ] One database per Playwright worker (map `workerInfo.workerIndex` → `DATABASE_URL`)
 - [ ] CI: each shard gets its own database
-- [ ] Local: template DB cloned per worker on startup
+- [x] Local: template DB cloned per worker on startup
 - [ ] Enable `workers: 4+` (blocked until isolation is in place)
 
 ### Phase 3: CI Pipeline
