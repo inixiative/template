@@ -59,7 +59,7 @@ export type RouteArgs = Omit<
   selfAuthorized?: SelfAuthorizedRouteId;
 };
 
-/** Checks a ReBAC action on the route's loaded record (`validatePermission`). */
+/** Checks a ReBAC action on the route's loaded record (`validatePermission`), or on the validated pseudo record in `makeController` for top-level `permission: 'create'`. */
 export type RecordPermissionAuthorization = {
   permission: Action;
   submodelPermission?: never;
@@ -70,7 +70,7 @@ export type RecordPermissionAuthorization = {
   internal?: false;
 };
 
-/** Checks a ReBAC action on a pseudo submodel record placed under the loaded owner (`validateSubmodelPermission`). */
+/** Checks a ReBAC action on a pseudo submodel record under the loaded owner (`validateSubmodelPermission`, or `makeController` post-validation for `submodelPermission: 'create'`). */
 export type SubmodelPermissionAuthorization = {
   submodel: Module;
   submodelPermission: Action;

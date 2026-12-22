@@ -235,7 +235,7 @@ export const UserAction = { ...StandardAction, redactUser: 'user.redact', rotate
 export const TokenAction = { create: 'create', delete: 'delete', manage: 'manage' };
 ```
 
-Creating checks `create` on a pseudo record of the model being created (token create in `createToken`, organization create in `organizationCreate`).
+Creating checks `create` on a pseudo record of the model being created (`makeController` runs `validateDeferredCreatePermission` post-validation for routes declaring top-level `permission: 'create'` or `submodelPermission: 'create'`).
 
 ### Person-Only Actions
 
@@ -361,7 +361,7 @@ Every kind under O1, for the owner and an admin of O1:
 | M1 | read, delete | nothing |
 | SM1 | read, delete | nothing |
 
-**Integration families** (`db:IntegrationFamily`, FEAT-034) take the same owner rules, `integrationAdministering` without `delegateFull` (a family is not a delegate: no role, no `full`, no tokens) plus `integrationAccess`, so each row of the tables above holds for a family of that owner. A member reaches its family upward through the family's own owner, never the other way: holding an integration grants nothing on its family, and `manage` on a family is its owner's. A family is set up on its owner's `integrationFamilies` create route, which checks `create` on a pseudo family under the owner (`validateSubmodelPermission('create')`), so it takes `integrationAdministering.create` as an integration does.
+**Integration families** (`db:IntegrationFamily`, FEAT-034) take the same owner rules, `integrationAdministering` without `delegateFull` (a family is not a delegate: no role, no `full`, no tokens) plus `integrationAccess`, so each row of the tables above holds for a family of that owner. A member reaches its family upward through the family's own owner, never the other way: holding an integration grants nothing on its family, and `manage` on a family is its owner's. A family is set up on its owner's `integrationFamilies` create route, which declares `submodelPermission: 'create'` (checked on the pseudo family under the owner in `makeController`), so it takes `integrationAdministering.create` as an integration does.
 
 ### Creating an Integration
 
@@ -390,7 +390,7 @@ So U1 adds I1 on M1 as a member of O1; a viewer of O1 adds none, and a role toke
 
 ### Minting a Token
 
-Every create-token route declares `submodelPermission: 'create'` (checked post-body by `makeController` on the pseudo token under the loaded owner) and calls `createToken` (`apps/api/src/modules/me/services/createToken.ts`). The rule is `actorIsUser` and `actorMayCreateTokenAtOwnerWithRole`:
+Every create-token route declares `submodelPermission: 'create'` (checked post-validation by `makeController` on the token's pseudo record under the loaded owner) and calls `createToken` (`apps/api/src/modules/me/services/createToken.ts`). The rule is `actorIsUser` and `actorMayCreateTokenAtOwnerWithRole`:
 
 - the owner is an organization or space you may `manage` (admin and above), or a user you manage (a token on M1 carries U1, so only U1 mints on M1). A member below admin mints on their own user, member row and integrations, and a token on a member row or its integration ends with the membership; a tenant's token is durable, and outlasts the admin who minted it;
 - for a token on an integration, the same is asked of the integration's owner;
@@ -657,7 +657,7 @@ A holder can be admitted along several delegation paths, each with its own lens 
 3. **Person-only acts** add `actorIsUser` to their rule. Never use the actor to decide relationships.
 4. **Declare deviations.** If the model does not chain all four standard actions, list exactly which links it misses in `notStandard` in `standardActionsChain.test.ts`.
 5. **Hydration.** The check walks hydrated to-one relations, and a list only where it is declared ([Crossing a List](#crossing-a-list-down)). `hydrate` (`packages/db/src/hydrate/hydrate.ts`) loads every foreign-key relation of the model, recursively and not-deleted rows only, so a new relation is reachable once the Prisma schema has it.
-6. **Routes.** A route on the record declares its action with `permission: action`; a create or collection under an owner declares `submodelPermission: action`. The route template runs the check ([API_ROUTES.md](API_ROUTES.md#authorization)). Checks that need the body run in the controller with the same `check`.
+6. **Routes.** A route on the record declares its action with `permission: action`; a create or collection under an owner declares `submodelPermission: action`. The route template runs the check ([API_ROUTES.md](API_ROUTES.md#authorization)) — in middleware for reads/mutations on loaded records, and post-validation in `makeController` for deferred create routes (`permission: 'create'` and `submodelPermission: 'create'`). Checks beyond `create` that depend on service state (transitions, role grants, inquiry targets) stay in the controller or service with the same `check`.
 7. **Tests first**, in the situations' own sentences, including attempts to get around the rule (another member's row, a token actor, a lower role, another tenant). Factories only.
 
 ---
@@ -1006,9 +1006,9 @@ const pseudo = await hydrate(submodel, { id: '', ...pseudoRecord });
 check(permix, submodel, pseudo, action);
 ```
 
-- `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`), which builds the pseudo record along the owner's relation and pins all unused owner-axis columns to `null` underneath the loaded owner: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row.
-- For deferred `create` routes — top-level `permission: 'create'` (e.g. `POST /organization`) and `submodelPermission: 'create'` routes with `bodySchema` (creates, draft `actionRoute`s, `*CreateToken`) or `query` (e.g. `GET …/emailTemplate/lens`) — `routeAuthorizationMiddleware` installs `validateAuthenticatedMiddleware` (rejecting anonymous callers with `401` before parsing), and `makeController` runs `validateDeferredCreatePermission` once right after Zod validation and `requestRefinements`. Each validated draft has `permissionRules`/`tenantPermissionRules` omitted, all owner-axis columns pinned to the route's trusted `pseudoRecordOfSubmodel`, and `id: ''` pinned last, then batch-hydrates via `hydrateMany` and checks `'create'` (rejecting the entire batch on `many: true` if any item fails, and failing closed with `403` on `isAuthProbe`). `autoRegisterRoutes` refuses at boot any deferred create route not wrapped by `makeController`.
-- Checks that need extra post-create-gate invariants (a token's recent 2FA, `validateDelegateRole`, `validateFullGrant`, an integration's role, an inquiry's `send`) stay in their services.
+- `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`), which builds the pseudo record along the owner's relation and sets unused owner-axis columns to `null` underneath the loaded owner: the owner keys, the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row.
+- For deferred create routes — top-level `permission: 'create'` (e.g. `POST /organization`) and `submodelPermission: 'create'` (creates, `actionRoute`s with a body, and query-based routes such as `GET …/emailTemplate/lens`) — `routeAuthorizationMiddleware` installs `validateAuthenticatedMiddleware` (rejecting anonymous callers with `401` before parsing), and `makeController` runs `validateDeferredCreatePermission` once right after Zod validation and `requestRefinements`. Each validated item has `permissionRules`/`tenantPermissionRules` omitted, the loaded owner's pseudo record (including carried owner keys via `carryOwnerKeys`) written over it, and `id: ''` pinned last, then batch-hydrates and checks `'create'` via `validateRecordsPermission` (rejecting the entire batch on `many: true` if any item fails). Deferred create checks see the Zod-validated input (including Zod defaults like `EmailTemplate.locale = 'en'` and `Token.role = null`); omitted fields without a Zod default (including derived or hook-computed fields like `EmailTemplate.kind`, `Artifact.effectiveReadAccess`, and `Segment.type`) stay `undefined` and fail closed on equality rules. `registerRoute` (used by `autoRegisterRoutes` and hand-mounted routers) refuses at boot any deferred create route not wrapped by `makeController`.
+- Checks beyond `create` (a token's recent 2FA, `validateDelegateRole`, `validateFullGrant`, an integration's role, an inquiry's `send`) stay in their services.
 - The relation comes from `relationToOwnerOrThrow` (`packages/db/src/utils/relationToOwner.ts`): the child's only relation to that owner (`ArtifactPermission.granteeUser`), or of several the one on the `ownerModel` axis. Any other pair throws on each request to that route.
 - `submodelPermission` with no `submodel` does not compile, and throws when the route is built.
 

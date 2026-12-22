@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { Operator } from '@inixiative/json-rules';
 import {
   db,
@@ -15,6 +15,7 @@ import {
 import type { User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
+  createIntegration,
   createOrganization,
   createOrganizationUser,
   createSpace,
@@ -29,11 +30,15 @@ import { createRoute } from '#/lib/routeTemplates';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
 import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET } from '#/lib/utils/authProbe';
-import { hasMakeControllerPlan, makeController } from '#/lib/utils/makeController';
+import { makeController } from '#/lib/utils/makeController';
+import { registerRoute } from '#/lib/utils/registerRoute';
 import { Modules } from '#/modules/modules';
+import { organizationCreateRoute } from '#/modules/organization/routes/organizationCreate';
+import type { AppEnv } from '#/types/appEnv';
 import { createTestApp } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { createUserJwt } from '#tests/utils/createUserJwt';
+import { post } from '#tests/utils/request';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -45,18 +50,7 @@ const jwtHeaders = async (user: User): Promise<Record<string, string>> => ({
   authorization: (await createUserJwt(user)).authorization,
 });
 
-const jsonPost = async (
-  path: string,
-  body: unknown,
-  headers: Record<string, string> = {},
-): Promise<Response> =>
-  app.request(`/api/v1${path}`, {
-    method: 'POST',
-    headers: { ...headers, 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-describe('post-body and post-query create authorization', () => {
+describe('deferred create authorization', () => {
   describe('field-scoped entitlements and tenant rules on create, preview, and lens', () => {
     it('evaluates a slug-prefix create entitlement on EmailTemplate create, preview, and GET lens', async () => {
       const { entity: org } = await createOrganization();
@@ -77,41 +71,49 @@ describe('post-body and post-query create authorization', () => {
       const headers = await jwtHeaders(context.user);
       const seq = nextFactorySequenceNumber();
 
-      const matchingCreate = await jsonPost(
-        `/organization/${org.id}/emailTemplates`,
-        {
-          slug: `campaign-welcome-${seq}`,
-          name: 'Campaign Welcome',
-          subject: 'Hello',
-          mjml: CLEAN_MJML,
-        },
-        headers,
+      const matchingCreate = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates`,
+          {
+            slug: `campaign-welcome-${seq}`,
+            name: 'Campaign Welcome',
+            subject: 'Hello',
+            mjml: CLEAN_MJML,
+          },
+          headers,
+        ),
       );
       expect(matchingCreate.status).toBe(201);
 
-      const nonMatchingCreate = await jsonPost(
-        `/organization/${org.id}/emailTemplates`,
-        {
-          slug: `transactional-welcome-${seq}`,
-          name: 'Transactional Welcome',
-          subject: 'Hello',
-          mjml: CLEAN_MJML,
-        },
-        headers,
+      const nonMatchingCreate = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates`,
+          {
+            slug: `transactional-welcome-${seq}`,
+            name: 'Transactional Welcome',
+            subject: 'Hello',
+            mjml: CLEAN_MJML,
+          },
+          headers,
+        ),
       );
       expect(nonMatchingCreate.status).toBe(403);
 
-      const matchingPreview = await jsonPost(
-        `/organization/${org.id}/emailTemplates/preview`,
-        { slug: `campaign-preview-${seq}`, subject: 'Hello', mjml: CLEAN_MJML },
-        headers,
+      const matchingPreview = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates/preview`,
+          { slug: `campaign-preview-${seq}`, subject: 'Hello', mjml: CLEAN_MJML },
+          headers,
+        ),
       );
       expect(matchingPreview.status).toBe(200);
 
-      const nonMatchingPreview = await jsonPost(
-        `/organization/${org.id}/emailTemplates/preview`,
-        { slug: `other-preview-${seq}`, subject: 'Hello', mjml: CLEAN_MJML },
-        headers,
+      const nonMatchingPreview = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates/preview`,
+          { slug: `other-preview-${seq}`, subject: 'Hello', mjml: CLEAN_MJML },
+          headers,
+        ),
       );
       expect(nonMatchingPreview.status).toBe(403);
 
@@ -150,39 +152,45 @@ describe('post-body and post-query create authorization', () => {
       const outsiderHeaders = await jwtHeaders(outsider);
       const seq = nextFactorySequenceNumber();
 
-      const matching = await jsonPost(
-        `/organization/${org.id}/emailTemplates`,
-        {
-          slug: `campaign-tenant-${seq}`,
-          name: 'Tenant Campaign',
-          subject: 'Hi',
-          mjml: CLEAN_MJML,
-        },
-        viewerHeaders,
+      const matching = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates`,
+          {
+            slug: `campaign-tenant-${seq}`,
+            name: 'Tenant Campaign',
+            subject: 'Hi',
+            mjml: CLEAN_MJML,
+          },
+          viewerHeaders,
+        ),
       );
       expect(matching.status).toBe(201);
 
-      const nonMatching = await jsonPost(
-        `/organization/${org.id}/emailTemplates`,
-        {
-          slug: `system-tenant-${seq}`,
-          name: 'Tenant System',
-          subject: 'Hi',
-          mjml: CLEAN_MJML,
-        },
-        viewerHeaders,
+      const nonMatching = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates`,
+          {
+            slug: `system-tenant-${seq}`,
+            name: 'Tenant System',
+            subject: 'Hi',
+            mjml: CLEAN_MJML,
+          },
+          viewerHeaders,
+        ),
       );
       expect(nonMatching.status).toBe(403);
 
-      const outsiderAttempt = await jsonPost(
-        `/organization/${org.id}/emailTemplates`,
-        {
-          slug: `campaign-outsider-${seq}`,
-          name: 'Outsider Campaign',
-          subject: 'Hi',
-          mjml: CLEAN_MJML,
-        },
-        outsiderHeaders,
+      const outsiderAttempt = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates`,
+          {
+            slug: `campaign-outsider-${seq}`,
+            name: 'Outsider Campaign',
+            subject: 'Hi',
+            mjml: CLEAN_MJML,
+          },
+          outsiderHeaders,
+        ),
       );
       expect(outsiderAttempt.status).toBe(403);
 
@@ -228,42 +236,50 @@ describe('post-body and post-query create authorization', () => {
       const headers = await jwtHeaders(context.user);
       const seq = nextFactorySequenceNumber();
 
-      const omittedLocaleCreate = await jsonPost(
-        `/organization/${org.id}/emailTemplates`,
-        {
-          slug: `default-locale-${seq}`,
-          name: 'English Default',
-          subject: 'Hi',
-          mjml: CLEAN_MJML,
-        },
-        headers,
+      const omittedLocaleCreate = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates`,
+          {
+            slug: `default-locale-${seq}`,
+            name: 'English Default',
+            subject: 'Hi',
+            mjml: CLEAN_MJML,
+          },
+          headers,
+        ),
       );
       expect(omittedLocaleCreate.status).toBe(201);
 
-      const frenchCreate = await jsonPost(
-        `/organization/${org.id}/emailTemplates`,
-        {
-          slug: `french-locale-${seq}`,
-          locale: 'fr',
-          name: 'French',
-          subject: 'Bonjour',
-          mjml: CLEAN_MJML,
-        },
-        headers,
+      const frenchCreate = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates`,
+          {
+            slug: `french-locale-${seq}`,
+            locale: 'fr',
+            name: 'French',
+            subject: 'Bonjour',
+            mjml: CLEAN_MJML,
+          },
+          headers,
+        ),
       );
       expect(frenchCreate.status).toBe(403);
 
-      const omittedLocalePreview = await jsonPost(
-        `/organization/${org.id}/emailTemplates/preview`,
-        { slug: `default-locale-preview-${seq}`, subject: 'Hi', mjml: CLEAN_MJML },
-        headers,
+      const omittedLocalePreview = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates/preview`,
+          { slug: `default-locale-preview-${seq}`, subject: 'Hi', mjml: CLEAN_MJML },
+          headers,
+        ),
       );
       expect(omittedLocalePreview.status).toBe(200);
 
-      const frenchPreview = await jsonPost(
-        `/organization/${org.id}/emailTemplates/preview`,
-        { slug: `french-preview-${seq}`, locale: 'fr', subject: 'Bonjour', mjml: CLEAN_MJML },
-        headers,
+      const frenchPreview = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailTemplates/preview`,
+          { slug: `french-preview-${seq}`, locale: 'fr', subject: 'Bonjour', mjml: CLEAN_MJML },
+          headers,
+        ),
       );
       expect(frenchPreview.status).toBe(403);
 
@@ -304,27 +320,62 @@ describe('post-body and post-query create authorization', () => {
       const headers = await jwtHeaders(context.user);
       const seq = nextFactorySequenceNumber();
 
-      const withNullLabel = await jsonPost(
-        `/organization/${org.id}/contacts`,
-        {
-          type: 'linkedin',
-          value: { url: `https://linkedin.com/in/null-label-${seq}` },
-          label: null,
-        },
-        headers,
+      const withNullLabel = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/contacts`,
+          {
+            type: 'linkedin',
+            value: { url: `https://linkedin.com/in/null-label-${seq}` },
+            label: null,
+          },
+          headers,
+        ),
       );
       expect(withNullLabel.status).toBe(201);
 
-      const withNonNullLabel = await jsonPost(
-        `/organization/${org.id}/contacts`,
-        {
-          type: 'linkedin',
-          value: { url: `https://linkedin.com/in/nonnull-label-${seq}` },
-          label: 'vip',
-        },
-        headers,
+      const withNonNullLabel = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/contacts`,
+          {
+            type: 'linkedin',
+            value: { url: `https://linkedin.com/in/nonnull-label-${seq}` },
+            label: 'vip',
+          },
+          headers,
+        ),
       );
       expect(withNonNullLabel.status).toBe(403);
+    });
+
+    it('carries the integration owner keys onto the token pseudo record on integration token create', async () => {
+      const { entity: org } = await createOrganization();
+      const { context: adminContext } = await createOrganizationUser(
+        { role: 'admin' },
+        { organization: org },
+      );
+      const { entity: integration } = await createIntegration(
+        { ownerModel: 'Organization', role: 'admin' },
+        { organization: org },
+      );
+      const headers = await jwtHeaders(adminContext.user);
+
+      const allowed = await app.request(
+        post(
+          `/api/v1/integration/${integration.id}/tokens`,
+          { name: 'Admin Integration Token', role: 'admin' },
+          headers,
+        ),
+      );
+      expect(allowed.status).toBe(201);
+
+      const escalated = await app.request(
+        post(
+          `/api/v1/integration/${integration.id}/tokens`,
+          { name: 'Owner Integration Token', role: 'owner' },
+          headers,
+        ),
+      );
+      expect(escalated.status).toBe(403);
     });
   });
 
@@ -365,33 +416,31 @@ describe('post-body and post-query create authorization', () => {
         mockOrganizationUsers: [member],
         mount: [
           (testApp) =>
-            testApp.basePath('/api/v1/organization').openapi(batchRoute, batchController),
+            registerRoute(testApp.basePath('/api/v1/organization'), batchRoute, batchController),
         ],
       });
 
       const mixed = await fetch(
-        new Request(`http://localhost/api/v1/organization/${org.id}/contacts`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify([{ label: 'support-1' }, { label: 'sales-2' }]),
-        }),
+        post(`/api/v1/organization/${org.id}/contacts`, [
+          { label: 'support-1' },
+          { label: 'sales-2' },
+        ]),
       );
       expect(mixed.status).toBe(403);
       expect(handlerRuns).toBe(0);
 
       const allAllowed = await fetch(
-        new Request(`http://localhost/api/v1/organization/${org.id}/contacts`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify([{ label: 'support-1' }, { label: 'support-2' }]),
-        }),
+        post(`/api/v1/organization/${org.id}/contacts`, [
+          { label: 'support-1' },
+          { label: 'support-2' },
+        ]),
       );
       expect(allAllowed.status).toBe(201);
       expect(handlerRuns).toBe(1);
     });
   });
 
-  describe('security invariants against smuggled draft fields and probes', () => {
+  describe('security invariants against smuggled body fields and probes', () => {
     it('ignores smuggled permissionRules: { create: true } and owner FKs even on a passthrough body schema', async () => {
       const { entity: org } = await createOrganization();
       const { entity: outsider } = await createUser();
@@ -414,35 +463,29 @@ describe('post-body and post-query create authorization', () => {
         mockOrganizationUsers: [],
         mount: [
           (testApp) =>
-            testApp
-              .basePath('/api/v1/organization')
-              .openapi(passthroughRoute, passthroughController),
+            registerRoute(
+              testApp.basePath('/api/v1/organization'),
+              passthroughRoute,
+              passthroughController,
+            ),
         ],
       });
 
       const smuggledRules = await fetch(
-        new Request(`http://localhost/api/v1/organization/${org.id}/contacts`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            label: 'pwn',
-            permissionRules: { create: true },
-          }),
+        post(`/api/v1/organization/${org.id}/contacts`, {
+          label: 'pwn',
+          permissionRules: { create: true },
         }),
       );
       expect(smuggledRules.status).toBe(403);
       expect(handlerRuns).toBe(0);
 
       const smuggledOwner = await fetch(
-        new Request(`http://localhost/api/v1/organization/${org.id}/contacts`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            label: 'pwn',
-            ownerModel: 'User',
-            userId: outsider.id,
-            user: { id: outsider.id },
-          }),
+        post(`/api/v1/organization/${org.id}/contacts`, {
+          label: 'pwn',
+          ownerModel: 'User',
+          userId: outsider.id,
+          user: { id: outsider.id },
         }),
       );
       expect(smuggledOwner.status).toBe(403);
@@ -452,52 +495,64 @@ describe('post-body and post-query create authorization', () => {
     it('rejects anonymous callers with 401 before body or query parsing on deferred create routes', async () => {
       const { entity: org } = await createOrganization();
 
-      expect((await jsonPost('/organization', {})).status).toBe(401);
-      expect((await jsonPost(`/organization/${org.id}/contacts`, {})).status).toBe(401);
-      expect((await jsonPost(`/organization/${org.id}/tokens`, {})).status).toBe(401);
+      expect((await app.request(post('/api/v1/organization', {}))).status).toBe(401);
+      expect((await app.request(post(`/api/v1/organization/${org.id}/contacts`, {}))).status).toBe(
+        401,
+      );
+      expect((await app.request(post(`/api/v1/organization/${org.id}/tokens`, {}))).status).toBe(
+        401,
+      );
       expect((await app.request(`/api/v1/organization/${org.id}/emailTemplate/lens`)).status).toBe(
         401,
       );
     });
 
-    it('fails closed with 403 on WS isAuthProbe requests to deferred create routes', async () => {
+    it('authorizes WS isAuthProbe requests on deferred create routes without running the handler', async () => {
       const { entity: org } = await createOrganization();
-      const { context } = await createOrganizationUser({ role: 'owner' }, { organization: org });
-      const probeHeaders = {
-        ...(await jwtHeaders(context.user)),
+      const { context: ownerContext } = await createOrganizationUser(
+        { role: 'owner' },
+        { organization: org },
+      );
+      const { context: viewerContext } = await createOrganizationUser(
+        {
+          role: 'viewer',
+          entitlements: [
+            toEntitlementInput({
+              resource: 'db:EmailTemplate',
+              anchor: { resource: 'db:Organization', id: org.id, path: 'organization' },
+              where: { field: 'slug', operator: Operator.startsWith, value: 'campaign-' },
+              actions: { create: true },
+            }),
+          ],
+        },
+        { organization: org },
+      );
+      const ownerProbeHeaders = {
+        ...(await jwtHeaders(ownerContext.user)),
+        [AUTH_PROBE_HEADER]: AUTH_PROBE_SECRET,
+      };
+      const viewerProbeHeaders = {
+        ...(await jwtHeaders(viewerContext.user)),
         [AUTH_PROBE_HEADER]: AUTH_PROBE_SECRET,
       };
       const seq = nextFactorySequenceNumber();
 
       expect(
-        (await jsonPost('/organization', { name: `Org ${seq}`, slug: `org-${seq}` }, probeHeaders))
-          .status,
-      ).toBe(403);
-
-      expect(
         (
-          await jsonPost(
-            `/organization/${org.id}/contacts`,
-            { type: 'email', value: `probe-${seq}@example.com` },
-            probeHeaders,
+          await app.request(
+            post(
+              `/api/v1/organization/${org.id}/contacts`,
+              { type: 'linkedin', value: { url: `https://linkedin.com/in/probe-deny-${seq}` } },
+              viewerProbeHeaders,
+            ),
           )
         ).status,
       ).toBe(403);
 
       expect(
         (
-          await jsonPost(
-            `/organization/${org.id}/tokens`,
-            { name: `Probe Token ${seq}`, role: 'admin' },
-            probeHeaders,
-          )
-        ).status,
-      ).toBe(403);
-
-      expect(
-        (
-          await app.request(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=welcome`, {
-            headers: probeHeaders,
+          await app.request(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=other`, {
+            headers: viewerProbeHeaders,
           })
         ).status,
       ).toBe(403);
@@ -505,14 +560,45 @@ describe('post-body and post-query create authorization', () => {
       expect(
         (
           await app.request(`/api/v1/organization/${org.id}/contacts`, {
-            headers: probeHeaders,
+            method: 'POST',
+            headers: ownerProbeHeaders,
+          })
+        ).status,
+      ).toBe(422);
+
+      expect(
+        (
+          await app.request(`/api/v1/organization/${org.id}/emailTemplate/lens?slug=campaign-a`, {
+            headers: viewerProbeHeaders,
+          })
+        ).status,
+      ).toBe(204);
+
+      const beforeCount = await db.contact.count({ where: { organizationId: org.id } });
+      expect(
+        (
+          await app.request(
+            post(
+              `/api/v1/organization/${org.id}/contacts`,
+              { type: 'linkedin', value: { url: `https://linkedin.com/in/probe-ok-${seq}` } },
+              ownerProbeHeaders,
+            ),
+          )
+        ).status,
+      ).toBe(204);
+      expect(await db.contact.count({ where: { organizationId: org.id } })).toBe(beforeCount);
+
+      expect(
+        (
+          await app.request(`/api/v1/organization/${org.id}/contacts`, {
+            headers: ownerProbeHeaders,
           })
         ).status,
       ).toBe(204);
     });
   });
 
-  describe('root POST /api/v1/organization (permission: create)', () => {
+  describe('top-level POST /api/v1/organization (permission: create)', () => {
     it('admits a user JWT and a user-owned token, denies an organization-owned token, and 401s anonymous', async () => {
       const { entity: user } = await createUser();
       const { entity: org } = await createOrganization();
@@ -525,31 +611,36 @@ describe('post-body and post-query create authorization', () => {
       );
       const seq = nextFactorySequenceNumber();
 
-      const byJwt = await jsonPost(
-        '/organization',
-        { name: `JWT Org ${seq}`, slug: `jwt-org-${seq}` },
-        await jwtHeaders(user),
+      const byJwt = await app.request(
+        post(
+          '/api/v1/organization',
+          { name: `JWT Org ${seq}`, slug: `jwt-org-${seq}` },
+          await jwtHeaders(user),
+        ),
       );
       expect(byJwt.status).toBe(201);
 
-      const byUserToken = await jsonPost(
-        '/organization',
-        { name: `Token Org ${seq}`, slug: `token-org-${seq}` },
-        { authorization: `Bearer ${userToken.rawKey}` },
+      const byUserToken = await app.request(
+        post(
+          '/api/v1/organization',
+          { name: `Token Org ${seq}`, slug: `token-org-${seq}` },
+          { authorization: `Bearer ${userToken.rawKey}` },
+        ),
       );
       expect(byUserToken.status).toBe(201);
 
-      const byOrgToken = await jsonPost(
-        '/organization',
-        { name: `Org Token Org ${seq}`, slug: `org-token-org-${seq}` },
-        { authorization: `Bearer ${orgToken.rawKey}` },
+      const byOrgToken = await app.request(
+        post(
+          '/api/v1/organization',
+          { name: `Org Token Org ${seq}`, slug: `org-token-org-${seq}` },
+          { authorization: `Bearer ${orgToken.rawKey}` },
+        ),
       );
       expect(byOrgToken.status).toBe(403);
 
-      const anonymous = await jsonPost('/organization', {
-        name: `Anon Org ${seq}`,
-        slug: `anon-org-${seq}`,
-      });
+      const anonymous = await app.request(
+        post('/api/v1/organization', { name: `Anon Org ${seq}`, slug: `anon-org-${seq}` }),
+      );
       expect(anonymous.status).toBe(401);
     });
   });
@@ -557,44 +648,17 @@ describe('post-body and post-query create authorization', () => {
   describe('fail-closed wiring and schema invariants across every module route', () => {
     const modulesRoot = resolve(import.meta.dirname, '../../modules');
 
-    const loadAllModuleRoutePairs = async () => {
-      const pairs: {
-        moduleName: string;
-        baseName: string;
-        route: RouteArgs & {
-          operationId?: string;
-          request?: {
-            body?: { content?: { 'application/json'?: { schema?: unknown } } };
-            query?: unknown;
-          };
-        };
-        controller: unknown;
-      }[] = [];
-
-      for (const moduleEntry of readdirSync(modulesRoot, { withFileTypes: true })) {
-        if (!moduleEntry.isDirectory()) continue;
-        const routesDir = resolve(modulesRoot, moduleEntry.name, 'routes');
-        const controllersDir = resolve(modulesRoot, moduleEntry.name, 'controllers');
-        let routeFiles: string[];
-        try {
-          routeFiles = readdirSync(routesDir).filter(
-            (file) => file.endsWith('.ts') && !file.endsWith('.test.ts'),
-          );
-        } catch {
-          continue;
-        }
-        for (const file of routeFiles) {
-          const baseName = file.replace('.ts', '');
-          const routeMod = await import(resolve(routesDir, file));
-          const controllerMod = await import(resolve(controllersDir, file));
-          const route = routeMod.default || routeMod[`${baseName}Route`];
-          const controller = controllerMod.default || controllerMod[`${baseName}Controller`];
-          if (route && controller) {
-            pairs.push({ moduleName: moduleEntry.name, baseName, route, controller });
-          }
+    const collectModuleIndexFiles = (dir: string): string[] => {
+      const results: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          results.push(...collectModuleIndexFiles(fullPath));
+        } else if (entry.name === 'index.ts') {
+          results.push(fullPath);
         }
       }
-      return pairs;
+      return results;
     };
 
     const unwrapObjectShape = (schema: unknown): Record<string, unknown> => {
@@ -606,62 +670,100 @@ describe('post-body and post-query create authorization', () => {
       return {};
     };
 
-    it('verifies every deferred create route uses makeController with its matching plan and exposes no owner columns', async () => {
-      const pairs = await loadAllModuleRoutePairs();
-      const deferredPairs = pairs.filter(
-        (pair) => deferredCreateAuthorization(pair.route) !== null,
+    it('refuses to mount a deferred create route through registerRoute without makeController', () => {
+      const router = new OpenAPIHono<AppEnv>();
+      expect(() =>
+        registerRoute(router, organizationCreateRoute, ((c: { json: (v: unknown) => Response }) =>
+          c.json({ data: {} })) as never),
+      ).toThrow(
+        'uses deferred create authorization and must be wrapped with makeController(route, handler)',
       );
+    });
 
-      expect(deferredPairs.length).toBeGreaterThanOrEqual(45);
+    it('mounts every module router through registerRoute or autoRegisterRoutes with no direct .openapi() calls', () => {
+      const directOpenApiMounts = collectModuleIndexFiles(modulesRoot).filter((file) =>
+        /\.openapi\s*\(/.test(readFileSync(file, 'utf8')),
+      );
+      expect(directOpenApiMounts).toEqual([]);
+    });
 
-      const wiringViolations: string[] = [];
-      const ownerColumnLeaks: string[] = [];
+    it('verifies every deferred create route exposes no owner columns in its validated input schema', async () => {
+      const deferredRoutes: {
+        moduleName: string;
+        baseName: string;
+        route: RouteArgs & {
+          operationId?: string;
+          request?: {
+            body?: { content?: { 'application/json'?: { schema?: unknown } } };
+            query?: unknown;
+          };
+        };
+      }[] = [];
 
-      for (const { moduleName, baseName, route, controller } of deferredPairs) {
-        const plan = deferredCreateAuthorization(route);
-        if (!plan) continue;
-        const label = `${moduleName}/${baseName} (${route.operationId ?? plan.model})`;
-
-        if (!hasMakeControllerPlan(controller, plan)) {
-          wiringViolations.push(label);
+      for (const moduleEntry of readdirSync(modulesRoot, { withFileTypes: true })) {
+        if (!moduleEntry.isDirectory()) continue;
+        const routesDir = resolve(modulesRoot, moduleEntry.name, 'routes');
+        let routeFiles: string[];
+        try {
+          routeFiles = readdirSync(routesDir).filter(
+            (file) => file.endsWith('.ts') && !file.endsWith('.test.ts'),
+          );
+        } catch {
+          continue;
         }
-
-        if (plan.kind === 'submodel') {
-          const ownerModule = route.model === Modules.me ? 'user' : route.model;
-          if (!isAccessorName(ownerModule)) continue;
-
-          const submodelName = toModelName(plan.model);
-          const ownerModelName = toModelName(ownerModule);
-          const { relation, axisField } = relationToOwnerOrThrow(submodelName, ownerModelName);
-
-          const forbiddenColumns = new Set<string>();
-          if (axisField) {
-            const axis = polymorphicAxis(submodelName, axisField);
-            forbiddenColumns.add(axis.field);
-            if (axis.dualPolymorphismId) forbiddenColumns.add(axis.dualPolymorphismId);
-            for (const column of sideKeyColumns(axis)) forbiddenColumns.add(column);
-          } else {
-            const relationMeta = relationsOfModel(submodelName).find(
-              (candidate) => candidate.field === relation,
-            );
-            for (const column of Object.keys(relationMeta?.foreignKey ?? {})) {
-              forbiddenColumns.add(column);
-            }
-          }
-
-          const inputSchema =
-            plan.inputTarget === 'json'
-              ? route.request?.body?.content?.['application/json']?.schema
-              : route.query;
-          const exposedKeys = Object.keys(unwrapObjectShape(inputSchema));
-          const leaked = exposedKeys.filter((key) => forbiddenColumns.has(key));
-          if (leaked.length > 0) {
-            ownerColumnLeaks.push(`${label}: exposes ${leaked.join(', ')}`);
+        for (const file of routeFiles) {
+          const baseName = file.replace('.ts', '');
+          const routeMod = await import(resolve(routesDir, file));
+          const route = routeMod.default || routeMod[`${baseName}Route`];
+          if (route && deferredCreateAuthorization(route)) {
+            deferredRoutes.push({ moduleName: moduleEntry.name, baseName, route });
           }
         }
       }
 
-      expect(wiringViolations).toEqual([]);
+      expect(deferredRoutes.length).toBeGreaterThanOrEqual(50);
+
+      const ownerColumnLeaks: string[] = [];
+
+      for (const { moduleName, baseName, route } of deferredRoutes) {
+        const deferredAuthorization = deferredCreateAuthorization(route);
+        if (deferredAuthorization?.kind !== 'submodel') continue;
+
+        const ownerModule = route.model === Modules.me ? 'user' : route.model;
+        if (!isAccessorName(ownerModule)) continue;
+
+        const submodelName = toModelName(deferredAuthorization.model);
+        const ownerModelName = toModelName(ownerModule);
+        const { relation, axisField } = relationToOwnerOrThrow(submodelName, ownerModelName);
+
+        const forbiddenColumns = new Set<string>();
+        if (axisField) {
+          const axis = polymorphicAxis(submodelName, axisField);
+          forbiddenColumns.add(axis.field);
+          if (axis.dualPolymorphismId) forbiddenColumns.add(axis.dualPolymorphismId);
+          for (const column of sideKeyColumns(axis)) forbiddenColumns.add(column);
+        } else {
+          const relationMeta = relationsOfModel(submodelName).find(
+            (candidate) => candidate.field === relation,
+          );
+          for (const column of Object.keys(relationMeta?.foreignKey ?? {})) {
+            forbiddenColumns.add(column);
+          }
+        }
+
+        const inputSchema =
+          deferredAuthorization.inputTarget === 'json'
+            ? route.request?.body?.content?.['application/json']?.schema
+            : route.query;
+        const exposedKeys = Object.keys(unwrapObjectShape(inputSchema));
+        const leaked = exposedKeys.filter((key) => forbiddenColumns.has(key));
+        if (leaked.length > 0) {
+          ownerColumnLeaks.push(
+            `${moduleName}/${baseName} (${route.operationId ?? deferredAuthorization.model}): exposes ${leaked.join(', ')}`,
+          );
+        }
+      }
+
       expect(ownerColumnLeaks).toEqual([]);
     });
   });

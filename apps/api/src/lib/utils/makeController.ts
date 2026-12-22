@@ -8,14 +8,10 @@
 import type { RouteConfig, RouteHandler } from '@hono/zod-openapi';
 import type { Env, TypedResponse } from 'hono';
 import { ZodError, type ZodType, z } from 'zod';
-import { makeError } from '#/lib/errors';
 import { validateDeferredCreatePermission } from '#/lib/permissions/validateDeferredCreatePermission';
 import type { ResponseMetadata } from '#/lib/routeTemplates/responseMetadata';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
-import {
-  type DeferredCreateAuthorization,
-  deferredCreateAuthorization,
-} from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
+import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
 import { isAuthProbe } from '#/lib/utils/authProbe';
 import type { AppEnv } from '#/types/appEnv';
 
@@ -87,28 +83,11 @@ type ValidatedRequest = { valid: (target: 'json' | 'query' | 'param') => unknown
 // Extract the context type from RouteHandler
 type RouteContext<R extends RouteConfig, E extends Env> = Parameters<RouteHandler<R, E>>[0];
 
-const controllerCreatePlans = new WeakMap<
-  (...args: never[]) => unknown,
-  DeferredCreateAuthorization | null
->();
+const routeByController = new WeakMap<(...args: never[]) => unknown, RouteConfig>();
 
-export const hasMakeControllerPlan = (
-  handler: unknown,
-  expected: DeferredCreateAuthorization | null,
-): boolean => {
-  if (typeof handler !== 'function') return false;
-  const fn = handler as (...args: never[]) => unknown;
-  if (!controllerCreatePlans.has(fn)) return false;
-  const recorded = controllerCreatePlans.get(fn);
-  if (expected === null) return recorded === null;
-  if (!recorded) return false;
-  return (
-    recorded.kind === expected.kind &&
-    recorded.model === expected.model &&
-    recorded.inputTarget === expected.inputTarget &&
-    recorded.many === expected.many
-  );
-};
+export const isControllerForRoute = (controller: unknown, route: RouteConfig): boolean =>
+  typeof controller === 'function' &&
+  routeByController.get(controller as (...args: never[]) => unknown) === route;
 
 export const makeController = <
   R extends RouteConfig,
@@ -124,9 +103,7 @@ export const makeController = <
   const { bodyRefinement, queryRefinement, paramsRefinement } = route as RefinableRoute;
   if (bodyRefinement && !route.request?.body)
     throw new Error('bodyRefinement requires a JSON body schema');
-  const createPlan = deferredCreateAuthorization(route);
-  if (createPlan?.inputTarget === 'json' && !route.request?.body)
-    throw new Error('Deferred create authorization requires a JSON body schema');
+  const deferredAuthorization = deferredCreateAuthorization(route);
   const requestRefinements = (
     [
       ['json', bodyRefinement],
@@ -138,11 +115,6 @@ export const makeController = <
   );
 
   const impl = async (c: RouteContext<R, AppEnv>) => {
-    if (isAuthProbe(c)) {
-      if (createPlan) throw makeError({ status: 403, message: 'Access denied' });
-      return c.body(null, 204) as unknown as TypedResponse;
-    }
-
     for (const { target, schema } of requestRefinements) {
       if (target === 'json' && !c.req.header('content-type')) continue;
       const value = (c.req as ValidatedRequest).valid(target);
@@ -150,13 +122,12 @@ export const makeController = <
       if (!result.success) throw result.error;
     }
 
-    if (createPlan) {
-      const validatedInput =
-        createPlan.inputTarget === 'none'
-          ? undefined
-          : (c.req as ValidatedRequest).valid(createPlan.inputTarget);
-      await validateDeferredCreatePermission(c, createPlan, validatedInput);
+    if (deferredAuthorization) {
+      const validatedInput = (c.req as ValidatedRequest).valid(deferredAuthorization.inputTarget);
+      await validateDeferredCreatePermission(c, deferredAuthorization, validatedInput);
     }
+
+    if (isAuthProbe(c)) return c.body(null, 204) as unknown as TypedResponse;
 
     const statusCodes = Object.keys(route.responses || {}).map(Number);
     const responders: ResponderBag = {};
@@ -202,7 +173,7 @@ export const makeController = <
     return handler(c, typedResponders);
   };
 
-  controllerCreatePlans.set(impl as (...args: never[]) => unknown, createPlan);
+  routeByController.set(impl as (...args: never[]) => unknown, route);
   return impl as unknown as RouteHandler<R, AppEnv>;
 };
 

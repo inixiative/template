@@ -4,15 +4,15 @@
  * @partOf feature:setting
  */
 import { OpenAPIHono } from '@hono/zod-openapi';
-import { toOpenApi } from '#/lib/routeTemplates/utils';
 import { autoRegisterAdminRoutes, autoRegisterRoutes } from '#/lib/utils/autoRegisterRoutes';
+import { registerRoute } from '#/lib/utils/registerRoute';
 import { settingInfoController } from '#/modules/setting/controllers/settingInfo';
 import { settingInfoRoute } from '#/modules/setting/routes/settingInfo';
 import type { AppEnv } from '#/types/appEnv';
 
 export const settingRouter = new OpenAPIHono<AppEnv>();
 
-settingRouter.openapi(toOpenApi(settingInfoRoute), settingInfoController);
+registerRoute(settingRouter, settingInfoRoute, settingInfoController);
 
 await autoRegisterRoutes(settingRouter, import.meta.dirname);
 

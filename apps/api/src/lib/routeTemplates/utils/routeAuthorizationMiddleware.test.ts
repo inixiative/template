@@ -17,7 +17,7 @@ describe('routeAuthorizationMiddleware', () => {
     expect(routeAuthorizationMiddlewareFor({ permission: 'read' })).toHaveLength(1);
   });
 
-  it('returns validateAuthenticatedMiddleware for deferred root permission: create', () => {
+  it('returns validateAuthenticatedMiddleware for deferred top-level permission: create', () => {
     expect(
       routeAuthorizationMiddlewareFor(
         { permission: 'create', bodySchema: z.object({ name: z.string() }) },
@@ -26,7 +26,7 @@ describe('routeAuthorizationMiddleware', () => {
     ).toEqual([validateAuthenticatedMiddleware]);
   });
 
-  it('returns validateAuthenticatedMiddleware for deferred submodelPermission: create with bodySchema or query', () => {
+  it('returns validateAuthenticatedMiddleware for deferred submodelPermission: create', () => {
     expect(
       routeAuthorizationMiddlewareFor({
         submodel: Modules.contact,
@@ -42,24 +42,43 @@ describe('routeAuthorizationMiddleware', () => {
         query: z.object({ slug: z.string() }),
       }),
     ).toEqual([validateAuthenticatedMiddleware]);
+
+    expect(
+      routeAuthorizationMiddlewareFor({
+        submodel: Modules.contact,
+        submodelPermission: 'create',
+      }),
+    ).toEqual([validateAuthenticatedMiddleware]);
   });
 
-  it('returns one validator middleware for submodelPermission without deferred body or query', () => {
+  it('returns one validator middleware for non-create submodelPermission', () => {
     const middleware = routeAuthorizationMiddlewareFor({
       submodel: Modules.contact,
-      submodelPermission: 'create',
+      submodelPermission: 'read',
     });
     expect(middleware).toHaveLength(1);
     expect(middleware[0]).not.toBe(validateAuthenticatedMiddleware);
   });
 
-  it('refuses deferred create routes with non-model accessors or optional JSON bodies', () => {
+  it('refuses deferred create routes with non-model accessors, loaded :id resources, or optional JSON bodies', () => {
     expect(() =>
       routeAuthorizationMiddlewareFor(
         { model: Modules.me, permission: 'create', bodySchema: z.object({ name: z.string() }) },
         'meCreate',
       ),
     ).toThrow("permission 'create' requires a model accessor");
+
+    expect(() =>
+      routeAuthorizationMiddleware(
+        {
+          model: Modules.organization,
+          permission: 'create',
+          bodySchema: z.object({ name: z.string() }),
+        },
+        'organizationDuplicate',
+        { hasLoadedResource: true },
+      ),
+    ).toThrow("top-level permission 'create' cannot be used on a route with a loaded :id resource");
 
     expect(() =>
       routeAuthorizationMiddlewareFor(

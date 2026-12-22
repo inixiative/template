@@ -1,5 +1,5 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
-import { toOpenApi } from '#/lib/routeTemplates/utils';
+import { registerRoute } from '#/lib/utils/registerRoute';
 import { cronJobCreateController } from '#/modules/admin/cronJob/controllers/cronJobCreate';
 import { cronJobDeleteController } from '#/modules/admin/cronJob/controllers/cronJobDelete';
 import { cronJobReadController } from '#/modules/admin/cronJob/controllers/cronJobRead';
@@ -16,9 +16,9 @@ import type { AppEnv } from '#/types/appEnv';
 
 export const adminCronJobRouter = new OpenAPIHono<AppEnv>();
 
-adminCronJobRouter.openapi(toOpenApi(cronJobReadManyRoute), cronJobReadManyController);
-adminCronJobRouter.openapi(toOpenApi(cronJobCreateRoute), cronJobCreateController);
-adminCronJobRouter.openapi(toOpenApi(cronJobReadRoute), cronJobReadController);
-adminCronJobRouter.openapi(toOpenApi(cronJobUpdateRoute), cronJobUpdateController);
-adminCronJobRouter.openapi(toOpenApi(cronJobDeleteRoute), cronJobDeleteController);
-adminCronJobRouter.openapi(toOpenApi(cronJobTriggerRoute), cronJobTriggerController);
+registerRoute(adminCronJobRouter, cronJobReadManyRoute, cronJobReadManyController);
+registerRoute(adminCronJobRouter, cronJobCreateRoute, cronJobCreateController);
+registerRoute(adminCronJobRouter, cronJobReadRoute, cronJobReadController);
+registerRoute(adminCronJobRouter, cronJobUpdateRoute, cronJobUpdateController);
+registerRoute(adminCronJobRouter, cronJobDeleteRoute, cronJobDeleteController);
+registerRoute(adminCronJobRouter, cronJobTriggerRoute, cronJobTriggerController);

@@ -4,65 +4,52 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma, primitive:authz, primitive:errors
  */
-import { type HydratedRecord, hydrateMany } from '@template/db';
-import { check } from '@template/permissions/rebac';
+import { carryOwnerKeys, toModelName } from '@template/db';
 import type { Context } from 'hono';
-import { isPlainObject, omit } from 'lodash-es';
+import { castArray, isPlainObject, omit } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { pseudoRecordOfSubmodel } from '#/lib/permissions/pseudoRecordOfSubmodel';
+import { validateRecordsPermission } from '#/lib/permissions/validateRecordPermission';
 import type { DeferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
 import type { AppEnv } from '#/types/appEnv';
 
-const DRAFT_OMITTED_FIELDS = ['permissionRules', 'tenantPermissionRules'] as const;
-
-const requireDraftObject = (value: unknown): Record<string, unknown> => {
-  if (!isPlainObject(value)) {
-    throw makeError({ status: 403, message: 'Access denied' });
-  }
-  return value as Record<string, unknown>;
-};
-
-const extractDrafts = (
-  plan: DeferredCreateAuthorization,
-  validatedInput: unknown,
-): Record<string, unknown>[] => {
-  if (plan.many) {
-    if (!Array.isArray(validatedInput) || validatedInput.length === 0) {
-      throw makeError({ status: 403, message: 'Access denied' });
-    }
-    return validatedInput.map(requireDraftObject);
-  }
-  return [plan.inputTarget === 'none' ? {} : requireDraftObject(validatedInput)];
-};
+const PERMISSION_RULE_FIELDS = ['permissionRules', 'tenantPermissionRules'] as const;
 
 export const validateDeferredCreatePermission = async (
   c: Context<AppEnv>,
-  plan: DeferredCreateAuthorization,
+  deferredAuthorization: DeferredCreateAuthorization,
   validatedInput: unknown,
 ): Promise<void> => {
-  const drafts = extractDrafts(plan, validatedInput);
-  const submodelAnchor = plan.kind === 'submodel' ? pseudoRecordOfSubmodel(c) : null;
-  if (submodelAnchor && submodelAnchor.submodel !== plan.model) {
-    throw new Error(
-      `Deferred create authorization model mismatch: route declares ${plan.model} but context resolved ${submodelAnchor.submodel}`,
+  const validatedItems = castArray(validatedInput);
+  if (validatedItems.length === 0 || !validatedItems.every(isPlainObject)) {
+    throw makeError({ status: 403, message: 'Access denied' });
+  }
+
+  const submodelPseudoRecord =
+    deferredAuthorization.kind === 'submodel' ? pseudoRecordOfSubmodel(c) : null;
+
+  if (submodelPseudoRecord) {
+    const owner = c.get('resource') as Record<string, unknown> | null;
+    const ownerType = c.get('resourceType');
+    const ownerModel = ownerType ? toModelName(ownerType) : null;
+    await carryOwnerKeys(
+      toModelName(deferredAuthorization.model),
+      submodelPseudoRecord.pseudoRecord,
+      (carriedModel, id) =>
+        owner && carriedModel === ownerModel && id === owner.id ? owner : null,
     );
   }
-  const ownerFields = submodelAnchor ? submodelAnchor.pseudoRecord : {};
 
-  const candidates = drafts.map(
-    (draft) =>
-      ({
-        ...omit(draft, DRAFT_OMITTED_FIELDS),
-        ...ownerFields,
-        id: '',
-      }) as HydratedRecord,
+  const pseudoRecords = (validatedItems as Record<string, unknown>[]).map((validatedItem) => ({
+    ...omit(validatedItem, PERMISSION_RULE_FIELDS),
+    ...submodelPseudoRecord?.pseudoRecord,
+    id: '',
+  }));
+
+  await validateRecordsPermission(
+    c.get('permix'),
+    deferredAuthorization.model,
+    pseudoRecords,
+    'create',
   );
-
-  const hydrated = await hydrateMany(plan.model, candidates);
-  const permix = c.get('permix');
-  for (const record of hydrated) {
-    if (!check(permix, plan.model, record, 'create')) {
-      throw makeError({ status: 403, message: 'Access denied' });
-    }
-  }
 };

@@ -44,14 +44,9 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
   );
   if (!pseudoRecord) throw new Error(`${submodel} has no pseudo record under ${ownerType}`);
 
-  const axis = axisField ? polymorphicAxis(submodelName, axisField) : null;
-  const pinnedAxisNulls = axis
-    ? {
-        [axis.field]: null,
-        ...(axis.dualPolymorphismId ? { [axis.dualPolymorphismId]: null } : {}),
-        ...emptySideKeyColumns(axis),
-      }
+  const emptyOwnerColumns = axisField
+    ? emptySideKeyColumns(polymorphicAxis(submodelName, axisField))
     : {};
 
-  return { submodel, pseudoRecord: { ...pinnedAxisNulls, ...pseudoRecord } };
+  return { submodel, pseudoRecord: { ...emptyOwnerColumns, ...pseudoRecord } };
 };

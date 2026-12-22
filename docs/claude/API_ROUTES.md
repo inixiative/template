@@ -103,8 +103,8 @@ import { readRoute, createRoute, updateRoute, deleteRoute, actionRoute } from '#
 | `paginate` | boolean | Add pagination query params (requires `many`) |
 | `admin` | boolean | Marks a superadmin-only route (`validateSuperadmin` middleware, `'Admin'` tag, `admin*` operationId) |
 | `internal` | boolean | Marks an internal shared-secret route (`validateInternalSecret` middleware, `internal*` operationId) |
-| `permission` | Action | Declares a record-level permission check (`validatePermission`) |
-| `submodelPermission` | Action | Declares a submodel pseudo-record permission check (`validateSubmodelPermission`, requires `submodel`) |
+| `permission` | Action | Declares a record-level permission check (`validatePermission`), or deferred create authorization in `makeController` for top-level `permission: 'create'` |
+| `submodelPermission` | Action | Declares a submodel pseudo-record permission check (`validateSubmodelPermission`, or deferred create authorization in `makeController` for `submodelPermission: 'create'`; requires `submodel`) |
 | `authenticated` | `true` | Requires an authenticated user JWT or API token (`validateAuthenticatedMiddleware`, emits `x-authenticated: true`) |
 | `public` | `true` | Explicitly marks an intentionally unauthenticated route |
 | `selfAuthorized` | SelfAuthorizedRouteId | Marks a route whose controller/service authorizes itself; must match its `operationId` in `modules/selfAuthorizedRoutes/` |
@@ -1056,7 +1056,7 @@ readRoute({
   responseSchema,
 });
 
-// A top-level create: authenticates in middleware, authorizes the validated draft in makeController
+// A top-level create: authenticates in middleware, authorizes the validated pseudo record in makeController
 createRoute({
   model: 'organization',
   permission: 'create',
@@ -1076,8 +1076,8 @@ createRoute({
 
 | Declaration | Who passes |
 |---|---|
-| `permission` | whoever holds the action on the loaded record (`validatePermission`), or on the validated draft(s) in `makeController` for root `permission: 'create'` |
-| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`), or on the validated draft(s) merged over the pinned owner pseudo record in `makeController` for `submodelPermission: 'create'` routes with `bodySchema` or `query` |
+| `permission` | whoever holds the action on the loaded record (`validatePermission`), or on the validated pseudo record(s) in `makeController` for top-level `permission: 'create'` |
+| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`), or for `submodelPermission: 'create'` on the submodel's pseudo record in `makeController`: the validated input, with the loaded owner's fields written over it |
 | `authenticated: true` | any authenticated user JWT or API token (`validateAuthenticatedMiddleware`) |
 | `public: true` | anyone, with or without a credential |
 | `selfAuthorized` | authorized inside the controller/service; must name a registered key in `modules/selfAuthorizedRoutes/` matching the route's `operationId` |
@@ -1099,7 +1099,7 @@ Route middleware executes in a fixed order in `prepareMiddleware`:
 3. `forbid` — credential-kind gates (`tokens`, `jwt`, `spoof`, `batch`), so refused tokens/spoofs cannot exhaust a person's per-user rate-limit buckets
 4. `rateLimits` — ordered route-specific limiters (`authRateLimit`, `credentialChangeRateLimit`, `twoFactorRateLimit`), run ahead of DB loads, permission checks, and recent 2FA checks
 5. `includeDeleted` → `resourceContextMiddleware` → `filterLens` — loads the target record
-6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validateAuthenticatedMiddleware` / `validatePermission` / `validateSubmodelPermission`
+6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validateAuthenticatedMiddleware` / `validatePermission` / `validateSubmodelPermission` (deferred create routes run `validateAuthenticatedMiddleware` here and `validateDeferredCreatePermission` in `makeController` after validation)
 7. `routeTwoFactorMiddleware` (`requireRecentTwoFactor: true`) — runs `assertRecentTwoFactor` when declared (requires `forbid: { tokens: true }`), and emits `x-require-recent-two-factor: true` in OpenAPI
 8. `middleware` — route-specific post-authorization middleware
 

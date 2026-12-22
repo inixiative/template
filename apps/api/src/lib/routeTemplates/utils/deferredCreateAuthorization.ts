@@ -9,53 +9,31 @@ import { type AccessorName, isAccessorName } from '@template/db';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 
 export type DeferredCreateAuthorization = {
-  kind: 'root' | 'submodel';
+  kind: 'topLevel' | 'submodel';
   model: AccessorName;
-  inputTarget: 'json' | 'query' | 'none';
-  many: boolean;
+  inputTarget: 'json' | 'query';
 };
 
-type DeferredCreateRouteInput =
+type DeferredCreateRoute =
   | RouteConfig
   | Partial<
-      Pick<
-        RouteArgs,
-        'model' | 'submodel' | 'permission' | 'submodelPermission' | 'bodySchema' | 'query' | 'many'
-      >
+      Pick<RouteArgs, 'model' | 'submodel' | 'permission' | 'submodelPermission' | 'bodySchema'>
     >;
 
-const deferredInputTarget = (
-  args: Partial<Pick<RouteArgs, 'bodySchema' | 'query'>>,
-): DeferredCreateAuthorization['inputTarget'] => {
-  if (args.bodySchema) return 'json';
-  if (args.query) return 'query';
-  return 'none';
-};
-
 export const deferredCreateAuthorization = (
-  input: DeferredCreateRouteInput,
+  route: DeferredCreateRoute,
 ): DeferredCreateAuthorization | null => {
-  const args = input as Partial<RouteArgs>;
+  const args = route as Partial<RouteArgs>;
+  const inputTarget = args.bodySchema ? 'json' : 'query';
+
   if (!args.submodel && args.permission === 'create') {
     if (!args.model || !isAccessorName(args.model)) return null;
-    const inputTarget = deferredInputTarget(args);
-    return {
-      kind: 'root',
-      model: args.model,
-      inputTarget,
-      many: inputTarget === 'json' && args.many === true,
-    };
+    return { kind: 'topLevel', model: args.model, inputTarget };
   }
 
-  if (args.submodelPermission === 'create' && args.submodel && (args.bodySchema || args.query)) {
+  if (args.submodelPermission === 'create' && args.submodel) {
     if (!isAccessorName(args.submodel)) return null;
-    const inputTarget = args.bodySchema ? 'json' : 'query';
-    return {
-      kind: 'submodel',
-      model: args.submodel,
-      inputTarget,
-      many: inputTarget === 'json' && args.many === true,
-    };
+    return { kind: 'submodel', model: args.submodel, inputTarget };
   }
 
   return null;
