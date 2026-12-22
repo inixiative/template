@@ -34,7 +34,7 @@
   - [UI Components](#ui-components)
     - [`InquirySourceControls`](#inquirysourcecontrols)
     - [`InquiryTargetControls`](#inquirytargetcontrols)
-    - [Per-type components (`packages/ui/src/lib/inquiries/typeComponents`)](#per-type-components-packagesuisrclibinquiriestypecomponents)
+    - [Per-type components (`packages/ui/src/lib/inquiries/inquiryTypeComponentsFor.ts`)](#per-type-components-packagesuisrclibinquiriesinquirytypecomponentsforts)
   - [Pages](#pages)
 
 <!-- toc:end -->
@@ -383,7 +383,7 @@ Reading is by ownership channel because carried keys put the organization on eve
 10. Register in `apps/api/src/modules/inquiry/services/index.ts`
 11. Add the new type to `InquiryType` enum in `packages/db/prisma/schema/inquiry.prisma`
 12. Run `bun run db:generate` in `packages/db/`
-13. Add the type to `INQUIRY_TYPE_LABELS` and `packages/ui/src/lib/inquiries/typeComponents/index.ts` (both fail to compile without it)
+13. Add the type to `INQUIRY_TYPE_LABELS` and `packages/ui/src/lib/inquiries/inquiryTypeComponentsFor.ts` (both fail to compile without it)
 
 ### Status utilities (`apps/api/src/modules/inquiry/validations/validateInquiryStatus.ts`)
 
@@ -487,9 +487,9 @@ All buttons are disabled when `useCanActOnInquiry(inquiry, 'send', 'source')` is
 
 Renders Approve and Decline. A type's review replaces quick approval unless the type allows `canApproveWithoutReview` (an optional transfer slug). Permission requests send the complete selected rows and removal IDs with the version shown in the dialog. To grant nothing, decline. Visible when not terminal and status is `sent` or `changesRequested`. Disabled when `useCanActOnInquiry(inquiry, 'resolve', 'target')` is false.
 
-#### Per-type components (`packages/ui/src/lib/inquiries/typeComponents`)
+#### Per-type components (`packages/ui/src/lib/inquiries/inquiryTypeComponentsFor.ts`)
 
-`typeComponents/<type>.tsx` exports a type's `{ label, source?, target? }`: `source.summary` / `detail` / `compose` and `target.summary` / `detail` / `review`. `typeComponents/index.ts` lists every `InquiryType`, so a new type does not compile until it has an entry; `undefined` means the generic rows and buttons. List pages and the controls read them through `inquiryTypeComponentsFor(type)`.
+`typeComponents/<type>.tsx` exports a type's `{ label, source?, target? }`: `source.summary` / `detail` / `compose` and `target.summary` / `detail` / `review`. `inquiryTypeComponentsFor.ts` lists every `InquiryType`, so a new type does not compile until it has an entry; `undefined` means the generic rows and buttons. List pages and the controls read them through `inquiryTypeComponentsFor(type)`.
 
 ### Pages
 
