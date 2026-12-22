@@ -1,13 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
 import { isRawWhereClient, isRawWhereLeaf } from '@inixiative/prisma-raw-where';
-import {
-  db,
-  fingerprintRawWhereLeaves,
-  hasTrigramIndex,
-  TRIGRAM_THRESHOLDS,
-  trigramFieldFilter,
-} from '@template/db';
+import { db, fingerprintRawWhereLeaves, hasTrigramIndex, trigramFieldFilter } from '@template/db';
 import { createContact, createUser } from '@template/db/test/factories';
 import { cleanupTouchedTables } from '@template/db/test/testTracker';
 
@@ -50,14 +44,6 @@ describe('pg_trgm extension and trigram indexes', () => {
     expect(hasTrigramIndex('User', 'email')).toBe(true);
     expect(hasTrigramIndex('User', 'image')).toBe(false);
     expect(hasTrigramIndex('NotAModel', 'email')).toBe(false);
-  });
-
-  it('sets the trigram thresholds on every connection', async () => {
-    const [row] = await db.$queryRaw<{ similarity: string; wordSimilarity: string }[]>`
-      SELECT current_setting('pg_trgm.similarity_threshold') AS similarity,
-             current_setting('pg_trgm.word_similarity_threshold') AS "wordSimilarity"`;
-    expect(Number(row?.similarity)).toBe(TRIGRAM_THRESHOLDS.similarity);
-    expect(Number(row?.wordSimilarity)).toBe(TRIGRAM_THRESHOLDS.wordSimilarity);
   });
 
   it('matches the declared @inixiative/prisma-ddl specification', () => {

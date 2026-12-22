@@ -32,6 +32,7 @@ const userLens: LensNarrowing = {
     picks: [
       'name',
       'email',
+      'image',
       'emailVerified',
       'jwtVersion',
       'platformRole',
@@ -591,10 +592,10 @@ const CONTRACT_CASES: readonly ContractCase[] = [
     expectAccepted: false,
   },
   {
-    name: 'User.platformRole rejects similar (no trigram index)',
+    name: 'User.image rejects similar (no trigram index)',
     lens: userLens,
     model: 'user',
-    input: { platformRole: { similar: 'x' } },
+    input: { image: { similar: 'x' } },
     expectAccepted: false,
   },
   {

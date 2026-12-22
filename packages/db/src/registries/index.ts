@@ -25,6 +25,5 @@ export * from './sensitiveFields';
 export * from './singletonOnRevive';
 export * from './skipRevive';
 export * from './softDeleteModels';
-export * from './trigramThresholds';
 export * from './webhook';
 export * from './wherePolymorphicSideIsOneOf';
