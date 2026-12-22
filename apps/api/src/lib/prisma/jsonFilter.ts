@@ -46,14 +46,14 @@ export const buildJsonWhere = (
       });
     }
     if (op === 'path') return dialect.jsonPath(toSegments(value));
-    const operand = own(JSON_FILTER_OPERATORS, op);
-    if (!operand) {
+    const valueKind = own(JSON_FILTER_OPERATORS, op);
+    if (!valueKind) {
       throw makeError({
         status: 400,
         message: `Operator '${op}' is not valid for json field '${fieldPath}'. Valid: path, ${Object.keys(JSON_FILTER_OPERATORS).join(', ')}.`,
       });
     }
-    if (operand.valueKind === 'string') {
+    if (valueKind === 'string') {
       if (typeof value !== 'string') {
         throw makeError({
           status: 400,

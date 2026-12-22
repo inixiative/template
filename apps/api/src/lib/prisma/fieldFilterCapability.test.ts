@@ -118,10 +118,10 @@ describe('fieldFilterCapability', () => {
 
     const jsonCap = fieldFilterCapability({ ...scalarField('Json'), isRequired: true });
     expect(jsonCap?.kind).toBe('json');
-    if (!jsonCap || jsonCap.kind !== 'json') throw new Error('expected json capability');
+    if (jsonCap?.kind !== 'json') throw new Error('expected json capability');
     expect(jsonCap.bare).toEqual({ operator: 'equals', valueTypes: ['boolean', 'null'] });
-    expect(jsonCap.operators.equals).toEqual({ valueKind: 'json', acceptsNull: true });
-    expect(jsonCap.operators.string_contains).toEqual({ valueKind: 'string', acceptsNull: false });
+    expect(jsonCap.operators.equals).toBe('json');
+    expect(jsonCap.operators.string_contains).toBe('string');
     expect(fieldFilterCapability({ ...scalarField('Json'), isList: true })).toBeUndefined();
     expect(fieldFilterCapability(scalarField('Bytes'))).toBeUndefined();
     expect(fieldFilterCapability(relationField('User'))).toBeUndefined();

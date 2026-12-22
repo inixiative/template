@@ -9,6 +9,7 @@ import { z } from '@hono/zod-openapi';
 import type { FieldMapEntry } from '@inixiative/json-rules';
 import {
   FIELD_REFERENCE_TOKEN_PATTERN,
+  isBracketFieldReference,
   isValidFieldReferenceToken,
 } from '@template/shared/bracketQuery';
 import { mapValues, some } from 'lodash-es';
@@ -45,8 +46,8 @@ const JSON_VALUE = z.union([z.string(), z.boolean(), z.number(), z.null()]);
 export const jsonFilterSchema = z
   .object({
     path: z.union([z.string(), z.array(z.string())]).optional(),
-    ...mapValues(JSON_FILTER_OPERATORS, (operand) =>
-      (operand.valueKind === 'string' ? z.string() : JSON_VALUE).optional(),
+    ...mapValues(JSON_FILTER_OPERATORS, (valueKind) =>
+      (valueKind === 'string' ? z.string() : JSON_VALUE).optional(),
     ),
   })
   .strict()
@@ -85,13 +86,19 @@ const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodT
     ...mapValues(capability.operators, (operand) => operandSchema(operand, fieldValue).optional()),
     ...(capability.acceptsMode ? { mode: MODE_SCHEMA.optional() } : {}),
   };
-  return z
+  const objectSchema = z
     .object(shape)
     .strict()
     .refine(
       (value) => some(value, (val, key) => key !== 'mode' && val !== undefined),
       'Filter requires at least one operator',
     );
+  return capability.acceptsMode
+    ? objectSchema.refine(
+        (value) => !(value.mode !== undefined && some(value, isBracketFieldReference)),
+        "Field reference does not support 'mode'",
+      )
+    : objectSchema;
 };
 
 // One lazy cache of named `<Type>[Nullable|List]Filter` $refs. Narrowed enums stay inline

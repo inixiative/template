@@ -576,6 +576,33 @@ describe('buildWhereClause', () => {
         }),
       ).toThrow(/'tokens' is not searchable/);
     });
+
+    it('enforces to-many vs to-one relation cardinality with HTTP 400', () => {
+      const orgLens = {
+        parent: lensFor('Organization'),
+        root: { relations: { contacts: { picks: ['label'] } } },
+      };
+      expect(() =>
+        buildWhereClause({ filterLens: orgLens, searchFields: { contacts: { label: 'x' } } }),
+      ).toThrow(/To-many relation 'contacts' requires a relation operator/);
+      expect(() =>
+        buildWhereClause({
+          filterLens: orgLens,
+          searchFields: { contacts: { is: { label: 'x' } } },
+        }),
+      ).toThrow(/Relation operator 'is' is not valid on to-many relation 'contacts'/);
+
+      const orgUserLens = {
+        parent: lensFor('OrganizationUser'),
+        root: { relations: { user: { picks: ['name'] } } },
+      };
+      expect(() =>
+        buildWhereClause({
+          filterLens: orgUserLens,
+          searchFields: { user: { some: { name: 'alice' } } },
+        }),
+      ).toThrow(/Relation operator 'some' is not valid on to-one relation 'user'/);
+    });
   });
 
   describe('skipFieldValidation (superadmin bypass)', () => {
@@ -1305,7 +1332,7 @@ describe('buildWhereClause', () => {
           filterLens: contactLens,
           searchFields: { label: { equals: 'foo', mode: 'bogus' } },
         }),
-      ).toThrow(/Operator 'mode' is not valid/);
+      ).toThrow(/Invalid 'mode' value 'bogus'/);
 
       expect(() =>
         buildWhereClause({

@@ -484,6 +484,34 @@ const CONTRACT_CASES: readonly ContractCase[] = [
     input: { permissionRules: { path: [null, 'a'], equals: 'x' } },
     expectAccepted: false,
   },
+  {
+    name: 'User.name rejects mode alongside field reference',
+    lens: userLens,
+    model: 'user',
+    input: { name: { equals: { $field: 'email' }, mode: 'insensitive' } },
+    expectAccepted: false,
+  },
+  {
+    name: 'Organization.contacts (to-many) rejects bare nested filter without some/every/none',
+    lens: organizationLens,
+    model: 'organization',
+    input: { contacts: { label: 'primary' } },
+    expectAccepted: false,
+  },
+  {
+    name: 'Organization.contacts (to-many) rejects to-one operator is',
+    lens: organizationLens,
+    model: 'organization',
+    input: { contacts: { is: { label: 'primary' } } },
+    expectAccepted: false,
+  },
+  {
+    name: 'OrganizationUser.user (to-one) rejects to-many operator some',
+    lens: organizationUserLens,
+    model: 'organizationUser',
+    input: { user: { some: { name: 'alice' } } },
+    expectAccepted: false,
+  },
   // Nested relation null-in-`in` lowering
   {
     name: 'Organization.contacts.some.label in with concrete value and null',
@@ -538,13 +566,20 @@ describe('fieldFilterCapability schema ↔ runtime ↔ Prisma contract', () => {
     expect(Array.isArray(rows)).toBe(true);
   });
 
-  it('rejects invalid mode even under skipFieldValidation (superadmin)', () => {
+  it('rejects mode-only and invalid mode values even under skipFieldValidation (superadmin)', () => {
     expect(() =>
       buildWhereClause({
         filterLens: userLens,
-        searchFields: { name: { mode: 'bogus' } },
+        searchFields: { name: { mode: 'insensitive' } },
         skipFieldValidation: true,
       }),
     ).toThrow(/requires an operator alongside 'mode'/);
+    expect(() =>
+      buildWhereClause({
+        filterLens: userLens,
+        searchFields: { name: { contains: 'a', mode: 'bogus' } },
+        skipFieldValidation: true,
+      }),
+    ).toThrow(/Invalid 'mode' value 'bogus'/);
   });
 });

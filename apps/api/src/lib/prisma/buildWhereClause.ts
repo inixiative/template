@@ -93,6 +93,8 @@ const indexedChildren = (
 
 const PATTERN_OPS = new Set(['contains', 'startsWith', 'endsWith']);
 const EQUALITY_OPS = new Set(['equals', 'not']);
+const TO_MANY_RELATION_OPERATORS: ReadonlySet<string> = new Set(['some', 'every', 'none']);
+const TO_ONE_RELATION_OPERATORS: ReadonlySet<string> = new Set(['is', 'isNot']);
 
 const matchesLiterally = (
   field: FieldEntry,
@@ -152,12 +154,12 @@ const transformOperatorValue = (
   const validOps = capability ? Object.keys(capability.operators) : [];
 
   const coerced = mapValues(value, (opValue, op) => {
-    if (
-      op === 'mode' &&
-      capability?.acceptsMode &&
-      (opValue === 'default' || opValue === 'insensitive')
-    ) {
-      return opValue;
+    if (op === 'mode' && capability?.acceptsMode) {
+      if (opValue === 'default' || opValue === 'insensitive') return opValue;
+      throw makeError({
+        status: 400,
+        message: `Invalid 'mode' value '${String(opValue)}' on field '${fieldPath}'. Valid: default, insensitive.`,
+      });
     }
     const operand = capability ? own(capability.operators, op) : undefined;
     if (!operand) {
@@ -402,6 +404,10 @@ const validateAndTransformSearchFields = (
           message: `Relation '${currentPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
         });
       }
+      let allowedRelationOps: ReadonlySet<string> | undefined;
+      if (field?.kind === 'object') {
+        allowedRelationOps = field.isList ? TO_MANY_RELATION_OPERATORS : TO_ONE_RELATION_OPERATORS;
+      }
       const transformedRelation: BracketQueryRecord = {};
       for (const [opKey, opValue] of Object.entries(value)) {
         if (opValue === undefined) continue;
@@ -409,6 +415,13 @@ const validateAndTransformSearchFields = (
           throw makeError({
             status: 400,
             message: `Unknown relation operator '${opKey}' on '${currentPath}'.`,
+          });
+        }
+        if (allowedRelationOps && !allowedRelationOps.has(opKey)) {
+          const cardinalityLabel = field?.isList ? 'to-many' : 'to-one';
+          throw makeError({
+            status: 400,
+            message: `Relation operator '${opKey}' is not valid on ${cardinalityLabel} relation '${currentPath}'. Valid: ${[...allowedRelationOps].join(', ')}.`,
           });
         }
         if (!isBracketQueryRecord(opValue)) {
@@ -496,6 +509,13 @@ const validateAndTransformSearchFields = (
         result[key] = operatorValue;
       }
       continue;
+    }
+
+    if (field?.kind === 'object' && field.isList) {
+      throw makeError({
+        status: 400,
+        message: `To-many relation '${currentPath}' requires a relation operator (some, every, none).`,
+      });
     }
 
     result[key] = validateAndTransformSearchFields(
