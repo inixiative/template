@@ -1,19 +1,8 @@
 import { resolve } from 'node:path';
-import { isLocalDatabaseUrl } from '../../scripts/db/requireLocalDatabase';
+import { startThrowawayRedis } from '../../apps/api/tests/utils/startThrowawayRedis';
 
 const API_DIR = resolve(import.meta.dir, '../../apps/api');
-const REDIS_DATABASE = 15;
 const STARTS_WITHIN_MS = 30_000;
-
-const emptyRedisDatabase = async () => {
-  const url = new URL(process.env.REDIS_BULLMQ_URL ?? '');
-  if (!isLocalDatabaseUrl(url.toString())) throw new Error(`Refused: ${url.host} is not local.`);
-  url.pathname = `/${REDIS_DATABASE}`;
-  const redis = new Bun.RedisClient(url.toString());
-  await redis.send('FLUSHDB', []);
-  redis.close();
-  return url.toString();
-};
 
 const unusedPort = () => {
   const probe = Bun.serve({ port: 0, fetch: () => new Response() });
@@ -29,27 +18,42 @@ const answersHealthCheck = (port: string) =>
   );
 
 export const startSeededApi = async () => {
-  const redisUrl = await emptyRedisDatabase();
-  const port = unusedPort();
+  const redis = await startThrowawayRedis();
   // why: ENVIRONMENT=test swaps Redis for a mock that never answers BullMQ's Lua scripts
   const env = {
     ...process.env,
     ENVIRONMENT: 'local',
-    PORT: port,
-    REDIS_URL: redisUrl,
-    REDIS_BULLMQ_URL: redisUrl,
+    REDIS_URL: redis.url,
+    REDIS_BULLMQ_URL: redis.url,
   };
-  const runInApi = (...cmd: string[]) =>
-    Bun.spawn(['bun', 'run', ...cmd], { cwd: API_DIR, env, stdout: 'ignore', stderr: 'inherit' });
+  const runInApi = (cmd: string[], extraEnv = {}) =>
+    Bun.spawn(['bun', 'run', ...cmd], {
+      cwd: API_DIR,
+      env: { ...env, ...extraEnv },
+      stdout: 'ignore',
+      stderr: 'inherit',
+    });
+  const running: ReturnType<typeof runInApi>[] = [];
+  const stop = async () => {
+    for (const api of running) api.kill();
+    await redis.stop();
+  };
 
-  if (await runInApi('scripts/seed.ts', '--prime').exited) throw new Error('seeding failed');
+  try {
+    if (await runInApi(['scripts/seed.ts', '--prime']).exited) throw new Error('seeding failed');
 
-  const api = runInApi('src/index.ts');
-  const deadline = Date.now() + STARTS_WITHIN_MS;
-  while (!(await answersHealthCheck(port))) {
-    if (api.exitCode !== null) throw new Error(`the API exited with ${api.exitCode}`);
-    if (Date.now() > deadline) throw new Error('the API did not answer /health');
-    await Bun.sleep(100);
+    const port = unusedPort();
+    const api = runInApi(['src/index.ts'], { PORT: port });
+    running.push(api);
+    const deadline = Date.now() + STARTS_WITHIN_MS;
+    while (!(await answersHealthCheck(port))) {
+      if (api.exitCode !== null) throw new Error(`the API exited with ${api.exitCode}`);
+      if (Date.now() > deadline) throw new Error('the API did not answer /health');
+      await Bun.sleep(100);
+    }
+    return { port, stop };
+  } catch (error) {
+    await stop();
+    throw error;
   }
-  return { port, stop: () => api.kill() };
 };

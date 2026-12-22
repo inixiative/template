@@ -22,7 +22,7 @@ It settles three choices this ticket left open:
 
 - **Route registry:** each app's `navConfig`, which the sidebar and the route guards already read. No `pages.ts`.
 - **Runner:** `bun test` driving the `playwright` library, so the database copy per worker (`scripts/test/workerDatabase.ts`) and the factories work as they do in every other suite.
-- **Isolation:** the API it starts has its own port, database and Redis database, and the browser resolves every other address to it, so a running dev stack is never touched.
+- **Isolation:** the API it starts has its own port, database and Redis, and the browser resolves every other address to it, so a running dev stack is never touched.
 
 ## What Worked
 

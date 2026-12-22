@@ -5,6 +5,7 @@
  *   Stage 2 (parallel):
  *     - DB track:  packages/db test -> packages/email test -> apps/api test
  *     - CPU track: lint -> typecheck -> non-DB package tests -> test:fe:run -> build -> ci-rules
+ *   Stage 3 (alone):    test:pages (Chromium beside the DB track makes its tests time out)
  */
 import { resolve } from 'node:path';
 
@@ -126,7 +127,6 @@ const cpuTrack: Step[] = [
   { label: 'test:scripts', cmd: ['bun', 'run', 'test:scripts'] },
   { label: 'test:fe:run', cmd: ['bun', 'run', 'test:fe:run'] },
   { label: 'build', cmd: ['bun', 'run', 'build'] },
-  { label: 'test:pages', cmd: ['bun', 'run', 'test:pages'] },
   { label: 'ci-rules', cmd: ['bash', 'scripts/ci/run-ci-rules.sh'] },
 ];
 
@@ -135,12 +135,17 @@ const [dbOk, cpuOk] = await Promise.all([
   runTrack('cpu-track', cpuTrack, true),
 ]);
 
+const pagesOk =
+  dbOk &&
+  cpuOk &&
+  (await runTrack('pages', [{ label: 'test:pages', cmd: ['bun', 'run', 'test:pages'] }], false));
+
 if (shuttingDown) {
   await new Promise(() => {});
 }
 
 const totalSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-if (!dbOk || !cpuOk) {
+if (!pagesOk) {
   console.error(`[check:all] FAILED in ${totalSec}s`);
   process.exit(1);
 }

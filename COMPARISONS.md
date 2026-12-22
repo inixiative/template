@@ -579,7 +579,7 @@ React 19 + Vite 7 + TanStack Router (file-based, type-safe) + TanStack Query v5 
 - **`useApplySpaceThemeCssVariables`** — currently returns mock values; per-space CSS variables aren't yet wired to real space data
 - **Profile editing** — UI renders but save handler is a placeholder
 - **User settings** — notifications / preferences / appearance pages are route shells without content
-- **E2E tests** — Playwright not yet integrated
+- **E2E user flows** — Playwright opens every page, but no test clicks through a flow yet
 
 Treat the comparison table below as covering the architectural shape, not feature parity with finished SaaS apps.
 
@@ -684,7 +684,7 @@ The shadcn dependency on Radix primitives has a noted risk — Radix was recentl
 | Logging | Consola (DX-focused, not high-throughput) | Migrate to Pino for production scale |
 | MFA | Not implemented | BetterAuth has MFA plugins |
 | Self-serve SSO portal | Not implemented | WorkOS-style customer admin portal |
-| E2E tests | Not implemented | Playwright |
+| E2E user flows | Not implemented (every page is opened) | Playwright |
 | Webhook signing | RSA-SHA256 | Standard Webhooks spec (HMAC-SHA256) |
 | Email delivery | Resend client exists, pipeline not fully wired | Complete integration |
 | File management | Pre-signed URL service exists | Upload pipeline + storage management |

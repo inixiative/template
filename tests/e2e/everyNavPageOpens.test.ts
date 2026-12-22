@@ -31,7 +31,7 @@ const [{ id: spaceId }] = spaceSeeds.records;
 const SEARCH_BY_CONTEXT = {
   user: '',
   organization: `?org=${organizationId}`,
-  space: `?org=${organizationId}&space=${spaceId}`,
+  space: `?space=${spaceId}`,
 };
 
 const SESSIONS = (['web', 'admin', 'superadmin'] as const).flatMap((app) =>
@@ -73,7 +73,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   for (const server of servers ?? []) server.stop(true);
-  api?.stop();
+  await api?.stop();
 });
 
 const createOwner = async () => {
@@ -127,8 +127,14 @@ describe('every page in the navigation opens', () => {
 
       for (const navPath of new Set(flattenNavPaths(navConfig[context]))) {
         path = withRecordId(navPath);
-        await page.goto(`${url}${path}${SEARCH_BY_CONTEXT[context]}`, { waitUntil: 'networkidle' });
-        if (page.url().startsWith(`${url}/login`)) problems.push(`${path}: signed out`);
+        const asked = new URL(`${url}${path}${SEARCH_BY_CONTEXT[context]}`);
+        await page.goto(asked.href, { waitUntil: 'networkidle' });
+        const landed = new URL(page.url());
+        const keptContext = [...asked.searchParams].every(
+          ([key, value]) => landed.searchParams.get(key) === value,
+        );
+        if (!landed.pathname.startsWith(path) || !keptContext)
+          problems.push(`${path}: sent to ${landed.pathname}${landed.search}`);
         const crash = page.locator('[role=alert]').first();
         if (await crash.isVisible()) problems.push(`${path}: ${await crash.innerText()}`);
         if (await page.getByText('Page not found').isVisible())

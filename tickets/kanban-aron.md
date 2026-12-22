@@ -38,6 +38,7 @@ kanban
     INFRA-017-builder-surface
     INFRA-001-init-script
     INFRA-011-railway-buckets
+    TEST-001-e2e-architecture
   Review
     INFRA-030-reference-registry
     FEAT-021-segments
@@ -106,6 +107,7 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 - [INFRA-017: Builder Surface](./INFRA-017-builder-surface.md) - exposedSurface ✅ + describeRule ✅; serializable projection deferred
 - [INFRA-001: Init Script](./INFRA-001-init-script.md) - Setup wizard (`init/` + scripts built)
 - [INFRA-011: Railway Buckets](./INFRA-011-railway-buckets.md) - MinIO local + s3 adapter + bucket provisioning built
+- [TEST-001: E2E Architecture](./TEST-001-e2e-architecture.md) - `bun run test:pages` opens every page of all three apps; user flows next
 
 ### 👀 Review
 - [INFRA-030: Reference Registry](./INFRA-030-reference-registry.md) - The rows a rule names, as edges: false-polymorphic `RuleReference` both ends + save-path edge writer in `packages/db` + staleness re-resolve; `branchOnRuleHealth` asks two questions (bindings supplied, rule still valid: lens admits it, named rows live) — ruling 2026-09-10 retired the dynamic arm; email conditionals are the first surface, segments the second; json-rules 2.22.0 `bindOptional`
@@ -126,9 +128,9 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 
 ## Quick Stats
 
-- **Total Tickets**: 23
+- **Total Tickets**: 24
 - **Todo**: 14
-- **In Progress**: 6
+- **In Progress**: 7
 - **Review**: 2
 - **Blocked**: 2 (waiting on rules builder)
 - **Done**: 5
