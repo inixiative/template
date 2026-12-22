@@ -200,7 +200,6 @@ export { relationToOwnerOrThrow } from './utils/relationToOwner';
 export { revive } from './utils/revive';
 export {
   isRuleReferenceableModel,
-  RULE_REFERENCEABLE_MODEL_SET,
   RULE_REFERENCEABLE_MODELS,
 } from './utils/ruleReferenceable';
 export { RuleReferenceError } from './utils/ruleReferenceError';

@@ -8,7 +8,7 @@ import { db, type ModelName } from '@template/db';
 import { fetchDegradedRuleSourceCounts } from '#/hooks/ruleReference/fetchDegradedRuleSourceCounts';
 import type { CascadeRow } from '#/hooks/softDeleteCascade/fkWhere';
 import type { DeleteImpact } from '#/lib/deleteImpact/deleteImpactSchema';
-import { fetchCascadeCounts } from '#/lib/deleteImpact/fetchCascadeCounts';
+import { fetchCascadeImpact } from '#/lib/deleteImpact/fetchCascadeImpact';
 import { fetchSurvivingReferenceCounts } from '#/lib/deleteImpact/fetchSurvivingReferenceCounts';
 
 export const fetchDeleteImpact = async (
@@ -16,7 +16,7 @@ export const fetchDeleteImpact = async (
   rootRow: CascadeRow & { id: string },
 ): Promise<DeleteImpact> =>
   db.withoutDeleted(async () => {
-    const { removed, closed, removedRowsByModel, removedIdsByModel } = await fetchCascadeCounts(
+    const { removed, closed, removedRowsByModel, removedIdsByModel } = await fetchCascadeImpact(
       rootModel,
       rootRow,
     );

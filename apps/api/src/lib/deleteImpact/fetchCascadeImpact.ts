@@ -4,7 +4,12 @@
  * @partOf infrastructure:prisma
  * @uses infrastructure:prisma
  */
-import { db, isRuleReferenceableModel, type ModelName } from '@template/db';
+import {
+  db,
+  type HardDeletedOnTombstone,
+  isRuleReferenceableModel,
+  type ModelName,
+} from '@template/db';
 import { keyBy, mapValues, uniq } from 'lodash-es';
 import { isRuleReferenceSourceModel } from '#/hooks/ruleReference/surfaces';
 import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
@@ -14,17 +19,15 @@ import { fetchRowsToClose } from '#/hooks/softDeleteCascade/closeOnParentDelete'
 import { type CascadeRow, parentsWhere } from '#/hooks/softDeleteCascade/fkWhere';
 import { cascadeOrder } from '#/hooks/softDeleteCascade/reviveGraph';
 
-/**
- * Hard-deleted derived/placement/delivery-log models omitted from user-facing `removed` counts.
- * Traversal still walks every cascading model so `removedIdsByModel` stays complete.
- */
-const EXCLUDED_IMPACT_MODELS: ReadonlySet<string> = new Set([
+const EXCLUDED_IMPACT_MODEL_LIST: readonly HardDeletedOnTombstone[] = [
   'ArtifactAncestor',
   'ArtifactEffectivePermission',
   'ArtifactPlacement',
   'RuleReference',
   'WebhookEvent',
-]);
+];
+
+const EXCLUDED_IMPACT_MODELS: ReadonlySet<string> = new Set(EXCLUDED_IMPACT_MODEL_LIST);
 
 const requiredFieldsCache = new Map<string, readonly string[] | null>();
 
@@ -71,8 +74,7 @@ const fetchAllMatchingRows = async (
     })) as CascadeRow[];
     rows.push(...page);
     if (page.length < HOOK_FETCH_CHUNK_SIZE) break;
-    cursorId = page[page.length - 1]?.id as string | undefined;
-    if (!cursorId) break;
+    cursorId = page[page.length - 1]?.id as string;
   }
 
   return rows;
@@ -85,7 +87,7 @@ export type CascadeImpact = {
   removedIdsByModel: Map<string, Set<string>>;
 };
 
-export const fetchCascadeCounts = async (
+export const fetchCascadeImpact = async (
   rootModel: ModelName,
   rootRow: CascadeRow & { id: string },
 ): Promise<CascadeImpact> => {

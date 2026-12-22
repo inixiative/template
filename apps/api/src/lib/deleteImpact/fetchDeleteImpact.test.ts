@@ -199,7 +199,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     expect(degradedEdges[0]?.targetDeletedAt).toEqual(deletedAt);
   });
 
-  it('Integration: deduplicates diamond ProjectIntegrationResource, handles Token -> Entitlement & WebhookSubscription, excludes excluded WebhookEvent and removed entitlements from references and degraded', async () => {
+  it('Integration: deduplicates diamond ProjectIntegrationResource, handles Token -> Entitlement & WebhookSubscription, omits excluded WebhookEvent and removed entitlements from references and degraded', async () => {
     const { entity: organization } = await createOrganization();
     const { entity: user } = await createUser();
     const { entity: project } = await createProject(
@@ -608,5 +608,190 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       ruleWithNullExclusion,
     );
     expect(rows.map(({ row }) => row.id)).toEqual([sentInquiry.id]);
+  });
+
+  it('EmailComponent embeds: excludes templates already degraded via another component or nested intermediate, and resolves overrides in each template owner scope', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization });
+
+    const { entity: segmentA } = await createSegment(
+      { ownerModel: 'Organization', conditions: acmeEmailRule },
+      { organization },
+    );
+    const { entity: deadSegment } = await createSegment(
+      { ownerModel: 'Organization', conditions: acmeEmailRule },
+      { organization },
+    );
+
+    const oldSlug = `c-old-${nextFactorySequenceNumber()}`;
+    const newSlug = `c-new-${nextFactorySequenceNumber()}`;
+    const midSlug = `c-mid-${nextFactorySequenceNumber()}`;
+    const leafSlug = `c-leaf-${nextFactorySequenceNumber()}`;
+    const shieldedSlug = `c-shielded-${nextFactorySequenceNumber()}`;
+    const cardSlug = `c-card-${nextFactorySequenceNumber()}`;
+    const footerSlug = `c-footer-${nextFactorySequenceNumber()}`;
+
+    await createEmailComponent(
+      {
+        slug: oldSlug,
+        ownerModel: 'Organization',
+        mjml: `<mj-text>${emailInSegmentBlock(deadSegment.id)}</mj-text>`,
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: newSlug,
+        ownerModel: 'Organization',
+        mjml: `<mj-text>${emailInSegmentBlock(segmentA.id)}</mj-text>`,
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: leafSlug,
+        ownerModel: 'Organization',
+        mjml: `<mj-text>${emailInSegmentBlock(segmentA.id)}</mj-text>`,
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: midSlug,
+        ownerModel: 'Organization',
+        mjml: `<mj-text>${emailInSegmentBlock(deadSegment.id)}</mj-text>{{#component:${leafSlug}}}{{/component:${leafSlug}}}`,
+        componentSlugs: [leafSlug],
+      },
+      { organization },
+    );
+
+    // 1) Template embeds c-old (already degraded) AND c-new (names A) -> NOT newly degraded.
+    await createEmailTemplate(
+      {
+        slug: `both-components-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Organization',
+        mjml: wrapEmailMjml(
+          `{{#component:${oldSlug}}}{{/component:${oldSlug}}}{{#component:${newSlug}}}{{/component:${newSlug}}}`,
+        ),
+        componentSlugs: [oldSlug, newSlug],
+      },
+      { organization },
+    );
+
+    // 2) Template embeds mid (already degraded) -> leaf (names A) -> NOT newly degraded.
+    await createEmailTemplate(
+      {
+        slug: `nested-stale-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Organization',
+        mjml: wrapEmailMjml(`{{#component:${midSlug}}}{{/component:${midSlug}}}`),
+        componentSlugs: [midSlug],
+      },
+      { organization },
+    );
+
+    // 3) Template names A directly AND embeds c-old (already degraded) -> NOT newly degraded.
+    await createEmailTemplate(
+      {
+        slug: `direct-plus-stale-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Organization',
+        mjml: wrapEmailMjml(
+          `${emailInSegmentBlock(segmentA.id)}{{#component:${oldSlug}}}{{/component:${oldSlug}}}`,
+        ),
+        componentSlugs: [oldSlug],
+      },
+      { organization },
+    );
+
+    // 4) Space override shields inherited Organization component naming A -> Space template NOT degraded.
+    await createEmailComponent(
+      {
+        slug: shieldedSlug,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: `<mj-text>${emailInSegmentBlock(segmentA.id)}</mj-text>`,
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: shieldedSlug,
+        ownerModel: 'Space',
+        mjml: '<mj-text>Healthy Space override</mj-text>',
+      },
+      { space },
+    );
+    await createEmailTemplate(
+      {
+        slug: `space-shielded-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Space',
+        mjml: wrapEmailMjml(`{{#component:${shieldedSlug}}}{{/component:${shieldedSlug}}}`),
+        componentSlugs: [shieldedSlug],
+      },
+      { space },
+    );
+
+    // 5) Inherited Org wrapper `card` embeds `footer`; Space overrides `footer` naming a Space segment -> Space template IS newly degraded.
+    const { entity: spaceSegment } = await createSegment(
+      { ownerModel: 'Space', conditions: acmeEmailRule },
+      { space },
+    );
+    await createEmailComponent(
+      {
+        slug: footerSlug,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: '<mj-text>Healthy Org footer</mj-text>',
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: cardSlug,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: `<mj-text>Card</mj-text>{{#component:${footerSlug}}}{{/component:${footerSlug}}}`,
+        componentSlugs: [footerSlug],
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: footerSlug,
+        ownerModel: 'Space',
+        mjml: `<mj-text>${emailInSegmentBlock(spaceSegment.id)}</mj-text>`,
+      },
+      { space },
+    );
+    await createEmailTemplate(
+      {
+        slug: `space-via-org-card-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Space',
+        mjml: wrapEmailMjml(`{{#component:${cardSlug}}}{{/component:${cardSlug}}}`),
+        componentSlugs: [cardSlug],
+      },
+      { space },
+    );
+
+    await db.segment.update({ where: { id: deadSegment.id }, data: { deletedAt: new Date() } });
+
+    // Deleting Organization segmentA:
+    // Newly degraded components: c-new, c-leaf, org shieldedSlug (3).
+    // Newly degraded templates: 0 (all 3 org templates already degraded via c-old/mid; space template shielded by Space override).
+    expect(await fetchDeleteImpact('Segment', segmentA)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 3 },
+      references: {},
+    });
+
+    // Deleting Space segment:
+    // Newly degraded components: space footerSlug (1); org card stays healthy in Org scope.
+    // Newly degraded templates: space-via-org-card (1), resolved through inherited Org card into Space footer.
+    expect(await fetchDeleteImpact('Segment', spaceSegment)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 1, EmailTemplate: 1 },
+      references: {},
+    });
   });
 });

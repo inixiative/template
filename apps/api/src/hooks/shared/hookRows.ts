@@ -38,8 +38,8 @@ export const ALL_MUTATION_ACTIONS: DbAction[] = [
 // opened db.withDeleted, so hooks rely on the deletion scope rather than hand-writing deletedAt).
 export const fetchRowsById = async <T extends { id: string }>(
   model: ModelName,
-  ids: string[],
-  select: Record<string, true>,
+  ids: readonly string[],
+  select?: Record<string, true>,
 ): Promise<Record<string, T>> => {
   if (!ids.length) return {};
   return db.withoutDeleted(async () => {
@@ -48,7 +48,7 @@ export const fetchRowsById = async <T extends { id: string }>(
       rows.push(
         ...((await db.delegate(model).findMany({
           where: { id: { in: batch } },
-          select,
+          ...(select ? { select } : {}),
         })) as T[]),
       );
     }

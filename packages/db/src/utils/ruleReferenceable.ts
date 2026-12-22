@@ -15,7 +15,7 @@ export const RULE_REFERENCEABLE_MODELS = Object.keys(targetAxis?.fkMap ?? {}).ma
   toModelName(model),
 );
 
-export const RULE_REFERENCEABLE_MODEL_SET: ReadonlySet<string> = new Set(RULE_REFERENCEABLE_MODELS);
+const RULE_REFERENCEABLE_MODEL_SET: ReadonlySet<string> = new Set(RULE_REFERENCEABLE_MODELS);
 
 export const isRuleReferenceableModel = (model: string): boolean =>
   RULE_REFERENCEABLE_MODEL_SET.has(model);

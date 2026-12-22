@@ -41,9 +41,6 @@ export const CLOSE_ON_PARENT_DELETE: Record<string, CloseOnParentDeleteRule> = {
   },
 };
 
-export const isClosedOnParentDelete = (model: string): boolean =>
-  Object.hasOwn(CLOSE_ON_PARENT_DELETE, model);
-
 export const fetchRowsToClose = async (
   model: string,
   where: Record<string, unknown>,

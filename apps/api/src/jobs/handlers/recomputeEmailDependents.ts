@@ -7,7 +7,7 @@
 import { recomputeAndStoreMissingComponentSlugs } from '@template/email/render';
 import { makeSupersedingJob } from '#/jobs/makeSupersedingJob';
 import type { WorkerContext } from '#/jobs/types';
-import { fetchDirectEmailDependentsOfSlug } from '#/lib/email/fetchDirectEmailDependents';
+import { fetchDirectEmailDependents } from '#/lib/email/fetchDirectEmailDependents';
 
 export type RecomputeEmailDependentsPayload = { slug: string };
 
@@ -16,7 +16,7 @@ const restampDependentsOf = async (
   slug: string,
   visited: Set<string>,
 ): Promise<void> => {
-  for (const dependent of await fetchDirectEmailDependentsOfSlug(slug)) {
+  for (const dependent of await fetchDirectEmailDependents([slug])) {
     const key = `${dependent.model}:${dependent.id}`;
     if (visited.has(key)) continue;
     visited.add(key);

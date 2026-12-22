@@ -4,78 +4,49 @@
  * @partOf feature:email
  * @uses infrastructure:prisma
  */
+import { andWhere } from '@inixiative/json-rules';
 import { db } from '@template/db';
-import type { EmailComponent, EmailTemplate } from '@template/db/generated/client/client';
 import type { ModelRow } from '@template/shared/utils/modelRow';
+import { chunk, uniqBy } from 'lodash-es';
+import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 
 export type EmailDependentSummary = ModelRow<'EmailComponent' | 'EmailTemplate'> & {
   slug: string;
 };
 
-export type EmailDependentWithOwner =
-  | ({ model: 'EmailComponent' } & Pick<
-      EmailComponent,
-      | 'id'
-      | 'slug'
-      | 'locale'
-      | 'ownerModel'
-      | 'organizationId'
-      | 'spaceId'
-      | 'userId'
-      | 'inheritToSpaces'
-      | 'componentSlugs'
-    >)
-  | ({ model: 'EmailTemplate' } & Pick<
-      EmailTemplate,
-      | 'id'
-      | 'slug'
-      | 'locale'
-      | 'ownerModel'
-      | 'organizationId'
-      | 'spaceId'
-      | 'userId'
-      | 'inheritToSpaces'
-      | 'componentSlugs'
-    >);
-
-const OWNER_DEPENDENT_SELECT = {
-  id: true,
-  slug: true,
-  locale: true,
-  ownerModel: true,
-  organizationId: true,
-  spaceId: true,
-  userId: true,
-  inheritToSpaces: true,
-  componentSlugs: true,
-} as const;
-
-export const fetchDirectEmailDependentsOfSlug = async (
-  slug: string,
-): Promise<EmailDependentSummary[]> => {
-  const where = { componentSlugs: { has: slug } };
-  const select = { id: true, slug: true };
-  const [components, templates] = await Promise.all([
-    db.emailComponent.findMany({ where, select }),
-    db.emailTemplate.findMany({ where, select }),
-  ]);
-  return [
-    ...components.map((row) => ({ model: 'EmailComponent' as const, ...row })),
-    ...templates.map((row) => ({ model: 'EmailTemplate' as const, ...row })),
-  ];
+export type FetchDirectEmailDependentsOptions = {
+  componentWhere?: Record<string, unknown>;
+  templateWhere?: Record<string, unknown>;
 };
 
-export const fetchDirectEmailDependentsOfSlugs = async (
+export const fetchDirectEmailDependents = async (
   slugs: readonly string[],
-): Promise<EmailDependentWithOwner[]> => {
+  options?: FetchDirectEmailDependentsOptions,
+): Promise<EmailDependentSummary[]> => {
   if (!slugs.length) return [];
-  const where = { componentSlugs: { hasSome: [...slugs] } };
-  const [components, templates] = await Promise.all([
-    db.emailComponent.findMany({ where, select: OWNER_DEPENDENT_SELECT }),
-    db.emailTemplate.findMany({ where, select: OWNER_DEPENDENT_SELECT }),
-  ]);
-  return [
-    ...components.map((row) => ({ model: 'EmailComponent' as const, ...row })),
-    ...templates.map((row) => ({ model: 'EmailTemplate' as const, ...row })),
-  ];
+  const select = { id: true, slug: true };
+  const rows: EmailDependentSummary[] = [];
+
+  for (const slugChunk of chunk(slugs, HOOK_FETCH_CHUNK_SIZE)) {
+    const slugWhere =
+      slugChunk.length === 1
+        ? { componentSlugs: { has: slugChunk[0]! } }
+        : { componentSlugs: { hasSome: slugChunk } };
+    const componentWhere = options?.componentWhere
+      ? andWhere([slugWhere, options.componentWhere])
+      : slugWhere;
+    const templateWhere = options?.templateWhere
+      ? andWhere([slugWhere, options.templateWhere])
+      : slugWhere;
+    const [components, templates] = await Promise.all([
+      db.emailComponent.findMany({ where: componentWhere, select }),
+      db.emailTemplate.findMany({ where: templateWhere, select }),
+    ]);
+    rows.push(
+      ...components.map((row) => ({ model: 'EmailComponent' as const, ...row })),
+      ...templates.map((row) => ({ model: 'EmailTemplate' as const, ...row })),
+    );
+  }
+
+  return uniqBy(rows, (row) => `${row.model}:${row.id}`);
 };
