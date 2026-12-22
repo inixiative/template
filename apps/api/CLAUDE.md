@@ -28,7 +28,7 @@
 - Ids: `@id @default(dbgenerated("uuidv7()")) @db.VarChar(36)`
 
 ## Testing
-- Run tests with `bun run test` (DB-backed, one file at a time; see `docs/claude/TESTING.md`)
+- Run tests with `bun run test` (DB-backed, files spread over workers that each have their own database; see `docs/claude/TESTING.md`)
 - Tests live next to their source or in a module's `tests/` folder
 - Use `describe`, `it`, `expect` from `bun:test`; build data with the factories in `@template/db/test`
 
@@ -51,7 +51,7 @@
 
 ### Schemas
 - **Use generated Prisma schemas** - don't define custom schemas
-- Import from `@template/db/zod/objects/<Model>CreateInput.schema` (inputs, one file each) or `@template/db/zod/models` (responses)
+- Import from `@template/db`: `<Model>ScalarInputSchema` (inputs) or `<Model>ScalarSchema` (responses)
 - Only extend/customize when truly necessary (e.g., adding non-DB field like `ownerEmail`)
 
 ### Routes

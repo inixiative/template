@@ -1,7 +1,13 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalEnv": ["OTEL_*", "VITE_OTEL_*"],
-  "globalPassThroughEnv": ["MONITORING_MODE", "API_TEST_SHARDS", "DATABASE_URL", "DB_POOL_MAX"],
+  "globalPassThroughEnv": [
+    "MONITORING_MODE",
+    "TEST_WORKERS",
+    "BUN_TEST_WORKER_ID",
+    "DATABASE_URL",
+    "DB_POOL_MAX"
+  ],
   "tasks": {
     // ============================================
     // GENERATION TASKS (One-shot, cached)

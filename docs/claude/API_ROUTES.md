@@ -1122,7 +1122,7 @@ import { UserScalarSchema } from '@template/db/zod/models';
 ### Inputs from Generated
 
 ```typescript
-import { UserCreateInputObjectZodSchema } from '@template/db/zod/objects/UserCreateInput.schema';
+import { UserScalarInputSchema } from '@template/db';
 ```
 
 ### Colocation Rule

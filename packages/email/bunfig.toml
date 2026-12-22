@@ -1,5 +1,5 @@
-# bun test --cwd packages/email loads this bunfig (not the root one), so the env-override
-# seam preload is wired here explicitly.
+# bun test --cwd packages/email loads this bunfig (not the root one), so its preloads
+# are wired here explicitly.
 [test]
 randomize = true
-preload = ["../../scripts/testEnvOverrides.ts"]
+preload = ["../../scripts/test/workerDatabase.ts", "../../scripts/testEnvOverrides.ts"]

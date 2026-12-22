@@ -10,7 +10,7 @@
     "start": "bun run src/index.ts",
     "start:worker": "bun run src/jobs/worker.ts",
     "build": "bun build src/index.ts --outdir=dist --target=bun",
-    "test": "bun run --cwd ../.. with test api bun --no-env-file scripts/test/runApiSharded.ts",
+    "test": "bun run --cwd ../.. with test api bun test --cwd apps/api --parallel=${TEST_WORKERS:-4} --no-isolate --max-concurrency=1",
     "lint": "biome check src",
     "lint:fix": "biome check --write src",
     "typecheck": "bun check",

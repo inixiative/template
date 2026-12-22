@@ -97,6 +97,7 @@ const createClient = (): Db => {
   const max = parsePositiveInt(process.env.DB_POOL_MAX);
   const adapter = new PrismaPg({
     connectionString: process.env.DATABASE_URL,
+    allowExitOnIdle: true,
     ...(max !== undefined ? { max } : {}),
   });
   const prisma = new PrismaClient({ adapter, log: [], transactionOptions: { timeout: 30_000 } });
