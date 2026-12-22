@@ -438,7 +438,7 @@ in the save path; R-2026-12-01-01).
 | `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
 | `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner (validated via `polymorphicBodyRefinement`). |
 | `GET …/emailTemplate/lens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/lens` accepts any polymorphic owner. |
-| `GET /admin/emailTemplate?ownerModel=default\|admin` | Superadmin: one platform tier's rows (the tiers never share a slug: `emailTemplateSlugReservation`) |
+| `GET /admin/emailTemplate` | Superadmin: lists email templates across all owners (filterable via `searchFields`, e.g. `searchFields[ownerModel][equals]=default`) |
 | `POST /admin/emailTemplate` | Superadmin: create at any polymorphic owner (`ownerModel` + owner FKs validated via `polymorphicBodyRefinement`, default `'default'`), through the same save path |
 | `GET /emailTemplate/{id}` (`read`) | Read a single row with `mjml` hydrated in its owner scope (includes `default` rows for authenticated users) |
 | `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path and returns hydrated `mjml`. Components it carries are decomposed and written with it. |
@@ -446,7 +446,7 @@ in the save path; R-2026-12-01-01).
 | `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row (`204 No Content`); the slug falls back to the tier above, so delete is "reset to default" |
 | `GET /{organization,space}/{id}/emailComponents`, `GET /me/emailComponents` | The owner's components and every component inherited down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
 | `POST …/emailComponents` | Create a component at the owner (`409` on not-deleted duplicate; revives tombstoned natural key in place); supports nested `{{#component:slug}}…` writes with `db:EmailComponent` permission checks |
-| `GET /admin/emailComponent?ownerModel=default\|admin`, `POST /admin/emailComponent` | Superadmin platform component list and polymorphic create (`polymorphicBodyRefinement`) |
+| `GET /admin/emailComponent`, `POST /admin/emailComponent` | Superadmin component list across all owners (filterable via `searchFields`) and polymorphic create (`polymorphicBodyRefinement`) |
 | `GET /emailComponent/{id}` (`read`) | Read a single component with nested components hydrated |
 | `PATCH /emailComponent/{id}` (`manage`) | Edit a component (including nested inline components and `inheritToSpaces`); validates cycles and every effective dependent template (owned or inherited) in the editing owner's scope |
 | `GET /emailComponent/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ fallbackTemplateCount, degradedTemplateCount }` across inverse-cascade and inherited templates, verifying fallback health |

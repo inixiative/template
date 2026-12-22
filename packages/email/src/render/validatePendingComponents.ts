@@ -5,6 +5,7 @@
  * @uses infrastructure:prisma
  */
 import type { EmailComponent } from '@template/db/generated/client/client';
+import { fetchStoredLensAndBuildEmailLens } from '@template/email/registry/emailLensFor';
 import { makePendingComponentExpanders } from '@template/email/render/expandComponentTagsWithPending';
 import type { LensForSlug } from '@template/email/render/save';
 import { validateComponentDraftAndDeriveExpectations } from '@template/email/render/saveComponents';
@@ -63,9 +64,9 @@ export const validatePendingComponentDependents = async (
   validated: ValidatedPendingComponents,
   savingTemplateSlug: string | null,
   ctx: OwnerScope,
-  lensFor: LensForSlug | undefined,
+  lensFor: LensForSlug = fetchStoredLensAndBuildEmailLens,
 ): Promise<void> => {
-  if (!lensFor || !validated.components.length) return;
+  if (!validated.components.length) return;
   await validateDependents(
     validated.components.map((component) => component.slug),
     savingTemplateSlug,

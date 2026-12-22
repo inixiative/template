@@ -9,8 +9,8 @@ import {
   createSpace,
   createTag,
 } from '@template/db/test';
+import { saveEmailTemplate } from '@template/email/render';
 import { referenceKey } from '@template/shared/rules';
-import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
 
 const deadTargets = (edges: RuleReferenceRow[]) =>
   ruleReferenceTargets(edges).filter((target) => target.state !== 'existing');

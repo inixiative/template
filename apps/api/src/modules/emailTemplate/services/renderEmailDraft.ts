@@ -7,6 +7,10 @@
 import { deadRuleReferences } from '@template/db';
 import { DependentTemplateError } from '@template/email/errors/DependentTemplateError';
 import { PREFLIGHT_CODE, type PreflightFinding } from '@template/email/preflight';
+import {
+  emailLensFor,
+  fetchStoredLensAndBuildEmailLens,
+} from '@template/email/registry/emailLensFor';
 import { decomposeDraftFromOwnerCascade } from '@template/email/render/decomposeDraftFromOwnerCascade';
 import type { RuleErrorSink } from '@template/email/render/evaluateTemplate';
 import { makePendingComponentExpanders } from '@template/email/render/expandComponentTagsWithPending';
@@ -21,7 +25,6 @@ import { assertValidConditions } from '@template/email/validations/validateCondi
 import type { RuleReference } from '@template/shared/rules';
 import { referenceKey } from '@template/shared/rules';
 import mjml2html from 'mjml';
-import { emailLensFor, fetchStoredLensAndBuildEmailLens } from '#/lib/email/emailLensFor';
 import { fetchReferenceKeysExcludingDegradedSegments } from '#/lib/email/fetchReferenceKeysExcludingDegradedSegments';
 
 export type EmailDraftInput = Partial<EmailOwnerRef> & {

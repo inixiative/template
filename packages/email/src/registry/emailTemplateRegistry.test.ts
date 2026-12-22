@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { listBindings, projectLens, toLensSelect } from '@inixiative/json-rules';
-import { emailLens } from '@template/email/rules';
-import { emailLensFor } from '#/lib/email/emailLensFor';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
 import {
   emailTemplateRegistry,
   narrowSlotLensToRowsMatchingOrThrow,
-} from '#/lib/email/emailTemplateRegistry';
+} from '@template/email/registry/emailTemplateRegistry';
+import { emailLens } from '@template/email/rules';
 
 describe('narrowSlotLensToRowsMatchingOrThrow', () => {
   it("targets the template's recipient lens with a bound where — the shape is the lens's, not the entry's", () => {

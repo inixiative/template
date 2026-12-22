@@ -6,12 +6,12 @@
  */
 import { db } from '@template/db';
 import type { EmailComponent } from '@template/db/generated/client/client';
+import { saveEmailComponent } from '@template/email/render';
 import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
 import type { Permix } from '@template/permissions/client';
 import { assertCanWriteEmailComponents } from '#/lib/email/assertCanWriteEmailComponents';
 import { emailOwnerLockKey } from '#/lib/email/emailOwnerLockKey';
 import { hydrateEmailRow } from '#/lib/email/hydrateEmailRows';
-import { saveEmailComponent } from '#/lib/email/saveEmailComponent';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 

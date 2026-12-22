@@ -5,6 +5,7 @@
  * @uses infrastructure:prisma, primitive:shared
  */
 import type { SourceValues } from '@inixiative/json-rules';
+import { fetchStoredLensAndBuildEmailLens } from '@template/email/registry/emailLensFor';
 import type { OwnerScope } from '@template/email/render';
 import {
   type EmailRuleDecoration,
@@ -13,7 +14,6 @@ import {
   emailSurface,
   emailSurfaceSourceValues,
 } from '@template/email/rules';
-import { fetchStoredLensAndBuildEmailLens } from '#/lib/email/emailLensFor';
 import { fetchSourceValuesOfEmailLens } from '#/lib/email/fetchSourceValuesOfEmailLens';
 
 export type EmailTemplateLensResponse = {

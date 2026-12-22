@@ -11,9 +11,9 @@ import {
   type ModelNarrowing,
 } from '@inixiative/json-rules';
 import { lensFor } from '@template/db/lens';
+import type { Sender } from '@template/email/registry/sender';
 import { lensFromFieldTypes, OPAQUE_SLOT, type SlotLens } from '@template/email/rules';
 import type { RuleLens } from '@template/shared/rules';
-import type { Sender } from '#/lib/email/sender';
 
 export type RecipientTarget = { where: Condition };
 

@@ -59,14 +59,18 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       degradedTemplateCount: 0,
     });
 
-    // If the Org fallback itself references a missing child component, deleting Space's override
-    // degrades the inherited template instead of counting it as a healthy fallback.
-    await saveEmailComponent({
-      slug: footerSlug,
-      mjml: `{{#component:${missingChildSlug}}}{{/component:${missingChildSlug}}}${unsubText}`,
-      ownerModel: 'Organization',
-      organizationId: org.id,
-      inheritToSpaces: true,
+    // If the Org fallback itself references a missing child component (e.g. a nested child was
+    // later deleted), deleting Space's override degrades the inherited template instead of
+    // counting it as a healthy fallback.
+    const orgFooter = await db.emailComponent.findFirstOrThrow({
+      where: { slug: footerSlug, ownerModel: 'Organization', organizationId: org.id },
+    });
+    await db.emailComponent.update({
+      where: { id: orgFooter.id },
+      data: {
+        mjml: `{{#component:${missingChildSlug}}}{{/component:${missingChildSlug}}}${unsubText}`,
+        componentSlugs: [missingChildSlug],
+      },
     });
     expect(await fetchEmailComponentDeleteImpact(spaceFooter)).toEqual({
       fallbackTemplateCount: 0,
@@ -74,9 +78,6 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
     });
 
     // Deleting Org's footer (no default fallback) degrades Org's own template.
-    const orgFooter = await db.emailComponent.findFirstOrThrow({
-      where: { slug: footerSlug, ownerModel: 'Organization', organizationId: org.id },
-    });
     expect(await fetchEmailComponentDeleteImpact(orgFooter)).toEqual({
       fallbackTemplateCount: 0,
       degradedTemplateCount: 1,

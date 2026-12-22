@@ -218,16 +218,19 @@ describe('saveEmailTemplate', () => {
   });
 
   it('derives a component row expectations from its body at save', async () => {
-    const result = await saveEmailTemplate({
-      slug: 'expects',
-      name: 'Expects',
-      subject: 'Hello',
-      kind: 'system',
-      mjml: mjml(
-        '{{#component:greeting}}<mj-text>Hi {{recipient.name}}, {{#if rule={"field":"sender.name","operator":"notEmpty"}}}from {{sender.name}}{{/if}}</mj-text>{{/component:greeting}}',
-      ),
-      ownerModel: 'default',
-    });
+    const result = await saveEmailTemplate(
+      {
+        slug: 'expects',
+        name: 'Expects',
+        subject: 'Hello',
+        kind: 'system',
+        mjml: mjml(
+          `{{#component:greeting}}<mj-text>Hi ${tokenGuardedByPresenceCheck('recipient.name', 'there')}, {{#if rule={"field":"sender.name","operator":"notEmpty"}}}from {{sender.name}}{{/if}}</mj-text>{{/component:greeting}}`,
+        ),
+        ownerModel: 'default',
+      },
+      { lens: emailLens({ sender: lensFor('Organization') }) },
+    );
 
     expect(result.components).toHaveLength(1);
     expect(result.components[0]?.expectations).toEqual(['recipient.name', 'sender.name']);

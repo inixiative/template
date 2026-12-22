@@ -11,7 +11,12 @@ import type {
   EmailTemplate,
 } from '@template/db/generated/client/client';
 import { TokenValidationError } from '@template/email/errors/TokenValidationError';
+import {
+  emailLensFor,
+  fetchStoredLensAndBuildEmailLens,
+} from '@template/email/registry/emailLensFor';
 import { decomposeDraftFromOwnerCascade } from '@template/email/render/decomposeDraftFromOwnerCascade';
+import { fetchLensThroughOwnerCascade } from '@template/email/render/fetchTemplateThroughOwnerCascade';
 import { saveValidatedComponents } from '@template/email/render/saveComponents';
 import type { OwnerScope } from '@template/email/render/types';
 import { unconditionalUnsubscribeIssue } from '@template/email/render/unconditionalUnsubscribe';
@@ -68,11 +73,24 @@ export const validateEmailTemplateSave = async (
   input: SaveTemplateInput,
   options: SaveTemplateOptions = {},
 ): Promise<ValidatedTemplateSave> => {
-  await validateMjml(input.mjml);
-  assertValidConditions(input.mjml, { lens: options.lens });
-  if (input.subject) assertValidConditions(input.subject, { isSubject: true, lens: options.lens });
-
   const ctx = ownerScopeOf(input);
+  const lens =
+    options.lens ??
+    emailLensFor(
+      input.slug,
+      ctx,
+      input.lens ?? (await fetchLensThroughOwnerCascade(input.slug, ctx)),
+    );
+  const resolvedOptions: SaveTemplateOptions = {
+    ...options,
+    lens,
+    lensFor: options.lensFor ?? fetchStoredLensAndBuildEmailLens,
+  };
+
+  await validateMjml(input.mjml);
+  assertValidConditions(input.mjml, { lens });
+  if (input.subject) assertValidConditions(input.subject, { isSubject: true, lens });
+
   const { mjml, refs, pendingComponents } = await decomposeDraftFromOwnerCascade(input.mjml, ctx);
 
   const kind = await resolveEmailTemplateKindAtOwnerOrThrow(ctx, {
@@ -93,7 +111,7 @@ export const validateEmailTemplateSave = async (
     pendingComponents,
     pendingComponents,
     ctx,
-    options,
+    resolvedOptions,
   );
 
   await assertNoOverrideIsPinnedToChangingKind({
@@ -108,10 +126,9 @@ export const validateEmailTemplateSave = async (
   });
 
   const composed = await validatedPending.expandPending(finalTemplate.mjml);
-  assertValidConditions(composed, { lens: options.lens });
-  assertValidTokens(composed, { lens: options.lens });
-  if (finalTemplate.subject)
-    assertValidTokens(finalTemplate.subject, { lens: options.lens, isSubject: true });
+  assertValidConditions(composed, { lens });
+  assertValidTokens(composed, { lens });
+  if (finalTemplate.subject) assertValidTokens(finalTemplate.subject, { lens, isSubject: true });
 
   const unsubscribeIssue = unconditionalUnsubscribeIssue(finalTemplate, composed);
   if (unsubscribeIssue) throw new TokenValidationError([unsubscribeIssue]);
@@ -120,7 +137,7 @@ export const validateEmailTemplateSave = async (
     validatedPending,
     finalTemplate.slug,
     ctx,
-    options.lensFor,
+    resolvedOptions.lensFor,
   );
 
   return { template: finalTemplate, components: validatedPending.components, composed, ctx };

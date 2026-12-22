@@ -162,6 +162,24 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
     const { data: orgTpl } = await parseSuccessBody<EmailTemplate>(createdTpl);
     expect(orgTpl.mjml).toContain('Org Footer');
 
+    // Saving a Space template that keeps Org's hydrated footer untouched does not create a Space component copy.
+    const untouchedSpaceTplRes = await spaceAdminFetch(
+      post(`/api/v1/space/${space.id}/emailTemplates`, {
+        slug: slug('space-inherits-footer'),
+        name: 'Space Inherits Footer',
+        subject: 'Space Hello',
+        mjml: wrapTemplate(
+          `<mj-text>Space Body</mj-text>{{#component:${footerSlug}}}<mj-text>Org Footer</mj-text>${unsubText}{{/component:${footerSlug}}}`,
+        ),
+      }),
+    );
+    expect(untouchedSpaceTplRes.status).toBe(201);
+    expect(
+      await testDb.emailComponent.count({
+        where: { slug: footerSlug, ownerModel: 'Space', spaceId: space.id },
+      }),
+    ).toBe(0);
+
     // Space overrides footer cleanly.
     const spaceFooterRes = await spaceAdminFetch(
       post(spaceCmpPath(), {
@@ -193,13 +211,13 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
       ).status,
     ).toBe(422);
 
-    // Pre-delete impact on Space's footer sees 1 fallback template (falls back cleanly to Org footer).
+    // Pre-delete impact on Space's footer sees 2 fallback templates (Org's inherited template + Space's template, both falling back cleanly to Org footer).
     const spaceImpactRes = await spaceAdminFetch(
       get(`/api/v1/emailComponent/${spaceFooter.id}/deleteImpact`),
     );
     expect(spaceImpactRes.status).toBe(200);
     expect((await parseSuccessBody(spaceImpactRes)).data).toEqual({
-      fallbackTemplateCount: 1,
+      fallbackTemplateCount: 2,
       degradedTemplateCount: 0,
     });
 
@@ -333,7 +351,9 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
     );
     expect(adminCreate.status).toBe(201);
 
-    const adminList = await superadminFetch(get('/api/admin/emailComponent?ownerModel=default'));
+    const adminList = await superadminFetch(
+      get('/api/admin/emailComponent?searchFields[ownerModel][equals]=default'),
+    );
     expect(adminList.status).toBe(200);
     const { data: defRows } = await parseSuccessBody<EmailComponent[]>(adminList);
     expect(defRows.some((row) => row.slug === defSlug && row.ownerModel === 'default')).toBe(true);

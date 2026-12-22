@@ -7,13 +7,13 @@
 
 import { db } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
+import { saveEmailTemplate } from '@template/email/render';
 import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
 import { resolveEmailTemplateKindAtOwnerOrThrow } from '@template/email/validations/resolveEmailTemplateKindAtOwnerOrThrow';
 import type { Permix } from '@template/permissions/client';
 import { assertCanWriteEmailComponents } from '#/lib/email/assertCanWriteEmailComponents';
 import { emailOwnerLockKey } from '#/lib/email/emailOwnerLockKey';
 import { hydrateEmailRow } from '#/lib/email/hydrateEmailRows';
-import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import { assertEmailTemplatePreflightPasses } from '#/modules/emailTemplate/validations/assertEmailTemplatePreflightPasses';
