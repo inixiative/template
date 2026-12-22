@@ -120,6 +120,7 @@ export {
   polymorphicKeyColumn,
   polymorphicKeyColumnOrThrow,
   polymorphicKeyColumns,
+  polymorphicOwnerIdentity,
   rowPolymorphicAxisPointsAt,
 } from './registries/polymorphicAxisPointsAt';
 export { polymorphicSchema } from './registries/polymorphicSchema';

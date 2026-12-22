@@ -21,7 +21,7 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
    - `POST /api/v1/{me,organization/{id},space/{id}}/emailComponents` (`submodelPermission: 'create'`, 409 on not-deleted duplicate; revives tombstoned natural key in place)
    - `GET / PATCH / DELETE /api/v1/emailComponent/{id}` (`permission: 'read'` / `'manage'`, `DELETE` returns `204`)
    - `GET / POST / PATCH / DELETE /api/admin/emailComponent` (`admin: true`, `polymorphicBodyRefinement` on writes)
-   - Reuse `saveComponents`, `withOwnerLock(owner, 'email')`, `assertCanWriteEmailComponents`, and existing `db:EmailComponent` ReBAC rules (plus `EmailComponent` reflection parity tests in `packages/permissions/src/rebac/reflection.test.ts`).
+   - Reuse `saveComponents`, `withOwnerLock(polymorphicOwnerIdentity(...), 'email')`, `validateEmailComponentWritePermissions`, and existing `db:EmailComponent` ReBAC rules (plus `EmailComponent` reflection parity tests in `packages/permissions/src/rebac/reflection.test.ts`).
    - Member tiers (`OrganizationUser` / `SpaceUser`) stay admin-only for now, symmetric with `EmailTemplate`.
 2. **Dependent validation across inherited templates in the editing scope:**
    - When a tier (e.g. a `Space`) edits a component override (e.g. `footer`), validate both templates owned at that tier and templates inherited into that tier (e.g. an `Organization` template with `inheritToSpaces: true` or a `default` template) rendered in the editing owner's scope.

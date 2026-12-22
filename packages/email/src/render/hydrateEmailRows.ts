@@ -6,13 +6,11 @@
  */
 import type { EmailOwnerModel } from '@template/db/generated/client/client';
 import {
-  type EmailOwnerRef,
   hydrateEmailComponentTags,
   makeOwnerCascadeHydrateBodyResolver,
-  type OwnerScope,
-  ownerScopeKey,
-  ownerScopeOfRow,
-} from '@template/email/render';
+} from '@template/email/render/hydrateEmailComponentTags';
+import { type EmailOwnerRef, ownerScopeKey, ownerScopeOfRow } from '@template/email/render/owner';
+import type { OwnerScope } from '@template/email/render/types';
 import { LogScope, log } from '@template/shared/logger';
 
 type HydratableEmailRow = {

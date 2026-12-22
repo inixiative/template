@@ -6,7 +6,8 @@
  */
 import type { SourceValues } from '@inixiative/json-rules';
 import { fetchStoredLensAndBuildEmailLens } from '@template/email/registry/emailLensFor';
-import type { OwnerScope } from '@template/email/render';
+import { fetchSourceValuesOfEmailLens } from '@template/email/registry/fetchSourceValuesOfEmailLens';
+import type { OwnerScope } from '@template/email/render/types';
 import {
   type EmailRuleDecoration,
   type EmailSurface,
@@ -14,9 +15,8 @@ import {
   emailSurface,
   emailSurfaceSourceValues,
 } from '@template/email/rules';
-import { fetchSourceValuesOfEmailLens } from '#/lib/email/fetchSourceValuesOfEmailLens';
 
-export type EmailTemplateLensResponse = {
+export type EmailTemplateLensSurface = {
   source: EmailSurface;
   sourceValues: SourceValues[];
   decoration: EmailRuleDecoration;
@@ -25,7 +25,7 @@ export type EmailTemplateLensResponse = {
 export const fetchEmailTemplateLens = async (
   slug: string,
   owner: OwnerScope,
-): Promise<EmailTemplateLensResponse> => {
+): Promise<EmailTemplateLensSurface> => {
   const lens = await fetchStoredLensAndBuildEmailLens(slug, owner);
   return {
     source: emailSurface(lens),

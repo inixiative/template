@@ -45,6 +45,7 @@ export {
   makeOwnerCascadeHydrateBodyResolver,
   type ResolveHydrateBodies,
 } from './hydrateEmailComponentTags';
+export { hydrateEmailRow, hydrateEmailRows } from './hydrateEmailRows';
 export { type InterpolateOptions, interpolate, type Variables } from './interpolate';
 export { isPlatformEmailOwnerModel } from './isPlatformEmailOwnerModel';
 export { EACH_MAX_DEPTH, EACH_MAX_ELEMENTS } from './limits';

@@ -4,10 +4,9 @@
  * @partOf feature:email
  * @uses infrastructure:prisma
  */
-import { ownerCascadeWhere } from '@template/email/render';
+import { hydrateEmailRows, ownerCascadeWhere } from '@template/email/render';
 import type { EmailOwnerRef } from '@template/email/render/owner';
 import type { Context } from 'hono';
-import { hydrateEmailRows } from '#/lib/email/hydrateEmailRows';
 import { paginate } from '#/lib/prisma/paginate';
 import type { AppEnv } from '#/types/appEnv';
 

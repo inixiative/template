@@ -4,9 +4,10 @@
  * @partOf feature:email
  * @uses primitive:routeTemplates
  */
+
+import { fetchEmailTemplateLens } from '@template/email/registry';
 import { actingUser } from '#/lib/context/actingUser';
 import { makeController } from '#/lib/utils/makeController';
-import { fetchEmailTemplateLens } from '#/modules/emailTemplate/services/fetchEmailTemplateLens';
 import { meLensEmailTemplateRoute } from '#/modules/me/routes/meLensEmailTemplate';
 
 export const meLensEmailTemplateController = makeController(

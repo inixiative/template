@@ -4,7 +4,7 @@
  * @partOf feature:email, superadmin
  * @uses primitive:routeTemplates
  */
-import { hydrateEmailRows } from '#/lib/email/hydrateEmailRows';
+import { hydrateEmailRows } from '@template/email/render';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminEmailTemplateReadManyRoute } from '#/modules/emailTemplate/routes/adminEmailTemplateReadMany';
@@ -16,6 +16,7 @@ export const adminEmailTemplateReadManyController = makeController(
     const { data, pagination } = await paginate(c, db.emailTemplate, {
       orderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
     });
-    return respond.ok(await hydrateEmailRows(data), { pagination });
+    const hydrated = await hydrateEmailRows(data);
+    return respond.ok(hydrated, { pagination });
   },
 );

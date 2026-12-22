@@ -10,7 +10,7 @@ import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
 import type { Permix } from '@template/permissions/client';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 
-export const assertCanWriteEmailComponents = async (
+export const validateEmailComponentWritePermissions = async (
   permix: Permix,
   owner: EmailOwnerRef,
   components: readonly Pick<EmailComponent, 'slug' | 'locale'>[],
@@ -24,15 +24,11 @@ export const assertCanWriteEmailComponents = async (
         },
       }),
     );
-    if (existing) {
-      await validateRecordPermission(permix, 'emailComponent', existing, 'manage');
-    } else {
-      await validateRecordPermission(
-        permix,
-        'emailComponent',
-        { id: '', ...owner, slug: component.slug, locale: component.locale },
-        'create',
-      );
-    }
+    await validateRecordPermission(
+      permix,
+      'emailComponent',
+      existing ?? { id: '', ...owner, slug: component.slug, locale: component.locale },
+      existing ? 'manage' : 'create',
+    );
   }
 };

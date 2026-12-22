@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses infrastructure:prisma
  */
-import { db, polymorphicKeyColumns } from '@template/db';
+import { db, polymorphicOwnerIdentity } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
 import { EmailKindValidationError } from '@template/email/errors/EmailKindValidationError';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
@@ -58,12 +58,8 @@ export const assertNoOverrideIsPinnedToChangingKind = async (
       ? cascade.indexOf(overridden.ownerModel)
       : Number.MAX_SAFE_INTEGER;
     if (currentRank < myRank) continue;
-    const ownerIds = polymorphicKeyColumns('EmailTemplate', 'ownerModel', row.ownerModel)
-      .map((column) => row[column as keyof typeof row])
-      .filter((value): value is string => typeof value === 'string' && value.length > 0);
-    const ownerLabel = ownerIds.length
-      ? `${row.ownerModel} (${ownerIds.join(':')})`
-      : row.ownerModel;
+    const { ownerModel, ownerId } = polymorphicOwnerIdentity('EmailTemplate', row);
+    const ownerLabel = ownerId === ownerModel ? ownerModel : `${ownerModel} (${ownerId})`;
     throw new EmailKindValidationError(
       `An existing ${ownerLabel} override of "${template.slug}" (${row.locale}) must keep its ${row.kind} kind.`,
     );

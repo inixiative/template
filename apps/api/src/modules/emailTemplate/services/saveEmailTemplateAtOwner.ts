@@ -5,17 +5,15 @@
  * @uses infrastructure:prisma, infrastructure:redis, primitive:authz
  */
 
-import { db } from '@template/db';
+import { db, polymorphicOwnerIdentity } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
-import { saveEmailTemplate } from '@template/email/render';
+import { hydrateEmailRow, saveEmailTemplate } from '@template/email/render';
 import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
 import { resolveEmailTemplateKindAtOwnerOrThrow } from '@template/email/validations/resolveEmailTemplateKindAtOwnerOrThrow';
 import type { Permix } from '@template/permissions/client';
-import { assertCanWriteEmailComponents } from '#/lib/email/assertCanWriteEmailComponents';
-import { emailOwnerLockKey } from '#/lib/email/emailOwnerLockKey';
-import { hydrateEmailRow } from '#/lib/email/hydrateEmailRows';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
+import { validateEmailComponentWritePermissions } from '#/modules/emailComponent/validations/validateEmailComponentWritePermissions';
 import { assertEmailTemplatePreflightPasses } from '#/modules/emailTemplate/validations/assertEmailTemplatePreflightPasses';
 
 export type EmailTemplateAtOwnerInput = Pick<EmailTemplate, 'slug' | 'name' | 'subject' | 'mjml'> &
@@ -34,27 +32,33 @@ export const saveEmailTemplateAtOwner = async (
   const preflightKind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, normalized);
   await assertEmailTemplatePreflightPasses({ ...owner, ...normalized, kind: preflightKind });
 
-  const template = await withOwnerLock(emailOwnerLockKey(owner), 'email', () =>
-    db.txn(
-      async () => {
-        if (mode === 'create') {
-          const existing = await db.emailTemplate.findFirst({
-            where: { slug: normalized.slug, ...ownerWhere('EmailTemplate', { ...owner, locale }) },
-          });
-          if (existing)
-            throw makeError({ status: 409, message: 'An email already uses this slug' });
-        }
-        const saved = await saveEmailTemplate(
-          { ...normalized, ...owner },
-          {
-            assertCanWriteComponents: (components) =>
-              assertCanWriteEmailComponents(permix, owner, components),
-          },
-        );
-        return saved.template;
-      },
-      { timeout: 30_000 },
-    ),
+  const template = await withOwnerLock(
+    polymorphicOwnerIdentity('EmailTemplate', owner),
+    'email',
+    () =>
+      db.txn(
+        async () => {
+          if (mode === 'create') {
+            const existing = await db.emailTemplate.findFirst({
+              where: {
+                slug: normalized.slug,
+                ...ownerWhere('EmailTemplate', { ...owner, locale }),
+              },
+            });
+            if (existing)
+              throw makeError({ status: 409, message: 'An email already uses this slug' });
+          }
+          const saved = await saveEmailTemplate(
+            { ...normalized, ...owner },
+            {
+              assertCanWriteComponents: (components) =>
+                validateEmailComponentWritePermissions(permix, owner, components),
+            },
+          );
+          return saved.template;
+        },
+        { timeout: 30_000 },
+      ),
   );
 
   return hydrateEmailRow(template);
