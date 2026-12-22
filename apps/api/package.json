@@ -26,7 +26,7 @@
     "@inixiative/integrations": "^0.9.1",
     "@inixiative/json-rules": "^4.13.0",
     "@inixiative/transitions": "^0.11.0",
-    "@sentry/bun": "^10.42.0",
+    "@sentry/bun": "^11.28.0",
     "@simplewebauthn/server": "^14.1.0",
     "@template/db": "workspace:*",
     "@template/permissions": "workspace:*",
