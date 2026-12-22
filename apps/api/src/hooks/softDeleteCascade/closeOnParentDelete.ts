@@ -4,8 +4,17 @@
  * @partOf infrastructure:prisma
  * @uses infrastructure:prisma, feature:inquiry
  */
-import { type Categorization, categorize, Operator } from '@inixiative/json-rules';
-import { db } from '@template/db';
+import {
+  andWhere,
+  type Categorization,
+  type Condition,
+  categorize,
+  executePrismaPlan,
+  Operator,
+  toPrisma,
+} from '@inixiative/json-rules';
+import { db, type ModelName } from '@template/db';
+import { prismaMap } from '@template/db/generated/prismaMap';
 import { cancelInquiry } from '#/modules/inquiry/services/cancelInquiry';
 import { inquiryCancellation } from '#/modules/inquiry/services/inquiryCancellation';
 import type { Inquiry } from '#/modules/inquiry/services/types';
@@ -39,13 +48,46 @@ export const CLOSE_ON_PARENT_DELETE: Record<string, CloseOnParentDeleteRule> = {
 export const isClosedOnParentDelete = (model: string): boolean =>
   Object.hasOwn(CLOSE_ON_PARENT_DELETE, model);
 
+const isNullValue = (then: unknown): boolean =>
+  then === null ||
+  (typeof then === 'object' && then !== null && 'value' in then && then.value === null);
+
+/**
+ * Compiles a `CLOSE_ON_PARENT_DELETE` categorization into a Prisma `where` over `baseWhere`, so
+ * both `closeChildren` (writes) and `fetchDeleteImpact` (counts) target the exact same rows in SQL.
+ * Returns `null` when no case in the categorization can produce a write.
+ */
+export const fetchCloseOnParentDeleteWhere = async (
+  model: string,
+  rule: CloseOnParentDeleteRule,
+  baseWhere: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> => {
+  if (rule.categorization.default !== undefined && !isNullValue(rule.categorization.default)) {
+    return baseWhere;
+  }
+  const conditions: Condition[] = rule.categorization.cases
+    .filter((entry) => !isNullValue(entry.then))
+    .map((entry) => entry.if);
+  if (!conditions.length) return null;
+
+  const condition: Condition = conditions.length === 1 ? conditions[0]! : { any: conditions };
+  const plan = toPrisma(condition, { map: prismaMap, model: model as ModelName });
+  const closeWhere = await executePrismaPlan(plan, db as unknown as Record<string, object>);
+  return andWhere([baseWhere, closeWhere]);
+};
+
 // One close per row, each through the lifecycle (audited and evented), with the row's own category.
 export const closeChildren = async (
   model: string,
   where: Record<string, unknown>,
   rule: CloseOnParentDeleteRule,
 ) => {
-  const rows = (await db.delegate(model).findMany({ where })) as Record<string, unknown>[];
+  const closeWhere = await fetchCloseOnParentDeleteWhere(model, rule, where);
+  if (!closeWhere) return;
+  const rows = (await db.delegate(model).findMany({ where: closeWhere })) as Record<
+    string,
+    unknown
+  >[];
   for (const row of rows) {
     const data = categorize(rule.categorization, row) as Record<string, unknown> | null;
     if (!data) continue;

@@ -4,21 +4,13 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import {
-  hasDeletedAt,
-  isHardDeletedOnTombstone,
-  isSkippedOnRevive,
-  modelNames,
-} from '@template/db';
+import { isSkippedOnRevive, modelNames } from '@template/db';
 import { uniq } from 'lodash-es';
+import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
-import { isClosedOnParentDelete } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 
 export const isRevivableModel = (model: string): boolean =>
-  hasDeletedAt(model) &&
-  !isHardDeletedOnTombstone(model) &&
-  !isSkippedOnRevive(model) &&
-  !isClosedOnParentDelete(model);
+  childDeleteAction(model) === 'tombstone' && !isSkippedOnRevive(model);
 
 const revivableChildModels = (model: string): string[] =>
   uniq(

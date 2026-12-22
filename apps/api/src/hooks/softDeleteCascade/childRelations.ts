@@ -40,12 +40,10 @@ const armOf = (
 };
 
 const childCache = new Map<string, ChildRelation[]>();
+const exemptCache = new Map<string, ChildRelation[]>();
 
-export const childRelations = (model: string): ChildRelation[] => {
-  const cached = childCache.get(model);
-  if (cached) return cached;
-
-  const children = modelNames.flatMap((child) =>
+const relationsPointingAt = (model: string, exempt: boolean): ChildRelation[] =>
+  modelNames.flatMap((child) =>
     Object.entries(modelOf(prismaMap, child)?.fields ?? {}).flatMap(([field, def]) => {
       if (
         def.kind !== 'object' ||
@@ -54,7 +52,8 @@ export const childRelations = (model: string): ChildRelation[] => {
         !def.toFields?.length
       )
         return [];
-      if (CASCADE_EXEMPT[child]?.includes(field)) return [];
+      const isExempt = Boolean(CASCADE_EXEMPT[child]?.includes(field));
+      if (isExempt !== exempt) return [];
       return [
         {
           model: child,
@@ -68,8 +67,21 @@ export const childRelations = (model: string): ChildRelation[] => {
     }),
   );
 
+export const childRelations = (model: string): ChildRelation[] => {
+  const cached = childCache.get(model);
+  if (cached) return cached;
+  const children = relationsPointingAt(model, false);
   childCache.set(model, children);
   return children;
+};
+
+/** Non-cascading inbound relations listed in `CASCADE_EXEMPT` that point at `model`. */
+export const exemptRelations = (model: string): ChildRelation[] => {
+  const cached = exemptCache.get(model);
+  if (cached) return cached;
+  const relations = relationsPointingAt(model, true);
+  exemptCache.set(model, relations);
+  return relations;
 };
 
 let parentCache: Record<string, ParentRelation[]> | undefined;

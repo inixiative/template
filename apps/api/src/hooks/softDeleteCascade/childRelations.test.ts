@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { childRelations, parentRelations } from '#/hooks/softDeleteCascade/childRelations';
+import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
+import {
+  childRelations,
+  exemptRelations,
+  parentRelations,
+} from '#/hooks/softDeleteCascade/childRelations';
 import { reviveGraphCycle, reviveOrder } from '#/hooks/softDeleteCascade/reviveGraph';
 
 describe('childRelations', () => {
@@ -56,5 +61,25 @@ describe('childRelations', () => {
 
   it('reviveGraphCycle reports an acyclic revivable schema graph', () => {
     expect(reviveGraphCycle()).toBeNull();
+  });
+
+  it('exemptRelations is the exact CASCADE_EXEMPT complement of childRelations', () => {
+    expect(
+      exemptRelations('Project')
+        .map((rel) => `${rel.model}.${rel.field}`)
+        .sort(),
+    ).toEqual(['Entitlement.sourceProject', 'RuleReference.targetProject']);
+    expect(
+      exemptRelations('Artifact')
+        .map((rel) => `${rel.model}.${rel.field}`)
+        .sort(),
+    ).toEqual(['ResourceBinding.sourceArtifact']);
+  });
+
+  it('childDeleteAction classifies close, hardDelete, tombstone, and leave consistently', () => {
+    expect(childDeleteAction('Inquiry')).toBe('close');
+    expect(childDeleteAction('WebhookSubscription')).toBe('hardDelete');
+    expect(childDeleteAction('Project')).toBe('tombstone');
+    expect(childDeleteAction('AuditLog')).toBe('leave');
   });
 });

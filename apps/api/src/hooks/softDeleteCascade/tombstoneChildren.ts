@@ -5,6 +5,7 @@
  * @uses none
  */
 import { db, isHardDeletedOnTombstone } from '@template/db';
+import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
 import {
   CLOSE_ON_PARENT_DELETE,
@@ -35,16 +36,23 @@ export const tombstoneChildren = async (model: string, rows: CascadeRow[], delet
   for (const child of childRelations(model)) {
     const where = fkWhere(child, rows);
     if (!where) continue;
-    const closes = CLOSE_ON_PARENT_DELETE[child.model];
-    if (closes) {
-      await closeChildren(child.model, where, closes);
-    } else if (isHardDeletedOnTombstone(child.model)) {
-      await hardDelete(child.model, where);
-    } else if (child.hasDeletedAt) {
-      await db.delegate(child.model).updateManyAndReturn({
-        where: { ...where, deletedAt: null },
-        data: { deletedAt },
-      });
+    switch (childDeleteAction(child.model)) {
+      case 'close': {
+        const rule = CLOSE_ON_PARENT_DELETE[child.model];
+        if (rule) await closeChildren(child.model, where, rule);
+        break;
+      }
+      case 'hardDelete':
+        await hardDelete(child.model, where);
+        break;
+      case 'tombstone':
+        await db.delegate(child.model).updateManyAndReturn({
+          where: { ...where, deletedAt: null },
+          data: { deletedAt },
+        });
+        break;
+      case 'leave':
+        break;
     }
   }
 };
