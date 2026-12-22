@@ -56,8 +56,8 @@ export const autoRegisterRoutes = async (
     const routeModule = await import(`${routesDir}/${file}`);
     const controllerModule = await import(`${controllersDir}/${file}`);
 
-    const route = routeModule.default || routeModule[`${baseName}Route`];
-    const controller = controllerModule.default || controllerModule[`${baseName}Controller`];
+    const route = routeModule[`${baseName}Route`];
+    const controller = controllerModule[`${baseName}Controller`];
 
     if (!route || !controller) {
       log.warn(`Skipping ${baseName}: route or controller not found`);

@@ -2,32 +2,24 @@
  * @atlas
  * @kind validator
  * @partOf primitive:routeTemplates
- * @uses infrastructure:prisma
+ * @uses primitive:authz
  */
-import { isAccessorName } from '@template/db';
 import { castArray } from 'lodash-es';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
+import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
 import type { RouteValidationSetup } from '#/lib/routeTemplates/utils/validateRoute';
 
 export const validateDeferredCreateRoute = (
   args: RouteArgs,
   { operationId, skipId }: RouteValidationSetup,
 ): void => {
-  const action = args.submodel ? args.submodelPermission : args.permission;
-  if (action !== 'create') return;
-
-  if (!skipId && !args.submodel) {
+  if (args.permission === 'create' && (args.submodel || !skipId)) {
     throw new Error(
-      `${operationId}: top-level permission 'create' cannot be used on a route with a loaded :id resource`,
+      `${operationId}: permission 'create' cannot be checked on a loaded record; use submodelPermission`,
     );
   }
 
-  const createdModel = args.submodel ?? args.model;
-  if (!isAccessorName(createdModel)) {
-    throw new Error(
-      `${operationId}: ${args.submodel ? 'submodelPermission' : 'permission'} 'create' requires a model accessor (got '${createdModel}')`,
-    );
-  }
+  if (!deferredCreateAuthorization({ ...args, operationId })) return;
 
   if (args.middleware && castArray(args.middleware).length > 0) {
     throw new Error(

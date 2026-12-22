@@ -21,7 +21,7 @@ const prepareMiddlewareFor = (args: Partial<RouteArgs>, operationId = 'organizat
     { skipId: false, operationId, route: () => ({}) as RouteConfig },
   );
 
-describe('prepareMiddleware ordering', () => {
+describe('prepareMiddleware', () => {
   it('runs declared permission check before the route own middleware', () => {
     const publicChain = prepareMiddlewareFor({ public: true });
     const permissionChain = prepareMiddlewareFor({ permission: 'read' });
@@ -58,7 +58,7 @@ describe('prepareMiddleware ordering', () => {
         { permission: 'create', middleware: undefined },
         'organizationDuplicate',
       ),
-    ).toThrow("top-level permission 'create' cannot be used on a route with a loaded :id resource");
+    ).toThrow("permission 'create' cannot be checked on a loaded record; use submodelPermission");
   });
 
   it('orders meResource -> routeConfig -> forbid -> rateLimits -> authorization -> requireRecentTwoFactor -> middleware', () => {

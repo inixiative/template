@@ -67,24 +67,6 @@ describe('routeAuthorizationMiddleware', () => {
 
   it('refuses deferred create routes with non-model accessors', () => {
     expect(() =>
-      validateRouteFor(
-        { model: Modules.me, permission: 'create', bodySchema: z.object({ name: z.string() }) },
-        'meCreate',
-      ),
-    ).toThrow("meCreate: permission 'create' requires a model accessor");
-
-    expect(() =>
-      validateRouteFor(
-        {
-          submodel: Modules.me,
-          submodelPermission: 'create',
-          bodySchema: z.object({ name: z.string() }),
-        },
-        'organizationCreateMe',
-      ),
-    ).toThrow("organizationCreateMe: submodelPermission 'create' requires a model accessor");
-
-    expect(() =>
       routeAuthorizationMiddlewareFor({
         model: Modules.me,
         permission: 'create',
@@ -115,6 +97,41 @@ describe('routeAuthorizationMiddleware', () => {
 
   it('returns validateInternalSecret for internal routes', () => {
     expect(routeAuthorizationMiddlewareFor({ internal: true })).toEqual([validateInternalSecret]);
+  });
+});
+
+describe('validateRoute', () => {
+  it('refuses deferred create routes with non-model accessors or permission: create on a loaded record', () => {
+    expect(() =>
+      validateRouteFor(
+        { model: Modules.me, permission: 'create', bodySchema: z.object({ name: z.string() }) },
+        'meCreate',
+      ),
+    ).toThrow("meCreate: permission 'create' requires a model accessor");
+
+    expect(() =>
+      validateRouteFor(
+        {
+          submodel: Modules.me,
+          submodelPermission: 'create',
+          bodySchema: z.object({ name: z.string() }),
+        },
+        'organizationCreateMe',
+      ),
+    ).toThrow("organizationCreateMe: submodelPermission 'create' requires a model accessor");
+
+    expect(() =>
+      validateRouteFor(
+        {
+          submodel: Modules.contact,
+          permission: 'create',
+          bodySchema: z.object({ label: z.string() }),
+        },
+        'organizationCreateContact',
+      ),
+    ).toThrow(
+      "organizationCreateContact: permission 'create' cannot be checked on a loaded record; use submodelPermission",
+    );
   });
 
   it('refuses a route with no authorization declaration', () => {

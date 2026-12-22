@@ -4,9 +4,9 @@
  *   bun scripts/ci/rules/lib/controllersUseMakeController.ts [--write-baseline]
  *
  * Every non-test controller file under `apps/api/src/modules/<module>/controllers/<name>.ts`
- * must export `<name>Controller` (or `export default`) constructed via
- * `makeController(<name>Route, ...)` so deferred create authorization, request refinements,
- * auth probes, and response validation are never silently bypassed by a raw handler.
+ * must export `<name>Controller` constructed via `makeController(<name>Route, ...)` so
+ * deferred create authorization, request refinements, auth probes, and response validation
+ * are never silently bypassed by a raw handler.
  */
 import { basename } from 'node:path';
 import ts from 'typescript';
@@ -32,27 +32,24 @@ const exportedControllerTarget = (
   sourceFile: ts.SourceFile,
   expectedController: string,
 ): ExportedControllerTarget | null => {
-  let namedTarget: ExportedControllerTarget | null = null;
   for (const statement of sourceFile.statements) {
-    if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
-      return { node: statement, expression: statement.expression };
-    }
     if (
-      ts.isVariableStatement(statement) &&
-      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+      !ts.isVariableStatement(statement) ||
+      !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
     ) {
-      for (const declaration of statement.declarationList.declarations) {
-        if (
-          ts.isIdentifier(declaration.name) &&
-          declaration.name.text === expectedController &&
-          declaration.initializer
-        ) {
-          namedTarget = { node: declaration, expression: declaration.initializer };
-        }
+      continue;
+    }
+    for (const declaration of statement.declarationList.declarations) {
+      if (
+        ts.isIdentifier(declaration.name) &&
+        declaration.name.text === expectedController &&
+        declaration.initializer
+      ) {
+        return { node: declaration, expression: declaration.initializer };
       }
     }
   }
-  return namedTarget;
+  return null;
 };
 
 const controllerViolationDetail = (
@@ -85,7 +82,7 @@ for (const file of listFiles(['apps/api/src/modules'], /\.ts$/)) {
       file,
       line: 1,
       key: file,
-      detail: `must export ${expectedController} (or default) built with makeController(${expectedRoute}, handler)`,
+      detail: `must export ${expectedController} built with makeController(${expectedRoute}, handler)`,
     });
     continue;
   }
@@ -106,7 +103,7 @@ applyExemptionsAndBaselineThenExit({
   violations,
   failureExplanationLines: [
     'Every controller under `apps/api/src/modules/**/controllers/<name>.ts` must export `<name>Controller`',
-    '(or default) built with `makeController(<name>Route, handler)` so deferred create authorization,',
+    'built with `makeController(<name>Route, handler)` so deferred create authorization,',
     'request refinements, auth probes, and response validation always run.',
   ],
   passMessage: 'Every module controller is built with makeController(matchingRoute, handler).',

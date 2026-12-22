@@ -792,7 +792,7 @@ describe('deferred create authorization', () => {
         for (const file of routeFiles) {
           const baseName = file.replace('.ts', '');
           const routeMod = await import(resolve(routesDir, file));
-          const route = routeMod.default || routeMod[`${baseName}Route`];
+          const route = routeMod[`${baseName}Route`];
           if (route && deferredCreateAuthorization(route)) {
             deferredRoutes.push({ moduleName: moduleEntry.name, baseName, route });
           }

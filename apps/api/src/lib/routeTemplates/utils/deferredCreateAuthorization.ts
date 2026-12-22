@@ -17,18 +17,19 @@ export type DeferredCreateAuthorization = {
 export const deferredCreateAuthorization = (
   route:
     | RouteConfig
-    | Partial<
+    | (Partial<
         Pick<RouteArgs, 'model' | 'submodel' | 'permission' | 'submodelPermission' | 'bodySchema'>
-      >,
+      > & { operationId?: string }),
 ): DeferredCreateAuthorization | null => {
-  const args = route as Partial<RouteArgs>;
+  const args = route as Partial<RouteArgs> & { operationId?: string };
   const action = args.submodel ? args.submodelPermission : args.permission;
   if (action !== 'create') return null;
 
   const createdModel = args.submodel ?? args.model;
   if (!createdModel || !isAccessorName(createdModel)) {
+    const prefix = args.operationId ? `${args.operationId}: ` : '';
     throw new Error(
-      `${args.submodel ? 'submodelPermission' : 'permission'} 'create' requires a model accessor (got '${createdModel}')`,
+      `${prefix}${args.submodel ? 'submodelPermission' : 'permission'} 'create' requires a model accessor (got '${createdModel}')`,
     );
   }
 
