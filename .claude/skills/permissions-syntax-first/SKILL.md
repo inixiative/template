@@ -92,8 +92,8 @@ An action on something that does not exist yet, or on a collection, is checked o
     model: Modules.organization,
     submodel: Modules.token,
     submodelPermission: 'create',
-    bodySchema: createTokenBodySchema,
-    responseSchema: createTokenResponseSchema,
+    bodySchema: tokenCreateBodySchema,
+    responseSchema: tokenCreateResponseSchema,
   });
   ```
   The rule for creating a token lives on `db:Token`, never on its owner (`token.create` on organization/space/user was the bug behind a bypass: stored actions on a member's organization entry satisfied it).
