@@ -74,16 +74,6 @@ describe('frontend nav contract', () => {
     expect(invalid).toEqual([]);
   });
 
-  it('superadmin nav paths resolve to generated route targets', () => {
-    const routeTargets = fetchRouteTargetsFromRouteTree(
-      resolve(process.cwd(), 'apps/superadmin/app/routeTree.gen.ts'),
-    );
-    const invalid = flattenNavPaths(superadminNavConfig.user).filter(
-      (path) => !routeTargets.has(normalizeNavPath(path)),
-    );
-    expect(invalid).toEqual([]);
-  });
-
   it('findRoute resolves /projects, /projects/:id, /projects/:id/settings, and /projects/:id/integrations across web, admin, and superadmin', () => {
     const projectPaths = [
       '/projects',

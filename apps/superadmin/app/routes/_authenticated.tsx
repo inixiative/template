@@ -7,12 +7,10 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router';
 import { AppShell, ErrorBoundary, RouteError, Unauthorized } from '@template/ui/components';
 import { redirectToLoginUnlessAuthenticated } from '@template/ui/guards';
-import { useSyncTenantContextWithUrlAndAuthorizeRoute } from '@template/ui/hooks';
 import { MasterDataPrefetcher } from '@template/ui/lib';
 import { useAppStore } from '@template/ui/store';
 
 const AuthenticatedLayout = () => {
-  const { isAuthorized } = useSyncTenantContextWithUrlAndAuthorizeRoute();
   const permix = useAppStore((state) => state.permissions.permix);
   const isSuperadmin = permix.isSuperadmin?.() ?? false;
 
@@ -23,7 +21,9 @@ const AuthenticatedLayout = () => {
   return (
     <AppShell lockedContext={true} showSpoofControls={false}>
       <MasterDataPrefetcher />
-      <ErrorBoundary>{isAuthorized ? <Outlet /> : <Unauthorized />}</ErrorBoundary>
+      <ErrorBoundary>
+        <Outlet />
+      </ErrorBoundary>
     </AppShell>
   );
 };
