@@ -23,6 +23,9 @@ export type BracketQueryRecord = {
   [key: string]: BracketQueryValue | undefined;
 };
 
+export const isBracketQueryPrimitive = (v: unknown): v is BracketQueryPrimitive =>
+  typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null;
+
 export const isBracketQueryRecord = (value: unknown): value is BracketQueryRecord =>
   typeof value === 'object' &&
   value !== null &&

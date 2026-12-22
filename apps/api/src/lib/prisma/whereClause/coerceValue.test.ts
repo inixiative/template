@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { coerceBooleanValue, coerceValueForField } from '#/lib/prisma/coerceValue';
+import { coerceBooleanValue, coerceValueForField } from '#/lib/prisma/whereClause/coerceValue';
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
 describe('coerceValueForField', () => {

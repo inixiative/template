@@ -9,8 +9,8 @@ import { dialect } from '@template/db/lens';
 import { hasBracketFieldReference } from '@template/shared/bracketQuery';
 import { mapValues, pickBy, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
-import { escapeLikePattern } from '#/lib/prisma/escapeLikePattern';
 import { JSON_FILTER_OPERATORS } from '#/lib/prisma/fieldFilterCapability';
+import { escapeLikePattern } from '#/lib/prisma/whereClause/escapeLikePattern';
 import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
 
 // `path` arrives as dotted string or array; normalize to segments, then let the

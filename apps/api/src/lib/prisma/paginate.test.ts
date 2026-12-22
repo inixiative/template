@@ -194,7 +194,7 @@ describe('paginate — fuzzy search', () => {
     root: { picks: ['name', 'email'] },
   };
 
-  it('compiles trigram filters on a trigram-indexed column', async () => {
+  it('compiles a fuzzy filter on a trigram-indexed column', async () => {
     const captured: Captured = {};
     await paginate(
       paginateContext(lens, {}, '?searchFields[name][fuzzy]=Alxander'),
@@ -208,7 +208,7 @@ describe('paginate — fuzzy search', () => {
     );
   });
 
-  it('keeps cursorPaginate filterHash deterministic across pages with rawWhere trigram predicates', async () => {
+  it('keeps cursorPaginate filterHash deterministic across pages with a fuzzy filter', async () => {
     const rows: Row[] = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'].map((id) => ({ id }));
     const first = await cursorPaginate<AnyDelegate, Row>(
       paginateContext(

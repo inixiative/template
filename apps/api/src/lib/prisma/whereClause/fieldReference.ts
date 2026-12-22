@@ -14,13 +14,7 @@ import {
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-
-export type FieldReferenceContext = {
-  model: ModelName;
-  prefix: string;
-  searchableFields: readonly string[];
-  skipFieldValidation: boolean;
-};
+import type { FilteredField, SearchFieldsContext } from '#/lib/prisma/whereClause/types';
 
 const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
@@ -51,10 +45,9 @@ const crossModelError = (targetPath: string, model: ModelName) =>
 
 export const validateAndTransformFieldReference = (
   fieldReference: BracketFieldReference,
-  field: FieldEntry,
-  fieldPath: string,
   operator: string,
-  context: FieldReferenceContext,
+  { model, field, path, prefix }: FilteredField,
+  { searchableFields, skipFieldValidation }: SearchFieldsContext,
 ): unknown => {
   const targetPath = fieldReference.$field;
   if (!isValidFieldReferenceToken(targetPath)) {
@@ -64,8 +57,7 @@ export const validateAndTransformFieldReference = (
     });
   }
 
-  const { model } = context;
-  const relationPrefix = stripRelationOperators(context.prefix);
+  const relationPrefix = stripRelationOperators(prefix);
   const targetFieldName = unwrapSameModelField(model, targetPath);
   if (!targetFieldName) throw crossModelError(targetPath, model);
 
@@ -74,11 +66,11 @@ export const validateAndTransformFieldReference = (
   const targetSearchPath = relationPrefix
     ? `${relationPrefix}.${targetFieldName}`
     : targetFieldName;
-  if (!context.skipFieldValidation && !context.searchableFields.includes(targetSearchPath)) {
+  if (!skipFieldValidation && !searchableFields.includes(targetSearchPath)) {
     if (targetPath.includes('.')) throw crossModelError(targetPath, model);
     throw makeError({
       status: 400,
-      message: `Field '${targetSearchPath}' is not searchable. Allowed fields: ${context.searchableFields.join(', ')}`,
+      message: `Field '${targetSearchPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
     });
   }
 
@@ -92,7 +84,7 @@ export const validateAndTransformFieldReference = (
   if (field.kind !== targetField.kind || field.type !== targetField.type || targetField.isList) {
     throw makeError({
       status: 400,
-      message: `Field reference '${targetPath}' (${fieldTypeLabelWithEnum(targetField)}) does not match '${fieldPath}' (${fieldTypeLabelWithEnum(field)}).`,
+      message: `Field reference '${targetPath}' (${fieldTypeLabelWithEnum(targetField)}) does not match '${path}' (${fieldTypeLabelWithEnum(field)}).`,
     });
   }
 

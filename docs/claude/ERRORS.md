@@ -117,7 +117,7 @@ keeps the library's 400.
 ## Status conventions
 
 - Client filter/query input (invalid operator/field, uncoercible value) → **400**
-  (see `apps/api/src/lib/prisma/buildWhereClause.ts`, `coerceValue.ts`, `jsonFilter.ts`).
+  (see `apps/api/src/lib/prisma/buildWhereClause.ts` and the files in `whereClause/`).
 - Submitted data failing a business rule → **422** (`apps/api/src/hooks/rules/hook.ts`).
 - Auth 401 · forbidden 403 · not found 404 · conflict 409.
 - A request-path invariant that's genuinely the server's fault → leave it a raw
