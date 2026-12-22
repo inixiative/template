@@ -27,7 +27,12 @@ export const assertCanWriteEmailComponents = async (
     if (existing) {
       await validateRecordPermission(permix, 'emailComponent', existing, 'manage');
     } else {
-      await validateRecordPermission(permix, 'emailComponent', { id: '', ...owner }, 'create');
+      await validateRecordPermission(
+        permix,
+        'emailComponent',
+        { id: '', ...owner, slug: component.slug, locale: component.locale },
+        'create',
+      );
     }
   }
 };

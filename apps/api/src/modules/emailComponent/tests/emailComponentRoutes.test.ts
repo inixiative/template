@@ -288,6 +288,38 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
       ).status,
     ).toBe(403);
     expect(await testDb.emailComponent.count({ where: { slug: innerSlug } })).toBe(0);
+
+    // A slug-scoped create rule sees the nested component's slug and locale: matching prefix passes, others still 403.
+    const campaignSlug = slug('campaign-hero');
+    await testDb.organization.update({
+      where: { id: org.id },
+      data: {
+        tenantPermissionRules: {
+          'db:EmailComponent': {
+            create: { rule: { field: 'slug', operator: 'startsWith', value: 'campaign-' } },
+          },
+        },
+      },
+    });
+    expect(
+      (
+        await scopedFetch(
+          patch(`/api/v1/emailComponent/${outer.id}`, {
+            mjml: `<mj-text>Outer</mj-text>{{#component:${campaignSlug}}}<mj-text>Hero</mj-text>{{/component:${campaignSlug}}}`,
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(await testDb.emailComponent.count({ where: { slug: campaignSlug } })).toBe(1);
+    expect(
+      (
+        await scopedFetch(
+          patch(`/api/v1/emailComponent/${outer.id}`, {
+            mjml: `<mj-text>Outer</mj-text>{{#component:${innerSlug}}}<mj-text>Still blocked</mj-text>{{/component:${innerSlug}}}`,
+          }),
+        )
+      ).status,
+    ).toBe(403);
   });
 
   it('supports /me, /api/admin/emailComponent, and submodelPermission tenantPermissionRules on readMany', async () => {
