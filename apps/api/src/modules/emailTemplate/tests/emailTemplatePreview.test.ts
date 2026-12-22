@@ -43,7 +43,7 @@ describe('emailTemplatePreview', () => {
   it('locates an empty image source', async () => {
     const image = '<mj-image alt="Logo" src=" " />';
     const mjml = COMPLETE.replace(/<mj-image[^>]*>/, image);
-    const result = await emailTemplatePreview({ mjml, subject: 'Digest' });
+    const result = await emailTemplatePreview({ mjml, subject: 'Digest', locale: 'en' });
     const from = mjml.indexOf(image);
     expect(result.findings).toMatchObject([
       {
@@ -71,6 +71,7 @@ describe('emailTemplatePreview', () => {
     );
     const result = await emailTemplatePreview({
       subject: 'Invitation',
+      locale: 'en',
       mjml: COMPLETE.replace(
         '<mj-text>Hello {{recipient.name}}</mj-text>',
         '{{#component:banner}}<mj-text>{{data.invalid}}</mj-text>{{/component:banner}}',
@@ -85,14 +86,18 @@ describe('emailTemplatePreview', () => {
   });
 
   it('a complete draft comes back clean', async () => {
-    const result = await emailTemplatePreview({ mjml: COMPLETE, subject: 'Your weekly digest' });
+    const result = await emailTemplatePreview({
+      mjml: COMPLETE,
+      subject: 'Your weekly digest',
+      locale: 'en',
+    });
 
     expect(result).toMatchObject({ findings: [], summary: { errors: 0, warnings: 0 } });
     expect(result.html).toContain('<html');
   });
 
   it('a sloppy draft without a slug reports unresolved tokens as warnings', async () => {
-    const result = await emailTemplatePreview({ mjml: SLOPPY });
+    const result = await emailTemplatePreview({ mjml: SLOPPY, locale: 'en' });
 
     expect(result.findings.map((finding) => finding.code)).toEqual([
       'subject.missing',
@@ -119,6 +124,7 @@ describe('emailTemplatePreview', () => {
     const result = await emailTemplatePreview({
       mjml: RENDER_WARNING,
       subject: 'Your weekly digest',
+      locale: 'en',
     });
 
     expect(result.findings.filter((finding) => finding.code === 'render.warning')).toEqual([
@@ -148,6 +154,7 @@ describe('emailTemplatePreview', () => {
       ),
       subject: 'Your weekly digest',
       slug: 'inquiry-invite-organization-user',
+      locale: 'en',
     });
 
     expect(result.findings.map((finding) => [finding.code, finding.location])).toEqual([
@@ -207,7 +214,11 @@ describe("emailTemplatePreview — rules are judged through the owner's lens", (
 
   it('a membership rule over a tag the owner can see is a clean preflight, with a lens-shaped sample recipient', async () => {
     const { entity: tag } = await createTag();
-    const result = await emailTemplatePreview({ mjml: taggedDraft(tag.id), subject: 'Digest' });
+    const result = await emailTemplatePreview({
+      mjml: taggedDraft(tag.id),
+      subject: 'Digest',
+      locale: 'en',
+    });
     expect(result.findings).toEqual([]);
   });
 
@@ -226,6 +237,7 @@ describe("emailTemplatePreview — rules are judged through the owner's lens", (
     const result = await emailTemplatePreview({
       mjml: taggedDraft(theirTag.id),
       subject: 'Digest',
+      locale: 'en',
       ownerModel: 'Organization',
       organizationId: mine.id,
     });

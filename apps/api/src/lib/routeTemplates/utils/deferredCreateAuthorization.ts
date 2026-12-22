@@ -27,9 +27,8 @@ export const deferredCreateAuthorization = (
 
   const createdModel = args.submodel ?? args.model;
   if (!createdModel || !isAccessorName(createdModel)) {
-    const prefix = args.operationId ? `${args.operationId}: ` : '';
     throw new Error(
-      `${prefix}${args.submodel ? 'submodelPermission' : 'permission'} 'create' requires a model accessor (got '${createdModel}')`,
+      `${args.operationId}: ${args.submodel ? 'submodelPermission' : 'permission'} 'create' requires a model accessor (got '${createdModel}')`,
     );
   }
 

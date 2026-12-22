@@ -997,13 +997,13 @@ updateRoute({ model: Modules.organizationUser, permission: 'manage', bodySchema,
 
 ### validateSubmodelPermission
 
-A route on a submodel (a create or a collection under an owner: `/organization/:id/contacts`, `/organizationUser/:id/integrations`, `/me/integrations`) checks its action on a pseudo record of the submodel, placed under the loaded owner, so the rule lives with the child model and entitlements on the child apply:
+A non-create route on a submodel (a collection under an owner: `/organization/:id/contacts`, `/organizationUser/:id/integrations`, `/me/integrations`) checks its action in middleware on a pseudo record of the submodel, placed under the loaded owner, so the rule lives with the child model and entitlements on the child apply:
 
 ```typescript
 // apps/api/src/middleware/validations/validateSubmodelPermission.ts
 const { submodel, pseudoRecord } = pseudoRecordOfSubmodel(c);
-const pseudo = await hydrate(submodel, { id: '', ...pseudoRecord });
-check(permix, submodel, pseudo, action);
+if (!(await holdsOnRecord(c.get('permix'), submodel, { id: '', ...pseudoRecord }, action)))
+  throw makeError({ status: 403, message: 'Access denied' });
 ```
 
 - `pseudoRecordOfSubmodel` (`apps/api/src/lib/permissions/pseudoRecordOfSubmodel.ts`) calls `pseudoRecordsBelowAnchor` (the library's, re-exported from `@template/permissions/rebac`), sets unused owner-axis columns to `null`, and writes carried owner keys over it from `carriedOwnerKeyPairs`: the owner keys (and carried keys), the owner attached, the kind narrowed to the owner's model; `id: ''` never matches a grant keyed by a real row.

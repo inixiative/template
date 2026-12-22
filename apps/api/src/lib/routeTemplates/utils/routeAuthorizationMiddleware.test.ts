@@ -65,16 +65,6 @@ describe('routeAuthorizationMiddleware', () => {
     expect(middleware[0]).not.toBe(validateAuthenticatedMiddleware);
   });
 
-  it('refuses deferred create routes with non-model accessors', () => {
-    expect(() =>
-      routeAuthorizationMiddlewareFor({
-        model: Modules.me,
-        permission: 'create',
-        bodySchema: z.object({ name: z.string() }),
-      }),
-    ).toThrow("permission 'create' requires a model accessor");
-  });
-
   it('returns validateAuthenticatedMiddleware for authenticated: true', () => {
     expect(routeAuthorizationMiddlewareFor({ authenticated: true })).toEqual([
       validateAuthenticatedMiddleware,

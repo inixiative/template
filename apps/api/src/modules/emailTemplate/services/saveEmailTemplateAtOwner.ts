@@ -16,8 +16,11 @@ import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { assertEmailTemplatePreflightPasses } from '#/modules/emailTemplate/validations/assertEmailTemplatePreflightPasses';
 
-export type EmailTemplateAtOwnerInput = Pick<EmailTemplate, 'slug' | 'name' | 'subject' | 'mjml'> &
-  Partial<Pick<EmailTemplate, 'locale' | 'kind' | 'inheritToSpaces'>>;
+export type EmailTemplateAtOwnerInput = Pick<
+  EmailTemplate,
+  'slug' | 'name' | 'locale' | 'subject' | 'mjml'
+> &
+  Partial<Pick<EmailTemplate, 'kind' | 'inheritToSpaces'>>;
 
 const emailOwnerLockKey = (owner: EmailOwnerRef): { ownerModel: string; ownerId: string } => {
   const ids = polymorphicKeyColumns('EmailTemplate', 'ownerModel', owner.ownerModel)
@@ -57,25 +60,25 @@ export const saveEmailTemplateAtOwner = async (
   permix: Permix,
   mode: 'create' | 'update',
 ): Promise<EmailTemplate> => {
-  const locale = input.locale ?? 'en';
-  const normalized = { ...input, locale };
-
   // Run slow MJML compilation + preflight outside the owner lock and DB transaction.
-  const preflightKind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, normalized);
-  await assertEmailTemplatePreflightPasses({ ...owner, ...normalized, kind: preflightKind });
+  const preflightKind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, input);
+  await assertEmailTemplatePreflightPasses({ ...owner, ...input, kind: preflightKind });
 
   return withOwnerLock(emailOwnerLockKey(owner), 'email', () =>
     db.txn(
       async () => {
         if (mode === 'create') {
           const existing = await db.emailTemplate.findFirst({
-            where: { slug: normalized.slug, ...ownerWhere('EmailTemplate', { ...owner, locale }) },
+            where: {
+              slug: input.slug,
+              ...ownerWhere('EmailTemplate', { ...owner, locale: input.locale }),
+            },
           });
           if (existing)
             throw makeError({ status: 409, message: 'An email already uses this slug' });
         }
         const { template } = await saveEmailTemplate(
-          { ...normalized, ...owner },
+          { ...input, ...owner },
           {
             assertCanWriteComponents: (components) =>
               assertCanWriteComponents(permix, owner, components),
