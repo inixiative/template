@@ -361,7 +361,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Preferences and Verification** — Communication kind, contact acceptance and cached address deliverability participate in delivery. System messages bypass preference opt-out; other kinds must be accepted by the contact.
 - ✅ **Owner-Scoped Email Lenses** — Separate sender, recipient, data and system lenses govern tokens, rules, loops, picker options and runtime projection. Recipient data can include scoped tags and segment memberships; foreign data is filtered before interpolation.
 - ✅ **Rule References and Degradation** — Save paths maintain `RuleReference` edges; stale or transitively degraded segment references affect rule health. Preflight and render use the same lens vocabulary and reference admission.
-- ✅ **Authoring API** — Template/component save, rule-surface and preflight endpoints exist. The complete visual authoring experience remains work in progress.
+- ✅ **Authoring API** — Template/component save, lens and preflight endpoints exist. The complete visual authoring experience remains work in progress.
 - 🟣 **Variants and Liveness** — `variant`/`live`, tombstone revival and flag-selected template variants are specified in COMM-014 but are not in the current implementation.
 
 [Learn more: COMMUNICATIONS.md](docs/claude/COMMUNICATIONS.md)

@@ -19,16 +19,15 @@ const capturingDelegate = (captured: Captured): AnyDelegate =>
 const paginateContext = (
   filterLens: LensNarrowing,
   query: Record<string, unknown> = {},
-  extraVars: { bracketQuery?: Record<string, unknown> } = {},
+  searchQuery = '',
 ) => {
   const vars: Record<string, unknown> = {
     filterLens,
-    bracketQuery: extraVars.bracketQuery ?? {},
     permix: { isSuperadmin: () => false },
   };
   return {
     get: (key: string) => vars[key],
-    req: { valid: () => query },
+    req: { url: `http://localhost/test${searchQuery}`, valid: () => query },
   } as unknown as Parameters<typeof paginate>[0];
 };
 
@@ -198,13 +197,7 @@ describe('paginate — trigram search', () => {
   it('compiles trigram filters on a trigram-indexed column', async () => {
     const captured: Captured = {};
     await paginate(
-      paginateContext(
-        lens,
-        {},
-        {
-          bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
-        },
-      ),
+      paginateContext(lens, {}, '?searchFields[name][wordSimilar]=Alxander'),
       capturingDelegate(captured),
     );
 
@@ -221,9 +214,7 @@ describe('paginate — trigram search', () => {
       paginateContext(
         lens,
         { pageSize: 2 },
-        {
-          bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
-        },
+        '?searchFields[name][wordSimilar]=Alxander',
       ) as unknown as Parameters<typeof cursorPaginate>[0],
       keysetSeekDelegate(rows),
     );
@@ -234,9 +225,7 @@ describe('paginate — trigram search', () => {
       paginateContext(
         lens,
         { pageSize: 2, cursor: first.pagination.nextCursor },
-        {
-          bracketQuery: { searchFields: { name: { wordSimilar: 'Alxander' } } },
-        },
+        '?searchFields[name][wordSimilar]=Alxander',
       ) as unknown as Parameters<typeof cursorPaginate>[0],
       keysetSeekDelegate(rows),
     );
@@ -247,9 +236,7 @@ describe('paginate — trigram search', () => {
         paginateContext(
           lens,
           { pageSize: 2, cursor: first.pagination.nextCursor },
-          {
-            bracketQuery: { searchFields: { name: { wordSimilar: 'Different' } } },
-          },
+          '?searchFields[name][wordSimilar]=Different',
         ) as unknown as Parameters<typeof cursorPaginate>[0],
         keysetSeekDelegate(rows),
       ),

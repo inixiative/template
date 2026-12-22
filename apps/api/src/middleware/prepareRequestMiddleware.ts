@@ -9,7 +9,6 @@ import { createPermissions } from '@template/permissions';
 import { withLogContext, withLogScope } from '@template/shared/logger';
 import type { Context, Next } from 'hono';
 import { installPermissionsFromRequestContext } from '#/lib/context/installPermissionsFromRequestContext';
-import { parseBracketNotation } from '#/lib/utils/parseBracketNotation';
 import { batchContextById } from '#/modules/batch/services/batchRegistry';
 import type { AppEnv } from '#/types/appEnv';
 
@@ -65,9 +64,6 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
   c.set('resource', null);
   c.set('resourceType', null);
   c.set('filterLens', null);
-
-  const bracketQuery = parseBracketNotation(c.req.url);
-  c.set('bracketQuery', bracketQuery);
 
   c.header('request-id', requestId);
 

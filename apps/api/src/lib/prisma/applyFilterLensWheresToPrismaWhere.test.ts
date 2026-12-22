@@ -139,6 +139,24 @@ describe('applyFilterLensWheresToPrismaWhere — root wheres (path "")', () => {
       deletedAt: { not: null },
     });
   });
+
+  it('resolves single-step { __field } sentinels via executePrismaPlan', async () => {
+    const lens: LensNarrowing = {
+      parent: lensFor('Contact'),
+      root: {
+        picks: ['label', 'valueKey'],
+        where: { field: 'label', operator: 'equals', path: 'valueKey' },
+      },
+    };
+    const where = await applyFilterLensWheresToPrismaWhere(lens, {});
+    expect(JSON.stringify(where)).not.toContain('__field');
+    expect(where).toEqual({
+      OR: [
+        { label: { equals: db.contact.fields.valueKey } },
+        { AND: [{ label: { equals: null } }, { valueKey: { equals: null } }] },
+      ],
+    });
+  });
 });
 
 describe('applyFilterLensWheresToPrismaWhere — query-plan execution (count operators)', () => {

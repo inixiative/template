@@ -7,6 +7,27 @@ describe('buildFilterQuery', () => {
     expect(query).toEqual({ 'searchFields[status][in]': 'active' });
   });
 
+  it('serializes list field operators (hasSome, hasEvery, has, isEmpty)', () => {
+    expect(
+      buildFilterQuery(
+        '',
+        [],
+        {
+          acceptedKinds: { operator: 'hasSome', value: ['platform', 'activity'] },
+          componentSlugs: { operator: 'hasEvery', value: ['header'] },
+          tags: { operator: 'has', value: 'featured' },
+          emptyList: { operator: 'isEmpty', value: false },
+        },
+        [],
+      ),
+    ).toEqual({
+      'searchFields[acceptedKinds][hasSome]': ['platform', 'activity'],
+      'searchFields[componentSlugs][hasEvery]': 'header',
+      'searchFields[tags][has]': 'featured',
+      'searchFields[emptyList][isEmpty][:]': 'false',
+    });
+  });
+
   describe('combinator keys', () => {
     it('emits one indexed child per group under AND', () => {
       const filters: FilterMap = {
@@ -432,5 +453,38 @@ describe('buildFilterQuery with paging — combined', () => {
     expect(result.orderBy).toEqual(['createdAt:desc']);
     expect(result.page).toBe(2);
     expect(result.pageSize).toBe(25);
+  });
+});
+
+describe('buildFilterQuery — field references ([@])', () => {
+  it('serializes { $field } values on comparison operators with the [@] marker', () => {
+    const query = buildFilterQuery(
+      '',
+      [],
+      {
+        updatedAt: { operator: 'gt', value: { $field: 'createdAt' } },
+        'tokens.some.expiresAt': { operator: 'lte', value: { $field: 'createdAt' } },
+      },
+      [],
+    );
+    expect(query).toEqual({
+      'searchFields[updatedAt][gt][@]': 'createdAt',
+      'searchFields[tokens][some][expiresAt][lte][@]': 'createdAt',
+    });
+  });
+
+  it('drops { $field } on unsupported operators or invalid tokens', () => {
+    const query = buildFilterQuery(
+      '',
+      [],
+      {
+        name: { operator: 'contains', value: { $field: 'email' } as never },
+        status: { operator: 'in', value: [{ $field: 'other' }] as never },
+        label: { operator: 'equals', value: { $field: 'bad value' } },
+        email: { operator: 'equals', value: { $field: '__proto__' } },
+      },
+      [],
+    );
+    expect(query).toEqual({});
   });
 });

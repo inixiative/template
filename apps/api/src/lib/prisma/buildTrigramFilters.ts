@@ -4,73 +4,55 @@
  * @partOf infrastructure:prisma
  * @uses primitive:shared
  */
-import type { FieldEntry } from '@inixiative/field-map';
-import { hasTrigramIndex, trigramFieldFilter } from '@template/db';
+import { trigramFieldFilter } from '@template/db';
 import {
-  FIELD_OPERATORS,
   isTrigramFieldOperator,
   MAX_TRIGRAM_PREDICATES,
   MAX_TRIGRAM_TERM_LENGTH,
 } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import { fieldKindLabel, validOperatorsForField } from '#/lib/prisma/scalarOperators';
+import type { TrigramColumn } from '#/lib/prisma/trigramColumnAtPath';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
-export type ModelField = { model: string; fieldName: string; field: FieldEntry };
-
 type TrigramFiltersOptions = {
-  target: ModelField;
-  /** The field's operators, trigram and others. */
-  value: BracketQueryRecord;
+  column: TrigramColumn;
+  trigramOperators: BracketQueryRecord;
+  mode: unknown;
   fieldPath: string;
-  /** Counts the request's trigram filters, across every field. */
-  counter: { count: number };
+  trigramFilterCount: { count: number };
 };
 
 const refuse = (message: string): never => {
   throw makeError({ status: 400, message });
 };
 
-/** One filter per trigram operator in `value`. Refuses them on a column with no trigram index, and siblings they cannot honor. */
 export const buildTrigramFilters = ({
-  target,
-  value,
+  column,
+  trigramOperators,
+  mode,
   fieldPath,
-  counter,
-}: TrigramFiltersOptions): Record<string, unknown>[] => {
-  const { model, fieldName, field } = target;
-  const validOps = validOperatorsForField(field, {
-    trigramIndexed: hasTrigramIndex(model, fieldName),
-  });
-  const operators = Object.keys(value).filter(isTrigramFieldOperator);
-  const where = `field '${fieldPath}'`;
-
-  for (const key of Object.keys(value)) {
-    if (isTrigramFieldOperator(key) && !validOps.includes(key))
+  trigramFilterCount,
+}: TrigramFiltersOptions): Record<string, unknown>[] =>
+  Object.entries(trigramOperators).map(([operator, value]) => {
+    if (!isTrigramFieldOperator(operator)) {
+      return refuse(`'${operator}' on field '${fieldPath}' is not a trigram operator.`);
+    }
+    if (mode !== undefined && mode !== 'insensitive') {
       refuse(
-        `Operator '${key}' is not valid for ${where} (${fieldKindLabel(field)}). Valid: ${validOps.join(', ')}.`,
+        `Operator '${operator}' on field '${fieldPath}' is always case-insensitive; mode '${String(mode)}' is not supported.`,
       );
-    if (key !== 'mode' && !(FIELD_OPERATORS as readonly string[]).includes(key))
+    }
+    const term = typeof value === 'string' ? value.trim() : '';
+    if (!term)
+      refuse(`Operator '${operator}' on field '${fieldPath}' requires a non-empty string.`);
+    if (term.length > MAX_TRIGRAM_TERM_LENGTH) {
       refuse(
-        `Unknown operator '${key}' on ${where} (${fieldKindLabel(field)}). Valid: ${validOps.join(', ')}.`,
+        `Operator '${operator}' on field '${fieldPath}' accepts at most ${MAX_TRIGRAM_TERM_LENGTH} characters.`,
       );
-  }
-  if (value.mode !== undefined && value.mode !== 'insensitive')
-    refuse(
-      `Operator '${operators[0]}' on ${where} is always case-insensitive; mode '${String(value.mode)}' is not supported.`,
-    );
-
-  return operators.map((operator) => {
-    const raw = value[operator];
-    const term = typeof raw === 'string' ? raw.trim() : '';
-    if (!term) refuse(`Operator '${operator}' on ${where} requires a non-empty string.`);
-    if (term.length > MAX_TRIGRAM_TERM_LENGTH)
-      refuse(
-        `Operator '${operator}' on ${where} accepts at most ${MAX_TRIGRAM_TERM_LENGTH} characters.`,
-      );
-    counter.count += 1;
-    if (counter.count > MAX_TRIGRAM_PREDICATES)
+    }
+    trigramFilterCount.count += 1;
+    if (trigramFilterCount.count > MAX_TRIGRAM_PREDICATES) {
       refuse(`Too many trigram similarity filters: a request may hold ${MAX_TRIGRAM_PREDICATES}.`);
-    return trigramFieldFilter(model, fieldName, operator, term);
+    }
+    return trigramFieldFilter(column.model, column.fieldName, operator, term);
   });
-};

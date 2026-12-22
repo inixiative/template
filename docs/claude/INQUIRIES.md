@@ -25,7 +25,7 @@
 - [Response Schemas](#response-schemas)
 - [Permissions (ReBAC)](#permissions-rebac)
 - [Adding a New Service](#adding-a-new-service)
-  - [Status utilities (`validations/validateInquiryStatus.ts`)](#status-utilities-validationsvalidateinquirystatusts)
+  - [Status utilities (`apps/api/src/modules/inquiry/validations/validateInquiryStatus.ts`)](#status-utilities-appsapisrcmodulesinquiryvalidationsvalidateinquirystatusts)
   - [Create route permission pattern](#create-route-permission-pattern)
 - [Frontend](#frontend)
   - [Constants and utilities (`packages/ui/src/lib/inquiries/queryKeys.ts`)](#constants-and-utilities-packagesuisrclibinquiriesquerykeysts)
@@ -223,7 +223,7 @@ Slug-based lookups are useful when callers know human-readable identifiers rathe
 
 ## Service Architecture
 
-Every inquiry type maps to a service registered in `services/index.ts`.
+Every inquiry type maps to a service registered in `apps/api/src/modules/inquiry/services/index.ts`.
 
 ```typescript
 type InquiryService<TContent, TResolution, TResolutionInput = TResolution> = {
@@ -380,11 +380,11 @@ Reading is by ownership channel because carried keys put the organization on eve
 7. Add `validate(inquiry, content: TContent)` for pre-create/pre-update business-rule checks (slug collisions, membership checks, etc.)
 8. Set `defaultExpirationDays` if the inquiry should auto-expire (e.g. `30` for invitations). Drives `computeExpiresAt` on send and changesRequested. Omit for no expiry.
 9. Set `unique: 'targeted'` (one per source+target+type) or `unique: 'untargeted'` (one per source+type regardless of target) if uniqueness should be enforced — automatic
-10. Register in `services/index.ts`
+10. Register in `apps/api/src/modules/inquiry/services/index.ts`
 11. Add the new type to `InquiryType` enum in `packages/db/prisma/schema/inquiry.prisma`
 12. Run `bun run db:generate` in `packages/db/`
 
-### Status utilities (`validations/validateInquiryStatus.ts`)
+### Status utilities (`apps/api/src/modules/inquiry/validations/validateInquiryStatus.ts`)
 
 | Export | Used in | Meaning |
 |--------|---------|---------|

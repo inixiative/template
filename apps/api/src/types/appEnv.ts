@@ -16,7 +16,6 @@ import type { Organization, Space, User } from '@template/db/generated/client/cl
 import type { Permix } from '@template/permissions';
 import type { TokenWithRelations } from '#/lib/context/types';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
-import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 export type AppVars = {
   app: OpenAPIHono<AppEnv>;
@@ -39,7 +38,6 @@ export type AppVars = {
   resourceType: AccessorName | null;
   routeConfig: (RouteConfig & Pick<RouteArgs, 'model' | 'submodel'>) | null;
   filterLens: LensNarrowing | null;
-  bracketQuery: BracketQueryRecord;
 };
 
 export type AppEnv = {

@@ -1,0 +1,110 @@
+/**
+ * @atlas
+ * @kind query
+ * @partOf infrastructure:prisma
+ * @uses primitive:shared
+ */
+import type { FieldEntry } from '@inixiative/field-map';
+import { fieldOf, hasColumn, own, relationTarget } from '@inixiative/field-map';
+import { db, type ModelName, toModelName } from '@template/db';
+import { prismaMap } from '@template/db/generated/prismaMap';
+import {
+  type BracketFieldReference,
+  isValidFieldReferenceToken,
+  stripRelationOperators,
+} from '@template/shared/bracketQuery';
+import { makeError } from '#/lib/errors';
+
+export type FieldReferenceContext = {
+  rootModel: ModelName;
+  prefix: string;
+  searchableFields: readonly string[];
+  skipFieldValidation: boolean;
+};
+
+const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
+  field.kind === 'enum' ? `enum ${field.type}` : field.type;
+
+const modelAtPrefix = (rootModel: ModelName, relationPrefix: string): ModelName => {
+  if (!relationPrefix) return rootModel;
+  return toModelName(relationTarget(prismaMap, rootModel, relationPrefix) as string);
+};
+
+const unwrapSameModelField = (nodeModel: ModelName, targetPath: string): string | undefined => {
+  const segments = targetPath.split('.');
+  if (segments.length === 1) return targetPath;
+  if (segments.length !== 2) return undefined;
+  const [relationName, targetRelationField] = segments as [string, string];
+  const relation = fieldOf(prismaMap, nodeModel, relationName);
+  if (
+    relation?.kind === 'object' &&
+    !relation.isList &&
+    relation.fromFields?.length === 1 &&
+    relation.toFields?.length === 1 &&
+    relation.toFields[0] === targetRelationField
+  ) {
+    return relation.fromFields[0];
+  }
+  return undefined;
+};
+
+const crossModelError = (targetPath: string, nodeModel: ModelName) =>
+  makeError({
+    status: 400,
+    message: `Field reference '${targetPath}' crosses out of ${nodeModel}. Field references only support fields on the same model.`,
+  });
+
+export const validateAndTransformFieldReference = (
+  fieldReference: BracketFieldReference,
+  field: FieldEntry,
+  fieldPath: string,
+  operator: string,
+  context: FieldReferenceContext,
+): unknown => {
+  const targetPath = fieldReference.$field;
+  if (!isValidFieldReferenceToken(targetPath)) {
+    throw makeError({
+      status: 400,
+      message: `Invalid field reference '${targetPath}'.`,
+    });
+  }
+
+  const relationPrefix = stripRelationOperators(context.prefix);
+  const nodeModel = modelAtPrefix(context.rootModel, relationPrefix);
+  const targetFieldName = unwrapSameModelField(nodeModel, targetPath);
+  if (!targetFieldName) throw crossModelError(targetPath, nodeModel);
+
+  // why: check searchability before prismaMap lookup so hidden/non-existent 1-segment fields and
+  // unexposed 2-segment forward FKs do not leak schema names or bypass relation clamps.
+  const targetSearchPath = relationPrefix
+    ? `${relationPrefix}.${targetFieldName}`
+    : targetFieldName;
+  if (!context.skipFieldValidation && !context.searchableFields.includes(targetSearchPath)) {
+    if (targetPath.includes('.')) throw crossModelError(targetPath, nodeModel);
+    throw makeError({
+      status: 400,
+      message: `Field '${targetSearchPath}' is not searchable. Allowed fields: ${context.searchableFields.join(', ')}`,
+    });
+  }
+
+  const targetField = fieldOf(prismaMap, nodeModel, targetFieldName);
+  if (!targetField || !hasColumn(targetField)) {
+    throw makeError({
+      status: 400,
+      message: `Field reference '${targetPath}' is not a scalar or enum field on ${nodeModel}.`,
+    });
+  }
+  if (field.kind !== targetField.kind || field.type !== targetField.type || targetField.isList) {
+    throw makeError({
+      status: 400,
+      message: `Field reference '${targetPath}' (${fieldTypeLabelWithEnum(targetField)}) does not match '${fieldPath}' (${fieldTypeLabelWithEnum(field)}).`,
+    });
+  }
+
+  const prismaFieldReference = own(
+    db.delegate(nodeModel).fields as Record<string, unknown>,
+    targetFieldName,
+  );
+  // why: Prisma 7's scalar `not` takes a nested filter (`{ equals: <prismaFieldReference> }`), not a bare FieldRef.
+  return operator === 'not' ? { equals: prismaFieldReference } : prismaFieldReference;
+};

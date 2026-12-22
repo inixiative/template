@@ -96,7 +96,7 @@ request that failed before `prepareRequestMiddleware` ran (a root-level 404) get
 
 Responses that do not go through the handler, and so are not the envelope:
 better-auth's own `/api/auth/*` answers, the browser-telemetry beacon
-(`routes/browserTelemetry.ts`, bodyless statuses by design), and a failed
+(`apps/api/src/routes/browserTelemetry.ts`, bodyless statuses by design), and a failed
 WebSocket upgrade (426, answered in `index.ts` before the app). Anything else
 that answers an error returns a response itself instead of throwing is a bug:
 throw `makeError`.

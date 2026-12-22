@@ -85,7 +85,7 @@ packages/email/src/
 ├── client/               # Email providers (adapter): resend.ts, console.ts, types.ts
 │   └── verification/     # Address verification (bouncer, noop)
 ├── errors/               # EmailRenderError, MjmlValidationError, DivergentDuplicateSlugError, ...
-├── preflight/            # runPreflight + checks (alt text, preheader, unsubscribe link, ...)
+├── preflight/            # runPreflight + checks (alt text, preview text, unsubscribe link, ...)
 ├── render/               # Template pipeline
 │   ├── parseBlocks.ts    # MJML → text/component/slot node tree
 │   ├── decompose.ts      # Component extraction: strip inline bodies, collect refs + component writes
@@ -353,7 +353,7 @@ other lens. Everything a template does with a path or a rule goes through it:
   dependent re-validation check the *composed* template, so a cascade-resolved component is judged
   against the embedding template's lens.
 - **The builder** — `emailSurface` composes the four exposed surfaces under a presentation root
-  `Email` for the rule surface route: the maps each slot's projection shows, plus a narrowing whose
+  `Email` for the lens route: the maps each slot's projection shows, plus a narrowing whose
   `root.relations` turns each slot on and, beneath it, the slot's own shown tree (columns kept per
   path), so the builder gates against the narrowed lens (`composeNarrowed(source)`) and walks loops
   with `lensScopeSurface(lens, { at })`. Fetched options are keyed at the slot's path under `Email`
@@ -389,8 +389,8 @@ shows inside it. By default (`defaultRecipientNarrowing`) a sender sees its own 
 Organization its organization memberships, a Space its own space's memberships, a User none, a
 platform or admin both. A stored recipient lens that turns on `organizationUsers` or `spaceUsers`
 widens it, still within the organization. Registry sends target the entity's own recipient (an invite's target need not
-be a member yet). Without a sender (save, preview, rule surface) the template owner stands in. The owner
-is decided per site: save takes it from the input, the rule surface and preflight from the body
+be a member yet). Without a sender (save, preview, lens) the template owner stands in. The owner
+is decided per site: save takes it from the input, the lens and preflight routes from the query/body
 (default: platform), and evaluation from `composeTemplate`'s `owner` — the row that won the cascade,
 so an Organization row rendered for a Space sender sees the organization's tags. No inheritance up
 the tree for now. The picker gets real options for Tag and Segment (`fetchSourceValuesOfEmailLens`, the lens's
@@ -414,12 +414,64 @@ A route's `filterLens` is a different role: it controls accepted filters and sor
 `responseSchema` controls the response. Do not use this projection step to reshape an already
 paginated response; its `where` clauses can remove rows from the page.
 
+### Authoring routes
+
+Organizations, spaces and users author their own emails; the platform tiers (`default`, `admin`)
+stay superadmin-only for writes. `db:EmailTemplate` and `db:EmailComponent` take
+`memberOwnedActions` (with `default` rows readable by every authenticated actor via
+`actorIsAuthenticated` so list and read agree, matching tenant inheritance): a member's `OrganizationUser` / `SpaceUser` row is
+reached by the member and the tenant's owner, never its admins or viewers, and a space's rows by
+the space, not through the organization. Create is `actorOperatesOwnerUserOrManagesOwnerTenant`, as
+Segment. Inline component writes decomposed during template save are checked against
+`db:EmailComponent` (`create` / `manage`) so row-level template grants cannot overwrite shared
+owner-tier components.
+
+**Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
+override keeps the kind of the row it overrides (a tenant's `password-reset` stays `system`), and a
+new email may not start as `system` unless the platform starts it: a `default` or `admin` row
+(`PLATFORM_EMAIL_OWNER_MODELS`) may be created as `system` (`resolveEmailTemplateKindAtOwnerOrThrow`,
+in the save path; R-2026-12-01-01).
+
+| Route | What it does |
+|---|---|
+| `GET /v1/emailTemplate/info` | Public static grammar: kinds, owner tiers, slug pattern, registered slugs, scope roots, built-in + rail-provided system tokens, default recipient fields, markup syntax/limits, and preflight codes (`PREFLIGHT_CODE_SPECS`), with `guide` pointing to the authenticated `lens` routes |
+| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), each tagged `ownership: own \| inherited` |
+| `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
+| `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner (validated via `polymorphicBodyRefinement`). |
+| `GET …/emailTemplate/lens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/lens` accepts any polymorphic owner. |
+| `GET /admin/emailTemplate?ownerModel=default\|admin` | Superadmin: one platform tier's rows, every one `own` (the tiers never share a slug: `emailTemplateSlugReservation`) |
+| `POST /admin/emailTemplate` | Superadmin: create at any polymorphic owner (`ownerModel` + owner FKs validated via `polymorphicBodyRefinement`, default `'default'`), through the same save path |
+| `GET /emailTemplate/{id}` (`read`) | Read a single row (includes `default` rows for authenticated users) |
+| `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path |
+| `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row; the slug falls back to the tier above, so delete is "reset to default" |
+
+**Every save goes through `saveEmailTemplateAtOwner`**, running `assertEmailTemplatePreflightPasses`
+before acquiring `withOwnerLock(owner, 'email')` + `db.txn`: a draft with a preflight error is
+refused (422) before any lock is held or row is written. Preview and the save gate share one
+service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). Any non-system email
+without an unsubscribe link is an error in preflight; `system` and untyped drafts get a warning,
+and save also enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email
+(`TokenValidationError`, HTTP 422). Email content errors (`isEmailContentError`) map to 422 in
+the error handler.
+
+**Located findings.** `runPreflight` checks the expanded email (scanning MJML tags once per pass);
+given the `draft` (the body and subject as the author wrote them) it maps each finding back onto
+that draft (`locatePreflightFindings`): a token or rule reading an unresolved field gets the range
+of every place it is read in the body (through loop bindings too), or the subject as its target
+when only the subject reads it; a button with no link (`buttonsHaveLinks`) or image with missing
+`src`/`alt` (`imagesHaveSources`, `imagesHaveAlt`) gets its tag's range when the same tag is in the
+source, otherwise the finding stays email-level. Locating never adds or drops a finding.
+
+**Fallback guard.** `tokenGuardedByPresenceCheck(path, fallback)` writes
+`{{#if rule={"all":[exists, notEmpty]}}}{{path}}{{else}}fallback{{/if}}`, so an empty string falls
+back as well as a missing value. The token validator's "may be empty" hint names the same rule.
+
 **Deferred (documented, not built):**
 
 - **Template variants and liveness** — `variant`, `live`, tombstone revival and flag-selected
   variants remain the proposal in [COMM-014](../../tickets/COMM-014-template-variants-and-untombstone.md).
-  The current schema has neither column and `saveScopedRow` only finds not-deleted rows before
-  update-or-create; it does not revive a deleted natural key.
+  The current schema has neither column. `saveScopedRow` revives a deleted natural key in place
+  (same id) when it is saved again.
 
 - **Subtenancy brand lock** — an `Organization`-level `spaceEmailPolicy:
   free | locked` (+ locked/required component slugs). On `locked`, the cascade
@@ -642,7 +694,7 @@ chain (user or org) down to the `default` floor, carrying the user id for interp
 
 #### Deliver (`deliverEmail`) — per recipient
 
-The body lives in `lib/email/deliverEmailMessage.ts`; `deliverEmail` is its job wrapper. **The claim reads
+The body lives in `apps/api/src/lib/email/deliverEmailMessage.ts`; `deliverEmail` is its job wrapper. **The claim reads
 the row and nothing else: only a `queued` row is open.** `sending`, `sent`, `failed`, `suppressed` and
 `undeliverable` are all closed — a retry, a duplicate job, or a re-dispatch never resends. A crash between
 claim and the recorded outcome leaves `sending` for a person to resolve (an explicit resend with a staleness bound), never

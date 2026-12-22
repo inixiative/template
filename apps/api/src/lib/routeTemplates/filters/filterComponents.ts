@@ -6,108 +6,147 @@
  */
 
 import { z } from '@hono/zod-openapi';
-import type { FieldEntry } from '@inixiative/field-map';
 import type { FieldMapEntry } from '@inixiative/json-rules';
 import {
-  isTrigramFieldOperator,
-  JSON_FIELD_OPERATORS,
+  FIELD_REFERENCE_TOKEN_PATTERN,
+  isBracketFieldReference,
+  isValidFieldReferenceToken,
   MAX_TRIGRAM_TERM_LENGTH,
 } from '@template/shared/bracketQuery';
-import { keyBy, mapValues } from 'lodash-es';
-import { isTextField, validOperatorsForField } from '#/lib/prisma/scalarOperators';
+import { mapValues, some } from 'lodash-es';
+import {
+  type FieldValueType,
+  fieldFilterCapability,
+  JSON_FILTER_OPERATORS,
+  type OperatorFieldFilterCapability,
+  type OperatorOperand,
+} from '#/lib/prisma/fieldFilterCapability';
 
-const ARRAY_OPS = new Set(['in', 'notIn']);
-// Operators that accept a null symbol value (is-null / is-set). On the wire null
-// arrives via the `[:]` marker; here the value is simply nullable.
-const NULLABLE_OPS = new Set(['equals', 'not']);
+// Same-model field reference leaf (`searchFields[a][gt][@]=b`). Advertised on operators
+// where `fieldFilterCapability` marks `acceptsFieldReference: true`.
+export const fieldReferenceSchema = z
+  .object({
+    $field: z
+      .string()
+      .regex(FIELD_REFERENCE_TOKEN_PATTERN)
+      .refine(isValidFieldReferenceToken, 'Invalid field reference'),
+  })
+  .strict()
+  .openapi('FieldReference');
 
-const operatorValueSchema = (op: string, value: z.ZodTypeAny): z.ZodTypeAny => {
-  if (isTrigramFieldOperator(op)) return z.string().trim().min(1).max(MAX_TRIGRAM_TERM_LENGTH);
-  if (ARRAY_OPS.has(op)) return z.array(value);
-  if (NULLABLE_OPS.has(op)) return value.nullable();
-  return value;
-};
+const MODE_SCHEMA = z.enum(['default', 'insensitive']);
+const NUMERIC_VALUE_SCHEMA = z.union([z.string(), z.number()]);
 
-// `{ contains?: …, in?: […], … }` for a set of operators over a value schema.
-// strict so an unsupported operator is rejected (→ additionalProperties:false in the spec).
-const operatorObject = (
-  operators: readonly string[],
-  value: z.ZodTypeAny,
-): z.ZodObject<z.ZodRawShape> =>
-  z.object(mapValues(keyBy(operators), (op) => operatorValueSchema(op, value).optional())).strict();
-
-// JSON operator values: the backend buildJsonWhere accepts non-string scalars
-// (null→provider json-null, booleans, numbers) in addition to strings, so the
-// schema must not reject those. NULLABLE_OPS (equals/not) carry the null is-null
-// symbol; string-prefix ops (string_contains/…) are string-only by nature, but
-// the shared value union keeps the schema permissive in line with the server.
+// JSON equality operator values (`equals` / `not`): buildJsonWhere accepts scalar JSON values
+// (null → provider json-null, booleans, numbers, strings); string_* operators take strings only.
 const JSON_VALUE = z.union([z.string(), z.boolean(), z.number(), z.null()]);
 
-// Open-ended JSON filter — its own shared $ref. `path` is string|string[] to cover
-// both providers (MySQL string, Postgres array); server translates per provider.
+// Open-ended JSON filter — its own shared $ref, driven by JSON_FILTER_OPERATORS. `path` is
+// string|string[] to cover both providers (MySQL string, Postgres array); server translates per
+// provider and requires at least one value operator alongside `path`.
 export const jsonFilterSchema = z
   .object({
     path: z.union([z.string(), z.array(z.string())]).optional(),
-    ...mapValues(keyBy(JSON_FIELD_OPERATORS), () => JSON_VALUE.optional()),
+    ...mapValues(JSON_FILTER_OPERATORS, (valueKind) =>
+      (valueKind === 'string' ? z.string() : JSON_VALUE).optional(),
+    ),
   })
   .strict()
+  .refine(
+    (value) => some(value, (val, key) => key !== 'path' && val !== undefined),
+    "Json filter requires an operator alongside 'path'",
+  )
   .openapi('JsonFilter');
 
-// One shared `<Type>Filter` $ref per scalar type, operators sourced from the same
-// validOperatorsForField the server validates with (so the schema can never advertise an
-// operator the server rejects). Built once for the fixed scalar set.
-// Only types scalarOperators actually defines operators for. (BigInt/Float/Decimal
-// aren't filterable server-side yet — adding them is scalarOperators + coerceValue work.)
-const SCALAR_TYPES = ['String', 'Int', 'DateTime', 'Boolean'] as const;
-const SCALAR_FILTERS = new Map<string, z.ZodObject<z.ZodRawShape>>(
-  SCALAR_TYPES.flatMap((type) => {
-    const operators = validOperatorsForField({ kind: 'scalar', type } as FieldEntry);
-    if (!operators.length) return [];
-    const value = type === 'Boolean' ? z.boolean() : z.string();
-    return [[type, operatorObject(operators, value).openapi(`${type}Filter`)]];
-  }),
-);
-
-// A String column with a trigram index also takes `similar` / `wordSimilar`: one more shared $ref.
-const TRIGRAM_STRING_FILTER = operatorObject(
-  validOperatorsForField({ kind: 'scalar', type: 'String' } as FieldEntry, {
-    trigramIndexed: true,
-  }),
-  z.string(),
-).openapi('TrigramStringFilter');
-
-// Enums are inlined (not a shared $ref): their value set is the lens-narrowed list,
-// which varies per route, so a single named component can't represent them.
-const enumFilterSchema = (values: readonly string[]): z.ZodType => {
-  const value = values.length ? z.enum(values as [string, ...string[]]) : z.string();
-  return operatorObject(
-    validOperatorsForField({ kind: 'enum', type: 'Enum' } as FieldEntry),
-    value,
-  );
+const valueSchema = (
+  valueType: FieldValueType | 'null',
+  enumValues?: readonly string[],
+): z.ZodTypeAny => {
+  if (valueType === 'null') return z.null();
+  if (valueType === 'boolean') return z.boolean();
+  if (valueType === 'number') return NUMERIC_VALUE_SCHEMA;
+  if (valueType === 'enum') {
+    return enumValues?.length ? z.enum(enumValues as [string, ...string[]]) : z.string();
+  }
+  return z.string();
 };
 
-// A bare value (no operator) defaults to the field's operator at runtime
-// (wrapBareValue). Wire primitives are string, or null/boolean via the `[:]`
-// symbol marker. Json is excluded — it always requires an explicit operator.
-const BARE_VALUE = z.union([z.string(), z.boolean(), z.null()]);
+const TRIGRAM_TERM_SCHEMA = z.string().trim().min(1).max(MAX_TRIGRAM_TERM_LENGTH);
 
-// The filter schema for a single leaf field, or undefined when the field isn't
-// filterable (e.g. a type the server allows no operators on). Scalars/enums accept
-// either a bare value (`field=foo`) or the operator object (`field[contains]=foo`).
+const operandSchema = (operand: OperatorOperand, fieldValue: z.ZodTypeAny): z.ZodTypeAny => {
+  if (operand.valueKind === 'trigramTerm') return TRIGRAM_TERM_SCHEMA;
+  const elementSchema = operand.valueKind === 'boolean' ? z.boolean() : fieldValue;
+  const body =
+    operand.cardinality === 'many'
+      ? z.array(operand.acceptsNullElement ? elementSchema.nullable() : elementSchema)
+      : elementSchema;
+  const withNull = operand.acceptsNull ? body.nullable() : body;
+  return operand.acceptsFieldReference ? z.union([withNull, fieldReferenceSchema]) : withNull;
+};
+
+const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodTypeAny => {
+  const fieldValue = valueSchema(capability.valueType, capability.enumValues);
+  const shape: Record<string, z.ZodTypeAny> = {
+    ...mapValues(capability.operators, (operand) => operandSchema(operand, fieldValue).optional()),
+    ...(capability.acceptsMode ? { mode: MODE_SCHEMA.optional() } : {}),
+  };
+  const objectSchema = z
+    .object(shape)
+    .strict()
+    .refine(
+      (value) => some(value, (val, key) => key !== 'mode' && val !== undefined),
+      'Filter requires at least one operator',
+    );
+  return capability.acceptsMode
+    ? objectSchema.refine(
+        (value) => !(value.mode !== undefined && some(value, isBracketFieldReference)),
+        "Field reference does not support 'mode'",
+      )
+    : objectSchema;
+};
+
+// One lazy cache of named `<Type>[Nullable|List]Filter` $refs. Narrowed enums stay inline
+// because their allowed value set varies per route.
+const __filterComponents = new Map<string, z.ZodTypeAny>();
+
+const componentNameFor = (
+  entry: FieldMapEntry,
+  capability: OperatorFieldFilterCapability,
+): string | undefined => {
+  if (entry.kind !== 'scalar') return undefined;
+  if (entry.isList) return `${entry.type}ListFilter`;
+  const trigram = some(capability.operators, ({ valueKind }) => valueKind === 'trigramTerm')
+    ? 'Trigram'
+    : '';
+  return `${trigram}${entry.type}${entry.isRequired ? '' : 'Nullable'}Filter`;
+};
+
+const operatorFilterSchema = (
+  entry: FieldMapEntry,
+  capability: OperatorFieldFilterCapability,
+): z.ZodTypeAny => {
+  const componentName = componentNameFor(entry, capability);
+  if (!componentName) return operatorObjectSchema(capability);
+  const cached = __filterComponents.get(componentName);
+  if (cached) return cached;
+  const schema = operatorObjectSchema(capability).openapi(componentName);
+  __filterComponents.set(componentName, schema);
+  return schema;
+};
+
+// Mechanical Zod emitter over `fieldFilterCapability`: zero domain rules live here.
 export const leafFilterSchema = (
   entry: FieldMapEntry,
-  options?: { trigramIndexed?: boolean },
+  options: { trigramIndexed: boolean },
 ): z.ZodType | undefined => {
-  if (entry.kind === 'enum') {
-    const values = entry.values ?? [];
-    const bare = values.length ? z.enum(values as [string, ...string[]]) : z.string();
-    return z.union([bare, enumFilterSchema(values)]);
-  }
-  if (entry.kind !== 'scalar') return undefined;
-  if (entry.type === 'Json') return jsonFilterSchema;
+  const capability = fieldFilterCapability(entry, options);
+  if (!capability) return undefined;
   const filter =
-    options?.trigramIndexed && isTextField(entry)
-      ? TRIGRAM_STRING_FILTER
-      : SCALAR_FILTERS.get(entry.type);
-  return filter ? z.union([BARE_VALUE, filter]) : undefined;
+    capability.kind === 'json' ? jsonFilterSchema : operatorFilterSchema(entry, capability);
+  const enumValues = capability.kind === 'json' ? undefined : capability.enumValues;
+  const arms = [
+    ...capability.bare.valueTypes.map((valueType) => valueSchema(valueType, enumValues)),
+    filter,
+  ];
+  return z.union(arms as [z.ZodTypeAny, z.ZodTypeAny, ...z.ZodTypeAny[]]);
 };

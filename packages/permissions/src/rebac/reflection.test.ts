@@ -451,4 +451,51 @@ describe('admittedRecords & admittedActors wrappers', () => {
       StoredPermissionRuleRefusedError,
     );
   });
+
+  it('admittedRecords matches check() on EmailTemplate across owner tiers and anonymous actors', async () => {
+    const memberPermix = await createUserPermix('u1', [{ organizationId: 'o1', role: 'viewer' }]);
+    const anonymousPermix = createPermissions();
+
+    const rows: HydratedRecord[] = [
+      { id: 't-default', ownerModel: 'default' },
+      { id: 't-admin', ownerModel: 'admin' },
+      { id: 't-own-user', ownerModel: 'User', userId: 'u1', user: { id: 'u1' } },
+      { id: 't-other-user', ownerModel: 'User', userId: 'u2', user: { id: 'u2' } },
+      {
+        id: 't-org',
+        ownerModel: 'Organization',
+        organizationId: 'o1',
+        organization: { id: 'o1' },
+      },
+      {
+        id: 't-other-org',
+        ownerModel: 'Organization',
+        organizationId: 'o2',
+        organization: { id: 'o2' },
+      },
+      {
+        id: 't-own-member',
+        ownerModel: 'OrganizationUser',
+        organizationId: 'o1',
+        userId: 'u1',
+        organizationUser: { id: 'ou1', organizationId: 'o1', userId: 'u1', user: { id: 'u1' } },
+      },
+      {
+        id: 't-peer-member',
+        ownerModel: 'OrganizationUser',
+        organizationId: 'o1',
+        userId: 'u2',
+        organizationUser: { id: 'ou2', organizationId: 'o1', userId: 'u2', user: { id: 'u2' } },
+      },
+    ];
+
+    for (const permix of [memberPermix, anonymousPermix]) {
+      const condition = admittedRecords(permix, 'emailTemplate', 'read');
+      for (const row of rows) {
+        expect(checkCondition(condition, row) === true).toBe(
+          check(permix, 'emailTemplate', row, 'read'),
+        );
+      }
+    }
+  });
 });

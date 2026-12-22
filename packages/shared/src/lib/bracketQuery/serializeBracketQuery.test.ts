@@ -139,3 +139,27 @@ describe('serializeBracketQuery — number values ([$] marker)', () => {
     expect(params.get('searchFields[AND][0][OR][1][status][in]')).toBe('y');
   });
 });
+
+describe('serializeBracketQuery — field references ([@] marker)', () => {
+  it('encodes { $field } leaves with the [@] marker', () => {
+    const params = serializeBracketQuery({
+      searchFields: {
+        updatedAt: { gt: { $field: 'createdAt' } },
+        tokens: { some: { expiresAt: { lte: { $field: 'createdAt' } } } },
+      },
+    });
+    expect(params.get('searchFields[updatedAt][gt][@]')).toBe('createdAt');
+    expect(params.get('searchFields[tokens][some][expiresAt][lte][@]')).toBe('createdAt');
+  });
+
+  it('encodes { $field } inside combinators and arrays without object-indexing it', () => {
+    const params = serializeBracketQuery({
+      searchFields: {
+        AND: [{ id: { equals: { $field: 'organization.id' } } }],
+        bad: { in: [{ $field: 'other' }] },
+      },
+    });
+    expect(params.get('searchFields[AND][0][id][equals][@]')).toBe('organization.id');
+    expect(params.get('searchFields[bad][in][@]')).toBe('other');
+  });
+});

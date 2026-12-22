@@ -13,7 +13,7 @@ export const RELATION_OPERATORS = ['some', 'every', 'none', 'is', 'isNot'] as co
 // enclosing AND and flattens into it, OR is not and must stay one condition.
 export const COMBINATOR_OPERATORS = ['AND', 'OR'] as const;
 
-export const ARRAY_FIELD_OPERATORS = ['in', 'notIn'] as const;
+export const ARRAY_FIELD_OPERATORS = ['in', 'notIn', 'hasSome', 'hasEvery'] as const;
 
 export const SCALAR_FIELD_OPERATORS = [
   'contains',
@@ -25,7 +25,14 @@ export const SCALAR_FIELD_OPERATORS = [
   'startsWith',
   'endsWith',
   'not',
+  'has',
+  'isEmpty',
 ] as const;
+
+// Scalar/enum operators that accept a same-model field reference (`[@]`).
+// Pattern operators (`contains`/`startsWith`/`endsWith`) are excluded because Prisma compiles
+// field-reference pattern filters to LIKE where the referenced field's `%`/`_` act as wildcards.
+export const FIELD_REFERENCE_OPERATORS = ['equals', 'not', 'lt', 'lte', 'gt', 'gte'] as const;
 
 // PostgreSQL trigram similarity operators (`%` and `<%`). A searchable String column accepts them
 // when it has a `gin_trgm_ops` GIN index (`hasTrigramIndex` in @template/db).
@@ -56,6 +63,7 @@ export type RelationOperator = (typeof RELATION_OPERATORS)[number];
 export type CombinatorOperator = (typeof COMBINATOR_OPERATORS)[number];
 export type ArrayFieldOperator = (typeof ARRAY_FIELD_OPERATORS)[number];
 export type ScalarFieldOperator = (typeof SCALAR_FIELD_OPERATORS)[number];
+export type FieldReferenceOperator = (typeof FIELD_REFERENCE_OPERATORS)[number];
 export type TrigramFieldOperator = (typeof TRIGRAM_FIELD_OPERATORS)[number];
 export type FieldOperator = (typeof FIELD_OPERATORS)[number];
 export type JsonFieldOperator = (typeof JSON_FIELD_OPERATORS)[number];
@@ -63,11 +71,23 @@ export type JsonFieldOperator = (typeof JSON_FIELD_OPERATORS)[number];
 export const isArrayFieldOperator = (op: string): op is ArrayFieldOperator =>
   (ARRAY_FIELD_OPERATORS as readonly string[]).includes(op);
 
+export const isFieldOperator = (op: string): op is FieldOperator =>
+  (FIELD_OPERATORS as readonly string[]).includes(op);
+
+export const isFieldReferenceOperator = (op: string): op is FieldReferenceOperator =>
+  (FIELD_REFERENCE_OPERATORS as readonly string[]).includes(op);
+
 export const isTrigramFieldOperator = (op: string): op is TrigramFieldOperator =>
   (TRIGRAM_FIELD_OPERATORS as readonly string[]).includes(op);
 
 export const isRelationOperator = (op: string): op is RelationOperator =>
   (RELATION_OPERATORS as readonly string[]).includes(op);
+
+export const stripRelationOperators = (path: string): string =>
+  path
+    .split('.')
+    .filter((segment) => !isRelationOperator(segment))
+    .join('.');
 
 export const isCombinator = (op: string): op is CombinatorOperator =>
   (COMBINATOR_OPERATORS as readonly string[]).includes(op);

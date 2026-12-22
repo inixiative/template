@@ -1,21 +1,25 @@
 import { describe, expect, it } from 'bun:test';
-import { coerceValueForField } from '#/lib/prisma/coerceValue';
+import { coerceBooleanValue, coerceValueForField } from '#/lib/prisma/coerceValue';
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
 describe('coerceValueForField', () => {
-  describe('pass-through types', () => {
-    it('returns string values unchanged', () => {
+  describe('String and enum types', () => {
+    it('returns string values unchanged and rejects non-strings', () => {
       expect(coerceValueForField(scalarField('String'), 'foo')).toBe('foo');
       expect(coerceValueForField(scalarField('String'), '')).toBe('');
+      expect(() => coerceValueForField(scalarField('String'), 123)).toThrow(/Cannot coerce/);
     });
 
-    it('returns enum values unchanged (Prisma validates at query time)', () => {
+    it('returns string enum values unchanged and rejects non-strings', () => {
       expect(
         coerceValueForField(enumField('PlatformRole', ['user', 'superadmin']), 'superadmin'),
       ).toBe('superadmin');
       expect(
         coerceValueForField(enumField('PlatformRole', ['user', 'superadmin']), 'not-a-real-role'),
       ).toBe('not-a-real-role');
+      expect(() =>
+        coerceValueForField(enumField('PlatformRole', ['user', 'superadmin']), 123),
+      ).toThrow(/Cannot coerce/);
     });
   });
 
@@ -30,9 +34,11 @@ describe('coerceValueForField', () => {
       expect(coerceValueForField(scalarField('Int'), 99)).toBe(99);
     });
 
-    it('throws on non-numeric inputs', () => {
+    it('throws on non-numeric or blank inputs', () => {
       expect(() => coerceValueForField(scalarField('Int'), 'abc')).toThrow(/Cannot coerce/);
       expect(() => coerceValueForField(scalarField('Int'), 'NaN')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Int'), '')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Int'), '   ')).toThrow(/Cannot coerce/);
     });
 
     it('rejects non-integer floats (Prisma Int would error at query time)', () => {
@@ -60,8 +66,38 @@ describe('coerceValueForField', () => {
       expect(coerceValueForField(scalarField('Float'), '42')).toBe(42);
     });
 
-    it('throws on non-numeric inputs', () => {
+    it('throws on non-numeric or blank inputs', () => {
       expect(() => coerceValueForField(scalarField('Float'), 'abc')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Float'), '')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Float'), '   ')).toThrow(/Cannot coerce/);
+    });
+  });
+
+  describe('Decimal', () => {
+    it('accepts decimal strings and finite numbers without losing precision', () => {
+      expect(coerceValueForField(scalarField('Decimal'), '12.34567890123456789')).toBe(
+        '12.34567890123456789',
+      );
+      expect(coerceValueForField(scalarField('Decimal'), '-0.5')).toBe('-0.5');
+      expect(coerceValueForField(scalarField('Decimal'), 42.25)).toBe(42.25);
+    });
+
+    it('rejects non-decimal strings and non-finite numbers', () => {
+      expect(() => coerceValueForField(scalarField('Decimal'), 'abc')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Decimal'), '')).toThrow(/Cannot coerce/);
+      expect(() => coerceValueForField(scalarField('Decimal'), Number.POSITIVE_INFINITY)).toThrow(
+        /Cannot coerce/,
+      );
+    });
+  });
+
+  describe('coerceBooleanValue', () => {
+    it('coerces booleans and boolean strings and rejects invalid values', () => {
+      expect(coerceBooleanValue(true)).toBe(true);
+      expect(coerceBooleanValue(false)).toBe(false);
+      expect(coerceBooleanValue('true')).toBe(true);
+      expect(coerceBooleanValue('false')).toBe(false);
+      expect(() => coerceBooleanValue('yes')).toThrow(/Cannot coerce/);
     });
   });
 

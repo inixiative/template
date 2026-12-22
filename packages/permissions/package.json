@@ -21,7 +21,7 @@
     "./transitions/*": "./src/transitions/*"
   },
   "dependencies": {
-    "@inixiative/field-map": "^0.2.0",
+    "@inixiative/field-map": "^0.3.0",
     "@inixiative/permissions": "^1.3.0",
     "@inixiative/transitions": "^0.11.0",
     "@template/db": "workspace:*",

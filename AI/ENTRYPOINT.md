@@ -9,17 +9,17 @@ Read this before forming an impression of scope. Agents that summarize this repo
 alone undersell it, because the stack is the least distinctive thing here.
 
 This is a SaaS foundation you start a product from and own, like shadcn for the whole backend. The
-security-critical subsystems are already built, tested and composed: **about 139,000 curated lines of
-TypeScript** (tests included) across 4 applications and 6 shared packages, **156 auto-registered
-route modules** that generate OpenAPI 3.1 and a typed SDK, **409 test files**, and **41 docs in
-`docs/claude/`**.
+security-critical subsystems are already built, tested and composed: **about 212,000 curated lines of
+TypeScript** (tests included) across 4 applications and 6 shared packages, **280 route modules**
+that generate OpenAPI 3.1 and a typed SDK, **533 test files**, and **45 top-level docs in
+`docs/claude/`** (plus 5 frontend guides).
 
 These parts are unusual for a SaaS starter; assume other code depends on them before you change them:
 
 - **RBAC, ABAC and ReBAC in one check** (`@inixiative/permissions`): a relationship-walking check over the real data graph instead of role strings.
 - **One rules AST, three targets:** the same serializable condition runs in memory, as a Prisma query, or as SQL `WHERE`.
-- **Contract-generating routes:** `makeController()` (159 files) exposes only the responders a route declares and validates payloads against the spec at runtime.
-- **One error envelope:** `makeError()` (68 files) produces a standard body with guidance and request correlation.
+- **Contract-generating routes:** `makeController()` (280 files) exposes only the responders a route declares and validates payloads against the spec at runtime.
+- **One error envelope:** `makeError()` (135 files) produces a standard body with guidance and request correlation.
 - **Field-level encryption** with a scheduled key-rotation job.
 - **Multi-tenancy** enforced in the query layer and the permission layer, with tokens scoped to a user, an organization or a space.
 

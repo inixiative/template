@@ -75,7 +75,8 @@ const assertSubstitutes = (entries: Record<string, EmailEntry>): Record<string, 
       );
     }
   }
-  return entries;
+  // why: a slug is user input; a null prototype keeps `constructor` and friends unregistered.
+  return Object.assign(Object.create(null), entries);
 };
 
 export const emailTemplateRegistry: Record<string, EmailEntry> = assertSubstitutes({

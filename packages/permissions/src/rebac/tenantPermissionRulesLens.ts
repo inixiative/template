@@ -48,6 +48,8 @@ const resourcesATenantMayExtend: Partial<
   Artifact: { omits: ['own', 'delete'] },
   Contact: { omits: ['own'] },
   Segment: { omits: ['own'] },
+  EmailTemplate: { omits: ['own'] },
+  EmailComponent: { omits: ['own'] },
   // why: an organization opens its spaces to read or operate; `manage` is what minting a space's
   // tokens, writing its members' roles and creating its integrations ask
   Space: { picks: ['read', 'operate'] },

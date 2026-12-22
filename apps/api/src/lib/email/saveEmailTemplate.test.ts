@@ -38,8 +38,8 @@ const saveFor = (organizationId: string, body: string) =>
     slug: `owned-${++seq}`,
     name: 'owned',
     subject: 's',
-    kind: 'system',
-    mjml: mjml(body),
+    kind: 'activity',
+    mjml: mjml(`${body} {{system.unsubscribeUrl}}`),
     ownerModel: 'Organization',
     organizationId,
   });

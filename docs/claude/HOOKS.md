@@ -128,6 +128,7 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 | `auditLog` | Immutable audit trail of all mutations on enabled models |
 | `cache` | Marks the keys a mutation invalidates in the transaction's cache overlay; cleared at commit |
 | `contactRules` | Per-type Contact validation + canonicalization (registry-driven) |
+| `emailTemplateSlugReservation` | Keeps `admin` email template slugs disjoint from `default` and tenant tiers across writes (`apps/api/src/hooks/emailTemplateSlugReservation/hook.ts`), batching `db.findForUpdate` over sorted slugs |
 | `entitlementLens` | On `Entitlement` (`create`, `createManyAndReturn`, `upsert`'s create): a `lens` must be a valid json-rules narrowing over the resource's base lens that never hides `id` (422 otherwise), whoever writes it ([PERMISSIONS.md](PERMISSIONS.md#lenses-keep-id-paths-merge-by-id)) |
 | `fullDelegate` | On `Token` and `Integration`: a row written `full` gets `role: null` before the write, and its not-deleted entitlement rows are tombstoned after it. On `Entitlement`, a create whose target is a `full` delegate is refused (422 `full takes no entitlements`), whoever writes it |
 | `immutableFields` | Strips immutable fields (FKs, `id`, `createdAt`) from updates, and refuses (422) an update that names a `refuse` field or changes a `refuseOnceSet` path that holds a value |

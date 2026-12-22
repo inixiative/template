@@ -33,8 +33,7 @@ All references are in the `@inixiative/json-rules` repo.
 
 - `matches` / `notMatches` (regex) — not supported. (`test/toPrisma.test.ts`)
 - `dayIn` / `dayNotIn` — not supported. (`test/toPrisma.test.ts`)
-- `path: '$.field'` column-to-column comparisons — not supported in a Prisma
-  `WHERE`. (`test/toPrisma.test.ts`)
+- `path: '$.field'` column-to-column comparisons — same-model, same-type scalar/enum/`DateTime` comparisons now compile via `{ __field }` → `prisma.<model>.fields.<column>` (resolved by `executePrismaPlan`), and cross-numeric/offset/CI/list-membership/same-hop comparisons compile under opt-in PostgreSQL `rawWhere` mode; cross-table hops, `$$.` enclosing scopes, and `Json` column compares remain unsupported in a Prisma `WHERE`. (`test/rails.columnRef.test.ts`, `test/toPrisma.rawWhere.pglite.test.ts`)
 - aggregate rules with `notBetween` — not supported. (`test/aggregate.test.ts`)
 - aggregate rules over JSON / native-stored arrays — not supported; use `toSql()`
   or `check()`. (`test/aggregate.test.ts`, `test/toSql.mapaware.test.ts`)

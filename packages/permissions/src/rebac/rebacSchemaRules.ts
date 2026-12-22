@@ -6,7 +6,7 @@
  */
 import { type Condition, Operator } from '@inixiative/json-rules';
 import { makeKindRules, ruleFieldEqualsPath } from '@inixiative/permissions';
-import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
+import { ActorModel, schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
 
@@ -24,6 +24,12 @@ export const isNull = (field: string): Condition => ({
 export const rowIsThereAnd = (rowKey: string, ...conditions: Condition[]): ActionRule => ({
   rule: { all: [{ field: rowKey, operator: Operator.exists }, ...conditions] },
 });
+
+export const actorIsAuthenticated: ActionRule = kind.ruleKindIsOneOf(
+  'actor:Acting',
+  'model',
+  Object.values(ActorModel),
+);
 
 export const actorIsUser: ActionRule = kind.ruleKindIsOneOf('actor:Acting', 'model', ['User']);
 
@@ -281,6 +287,17 @@ export const chainedStandardActions = ({ own, manage, operate, read }: StandardR
   manage: { any: ['own', manage] },
   operate: { any: ['manage', operate] },
   read: { any: ['operate', read] },
+});
+
+export const memberOwnedRead: ActionRule = actorMayPerformActionOnOwner('read', '', notMembers);
+
+// The owner walk for rows a member may own: each arm checks the row's own ownerModel, so a member's
+// row is reached by the member and the tenant's owner, never by the tenant's admins.
+export const memberOwnedActions: ResourcePermission['actions'] = chainedStandardActions({
+  own: actorMayPerformActionOnOwner('own', '', notIntegration),
+  manage: integrationAdministering.manage,
+  operate: actorMayPerformActionOnOwner('operate', '', notMembers),
+  read: memberOwnedRead,
 });
 
 const standardActionsFrom = (ruleFor: (action: string) => ActionRule) =>

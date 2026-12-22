@@ -1033,8 +1033,8 @@ A member's non-visibility list (integrations, tokens) is read by the member and 
 `/me/*` routes check their action like any other route; `meResourceMiddleware` loads `actingUser(c)` as the resource, typed `user`. `actingUser(c)` is the request's user (a user JWT or a spoof), or the user of a User-owned token; anything else has no me and gets 401.
 
 ```typescript
-submodelPermission: 'read'     // meReadManyContacts, -Integrations, -WebhookSubscriptions, -Tokens
-submodelPermission: 'create'   // meCreateContact, -Flow, -Integration, -WebhookSubscription
+submodelPermission: 'read'     // meReadManyContacts, -EmailTemplates, -Integrations, -WebhookSubscriptions, -Tokens
+submodelPermission: 'create'   // meCreateContact, -EmailTemplate (+ lens/preview), -Flow, -Integration, -WebhookSubscription
 permission: 'read'             // the other meReadMany*
 permission: 'operate'          // meCreateInquiry, meCreateSegment, meEstimateReachSegment
 ```

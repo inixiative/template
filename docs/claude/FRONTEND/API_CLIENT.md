@@ -100,7 +100,7 @@ export const sentInquiryContextQueries = makeContextQueries<InquiryQueryParams>(
 const slot = sentInquiryContextQueries(tenant.context, { query });
 ```
 
-A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment}ContextQueries.ts`, `lib/inquiries/contextQueries.ts`.
+A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment}ContextQueries.ts`, `packages/ui/src/lib/inquiries/contextQueries.ts`.
 
 ## Optimistic Mutations
 

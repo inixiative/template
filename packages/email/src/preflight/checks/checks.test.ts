@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'bun:test';
 import { imagesHaveAlt } from '@template/email/preflight/checks/imagesHaveAlt';
-import { preheaderPresent } from '@template/email/preflight/checks/preheaderPresent';
+import { previewTextPresent } from '@template/email/preflight/checks/previewTextPresent';
 import { spamTriggerPhrases } from '@template/email/preflight/checks/spamTriggerPhrases';
 import { subjectPresent } from '@template/email/preflight/checks/subjectPresent';
 import { unresolvedLensPaths } from '@template/email/preflight/checks/unresolvedLensPaths';
 import { unsubscribeLinkPresent } from '@template/email/preflight/checks/unsubscribeLinkPresent';
-import type { PreflightInput } from '@template/email/preflight/types';
+import {
+  PREFLIGHT_CODE,
+  PREFLIGHT_CODE_SPECS,
+  type PreflightInput,
+} from '@template/email/preflight/types';
 import { visibleText } from '@template/email/preflight/visibleText';
 import { emailLens } from '@template/email/rules/emailLens';
-import mjml2html from 'mjml';
 
 const input = (over: Partial<PreflightInput> = {}): PreflightInput => ({
   mjml: '<mjml><mj-body></mj-body></mjml>',
@@ -34,17 +37,22 @@ describe('preflight checks', () => {
     expect(subjectPresent(input())).toEqual([]);
   });
 
-  it('flags composed MJML without a real <mj-preview> element as a missing preheader', () => {
-    expect(preheaderPresent(input())[0]?.code).toBe('preheader.missing');
+  it('flags composed MJML with no preview text in its head, an empty or commented-out <mj-preview> included', () => {
+    expect(previewTextPresent(input())[0]?.code).toBe('previewText.missing');
     expect(
-      preheaderPresent(
+      previewTextPresent(
         input({
           mjml: '<mjml><mj-head><!-- <mj-preview>Commented out</mj-preview> --></mj-head></mjml>',
         }),
       )[0]?.code,
-    ).toBe('preheader.missing');
+    ).toBe('previewText.missing');
     expect(
-      preheaderPresent(
+      previewTextPresent(
+        input({ mjml: '<mjml><mj-head><mj-preview> </mj-preview></mj-head></mjml>' }),
+      )[0]?.code,
+    ).toBe('previewText.missing');
+    expect(
+      previewTextPresent(
         input({ mjml: '<mjml><mj-head><mj-preview>Peek</mj-preview></mj-head></mjml>' }),
       ),
     ).toEqual([]);
@@ -65,13 +73,41 @@ describe('preflight checks', () => {
     ).toBe('unsubscribe.missing');
   });
 
-  it('reports each rendered image without alt text, located by its src', () => {
-    const html =
-      '<img src="https://cdn.example/a.png" alt="A"><div><img src="https://cdn.example/b.png"></div><img alt="  " src="https://cdn.example/c.png">';
-    const findings = imagesHaveAlt(input({ html }));
+  it('reports each MJML and HTML source image without alt text with its source range', () => {
+    const mjml = [
+      '<mjml><mj-head><mj-attributes><img src="https://cdn.example/head.png" /></mj-attributes></mj-head>',
+      '<mj-body><mj-section><mj-column>',
+      '<mj-image src="https://cdn.example/a.png" alt="A" />',
+      '<mj-image src="https://cdn.example/b.png" />',
+      '<mj-carousel><mj-carousel-image src="https://cdn.example/c.png" alt="  " /></mj-carousel>',
+      '<mj-social><mj-social-element name="github" src="  " /></mj-social>',
+      '<mj-text><img src="https://cdn.example/d.png"></mj-text>',
+      '<mj-raw><img src="https://cdn.example/raw.png"></mj-raw>',
+      '</mj-column></mj-section></mj-body></mjml>',
+    ].join('');
+    const findings = imagesHaveAlt(input({ mjml }));
     expect(findings.map((finding) => finding.location)).toEqual([
       'https://cdn.example/b.png',
       'https://cdn.example/c.png',
+      'github',
+      'https://cdn.example/d.png',
+      'https://cdn.example/raw.png',
+    ]);
+    expect(
+      imagesHaveAlt(
+        input({ mjml: '<mjml><mj-body /><img src="https://cdn.example/after.png"></mjml>' }),
+      ),
+    ).toEqual([]);
+    expect(
+      findings.map((finding) =>
+        finding.ranges?.[0] ? mjml.slice(finding.ranges[0].from, finding.ranges[0].to) : null,
+      ),
+    ).toEqual([
+      '<mj-image src="https://cdn.example/b.png" />',
+      '<mj-carousel-image src="https://cdn.example/c.png" alt="  " />',
+      '<mj-social-element name="github" src="  " />',
+      '<img src="https://cdn.example/d.png">',
+      '<img src="https://cdn.example/raw.png">',
     ]);
     expect(
       findings.every(
@@ -80,15 +116,15 @@ describe('preflight checks', () => {
     ).toBe(true);
   });
 
-  it('flags an MJML image with no alt, because the renderer emits alt="" for it', async () => {
-    const { html } = await mjml2html(
-      '<mjml><mj-body><mj-section><mj-column><mj-image src="https://cdn.example/hero.png" /></mj-column></mj-section></mj-body></mjml>',
-      { validationLevel: 'skip' },
-    );
+  it('ignores commented-out images', () => {
+    const mjml = `<mjml>
+      <mj-body><mj-section><mj-column>
+        <mj-image src="https://cdn.example/present.png" alt="Logo" />
+        <!-- <mj-image src="https://cdn.example/commented.png" /> -->
+      </mj-column></mj-section></mj-body>
+    </mjml>`;
 
-    expect(imagesHaveAlt(input({ html })).map((finding) => finding.code)).toEqual([
-      'image.alt.missing',
-    ]);
+    expect(imagesHaveAlt(input({ mjml }))).toEqual([]);
   });
 
   it('asks the lens whether each field path resolves, and is silent without a lens', () => {
@@ -149,5 +185,11 @@ describe('preflight checks', () => {
     expect(
       visibleText('<style>p{}</style><p>Hello&nbsp;<b>there</b> &amp; you</p><script>1</script>'),
     ).toBe('Hello there & you');
+  });
+
+  it('lists every PREFLIGHT_CODE in PREFLIGHT_CODE_SPECS without duplicates', () => {
+    const specCodes = PREFLIGHT_CODE_SPECS.map((spec) => spec.code);
+    expect(new Set(specCodes).size).toBe(specCodes.length);
+    expect(new Set(specCodes)).toEqual(new Set(Object.values(PREFLIGHT_CODE)));
   });
 });
