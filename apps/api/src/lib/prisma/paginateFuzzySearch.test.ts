@@ -12,7 +12,7 @@ import { get, parseErrorBody, parseSuccessBody } from '#tests/utils/request';
 
 const route = readRoute({
   model: Modules.user,
-  action: 'trigramSearchProbe',
+  action: 'fuzzySearchProbe',
   skipId: true,
   many: true,
   paginate: true,
@@ -24,7 +24,7 @@ const route = readRoute({
   responseSchema: z.object({ id: z.string() }),
 });
 
-describe('paginate — trigram search on a list route', () => {
+describe('paginate — fuzzy search on a list route', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let alexander: User;
   let brigitte: User;
@@ -44,7 +44,7 @@ describe('paginate — trigram search on a list route', () => {
     ({ fetch } = createTestApp({ mount: [(app) => app.openapi(route, controller)] }));
   });
 
-  const search = (query: string) => fetch(get(`/trigramSearchProbe?${query}`));
+  const search = (query: string) => fetch(get(`/fuzzySearchProbe?${query}`));
   const foundIds = async (query: string) => {
     const response = await search(query);
     expect(response.status).toBe(200);
@@ -52,13 +52,7 @@ describe('paginate — trigram search on a list route', () => {
   };
 
   it('finds a misspelled word', async () => {
-    expect(await foundIds('searchFields[name][wordSimilar]=Hamiltn')).toEqual([alexander.id]);
-  });
-
-  it('finds a misspelled whole value', async () => {
-    expect(await foundIds('searchFields[name][similar]=Alexander%20Hamiltn')).toEqual([
-      alexander.id,
-    ]);
+    expect(await foundIds('searchFields[name][fuzzy]=Hamiltn')).toEqual([alexander.id]);
   });
 
   it('combines it with a nullable list on the same related row', async () => {
@@ -70,21 +64,18 @@ describe('paginate — trigram search on a list route', () => {
     const token = 'searchFields[tokens][some]';
     expect(
       await foundIds(
-        `${token}[name][wordSimilar]=deploymnt&${token}[role][in]=owner&${token}[role][in][:]=null`,
+        `${token}[name][fuzzy]=deploymnt&${token}[role][in]=owner&${token}[role][in][:]=null`,
       ),
     ).toEqual([alexander.id]);
   });
 
   it.each([
-    [
-      'a trigram operator on a column with no trigram index',
-      'searchFields[image][wordSimilar]=Hamiltn',
-    ],
-    ['a blank term', 'searchFields[name][wordSimilar]=%20'],
-    ['a term over 50 characters', `searchFields[name][wordSimilar]=${'a'.repeat(51)}`],
+    ['fuzzy on a column with no trigram index', 'searchFields[image][fuzzy]=Hamiltn'],
+    ['a blank term', 'searchFields[name][fuzzy]=%20'],
+    ['a term over 50 characters', `searchFields[name][fuzzy]=${'a'.repeat(51)}`],
     [
       'a relation operator on a plain field',
-      'searchFields[name][wordSimilar]=Hamiltn&searchFields[name][some]=bad',
+      'searchFields[name][fuzzy]=Hamiltn&searchFields[name][some]=bad',
     ],
   ])('refuses %s', async (_, query) => {
     const response = await search(query);
@@ -93,10 +84,10 @@ describe('paginate — trigram search on a list route', () => {
   });
   const reserved = '__prw_cap_01a296d3-81f1-71ad-9e20-f3d5bd1b41ad';
   it.each([
-    ['as the search term', `searchFields[name][wordSimilar]=${reserved}`],
+    ['as the search term', `searchFields[name][fuzzy]=${reserved}`],
     [
       'beside a search term',
-      `searchFields[name][wordSimilar]=Hamiltn&searchFields[tokens][some][name][equals]=${reserved}`,
+      `searchFields[name][fuzzy]=Hamiltn&searchFields[tokens][some][name][equals]=${reserved}`,
     ],
   ])('answers 400 for a value in prisma-raw-where’s reserved format %s', async (_, query) => {
     const response = await search(query);

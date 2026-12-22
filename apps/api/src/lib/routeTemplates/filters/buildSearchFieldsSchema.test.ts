@@ -222,7 +222,7 @@ describe('buildSearchFieldsSchema — scalar capabilities & mode', () => {
   });
 });
 
-describe('buildSearchFieldsSchema — trigram operators', () => {
+describe('buildSearchFieldsSchema — fuzzy', () => {
   const lens: LensNarrowing = {
     parent: lensFor('User'),
     root: {
@@ -239,19 +239,18 @@ describe('buildSearchFieldsSchema — trigram operators', () => {
     },
   };
 
-  it('advertises similar and wordSimilar only on columns with a trigram index', () => {
+  it('advertises fuzzy only on columns with a trigram index', () => {
     const schema = buildSearchFieldsSchema(lens);
-    expect(schema?.safeParse({ name: { wordSimilar: 'Phil' } }).success).toBe(true);
-    expect(schema?.safeParse({ name: { similar: 'Phil' } }).success).toBe(true);
-    expect(schema?.safeParse({ image: { wordSimilar: 'Phil' } }).success).toBe(false);
+    expect(schema?.safeParse({ name: { fuzzy: 'Phil' } }).success).toBe(true);
+    expect(schema?.safeParse({ image: { fuzzy: 'Phil' } }).success).toBe(false);
     expect(
       schema?.safeParse({
-        organizationUsers: { some: { organization: { name: { wordSimilar: 'Acme' } } } },
+        organizationUsers: { some: { organization: { name: { fuzzy: 'Acme' } } } },
       }).success,
     ).toBe(true);
     expect(
       schema?.safeParse({
-        contacts: { some: { subtype: { wordSimilar: 'work' } } },
+        contacts: { some: { subtype: { fuzzy: 'work' } } },
       }).success,
     ).toBe(false);
   });

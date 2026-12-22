@@ -2,10 +2,10 @@ import { type FieldEntry, own } from '@inixiative/field-map';
 import { type FieldMapEntry, NUMERIC_KINDS } from '@inixiative/json-rules';
 import { dialect } from '@template/db/lens';
 import {
+  FUZZY_OPERATOR,
   isArrayFieldOperator,
   isFieldReferenceOperator,
   type JsonFieldOperator,
-  TRIGRAM_FIELD_OPERATORS,
 } from '@template/shared/bracketQuery';
 import { keyBy, mapValues } from 'lodash-es';
 
@@ -19,7 +19,7 @@ import { keyBy, mapValues } from 'lodash-es';
 export type FieldValueType = 'string' | 'number' | 'boolean' | 'enum';
 
 export type OperatorOperand = {
-  readonly valueKind: 'field' | 'boolean' | 'trigramTerm';
+  readonly valueKind: 'field' | 'boolean' | 'fuzzyTerm';
   readonly cardinality: 'one' | 'many';
   readonly acceptsNull: boolean;
   readonly acceptsNullElement: boolean;
@@ -90,16 +90,13 @@ const LIST_OPERATORS: Readonly<Record<string, OperatorOperand>> = {
   isEmpty: listOperand({ valueKind: 'boolean' }),
 };
 
-const TRIGRAM_OPERANDS: Readonly<Record<string, OperatorOperand>> = mapValues(
-  keyBy(TRIGRAM_FIELD_OPERATORS),
-  (): OperatorOperand => ({
-    valueKind: 'trigramTerm',
-    cardinality: 'one',
-    acceptsNull: false,
-    acceptsNullElement: false,
-    acceptsFieldReference: false,
-  }),
-);
+const FUZZY_OPERAND: OperatorOperand = {
+  valueKind: 'fuzzyTerm',
+  cardinality: 'one',
+  acceptsNull: false,
+  acceptsNullElement: false,
+  acceptsFieldReference: false,
+};
 
 type FieldFilterCapabilityOptions = {
   readonly trigramIndexed?: boolean;
@@ -184,7 +181,7 @@ export const fieldFilterCapability = (
     valueType,
     operators:
       field.type === 'String' && options.trigramIndexed
-        ? { ...operators, ...TRIGRAM_OPERANDS }
+        ? { ...operators, [FUZZY_OPERATOR]: FUZZY_OPERAND }
         : operators,
     bare: {
       operator: field.type === 'String' ? 'contains' : 'equals',

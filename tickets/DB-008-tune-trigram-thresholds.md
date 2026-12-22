@@ -5,28 +5,42 @@
 **Priority**: Low
 **Created**: 2026-12-22
 **Updated**: 2026-12-22
-**Related**: template #391 (`similar` and `wordSimilar`), `docs/claude/DATABASE.md` § Trigram Search Indexes
+**Related**: template #391 (the `fuzzy` operator), `docs/claude/DATABASE.md` § Trigram Search Indexes
 
 ---
 
 ## Why this waits
 
-Aron, 2026-12-22: no similarity thresholds for the MVP, "too much scope". `similar` and
-`wordSimilar` use Postgres's defaults, and nothing in the repo sets them.
+Aron, 2026-12-22: no similarity thresholds for the MVP, "too much scope". `fuzzy`
+uses Postgres's default, and nothing in the repo sets it.
 
 Bring it back when a real search misses names people expect to find.
 
 ## Problem
 
-`pg_trgm` decides a match by two cut-offs: 0.3 for `similar` (`%`) and 0.6 for `wordSimilar`
-(`<%`). The defaults are strict on short words: "Micheal" does not find "Michael".
+`fuzzy` is Postgres's word similarity (`<%`), which counts a match at 0.6 or above. That is strict
+on short words. Measured on 2026-12-22:
+
+| Typed | Stored | Score | Found |
+|---|---|---|---|
+| Hamiltn | Alexander Hamilton | 0.75 | yes |
+| phil@exmaple.com | phil@example.com | 0.62 | yes |
+| acne corp | Acme Corp | 0.54 | no |
+| Micheal | Michael | 0.50 | no |
+| Jon | John | 0.50 | no |
+| Hamilton | Hampton | 0.42 | no, rightly |
+| Smtih | Smith | 0.33 | no |
+
+#391 first had a second operator for whole-value similarity (`%`). It catches "Micheal" for a bare
+"Michael", but it also takes Hampton for Hamilton, and nobody would know which of the two to pick,
+so `fuzzy` is the only one.
 
 ## Before choosing a number
 
 1. Take a route where people report misses, and collect the terms they typed with the rows they
    wanted.
-2. Measure misses and false matches at several cut-offs on that data. About 0.5 for `wordSimilar`
-   has worked elsewhere; it is a starting point, not an answer.
+2. Measure misses and false matches at several cut-offs on that data. About 0.5 has
+   worked elsewhere; it is a starting point, not an answer.
 3. Measure the cost too: a lower cut-off makes the index pass more rows to score.
 
 ## Where the setting could live
@@ -43,5 +57,5 @@ One value for the whole app, in one place. The open question is how it reaches P
 
 ## Done when
 
-- The chosen cut-offs come with the measurement behind them.
-- A test reads them back from a live connection.
+- The chosen cut-off comes with the measurement behind it.
+- A test reads it back from a live connection.

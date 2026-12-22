@@ -172,6 +172,7 @@ export {
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
 export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
+export { fuzzyFieldFilter } from './utils/fuzzyFieldFilter';
 export { hasTrigramIndex } from './utils/hasTrigramIndex';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
@@ -230,7 +231,6 @@ export {
   tenantRowsAbove,
   tenantRowsOnSides,
 } from './utils/tenantRowsAbove';
-export { trigramFieldFilter } from './utils/trigramFieldFilter';
 export { type NodeContext, type NodeScope, walkWhere } from './utils/whereWalker';
 export { assertRuleReferencesExist } from './validations/assertRuleReferencesExist';
 export {

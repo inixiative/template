@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
 import { isRawWhereClient, isRawWhereLeaf } from '@inixiative/prisma-raw-where';
-import { db, fingerprintRawWhereLeaves, hasTrigramIndex, trigramFieldFilter } from '@template/db';
+import { db, fingerprintRawWhereLeaves, fuzzyFieldFilter, hasTrigramIndex } from '@template/db';
 import { createContact, createUser } from '@template/db/test/factories';
 import { cleanupTouchedTables } from '@template/db/test/testTracker';
 
@@ -78,7 +78,7 @@ describe('pg_trgm extension and trigram indexes', () => {
     expect(matchedUsers.map((row) => row.id)).toEqual([user.id]);
   });
 
-  it('executes trigramFieldFilter (wordSimilar and similar) through withRawWhere including 2VL NULL negation', async () => {
+  it('executes fuzzyFieldFilter through withRawWhere including 2VL NULL negation', async () => {
     expect(isRawWhereClient(db, 'postgres')).toBe(true);
 
     const { entity: phil } = await createUser({
@@ -102,35 +102,19 @@ describe('pg_trgm extension and trigram indexes', () => {
 
     const userIds = [phil.id, other.id, unnamed.id];
 
-    const wordSimilarUsers = await db.user.findMany({
+    const fuzzyUsers = await db.user.findMany({
       where: {
         id: { in: userIds },
-        name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alexandr'),
+        name: fuzzyFieldFilter('User', 'name', 'Alexandr'),
       },
     });
-    expect(wordSimilarUsers.map((row) => row.id)).toEqual([phil.id]);
-
-    const shortWordOnFullSimilar = await db.user.findMany({
-      where: {
-        id: { in: userIds },
-        name: trigramFieldFilter('User', 'name', 'similar', 'Phil'),
-      },
-    });
-    expect(shortWordOnFullSimilar).toEqual([]);
-
-    const fullStringSimilarUsers = await db.user.findMany({
-      where: {
-        id: { in: userIds },
-        name: trigramFieldFilter('User', 'name', 'similar', 'Phil Alexandr Smith'),
-      },
-    });
-    expect(fullStringSimilarUsers.map((row) => row.id)).toEqual([phil.id]);
+    expect(fuzzyUsers.map((row) => row.id)).toEqual([phil.id]);
 
     // Under NOT, nullable `name: null` row MUST be included (2VL via `IS TRUE`).
     const negatedUsers = await db.user.findMany({
       where: {
         id: { in: userIds },
-        NOT: { name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alexandr') },
+        NOT: { name: fuzzyFieldFilter('User', 'name', 'Alexandr') },
       },
     });
     expect(negatedUsers.map((row) => row.id).sort()).toEqual([other.id, unnamed.id].sort());
@@ -138,21 +122,20 @@ describe('pg_trgm extension and trigram indexes', () => {
     const relationMatchedContacts = await db.contact.findMany({
       where: {
         id: contact.id,
-        user: { name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alexandr') },
+        user: { name: fuzzyFieldFilter('User', 'name', 'Alexandr') },
       },
     });
     expect(relationMatchedContacts.map((row) => row.id)).toEqual([contact.id]);
   });
 
-  it('refuses columns with no trigram index in trigramFieldFilter and fingerprints rawWhere filters deterministically', () => {
-    expect(() => trigramFieldFilter('User', 'image', 'wordSimilar', 'Phil')).toThrow(
+  it('refuses columns with no trigram index in fuzzyFieldFilter and fingerprints rawWhere filters deterministically', () => {
+    expect(() => fuzzyFieldFilter('User', 'image', 'Phil')).toThrow(
       'User.image has no trigram index',
     );
 
-    const firstFilter = trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander');
-    const secondFilter = trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander');
-    const differentTerm = trigramFieldFilter('User', 'name', 'wordSimilar', 'Zoraida');
-    const differentOperator = trigramFieldFilter('User', 'name', 'similar', 'Alxander');
+    const firstFilter = fuzzyFieldFilter('User', 'name', 'Alxander');
+    const secondFilter = fuzzyFieldFilter('User', 'name', 'Alxander');
+    const differentTerm = fuzzyFieldFilter('User', 'name', 'Zoraida');
 
     expect(isRawWhereLeaf(firstFilter)).toBe(true);
     expect(firstFilter).not.toBe(secondFilter);
@@ -161,9 +144,6 @@ describe('pg_trgm extension and trigram indexes', () => {
     );
     expect(fingerprintRawWhereLeaves({ name: firstFilter })).not.toEqual(
       fingerprintRawWhereLeaves({ name: differentTerm }),
-    );
-    expect(fingerprintRawWhereLeaves({ name: firstFilter })).not.toEqual(
-      fingerprintRawWhereLeaves({ name: differentOperator }),
     );
   });
 });

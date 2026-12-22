@@ -3,9 +3,9 @@ import type { LensNarrowing } from '@inixiative/json-rules';
 import {
   db,
   fingerprintRawWhereLeaves,
+  fuzzyFieldFilter,
   Prisma,
   RawWhereError,
-  trigramFieldFilter,
 } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
@@ -577,9 +577,9 @@ describe('buildWhereClause', () => {
     });
 
     it.each([
-      ['an operator of the field beside it', { similar: 'Phil', some: { name: 'x' } }],
+      ['an operator of the field beside it', { fuzzy: 'Phil', some: { name: 'x' } }],
       ['a relation operator without conditions', { some: 'bad' }],
-      ['both, on a plain field', { similar: 'Phil', some: 'bad' }],
+      ['both, on a plain field', { fuzzy: 'Phil', some: 'bad' }],
     ])('refuses %s instead of dropping the filter', (_, tokens) => {
       const root = { picks: ['name'], relations: { tokens: { picks: ['name'] } } };
       for (const field of ['tokens', 'name'])
@@ -1105,8 +1105,8 @@ describe('buildWhereClause', () => {
     });
   });
 
-  describe('trigram operators on trigram-indexed columns', () => {
-    const TRIGRAM_LENS: LensNarrowing = {
+  describe('fuzzy on trigram-indexed columns', () => {
+    const FUZZY_LENS: LensNarrowing = {
       parent: lensFor('User'),
       root: {
         picks: ['name', 'email', 'image'],
@@ -1116,47 +1116,47 @@ describe('buildWhereClause', () => {
       },
     };
 
-    it('lists similar and wordSimilar as valid operators of a trigram-indexed column', () => {
+    it('lists fuzzy as a valid operator of a trigram-indexed column', () => {
       expect(() =>
         buildWhereClause({
-          filterLens: TRIGRAM_LENS,
+          filterLens: FUZZY_LENS,
           searchFields: { name: { gt: 'Alxander' } },
         }),
-      ).toThrow(/Operator 'gt' is not valid for field 'name'.*Valid:.*similar, wordSimilar/);
+      ).toThrow(/Operator 'gt' is not valid for field 'name'.*Valid:.*fuzzy/);
     });
 
-    it('rejects trigram operators on columns with no trigram index, even for superadmin', () => {
+    it('rejects fuzzy on columns with no trigram index, even for superadmin', () => {
       expect(() =>
         buildWhereClause({
-          filterLens: TRIGRAM_LENS,
-          searchFields: { image: { wordSimilar: 'Phil' } },
+          filterLens: FUZZY_LENS,
+          searchFields: { image: { fuzzy: 'Phil' } },
           skipFieldValidation: true,
         }),
-      ).toThrow(/Operator 'wordSimilar' is not valid for field 'image'/);
+      ).toThrow(/Operator 'fuzzy' is not valid for field 'image'/);
       expect(() =>
         buildWhereClause({
-          filterLens: TRIGRAM_LENS,
-          searchFields: { contacts: { some: { subtype: { wordSimilar: 'Work' } } } },
+          filterLens: FUZZY_LENS,
+          searchFields: { contacts: { some: { subtype: { fuzzy: 'Work' } } } },
           skipFieldValidation: true,
         }),
-      ).toThrow(/Operator 'wordSimilar' is not valid for field 'contacts\.subtype'/);
+      ).toThrow(/Operator 'fuzzy' is not valid for field 'contacts\.subtype'/);
     });
 
-    it('compiles trigram operators on root fields, relations, combinators, orNullFields, and combined filters', () => {
+    it('compiles fuzzy on root fields, relations, combinators, orNullFields, and combined filters', () => {
       const rootResult = buildWhereClause({
-        filterLens: TRIGRAM_LENS,
-        searchFields: { name: { wordSimilar: 'Alxander' } },
+        filterLens: FUZZY_LENS,
+        searchFields: { name: { fuzzy: 'Alxander' } },
       });
       expect(fingerprintRawWhereLeaves(rootResult)).toEqual(
         fingerprintRawWhereLeaves({
-          AND: [{ name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander') }],
+          AND: [{ name: fuzzyFieldFilter('User', 'name', 'Alxander') }],
         }),
       );
 
       const relationResult = buildWhereClause({
-        filterLens: TRIGRAM_LENS,
+        filterLens: FUZZY_LENS,
         searchFields: {
-          contacts: { some: { valueKey: { similar: 'phil@example.com', not: 'blocked' } } },
+          contacts: { some: { valueKey: { fuzzy: 'phil@example.com', not: 'blocked' } } },
         },
       });
       expect(fingerprintRawWhereLeaves(relationResult)).toEqual(
@@ -1167,12 +1167,7 @@ describe('buildWhereClause', () => {
                 some: {
                   AND: [
                     {
-                      valueKey: trigramFieldFilter(
-                        'Contact',
-                        'valueKey',
-                        'similar',
-                        'phil@example.com',
-                      ),
+                      valueKey: fuzzyFieldFilter('Contact', 'valueKey', 'phil@example.com'),
                     },
                   ],
                   valueKey: { not: 'blocked' },
@@ -1184,13 +1179,13 @@ describe('buildWhereClause', () => {
       );
 
       const combinedWithNullIn = buildWhereClause({
-        filterLens: TRIGRAM_LENS,
-        searchFields: { name: { wordSimilar: 'Alxander', in: ['Bob', null] } },
+        filterLens: FUZZY_LENS,
+        searchFields: { name: { fuzzy: 'Alxander', in: ['Bob', null] } },
       });
       expect(fingerprintRawWhereLeaves(combinedWithNullIn)).toEqual(
         fingerprintRawWhereLeaves({
           AND: [
-            { name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander') },
+            { name: fuzzyFieldFilter('User', 'name', 'Alxander') },
             { OR: [{ name: { in: ['Bob'] } }, { name: null }] },
           ],
         }),
@@ -1198,10 +1193,10 @@ describe('buildWhereClause', () => {
 
       // Inside OR combinator + orNullFields
       const orAndOrNull = buildWhereClause({
-        filterLens: TRIGRAM_LENS,
+        filterLens: FUZZY_LENS,
         searchFields: {
           OR: {
-            0: { name: { wordSimilar: 'Alxander', not: 'Admin' } },
+            0: { name: { fuzzy: 'Alxander', not: 'Admin' } },
             1: { email: { contains: 'phil' } },
           },
         },
@@ -1215,10 +1210,7 @@ describe('buildWhereClause', () => {
                 {
                   AND: [
                     {
-                      OR: [
-                        { name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander') },
-                        { name: null },
-                      ],
+                      OR: [{ name: fuzzyFieldFilter('User', 'name', 'Alxander') }, { name: null }],
                     },
                     { OR: [{ name: { not: 'Admin' } }, { name: null }] },
                   ],
@@ -1233,7 +1225,7 @@ describe('buildWhereClause', () => {
 
     it('resolves nothing below an unknown path, even a name the root model has', () => {
       const build = (searchFields: BracketQueryRecord) =>
-        buildWhereClause({ filterLens: TRIGRAM_LENS, searchFields, skipFieldValidation: true });
+        buildWhereClause({ filterLens: FUZZY_LENS, searchFields, skipFieldValidation: true });
       const unknownPath = { bogus: { name: { contains: 'a%' } } };
       expect(build(unknownPath)).toEqual({ AND: [unknownPath] });
       expect(() => build({ bogus: { name: { equals: { $field: 'email' } } } })).toThrow(
@@ -1241,7 +1233,7 @@ describe('buildWhereClause', () => {
       );
     });
 
-    it('rejects unknown sibling keys, non-insensitive mode, reserved capability tokens, empty/overlong terms, and a second trigram filter anywhere in the request with 400', () => {
+    it('rejects unknown sibling keys, non-insensitive mode, reserved capability tokens, empty/overlong terms, and a second fuzzy filter anywhere in the request with 400', () => {
       const expect400 = (fn: () => unknown, pattern: RegExp) => {
         try {
           fn();
@@ -1255,8 +1247,8 @@ describe('buildWhereClause', () => {
       expect400(
         () =>
           buildWhereClause({
-            filterLens: TRIGRAM_LENS,
-            searchFields: { name: { wordSimilar: 'Phil', bogusKey: 'x' } },
+            filterLens: FUZZY_LENS,
+            searchFields: { name: { fuzzy: 'Phil', bogusKey: 'x' } },
           }),
         /Operator 'bogusKey' is not valid for field 'name'/,
       );
@@ -1264,25 +1256,25 @@ describe('buildWhereClause', () => {
       expect400(
         () =>
           buildWhereClause({
-            filterLens: TRIGRAM_LENS,
-            searchFields: { name: { wordSimilar: 'Phil', mode: 'default' } },
+            filterLens: FUZZY_LENS,
+            searchFields: { name: { fuzzy: 'Phil', mode: 'default' } },
           }),
         /always case-insensitive/,
       );
 
       expect(() =>
         buildWhereClause({
-          filterLens: TRIGRAM_LENS,
+          filterLens: FUZZY_LENS,
           searchFields: {
-            name: { wordSimilar: '__prw_cap_00000000-0000-4000-8000-000000000001' },
+            name: { fuzzy: '__prw_cap_00000000-0000-4000-8000-000000000001' },
           },
         }),
       ).toThrow(RawWhereError);
       try {
         buildWhereClause({
-          filterLens: TRIGRAM_LENS,
+          filterLens: FUZZY_LENS,
           searchFields: {
-            name: { wordSimilar: '__prw_cap_00000000-0000-4000-8000-000000000001' },
+            name: { fuzzy: '__prw_cap_00000000-0000-4000-8000-000000000001' },
           },
         });
       } catch (err) {
@@ -1293,8 +1285,8 @@ describe('buildWhereClause', () => {
       expect400(
         () =>
           buildWhereClause({
-            filterLens: TRIGRAM_LENS,
-            searchFields: { name: { wordSimilar: '   ' } },
+            filterLens: FUZZY_LENS,
+            searchFields: { name: { fuzzy: '   ' } },
           }),
         /takes a string of 1 to 50 characters/,
       );
@@ -1302,20 +1294,19 @@ describe('buildWhereClause', () => {
       expect400(
         () =>
           buildWhereClause({
-            filterLens: TRIGRAM_LENS,
-            searchFields: { name: { wordSimilar: 'a'.repeat(51) } },
+            filterLens: FUZZY_LENS,
+            searchFields: { name: { fuzzy: 'a'.repeat(51) } },
           }),
         /takes a string of 1 to 50 characters/,
       );
 
       for (const searchFields of [
-        { name: { wordSimilar: 'Phil', similar: 'Phil' } },
-        { OR: { 0: { name: { wordSimilar: 'Phil' } }, 1: { email: { similar: 'phil' } } } },
-        { name: { similar: 'Phil' }, contacts: { some: { valueKey: { similar: 'phil' } } } },
+        { OR: { 0: { name: { fuzzy: 'Phil' } }, 1: { email: { fuzzy: 'phil' } } } },
+        { name: { fuzzy: 'Phil' }, contacts: { some: { valueKey: { fuzzy: 'phil' } } } },
       ]) {
         expect400(
-          () => buildWhereClause({ filterLens: TRIGRAM_LENS, searchFields }),
-          /Too many trigram similarity filters: a request may hold 1/,
+          () => buildWhereClause({ filterLens: FUZZY_LENS, searchFields }),
+          /Too many fuzzy filters: a request may hold 1/,
         );
       }
     });

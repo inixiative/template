@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { type LensNarrowing, matchNothing } from '@inixiative/json-rules';
-import { type AnyDelegate, fingerprintRawWhereLeaves, trigramFieldFilter } from '@template/db';
+import { type AnyDelegate, fingerprintRawWhereLeaves, fuzzyFieldFilter } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { AppError } from '#/lib/errors';
 import { cursorPaginate, paginate } from '#/lib/prisma/paginate';
@@ -188,7 +188,7 @@ describe('paginate — searchPaths', () => {
   });
 });
 
-describe('paginate — trigram search', () => {
+describe('paginate — fuzzy search', () => {
   const lens: LensNarrowing = {
     parent: lensFor('User'),
     root: { picks: ['name', 'email'] },
@@ -197,13 +197,13 @@ describe('paginate — trigram search', () => {
   it('compiles trigram filters on a trigram-indexed column', async () => {
     const captured: Captured = {};
     await paginate(
-      paginateContext(lens, {}, '?searchFields[name][wordSimilar]=Alxander'),
+      paginateContext(lens, {}, '?searchFields[name][fuzzy]=Alxander'),
       capturingDelegate(captured),
     );
 
     expect(fingerprintRawWhereLeaves(captured.findManyArgs?.where)).toEqual(
       fingerprintRawWhereLeaves({
-        name: trigramFieldFilter('User', 'name', 'wordSimilar', 'Alxander'),
+        name: fuzzyFieldFilter('User', 'name', 'Alxander'),
       }),
     );
   });
@@ -214,7 +214,7 @@ describe('paginate — trigram search', () => {
       paginateContext(
         lens,
         { pageSize: 2 },
-        '?searchFields[name][wordSimilar]=Alxander',
+        '?searchFields[name][fuzzy]=Alxander',
       ) as unknown as Parameters<typeof cursorPaginate>[0],
       keysetSeekDelegate(rows),
     );
@@ -225,7 +225,7 @@ describe('paginate — trigram search', () => {
       paginateContext(
         lens,
         { pageSize: 2, cursor: first.pagination.nextCursor },
-        '?searchFields[name][wordSimilar]=Alxander',
+        '?searchFields[name][fuzzy]=Alxander',
       ) as unknown as Parameters<typeof cursorPaginate>[0],
       keysetSeekDelegate(rows),
     );
@@ -236,7 +236,7 @@ describe('paginate — trigram search', () => {
         paginateContext(
           lens,
           { pageSize: 2, cursor: first.pagination.nextCursor },
-          '?searchFields[name][wordSimilar]=Different',
+          '?searchFields[name][fuzzy]=Different',
         ) as unknown as Parameters<typeof cursorPaginate>[0],
         keysetSeekDelegate(rows),
       ),

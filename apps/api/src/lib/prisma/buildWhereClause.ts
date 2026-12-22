@@ -8,28 +8,27 @@ import type { FieldEntry } from '@inixiative/field-map';
 import { fieldAtPath, fieldOf, own } from '@inixiative/field-map';
 import { getLensRoot, type LensNarrowing, projectLens } from '@inixiative/json-rules';
 import {
+  fuzzyFieldFilter,
   hasTrigramIndex,
   isRawWhereLeaf,
   type ModelName,
   toModelName,
-  trigramFieldFilter,
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { dialect, searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import {
   FIELD_REFERENCE_OPERATORS,
+  FUZZY_OPERATOR,
   hasBracketFieldReference,
   isBracketFieldReference,
   isBracketSymbol,
   isCombinator,
   isFieldOperator,
   isRelationOperator,
-  isTrigramFieldOperator,
-  MAX_TRIGRAM_PREDICATES,
-  MAX_TRIGRAM_TERM_LENGTH,
+  MAX_FUZZY_FILTERS,
+  MAX_FUZZY_TERM_LENGTH,
   stripRelationOperators,
-  type TrigramFieldOperator,
 } from '@template/shared/bracketQuery';
 import { castArray, flatMap, isEmpty, map, mapValues, omit, pickBy, size, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
@@ -154,40 +153,39 @@ const wrapBareValue = (
   return { [op]: matchesLiterally(field, op, coerceValueForField(field, value), false) };
 };
 
-type TrigramFilterContext = {
+type FuzzyFilterContext = {
   model: ModelName;
   fieldName: string;
-  trigramFilterCount: { count: number };
+  fuzzyFilterCount: { count: number };
 };
 
-const trigramTermFilter = (
-  operator: TrigramFieldOperator,
+const fuzzyTermFilter = (
   value: BracketQueryPrimitive,
   mode: unknown,
   fieldPath: string,
-  { model, fieldName, trigramFilterCount }: TrigramFilterContext,
+  { model, fieldName, fuzzyFilterCount }: FuzzyFilterContext,
 ): Record<string, unknown> => {
   if (mode === 'default') {
     throw makeError({
       status: 400,
-      message: `Operator '${operator}' on field '${fieldPath}' is always case-insensitive; mode 'default' is not supported.`,
+      message: `Operator '${FUZZY_OPERATOR}' on field '${fieldPath}' is always case-insensitive; mode 'default' is not supported.`,
     });
   }
   const term = typeof value === 'string' ? value.trim() : '';
-  if (!term || term.length > MAX_TRIGRAM_TERM_LENGTH) {
+  if (!term || term.length > MAX_FUZZY_TERM_LENGTH) {
     throw makeError({
       status: 400,
-      message: `Operator '${operator}' on field '${fieldPath}' takes a string of 1 to ${MAX_TRIGRAM_TERM_LENGTH} characters.`,
+      message: `Operator '${FUZZY_OPERATOR}' on field '${fieldPath}' takes a string of 1 to ${MAX_FUZZY_TERM_LENGTH} characters.`,
     });
   }
-  trigramFilterCount.count += 1;
-  if (trigramFilterCount.count > MAX_TRIGRAM_PREDICATES) {
+  fuzzyFilterCount.count += 1;
+  if (fuzzyFilterCount.count > MAX_FUZZY_FILTERS) {
     throw makeError({
       status: 400,
-      message: `Too many trigram similarity filters: a request may hold ${MAX_TRIGRAM_PREDICATES}.`,
+      message: `Too many fuzzy filters: a request may hold ${MAX_FUZZY_FILTERS}.`,
     });
   }
-  return trigramFieldFilter(model, fieldName, operator, term);
+  return fuzzyFieldFilter(model, fieldName, term);
 };
 
 const transformOperatorValue = (
@@ -196,7 +194,7 @@ const transformOperatorValue = (
   value: BracketQueryRecord,
   fieldPath: string,
   fieldReferenceContext: FieldReferenceContext,
-  trigramFilterContext: TrigramFilterContext,
+  fuzzyFilterContext: FuzzyFilterContext,
 ): Record<string, unknown> => {
   const validOps = capability ? Object.keys(capability.operators) : [];
 
@@ -271,8 +269,8 @@ const transformOperatorValue = (
         message: `Operator '${op}' on field '${fieldPath}' does not accept null.`,
       });
     }
-    if (isTrigramFieldOperator(op)) {
-      return trigramTermFilter(op, opValue, value.mode, fieldPath, trigramFilterContext);
+    if (operand.valueKind === 'fuzzyTerm') {
+      return fuzzyTermFilter(opValue, value.mode, fieldPath, fuzzyFilterContext);
     }
     return coerceValueForField(field, opValue);
   });
@@ -326,7 +324,7 @@ const validateAndTransformSearchFields = (
   skipFieldValidation: boolean,
   model: ModelName | undefined,
   enumValuesAt: EnumValuesAt,
-  trigramFilterCount: { count: number },
+  fuzzyFilterCount: { count: number },
   prefix = '',
   depth = 0,
 ): BracketQueryRecord => {
@@ -352,7 +350,7 @@ const validateAndTransformSearchFields = (
           skipFieldValidation,
           model,
           enumValuesAt,
-          trigramFilterCount,
+          fuzzyFilterCount,
           prefix,
           depth + 1,
         ),
@@ -492,7 +490,7 @@ const validateAndTransformSearchFields = (
           skipFieldValidation,
           relatedModel,
           enumValuesAt,
-          trigramFilterCount,
+          fuzzyFilterCount,
           currentPath,
           depth + 1,
         ) as BracketQueryValue;
@@ -535,7 +533,7 @@ const validateAndTransformSearchFields = (
         value,
         currentPath,
         { model, prefix, searchableFields, skipFieldValidation },
-        { model, fieldName: key, trigramFilterCount },
+        { model, fieldName: key, fuzzyFilterCount },
       ) as BracketQueryRecord;
       // why: a raw-where leaf fills a field's whole filter object, so it cannot sit beside other operators.
       const rawWhereLeaves = pickBy(transformedOperators, (operand) => isRawWhereLeaf(operand));
@@ -593,7 +591,7 @@ const validateAndTransformSearchFields = (
       skipFieldValidation,
       relatedModel,
       enumValuesAt,
-      trigramFilterCount,
+      fuzzyFilterCount,
       currentPath,
       depth + 1,
     ) as BracketQueryValue;

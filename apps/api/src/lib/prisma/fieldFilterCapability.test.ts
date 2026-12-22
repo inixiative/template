@@ -126,7 +126,7 @@ describe('fieldFilterCapability', () => {
     expect(fieldFilterCapability(scalarField('Bytes'))).toBeUndefined();
     expect(fieldFilterCapability(relationField('User'))).toBeUndefined();
   });
-  it('adds similar and wordSimilar as trigram terms to a trigram-indexed String column only', () => {
+  it('adds fuzzy to a trigram-indexed String column only', () => {
     const indexed = fieldFilterCapability(scalarField('String'), { trigramIndexed: true });
     if (!indexed || indexed.kind === 'json') throw new Error('expected scalar capability');
     expect(Object.keys(indexed.operators)).toEqual([
@@ -137,11 +137,10 @@ describe('fieldFilterCapability', () => {
       'in',
       'notIn',
       'not',
-      'similar',
-      'wordSimilar',
+      'fuzzy',
     ]);
-    expect(indexed.operators.similar).toEqual({
-      valueKind: 'trigramTerm',
+    expect(indexed.operators.fuzzy).toEqual({
+      valueKind: 'fuzzyTerm',
       cardinality: 'one',
       acceptsNull: false,
       acceptsNullElement: false,
@@ -150,14 +149,14 @@ describe('fieldFilterCapability', () => {
 
     const operatorNames = (capability: ReturnType<typeof fieldFilterCapability>) =>
       capability && capability.kind !== 'json' ? Object.keys(capability.operators) : [];
-    expect(operatorNames(fieldFilterCapability(scalarField('String')))).not.toContain('similar');
+    expect(operatorNames(fieldFilterCapability(scalarField('String')))).not.toContain('fuzzy');
     expect(
       operatorNames(
         fieldFilterCapability({ ...scalarField('String'), isList: true }, { trigramIndexed: true }),
       ),
-    ).not.toContain('similar');
+    ).not.toContain('fuzzy');
     expect(
       operatorNames(fieldFilterCapability(scalarField('Int'), { trigramIndexed: true })),
-    ).not.toContain('similar');
+    ).not.toContain('fuzzy');
   });
 });
