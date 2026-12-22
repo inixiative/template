@@ -31,7 +31,6 @@
 - [Test App](#test-app)
 - [Request Helpers](#request-helpers)
 - [Frontend Testing (happy-dom)](#frontend-testing-happy-dom)
-- [Page Check (Chromium)](#page-check-chromium)
 
 <!-- toc:end -->
 
@@ -70,9 +69,8 @@ One API test run per database: `apps/api/tests/globalSetup.ts` takes a Postgres 
 
 Tests use the in-memory Redis mock, so one process stands in for every instance. Behaviour that
 only exists across processes (shared counters, one subscriber per instance) runs through
-`startWsCluster` (`apps/api/tests/wsInstance/`), which spawns each instance as its own `bun` process
-on a throwaway `redis:7-alpine` container (`apps/api/tests/utils/startThrowawayRedis.ts`). The page
-check uses the same container. Those tests need Docker and fail without it.
+`startWsCluster` (`apps/api/tests/wsInstance/`): it starts a throwaway `redis:7-alpine` container
+and spawns each instance as its own `bun` process. Those tests need Docker and fail without it.
 The container is labelled with the test run's pid; a later run removes any whose run has died, so
 an interrupted run leaves nothing behind.
 
@@ -553,16 +551,3 @@ bun test packages/ui/src
 ```
 
 The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import `@testing-library/react` or other libs — ES module imports are hoisted and those libs evaluate before the DOM exists.
-
----
-
-## Page Check (Chromium)
-
-`tests/e2e/everyNavPageOpens.test.ts` signs in with the seeded logins, then opens every page of the navigation in the built web, admin and superadmin apps, in each context. It fails when a page crashes, does not exist, sends you somewhere else, is refused though the sidebar offers it, or gets an error from the API. A page added to an app's `navConfig` is covered without touching the test.
-
-```bash
-bunx playwright install chromium   # once per machine; bun run setup does it
-bun run build && bun run test:pages
-```
-
-`bun run check` runs it last, on its own: beside the other suites it slows them until tests time out. It needs Docker, and starts its own API on a free port, with its own copy of the test database (`<test database>_pages`) and a throwaway Redis. The browser resolves every address to that API and the built files, so a running dev stack is never touched.

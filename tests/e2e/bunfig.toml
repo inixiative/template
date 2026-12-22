@@ -1,2 +1,0 @@
-[test]
-preload = ["./ownDatabase.ts", "../../scripts/testEnvOverrides.ts"]

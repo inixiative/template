@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import type { Organization, Space, Token, User } from '@template/db/generated/client/client';
+import type {
+  Account,
+  Organization,
+  Space,
+  Token,
+  User,
+} from '@template/db/generated/client/client';
 import type { SeedFile } from '@template/db/prisma/seed';
-import { seeds } from '@template/db/prisma/seeds';
+import { PRIME_USER_PASSWORD, seeds } from '@template/db/prisma/seeds';
 import { isUuidV7 } from '@template/shared/utils';
+import { verifyPassword } from 'better-auth/crypto';
 
 describe('Seed System', () => {
   describe('UUID Validation', () => {
@@ -74,6 +81,19 @@ describe('Seed System', () => {
       expect(emails).toContain('super@inixiative.com');
       expect(emails).toContain('owner@inixiative.com');
       expect(emails).toContain('customer@inixiative.com');
+    });
+
+    test('prime accounts are what better-auth looks up when their user signs in', async () => {
+      const accountSeed = seeds.find((s) => s.model === 'account') as SeedFile<Account> | undefined;
+      const primeAccounts = accountSeed!.records.filter((r) => r.prime);
+      expect(primeAccounts.length).toBeGreaterThan(0);
+
+      for (const { accountId, userId, password } of primeAccounts) {
+        expect(accountId).toBe(userId as string);
+        expect(
+          await verifyPassword({ hash: password as string, password: PRIME_USER_PASSWORD }),
+        ).toBe(true);
+      }
     });
 
     test('prime organization exists', () => {

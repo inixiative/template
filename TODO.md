@@ -125,7 +125,7 @@
   - [ ] CSS variables for dynamic theming
   - [ ] Custom domain mapping
 - [ ] E2E testing
-  - [x] Playwright setup (`tests/e2e/`): every page of the navigation opens
+  - [ ] Playwright setup (`tests/e2e/`)
   - [ ] Critical user flows (signup, login, org creation, context switching)
   - [ ] Permission-gated UI tests
 - [ ] State management
