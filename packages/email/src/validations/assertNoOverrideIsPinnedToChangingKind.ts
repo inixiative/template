@@ -6,24 +6,19 @@
  */
 import { db, polymorphicKeyColumns } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
-import { EmailOwnerModel } from '@template/db/generated/client/enums';
 import { EmailKindValidationError } from '@template/email/errors/EmailKindValidationError';
 import { fetchTemplateInheritedThroughOwnerCascade } from '@template/email/render/fetchTemplateInheritedThroughOwnerCascade';
-import { ownerCascade, ownerScopeOfRow, ownerTierWhere } from '@template/email/render/owner';
-import { isNil, omitBy } from 'lodash-es';
+import { ownerScopeOfRow } from '@template/email/render/owner';
+import { inheritingOwnersWhere } from '@template/email/render/ownerCascadeWhere';
 
 export const assertNoOverrideIsPinnedToChangingKind = async (
   template: EmailTemplate,
 ): Promise<void> => {
-  const tiers = Object.values(EmailOwnerModel).filter((tier) =>
-    ownerCascade(tier).slice(1).includes(template.ownerModel),
-  );
-  if (!tiers.length) return;
-  const ownerKeys = omitBy(ownerTierWhere('EmailTemplate', template), isNil);
+  const inheritingWhere = inheritingOwnersWhere('EmailTemplate', template, { includeSelf: false });
+  if (!inheritingWhere) return;
   const sameSlugRows = await db.emailTemplate.findMany({
     where: {
-      ...ownerKeys,
-      ownerModel: { in: tiers },
+      ...inheritingWhere,
       slug: template.slug,
       locale: template.locale,
       kind: { not: template.kind },

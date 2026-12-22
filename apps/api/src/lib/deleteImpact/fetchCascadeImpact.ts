@@ -4,12 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses infrastructure:prisma
  */
-import {
-  db,
-  type HardDeletedOnTombstone,
-  isRuleReferenceableModel,
-  type ModelName,
-} from '@template/db';
+import { db, isRuleReferenceableModel, type ModelName } from '@template/db';
 import { keyBy, mapValues, uniq } from 'lodash-es';
 import { isRuleReferenceSourceModel } from '#/hooks/ruleReference/surfaces';
 import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
@@ -18,16 +13,7 @@ import { cascadeExemptRelations, childRelations } from '#/hooks/softDeleteCascad
 import { fetchRowsToClose } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 import { type CascadeRow, parentsWhere } from '#/hooks/softDeleteCascade/fkWhere';
 import { cascadeOrder } from '#/hooks/softDeleteCascade/reviveGraph';
-
-const EXCLUDED_IMPACT_MODEL_LIST: readonly HardDeletedOnTombstone[] = [
-  'ArtifactAncestor',
-  'ArtifactEffectivePermission',
-  'ArtifactPlacement',
-  'RuleReference',
-  'WebhookEvent',
-];
-
-const EXCLUDED_IMPACT_MODELS: ReadonlySet<string> = new Set(EXCLUDED_IMPACT_MODEL_LIST);
+import { EXCLUDED_IMPACT_MODELS } from '#/lib/deleteImpact/excludedImpactModels';
 
 const requiredFieldsCache = new Map<string, readonly string[] | null>();
 
@@ -84,7 +70,6 @@ export type CascadeImpact = {
   removed: Record<string, number>;
   closed: Record<string, number>;
   removedRowsByModel: Map<string, CascadeRow[]>;
-  removedIdsByModel: Map<string, Set<string>>;
 };
 
 export const fetchCascadeImpact = async (
@@ -92,7 +77,6 @@ export const fetchCascadeImpact = async (
   rootRow: CascadeRow & { id: string },
 ): Promise<CascadeImpact> => {
   const removedRowsByModel = new Map<string, CascadeRow[]>([[rootModel, [rootRow]]]);
-  const removedIdsByModel = new Map<string, Set<string>>([[rootModel, new Set([rootRow.id])]]);
   const removed: Record<string, number> = {};
   const closed: Record<string, number> = {};
 
@@ -121,11 +105,7 @@ export const fetchCascadeImpact = async (
 
     if (!EXCLUDED_IMPACT_MODELS.has(model)) removed[model] = rows.length;
     removedRowsByModel.set(model, rows);
-    removedIdsByModel.set(
-      model,
-      new Set(rows.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))),
-    );
   }
 
-  return { removed, closed, removedRowsByModel, removedIdsByModel };
+  return { removed, closed, removedRowsByModel };
 };

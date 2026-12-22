@@ -40,6 +40,7 @@ import {
   nextFactorySequenceNumber,
   storeEntitlements,
 } from '@template/db/test';
+import { fetchEmailComponentCandidateDependents } from '#/hooks/ruleReference/fetchEmailComponentCandidateDependents';
 import {
   type CloseOnParentDeleteRule,
   fetchRowsToClose,
@@ -793,5 +794,224 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       degraded: { EmailComponent: 1, EmailTemplate: 1 },
       references: {},
     });
+  });
+
+  it('EmailComponent embeds: tolerates missing and circular component references without throwing', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization });
+
+    // 1) Org component names segmentA and embeds a slug that does not exist anywhere.
+    const { entity: segmentA } = await createSegment(
+      { ownerModel: 'Organization', conditions: acmeEmailRule },
+      { organization },
+    );
+    const missingSlug = `gone-${nextFactorySequenceNumber()}`;
+    const brokenSlug = `broken-${nextFactorySequenceNumber()}`;
+    await createEmailComponent(
+      {
+        slug: brokenSlug,
+        ownerModel: 'Organization',
+        mjml: `<mj-text>${emailInSegmentBlock(segmentA.id)}</mj-text>{{#component:${missingSlug}}}{{/component:${missingSlug}}}`,
+        componentSlugs: [missingSlug],
+      },
+      { organization },
+    );
+    expect(await fetchDeleteImpact('Segment', segmentA)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 1 },
+      references: {},
+    });
+
+    // 2) Org `card` embeds `footer` defined only at Space (healthy in Space scope, missing in Org scope).
+    const { entity: spaceSegment } = await createSegment(
+      { ownerModel: 'Space', conditions: acmeEmailRule },
+      { space },
+    );
+    const spaceOnlyFooterSlug = `space-only-footer-${nextFactorySequenceNumber()}`;
+    const orgCardSlug = `org-card-${nextFactorySequenceNumber()}`;
+    await createEmailComponent(
+      {
+        slug: orgCardSlug,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: `<mj-text>Card</mj-text>{{#component:${spaceOnlyFooterSlug}}}{{/component:${spaceOnlyFooterSlug}}}`,
+        componentSlugs: [spaceOnlyFooterSlug],
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: spaceOnlyFooterSlug,
+        ownerModel: 'Space',
+        mjml: `<mj-text>${emailInSegmentBlock(spaceSegment.id)}</mj-text>`,
+      },
+      { space },
+    );
+    await createEmailTemplate(
+      {
+        slug: `space-uses-org-card-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Space',
+        mjml: wrapEmailMjml(`{{#component:${orgCardSlug}}}{{/component:${orgCardSlug}}}`),
+        componentSlugs: [orgCardSlug],
+      },
+      { space },
+    );
+    expect(await fetchDeleteImpact('Segment', spaceSegment)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 1, EmailTemplate: 1 },
+      references: {},
+    });
+
+    // 3) Cross-scope circular reference: Org `card` embeds `footer` and names cycleSegment; Space overrides `footer` to embed `card`.
+    const { entity: cycleSegment } = await createSegment(
+      { ownerModel: 'Organization', conditions: acmeEmailRule },
+      { organization },
+    );
+    const cycleCardSlug = `cycle-card-${nextFactorySequenceNumber()}`;
+    const cycleFooterSlug = `cycle-footer-${nextFactorySequenceNumber()}`;
+    await createEmailComponent(
+      {
+        slug: cycleFooterSlug,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: '<mj-text>Org footer</mj-text>',
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: cycleCardSlug,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: `<mj-text>${emailInSegmentBlock(cycleSegment.id)}</mj-text>{{#component:${cycleFooterSlug}}}{{/component:${cycleFooterSlug}}}`,
+        componentSlugs: [cycleFooterSlug],
+      },
+      { organization },
+    );
+    await createEmailComponent(
+      {
+        slug: cycleFooterSlug,
+        ownerModel: 'Space',
+        mjml: `<mj-text>Space footer</mj-text>{{#component:${cycleCardSlug}}}{{/component:${cycleCardSlug}}}`,
+        componentSlugs: [cycleCardSlug],
+      },
+      { space },
+    );
+    expect(await fetchDeleteImpact('Segment', cycleSegment)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 2 },
+      references: {},
+    });
+  });
+
+  it('fetchEmailComponentCandidateDependents narrows owner scope across default wrappers without pulling unrelated tenants', async () => {
+    const { entity: org1 } = await createOrganization();
+    const { entity: org2 } = await createOrganization();
+    const { entity: space1 } = await createSpace({}, { organization: org1 });
+
+    // Case 1: Org1 overrides `footer`, `default/layout` embeds `footer`, both Org1 and Org2 templates embed `layout`.
+    const { entity: org1Segment } = await createSegment(
+      { ownerModel: 'Organization', conditions: acmeEmailRule },
+      { organization: org1 },
+    );
+    const footerSlug = `shared-footer-${nextFactorySequenceNumber()}`;
+    const layoutSlug = `shared-layout-${nextFactorySequenceNumber()}`;
+    const { entity: defaultLayout } = await createEmailComponent({
+      slug: layoutSlug,
+      ownerModel: 'default',
+      mjml: `<mj-text>Layout</mj-text>{{#component:${footerSlug}}}{{/component:${footerSlug}}}`,
+      componentSlugs: [footerSlug],
+    });
+    const { entity: org1Footer } = await createEmailComponent(
+      {
+        slug: footerSlug,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: `<mj-text>${emailInSegmentBlock(org1Segment.id)}</mj-text>`,
+      },
+      { organization: org1 },
+    );
+    const { entity: org1Template } = await createEmailTemplate(
+      {
+        slug: `org1-uses-layout-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Organization',
+        mjml: wrapEmailMjml(`{{#component:${layoutSlug}}}{{/component:${layoutSlug}}}`),
+        componentSlugs: [layoutSlug],
+      },
+      { organization: org1 },
+    );
+    const { entity: org2Template } = await createEmailTemplate(
+      {
+        slug: `org2-uses-layout-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Organization',
+        mjml: wrapEmailMjml(`{{#component:${layoutSlug}}}{{/component:${layoutSlug}}}`),
+        componentSlugs: [layoutSlug],
+      },
+      { organization: org2 },
+    );
+
+    const org1Candidates = await fetchEmailComponentCandidateDependents([org1Footer.id]);
+    expect(org1Candidates).toEqual([{ model: 'EmailTemplate', id: org1Template.id }]);
+    expect(org1Candidates.some((c) => c.id === defaultLayout.id)).toBe(false);
+    expect(org1Candidates.some((c) => c.id === org2Template.id)).toBe(false);
+    expect(await fetchDeleteImpact('Segment', org1Segment)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 1, EmailTemplate: 1 },
+      references: {},
+    });
+
+    // Case 2: `default` seed component -> Org1 wrapper -> Space1 template; Org2 has its own unrelated wrapper of the same slug.
+    const defaultSeedSlug = `default-seed-${nextFactorySequenceNumber()}`;
+    const wrapperSlug = `tenant-wrapper-${nextFactorySequenceNumber()}`;
+    const { entity: defaultSeed } = await createEmailComponent({
+      slug: defaultSeedSlug,
+      ownerModel: 'default',
+      mjml: '<mj-text>Default seed</mj-text>',
+    });
+    const { entity: org1Wrapper } = await createEmailComponent(
+      {
+        slug: wrapperSlug,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: `<mj-text>Org1 wrapper</mj-text>{{#component:${defaultSeedSlug}}}{{/component:${defaultSeedSlug}}}`,
+        componentSlugs: [defaultSeedSlug],
+      },
+      { organization: org1 },
+    );
+    await createEmailComponent(
+      {
+        slug: wrapperSlug,
+        ownerModel: 'Organization',
+        mjml: '<mj-text>Org2 healthy wrapper</mj-text>',
+      },
+      { organization: org2 },
+    );
+    const { entity: space1Template } = await createEmailTemplate(
+      {
+        slug: `space1-uses-wrapper-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Space',
+        mjml: wrapEmailMjml(`{{#component:${wrapperSlug}}}{{/component:${wrapperSlug}}}`),
+        componentSlugs: [wrapperSlug],
+      },
+      { space: space1 },
+    );
+    const { entity: org2WrapperTemplate } = await createEmailTemplate(
+      {
+        slug: `org2-uses-wrapper-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Organization',
+        mjml: wrapEmailMjml(`{{#component:${wrapperSlug}}}{{/component:${wrapperSlug}}}`),
+        componentSlugs: [wrapperSlug],
+      },
+      { organization: org2 },
+    );
+
+    const defaultCandidates = await fetchEmailComponentCandidateDependents([defaultSeed.id]);
+    expect(defaultCandidates).toContainEqual({ model: 'EmailComponent', id: org1Wrapper.id });
+    expect(defaultCandidates).toContainEqual({ model: 'EmailTemplate', id: space1Template.id });
+    expect(defaultCandidates.some((c) => c.id === org2WrapperTemplate.id)).toBe(false);
   });
 });

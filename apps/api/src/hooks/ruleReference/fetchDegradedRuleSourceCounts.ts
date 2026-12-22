@@ -4,11 +4,16 @@
  * @partOf infrastructure:prisma
  * @uses feature:segment, feature:email
  */
-import { db, isRuleReferenceableModel, type ModelName } from '@template/db';
+import { isRuleReferenceableModel, type ModelName } from '@template/db';
 import type { RuleReferenceSourceModel } from '@template/db/generated/client/enums';
 import { referenceKey } from '@template/shared/rules';
-import { fetchReferencingSources } from '#/hooks/ruleReference/fetchReferencingSources';
+import {
+  fetchReferencingSources,
+  type RuleReferenceSurfaceSource,
+} from '#/hooks/ruleReference/fetchReferencingSources';
+import { makeRuleDegradationContext } from '#/hooks/ruleReference/makeRuleDegradationContext';
 import { RULE_REFERENCE_SURFACES } from '#/hooks/ruleReference/surfaces';
+import type { CascadeRow } from '#/hooks/softDeleteCascade/fkWhere';
 
 const addCandidate = (
   candidatesByModel: Map<RuleReferenceSourceModel, Set<string>>,
@@ -27,10 +32,15 @@ const addCandidate = (
   return true;
 };
 
-const fetchPropagatedDegradedSources = async (
-  candidatesByModel: Map<RuleReferenceSourceModel, Set<string>>,
+const fetchCandidateDependentClosure = async (
+  initialSources: readonly RuleReferenceSurfaceSource[],
   removedKeys: ReadonlySet<string>,
-): Promise<void> => {
+): Promise<Map<RuleReferenceSourceModel, Set<string>>> => {
+  const candidatesByModel = new Map<RuleReferenceSourceModel, Set<string>>();
+  for (const source of initialSources) {
+    addCandidate(candidatesByModel, removedKeys, source.model, source.id);
+  }
+
   let frontier: { model: RuleReferenceSourceModel; ids: string[] }[] = [];
   for (const [model, ids] of candidatesByModel) {
     if (RULE_REFERENCE_SURFACES[model].fetchCandidateDependents && ids.size) {
@@ -54,39 +64,40 @@ const fetchPropagatedDegradedSources = async (
     }
     frontier = [...nextByModel].map(([model, ids]) => ({ model, ids }));
   }
+
+  return candidatesByModel;
 };
 
 export const fetchDegradedRuleSourceCounts = async (
-  removedIdsByModel: ReadonlyMap<string, ReadonlySet<string>>,
-): Promise<Record<string, number>> =>
-  db.withoutDeleted(async () => {
-    const removedKeys = new Set<string>();
-    const targets: { model: ModelName; id: string }[] = [];
-    for (const [model, ids] of removedIdsByModel) {
-      for (const id of ids) {
-        removedKeys.add(referenceKey({ model, id }));
-        if (isRuleReferenceableModel(model)) targets.push({ model: model as ModelName, id });
-      }
+  removedRowsByModel: ReadonlyMap<string, CascadeRow[]>,
+): Promise<Record<string, number>> => {
+  const removedKeys = new Set<string>();
+  const targets: { model: ModelName; id: string }[] = [];
+  for (const [model, rows] of removedRowsByModel) {
+    for (const row of rows) {
+      if (typeof row.id !== 'string') continue;
+      removedKeys.add(referenceKey({ model, id: row.id }));
+      if (isRuleReferenceableModel(model)) targets.push({ model: model as ModelName, id: row.id });
     }
-    if (!targets.length) return {};
+  }
+  if (!targets.length) return {};
 
-    const candidatesByModel = new Map<RuleReferenceSourceModel, Set<string>>();
-    for (const source of await fetchReferencingSources(targets)) {
-      addCandidate(candidatesByModel, removedKeys, source.model, source.id);
-    }
-    if (!candidatesByModel.size) return {};
+  const initialSources = await fetchReferencingSources(targets);
+  if (!initialSources.length) return {};
 
-    await fetchPropagatedDegradedSources(candidatesByModel, removedKeys);
+  const candidatesByModel = await fetchCandidateDependentClosure(initialSources, removedKeys);
+  if (!candidatesByModel.size) return {};
 
-    const counts: Record<string, number> = {};
-    for (const model of [...candidatesByModel.keys()].sort()) {
-      const candidateIds = [...(candidatesByModel.get(model) ?? [])];
-      if (!candidateIds.length) continue;
-      const newlyDegraded = await RULE_REFERENCE_SURFACES[model].fetchNewlyDegradedIds(
-        candidateIds,
-        removedKeys,
-      );
-      if (newlyDegraded.size > 0) counts[model] = newlyDegraded.size;
-    }
-    return counts;
-  });
+  const ctx = makeRuleDegradationContext(removedKeys);
+  const counts: Record<string, number> = {};
+  for (const model of [...candidatesByModel.keys()].sort()) {
+    const candidateIds = [...(candidatesByModel.get(model) ?? [])];
+    if (!candidateIds.length) continue;
+    const newlyDegraded = await RULE_REFERENCE_SURFACES[model].fetchNewlyDegradedIds(
+      candidateIds,
+      ctx,
+    );
+    if (newlyDegraded.size > 0) counts[model] = newlyDegraded.size;
+  }
+  return counts;
+};

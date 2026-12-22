@@ -99,11 +99,26 @@ export type EmailOwnerRef = Pick<
   'ownerModel' | 'organizationId' | 'spaceId' | 'userId'
 >;
 
-export const ownerScopeOfRow = (row: EmailOwnerRef & { locale: string }): OwnerScope => ({
+export const emailOwnerRefOf = (row: EmailOwnerRef): EmailOwnerRef => ({
   ownerModel: row.ownerModel,
   organizationId: row.organizationId,
   spaceId: row.spaceId,
   userId: row.userId,
+});
+
+export const isAncestorOrSameEmailOwner = (
+  ancestor: EmailOwnerRef,
+  descendant: EmailOwnerRef,
+): boolean => {
+  if (!ownerCascade(descendant.ownerModel).includes(ancestor.ownerModel)) return false;
+  return polymorphicKeyColumns('EmailComponent', 'ownerModel', ancestor.ownerModel).every(
+    (column) =>
+      ancestor[column as keyof EmailOwnerRef] === descendant[column as keyof EmailOwnerRef],
+  );
+};
+
+export const ownerScopeOfRow = (row: EmailOwnerRef & { locale: string }): OwnerScope => ({
+  ...emailOwnerRefOf(row),
   locale: row.locale,
 });
 

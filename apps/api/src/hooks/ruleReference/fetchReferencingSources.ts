@@ -18,7 +18,7 @@ import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 
 export type RuleReferenceSurfaceSource = ModelRow<RuleReferenceSourceModel>;
 
-export type SourceEdgeRow = RuleReferenceRow & {
+export type RuleReferenceSourceEdgeRow = RuleReferenceRow & {
   sourceModel: RuleReferenceSourceModel;
   sourceId: string;
 };
@@ -33,7 +33,7 @@ export const fetchReferencingSources = async (
         targetDeletedAt: null,
         ...wherePolymorphicSideIsOneOf('RuleReference', 'targetModel', targetChunk),
       },
-    })) as SourceEdgeRow[];
+    })) as RuleReferenceSourceEdgeRow[];
     for (const edge of edges) {
       if (ruleReferenceTargetState(edge) === 'existing') {
         sources.push({ model: edge.sourceModel, id: edge.sourceId });
@@ -41,18 +41,4 @@ export const fetchReferencingSources = async (
     }
   }
   return sources;
-};
-
-export const fetchOutboundEdgesForSources = async (
-  sources: readonly RuleReferenceSurfaceSource[],
-): Promise<SourceEdgeRow[]> => {
-  const edges: SourceEdgeRow[] = [];
-  for (const sourceChunk of chunk(sources, HOOK_FETCH_CHUNK_SIZE)) {
-    edges.push(
-      ...((await db.ruleReference.findMany({
-        where: wherePolymorphicSideIsOneOf('RuleReference', 'sourceModel', sourceChunk),
-      })) as SourceEdgeRow[]),
-    );
-  }
-  return edges;
 };

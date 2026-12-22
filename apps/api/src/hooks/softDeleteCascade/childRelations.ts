@@ -53,8 +53,7 @@ const inboundRelations = (model: string): PartitionedInboundRelations => {
   const cascadeExempt: ChildRelation[] = [];
 
   for (const sourceModel of modelNames) {
-    const exemptFields: readonly string[] | undefined =
-      CASCADE_EXEMPT[sourceModel as keyof typeof CASCADE_EXEMPT];
+    const exemptFields = CASCADE_EXEMPT[sourceModel];
     for (const [field, def] of Object.entries(modelOf(prismaMap, sourceModel)?.fields ?? {})) {
       if (
         def.kind !== 'object' ||

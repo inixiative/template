@@ -26,8 +26,8 @@ const healthOf = (
   rule: segment.conditions as Condition,
   references: ruleReferences(customerRelationshipLens, segment.conditions as Condition),
   existingTargets: new Set(
-    ruleReferenceTargets(edges)
-      .filter((target) => target.state === 'existing' && !removedTargetKeys?.has(target.key))
+    ruleReferenceTargets(edges, removedTargetKeys)
+      .filter((target) => target.state === 'existing')
       .map((target) => target.key),
   ),
 });

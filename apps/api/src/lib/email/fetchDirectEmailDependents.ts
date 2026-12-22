@@ -6,6 +6,7 @@
  */
 import { andWhere } from '@inixiative/json-rules';
 import { db } from '@template/db';
+import { referenceKey } from '@template/shared/rules';
 import type { ModelRow } from '@template/shared/utils/modelRow';
 import { chunk, uniqBy } from 'lodash-es';
 import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
@@ -28,10 +29,7 @@ export const fetchDirectEmailDependents = async (
   const rows: EmailDependentSummary[] = [];
 
   for (const slugChunk of chunk(slugs, HOOK_FETCH_CHUNK_SIZE)) {
-    const slugWhere =
-      slugChunk.length === 1
-        ? { componentSlugs: { has: slugChunk[0]! } }
-        : { componentSlugs: { hasSome: slugChunk } };
+    const slugWhere = { componentSlugs: { hasSome: slugChunk } };
     const componentWhere = options?.componentWhere
       ? andWhere([slugWhere, options.componentWhere])
       : slugWhere;
@@ -48,5 +46,5 @@ export const fetchDirectEmailDependents = async (
     );
   }
 
-  return uniqBy(rows, (row) => `${row.model}:${row.id}`);
+  return uniqBy(rows, referenceKey);
 };

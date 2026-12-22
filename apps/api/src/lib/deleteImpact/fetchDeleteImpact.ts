@@ -16,13 +16,10 @@ export const fetchDeleteImpact = async (
   rootRow: CascadeRow & { id: string },
 ): Promise<DeleteImpact> =>
   db.withoutDeleted(async () => {
-    const { removed, closed, removedRowsByModel, removedIdsByModel } = await fetchCascadeImpact(
-      rootModel,
-      rootRow,
-    );
+    const { removed, closed, removedRowsByModel } = await fetchCascadeImpact(rootModel, rootRow);
     const [degraded, references] = await Promise.all([
-      fetchDegradedRuleSourceCounts(removedIdsByModel),
-      fetchSurvivingReferenceCounts(removedRowsByModel, removedIdsByModel),
+      fetchDegradedRuleSourceCounts(removedRowsByModel),
+      fetchSurvivingReferenceCounts(rootModel, rootRow, removedRowsByModel),
     ]);
     return { removed, closed, degraded, references };
   });

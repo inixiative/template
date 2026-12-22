@@ -19,9 +19,12 @@ export { deriveTextFromHtml } from './deriveTextFromHtml';
 export { evaluateConditions, type RuleErrorSink } from './evaluateConditions';
 export type { RenderIssue, RenderIssueKind } from './evaluateTemplate';
 export {
+  type ExpandedComponentTagsResult,
   expandComponentTagsFromOwnerCascade,
   expandComponentTagsWithFetcher,
+  expandComponentTagsWithResolutions,
   type FetchComponents,
+  type FetchIdentifiedComponents,
 } from './expandComponentTags';
 export { fetchComponentsThroughOwnerCascade } from './fetchComponentsThroughOwnerCascade';
 export { fetchMissingComponentSlugs } from './fetchMissingComponentSlugs';
@@ -50,13 +53,15 @@ export {
 export {
   type EmailOwnerRef,
   emailLensOwnerOf,
+  emailOwnerRefOf,
   fetchersPerOwnerTier,
+  isAncestorOrSameEmailOwner,
   ownerCascade,
   ownerScopeOfRow,
   ownerWhere,
   parentOwner,
 } from './owner';
-export { ownerCascadeWhere } from './ownerCascadeWhere';
+export { inheritingOwnersWhere, ownerCascadeWhere } from './ownerCascadeWhere';
 export { parseBlocks } from './parseBlocks';
 export {
   PLATFORM_EMAIL_OWNER_MODELS,

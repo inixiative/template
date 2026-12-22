@@ -5,20 +5,21 @@
  * @uses infrastructure:prisma
  */
 import { andWhere, orWhere } from '@inixiative/json-rules';
-import { db } from '@template/db';
-import { cascadeExemptImpactOf } from '#/hooks/softDeleteCascade/cascadeExempt';
+import { db, type ModelName } from '@template/db';
 import { cascadeExemptRelations } from '#/hooks/softDeleteCascade/childRelations';
 import { type CascadeRow, fkWhere, parentsWhere } from '#/hooks/softDeleteCascade/fkWhere';
+import { EXCLUDED_IMPACT_MODELS } from '#/lib/deleteImpact/excludedImpactModels';
 
 export const fetchSurvivingReferenceCounts = async (
+  rootModel: ModelName,
+  rootRow: CascadeRow & { id: string },
   removedRowsByModel: ReadonlyMap<string, CascadeRow[]>,
-  removedIdsByModel: ReadonlyMap<string, ReadonlySet<string>>,
 ): Promise<Record<string, number>> => {
   const referenceClausesByModel = new Map<string, Record<string, unknown>[]>();
   for (const [targetModel, rows] of removedRowsByModel) {
     if (!rows.length) continue;
     for (const relation of cascadeExemptRelations(targetModel)) {
-      if (cascadeExemptImpactOf(relation.model) !== 'survivingReference') continue;
+      if (EXCLUDED_IMPACT_MODELS.has(relation.model)) continue;
       const clause = fkWhere(relation, rows);
       if (!clause) continue;
       const list = referenceClausesByModel.get(relation.model) ?? [];
@@ -34,8 +35,7 @@ export const fetchSurvivingReferenceCounts = async (
     const referenceWhere = orWhere(clauses);
 
     const removedClauses: Record<string, unknown>[] = [];
-    const ownRemovedIds = [...(removedIdsByModel.get(referenceModel) ?? [])];
-    if (ownRemovedIds.length) removedClauses.push({ id: { in: ownRemovedIds } });
+    if (referenceModel === rootModel) removedClauses.push({ id: rootRow.id });
     const parentRemovedWhere = parentsWhere(referenceModel, removedRowsByModel);
     if (parentRemovedWhere) removedClauses.push(parentRemovedWhere);
 
