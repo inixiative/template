@@ -38,7 +38,7 @@
   },
   "scripts": {
     "typecheck": "bun check",
-    "test": "NODE_ENV=test bun test src/",
+    "test": "NODE_ENV=test bun --no-env-file ../../scripts/test/runBunTest.ts src/",
     "generate:icons": "bun scripts/generateBundledIconCollections.ts"
   },
   "dependencies": {
