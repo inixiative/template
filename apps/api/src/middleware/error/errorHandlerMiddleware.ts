@@ -10,6 +10,7 @@ import {
   isWriteConflictError,
   LockLostError,
   Prisma,
+  RawWhereError,
   RuleReferenceError,
 } from '@template/db';
 import { isEmailContentError } from '@template/email/errors/isEmailContentError';
@@ -44,6 +45,10 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
   }
 
   if (err instanceof Prisma.PrismaClientValidationError) {
+    return respondAppError(c, makeError({ status: 400, message: 'Invalid query parameters' }));
+  }
+
+  if (err instanceof RawWhereError && err.code === 'invalid_value') {
     return respondAppError(c, makeError({ status: 400, message: 'Invalid query parameters' }));
   }
 

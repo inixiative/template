@@ -221,3 +221,37 @@ describe('buildSearchFieldsSchema — scalar capabilities & mode', () => {
     expect(contactSchema?.safeParse({ permissionRules: 'plain' }).success).toBe(false);
   });
 });
+
+describe('buildSearchFieldsSchema — fuzzy', () => {
+  const lens: LensNarrowing = {
+    parent: lensFor('User'),
+    root: {
+      picks: ['name', 'image'],
+      relations: {
+        contacts: { picks: ['valueKey', 'subtype'] },
+        organizationUsers: {
+          picks: ['role'],
+          relations: {
+            organization: { picks: ['name', 'slug'] },
+          },
+        },
+      },
+    },
+  };
+
+  it('advertises fuzzy only on columns with a trigram index', () => {
+    const schema = buildSearchFieldsSchema(lens);
+    expect(schema?.safeParse({ name: { fuzzy: 'Phil' } }).success).toBe(true);
+    expect(schema?.safeParse({ image: { fuzzy: 'Phil' } }).success).toBe(false);
+    expect(
+      schema?.safeParse({
+        organizationUsers: { some: { organization: { name: { fuzzy: 'Acme' } } } },
+      }).success,
+    ).toBe(true);
+    expect(
+      schema?.safeParse({
+        contacts: { some: { subtype: { fuzzy: 'work' } } },
+      }).success,
+    ).toBe(false);
+  });
+});

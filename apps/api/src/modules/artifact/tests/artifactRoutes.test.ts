@@ -462,7 +462,7 @@ describe('artifact routes', () => {
     expect((await place(adminFetch, sub[0]!, top[top.length - 1]!)).status).toBe(422);
     // 30 + 20 = 50 non-root levels (== ARTIFACT_MAX_DEPTH) succeeds
     expect((await place(adminFetch, sub[1]!, top[top.length - 1]!)).status).toBe(201);
-  }, 15_000);
+  });
 
   it('answers 403 when the caller cannot access the container', async () => {
     const own = await createFolder(outsiderFetch, '/api/v1/me/artifacts');
@@ -1593,7 +1593,7 @@ describe('artifact routes', () => {
       await adminFetch(patch(`/api/v1/artifactPermission/${versionGrant.id}`, { fromVersion: 2 })),
     );
     expect(lowered.data.fromVersion).toBe(2);
-  }, 15_000);
+  });
 
   it('ReadAccess/OperateAccess split: operateAccess tenant, private+tenant access, User+tenant 422, PATCH empty body 422, and entitlement-only /me lists', async () => {
     const viewerSeat = await createOrganizationUser({ role: 'viewer' }, { organization });
@@ -1825,5 +1825,5 @@ describe('artifact routes', () => {
     const mePlacementsResp = await entUserTokenFetch(get('/api/v1/me/artifactPlacements'));
     expect(mePlacementsResp.status).toBe(200);
     expect((await parseSuccessBody<ArtifactPlacement[]>(mePlacementsResp)).data).toEqual([]);
-  }, 15_000);
+  });
 });

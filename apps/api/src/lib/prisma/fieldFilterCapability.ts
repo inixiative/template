@@ -2,6 +2,7 @@ import { type FieldEntry, own } from '@inixiative/field-map';
 import { type FieldMapEntry, NUMERIC_KINDS } from '@inixiative/json-rules';
 import { dialect } from '@template/db/lens';
 import {
+  FUZZY_OPERATOR,
   isArrayFieldOperator,
   isFieldReferenceOperator,
   type JsonFieldOperator,
@@ -18,7 +19,7 @@ import { keyBy, mapValues } from 'lodash-es';
 export type FieldValueType = 'string' | 'number' | 'boolean' | 'enum';
 
 export type OperatorOperand = {
-  readonly valueKind: 'field' | 'boolean';
+  readonly valueKind: 'field' | 'boolean' | 'fuzzyTerm';
   readonly cardinality: 'one' | 'many';
   readonly acceptsNull: boolean;
   readonly acceptsNullElement: boolean;
@@ -89,6 +90,18 @@ const LIST_OPERATORS: Readonly<Record<string, OperatorOperand>> = {
   isEmpty: listOperand({ valueKind: 'boolean' }),
 };
 
+const FUZZY_OPERAND: OperatorOperand = {
+  valueKind: 'fuzzyTerm',
+  cardinality: 'one',
+  acceptsNull: false,
+  acceptsNullElement: false,
+  acceptsFieldReference: false,
+};
+
+type FieldFilterCapabilityOptions = {
+  readonly trigramIndexed?: boolean;
+};
+
 const operatorOperandsFor = (
   operatorNames: readonly string[],
   acceptsNull: boolean,
@@ -117,6 +130,7 @@ const bareValueTypes = (
 
 export const fieldFilterCapability = (
   field: FieldEntry | FieldMapEntry,
+  options: FieldFilterCapabilityOptions = {},
 ): FieldFilterCapability | undefined => {
   if (field.kind !== 'scalar' && field.kind !== 'enum') return undefined;
 
@@ -161,10 +175,14 @@ export const fieldFilterCapability = (
   const operatorNames = own(SCALAR_OPERATOR_NAMES_BY_TYPE, field.type);
   if (!operatorNames) return undefined;
   const valueType = scalarValueType(field.type);
+  const operators = operatorOperandsFor(operatorNames, acceptsNull);
   return {
     kind: 'scalar',
     valueType,
-    operators: operatorOperandsFor(operatorNames, acceptsNull),
+    operators:
+      field.type === 'String' && options.trigramIndexed
+        ? { ...operators, [FUZZY_OPERATOR]: FUZZY_OPERAND }
+        : operators,
     bare: {
       operator: field.type === 'String' ? 'contains' : 'equals',
       valueTypes: bareValueTypes(valueType, acceptsNull),

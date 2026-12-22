@@ -108,6 +108,11 @@ export {
 export * from './registries';
 // biome-ignore lint/complexity/noBannedTypes: Prisma GetPayload generics require {}
 export type PrismaBaseArgs = {};
+export {
+  fingerprintRawWhereLeaves,
+  isRawWhereLeaf,
+  RawWhereError,
+} from '@inixiative/prisma-raw-where';
 export { equalsSuppliedBind } from './registries/equalsSuppliedBind';
 export {
   BIND_NAME_BY_OWNER_MODEL,
@@ -167,6 +172,8 @@ export {
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
 export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
+export { fuzzyFieldFilter } from './utils/fuzzyFieldFilter';
+export { hasTrigramIndex } from './utils/hasTrigramIndex';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
 export { isUniqueConstraintError } from './utils/isUniqueConstraintError';
