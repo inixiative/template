@@ -60,25 +60,13 @@ describe('routeAuthorizationMiddleware', () => {
     expect(middleware[0]).not.toBe(validateAuthenticatedMiddleware);
   });
 
-  it('refuses deferred create routes with non-model accessors or loaded :id resources', () => {
+  it('refuses deferred create routes with non-model accessors', () => {
     expect(() =>
       routeAuthorizationMiddlewareFor(
         { model: Modules.me, permission: 'create', bodySchema: z.object({ name: z.string() }) },
         'meCreate',
       ),
     ).toThrow("permission 'create' requires a model accessor");
-
-    expect(() =>
-      routeAuthorizationMiddleware(
-        {
-          model: Modules.organization,
-          permission: 'create',
-          bodySchema: z.object({ name: z.string() }),
-        },
-        'organizationDuplicate',
-        { hasResourceContextMiddleware: true },
-      ),
-    ).toThrow("top-level permission 'create' cannot be used on a route with a loaded :id resource");
 
     expect(() =>
       routeAuthorizationMiddlewareFor(

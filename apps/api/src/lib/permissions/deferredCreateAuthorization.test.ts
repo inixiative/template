@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from '@hono/zod-openapi';
 import { Operator } from '@inixiative/json-rules';
@@ -28,12 +28,11 @@ import { toEntitlementInput } from '@template/permissions';
 import { app } from '#/app';
 import { createRoute } from '#/lib/routeTemplates';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
+import { toOpenApi } from '#/lib/routeTemplates/utils';
 import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
 import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET } from '#/lib/utils/authProbe';
 import { makeController } from '#/lib/utils/makeController';
-import { registerRoute } from '#/lib/utils/registerRoute';
 import { Modules } from '#/modules/modules';
-import { organizationCreateRoute } from '#/modules/organization/routes/organizationCreate';
 import { createTestApp } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { createUserJwt } from '#tests/utils/createUserJwt';
@@ -489,7 +488,9 @@ describe('deferred create authorization', () => {
         mockOrganizationUsers: [member],
         mount: [
           (testApp) =>
-            registerRoute(testApp.basePath('/api/v1/organization'), batchRoute, batchController),
+            testApp
+              .basePath('/api/v1/organization')
+              .openapi(toOpenApi(batchRoute), batchController),
         ],
       });
 
@@ -536,11 +537,9 @@ describe('deferred create authorization', () => {
         mockOrganizationUsers: [],
         mount: [
           (testApp) =>
-            registerRoute(
-              testApp.basePath('/api/v1/organization'),
-              passthroughRoute,
-              passthroughController,
-            ),
+            testApp
+              .basePath('/api/v1/organization')
+              .openapi(toOpenApi(passthroughRoute), passthroughController),
         ],
       });
 
@@ -718,21 +717,8 @@ describe('deferred create authorization', () => {
     });
   });
 
-  describe('fail-closed wiring and schema invariants across every module route', () => {
+  describe('schema invariants across every deferred create route', () => {
     const modulesRoot = resolve(import.meta.dirname, '../../modules');
-
-    const collectModuleIndexFiles = (dir: string): string[] => {
-      const results: string[] = [];
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const fullPath = resolve(dir, entry.name);
-        if (entry.isDirectory()) {
-          results.push(...collectModuleIndexFiles(fullPath));
-        } else if (entry.name === 'index.ts') {
-          results.push(fullPath);
-        }
-      }
-      return results;
-    };
 
     const unwrapObjectShape = (schema: unknown): Record<string, unknown> => {
       if (!schema || typeof schema !== 'object') return {};
@@ -742,23 +728,6 @@ describe('deferred create authorization', () => {
       if ('element' in schema) return unwrapObjectShape((schema as { element: unknown }).element);
       return {};
     };
-
-    it('refuses to mount a deferred create route through registerRoute without makeController', () => {
-      const { app: router } = createTestApp();
-      expect(() =>
-        registerRoute(router, organizationCreateRoute, ((c: { json: (v: unknown) => Response }) =>
-          c.json({ data: {} })) as never),
-      ).toThrow(
-        'uses deferred create authorization and must be wrapped with makeController(route, handler)',
-      );
-    });
-
-    it('mounts every module router through registerRoute or autoRegisterRoutes with no direct .openapi() calls', () => {
-      const directOpenApiMounts = collectModuleIndexFiles(modulesRoot).filter((file) =>
-        /\.openapi\s*\(/.test(readFileSync(file, 'utf8')),
-      );
-      expect(directOpenApiMounts).toEqual([]);
-    });
 
     it('verifies every deferred create route exposes no owner columns in its validated input schema', async () => {
       const deferredRoutes: {
@@ -800,7 +769,7 @@ describe('deferred create authorization', () => {
 
       for (const { moduleName, baseName, route } of deferredRoutes) {
         const deferredAuthorization = deferredCreateAuthorization(route);
-        if (deferredAuthorization?.kind !== 'submodel') continue;
+        if (!deferredAuthorization || !route.submodel) continue;
 
         const ownerModule = route.model === Modules.me ? 'user' : route.model;
         if (!isAccessorName(ownerModule)) continue;

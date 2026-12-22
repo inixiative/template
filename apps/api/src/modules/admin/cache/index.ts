@@ -1,9 +1,9 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
-import { registerRoute } from '#/lib/utils/registerRoute';
+import { toOpenApi } from '#/lib/routeTemplates/utils';
 import { adminCacheClearController } from '#/modules/admin/cache/controllers/adminCacheClear';
 import { adminCacheClearRoute } from '#/modules/admin/cache/routes/adminCacheClear';
 import type { AppEnv } from '#/types/appEnv';
 
 export const adminCacheRouter = new OpenAPIHono<AppEnv>();
 
-registerRoute(adminCacheRouter, adminCacheClearRoute, adminCacheClearController);
+adminCacheRouter.openapi(toOpenApi(adminCacheClearRoute), adminCacheClearController);

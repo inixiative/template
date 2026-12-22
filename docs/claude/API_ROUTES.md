@@ -1179,12 +1179,12 @@ export const userRouter = new OpenAPIHono<AppEnv>();
 export const adminUserRouter = new OpenAPIHono<AppEnv>();
 ```
 
-Mount in module index (`autoRegisterRoutes` is the default; use `registerRoute` for hand mounts — never call `.openapi()` directly):
+Mount in module index:
 
 ```typescript
 // index.ts
-registerRoute(userRouter, userReadRoute, userReadController);
-registerRoute(adminUserRouter, adminUserReadManyRoute, adminUserReadManyController);
+userRouter.openapi(userReadRoute, userReadController);
+adminUserRouter.openapi(adminUserReadManyRoute, adminUserReadManyController);
 
 export { userRouter, adminUserRouter };
 ```

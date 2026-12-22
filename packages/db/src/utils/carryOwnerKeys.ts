@@ -11,7 +11,6 @@ import {
   modelWhoseOwnerKeysAreCarried,
 } from '@template/db/registries/carriedOwnerKeys';
 import {
-  type PolymorphicAxis,
   type PolymorphicValue,
   polymorphicAxis,
   polymorphismConfigForModel,
@@ -35,43 +34,6 @@ const storedOwner: OwnerLookup = (model, id) =>
       ) as Promise<Row | null>)
     : null;
 
-const carriedOwnerKeyValues = (
-  model: ModelName,
-  axis: PolymorphicAxis,
-  value: PolymorphicValue,
-  carriedFrom: ModelName,
-  carriedFromRow: Row | null,
-): Row => {
-  const held = carriedFromRow
-    ? keysHeldOnAxis(
-        carriedFrom,
-        polymorphicAxis(carriedFrom, 'ownerModel'),
-        carriedFromRow.ownerModel,
-      )
-    : [];
-  const carried: Row = {};
-  for (const { column, carriedKey } of carriedOwnerKeyPairs(model, axis, value))
-    carried[column] =
-      carriedFromRow && held.includes(carriedKey) ? carriedFromRow[carriedKey] : null;
-  return carried;
-};
-
-export const carriedOwnerKeysFromOwner = (
-  model: ModelName,
-  row: Row,
-  ownerModel: ModelName,
-  ownerRow: Row,
-): Row => {
-  const carried: Row = {};
-  for (const axis of polymorphismConfigForModel(model)?.axes ?? []) {
-    const value = row[axis.field] as PolymorphicValue;
-    const carriedFrom = modelWhoseOwnerKeysAreCarried(axis, value);
-    if (!carriedFrom || carriedFrom !== ownerModel) continue;
-    Object.assign(carried, carriedOwnerKeyValues(model, axis, value, carriedFrom, ownerRow));
-  }
-  return carried;
-};
-
 export const carryOwnerKeys = async (
   model: ModelName,
   row: Row,
@@ -87,6 +49,14 @@ export const carryOwnerKeys = async (
       idColumn && typeof carriedFromId === 'string'
         ? await lookup(carriedFrom, carriedFromId, idColumn)
         : null;
-    Object.assign(row, carriedOwnerKeyValues(model, axis, value, carriedFrom, carriedFromRow));
+    const held = carriedFromRow
+      ? keysHeldOnAxis(
+          carriedFrom,
+          polymorphicAxis(carriedFrom, 'ownerModel'),
+          carriedFromRow.ownerModel,
+        )
+      : [];
+    for (const { column, carriedKey } of carriedOwnerKeyPairs(model, axis, value))
+      row[column] = carriedFromRow && held.includes(carriedKey) ? carriedFromRow[carriedKey] : null;
   }
 };

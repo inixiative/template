@@ -43,6 +43,12 @@ describe('prepareMiddleware ordering', () => {
     expect(submodelChain.at(-1)).toBe(routeOwnMiddleware);
   });
 
+  it('refuses top-level permission: create when the route loads an :id resource', () => {
+    expect(() => prepareMiddlewareFor({ permission: 'create' }, 'organizationDuplicate')).toThrow(
+      "top-level permission 'create' cannot be used on a route with a loaded :id resource",
+    );
+  });
+
   it('orders meResource -> routeConfig -> forbid -> rateLimits -> authorization -> requireRecentTwoFactor -> middleware', () => {
     const meChain = prepareMiddleware(
       {

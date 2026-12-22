@@ -9,7 +9,6 @@ import { type AccessorName, isAccessorName } from '@template/db';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 
 export type DeferredCreateAuthorization = {
-  kind: 'topLevel' | 'submodel';
   model: AccessorName;
   inputTarget: 'json' | 'query';
 };
@@ -24,17 +23,18 @@ export const deferredCreateAuthorization = (
   route: DeferredCreateRoute,
 ): DeferredCreateAuthorization | null => {
   const args = route as Partial<RouteArgs>;
-  const inputTarget = args.bodySchema ? 'json' : 'query';
+  const action = args.submodel ? args.submodelPermission : args.permission;
+  if (action !== 'create') return null;
 
-  if (!args.submodel && args.permission === 'create') {
-    if (!args.model || !isAccessorName(args.model)) return null;
-    return { kind: 'topLevel', model: args.model, inputTarget };
+  const createdModel = args.submodel ?? args.model;
+  if (!createdModel || !isAccessorName(createdModel)) {
+    throw new Error(
+      `${args.submodel ? 'submodelPermission' : 'permission'} 'create' requires a model accessor (got '${createdModel}')`,
+    );
   }
 
-  if (args.submodelPermission === 'create' && args.submodel) {
-    if (!isAccessorName(args.submodel)) return null;
-    return { kind: 'submodel', model: args.submodel, inputTarget };
-  }
-
-  return null;
+  return {
+    model: createdModel,
+    inputTarget: args.bodySchema ? 'json' : 'query',
+  };
 };

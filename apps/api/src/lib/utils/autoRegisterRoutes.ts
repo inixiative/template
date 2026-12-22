@@ -5,9 +5,9 @@
  */
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { OpenAPIHono, RouteConfig, RouteHandler } from '@hono/zod-openapi';
+import type { OpenAPIHono, RouteConfig } from '@hono/zod-openapi';
 import { log } from '@template/shared/logger';
-import { registerRoute } from '#/lib/utils/registerRoute';
+import { toOpenApi } from '#/lib/routeTemplates/utils';
 import type { AppEnv } from '#/types/appEnv';
 
 const routeFilePrefix = (options?: { admin?: boolean; internal?: boolean }) => {
@@ -84,7 +84,7 @@ export const autoRegisterRoutes = async (
   });
 
   for (const { route, controller } of registrations) {
-    registerRoute(router, route, controller as RouteHandler<RouteConfig, AppEnv>);
+    router.openapi(toOpenApi(route), controller);
   }
 };
 

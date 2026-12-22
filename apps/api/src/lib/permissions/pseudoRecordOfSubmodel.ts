@@ -6,7 +6,7 @@
  */
 import {
   type AccessorName,
-  carriedOwnerKeysFromOwner,
+  carriedOwnerKeyPairs,
   emptySideKeyColumns,
   isAccessorName,
   polymorphicAxis,
@@ -16,6 +16,7 @@ import {
 } from '@template/db';
 import { pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import type { Context } from 'hono';
+import { keyBy, mapValues } from 'lodash-es';
 import type { AppEnv } from '#/types/appEnv';
 
 export type SubmodelPseudoRecord = {
@@ -45,11 +46,14 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
   );
   if (!pseudoRecord) throw new Error(`${submodel} has no pseudo record under ${ownerType}`);
 
-  const emptyOwnerKeys = axisField
-    ? emptySideKeyColumns(polymorphicAxis(submodelName, axisField))
+  const axis = axisField ? polymorphicAxis(submodelName, axisField) : null;
+  const emptyOwnerKeys = axis ? emptySideKeyColumns(axis) : {};
+  const carriedOwnerKeys = axis
+    ? mapValues(
+        keyBy(carriedOwnerKeyPairs(submodelName, axis, ownerModel), 'column'),
+        ({ carriedKey }) => owner[carriedKey] ?? null,
+      )
     : {};
-  const merged = { ...emptyOwnerKeys, ...pseudoRecord };
-  const carriedOwnerKeys = carriedOwnerKeysFromOwner(submodelName, merged, ownerModel, owner);
 
-  return { submodel, pseudoRecord: { ...merged, ...carriedOwnerKeys } };
+  return { submodel, pseudoRecord: { ...emptyOwnerKeys, ...pseudoRecord, ...carriedOwnerKeys } };
 };

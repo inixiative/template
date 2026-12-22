@@ -1,15 +1,15 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
+import { toOpenApi } from '#/lib/routeTemplates/utils';
 import { autoRegisterAdminRoutes, autoRegisterRoutes } from '#/lib/utils/autoRegisterRoutes';
-import { registerRoute } from '#/lib/utils/registerRoute';
 import { webhookSubscriptionInfoController } from '#/modules/webhookSubscription/controllers/webhookSubscriptionInfo';
 import { webhookSubscriptionInfoRoute } from '#/modules/webhookSubscription/routes/webhookSubscriptionInfo';
 import type { AppEnv } from '#/types/appEnv';
 
 export const webhookSubscriptionRouter = new OpenAPIHono<AppEnv>();
 
-registerRoute(
-  webhookSubscriptionRouter,
-  webhookSubscriptionInfoRoute,
+// Public route (no auth)
+webhookSubscriptionRouter.openapi(
+  toOpenApi(webhookSubscriptionInfoRoute),
   webhookSubscriptionInfoController,
 );
 

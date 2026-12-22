@@ -2,23 +2,14 @@
  * @atlas
  * @kind validator
  * @partOf primitive:routeTemplates
- * @uses infrastructure:prisma
+ * @uses none
  */
-import { isAccessorName } from '@template/db';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { AUTHORIZATION_KEYS } from '#/lib/routeTemplates/utils/routeAuthorization';
 import { selfAuthorizedRoutes } from '#/modules/selfAuthorizedRoutes';
 
-export type RouteAuthorizationValidationOptions = {
-  hasResourceContextMiddleware?: boolean;
-};
-
 /** Refuses, while the app boots, a route that does not declare exactly one way it is authorized. */
-export const validateRouteAuthorization = (
-  args: RouteArgs,
-  operationId: string,
-  { hasResourceContextMiddleware = false }: RouteAuthorizationValidationOptions = {},
-): void => {
+export const validateRouteAuthorization = (args: RouteArgs, operationId: string): void => {
   const declared = [
     ...(args.admin ? ['admin'] : []),
     ...(args.internal ? ['internal'] : []),
@@ -34,12 +25,6 @@ export const validateRouteAuthorization = (
   const empty = AUTHORIZATION_KEYS.find((key) => key in args && !args[key]);
   if (empty) refuse(`${empty} is declared as ${args[empty]}`);
   if (args.submodelPermission && !args.submodel) refuse('submodelPermission requires submodel');
-  if (!args.submodel && args.permission === 'create' && hasResourceContextMiddleware)
-    refuse("top-level permission 'create' cannot be used on a route with a loaded :id resource");
-  if (!args.submodel && args.permission === 'create' && !isAccessorName(args.model))
-    refuse(`permission 'create' requires a model accessor (got '${args.model}')`);
-  if (args.submodelPermission === 'create' && args.submodel && !isAccessorName(args.submodel))
-    refuse(`submodelPermission 'create' requires a model accessor (got '${args.submodel}')`);
   if (args.selfAuthorized && !Object.hasOwn(selfAuthorizedRoutes, args.selfAuthorized))
     refuse(`selfAuthorized '${args.selfAuthorized}' is not registered in selfAuthorizedRoutes`);
   if (args.selfAuthorized && args.selfAuthorized !== operationId)

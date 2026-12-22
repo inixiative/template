@@ -83,12 +83,6 @@ type ValidatedRequest = { valid: (target: 'json' | 'query' | 'param') => unknown
 // Extract the context type from RouteHandler
 type RouteContext<R extends RouteConfig, E extends Env> = Parameters<RouteHandler<R, E>>[0];
 
-const routeByController = new WeakMap<(...args: never[]) => unknown, RouteConfig>();
-
-export const isControllerForRoute = (controller: unknown, route: RouteConfig): boolean =>
-  typeof controller === 'function' &&
-  routeByController.get(controller as (...args: never[]) => unknown) === route;
-
 export const makeController = <
   R extends RouteConfig,
   T200 = ResponseDataFor<R, 200>,
@@ -173,7 +167,6 @@ export const makeController = <
     return handler(c, typedResponders);
   };
 
-  routeByController.set(impl as (...args: never[]) => unknown, route);
   return impl as unknown as RouteHandler<R, AppEnv>;
 };
 
