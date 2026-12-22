@@ -86,10 +86,15 @@ Other parts of the system (use them, don't parallel them):
 
 An action on something that does not exist yet, or on a collection, is checked on a **pseudo record of the model it is about**, placed under its owner, through the ordinary check:
 
-- **Create:** build the would-be row, hydrate it, check `create` on that model:
+- **Create:** declare `submodelPermission: 'create'` (or top-level `permission: 'create'`) on the route so `makeController` checks `'create'` on the pseudo record built from the validated input, or in a service outside a create route (`createProject`) call `validateRecordPermission(permix, 'project', pseudoRecord, 'create')`:
   ```ts
-  const standIn = await hydrate('token', { id: '', ...row } as HydratedRecord);
-  check(permix, 'token', standIn, TokenAction.create);
+  createRoute({
+    model: Modules.organization,
+    submodel: Modules.token,
+    submodelPermission: 'create',
+    bodySchema: createTokenBodySchema,
+    responseSchema: createTokenResponseSchema,
+  });
   ```
   The rule for creating a token lives on `db:Token`, never on its owner (`token.create` on organization/space/user was the bug behind a bypass: stored actions on a member's organization entry satisfied it).
 - **Collections and creates are pseudo records too** (user, 10-26; deferred creates 12-22): a route's `submodelPermission: action` checks the action on a pseudo record of the route's submodel under the loaded owner (the relation `relationToOwnerOrThrow` finds) — in middleware (`validateSubmodelPermission`) for reads without reading the body, and post-validation in `makeController` (`validateDeferredCreatePermission`) for `create` routes so field-scoped entitlements and tenant rules see the validated input. Lists that are really "which of these can I see" (spaces of an organization, member-shaped lists, customers, segment memberships, inquiries) stay a model check on the real owner until AUTH-008.

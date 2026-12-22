@@ -819,10 +819,13 @@ describe('deferred create authorization', () => {
           const relationMeta = relationsOfModel(submodelName).find(
             (candidate) => candidate.field === relation,
           );
-          for (const column of Object.keys(relationMeta?.foreignKey ?? {})) {
+          for (const column of Object.values(relationMeta?.foreignKey ?? {})) {
             forbiddenColumns.add(column);
           }
         }
+
+        expect(forbiddenColumns.size).toBeGreaterThan(0);
+        expect(forbiddenColumns.has('id')).toBe(false);
 
         const inputSchema =
           deferredAuthorization.inputTarget === 'json'
