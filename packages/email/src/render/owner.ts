@@ -5,6 +5,7 @@
  * @uses none
  */
 
+import { separatedKey } from '@inixiative/field-map';
 import type { EmailOwnerModel } from '@template/db/generated/client/client';
 import {
   BIND_NAME_BY_OWNER_MODEL,
@@ -121,6 +122,9 @@ export const ownerScopeOfRow = (row: EmailOwnerRef & { locale: string }): OwnerS
   ...emailOwnerRefOf(row),
   locale: row.locale,
 });
+
+export const ownerScopeKey = (scope: OwnerScope): string =>
+  separatedKey(scope.ownerModel, scope.organizationId, scope.spaceId, scope.userId, scope.locale);
 
 export const emailLensOwnerOf = (owner: EmailOwnerRef): EmailLensOwner => {
   switch (owner.ownerModel) {

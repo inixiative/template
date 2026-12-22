@@ -4,19 +4,35 @@
  * @partOf primitive:jobs
  * @uses feature:email, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { recomputeAndStoreMissingComponentSlugs } from '@template/email/render';
+import type { ModelRow } from '@template/shared/utils/modelRow';
 import { makeSupersedingJob } from '#/jobs/makeSupersedingJob';
 import type { WorkerContext } from '#/jobs/types';
-import { fetchDirectEmailDependents } from '#/lib/email/fetchDirectEmailDependents';
 
 export type RecomputeEmailDependentsPayload = { slug: string };
+
+type Dependent = ModelRow<'EmailComponent' | 'EmailTemplate'> & { slug: string };
+
+const directDependentsOf = async (slug: string): Promise<Dependent[]> => {
+  const where = { componentSlugs: { has: slug } };
+  const select = { id: true, slug: true };
+  const [components, templates] = await Promise.all([
+    db.emailComponent.findMany({ where, select }),
+    db.emailTemplate.findMany({ where, select }),
+  ]);
+  return [
+    ...components.map((row) => ({ model: 'EmailComponent' as const, ...row })),
+    ...templates.map((row) => ({ model: 'EmailTemplate' as const, ...row })),
+  ];
+};
 
 const restampDependentsOf = async (
   ctx: WorkerContext,
   slug: string,
   visited: Set<string>,
 ): Promise<void> => {
-  for (const dependent of await fetchDirectEmailDependents([slug])) {
+  for (const dependent of await directDependentsOf(slug)) {
     const key = `${dependent.model}:${dependent.id}`;
     if (visited.has(key)) continue;
     visited.add(key);

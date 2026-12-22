@@ -31,10 +31,10 @@ const resolveEmailRuleSources = async (
   const uniqueSources = new Map<string, RuleReferenceSurfaceSource>();
 
   for (const row of rows) {
-    // why: live emails may have missing or circular embeds; observe failures so resolvable edges still evaluate.
+    // why: stored emails may have missing or circular embeds; observe failures so resolvable edges still evaluate.
     const { componentResolutions } = await expandComponentTagsWithResolutions(
       row.mjml,
-      ctx.fetchCascadeComponents(ownerScopeOfRow(row)),
+      ctx.makeCascadeComponentFetcher(ownerScopeOfRow(row)),
       { onRenderFailure: () => {} },
     );
     const resolvedComponentIds = uniq(Object.values(componentResolutions));

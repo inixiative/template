@@ -18,7 +18,7 @@ export type SegmentWithEdges = Segment & { sourceRuleReferences?: RuleReferenceR
 const healthOf = (
   segment: Segment,
   edges: RuleReferenceRow[],
-  removedTargetKeys?: ReadonlySet<string>,
+  removedKeys?: ReadonlySet<string>,
 ): RuleHealth & {
   existingTargets: Set<string>;
 } => ({
@@ -26,7 +26,7 @@ const healthOf = (
   rule: segment.conditions as Condition,
   references: ruleReferences(customerRelationshipLens, segment.conditions as Condition),
   existingTargets: new Set(
-    ruleReferenceTargets(edges, removedTargetKeys)
+    ruleReferenceTargets(edges, removedKeys)
       .filter((target) => target.state === 'existing')
       .map((target) => target.key),
   ),
@@ -55,7 +55,7 @@ const edgesFor = async (segmentIds: string[]): Promise<Record<string, RuleRefere
 const closeOverEdges = (
   segments: Segment[],
   edges: Record<string, RuleReferenceRow[]>,
-  removedTargetKeys?: ReadonlySet<string>,
+  removedKeys?: ReadonlySet<string>,
 ): Map<string, SegmentRuleState> => {
   const byId = keyBy(segments, 'id');
   const states = new Map<string, SegmentRuleState>();
@@ -66,7 +66,7 @@ const closeOverEdges = (
     if (known) return known;
     visiting.add(segment.id);
 
-    const base = healthOf(segment, edges[segment.id] ?? [], removedTargetKeys);
+    const base = healthOf(segment, edges[segment.id] ?? [], removedKeys);
     const { references, existingTargets } = base;
     const degraded = new Set<string>();
     for (const reference of references) {
@@ -131,7 +131,7 @@ export const segmentRuleStates = async (
 
 export const fetchSegmentRuleBeforeAndAfterStates = async (
   segments: Segment[],
-  removedTargetKeys: ReadonlySet<string>,
+  removedKeys: ReadonlySet<string>,
 ): Promise<{
   before: Map<string, SegmentRuleState>;
   after: Map<string, SegmentRuleState>;
@@ -139,7 +139,7 @@ export const fetchSegmentRuleBeforeAndAfterStates = async (
   const { reached, edges } = await fetchSegmentClosure(segments);
   return {
     before: closeOverEdges(reached, edges),
-    after: closeOverEdges(reached, edges, removedTargetKeys),
+    after: closeOverEdges(reached, edges, removedKeys),
   };
 };
 

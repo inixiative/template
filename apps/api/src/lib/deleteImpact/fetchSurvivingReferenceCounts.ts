@@ -17,7 +17,6 @@ export const fetchSurvivingReferenceCounts = async (
 ): Promise<Record<string, number>> => {
   const referenceClausesByModel = new Map<string, Record<string, unknown>[]>();
   for (const [targetModel, rows] of removedRowsByModel) {
-    if (!rows.length) continue;
     for (const relation of cascadeExemptRelations(targetModel)) {
       if (EXCLUDED_IMPACT_MODELS.has(relation.model)) continue;
       const clause = fkWhere(relation, rows);
@@ -31,7 +30,6 @@ export const fetchSurvivingReferenceCounts = async (
   const references: Record<string, number> = {};
   for (const referenceModel of [...referenceClausesByModel.keys()].sort()) {
     const clauses = referenceClausesByModel.get(referenceModel) ?? [];
-    if (!clauses.length) continue;
     const referenceWhere = orWhere(clauses);
 
     const removedClauses: Record<string, unknown>[] = [];

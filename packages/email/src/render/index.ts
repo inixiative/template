@@ -57,6 +57,7 @@ export {
   fetchersPerOwnerTier,
   isAncestorOrSameEmailOwner,
   ownerCascade,
+  ownerScopeKey,
   ownerScopeOfRow,
   ownerWhere,
   parentOwner,

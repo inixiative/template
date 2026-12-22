@@ -4,9 +4,12 @@
  * @partOf infrastructure:prisma
  * @uses feature:segment, feature:email
  */
-import { separatedKey } from '@inixiative/field-map';
 import type { EmailComponent, Segment } from '@template/db/generated/client/client';
-import { fetchComponentsThroughOwnerCascade, type OwnerScope } from '@template/email/render';
+import {
+  fetchComponentsThroughOwnerCascade,
+  type OwnerScope,
+  ownerScopeKey,
+} from '@template/email/render';
 import { referenceKey } from '@template/shared/rules';
 import { groupBy, uniq } from 'lodash-es';
 import { fetchOutboundEdgesForSources } from '#/hooks/ruleReference/fetchOutboundEdgesForSources';
@@ -27,7 +30,7 @@ export type RuleDegradationContext = {
     sources: readonly RuleReferenceSurfaceSource[],
   ) => Promise<ReadonlyMap<string, RuleReferenceSourceEdgeRow[]>>;
   fetchSegmentStates: (segmentIds: readonly string[]) => Promise<SegmentBeforeAndAfterStates>;
-  fetchCascadeComponents: (
+  makeCascadeComponentFetcher: (
     scope: OwnerScope,
   ) => (slugs: string[]) => Promise<Record<string, EmailComponent | undefined>>;
 };
@@ -78,14 +81,8 @@ export const makeRuleDegradationContext = (
     return { before: segmentBefore, after: segmentAfter };
   };
 
-  const fetchCascadeComponents = (scope: OwnerScope) => {
-    const key = separatedKey(
-      scope.ownerModel,
-      scope.organizationId ?? '',
-      scope.spaceId ?? '',
-      scope.userId ?? '',
-      scope.locale,
-    );
+  const makeCascadeComponentFetcher = (scope: OwnerScope) => {
+    const key = ownerScopeKey(scope);
     let scopeCache = componentsByScope.get(key);
     if (!scopeCache) {
       scopeCache = new Map();
@@ -104,5 +101,5 @@ export const makeRuleDegradationContext = (
     };
   };
 
-  return { removedKeys, fetchOutboundEdges, fetchSegmentStates, fetchCascadeComponents };
+  return { removedKeys, fetchOutboundEdges, fetchSegmentStates, makeCascadeComponentFetcher };
 };

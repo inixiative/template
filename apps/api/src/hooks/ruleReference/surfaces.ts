@@ -103,10 +103,30 @@ const storedAsCondition =
     };
   };
 
-const fetchSegmentCandidateDependents = (
+const fetchSegmentCandidateDependents = async (
   segmentIds: readonly string[],
-): Promise<RuleReferenceSurfaceSource[]> =>
-  fetchReferencingSources(segmentIds.map((id) => ({ model: 'Segment' as const, id })));
+): Promise<RuleReferenceSurfaceSource[]> => {
+  const seenSegments = new Set(segmentIds);
+  const dependents: RuleReferenceSurfaceSource[] = [];
+  let frontier = [...segmentIds];
+
+  while (frontier.length) {
+    const sources = await fetchReferencingSources(
+      frontier.map((id) => ({ model: 'Segment' as const, id })),
+    );
+    const nextFrontier: string[] = [];
+    for (const source of sources) {
+      dependents.push(source);
+      if (source.model === 'Segment' && !seenSegments.has(source.id)) {
+        seenSegments.add(source.id);
+        nextFrontier.push(source.id);
+      }
+    }
+    frontier = nextFrontier;
+  }
+
+  return dependents;
+};
 
 const fetchNewlyDegradedSegmentIds = async (
   segmentIds: readonly string[],
@@ -152,6 +172,23 @@ const declare = <Lens>(declaration: RuleReferenceDeclaration<Lens>): RuleReferen
 });
 
 export const RULE_REFERENCE_SURFACES: Record<RuleReferenceSourceModel, RuleReferenceSurface> = {
+  Segment: declare({
+    columns: ['conditions'],
+    label: (row) => `segment '${row.name ?? row.id}'`,
+    lens: (row) =>
+      resolvedCustomerRelationshipLens((row as Segment).ownerModel, segmentOwnerId(row as Segment)),
+    storage: storedAsCondition('conditions'),
+    fetchCandidateDependents: fetchSegmentCandidateDependents,
+    fetchNewlyDegradedIds: fetchNewlyDegradedSegmentIds,
+  }),
+  EmailComponent: declare({
+    columns: ['mjml'],
+    label: (row) => `email component '${row.slug}'`,
+    lens: (row) => emailLensFor(undefined, ownerScopeOfRow(row as EmailComponent)),
+    storage: storedAsMjml(componentRuleContents),
+    fetchCandidateDependents: fetchEmailComponentCandidateDependents,
+    fetchNewlyDegradedIds: (ids, ctx) => fetchNewlyDegradedEmailIds('EmailComponent', ids, ctx),
+  }),
   EmailTemplate: declare({
     columns: ['subject', 'mjml'],
     label: (row) => `email template '${row.slug}'`,
@@ -165,23 +202,6 @@ export const RULE_REFERENCE_SURFACES: Record<RuleReferenceSourceModel, RuleRefer
     },
     storage: storedAsMjml(templateRuleContents),
     fetchNewlyDegradedIds: (ids, ctx) => fetchNewlyDegradedEmailIds('EmailTemplate', ids, ctx),
-  }),
-  EmailComponent: declare({
-    columns: ['mjml'],
-    label: (row) => `email component '${row.slug}'`,
-    lens: (row) => emailLensFor(undefined, ownerScopeOfRow(row as EmailComponent)),
-    storage: storedAsMjml(componentRuleContents),
-    fetchCandidateDependents: fetchEmailComponentCandidateDependents,
-    fetchNewlyDegradedIds: (ids, ctx) => fetchNewlyDegradedEmailIds('EmailComponent', ids, ctx),
-  }),
-  Segment: declare({
-    columns: ['conditions'],
-    label: (row) => `segment '${row.name ?? row.id}'`,
-    lens: (row) =>
-      resolvedCustomerRelationshipLens((row as Segment).ownerModel, segmentOwnerId(row as Segment)),
-    storage: storedAsCondition('conditions'),
-    fetchCandidateDependents: fetchSegmentCandidateDependents,
-    fetchNewlyDegradedIds: fetchNewlyDegradedSegmentIds,
   }),
   Entitlement: declare({
     columns: ['where'],

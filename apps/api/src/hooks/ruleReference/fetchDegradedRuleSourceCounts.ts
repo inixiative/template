@@ -37,32 +37,32 @@ const fetchCandidateDependentClosure = async (
   removedKeys: ReadonlySet<string>,
 ): Promise<Map<RuleReferenceSourceModel, Set<string>>> => {
   const candidatesByModel = new Map<RuleReferenceSourceModel, Set<string>>();
-  for (const source of initialSources) {
-    addCandidate(candidatesByModel, removedKeys, source.model, source.id);
-  }
+  let frontier = new Map<RuleReferenceSourceModel, string[]>();
 
-  let frontier: { model: RuleReferenceSourceModel; ids: string[] }[] = [];
-  for (const [model, ids] of candidatesByModel) {
-    if (RULE_REFERENCE_SURFACES[model].fetchCandidateDependents && ids.size) {
-      frontier.push({ model, ids: [...ids] });
-    }
-  }
+  const enqueue = (model: RuleReferenceSourceModel, id: string) => {
+    if (!addCandidate(candidatesByModel, removedKeys, model, id)) return;
+    const list = frontier.get(model) ?? [];
+    list.push(id);
+    frontier.set(model, list);
+  };
 
-  while (frontier.length) {
-    const nextByModel = new Map<RuleReferenceSourceModel, string[]>();
-    for (const { model, ids } of frontier) {
+  for (const source of initialSources) enqueue(source.model, source.id);
+
+  while (frontier.size) {
+    const current = frontier;
+    frontier = new Map();
+    for (const [model, ids] of current) {
       const fetchDependents = RULE_REFERENCE_SURFACES[model].fetchCandidateDependents;
       if (!fetchDependents) continue;
       for (const dependent of await fetchDependents(ids)) {
-        if (!addCandidate(candidatesByModel, removedKeys, dependent.model, dependent.id)) continue;
-        if (RULE_REFERENCE_SURFACES[dependent.model].fetchCandidateDependents) {
-          const list = nextByModel.get(dependent.model) ?? [];
-          list.push(dependent.id);
-          nextByModel.set(dependent.model, list);
+        // why: each surface's fetchCandidateDependents returns its own transitive closure, so only cross-model hops re-enqueue.
+        if (dependent.model === model) {
+          addCandidate(candidatesByModel, removedKeys, dependent.model, dependent.id);
+        } else {
+          enqueue(dependent.model, dependent.id);
         }
       }
     }
-    frontier = [...nextByModel].map(([model, ids]) => ({ model, ids }));
   }
 
   return candidatesByModel;
@@ -86,15 +86,13 @@ export const fetchDegradedRuleSourceCounts = async (
   if (!initialSources.length) return {};
 
   const candidatesByModel = await fetchCandidateDependentClosure(initialSources, removedKeys);
-  if (!candidatesByModel.size) return {};
-
   const ctx = makeRuleDegradationContext(removedKeys);
   const counts: Record<string, number> = {};
-  for (const model of [...candidatesByModel.keys()].sort()) {
-    const candidateIds = [...(candidatesByModel.get(model) ?? [])];
-    if (!candidateIds.length) continue;
+  for (const model of Object.keys(RULE_REFERENCE_SURFACES) as RuleReferenceSourceModel[]) {
+    const candidateIds = candidatesByModel.get(model);
+    if (!candidateIds) continue;
     const newlyDegraded = await RULE_REFERENCE_SURFACES[model].fetchNewlyDegradedIds(
-      candidateIds,
+      [...candidateIds],
       ctx,
     );
     if (newlyDegraded.size > 0) counts[model] = newlyDegraded.size;

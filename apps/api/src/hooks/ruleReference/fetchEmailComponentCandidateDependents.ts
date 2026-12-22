@@ -14,11 +14,13 @@ import {
   inheritingOwnersWhere,
   isAncestorOrSameEmailOwner,
   ownerCascadeWhere,
+  ownerScopeKey,
 } from '@template/email/render';
-import { compact, groupBy, uniq } from 'lodash-es';
+import { chunk, compact, groupBy, uniq } from 'lodash-es';
 import type { RuleReferenceSurfaceSource } from '#/hooks/ruleReference/fetchReferencingSources';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
-import { fetchDirectEmailDependents } from '#/lib/email/fetchDirectEmailDependents';
+
+const OWNER_GROUP_CHUNK_SIZE = 100;
 
 type EmailComponentScopeRow = Pick<
   EmailComponent,
@@ -33,23 +35,8 @@ type ScopedComponentSlug = {
   owner: EmailOwnerRef;
 };
 
-const ownerScopeKey = (locale: string, owner: EmailOwnerRef): string =>
-  separatedKey(
-    locale,
-    owner.ownerModel,
-    owner.organizationId ?? '',
-    owner.spaceId ?? '',
-    owner.userId ?? '',
-  );
-
-const narrowedOwnerFor = (
-  current: EmailOwnerRef,
-  dependent: EmailOwnerRef,
-): EmailOwnerRef | null => {
-  if (isAncestorOrSameEmailOwner(current, dependent)) return emailOwnerRefOf(dependent);
-  if (isAncestorOrSameEmailOwner(dependent, current)) return current;
-  return null;
-};
+const scopeKeyOf = (entry: Pick<ScopedComponentSlug, 'locale' | 'owner'>): string =>
+  ownerScopeKey({ ...entry.owner, locale: entry.locale });
 
 const lineageWhereForGroup = (
   entries: readonly ScopedComponentSlug[],
@@ -67,14 +54,13 @@ const lineageWhereForGroup = (
   return andWhere([{ locale, componentSlugs: { hasSome: slugs } }, ownerFilter]);
 };
 
-const inheritingWhereForGroup = (
-  model: 'EmailComponent' | 'EmailTemplate',
+const inheritingTemplateWhereForGroup = (
   entries: readonly ScopedComponentSlug[],
 ): Record<string, unknown> | null => {
   const first = entries[0];
   if (!first) return null;
   const { locale, owner } = first;
-  const inheriting = inheritingOwnersWhere(model, owner);
+  const inheriting = inheritingOwnersWhere('EmailTemplate', owner);
   if (!inheriting) return null;
   const slugs = uniq(entries.map((entry) => entry.slug));
   return andWhere([{ locale, componentSlugs: { hasSome: slugs } }, inheriting]);
@@ -82,13 +68,14 @@ const inheritingWhereForGroup = (
 
 const fetchEmbeddingSlugClosure = async (
   seeds: readonly ScopedComponentSlug[],
-): Promise<ScopedComponentSlug[]> => {
+): Promise<{ discovered: ScopedComponentSlug[]; inheritingComponentIds: Set<string> }> => {
   const seen = new Set<string>();
   const discovered: ScopedComponentSlug[] = [];
+  const inheritingComponentIds = new Set<string>();
   let frontier: ScopedComponentSlug[] = [];
 
   const addScopedSlug = (entry: ScopedComponentSlug): boolean => {
-    const key = separatedKey(ownerScopeKey(entry.locale, entry.owner), entry.slug);
+    const key = separatedKey(scopeKeyOf(entry), entry.slug);
     if (seen.has(key)) return false;
     seen.add(key);
     discovered.push(entry);
@@ -100,28 +87,39 @@ const fetchEmbeddingSlugClosure = async (
   }
 
   while (frontier.length) {
-    const groups = Object.values(
-      groupBy(frontier, (entry) => ownerScopeKey(entry.locale, entry.owner)),
-    );
-    const matching = (await db.emailComponent.findMany({
-      where: orWhere(compact(groups.map(lineageWhereForGroup))),
-      select: {
-        id: true,
-        slug: true,
-        locale: true,
-        ownerModel: true,
-        organizationId: true,
-        spaceId: true,
-        userId: true,
-        componentSlugs: true,
-      },
-    })) as EmailComponentLineageRow[];
+    const groups = Object.values(groupBy(frontier, scopeKeyOf));
+    const matching: EmailComponentLineageRow[] = [];
+    for (const groupChunk of chunk(groups, OWNER_GROUP_CHUNK_SIZE)) {
+      const clauses = compact(groupChunk.map(lineageWhereForGroup));
+      if (!clauses.length) continue;
+      matching.push(
+        ...((await db.emailComponent.findMany({
+          where: orWhere(clauses),
+          select: {
+            id: true,
+            slug: true,
+            locale: true,
+            ownerModel: true,
+            organizationId: true,
+            spaceId: true,
+            userId: true,
+            componentSlugs: true,
+          },
+        })) as EmailComponentLineageRow[]),
+      );
+    }
 
     const nextFrontier: ScopedComponentSlug[] = [];
     for (const row of matching) {
       for (const entry of frontier) {
         if (entry.locale !== row.locale || !row.componentSlugs.includes(entry.slug)) continue;
-        const narrowed = narrowedOwnerFor(entry.owner, row);
+        let narrowed: EmailOwnerRef | null = null;
+        if (isAncestorOrSameEmailOwner(entry.owner, row)) {
+          inheritingComponentIds.add(row.id);
+          narrowed = emailOwnerRefOf(row);
+        } else if (isAncestorOrSameEmailOwner(row, entry.owner)) {
+          narrowed = entry.owner;
+        }
         if (!narrowed) continue;
         const candidate = { slug: row.slug, locale: row.locale, owner: narrowed };
         if (addScopedSlug(candidate)) nextFrontier.push(candidate);
@@ -130,7 +128,7 @@ const fetchEmbeddingSlugClosure = async (
     frontier = nextFrontier;
   }
 
-  return discovered;
+  return { discovered, inheritingComponentIds };
 };
 
 export const fetchEmailComponentCandidateDependents = async (
@@ -149,27 +147,28 @@ export const fetchEmailComponentCandidateDependents = async (
   );
   if (!components.length) return [];
 
-  const discovered = await fetchEmbeddingSlugClosure(
+  const { discovered, inheritingComponentIds } = await fetchEmbeddingSlugClosure(
     components.map((component) => ({
       slug: component.slug,
       locale: component.locale,
       owner: emailOwnerRefOf(component),
     })),
   );
-  const groups = Object.values(
-    groupBy(discovered, (entry) => ownerScopeKey(entry.locale, entry.owner)),
-  );
-  const componentClauses = compact(
-    groups.map((entries) => inheritingWhereForGroup('EmailComponent', entries)),
-  );
-  const templateClauses = compact(
-    groups.map((entries) => inheritingWhereForGroup('EmailTemplate', entries)),
-  );
-  if (!componentClauses.length && !templateClauses.length) return [];
 
-  const dependents = await fetchDirectEmailDependents(uniq(discovered.map((entry) => entry.slug)), {
-    componentWhere: componentClauses.length ? orWhere(componentClauses) : { id: { in: [] } },
-    templateWhere: templateClauses.length ? orWhere(templateClauses) : { id: { in: [] } },
-  });
-  return dependents.map(({ model, id }) => ({ model, id }));
+  const templateIds = new Set<string>();
+  const groups = Object.values(groupBy(discovered, scopeKeyOf));
+  for (const groupChunk of chunk(groups, OWNER_GROUP_CHUNK_SIZE)) {
+    const clauses = compact(groupChunk.map(inheritingTemplateWhereForGroup));
+    if (!clauses.length) continue;
+    const templates = await db.emailTemplate.findMany({
+      where: orWhere(clauses),
+      select: { id: true },
+    });
+    for (const template of templates) templateIds.add(template.id);
+  }
+
+  return [
+    ...[...inheritingComponentIds].map((id) => ({ model: 'EmailComponent' as const, id })),
+    ...[...templateIds].map((id) => ({ model: 'EmailTemplate' as const, id })),
+  ];
 };
