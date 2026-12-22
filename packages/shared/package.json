@@ -78,8 +78,7 @@
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.97.3",
     "@tanstack/react-query": "^5.108.9",
-    "@types/lodash-es": "^4.17.12",
-    "msw": "^2.15.0"
+    "@types/lodash-es": "^4.17.12"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.0.0",
