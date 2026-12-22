@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { fieldSearchOperator } from '#/lib/prisma/whereClause/fieldSearchOperator';
+import { fieldSearchOperator } from '#/lib/prisma/searchWhere/fieldSearchOperator';
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
 describe('fieldSearchOperator', () => {

@@ -177,7 +177,7 @@ A lens narrowing can declare a `where` in three places, and they assert three di
 
 ### How pagination applies them
 
-- **Root clauses**: compiled in `buildWhereClause` and ANDed into the query unconditionally — superadmin included. Lens narrowing is authorization shape, not a visibility preference.
+- **Root clauses**: compiled in `applyFilterLensWheresToPrismaWhere` and ANDed into the query unconditionally — superadmin included. Lens narrowing is authorization shape, not a visibility preference.
 - **Non-root clauses**: `applyFilterLensWheresToPrismaWhere` compiles each once, keyed by dotted path, then walks the fully composed where (caller base where + client filters + global search). Wherever the query traverses a relation, the clause folds in with operator-aware semantics: ANDed inside `some`/`none`/`is` and bare to-one nesting; into `every` by implication (an out-of-scope row must never fail it); as a fail-closed `is` sibling on bare `isNot`. A relation the query never touches contributes nothing — the lens where doesn't add joins, it colors the joins the query already makes.
 - **Soft-delete scope** is not paginate's job: the db client's soft-delete extension scopes the final query, its include/select trees and the lens count plans. It is visibility, not authorization, and the endpoint decides it — superadmin endpoints (the admin router) run unscoped; every other route is scoped to not-deleted rows for every caller, superadmin included.
 
@@ -489,7 +489,7 @@ If you need relation data, pass `include` in the options first. In many cases th
 - Reads `filterLens` from route context (set by middleware) — used for picks-based whitelist + server-side where
 - Reads `orderBy` from query and parses it
 - Appends `{ id: desc }` as stable pagination tiebreaker
-- Calls `buildWhereClause` to combine search + filters
+- Calls `searchWhere` for the search box and the bracket filters
 
 **Stable pagination**: `paginate()` automatically appends `{ id: desc }` as a tiebreaker if no `id` ordering is specified. This ensures consistent results across pages when sorting by non-unique fields (e.g., `name`). Since IDs are UUIDv7 (time-sortable), this also provides chronological ordering as a fallback.
 
@@ -632,7 +632,7 @@ filterLens: {
 },
 ```
 
-**Defense in depth — `enumOmits` + `where`:** `enumOmits` hides values from the SDK type surface (consumer types can't even express the omitted enum value). `where` enforces the same filter server-side. **Both are needed**: type narrowing prevents accidental misuse, server `where` enforces under raw API calls. `paginate()` reads `searchFields` from the raw bracket query, not the schema-validated query, so `buildWhereClause` re-checks enum values against the lens: an omitted or unknown value is a 400, never an empty 200 or a Prisma 500.
+**Defense in depth — `enumOmits` + `where`:** `enumOmits` hides values from the SDK type surface (consumer types can't even express the omitted enum value). `where` enforces the same filter server-side. **Both are needed**: type narrowing prevents accidental misuse, server `where` enforces under raw API calls. `paginate()` reads `searchFields` from the raw bracket query, not the schema-validated query, so `searchWhere` re-checks enum values against the lens: an omitted or unknown value is a 400, never an empty 200 or a Prisma 500.
 
 ### Per-request scope — bind tokens
 
@@ -654,7 +654,7 @@ const { data, pagination } = await paginate(c, db.inquiry, {
 
 ### Admin routes
 
-Admin routes typically don't restrict picks — superadmin's `skipFieldValidation` bypasses the whitelist at runtime. But `paginate()` still needs a narrowing on context to enter `buildWhereClause`. Declare a bare lens:
+Admin routes typically don't restrict picks — superadmin's `skipFieldValidation` bypasses the whitelist at runtime. But `paginate()` still needs a narrowing on context to enter `searchWhere`. Declare a bare lens:
 
 ```typescript
 readRoute({
@@ -690,8 +690,8 @@ const { data, pagination } = await paginate(c, db.organization, {
 ### How it works
 
 1. `prepareMiddleware` injects an inline middleware that sets `filterLens` on context from the route's static `filterLens`
-2. After auth runs, `paginate()` binds the narrowing's tokens from its `bindings`, reads `searchFields` on demand via `searchFieldsFromContext(c)` (`#/lib/context/searchFieldsFromContext`), and calls `buildWhereClause`
-3. `buildWhereClause` validates fields against `searchablePaths(filterLens)` (the columns each shown path keeps), validates operators, nullability, and coercion via `fieldFilterCapability`, validates enum values against the same lens projection the `searchFields` query schema is built from, translates the lens's wheres via `toPrisma`, and AND-merges everything
+2. After auth runs, `paginate()` binds the narrowing's tokens from its `bindings`, reads `searchFields` on demand via `searchFieldsFromContext(c)` (`#/lib/context/searchFieldsFromContext`), and calls `searchWhere`
+3. `searchWhere` looks each field up in the lens (whether it may be filtered, its type, its allowed enum values) and checks operators, nullability and coercion via `fieldFilterCapability`. `applyFilterLensWheresToPrismaWhere` then adds the lens's own wheres
 
 ### Security
 
@@ -727,7 +727,7 @@ The API parses bracket notation in query strings into nested objects on demand p
 1. Controllers and `paginate()` read `searchFields` post-auth via `searchFieldsFromContext(c)` (`#/lib/context/searchFieldsFromContext`)
 2. `searchFieldsFromContext` calls `parseBracketNotation(c.req.url, 'searchFields')`, scoped to `searchFields` params so unrelated query params never break a route
 3. Malformed bracket keys, invalid `[:]` / `[$]` marker values, raw `$field` or prototype segments, conflicting paths, and non-record roots fail closed with HTTP 400
-4. Downstream utilities like `buildWhereClause` validate operators, nullability, types, and `[@]` field references against the route's `filterLens` and `fieldFilterCapability`
+4. Downstream utilities like `searchWhere` validate operators, nullability, types, and `[@]` field references against the route's `filterLens` and `fieldFilterCapability`
 
 **Implementation:** `apps/api/src/lib/utils/parseBracketNotation.ts` and `apps/api/src/lib/context/searchFieldsFromContext.ts`.
 
@@ -736,7 +736,7 @@ The API parses bracket notation in query strings into nested objects on demand p
 - `filters[status]=active` for complex filtering (future)
 - Any custom bracket notation your API needs
 
-**Note**: This is a generic utility - it parses ALL bracket notation, not just search-related params. Specific handling (like search validation) happens in downstream utilities like `buildWhereClause`.
+**Note**: This is a generic utility - it parses ALL bracket notation, not just search-related params. Specific handling (like search validation) happens in downstream utilities like `searchWhere`.
 
 ### Relation Field Security
 

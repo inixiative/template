@@ -40,7 +40,7 @@ type BracketMarker = {
 const BRACKET_MARKERS: Record<string, BracketMarker> = {
   [BRACKET_SYMBOL_SEGMENT]: { label: 'symbol', cast: castBracketSymbol },
   [BRACKET_NUMBER_SEGMENT]: { label: 'number', cast: castBracketNumber },
-  // Emit `{ $field }` verbatim so `buildWhereClause` / `fieldReference.ts` validates the token
+  // Emit `{ $field }` verbatim so `searchWhere` / `fieldReference.ts` validates the token
   // with field-path context and rejects malformed or disallowed references with HTTP 400.
   [BRACKET_FIELD_REFERENCE_SEGMENT]: {
     label: 'field reference',

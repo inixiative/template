@@ -6,42 +6,47 @@
  */
 import { own } from '@inixiative/field-map';
 import { isBracketFieldReference } from '@template/shared/bracketQuery';
-import { castArray, mapValues } from 'lodash-es';
+import { castArray, mapValues, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import type { OperatorFieldFilterCapability } from '#/lib/prisma/fieldFilterCapability';
 import {
   coerceBooleanValue,
   coerceValueForField,
   fieldTypeLabel,
-} from '#/lib/prisma/whereClause/coerceValue';
-import { validateAndTransformFieldReference } from '#/lib/prisma/whereClause/fieldReference';
-import { fuzzyTermFilter } from '#/lib/prisma/whereClause/fuzzyTermFilter';
-import { literalMatchValue } from '#/lib/prisma/whereClause/literalMatchValue';
-import type { FilteredField, SearchFieldsContext } from '#/lib/prisma/whereClause/types';
+} from '#/lib/prisma/searchWhere/coerceValue';
+import { validateAndTransformFieldReference } from '#/lib/prisma/searchWhere/fieldReference';
+import { fuzzyTermFilter } from '#/lib/prisma/searchWhere/fuzzyTermFilter';
+import { literalMatchValue } from '#/lib/prisma/searchWhere/literalMatchValue';
+import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
 import { type BracketQueryRecord, isBracketQueryPrimitive } from '#/lib/utils/parseBracketNotation';
 
 export const operatorWhere = (
   value: BracketQueryRecord,
   filteredField: FilteredField,
-  capability: OperatorFieldFilterCapability | undefined,
-  context: SearchFieldsContext,
+  capability: OperatorFieldFilterCapability,
+  context: BracketQueryContext,
 ): Record<string, unknown> => {
   const { field, path } = filteredField;
-  const validOps = capability ? Object.keys(capability.operators) : [];
+  if (!some(value, (_, op) => op !== 'mode')) {
+    throw makeError({
+      status: 400,
+      message: `Filter on '${path}' requires an operator.`,
+    });
+  }
 
-  const coerced = mapValues(value, (opValue, op) => {
-    if (op === 'mode' && capability?.acceptsMode) {
+  return mapValues(value, (opValue, op) => {
+    if (op === 'mode' && capability.acceptsMode) {
       if (opValue === 'default' || opValue === 'insensitive') return opValue;
       throw makeError({
         status: 400,
         message: `Invalid 'mode' value '${String(opValue)}' on field '${path}'. Valid: default, insensitive.`,
       });
     }
-    const operand = capability ? own(capability.operators, op) : undefined;
+    const operand = own(capability.operators, op);
     if (!operand) {
       throw makeError({
         status: 400,
-        message: `Operator '${op}' is not valid for field '${path}' (${fieldTypeLabel(field)}). Valid: ${validOps.join(', ')}.`,
+        message: `Operator '${op}' is not valid for field '${path}' (${fieldTypeLabel(field)}). Valid: ${Object.keys(capability.operators).join(', ')}.`,
       });
     }
     if (isBracketFieldReference(opValue)) {
@@ -80,7 +85,7 @@ export const operatorWhere = (
           message: `Operator '${op}' on field '${path}' does not accept null values.`,
         });
       }
-      return coerceValueForField(field, items);
+      return coerceValueForField(field, items, path);
     }
     if (!isBracketQueryPrimitive(opValue)) {
       throw makeError({
@@ -97,9 +102,10 @@ export const operatorWhere = (
     if (operand.valueKind === 'fuzzyTerm') {
       return fuzzyTermFilter(opValue, value.mode, filteredField, context);
     }
-    return coerceValueForField(field, opValue);
+    return literalMatchValue(
+      op,
+      coerceValueForField(field, opValue, path),
+      value.mode === 'insensitive',
+    );
   });
-
-  const insensitive = coerced.mode === 'insensitive';
-  return mapValues(coerced, (opValue, op) => literalMatchValue(field, op, opValue, insensitive));
 };

@@ -35,7 +35,7 @@ The data hooks (`usePaginatedData`, `useInfiniteData`, `useListSearchFilterAndOr
 ### Backend (`apps/api`)
 
 - `searchable()` (`lib/prisma/searchable.ts`) was deleted on 2026-11-17 because nothing called it; the sections below that build on it need a field-path validator written again when this ticket is taken
-- `buildWhereClause()` in `lib/prisma/buildWhereClause.ts` accepts `searchFields` (validated) or `filters` (admin, direct Prisma)
+- `searchWhere()` in `lib/prisma/searchWhere.ts` accepts `searchFields` (validated) or `filters` (admin, direct Prisma)
 - Shared operators in `@template/shared/bracketQuery`: scalar (`contains`, `equals`, `lt`, `lte`, `gt`, `gte`, `startsWith`, `endsWith`, `not`), array (`in`, `notIn`), relation (`some`, `every`, `none`, `is`, `isNot`)
 
 ### Frontend (`packages/ui`)
@@ -189,7 +189,7 @@ The helpers should make the `search` vs `searchFields` distinction explicit:
 
 ### Step 8: Fix relation path handling in combined search (BACKEND BUG)
 
-**Problem:** `searchable()` produces flat paths like `organizationUsers.role` for one-to-many relations. But `buildWhereClause` in combined search mode calls `buildNestedPath(field, { contains: search })` which produces `{ organizationUsers: { role: { contains: ... } } }`. Prisma rejects this because `organizationUsers` is an array relation — it needs `{ organizationUsers: { some: { role: { contains: ... } } } }`.
+**Problem:** `searchable()` produces flat paths like `organizationUsers.role` for one-to-many relations. But `searchWhere` in combined search mode calls `buildNestedPath(field, { contains: search })` which produces `{ organizationUsers: { role: { contains: ... } } }`. Prisma rejects this because `organizationUsers` is an array relation — it needs `{ organizationUsers: { some: { role: { contains: ... } } } }`.
 
 **Why it hasn't broken yet:** No `searchable()` config in the codebase currently includes relation paths. The inquiry searchable fields are all flat scalars. But the `searchable()` helper and its test suite explicitly support relation paths (e.g. `organizationUsers.user.name`), so this is a latent bug that will surface as soon as someone adds a relation path to a searchable config.
 
@@ -207,7 +207,7 @@ Option (b) is simpler and keeps the path self-describing. The `searchable()` hel
 
 **Files:**
 - `apps/api/src/lib/prisma/searchable.ts` — inject `some`/`is` in paths based on relation type
-- `apps/api/src/lib/prisma/buildWhereClause.ts` — handle paths containing relation operators
+- `apps/api/src/lib/prisma/searchWhere.ts` — handle paths containing relation operators
 - `apps/api/src/lib/prisma/pathNotation.ts` — `buildNestedPath` may need relation awareness
 - Tests for all of the above
 

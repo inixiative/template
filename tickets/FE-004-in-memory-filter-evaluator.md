@@ -14,7 +14,7 @@ A client-side filter that evaluates the **same rule language** the server uses, 
 
 The lens is **endpoint-derived, not model-derived**: the same Prisma model has different views per endpoint (`InquiryItem` vs `InquiryReceivedItem` vs `InquirySentItem`), so "the Reward lens" is not a real thing on the client — the response component is. `lensFromOperation(operationId)` walks the OpenAPI spec (`operationId → 200 → data envelope → $ref`), so the lens covers every endpoint (only 3 of 61 have importable `schemas.gen` components; the rest exist only inline in the spec) and names itself after the response component. Two endpoints share a filter vocabulary exactly when they share a response shape.
 
-> Superseded sketches: (1) the original `applyFilters`/`matchesOperator` design — a second predicate evaluator with an operator-parity table kept in lockstep with `buildWhereClause`; exactly the drift this ticket exists to kill. (2) `lensFromSchema(schema, { model: 'Reward' })` — caller-named model identity; misrepresents an endpoint-shaped projection as the Prisma model and can't reach the 58 endpoints with no named component.
+> Superseded sketches: (1) the original `applyFilters`/`matchesOperator` design — a second predicate evaluator with an operator-parity table kept in lockstep with `searchWhere`; exactly the drift this ticket exists to kill. (2) `lensFromSchema(schema, { model: 'Reward' })` — caller-named model identity; misrepresents an endpoint-shaped projection as the Prisma model and can't reach the 58 endpoints with no named component.
 
 ## Motivation
 

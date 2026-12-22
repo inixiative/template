@@ -6,16 +6,15 @@
  */
 import { own } from '@inixiative/field-map';
 import { dialect } from '@template/db/lens';
-import { hasBracketFieldReference } from '@template/shared/bracketQuery';
-import { mapValues, pickBy, some } from 'lodash-es';
+import { mapValues, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { JSON_FILTER_OPERATORS } from '#/lib/prisma/fieldFilterCapability';
-import { escapeLikePattern } from '#/lib/prisma/whereClause/escapeLikePattern';
+import { escapeLikePattern } from '#/lib/prisma/searchWhere/escapeLikePattern';
 import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
 
 // `path` arrives as dotted string or array; normalize to segments, then let the
 // dialect render the provider form (Postgres key array / MySQL JSONPath string).
-const toSegments = (value: BracketQueryValue): string[] => {
+const toSegments = (value: BracketQueryValue | undefined): string[] => {
   if (
     Array.isArray(value) &&
     value.every((segment): segment is string => typeof segment === 'string')
@@ -31,20 +30,13 @@ export const buildJsonWhere = (
   input: BracketQueryRecord,
   fieldPath: string,
 ): Record<string, unknown> => {
-  const defined = pickBy(input, (value): value is BracketQueryValue => value !== undefined);
-  if (!some(defined, (_, key) => key !== 'path')) {
+  if (!some(input, (_, key) => key !== 'path')) {
     throw makeError({
       status: 400,
       message: `Json filter on '${fieldPath}' requires an operator alongside 'path'.`,
     });
   }
-  return mapValues(defined, (value, op) => {
-    if (hasBracketFieldReference(value)) {
-      throw makeError({
-        status: 400,
-        message: `Json field '${fieldPath}' does not support field references.`,
-      });
-    }
+  return mapValues(input, (value, op) => {
     if (op === 'path') return dialect.jsonPath(toSegments(value));
     const valueKind = own(JSON_FILTER_OPERATORS, op);
     if (!valueKind) {

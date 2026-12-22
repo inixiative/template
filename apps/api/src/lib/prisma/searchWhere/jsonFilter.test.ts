@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Prisma } from '@template/db';
-import { buildJsonWhere } from '#/lib/prisma/whereClause/jsonFilter';
+import { buildJsonWhere } from '#/lib/prisma/searchWhere/jsonFilter';
 
 describe('buildJsonWhere (Postgres)', () => {
   it('passes value operators through', () => {

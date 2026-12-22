@@ -5,14 +5,14 @@
  * @uses none
  */
 import type { FieldEntry } from '@inixiative/field-map';
+import type { LensNarrowing } from '@inixiative/json-rules';
 import type { ModelName } from '@template/db';
 
-export type EnumValuesAt = (path: string) => readonly string[] | undefined;
-
-export type SearchFieldsContext = {
+export type BracketQueryContext = {
+  searchableLens: LensNarrowing;
   searchableFields: readonly string[];
   skipFieldValidation: boolean;
-  enumValuesAt: EnumValuesAt;
+  orNullFields: readonly string[];
   fuzzyFilterCount: { count: number };
 };
 

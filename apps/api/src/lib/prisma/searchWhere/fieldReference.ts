@@ -8,13 +8,9 @@ import type { FieldEntry } from '@inixiative/field-map';
 import { fieldOf, hasColumn, own } from '@inixiative/field-map';
 import { db, type ModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import {
-  type BracketFieldReference,
-  isValidFieldReferenceToken,
-  stripRelationOperators,
-} from '@template/shared/bracketQuery';
+import type { BracketFieldReference } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import type { FilteredField, SearchFieldsContext } from '#/lib/prisma/whereClause/types';
+import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
 
 const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
@@ -47,25 +43,15 @@ export const validateAndTransformFieldReference = (
   fieldReference: BracketFieldReference,
   operator: string,
   { model, field, path, prefix }: FilteredField,
-  { searchableFields, skipFieldValidation }: SearchFieldsContext,
+  { searchableFields, skipFieldValidation }: BracketQueryContext,
 ): unknown => {
   const targetPath = fieldReference.$field;
-  if (!isValidFieldReferenceToken(targetPath)) {
-    throw makeError({
-      status: 400,
-      message: `Invalid field reference '${targetPath}'.`,
-    });
-  }
-
-  const relationPrefix = stripRelationOperators(prefix);
   const targetFieldName = unwrapSameModelField(model, targetPath);
   if (!targetFieldName) throw crossModelError(targetPath, model);
 
   // why: check searchability before prismaMap lookup so hidden/non-existent 1-segment fields and
   // unexposed 2-segment forward FKs do not leak schema names or bypass relation clamps.
-  const targetSearchPath = relationPrefix
-    ? `${relationPrefix}.${targetFieldName}`
-    : targetFieldName;
+  const targetSearchPath = prefix ? `${prefix}.${targetFieldName}` : targetFieldName;
   if (!skipFieldValidation && !searchableFields.includes(targetSearchPath)) {
     if (targetPath.includes('.')) throw crossModelError(targetPath, model);
     throw makeError({

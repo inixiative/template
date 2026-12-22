@@ -7,13 +7,11 @@
 import { fieldAtPath } from '@inixiative/field-map';
 import type { ModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { stripRelationOperators } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import { isValidPathNotation } from '#/lib/prisma/pathNotation';
-import { buildSearchPath } from '#/lib/prisma/whereClause/buildSearchPath';
-import { fieldSearchOperator } from '#/lib/prisma/whereClause/fieldSearchOperator';
+import { buildSearchPath } from '#/lib/prisma/searchWhere/buildSearchPath';
+import { fieldSearchOperator } from '#/lib/prisma/searchWhere/fieldSearchOperator';
 
-export const globalSearchConditions = ({
+export const searchTextConditions = ({
   search,
   searchPaths,
   searchableFields,
@@ -30,24 +28,21 @@ export const globalSearchConditions = ({
     if (!searchableFields.includes(path)) {
       throw makeError({
         status: 500,
-        message: `buildWhereClause: searchPaths entry '${path}' is not a searchable path of the ${model} lens.`,
+        message: `searchWhere: searchPaths entry '${path}' is not a searchable path of the ${model} lens.`,
       });
     }
   }
-  const globalSearchFields = searchPaths ?? searchableFields;
+  const searchedPaths = searchPaths ?? searchableFields;
 
-  if (search?.trim() && globalSearchFields.length) {
+  if (search?.trim() && searchedPaths.length) {
     // Split on whitespace so "Phil Smith" matches a row where one field contains "Phil" and another
     // contains "Smith" — the whole string is rarely in one column. Each token ORs across the fields;
     // tokens AND together.
     for (const token of search.trim().split(/\s+/)) {
-      const searchConditions = globalSearchFields.flatMap((field) => {
-        const def = fieldAtPath(prismaMap, model, stripRelationOperators(field));
+      const searchConditions = searchedPaths.flatMap((path) => {
+        const def = fieldAtPath(prismaMap, model, path);
         const clause = def && fieldSearchOperator(def, token);
-        if (!clause) return [];
-        if (!isValidPathNotation(field))
-          throw makeError({ status: 400, message: `Invalid searchable field: ${field}` });
-        return [buildSearchPath(model, field, clause)];
+        return clause ? [buildSearchPath(model, path, clause)] : [];
       });
       if (searchConditions.length) conditions.push({ OR: searchConditions });
     }

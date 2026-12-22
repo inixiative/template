@@ -341,7 +341,7 @@ multi-step sagas — anything that must *do*, not *gate*.
   `packages/db/src/registries/sensitiveFields.ts` (`SENSITIVE_FIELDS`).
 - **route helpers (lens-scoped filtering precedent)**: `apps/api/src/lib/routeTemplates/read.ts`,
   `.../filters/{buildSearchFieldsSchema,buildOrderBySchema}.ts`, `.../utils/prepareMiddleware.ts`,
-  `apps/api/src/lib/prisma/buildWhereClause.ts`, `apps/api/src/types/appEnv.ts`, `routeTemplates/types.ts`.
+  `apps/api/src/lib/prisma/searchWhere.ts`, `apps/api/src/types/appEnv.ts`, `routeTemplates/types.ts`.
 - **docs**: `docs/claude/CONTEXT.md`, `docs/claude/API_ROUTES.md` (filterLens semantics).
 - **zealot**: source of the un-ported `(c) => LensNarrowing` context cb (not on this machine).
 
