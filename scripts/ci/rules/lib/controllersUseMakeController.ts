@@ -12,7 +12,6 @@ import { basename } from 'node:path';
 import ts from 'typescript';
 import {
   applyExemptionsAndBaselineThenExit,
-  fetchExemptions,
   fetchSource,
   isTestFile,
   lineAt,
@@ -22,17 +21,50 @@ import {
 import { callNameOf, parseTsxSource, unwrapExpression } from './tsAst';
 
 const rule = 'controllers-use-make-controller';
-const exemptions = fetchExemptions(rule);
-const usedExemptions = new Set<string>();
 const violations: Violation[] = [];
 
-const controllerViolationDetail = (expr: ts.Expression, expectedRoute: string): string | null => {
-  const unwrapped = unwrapExpression(expr);
+type ExportedControllerTarget = {
+  node: ts.Node;
+  expression: ts.Expression;
+};
+
+const exportedControllerTarget = (
+  sourceFile: ts.SourceFile,
+  expectedController: string,
+): ExportedControllerTarget | null => {
+  let namedTarget: ExportedControllerTarget | null = null;
+  for (const statement of sourceFile.statements) {
+    if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      return { node: statement, expression: statement.expression };
+    }
+    if (
+      ts.isVariableStatement(statement) &&
+      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    ) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (
+          ts.isIdentifier(declaration.name) &&
+          declaration.name.text === expectedController &&
+          declaration.initializer
+        ) {
+          namedTarget = { node: declaration, expression: declaration.initializer };
+        }
+      }
+    }
+  }
+  return namedTarget;
+};
+
+const controllerViolationDetail = (
+  expression: ts.Expression,
+  expectedRoute: string,
+): string | null => {
+  const unwrapped = unwrapExpression(expression);
   if (!ts.isCallExpression(unwrapped) || callNameOf(unwrapped) !== 'makeController') {
     return `must be built with makeController(${expectedRoute}, handler)`;
   }
-  const firstArg = unwrapped.arguments[0] ? unwrapExpression(unwrapped.arguments[0]) : null;
-  const routeName = firstArg && ts.isIdentifier(firstArg) ? firstArg.text : null;
+  const firstArgument = unwrapped.arguments[0] ? unwrapExpression(unwrapped.arguments[0]) : null;
+  const routeName = firstArgument && ts.isIdentifier(firstArgument) ? firstArgument.text : null;
   if (routeName !== expectedRoute) {
     return `passes ${routeName ?? 'non-identifier'} to makeController instead of ${expectedRoute}`;
   }
@@ -47,66 +79,35 @@ for (const file of listFiles(['apps/api/src/modules'], /\.ts$/)) {
   const expectedController = `${baseName}Controller`;
   const expectedRoute = `${baseName}Route`;
 
-  let exportNode: ts.Node | null = null;
-  let exportExpr: ts.Expression | null = null;
-
-  for (const stmt of sourceFile.statements) {
-    if (
-      ts.isVariableStatement(stmt) &&
-      stmt.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
-    ) {
-      for (const decl of stmt.declarationList.declarations) {
-        if (
-          ts.isIdentifier(decl.name) &&
-          decl.name.text === expectedController &&
-          decl.initializer
-        ) {
-          exportNode = decl;
-          exportExpr = decl.initializer;
-        }
-      }
-    } else if (ts.isExportAssignment(stmt) && !stmt.isExportEquals) {
-      exportNode = stmt;
-      exportExpr = stmt.expression;
-    }
+  const target = exportedControllerTarget(sourceFile, expectedController);
+  if (!target) {
+    violations.push({
+      file,
+      line: 1,
+      key: file,
+      detail: `must export ${expectedController} (or default) built with makeController(${expectedRoute}, handler)`,
+    });
+    continue;
   }
 
-  let violationDetail: string | null = null;
-  let violationLine = 1;
-
-  if (!exportNode || !exportExpr) {
-    violationDetail = `must export ${expectedController} (or default) built with makeController(${expectedRoute}, handler)`;
-  } else {
-    const detail = controllerViolationDetail(exportExpr, expectedRoute);
-    if (detail) {
-      violationDetail = `${expectedController} ${detail}`;
-      violationLine = lineAt(source, exportNode.getStart(sourceFile));
-    }
-  }
-
-  if (violationDetail) {
-    if (exemptions.has(file)) {
-      usedExemptions.add(file);
-    } else {
-      violations.push({
-        file,
-        line: violationLine,
-        key: file,
-        detail: violationDetail,
-      });
-    }
+  const detail = controllerViolationDetail(target.expression, expectedRoute);
+  if (detail) {
+    violations.push({
+      file,
+      line: lineAt(source, target.node.getStart(sourceFile)),
+      key: file,
+      detail: `${expectedController} ${detail}`,
+    });
   }
 }
 
 applyExemptionsAndBaselineThenExit({
   rule,
   violations,
-  usedExemptions,
   failureExplanationLines: [
     'Every controller under `apps/api/src/modules/**/controllers/<name>.ts` must export `<name>Controller`',
     '(or default) built with `makeController(<name>Route, handler)` so deferred create authorization,',
     'request refinements, auth probes, and response validation always run.',
-    'If a non-deferred raw handler is genuinely required, add `<file>\\t<reason>` to `scripts/ci/controllers-use-make-controller/exempt.txt`.',
   ],
   passMessage: 'Every module controller is built with makeController(matchingRoute, handler).',
 });

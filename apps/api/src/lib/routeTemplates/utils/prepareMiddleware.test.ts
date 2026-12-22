@@ -36,17 +36,29 @@ describe('prepareMiddleware ordering', () => {
     const publicChain = prepareMiddlewareFor({ submodel: Modules.contact, public: true });
     const submodelChain = prepareMiddlewareFor({
       submodel: Modules.contact,
-      submodelPermission: 'create',
+      submodelPermission: 'read',
     });
 
     expect(submodelChain).toHaveLength(publicChain.length + 1);
     expect(submodelChain.at(-1)).toBe(routeOwnMiddleware);
   });
 
+  it('refuses route middleware on a deferred create route', () => {
+    expect(() =>
+      prepareMiddlewareFor(
+        { submodel: Modules.contact, submodelPermission: 'create' },
+        'organizationCreateContact',
+      ),
+    ).toThrow('deferred create routes cannot declare route middleware');
+  });
+
   it('refuses top-level permission: create when the route loads an :id resource', () => {
-    expect(() => prepareMiddlewareFor({ permission: 'create' }, 'organizationDuplicate')).toThrow(
-      "top-level permission 'create' cannot be used on a route with a loaded :id resource",
-    );
+    expect(() =>
+      prepareMiddlewareFor(
+        { permission: 'create', middleware: undefined },
+        'organizationDuplicate',
+      ),
+    ).toThrow("top-level permission 'create' cannot be used on a route with a loaded :id resource");
   });
 
   it('orders meResource -> routeConfig -> forbid -> rateLimits -> authorization -> requireRecentTwoFactor -> middleware', () => {

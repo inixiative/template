@@ -19,7 +19,7 @@ export const validateDeferredCreatePermission = async (
   validatedInput: unknown,
 ): Promise<void> => {
   const validatedItems = castArray(validatedInput) as Record<string, unknown>[];
-  const submodelPseudoRecord = c.get('routeConfig')?.submodel ? pseudoRecordOfSubmodel(c) : null;
+  const submodelPseudoRecord = deferredAuthorization.isSubmodel ? pseudoRecordOfSubmodel(c) : null;
 
   const pseudoRecords = validatedItems.map((validatedItem) => ({
     ...omit(validatedItem, PERMISSION_RULES_FIELDS),

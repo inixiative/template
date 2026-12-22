@@ -88,7 +88,7 @@ describe('autoRegisterRoutes', () => {
     expect(await response.json()).toEqual(byHandResponse);
   });
 
-  it('refuses a raw controller or a controller built for a different route', async () => {
+  it('refuses a raw handler or a controller built for a different route', async () => {
     const badDir = mkdtempSync(resolve(tmpdir(), 'route-bad-controller-'));
     try {
       mkdirSync(resolve(badDir, 'routes'));

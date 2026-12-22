@@ -294,7 +294,7 @@ describe('deferred create authorization', () => {
       expect(frenchLens.status).toBe(403);
     });
 
-    it('rejects a null-check create rule when the body supplies a non-null value', async () => {
+    it('denies create under a null-check rule when the body supplies a non-null value', async () => {
       const { entity: org } = await createOrganization();
       const { context } = await createOrganizationUser(
         {
@@ -451,8 +451,8 @@ describe('deferred create authorization', () => {
     });
   });
 
-  describe('many: true batch authorization', () => {
-    it('rejects the entire batch before running the handler when any item fails create authorization', async () => {
+  describe('many: true create-many authorization', () => {
+    it('rejects the entire create-many request before running the handler when any item fails create authorization', async () => {
       const { entity: org } = await createOrganization();
       const { entity: member, context } = await createOrganizationUser(
         {
@@ -470,7 +470,7 @@ describe('deferred create authorization', () => {
       );
 
       let handlerRuns = 0;
-      const batchRoute = createRoute({
+      const createManyRoute = createRoute({
         model: Modules.organization,
         submodel: Modules.contact,
         submodelPermission: 'create',
@@ -478,7 +478,7 @@ describe('deferred create authorization', () => {
         bodySchema: z.object({ label: z.string() }),
         responseSchema: z.object({ label: z.string() }),
       });
-      const batchController = makeController(batchRoute, (c, respond) => {
+      const createManyController = makeController(createManyRoute, (c, respond) => {
         handlerRuns += 1;
         return respond.created(c.req.valid('json'));
       });
@@ -490,7 +490,7 @@ describe('deferred create authorization', () => {
           (testApp) =>
             testApp
               .basePath('/api/v1/organization')
-              .openapi(toOpenApi(batchRoute), batchController),
+              .openapi(toOpenApi(createManyRoute), createManyController),
         ],
       });
 
@@ -805,7 +805,7 @@ describe('deferred create authorization', () => {
 
       for (const { moduleName, baseName, route } of deferredRoutes) {
         const deferredAuthorization = deferredCreateAuthorization(route);
-        if (!deferredAuthorization || !route.submodel) continue;
+        if (!deferredAuthorization?.isSubmodel) continue;
 
         const ownerModule = route.model === Modules.me ? 'user' : route.model;
         if (!isAccessorName(ownerModule)) continue;

@@ -11,16 +11,15 @@ import type { RouteArgs } from '#/lib/routeTemplates/types';
 export type DeferredCreateAuthorization = {
   model: AccessorName;
   inputTarget: 'json' | 'query';
+  isSubmodel: boolean;
 };
 
-type DeferredCreateRoute =
-  | RouteConfig
-  | Partial<
-      Pick<RouteArgs, 'model' | 'submodel' | 'permission' | 'submodelPermission' | 'bodySchema'>
-    >;
-
 export const deferredCreateAuthorization = (
-  route: DeferredCreateRoute,
+  route:
+    | RouteConfig
+    | Partial<
+        Pick<RouteArgs, 'model' | 'submodel' | 'permission' | 'submodelPermission' | 'bodySchema'>
+      >,
 ): DeferredCreateAuthorization | null => {
   const args = route as Partial<RouteArgs>;
   const action = args.submodel ? args.submodelPermission : args.permission;
@@ -36,5 +35,6 @@ export const deferredCreateAuthorization = (
   return {
     model: createdModel,
     inputTarget: args.bodySchema ? 'json' : 'query',
+    isSubmodel: Boolean(args.submodel),
   };
 };

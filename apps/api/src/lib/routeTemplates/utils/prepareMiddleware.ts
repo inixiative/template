@@ -11,16 +11,14 @@ import { castArray } from 'lodash-es';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
 import { routeTwoFactorMiddleware } from '#/lib/routeTemplates/utils/routeTwoFactorMiddleware';
-import { validateRoute } from '#/lib/routeTemplates/utils/validateRoute';
+import { type RouteValidationSetup, validateRoute } from '#/lib/routeTemplates/utils/validateRoute';
 import { makeForbidMiddleware } from '#/middleware/auth/forbidAuthMiddleware';
 import { includeDeletedMiddleware } from '#/middleware/resources/includeDeletedMiddleware';
 import { meResourceMiddleware } from '#/middleware/resources/meResourceMiddleware';
 import { resourceContextMiddleware } from '#/middleware/resources/resourceContextMiddleware';
 import { Modules } from '#/modules/modules';
 
-type RouteMiddlewareSetup = {
-  skipId: boolean;
-  operationId: string;
+type RouteMiddlewareSetup = RouteValidationSetup & {
   route: () => RouteConfig;
 };
 
@@ -57,7 +55,7 @@ export const prepareMiddleware = (
     ...deletedMiddleware,
     ...resourceMiddleware,
     ...filterMiddleware,
-    ...routeAuthorizationMiddleware(args, operationId),
+    ...routeAuthorizationMiddleware(args),
     ...routeTwoFactorMiddleware(args, operationId),
     ...middlewareArray,
   ];

@@ -63,9 +63,14 @@ export const autoRegisterRoutes = async (
       log.warn(`Skipping ${baseName}: route or controller not found`);
       continue;
     }
+    if ((controller as Record<symbol, unknown>)[CONTROLLER_ROUTE] !== route) {
+      throw new Error(
+        `${baseName}Controller must be built with makeController(${baseName}Route, handler)`,
+      );
+    }
     if (mountedByHand.has(routeKey(route))) continue;
 
-    registrations.push({ baseName, route: route as RouteConfig, controller });
+    registrations.push({ route: route as RouteConfig, controller });
   }
 
   registrations.sort((left, right) => {
@@ -84,12 +89,7 @@ export const autoRegisterRoutes = async (
     return leftSegments.length - rightSegments.length;
   });
 
-  for (const { baseName, route, controller } of registrations) {
-    if ((controller as Record<symbol, unknown>)[CONTROLLER_ROUTE] !== route) {
-      throw new Error(
-        `${baseName}Controller must be built with makeController(${baseName}Route, handler)`,
-      );
-    }
+  for (const { route, controller } of registrations) {
     router.openapi(toOpenApi(route), controller);
   }
 };
