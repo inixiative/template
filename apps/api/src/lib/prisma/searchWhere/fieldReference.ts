@@ -43,7 +43,7 @@ export const validateAndTransformFieldReference = (
   fieldReference: BracketFieldReference,
   operator: string,
   { model, field, path, prefix }: FilteredField,
-  { searchableFields, skipFieldValidation }: BracketQueryContext,
+  { searchableFields, allowAnyField }: BracketQueryContext,
 ): unknown => {
   const targetPath = fieldReference.$field;
   const targetFieldName = unwrapSameModelField(model, targetPath);
@@ -52,7 +52,7 @@ export const validateAndTransformFieldReference = (
   // why: check searchability before prismaMap lookup so hidden/non-existent 1-segment fields and
   // unexposed 2-segment forward FKs do not leak schema names or bypass relation clamps.
   const targetSearchPath = prefix ? `${prefix}.${targetFieldName}` : targetFieldName;
-  if (!skipFieldValidation && !searchableFields.includes(targetSearchPath)) {
+  if (!allowAnyField && !searchableFields.includes(targetSearchPath)) {
     if (targetPath.includes('.')) throw crossModelError(targetPath, model);
     throw makeError({
       status: 400,

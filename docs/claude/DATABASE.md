@@ -721,8 +721,8 @@ searchWhere({
   searchFields: { email: { endsWith: '@acme.com' } },
 });
 // { AND: [
-//   { OR: [{ name: { contains: 'phil', mode: 'insensitive' } }, { email: { contains: 'phil', … } }] },
-//   { OR: [{ name: { contains: 'smith', mode: 'insensitive' } }, { email: { contains: 'smith', … } }] },
+//   { OR: [{ email: { contains: 'phil', mode: 'insensitive' } }, { name: { contains: 'phil', … } }] },
+//   { OR: [{ email: { contains: 'smith', mode: 'insensitive' } }, { name: { contains: 'smith', … } }] },
 //   { email: { endsWith: '@acme.com' } },
 // ] }
 ```
@@ -731,10 +731,10 @@ searchWhere({
 |---|---|
 | `searchTextConditions` | The search box: every word must appear in one of the lens's searchable columns. `searchPaths` narrows which. |
 | `bracketQueryConditions` | Walks the bracket filters, through AND/OR groups and relations. |
-| `searchableField` | Looks a field up in the lens, once: whether it may be filtered, its type, and its allowed enum values. A superadmin may name any field in the schema. |
+| `filterableFieldOrThrow` | Looks a field up in the lens, once: whether it may be filtered, its type, and its allowed enum values. A superadmin may name any field in the schema. |
 | `fieldConditions` | One field's filter. `name=x` is short for the field's default operator. |
-| `operatorWhere` | Checks each operator against `fieldFilterCapability` and converts its value. |
-| `operatorClauses` | Splits what Prisma cannot hold in one object. |
+| `operatorFilter` | Checks each operator against `fieldFilterCapability` and converts its value. |
+| `operatorConditions` | Splits what Prisma cannot hold in one object. |
 
 - Every mistake in the request is a 400 that names the field.
 - `%`, `_` and `\` in a value match only themselves.

@@ -286,7 +286,7 @@ const { data, pagination } = await paginate(c, db.user, {
 });
 ```
 
-**Used by:** `paginate()` → `searchWhere()`, which lets a request filter only the fields the lens shows, then `applyFilterLensWheresToPrismaWhere()`, which adds the lens's own wheres. Superadmin's `skipFieldValidation` lifts the first, never the second.
+**Used by:** `paginate()` → `searchWhere()`, which lets a request filter only the fields the lens shows, then `applyFilterLensWheresToPrismaWhere()`, which adds the lens's own wheres. Superadmin's `allowAnyField` lifts the first, never the second.
 
 ### Context Types
 

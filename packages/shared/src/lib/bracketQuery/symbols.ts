@@ -1,3 +1,9 @@
+/**
+ * @atlas
+ * @kind constant
+ * @partOf primitive:shared
+ * @uses none
+ */
 // Bracket-query values are string-only on the wire, so a trailing marker
 // segment distinguishes a typed value from the literal string of the same
 // text: `[:]` marks a SYMBOL (null / boolean), `[$]` marks a NUMBER, and

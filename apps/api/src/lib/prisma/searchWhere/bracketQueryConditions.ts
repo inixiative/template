@@ -10,8 +10,8 @@ import { isCombinator } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
 import { combinatorChildren } from '#/lib/prisma/searchWhere/combinatorChildren';
 import { fieldConditions } from '#/lib/prisma/searchWhere/fieldConditions';
+import { filterableFieldOrThrow } from '#/lib/prisma/searchWhere/filterableFieldOrThrow';
 import { relationWhere } from '#/lib/prisma/searchWhere/relationWhere';
-import { searchableField } from '#/lib/prisma/searchWhere/searchableField';
 import type { BracketQueryContext } from '#/lib/prisma/searchWhere/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
@@ -45,7 +45,7 @@ export const bracketQueryConditions = (
         message: `Invalid search field '${path}': write each step in its own brackets, as in [${key.replaceAll('.', '][')}].`,
       });
     }
-    const field = searchableField(model, prefix, key, context);
+    const field = filterableFieldOrThrow(model, prefix, key, context);
     if (field.kind === 'object') {
       const nestedWhere = (nested: BracketQueryRecord) =>
         andWhere(bracketQueryConditions(nested, toModelName(field.type), context, path, depth + 1));

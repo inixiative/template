@@ -654,7 +654,7 @@ const { data, pagination } = await paginate(c, db.inquiry, {
 
 ### Admin routes
 
-Admin routes typically don't restrict picks — superadmin's `skipFieldValidation` bypasses the whitelist at runtime. But `paginate()` still needs a narrowing on context to enter `searchWhere`. Declare a bare lens:
+Admin routes typically don't restrict picks — superadmin's `allowAnyField` bypasses the whitelist at runtime. But `paginate()` still needs a narrowing on context to enter `searchWhere`. Declare a bare lens:
 
 ```typescript
 readRoute({
@@ -667,7 +667,7 @@ readRoute({
 });
 ```
 
-No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `skipFieldValidation: true` (superadmin), all bracket-query fields pass through.
+No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema; one that does not exist is a 400.
 
 ### Controller — `paginate()` integration
 
@@ -696,9 +696,8 @@ const { data, pagination } = await paginate(c, db.organization, {
 ### Security
 
 - Only paths the lens shows can be searched: columns kept by `picks` / `omits`, through relations the route's `filterLens` turns on
-- **Superadmin bypass:** users with `platformRole: 'superadmin'` skip the whitelist (`skipFieldValidation: true`). Path notation validation still applies.
-- Path notation: camelCase enforced, rejects snake_case, prevents injection
-- Supports Prisma meta-fields (`_count`, `_max`, `_min`, `_avg`, `_sum`)
+- **Superadmin bypass:** users with `platformRole: 'superadmin'` may filter any field in the schema (`allowAnyField: true`), not only the lens's.
+- A field the lens hides and a field that does not exist get the same 400
 - Relations must be turned on by the route's `filterLens` (non-superadmin)
 - Max 10 levels of nesting in the bracket query
 - Routes without a `filterLens` skip search entirely (`paginate` no-ops the search path)
@@ -768,7 +767,7 @@ filterLens: {
 ?searchFields[organizationUsers][some][user][email]=test        // ✗ not kept on organizationUsers.user
 ?searchFields[spaces][some][name]=x                             // ✗ spaces is not turned on
 
-// Superadmin: all valid fields allowed regardless of the lens (skipFieldValidation bypass)
+// Superadmin: all valid fields allowed regardless of the lens (allowAnyField bypass)
 ```
 
 A narrowing layered on another can only narrow: it may hide a relation (`omits`) or restate one its parent turned on to add a `where`, and its wheres may read only what the parent shows. Turn on everything a route crosses in its `filterLens`.

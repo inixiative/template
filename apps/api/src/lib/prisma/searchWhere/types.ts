@@ -5,13 +5,13 @@
  * @uses none
  */
 import type { FieldEntry } from '@inixiative/field-map';
-import type { LensNarrowing } from '@inixiative/json-rules';
+import type { FieldMapEntry } from '@inixiative/json-rules';
 import type { ModelName } from '@template/db';
 
 export type BracketQueryContext = {
-  searchableLens: LensNarrowing;
+  lensFieldsAt: (relationPath: string) => Readonly<Record<string, FieldMapEntry>>;
   searchableFields: readonly string[];
-  skipFieldValidation: boolean;
+  allowAnyField: boolean;
   orNullFields: readonly string[];
   fuzzyFilterCount: { count: number };
 };

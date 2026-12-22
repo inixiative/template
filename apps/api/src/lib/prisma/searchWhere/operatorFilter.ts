@@ -20,7 +20,7 @@ import { literalMatchValue } from '#/lib/prisma/searchWhere/literalMatchValue';
 import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
 import { type BracketQueryRecord, isBracketQueryPrimitive } from '#/lib/utils/parseBracketNotation';
 
-export const operatorWhere = (
+export const operatorFilter = (
   value: BracketQueryRecord,
   filteredField: FilteredField,
   capability: OperatorFieldFilterCapability,
@@ -68,7 +68,7 @@ export const operatorWhere = (
       return validateAndTransformFieldReference(opValue, op, filteredField, context);
     }
     if (operand.valueKind === 'boolean') {
-      return coerceBooleanValue(opValue);
+      return coerceBooleanValue(opValue, path);
     }
     if (operand.cardinality === 'many') {
       if (opValue === null && operand.acceptsNull) return null;

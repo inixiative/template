@@ -171,7 +171,7 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
         search,
         searchFields,
         searchPaths,
-        skipFieldValidation: superadmin,
+        allowAnyField: superadmin,
         orNullFields,
       }),
     ]),

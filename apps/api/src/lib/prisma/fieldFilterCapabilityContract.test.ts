@@ -644,19 +644,19 @@ describe('fieldFilterCapability schema ↔ runtime ↔ Prisma contract', () => {
     expect(Array.isArray(rows)).toBe(true);
   });
 
-  it('rejects mode-only and invalid mode values even under skipFieldValidation (superadmin)', () => {
+  it('rejects mode-only and invalid mode values even under allowAnyField (superadmin)', () => {
     expect(() =>
       searchWhere({
         filterLens: userLens,
         searchFields: { name: { mode: 'insensitive' } },
-        skipFieldValidation: true,
+        allowAnyField: true,
       }),
     ).toThrow(/requires an operator/);
     expect(() =>
       searchWhere({
         filterLens: userLens,
         searchFields: { name: { contains: 'a', mode: 'bogus' } },
-        skipFieldValidation: true,
+        allowAnyField: true,
       }),
     ).toThrow(/Invalid 'mode' value 'bogus'/);
   });

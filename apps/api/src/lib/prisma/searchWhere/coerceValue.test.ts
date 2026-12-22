@@ -116,11 +116,11 @@ describe('coerceValueForField', () => {
 
   describe('coerceBooleanValue', () => {
     it('coerces booleans and boolean strings and rejects invalid values', () => {
-      expect(coerceBooleanValue(true)).toBe(true);
-      expect(coerceBooleanValue(false)).toBe(false);
-      expect(coerceBooleanValue('true')).toBe(true);
-      expect(coerceBooleanValue('false')).toBe(false);
-      expect(() => coerceBooleanValue('yes')).toThrow(/Cannot coerce/);
+      expect(coerceBooleanValue(true, 'field')).toBe(true);
+      expect(coerceBooleanValue(false, 'field')).toBe(false);
+      expect(coerceBooleanValue('true', 'field')).toBe(true);
+      expect(coerceBooleanValue('false', 'field')).toBe(false);
+      expect(() => coerceBooleanValue('yes', 'field')).toThrow(/Cannot coerce/);
     });
   });
 

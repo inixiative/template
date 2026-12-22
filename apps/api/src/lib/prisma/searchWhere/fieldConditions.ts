@@ -16,8 +16,8 @@ import {
 } from '#/lib/prisma/fieldFilterCapability';
 import { fieldTypeLabel } from '#/lib/prisma/searchWhere/coerceValue';
 import { buildJsonWhere } from '#/lib/prisma/searchWhere/jsonFilter';
-import { operatorClauses } from '#/lib/prisma/searchWhere/operatorClauses';
-import { operatorWhere } from '#/lib/prisma/searchWhere/operatorWhere';
+import { operatorConditions } from '#/lib/prisma/searchWhere/operatorConditions';
+import { operatorFilter } from '#/lib/prisma/searchWhere/operatorFilter';
 import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
 import {
   type BracketQueryRecord,
@@ -64,5 +64,9 @@ export const fieldConditions = (
     });
   const operators = operatorsOf(value, capability, path);
   if (capability.kind === 'json') return [{ [name]: buildJsonWhere(operators, path) }];
-  return operatorClauses(name, field, operatorWhere(operators, filteredField, capability, context));
+  return operatorConditions(
+    name,
+    field,
+    operatorFilter(operators, filteredField, capability, context),
+  );
 };

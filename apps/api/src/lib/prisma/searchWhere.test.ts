@@ -587,7 +587,7 @@ describe('searchWhere', () => {
           searchWhere({
             filterLens: { parent: lensFor('User'), root },
             searchFields: { [field]: tokens },
-            skipFieldValidation: true,
+            allowAnyField: true,
           }),
         ).toThrow(
           /is not valid on to-many relation 'tokens'|requires nested field filters|is not valid for field/,
@@ -646,12 +646,12 @@ describe('searchWhere', () => {
     });
   });
 
-  describe('skipFieldValidation (superadmin bypass)', () => {
+  describe('allowAnyField (superadmin bypass)', () => {
     it('allows fields not in picks when bypass is on', () => {
       const result = searchWhere({
         filterLens: { parent: lensFor('User'), root: { picks: [] } },
         searchFields: { name: 'aron', platformRole: 'user' },
-        skipFieldValidation: true,
+        allowAnyField: true,
       });
       expect(result).toEqual({
         AND: [{ name: { contains: 'aron' } }, { platformRole: { equals: 'user' } }],
@@ -663,7 +663,7 @@ describe('searchWhere', () => {
         searchWhere({
           filterLens: { parent: lensFor('User'), root: { picks: [] } },
           searchFields: { platformRole: { contains: 'super' } },
-          skipFieldValidation: true,
+          allowAnyField: true,
         }),
       ).toThrow(/Operator 'contains' is not valid for field 'platformRole'/);
     });
@@ -673,7 +673,7 @@ describe('searchWhere', () => {
         searchWhere({
           filterLens: { parent: lensFor('User'), root: { picks: [] } },
           searchFields,
-          skipFieldValidation: true,
+          allowAnyField: true,
         });
       expect(() => build({ ghost: 'x' })).toThrow(/Field 'ghost' does not exist on User/);
       expect(() => build({ ghost: { name: 'x' } })).toThrow(/Field 'ghost' does not exist on User/);
@@ -1124,14 +1124,14 @@ describe('searchWhere', () => {
         searchWhere({
           filterLens: FUZZY_LENS,
           searchFields: { image: { fuzzy: 'Phil' } },
-          skipFieldValidation: true,
+          allowAnyField: true,
         }),
       ).toThrow(/Operator 'fuzzy' is not valid for field 'image'/);
       expect(() =>
         searchWhere({
           filterLens: FUZZY_LENS,
           searchFields: { contacts: { some: { subtype: { fuzzy: 'Work' } } } },
-          skipFieldValidation: true,
+          allowAnyField: true,
         }),
       ).toThrow(/Operator 'fuzzy' is not valid for field 'contacts\.subtype'/);
     });
@@ -1578,7 +1578,7 @@ describe('searchWhere', () => {
       ).toThrow(/Operator 'mode' is not valid/);
     });
 
-    it('still enforces type and same-model validation when skipFieldValidation (superadmin) is true', () => {
+    it('still enforces type and same-model validation when allowAnyField (superadmin) is true', () => {
       const contactLens = {
         parent: lensFor('Contact'),
         root: { picks: [] },
@@ -1587,7 +1587,7 @@ describe('searchWhere', () => {
       expect(
         searchWhere({
           filterLens: contactLens,
-          skipFieldValidation: true,
+          allowAnyField: true,
           searchFields: { label: { equals: { $field: 'valueKey' } } },
         }),
       ).toEqual({
@@ -1597,7 +1597,7 @@ describe('searchWhere', () => {
       expect(() =>
         searchWhere({
           filterLens: contactLens,
-          skipFieldValidation: true,
+          allowAnyField: true,
           searchFields: { label: { equals: { $field: 'createdAt' } } },
         }),
       ).toThrow(/does not match/);
@@ -1605,7 +1605,7 @@ describe('searchWhere', () => {
       expect(() =>
         searchWhere({
           filterLens: contactLens,
-          skipFieldValidation: true,
+          allowAnyField: true,
           searchFields: { ghostField: { equals: { $field: 'label' } } },
         }),
       ).toThrow(/Field 'ghostField' does not exist/);
@@ -1613,7 +1613,7 @@ describe('searchWhere', () => {
       expect(() =>
         searchWhere({
           filterLens: contactLens,
-          skipFieldValidation: true,
+          allowAnyField: true,
           searchFields: { label: { is: { some: { equals: { $field: 'valueKey' } } } } },
         }),
       ).toThrow(/Operator 'is' is not valid for field 'label' \(String\)/);
@@ -1621,7 +1621,7 @@ describe('searchWhere', () => {
       expect(() =>
         searchWhere({
           filterLens: contactLens,
-          skipFieldValidation: true,
+          allowAnyField: true,
           searchFields: { label: { some: { foo: 'bar' } } },
         }),
       ).toThrow(/Operator 'some' is not valid for field 'label' \(String\)/);
