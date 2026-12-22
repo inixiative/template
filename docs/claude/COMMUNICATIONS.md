@@ -26,8 +26,8 @@
   - [Save Pipeline](#save-pipeline)
   - [MJML Validation](#mjml-validation)
   - [Send Pipeline](#send-pipeline)
-    - [Registry (`apps/api/src/lib/email/emailTemplateRegistry.ts`)](#registry-appsapisrclibemailemailtemplateregistryts)
-    - [Sender (`apps/api/src/lib/email/sender.ts`)](#sender-appsapisrclibemailsenderts)
+    - [Registry (`packages/email/src/registry/emailTemplateRegistry.ts`)](#registry-packagesemailsrcregistryemailtemplateregistryts)
+    - [Sender (`packages/email/src/registry/sender.ts`)](#sender-packagesemailsrcregistrysenderts)
     - [Planner (`planEmailDeliveries`)](#planner-planemaildeliveries)
     - [Deliver (`deliverEmail`) — per recipient](#deliver-deliveremail--per-recipient)
     - [Render issues — behaviour lives in the registry entry](#render-issues--behaviour-lives-in-the-registry-entry)
@@ -362,7 +362,7 @@ other lens. Everything a template does with a path or a rule goes through it:
 **The lens is the row owner's.** `emailLensOwnerOf(owner)` (`packages/email/src/render/owner.ts`) turns
 an email row's owner reference into the lens owner the scope binds: an `Organization` or a `Space` is
 itself, and a `User`, `OrganizationUser` or `SpaceUser` owner is its user; platform rows (`default`,
-`admin`) have none. `emailLensFor(slug, owner)` (`apps/api/src/lib/email/emailLensFor.ts`)
+`admin`) have none. `emailLensFor(slug, owner)` (`packages/email/src/registry/emailLensFor.ts`)
 builds the slug's declared lens (the registry entry's sender and data lenses, the User recipient
 over `DEFAULT_RECIPIENT_NARROWING`, a sender slot from the actual sender when no entry declares
 one; every prisma slot foreign-key-free and without sensitive fields) and narrows it by the slots stored on the
@@ -652,7 +652,7 @@ emitAppEvent(name, data) → email bridge → planEmailDeliveries (planner) → 
 
 `PlanEmailDeliveriesPayload` is `{ eventName, template, data }` — no caller-supplied recipients.
 
-#### Registry (`apps/api/src/lib/email/emailTemplateRegistry.ts`)
+#### Registry (`packages/email/src/registry/emailTemplateRegistry.ts`)
 
 Each template slug maps to an `EmailEntry` describing how to resolve its data + recipients
 from the event — all as **lenses** (`@inixiative/json-rules`), resolved in the worker:
@@ -669,7 +669,7 @@ type EmailEntry = {
 };
 ```
 
-#### Sender (`apps/api/src/lib/email/sender.ts`)
+#### Sender (`packages/email/src/registry/sender.ts`)
 
 The identity an email is sent *as* — a discriminated union keyed on `CommunicationLogSenderModel`
 (`platform | admin | User | Organization | Space | OrganizationUser | SpaceUser`).
@@ -749,7 +749,7 @@ Idempotency keys are event-anchored, hash-last: planner `{event}:{template}:{has
 #### Render issues — behaviour lives in the registry entry
 
 `renderEmailTemplateWithFallback` renders subject and body, collecting `RenderIssue`s. What happens next is
-declared on the template's code registry entry (`apps/api/src/lib/email/emailTemplateRegistry.ts`,
+declared on the template's code registry entry (`packages/email/src/registry/emailTemplateRegistry.ts`,
 `render: { onIssue, substitute }`), never on the row:
 
 - **subject issue** — always fatal for that render (a truncated subject is never sent).
