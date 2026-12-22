@@ -18,6 +18,7 @@ kanban
     FEAT-037-forms
     FEAT-038-partial-approvals-and-reviewer-reach
     FEAT-039-members-as-customer-relationship-parties
+    DB-008-tune-trigram-thresholds
     API-001-idempotency-and-safe-retries
     API-003-cursor-pagination-mode
     API-005-route-permission-tags
@@ -112,6 +113,7 @@ kanban
 - [FEAT-037: Forms](./FEAT-037-forms.md) - 4-table tenant-published Forms primitive (`Form`, `FormVersion`, `FormField`, `FormSubmission`) over `ATTRIBUTE_MODELS` (`FEAT-020`) and `Inquiry`; blocked by `FEAT-020` rebase on `ATTRIBUTE_MODELS`
 - [FEAT-038: Partial approvals and reviewer reach](./FEAT-038-partial-approvals-and-reviewer-reach.md) - the review screen marks each asked item the reviewer cannot grant, and a resolved inquiry says whether its approval was partial
 - [FEAT-039: Members as customer relationship parties](./FEAT-039-members-as-customer-relationship-parties.md) - a membership can be a customer or a provider, and a `requestCustomerRelationship` inquiry is how anyone becomes a party; needs Aron's yes on the shape
+- [DB-008: Tune how close a fuzzy match has to be](./DB-008-tune-trigram-thresholds.md) - `fuzzy` keeps Postgres's default cut-off for the MVP; measure real misses before changing them
 - [INFRA-036: Clock-Sensitive Rule Tick](./INFRA-036-clock-sensitive-rule-tick.md) - json-rules `clockUnit` with the `clock.finestUnit` engine floor; `Segment.clockUnit` derived at save, `lastComputedAt` on what was computed; one cron row per unit, looking one unit ahead
 - [INFRA-038: WS Channel Tenancy](./INFRA-038-ws-channel-tenancy.md) - Tenancy query on channel names + probe-reported tenant, deferred until a route resolves its tenant outside its path
 - [INFRA-040: WS Content Channels](./INFRA-040-ws-content-channels.md) - Every delivery is a channel named by content and authorized by its route; drops per-user addressing
@@ -204,4 +206,4 @@ These features are valuable but not critical for MVP or initial production launc
 
 ---
 
-_Last Updated: 2026-11-21_
+_Last Updated: 2026-12-22_

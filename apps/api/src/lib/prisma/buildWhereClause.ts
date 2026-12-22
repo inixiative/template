@@ -5,20 +5,29 @@
  * @uses primitive:shared
  */
 import type { FieldEntry } from '@inixiative/field-map';
-import { fieldAtPath, own } from '@inixiative/field-map';
+import { fieldAtPath, fieldOf, own } from '@inixiative/field-map';
 import { getLensRoot, type LensNarrowing, projectLens } from '@inixiative/json-rules';
-import { type ModelName, toModelName } from '@template/db';
+import {
+  fuzzyFieldFilter,
+  hasTrigramIndex,
+  isRawWhereLeaf,
+  type ModelName,
+  toModelName,
+} from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { dialect, searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import {
   FIELD_REFERENCE_OPERATORS,
+  FUZZY_OPERATOR,
   hasBracketFieldReference,
   isBracketFieldReference,
   isBracketSymbol,
   isCombinator,
   isFieldOperator,
   isRelationOperator,
+  MAX_FUZZY_FILTERS,
+  MAX_FUZZY_TERM_LENGTH,
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
 import { castArray, flatMap, isEmpty, map, mapValues, omit, pickBy, size, some } from 'lodash-es';
@@ -144,12 +153,48 @@ const wrapBareValue = (
   return { [op]: matchesLiterally(field, op, coerceValueForField(field, value), false) };
 };
 
+type FuzzyFilterContext = {
+  model: ModelName;
+  fieldName: string;
+  fuzzyFilterCount: { count: number };
+};
+
+const fuzzyTermFilter = (
+  value: BracketQueryPrimitive,
+  mode: unknown,
+  fieldPath: string,
+  { model, fieldName, fuzzyFilterCount }: FuzzyFilterContext,
+): Record<string, unknown> => {
+  if (mode === 'default') {
+    throw makeError({
+      status: 400,
+      message: `Operator '${FUZZY_OPERATOR}' on field '${fieldPath}' is always case-insensitive; mode 'default' is not supported.`,
+    });
+  }
+  const term = typeof value === 'string' ? value.trim() : '';
+  if (!term || term.length > MAX_FUZZY_TERM_LENGTH) {
+    throw makeError({
+      status: 400,
+      message: `Operator '${FUZZY_OPERATOR}' on field '${fieldPath}' takes a string of 1 to ${MAX_FUZZY_TERM_LENGTH} characters.`,
+    });
+  }
+  fuzzyFilterCount.count += 1;
+  if (fuzzyFilterCount.count > MAX_FUZZY_FILTERS) {
+    throw makeError({
+      status: 400,
+      message: `Too many fuzzy filters: a request may hold ${MAX_FUZZY_FILTERS}.`,
+    });
+  }
+  return fuzzyFieldFilter(model, fieldName, term);
+};
+
 const transformOperatorValue = (
   field: FieldEntry,
   capability: OperatorFieldFilterCapability | undefined,
   value: BracketQueryRecord,
   fieldPath: string,
   fieldReferenceContext: FieldReferenceContext,
+  fuzzyFilterContext: FuzzyFilterContext,
 ): Record<string, unknown> => {
   const validOps = capability ? Object.keys(capability.operators) : [];
 
@@ -224,6 +269,9 @@ const transformOperatorValue = (
         message: `Operator '${op}' on field '${fieldPath}' does not accept null.`,
       });
     }
+    if (operand.valueKind === 'fuzzyTerm') {
+      return fuzzyTermFilter(opValue, value.mode, fieldPath, fuzzyFilterContext);
+    }
     return coerceValueForField(field, opValue);
   });
 
@@ -274,8 +322,9 @@ const validateAndTransformSearchFields = (
   obj: BracketQueryRecord,
   searchableFields: readonly string[],
   skipFieldValidation: boolean,
-  model: ModelName,
+  model: ModelName | undefined,
   enumValuesAt: EnumValuesAt,
+  fuzzyFilterCount: { count: number },
   prefix = '',
   depth = 0,
 ): BracketQueryRecord => {
@@ -301,6 +350,7 @@ const validateAndTransformSearchFields = (
           skipFieldValidation,
           model,
           enumValuesAt,
+          fuzzyFilterCount,
           prefix,
           depth + 1,
         ),
@@ -330,7 +380,7 @@ const validateAndTransformSearchFields = (
         });
       }
       const schemaPath = stripRelationOperators(currentPath);
-      const field = fieldAtPath(prismaMap, model, schemaPath);
+      const field = model && fieldOf(prismaMap, model, key);
       if (!field) {
         // Path doesn't resolve in the schema (admin bypass let through an
         // unknown field, or it's a synthetic path). Pass through as-is.
@@ -377,8 +427,12 @@ const validateAndTransformSearchFields = (
     // never hijack a scalar into relation traversal or a relation into scalar operator parsing.
     // Only fall back to key-name heuristics when `!field` (unknown/synthetic path under bypass).
     const schemaPath = stripRelationOperators(currentPath);
-    const field = fieldAtPath(prismaMap, model, schemaPath);
-    const capability = field ? fieldFilterCapability(field) : undefined;
+    const field = model && fieldOf(prismaMap, model, key);
+    const relatedModel = field?.kind === 'object' ? toModelName(field.type) : undefined;
+    const capability =
+      model && field
+        ? fieldFilterCapability(field, { trigramIndexed: hasTrigramIndex(model, key) })
+        : undefined;
     const hasRelationOp = keys.some(isRelationOperator);
     const hasFieldOp = keys.some(isFieldOperator);
 
@@ -434,8 +488,9 @@ const validateAndTransformSearchFields = (
           opValue,
           searchableFields,
           skipFieldValidation,
-          model,
+          relatedModel,
           enumValuesAt,
+          fuzzyFilterCount,
           currentPath,
           depth + 1,
         ) as BracketQueryValue;
@@ -461,7 +516,7 @@ const validateAndTransformSearchFields = (
           message: `Filter on '${currentPath}' requires an operator alongside 'mode'.`,
         });
       }
-      if (!field) {
+      if (!model || !field) {
         if (hasBracketFieldReference(value)) {
           throw makeError({
             status: 400,
@@ -472,12 +527,24 @@ const validateAndTransformSearchFields = (
         result[key] = value;
         continue;
       }
-      const operatorValue = transformOperatorValue(field, capability, value, currentPath, {
-        rootModel: model,
-        prefix,
-        searchableFields,
-        skipFieldValidation,
-      }) as BracketQueryRecord;
+      const transformedOperators = transformOperatorValue(
+        field,
+        capability,
+        value,
+        currentPath,
+        { model, prefix, searchableFields, skipFieldValidation },
+        { model, fieldName: key, fuzzyFilterCount },
+      ) as BracketQueryRecord;
+      // why: a raw-where leaf fills a field's whole filter object, so it cannot sit beside other operators.
+      const rawWhereLeaves = pickBy(transformedOperators, (operand) => isRawWhereLeaf(operand));
+      const operatorValue: BracketQueryRecord = omit(
+        transformedOperators,
+        Object.keys(rawWhereLeaves),
+      );
+      if (!isEmpty(rawWhereLeaves)) {
+        appendAnd(map(rawWhereLeaves, (leaf) => ({ [key]: leaf })));
+        if (isEmpty(omit(operatorValue, 'mode'))) continue;
+      }
       if (field.kind === 'enum') {
         validateEnumValues(value, enumValuesAt(schemaPath), currentPath, capability);
       }
@@ -522,8 +589,9 @@ const validateAndTransformSearchFields = (
       value,
       searchableFields,
       skipFieldValidation,
-      model,
+      relatedModel,
       enumValuesAt,
+      fuzzyFilterCount,
       currentPath,
       depth + 1,
     ) as BracketQueryValue;
@@ -622,6 +690,7 @@ export const buildWhereClause = (options: BuildWhereOptions): Record<string, unk
       skipFieldValidation,
       model,
       enumValuesLookup(filterLens),
+      { count: 0 },
     );
     conditions.push(...toConditions(transformed, orNullFields));
   }

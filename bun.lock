@@ -82,7 +82,7 @@
         "@aws-sdk/s3-presigned-post": "^3.1054.0",
         "@aws-sdk/s3-request-presigner": "^3.1054.0",
         "@hono/zod-openapi": "^1.6.3",
-        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/field-map": "^0.3.0",
         "@inixiative/integrations": "^0.9.1",
         "@inixiative/json-rules": "^4.13.0",
         "@inixiative/transitions": "^0.11.0",
@@ -174,11 +174,12 @@
       "name": "@template/db",
       "version": "0.0.1",
       "dependencies": {
-        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/field-map": "^0.3.0",
         "@inixiative/globals": "^0.1.0",
         "@inixiative/json-rules": "^4.13.0",
         "@inixiative/permissions": "^1.4.0",
         "@inixiative/prisma-ddl": "^0.4.0",
+        "@inixiative/prisma-raw-where": "^0.2.2",
         "@prisma/adapter-pg": "^7.10.1",
         "@prisma/client": "^7.10.1",
         "@supercharge/promise-pool": "^3.3.0",
@@ -205,7 +206,7 @@
       "name": "@template/email",
       "version": "0.0.1",
       "dependencies": {
-        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/field-map": "^0.3.0",
         "@inixiative/json-rules": "^4.13.0",
         "@inixiative/rules-builder": "^0.42.0",
         "@inixiative/vcr": "^0.1.0",
@@ -229,7 +230,7 @@
       "name": "@template/permissions",
       "version": "0.0.1",
       "dependencies": {
-        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/field-map": "^0.3.0",
         "@inixiative/permissions": "^1.3.0",
         "@inixiative/transitions": "^0.11.0",
         "@template/db": "workspace:*",
@@ -243,7 +244,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@hey-api/client-fetch": "^0.13.1",
-        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/field-map": "^0.3.0",
         "@inixiative/json-rules": "^4.13.0",
         "@template/shared": "workspace:*",
         "lodash-es": "^4.18.1",
@@ -262,7 +263,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@hey-api/client-fetch": "^0.13.1",
-        "@inixiative/field-map": "^0.2.0",
+        "@inixiative/field-map": "^0.3.0",
         "@inixiative/integrations": "^0.9.0",
         "@inixiative/json-rules": "^4.13.0",
         "@opentelemetry/api": "^1.9.0",
@@ -672,7 +673,7 @@
 
     "@inixiative/config": ["@inixiative/config@0.5.298", "", { "peerDependencies": { "@biomejs/biome": ">=2.5.0", "tsup": ">=8.5.0", "typescript": ">=6.0.0" }, "optionalPeers": ["@biomejs/biome", "tsup", "typescript"], "bin": { "inixiative-config": "dist/cli.js" } }, "sha512-TSXUgtauogCKfenGnPtm0ONktS1k3vOodIF5H3fE00kt/JcMicVxYS22MOS237FtQpe2zi3+oeaaNyCIxOLB/w=="],
 
-    "@inixiative/field-map": ["@inixiative/field-map@0.2.0", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-08B3Qm8wQ6E5VCMVD9UJbpVQ7UULulky5KGlLREH7F+ynj5ksrnkg4kSMRHs/s/qI7lU6RYMhoLm6XuasCJYgg=="],
+    "@inixiative/field-map": ["@inixiative/field-map@0.3.0", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-9wFw1dNYgFIgbIRsGz4Mts/g37kOnas9otK7+ofpiC5Zkv2W4QHGZH5E7oXhx4Iwu56gYwjcxqHN2zCPdQgPog=="],
 
     "@inixiative/globals": ["@inixiative/globals@0.1.0", "", {}, "sha512-gTqS/6Wqw2hYDxtQ2aTZboaM0/g6OcnUxpMnyU7nnjTsZqgWxIx7moVNYmHyYdq0GrpP7APgR0ErmQAG0bJsdg=="],
 
@@ -685,6 +686,8 @@
     "@inixiative/permissions": ["@inixiative/permissions@1.4.0", "", { "dependencies": { "@inixiative/field-map": "^0.2.0", "lodash-es": "^4.17.21" }, "peerDependencies": { "@inixiative/globals": "^0.1.0", "@inixiative/json-rules": "^4.14.0", "typescript": ">=6.0.0" }, "optionalPeers": ["typescript"] }, "sha512-UQN9jAPP4E6oH6DjU+hjgqCTp3MBIEZMlZky33IQdPMLcdzWCrqv7zFdrNPzLEgUKOrExE6+oU3YBZ8kja64rQ=="],
 
     "@inixiative/prisma-ddl": ["@inixiative/prisma-ddl@0.4.0", "", { "dependencies": { "jiti": "^2.7.0" }, "peerDependencies": { "@inixiative/globals": "^0.1.0", "prisma": ">=7.0.0 <8.0.0" }, "optionalPeers": ["prisma"], "bin": { "prisma-ddl": "dist/cli.js" } }, "sha512-ZwAxW3Yv8f/fkUG9DKun9lSad6AHj87bY0Hdj018DoVMdWRs1ZMqFGpAhPHigO7jqU50VxiwE99NFOdB/l+4yw=="],
+
+    "@inixiative/prisma-raw-where": ["@inixiative/prisma-raw-where@0.2.2", "", { "dependencies": { "@inixiative/globals": "^0.1.0" }, "peerDependencies": { "@prisma/client": ">=7.0.0 <8.0.0", "@prisma/driver-adapter-utils": ">=7.0.0 <8.0.0" }, "optionalPeers": ["@prisma/client", "@prisma/driver-adapter-utils"] }, "sha512-KftCOBzLQPCXL3CoAxcpnwPwbYkGSF7EpPQwo2NTBIbVe1T7IqqM0tMJ8YKQpkfWkQlIzAcY2w20fFAaWEKf8g=="],
 
     "@inixiative/rules-builder": ["@inixiative/rules-builder@0.42.0", "", { "dependencies": { "@inixiative/field-map": "^0.2.0", "lodash-es": "^4.18.1" }, "peerDependencies": { "@inixiative/globals": "^0.1.0", "@inixiative/json-rules": "^4.14.0", "@inixiative/permissions": "^1.4.0", "react": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["@inixiative/permissions"] }, "sha512-Xtto4Ai7qkUSZtDvTEtFbpydxMqtP7GczecmRsWUCRu7PPrjeLuwrc0srLcya/h80/6iqAHbkPXF8GxVCOgjhA=="],
 
@@ -2569,6 +2572,12 @@
     "@babel/helper-compilation-targets/semver": ["semver@6.3.2", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ=="],
 
     "@hey-api/shared/semver": ["semver@7.7.4", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA=="],
+
+    "@inixiative/json-rules/@inixiative/field-map": ["@inixiative/field-map@0.2.0", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-08B3Qm8wQ6E5VCMVD9UJbpVQ7UULulky5KGlLREH7F+ynj5ksrnkg4kSMRHs/s/qI7lU6RYMhoLm6XuasCJYgg=="],
+
+    "@inixiative/permissions/@inixiative/field-map": ["@inixiative/field-map@0.2.0", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-08B3Qm8wQ6E5VCMVD9UJbpVQ7UULulky5KGlLREH7F+ynj5ksrnkg4kSMRHs/s/qI7lU6RYMhoLm6XuasCJYgg=="],
+
+    "@inixiative/rules-builder/@inixiative/field-map": ["@inixiative/field-map@0.2.0", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-08B3Qm8wQ6E5VCMVD9UJbpVQ7UULulky5KGlLREH7F+ynj5ksrnkg4kSMRHs/s/qI7lU6RYMhoLm6XuasCJYgg=="],
 
     "@inixiative/signet/@inixiative/field-map": ["@inixiative/field-map@0.1.3", "", { "bin": { "field-map": "dist/cli.js" } }, "sha512-cAWsaR15FvHQPLQKo6KSl4RQHvhfWJCXcen8FtqUFB5z+Yf4aMmogY1VYqqsE58rD9pcrTuzyo+dnjKCTwJRmQ=="],
 

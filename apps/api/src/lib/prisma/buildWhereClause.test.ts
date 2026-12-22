@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'bun:test';
-import { db, Prisma } from '@template/db';
+import type { LensNarrowing } from '@inixiative/json-rules';
+import {
+  db,
+  fingerprintRawWhereLeaves,
+  fuzzyFieldFilter,
+  Prisma,
+  RawWhereError,
+} from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
+import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 describe('buildWhereClause', () => {
   describe('global search (single term, fan-out across fields)', () => {
@@ -568,6 +576,37 @@ describe('buildWhereClause', () => {
       });
     });
 
+    it.each([
+      ['an operator of the field beside it', { fuzzy: 'Phil', some: { name: 'x' } }],
+      ['a relation operator without conditions', { some: 'bad' }],
+      ['both, on a plain field', { fuzzy: 'Phil', some: 'bad' }],
+    ])('refuses %s instead of dropping the filter', (_, tokens) => {
+      const root = { picks: ['name'], relations: { tokens: { picks: ['name'] } } };
+      for (const field of ['tokens', 'name'])
+        expect(() =>
+          buildWhereClause({
+            filterLens: { parent: lensFor('User'), root },
+            searchFields: { [field]: tokens },
+            skipFieldValidation: true,
+          }),
+        ).toThrow(/Unknown relation operator|requires nested field filters|is not valid for field/);
+    });
+
+    it('keeps a nullable list case-insensitive beside another operator', () => {
+      const insensitive = { mode: 'insensitive' };
+      expect(
+        buildWhereClause({
+          filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
+          searchFields: { name: { in: ['alice', null], startsWith: 'a', ...insensitive } },
+        }),
+      ).toEqual({
+        AND: [
+          { OR: [{ name: { in: ['alice'], ...insensitive } }, { name: null }] },
+          { name: { startsWith: 'a', ...insensitive } },
+        ],
+      });
+    });
+
     it('rejects non-whitelisted relation paths', () => {
       expect(() =>
         buildWhereClause({
@@ -1063,6 +1102,213 @@ describe('buildWhereClause', () => {
       expect(result).toEqual({
         AND: [{ name: { contains: 'aron' } }, { email: { contains: 'aron@x.com' } }],
       });
+    });
+  });
+
+  describe('fuzzy on trigram-indexed columns', () => {
+    const FUZZY_LENS: LensNarrowing = {
+      parent: lensFor('User'),
+      root: {
+        picks: ['name', 'email', 'image'],
+        relations: {
+          contacts: { picks: ['valueKey', 'subtype'] },
+        },
+      },
+    };
+
+    it('lists fuzzy as a valid operator of a trigram-indexed column', () => {
+      expect(() =>
+        buildWhereClause({
+          filterLens: FUZZY_LENS,
+          searchFields: { name: { gt: 'Alxander' } },
+        }),
+      ).toThrow(/Operator 'gt' is not valid for field 'name'.*Valid:.*fuzzy/);
+    });
+
+    it('rejects fuzzy on columns with no trigram index, even for superadmin', () => {
+      expect(() =>
+        buildWhereClause({
+          filterLens: FUZZY_LENS,
+          searchFields: { image: { fuzzy: 'Phil' } },
+          skipFieldValidation: true,
+        }),
+      ).toThrow(/Operator 'fuzzy' is not valid for field 'image'/);
+      expect(() =>
+        buildWhereClause({
+          filterLens: FUZZY_LENS,
+          searchFields: { contacts: { some: { subtype: { fuzzy: 'Work' } } } },
+          skipFieldValidation: true,
+        }),
+      ).toThrow(/Operator 'fuzzy' is not valid for field 'contacts\.subtype'/);
+    });
+
+    it('compiles fuzzy on root fields, relations, combinators, orNullFields, and combined filters', () => {
+      const rootResult = buildWhereClause({
+        filterLens: FUZZY_LENS,
+        searchFields: { name: { fuzzy: 'Alxander' } },
+      });
+      expect(fingerprintRawWhereLeaves(rootResult)).toEqual(
+        fingerprintRawWhereLeaves({
+          AND: [{ name: fuzzyFieldFilter('User', 'name', 'Alxander') }],
+        }),
+      );
+
+      const relationResult = buildWhereClause({
+        filterLens: FUZZY_LENS,
+        searchFields: {
+          contacts: { some: { valueKey: { fuzzy: 'phil@example.com', not: 'blocked' } } },
+        },
+      });
+      expect(fingerprintRawWhereLeaves(relationResult)).toEqual(
+        fingerprintRawWhereLeaves({
+          AND: [
+            {
+              contacts: {
+                some: {
+                  AND: [
+                    {
+                      valueKey: fuzzyFieldFilter('Contact', 'valueKey', 'phil@example.com'),
+                    },
+                  ],
+                  valueKey: { not: 'blocked' },
+                },
+              },
+            },
+          ],
+        }),
+      );
+
+      const combinedWithNullIn = buildWhereClause({
+        filterLens: FUZZY_LENS,
+        searchFields: { name: { fuzzy: 'Alxander', in: ['Bob', null] } },
+      });
+      expect(fingerprintRawWhereLeaves(combinedWithNullIn)).toEqual(
+        fingerprintRawWhereLeaves({
+          AND: [
+            { name: fuzzyFieldFilter('User', 'name', 'Alxander') },
+            { OR: [{ name: { in: ['Bob'] } }, { name: null }] },
+          ],
+        }),
+      );
+
+      // Inside OR combinator + orNullFields
+      const orAndOrNull = buildWhereClause({
+        filterLens: FUZZY_LENS,
+        searchFields: {
+          OR: {
+            0: { name: { fuzzy: 'Alxander', not: 'Admin' } },
+            1: { email: { contains: 'phil' } },
+          },
+        },
+        orNullFields: ['name'],
+      });
+      expect(fingerprintRawWhereLeaves(orAndOrNull)).toEqual(
+        fingerprintRawWhereLeaves({
+          AND: [
+            {
+              OR: [
+                {
+                  AND: [
+                    {
+                      OR: [{ name: fuzzyFieldFilter('User', 'name', 'Alxander') }, { name: null }],
+                    },
+                    { OR: [{ name: { not: 'Admin' } }, { name: null }] },
+                  ],
+                },
+                { email: { contains: 'phil' } },
+              ],
+            },
+          ],
+        }),
+      );
+    });
+
+    it('resolves nothing below an unknown path, even a name the root model has', () => {
+      const build = (searchFields: BracketQueryRecord) =>
+        buildWhereClause({ filterLens: FUZZY_LENS, searchFields, skipFieldValidation: true });
+      const unknownPath = { bogus: { name: { contains: 'a%' } } };
+      expect(build(unknownPath)).toEqual({ AND: [unknownPath] });
+      expect(() => build({ bogus: { name: { equals: { $field: 'email' } } } })).toThrow(
+        /unknown field 'bogus.name'/,
+      );
+    });
+
+    it('rejects unknown sibling keys, non-insensitive mode, reserved capability tokens, empty/overlong terms, and a second fuzzy filter anywhere in the request with 400', () => {
+      const expect400 = (fn: () => unknown, pattern: RegExp) => {
+        try {
+          fn();
+          throw new Error('Expected 400 error');
+        } catch (err) {
+          expect((err as { status?: number }).status).toBe(400);
+          expect((err as Error).message).toMatch(pattern);
+        }
+      };
+
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: FUZZY_LENS,
+            searchFields: { name: { fuzzy: 'Phil', bogusKey: 'x' } },
+          }),
+        /Operator 'bogusKey' is not valid for field 'name'/,
+      );
+
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: FUZZY_LENS,
+            searchFields: { name: { fuzzy: 'Phil', mode: 'default' } },
+          }),
+        /always case-insensitive/,
+      );
+
+      expect(() =>
+        buildWhereClause({
+          filterLens: FUZZY_LENS,
+          searchFields: {
+            name: { fuzzy: '__prw_cap_00000000-0000-4000-8000-000000000001' },
+          },
+        }),
+      ).toThrow(RawWhereError);
+      try {
+        buildWhereClause({
+          filterLens: FUZZY_LENS,
+          searchFields: {
+            name: { fuzzy: '__prw_cap_00000000-0000-4000-8000-000000000001' },
+          },
+        });
+      } catch (err) {
+        expect(err).toBeInstanceOf(RawWhereError);
+        expect((err as RawWhereError).code).toBe('invalid_value');
+      }
+
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: FUZZY_LENS,
+            searchFields: { name: { fuzzy: '   ' } },
+          }),
+        /takes a string of 1 to 50 characters/,
+      );
+
+      expect400(
+        () =>
+          buildWhereClause({
+            filterLens: FUZZY_LENS,
+            searchFields: { name: { fuzzy: 'a'.repeat(51) } },
+          }),
+        /takes a string of 1 to 50 characters/,
+      );
+
+      for (const searchFields of [
+        { OR: { 0: { name: { fuzzy: 'Phil' } }, 1: { email: { fuzzy: 'phil' } } } },
+        { name: { fuzzy: 'Phil' }, contacts: { some: { valueKey: { fuzzy: 'phil' } } } },
+      ]) {
+        expect400(
+          () => buildWhereClause({ filterLens: FUZZY_LENS, searchFields }),
+          /Too many fuzzy filters: a request may hold 1/,
+        );
+      }
     });
   });
 
