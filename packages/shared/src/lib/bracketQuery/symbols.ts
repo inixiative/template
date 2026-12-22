@@ -4,6 +4,8 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { some } from 'lodash-es';
+
 // Bracket-query values are string-only on the wire, so a trailing marker
 // segment distinguishes a typed value from the literal string of the same
 // text: `[:]` marks a SYMBOL (null / boolean), `[$]` marks a NUMBER, and
@@ -89,12 +91,8 @@ export const isBracketFieldReference = (value: unknown): value is BracketFieldRe
 // Encode a field reference back to its wire token (`{ $field: 'createdAt' }` → "createdAt").
 export const bracketFieldReferenceToken = (value: BracketFieldReference): string => value.$field;
 
-export const hasBracketFieldReference = (value: unknown): boolean => {
-  if (isBracketFieldReference(value)) return true;
-  if (Array.isArray(value)) return value.some(hasBracketFieldReference);
-  return (
-    typeof value === 'object' &&
+export const hasBracketFieldReference = (value: unknown): boolean =>
+  isBracketFieldReference(value) ||
+  (typeof value === 'object' &&
     value !== null &&
-    Object.values(value).some(hasBracketFieldReference)
-  );
-};
+    some(value, (item) => hasBracketFieldReference(item)));

@@ -7,7 +7,7 @@
 import { own } from '@inixiative/field-map';
 import { dialect } from '@template/db/lens';
 import { hasBracketFieldReference } from '@template/shared/bracketQuery';
-import { mapValues, pickBy } from 'lodash-es';
+import { mapValues, pickBy, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { escapeLikePattern } from '#/lib/prisma/escapeLikePattern';
 import { JSON_FILTER_OPERATORS } from '#/lib/prisma/fieldFilterCapability';
@@ -32,7 +32,7 @@ export const buildJsonWhere = (
   fieldPath: string,
 ): Record<string, unknown> => {
   const defined = pickBy(input, (value): value is BracketQueryValue => value !== undefined);
-  if (Object.keys(defined).every((key) => key === 'path')) {
+  if (!some(defined, (_, key) => key !== 'path')) {
     throw makeError({
       status: 400,
       message: `Json filter on '${fieldPath}' requires an operator alongside 'path'.`,

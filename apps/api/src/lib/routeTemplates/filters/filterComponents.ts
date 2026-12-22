@@ -11,7 +11,7 @@ import {
   FIELD_REFERENCE_TOKEN_PATTERN,
   isValidFieldReferenceToken,
 } from '@template/shared/bracketQuery';
-import { mapValues } from 'lodash-es';
+import { mapValues, some } from 'lodash-es';
 import {
   type FieldValueType,
   fieldFilterCapability,
@@ -51,7 +51,7 @@ export const jsonFilterSchema = z
   })
   .strict()
   .refine(
-    (value) => Object.entries(value).some(([key, val]) => key !== 'path' && val !== undefined),
+    (value) => some(value, (val, key) => key !== 'path' && val !== undefined),
     "Json filter requires an operator alongside 'path'",
   )
   .openapi('JsonFilter');
@@ -89,7 +89,7 @@ const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodT
     .object(shape)
     .strict()
     .refine(
-      (value) => Object.entries(value).some(([key, val]) => key !== 'mode' && val !== undefined),
+      (value) => some(value, (val, key) => key !== 'mode' && val !== undefined),
       'Filter requires at least one operator',
     );
 };

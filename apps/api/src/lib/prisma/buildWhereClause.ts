@@ -21,7 +21,7 @@ import {
   isRelationOperator,
   stripRelationOperators,
 } from '@template/shared/bracketQuery';
-import { castArray, mapValues } from 'lodash-es';
+import { castArray, flatMap, isEmpty, map, mapValues, omit, pickBy, size, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { buildSearchPath } from '#/lib/prisma/buildSearchPath';
 import { coerceBooleanValue, coerceValueForField, fieldTypeLabel } from '#/lib/prisma/coerceValue';
@@ -251,9 +251,10 @@ const validateEnumValues = (
   if (!allowed) return;
   const candidates =
     isBracketQueryRecord(value) && capability
-      ? Object.entries(value)
-          .filter(([op]) => own(capability.operators, op)?.valueKind === 'field')
-          .flatMap(([, v]) => castArray(v))
+      ? flatMap(
+          pickBy(value, (_, op) => own(capability.operators, op)?.valueKind === 'field'),
+          castArray,
+        )
       : [value];
   for (const candidate of candidates) {
     if (candidate === null || candidate === undefined || isBracketFieldReference(candidate))
@@ -441,7 +442,7 @@ const validateAndTransformSearchFields = (
           message: `Field '${currentPath}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
         });
       }
-      if (keys.every((k) => k === 'mode')) {
+      if (!some(value, (_, k) => k !== 'mode')) {
         throw makeError({
           status: 400,
           message: `Filter on '${currentPath}' requires an operator alongside 'mode'.`,
@@ -471,17 +472,17 @@ const validateAndTransformSearchFields = (
       // into an OR clause for `in` alone and AND any sibling operators separately so NULL rows
       // cannot bypass them.
       if (Array.isArray(operatorValue.in) && operatorValue.in.includes(null)) {
-        const { in: inValues, mode, ...otherOperators } = operatorValue;
-        const modeEntry = mode !== undefined ? { mode } : {};
+        const modeEntry = operatorValue.mode !== undefined ? { mode: operatorValue.mode } : {};
+        const otherOperators = omit(operatorValue, ['in', 'mode']);
         const clauses: Record<string, unknown>[] = [
           {
             OR: [
-              { [key]: { in: inValues.filter((item) => item !== null), ...modeEntry } },
+              { [key]: { in: operatorValue.in.filter((item) => item !== null), ...modeEntry } },
               { [key]: null },
             ],
           },
         ];
-        if (Object.keys(otherOperators).length > 0) {
+        if (!isEmpty(otherOperators)) {
           clauses.push({ [key]: { ...otherOperators, ...modeEntry } });
         }
         appendAnd(clauses);
@@ -489,9 +490,8 @@ const validateAndTransformSearchFields = (
       }
       // why: Prisma 7 list filters (*NullableListFilter) accept at most one operator per object,
       // so split multi-operator list filters into ANDed single-operator clauses on the same node.
-      const operatorEntries = Object.entries(operatorValue);
-      if (field.isList && operatorEntries.length > 1) {
-        appendAnd(operatorEntries.map(([op, opVal]) => ({ [key]: { [op]: opVal } })));
+      if (field.isList && size(operatorValue) > 1) {
+        appendAnd(map(operatorValue, (opVal, op) => ({ [key]: { [op]: opVal } })));
       } else {
         result[key] = operatorValue;
       }
