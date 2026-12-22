@@ -71,7 +71,7 @@
     "lint:fix": "biome check --write . && bun run lint:postBiome",
     "format": "biome format --write .",
     "docs:toc": "bun run scripts/docs/regenToc.ts",
-    "prepare": "if git rev-parse --git-dir >/dev/null 2>&1; then root=\"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\"; if [ -x \"$root/node_modules/.bin/lefthook\" ]; then (cd \"$root\" && ./node_modules/.bin/lefthook install); fi; fi"
+    "prepare": "if git rev-parse --git-dir >/dev/null 2>&1; then root=\"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\"; if [ -x \"$root/node_modules/.bin/lefthook\" ]; then (cd \"$root\" && ./node_modules/.bin/lefthook install); fi; fi && if git rev-parse --git-dir >/dev/null 2>&1 && [ -x node_modules/.bin/inixiative-config ]; then bun ./node_modules/.bin/inixiative-config standards; fi"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.2",
@@ -79,7 +79,7 @@
     "@iconify-json/simple-icons": "^1.2.104",
     "@iconify/utils": "^3.1.7",
     "@inixiative/atlas": "^0.6.0",
-    "@inixiative/config": "^0.5.298",
+    "@inixiative/config": "^0.5.305",
     "@lightpanda/browser": "^1.6.0",
     "@mendable/firecrawl-js": "^4.54.0",
     "@tanstack/react-router": "^1.170.46",
@@ -115,8 +115,8 @@
     "uuid": "14.0.0"
   },
   "dependencies": {
-    "@inixiative/api-client": "^0.2.8",
-    "@inixiative/infra": "^0.3.8",
+    "@inixiative/api-client": "^0.3.0",
+    "@inixiative/infra": "^0.3.9",
     "@inixiative/json-rules": "^4.14.0",
     "@inixiative/vcr": "^0.1.0",
     "ink": "^6.8.0",
