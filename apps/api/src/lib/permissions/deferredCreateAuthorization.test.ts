@@ -720,6 +720,42 @@ describe('deferred create authorization', () => {
   describe('schema invariants across every deferred create route', () => {
     const modulesRoot = resolve(import.meta.dirname, '../../modules');
 
+    it('pins @hono/zod-openapi execution order: route.middleware runs before Zod parses json', async () => {
+      const order: string[] = [];
+      const probeRoute = createRoute({
+        model: Modules.organization,
+        public: true,
+        middleware: [
+          async (c, next) => {
+            order.push(
+              `middleware:${JSON.stringify((c.req as { valid: (t: 'json') => unknown }).valid('json'))}`,
+            );
+            await next();
+          },
+        ],
+        bodySchema: z.object({
+          name: z.string().transform((value) => {
+            order.push('zod');
+            return value;
+          }),
+        }),
+        responseSchema: z.object({ name: z.string() }),
+      });
+      const probeController = makeController(probeRoute, (c, respond) => {
+        order.push(`controller:${JSON.stringify(c.req.valid('json'))}`);
+        return respond.created(c.req.valid('json'));
+      });
+
+      const { fetch } = createTestApp({
+        mount: [
+          (testApp) => testApp.basePath('/probe').openapi(toOpenApi(probeRoute), probeController),
+        ],
+      });
+      const response = await fetch(post('/probe', { name: 'alpha' }));
+      expect(response.status).toBe(201);
+      expect(order).toEqual(['middleware:undefined', 'zod', 'controller:{"name":"alpha"}']);
+    });
+
     const unwrapObjectShape = (schema: unknown): Record<string, unknown> => {
       if (!schema || typeof schema !== 'object') return {};
       if ('shape' in schema && schema.shape && typeof schema.shape === 'object') {

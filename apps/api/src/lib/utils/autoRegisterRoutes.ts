@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import type { OpenAPIHono, RouteConfig } from '@hono/zod-openapi';
 import { log } from '@template/shared/logger';
 import { toOpenApi } from '#/lib/routeTemplates/utils';
+import { CONTROLLER_ROUTE } from '#/lib/utils/makeController';
 import type { AppEnv } from '#/types/appEnv';
 
 const routeFilePrefix = (options?: { admin?: boolean; internal?: boolean }) => {
@@ -64,7 +65,7 @@ export const autoRegisterRoutes = async (
     }
     if (mountedByHand.has(routeKey(route))) continue;
 
-    registrations.push({ route: route as RouteConfig, controller });
+    registrations.push({ baseName, route: route as RouteConfig, controller });
   }
 
   registrations.sort((left, right) => {
@@ -83,7 +84,12 @@ export const autoRegisterRoutes = async (
     return leftSegments.length - rightSegments.length;
   });
 
-  for (const { route, controller } of registrations) {
+  for (const { baseName, route, controller } of registrations) {
+    if ((controller as Record<symbol, unknown>)[CONTROLLER_ROUTE] !== route) {
+      throw new Error(
+        `${baseName}Controller must be built with makeController(${baseName}Route, handler)`,
+      );
+    }
     router.openapi(toOpenApi(route), controller);
   }
 };

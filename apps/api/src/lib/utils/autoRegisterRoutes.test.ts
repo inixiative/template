@@ -14,6 +14,7 @@ mkdirSync(resolve(moduleDir, 'controllers'));
 beforeAll(() => {
   const spaceRoutes = resolve(import.meta.dirname, '../../modules/space/routes');
   const authProviderRoutes = resolve(import.meta.dirname, '../../modules/authProvider/routes');
+  const makeControllerPath = resolve(import.meta.dirname, './makeController.ts');
   for (const [name, dir, source, path] of [
     ['aResource', spaceRoutes, 'spaceRead', '/{id}'],
     ['zBriefing', authProviderRoutes, 'authProviderReadMany', '/dashboard'],
@@ -23,13 +24,14 @@ beforeAll(() => {
     ['aPrefixWildcard', authProviderRoutes, 'authProviderReadMany', '/foo/*'],
     ['zExact', authProviderRoutes, 'authProviderReadMany', '/foo'],
   ] as const) {
+    const routeFile = resolve(moduleDir, 'routes', `${name}.ts`);
     writeFileSync(
-      resolve(moduleDir, 'routes', `${name}.ts`),
+      routeFile,
       `import { ${source}Route } from ${JSON.stringify(resolve(dir, `${source}.ts`))}; export const ${name}Route = { ...${source}Route, path: ${JSON.stringify(path)} };`,
     );
     writeFileSync(
       resolve(moduleDir, 'controllers', `${name}.ts`),
-      `export const ${name}Controller = c => c.json({ route: ${JSON.stringify(name)} });`,
+      `import { makeController } from ${JSON.stringify(makeControllerPath)}; import { ${name}Route } from ${JSON.stringify(routeFile)}; export const ${name}Controller = makeController(${name}Route, (c) => c.json({ route: ${JSON.stringify(name)} }) as never);`,
     );
   }
 });
@@ -84,5 +86,48 @@ describe('autoRegisterRoutes', () => {
 
     const response = await router.request('/foo');
     expect(await response.json()).toEqual(byHandResponse);
+  });
+
+  it('refuses a raw controller or a controller built for a different route', async () => {
+    const badDir = mkdtempSync(resolve(tmpdir(), 'route-bad-controller-'));
+    try {
+      mkdirSync(resolve(badDir, 'routes'));
+      mkdirSync(resolve(badDir, 'controllers'));
+      const routeSource = resolve(
+        import.meta.dirname,
+        '../../modules/organization/routes/organizationCreate.ts',
+      );
+      const otherRouteSource = resolve(
+        import.meta.dirname,
+        '../../modules/authProvider/routes/authProviderReadMany.ts',
+      );
+      const makeControllerPath = resolve(import.meta.dirname, './makeController.ts');
+
+      writeFileSync(
+        resolve(badDir, 'routes', 'badCreate.ts'),
+        `export { organizationCreateRoute as badCreateRoute } from ${JSON.stringify(routeSource)};`,
+      );
+      writeFileSync(
+        resolve(badDir, 'controllers', 'badCreate.ts'),
+        `export const badCreateController = (c: { json: (v: unknown) => Response }) => c.json({ ok: true });`,
+      );
+
+      const { app: rawRouter } = createTestApp();
+      await expect(autoRegisterRoutes(rawRouter, badDir)).rejects.toThrow(
+        'badCreateController must be built with makeController(badCreateRoute, handler)',
+      );
+
+      writeFileSync(
+        resolve(badDir, 'controllers', 'badCreate.ts'),
+        `import { makeController } from ${JSON.stringify(makeControllerPath)}; import { authProviderReadManyRoute } from ${JSON.stringify(otherRouteSource)}; export const badCreateController = makeController(authProviderReadManyRoute, (c) => c.json({ ok: true }) as never);`,
+      );
+
+      const { app: mismatchedRouter } = createTestApp();
+      await expect(autoRegisterRoutes(mismatchedRouter, badDir)).rejects.toThrow(
+        'badCreateController must be built with makeController(badCreateRoute, handler)',
+      );
+    } finally {
+      rmSync(badDir, { recursive: true, force: true });
+    }
   });
 });

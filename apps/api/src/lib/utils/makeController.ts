@@ -83,6 +83,8 @@ type ValidatedRequest = { valid: (target: 'json' | 'query' | 'param') => unknown
 // Extract the context type from RouteHandler
 type RouteContext<R extends RouteConfig, E extends Env> = Parameters<RouteHandler<R, E>>[0];
 
+export const CONTROLLER_ROUTE = Symbol('controllerRoute');
+
 export const makeController = <
   R extends RouteConfig,
   T200 = ResponseDataFor<R, 200>,
@@ -167,6 +169,7 @@ export const makeController = <
     return handler(c, typedResponders);
   };
 
+  (impl as unknown as Record<symbol, unknown>)[CONTROLLER_ROUTE] = route;
   return impl as unknown as RouteHandler<R, AppEnv>;
 };
 
