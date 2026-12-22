@@ -88,7 +88,7 @@ Full slice reference: [ZUSTAND.md](ZUSTAND.md).
 
 **Admin (Operator):** the same set without segments, for operators of organizations and spaces.
 
-**Superadmin (Platform):** dashboard, all organizations and users, platform inquiries, settings.
+**Superadmin (Platform):** dashboard, projects, users, communications, settings.
 
 More on the apps: [APPS.md](APPS.md).
 
