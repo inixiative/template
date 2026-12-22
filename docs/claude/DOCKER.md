@@ -70,7 +70,7 @@ services:
     # ... ports, healthcheck
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
     container_name: ${PROJECT_NAME:-template}_minio
     environment:
       PROJECT: ${PROJECT_NAME:-template}
@@ -80,7 +80,9 @@ services:
     # ... ports, env, healthcheck
 ```
 
-Bucket bootstrap mirrors the pg-init pattern: `scripts/db/minio-init.sh` lives beside the postgres init script and is mounted into the minio container. Minio doesn't have a built-in init dir (unlike postgres's `/docker-entrypoint-initdb.d/`), so we override the entrypoint to call our script, which `mkdir`s the four bucket subdirs and then `exec`s `minio server`. In MinIO filesystem mode, subdirs of `/data` ARE buckets — so `mkdir -p` is idempotent and the equivalent of `CREATE DATABASE IF NOT EXISTS`.
+Bucket bootstrap mirrors the pg-init pattern: `scripts/db/minio-init.sh` lives beside the postgres init script and is mounted into the minio container. Minio doesn't have a built-in init dir (unlike postgres's `/docker-entrypoint-initdb.d/`), so we override the entrypoint to call our script, which `mkdir`s the four bucket subdirs and then `exec`s `silo server`. In MinIO filesystem mode, subdirs of `/data` ARE buckets — so `mkdir -p` is idempotent and the equivalent of `CREATE DATABASE IF NOT EXISTS`.
+
+The image is [Silo](https://github.com/pgsty/silo), the community fork of MinIO: MinIO archived its repository in April 2026 and `minio/minio` can no longer be pulled from Docker Hub. The tag is pinned; raise it from Silo's releases page.
 
 > **Why pin the compose project name?** Without `name: …` at the top of docker-compose.yml, Compose derives the project from the working directory. A worktree at `.worktrees/feature-x/` would try to bring up its own `feature-x_default` network and collide with the main checkout's `container_name:`-pinned containers. Pinning lets `docker-compose up` from any worktree connect to the shared stack; isolation comes from per-slot DB names + bucket prefixes, not separate containers.
 
