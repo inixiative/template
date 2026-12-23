@@ -1,0 +1,591 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { Operator } from '@inixiative/json-rules';
+import { db } from '@template/db';
+import {
+  ArtifactKind,
+  ArtifactOwnerModel,
+  InquiryResourceModel,
+  InquiryStatus,
+  Role,
+} from '@template/db/generated/client/enums';
+import {
+  cleanupTouchedTables,
+  createArtifact,
+  createArtifactPermission,
+  createArtifactPlacement,
+  createCustomerRelationship,
+  createEmailComponent,
+  createEmailTemplate,
+  createFileVersion,
+  createInquiry,
+  createIntegration,
+  createIntegrationResource,
+  createOrganization,
+  createOrganizationUser,
+  createProject,
+  createProjectIntegration,
+  createProjectIntegrationResource,
+  createResourceBinding,
+  createSegment,
+  createSegmentMember,
+  createSetting,
+  createSpace,
+  createTag,
+  createTagAttachment,
+  createTagCategory,
+  createToken,
+  createUser,
+  createWebhookEvent,
+  createWebhookSubscription,
+  nextFactorySequenceNumber,
+  storeEntitlements,
+} from '@template/db/test';
+import {
+  type CloseOnParentDeleteRule,
+  fetchRowsToClose,
+} from '#/hooks/softDeleteCascade/closeOnParentDelete';
+import { fetchDeleteImpact } from '#/lib/deleteImpact/fetchDeleteImpact';
+import { fetchOwnerRootArtifactOrThrow } from '#/modules/artifact/services/artifactOwner';
+import { fetchReparentedArtifactCount } from '#/modules/artifact/services/fetchReparentedArtifactCount';
+import { inquiryCancellation } from '#/modules/inquiry/services/inquiryCancellation';
+import { inquiryTerminalStatuses } from '#/modules/inquiry/validations/validateInquiryStatus';
+import { segmentRuleStates } from '#/modules/segment/services/segmentRuleHealth';
+
+const acmeEmailRule = {
+  field: 'customerUser.email',
+  operator: Operator.endsWith,
+  value: '@acme.test',
+};
+
+const inSegment = (segmentId: string) => ({
+  field: 'segmentMembers',
+  arrayOperator: 'any',
+  condition: { field: 'segment.id', operator: Operator.equals, value: segmentId },
+});
+
+const wrapEmailMjml = (body: string) =>
+  `<mjml><mj-body><mj-section><mj-column><mj-text>${body}</mj-text><mj-text><a href="{{system.unsubscribeUrl}}">Unsubscribe</a></mj-text></mj-column></mj-section></mj-body></mjml>`;
+
+const emailInSegmentBlock = (segmentId: string) => {
+  const rule = {
+    field: 'recipient.customerRelationshipsAsCustomer',
+    arrayOperator: 'any',
+    condition: {
+      field: 'segmentMembers',
+      arrayOperator: 'any',
+      condition: { field: 'segment.id', operator: Operator.equals, value: segmentId },
+    },
+  };
+  return `{{#if rule=${JSON.stringify(rule)}}}VIP{{/if}}`;
+};
+
+describe('fetchDeleteImpact — lifecycle parity', () => {
+  afterEach(async () => {
+    await cleanupTouchedTables(db);
+  });
+
+  it('Project: matches actual removed tombstones, canceled open inquiries, surviving entitlement references, and degraded rules', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: user } = await createUser();
+    const { entity: project } = await createProject(
+      { ownerModel: 'Organization' },
+      { organization },
+    );
+    const { entity: integration } = await createIntegration(
+      { ownerModel: 'Organization' },
+      { organization },
+    );
+    const { entity: resource } = await createIntegrationResource({}, { integration });
+    const { entity: projectIntegration } = await createProjectIntegration(
+      {},
+      { project, integration },
+    );
+    await createProjectIntegrationResource(
+      {},
+      { project, integrationResource: resource, projectIntegration },
+    );
+    await createSetting(
+      { resourceModel: 'Project', key: 'general.defaultTimezone', valueText: 'UTC' },
+      { project },
+    );
+    const { entity: tagCategory } = await createTagCategory(
+      { ownerModel: 'Organization' },
+      { organization },
+    );
+    const { entity: tag } = await createTag(
+      { ownerModel: 'Organization' },
+      { organization, tagCategory },
+    );
+    await createTagAttachment({ resourceModel: 'Project', tagId: tag.id }, { project });
+
+    const { entity: openInquiry } = await createInquiry({
+      sourceModel: InquiryResourceModel.Project,
+      sourceProjectId: project.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: user.id,
+      status: InquiryStatus.sent,
+    });
+    const { entity: closedInquiry } = await createInquiry({
+      sourceModel: InquiryResourceModel.Project,
+      sourceProjectId: project.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: user.id,
+      status: InquiryStatus.denied,
+    });
+
+    const { entity: externalToken } = await createToken(
+      { ownerModel: 'Organization' },
+      { organization },
+    );
+    const [anchoredGrant] = await storeEntitlements({ model: 'Token', row: externalToken }, [
+      {
+        resource: 'Project',
+        actions: ['read'],
+        sourceModel: 'Project',
+        sourceId: project.id,
+        where: { field: 'id', operator: Operator.equals, value: project.id },
+      },
+    ]);
+
+    const impact = await fetchDeleteImpact('Project', project);
+    expect(impact).toEqual({
+      removed: {
+        ProjectIntegration: 1,
+        ProjectIntegrationResource: 1,
+        Setting: 1,
+        TagAttachment: 1,
+      },
+      closed: { Inquiry: 1 },
+      degraded: { Entitlement: 1 },
+      references: { Entitlement: 1 },
+    });
+
+    const deleted = await db.project.update({
+      where: { id: project.id },
+      data: { deletedAt: new Date() },
+    });
+    const { deletedAt } = deleted;
+    expect(deletedAt).not.toBeNull();
+
+    const [
+      tombstonedProjectIntegrations,
+      tombstonedResources,
+      tombstonedSettings,
+      tombstonedTagAttachments,
+      openAfter,
+      closedAfter,
+      grantAfter,
+      degradedEdges,
+    ] = await Promise.all([
+      db.withDeleted(() => db.projectIntegration.count({ where: { deletedAt } })),
+      db.withDeleted(() => db.projectIntegrationResource.count({ where: { deletedAt } })),
+      db.withDeleted(() => db.setting.count({ where: { deletedAt } })),
+      db.withDeleted(() => db.tagAttachment.count({ where: { deletedAt } })),
+      db.inquiry.findUniqueOrThrow({ where: { id: openInquiry.id } }),
+      db.inquiry.findUniqueOrThrow({ where: { id: closedInquiry.id } }),
+      db.entitlement.findUniqueOrThrow({ where: { id: anchoredGrant!.id } }),
+      db.ruleReference.findMany({
+        where: { sourceModel: 'Entitlement', sourceId: anchoredGrant!.id },
+      }),
+    ]);
+
+    expect(tombstonedProjectIntegrations).toBe(impact.removed.ProjectIntegration);
+    expect(tombstonedResources).toBe(impact.removed.ProjectIntegrationResource);
+    expect(tombstonedSettings).toBe(impact.removed.Setting);
+    expect(tombstonedTagAttachments).toBe(impact.removed.TagAttachment);
+    expect(openAfter.status).toBe(InquiryStatus.canceled);
+    expect(closedAfter.status).toBe(InquiryStatus.denied);
+    expect(grantAfter.sourceDeletedAt).toEqual(deletedAt);
+    expect(degradedEdges[0]?.targetDeletedAt).toEqual(deletedAt);
+  });
+
+  it('Integration: deduplicates diamond ProjectIntegrationResource, handles Token -> Entitlement & WebhookSubscription, omits excluded WebhookEvent and removed entitlements from references and degraded', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: user } = await createUser();
+    const { entity: project } = await createProject(
+      { ownerModel: 'Organization' },
+      { organization },
+    );
+    const { entity: integration } = await createIntegration(
+      { ownerModel: 'Organization' },
+      { organization },
+    );
+    const { entity: integrationResource } = await createIntegrationResource({}, { integration });
+    const { entity: projectIntegration } = await createProjectIntegration(
+      {},
+      { project, integration },
+    );
+    await createProjectIntegrationResource(
+      {},
+      { project, integrationResource, projectIntegration },
+    );
+
+    const { entity: integrationToken } = await createToken(
+      { ownerModel: 'Integration' },
+      { integration },
+    );
+    await storeEntitlements({ model: 'Token', row: integrationToken }, [
+      {
+        resource: 'Project',
+        actions: ['read'],
+        sourceModel: 'Project',
+        sourceId: project.id,
+      },
+    ]);
+    await storeEntitlements({ model: 'Integration', row: integration }, [
+      {
+        resource: 'Integration',
+        actions: ['read'],
+        sourceModel: 'Integration',
+        sourceId: integration.id,
+        where: { field: 'id', operator: Operator.equals, value: integration.id },
+      },
+    ]);
+
+    const { entity: externalToken } = await createToken(
+      { ownerModel: 'Organization' },
+      { organization },
+    );
+    const [externalGrant] = await storeEntitlements({ model: 'Token', row: externalToken }, [
+      {
+        resource: 'Integration',
+        actions: ['operate'],
+        sourceModel: 'Integration',
+        sourceId: integration.id,
+      },
+    ]);
+
+    const { entity: webhookSubscription } = await createWebhookSubscription(
+      {
+        ownerModel: 'Organization',
+        resourceModel: 'CustomerRelationship',
+        integrationId: integration.id,
+      },
+      { organization },
+    );
+    await createWebhookEvent({}, { webhookSubscription });
+
+    const { entity: selfInquiry } = await createInquiry({
+      sourceModel: InquiryResourceModel.Integration,
+      sourceIntegrationId: integration.id,
+      targetModel: InquiryResourceModel.Token,
+      targetTokenId: integrationToken.id,
+      status: InquiryStatus.sent,
+    });
+    const { entity: tokenInquiry } = await createInquiry({
+      sourceModel: InquiryResourceModel.Token,
+      sourceTokenId: integrationToken.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: user.id,
+      status: InquiryStatus.sent,
+    });
+
+    const impact = await fetchDeleteImpact('Integration', integration);
+    expect(impact).toEqual({
+      removed: {
+        Entitlement: 2,
+        IntegrationResource: 1,
+        ProjectIntegration: 1,
+        ProjectIntegrationResource: 1,
+        Token: 1,
+        WebhookSubscription: 1,
+      },
+      closed: { Inquiry: 2 },
+      degraded: {},
+      references: { Entitlement: 1 },
+    });
+
+    const deleted = await db.integration.update({
+      where: { id: integration.id },
+      data: { deletedAt: new Date() },
+    });
+    const { deletedAt } = deleted;
+
+    expect(
+      await db.withDeleted(() => db.projectIntegrationResource.count({ where: { deletedAt } })),
+    ).toBe(1);
+    expect(await db.withDeleted(() => db.entitlement.count({ where: { deletedAt } }))).toBe(2);
+    expect(await db.webhookSubscription.count({ where: { id: webhookSubscription.id } })).toBe(0);
+    expect((await db.inquiry.findUniqueOrThrow({ where: { id: selfInquiry.id } })).status).toBe(
+      InquiryStatus.canceled,
+    );
+    expect((await db.inquiry.findUniqueOrThrow({ where: { id: tokenInquiry.id } })).status).toBe(
+      InquiryStatus.canceled,
+    );
+    expect(
+      (await db.entitlement.findUniqueOrThrow({ where: { id: externalGrant!.id } }))
+        .sourceDeletedAt,
+    ).toEqual(deletedAt);
+  });
+
+  it('Segment: walks transitive Segment -> Segment -> EmailTemplate, counts direct EmailComponent, deduplicates diamonds, subtracts already-degraded sources, and stops Entitlement propagation beyond direct references', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization });
+    const { entity: customer } = await createUser();
+    const { entity: relationship } = await createCustomerRelationship({
+      customerModel: 'User',
+      customerUserId: customer.id,
+      providerModel: 'Space',
+      providerSpaceId: space.id,
+    });
+
+    const { entity: segmentA } = await createSegment(
+      { ownerModel: 'Space', conditions: acmeEmailRule },
+      { space },
+    );
+    await createSegmentMember({}, { segment: segmentA, customerRelationship: relationship });
+
+    const { entity: segmentB } = await createSegment(
+      { ownerModel: 'Space', conditions: inSegment(segmentA.id) },
+      { space },
+    );
+    const { entity: segmentC } = await createSegment(
+      {
+        ownerModel: 'Space',
+        conditions: { all: [inSegment(segmentA.id), inSegment(segmentB.id)] },
+      },
+      { space },
+    );
+
+    await createEmailTemplate(
+      {
+        slug: `promo-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Space',
+        mjml: wrapEmailMjml(emailInSegmentBlock(segmentC.id)),
+      },
+      { space },
+    );
+
+    const badgeSlug = `badge-${nextFactorySequenceNumber()}`;
+    await createEmailComponent(
+      {
+        slug: badgeSlug,
+        ownerModel: 'Space',
+        mjml: `<mj-text>${emailInSegmentBlock(segmentA.id)}</mj-text>`,
+      },
+      { space },
+    );
+
+    const { entity: deadTarget } = await createSegment(
+      { ownerModel: 'Space', conditions: acmeEmailRule },
+      { space },
+    );
+    const { entity: alreadyDegradedSegment } = await createSegment(
+      {
+        ownerModel: 'Space',
+        conditions: { all: [inSegment(segmentA.id), inSegment(deadTarget.id)] },
+      },
+      { space },
+    );
+    await createEmailTemplate(
+      {
+        slug: `stale-transitive-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Space',
+        mjml: wrapEmailMjml(emailInSegmentBlock(alreadyDegradedSegment.id)),
+      },
+      { space },
+    );
+    await createEmailTemplate(
+      {
+        slug: `stale-mixed-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Space',
+        mjml: wrapEmailMjml(
+          `${emailInSegmentBlock(segmentA.id)}${emailInSegmentBlock(alreadyDegradedSegment.id)}`,
+        ),
+      },
+      { space },
+    );
+    await createEmailComponent(
+      {
+        slug: `stale-badge-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Space',
+        mjml: `<mj-text>${emailInSegmentBlock(segmentA.id)}${emailInSegmentBlock(deadTarget.id)}</mj-text>`,
+      },
+      { space },
+    );
+    await db.segment.update({ where: { id: deadTarget.id }, data: { deletedAt: new Date() } });
+
+    const { entity: token } = await createToken({ ownerModel: 'Space' }, { space });
+    await storeEntitlements({ model: 'Token', row: token }, [
+      {
+        resource: 'Segment',
+        actions: ['read'],
+        sourceModel: 'Space',
+        sourceId: space.id,
+        where: { field: 'id', operator: Operator.equals, value: segmentA.id },
+      },
+      {
+        resource: 'Segment',
+        actions: ['read'],
+        sourceModel: 'Space',
+        sourceId: space.id,
+        where: { field: 'id', operator: Operator.equals, value: segmentB.id },
+      },
+    ]);
+
+    const impact = await fetchDeleteImpact('Segment', segmentA);
+    expect(impact).toEqual({
+      removed: { SegmentMember: 1 },
+      closed: {},
+      degraded: { EmailComponent: 1, EmailTemplate: 1, Entitlement: 1, Segment: 2 },
+      references: {},
+    });
+
+    expect(await fetchDeleteImpact('Segment', alreadyDegradedSegment)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: {},
+      references: {},
+    });
+
+    await db.segment.update({ where: { id: segmentA.id }, data: { deletedAt: new Date() } });
+    const states = await segmentRuleStates([segmentB, segmentC, alreadyDegradedSegment]);
+    expect(states.get(segmentB.id)?.issues.length).toBeGreaterThan(0);
+    expect(states.get(segmentC.id)?.issues.length).toBeGreaterThan(0);
+  });
+
+  it('Artifact: counts removed permissions/versions, surviving ResourceBindings, omits excluded models, and matches reparentOrphanedArtifacts including cross-owner placements', async () => {
+    const { entity: organizationA } = await createOrganization();
+    const { entity: organizationB } = await createOrganization();
+    const { entity: grantee } = await createUser();
+    const rootA = await fetchOwnerRootArtifactOrThrow({
+      ownerModel: ArtifactOwnerModel.Organization,
+      organizationId: organizationA.id,
+      spaceId: null,
+      userId: null,
+    });
+
+    const { entity: folderA } = await createArtifact(
+      { kind: ArtifactKind.folder, ownerModel: ArtifactOwnerModel.Organization },
+      { organization: organizationA },
+    );
+    const { entity: otherFolderA } = await createArtifact(
+      { kind: ArtifactKind.folder, ownerModel: ArtifactOwnerModel.Organization },
+      { organization: organizationA },
+    );
+    const { entity: folderB } = await createArtifact(
+      { kind: ArtifactKind.folder, ownerModel: ArtifactOwnerModel.Organization },
+      { organization: organizationB },
+    );
+    await createArtifactPlacement({ containerArtifactId: rootA.id, artifactId: folderA.id });
+    await createArtifactPlacement({ containerArtifactId: rootA.id, artifactId: otherFolderA.id });
+
+    const { entity: onlyHere } = await createArtifact(
+      { kind: ArtifactKind.file, ownerModel: ArtifactOwnerModel.Organization },
+      { organization: organizationA },
+    );
+    await createArtifactPlacement({ containerArtifactId: folderA.id, artifactId: onlyHere.id });
+
+    const { entity: alsoElsewhere } = await createArtifact(
+      { kind: ArtifactKind.file, ownerModel: ArtifactOwnerModel.Organization },
+      { organization: organizationA },
+    );
+    await createArtifactPlacement({
+      containerArtifactId: folderA.id,
+      artifactId: alsoElsewhere.id,
+    });
+    await createArtifactPlacement({
+      containerArtifactId: otherFolderA.id,
+      artifactId: alsoElsewhere.id,
+    });
+
+    const { entity: crossOwnerElsewhere } = await createArtifact(
+      { kind: ArtifactKind.file, ownerModel: ArtifactOwnerModel.Organization },
+      { organization: organizationA },
+    );
+    await createArtifactPlacement({
+      containerArtifactId: folderA.id,
+      artifactId: crossOwnerElsewhere.id,
+    });
+    await createArtifactPlacement({
+      containerArtifactId: folderB.id,
+      artifactId: crossOwnerElsewhere.id,
+    });
+
+    await createArtifactPermission({
+      artifactId: folderA.id,
+      granteeModel: 'User',
+      granteeUserId: grantee.id,
+      role: Role.viewer,
+    });
+    await createFileVersion({}, { artifact: folderA });
+    await createResourceBinding({
+      sourceModel: 'Artifact',
+      sourceArtifactId: folderA.id,
+      resourceModel: 'Organization',
+      resourceOrganizationId: organizationB.id,
+      bindingType: 'logo',
+    });
+
+    const [impact, reparentedCount] = await Promise.all([
+      fetchDeleteImpact('Artifact', folderA),
+      fetchReparentedArtifactCount(folderA),
+    ]);
+
+    expect(impact).toEqual({
+      removed: { ArtifactPermission: 1, FileVersion: 1 },
+      closed: {},
+      degraded: {},
+      references: { ResourceBinding: 1 },
+    });
+    expect(reparentedCount).toBe(2);
+
+    await db.artifact.update({ where: { id: folderA.id }, data: { deletedAt: new Date() } });
+    const rootChildren = await db.artifactPlacement.findMany({
+      where: {
+        containerArtifactId: rootA.id,
+        artifactId: { in: [onlyHere.id, alsoElsewhere.id, crossOwnerElsewhere.id] },
+      },
+    });
+    expect(rootChildren.map((row) => row.artifactId).sort()).toEqual(
+      [onlyHere.id, crossOwnerElsewhere.id].sort(),
+    );
+  });
+
+  it('OrganizationUser: excludes memberSelfGrant from surviving Entitlement references', async () => {
+    const { entity: member } = await createOrganizationUser({ role: Role.member });
+    const impact = await fetchDeleteImpact('OrganizationUser', member);
+    expect(impact.references.Entitlement).toBeUndefined();
+  });
+
+  it('fetchRowsToClose preserves first-match categorization when an earlier case yields null', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: user } = await createUser();
+    const { entity: draftInquiry } = await createInquiry({
+      sourceModel: InquiryResourceModel.Organization,
+      sourceOrganizationId: organization.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: user.id,
+      status: InquiryStatus.draft,
+    });
+    const { entity: sentInquiry } = await createInquiry({
+      sourceModel: InquiryResourceModel.Organization,
+      sourceOrganizationId: organization.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: user.id,
+      status: InquiryStatus.sent,
+    });
+
+    const ruleWithNullExclusion: CloseOnParentDeleteRule = {
+      categorization: {
+        cases: [
+          {
+            if: { field: 'status', operator: Operator.equals, value: InquiryStatus.draft },
+            then: { value: null },
+          },
+          {
+            if: { field: 'status', operator: Operator.notIn, value: inquiryTerminalStatuses },
+            then: { value: inquiryCancellation },
+          },
+        ],
+      },
+    };
+
+    const rows = await fetchRowsToClose(
+      'Inquiry',
+      { id: { in: [draftInquiry.id, sentInquiry.id] } },
+      ruleWithNullExclusion,
+    );
+    expect(rows.map(({ row }) => row.id)).toEqual([sentInquiry.id]);
+  });
+});

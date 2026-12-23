@@ -4,43 +4,27 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import {
-  hasDeletedAt,
-  isHardDeletedOnTombstone,
-  isSkippedOnRevive,
-  modelNames,
-} from '@template/db';
+import { isSkippedOnRevive, modelNames } from '@template/db';
 import { uniq } from 'lodash-es';
+import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
-import { isClosedOnParentDelete } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 
 export const isRevivableModel = (model: string): boolean =>
-  hasDeletedAt(model) &&
-  !isHardDeletedOnTombstone(model) &&
-  !isSkippedOnRevive(model) &&
-  !isClosedOnParentDelete(model);
+  childDeleteAction(model).kind === 'tombstone' && !isSkippedOnRevive(model);
 
-const revivableChildModels = (model: string): string[] =>
-  uniq(
-    childRelations(model)
-      .map((child) => child.model)
-      .filter(isRevivableModel),
-  ).sort();
+const isCascadedModel = (model: string): boolean => childDeleteAction(model).kind !== 'leave';
 
-type ReviveGraph = {
+type TopologicalGraph = {
   order: readonly string[];
   cycle: readonly string[] | null;
 };
 
-let reviveGraphCache: ReviveGraph | undefined;
-
-// Single cached 3-color DFS over all revivable models: computes both the global
-// parents-before-children topological order (reverse post-order) and any cycle (including
-// self-relations) in one pass.
-const reviveGraph = (): ReviveGraph => {
-  if (reviveGraphCache) return reviveGraphCache;
-
-  const nodes = modelNames.filter(isRevivableModel).sort();
+// Single 3-color DFS: computes both parents-before-children topological order (reverse post-order)
+// and any cycle (including self-relations) in one pass.
+const topologicalGraph = (
+  nodes: readonly string[],
+  nextModels: (model: string) => readonly string[],
+): TopologicalGraph => {
   const visiting = new Set<string>();
   const visited = new Set<string>();
   const postOrder: string[] = [];
@@ -48,7 +32,7 @@ const reviveGraph = (): ReviveGraph => {
 
   const visit = (node: string, path: string[]): void => {
     visiting.add(node);
-    for (const next of revivableChildModels(node)) {
+    for (const next of nextModels(node)) {
       if (cycle) return;
       if (visiting.has(next)) {
         cycle = [...path.slice(path.indexOf(next)), next];
@@ -66,10 +50,48 @@ const reviveGraph = (): ReviveGraph => {
     if (!visited.has(node)) visit(node, [node]);
   }
 
-  reviveGraphCache = { order: postOrder.reverse(), cycle };
+  return { order: postOrder.reverse(), cycle };
+};
+
+let reviveGraphCache: TopologicalGraph | undefined;
+let cascadeGraphCache: TopologicalGraph | undefined;
+
+const reviveGraph = (): TopologicalGraph => {
+  if (reviveGraphCache) return reviveGraphCache;
+  reviveGraphCache = topologicalGraph(modelNames.filter(isRevivableModel).sort(), (model) =>
+    uniq(
+      childRelations(model)
+        .map((child) => child.model)
+        .filter(isRevivableModel),
+    ).sort(),
+  );
   return reviveGraphCache;
+};
+
+const cascadeGraph = (): TopologicalGraph => {
+  if (cascadeGraphCache) return cascadeGraphCache;
+  cascadeGraphCache = topologicalGraph(modelNames.filter(isCascadedModel).sort(), (model) =>
+    childDeleteAction(model).kind === 'close'
+      ? []
+      : uniq(
+          childRelations(model)
+            .map((child) => child.model)
+            .filter(isCascadedModel),
+        ).sort(),
+  );
+  return cascadeGraphCache;
 };
 
 export const reviveOrder = (): readonly string[] => reviveGraph().order;
 
 export const reviveGraphCycle = (): readonly string[] | null => reviveGraph().cycle;
+
+export const cascadeOrder = (): readonly string[] => {
+  const graph = cascadeGraph();
+  if (graph.cycle) {
+    throw new Error(`Cascade graph contains a cycle: ${graph.cycle.join(' -> ')}`);
+  }
+  return graph.order;
+};
+
+export const cascadeGraphCycle = (): readonly string[] | null => cascadeGraph().cycle;
