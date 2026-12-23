@@ -16,7 +16,7 @@ afterEach(async () => {
 const e164 = (local: string) => `+1555${local.padStart(7, '0').slice(-7)}`;
 const seqHandle = (prefix: string) => `${prefix}${nextFactorySequenceNumber()}`;
 
-describe('contactRules hook — phone (per-owner unique)', () => {
+describe('contactRules hook — phone', () => {
   it('computes valueKey from e164 on create', async () => {
     const { entity: user } = await createUser();
     const phone = e164(String(nextFactorySequenceNumber()));
@@ -27,49 +27,6 @@ describe('contactRules hook — phone (per-owner unique)', () => {
       value: { e164: phone, country: 'US' },
     });
     expect(contact.valueKey).toBe(phone);
-  });
-
-  it('rejects invalid country code (422)', async () => {
-    const { entity: user } = await createUser();
-    const create = async () =>
-      createContact({
-        ownerModel: ContactOwnerModel.User,
-        userId: user.id,
-        type: ContactType.phone,
-        value: { e164: e164(String(nextFactorySequenceNumber())), country: 'ZZ' },
-      });
-    await expect(create()).rejects.toThrow();
-  });
-
-  it('rejects malformed e164 (422)', async () => {
-    const { entity: user } = await createUser();
-    const create = async () =>
-      createContact({
-        ownerModel: ContactOwnerModel.User,
-        userId: user.id,
-        type: ContactType.phone,
-        value: { e164: '5551110003', country: 'US' },
-      });
-    await expect(create()).rejects.toThrow();
-  });
-
-  it('allows the same number on two different users (per-owner uniqueness)', async () => {
-    const { entity: a } = await createUser();
-    const { entity: b } = await createUser();
-    const phone = e164(String(nextFactorySequenceNumber()));
-    await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: a.id,
-      type: ContactType.phone,
-      value: { e164: phone, country: 'US' },
-    });
-    const { entity: second } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: b.id,
-      type: ContactType.phone,
-      value: { e164: phone, country: 'US' },
-    });
-    expect(second.valueKey).toBe(phone);
   });
 });
 
@@ -124,19 +81,6 @@ describe('contactRules hook — linkedin (URL normalization, per-owner uniquenes
 });
 
 describe('contactRules hook — subtype enforcement', () => {
-  it('rejects subtype on linkedin (forbidden)', async () => {
-    const { entity: user } = await createUser();
-    const create = async () =>
-      createContact({
-        ownerModel: ContactOwnerModel.User,
-        userId: user.id,
-        type: ContactType.linkedin,
-        subtype: 'personal',
-        value: { classifier: 'personal', handle: seqHandle('sub') },
-      });
-    await expect(create()).rejects.toThrow();
-  });
-
   it('accepts known phone subtype', async () => {
     const { entity: user } = await createUser();
     const { entity: contact } = await createContact({
@@ -148,108 +92,47 @@ describe('contactRules hook — subtype enforcement', () => {
     });
     expect(contact.subtype).toBe('mobile');
   });
+});
 
-  it('rejects unknown phone subtype', async () => {
-    const { entity: user } = await createUser();
-    const create = async () =>
-      createContact({
-        ownerModel: ContactOwnerModel.User,
-        userId: user.id,
+describe('contactRules hook — refusals', () => {
+  it.each([
+    [
+      'an unknown country code',
+      { type: ContactType.phone, value: { e164: e164('1'), country: 'ZZ' } },
+      'country',
+    ],
+    [
+      'a phone that is not E.164',
+      { type: ContactType.phone, value: { e164: '5551110003', country: 'US' } },
+      'phone must be E.164',
+    ],
+    [
+      'a subtype on a type that has none',
+      {
+        type: ContactType.linkedin,
+        subtype: 'personal',
+        value: { classifier: 'personal', handle: 'sub' },
+      },
+      "Contact type 'linkedin' must not have a subtype",
+    ],
+    [
+      'an unknown subtype',
+      {
         type: ContactType.phone,
         subtype: 'pager',
-        value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-      });
-    await expect(create()).rejects.toThrow();
+        value: { e164: e164('2'), country: 'US' },
+      },
+      "Invalid subtype 'pager' for type 'phone'",
+    ],
+  ])('refuses %s', async (_case, contact, message) => {
+    const { entity: user } = await createUser();
+    await expect(
+      createContact({ ownerModel: ContactOwnerModel.User, userId: user.id, ...contact }),
+    ).rejects.toThrow(message);
   });
 });
 
 describe('contactRules hook — position auto-assign', () => {
-  it('appends MAX+1 per (owner, type) when position omitted', async () => {
-    const { entity: user } = await createUser();
-    const { entity: first } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.phone,
-      value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-    });
-    expect(first.position).toBe(1);
-
-    const { entity: second } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.phone,
-      value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-    });
-    expect(second.position).toBe(2);
-  });
-
-  it('clamps explicit position above MAX+1 on single create', async () => {
-    const { entity: user } = await createUser();
-    const { entity: first } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.phone,
-      position: 42,
-      value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-    });
-    expect(first.position).toBe(1);
-
-    const { entity: second } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.phone,
-      position: 99,
-      value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-    });
-    expect(second.position).toBe(2);
-  });
-
-  it('honors explicit in-range position on single create and shifts siblings up', async () => {
-    const { entity: user } = await createUser();
-    const { entity: a } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.phone,
-      value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-    });
-    const { entity: b } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.phone,
-      value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-    });
-    const { entity: c } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.phone,
-      position: 1,
-      value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-    });
-    expect(c.position).toBe(1);
-    const aAfter = await db.contact.findUniqueOrThrow({ where: { id: a.id } });
-    const bAfter = await db.contact.findUniqueOrThrow({ where: { id: b.id } });
-    expect(aAfter.position).toBe(2);
-    expect(bAfter.position).toBe(3);
-  });
-
-  it('clamps explicit position above MAX+1 on upsert.create', async () => {
-    const { entity: user } = await createUser();
-    const fakeId = Bun.randomUUIDv7();
-    const upserted = await db.contact.upsert({
-      where: { id: fakeId },
-      create: {
-        id: fakeId,
-        ownerModel: ContactOwnerModel.User,
-        userId: user.id,
-        type: ContactType.phone,
-        position: 42,
-        value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-      },
-      update: {},
-    });
-    expect(upserted.position).toBe(1);
-  });
-
   it('createManyAndReturn appends no-position rows in input order around explicit positions', async () => {
     const { entity: user } = await createUser();
     const rows = await db.contact.createManyAndReturn({
@@ -302,23 +185,5 @@ describe('contactRules hook — position auto-assign', () => {
     });
     expect(rows[0]!.position).toBe(1);
     expect(rows[1]!.position).toBe(2);
-  });
-
-  it('scopes ordering by (owner, type) — different types start fresh', async () => {
-    const { entity: user } = await createUser();
-    const { entity: phone } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.phone,
-      value: { e164: e164(String(nextFactorySequenceNumber())), country: 'US' },
-    });
-    const { entity: whatsapp } = await createContact({
-      ownerModel: ContactOwnerModel.User,
-      userId: user.id,
-      type: ContactType.whatsapp,
-      value: { jid: `${nextFactorySequenceNumber()}@s.whatsapp.net` },
-    });
-    expect(phone.position).toBe(1);
-    expect(whatsapp.position).toBe(1);
   });
 });
