@@ -232,7 +232,6 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
         sourceId: project.id,
       },
     ]);
-    // Self-held entitlement whose `where` also names the integration: removed with holder, must NOT count in degraded or references.
     await storeEntitlements({ model: 'Integration', row: integration }, [
       {
         resource: 'Integration',
@@ -319,7 +318,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     ).toEqual(deletedAt);
   });
 
-  it('Segment: walks transitive Segment -> Segment -> EmailTemplate, counts direct EmailComponent, deduplicates diamonds, subtracts already-degraded sources, and stops Entitlement propagation after Hop 1', async () => {
+  it('Segment: walks transitive Segment -> Segment -> EmailTemplate, counts direct EmailComponent, deduplicates diamonds, subtracts already-degraded sources, and stops Entitlement propagation beyond direct references', async () => {
     const { entity: organization } = await createOrganization();
     const { entity: space } = await createSpace({}, { organization });
     const { entity: customer } = await createUser();
@@ -348,7 +347,6 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { space },
     );
 
-    // Direct EmailTemplate referencing Segment C (reached transitively via Segment -> Segment).
     await createEmailTemplate(
       {
         slug: `promo-${nextFactorySequenceNumber()}`,
@@ -358,7 +356,6 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { space },
     );
 
-    // EmailComponent directly referencing Segment A (counted directly via RuleReference).
     const badgeSlug = `badge-${nextFactorySequenceNumber()}`;
     await createEmailComponent(
       {
@@ -369,7 +366,6 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { space },
     );
 
-    // Pre-existing dead Segment -> already-degraded Segment, EmailTemplate (referencing it or both), and EmailComponent.
     const { entity: deadTarget } = await createSegment(
       { ownerModel: 'Space', conditions: acmeEmailRule },
       { space },
@@ -435,7 +431,6 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       references: {},
     });
 
-    // Deleting an already-degraded segment reports zero newly degraded consumers that only depended on it.
     expect(await fetchDeleteImpact('Segment', alreadyDegradedSegment)).toEqual({
       removed: {},
       closed: {},
@@ -460,7 +455,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       userId: null,
     });
 
-    const { entity: box } = await createArtifact(
+    const { entity: folderA } = await createArtifact(
       { kind: ArtifactKind.folder, ownerModel: ArtifactOwnerModel.Organization },
       { organization: organizationA },
     );
@@ -472,20 +467,23 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { kind: ArtifactKind.folder, ownerModel: ArtifactOwnerModel.Organization },
       { organization: organizationB },
     );
-    await createArtifactPlacement({ containerArtifactId: rootA.id, artifactId: box.id });
+    await createArtifactPlacement({ containerArtifactId: rootA.id, artifactId: folderA.id });
     await createArtifactPlacement({ containerArtifactId: rootA.id, artifactId: otherFolderA.id });
 
     const { entity: onlyHere } = await createArtifact(
       { kind: ArtifactKind.file, ownerModel: ArtifactOwnerModel.Organization },
       { organization: organizationA },
     );
-    await createArtifactPlacement({ containerArtifactId: box.id, artifactId: onlyHere.id });
+    await createArtifactPlacement({ containerArtifactId: folderA.id, artifactId: onlyHere.id });
 
     const { entity: alsoElsewhere } = await createArtifact(
       { kind: ArtifactKind.file, ownerModel: ArtifactOwnerModel.Organization },
       { organization: organizationA },
     );
-    await createArtifactPlacement({ containerArtifactId: box.id, artifactId: alsoElsewhere.id });
+    await createArtifactPlacement({
+      containerArtifactId: folderA.id,
+      artifactId: alsoElsewhere.id,
+    });
     await createArtifactPlacement({
       containerArtifactId: otherFolderA.id,
       artifactId: alsoElsewhere.id,
@@ -496,7 +494,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { organization: organizationA },
     );
     await createArtifactPlacement({
-      containerArtifactId: box.id,
+      containerArtifactId: folderA.id,
       artifactId: crossOwnerElsewhere.id,
     });
     await createArtifactPlacement({
@@ -505,23 +503,23 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     });
 
     await createArtifactPermission({
-      artifactId: box.id,
+      artifactId: folderA.id,
       granteeModel: 'User',
       granteeUserId: grantee.id,
       role: Role.viewer,
     });
-    await createFileVersion({}, { artifact: box });
+    await createFileVersion({}, { artifact: folderA });
     await createResourceBinding({
       sourceModel: 'Artifact',
-      sourceArtifactId: box.id,
+      sourceArtifactId: folderA.id,
       resourceModel: 'Organization',
       resourceOrganizationId: organizationB.id,
       bindingType: 'logo',
     });
 
     const [impact, reparentedCount] = await Promise.all([
-      fetchDeleteImpact('Artifact', box),
-      fetchReparentedArtifactCount(box),
+      fetchDeleteImpact('Artifact', folderA),
+      fetchReparentedArtifactCount(folderA),
     ]);
 
     expect(impact).toEqual({
@@ -532,7 +530,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     });
     expect(reparentedCount).toBe(2);
 
-    await db.artifact.update({ where: { id: box.id }, data: { deletedAt: new Date() } });
+    await db.artifact.update({ where: { id: folderA.id }, data: { deletedAt: new Date() } });
     const rootChildren = await db.artifactPlacement.findMany({
       where: {
         containerArtifactId: rootA.id,

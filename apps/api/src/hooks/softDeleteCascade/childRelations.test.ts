@@ -76,12 +76,12 @@ describe('childRelations', () => {
   it('cascadeExemptRelations is the exact CASCADE_EXEMPT complement of childRelations', () => {
     expect(
       cascadeExemptRelations('Project')
-        .map((rel) => `${rel.model}.${rel.field}`)
+        .map((relation) => `${relation.model}.${relation.field}`)
         .sort(),
     ).toEqual(['Entitlement.sourceProject', 'RuleReference.targetProject']);
     expect(
       cascadeExemptRelations('Artifact')
-        .map((rel) => `${rel.model}.${rel.field}`)
+        .map((relation) => `${relation.model}.${relation.field}`)
         .sort(),
     ).toEqual(['ResourceBinding.sourceArtifact']);
   });

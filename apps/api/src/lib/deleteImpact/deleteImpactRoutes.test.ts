@@ -181,7 +181,7 @@ describe('GET /api/v1/{project,segment,artifact,integration}/{id}/deleteImpact',
     ).toBe(403);
   });
 
-  it('Segment route requires manage permission and reports transitive degraded segments', async () => {
+  it('Segment route requires manage permission and reports degraded segments', async () => {
     const { entity: ownerMember, context } = await createOrganizationUser({ role: Role.owner });
     const { entity: space } = await createSpace({}, { organization: context.organization });
     const { entity: viewerOrganizationUser, context: viewerContext } = await createOrganizationUser(

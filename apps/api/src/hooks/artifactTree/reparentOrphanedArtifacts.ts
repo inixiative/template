@@ -16,11 +16,11 @@ import {
   sameArtifactOwner,
 } from '#/modules/artifact/services/artifactOwner';
 
-export type OrphanedArtifact = OwnedArtifact & { id: string };
+type OrphanedArtifact = OwnedArtifact & { id: string };
 
 export const fetchOrphanedArtifacts = async (
   where: Prisma.ArtifactWhereInput,
-  excludingContainerId?: string,
+  excludingContainerArtifactId?: string,
 ): Promise<OrphanedArtifact[]> =>
   db.withoutDeleted(async () => {
     const candidates = await db.artifact.findMany({
@@ -29,8 +29,8 @@ export const fetchOrphanedArtifacts = async (
         id: true,
         ...ARTIFACT_OWNER_SELECT,
         artifactPlacementsAsArtifact: {
-          ...(excludingContainerId
-            ? { where: { containerArtifactId: { not: excludingContainerId } } }
+          ...(excludingContainerArtifactId
+            ? { where: { containerArtifactId: { not: excludingContainerArtifactId } } }
             : {}),
           select: {
             containerArtifact: { select: ARTIFACT_OWNER_SELECT },

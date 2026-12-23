@@ -16,7 +16,7 @@ export type CloseOnParentDeleteRule = {
   close?: (row: Record<string, unknown>, data: Record<string, unknown>) => Promise<unknown>;
 };
 
-export type RowToClose = {
+type RowToClose = {
   row: Record<string, unknown>;
   data: Record<string, unknown>;
 };

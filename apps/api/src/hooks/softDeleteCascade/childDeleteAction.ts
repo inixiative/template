@@ -10,7 +10,7 @@ import {
   type CloseOnParentDeleteRule,
 } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 
-export type ChildDeleteAction =
+type ChildDeleteAction =
   | { kind: 'close'; rule: CloseOnParentDeleteRule }
   | { kind: 'hardDelete' }
   | { kind: 'tombstone' }

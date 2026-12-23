@@ -7,7 +7,6 @@
 import { db, isRuleReferenceableModel, type ModelName } from '@template/db';
 import { keyBy, mapValues, uniq } from 'lodash-es';
 import { isRuleReferenceSourceModel } from '#/hooks/ruleReference/surfaces';
-import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { cascadeExemptRelations, childRelations } from '#/hooks/softDeleteCascade/childRelations';
 import { fetchRowsToClose } from '#/hooks/softDeleteCascade/closeOnParentDelete';
@@ -15,11 +14,7 @@ import { type CascadeRow, parentsWhere } from '#/hooks/softDeleteCascade/fkWhere
 import { cascadeOrder } from '#/hooks/softDeleteCascade/reviveGraph';
 import { EXCLUDED_IMPACT_MODELS } from '#/lib/deleteImpact/excludedImpactModels';
 
-const requiredFieldsCache = new Map<string, readonly string[] | null>();
-
 const requiredFieldsForModel = (model: string): readonly string[] | null => {
-  if (requiredFieldsCache.has(model)) return requiredFieldsCache.get(model) ?? null;
-
   const children = childRelations(model).filter(
     (child) => childDeleteAction(child.model).kind !== 'leave',
   );
@@ -30,43 +25,16 @@ const requiredFieldsForModel = (model: string): readonly string[] | null => {
     isRuleReferenceableModel(model) ||
     isRuleReferenceSourceModel(model);
 
-  const fields = needsRows
+  return needsRows
     ? uniq([
         'id',
-        ...children.flatMap((child) => [...child.toFields]),
-        ...exempt.flatMap((relation) => [...relation.toFields]),
+        ...children.flatMap((child) => child.toFields),
+        ...exempt.flatMap((relation) => relation.toFields),
       ])
     : null;
-  requiredFieldsCache.set(model, fields);
-  return fields;
 };
 
-const fetchAllMatchingRows = async (
-  model: string,
-  where: Record<string, unknown>,
-  fields: readonly string[],
-): Promise<CascadeRow[]> => {
-  const select = mapValues(keyBy(fields), () => true as const);
-  const rows: CascadeRow[] = [];
-  let cursorId: string | undefined;
-
-  for (;;) {
-    const page = (await db.delegate(model).findMany({
-      where,
-      select,
-      orderBy: { id: 'asc' },
-      take: HOOK_FETCH_CHUNK_SIZE,
-      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
-    })) as CascadeRow[];
-    rows.push(...page);
-    if (page.length < HOOK_FETCH_CHUNK_SIZE) break;
-    cursorId = page[page.length - 1]?.id as string;
-  }
-
-  return rows;
-};
-
-export type CascadeImpact = {
+type CascadeImpact = {
   removed: Record<string, number>;
   closed: Record<string, number>;
   removedRowsByModel: Map<string, CascadeRow[]>;
@@ -100,7 +68,8 @@ export const fetchCascadeImpact = async (
       continue;
     }
 
-    const rows = await fetchAllMatchingRows(model, where, fields);
+    const select = mapValues(keyBy(fields), () => true as const);
+    const rows = (await db.delegate(model).findMany({ where, select })) as CascadeRow[];
     if (!rows.length) continue;
 
     if (!EXCLUDED_IMPACT_MODELS.has(model)) removed[model] = rows.length;
