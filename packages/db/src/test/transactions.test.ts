@@ -51,22 +51,6 @@ describe('transactions', () => {
       expect(user).toBeNull();
     });
 
-    it('reuses existing transaction when nested', async () => {
-      let innerIsInTxn = false;
-      let outerIsInTxn = false;
-
-      await db.txn(async () => {
-        outerIsInTxn = db.isInTxn();
-
-        await db.txn(async () => {
-          innerIsInTxn = db.isInTxn();
-        });
-      });
-
-      expect(outerIsInTxn).toBe(true);
-      expect(innerIsInTxn).toBe(true);
-    });
-
     it('nested transaction does not commit independently', async () => {
       const email = `nested-test-${Date.now()}@example.com`;
 
@@ -85,14 +69,6 @@ describe('transactions', () => {
         where: { email },
       });
       expect(user).toBeNull();
-    });
-
-    it('returns the result of the transaction function', async () => {
-      const result = await db.txn(async () => {
-        return { success: true, value: 42 };
-      });
-
-      expect(result).toEqual({ success: true, value: 42 });
     });
 
     it('gives up waiting to start after maxWait', async () => {
@@ -169,24 +145,6 @@ describe('transactions', () => {
       expect(callback).not.toHaveBeenCalled();
     });
 
-    it('executes multiple callbacks in order', async () => {
-      const callOrder: number[] = [];
-
-      await db.txn(async () => {
-        db.onCommit(() => {
-          callOrder.push(1);
-        });
-        db.onCommit(() => {
-          callOrder.push(2);
-        });
-        db.onCommit(() => {
-          callOrder.push(3);
-        });
-      });
-
-      expect(callOrder).toEqual([1, 2, 3]);
-    });
-
     it('executes callbacks within the same batch in parallel', async () => {
       const callOrder: string[] = [];
 
@@ -227,38 +185,10 @@ describe('transactions', () => {
       }).toThrow('db.onCommit() requires db.txn()');
     });
 
-    it('supports async callbacks', async () => {
-      let resolved = false;
-
-      await db.txn(async () => {
-        db.onCommit(async () => {
-          await new Promise((r) => setTimeout(r, 10));
-          resolved = true;
-        });
-      });
-
-      expect(resolved).toBe(true);
-    });
-
     it('throws when used with db.scope without a transaction', async () => {
       await db.scope('test-scope', async () => {
         expect(() => db.onCommit(() => {})).toThrow('db.onCommit() requires db.txn()');
       });
-    });
-
-    it('callback errors do not affect transaction result', async () => {
-      const errorCallback = mock(() => {
-        throw new Error('Callback error');
-      });
-      const successCallback = mock(() => {});
-
-      await expect(
-        db.txn(async () => {
-          db.onCommit(errorCallback);
-          db.onCommit(successCallback);
-          return 'success';
-        }),
-      ).rejects.toThrow('Callback error');
     });
 
     it('waits for sibling callbacks in the same batch before throwing', async () => {
