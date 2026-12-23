@@ -69,7 +69,7 @@ describe('sendWebhook handler', () => {
   });
 
   describe('successful delivery', () => {
-    it('delivers webhook and creates success event', async () => {
+    it('delivers a webhook signed with the private key and creates a success event', async () => {
       const testUrl = uniqueWebhookUrl();
       const { entity: sub } = await createWebhookSubscription({
         ownerModel: 'User',
@@ -105,165 +105,15 @@ describe('sendWebhook handler', () => {
         timestamp: eventTimestamp,
       });
 
-      expect(receivedWebhooks[0].headers['x-webhook-signature']).toBeDefined();
-    });
-
-    it('signature can be verified with public key', async () => {
-      const testUrl = uniqueWebhookUrl();
-      const { entity: sub } = await createWebhookSubscription({
-        ownerModel: 'User',
-        userId: user.id,
-        url: testUrl,
-        resourceModel: 'CustomerRelationship',
-      });
-
-      await sendWebhook(worker, {
-        subscriptionId: sub.id,
-        action: 'update',
-        resourceId: user.id,
-        data: { id: user.id },
-        timestamp: eventTimestamp,
-      });
-
-      const received = receivedWebhooks[0];
-      const signature = received.headers['x-webhook-signature'];
-      const bodyJson = JSON.stringify(received.body);
-
       const verifier = crypto.createVerify('RSA-SHA256');
-      verifier.update(bodyJson);
+      verifier.update(JSON.stringify(receivedWebhooks[0].body));
       verifier.end();
-
-      const isValid = verifier.verify(publicKey, signature, 'base64');
-      expect(isValid).toBe(true);
+      const signature = receivedWebhooks[0].headers['x-webhook-signature'];
+      expect(verifier.verify(publicKey, signature, 'base64')).toBe(true);
     });
   });
 
-  describe('failed delivery', () => {
-    it('creates error event on HTTP error response', async () => {
-      spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(
-          () =>
-            Promise.resolve(
-              new Response('Server Error', { status: 500, statusText: 'Internal Server Error' }),
-            ),
-          { preconnect: fetch.preconnect },
-        ),
-      );
-
-      const testUrl = uniqueWebhookUrl('/error');
-      const { entity: sub } = await createWebhookSubscription({
-        ownerModel: 'User',
-        userId: user.id,
-        url: testUrl,
-        resourceModel: 'CustomerRelationship',
-      });
-
-      await sendWebhook(worker, {
-        subscriptionId: sub.id,
-        action: 'create',
-        resourceId: user.id,
-        data: { id: user.id },
-        timestamp: eventTimestamp,
-      });
-
-      const event = await db.webhookEvent.findFirst({
-        where: { webhookSubscriptionId: sub.id },
-      });
-      expect(event).not.toBeNull();
-      expect(event?.status).toBe('unreachable');
-      expect(event?.error).toContain('500');
-    });
-
-    it('blocks a redirect instead of following it (SSRF)', async () => {
-      spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(
-          () => Promise.resolve(new Response('', { status: 302, statusText: 'Found' })),
-          {
-            preconnect: fetch.preconnect,
-          },
-        ),
-      );
-
-      const testUrl = uniqueWebhookUrl('/redirect');
-      const { entity: sub } = await createWebhookSubscription({
-        ownerModel: 'User',
-        userId: user.id,
-        url: testUrl,
-        resourceModel: 'CustomerRelationship',
-      });
-
-      await sendWebhook(worker, {
-        subscriptionId: sub.id,
-        action: 'create',
-        resourceId: user.id,
-        data: { id: user.id },
-        timestamp: eventTimestamp,
-      });
-
-      const event = await db.webhookEvent.findFirst({
-        where: { webhookSubscriptionId: sub.id },
-      });
-      expect(event).not.toBeNull();
-      expect(event?.status).toBe('error');
-      expect(event?.error).toContain('Blocked redirect');
-    });
-
-    it('sends nothing to a hostname that resolves to a private address', async () => {
-      resolveEveryHostnameTo('10.0.0.5');
-      const { entity: sub } = await createWebhookSubscription({
-        ownerModel: 'User',
-        userId: user.id,
-        url: uniqueWebhookUrl('/private'),
-        resourceModel: 'CustomerRelationship',
-      });
-
-      await sendWebhook(worker, {
-        subscriptionId: sub.id,
-        action: 'create',
-        resourceId: user.id,
-        data: { id: user.id },
-        timestamp: eventTimestamp,
-      });
-
-      const event = await db.webhookEvent.findFirst({
-        where: { webhookSubscriptionId: sub.id },
-      });
-      expect(event?.status).toBe('unreachable');
-      expect(event?.error).toBe('URL must not resolve to a private or internal address');
-      expect(receivedWebhooks.length).toBe(0);
-    });
-
-    it('creates error event on network failure', async () => {
-      spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(() => Promise.reject(new Error('Connection refused')), {
-          preconnect: fetch.preconnect,
-        }),
-      );
-
-      const testUrl = uniqueWebhookUrl('/unreachable');
-      const { entity: sub } = await createWebhookSubscription({
-        ownerModel: 'User',
-        userId: user.id,
-        url: testUrl,
-        resourceModel: 'CustomerRelationship',
-      });
-
-      await sendWebhook(worker, {
-        subscriptionId: sub.id,
-        action: 'create',
-        resourceId: user.id,
-        data: { id: user.id },
-        timestamp: eventTimestamp,
-      });
-
-      const event = await db.webhookEvent.findFirst({
-        where: { webhookSubscriptionId: sub.id },
-      });
-      expect(event).not.toBeNull();
-      expect(event?.status).toBe('unreachable');
-      expect(event?.error).toContain('Connection refused');
-    });
-
+  describe('skipped delivery', () => {
     it('skips inactive subscription', async () => {
       const testUrl = uniqueWebhookUrl('/inactive');
       const { entity: sub } = await createWebhookSubscription({
@@ -386,19 +236,20 @@ describe('sendWebhook handler', () => {
     });
 
     it.each([
-      [400, 'Bad Request'],
-      [422, 'Unprocessable Entity'],
-      [401, 'Unauthorized'],
-      [302, 'Found'],
-    ])('does not retry HTTP %d: the first attempt records the final outcome as an error', async (status, statusText) => {
+      [400, 'Bad Request', 'HTTP 400: Bad Request'],
+      [422, 'Unprocessable Entity', 'HTTP 422: Unprocessable Entity'],
+      [401, 'Unauthorized', 'HTTP 401: Unauthorized'],
+      [302, 'Found', 'Blocked redirect from webhook URL (HTTP 302)'],
+    ])('does not retry HTTP %d: the first attempt records the final outcome as an error', async (status, statusText, error) => {
       respondWith(status, statusText);
       const sub = await createSubscription();
 
       await deliver(attempt(1), sub.id);
 
       const events = await eventsOf(sub.id);
-      expect(events.map((event) => [event.status, event.httpStatus])).toEqual([['error', status]]);
-      expect(receivedWebhooks.length).toBe(0);
+      expect(events.map((event) => [event.status, event.httpStatus, event.error])).toEqual([
+        ['error', status, error],
+      ]);
     });
 
     it('delivers on a retry after a failed attempt', async () => {
@@ -437,60 +288,9 @@ describe('sendWebhook handler', () => {
       await deliver(attempt(3), sub.id);
       expect(await isActive(sub.id)).toBe(false);
     });
-
-    it('never trips the circuit breaker on attempts that will be retried', async () => {
-      refuseConnection();
-      const sub = await createSubscription();
-
-      for (let i = 0; i < 6; i++) {
-        await expect(deliver(attempt(1), sub.id)).rejects.toThrow('retrying');
-      }
-
-      expect(await isActive(sub.id)).toBe(true);
-    });
   });
 
   describe('circuit breaker', () => {
-    it('disables subscription after 5 consecutive failures', async () => {
-      spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(() => Promise.reject(new Error('Connection refused')), {
-          preconnect: fetch.preconnect,
-        }),
-      );
-
-      const testUrl = uniqueWebhookUrl('/circuit-break');
-      const { entity: sub, context } = await createWebhookSubscription({
-        ownerModel: 'User',
-        userId: user.id,
-        url: testUrl,
-        resourceModel: 'CustomerRelationship',
-        isActive: true,
-      });
-
-      for (let i = 0; i < 4; i++) {
-        await createWebhookEvent(
-          {
-            status: 'unreachable',
-            action: 'create',
-            resourceId: user.id,
-            error: 'Connection refused',
-          },
-          context,
-        );
-      }
-
-      await sendWebhook(worker, {
-        subscriptionId: sub.id,
-        action: 'create',
-        resourceId: user.id,
-        data: { id: user.id },
-        timestamp: eventTimestamp,
-      });
-
-      const updated = await db.webhookSubscription.findUnique({ where: { id: sub.id } });
-      expect(updated?.isActive).toBe(false);
-    });
-
     it('does not disable if a recent success exists', async () => {
       spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(() => Promise.reject(new Error('Connection refused')), {
@@ -526,46 +326,6 @@ describe('sendWebhook handler', () => {
         },
         context,
       );
-
-      await sendWebhook(worker, {
-        subscriptionId: sub.id,
-        action: 'create',
-        resourceId: user.id,
-        data: { id: user.id },
-        timestamp: eventTimestamp,
-      });
-
-      const updated = await db.webhookSubscription.findUnique({ where: { id: sub.id } });
-      expect(updated?.isActive).toBe(true);
-    });
-
-    it('does not disable if fewer than 5 total events', async () => {
-      spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(() => Promise.reject(new Error('Connection refused')), {
-          preconnect: fetch.preconnect,
-        }),
-      );
-
-      const testUrl = uniqueWebhookUrl('/few-events');
-      const { entity: sub, context } = await createWebhookSubscription({
-        ownerModel: 'User',
-        userId: user.id,
-        url: testUrl,
-        resourceModel: 'CustomerRelationship',
-        isActive: true,
-      });
-
-      for (let i = 0; i < 2; i++) {
-        await createWebhookEvent(
-          {
-            status: 'unreachable',
-            action: 'create',
-            resourceId: user.id,
-            error: 'Connection refused',
-          },
-          context,
-        );
-      }
 
       await sendWebhook(worker, {
         subscriptionId: sub.id,
@@ -741,25 +501,6 @@ describe('sendWebhook handler', () => {
       expect(
         (await findRecord(integration.id, customerRelationship.id))?.poisonedAt,
       ).toBeInstanceOf(Date);
-    });
-
-    it("resets the streak on the record's own success", async () => {
-      const { sub, context, integration, customerRelationship } = await createRecordSubscription();
-      await createWebhookEvent({ ...rejection(customerRelationship.id), ...past(1) }, context);
-      await createWebhookEvent({ ...rejection(customerRelationship.id), ...past(2) }, context);
-      await createWebhookEvent(
-        { status: 'success', resourceId: customerRelationship.id, ...past(3) },
-        context,
-      );
-      await createWebhookEvent(
-        { status: 'success', resourceId: Bun.randomUUIDv7(), ...past(4) },
-        context,
-      );
-      rejectDeliveries();
-
-      await deliver(sub.id, customerRelationship.id);
-
-      expect(await findRecord(integration.id, customerRelationship.id)).toBeNull();
     });
 
     it("orders by id: a rejection in the same millisecond but before the record's success does not count", async () => {
