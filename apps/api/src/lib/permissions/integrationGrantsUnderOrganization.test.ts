@@ -116,6 +116,21 @@ describe('granted: the where narrows the kinds an entitlement under the organiza
       expect(await holds(key, 'integration', integrations[kind].id, 'delete')).toBe(false);
   });
 
+  it("excluding every other kind is not naming the organization's own: the admin is still refused", async () => {
+    const excludingOtherKinds = underOrganization({
+      all: [
+        { field: 'ownerModel', operator: 'exists' },
+        {
+          field: 'ownerModel',
+          operator: 'notIn',
+          value: ['Space', 'OrganizationUser', 'SpaceUser'],
+        },
+      ],
+    });
+    expect(await grant('owner', excludingOtherKinds)).toBe(201);
+    expect(await grant('admin', excludingOtherKinds)).toBe(403);
+  });
+
   it('an admin entitled to read every kind under the organization grants that onward', async () => {
     const owning = entitlementInputFor(
       'db:Integration',

@@ -931,7 +931,7 @@ A row is a directed edge in the standard names ([NAMING.md](NAMING.md)):
 | `targetModel`, `targetId` | the **holder**: `Token`, `Integration`, `OrganizationUser` or `SpaceUser` (`EntitlementTargetModel`). A delegate by its id (`targetTokenId`, `targetIntegrationId`); a member by its owner chain (`targetOrganizationId` + `targetUserId`, plus `targetSpaceId` for a `SpaceUser`) |
 | `resource` | the model the actions apply to (`EntitlementResourceModel`) |
 | `actions` | `String[]`, the actions held, GIN-indexed |
-| `where` | `Json?`, a positive json-rules condition over the entitled record |
+| `where` | `Json?`, a json-rules condition over the entitled record that never holds on a missing value ([PERMISSIONS.md](PERMISSIONS.md#what-a-rule-may-exclude)) |
 | `lens` | `Json?`, a json-rules lens narrowing: what the holder sees of what the grant reaches (records and their shape). One per grant: an equal row with a new lens replaces the held one ([building entitlements](../../packages/permissions/src/rebac/ENTITLEMENTS.md#the-lens)) |
 | `deletedAt` | the row's tombstone |
 
