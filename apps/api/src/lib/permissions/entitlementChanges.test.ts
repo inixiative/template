@@ -10,6 +10,7 @@ import {
   createSpace,
 } from '@template/db/test';
 import { isMemberSelfGrant, toEntitlementEntry } from '@template/permissions';
+import { batchRouter } from '#/modules/batch';
 import { integrationRouter } from '#/modules/integration';
 import { organizationUserRouter } from '#/modules/organizationUser';
 import { tokenRouter } from '#/modules/token';
@@ -18,10 +19,11 @@ import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
 import {
   changeEntitlements,
+  entitlementIds,
   heldEntitlements,
   revokeEntitlements,
 } from '#tests/utils/entitlements';
-import { patch } from '#tests/utils/request';
+import { patch, post } from '#tests/utils/request';
 
 let organization: Organization;
 
@@ -43,6 +45,7 @@ const writer = async (role: Role) => {
     mockOrganizationUsers: [organizationUser],
     mount: [
       (hono) => {
+        hono.route('/api/v1/batch', batchRouter);
         hono.route('/api/v1/organizationUser', organizationUserRouter);
         hono.route('/api/v1/integration', integrationRouter);
         hono.route('/api/v1/token', tokenRouter);
@@ -188,6 +191,40 @@ describe("a member's entitlements change only through its entitlement rows: crea
     const guarded = excluding({ field: 'provider', operator: 'exists' });
     expect((await change('admin', target, { add: [guarded] })).status).toBe(201);
     expect(await stored(target)).toEqual([guarded]);
+  });
+
+  it('narrowing a held entitlement is one batch: remove it, grant the narrower one; a refused grant keeps the held one', async () => {
+    const held = ownIntegrations(['read']);
+    const allButSlack = {
+      ...held,
+      where: {
+        all: [
+          held.where,
+          { field: 'provider', operator: 'exists' },
+          { field: 'provider', operator: 'notEquals', value: 'slack' },
+        ],
+      },
+    };
+    const target = await member([held]);
+    const path = `/api/v1/organizationUser/${target.id}/entitlements`;
+    const heldIds = await entitlementIds(onMember(target), [held]);
+    const app = await writer('admin');
+    const replaceWith = (entitlement: EntitlementInput) =>
+      app.fetch(
+        post('/api/v1/batch/execute', {
+          strategy: 'transactionAll',
+          requests: [
+            [{ method: 'DELETE', path, body: heldIds }],
+            [{ method: 'POST', path, body: [entitlement] }],
+          ],
+        }),
+      );
+
+    await replaceWith(spaceIntegrations(['manage']));
+    expect(await stored(target)).toEqual([held]);
+
+    await replaceWith(allButSlack);
+    expect(await stored(target)).toEqual([allButSlack]);
   });
 
   it('a malformed entry is refused before anything is saved', async () => {
