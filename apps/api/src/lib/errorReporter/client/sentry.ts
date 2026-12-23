@@ -7,10 +7,10 @@
 import * as Sentry from '@sentry/bun';
 import type { ErrorReporter } from '#/lib/errorReporter/types';
 
-const withoutPersonalData = { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] };
+const withoutPersonalData = { deny: ['forwarded', '-ip', 'remote-', 'via', '-user', 'email'] };
 
-// why: unset, Sentry 11 also sends request bodies, user info, query data and job payloads.
-const dataCollection: Sentry.BunOptions['dataCollection'] = {
+// why: Sentry 11 sends every category left unset, and `satisfies` makes a new one a type error.
+const dataCollection = {
   userInfo: false,
   cookies: withoutPersonalData,
   httpHeaders: { request: withoutPersonalData, response: withoutPersonalData },
@@ -21,10 +21,12 @@ const dataCollection: Sentry.BunOptions['dataCollection'] = {
   queues: false,
   graphQL: { document: true, variables: false },
   frameContextLines: 7,
-};
+  stackFrameVariables: false,
+  mcp: { inputs: false, outputs: false },
+} satisfies Sentry.ExhaustiveDataCollection;
 
 export const createSentryReporter = (dsn: string): ErrorReporter => {
-  Sentry.init({ dsn, dataCollection });
+  Sentry.init({ dsn, dataCollection, tracePropagationTargets: [] });
   return {
     captureException: (err, context) => {
       Sentry.captureException(err, { extra: context?.extra });
