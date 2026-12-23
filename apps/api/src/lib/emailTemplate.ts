@@ -17,6 +17,7 @@ import {
   composeTemplate,
   fetchTemplateLens,
   fetchTemplateThroughOwnerCascade,
+  isPlatformEmailOwnerModel,
   type OwnerScope,
   ownerScopeOfRow,
   type RenderIssue,
@@ -50,7 +51,6 @@ export type RenderedEmailTemplate = {
 type Rendered = {
   renderedTemplate: RenderedEmailTemplate;
   subjectIssues: RenderIssue[];
-  ownerModel: OwnerScope['ownerModel'];
 };
 
 const renderComposed = (
@@ -84,7 +84,6 @@ const renderComposed = (
       issues,
     },
     subjectIssues,
-    ownerModel: composed.ownerModel,
   };
 };
 
@@ -133,7 +132,6 @@ export const renderEmailTemplateWithFallback = async (
     !rendered.subjectIssues.length && !rendered.renderedTemplate.issues.length;
 
   let primaryKind: CommunicationKind | undefined;
-  let primaryOwner: OwnerScope['ownerModel'] | undefined;
 
   const platformScope: OwnerScope = { locale: scope.locale, ownerModel: 'default' };
 
@@ -158,8 +156,7 @@ export const renderEmailTemplateWithFallback = async (
 
   const substituted = async (reason: string): Promise<RenderedEmailTemplate> => {
     if (policy.substitute) return fallback(reason, policy.substitute, scope, 'substituted');
-    const platformCanDiffer =
-      primaryOwner !== 'default' && primaryOwner !== 'admin' && scope.ownerModel !== 'admin';
+    const platformCanDiffer = !isPlatformEmailOwnerModel(scope.ownerModel);
     if (policy.onIssue === 'platform' && platformCanDiffer)
       return fallback(reason, template, platformScope, 'unbranded');
     throw new EmailRenderError(template, 'render_failed', [reason]);
@@ -169,7 +166,6 @@ export const renderEmailTemplateWithFallback = async (
   try {
     rendered = await render(template);
     primaryKind = rendered.renderedTemplate.kind;
-    primaryOwner = rendered.ownerModel;
   } catch (error) {
     if (
       error instanceof EmailRenderError &&

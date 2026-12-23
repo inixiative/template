@@ -79,6 +79,37 @@ describe('renderEmailTemplateWithFallback — the registry entry decides what an
     expect(rendered.issues).toEqual([]);
   });
 
+  it('the platform fallback also covers a platform template embedding a broken organization-overridden component', async () => {
+    await createEmailComponent({
+      slug: 'shared-banner',
+      mjml: '<mj-text>Default banner</mj-text>',
+      ownerModel: 'default',
+    });
+    await createEmailComponent({
+      slug: 'shared-banner',
+      mjml: '<mj-text>{{data.brokenOrgBanner}}</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+    });
+    await createEmailTemplate({
+      slug: 'platform-with-banner',
+      name: 'platform-with-banner',
+      subject: 'Hello {{recipient.name}}',
+      kind: 'system',
+      componentSlugs: ['shared-banner'],
+      mjml: mjml('{{#component:shared-banner}}{{/component:shared-banner}}'),
+      ownerModel: 'default',
+    });
+
+    const rendered = await renderEmailTemplateWithFallback(
+      'platform-with-banner',
+      { type: 'Organization', organizationId: organization.id },
+      variables,
+    );
+    expect(rendered.mjml).toContain('Default banner');
+    expect(rendered.issues).toEqual([]);
+  });
+
   it('the platform tier has nowhere to fall back to, so its own issue refuses the send', async () => {
     await expect(
       renderEmailTemplateWithFallback('holey', platform, variables),

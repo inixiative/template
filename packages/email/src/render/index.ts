@@ -23,6 +23,7 @@ export {
   expandComponentTagsWithFetcher,
   type FetchComponents,
 } from './expandComponentTags';
+export { fetchComponentResolutionOfTemplate } from './fetchComponentResolutionOfTemplate';
 export { fetchComponentsThroughOwnerCascade } from './fetchComponentsThroughOwnerCascade';
 export {
   type EmailComponentDeleteImpact,
@@ -32,6 +33,8 @@ export {
   type EmailTemplateDeleteImpact,
   fetchEmailTemplateDeleteImpact,
 } from './fetchEmailTemplateDeleteImpact';
+export { fetchEmailTemplatesResolvingComponents } from './fetchEmailTemplatesResolvingComponents';
+export { fetchExistingTargetsOfComposedTemplate } from './fetchExistingTargetsOfComposedTemplate';
 export { fetchMissingComponentSlugs } from './fetchMissingComponentSlugs';
 export {
   fetchComponentThroughOwnerCascade,

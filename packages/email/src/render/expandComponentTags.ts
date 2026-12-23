@@ -111,6 +111,7 @@ const renderComponentRef = async (
     return '';
   }
 
+  renderer.observer?.onComponentRendered?.(node.slug);
   return renderNodes(
     body,
     { overrides, path: [...scope.path, node.slug], parent: scope },

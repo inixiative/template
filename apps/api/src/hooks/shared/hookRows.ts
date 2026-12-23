@@ -40,7 +40,7 @@ export const ALL_MUTATION_ACTIONS: DbAction[] = [
 export const fetchRowsById = async <T extends { id: string }>(
   model: ModelName,
   ids: string[],
-  select: Record<string, true>,
+  select?: Record<string, true>,
 ): Promise<Record<string, T>> => {
   if (!ids.length) return {};
   return db.withoutDeleted(async () => {

@@ -519,7 +519,7 @@ The render pipeline has two phases:
 ┌─────────────────────────────────────────────────────────────┐
 │  PHASE 1: Compose (once per template)                       │
 │  composeTemplate(slug, ctx) → { id, mjml, subject, kind }   │
-│     └── expandComponentTagsFromOwnerCascade(mjml, componentSlugs, ctx)                    │
+│     └── fetchComponentResolutionOfTemplate(mjml, ctx)       │
 │         └── fetchComponentsThroughOwnerCascade → fetch components → replace refs │
 └─────────────────────────────────────────────────────────────┘
                               ↓
@@ -753,10 +753,11 @@ declared on the template's code registry entry (`packages/email/src/registry/ema
 `render: { onIssue, substitute }`), never on the row:
 
 - **subject issue** — always fatal for that render (a truncated subject is never sent).
-- **`onIssue: 'platform'`** (default) — a branded (tenant-tier) render with any issue, or one
-  that cannot be composed, is re-rendered from the platform tier's own row of the same slug:
-  unbranded but stable, so the mail still goes out. It must render clean or the send fails. A
-  render that already resolved at the platform tier has nowhere to go and fails.
+- **`onIssue: 'platform'`** (default) — a tenant-scoped render with any issue, or one that cannot
+  be composed (including a platform template embedding a broken tenant-overridden component), is
+  re-rendered at the platform scope (`default`) for the same slug: unbranded but stable, so the
+  mail still goes out. It must render clean or the send fails. A send whose own scope is already
+  platform (`default` or `admin`) has nowhere to fall back to and fails.
 - **`onIssue: 'fail'`** — opt-in for a template that would rather wait and be fixed: any body
   issue throws `EmailRenderError('render_failed')` → the CommunicationLog is marked `failed` →
   BullMQ retries → DLQ.

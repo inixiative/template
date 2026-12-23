@@ -4,116 +4,34 @@
  * @partOf feature:email
  * @uses infrastructure:prisma
  */
-import { db } from '@template/db';
-import type { EmailComponent, EmailTemplate } from '@template/db/generated/client/client';
-import { expandComponentTagsWithFetcher } from '@template/email/render/expandComponentTags';
+import type { EmailComponent } from '@template/db/generated/client/client';
+import type { EmailRenderError } from '@template/email/errors/EmailRenderError';
+import { fetchComponentResolutionOfTemplate } from '@template/email/render/fetchComponentResolutionOfTemplate';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
-import { fetchEffectiveTemplatesInOwnerScope } from '@template/email/render/fetchEffectiveTemplatesInOwnerScope';
-import { fetchEmbeddingComponentSlugs } from '@template/email/render/fetchEmbeddingComponentSlugs';
-import { ownerScopeKey, ownerScopeOfRow } from '@template/email/render/owner';
-import { ownerCascadeWhere } from '@template/email/render/ownerCascadeWhere';
-import { ownerInverseCascadeWhere } from '@template/email/render/ownerInverseCascadeWhere';
-import type { OwnerScope } from '@template/email/render/types';
+import { fetchEmailTemplatesResolvingComponents } from '@template/email/render/fetchEmailTemplatesResolvingComponents';
+import { ownerScopeKey } from '@template/email/render/owner';
 import {
   hasUnconditionalUnsubscribe,
   unconditionalUnsubscribeIssue,
 } from '@template/email/render/unconditionalUnsubscribe';
+import { differenceBy } from 'es-toolkit';
 
 export type EmailComponentDeleteImpact = {
   fallbackTemplateCount: number;
   degradedTemplateCount: number;
 };
 
-const fetchComponentResolutionOfTemplate = async (
-  mjml: string,
-  scope: OwnerScope,
-  deletingComponentId: string,
-  excludedComponentId?: string,
-): Promise<{
-  resolvesDeletingComponent: boolean;
-  failures: Set<string>;
-  composed: string;
-}> => {
-  let resolvesDeletingComponent = false;
-  const failures = new Set<string>();
-
-  const composed = await expandComponentTagsWithFetcher(
-    mjml,
-    async (slugs) => {
-      const components = await fetchComponentsThroughOwnerCascade(slugs, scope, {
-        excludeComponentId: excludedComponentId,
-      });
-      for (const slug of slugs) {
-        if (components[slug]?.id === deletingComponentId) resolvesDeletingComponent = true;
-      }
-      return components;
-    },
-    {
-      onRenderFailure: (error) => {
-        failures.add(`${error.type}:${error.slug}`);
-      },
-    },
-  );
-
-  return { resolvesDeletingComponent, failures, composed };
-};
+const failureKey = (error: EmailRenderError): string => `${error.type}:${error.slug}`;
 
 export const fetchEmailComponentDeleteImpact = async (
   component: EmailComponent,
 ): Promise<EmailComponentDeleteImpact> => {
-  const componentScope = ownerScopeOfRow(component);
-  const downstreamComponentWhere = ownerInverseCascadeWhere('EmailComponent', component, {
-    includeOwnTier: true,
-  });
-  const downstreamTemplateWhere = ownerInverseCascadeWhere('EmailTemplate', component, {
-    includeOwnTier: true,
-  });
-
-  const chainComponentWhere: Record<string, unknown> = {
-    locale: component.locale,
-    OR: [
-      ...(downstreamComponentWhere ? [downstreamComponentWhere] : []),
-      ...ownerCascadeWhere('EmailComponent', component).OR,
-    ],
-  };
-
-  const affectedSlugs = await fetchEmbeddingComponentSlugs([component.slug], chainComponentWhere);
-
-  const [downstreamTemplates, effectiveAtComponentScope] = await Promise.all([
-    downstreamTemplateWhere
-      ? db.withoutDeleted(() =>
-          db.emailTemplate.findMany({
-            where: {
-              ...downstreamTemplateWhere,
-              locale: component.locale,
-              componentSlugs: { hasSome: affectedSlugs },
-            },
-          }),
-        )
-      : Promise.resolve([] as EmailTemplate[]),
-    fetchEffectiveTemplatesInOwnerScope([component.slug], componentScope),
-  ]);
-
-  const candidates = new Map<string, { template: EmailTemplate; scope: OwnerScope }>();
-  for (const template of downstreamTemplates) {
-    const scope = ownerScopeOfRow(template);
-    candidates.set(`${template.id}:${ownerScopeKey(scope)}`, { template, scope });
-  }
-  for (const template of effectiveAtComponentScope) {
-    candidates.set(`${template.id}:${ownerScopeKey(componentScope)}`, {
-      template,
-      scope: componentScope,
-    });
-  }
-
+  const resolved = await fetchEmailTemplatesResolvingComponents([component]);
   const fallbackByScopeKey = new Map<string, boolean>();
   let fallbackTemplateCount = 0;
   let degradedTemplateCount = 0;
 
-  for (const { template, scope } of candidates.values()) {
-    const before = await fetchComponentResolutionOfTemplate(template.mjml, scope, component.id);
-    if (!before.resolvesDeletingComponent) continue;
-
+  for (const { template, scope, resolution: before } of resolved) {
     const scopeKey = ownerScopeKey(scope);
     let hasFallback = fallbackByScopeKey.get(scopeKey);
     if (hasFallback === undefined) {
@@ -124,13 +42,8 @@ export const fetchEmailComponentDeleteImpact = async (
       fallbackByScopeKey.set(scopeKey, hasFallback);
     }
 
-    const after = await fetchComponentResolutionOfTemplate(
-      template.mjml,
-      scope,
-      component.id,
-      component.id,
-    );
-    const introducedFailure = [...after.failures].some((failure) => !before.failures.has(failure));
+    const after = await fetchComponentResolutionOfTemplate(template.mjml, scope, component.id);
+    const introducedFailure = differenceBy(after.failures, before.failures, failureKey).length > 0;
     const brokeUnsubscribe =
       unconditionalUnsubscribeIssue(template, after.composed) !== null &&
       hasUnconditionalUnsubscribe(before.composed);

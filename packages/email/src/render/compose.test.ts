@@ -39,7 +39,7 @@ describe('composeTemplate', () => {
     expect(result.mjml).toContain('<mj-text>Hello</mj-text>');
     expect(result.subject).toBe('Hello {{recipient.name}}');
     expect(result.kind).toBe('system');
-    expect(result.ownerModel).toBe('default');
+    expect(result.owner.ownerModel).toBe('default');
   });
 
   it('composes template with nested components', async () => {
