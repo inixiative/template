@@ -40,7 +40,8 @@ import { auditActorStore } from '@template/db/lib/auditActorContext';
 import { recomputeAndStoreMissingComponentSlugs } from '@template/email/render';
 import { log } from '@template/shared/logger';
 import { ConcurrencyType } from '@template/shared/utils';
-import { castArray, isEqual } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { maskSensitiveAndOmitNoopFieldsForAudit } from '#/hooks/auditLog/utils';
 import {
   resolveComponentVersions,
@@ -83,7 +84,7 @@ const extractChanges = (options: HookOptions): Change[] => {
 
 const wroteSnapshot = (model: EmailModel, change: Change): boolean =>
   !change.previous ||
-  !isEqual(
+  !isEqualValue(
     maskSensitiveAndOmitNoopFieldsForAudit(model, change.previous as Record<string, unknown>),
     maskSensitiveAndOmitNoopFieldsForAudit(model, change.record as Record<string, unknown>),
   );
@@ -95,7 +96,7 @@ const snapshotChildVersions = async (model: EmailModel, record: VersionedRecord)
   const latest = await findLatestSnapshot(model, record.id);
   if (!latest) return;
   const versions = await resolveComponentVersions(record);
-  if (isEqual(latest.componentVersions, versions)) return;
+  if (isEqualValue(latest.componentVersions, versions)) return;
   await db.auditLog.update({
     where: { id: latest.id },
     data: { componentVersions: versions as Prisma.InputJsonValue },
@@ -123,7 +124,7 @@ const walkUp = async (slug: string, visited: Set<string>): Promise<void> => {
 
     const newVersions = await resolveComponentVersions(record);
     const latest = await findLatestSnapshot(model, record.id);
-    if (isEqual(latest?.componentVersions ?? {}, newVersions)) continue;
+    if (isEqualValue(latest?.componentVersions ?? {}, newVersions)) continue;
 
     await createVersionBumpSnapshot(model, record, newVersions);
     if (model === 'EmailComponent') await walkUp(record.slug, visited);

@@ -8,7 +8,7 @@ import { db, hydrate } from '@template/db';
 import type { Artifact, FileVersion } from '@template/db/generated/client/client';
 import { artifactMinimumReadableVersion } from '@template/permissions';
 import type { Permix } from '@template/permissions/client';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { validateArtifactPermissionFromVersion } from '#/modules/artifact/validations/validateArtifactPermissionGrant';
 import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
@@ -16,7 +16,7 @@ import { validateFileArtifact } from '#/modules/artifact/validations/validateFil
 export type PublicFileVersion = Omit<FileVersion, 'key'>;
 
 export const omitFileVersionKey = (fileVersion: FileVersion): PublicFileVersion =>
-  omit(fileVersion, 'key');
+  omit(fileVersion, ['key']);
 
 export const fetchArtifactMinimumReadableVersion = async (
   permix: Permix,

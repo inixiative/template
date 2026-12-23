@@ -12,7 +12,7 @@ import {
   registerDbHook,
   SOFT_DELETE_MODELS,
 } from '@template/db';
-import { groupBy } from 'lodash-es';
+import { groupBy } from 'es-toolkit';
 import { changedPairs, UPDATE_AND_UPSERT_ACTIONS } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
 import type { CascadeRow } from '#/hooks/softDeleteCascade/fkWhere';
@@ -62,7 +62,7 @@ export const registerSoftDeleteCascadeHook = () => {
         return [];
       });
 
-      for (const entries of Object.values(groupBy(rowsByDeletedAt, 'key'))) {
+      for (const entries of Object.values(groupBy(rowsByDeletedAt, (item) => item.key))) {
         const first = entries[0];
         if (!first) continue;
         const rows = entries.map((entry) => entry.row);

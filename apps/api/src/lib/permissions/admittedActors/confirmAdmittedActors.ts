@@ -15,7 +15,7 @@ import {
 } from '@template/permissions';
 import { type BuiltOwners, createPermissions, type Permix } from '@template/permissions/client';
 import { type ActionRule, check } from '@template/permissions/rebac';
-import { sortBy } from 'lodash-es';
+import { sortBy } from 'es-toolkit';
 import type { CandidateActorBatch } from '#/lib/permissions/admittedActors/fetchCandidateActorBatch';
 import {
   narrowOwnerPermissionsToDelegate,
@@ -89,7 +89,7 @@ export const confirmAdmittedActors = async ({
     }
   }
 
-  for (const token of sortBy(tokensWithPresentOwner, 'id')) {
+  for (const token of sortBy(tokensWithPresentOwner, [(item) => item.id])) {
     const ownerPermissions = permissionsOfDelegateOwner(
       token,
       permissionsForUserId,

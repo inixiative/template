@@ -15,7 +15,7 @@ Prerequisites: **Bun `1.4.4`** (enforced by [`scripts/setup/check-prereqs.sh`](.
 ```bash
 bun run setup   # verify prereqs, sync .env*, install deps, start Docker, generate Prisma client, model/field metadata (prismaMap.gen.ts), and Zod schemas, push + seed DB
 bun run local   # start Docker services, API, BullMQ worker, and web/admin/superadmin Vite dev servers
-bun run check   # run the full check pipeline: lint, typecheck, tests, build, and 42 CI rules
+bun run check   # run the full check pipeline: lint, typecheck, tests, build, and 43 CI rules
 ```
 
 Starting a new product from this repository? Run `bun run init` (interactive CLI) or `bun run init:agent` (non-interactive) to rename the project, configure environments, and provision hosting. See [`docs/claude/SETUP.md`](./docs/claude/SETUP.md) for prerequisites, environment variables, and forking steps.
@@ -192,7 +192,7 @@ bun run worktree:list                             # show active slots and ports
 bun run worktree:destroy feature-my-feature       # tear down worktree, slot DBs, and buckets (slashes -> dashes)
 ```
 
-- **Full checks and 42 CI rules:** `bun run check` runs `check:all` ([`scripts/check/runCheckAll.ts`](./scripts/check/runCheckAll.ts)), executing codegen and test DB push once, then running DB tests (`packages/db`, `packages/email`, sharded `apps/api`) in parallel with Biome lint (`bun run lint`), TypeScript checks, unit and frontend tests, full workspace builds, and 42 architectural rules in [`scripts/ci/rules/`](./scripts/ci/rules/) (such as `controllers-use-make-controller.sh`, `no-db-params.sh`, `no-manual-deleted-at-null.sh`, `no-manual-permission-middleware.sh`, `no-raw-transaction.sh`, and `openapi-path-params.sh`). Every CI rule ships with pass/fail fixtures verified via `bash scripts/ci/run-ci-rules.sh --test`.
+- **Full checks and 43 CI rules:** `bun run check` runs `check:all` ([`scripts/check/runCheckAll.ts`](./scripts/check/runCheckAll.ts)), executing codegen and test DB push once, then running DB tests (`packages/db`, `packages/email`, sharded `apps/api`) in parallel with Biome lint (`bun run lint`), TypeScript checks, unit and frontend tests, full workspace builds, and 43 architectural rules in [`scripts/ci/rules/`](./scripts/ci/rules/) (such as `controllers-use-make-controller.sh`, `no-db-params.sh`, `no-manual-deleted-at-null.sh`, `no-manual-permission-middleware.sh`, `no-raw-transaction.sh`, and `openapi-path-params.sh`). Every CI rule ships with pass/fail fixtures verified via `bash scripts/ci/run-ci-rules.sh --test`.
 
 ## How the building blocks compose
 

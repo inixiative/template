@@ -6,7 +6,7 @@
  */
 import { DbAction, db, type HookOptions, HookTiming, registerDbHook } from '@template/db';
 import { ArtifactKind, ArtifactOwnerModel } from '@template/db/generated/client/enums';
-import { sortBy, uniqBy } from 'lodash-es';
+import { sortBy, uniqBy } from 'es-toolkit';
 import { changedPairs, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { runAfterReviveCascade } from '#/hooks/softDeleteCascade/reviveCascade';
 import {
@@ -37,7 +37,10 @@ export const registerOwnerRootArtifactHook = () => {
         });
         if (!owners.length) return;
 
-        const sortedColumns = sortBy(uniqBy(owners, 'key'), 'key').map((owner) => owner.columns);
+        const sortedColumns = sortBy(
+          uniqBy(owners, (item) => item.key),
+          [(item) => item.key],
+        ).map((owner) => owner.columns);
         const createMissingOwnerRootArtifacts = async () => {
           await db.withoutDeleted(() =>
             db.artifact.createManyAndReturn({

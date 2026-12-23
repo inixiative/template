@@ -8,7 +8,7 @@ import { fieldOf } from '@inixiative/field-map';
 import { andWhere, orWhere } from '@inixiative/json-rules';
 import { db, isHardDeletedOnTombstone } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { uniq } from 'lodash-es';
+import { uniq } from 'es-toolkit';
 import {
   childRelations,
   type ParentRelation,

@@ -5,7 +5,7 @@
  * @uses none
  */
 import { isSkippedOnRevive, modelNames } from '@template/db';
-import { uniq } from 'lodash-es';
+import { uniq } from 'es-toolkit';
 import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
 

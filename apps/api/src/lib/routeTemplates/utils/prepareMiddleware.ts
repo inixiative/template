@@ -5,8 +5,8 @@
  * @uses primitive:requestContext
  */
 import type { LensNarrowing } from '@inixiative/json-rules';
+import { castArray } from '@template/shared/utils/castArray';
 import type { MiddlewareHandler } from 'hono';
-import { castArray } from 'lodash-es';
 import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
 import { routeTwoFactorMiddleware } from '#/lib/routeTemplates/utils/routeTwoFactorMiddleware';

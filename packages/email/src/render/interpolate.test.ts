@@ -825,6 +825,24 @@ describe('interpolate — {{datetime}}', () => {
     expect(issues).toEqual([]);
   });
 
+  it('reports prototype keys in {{datetime}} offset paths (root or bracketed) instead of throwing', () => {
+    const issues: string[] = [];
+    const result = interpolate(
+      [
+        'Hi {{datetime now offset={"ahead":{"days":{"path":"data.a[__proto__].x"}}}}}',
+        '{{datetime now offset={"ahead":{"days":{"path":"data.x[constructor]"}}}}}',
+        '{{#each data.items as=row index=constructor}}{{datetime now offset={"ahead":{"days":{"path":"constructor"}}} format="yyyy-MM-dd"}}{{/each}}',
+        '{{#each data.items as=prototype}}{{datetime now offset={"ahead":{"days":{"path":"prototype.days"}}} format="yyyy-MM-dd"}}{{/each}}',
+      ].join(' '),
+      { data: { items: [{ days: 2 }] } },
+      (issue) => issues.push(issue.detail),
+      { lens: defaultEmailLens, now: NOW },
+    );
+    expect(result).toBe('Hi    ');
+    expect(issues).toHaveLength(4);
+    for (const issue of issues) expect(issue).toContain('addresses a prototype key');
+  });
+
   it('enforces lens visibility for system.now when the lens omits the system slot', () => {
     const issues: string[] = [];
     expect(

@@ -15,7 +15,7 @@ import type { ModelName } from '@template/db/utils/modelNames';
 import { polymorphicArmKeys } from '@template/db/utils/polymorphicArmKeys';
 import { type RuleReference, referenceKey } from '@template/shared/rules';
 import type { ModelRow } from '@template/shared/utils/modelRow';
-import { groupBy } from 'lodash-es';
+import { groupBy } from 'es-toolkit';
 
 export type RuleReferenceSource = ModelRow<ModelName>;
 

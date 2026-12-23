@@ -24,7 +24,7 @@ import {
   waitFor,
   waitForElementToBeRemoved,
 } from '@testing-library/react';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 const KEY = 'tmpl_once_only_secret';
 const initialState = useAppStore.getState();
@@ -43,7 +43,7 @@ const buildStoredTokenRow = async (name: string, expiresAt?: string): Promise<St
     { name, ownerModel: 'User', expiresAt: expiresAt ? new Date(expiresAt) : null },
     { user: owner },
   );
-  const token = omit(entity.__serialize() as StoredToken, 'keyHash') as StoredToken;
+  const token = omit(entity.__serialize() as StoredToken, ['keyHash']) as StoredToken;
   return { ...token, lastUsedAt: null };
 };
 

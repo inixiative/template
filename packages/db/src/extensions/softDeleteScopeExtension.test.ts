@@ -15,7 +15,7 @@ import {
   createSession,
   createUser,
 } from '@template/db/test';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 
 const tombstone = (model: 'user' | 'contact', id: string) =>
   db.delegate(model).update({ where: { id }, data: { deletedAt: new Date() } });

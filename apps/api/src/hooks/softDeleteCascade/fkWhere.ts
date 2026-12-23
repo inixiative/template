@@ -5,7 +5,7 @@
  * @uses none
  */
 import { andWhere, orWhere } from '@inixiative/json-rules';
-import { compact, uniq, uniqBy, zipObject } from 'lodash-es';
+import { compact, uniq, uniqBy, zipObject } from 'es-toolkit';
 import { type ChildRelation, parentRelations } from '#/hooks/softDeleteCascade/childRelations';
 
 export type CascadeRow = Record<string, unknown>;

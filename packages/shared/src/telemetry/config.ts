@@ -4,7 +4,7 @@
  * @partOf infrastructure:observability
  * @uses none
  */
-import { keyBy, mapValues } from 'lodash-es';
+import { keyBy, mapValues } from 'es-toolkit';
 import { z } from 'zod';
 
 const samplingEnvironment = z.object({
@@ -24,7 +24,10 @@ export const parseOtlpHeaders = (value = ''): Record<string, string> => {
         throw new Error('Invalid OTLP header');
       return { key, value: decoded };
     });
-  return mapValues(keyBy(entries, 'key'), 'value');
+  return mapValues(
+    keyBy(entries, (item) => item.key),
+    (item) => item.value,
+  );
 };
 
 export const resolveOtlpEndpoint = (

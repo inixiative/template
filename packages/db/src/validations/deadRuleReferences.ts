@@ -9,7 +9,7 @@ import { db } from '@template/db/client';
 import { hasDeletedAt } from '@template/db/utils/fieldMetadata';
 import { sourceQueryValues } from '@template/db/utils/sourceQueryValues';
 import { type RuleLens, type RuleReference, referenceKey } from '@template/shared/rules';
-import { groupBy, map } from 'lodash-es';
+import { groupBy } from 'es-toolkit';
 
 export type ReferenceScope = { lens: RuleLens; references: RuleReference[] };
 
@@ -55,8 +55,8 @@ export const deadRuleReferences = async (
     if (!scoped.has(referenceKey(reference)))
       dead.set(referenceKey(reference), { ...reference, state: 'missing' });
   for (const { lens, references: scopeReferences } of scopes)
-    for (const [model, group] of Object.entries(groupBy(scopeReferences, 'model'))) {
-      const ids = [...new Set(map(group, 'id'))];
+    for (const [model, group] of Object.entries(groupBy(scopeReferences, (item) => item.model))) {
+      const ids = [...new Set(group.map((item) => item.id))];
       const inScope = await ownerScopeIds(lens, model, ids);
       const deletedAt = await deletedAtById(model, ids);
       for (const id of ids) {

@@ -8,7 +8,7 @@
 import { modelOf } from '@inixiative/field-map';
 import type { Lens, LensNarrowing, NarrowingDefaults } from '@inixiative/json-rules';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { mapValues, pickBy } from 'lodash-es';
+import { mapValues, pickBy } from 'es-toolkit';
 
 const foreignKeyColumns = (model: string): string[] => [
   ...new Set(

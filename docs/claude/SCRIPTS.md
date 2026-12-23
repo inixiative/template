@@ -311,8 +311,11 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 - Why: API auth is bearer-only and session-free ([AUTH.md](./AUTH.md#overview)). A person presents a JWT; a session exists only inside BetterAuth's `/api/auth/*` handler for the sign-in handshake, and `jwtHandoffPlugin` swaps it for a JWT. A cookie path was a second way in, a session lookup is a second way to resolve a person, and the `bearer` plugin turns a session token into a credential. A session built anywhere but the throwaway-session helper is a session that can outlive its one server call
 
 **no-object-from-entries.sh:**
-- Fails on `Object.fromEntries` usage (calls, aliases, destructuring, `globalThis.Object.fromEntries`) in non-test source under `apps/` and `packages/`; use `lodash-es` (`keyBy`, `mapValues`, `zipObject`, `pick`, `pickBy`, `omit`, `omitBy`) instead ([STYLE.md § Object & Collection Transforms](./STYLE.md#object--collection-transforms))
-- Genuine Web-API iterable conversions (`URLSearchParams`, `Headers`) with no `lodash-es` equivalent go in `scripts/ci/no-object-from-entries/exempt.txt` as `<file>:<key>\t<reason>`
+- Fails on `Object.fromEntries` usage (calls, aliases, destructuring, `globalThis.Object.fromEntries`) in non-test source under `apps/` and `packages/`; use `es-toolkit` (`keyBy`, `mapValues`, `zipObject`, `pick`, `pickBy`, `omit`, `omitBy`) instead ([STYLE.md § Object & Collection Transforms](./STYLE.md#object--collection-transforms))
+- Genuine Web-API iterable conversions (`URLSearchParams`, `Headers`) with no `es-toolkit` equivalent go in `scripts/ci/no-object-from-entries/exempt.txt` as `<file>:<key>\t<reason>`
+
+**no-lodash-es-toolkit-compat-or-direct-is-equal.sh:**
+- Fails on any `lodash*`, `lodash-es*`, `@types/lodash*`, or `es-toolkit/compat*` import, re-export, type import, `require`, `require.resolve`, `mock.module`, or `package.json` entry (including `npm:` aliases, `overrides`, `resolutions`, and workspace catalogs) across the repository; requires named imports/re-exports for `es-toolkit` (banning namespace, star, default, `require`, and dynamic loads) and bans `isEqual` from `es-toolkit` or its subpaths; use named `es-toolkit` core imports and `@template/shared/utils/isEqualValue` instead.
 
 **no-logic-in-barrels.sh:**
 - Fails when a barrel `index.ts(x)` file defines functions, classes, or top-level control flow; move logic to named sibling files and re-export ([STYLE.md § Minimal Index Files](./STYLE.md#minimal-index-files), [NAMING.md](./NAMING.md))

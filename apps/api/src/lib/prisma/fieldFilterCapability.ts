@@ -8,7 +8,7 @@ import {
   isFieldReferenceOperator,
   type JsonFieldOperator,
 } from '@template/shared/bracketQuery';
-import { keyBy, mapValues } from 'lodash-es';
+import { identity, keyBy, mapValues } from 'es-toolkit';
 
 /**
  * @atlas
@@ -104,7 +104,7 @@ const operatorOperandsFor = (
   acceptsNull: boolean,
 ): Readonly<Record<string, OperatorOperand>> =>
   mapValues(
-    keyBy(operatorNames),
+    keyBy(operatorNames, identity),
     (operatorName): OperatorOperand => ({
       valueKind: 'field',
       cardinality: isArrayFieldOperator(operatorName) ? 'many' : 'one',

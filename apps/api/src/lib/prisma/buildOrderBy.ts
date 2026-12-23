@@ -6,7 +6,8 @@
  */
 
 import { Prisma } from '@template/db';
-import { castArray, uniqBy } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { uniqBy } from 'es-toolkit';
 import { parseOrderBy } from '#/lib/routeTemplates/orderBySchema';
 
 type OrderByEntry = Record<string, unknown>;

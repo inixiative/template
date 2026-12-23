@@ -13,7 +13,7 @@ import {
   pseudoRecordsOfEntitlement,
   schemaMap,
 } from '@template/permissions/rebac';
-import { groupBy, isPlainObject, mapValues, memoize, omit, uniq } from 'lodash-es';
+import { groupBy, isPlainObject, mapValues, memoize, omit, uniq } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 const ACCESS_FIELDS = [
@@ -65,7 +65,7 @@ export const validateEntitlementGrants = async (
   entries: EntitlementEntry[],
 ): Promise<void> => {
   // why: load a resource on its first valid entry so a later bad resource cannot mask a denial.
-  const byAnchorResource = groupBy(entries, 'anchor.resource');
+  const byAnchorResource = groupBy(entries, (item) => item.anchor.resource);
   const fetchAnchors = memoize((anchorResource: string) =>
     fetchGrantAnchors(anchorResource, byAnchorResource[anchorResource]),
   );

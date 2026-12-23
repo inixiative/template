@@ -18,7 +18,7 @@ import {
 } from '@template/db';
 import type { WebhookModel } from '@template/db/generated/client/client';
 import type { ModelRow } from '@template/shared/utils/modelRow';
-import { groupBy, keyBy, mapValues, mergeWith } from 'lodash-es';
+import { groupBy, keyBy, mapValues, mergeWith } from 'es-toolkit';
 
 export type WebhookRow = Record<string, unknown> & { id: string };
 export type Party = ModelRow<BindableOwnerModel>;
@@ -74,9 +74,9 @@ export const fetchWebhookPartiesThroughRelation = async (
       },
     }),
   );
-  const rowsById = keyBy(rows, 'id');
+  const rowsById = keyBy(rows, (item) => item.id);
   return mapValues(
-    groupBy(relations, (relation) => relation[column]),
+    groupBy(relations, (relation) => String(relation[column])),
     (rowRelations, rowId) =>
       rowRelations
         .filter((relation) => diedWith(relation, rowsById[rowId]))
@@ -92,19 +92,31 @@ export const fetchWebhookPartiesByRow = async (
   rows: WebhookRow[],
 ): Promise<[WebhookModel, Record<string, Party[]>][]> => {
   if (isWebhookModel(model)) {
-    return [[model, mapValues(keyBy(rows, 'id'), (row) => webhookPartiesOfRow(model, row))]];
+    return [
+      [
+        model,
+        mapValues(
+          keyBy(rows, (item) => item.id),
+          (row) => webhookPartiesOfRow(model, row),
+        ),
+      ],
+    ];
   }
   const refs = (webhookRelatedModels[model] ?? []).filter(
     (ref): ref is FalsePolymorphismRef => isFalsePolymorphismRef(ref) && isWebhookModel(ref.model),
   );
   if (refs.length === 0 || rows.length === 0) return [];
   return Promise.all(
-    Object.entries(groupBy(refs, 'model')).map(async ([webhookModel, modelRefs]) => {
+    Object.entries(groupBy(refs, (item) => item.model)).map(async ([webhookModel, modelRefs]) => {
       const partyMaps = await Promise.all(
         modelRefs.map((ref) => fetchWebhookPartiesThroughRelation(ref, rows)),
       );
-      const merged = mergeWith({}, ...partyMaps, (current: Party[] | undefined, next: Party[]) =>
-        current ? current.concat(next) : next,
+      const merged = partyMaps.reduce<Record<string, Party[]>>(
+        (acc, nextMap) =>
+          mergeWith(acc, nextMap, (current: Party[] | undefined, next: Party[]) =>
+            current ? current.concat(next) : next,
+          ),
+        {},
       );
       return [webhookModel as WebhookModel, merged] as [WebhookModel, Record<string, Party[]>];
     }),

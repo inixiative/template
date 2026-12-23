@@ -17,7 +17,7 @@ import type {
   SettingResourceKinds,
   SettingTree,
 } from '@template/shared/settings/types';
-import { isEqual } from 'lodash-es';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
 
 export type RawSettingRow = {
   readonly id: string;
@@ -103,7 +103,7 @@ export const diffSettingDrafts = (
     if (draftValue === undefined) continue;
     const currentNormalized = normalizeForDiff(item.valueType, item.value);
     const draftNormalized = normalizeForDiff(item.valueType, draftValue);
-    if (!isEqual(currentNormalized, draftNormalized)) {
+    if (!isEqualValue(currentNormalized, draftNormalized)) {
       dirty.push({
         key: item.key,
         value: draftNormalized,

@@ -7,8 +7,9 @@
 import { polymorphicAxis } from '@template/db/registries/falsePolymorphism';
 import { requiredPolymorphicKeyColumn } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
+import { castArray } from '@template/shared/utils/castArray';
 import type { ModelRow } from '@template/shared/utils/modelRow';
-import { castArray, mapKeys, mapValues } from 'lodash-es';
+import { mapKeys, mapValues } from 'es-toolkit';
 
 /** An owner by the models it is keyed on: `{ Organization: id, Space: null, User: null }` is the organization alone. */
 export type OwnerKeys = Partial<Record<ModelName, string | null>>;

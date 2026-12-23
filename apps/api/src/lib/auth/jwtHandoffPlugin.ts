@@ -8,7 +8,7 @@ import type { User } from '@template/db/generated/client/client';
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import { issueUserJwt, type UserJwtHandoff } from '#/lib/auth/issueUserJwt';
 import { PRE_TWO_FACTOR_JWT_TTL_SECONDS } from '#/lib/auth/userJwt';
 import { isTwoFactorRequired } from '#/lib/twoFactor/isTwoFactorRequired';
@@ -50,7 +50,7 @@ export const jwtHandoffPlugin = (): BetterAuthPlugin => ({
               twoFactorVerified: isPasswordChange ? twoFactorEnabled : false,
               ttlSeconds: preTwoFactor ? PRE_TWO_FACTOR_JWT_TTL_SECONDS : undefined,
             });
-            return ctx.json({ ...jwt, user: omit(signedIn, 'jwtVersion') });
+            return ctx.json({ ...jwt, user: omit(signedIn, ['jwtVersion']) });
           } finally {
             await ctx.context.internalAdapter.deleteSession(newSession.session.token);
           }

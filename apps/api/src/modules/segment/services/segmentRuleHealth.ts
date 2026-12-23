@@ -8,7 +8,7 @@ import type { Condition } from '@inixiative/json-rules';
 import { db, type RuleReferenceRow, ruleReferences, ruleReferenceTargets } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
 import { type RuleHealth, type RuleIssue, referenceKey, ruleIssues } from '@template/shared/rules';
-import { groupBy, keyBy } from 'lodash-es';
+import { groupBy, keyBy } from 'es-toolkit';
 import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 
 export type SegmentRuleState = { segment: Segment; health: RuleHealth; issues: RuleIssue[] };
@@ -48,14 +48,14 @@ const edgesFor = async (segmentIds: string[]): Promise<Record<string, RuleRefere
     })) as (RuleReferenceRow & {
       sourceSegmentId: string;
     })[],
-    'sourceSegmentId',
+    (item) => item.sourceSegmentId,
   );
 
 const closeOverEdges = (
   segments: Segment[],
   edges: Record<string, RuleReferenceRow[]>,
 ): Map<string, SegmentRuleState> => {
-  const byId = keyBy(segments, 'id');
+  const byId = keyBy(segments, (item) => item.id);
   const states = new Map<string, SegmentRuleState>();
   const visiting = new Set<string>();
 

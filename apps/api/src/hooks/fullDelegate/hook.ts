@@ -6,7 +6,8 @@
  */
 import { DbAction, db, HookTiming, registerDbHook, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { EntitlementTargetModel } from '@template/db/generated/client/enums';
-import { castArray, groupBy } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { groupBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 type Row = Record<string, unknown>;
@@ -27,7 +28,7 @@ const targetIdOf = (row: Row): string =>
 const refuseRowsOnFull = async (rows: Row[]) => {
   const byModel = groupBy(
     rows.filter((row) => isDelegateModel(row.targetModel)),
-    'targetModel',
+    (item) => String(item.targetModel),
   );
   for (const [model, group] of Object.entries(byModel)) {
     const full = await db.delegate(model).findFirst({

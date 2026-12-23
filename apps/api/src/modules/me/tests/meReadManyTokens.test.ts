@@ -11,7 +11,7 @@ import {
   createToken,
   createUser,
 } from '@template/db/test';
-import { keyBy } from 'lodash-es';
+import { keyBy } from 'es-toolkit';
 import { meRouter } from '#/modules/me';
 import type { meReadManyTokensRoute } from '#/modules/me/routes/meReadManyTokens';
 import { createTestApp } from '#tests/createTestApp';
@@ -72,7 +72,7 @@ describe('GET /me/tokens', () => {
     const { data } = await parseSuccessBody<ReadManyTokensResponse>(response);
 
     expect(response.status).toBe(200);
-    const byName = keyBy(data, 'name');
+    const byName = keyBy(data, (item) => item.name);
     expect(Object.keys(byName).sort()).toEqual([
       'Membership Token',
       'Space Membership Token',

@@ -12,10 +12,10 @@ import {
   withRemoteTrace,
   withSpan,
 } from '@template/shared/telemetry';
+import { maxBy } from 'es-toolkit';
 import type { Context, MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 import { METHOD_NAME_ALL } from 'hono/router';
-import { maxBy } from 'lodash-es';
 import { makeRouteMatcher } from '#/lib/http/routeMatcher';
 import type { AppEnv } from '#/types/appEnv';
 

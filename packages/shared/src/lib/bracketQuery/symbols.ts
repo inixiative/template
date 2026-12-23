@@ -4,6 +4,7 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { UNSAFE_PATH_SEGMENTS } from '@template/shared/utils/hasUnsafePathSegment';
 // Bracket-query values are string-only on the wire, so a trailing marker
 // segment distinguishes a typed value from the literal string of the same
 // text: `[:]` marks a SYMBOL (null / boolean), `[$]` marks a NUMBER, and
@@ -26,9 +27,7 @@ export type BracketFieldReference = { readonly $field: string };
 // Prototype-chain keys and internal sentinel segments rejected anywhere in bracket paths
 // or field-reference tokens.
 export const FORBIDDEN_BRACKET_SEGMENTS: ReadonlySet<string> = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
+  ...UNSAFE_PATH_SEGMENTS,
   '$field',
 ]);
 

@@ -3,13 +3,12 @@ import { PolymorphismRegistry } from '@template/db/registries/falsePolymorphism'
 import { isArmColumns } from '@template/db/registries/polymorphicAxisPointsAt';
 import { toModelName } from '@template/db/utils/modelNames';
 import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
-import { flatMap, values } from 'lodash-es';
 
 const SPACE_PARENTS = ['Space', 'SpaceUser'] as const;
 
 describe('a row keyed to a space carries its organization through a composite key', () => {
   it('every Space or SpaceUser owner that holds an organization column has a relation on all its keys', () => {
-    const missing = flatMap(PolymorphismRegistry, (config, name) => {
+    const missing = Object.entries(PolymorphismRegistry).flatMap(([name, config]) => {
       const model = toModelName(name);
       const relations = relationsOfModel(model);
       return config.axes.flatMap((axis) =>
@@ -18,13 +17,14 @@ describe('a row keyed to a space carries its organization through a composite ke
           const organizationField = relations.find(
             ({ targetModel, foreignKey }) =>
               targetModel === 'Organization' &&
-              values(foreignKey).length === 1 &&
-              fields.includes(values(foreignKey)[0]!),
+              Object.values(foreignKey ?? {}).length === 1 &&
+              fields.includes(Object.values(foreignKey ?? {})[0]!),
           );
           if (!organizationField) return [];
           const covered = relations.some(
             ({ targetModel, foreignKey }) =>
-              targetModel === parent && isArmColumns(model, axis.field, parent, values(foreignKey)),
+              targetModel === parent &&
+              isArmColumns(model, axis.field, parent, Object.values(foreignKey ?? {})),
           );
           return covered ? [] : [`${model}.${axis.field}=${parent} (${fields.join(', ')})`];
         }),

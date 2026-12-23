@@ -31,7 +31,7 @@ import {
 import { upsertCache } from '@template/db/redis/cache/upsertCache';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { recordDuration } from '@template/shared/telemetry';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 
 type MakeRollingCache = {
   <

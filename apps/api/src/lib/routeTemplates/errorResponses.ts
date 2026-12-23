@@ -6,7 +6,7 @@
  */
 import { z } from '@hono/zod-openapi';
 import { type ErrorLabel, type Guidance, HTTP_ERROR_MAP } from '@template/shared/errors';
-import { keyBy, mapValues } from 'lodash-es';
+import { keyBy, mapValues } from 'es-toolkit';
 
 const errorMetas = Object.values(HTTP_ERROR_MAP);
 const errorLabels: ErrorLabel[] = [...new Set(errorMetas.map((meta) => meta.label))];
@@ -52,11 +52,14 @@ type ErrorResponseEntry = {
   description: string;
 };
 
-export const errorResponses = mapValues(keyBy(errorDescriptions, 'code'), ({ description }) => ({
-  content: {
-    'application/json': {
-      schema: errorSchema,
+export const errorResponses = mapValues(
+  keyBy(errorDescriptions, (item) => item.code),
+  ({ description }) => ({
+    content: {
+      'application/json': {
+        schema: errorSchema,
+      },
     },
-  },
-  description,
-})) as Record<ErrorStatusCode, ErrorResponseEntry>;
+    description,
+  }),
+) as Record<ErrorStatusCode, ErrorResponseEntry>;

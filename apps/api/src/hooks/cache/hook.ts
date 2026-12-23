@@ -6,7 +6,7 @@
  */
 import type { HookOptions } from '@template/db';
 import { fetchParentRows, HookTiming, type Prisma, registerDbHook } from '@template/db';
-import { groupBy } from 'lodash-es';
+import { groupBy } from 'es-toolkit';
 import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
 import { ALL_MUTATION_ACTIONS, changedPairs } from '#/hooks/shared/hookRows';
 
@@ -15,7 +15,7 @@ const queueParentCacheClear = async (
   records: Record<string, unknown>[],
 ) => {
   const parents = (await fetchParentRows(model, records)).filter((parent) => parent !== null);
-  for (const [parentModel, group] of Object.entries(groupBy(parents, 'model')))
+  for (const [parentModel, group] of Object.entries(groupBy(parents, (item) => item.model)))
     await queueCacheClear(
       parentModel as Prisma.ModelName,
       group.map((parent) => parent.row),

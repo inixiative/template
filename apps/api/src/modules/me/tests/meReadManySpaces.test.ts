@@ -3,7 +3,7 @@ import type { z } from '@hono/zod-openapi';
 import type { User } from '@template/db/generated/client/client';
 import { Role } from '@template/db/generated/client/enums';
 import { cleanupTouchedTables, createSpaceUser, createUser } from '@template/db/test';
-import { keyBy } from 'lodash-es';
+import { keyBy } from 'es-toolkit';
 import { meRouter } from '#/modules/me';
 import type { meReadManySpacesRoute } from '#/modules/me/routes/meReadManySpaces';
 import { createTestApp } from '#tests/createTestApp';
@@ -42,7 +42,7 @@ describe('GET /me/spaces', () => {
 
     expect(response.status).toBe(200);
     expect(pagination!.total).toBe(2);
-    expect(keyBy(data, 'id')).toMatchObject({
+    expect(keyBy(data, (item) => item.id)).toMatchObject({
       [first.space!.id]: {
         organization: { id: first.organization!.id },
         spaceUser: { role: 'admin', userId: user.id },

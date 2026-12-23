@@ -4,7 +4,7 @@
  * @partOf primitive:websockets
  * @uses none
  */
-import { isEqual } from 'lodash-es';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import type { WSHeaders } from '#/ws/probe';
 import { unsubscribeFromStream } from '#/ws/streamSubscriptions';
 import { unsubscribeFromChannel } from '#/ws/subscriptions';
@@ -16,7 +16,7 @@ export const setSocketIdentityAndDropSubscriptionsOnChange = (
   userId: string | null,
   headers: WSHeaders,
 ): void => {
-  const unchanged = ws.data.userId === userId && isEqual(ws.data.headers, headers);
+  const unchanged = ws.data.userId === userId && isEqualValue(ws.data.headers, headers);
   ws.data.headers = headers;
   if (unchanged) return;
   for (const channel of [...ws.data.channels]) unsubscribeFromChannel(ws, channel);

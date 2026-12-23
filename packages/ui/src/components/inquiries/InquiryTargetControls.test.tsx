@@ -13,7 +13,6 @@ import { InquiryTargetControls } from '@template/ui/components/inquiries/Inquiry
 import { receivedInquiryContextQueries } from '@template/ui/lib/inquiries/contextQueries';
 import { useAppStore } from '@template/ui/store';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { assign } from 'lodash-es';
 
 const initialState = useAppStore.getState();
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
@@ -60,7 +59,7 @@ beforeEach(async () => {
     return Response.json({ data: {} });
   };
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-    assign(intercept, { preconnect: fetch.preconnect }),
+    Object.assign(intercept, { preconnect: fetch.preconnect }),
   );
 });
 

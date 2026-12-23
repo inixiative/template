@@ -1,7 +1,8 @@
 import { type FieldEntry, modelOf } from '@inixiative/field-map';
+import { readOwnPath } from '@inixiative/json-rules';
 import { type HookOptions, HookTiming, type ModelName, registerDbHook } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { get, isEqual } from 'lodash-es';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import {
   fieldsRefusedAfterCreate,
   immutableFieldsForModel,
@@ -46,8 +47,8 @@ const refuseChangeToPathsOnceSet = (options: HookOptions): void => {
   for (const { result, previous } of changedPairs(options)) {
     if (!result || !previous) continue;
     const changedPath = paths.find((path) => {
-      const held = get(previous, path);
-      return held != null && !isEqual(get(result, path), held);
+      const held = readOwnPath(previous, path);
+      return held != null && !isEqualValue(readOwnPath(result, path), held);
     });
     if (changedPath)
       throw makeError({

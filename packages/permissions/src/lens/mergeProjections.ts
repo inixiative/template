@@ -6,7 +6,8 @@
  */
 import { type Lens, type LensNarrowing, lensVisit, type Row } from '@inixiative/json-rules';
 import { modelHasId } from '@template/permissions/lens/modelHasId';
-import { cloneDeep, isEqual, isPlainObject, uniq } from 'lodash-es';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
+import { cloneDeep, isPlainObject, uniq } from 'es-toolkit';
 
 export type LensProjection<PathKey extends string = string> = {
   path: PathKey;
@@ -122,7 +123,7 @@ const mergeObject = (source: Row, parts: Part[], relationPath: string, label: st
       );
       continue;
     }
-    if (holders.some(({ row }) => !isEqual(row[key], first.row[key])))
+    if (holders.some(({ row }) => !isEqualValue(row[key], first.row[key])))
       throw new Error(`${label}.${key}: projections of one source disagree on its value`);
     merged[key] = cloneDeep(first.row[key]);
   }

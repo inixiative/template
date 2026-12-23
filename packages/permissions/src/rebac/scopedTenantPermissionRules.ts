@@ -17,7 +17,7 @@ import { scopeRuleToTenant } from '@template/permissions/rebac/scopeRuleToTenant
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
 import type { SchemaMap } from '@template/permissions/rebac/types';
-import { isPlainObject, pickBy } from 'lodash-es';
+import { isPlainObject, pick } from 'es-toolkit';
 
 export type TenantPermissionRulesRow = {
   model: BindableOwnerModel;
@@ -65,7 +65,7 @@ const addScopedTenantRulesForResource = (
   rules: Record<string, ActionRule>,
   options: ScopedTenantPermissionRulesOptions,
 ) => {
-  const extendableRules = pickBy(rules, (_, action) => extendableActions.has(action));
+  const extendableRules = pick(rules, [...extendableActions]);
   const rowRuleShapesToValidate: readonly (Record<string, ActionRule> | undefined)[] = [
     undefined,
     ...(options.rowRuleShapes?.[resource] ?? []),

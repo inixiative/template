@@ -9,7 +9,7 @@ import {
   TO_MANY_RELATION_OPERATORS,
   TO_ONE_RELATION_OPERATORS,
 } from '@template/shared/bracketQuery';
-import { isEmpty, mapValues } from 'lodash-es';
+import { isEmptyObject, mapValues } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import type { PrismaWhere, QueriedField } from '#/lib/prisma/searchToPrismaWhere/types';
 import {
@@ -23,7 +23,7 @@ export const relationQueryToPrismaWhere = (
   relationQuery: BracketQueryValue | undefined,
   nestedQueryToPrismaWhere: (nestedQuery: BracketQueryRecord) => PrismaWhere,
 ): PrismaWhere => {
-  if (!isBracketQueryRecord(relationQuery) || isEmpty(relationQuery))
+  if (!isBracketQueryRecord(relationQuery) || isEmptyObject(relationQuery))
     throw makeError({ status: 400, message: `Relation '${path}' requires nested field filters.` });
   if (!field.isList && !Object.keys(relationQuery).some(isRelationOperator))
     return { [name]: nestedQueryToPrismaWhere(relationQuery) };
@@ -38,7 +38,7 @@ export const relationQueryToPrismaWhere = (
         message: `Relation operator '${operator}' is not valid on ${field.isList ? 'to-many' : 'to-one'} relation '${path}'. Valid: ${operators.join(', ')}.`,
       });
     }
-    if (!isBracketQueryRecord(nestedQuery) || isEmpty(nestedQuery)) {
+    if (!isBracketQueryRecord(nestedQuery) || isEmptyObject(nestedQuery)) {
       throw makeError({
         status: 400,
         message: `Relation operator '${operator}' on '${path}' requires nested field filters.`,

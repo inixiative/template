@@ -13,7 +13,8 @@ import {
   withDiscriminatorDefaults,
   withDualPolymorphismIds,
 } from '@template/db';
-import { castArray, mapValues, without } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { mapValues, without } from 'es-toolkit';
 import { RulesRegistry, ruleForModel } from '#/hooks/rules/registry';
 import { CREATE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';

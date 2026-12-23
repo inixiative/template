@@ -8,7 +8,7 @@ import {
   registerDbHook,
   toModelName,
 } from '@template/db';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 
 type Row = Record<string, unknown>;
 

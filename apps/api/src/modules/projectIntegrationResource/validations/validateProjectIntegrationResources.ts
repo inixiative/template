@@ -4,7 +4,7 @@
  * @partOf feature:integrations, feature:project
  * @uses infrastructure:prisma, primitive:errors
  */
-import { compact, uniq } from 'lodash-es';
+import { compact, uniq } from 'es-toolkit';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 

@@ -4,7 +4,7 @@
  * @uses primitive:routeTemplates
  */
 import { OpenAPIHono } from '@hono/zod-openapi';
-import { once } from 'lodash-es';
+import { once } from 'es-toolkit';
 import { registerSecuritySchemes } from '#/lib/auth/securitySchemes';
 import { validationDefaultHook } from '#/lib/openapi/validationDefaultHook';
 import { errorHandlerMiddleware } from '#/middleware/error/errorHandlerMiddleware';

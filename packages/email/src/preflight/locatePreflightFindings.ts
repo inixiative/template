@@ -14,7 +14,7 @@ import {
 import { visitTemplateBlocks } from '@template/email/render/conditionParser/visitTemplateBlocks';
 import { ruleFieldPaths } from '@template/email/rules/ruleFieldPaths';
 import { tokenFieldPaths } from '@template/email/rules/tokenFieldPaths';
-import { groupBy } from 'lodash-es';
+import { groupBy } from 'es-toolkit';
 
 const TARGET_BY_CODE: Record<string, PreflightTarget> = {
   'subject.missing': 'subject',
@@ -76,8 +76,8 @@ export const locatePreflightFindings = (
 ): PreflightFinding[] => {
   const sourceFields = indexFieldOccurrences(context.draft.mjml);
   const subjectFields = indexFieldOccurrences(context.draft.subject);
-  const checkedByCode = groupBy(findings, 'code');
-  const sourceByCode = groupBy(context.draftFindings, 'code');
+  const checkedByCode = groupBy(findings, (item) => item.code);
+  const sourceByCode = groupBy(context.draftFindings, (item) => item.code);
 
   return findings.map((finding): PreflightFinding => {
     const target = TARGET_BY_CODE[finding.code];

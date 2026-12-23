@@ -14,7 +14,6 @@ import {
   visitTemplateBlocks,
   visitTextSegments,
 } from '@template/email/render/conditionParser';
-import { hasUnsafeSegment } from '@template/email/render/evaluateTemplate/hasUnsafeSegment';
 import { presenceRule } from '@template/email/render/presenceRule';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
 import { splitRoot } from '@template/email/rules/emailLens';
@@ -25,6 +24,7 @@ import { offsetsOfUnrecognizedMustaches } from '@template/email/validations/vali
 import { pathsGuaranteedPresentByRule } from '@template/email/validations/validateTokens/pathsGuaranteedPresentByRule';
 import { emailTokenPathKind } from '@template/email/validations/validateTokens/tokenPathKind';
 import type { ValidateTokensOptions } from '@template/email/validations/validateTokens/types';
+import { hasUnsafePathSegment } from '@template/shared/utils/hasUnsafePathSegment';
 
 const SYSTEM_TOKEN_NAMES = new Set<string>(SYSTEM_TOKENS.map(({ name }) => name));
 
@@ -52,7 +52,7 @@ const tokenProblem = (
   segments: string,
   walk: Walk,
 ): string | undefined => {
-  if (segments && hasUnsafeSegment(segments.slice(1))) return 'addresses a prototype key';
+  if (hasUnsafePathSegment(token)) return 'addresses a prototype key';
 
   if (root === 'system' && !walk.options.lens) {
     const name = segments.slice(1);

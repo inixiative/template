@@ -11,7 +11,7 @@ import {
 } from '@template/db';
 import { AuditAction, type AuditSubjectModel } from '@template/db/generated/client/enums';
 import { auditActorContext, auditActorStore } from '@template/db/lib/auditActorContext';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 import {
   type ContextRow,
   fetchRowsCarryingTenantColumns,

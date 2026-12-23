@@ -217,7 +217,7 @@ Known limitations, deliberately not papered over:
   **closed** through `onError` (DLQ under `fail`) — safe but noisy. The real fix is deriving one
   from the other; that is INFRA-017/018's authored lens.
 - **A dotted path crossing a to-many** (`recipient.spaceUsers.space.id`) registers its edge but
-  never matches under `check` (lodash `get` does not traverse arrays). `checkRuleAgainstLens`
+  never matches under `check` (`readOwnPath` does not traverse arrays). `checkRuleAgainstLens`
   deliberately accepts the spelling today, so refusing it is a json-rules semantics decision
   (INFRA-019 target sharp edges) — author membership rules as relation nodes; the canonical
   spelling is gated, documented, and what every test uses.

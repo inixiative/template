@@ -6,7 +6,7 @@
  */
 import { columnsARuleReadsOfActor } from '@template/db/schemaMap';
 import type { Actor, ActorModel } from '@template/permissions/client';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 
 export const actorFromRecordOmittingSensitiveFields = (
   model: ActorModel,

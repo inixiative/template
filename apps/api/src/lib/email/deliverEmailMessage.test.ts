@@ -23,7 +23,7 @@ import {
 import type { EmailClient, SendEmailOptions, SendEmailResult } from '@template/email/client/types';
 import { EmailProviderError } from '@template/email/errors/EmailProviderError';
 import { saveEmailTemplate } from '@template/email/render';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import { emailRegistry, emailVerifier } from '#/lib/email';
 import { type DeliverEmailPayload, deliverEmailMessage } from '#/lib/email/deliverEmailMessage';
 
@@ -284,7 +284,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
         recipientId,
         data,
         communicationLogId: log.id,
-        ...omit(extra, 'recipientContactId'),
+        ...omit(extra, ['recipientContactId']),
       },
       { sleep },
     );

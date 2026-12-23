@@ -1,7 +1,7 @@
 import { db, type EntitlementInput, type EntitlementTarget, toAccessor } from '@template/db';
 import type { Entitlement } from '@template/db/generated/client/client';
 import { toEntitlementEntry, toEntitlementInput } from '@template/permissions';
-import { isEqual } from 'lodash-es';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { del, post } from '#tests/utils/request';
 
 type Fetch = { fetch: (request: Request) => Promise<Response> };
@@ -26,7 +26,7 @@ export const entitlementIds = async (
   inputs: EntitlementInput[],
 ): Promise<string[]> =>
   (await fetchNotDeletedRows(target))
-    .filter((row) => inputs.some((input) => isEqual(entitlementRowToInput(row), input)))
+    .filter((row) => inputs.some((input) => isEqualValue(entitlementRowToInput(row), input)))
     .map((row) => row.id);
 
 const routeOf = (target: EntitlementTarget) =>

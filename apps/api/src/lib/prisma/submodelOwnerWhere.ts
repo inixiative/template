@@ -5,8 +5,8 @@
  * @uses primitive:authz
  */
 
+import { pickBy } from 'es-toolkit';
 import type { Context } from 'hono';
-import { pickBy } from 'lodash-es';
 import { pseudoRecordOfSubmodel } from '#/lib/permissions/pseudoRecordOfSubmodel';
 import type { AppEnv } from '#/types/appEnv';
 

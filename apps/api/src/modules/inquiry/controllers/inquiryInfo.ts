@@ -7,7 +7,7 @@
 import type { z } from '@hono/zod-openapi';
 import type { InquiryType } from '@template/db/generated/client/enums';
 import { INQUIRY_TYPES } from '@template/permissions';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 import { descriptionsBySchemaFieldPath } from '#/lib/jsonSchema/descriptionsBySchemaFieldPath';
 import { toJsonSchema } from '#/lib/jsonSchema/toJsonSchema';
 import { makeController } from '#/lib/utils/makeController';

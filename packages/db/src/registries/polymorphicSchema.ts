@@ -14,7 +14,7 @@ import type {
   PolymorphicSchemaOptions,
 } from '@template/db/registries/polymorphicSchemaTypes';
 import { uuidV7Schema } from '@template/shared/utils';
-import { keyBy, mapValues } from 'lodash-es';
+import { identity, keyBy, mapValues } from 'es-toolkit';
 import { z } from 'zod';
 
 /** Request-boundary twin of the write rule in `hooks/falsePolymorphism/toRules`: one strict arm per value. */
@@ -46,7 +46,10 @@ export const polymorphicSchema = <
     z.strictObject({
       [discriminator]: z.literal(value),
       ...mapValues(
-        keyBy((fkMap[value] ?? []).filter((fk) => !omitted.has(fk))),
+        keyBy(
+          (fkMap[value] ?? []).filter((fk) => !omitted.has(fk)),
+          identity,
+        ),
         () => uuidV7Schema,
       ),
       ...options.extend,

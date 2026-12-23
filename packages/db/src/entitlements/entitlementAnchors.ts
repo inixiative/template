@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db/client';
 import type { EntitlementInput } from '@template/db/entitlements/entitlementRow';
-import { groupBy, uniq } from 'lodash-es';
+import { groupBy, uniq } from 'es-toolkit';
 
 type Row = Record<string, unknown>;
 
@@ -23,7 +23,7 @@ export const fetchEntitlementAnchors = async (
   inputs: EntitlementInput[],
 ): Promise<EntitlementAnchors> => {
   const anchors: EntitlementAnchors = {};
-  for (const [sourceModel, group] of Object.entries(groupBy(inputs, 'sourceModel'))) {
+  for (const [sourceModel, group] of Object.entries(groupBy(inputs, (item) => item.sourceModel))) {
     const rows = (await db.withDeleted(() =>
       db.delegate(sourceModel).findMany({
         where: { id: { in: uniq(group.map((input) => input.sourceId)) } },

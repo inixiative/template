@@ -10,7 +10,7 @@ import type {
   Scope,
   TemplateEvaluationOptions,
 } from '@template/email/render/evaluateTemplate/types';
-import { escape as escapeHtml, isNil } from 'lodash-es';
+import { escape as escapeHtml, isNil } from 'es-toolkit';
 
 const valueProblem = (value: unknown): string | undefined => {
   if (isNil(value) || typeof value === 'function') return 'resolved to nothing';

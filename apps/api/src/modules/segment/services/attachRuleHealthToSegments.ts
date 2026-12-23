@@ -8,7 +8,7 @@ import { db, type RuleReferenceRow } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
 import type { RuleReferenceTargetModel } from '@template/db/generated/client/enums';
 import type { RuleIssue } from '@template/shared/rules';
-import { groupBy, omit } from 'lodash-es';
+import { groupBy, omit } from 'es-toolkit';
 import {
   type SegmentRuleState,
   type SegmentWithEdges,
@@ -37,7 +37,7 @@ const ruleIssuesOf = async (segments: SegmentWithEdges[]): Promise<SegmentWithRu
     ? await segmentRuleStates(closing)
     : new Map();
   return segments.map((segment) => ({
-    ...omit(segment, 'sourceRuleReferences'),
+    ...omit(segment, ['sourceRuleReferences']),
     ruleIssues: direct.get(segment.id) ?? states.get(segment.id)?.issues ?? [],
   }));
 };
@@ -55,7 +55,7 @@ const edgesOf = async (segments: SegmentWithEdges[]): Promise<Map<string, RuleRe
         where: { sourceModel: 'Segment', sourceId: { in: unloaded } },
         orderBy: { createdAt: 'asc' },
       }),
-      'sourceId',
+      (item) => item.sourceId,
     );
     for (const id of unloaded) edges.set(id, fetched[id] ?? []);
   }

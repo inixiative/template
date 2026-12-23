@@ -7,7 +7,7 @@
 import { isArmColumns } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { type ModelRelation, relationsOfModel } from '@template/db/utils/prismaMapRelations';
-import { invert, mapValues, values } from 'lodash-es';
+import { invert, mapValues } from 'es-toolkit';
 
 type Row = Record<string, unknown>;
 
@@ -19,7 +19,8 @@ export const polymorphicArmRelation = (
 ): ModelRelation => {
   const relation = relationsOfModel(model).find(
     ({ targetModel, foreignKey }) =>
-      targetModel === value && isArmColumns(model, axisField, value, values(foreignKey)),
+      targetModel === value &&
+      isArmColumns(model, axisField, value, Object.values(foreignKey ?? {})),
   );
   if (!relation)
     throw new Error(`${model}.${axisField}=${value} has no relation on its key columns`);

@@ -10,7 +10,7 @@ import {
   createSpace,
   createSpaceUser,
 } from '@template/db/test';
-import { mapValues, pickBy } from 'lodash-es';
+import { mapValues, pickBy } from 'es-toolkit';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
@@ -29,7 +29,7 @@ const grantsFor = async (rawKey: string) => {
   });
   expect(response.status).toBe(200);
   const grants = (await response.json()) as Record<string, Record<string, boolean>>;
-  return mapValues(grants, (actions) => Object.keys(pickBy(actions)).sort());
+  return mapValues(grants, (actions) => Object.keys(pickBy(actions, Boolean)).sort());
 };
 
 let organization: Organization;

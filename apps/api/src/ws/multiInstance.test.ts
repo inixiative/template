@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { cleanupTouchedTables, createOrganizationUser } from '@template/db/test';
 import { STREAM_DEFINITIONS } from '@template/shared/ws';
-import { range } from 'lodash-es';
+import { range } from 'es-toolkit';
 import { createBearerToken } from '#tests/utils/createBearerToken';
 import { startWsCluster, type WSCluster, type WSInstance } from '#tests/wsInstance/startWsCluster';
 

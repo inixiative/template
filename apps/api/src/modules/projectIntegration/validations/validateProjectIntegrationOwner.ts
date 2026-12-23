@@ -9,7 +9,7 @@ import {
   type OwnerScopeBoundary,
   projectIntegrationOwnerViolation,
 } from '@template/shared/integrations/projectIntegrationOwner';
-import { uniq } from 'lodash-es';
+import { uniq } from 'es-toolkit';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';

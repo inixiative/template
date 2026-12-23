@@ -6,13 +6,14 @@
  */
 
 import type { OpenAPIHono } from '@hono/zod-openapi';
+import { readOwnPath } from '@inixiative/json-rules';
 import {
   type BatchInterpolationReference,
   type BatchInterpolationToken,
   decodePercentEncodedBatchReferences,
   tokenizeBatchInterpolation,
 } from '@template/shared/batchInterpolation';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 import { isValidPathNotation } from '#/lib/prisma/pathNotation';
 import { assertBatchable } from '#/modules/batch/services/assertBatchable';
 import type { BatchRequest } from '#/modules/batch/services/strategies/types';
@@ -21,27 +22,6 @@ import type { AppEnv } from '#/types/appEnv';
 type InterpolationContext = {
   results: unknown[][];
   currentRound?: number;
-};
-
-const FORBIDDEN_KEYS = ['__proto__', 'constructor', 'prototype'];
-
-const navigateFieldPath = (value: unknown, path: string): unknown => {
-  const parts = path.split('.');
-  let result = value;
-  for (const part of parts) {
-    if (FORBIDDEN_KEYS.includes(part)) {
-      throw new Error(`Forbidden field access: ${part}`);
-    }
-    if (result === null || result === undefined) {
-      return undefined;
-    }
-    const container: Record<string, unknown> = Object(result);
-    if (!Object.hasOwn(container, part)) {
-      return undefined;
-    }
-    result = container[part];
-  }
-  return result;
 };
 
 const referenceValue = (
@@ -78,7 +58,7 @@ const referenceValue = (
     throw new Error(`Request ${request} in round ${round} has no result in ${raw}`);
   }
 
-  const result = navigateFieldPath(context.results[round][request], fieldPath);
+  const result = readOwnPath(context.results[round][request], fieldPath);
 
   if (result === undefined) {
     throw new Error(

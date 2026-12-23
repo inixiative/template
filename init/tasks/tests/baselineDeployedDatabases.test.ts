@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { difference } from 'lodash-es';
+import { difference } from 'es-toolkit';
 import ddl from '../../../packages/db/prisma-ddl.config';
 import {
   BASELINE_MIGRATION,

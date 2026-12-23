@@ -29,7 +29,7 @@ import { stringifyLogValue } from '@template/shared/logger/maskLogValue';
 import { observeLogRecords } from '@template/shared/logger/records';
 import { signalExportOptions, type TelemetryConfig } from '@template/shared/telemetry/config';
 import { createFetchExporter } from '@template/shared/telemetry/fetchExporter';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 let instance: ReturnType<typeof startTelemetry> | undefined;
 const startTelemetry = (config: TelemetryConfig) => {

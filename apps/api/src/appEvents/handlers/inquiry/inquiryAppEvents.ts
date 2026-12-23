@@ -6,7 +6,7 @@
  */
 import { InquiryStatus, InquiryType } from '@template/db/generated/client/enums';
 import { refetchQueryEvent, WS_CHANNELS } from '@template/shared/ws';
-import { keyBy, mapValues, upperFirst, zipObject } from 'lodash-es';
+import { identity, keyBy, mapValues, upperFirst, zipObject } from 'es-toolkit';
 import { inviteOrganizationUserSentAdditions } from '#/appEvents/handlers/inquiry/inviteOrganizationUserSent';
 import { type AppEventHandlerFn, makeAppEvent } from '#/appEvents/makeAppEvent';
 import type { AppEventHandlerDefinition, WSHandoff } from '#/appEvents/types';
@@ -77,6 +77,6 @@ export const inquiryAppEventNames = zipObject(
   allInquiryAppEventNames,
 ) as InquiryAppEventNameMap;
 
-export const inquiryAppEventHandlers = mapValues(keyBy(allInquiryAppEventNames), (name) =>
+export const inquiryAppEventHandlers = mapValues(keyBy(allInquiryAppEventNames, identity), (name) =>
   makeInquiryAppEvent(inquiryAppEventAdditions[name]),
 ) as Record<InquiryAppEventName, AppEventHandlerFn>;

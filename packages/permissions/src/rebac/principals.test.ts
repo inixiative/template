@@ -8,7 +8,7 @@ import {
 } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
 import { schemaMap } from '@template/permissions/rebac/schema';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 const o1 = { id: 'o1' };
 const o9 = { id: 'o9' };
@@ -199,7 +199,7 @@ describe('no self arm: the user reaches their own rows through rel user (Aron, 2
 
     it('a record without the relation loaded is denied, never guessed from the key', async () => {
       const me = await session(u1, 'operate');
-      const bare = omit(r1, 'user');
+      const bare = omit(r1, ['user']);
       expect(can(me, 'organizationUser', bare, 'leave')).toBe(false);
     });
   });

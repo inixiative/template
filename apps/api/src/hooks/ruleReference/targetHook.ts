@@ -15,7 +15,8 @@ import {
   polymorphismConfigForModel,
   registerDbHook,
 } from '@template/db';
-import { castArray, groupBy, keyBy, map, mapValues, uniq } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { groupBy, identity, keyBy, mapValues, uniq } from 'es-toolkit';
 import type { HookRow } from '#/hooks/shared/hookRows';
 
 // An edge row that names another row on one false-polymorphic axis and keeps a copy of that row's
@@ -44,8 +45,8 @@ const stampEdges = async (edge: NamingEdge, model: string, flipped: HookRow[]) =
     await db.delegate(edge.model).updateManyAndReturn({
       where: {
         [edge.axis]: model,
-        [edge.id]: { in: map(rows, 'id') as string[] },
-        ...mapValues(keyBy(columns), () => ({ not: null })),
+        [edge.id]: { in: rows.map((row) => row.id as string) },
+        ...mapValues(keyBy(columns, identity), () => ({ not: null })),
       },
       data: { [edge.stamp]: stamp === '0' ? null : new Date(Number(stamp)) },
     });
@@ -70,7 +71,9 @@ export const registerRuleReferenceTargetHook = () => {
     HookTiming.after,
     [DbAction.update, DbAction.updateManyAndReturn, DbAction.upsert],
     async ({ model, previous, result }: HookOptions) => {
-      const previousById = keyBy(castArray((previous ?? []) as HookRow[]), 'id');
+      const previousById = keyBy(castArray((previous ?? []) as HookRow[]), (item) =>
+        String(item.id),
+      );
       const flipped = castArray((result ?? []) as HookRow[]).filter((row) => {
         if (typeof row.id !== 'string') return false;
         const prior = previousById[row.id];

@@ -34,7 +34,7 @@ import {
   minimumConcurrencyLimitFor,
   runAllWithConcurrencyLimit,
 } from '@template/shared/utils';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 import { enqueueJob } from '#/jobs/enqueue';
 import { makeJob } from '#/jobs/makeJob';
 import { JobLane } from '#/jobs/types';

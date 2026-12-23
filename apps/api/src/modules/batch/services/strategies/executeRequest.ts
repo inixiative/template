@@ -5,8 +5,8 @@
  * @uses infrastructure:observability
  */
 import { captureTraceContext } from '@template/shared/telemetry';
+import { mapKeys, omitBy } from 'es-toolkit';
 import type { Hono } from 'hono';
-import { mapKeys, omitBy } from 'lodash-es';
 import { clientIpHeader } from '#/lib/clientAddress';
 import { AUTH_PROBE_HEADER } from '#/lib/utils/authProbe';
 import { SPOOF_USER_EMAIL_HEADER } from '#/lib/utils/spoofHeaders';
@@ -51,7 +51,7 @@ const lowercasedAllowedSubrequestHeaders = (
   return omitBy(
     mapKeys(headers, (_value, name) => name.toLowerCase()),
     (_value, name) => STRIPPED_SUBREQUEST_HEADERS.has(name) || name === configuredIpHeader,
-  );
+  ) as Record<string, string>;
 };
 
 export const executeRequest = async (

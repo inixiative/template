@@ -5,7 +5,7 @@
  * @uses none
  */
 import { z } from '@hono/zod-openapi';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import type { ZodSchema } from '#/lib/routeTemplates/types';
 import { transformJsonFields } from '#/lib/routeTemplates/utils/transformJsonFields';
 
