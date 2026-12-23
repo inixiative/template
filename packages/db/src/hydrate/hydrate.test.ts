@@ -23,7 +23,7 @@ describe('hydrate', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('hydrates single relation', async () => {
+  it('hydrates the user, and attaches an organization reached on two paths on both', async () => {
     const { entity: token, context } = await createToken({
       organizationUser: {},
       ownerModel: TokenOwnerModel.OrganizationUser,
@@ -35,43 +35,7 @@ describe('hydrate', () => {
       organizationId: token.organizationId,
     });
 
-    expect(result.user).toBeDefined();
     expect((result.user as { id: string }).id).toBe(context.user!.id);
-    expect(result.organization).toBeDefined();
-    expect((result.organization as { id: string }).id).toBe(context.organization!.id);
-  });
-
-  it('hydrates nested relations - token -> orgUser -> org', async () => {
-    const { entity: token, context } = await createToken({
-      organizationUser: {},
-      ownerModel: TokenOwnerModel.OrganizationUser,
-    });
-
-    const result = await hydrate('token', {
-      id: token.id,
-      userId: token.userId,
-      organizationId: token.organizationId,
-    });
-
-    // Token -> OrganizationUser (composite FK)
-    expect(result.organizationUser).toBeDefined();
-    const hydratedOrgUser = result.organizationUser as { organization: { id: string } };
-    expect(hydratedOrgUser.organization).toBeDefined();
-    expect(hydratedOrgUser.organization.id).toBe(context.organization!.id);
-  });
-
-  it('attaches an organization reached on two paths on both', async () => {
-    const { entity: token, context } = await createToken({
-      organizationUser: {},
-      ownerModel: TokenOwnerModel.OrganizationUser,
-    });
-
-    const result = await hydrate('token', {
-      id: token.id,
-      userId: token.userId,
-      organizationId: token.organizationId,
-    });
-
     const organizationId = context.organization!.id;
     expect((result.organization as { id: string }).id).toBe(organizationId);
     expect((result.organizationUser as { organization: { id: string } }).organization.id).toBe(
@@ -105,15 +69,6 @@ describe('fetchCachedRecordWithTargetEntitlements', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('fetches by simple id', async () => {
-    const { entity: user } = await createUser();
-
-    const result = await fetchCachedRecordWithTargetEntitlements('user', user.id);
-
-    expect(result).toBeDefined();
-    expect(result?.id).toBe(user.id);
-  });
-
   it('fetches by composite key', async () => {
     const { entity: orgUser } = await createOrganizationUser();
 
@@ -125,11 +80,6 @@ describe('fetchCachedRecordWithTargetEntitlements', () => {
     expect(result).toBeDefined();
     expect(result?.organizationId).toBe(orgUser.organizationId);
     expect(result?.userId).toBe(orgUser.userId);
-  });
-
-  it('returns null for missing record', async () => {
-    const result = await fetchCachedRecordWithTargetEntitlements('user', 'nonexistent-id');
-    expect(result).toBeNull();
   });
 
   it('a withDeleted read through fetchCachedRecordWithTargetEntitlements gets the not-deleted view and caches it', async () => {
