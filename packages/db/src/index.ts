@@ -144,7 +144,6 @@ export {
   type ApplyWriteDataOptions,
   applyWriteDataOverPreviousRow,
 } from './utils/applyWriteDataOverPreviousRow';
-export { carryOwnerKeys } from './utils/carryOwnerKeys';
 // Type-safe delegate helpers (pass-the-delegate pattern)
 export {
   type AnyCrudDelegate,
@@ -167,6 +166,10 @@ export {
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
 export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
+export {
+  type AncestorOwnerLookup,
+  injectAncestorOwnerKeys,
+} from './utils/injectAncestorOwnerKeys';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
 export { isUniqueConstraintError } from './utils/isUniqueConstraintError';

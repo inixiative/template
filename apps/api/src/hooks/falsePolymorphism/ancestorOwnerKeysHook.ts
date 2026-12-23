@@ -1,7 +1,7 @@
 import {
-  carryOwnerKeys,
   DbAction,
   HookTiming,
+  injectAncestorOwnerKeys,
   type ModelName,
   PolymorphismRegistry,
   registerDbHook,
@@ -11,30 +11,30 @@ import { castArray } from 'lodash-es';
 
 type Row = Record<string, unknown>;
 
-const modelsCarryingOwnerKeys: ModelName[] = Object.entries(PolymorphismRegistry)
-  .filter(([, config]) => config.axes.some((axis) => 'carriesOwnerKeysOf' in axis))
+const modelsWithAncestorOwnerKeys: ModelName[] = Object.entries(PolymorphismRegistry)
+  .filter(([, config]) => config.axes.some((axis) => 'ancestorOwnerKeysRegistry' in axis))
   .map(([model]) => toModelName(model));
 
-export const registerCarriedOwnerKeysHook = () => {
+export const registerAncestorOwnerKeysHook = () => {
   registerDbHook(
-    'falsePolymorphism:carriedOwnerKeys',
-    modelsCarryingOwnerKeys,
+    'falsePolymorphism:ancestorOwnerKeys',
+    modelsWithAncestorOwnerKeys,
     HookTiming.before,
     [DbAction.create, DbAction.createManyAndReturn],
     async ({ model, args }) => {
       for (const row of castArray((args as { data: Row | Row[] }).data) as Row[])
-        await carryOwnerKeys(model, row);
+        await injectAncestorOwnerKeys(model, row);
     },
   );
 
   registerDbHook(
-    'falsePolymorphism:carriedOwnerKeys:upsert',
-    modelsCarryingOwnerKeys,
+    'falsePolymorphism:ancestorOwnerKeys:upsert',
+    modelsWithAncestorOwnerKeys,
     HookTiming.before,
     [DbAction.upsert],
     async ({ model, args }) => {
       const { create } = args as { create?: Row };
-      if (create) await carryOwnerKeys(model, create);
+      if (create) await injectAncestorOwnerKeys(model, create);
     },
   );
 };

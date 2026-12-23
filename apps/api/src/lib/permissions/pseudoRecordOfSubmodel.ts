@@ -6,17 +6,18 @@
  */
 import {
   type AccessorName,
-  carriedOwnerKeyPairs,
+  type AncestorOwnerLookup,
   emptySideKeyColumns,
+  fetchCachedRecordWithTargetEntitlements,
   isAccessorName,
   polymorphicAxis,
   relationToOwnerOrThrow,
   resourceOfModel,
+  toAccessor,
   toModelName,
 } from '@template/db';
 import { pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import type { Context } from 'hono';
-import { keyBy, mapValues } from 'lodash-es';
 import type { AppEnv } from '#/types/appEnv';
 
 export type SubmodelPseudoRecord = {
@@ -46,14 +47,20 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
   );
   if (!pseudoRecord) throw new Error(`${submodel} has no pseudo record under ${ownerType}`);
 
-  const axis = axisField ? polymorphicAxis(submodelName, axisField) : null;
-  const emptyOwnerKeys = axis ? emptySideKeyColumns(axis) : {};
-  const carriedOwnerKeys = axis
-    ? mapValues(
-        keyBy(carriedOwnerKeyPairs(submodelName, axis, ownerModel), 'column'),
-        ({ carriedKey }) => owner[carriedKey] ?? null,
-      )
+  const emptyOwnerKeys = axisField
+    ? emptySideKeyColumns(polymorphicAxis(submodelName, axisField))
     : {};
 
-  return { submodel, pseudoRecord: { ...emptyOwnerKeys, ...pseudoRecord, ...carriedOwnerKeys } };
+  return { submodel, pseudoRecord: { ...emptyOwnerKeys, ...pseudoRecord } };
+};
+
+export const ancestorOwnerLookupForContext = (c: Context<AppEnv>): AncestorOwnerLookup => {
+  const loadedOwner = c.get('resource') as Record<string, unknown> | null;
+  const loadedOwnerType = c.get('resourceType');
+  const loadedOwnerModel = loadedOwnerType ? toModelName(loadedOwnerType) : null;
+
+  return (model, id) => {
+    if (loadedOwner && model === loadedOwnerModel && loadedOwner.id === id) return loadedOwner;
+    return fetchCachedRecordWithTargetEntitlements(toAccessor(model), id);
+  };
 };

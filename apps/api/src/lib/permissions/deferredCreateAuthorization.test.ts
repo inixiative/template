@@ -5,6 +5,7 @@ import { z } from '@hono/zod-openapi';
 import { Operator } from '@inixiative/json-rules';
 import {
   db,
+  injectAncestorOwnerKeys,
   isAccessorName,
   polymorphicAxis,
   relationsOfModel,
@@ -376,7 +377,7 @@ describe('deferred create authorization', () => {
       expect(escalated.status).toBe(403);
     });
 
-    it('carries integration owner keys on both create and list pseudo records so rules on organizationId agree', async () => {
+    it('injects integration ancestor owner keys on both create and list pseudo records so rules on organizationId agree', async () => {
       const { entity: org } = await createOrganization();
       const { entity: otherOrg } = await createOrganization();
       const { entity: integration } = await createIntegration(
@@ -448,6 +449,40 @@ describe('deferred create authorization', () => {
           })
         ).status,
       ).toBe(403);
+    });
+
+    it('injects ancestor owner keys across every axis on a multi-axis record without cross-axis interference', async () => {
+      const { entity: sourceOrg } = await createOrganization();
+      const { entity: targetOrg } = await createOrganization();
+      const { entity: sourceIntegration } = await createIntegration(
+        { ownerModel: 'Organization', role: 'admin' },
+        { organization: sourceOrg },
+      );
+      const { entity: targetIntegration } = await createIntegration(
+        { ownerModel: 'Organization', role: 'admin' },
+        { organization: targetOrg },
+      );
+
+      const inquiryPseudoRecord: Record<string, unknown> = {
+        sourceModel: 'Integration',
+        sourceIntegrationId: sourceIntegration.id,
+        targetModel: 'Integration',
+        targetIntegrationId: targetIntegration.id,
+      };
+      await injectAncestorOwnerKeys('Inquiry', inquiryPseudoRecord);
+
+      expect(inquiryPseudoRecord).toMatchObject({
+        sourceModel: 'Integration',
+        sourceIntegrationId: sourceIntegration.id,
+        sourceOrganizationId: sourceOrg.id,
+        sourceSpaceId: null,
+        sourceUserId: null,
+        targetModel: 'Integration',
+        targetIntegrationId: targetIntegration.id,
+        targetOrganizationId: targetOrg.id,
+        targetSpaceId: null,
+        targetUserId: null,
+      });
     });
   });
 

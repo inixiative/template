@@ -5,7 +5,7 @@
  * @uses none
  */
 
-import { keysHeldOnAxis } from '@template/db/registries/carriedOwnerKeys';
+import { keysHeldOnAxis } from '@template/db/registries/ancestorOwnerKeys';
 import {
   discriminatorDefault,
   discriminatorRequiresValue,
@@ -51,9 +51,9 @@ export const assertSelectedForeignKeys = (
       throw new Error(
         `${modelName} ${axis.field}=${String(value)} needs ${missing.join(', ')} — pass the ${String(value)}`,
       );
-    const carried = keysHeldOnAxis(modelName, axis, value);
+    const heldKeys = keysHeldOnAxis(modelName, axis, value);
     const stray = [...new Set(Object.values(foreignKeysByValue).flat())].filter(
-      (foreignKey) => foreignKey && !carried.includes(foreignKey) && fields[foreignKey] != null,
+      (foreignKey) => foreignKey && !heldKeys.includes(foreignKey) && fields[foreignKey] != null,
     );
     if (stray.length)
       throw new Error(
