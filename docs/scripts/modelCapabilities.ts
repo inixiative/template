@@ -4,8 +4,8 @@
  * from the live Prisma field-map and capability registries.
  *
  * Usage:
- *   bun docs/scripts/modelCapabilities.ts          # write in place
- *   bun docs/scripts/modelCapabilities.ts --check  # exit 1 if out of date
+ *   bun run with test api bun docs/scripts/modelCapabilities.ts          # write in place
+ *   bun run with test api bun docs/scripts/modelCapabilities.ts --check  # exit 1 if out of date
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -168,7 +168,7 @@ if (import.meta.main) {
   if (checkOnly) {
     if (current !== next) {
       console.error(
-        'docs/claude/MODEL_CAPABILITIES.md is out of date. Run: bun docs/scripts/modelCapabilities.ts',
+        'docs/claude/MODEL_CAPABILITIES.md is out of date. Run: bun run with test api bun docs/scripts/modelCapabilities.ts',
       );
       process.exit(1);
     }
