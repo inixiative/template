@@ -1,61 +1,32 @@
-import { beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { useApplyThemeClassToDocument } from '@template/ui/hooks/useApplyThemeClassToDocument';
+import type { Theme } from '@template/ui/store/types/ui';
+import { cleanup, renderHook } from '@testing-library/react';
+
+const { classList } = document.documentElement;
 
 describe('useApplyThemeClassToDocument', () => {
-  const applyTheme = (theme: 'light' | 'dark' | 'system') => {
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-      return;
-    }
-
-    if (theme === 'light') {
-      document.documentElement.classList.remove('dark');
-    }
-  };
-
-  beforeEach(() => {
-    document.documentElement.classList.remove('dark');
+  afterEach(() => {
+    cleanup();
+    mock.restore();
+    classList.remove('dark');
   });
 
-  it('should add dark class when theme is dark', () => {
-    applyTheme('dark');
+  it('adds the dark class for dark and removes it for light', () => {
+    const { rerender } = renderHook(({ theme }) => useApplyThemeClassToDocument(theme), {
+      initialProps: { theme: 'dark' as Theme },
+    });
+    expect(classList.contains('dark')).toBe(true);
 
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    rerender({ theme: 'light' });
+    expect(classList.contains('dark')).toBe(false);
   });
 
-  it('should remove dark class when theme is light', () => {
-    document.documentElement.classList.add('dark');
-    applyTheme('light');
+  it.each([true, false])('takes the system preference for system (dark: %p)', (matches) => {
+    spyOn(window, 'matchMedia').mockReturnValue({ matches } as MediaQueryList);
+    classList.toggle('dark', !matches);
 
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-  });
-
-  it('should toggle dark class based on system preference when theme is system', () => {
-    const mockMatchMedia = (matches: boolean) => {
-      Object.defineProperty(window, 'matchMedia', {
-        writable: true,
-        value: () => ({
-          matches,
-          media: '(prefers-color-scheme: dark)',
-          onchange: null,
-          addListener: () => {},
-          removeListener: () => {},
-          addEventListener: () => {},
-          removeEventListener: () => {},
-          dispatchEvent: () => true,
-        }),
-      });
-    };
-
-    // Test with dark system preference
-    mockMatchMedia(true);
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.classList.toggle('dark', prefersDark);
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-
-    // Test with light system preference
-    mockMatchMedia(false);
-    const prefersLight = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.classList.toggle('dark', prefersLight);
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    renderHook(() => useApplyThemeClassToDocument('system'));
+    expect(classList.contains('dark')).toBe(matches);
   });
 });

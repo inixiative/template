@@ -1,51 +1,66 @@
-import { describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { useInfiniteScrollTrigger } from '@template/ui/hooks/useInfiniteScrollTrigger';
+import { cleanup, renderHook } from '@testing-library/react';
 
-describe('useInfiniteScrollTrigger — callback guards', () => {
-  it('calls onLoadMore when intersecting, hasMore, and not loading', () => {
+const realIntersectionObserver = globalThis.IntersectionObserver;
+
+describe('useInfiniteScrollTrigger', () => {
+  let observed: Set<Element>;
+  let report: (isIntersecting: boolean) => void;
+
+  beforeEach(() => {
+    observed = new Set();
+    globalThis.IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        report = (isIntersecting) =>
+          callback(
+            [{ isIntersecting }] as IntersectionObserverEntry[],
+            this as unknown as IntersectionObserver,
+          );
+      }
+      observe = (element: Element) => observed.add(element);
+      unobserve = (element: Element) => observed.delete(element);
+      disconnect = () => observed.clear();
+    } as unknown as typeof IntersectionObserver;
+  });
+
+  afterEach(() => {
+    cleanup();
+    globalThis.IntersectionObserver = realIntersectionObserver;
+  });
+
+  it('loads more only when the sentinel is in view, more exists and no load is running', () => {
     const onLoadMore = mock(() => {});
-    const hasMore = true;
-    const isLoading = false;
-    const isIntersecting = true;
+    const { rerender } = renderHook((props) => useInfiniteScrollTrigger({ onLoadMore, ...props }), {
+      initialProps: { hasMore: true, isLoading: false },
+    });
 
-    if (isIntersecting && hasMore && !isLoading) {
-      onLoadMore();
-    }
+    report(false);
+    rerender({ hasMore: false, isLoading: false });
+    report(true);
+    rerender({ hasMore: true, isLoading: true });
+    report(true);
+    expect(onLoadMore).not.toHaveBeenCalled();
 
+    rerender({ hasMore: true, isLoading: false });
+    report(true);
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
-  it('does not call onLoadMore when not intersecting', () => {
-    const onLoadMore = mock(() => {});
-    const isIntersecting = false;
+  it('observes the element that currently holds the ref, and nothing after unmount', () => {
+    const { result, unmount } = renderHook(() =>
+      useInfiniteScrollTrigger({ onLoadMore: () => {}, hasMore: true, isLoading: false }),
+    );
+    const [first, second] = [document.createElement('div'), document.createElement('div')];
 
-    if (isIntersecting && true && !false) {
-      onLoadMore();
-    }
+    result.current(first);
+    expect(observed.has(first)).toBe(true);
 
-    expect(onLoadMore).not.toHaveBeenCalled();
-  });
+    result.current(second);
+    expect(observed.has(first)).toBe(false);
+    expect(observed.has(second)).toBe(true);
 
-  it('does not call onLoadMore when hasMore is false', () => {
-    const onLoadMore = mock(() => {});
-    const hasMore = false;
-    const isIntersecting = true;
-
-    if (isIntersecting && hasMore && !false) {
-      onLoadMore();
-    }
-
-    expect(onLoadMore).not.toHaveBeenCalled();
-  });
-
-  it('does not call onLoadMore when already loading', () => {
-    const onLoadMore = mock(() => {});
-    const isLoading = true;
-    const isIntersecting = true;
-
-    if (isIntersecting && true && !isLoading) {
-      onLoadMore();
-    }
-
-    expect(onLoadMore).not.toHaveBeenCalled();
+    unmount();
+    expect(observed.size).toBe(0);
   });
 });
