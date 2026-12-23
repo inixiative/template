@@ -37,16 +37,19 @@ const validateComponentMjml = async (mjml: string): Promise<void> => {
     ]);
   }
 
-  let lastError: unknown;
+  let closest: MjmlValidationError | undefined;
+  let crash: unknown;
   for (const document of componentValidationDocuments(mjml)) {
     try {
       await validateMjml(document);
       return;
     } catch (error) {
-      lastError = error;
+      // why: mjml itself crashes on some elements placed in a parent they do not belong to.
+      if (!(error instanceof MjmlValidationError)) crash = error;
+      else if (!closest || error.issues.length < closest.issues.length) closest = error;
     }
   }
-  throw lastError;
+  throw closest ?? crash;
 };
 
 const depthFirstOrder = (inputs: EmailComponent[]): EmailComponent[] => {
