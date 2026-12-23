@@ -15,17 +15,13 @@ const firstRateLimit: MiddlewareHandler = async (_c, next) => next();
 const secondRateLimit: MiddlewareHandler = async (_c, next) => next();
 const routeOwnMiddleware: MiddlewareHandler = async (_c, next) => next();
 
-const prepareMiddlewareFor = (
-  args: Partial<RouteArgs>,
-  operation: RouteOperation = 'read',
-  operationId?: string,
-) => {
-  const resolved = resolveRouteArgs(operation, {
+const prepareMiddlewareFor = (args: Partial<RouteArgs>, operation: RouteOperation = 'read') => {
+  const routeArgs = resolveRouteArgs(operation, {
     model: Modules.organization,
     middleware: [routeOwnMiddleware],
     ...args,
   });
-  return prepareMiddleware(operationId ? { ...resolved, operationId } : resolved);
+  return prepareMiddleware(routeArgs);
 };
 
 describe('prepareMiddleware', () => {
@@ -52,20 +48,15 @@ describe('prepareMiddleware', () => {
 
   it('refuses route middleware on a deferred create route', () => {
     expect(() =>
-      prepareMiddlewareFor(
-        { submodel: Modules.contact, submodelPermission: 'create' },
-        'create',
-        'organizationCreateContact',
-      ),
+      prepareMiddlewareFor({ submodel: Modules.contact, submodelPermission: 'create' }, 'create'),
     ).toThrow('deferred create routes cannot declare route middleware');
   });
 
   it('refuses top-level permission: create when the route loads an :id resource', () => {
     expect(() =>
       prepareMiddlewareFor(
-        { permission: 'create', middleware: undefined },
+        { action: 'duplicate', permission: 'create', middleware: undefined },
         'action',
-        'organizationDuplicate',
       ),
     ).toThrow("permission 'create' cannot be checked on a loaded record; use submodelPermission");
   });

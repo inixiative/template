@@ -17,7 +17,7 @@ import { toEntitlementInput } from '@template/permissions';
 import { createPermissions } from '@template/permissions/client';
 import { check, pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import { app } from '#/app';
-import { readRoute } from '#/lib/routeTemplates';
+import { resolveRouteArgs } from '#/lib/routeTemplates/utils/resolveRouteArgs';
 import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET } from '#/lib/utils/authProbe';
 import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
@@ -519,13 +519,13 @@ describe("pseudoRecordsBelowAnchor places a child under its owner along the owne
 
 describe('validateSubmodelPermission on a route with no submodel is a configuration error', () => {
   it('throws on the request', async () => {
-    const route = readRoute({
+    const routeArgs = resolveRouteArgs('read', {
       model: Modules.organization,
       public: true,
       responseSchema: z.object({}),
     });
     const context = {
-      get: (key: string) => (key === 'routeArgs' ? route : undefined),
+      get: (key: string) => (key === 'routeArgs' ? routeArgs : undefined),
     } as unknown as Parameters<ReturnType<typeof validateSubmodelPermission>>[0];
     await expect(validateSubmodelPermission('read')(context, async () => {})).rejects.toThrow(
       'pseudoRecordOfSubmodel needs a route with a model submodel',

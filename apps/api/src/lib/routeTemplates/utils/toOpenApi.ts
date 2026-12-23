@@ -6,7 +6,7 @@
  */
 import type { RouteConfig } from '@hono/zod-openapi';
 import { omit } from 'lodash-es';
-import type { ResolvedRouteArgs, RouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
+import type { ResolvedRouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
 import {
   AUTHORIZATION_KEYS,
   AUTHORIZATION_OPENAPI_EXTENSIONS,
@@ -14,7 +14,7 @@ import {
 } from '#/lib/routeTemplates/utils/routeAuthorization';
 import { selfAuthorizedRoutes } from '#/modules/selfAuthorizedRoutes';
 
-type BuilderOnlyKey = Exclude<keyof RouteArgs | keyof ResolvedRouteArgs, keyof RouteConfig>;
+type BuilderOnlyKey = Exclude<keyof ResolvedRouteArgs, keyof RouteConfig>;
 type ForbidKey = keyof RouteForbid;
 
 const FORBID_OPENAPI_EXTENSIONS = {
@@ -26,7 +26,7 @@ const FORBID_OPENAPI_EXTENSIONS = {
 
 const FORBID_KEYS = Object.keys(FORBID_OPENAPI_EXTENSIONS) as readonly ForbidKey[];
 
-// why: exhaustive against RouteArgs so newly added builder options cannot leak into OpenAPI
+// why: exhaustive against ResolvedRouteArgs so newly added builder options cannot leak into OpenAPI
 const BUILDER_ONLY_MAP = {
   model: true,
   submodel: true,
@@ -40,7 +40,6 @@ const BUILDER_ONLY_MAP = {
   queryRefinement: true,
   paramsRefinement: true,
   sanitizeKeys: true,
-  skipId: true,
   many: true,
   paginate: true,
   admin: true,
@@ -62,7 +61,8 @@ const BUILDER_ONLY_MAP = {
 const BUILDER_ONLY_KEYS = Object.keys(BUILDER_ONLY_MAP) as readonly BuilderOnlyKey[];
 
 export const toOpenApi = <
-  T extends RouteConfig & Pick<RouteArgs, 'forbid' | 'requireRecentTwoFactor' | AuthorizationKey>,
+  T extends RouteConfig &
+    Pick<ResolvedRouteArgs, 'forbid' | 'requireRecentTwoFactor' | AuthorizationKey>,
 >(
   route: T,
 ): Omit<T, BuilderOnlyKey> => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { z } from '@hono/zod-openapi';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteOperation } from '#/lib/routeTemplates/types';
 import { resolveRouteArgs } from '#/lib/routeTemplates/utils/resolveRouteArgs';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
 import { validateRoute } from '#/lib/routeTemplates/utils/validateRoute';
@@ -14,13 +14,18 @@ const routeAuthorizationMiddlewareFor = (args: Partial<RouteArgs>) =>
 
 const validateRouteFor = (
   args: Partial<RouteArgs>,
-  operationId = 'organizationRead',
-  skipId = true,
-) =>
-  validateRoute({
-    ...resolveRouteArgs('read', { model: Modules.organization, skipId, ...args }),
-    operationId,
+  operation: RouteOperation = 'read',
+  operationIdOverride?: string,
+) => {
+  const routeArgs = resolveRouteArgs(operation, {
+    model: Modules.organization,
+    skipId: true,
+    ...args,
   });
+  return validateRoute(
+    operationIdOverride ? { ...routeArgs, operationId: operationIdOverride } : routeArgs,
+  );
+};
 
 describe('routeAuthorizationMiddleware', () => {
   it('returns one validator middleware for permission', () => {
@@ -100,7 +105,7 @@ describe('validateRoute', () => {
     expect(() =>
       validateRouteFor(
         { model: Modules.me, permission: 'create', bodySchema: z.object({ name: z.string() }) },
-        'meCreate',
+        'create',
       ),
     ).toThrow("meCreate: permission 'create' requires a model accessor");
 
@@ -111,7 +116,7 @@ describe('validateRoute', () => {
           submodelPermission: 'create',
           bodySchema: z.object({ name: z.string() }),
         },
-        'organizationCreateMe',
+        'create',
       ),
     ).toThrow("organizationCreateMe: submodelPermission 'create' requires a model accessor");
 
@@ -122,7 +127,7 @@ describe('validateRoute', () => {
           permission: 'create',
           bodySchema: z.object({ label: z.string() }),
         },
-        'organizationCreateContact',
+        'create',
       ),
     ).toThrow(
       "organizationCreateContact: permission 'create' cannot be checked on a loaded record; use submodelPermission",
@@ -170,8 +175,13 @@ describe('validateRoute', () => {
     ).toThrow('mutually exclusive');
     expect(() =>
       validateRouteFor(
-        { permission: 'read', selfAuthorized: 'projectCreateProjectIntegration' },
-        'projectCreateProjectIntegration',
+        {
+          model: Modules.project,
+          submodel: Modules.projectIntegration,
+          permission: 'read',
+          selfAuthorized: 'projectCreateProjectIntegration',
+        },
+        'create',
       ),
     ).toThrow('mutually exclusive');
   });
@@ -196,16 +206,16 @@ describe('validateRoute', () => {
 
   it('refuses a selfAuthorized value that is not registered or is a prototype key', () => {
     expect(() =>
-      validateRouteFor({ selfAuthorized: 'notARealRoute' as never }, 'notARealRoute'),
+      validateRouteFor({ selfAuthorized: 'notARealRoute' as never }, 'read', 'notARealRoute'),
     ).toThrow('not registered in selfAuthorizedRoutes');
-    expect(() => validateRouteFor({ selfAuthorized: 'toString' as never }, 'toString')).toThrow(
-      'not registered in selfAuthorizedRoutes',
-    );
+    expect(() =>
+      validateRouteFor({ selfAuthorized: 'toString' as never }, 'read', 'toString'),
+    ).toThrow('not registered in selfAuthorizedRoutes');
   });
 
   it('refuses a selfAuthorized value that does not match the route operationId', () => {
     expect(() =>
-      validateRouteFor({ selfAuthorized: 'projectCreateProjectIntegration' }, 'organizationRead'),
+      validateRouteFor({ selfAuthorized: 'projectCreateProjectIntegration' }, 'read'),
     ).toThrow("must match operationId 'organizationRead'");
   });
 });

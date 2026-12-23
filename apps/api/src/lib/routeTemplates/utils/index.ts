@@ -1,4 +1,3 @@
-export { buildOperationId } from '#/lib/routeTemplates/utils/buildOperationId';
 export { buildRequest } from '#/lib/routeTemplates/utils/buildRequest';
 export { buildResponses } from '#/lib/routeTemplates/utils/buildResponses';
 export { buildRoutePath } from '#/lib/routeTemplates/utils/buildRoutePath';

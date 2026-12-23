@@ -5,18 +5,16 @@ import { routeTwoFactorMiddleware } from '#/lib/routeTemplates/utils/routeTwoFac
 import { validateRouteTwoFactor } from '#/lib/routeTemplates/utils/validateRouteTwoFactor';
 import { Modules } from '#/modules/modules';
 
-const resolvedFor = (args: Partial<RouteArgs>, operationId = 'organizationRead') => ({
-  ...resolveRouteArgs('read', { model: Modules.organization, ...args }),
-  operationId,
-});
+const routeArgsFor = (args: Partial<RouteArgs>) =>
+  resolveRouteArgs('read', { model: Modules.organization, ...args });
 
 describe('routeTwoFactorMiddleware & validateRouteTwoFactor', () => {
   it('returns no middleware when requireRecentTwoFactor is omitted', () => {
-    expect(routeTwoFactorMiddleware(resolvedFor({ permission: 'read' }))).toEqual([]);
+    expect(routeTwoFactorMiddleware(routeArgsFor({ permission: 'read' }))).toEqual([]);
   });
 
   it('returns one middleware when requireRecentTwoFactor: true is paired with forbid.tokens', () => {
-    const routeArgs = resolvedFor({
+    const routeArgs = routeArgsFor({
       forbid: { tokens: true },
       permission: 'read',
       requireRecentTwoFactor: true,
@@ -28,7 +26,7 @@ describe('routeTwoFactorMiddleware & validateRouteTwoFactor', () => {
   it('refuses invalid requireRecentTwoFactor values', () => {
     expect(() =>
       validateRouteTwoFactor(
-        resolvedFor({
+        routeArgsFor({
           forbid: { tokens: true },
           permission: 'read',
           requireRecentTwoFactor: false as never,
@@ -37,7 +35,7 @@ describe('routeTwoFactorMiddleware & validateRouteTwoFactor', () => {
     ).toThrow('requireRecentTwoFactor must be true');
     expect(() =>
       validateRouteTwoFactor(
-        resolvedFor({
+        routeArgsFor({
           forbid: { tokens: true },
           permission: 'read',
           requireRecentTwoFactor: undefined,
@@ -49,7 +47,7 @@ describe('routeTwoFactorMiddleware & validateRouteTwoFactor', () => {
   it('refuses requireRecentTwoFactor combined with public, internal, forbid.jwt, or missing forbid.tokens', () => {
     expect(() =>
       validateRouteTwoFactor(
-        resolvedFor({
+        routeArgsFor({
           forbid: { tokens: true },
           public: true,
           requireRecentTwoFactor: true,
@@ -58,7 +56,7 @@ describe('routeTwoFactorMiddleware & validateRouteTwoFactor', () => {
     ).toThrow('requireRecentTwoFactor cannot be combined with public');
     expect(() =>
       validateRouteTwoFactor(
-        resolvedFor({
+        routeArgsFor({
           forbid: { tokens: true },
           internal: true,
           requireRecentTwoFactor: true,
@@ -67,7 +65,7 @@ describe('routeTwoFactorMiddleware & validateRouteTwoFactor', () => {
     ).toThrow('requireRecentTwoFactor cannot be combined with internal');
     expect(() =>
       validateRouteTwoFactor(
-        resolvedFor({
+        routeArgsFor({
           forbid: { tokens: true, jwt: true },
           permission: 'read',
           requireRecentTwoFactor: true,
@@ -76,7 +74,7 @@ describe('routeTwoFactorMiddleware & validateRouteTwoFactor', () => {
     ).toThrow('requireRecentTwoFactor cannot be combined with forbid.jwt');
     expect(() =>
       validateRouteTwoFactor(
-        resolvedFor({
+        routeArgsFor({
           permission: 'read',
           requireRecentTwoFactor: true,
         }),

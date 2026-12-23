@@ -37,33 +37,16 @@ describe('buildRoutePath', () => {
     ).toBe('/redact');
   });
 
-  it('computes hasId consistently across create, read, update, delete, and action', () => {
-    expect(resolveRouteArgs('create', { model: Modules.organization }).hasId).toBe(false);
+  it('includes the submodel on single delete and omits {id} on top-level many actions', () => {
     expect(
-      resolveRouteArgs('create', { model: Modules.organization, submodel: Modules.contact }).hasId,
-    ).toBe(true);
+      buildRoutePath(
+        resolveRouteArgs('delete', { model: Modules.organization, submodel: Modules.contact }),
+      ),
+    ).toBe('/{id}/contact');
     expect(
-      resolveRouteArgs('create', {
-        model: Modules.me,
-        submodel: Modules.contact,
-        skipId: true,
-      }).hasId,
-    ).toBe(false);
-    expect(resolveRouteArgs('read', { model: Modules.organization }).hasId).toBe(true);
-    expect(resolveRouteArgs('read', { model: Modules.organization, many: true }).hasId).toBe(false);
-    expect(
-      resolveRouteArgs('read', {
-        model: Modules.organization,
-        submodel: Modules.contact,
-        many: true,
-      }).hasId,
-    ).toBe(true);
-    expect(resolveRouteArgs('delete', { model: Modules.organization }).hasId).toBe(true);
-    expect(resolveRouteArgs('delete', { model: Modules.organization, many: true }).hasId).toBe(
-      false,
-    );
-    expect(
-      resolveRouteArgs('action', { model: Modules.organization, action: 'sync', many: true }).hasId,
-    ).toBe(false);
+      buildRoutePath(
+        resolveRouteArgs('action', { model: Modules.organization, action: 'sync', many: true }),
+      ),
+    ).toBe('/sync');
   });
 });

@@ -7,9 +7,7 @@
 import pluralize from 'pluralize';
 import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 
-export const buildRoutePath = (
-  routeArgs: Pick<ResolvedRouteArgs, 'hasId' | 'submodel' | 'action' | 'many' | 'operation'>,
-): string => {
+export const buildRoutePath = (routeArgs: ResolvedRouteArgs): string => {
   const { hasId, submodel, action, many = false, operation } = routeArgs;
 
   const parts: string[] = [''];
