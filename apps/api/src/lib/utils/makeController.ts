@@ -2,14 +2,16 @@
  * @atlas
  * @kind constructor, utils
  * @partOf primitive:routeTemplates
- * @uses none
+ * @uses primitive:authz
  * @constructs controller
  */
 import type { RouteConfig, RouteHandler } from '@hono/zod-openapi';
 import type { Env, TypedResponse } from 'hono';
 import { ZodError, type ZodType, z } from 'zod';
+import { validateDeferredCreatePermission } from '#/lib/permissions/validateDeferredCreatePermission';
 import type { ResponseMetadata } from '#/lib/routeTemplates/responseMetadata';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
+import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
 import { isAuthProbe } from '#/lib/utils/authProbe';
 import type { AppEnv } from '#/types/appEnv';
 
@@ -81,6 +83,8 @@ type ValidatedRequest = { valid: (target: 'json' | 'query' | 'param') => unknown
 // Extract the context type from RouteHandler
 type RouteContext<R extends RouteConfig, E extends Env> = Parameters<RouteHandler<R, E>>[0];
 
+export const CONTROLLER_ROUTE = Symbol('controllerRoute');
+
 export const makeController = <
   R extends RouteConfig,
   T200 = ResponseDataFor<R, 200>,
@@ -95,6 +99,7 @@ export const makeController = <
   const { bodyRefinement, queryRefinement, paramsRefinement } = route as RefinableRoute;
   if (bodyRefinement && !route.request?.body)
     throw new Error('bodyRefinement requires a JSON body schema');
+  const deferredAuthorization = deferredCreateAuthorization(route);
   const requestRefinements = (
     [
       ['json', bodyRefinement],
@@ -106,16 +111,19 @@ export const makeController = <
   );
 
   const impl = async (c: RouteContext<R, AppEnv>) => {
-    // WS subscribe probe: reaching the controller means every auth middleware passed —
-    // answer without running the handler.
-    if (isAuthProbe(c)) return c.body(null, 204) as unknown as TypedResponse;
-
     for (const { target, schema } of requestRefinements) {
       if (target === 'json' && !c.req.header('content-type')) continue;
       const value = (c.req as ValidatedRequest).valid(target);
       const result = await (Array.isArray(value) ? z.array(schema) : schema).safeParseAsync(value);
       if (!result.success) throw result.error;
     }
+
+    if (deferredAuthorization) {
+      const validatedInput = (c.req as ValidatedRequest).valid(deferredAuthorization.inputTarget);
+      await validateDeferredCreatePermission(c, deferredAuthorization, validatedInput);
+    }
+
+    if (isAuthProbe(c)) return c.body(null, 204) as unknown as TypedResponse;
 
     const statusCodes = Object.keys(route.responses || {}).map(Number);
     const responders: ResponderBag = {};
@@ -161,6 +169,7 @@ export const makeController = <
     return handler(c, typedResponders);
   };
 
+  (impl as unknown as Record<symbol, unknown>)[CONTROLLER_ROUTE] = route;
   return impl as unknown as RouteHandler<R, AppEnv>;
 };
 

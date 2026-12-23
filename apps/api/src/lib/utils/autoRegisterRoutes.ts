@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import type { OpenAPIHono, RouteConfig } from '@hono/zod-openapi';
 import { log } from '@template/shared/logger';
 import { toOpenApi } from '#/lib/routeTemplates/utils';
+import { CONTROLLER_ROUTE } from '#/lib/utils/makeController';
 import type { AppEnv } from '#/types/appEnv';
 
 const routeFilePrefix = (options?: { admin?: boolean; internal?: boolean }) => {
@@ -55,12 +56,17 @@ export const autoRegisterRoutes = async (
     const routeModule = await import(`${routesDir}/${file}`);
     const controllerModule = await import(`${controllersDir}/${file}`);
 
-    const route = routeModule.default || routeModule[`${baseName}Route`];
-    const controller = controllerModule.default || controllerModule[`${baseName}Controller`];
+    const route = routeModule[`${baseName}Route`];
+    const controller = controllerModule[`${baseName}Controller`];
 
     if (!route || !controller) {
       log.warn(`Skipping ${baseName}: route or controller not found`);
       continue;
+    }
+    if ((controller as Record<symbol, unknown>)[CONTROLLER_ROUTE] !== route) {
+      throw new Error(
+        `${baseName}Controller must be built with makeController(${baseName}Route, handler)`,
+      );
     }
     if (mountedByHand.has(routeKey(route))) continue;
 
