@@ -21,7 +21,7 @@ import { validateDependents } from '@template/email/render/validateDependents';
 import type { EmailLens } from '@template/email/rules/emailLens';
 import { emptyRowFor } from '@template/email/rules/emptyRowFor';
 import { contentReferenceScopes } from '@template/email/rules/ruleReferences';
-import { assertValidConditions } from '@template/email/validations/validateConditions';
+import { validateConditions } from '@template/email/validations/validateConditions';
 import type { RuleReference } from '@template/shared/rules';
 import { referenceKey } from '@template/shared/rules';
 import mjml2html from 'mjml';
@@ -113,8 +113,8 @@ export const renderEmailDraft = async (input: EmailDraftInput): Promise<Rendered
   const lens = input.slug
     ? await fetchStoredLensAndBuildEmailLens(input.slug, owner)
     : emailLensFor(undefined, owner);
-  assertValidConditions(input.mjml, { lens });
-  if (input.subject) assertValidConditions(input.subject, { isSubject: true, lens });
+  validateConditions(input.mjml, { lens });
+  if (input.subject) validateConditions(input.subject, { isSubject: true, lens });
   const variables = sampleVariables(lens);
 
   const renderWarnings: string[] = [];

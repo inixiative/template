@@ -18,7 +18,7 @@ import { walkConditionTree } from '@template/email/rules/walkConditionTree';
 import { collectContextPathRoots } from '@template/email/validations/validateConditions/collectContextPathRoots';
 import type { ConditionNode } from '@template/email/validations/validateConditions/types';
 
-export const validateFieldRoots = (
+export const collectFieldRootIssues = (
   rule: Condition,
   lens: EmailLens | undefined,
   bindingScope: BindingChain,

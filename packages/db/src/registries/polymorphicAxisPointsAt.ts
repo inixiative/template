@@ -102,7 +102,7 @@ export const polymorphicKeyColumn = (
   );
 };
 
-export const polymorphicKeyColumnOrThrow = (
+export const requiredPolymorphicKeyColumn = (
   model: ModelName,
   axisField: string,
   value: string,

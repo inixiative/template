@@ -316,7 +316,7 @@ Env schema validates:
 
 ### Validation Rules
 
-For each model → key in the registry it compares the env version with the versions in the database and returns `{ valid, errors }` (it doesn't throw):
+For each model → key in the registry it compares the env version with the versions in the database and throws one error listing every problem it finds:
 
 - Missing `{PREFIX}_ENCRYPTION_VERSION` / `_KEY_CURRENT`, or a non-integer version
 - Version > 1 without `_KEY_PREVIOUS`; current and previous keys identical
@@ -327,7 +327,7 @@ For each model → key in the registry it compares the env version with the vers
 
 ### Wiring It (not built)
 
-The intended shape is a pre-deploy step that runs `validateEncryptionVersions` against the target database and fails the deploy when `valid` is false — part of the deploy pipeline that doesn't exist yet ([CICD.md](CICD.md)).
+The intended shape is a pre-deploy step that runs `validateEncryptionVersions` against the target database and fails the deploy when it throws — part of the deploy pipeline that doesn't exist yet ([CICD.md](CICD.md)).
 
 ---
 

@@ -9,7 +9,7 @@ import {
   isAccessorName,
   polymorphicAxis,
   relationsOfModel,
-  relationToOwnerOrThrow,
+  relationToOwner,
   sideKeyColumns,
   toModelName,
 } from '@template/db';
@@ -944,7 +944,7 @@ describe('deferred create authorization', () => {
 
         const submodelName = toModelName(deferredAuthorization.model);
         const ownerModelName = toModelName(ownerModule);
-        const { relation, axisField } = relationToOwnerOrThrow(submodelName, ownerModelName);
+        const { relation, axisField } = relationToOwner(submodelName, ownerModelName);
 
         const forbiddenColumns = new Set<string>();
         if (axisField) {

@@ -26,7 +26,7 @@ Every name the diff adds or changes is read against `docs/claude/NAMING.md` § T
 
 - Look up the vocabulary first: the verb table, the field vocabulary, the side names, and the library's `docs/VERBS.md` for anything that is a library operation. Use the word that already means this; add a row only when the operation is genuinely new, and say so in the PR.
 - Look up the name: search for the concept. If the codebase already has a name for this thing, use it; a second name for one concept is the same failure as a second implementation.
-- Read the name as a short sentence: does it say what the code does, to what, and that it does I/O, throws or writes? Rename anything that describes its mechanism, uses a vague metaphor (`stamp`), uses generic filler (`item`, `data`, `helper`) when an actual model or column name exists (`projectIntegration`, `projectIntegrationResource`, `deletedAt`), or says something the code does not do.
+- Read the name as a short sentence: does it say what the code does, to what, and that it does I/O or writes? Rename anything that describes its mechanism, uses a vague metaphor (`stamp`), uses generic filler (`item`, `data`, `helper`) when an actual model or column name exists (`projectIntegration`, `projectIntegrationResource`, `deletedAt`), or says something the code does not do.
 - Retired names stay retired: when a rename lands, the old name may not come back in code or docs.
 
 ## 3. Adversarial review

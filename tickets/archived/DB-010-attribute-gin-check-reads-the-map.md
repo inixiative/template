@@ -1,6 +1,6 @@
 # DB-010: Read the attribute GIN index from the generated map
 
-**Status**: 🆕 Not Started
+**Status**: ✅ Done (2026-12-23): one check per value column, read from the map. It also stops taking the trigram index on `valueText` for its ordinary one.
 **Assignee**: Unassigned
 **Priority**: Low
 **Created**: 2026-12-23

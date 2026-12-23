@@ -183,4 +183,17 @@ describe('validateEmailTemplateSave (dry run) & saveEmailComponent (nested + inh
       ),
     ).rejects.toThrow(DependentTemplateError);
   });
+
+  it('names what is wrong with a bad component, not the parents it was tried in', async () => {
+    for (const mjml of [
+      '<mj-text bogus="1">Hi</mj-text>',
+      '<mj-column bogus="1"><mj-text>Hi</mj-text></mj-column>',
+    ]) {
+      await expect(
+        saveEmailComponent({ slug: slug('bad-mjml'), mjml, ownerModel: 'default' }),
+      ).rejects.toThrow(
+        /^Invalid MJML:\n {2}line 1, mj-(text|column): Attribute bogus is illegal$/,
+      );
+    }
+  });
 });

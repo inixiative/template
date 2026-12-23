@@ -12,7 +12,7 @@ import {
 } from '@template/email/render/conditionParser';
 import type { BindingChain } from '@template/email/rules/resolveBindingPath';
 
-export const validateEachAttributes = (
+export const collectEachAttributeIssues = (
   block: {
     as?: string;
     asMissing?: boolean;

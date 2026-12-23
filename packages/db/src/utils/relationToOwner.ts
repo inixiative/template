@@ -10,7 +10,7 @@ import type { ModelName } from '@template/db/utils/modelNames';
 import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
 
 /** The relation a child reaches its owner through, and the axis naming the owner's kind when it is polymorphic. */
-export const relationToOwnerOrThrow = (
+export const relationToOwner = (
   child: ModelName,
   owner: ModelName,
 ): { relation: string; axisField?: string } => {

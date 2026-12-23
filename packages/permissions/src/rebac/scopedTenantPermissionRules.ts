@@ -44,7 +44,7 @@ type ScopedTenantPermissionRulesOptions = {
   onInvalidTenantPermissionRule?: (info: InvalidTenantPermissionRule) => void;
 };
 
-const reportOrThrowInvalidTenantPermissionRule = (
+const handleInvalidTenantPermissionRule = (
   options: ScopedTenantPermissionRulesOptions,
   info: InvalidTenantPermissionRule,
 ) => {
@@ -72,8 +72,8 @@ const addScopedTenantRulesForResource = (
   ];
 
   for (const [action, rule] of Object.entries(extendableRules)) {
-    const reportOrThrowRuleIssue = (message: string) =>
-      reportOrThrowInvalidTenantPermissionRule(options, {
+    const handleInvalidRule = (message: string) =>
+      handleInvalidTenantPermissionRule(options, {
         tenantModel: tenant.model,
         tenantId: tenant.id,
         resource,
@@ -83,7 +83,7 @@ const addScopedTenantRulesForResource = (
 
     const sideIssue = reasonRuleIsOffItsOwnSide(tenant.model, resource, rule);
     if (sideIssue) {
-      reportOrThrowRuleIssue(sideIssue);
+      handleInvalidRule(sideIssue);
       continue;
     }
 
@@ -110,7 +110,7 @@ const addScopedTenantRulesForResource = (
       }
     }
     if (validationIssue) {
-      reportOrThrowRuleIssue(validationIssue);
+      handleInvalidRule(validationIssue);
       continue;
     }
 
@@ -139,7 +139,7 @@ export const scopedTenantPermissionRules = (
     if (extendableActions.size === 0) continue;
 
     if (!isPlainObject(tenant.tenantPermissionRules)) {
-      reportOrThrowInvalidTenantPermissionRule(options, {
+      handleInvalidTenantPermissionRule(options, {
         tenantModel: tenant.model,
         tenantId: tenant.id,
         resource,
@@ -152,7 +152,7 @@ export const scopedTenantPermissionRules = (
     const rulesForResource = (tenant.tenantPermissionRules as Record<string, unknown>)[resource];
     if (rulesForResource == null) continue;
     if (!isPlainObject(rulesForResource)) {
-      reportOrThrowInvalidTenantPermissionRule(options, {
+      handleInvalidTenantPermissionRule(options, {
         tenantModel: tenant.model,
         tenantId: tenant.id,
         resource,

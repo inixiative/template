@@ -4,7 +4,7 @@
  * @partOf feature:inquiry, feature:files
  * @uses infrastructure:prisma
  */
-import { db, polymorphicKeyColumnOrThrow, rowPolymorphicAxisPointsAt } from '@template/db';
+import { db, requiredPolymorphicKeyColumn, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
 import { InquiryResourceModel } from '@template/db/generated/client/enums';
 import { isContainerKind } from '@template/shared/artifact';
@@ -54,7 +54,7 @@ const fetchOwnerOf = async ({ model, id }: Party): Promise<OwnedArtifact> => {
   }
   return ownerColumns({
     ownerModel: model,
-    [polymorphicKeyColumnOrThrow('Artifact', 'ownerModel', model)]: id,
+    [requiredPolymorphicKeyColumn('Artifact', 'ownerModel', model)]: id,
   });
 };
 
@@ -76,7 +76,11 @@ const validateTransferableArtifact = (
 
 const grantSourceRead = async (artifactId: string, source: Party) => {
   const bindingType = 'tracking' as const;
-  const resourceKey = polymorphicKeyColumnOrThrow('ResourceBinding', 'resourceModel', source.model);
+  const resourceKey = requiredPolymorphicKeyColumn(
+    'ResourceBinding',
+    'resourceModel',
+    source.model,
+  );
   const existingBinding = await db.resourceBinding.findFirst({
     where: {
       sourceModel: 'Artifact',
@@ -102,7 +106,7 @@ const grantSourceRead = async (artifactId: string, source: Party) => {
       artifactId,
       granteeModel: source.model,
       role: 'viewer',
-      [polymorphicKeyColumnOrThrow('ArtifactPermission', 'granteeModel', source.model)]: source.id,
+      [requiredPolymorphicKeyColumn('ArtifactPermission', 'granteeModel', source.model)]: source.id,
     },
   });
 };

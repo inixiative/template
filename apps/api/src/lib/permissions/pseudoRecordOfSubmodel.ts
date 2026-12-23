@@ -9,7 +9,7 @@ import {
   emptySideKeyColumns,
   isAccessorName,
   polymorphicAxis,
-  relationToOwnerOrThrow,
+  relationToOwner,
   resourceOfModel,
   toModelName,
 } from '@template/db';
@@ -33,7 +33,7 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
 
   const submodelName = toModelName(submodel);
   const ownerModel = toModelName(ownerType);
-  const { relation, axisField } = relationToOwnerOrThrow(submodelName, ownerModel);
+  const { relation, axisField } = relationToOwner(submodelName, ownerModel);
   const [pseudoRecord] = pseudoRecordsBelowAnchor(
     schemaMap,
     resourceOfModel(submodel),

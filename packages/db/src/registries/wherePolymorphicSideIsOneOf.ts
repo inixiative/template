@@ -5,7 +5,7 @@
  * @uses none
  */
 import { polymorphicAxis } from '@template/db/registries/falsePolymorphism';
-import { polymorphicKeyColumnOrThrow } from '@template/db/registries/polymorphicAxisPointsAt';
+import { requiredPolymorphicKeyColumn } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { castArray } from '@template/shared/utils/castArray';
 import type { ModelRow } from '@template/shared/utils/modelRow';
@@ -19,7 +19,7 @@ export type PolymorphicSideMatch = ModelRow | { ownerKeys: OwnerKeys };
 
 const ownerKeysArm = (model: ModelName, sideField: string, ownerKeys: OwnerKeys) =>
   mapValues(
-    mapKeys(ownerKeys, (_, keyModel) => polymorphicKeyColumnOrThrow(model, sideField, keyModel)),
+    mapKeys(ownerKeys, (_, keyModel) => requiredPolymorphicKeyColumn(model, sideField, keyModel)),
     (id) => id ?? null,
   );
 
@@ -33,7 +33,7 @@ const sideArms = (model: ModelName, sideField: string, matches: PolymorphicSideM
   }
   const rowArms = [...idsByModel].map(([rowModel, ids]) => ({
     [sideField]: rowModel,
-    [dualPolymorphismId ?? polymorphicKeyColumnOrThrow(model, sideField, rowModel)]: {
+    [dualPolymorphismId ?? requiredPolymorphicKeyColumn(model, sideField, rowModel)]: {
       in: [...ids],
     },
   }));
