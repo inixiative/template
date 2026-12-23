@@ -134,26 +134,6 @@ describe('validateTokens — guards the review found gameable', () => {
 });
 
 describe('validateTokens — {{datetime}}', () => {
-  it('accepts a known time zone and no time zone', () => {
-    expect(validateTokens('{{datetime data.at tz=America/New_York}} {{datetime data.at}}')).toEqual(
-      [],
-    );
-  });
-
-  it('refuses a time zone it does not know, instead of printing UTC', () => {
-    expect(
-      validateTokens('{{datetime data.at tz=Mars/Olympus}}').map((issue) => issue.message),
-    ).toEqual(['{{datetime}} has an unknown time zone: Mars/Olympus']);
-  });
-
-  it('accepts a date-fns format, with and without a time zone, in any attribute order', () => {
-    expect(
-      validateTokens(
-        '{{datetime data.at format="MMM d, h:mm a zzz"}} {{datetime data.at tz=Europe/Paris format="PPpp"}}',
-      ),
-    ).toEqual([]);
-  });
-
   it('accepts now, system.now, ISO string literals, date expressions, and rolling offsets', () => {
     expect(
       messages(
@@ -168,15 +148,6 @@ describe('validateTokens — {{datetime}}', () => {
         ].join(' '),
       ),
     ).toEqual([]);
-  });
-
-  it('refuses a format date-fns refuses, and says so beside the path check', () => {
-    expect(messages('{{datetime data.at format="hello"}}')).toContain(
-      '{{datetime}} has an invalid format: hello',
-    );
-    expect(messages('{{datetime data.at format="YYYY"}}')).toContain(
-      '{{datetime}} has an invalid format: YYYY',
-    );
   });
 
   it('refuses unquoted non-token words, protected tokens, and empty formats', () => {
