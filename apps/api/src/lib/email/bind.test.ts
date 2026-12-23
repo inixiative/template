@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
+import { emailTemplateRegistry } from '@template/email/registry/emailTemplateRegistry';
 import { bindLens } from '#/lib/email/bindLens';
 import { bindWhere } from '#/lib/email/bindWhere';
-import { emailTemplateRegistry } from '#/lib/email/emailTemplateRegistry';
 import { senderFromEntityFields } from '#/lib/email/senderFromEntityFields';
 
 const inquiry = emailTemplateRegistry['inquiry-invite-organization-user'];

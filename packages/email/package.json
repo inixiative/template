@@ -11,6 +11,8 @@
     "./errors": "./src/errors/index.ts",
     "./errors/*": "./src/errors/*.ts",
     "./preflight": "./src/preflight/index.ts",
+    "./registry": "./src/registry/index.ts",
+    "./registry/*": "./src/registry/*.ts",
     "./render": "./src/render/index.ts",
     "./rules": "./src/rules/index.ts",
     "./targeting": "./src/targeting/index.ts",

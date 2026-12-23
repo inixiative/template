@@ -15,8 +15,6 @@ import { get, parseSuccessBody, post } from '#tests/utils/request';
 const CLEAN =
   '<mjml><mj-head><mj-preview>Your account</mj-preview></mj-head><mj-body><mj-section><mj-column><mj-text>Hello</mj-text><mj-text><a href="{{system.unsubscribeUrl}}">Unsubscribe</a></mj-text></mj-column></mj-section></mj-body></mjml>';
 
-type LibraryRow = EmailTemplate & { ownership: 'own' | 'inherited' };
-
 const mount: MountFn[] = [(app) => app.route('/api/admin', adminRouter)];
 
 describe('platform email template routes', () => {
@@ -45,7 +43,7 @@ describe('platform email template routes', () => {
     ...overrides,
   });
 
-  it("lists each platform tier's own rows, never the other tier's", async () => {
+  it('lists all rows across owners by default and filters by ownerModel via searchFields', async () => {
     const defaultSlug = slug();
     const adminSlug = slug();
     await createEmailTemplate({
@@ -56,19 +54,36 @@ describe('platform email template routes', () => {
     });
     await createEmailTemplate({ slug: adminSlug, ownerModel: 'admin', locale: 'en', mjml: CLEAN });
 
+    const all = (
+      await parseSuccessBody<EmailTemplate[]>(
+        await superadminFetch(get('/api/admin/emailTemplate?pageSize=1000')),
+      )
+    ).data
+      .filter((row) => [defaultSlug, adminSlug].includes(row.slug))
+      .map((row) => [row.slug, row.ownerModel])
+      .sort();
+    expect(all).toEqual(
+      [
+        [defaultSlug, 'default'],
+        [adminSlug, 'admin'],
+      ].sort(),
+    );
+
     const listed = async (ownerModel: string) =>
       (
-        await parseSuccessBody<LibraryRow[]>(
+        await parseSuccessBody<EmailTemplate[]>(
           await superadminFetch(
-            get(`/api/admin/emailTemplate?ownerModel=${ownerModel}&pageSize=1000`),
+            get(
+              `/api/admin/emailTemplate?searchFields[ownerModel][equals]=${ownerModel}&pageSize=1000`,
+            ),
           ),
         )
       ).data
         .filter((row) => [defaultSlug, adminSlug].includes(row.slug))
-        .map((row) => [row.slug, row.ownerModel, row.ownership]);
+        .map((row) => [row.slug, row.ownerModel]);
 
-    expect(await listed('default')).toEqual([[defaultSlug, 'default', 'own']]);
-    expect(await listed('admin')).toEqual([[adminSlug, 'admin', 'own']]);
+    expect(await listed('default')).toEqual([[defaultSlug, 'default']]);
+    expect(await listed('admin')).toEqual([[adminSlug, 'admin']]);
   });
 
   it('lets a platform tier start a system email and refuses a second one at the slug', async () => {

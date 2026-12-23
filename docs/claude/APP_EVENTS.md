@@ -111,7 +111,7 @@ not supplied as `to`/`cc`/`bcc` on an event's email handoff.
 ## Email pipeline
 
 `deliverEmailHandoffs` enqueues `planEmailDeliveries` with the template, event name and binding data,
-using a deterministic planner job ID. The registry entry in `apps/api/src/lib/email/emailTemplateRegistry.ts`
+using a deterministic planner job ID. The registry entry in `packages/email/src/registry/emailTemplateRegistry.ts`
 defines the entity lens, sender, recipient rules, data lens and render policy.
 
 The planner resolves entity/sender/template ownership, hydrates recipients through the

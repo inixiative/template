@@ -4,8 +4,8 @@
  * @partOf feature:email
  * @uses none
  */
+import type { Sender } from '@template/email/registry/sender';
 import type { EmailLensOwner } from '@template/email/rules';
-import type { Sender } from '#/lib/email/sender';
 
 export const senderLensOwner = (sender: Sender): EmailLensOwner => {
   switch (sender.type) {

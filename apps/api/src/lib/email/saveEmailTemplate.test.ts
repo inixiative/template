@@ -8,7 +8,7 @@ import {
   createTag,
   createTagCategory,
 } from '@template/db/test';
-import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
+import { saveEmailTemplate } from '@template/email/render';
 import { expectRuleReferenceErrorDeadReferences } from '#tests/utils/deadReferences';
 
 const mjml = (content: string) =>
