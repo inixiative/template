@@ -8,9 +8,8 @@ import type { Prisma } from '@template/db';
 import type { IntegrationResource } from '@template/db/generated/client/client';
 import { IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
-import { makeError } from '#/lib/errors';
 import { assertTransition } from '#/lib/permissions/assertTransition';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { makeController } from '#/lib/utils/makeController';
 import { integrationCreateIntegrationResourceRoute } from '#/modules/integration/routes/integrationCreateIntegrationResource';
 import { validateIntegrationResource } from '#/modules/integration/validations/validateIntegrationResource';
@@ -51,15 +50,12 @@ export const integrationCreateIntegrationResourceController = makeController(
       );
       if (projectId) {
         const pair = { projectId, integrationResourceId: registered.id };
-        if (
-          !(await holdsOnRecord(
-            permix,
-            'projectIntegrationResource',
-            { id: '', ...pair },
-            'create',
-          ))
-        )
-          throw makeError({ status: 403, message: 'Access denied' });
+        await validateRecordPermission(
+          permix,
+          'projectIntegrationResource',
+          { id: '', ...pair },
+          'create',
+        );
         await db.withDeleted(() =>
           db.projectIntegrationResource.upsert({
             where: { projectId_integrationResourceId: pair },

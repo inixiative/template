@@ -4,15 +4,13 @@
  * @partOf feature:files
  * @uses infrastructure:prisma, primitive:authz
  */
-import type { Artifact, ArtifactPlacement } from '@template/db/generated/client/client';
+import type { Artifact } from '@template/db/generated/client/client';
 import { ArtifactKind } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { isRootKind } from '@template/shared/artifact';
 import { makeError } from '#/lib/errors';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
-import { sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
-import { validateArtifactCreateAtOwner } from '#/modules/artifact/validations/validateArtifactCreateAtOwner';
-import { validateArtifactPermission } from '#/modules/artifact/validations/validateArtifactPermission';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
+import { artifactPseudoRecord, sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
 import {
   isCustomPlacementAccess,
   type PlacementAccessInput,
@@ -45,27 +43,23 @@ export const validatePlacementPermissions = async (
 ): Promise<void> => {
   const isCustomAccess = mode === 'create' && isCustomPlacementAccess(container, access);
   if (mode === 'create' && isRootKind(container.kind)) {
-    await validateArtifactCreateAtOwner(permix, ArtifactKind.root, container);
+    await validateRecordPermission(
+      permix,
+      'artifact',
+      artifactPseudoRecord(ArtifactKind.root, container),
+      'create',
+    );
   }
   const containerAction = mode === 'manage' || isCustomAccess ? 'manage' : 'operate';
-  await validateArtifactPermission(permix, container, containerAction);
+  await validateRecordPermission(permix, 'artifact', container, containerAction);
   const sameOwner = sameArtifactOwner(artifact, container);
   if (!sameOwner && mode === 'delete') return;
-  await validateArtifactPermission(permix, artifact, sameOwner ? 'manage' : 'read');
+  await validateRecordPermission(permix, 'artifact', artifact, sameOwner ? 'manage' : 'read');
   if (sameOwner && mode !== 'delete' && placementWidensEffectiveAccess(container, mode, access)) {
     const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(
       permix,
       artifact,
     );
     if (minimumReadableVersion > 1) throw makeError({ status: 403, message: 'Forbidden' });
-  }
-};
-
-export const validatePlacementDeletable = async (
-  permix: Permix,
-  placement: ArtifactPlacement,
-): Promise<void> => {
-  if (!(await holdsOnRecord(permix, 'artifactPlacement', placement, 'delete'))) {
-    throw makeError({ status: 403, message: 'Forbidden' });
   }
 };

@@ -347,6 +347,7 @@ No row keyed to the space keeps the old org's membership, so reviving a membersh
 | `createSpace` | Organization `own` | The platform (superadmin) |
 | `updateSpace` | Space `own` (a space owner, or an org owner through `space.own → org.own`) | The platform (superadmin) |
 | `transferSpace` | Space: `own` on the space's organization (`{ rel: 'sourceSpace.organization', action: 'own' }`) | Organization `own` |
+| `changeEntitlements` | User `operate` plus `read` on the target record (`targetToken` when `targetModel = Token`, `targetIntegration` when `targetModel = Integration`) | Token `delete` (user actor) or Integration `manage` (user actor) |
 
 `updateSpace` and `transferSpace` differ intentionally. `updateSpace` asks `own` on the space, which an org owner also holds. `transferSpace` is a rule with a dot-path `rel` to the space's organization, so the check is `own` on the organization itself: a space owner alone cannot transfer it.
 
@@ -398,14 +399,18 @@ Reading is by ownership channel because ancestor owner keys put the organization
 
 ### Create route permission pattern
 
-Create routes declare a base `permission` on the owner. The inquiry's own rule is checked inside the controller via ReBAC after synthesizing the inquiry partial:
+Create routes declare a base `permission` on the owner. The inquiry's own rule is checked in `createInquiry` on the inquiry's pseudo record via `validatePseudoRecordsPermission`, which injects ancestor owner keys across every axis before hydrating and checking `'send'`:
 
 ```typescript
-const partial = await hydrate('inquiry', { id: '', type, content, ...source, ...target });
-if (!check(permix, 'inquiry', partial, 'send')) throw makeError({ status: 403, ... });
+await validatePseudoRecordsPermission(
+  c,
+  'inquiry',
+  [{ id: '', type: body.type, content, ...source, ...target }],
+  'send',
+);
 ```
 
-This allows per-type permission rules (e.g. `inviteOrganizationUser` with a high role requires `own`, not just `manage`) without redundant middleware.
+This allows per-type permission rules (e.g. `inviteOrganizationUser` with a high role requires `own`, not just `manage`) and ancestor-owner rules (e.g. `targetOrganizationId` on an integration- or token-addressed inquiry) without redundant middleware.
 
 ## Frontend
 

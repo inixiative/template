@@ -8,6 +8,7 @@ import type { Prisma } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions/client';
 import { makeError } from '#/lib/errors';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import {
   fetchOwnerRootArtifactOrThrow,
   ownerColumns,
@@ -18,7 +19,6 @@ import {
   fetchArtifactOrThrow,
   insertArtifact,
 } from '#/modules/artifact/services/artifactPlacementUtils';
-import { validateArtifactPermission } from '#/modules/artifact/validations/validateArtifactPermission';
 import {
   isCustomPlacementAccess,
   type PlacementAccessInput,
@@ -47,7 +47,8 @@ export const createArtifact = async (
   const containerAction = isCustomPlacementAccess(container, accessInput) ? 'manage' : 'operate';
   const checkContainer = Boolean(containerArtifactId) || containerAction === 'manage';
 
-  if (checkContainer) await validateArtifactPermission(permix, container, containerAction);
+  if (checkContainer)
+    await validateRecordPermission(permix, 'artifact', container, containerAction);
   if (containerArtifactId && !sameArtifactOwner(container, ownerFields)) {
     throw makeError({
       status: 422,
@@ -58,7 +59,8 @@ export const createArtifact = async (
 
   return withLockedArtifacts([container], async (locked) => {
     const lockedContainer = locked.get(container.id)!;
-    if (checkContainer) await validateArtifactPermission(permix, lockedContainer, containerAction);
+    if (checkContainer)
+      await validateRecordPermission(permix, 'artifact', lockedContainer, containerAction);
     return insertArtifact(data, lockedContainer, resolvedAccess);
   });
 };

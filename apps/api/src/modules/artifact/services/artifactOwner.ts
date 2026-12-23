@@ -146,6 +146,14 @@ export const ownerColumns = (artifact: OwnerRef): OwnedArtifact => {
   return { ...emptyOwnerKeys, ownerModel: artifact.ownerModel, ...picked };
 };
 
+export const artifactPseudoRecord = (kind: ArtifactKind, owner: OwnerRef) => ({
+  id: '',
+  kind,
+  effectiveReadAccess: 'private',
+  effectiveOperateAccess: 'private',
+  ...ownerColumns(owner),
+});
+
 export const ownerRootCacheKey = (owner: OwnedArtifact): string => {
   const { ownerModel, ownerId } = artifactOwner(owner);
   return cacheKey('artifact', { root: `${ownerModel}:${ownerId}` });
