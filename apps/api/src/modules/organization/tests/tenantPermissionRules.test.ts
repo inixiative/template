@@ -132,6 +132,30 @@ describe('tenantPermissionRules', () => {
     expect((await asStranger(get(`/api/v1/contact/${kept.id}`))).status).toBe(403);
   });
 
+  it('a rule that excludes labels keeps them closed, and unlabelled records and other organizations too', async () => {
+    const other = await createOrganizationUser({ role: 'owner' });
+    const statusOf = async (label: string | null, organizationId = org.id) => {
+      const { entity: contact } = await createContact({
+        organizationId,
+        ownerModel: 'Organization',
+        label,
+        ...website(),
+      });
+      return (await asStranger(get(`/api/v1/contact/${contact.id}`))).status;
+    };
+    const excludesPayroll = {
+      all: [
+        { field: 'label', operator: 'exists' },
+        { field: 'label', operator: 'notIn', value: ['payroll', 'legal'] },
+      ],
+    };
+    expect((await open({ 'db:Contact': { read: { rule: excludesPayroll } } })).status).toBe(200);
+    expect(await statusOf('public')).toBe(200);
+    expect(await statusOf('payroll')).toBe(403);
+    expect(await statusOf(null)).toBe(403);
+    expect(await statusOf('public', other.context.organization.id)).toBe(403);
+  });
+
   it('is written only by an owner', async () => {
     expect((await open({ 'db:Contact': { read: true } }, asAdmin)).status).toBe(403);
     expect((await open({ 'db:Contact': { read: true } }, asStranger)).status).toBe(403);

@@ -116,6 +116,47 @@ describe('granted: the where narrows the kinds an entitlement under the organiza
       expect(await holds(key, 'integration', integrations[kind].id, 'delete')).toBe(false);
   });
 
+  it("excluding every other kind is not naming the organization's own: the admin is still refused", async () => {
+    const excludingOtherKinds = underOrganization({
+      all: [
+        { field: 'ownerModel', operator: 'exists' },
+        {
+          field: 'ownerModel',
+          operator: 'notIn',
+          value: ['Space', 'OrganizationUser', 'SpaceUser'],
+        },
+      ],
+    });
+    expect(await grant('owner', excludingOtherKinds)).toBe(201);
+    expect(await grant('admin', excludingOtherKinds)).toBe(403);
+  });
+
+  it('a grant that excludes a provider reaches neither that provider, nor no provider, nor another organization', async () => {
+    const { entity: otherOrganization } = await createOrganization();
+    const integrationOf = async (organizationId: string, provider: Integration['provider']) =>
+      (
+        await createIntegration({
+          ownerModel: 'Organization',
+          organizationId,
+          provider,
+          role: 'viewer',
+        })
+      ).entity.id;
+    const key = await memberKey('viewer', [
+      underOrganization({
+        all: [
+          { field: 'provider', operator: 'exists' },
+          { field: 'provider', operator: 'notEquals', value: 'slack' },
+        ],
+      }),
+    ]);
+    const deletes = async (id: string) => holds(key, 'integration', id, 'delete');
+    expect(await deletes(await integrationOf(organization.id, 'linear'))).toBe(true);
+    expect(await deletes(await integrationOf(organization.id, 'slack'))).toBe(false);
+    expect(await deletes(await integrationOf(organization.id, null))).toBe(false);
+    expect(await deletes(await integrationOf(otherOrganization.id, 'linear'))).toBe(false);
+  });
+
   it('an admin entitled to read every kind under the organization grants that onward', async () => {
     const owning = entitlementInputFor(
       'db:Integration',

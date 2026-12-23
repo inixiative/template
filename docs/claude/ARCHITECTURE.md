@@ -200,7 +200,7 @@ Sharing is the clearest case. Without rules you get only the access the system w
 The guardrails are part of the design:
 
 - A record's rule is ORed with the schema's, so it can widen access but never revoke what the schema grants.
-- Permission rules and entitlement `where`s are positive: a rule that could pass on a missing value is refused (422).
+- A permission rule or entitlement `where` that could pass on a missing value is refused (422). Excluding a value takes an `exists` on the same field beside it.
 - The API checks a permission rule with `validateActionRule` before it is saved.
 - Writing a contact's rules takes `manage` on that contact, like any other field.
 

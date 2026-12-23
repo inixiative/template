@@ -150,15 +150,15 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
     expect((await ask(requester, target)).status).toBe(409);
   });
 
-  it('a request carries positive rules only: a negated where is refused when asked, as on the direct route', async () => {
-    const negated = {
+  it('a request whose where excludes a value with no exists beside it is refused when asked, as on the direct route', async () => {
+    const unguarded = {
       ...onOrganization(['read']),
       where: { field: 'name', operator: 'notEquals', value: 'x' },
     };
     const response = await ask(requester, {
       targetModel: 'Token',
       targetTokenId: token.id,
-      content: { add: [negated] },
+      content: { add: [unguarded] },
     });
     expect(response.status).toBe(422);
     expect(((await response.json()) as { message: string }).message).toContain('add.0');

@@ -163,7 +163,7 @@ describe("a member's entitlements change only through its entitlement rows: crea
     expect(await stored(target)).toEqual([ownIntegrations(['read'])]);
   });
 
-  it('each entry of a create-many body carries a positive where, checked before the grant', async () => {
+  it('each entry of a create-many body is refused when its where can hold on a missing value', async () => {
     const target = await member();
     const negated = {
       ...ownIntegrations(['read']),
@@ -173,6 +173,26 @@ describe("a member's entitlements change only through its entitlement rows: crea
     expect(response.status).toBe(422);
     expect(JSON.stringify(await response.json())).toContain('isEmpty can hold on a missing value');
     expect(await stored(target)).toEqual([]);
+  });
+
+  it('a where may exclude a value only beside an exists on the same field', async () => {
+    const target = await member();
+    const notSlack = { field: 'provider', operator: 'notEquals', value: 'slack' };
+    const excluding = (...conditions: object[]) => ({
+      ...ownIntegrations(['read']),
+      where: { all: [ownIntegrations([]).where, ...conditions, notSlack] },
+    });
+    for (const refused of [
+      excluding(),
+      excluding({ field: 'name', operator: 'exists' }),
+      excluding({ any: [{ field: 'provider', operator: 'exists' }] }),
+    ])
+      expect((await change('admin', target, { add: [refused] })).status).toBe(422);
+    expect(await stored(target)).toEqual([]);
+
+    const guarded = excluding({ field: 'provider', operator: 'exists' });
+    expect((await change('admin', target, { add: [guarded] })).status).toBe(201);
+    expect(await stored(target)).toEqual([guarded]);
   });
 
   it('a malformed entry is refused before anything is saved', async () => {

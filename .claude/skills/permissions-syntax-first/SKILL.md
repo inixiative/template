@@ -58,7 +58,7 @@ An action rule (`ActionRule`) is one of:
 - `null`: terminal — only a held grant passes;
 - `{ rel: 'organization', action: 'own' }`: walk a hydrated to-one relation (dotted paths walk further: `'sourceSpace.organization'`) and ask an action there;
 - `{ any: [...] }` / `{ all: [...] }`;
-- `{ rule: <json-rules condition> }`: evaluated over the record and the supplied `actor:` rows (`actor:Acting.model`, `actor:User.*`, `actor:Token.*`). A condition reads any hydrated path (`field: 'integration.userId'`), compares to another path (`path: 'actor:User.id'`, with `exists` on the field beside it), and uses positive operators only (`equals`, `in`, comparisons; a null check takes an `exists` on its row's key beside it: `all: [id exists, role equals null]`). Negations, `isEmpty`, `notExists`, `if`/`then`/`else`, array and aggregate rules are refused (json-rules `validateRule(…, { positive: true })`).
+- `{ rule: <json-rules condition> }`: evaluated over the record and the supplied `actor:` rows (`actor:Acting.model`, `actor:User.*`, `actor:Token.*`). A condition reads any hydrated path (`field: 'integration.userId'`), compares to another path (`path: 'actor:User.id'`, with `exists` on the field beside it), and never holds on a missing value: `equals`, `in`, comparisons; a null check takes an `exists` on its row's key beside it (`all: [id exists, role equals null]`), and `notEquals` / `notIn` with literals take an `exists` on the same column beside them. Other negations, `isEmpty`, `notExists`, `if`/`then`/`else`, array and aggregate rules are refused (`validateActionRule`).
 
 The actor is `{ model: 'User' | 'Token', record }` (sanitized row). Rules read it by path; there are no binds and no other actor machinery.
 
