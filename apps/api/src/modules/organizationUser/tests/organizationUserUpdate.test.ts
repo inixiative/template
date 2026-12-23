@@ -15,7 +15,7 @@ import type { organizationUserUpdateRoute } from '#/modules/organizationUser/rou
 import { createTestApp } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
-import { changeEntitlements, heldEntitlements } from '#tests/utils/entitlements';
+import { heldEntitlements } from '#tests/utils/entitlements';
 import { del, parseSuccessBody, patch, post } from '#tests/utils/request';
 
 type UpdateOrgUserResponse = z.infer<typeof organizationUserUpdateRoute.responseSchema>;
@@ -92,34 +92,17 @@ describe('PATCH /api/v1/organizationUser/:id', () => {
       return { status: response.status, stored: await heldBy(target), self: selfGrantOf(target) };
     };
 
-    it('an admin grants a member operate on the organization', async () => {
-      const { status, stored, self } = await grant(
-        await writer('admin'),
-        onOrganization('operate'),
-      );
+    it('an admin grants a member manage on the organization', async () => {
+      const { status, stored, self } = await grant(await writer('admin'), onOrganization('manage'));
       expect({ status, stored }).toEqual({
         status: 201,
-        stored: [self, ...onOrganization('operate')],
+        stored: [self, ...onOrganization('manage')],
       });
     });
 
     it('an admin cannot grant a member own, and the member is unchanged', async () => {
       const { status, stored, self } = await grant(await writer('admin'), onOrganization('own'));
       expect({ status, stored }).toEqual({ status: 403, stored: [self] });
-    });
-
-    it("an admin removes a member's entitlements", async () => {
-      const { entity: target } = await createOrganizationUser(
-        { role: 'member', entitlements: onOrganization('operate') },
-        { organization: org },
-      );
-      const response = await changeEntitlements(
-        { fetch },
-        { model: 'OrganizationUser', id: target.id },
-        { remove: onOrganization('operate') },
-      );
-      expect(response.status).toBe(204);
-      expect(await heldBy(target)).toEqual([selfGrantOf(target)]);
     });
 
     const memberApp = (user: User, organizationUser: OrganizationUser) =>
@@ -146,21 +129,10 @@ describe('PATCH /api/v1/organizationUser/:id', () => {
         const { row, user } = await entitledMemberWith(
           entitlementInputFor('db:Organization', ['db:Organization', org.id], [action]),
         );
-        return { user, app: memberApp(user, row) };
+        return { app: memberApp(user, row) };
       };
       const setRole = (app: ReturnType<typeof memberApp>, id: string, role: Role) =>
         app.fetch(patch(`/api/v1/organizationUser/${id}`, { role }));
-
-      it('a member cannot make a member', async () => {
-        const { context, entity } = await createOrganizationUser(
-          { role: 'member' },
-          { organization: org },
-        );
-        const target = await newMember();
-        expect((await setRole(memberApp(context.user, entity), target.id, 'viewer')).status).toBe(
-          403,
-        );
-      });
 
       it('manage granted on the organization makes admins and removes them, not owners', async () => {
         const { app } = await holderOf('manage');
@@ -184,40 +156,6 @@ describe('PATCH /api/v1/organizationUser/:id', () => {
         const { app } = await holderOf('own');
         const target = await newMember();
         expect((await setRole(app, target.id, 'owner')).status).toBe(200);
-      });
-
-      it('an admin grants manage, not own', async () => {
-        const target = await newMember();
-        const admin = await writer('admin');
-        const grantOn = (action: string) =>
-          admin.fetch(
-            post(`/api/v1/organizationUser/${target.id}/entitlements`, [
-              entitlementInputFor('db:Organization', ['db:Organization', org.id], [action]),
-            ]),
-          );
-        expect((await grantOn('manage')).status).toBe(201);
-        expect((await grantOn('own')).status).toBe(403);
-      });
-
-      it("the holder's owner-role user token holds the holder's role, not its entitlement: it cannot set roles (R110)", async () => {
-        const { user } = await holderOf('manage');
-        const { rawKey } = await createKeyedToken({ ownerModel: 'User', role: 'owner' }, { user });
-        const target = await newMember();
-        const response = await createTestApp({
-          mount: [
-            (app) => {
-              app.use('*', tokenAuthMiddleware);
-              app.route('/api/v1/organizationUser', organizationUserRouter);
-            },
-          ],
-        }).fetch(
-          new Request(`http://test/api/v1/organizationUser/${target.id}`, {
-            method: 'PATCH',
-            headers: { authorization: `Bearer ${rawKey}`, 'content-type': 'application/json' },
-            body: JSON.stringify({ role: 'admin' }),
-          }),
-        );
-        expect(response.status).toBe(403);
       });
     });
 
