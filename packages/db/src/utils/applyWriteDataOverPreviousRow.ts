@@ -8,7 +8,7 @@ import { fieldOf } from '@inixiative/field-map';
 import { Prisma } from '@template/db/generated/client/client';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import type { ModelName } from '@template/db/utils/modelNames';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { cloneDeep, isPlainObject } from 'es-toolkit';
 
 type PrismaOp = {

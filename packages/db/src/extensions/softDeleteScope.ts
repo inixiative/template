@@ -8,8 +8,7 @@ import { type FieldEntry, fieldAtPath, modelOf } from '@inixiative/field-map';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { hasDeletedAt } from '@template/db/utils/fieldMetadata';
 import { type NodeScope, walkWhere } from '@template/db/utils/whereWalker';
-import { isEmpty } from '@template/shared/utils';
-import { mapValues, pickBy } from 'es-toolkit';
+import { isEmptyObject, mapValues, pickBy } from 'es-toolkit';
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -71,5 +70,5 @@ export const notDeletedIncludes = (
         if (notDeleted) entry.where = notDeleted;
       }
     }
-    return value === true && isEmpty(entry) ? true : entry;
+    return value === true && isEmptyObject(entry) ? true : entry;
   });

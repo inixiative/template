@@ -5,7 +5,7 @@
  * @uses infrastructure:prisma
  */
 import { db, isRuleReferenceableModel, type ModelName } from '@template/db';
-import { keyBy, mapValues, uniq } from 'es-toolkit';
+import { identity, keyBy, mapValues, uniq } from 'es-toolkit';
 import { isRuleReferenceSourceModel } from '#/hooks/ruleReference/surfaces';
 import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { cascadeExemptRelations, childRelations } from '#/hooks/softDeleteCascade/childRelations';
@@ -68,10 +68,7 @@ export const fetchCascadeImpact = async (
       continue;
     }
 
-    const select = mapValues(
-      keyBy(fields, (key) => key),
-      () => true as const,
-    );
+    const select = mapValues(keyBy(fields, identity), () => true as const);
     const rows = (await db.delegate(model).findMany({ where, select })) as CascadeRow[];
     if (!rows.length) continue;
 

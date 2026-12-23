@@ -16,7 +16,6 @@ import {
   MAX_FUZZY_FILTERS,
   MAX_FUZZY_TERM_LENGTH,
 } from '@template/shared/bracketQuery';
-import { someValue } from '@template/shared/utils';
 import { mapValues } from 'es-toolkit';
 import {
   type FieldValueType,
@@ -57,7 +56,7 @@ export const jsonFilterSchema = z
   })
   .strict()
   .refine(
-    (value) => someValue(value, (val, key) => key !== 'path' && val !== undefined),
+    (value) => Object.entries(value).some(([key, val]) => key !== 'path' && val !== undefined),
     "Json filter requires an operator alongside 'path'",
   )
   .openapi('JsonFilter');
@@ -103,12 +102,12 @@ const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodT
     .object(shape)
     .strict()
     .refine(
-      (value) => someValue(value, (val, key) => key !== 'mode' && val !== undefined),
+      (value) => Object.entries(value).some(([key, val]) => key !== 'mode' && val !== undefined),
       'Filter requires at least one operator',
     );
   if (!capability.acceptsMode) return objectSchema;
   const modeCheckedSchema = objectSchema.refine(
-    (value) => !(value.mode !== undefined && someValue(value, isBracketFieldReference)),
+    (value) => !(value.mode !== undefined && Object.values(value).some(isBracketFieldReference)),
     "Field reference does not support 'mode'",
   );
   if (!own(capability.operators, FUZZY_OPERATOR)) return modeCheckedSchema;

@@ -25,7 +25,7 @@ import type {
   TemplateEvaluationOptions,
 } from '@template/email/render/evaluateTemplate/types';
 import { splitRoot } from '@template/email/rules/emailLens';
-import { writePath } from '@template/shared/utils';
+import { setValueAtPath } from '@template/shared/utils/setValueAtPath';
 import { escape as escapeHtml } from 'es-toolkit';
 
 const collectExpressionScope = (
@@ -38,7 +38,7 @@ const collectExpressionScope = (
     const { root, rest } = splitRoot(path);
     const read = readTokenValue(root, rest, scope, options);
     if ('problem' in read) return { problem: `path "${path}" ${read.problem}` };
-    writePath(values, path, read.value);
+    setValueAtPath(values, path, read.value);
   }
   return { values };
 };

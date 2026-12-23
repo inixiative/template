@@ -4,7 +4,7 @@
  * @partOf primitive:routeTemplates
  * @uses primitive:authz
  */
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
 

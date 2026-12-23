@@ -13,7 +13,7 @@ import {
   NOOP_FIELDS,
   type SingleAction,
 } from '@template/db';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { chunk, isPlainObject, keyBy } from 'es-toolkit';
 
 export type HookRow = Record<string, unknown>;
@@ -78,7 +78,12 @@ export const changedPairs = (
     const { result, previous } = options as HookOptions & { action: ManyAction };
     const results = (result ?? []) as HookEntityRow[];
     const previousList = (previous ?? []) as HookEntityRow[];
-    const previousById = keyBy(previousList, (item) => item.id ?? '');
+    const previousById = keyBy(
+      previousList.filter(
+        (item): item is HookEntityRow & { id: string } => typeof item.id === 'string',
+      ),
+      (item) => item.id,
+    );
     pairs =
       results.length > 0
         ? results.map((row) => ({

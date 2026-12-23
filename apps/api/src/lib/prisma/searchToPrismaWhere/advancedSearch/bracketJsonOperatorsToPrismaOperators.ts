@@ -6,7 +6,6 @@
  */
 import { own } from '@inixiative/field-map';
 import { dialect } from '@template/db/lens';
-import { someValue } from '@template/shared/utils';
 import { mapValues } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { JSON_FILTER_OPERATORS } from '#/lib/prisma/fieldFilterCapability';
@@ -31,7 +30,7 @@ export const bracketJsonOperatorsToPrismaOperators = (
   operators: BracketQueryRecord,
   fieldPath: string,
 ): PrismaOperators => {
-  if (!someValue(operators, (_, key) => key !== 'path')) {
+  if (!Object.keys(operators).some((key) => key !== 'path')) {
     throw makeError({
       status: 400,
       message: `Json filter on '${fieldPath}' requires an operator alongside 'path'.`,

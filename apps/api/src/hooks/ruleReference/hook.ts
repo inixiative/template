@@ -14,8 +14,9 @@ import {
 } from '@template/db';
 import type { RuleReferenceSourceModel } from '@template/db/generated/client/enums';
 import type { RuleReference } from '@template/shared/rules';
-import { castArray } from '@template/shared/utils';
-import { compact, isEqual, keyBy } from 'es-toolkit';
+import { castArray } from '@template/shared/utils/castArray';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
+import { compact, keyBy } from 'es-toolkit';
 import {
   isRuleReferenceSourceModel,
   RULE_REFERENCE_SURFACES,
@@ -39,7 +40,7 @@ const changedColumns = (
   row: HookRow,
   before: HookRow | undefined,
   columns: readonly string[],
-): string[] => columns.filter((column) => !before || !isEqual(before[column], row[column]));
+): string[] => columns.filter((column) => !before || !isEqualValue(before[column], row[column]));
 
 const touchedRows = (
   previous: unknown,
@@ -48,7 +49,7 @@ const touchedRows = (
 ): SourceRow[] => {
   const before = keyBy(rowsOf(previous), (item) => item.id);
   return rowsOf(result).filter((row) =>
-    columns.some((column) => !isEqual(before[row.id]?.[column], row[column])),
+    columns.some((column) => !isEqualValue(before[row.id]?.[column], row[column])),
   );
 };
 

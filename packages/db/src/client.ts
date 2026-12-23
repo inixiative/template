@@ -59,11 +59,11 @@ import { LogScope, log } from '@template/shared/logger';
 import { incrementCounter } from '@template/shared/telemetry';
 import {
   type ConcurrencyType,
-  castArray,
   minimumConcurrencyLimitFor,
   runAllWithConcurrencyLimit,
   throwIfFailures,
 } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { uuidv7 } from 'uuidv7';
 
 const store = new AsyncLocalStorage<Scope>();

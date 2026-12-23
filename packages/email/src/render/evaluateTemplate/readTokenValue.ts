@@ -4,7 +4,7 @@
  * @partOf feature:email
  * @uses none
  */
-import { readLensValue } from '@inixiative/json-rules';
+import { readLensValue, readOwnPath } from '@inixiative/json-rules';
 import { RESERVED_SCOPE_ROOTS } from '@template/email/render/conditionParser';
 import { hasUnsafeSegment } from '@template/email/render/evaluateTemplate/hasUnsafeSegment';
 import type {
@@ -12,7 +12,6 @@ import type {
   TemplateEvaluationOptions,
 } from '@template/email/render/evaluateTemplate/types';
 import { OPAQUE_SLOT, slotOf } from '@template/email/rules/emailLens';
-import { readPath } from '@template/shared/utils';
 
 type TokenValue = { value: unknown } | { problem: string };
 
@@ -23,7 +22,7 @@ const scopeRootValue = (
   options?: TemplateEvaluationOptions,
 ): { value: unknown } | { refused: string } => {
   const slot = options?.lens && slotOf(options.lens, root);
-  if (!slot || slot === OPAQUE_SLOT) return { value: readPath(scope[root], path) };
+  if (!slot || slot === OPAQUE_SLOT) return { value: readOwnPath(scope[root], path) };
   const row = (options.ruleScope ?? scope)[root];
   if (!row || typeof row !== 'object') return { value: undefined };
   const read = readLensValue(slot, row as Record<string, unknown>, path);
@@ -46,5 +45,5 @@ export const readTokenValue = (
   }
 
   if (!Object.hasOwn(scope, root)) return { problem: 'names no scope root or loop binding' };
-  return { value: path ? readPath(scope[root], path) : scope[root] };
+  return { value: path ? readOwnPath(scope[root], path) : scope[root] };
 };

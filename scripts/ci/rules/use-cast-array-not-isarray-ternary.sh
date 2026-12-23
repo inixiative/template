@@ -18,7 +18,7 @@ fi
 pattern='Array\.isArray\([^)]*\) *\? *[^:]*: *\[[^]]'
 
 if grep -rnE --include='*.ts' --include='*.tsx' "$pattern" "${scan_roots[@]}" >/dev/null 2>&1; then
-  echo "Found forbidden Array.isArray casting ternary (use castArray from @template/shared/utils instead):"
+  echo "Found forbidden Array.isArray casting ternary (use castArray from @template/shared/utils/castArray instead):"
   grep -rnE --include='*.ts' --include='*.tsx' "$pattern" "${scan_roots[@]}"
   exit 1
 fi

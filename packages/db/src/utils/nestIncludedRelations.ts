@@ -8,15 +8,15 @@ import { polymorphicAxisOfRelation } from '@template/db/registries/polymorphicAx
 import type { PolymorphicModel } from '@template/db/registries/polymorphicSchemaTypes';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { type ModelRelation, relationsOfModel } from '@template/db/utils/prismaMapRelations';
-import { castArray, everyValue } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { groupBy, isPlainObject } from 'es-toolkit';
 
 type Row = Record<string, unknown>;
 
 const references = (row: Row, key: Readonly<Record<string, string>>, target: Row) =>
-  everyValue(
-    key,
-    (localField, targetField) => row[localField] != null && row[localField] === target[targetField],
+  Object.entries(key).every(
+    ([targetField, localField]) =>
+      row[localField] != null && row[localField] === target[targetField],
   );
 
 // A requester can own the target token. Equal IDs must not link opposite sides.

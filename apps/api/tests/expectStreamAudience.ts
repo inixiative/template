@@ -1,5 +1,5 @@
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import type { StreamDefinition, StreamParams } from '@template/shared/ws';
-import { isEqual } from 'es-toolkit';
 import { app } from '#/app';
 import { resolveOperationRoute } from '#/ws/operationRoute';
 import type { WSHeaders } from '#/ws/probe';
@@ -26,7 +26,7 @@ export const expectStreamAudience = async <D extends StreamDefinition>(
   if (definition.audience === 'perRecipient') return;
   const [first, ...rest] = reads;
   for (const read of rest) {
-    if (!first || isEqual(read.payload, first.payload)) continue;
+    if (!first || isEqualValue(read.payload, first.payload)) continue;
     throw new Error(
       `${definition.family} is declared audience 'shared', but ${read.label} and ${first.label} receive different data. ` +
         `Declare audience 'perRecipient' and target its appends with userIds.`,

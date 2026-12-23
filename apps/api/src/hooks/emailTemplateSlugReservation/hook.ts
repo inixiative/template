@@ -6,7 +6,7 @@
  */
 import { DbAction, db, type HookOptions, HookTiming, registerDbHook } from '@template/db';
 import type { EmailOwnerModel, EmailTemplate } from '@template/db/generated/client/client';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { chunk, groupBy, isPlainObject } from 'es-toolkit';
 import { HOOK_FETCH_CHUNK_SIZE, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';

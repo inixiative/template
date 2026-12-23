@@ -21,7 +21,7 @@ import {
   toEntitlementEntry,
   toEntitlementInput,
 } from '@template/permissions';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { keyBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 

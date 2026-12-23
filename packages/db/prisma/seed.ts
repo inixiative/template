@@ -11,12 +11,11 @@ import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorCo
 import { LogScope, log } from '@template/shared/logger';
 import {
   ConcurrencyType,
-  isEmpty,
   minimumConcurrencyLimitFor,
   runAllWithConcurrencyLimit,
 } from '@template/shared/utils';
 import { isUuidV7 } from '@template/shared/utils/isUuidV7';
-import { omit, pickBy } from 'es-toolkit';
+import { isEmptyObject, omit, pickBy } from 'es-toolkit';
 import { seeds } from './seeds';
 
 export type SeedFile<T = Record<string, unknown>> = {
@@ -58,7 +57,7 @@ const checkUUIDUniqueness = () => {
 
   const duplicates = pickBy(idDictionary, (entries) => entries.length > 1);
 
-  if (!isEmpty(duplicates)) {
+  if (!isEmptyObject(duplicates)) {
     log.error('Duplicate UUIDs detected:', duplicates, LogScope.seed);
     throw new Error('Duplicate UUIDs detected');
   }

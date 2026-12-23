@@ -1,3 +1,4 @@
+import { readOwnPath } from '@inixiative/json-rules';
 /**
  * @atlas
  * @kind hook
@@ -5,7 +6,7 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import { applyWriteDataOverPreviousRow, HookTiming, registerDbHook } from '@template/db';
-import { readPath, writePath } from '@template/shared/utils';
+import { setValueAtPath } from '@template/shared/utils/setValueAtPath';
 import { z } from 'zod';
 import { PUBLIC_URL_MODELS, type PublicUrlEntry } from '#/hooks/publicUrl/registry';
 import { rowsBeingWritten, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
@@ -36,11 +37,11 @@ export const registerPublicUrlHook = () => {
       for (const row of rowsBeingWritten(options)) {
         const projected = applyWriteDataOverPreviousRow(undefined, row, { model: options.model });
         for (const publicUrlEntry of publicUrlEntries) {
-          const url = readPath(projected, publicUrlEntry.path);
+          const url = readOwnPath(projected, publicUrlEntry.path);
           if (url === undefined || url === null) continue;
           const stored = normalizePublicUrl(url, publicUrlEntry);
           validatePublicUrl(stored, { label: publicUrlEntry.label });
-          if (stored !== url) writePath(row, publicUrlEntry.path, stored);
+          if (stored !== url) setValueAtPath(row, publicUrlEntry.path, stored);
         }
       }
     },

@@ -15,7 +15,7 @@ import {
 } from '@template/email/rules/emailLens';
 import type { BindingChain } from '@template/email/rules/resolveBindingPath';
 import { walkConditionTree } from '@template/email/rules/walkConditionTree';
-import { keyBy, mapValues, omitBy } from 'es-toolkit';
+import { identity, keyBy, mapValues, omitBy } from 'es-toolkit';
 
 export type { BindingChain } from '@template/email/rules/resolveBindingPath';
 
@@ -45,7 +45,7 @@ export const loopIndices = (scope: Record<string, unknown>, bindings: BindingCha
   mapValues(
     keyBy(
       [...bindings].filter(([, path]) => !path).map(([name]) => name),
-      (key) => key,
+      identity,
     ),
     (name) => scope[name] as number | undefined,
   );

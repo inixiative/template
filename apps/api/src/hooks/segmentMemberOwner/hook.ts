@@ -1,7 +1,7 @@
 import { DbAction, db, HookTiming, registerDbHook } from '@template/db';
 import type { SegmentMember } from '@template/db/generated/client/client';
 import type { ProviderModel } from '@template/db/generated/client/enums';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { chunk } from 'es-toolkit';
 import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';

@@ -6,7 +6,7 @@
  */
 import { DbAction, db, HookTiming, registerDbHook, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { EntitlementTargetModel } from '@template/db/generated/client/enums';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { groupBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 

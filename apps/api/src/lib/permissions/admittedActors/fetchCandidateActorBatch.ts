@@ -53,13 +53,12 @@ export const fetchCandidateActorBatch = async ({
 
   const tokenWithoutEntitlementsById = keyBy(
     entitlementWhere
-      ? tokensWithMatchingEntitlements.map(
-          (token) =>
-            omit(token as Record<string, unknown>, ['targetEntitlements']) as unknown as Token,
+      ? tokensWithMatchingEntitlements.map((token) =>
+          omit(token as Token & { targetEntitlements?: Entitlement[] }, ['targetEntitlements']),
         )
       : tokensWithMatchingEntitlements,
     (item) => item.id,
-  ) as Record<string, Token>;
+  );
 
   const hydratedTokens = (tokensWithMatchingEntitlements.length > 0
     ? await hydrateMany('token', tokensWithMatchingEntitlements)

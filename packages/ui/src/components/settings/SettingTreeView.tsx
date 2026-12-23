@@ -39,7 +39,7 @@ import {
 } from '@template/ui/lib/settingContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { lowerFirst, omitBy } from 'es-toolkit';
+import { lowerFirst, omit } from 'es-toolkit';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 export type SettingTreeViewProps = (
@@ -192,7 +192,7 @@ export const SettingTreeView = ({
   const handleFieldValidityChange = useCallback((key: string, isValid: boolean) => {
     setInvalidKeys((previous) => {
       if (Boolean(previous[key]) === !isValid) return previous;
-      if (isValid) return omitBy(previous, (_v, k) => k === key) as Record<string, boolean>;
+      if (isValid) return omit(previous, [key]);
       return { ...previous, [key]: true };
     });
   }, []);
@@ -219,10 +219,8 @@ export const SettingTreeView = ({
     mutationFn: ({ id }: { id: string; key: string }) =>
       queries.delete.mutationFn({ path: { id } }),
     onSuccess: (_data, variables) => {
-      setDrafts((previous) => omitBy(previous, (_v, k) => k === variables.key));
-      setInvalidKeys(
-        (previous) => omitBy(previous, (_v, k) => k === variables.key) as Record<string, boolean>,
-      );
+      setDrafts((previous) => omit(previous, [variables.key]));
+      setInvalidKeys((previous) => omit(previous, [variables.key]));
       setResetVersion((version) => version + 1);
       setErrorMessage(null);
       setStatusMessage('Setting reset to default');

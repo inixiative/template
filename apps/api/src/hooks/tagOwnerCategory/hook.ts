@@ -12,8 +12,8 @@ import {
   registerDbHook,
   withDiscriminatorDefaults,
 } from '@template/db';
-import { castArray } from '@template/shared/utils';
-import { keyBy, mapValues } from 'es-toolkit';
+import { castArray } from '@template/shared/utils/castArray';
+import { identity, keyBy, mapValues } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 type TagRow = Partial<Prisma.TagGetPayload<Record<string, never>>> & Record<string, unknown>;
@@ -24,7 +24,7 @@ const ownerKeyFields = [
 ];
 
 const ownerSelect: Record<string, true> = mapValues(
-  keyBy(ownerKeyFields, (key) => key),
+  keyBy(ownerKeyFields, identity),
   () => true as const,
 );
 

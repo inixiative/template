@@ -5,7 +5,7 @@
  * @uses none
  */
 import { encryptField } from '@template/db/lib/encryption/fieldEncryption';
-import { isEmpty } from '@template/shared/utils';
+import { isEmptyObject } from 'es-toolkit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { authProviderUpdateRoute } from '#/modules/authProvider/routes/authProviderUpdate';
@@ -19,7 +19,7 @@ export const authProviderUpdateController = makeController(
 
     let encryptedData = {};
 
-    if (!isEmpty(secrets)) {
+    if (secrets && !isEmptyObject(secrets)) {
       encryptedData = await encryptField('authProvider', 'secrets', {
         ...authProvider,
         ...body,

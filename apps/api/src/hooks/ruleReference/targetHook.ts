@@ -15,7 +15,7 @@ import {
   polymorphismConfigForModel,
   registerDbHook,
 } from '@template/db';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { groupBy, keyBy, mapValues, uniq } from 'es-toolkit';
 import type { HookRow } from '#/hooks/shared/hookRows';
 

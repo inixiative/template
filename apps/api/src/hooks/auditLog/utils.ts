@@ -12,7 +12,7 @@ import {
   polymorphicKeyColumns,
 } from '@template/db';
 import type { AuditActor } from '@template/db/lib/auditActorContext';
-import { isEqualValue } from '@template/shared/utils';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
 
 export const auditActorColumns = (actor: AuditActor | null) => ({
   actorUserId: actor?.actorUserId ?? null,

@@ -13,7 +13,8 @@ import {
   PERMISSION_RULES_MODELS,
   registerDbHook,
 } from '@template/db';
-import { isEqual, uniq } from 'es-toolkit';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
+import { uniq } from 'es-toolkit';
 import {
   changedPairs,
   type HookRow,
@@ -54,7 +55,7 @@ const collectSocketAccessChange = async (options: HookOptions) => {
   for (const { previous, result } of changedPairs(options, { skipNoOp: true })) {
     if (options.action === DbAction.upsert && !previous) continue;
     const rulesAfter = isDeleteAction(options.action) ? NO_RULES : storedRulesOf(result);
-    if (!isEqual(storedRulesOf(previous), rulesAfter)) {
+    if (!isEqualValue(storedRulesOf(previous), rulesAfter)) {
       db.onCommitCollect('socketAccessChange', null, publishSocketAccessChange);
       continue;
     }

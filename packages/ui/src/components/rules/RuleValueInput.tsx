@@ -5,7 +5,7 @@
  * @uses none
  */
 import type { ValueControl, ValueInputControl } from '@inixiative/rules-builder';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { Input } from '@template/ui/components/primitives/Input';
 import { SearchableSelect } from '@template/ui/components/primitives/SearchableSelect';
 import { Select } from '@template/ui/components/primitives/Select';

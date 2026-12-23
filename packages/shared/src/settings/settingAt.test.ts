@@ -9,7 +9,7 @@ import {
   settingAt,
   settingsIn,
 } from '@template/shared/settings';
-import { isEqual } from 'es-toolkit';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
 
 const boxes = (label: string, defaultValue: number) => ({
   valueType: 'number' as const,
@@ -137,9 +137,9 @@ describe('SETTING_TREES', () => {
         (settingOfModel) => settingOfModel.setting.key === setting.key,
       )) {
         expect(other.setting.valueType).toBe(setting.valueType);
-        expect(isEqual(other.setting.options, setting.options)).toBe(true);
-        expect(isEqual(other.setting.conditions, setting.conditions)).toBe(true);
-        expect(isEqual(other.setting.defaultValue, setting.defaultValue)).toBe(true);
+        expect(isEqualValue(other.setting.options, setting.options)).toBe(true);
+        expect(isEqualValue(other.setting.conditions, setting.conditions)).toBe(true);
+        expect(isEqualValue(other.setting.defaultValue, setting.defaultValue)).toBe(true);
       }
   });
 

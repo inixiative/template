@@ -7,7 +7,7 @@
 import { polymorphicAxis } from '@template/db/registries/falsePolymorphism';
 import { polymorphicKeyColumnOrThrow } from '@template/db/registries/polymorphicAxisPointsAt';
 import type { ModelName } from '@template/db/utils/modelNames';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import type { ModelRow } from '@template/shared/utils/modelRow';
 import { mapKeys, mapValues } from 'es-toolkit';
 

@@ -18,7 +18,7 @@ import type { HydratedRecord } from '@template/db/hydrate/types';
 import { cacheKey, fetchManyThroughCache, fetchThroughCache } from '@template/db/redis';
 import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import { type AccessorName, resourceOfModel } from '@template/db/utils/modelNames';
-import { keyBy, mapValues, memoize } from 'es-toolkit';
+import { identity, keyBy, mapValues, memoize } from 'es-toolkit';
 
 const DEFAULT_TTL = 60 * 60; // 1 hour
 
@@ -32,14 +32,11 @@ const hydrateIncludeOfAccessor = memoize((accessor: AccessorName) => {
   const lists = declaredListsOf(schemaMap, resource);
   if (!lists.length) return targetInclude;
 
-  const listIncludes = mapValues(
-    keyBy(lists, (key) => key),
-    (field) => {
-      const lens = lensesAtListItem(schemaMap, resource, field)?.lens;
-      if (!lens) throw new Error(`Missing lens for declared list ${resource}.${field}`);
-      return toLensSelect(lens);
-    },
-  );
+  const listIncludes = mapValues(keyBy(lists, identity), (field) => {
+    const lens = lensesAtListItem(schemaMap, resource, field)?.lens;
+    if (!lens) throw new Error(`Missing lens for declared list ${resource}.${field}`);
+    return toLensSelect(lens);
+  });
   return { ...targetInclude, ...listIncludes };
 });
 
@@ -64,10 +61,7 @@ const cacheKeyOfLoadedRow = (
 ): string =>
   cacheKey(
     accessor,
-    mapValues(
-      keyBy(columns, (key) => key),
-      (column) => String(row[column]),
-    ) as Identifier,
+    mapValues(keyBy(columns, identity), (column) => String(row[column])) as Identifier,
   );
 
 export const fetchCachedRecordWithTargetEntitlements = async <T extends HydratedRecord>(

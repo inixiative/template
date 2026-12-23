@@ -5,7 +5,7 @@
  * @uses primitive:authz
  */
 
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { omit } from 'es-toolkit';
 import type { Context } from 'hono';
 import { pseudoRecordOfSubmodel } from '#/lib/permissions/pseudoRecordOfSubmodel';

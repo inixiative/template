@@ -7,7 +7,7 @@
 import { endpointKey, parseEndpointKey } from '@inixiative/json-rules';
 import { Prisma as PrismaBrowser } from '@template/db/generated/client/browser';
 import type { Prisma } from '@template/db/generated/client/client';
-import { keyBy, lowerFirst, upperFirst } from 'es-toolkit';
+import { identity, keyBy, lowerFirst, upperFirst } from 'es-toolkit';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -47,7 +47,7 @@ type AccessorTypeMap = { [K in ModelName as Uncapitalize<K>]: Uncapitalize<K> };
 
 export const AccessorNames: AccessorTypeMap = keyBy(
   modelNames.map(lowerFirst),
-  (key) => key,
+  identity,
 ) as AccessorTypeMap;
 
 export const accessorNames = Object.values(AccessorNames);

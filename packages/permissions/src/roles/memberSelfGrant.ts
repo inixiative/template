@@ -5,7 +5,8 @@
  * @uses none
  */
 import type { EntitlementEntry } from '@template/permissions/client';
-import { isEqual, pick } from 'es-toolkit';
+import { isEqualValue } from '@template/shared/utils/isEqualValue';
+import { pick } from 'es-toolkit';
 
 export type MemberResource = 'db:OrganizationUser' | 'db:SpaceUser';
 
@@ -21,7 +22,7 @@ export const memberSelfGrant = (
 export const isMemberSelfGrant =
   (resource: MemberResource, member: { id?: string }) => (entry: EntitlementEntry) =>
     !!member.id &&
-    isEqual(
+    isEqualValue(
       pick(entry, ['resource', 'anchor', 'where', 'actions']),
       memberSelfGrant(resource, { id: member.id }),
     );

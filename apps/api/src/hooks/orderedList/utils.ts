@@ -3,7 +3,7 @@
  * @kind utils
  * @uses none
  */
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 
 export const rowsFromArgsData = (args: unknown): Record<string, unknown>[] => {
   if (!args || typeof args !== 'object') return [];

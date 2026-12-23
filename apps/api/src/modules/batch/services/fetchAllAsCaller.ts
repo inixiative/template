@@ -4,7 +4,9 @@
  * @partOf primitive:batch
  * @uses primitive:shared
  */
-import { castArray, fetchAllPages } from '@template/shared/utils';
+
+import { fetchAllPages } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import type { Context } from 'hono';
 import { fetchAsCaller } from '#/modules/batch/services/fetchAsCaller';
 import type { AppEnv } from '#/types/appEnv';

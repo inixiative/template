@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test';
-import { everyValue } from '@template/shared/utils';
 import { fieldFilterCapability } from '#/lib/prisma/fieldFilterCapability';
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
@@ -111,7 +110,7 @@ describe('fieldFilterCapability', () => {
       'isEmpty',
     ]);
     expect(stringList.operators.isEmpty.valueKind).toBe('boolean');
-    expect(everyValue(stringList.operators, (op) => !op.acceptsFieldReference)).toBe(true);
+    expect(Object.values(stringList.operators).every((op) => !op.acceptsFieldReference)).toBe(true);
 
     const enumList = fieldFilterCapability('User', 'image', {
       ...enumField('CommunicationKind', ['platform', 'activity']),

@@ -14,7 +14,7 @@ import type {
   PolymorphicSchemaOptions,
 } from '@template/db/registries/polymorphicSchemaTypes';
 import { uuidV7Schema } from '@template/shared/utils';
-import { keyBy, mapValues } from 'es-toolkit';
+import { identity, keyBy, mapValues } from 'es-toolkit';
 import { z } from 'zod';
 
 /** Request-boundary twin of the write rule in `hooks/falsePolymorphism/toRules`: one strict arm per value. */
@@ -48,7 +48,7 @@ export const polymorphicSchema = <
       ...mapValues(
         keyBy(
           (fkMap[value] ?? []).filter((fk) => !omitted.has(fk)),
-          (key) => key,
+          identity,
         ),
         () => uuidV7Schema,
       ),

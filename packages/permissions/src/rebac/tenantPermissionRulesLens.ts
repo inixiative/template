@@ -10,7 +10,7 @@ import type { BindableOwnerModel } from '@template/db/registries/polymorphicAxis
 import { type ModelName, resourceOfModel } from '@template/db/utils/modelNames';
 import { modelsHeldUnderTenant } from '@template/db/utils/tenantRowsAbove';
 import { schemaMap } from '@template/permissions/rebac/schema';
-import { mapKeys, mapValues, pick, pickBy } from 'es-toolkit';
+import { mapKeys, mapValues, memoize, pick, pickBy } from 'es-toolkit';
 
 const root = 'TenantPermissionRules';
 
@@ -77,19 +77,14 @@ export const tenantPermissionRulesLens = (tenantModel: BindableOwnerModel): Lens
   },
 });
 
-const actionsTenantMayExtendCache = new Map<string, string[]>();
+const actionsByTenantModel = memoize((tenantModel: BindableOwnerModel) =>
+  memoize((resource: string): string[] =>
+    Object.keys(lensVisit(tenantPermissionRulesLens(tenantModel), resource)?.fields ?? {}),
+  ),
+);
 
 /** The actions of a resource a tenant of this kind may extend, as its lens shows them. */
 export const actionsTenantMayExtend = (
   tenantModel: BindableOwnerModel,
   resource: string,
-): string[] => {
-  const key = `${tenantModel} ${resource}`;
-  const cached = actionsTenantMayExtendCache.get(key);
-  if (cached) return cached;
-  const actions = Object.keys(
-    lensVisit(tenantPermissionRulesLens(tenantModel), resource)?.fields ?? {},
-  );
-  actionsTenantMayExtendCache.set(key, actions);
-  return actions;
-};
+): string[] => actionsByTenantModel(tenantModel)(resource);

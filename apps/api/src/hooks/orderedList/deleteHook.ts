@@ -6,7 +6,7 @@ import {
   orderedListRegistry,
   registerDbHook,
 } from '@template/db';
-import { castArray } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
 import { applyOrderedListHardDelete } from '#/lib/prisma/orderedList';
 

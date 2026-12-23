@@ -6,7 +6,7 @@
  */
 import { own } from '@inixiative/field-map';
 import { isBracketFieldReference } from '@template/shared/bracketQuery';
-import { castArray, someValue } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import { mapValues } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import type { OperatorFieldFilterCapability } from '#/lib/prisma/fieldFilterCapability';
@@ -30,7 +30,7 @@ export const bracketOperatorsToPrismaOperators = (
   context: BracketQueryContext,
 ): PrismaOperators => {
   const { field, path } = queriedField;
-  if (!someValue(operators, (_, operator) => operator !== 'mode')) {
+  if (!Object.keys(operators).some((operator) => operator !== 'mode')) {
     throw makeError({
       status: 400,
       message: `Filter on '${path}' requires an operator.`,

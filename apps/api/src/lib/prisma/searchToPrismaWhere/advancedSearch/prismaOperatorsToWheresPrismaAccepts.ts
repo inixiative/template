@@ -6,8 +6,7 @@
  */
 import type { FieldEntry } from '@inixiative/field-map';
 import { isRawWhereLeaf } from '@template/db';
-import { isEmpty, mapEntries } from '@template/shared/utils';
-import { omit, pick, pickBy, without } from 'es-toolkit';
+import { isEmptyObject, omit, pick, pickBy, without } from 'es-toolkit';
 import type { PrismaOperators, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 
 export const prismaOperatorsToWheresPrismaAccepts = (
@@ -17,9 +16,9 @@ export const prismaOperatorsToWheresPrismaAccepts = (
 ): PrismaWhere[] => {
   // why: a raw where leaf takes a field's whole place in the where, so it cannot sit beside other operators.
   const rawWhereLeaves = pickBy(prismaOperators, (value) => isRawWhereLeaf(value));
-  const leafWheres = mapEntries(rawWhereLeaves, (leaf) => ({ [name]: leaf }));
+  const leafWheres = Object.values(rawWhereLeaves).map((leaf) => ({ [name]: leaf }));
   const rest: PrismaOperators = omit(prismaOperators, Object.keys(rawWhereLeaves));
-  if (isEmpty(omit(rest, ['mode']))) return leafWheres;
+  if (isEmptyObject(omit(rest, ['mode']))) return leafWheres;
 
   // why: Prisma rejects a NULL member inside `in`, so NULL becomes an OR arm of `in` alone and the
   // sibling operators stay ANDed outside it.
@@ -29,13 +28,13 @@ export const prismaOperatorsToWheresPrismaAccepts = (
     return [
       ...leafWheres,
       { OR: [{ [name]: { in: without(rest.in, null), ...mode } }, { [name]: null }] },
-      ...(isEmpty(others) ? [] : [{ [name]: { ...others, ...mode } }]),
+      ...(isEmptyObject(others) ? [] : [{ [name]: { ...others, ...mode } }]),
     ];
   }
 
   // why: Prisma 7 takes one operator per object on a list field.
   if (field.isList)
-    return mapEntries(rest, (value, operator) => ({ [name]: { [operator]: value } }));
+    return Object.entries(rest).map(([operator, value]) => ({ [name]: { [operator]: value } }));
 
   return [...leafWheres, { [name]: rest }];
 };

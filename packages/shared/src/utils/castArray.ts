@@ -5,6 +5,6 @@
  * @uses none
  */
 export const castArray = <T>(value: T | readonly T[]): T[] => {
-  if (Array.isArray(value)) return [...value];
+  if (Array.isArray(value)) return value as T[];
   return [value as T];
 };
