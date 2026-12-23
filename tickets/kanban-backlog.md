@@ -20,7 +20,6 @@ kanban
     FEAT-039-members-as-customer-relationship-parties
     DB-008-tune-trigram-thresholds
     DB-009-slow-query-outlives-its-request
-    DB-010-attribute-gin-check-reads-the-map
     API-001-idempotency-and-safe-retries
     API-003-cursor-pagination-mode
     API-005-route-permission-tags
@@ -117,7 +116,6 @@ kanban
 - [FEAT-039: Members as customer relationship parties](./FEAT-039-members-as-customer-relationship-parties.md) - a membership can be a customer or a provider, and a `requestCustomerRelationship` inquiry is how anyone becomes a party; needs Aron's yes on the shape
 - [DB-008: Tune how close a fuzzy match has to be](./DB-008-tune-trigram-thresholds.md) - `fuzzy` keeps Postgres's default cut-off for the MVP; measure real misses before changing them
 - [DB-009: A slow query keeps its connection after the request gives up](./DB-009-slow-query-outlives-its-request.md) - nothing limits how long one query runs; measure the slowest legitimate ones before setting a limit
-- [DB-010: Read the attribute GIN index from the generated map](./DB-010-attribute-gin-check-reads-the-map.md) - `checkAttributeGinIndex` searches the schema text and refuses two valid forms; the map has the index type now
 - [INFRA-036: Clock-Sensitive Rule Tick](./INFRA-036-clock-sensitive-rule-tick.md) - json-rules `clockUnit` with the `clock.finestUnit` engine floor; `Segment.clockUnit` derived at save, `lastComputedAt` on what was computed; one cron row per unit, looking one unit ahead
 - [INFRA-038: WS Channel Tenancy](./INFRA-038-ws-channel-tenancy.md) - Tenancy query on channel names + probe-reported tenant, deferred until a route resolves its tenant outside its path
 - [INFRA-040: WS Content Channels](./INFRA-040-ws-content-channels.md) - Every delivery is a channel named by content and authorized by its route; drops per-user addressing
@@ -177,7 +175,7 @@ kanban
 
 ## Quick Stats
 
-- **Total Backlog Items**: 56
+- **Total Backlog Items**: 55
 - **Polish**: 3
 - **Enterprise**: 2
 - **Financial**: 2
