@@ -9,7 +9,7 @@ import { ArtifactKind } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { isRootKind } from '@template/shared/artifact';
 import { makeError } from '#/lib/errors';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
 import { validateArtifactCreateAtOwner } from '#/modules/artifact/validations/validateArtifactCreateAtOwner';
 import { validateArtifactPermission } from '#/modules/artifact/validations/validateArtifactPermission';
@@ -61,11 +61,7 @@ export const validatePlacementPermissions = async (
   }
 };
 
-export const validatePlacementDeletable = async (
+export const validatePlacementDeletable = (
   permix: Permix,
   placement: ArtifactPlacement,
-): Promise<void> => {
-  if (!(await holdsOnRecord(permix, 'artifactPlacement', placement, 'delete'))) {
-    throw makeError({ status: 403, message: 'Forbidden' });
-  }
-};
+): Promise<void> => validateRecordPermission(permix, 'artifactPlacement', placement, 'delete');

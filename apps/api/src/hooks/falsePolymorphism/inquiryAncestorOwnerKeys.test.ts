@@ -84,7 +84,7 @@ describe('an inquiry receives the ancestor owner keys of the record each side na
       });
     });
 
-    it(`${side}: a member's integration injects the organization and the user; a project injects its owner`, async () => {
+    it(`${side}: a member's integration receives the organization and the user; a project receives its owner`, async () => {
       const { organization, member, memberIntegration, project } = await world();
       expect(
         await inquiryOn(side, { model: 'Integration', integrationId: memberIntegration.id }),

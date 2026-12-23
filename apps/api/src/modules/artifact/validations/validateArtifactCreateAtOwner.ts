@@ -6,16 +6,15 @@
  */
 import type { ArtifactKind } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
-import { makeError } from '#/lib/errors';
-import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { type OwnerRef, ownerColumns } from '#/modules/artifact/services/artifactOwner';
 
-export const validateArtifactCreateAtOwner = async (
+export const validateArtifactCreateAtOwner = (
   permix: Permix,
   kind: ArtifactKind,
   owner: OwnerRef,
-): Promise<void> => {
-  const allowed = await holdsOnRecord(
+): Promise<void> =>
+  validateRecordPermission(
     permix,
     'artifact',
     {
@@ -27,5 +26,3 @@ export const validateArtifactCreateAtOwner = async (
     },
     'create',
   );
-  if (!allowed) throw makeError({ status: 403, message: 'Forbidden' });
-};

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { Operator } from '@inixiative/json-rules';
 import type { EntitlementInput } from '@template/db';
 import { db } from '@template/db';
 import type {
@@ -19,9 +20,12 @@ import {
   createToken,
   createUser,
 } from '@template/db/test';
+import { toEntitlementInput } from '@template/permissions';
+import { app } from '#/app';
 import { inquiryRouter } from '#/modules/inquiry';
 import { meRouter } from '#/modules/me';
 import { createTestApp } from '#tests/createTestApp';
+import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
 import { parseSuccessBody, post } from '#tests/utils/request';
 
@@ -256,5 +260,147 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
         where: { targetIntegrationId: integration.id, deletedAt: null },
       }),
     ).toBe(1);
+  });
+
+  it('injects ancestor owner keys before checking send on integration- and token-addressed inquiries', async () => {
+    const { entity: ownerMember, context: ownerContext } = await createOrganizationUser(
+      { role: 'owner' },
+      { organization },
+    );
+    const { entity: memberIntegration } = await createIntegration({
+      ownerModel: 'OrganizationUser',
+      organizationId: organization.id,
+      userId: admin.user.id,
+      role: 'viewer',
+    });
+    const { entity: orgIntegration } = await createIntegration({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      role: 'viewer',
+    });
+    const { entity: integrationToken } = await createToken(
+      { ownerModel: 'Integration', role: 'viewer' },
+      { integration: orgIntegration },
+    );
+    const { entity: foreignOrg } = await createOrganization();
+    await createOrganizationUser(
+      { role: 'owner' },
+      { organization: foreignOrg, user: ownerContext.user },
+    );
+    const { entity: foreignIntegration } = await createIntegration({
+      ownerModel: 'Organization',
+      organizationId: foreignOrg.id,
+      role: 'viewer',
+    });
+
+    const { entity: plainViewerMember, context: plainViewerContext } = await createOrganizationUser(
+      { role: 'viewer' },
+      { organization },
+    );
+    const plainViewer = { user: plainViewerContext.user, member: plainViewerMember };
+    expect(
+      (
+        await ask(plainViewer, {
+          targetModel: 'Integration',
+          targetIntegrationId: memberIntegration.id,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await ask(plainViewer, { targetModel: 'Token', targetTokenId: integrationToken.id })).status,
+    ).toBe(403);
+
+    const meOperateEntitlement = toEntitlementInput({
+      resource: 'db:User',
+      anchor: { resource: 'db:User', id: ownerMember.userId },
+      actions: { operate: true },
+    });
+    const unentitledToken = await createKeyedToken(
+      { ownerModel: 'User', role: null, entitlements: [meOperateEntitlement] },
+      { user: ownerContext.user },
+    );
+    const entitledToken = await createKeyedToken(
+      {
+        ownerModel: 'User',
+        role: null,
+        entitlements: [
+          meOperateEntitlement,
+          toEntitlementInput({
+            resource: 'db:Inquiry',
+            anchor: {
+              resource: 'db:User',
+              id: ownerMember.userId,
+              path: 'sourceUser',
+            },
+            where: {
+              field: 'targetOrganizationId',
+              operator: Operator.equals,
+              value: organization.id,
+            },
+            actions: { send: true },
+          }),
+        ],
+      },
+      { user: ownerContext.user },
+    );
+
+    const askAsToken = (rawKey: string, target: Record<string, unknown>) =>
+      app.request(
+        post(
+          '/api/v1/me/inquiries',
+          {
+            type: 'changeEntitlements',
+            status: 'sent',
+            content: { add: [onOrganization(['read'])] },
+            ...target,
+          },
+          { authorization: `Bearer ${rawKey}` },
+        ),
+      );
+
+    expect(
+      (
+        await askAsToken(unentitledToken.rawKey, {
+          targetModel: 'Integration',
+          targetIntegrationId: memberIntegration.id,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await askAsToken(unentitledToken.rawKey, {
+          targetModel: 'Token',
+          targetTokenId: integrationToken.id,
+        })
+      ).status,
+    ).toBe(403);
+
+    const integrationResponse = await askAsToken(entitledToken.rawKey, {
+      targetModel: 'Integration',
+      targetIntegrationId: memberIntegration.id,
+    });
+    expect(integrationResponse.status).toBe(201);
+    expect((await parseSuccessBody<Inquiry>(integrationResponse)).data).toMatchObject({
+      targetIntegrationId: memberIntegration.id,
+      targetOrganizationId: organization.id,
+    });
+
+    const tokenResponse = await askAsToken(entitledToken.rawKey, {
+      targetModel: 'Token',
+      targetTokenId: integrationToken.id,
+    });
+    expect(tokenResponse.status).toBe(201);
+    expect((await parseSuccessBody<Inquiry>(tokenResponse)).data).toMatchObject({
+      targetTokenId: integrationToken.id,
+      targetIntegrationId: orgIntegration.id,
+      targetOrganizationId: organization.id,
+    });
+
+    const foreignForgedResponse = await askAsToken(entitledToken.rawKey, {
+      targetModel: 'Integration',
+      targetIntegrationId: foreignIntegration.id,
+      targetOrganizationId: organization.id,
+    });
+    expect(foreignForgedResponse.status).toBe(403);
   });
 });

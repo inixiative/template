@@ -113,8 +113,24 @@ export const INQUIRY_TYPES = {
             { rel: 'sourceUser', action: 'operate' },
             {
               any: [
-                { rel: 'targetToken', action: 'read' },
-                { rel: 'targetIntegration', action: 'read' },
+                {
+                  all: [
+                    { rule: { field: 'targetModel', operator: Operator.equals, value: 'Token' } },
+                    { rel: 'targetToken', action: 'read' },
+                  ],
+                },
+                {
+                  all: [
+                    {
+                      rule: {
+                        field: 'targetModel',
+                        operator: Operator.equals,
+                        value: 'Integration',
+                      },
+                    },
+                    { rel: 'targetIntegration', action: 'read' },
+                  ],
+                },
               ],
             },
           ],
