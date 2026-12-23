@@ -19,7 +19,7 @@ import { EmailRenderError } from '@template/email/errors/EmailRenderError';
 import { emailLensFor } from '@template/email/registry/emailLensFor';
 import {
   emailTemplateRegistry,
-  narrowSlotLensToRowsMatchingOrThrow,
+  narrowSlotLensToRowsMatching,
 } from '@template/email/registry/emailTemplateRegistry';
 import type { Sender } from '@template/email/registry/sender';
 import {
@@ -99,7 +99,7 @@ export const planEmailDeliveries = makeJob<PlanEmailDeliveriesPayload>(async (_c
   const row = await fetchTemplateThroughOwnerCascade(template, senderToOwnerScope(sender));
   if (!row) throw new EmailRenderError(template, 'template_missing');
   const targeting = bindWhere(entry.recipients.where, entityRow);
-  const lens = narrowSlotLensToRowsMatchingOrThrow(
+  const lens = narrowSlotLensToRowsMatching(
     emailLensFor(template, ownerScopeOfRow(row), await fetchTemplateLens(template, row), sender)
       .recipient,
     targeting,

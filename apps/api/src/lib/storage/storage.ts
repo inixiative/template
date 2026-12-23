@@ -1,4 +1,4 @@
-import { resolveAdapterForEnvironmentOrThrow } from '@template/shared/adapter';
+import { resolveAdapterForEnvironment } from '@template/shared/adapter';
 import { createS3Client } from '#/lib/storage/client/s3';
 import type { StorageClient } from '#/lib/storage/types';
 
@@ -30,6 +30,6 @@ const s3 = createS3Client({
   },
 });
 
-export const storage = resolveAdapterForEnvironmentOrThrow<StorageClient>({
+export const storage = resolveAdapterForEnvironment<StorageClient>({
   default: s3,
 });
