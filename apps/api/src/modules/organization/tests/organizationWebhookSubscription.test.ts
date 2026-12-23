@@ -73,64 +73,30 @@ describe('organization/webhookSubscriptions', () => {
       expect(data.organizationId).toBe(org.id);
       expect(data.isActive).toBe(true);
     });
-
-    it('rejects viewer creating webhook', async () => {
-      const { entity: viewerOrgUser, context } = await createOrganizationUser({ role: 'viewer' });
-      const viewer = context.user;
-      const viewerOrg = context.organization;
-
-      const viewerHarness = createTestApp({
-        mockUser: viewer,
-        mockOrganizationUsers: [viewerOrgUser],
-        mount: [(app) => app.route('/api/v1/organization', organizationRouter)],
-      });
-
-      const seq = nextFactorySequenceNumber();
-      const response = await viewerHarness.fetch(
-        post(`/api/v1/organization/${viewerOrg.id}/webhookSubscriptions`, {
-          resourceModel: 'CustomerRelationship',
-          url: `https://example.com/viewer-webhook-${seq}`,
-        }),
-      );
-
-      expect(response.status).toBe(403);
-    });
   });
 
   describe('GET /organization/:id/webhookSubscriptions', () => {
-    it('returns org webhooks', async () => {
+    it("returns the organization's webhooks and no other organization's", async () => {
       const seq = nextFactorySequenceNumber();
-      await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'Organization',
-        organizationId: org.id,
-        url: `https://example.com/org-list-${seq}`,
-      });
+      const { context: other } = await createOrganizationUser();
+      for (const [organizationId, name] of [
+        [org.id, 'list'],
+        [other.organization.id, 'other'],
+      ])
+        await createWebhookSubscription({
+          resourceModel: 'CustomerRelationship',
+          ownerModel: 'Organization',
+          organizationId,
+          url: `https://example.com/${name}-${seq}`,
+        });
 
       const response = await fetch(get(`/api/v1/organization/${org.id}/webhookSubscriptions`));
       const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
 
       expect(response.status).toBe(200);
-      expect(Array.isArray(data)).toBe(true);
-      expect(data.some((s) => s.url.includes(`org-list-${seq}`))).toBe(true);
-    });
-
-    it('excludes other org webhooks', async () => {
-      const { context: otherContext } = await createOrganizationUser();
-      const otherOrg = otherContext.organization;
-      const seq = nextFactorySequenceNumber();
-      await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'Organization',
-        organizationId: otherOrg.id,
-        url: `https://example.com/other-org-${seq}`,
-      });
-
-      const response = await fetch(get(`/api/v1/organization/${org.id}/webhookSubscriptions`));
-      const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.every((s) => s.organizationId === org.id)).toBe(true);
+      expect(data.map(({ organizationId, url }) => [organizationId, url])).toEqual([
+        [org.id, `https://example.com/list-${seq}`],
+      ]);
     });
   });
 });

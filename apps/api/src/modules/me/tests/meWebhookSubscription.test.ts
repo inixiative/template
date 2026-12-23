@@ -93,38 +93,27 @@ describe('me/webhookSubscriptions', () => {
   });
 
   describe('GET /me/webhookSubscriptions', () => {
-    it('returns user webhooks', async () => {
+    it("returns the user's webhooks and nobody else's", async () => {
       const seq = nextFactorySequenceNumber();
-      await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'User',
-        userId: user.id,
-        url: `https://example.com/list-${seq}`,
-      });
-
-      const response = await fetch(get('/api/v1/me/webhookSubscriptions'));
-      const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
-
-      expect(response.status).toBe(200);
-      expect(Array.isArray(data)).toBe(true);
-      expect(data.some((s) => s.url.includes(`list-${seq}`))).toBe(true);
-    });
-
-    it('excludes other user webhooks', async () => {
       const { entity: otherUser } = await createUser();
-      const seq = nextFactorySequenceNumber();
-      await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'User',
-        userId: otherUser.id,
-        url: `https://example.com/other-${seq}`,
-      });
+      for (const [userId, name] of [
+        [user.id, 'list'],
+        [otherUser.id, 'other'],
+      ])
+        await createWebhookSubscription({
+          resourceModel: 'CustomerRelationship',
+          ownerModel: 'User',
+          userId,
+          url: `https://example.com/${name}-${seq}`,
+        });
 
       const response = await fetch(get('/api/v1/me/webhookSubscriptions'));
       const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
 
       expect(response.status).toBe(200);
-      expect(data.every((s) => s.userId === user.id)).toBe(true);
+      expect(data.map(({ userId, url }) => [userId, url])).toEqual([
+        [user.id, `https://example.com/list-${seq}`],
+      ]);
     });
 
     it('excludes org-owned webhooks', async () => {

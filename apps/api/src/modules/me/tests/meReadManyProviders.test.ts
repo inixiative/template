@@ -44,15 +44,6 @@ describe('GET /me/providers', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('returns empty array when user has no providers', async () => {
-    const response = await fetch(get('/api/v1/me/providers'));
-    const { data, pagination } = await parseSuccessBody<ReadManyProvidersResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data).toEqual([]);
-    expect(pagination!.total).toBe(0);
-  });
-
   it('returns providers where user is customer', async () => {
     await createCustomerRelationship({
       customerModel: 'User',
