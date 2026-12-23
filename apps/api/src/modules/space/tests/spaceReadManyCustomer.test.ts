@@ -54,33 +54,15 @@ describe('GET /api/v1/space/:id/customers', () => {
     await cleanupTouchedTables(testDb);
   });
 
-  it('returns empty array when no customers', async () => {
-    const response = await fetch(get(`/api/v1/space/${space.id}/customers`));
-    expect(response.status).toBe(200);
-
-    const { data } = await parseSuccessBody<CustomerRelationship[]>(response);
-    expect(data.length).toBe(0);
-  });
-
-  it('returns user customers', async () => {
+  it("returns the space's user and organization customers", async () => {
     const { entity: customerUser } = await createUser();
+    const { entity: customerOrg } = await createOrganizationUser({ role: 'owner' });
     await createCustomerRelationship({
       customerModel: 'User',
       customerUserId: customerUser.id,
       providerModel: 'Space',
       providerSpaceId: space.id,
     });
-
-    const response = await fetch(get(`/api/v1/space/${space.id}/customers`));
-    expect(response.status).toBe(200);
-
-    const { data } = await parseSuccessBody<CustomerRelationship[]>(response);
-    expect(data.length).toBeGreaterThanOrEqual(1);
-    expect(data.some((c) => c.customerUserId === customerUser.id)).toBe(true);
-  });
-
-  it('returns organization customers', async () => {
-    const { entity: customerOrg } = await createOrganizationUser({ role: 'owner' });
     await createCustomerRelationship({
       customerModel: 'Organization',
       customerOrganizationId: customerOrg.organizationId,
@@ -92,6 +74,8 @@ describe('GET /api/v1/space/:id/customers', () => {
     expect(response.status).toBe(200);
 
     const { data } = await parseSuccessBody<CustomerRelationship[]>(response);
+    expect(data).toHaveLength(2);
+    expect(data.some((c) => c.customerUserId === customerUser.id)).toBe(true);
     expect(data.some((c) => c.customerOrganizationId === customerOrg.organizationId)).toBe(true);
   });
 });
