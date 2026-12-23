@@ -14,7 +14,7 @@ import type { CommunicationKind, EmailOwnerModel } from '@template/db/generated/
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
 import {
   expandComponentTagsFromOwnerCascade,
-  expandComponentTagsWithResolutions,
+  expandComponentTagsWithFetcher,
 } from '@template/email/render/expandComponentTags';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
 import {
@@ -67,10 +67,15 @@ export const composeTemplate = async (
   const template = await fetchTemplateThroughOwnerCascade(slug, ctx);
   if (!template) throw new EmailRenderError(slug, 'template_missing');
 
-  const { mjml, componentResolutions } = await expandComponentTagsWithResolutions(
-    template.mjml,
-    (slugs) => fetchComponentsThroughOwnerCascade(slugs, ctx),
-  );
+  const componentResolutions: Record<string, string> = {};
+  const mjml = await expandComponentTagsWithFetcher(template.mjml, async (slugs) => {
+    const components = await fetchComponentsThroughOwnerCascade(slugs, ctx);
+    for (const componentSlug of slugs) {
+      const component = components[componentSlug];
+      if (component) componentResolutions[componentSlug] = component.id;
+    }
+    return components;
+  });
   const existingTargets = await existingTargetsOf(template.id, [
     ...new Set(Object.values(componentResolutions)),
   ]);

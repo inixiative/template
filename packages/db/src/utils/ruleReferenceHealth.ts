@@ -29,15 +29,9 @@ const purged = (edge: RuleReferenceRow): boolean => {
   return !column || edge[column] == null;
 };
 
-export const ruleReferenceTargetState = (
-  edge: RuleReferenceRow,
-  removedKeys?: ReadonlySet<string>,
-): RuleReferenceTarget['state'] => {
+const targetStateOf = (edge: RuleReferenceRow): RuleReferenceTarget['state'] => {
   if (edge.targetDeletedAt != null) return 'deleted';
   if (purged(edge)) return 'purged';
-  if (removedKeys?.has(referenceKey({ model: edge.targetModel, id: edge.targetId }))) {
-    return 'deleted';
-  }
   return 'existing';
 };
 
@@ -45,13 +39,10 @@ export const ruleReferenceTargetState = (
  * Each edge's target and its state, read from the edge rows alone: a soft delete is the copied
  * `targetDeletedAt`, a purge is a null typed FK beside the `targetId` that still names the row.
  */
-export const ruleReferenceTargets = (
-  edges: RuleReferenceRow[],
-  removedKeys?: ReadonlySet<string>,
-): RuleReferenceTarget[] =>
+export const ruleReferenceTargets = (edges: RuleReferenceRow[]): RuleReferenceTarget[] =>
   edges.map((edge) => ({
     model: edge.targetModel,
     id: edge.targetId,
     key: referenceKey({ model: edge.targetModel, id: edge.targetId }),
-    state: ruleReferenceTargetState(edge, removedKeys),
+    state: targetStateOf(edge),
   }));

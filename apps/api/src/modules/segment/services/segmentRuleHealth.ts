@@ -18,7 +18,6 @@ export type SegmentWithEdges = Segment & { sourceRuleReferences?: RuleReferenceR
 const healthOf = (
   segment: Segment,
   edges: RuleReferenceRow[],
-  removedKeys?: ReadonlySet<string>,
 ): RuleHealth & {
   existingTargets: Set<string>;
 } => ({
@@ -26,7 +25,7 @@ const healthOf = (
   rule: segment.conditions as Condition,
   references: ruleReferences(customerRelationshipLens, segment.conditions as Condition),
   existingTargets: new Set(
-    ruleReferenceTargets(edges, removedKeys)
+    ruleReferenceTargets(edges)
       .filter((target) => target.state === 'existing')
       .map((target) => target.key),
   ),
@@ -55,7 +54,6 @@ const edgesFor = async (segmentIds: string[]): Promise<Record<string, RuleRefere
 const closeOverEdges = (
   segments: Segment[],
   edges: Record<string, RuleReferenceRow[]>,
-  removedKeys?: ReadonlySet<string>,
 ): Map<string, SegmentRuleState> => {
   const byId = keyBy(segments, 'id');
   const states = new Map<string, SegmentRuleState>();
@@ -66,7 +64,7 @@ const closeOverEdges = (
     if (known) return known;
     visiting.add(segment.id);
 
-    const base = healthOf(segment, edges[segment.id] ?? [], removedKeys);
+    const base = healthOf(segment, edges[segment.id] ?? []);
     const { references, existingTargets } = base;
     const degraded = new Set<string>();
     for (const reference of references) {
@@ -101,9 +99,10 @@ const referencedSegmentIds = (edges: RuleReferenceRow[]): string[] =>
       : [],
   );
 
-const fetchSegmentClosure = async (
+/** Each segment's rule state, closed over the segments its edges reference, transitively. */
+export const segmentRuleStates = async (
   segments: Segment[],
-): Promise<{ reached: Segment[]; edges: Record<string, RuleReferenceRow[]> }> => {
+): Promise<Map<string, SegmentRuleState>> => {
   const reached = new Map(segments.map((segment) => [segment.id, segment]));
   const edges: Record<string, RuleReferenceRow[]> = {};
   let frontier = [...reached.keys()];
@@ -118,29 +117,7 @@ const fetchSegmentClosure = async (
       reached.set(segment.id, segment);
     frontier = next.filter((id) => reached.has(id));
   }
-  return { reached: [...reached.values()], edges };
-};
-
-/** Each segment's rule state, closed over the segments its edges reference, transitively. */
-export const segmentRuleStates = async (
-  segments: Segment[],
-): Promise<Map<string, SegmentRuleState>> => {
-  const { reached, edges } = await fetchSegmentClosure(segments);
-  return closeOverEdges(reached, edges);
-};
-
-export const fetchSegmentRuleBeforeAndAfterStates = async (
-  segments: Segment[],
-  removedKeys: ReadonlySet<string>,
-): Promise<{
-  before: Map<string, SegmentRuleState>;
-  after: Map<string, SegmentRuleState>;
-}> => {
-  const { reached, edges } = await fetchSegmentClosure(segments);
-  return {
-    before: closeOverEdges(reached, edges),
-    after: closeOverEdges(reached, edges, removedKeys),
-  };
+  return closeOverEdges([...reached.values()], edges);
 };
 
 export const segmentRuleState = async (segment: Segment): Promise<SegmentRuleState> =>

@@ -214,7 +214,6 @@ export { RuleReferenceError } from './utils/ruleReferenceError';
 export {
   type RuleReferenceRow,
   type RuleReferenceTarget,
-  ruleReferenceTargetState,
   ruleReferenceTargets,
 } from './utils/ruleReferenceHealth';
 export {

@@ -29,15 +29,7 @@ import {
   type RuleContents,
   templateRuleContents,
 } from '@template/email/rules';
-import { type RuleLens, type RuleReference, referenceKey } from '@template/shared/rules';
-import { fetchEmailComponentCandidateDependents } from '#/hooks/ruleReference/fetchEmailComponentCandidateDependents';
-import { fetchNewlyDegradedEmailIds } from '#/hooks/ruleReference/fetchNewlyDegradedEmailIds';
-import {
-  fetchReferencingSources,
-  type RuleReferenceSurfaceSource,
-} from '#/hooks/ruleReference/fetchReferencingSources';
-import { isRuleSourceNewlyDegraded } from '#/hooks/ruleReference/isRuleSourceNewlyDegraded';
-import type { RuleDegradationContext } from '#/hooks/ruleReference/makeRuleDegradationContext';
+import type { RuleLens, RuleReference } from '@template/shared/rules';
 import { entitlementWhereLens } from '#/lib/permissions/entitlementWhereLens';
 import { resolvedCustomerRelationshipLens } from '#/modules/customerRelationship/lib/resolvedCustomerRelationshipLens';
 import { segmentOwnerId } from '#/modules/segment/lib/segmentOwner';
@@ -61,17 +53,9 @@ type RuleReferenceDeclaration<Lens> = {
   label: (row: Row) => string;
   lens: (row: Row) => Lens | Promise<Lens>;
   storage: RuleColumnStorage<Lens>;
-  fetchCandidateDependents?: (ids: readonly string[]) => Promise<RuleReferenceSurfaceSource[]>;
-  fetchNewlyDegradedIds: (
-    ids: readonly string[],
-    ctx: RuleDegradationContext,
-  ) => Promise<Set<string>>;
 };
 
-export type RuleReferenceSurface = Pick<
-  RuleReferenceDeclaration<unknown>,
-  'columns' | 'label' | 'fetchCandidateDependents' | 'fetchNewlyDegradedIds'
-> & {
+export type RuleReferenceSurface = Pick<RuleReferenceDeclaration<unknown>, 'columns' | 'label'> & {
   fetchRuleReferencesOfRow: (
     row: Row,
     judged: readonly string[],
@@ -103,65 +87,9 @@ const storedAsCondition =
     };
   };
 
-const fetchSegmentCandidateDependents = async (
-  segmentIds: readonly string[],
-): Promise<RuleReferenceSurfaceSource[]> => {
-  const seenSegments = new Set(segmentIds);
-  const dependents: RuleReferenceSurfaceSource[] = [];
-  let frontier = [...segmentIds];
-
-  while (frontier.length) {
-    const sources = await fetchReferencingSources(
-      frontier.map((id) => ({ model: 'Segment' as const, id })),
-    );
-    const nextFrontier: string[] = [];
-    for (const source of sources) {
-      dependents.push(source);
-      if (source.model === 'Segment' && !seenSegments.has(source.id)) {
-        seenSegments.add(source.id);
-        nextFrontier.push(source.id);
-      }
-    }
-    frontier = nextFrontier;
-  }
-
-  return dependents;
-};
-
-const fetchNewlyDegradedSegmentIds = async (
-  segmentIds: readonly string[],
-  ctx: RuleDegradationContext,
-): Promise<Set<string>> => {
-  const { before, after } = await ctx.fetchSegmentStates(segmentIds);
-  const newlyDegraded = new Set<string>();
-  for (const id of segmentIds) {
-    if (before.get(id)?.issues.length === 0 && (after.get(id)?.issues.length ?? 0) > 0) {
-      newlyDegraded.add(id);
-    }
-  }
-  return newlyDegraded;
-};
-
-const fetchNewlyDegradedDirectEdgeIds = async (
-  model: RuleReferenceSourceModel,
-  ids: readonly string[],
-  ctx: RuleDegradationContext,
-): Promise<Set<string>> => {
-  const sources = ids.map((id) => ({ model, id }));
-  const outboundBySourceKey = await ctx.fetchOutboundEdges(sources);
-  const newlyDegraded = new Set<string>();
-  for (const source of sources) {
-    const edges = outboundBySourceKey.get(referenceKey(source)) ?? [];
-    if (isRuleSourceNewlyDegraded(edges, ctx.removedKeys)) newlyDegraded.add(source.id);
-  }
-  return newlyDegraded;
-};
-
 const declare = <Lens>(declaration: RuleReferenceDeclaration<Lens>): RuleReferenceSurface => ({
   columns: declaration.columns,
   label: declaration.label,
-  fetchCandidateDependents: declaration.fetchCandidateDependents,
-  fetchNewlyDegradedIds: declaration.fetchNewlyDegradedIds,
   fetchRuleReferencesOfRow: async (row, judged) => {
     const lens = await declaration.lens(row);
     return {
@@ -172,23 +100,6 @@ const declare = <Lens>(declaration: RuleReferenceDeclaration<Lens>): RuleReferen
 });
 
 export const RULE_REFERENCE_SURFACES: Record<RuleReferenceSourceModel, RuleReferenceSurface> = {
-  Segment: declare({
-    columns: ['conditions'],
-    label: (row) => `segment '${row.name ?? row.id}'`,
-    lens: (row) =>
-      resolvedCustomerRelationshipLens((row as Segment).ownerModel, segmentOwnerId(row as Segment)),
-    storage: storedAsCondition('conditions'),
-    fetchCandidateDependents: fetchSegmentCandidateDependents,
-    fetchNewlyDegradedIds: fetchNewlyDegradedSegmentIds,
-  }),
-  EmailComponent: declare({
-    columns: ['mjml'],
-    label: (row) => `email component '${row.slug}'`,
-    lens: (row) => emailLensFor(undefined, ownerScopeOfRow(row as EmailComponent)),
-    storage: storedAsMjml(componentRuleContents),
-    fetchCandidateDependents: fetchEmailComponentCandidateDependents,
-    fetchNewlyDegradedIds: (ids, ctx) => fetchNewlyDegradedEmailIds('EmailComponent', ids, ctx),
-  }),
   EmailTemplate: declare({
     columns: ['subject', 'mjml'],
     label: (row) => `email template '${row.slug}'`,
@@ -201,14 +112,25 @@ export const RULE_REFERENCE_SURFACES: Record<RuleReferenceSourceModel, RuleRefer
       );
     },
     storage: storedAsMjml(templateRuleContents),
-    fetchNewlyDegradedIds: (ids, ctx) => fetchNewlyDegradedEmailIds('EmailTemplate', ids, ctx),
+  }),
+  EmailComponent: declare({
+    columns: ['mjml'],
+    label: (row) => `email component '${row.slug}'`,
+    lens: (row) => emailLensFor(undefined, ownerScopeOfRow(row as EmailComponent)),
+    storage: storedAsMjml(componentRuleContents),
+  }),
+  Segment: declare({
+    columns: ['conditions'],
+    label: (row) => `segment '${row.name ?? row.id}'`,
+    lens: (row) =>
+      resolvedCustomerRelationshipLens((row as Segment).ownerModel, segmentOwnerId(row as Segment)),
+    storage: storedAsCondition('conditions'),
   }),
   Entitlement: declare({
     columns: ['where'],
     label: (row) => `entitlement '${row.id}'`,
     lens: (row) => entitlementWhereLens((row as Entitlement).resource),
     storage: storedAsCondition('where'),
-    fetchNewlyDegradedIds: (ids, ctx) => fetchNewlyDegradedDirectEdgeIds('Entitlement', ids, ctx),
   }),
 };
 

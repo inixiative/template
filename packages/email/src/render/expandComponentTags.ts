@@ -19,15 +19,6 @@ export type FetchComponents = (
   slugs: string[],
 ) => Promise<Record<string, { mjml: string } | undefined>>;
 
-export type FetchIdentifiedComponents = (
-  slugs: string[],
-) => Promise<Record<string, { id: string; mjml: string } | undefined>>;
-
-export type ExpandedComponentTagsResult = {
-  mjml: string;
-  componentResolutions: Record<string, string>;
-};
-
 type ComponentCache = Map<string, Node[] | null>;
 
 type Renderer = { lookup: FetchComponents; cache: ComponentCache; observer?: RenderObserver };
@@ -48,27 +39,6 @@ export const expandComponentTagsWithFetcher = async (
     { overrides: new Map(), path: [], parent: null },
     { lookup, cache: new Map(), observer },
   );
-
-export const expandComponentTagsWithResolutions = async (
-  mjml: string,
-  lookup: FetchIdentifiedComponents,
-  observer?: RenderObserver,
-): Promise<ExpandedComponentTagsResult> => {
-  const componentResolutions: Record<string, string> = {};
-  const expanded = await expandComponentTagsWithFetcher(
-    mjml,
-    async (slugs) => {
-      const components = await lookup(slugs);
-      for (const slug of slugs) {
-        const component = Object.hasOwn(components, slug) ? components[slug] : undefined;
-        if (component) componentResolutions[slug] = component.id;
-      }
-      return components;
-    },
-    observer,
-  );
-  return { mjml: expanded, componentResolutions };
-};
 
 export const expandComponentTagsFromOwnerCascade = (
   mjml: string,
