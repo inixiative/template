@@ -4,7 +4,7 @@
  * @partOf primitive:websockets
  * @uses none
  */
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
+import { isEqualValue } from '@inixiative/json-rules';
 import type { WSHeaders } from '#/ws/probe';
 import { unsubscribeFromStream } from '#/ws/streamSubscriptions';
 import { unsubscribeFromChannel } from '#/ws/subscriptions';

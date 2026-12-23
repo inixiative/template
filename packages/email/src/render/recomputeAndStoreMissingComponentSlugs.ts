@@ -4,12 +4,12 @@
  * @partOf feature:email
  * @uses infrastructure:prisma
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import { db } from '@template/db';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
 import { fetchMissingComponentSlugs } from '@template/email/render/fetchMissingComponentSlugs';
 import { ownerScopeOfRow } from '@template/email/render/owner';
 import type { EmailModel } from '@template/email/render/types';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 
 export const recomputeAndStoreMissingComponentSlugs = (
   model: EmailModel,

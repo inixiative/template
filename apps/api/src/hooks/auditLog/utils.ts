@@ -3,6 +3,7 @@
  * @kind utils
  * @uses infrastructure:prisma
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   maskSensitiveFields,
   NOOP_FIELDS,
@@ -12,7 +13,6 @@ import {
   polymorphicKeyColumns,
 } from '@template/db';
 import type { AuditActor } from '@template/db/lib/auditActorContext';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 
 export const auditActorColumns = (actor: AuditActor | null) => ({
   actorUserId: actor?.actorUserId ?? null,

@@ -1,8 +1,7 @@
 import { type FieldEntry, modelOf } from '@inixiative/field-map';
-import { readOwnPath } from '@inixiative/json-rules';
+import { isEqualValue, readOwnPath } from '@inixiative/json-rules';
 import { type HookOptions, HookTiming, type ModelName, registerDbHook } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import {
   fieldsRefusedAfterCreate,
   immutableFieldsForModel,

@@ -1,7 +1,7 @@
+import { isEqualValue } from '@inixiative/json-rules';
 import { db, type EntitlementInput, type EntitlementTarget, toAccessor } from '@template/db';
 import type { Entitlement } from '@template/db/generated/client/client';
 import { toEntitlementEntry, toEntitlementInput } from '@template/permissions';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { del, post } from '#tests/utils/request';
 
 type Fetch = { fetch: (request: Request) => Promise<Response> };

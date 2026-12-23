@@ -4,9 +4,9 @@
  * @partOf feature:segment
  * @uses infrastructure:prisma
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import type { Segment } from '@template/db/generated/client/client';
 import { SegmentType } from '@template/db/generated/client/enums';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import {
   applyMembershipDiff,
   type MembershipDiff,

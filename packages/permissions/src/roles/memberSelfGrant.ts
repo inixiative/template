@@ -4,8 +4,8 @@
  * @partOf primitive:authz
  * @uses none
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import type { EntitlementEntry } from '@template/permissions/client';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { pick } from 'es-toolkit';
 
 export type MemberResource = 'db:OrganizationUser' | 'db:SpaceUser';

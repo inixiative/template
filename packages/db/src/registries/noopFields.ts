@@ -4,9 +4,9 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import { type FieldRegistry, unionRegistries } from '@template/db/registries/fieldRegistry';
 import { orderedListFieldsByModel } from '@template/db/registries/orderedList';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { omit } from 'es-toolkit';
 
 const NOOP_FIELDS_BASE: FieldRegistry = {

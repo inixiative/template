@@ -4,6 +4,7 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma, mutex
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   db,
   type EntitlementInput,
@@ -22,7 +23,6 @@ import {
   toEntitlementEntry,
   toEntitlementInput,
 } from '@template/permissions';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { partition, uniq } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';

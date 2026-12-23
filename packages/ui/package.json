@@ -45,8 +45,8 @@
   "dependencies": {
     "@ariakit/react": "^0.4.44",
     "@iconify/react": "^6.0.5",
-    "@inixiative/integrations": "^0.9.0",
-    "@inixiative/rules-builder": "^0.42.0",
+    "@inixiative/integrations": "^0.11.0",
+    "@inixiative/rules-builder": "^0.42.2",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/core": "^3.2.0",
     "@opentelemetry/sdk-trace": "^3.2.0",

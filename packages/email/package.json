@@ -25,8 +25,8 @@
   },
   "dependencies": {
     "@inixiative/field-map": "^0.3.0",
-    "@inixiative/json-rules": "^4.13.0",
-    "@inixiative/rules-builder": "^0.42.1",
+    "@inixiative/json-rules": "^4.15.5",
+    "@inixiative/rules-builder": "^0.42.2",
     "@inixiative/vcr": "^0.1.0",
     "@template/db": "workspace:*",
     "@template/shared": "workspace:*",

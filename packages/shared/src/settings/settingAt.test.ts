@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { Operator } from '@inixiative/json-rules';
+import { isEqualValue, Operator } from '@inixiative/json-rules';
 import { validateAttributeValue } from '@template/shared/attributes';
 import {
   SETTING_RESOURCE_MODELS,
@@ -9,7 +9,6 @@ import {
   settingAt,
   settingsIn,
 } from '@template/shared/settings';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 
 const boxes = (label: string, defaultValue: number) => ({
   valueType: 'number' as const,
