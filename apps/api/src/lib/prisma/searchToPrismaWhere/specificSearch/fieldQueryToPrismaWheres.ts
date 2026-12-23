@@ -14,10 +14,10 @@ import {
   type FieldFilterCapability,
   fieldFilterCapability,
 } from '#/lib/prisma/fieldFilterCapability';
-import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/fieldTypeLabel';
-import { jsonFieldOperatorsToPrismaFilter } from '#/lib/prisma/searchToPrismaWhere/jsonFieldOperatorsToPrismaFilter';
-import { operatorsToPrismaFilter } from '#/lib/prisma/searchToPrismaWhere/operatorsToPrismaFilter';
-import { splitOperatorsPrismaCannotCombine } from '#/lib/prisma/searchToPrismaWhere/splitOperatorsPrismaCannotCombine';
+import { bracketJsonOperatorsToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketJsonOperatorsToPrismaOperators';
+import { bracketOperatorsToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketOperatorsToPrismaOperators';
+import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/specificSearch/fieldTypeLabel';
+import { prismaOperatorsToWheresPrismaAccepts } from '#/lib/prisma/searchToPrismaWhere/specificSearch/prismaOperatorsToWheresPrismaAccepts';
 import type {
   BracketQueryContext,
   PrismaWhere,
@@ -30,7 +30,7 @@ import {
 } from '#/lib/utils/parseBracketNotation';
 
 // `name=x` is shorthand for the field's default operator, `name[contains]=x`.
-const fieldQueryToOperators = (
+const fieldQueryToBracketOperators = (
   fieldQuery: BracketQueryValue | undefined,
   capability: FieldFilterCapability,
   path: string,
@@ -66,12 +66,12 @@ export const fieldQueryToPrismaWheres = (
       status: 400,
       message: `Field '${path}' (${fieldTypeLabel(field)}) cannot be filtered.`,
     });
-  const operators = fieldQueryToOperators(fieldQuery, capability, path);
+  const operators = fieldQueryToBracketOperators(fieldQuery, capability, path);
   if (capability.kind === 'json')
-    return [{ [name]: jsonFieldOperatorsToPrismaFilter(operators, path) }];
-  return splitOperatorsPrismaCannotCombine(
+    return [{ [name]: bracketJsonOperatorsToPrismaOperators(operators, path) }];
+  return prismaOperatorsToWheresPrismaAccepts(
     name,
     field,
-    operatorsToPrismaFilter(operators, queriedField, capability, context),
+    bracketOperatorsToPrismaOperators(operators, queriedField, capability, context),
   );
 };

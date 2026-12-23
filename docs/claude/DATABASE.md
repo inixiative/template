@@ -712,7 +712,7 @@ Located in `apps/api/src/lib/prisma/`.
 
 ### searchToPrismaWhere
 
-`searchToPrismaWhere` (`apps/api/src/lib/prisma/searchToPrismaWhere.ts`) turns a list request's search into one Prisma `where`: the search text (`?search=`) and the bracket query (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
+`searchToPrismaWhere` (`apps/api/src/lib/prisma/searchToPrismaWhere.ts`) turns a list request's search into one Prisma `where`: the broad search (`?search=`) and the specific search (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
 
 ```typescript
 searchToPrismaWhere({
@@ -727,36 +727,40 @@ searchToPrismaWhere({
 // ] }
 ```
 
-What the request asked for, and what Prisma takes, come in matching steps. A function named `aToPrismaB` goes from the first to the second:
+There are two kinds of search, each with its own folder in `searchToPrismaWhere/`:
 
-| Request | Example | Prisma | Example |
-|---|---|---|---|
-| search text (`?search=`) | `phil smith` | where: a condition on the whole record, keyed by field | `{ name: { contains: 'phil' } }` |
-| bracket query (`searchFields`, parsed) | `{ name: { contains: 'phil' } }` | where | `{ name: { contains: 'phil' } }` |
-| field or relation query: what sits under one name | `{ contains: 'phil' }`, or just `phil` | filter | `{ contains: 'phil', mode: 'insensitive' }` |
-| operator and its value | `contains`, `phil` | operator and its value | `contains`, `'phil'` |
+- **Broad search** (`?search=phil smith`): look for each word in every searchable field.
+- **Specific search** (`?searchFields[name][contains]=phil`): ask for this operator on this field.
 
-A list of wheres (`…ToPrismaWheres`) is ANDed. Each is also a type: `PrismaWhere` and `PrismaFilter`.
+Three words name the pieces:
 
-The search text:
+| Word | Means | Example |
+|---|---|---|
+| query | What the request sent, unchecked. A bracket query holds combinator, relation and field queries. | `{ name: { contains: 'phil' } }` |
+| operators | What is asked of one field. Bracket operators come from the request; Prisma operators are checked and converted. | `{ contains: 'phil' }` |
+| where | A condition on the whole record, keyed by field. A list of wheres is ANDed. | `{ name: { contains: 'phil' } }` |
+
+`aToPrismaB` takes a piece of the request and returns the matching piece of Prisma. `PrismaOperators` and `PrismaWhere` are types.
+
+`broadSearch/`:
 
 | Step | Job |
 |---|---|
-| `searchTextToPrismaWheres` | One where per search word (the text split on spaces): the word must appear in one of the lens's searchable fields. `searchPaths` narrows which. |
-| `searchWordToPrismaFilter` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
-| `nestPrismaFilterUnderPath` | Puts that filter at `organization.name`, crossing a to-many relation with `some`. |
+| `searchTextToPrismaWheres` | One where per word: the word must appear in one of the lens's searchable fields. `searchPaths` narrows which. |
+| `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
+| `nestPrismaOperatorsUnderPath` | Puts those operators at `organization.name`, crossing a to-many relation with `some`. |
 
-The bracket query:
+`specificSearch/`:
 
 | Step | Job |
 |---|---|
 | `bracketQueryToPrismaWheres` | Walks the query name by name. A name is `AND`/`OR`, a relation, or a field. |
 | `combinatorQueryToBracketQueries` | `AND`/`OR`: its numbered groups, each a bracket query of its own. |
 | `searchableFieldOrThrow` | Looks a relation or field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
-| `relationQueryToPrismaFilter` | A relation: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
+| `relationQueryToPrismaWhere` | A relation: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
 | `fieldQueryToPrismaWheres` | A field. `name=x` is short for the field's default operator. |
-| `operatorsToPrismaFilter` | Checks each operator against `fieldFilterCapability` and converts its value. `jsonFieldOperatorsToPrismaFilter` does it for a Json field. |
-| `splitOperatorsPrismaCannotCombine` | One field's filter becomes several wheres when Prisma can't take its operators together: `fuzzy` beside another, a NULL inside `in`, or two on a list field. |
+| `bracketOperatorsToPrismaOperators` | Checks each operator against `fieldFilterCapability` and converts its value. `bracketJsonOperatorsToPrismaOperators` does it for a Json field. |
+| `prismaOperatorsToWheresPrismaAccepts` | Puts the operators under the field's name, rewriting the three combinations Prisma refuses (below). |
 
 One operator's value:
 
@@ -765,9 +769,17 @@ One operator's value:
 | `coerceValueForField` | URL text to the field's type (`coerceValueToScalarType`), or a check that the enum allows it. |
 | `escapeLikePatternIfOperatorUsesLike` | Makes `%`, `_` and `\` match only themselves. |
 | `bracketFieldReferenceToPrismaFieldReference` | `[@]`: another field on the same record. |
-| `fuzzyTermToRawSqlFilter` | `fuzzy`, which Prisma has no operator for: a `@inixiative/prisma-raw-where` leaf. A fuzzy term is matched whole, so it may hold several words. |
+| `fuzzyTermToRawWhereLeaf` | `fuzzy`, which Prisma has no operator for: a `@inixiative/prisma-raw-where` leaf. A fuzzy term is matched whole, so it may hold several words. |
 
-- Every mistake in the request is a 400 that names the field.
+What Prisma refuses in one object, and what is sent instead:
+
+| Asked for | Sent |
+|---|---|
+| `fuzzy` beside another operator | `[{ name: <raw where leaf> }, { name: { startsWith: 'A' } }]` |
+| a NULL inside `in` | `{ OR: [{ name: { in: ['a'] } }, { name: null }] }` |
+| two operators on a list field | `[{ tags: { has: 'a' } }, { tags: { hasSome: ['b', 'c'] } }]` |
+
+- Every mistake in the request is a 400.
 - `orNullFields` lists fields whose filters also let NULL through (an inquiry that never expires passes `expiresAt[gte]`).
 - The lens's own `where` clauses are not applied here: `applyFilterLensWheresToPrismaWhere` adds them to the finished query.
 

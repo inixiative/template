@@ -9,25 +9,25 @@ import { isBracketFieldReference } from '@template/shared/bracketQuery';
 import { castArray, mapValues, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import type { OperatorFieldFilterCapability } from '#/lib/prisma/fieldFilterCapability';
-import { bracketFieldReferenceToPrismaFieldReference } from '#/lib/prisma/searchToPrismaWhere/bracketFieldReferenceToPrismaFieldReference';
-import { coerceValueForField } from '#/lib/prisma/searchToPrismaWhere/coerceValueForField';
-import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/coerceValueToScalarType';
-import { escapeLikePatternIfOperatorUsesLike } from '#/lib/prisma/searchToPrismaWhere/escapeLikePatternIfOperatorUsesLike';
-import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/fieldTypeLabel';
-import { fuzzyTermToRawSqlFilter } from '#/lib/prisma/searchToPrismaWhere/fuzzyTermToRawSqlFilter';
+import { bracketFieldReferenceToPrismaFieldReference } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketFieldReferenceToPrismaFieldReference';
+import { coerceValueForField } from '#/lib/prisma/searchToPrismaWhere/specificSearch/coerceValueForField';
+import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/specificSearch/coerceValueToScalarType';
+import { escapeLikePatternIfOperatorUsesLike } from '#/lib/prisma/searchToPrismaWhere/specificSearch/escapeLikePatternIfOperatorUsesLike';
+import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/specificSearch/fieldTypeLabel';
+import { fuzzyTermToRawWhereLeaf } from '#/lib/prisma/searchToPrismaWhere/specificSearch/fuzzyTermToRawWhereLeaf';
 import type {
   BracketQueryContext,
-  PrismaFilter,
+  PrismaOperators,
   QueriedField,
 } from '#/lib/prisma/searchToPrismaWhere/types';
 import { type BracketQueryRecord, isBracketQueryPrimitive } from '#/lib/utils/parseBracketNotation';
 
-export const operatorsToPrismaFilter = (
+export const bracketOperatorsToPrismaOperators = (
   operators: BracketQueryRecord,
   queriedField: QueriedField,
   capability: OperatorFieldFilterCapability,
   context: BracketQueryContext,
-): PrismaFilter => {
+): PrismaOperators => {
   const { field, path } = queriedField;
   if (!some(operators, (_, operator) => operator !== 'mode')) {
     throw makeError({
@@ -102,7 +102,7 @@ export const operatorsToPrismaFilter = (
       });
     }
     if (operand.valueKind === 'fuzzyTerm') {
-      return fuzzyTermToRawSqlFilter(value, operators.mode, queriedField, context);
+      return fuzzyTermToRawWhereLeaf(value, operators.mode, queriedField, context);
     }
     return escapeLikePatternIfOperatorUsesLike(
       operator,

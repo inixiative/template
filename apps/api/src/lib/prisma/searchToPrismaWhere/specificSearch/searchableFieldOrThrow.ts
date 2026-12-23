@@ -15,7 +15,7 @@ export const searchableFieldOrThrow = (
   model: ModelName,
   relationPath: string,
   name: string,
-  { lensFieldsAt, searchableFields, allowAnyField }: BracketQueryContext,
+  { lensFieldsAt, searchablePaths, allowAnyField }: BracketQueryContext,
 ): FieldEntry => {
   const field =
     own(lensFieldsAt(relationPath), name) ??
@@ -26,6 +26,6 @@ export const searchableFieldOrThrow = (
     status: 400,
     message: allowAnyField
       ? `Field '${path}' does not exist on ${model}.`
-      : `Field '${path}' is not searchable. Allowed fields: ${searchableFields.join(', ')}`,
+      : `Field '${path}' is not searchable. Allowed fields: ${searchablePaths.join(', ')}`,
   });
 };

@@ -9,9 +9,9 @@ import { toModelName } from '@template/db';
 import { searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import { memoize } from 'lodash-es';
-import { bracketQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/bracketQueryToPrismaWheres';
-import { searchTextToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/searchTextToPrismaWheres';
-import type { PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
+import { searchTextToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/broadSearch/searchTextToPrismaWheres';
+import { bracketQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketQueryToPrismaWheres';
+import type { BracketQueryContext, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 type SearchToPrismaWhereOptions = {
@@ -33,19 +33,22 @@ export const searchToPrismaWhere = ({
   orNullFields = [],
 }: SearchToPrismaWhereOptions): PrismaWhere => {
   const model = toModelName(getLensRoot(filterLens).model);
-  const searchableFields = searchablePaths(filterLens);
   const searchableLens = omitSensitiveFieldsFromLens(filterLens);
+  const context: BracketQueryContext = {
+    lensFieldsAt: memoize((relationPath) => lensVisit(searchableLens, relationPath)?.fields ?? {}),
+    searchablePaths: searchablePaths(filterLens),
+    allowAnyField,
+    orNullFields,
+    fuzzyFilterCount: { count: 0 },
+  };
   const wheres = [
-    ...searchTextToPrismaWheres({ search, searchPaths, searchableFields, model }),
-    ...bracketQueryToPrismaWheres(searchFields, model, {
-      lensFieldsAt: memoize(
-        (relationPath) => lensVisit(searchableLens, relationPath)?.fields ?? {},
-      ),
-      searchableFields,
-      allowAnyField,
-      orNullFields,
-      fuzzyFilterCount: { count: 0 },
+    ...searchTextToPrismaWheres({
+      search,
+      searchPaths,
+      searchablePaths: context.searchablePaths,
+      model,
     }),
+    ...bracketQueryToPrismaWheres(searchFields, model, context),
   ];
   return wheres.length ? { AND: wheres } : {};
 };

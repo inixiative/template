@@ -4,7 +4,6 @@
  * @partOf infrastructure:prisma
  * @uses primitive:shared
  */
-import type { FieldEntry } from '@inixiative/field-map';
 import {
   isRelationOperator,
   TO_MANY_RELATION_OPERATORS,
@@ -12,28 +11,27 @@ import {
 } from '@template/shared/bracketQuery';
 import { isEmpty, mapValues } from 'lodash-es';
 import { makeError } from '#/lib/errors';
-import type { PrismaFilter, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
+import type { PrismaWhere, QueriedField } from '#/lib/prisma/searchToPrismaWhere/types';
 import {
   type BracketQueryRecord,
   type BracketQueryValue,
   isBracketQueryRecord,
 } from '#/lib/utils/parseBracketNotation';
 
-export const relationQueryToPrismaFilter = (
-  field: FieldEntry,
+export const relationQueryToPrismaWhere = (
+  { name, field, path }: QueriedField,
   relationQuery: BracketQueryValue | undefined,
-  path: string,
   nestedQueryToPrismaWhere: (nestedQuery: BracketQueryRecord) => PrismaWhere,
-): PrismaFilter => {
+): PrismaWhere => {
   if (!isBracketQueryRecord(relationQuery) || isEmpty(relationQuery))
     throw makeError({ status: 400, message: `Relation '${path}' requires nested field filters.` });
   if (!field.isList && !Object.keys(relationQuery).some(isRelationOperator))
-    return nestedQueryToPrismaWhere(relationQuery);
+    return { [name]: nestedQueryToPrismaWhere(relationQuery) };
 
   const operators: readonly string[] = field.isList
     ? TO_MANY_RELATION_OPERATORS
     : TO_ONE_RELATION_OPERATORS;
-  return mapValues(relationQuery, (nestedQuery, operator) => {
+  const prismaOperators = mapValues(relationQuery, (nestedQuery, operator) => {
     if (!operators.includes(operator)) {
       throw makeError({
         status: 400,
@@ -48,4 +46,5 @@ export const relationQueryToPrismaFilter = (
     }
     return nestedQueryToPrismaWhere(nestedQuery);
   });
+  return { [name]: prismaOperators };
 };

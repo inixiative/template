@@ -11,7 +11,7 @@ export const RELATION_OPERATORS = [
   ...TO_ONE_RELATION_OPERATORS,
 ] as const;
 
-// Prisma's boolean combinators, used as bracket-query segments with INDEXED children
+// Prisma's boolean combinators, used as bracket-query segments with numbered groups
 // (`searchFields[AND][0][…]`) — siblings need indices because the record parse merges
 // repeated keys. Structural like the relation operators: they group, never name a field.
 // Order is not semantic, but the two differ where it counts: AND is associative with the

@@ -13,17 +13,17 @@ import {
 import { makeError } from '#/lib/errors';
 import type {
   BracketQueryContext,
-  PrismaFilter,
+  PrismaOperators,
   QueriedField,
 } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryPrimitive } from '#/lib/utils/parseBracketNotation';
 
-export const fuzzyTermToRawSqlFilter = (
+export const fuzzyTermToRawWhereLeaf = (
   value: BracketQueryPrimitive,
   mode: unknown,
   { model, name, path }: QueriedField,
   { fuzzyFilterCount }: BracketQueryContext,
-): PrismaFilter => {
+): PrismaOperators => {
   if (mode === 'default') {
     throw makeError({
       status: 400,

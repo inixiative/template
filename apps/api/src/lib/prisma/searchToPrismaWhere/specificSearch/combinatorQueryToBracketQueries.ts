@@ -27,7 +27,7 @@ export const combinatorQueryToBracketQueries = (
   ) {
     throw makeError({
       status: 400,
-      message: `'${combinator}' requires indexed children, e.g. ${combinator}[0][field]`,
+      message: `'${combinator}' requires numbered groups, e.g. ${combinator}[0][field]`,
     });
   }
   // Every group can carry its own relation subqueries, so an unbounded list buys unbounded database

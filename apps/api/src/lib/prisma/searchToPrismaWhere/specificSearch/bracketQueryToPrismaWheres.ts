@@ -8,10 +8,10 @@ import { andWhere } from '@inixiative/json-rules';
 import { type ModelName, toModelName } from '@template/db';
 import { isCombinator } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import { combinatorQueryToBracketQueries } from '#/lib/prisma/searchToPrismaWhere/combinatorQueryToBracketQueries';
-import { fieldQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/fieldQueryToPrismaWheres';
-import { relationQueryToPrismaFilter } from '#/lib/prisma/searchToPrismaWhere/relationQueryToPrismaFilter';
-import { searchableFieldOrThrow } from '#/lib/prisma/searchToPrismaWhere/searchableFieldOrThrow';
+import { combinatorQueryToBracketQueries } from '#/lib/prisma/searchToPrismaWhere/specificSearch/combinatorQueryToBracketQueries';
+import { fieldQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/specificSearch/fieldQueryToPrismaWheres';
+import { relationQueryToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere/specificSearch/relationQueryToPrismaWhere';
+import { searchableFieldOrThrow } from '#/lib/prisma/searchToPrismaWhere/specificSearch/searchableFieldOrThrow';
 import type { BracketQueryContext, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
@@ -44,6 +44,7 @@ export const bracketQueryToPrismaWheres = (
       });
     }
     const field = searchableFieldOrThrow(model, relationPath, key, context);
+    const queriedField = { model, name: key, field, path, relationPath };
     if (field.kind === 'object') {
       const nestedQueryToPrismaWhere = (nestedQuery: BracketQueryRecord) =>
         andWhere(
@@ -55,14 +56,10 @@ export const bracketQueryToPrismaWheres = (
             depth + 1,
           ),
         );
-      return [{ [key]: relationQueryToPrismaFilter(field, query, path, nestedQueryToPrismaWhere) }];
+      return [relationQueryToPrismaWhere(queriedField, query, nestedQueryToPrismaWhere)];
     }
 
-    const wheres = fieldQueryToPrismaWheres(
-      { model, name: key, field, path, relationPath },
-      query,
-      context,
-    );
+    const wheres = fieldQueryToPrismaWheres(queriedField, query, context);
     if (!context.orNullFields.includes(path)) return wheres;
     return wheres.map((where) => ({ OR: [where, { [key]: null }] }));
   });

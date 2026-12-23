@@ -1,6 +1,6 @@
 import { fieldAtPath } from '@inixiative/field-map';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import type { PrismaFilter, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
+import type { PrismaOperators, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 /**
  * @atlas
  * @kind query
@@ -8,15 +8,15 @@ import type { PrismaFilter, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere
  * @uses none
  */
 
-export const nestPrismaFilterUnderPath = (
+export const nestPrismaOperatorsUnderPath = (
   model: string,
   path: string,
-  prismaFilter: PrismaFilter,
+  prismaOperators: PrismaOperators,
 ): PrismaWhere => {
   const [name = '', ...rest] = path.split('.');
-  if (!rest.length) return { [name]: prismaFilter };
+  if (!rest.length) return { [name]: prismaOperators };
 
   const field = fieldAtPath(prismaMap, model, name)!;
-  const nested = nestPrismaFilterUnderPath(field.type, rest.join('.'), prismaFilter);
+  const nested = nestPrismaOperatorsUnderPath(field.type, rest.join('.'), prismaOperators);
   return { [name]: field.kind === 'object' && field.isList ? { some: nested } : nested };
 };

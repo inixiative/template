@@ -6,7 +6,7 @@
  */
 import type { FieldEntry } from '@inixiative/field-map';
 import { makeError } from '#/lib/errors';
-import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/coerceValueToScalarType';
+import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/specificSearch/coerceValueToScalarType';
 
 export const coerceValueForField = (field: FieldEntry, value: unknown, path: string): unknown => {
   if (value === null) return value;

@@ -10,7 +10,7 @@ import { mapValues, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { JSON_FILTER_OPERATORS } from '#/lib/prisma/fieldFilterCapability';
 import { escapeLikePattern } from '#/lib/prisma/searchToPrismaWhere/escapeLikePattern';
-import type { PrismaFilter } from '#/lib/prisma/searchToPrismaWhere/types';
+import type { PrismaOperators } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
 
 // `path` arrives as dotted string or array; normalize to segments, then let the
@@ -26,14 +26,14 @@ const jsonPathToSegments = (value: BracketQueryValue | undefined): string[] => {
   throw makeError({ status: 400, message: 'json filter `path` must be a string or string[]' });
 };
 
-export const jsonFieldOperatorsToPrismaFilter = (
+export const bracketJsonOperatorsToPrismaOperators = (
   operators: BracketQueryRecord,
-  path: string,
-): PrismaFilter => {
+  fieldPath: string,
+): PrismaOperators => {
   if (!some(operators, (_, key) => key !== 'path')) {
     throw makeError({
       status: 400,
-      message: `Json filter on '${path}' requires an operator alongside 'path'.`,
+      message: `Json filter on '${fieldPath}' requires an operator alongside 'path'.`,
     });
   }
   return mapValues(operators, (value, operator) => {
@@ -42,14 +42,14 @@ export const jsonFieldOperatorsToPrismaFilter = (
     if (!valueKind) {
       throw makeError({
         status: 400,
-        message: `Operator '${operator}' is not valid for json field '${path}'. Valid: path, ${Object.keys(JSON_FILTER_OPERATORS).join(', ')}.`,
+        message: `Operator '${operator}' is not valid for json field '${fieldPath}'. Valid: path, ${Object.keys(JSON_FILTER_OPERATORS).join(', ')}.`,
       });
     }
     if (valueKind === 'string') {
       if (typeof value !== 'string') {
         throw makeError({
           status: 400,
-          message: `Operator '${operator}' on json field '${path}' expects a string value.`,
+          message: `Operator '${operator}' on json field '${fieldPath}' expects a string value.`,
         });
       }
       return escapeLikePattern(value);
@@ -58,7 +58,7 @@ export const jsonFieldOperatorsToPrismaFilter = (
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
       throw makeError({
         status: 400,
-        message: `Operator '${operator}' on json field '${path}' expects a scalar JSON value.`,
+        message: `Operator '${operator}' on json field '${fieldPath}' expects a scalar JSON value.`,
       });
     }
     return value;

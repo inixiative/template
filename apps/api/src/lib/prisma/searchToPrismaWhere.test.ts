@@ -30,7 +30,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('splits a multi-word search into per-token OR groups that AND together', () => {
+    it('splits a multi-word search into per-word OR groups that AND together', () => {
       const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         search: 'aron smith',
@@ -113,7 +113,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('drops non-String paths (contains is meaningless for enums / DateTime / Boolean)', () => {
+    it('drops paths that hold no text (contains is meaningless for enums / DateTime / Boolean)', () => {
       const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('User'),
@@ -126,7 +126,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('escapes LIKE metacharacters in the free-text term', () => {
+    it('escapes LIKE metacharacters in a search word', () => {
       const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         search: '50%_',
@@ -136,7 +136,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('emits no OR when every searchable field is non-String', () => {
+    it('emits no OR when no searchable field holds text', () => {
       const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['platformRole', 'createdAt'] } },
         search: 'foo',
@@ -362,11 +362,11 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['createdAt'] } },
         searchFields: { createdAt: { gte: '2026-01-01T00:00:00Z', lt: '1735689600000' } },
       });
-      const prismaFilter = (result as { AND: Array<{ createdAt: { gte: Date; lt: Date } }> }).AND[0]
-        .createdAt;
-      expect(prismaFilter.gte).toBeInstanceOf(Date);
-      expect(prismaFilter.gte.toISOString()).toBe('2026-01-01T00:00:00.000Z');
-      expect(prismaFilter.lt.getTime()).toBe(1735689600000);
+      const prismaOperators = (result as { AND: Array<{ createdAt: { gte: Date; lt: Date } }> })
+        .AND[0].createdAt;
+      expect(prismaOperators.gte).toBeInstanceOf(Date);
+      expect(prismaOperators.gte.toISOString()).toBe('2026-01-01T00:00:00.000Z');
+      expect(prismaOperators.lt.getTime()).toBe(1735689600000);
     });
 
     it('normalises singleton in value to an array', () => {
@@ -531,7 +531,7 @@ describe('searchToPrismaWhere', () => {
     });
   });
 
-  describe('picks whitelist', () => {
+  describe('only the fields the lens picks', () => {
     it('throws when a field is not in picks', () => {
       expect(() =>
         searchToPrismaWhere({
@@ -648,7 +648,7 @@ describe('searchToPrismaWhere', () => {
     });
   });
 
-  describe('allowAnyField (superadmin bypass)', () => {
+  describe('allowAnyField (superadmin)', () => {
     it('allows fields not in picks when bypass is on', () => {
       const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: [] } },
@@ -836,7 +836,7 @@ describe('searchToPrismaWhere', () => {
       root: { relations: { tokens: { picks: ['name'] } } },
     };
 
-    it('emits one independent relation block per indexed child', () => {
+    it('emits one independent relation block per numbered group', () => {
       const result = searchToPrismaWhere({
         filterLens: TOKENS,
         searchFields: {
@@ -907,7 +907,7 @@ describe('searchToPrismaWhere', () => {
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { AND: { name: 'x' } },
         }),
-      ).toThrow(/requires indexed children/);
+      ).toThrow(/requires numbered groups/);
     });
 
     it('400s past the group cap rather than issuing unbounded subqueries', () => {
@@ -1039,7 +1039,7 @@ describe('searchToPrismaWhere', () => {
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { OR: 'aron' },
         }),
-      ).toThrow(/'OR' requires indexed children/);
+      ).toThrow(/'OR' requires numbered groups/);
     });
 
     it('hands an OR nested under a relation to Prisma as-is', () => {
@@ -1087,7 +1087,7 @@ describe('searchToPrismaWhere', () => {
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { AND: 'aron' },
         }),
-      ).toThrow(/requires indexed children/);
+      ).toThrow(/requires numbered groups/);
     });
 
     it('accepts sparse indices', () => {

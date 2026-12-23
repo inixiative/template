@@ -7,17 +7,17 @@
 import type { FieldEntry } from '@inixiative/field-map';
 import { isRawWhereLeaf } from '@template/db';
 import { isEmpty, map, omit, pick, pickBy, without } from 'lodash-es';
-import type { PrismaFilter, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
+import type { PrismaOperators, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 
-export const splitOperatorsPrismaCannotCombine = (
+export const prismaOperatorsToWheresPrismaAccepts = (
   name: string,
   field: FieldEntry,
-  prismaFilter: PrismaFilter,
+  prismaOperators: PrismaOperators,
 ): PrismaWhere[] => {
-  // why: a raw-where leaf fills a field's whole filter object, so it cannot sit beside other operators.
-  const rawWhereLeaves = pickBy(prismaFilter, (value) => isRawWhereLeaf(value));
+  // why: a raw where leaf takes a field's whole place in the where, so it cannot sit beside other operators.
+  const rawWhereLeaves = pickBy(prismaOperators, (value) => isRawWhereLeaf(value));
   const leafWheres = map(rawWhereLeaves, (leaf) => ({ [name]: leaf }));
-  const rest: PrismaFilter = omit(prismaFilter, Object.keys(rawWhereLeaves));
+  const rest: PrismaOperators = omit(prismaOperators, Object.keys(rawWhereLeaves));
   if (isEmpty(omit(rest, 'mode'))) return leafWheres;
 
   // why: Prisma rejects a NULL member inside `in`, so NULL becomes an OR arm of `in` alone and the
