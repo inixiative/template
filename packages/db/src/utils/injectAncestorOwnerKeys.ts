@@ -7,7 +7,7 @@
 import { db } from '@template/db/client';
 import {
   ancestorOwnerKeyMappings,
-  ancestorOwnerModel,
+  axisInjectsAncestorOwnerKeys,
   keysHeldOnAxis,
   ownerAxisField,
 } from '@template/db/registries/ancestorOwnerKeys';
@@ -42,20 +42,13 @@ export const injectAncestorOwnerKeys = async (
 ): Promise<void> => {
   for (const axis of polymorphismConfigForModel(model)?.axes ?? []) {
     const value = row[axis.field] as PolymorphicValue;
-    const ancestorModel = ancestorOwnerModel(axis, value);
-    if (!ancestorModel) continue;
+    if (!axisInjectsAncestorOwnerKeys(axis, value)) continue;
     const idColumn = polymorphicKeyColumn(model, axis.field, value);
     const ancestorId = idColumn ? row[idColumn] : null;
     const ancestorRow =
-      idColumn && typeof ancestorId === 'string'
-        ? await lookup(ancestorModel, ancestorId, idColumn)
-        : null;
+      idColumn && typeof ancestorId === 'string' ? await lookup(value, ancestorId, idColumn) : null;
     const held = ancestorRow
-      ? keysHeldOnAxis(
-          ancestorModel,
-          polymorphicAxis(ancestorModel, ownerAxisField),
-          ancestorRow.ownerModel,
-        )
+      ? keysHeldOnAxis(value, polymorphicAxis(value, ownerAxisField), ancestorRow.ownerModel)
       : [];
     for (const { fromColumn, toColumn } of ancestorOwnerKeyMappings(model, axis, value))
       row[toColumn] = ancestorRow && held.includes(fromColumn) ? ancestorRow[fromColumn] : null;

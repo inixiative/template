@@ -8,8 +8,9 @@ import {
   type PolymorphicAxis,
   type PolymorphicValue,
   polymorphicAxis,
+  polymorphismConfigForModel,
 } from '@template/db/registries/falsePolymorphism';
-import type { ModelName } from '@template/db/utils/modelNames';
+import { isModelName, type ModelName } from '@template/db/utils/modelNames';
 import { polymorphicArmColumns } from '@template/db/utils/polymorphicArmKeys';
 
 export const ownerAxisField = 'ownerModel';
@@ -19,32 +20,60 @@ export type AncestorOwnerKeyMapping = {
   toColumn: string;
 };
 
-/** The ancestor model whose owner keys are injected when an axis says `value`, or null when none apply. */
-export const ancestorOwnerModel = (axis: PolymorphicAxis, value: unknown): ModelName | null =>
-  axis.ancestorOwnerKeysRegistry?.includes(value as ModelName) ? (value as ModelName) : null;
+const hasOwnerAxis = (value: unknown): value is ModelName =>
+  typeof value === 'string' &&
+  isModelName(value) &&
+  Boolean(polymorphismConfigForModel(value)?.axes.some((axis) => axis.field === ownerAxisField));
+
+const axisFilesUnderOwner = (axis: PolymorphicAxis): boolean =>
+  axis.field === ownerAxisField || axis.injectAncestorOwnerKeys === true;
+
+/** Whether `axis` injects ancestor owner keys when its discriminator equals `value`. */
+export const axisInjectsAncestorOwnerKeys = (
+  axis: PolymorphicAxis,
+  value: unknown,
+): value is ModelName =>
+  axisFilesUnderOwner(axis) &&
+  typeof value === 'string' &&
+  Object.hasOwn(axis.fkMap, value) &&
+  hasOwnerAxis(value);
+
+/** The arms on `axis` whose referenced records inject ancestor owner keys onto this axis. */
+export const ancestorOwnerKeyArms = (axis: PolymorphicAxis): ModelName[] =>
+  axisFilesUnderOwner(axis)
+    ? Object.keys(axis.fkMap).filter((value): value is ModelName => hasOwnerAxis(value))
+    : [];
 
 /**
- * Column mappings from the ancestor record's owner axis (`fromColumn`) onto this axis (`toColumn`).
- * Paired through the Prisma relations: for each owner kind both axes point at, the column naming the
- * same field of that kind's row.
+ * Column mappings from the referenced record's owner axis (`fromColumn`) onto this axis (`toColumn`).
+ * Paired through the Prisma relations: for each owner kind the referenced record can have, the column
+ * naming the same field of that kind's row.
  */
 export const ancestorOwnerKeyMappings = (
   model: ModelName,
   axis: PolymorphicAxis,
   value: unknown,
 ): AncestorOwnerKeyMapping[] => {
-  const ancestorModel = ancestorOwnerModel(axis, value);
-  if (!ancestorModel) return [];
+  if (!axisInjectsAncestorOwnerKeys(axis, value)) return [];
   const toColumnByFromColumn = new Map<string, string>();
-  for (const [kind, keys] of Object.entries(polymorphicAxis(ancestorModel, ownerAxisField).fkMap)) {
-    if (!keys?.length || !axis.fkMap[kind as PolymorphicValue]?.length) continue;
+  for (const [kind, keys] of Object.entries(polymorphicAxis(value, ownerAxisField).fkMap)) {
+    if (!keys?.length) continue;
+    if (!axis.fkMap[kind as PolymorphicValue]?.length)
+      throw new Error(
+        `${model}.${axis.field}=${value} is missing arm '${kind}' required to inject ${value}'s ancestor owner keys`,
+      );
     const own = polymorphicArmColumns(model, axis.field, kind);
     for (const [field, fromColumn] of Object.entries(
-      polymorphicArmColumns(ancestorModel, ownerAxisField, kind),
+      polymorphicArmColumns(value, ownerAxisField, kind),
     )) {
       const toColumn = own[field];
       if (!toColumn)
         throw new Error(`${model}.${axis.field}=${kind} has no column for ${kind}.${field}`);
+      const existing = toColumnByFromColumn.get(fromColumn);
+      if (existing && existing !== toColumn)
+        throw new Error(
+          `${model}.${axis.field}=${value} maps ${value}.${fromColumn} ambiguously to ${existing} and ${toColumn}`,
+        );
       toColumnByFromColumn.set(fromColumn, toColumn);
     }
   }

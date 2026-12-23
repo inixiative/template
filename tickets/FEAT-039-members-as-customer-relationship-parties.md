@@ -74,7 +74,7 @@ Where that rule lives is the one design point to settle with the specimen: a kin
 
 ## Also in scope
 
-- **The artifact permission lists.** `ownerArtifactPermissionsQuery` gates customer-relationship shares on `isBindableOwnerModel`, so it skips member parties. It has to use the owner-keys form (`ancestorOwnerKeysRegistry`) instead, so a member's list shows shares made through its relationships.
+- **The artifact permission lists.** `ownerArtifactPermissionsQuery` gates customer-relationship shares on `isBindableOwnerModel`, so it skips member parties. It has to use the owner-keys form (`wherePolymorphicSideIsOneOf` / `injectAncestorOwnerKeys`) instead, so a member's list shows shares made through its relationships.
 - **Cache clearing.** `clearSpaceRowCaches` and the membership caches clear the new arms.
 - **Lifecycle.** Removing the member tombstones its relationships (the cascade registry), and a revived member brings them back, as for its other owned rows.
 - **Segments.** A provider that is a member segments its own customers, so `Segment.ownerModel` follows `ProviderModel` (FEAT-021).

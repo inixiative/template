@@ -1,4 +1,5 @@
 import {
+  ancestorOwnerKeyArms,
   DbAction,
   HookTiming,
   injectAncestorOwnerKeys,
@@ -12,7 +13,7 @@ import { castArray } from 'lodash-es';
 type Row = Record<string, unknown>;
 
 const modelsWithAncestorOwnerKeys: ModelName[] = Object.entries(PolymorphismRegistry)
-  .filter(([, config]) => config.axes.some((axis) => 'ancestorOwnerKeysRegistry' in axis))
+  .filter(([, config]) => config.axes.some((axis) => ancestorOwnerKeyArms(axis).length > 0))
   .map(([model]) => toModelName(model));
 
 export const registerAncestorOwnerKeysHook = () => {
