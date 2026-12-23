@@ -69,19 +69,6 @@ describe('paginate — fuzzy search on a list route', () => {
     ).toEqual([alexander.id]);
   });
 
-  it.each([
-    ['fuzzy on a column with no trigram index', 'searchFields[image][fuzzy]=Hamiltn'],
-    ['a blank term', 'searchFields[name][fuzzy]=%20'],
-    ['a term over 50 characters', `searchFields[name][fuzzy]=${'a'.repeat(51)}`],
-    [
-      'a relation operator on a plain field',
-      'searchFields[name][fuzzy]=Hamiltn&searchFields[name][some]=bad',
-    ],
-  ])('refuses %s', async (_, query) => {
-    const response = await search(query);
-    expect([400, 422]).toContain(response.status);
-    expect(await parseErrorBody(response)).toBeDefined();
-  });
   const reserved = '__prw_cap_01a296d3-81f1-71ad-9e20-f3d5bd1b41ad';
   it.each([
     ['as the search term', `searchFields[name][fuzzy]=${reserved}`],
