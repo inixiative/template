@@ -1,4 +1,7 @@
-import { isEqualWith, omit, pick } from 'es-toolkit';
+import { keyBy, omit, pick } from 'es-toolkit';
 
-export const clean = (row: Record<string, unknown>) =>
-  isEqualWith(omit(row, ['secret']), pick(row, ['id']), () => undefined);
+export const clean = (rows: Array<{ id: string; secret?: string }>) =>
+  keyBy(
+    rows.map((row) => pick(omit(row, ['secret']), ['id'])),
+    (row) => row.id,
+  );

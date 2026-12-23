@@ -35,7 +35,9 @@ export const readTokenValue = (
   scope: Scope,
   options?: TemplateEvaluationOptions,
 ): TokenValue => {
-  if (path && hasUnsafePathSegment(path)) return { problem: 'addresses a prototype key' };
+  if (hasUnsafePathSegment(path ? `${root}.${path}` : root)) {
+    return { problem: 'addresses a prototype key' };
+  }
 
   if (RESERVED_SCOPE_ROOTS.has(root)) {
     if (!path) return { problem: 'names a scope root, not a value' };

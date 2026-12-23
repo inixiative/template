@@ -52,7 +52,7 @@ const tokenProblem = (
   segments: string,
   walk: Walk,
 ): string | undefined => {
-  if (segments && hasUnsafePathSegment(segments.slice(1))) return 'addresses a prototype key';
+  if (hasUnsafePathSegment(token)) return 'addresses a prototype key';
 
   if (root === 'system' && !walk.options.lens) {
     const name = segments.slice(1);

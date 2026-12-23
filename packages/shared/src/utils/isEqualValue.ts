@@ -12,7 +12,7 @@ const isDecimal = (value: unknown): value is { equals: (other: unknown) => boole
   Object.prototype.toString.call(value) === '[object Decimal]' &&
   typeof (value as { equals?: unknown }).equals === 'function';
 
-const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+const hasSameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
   a.byteLength === b.byteLength && a.every((byte, index) => byte === b[index]);
 
 // why: es-toolkit's isEqual returns false for custom-tagged objects like Prisma's [object Decimal]
@@ -20,6 +20,6 @@ const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
 export const isEqualValue = (a: unknown, b: unknown): boolean =>
   isEqualWith(a, b, (x, y) => {
     if (isDecimal(x) && isDecimal(y)) return x.equals(y);
-    if (x instanceof Uint8Array && y instanceof Uint8Array) return sameBytes(x, y);
+    if (x instanceof Uint8Array && y instanceof Uint8Array) return hasSameBytes(x, y);
     return undefined;
   });

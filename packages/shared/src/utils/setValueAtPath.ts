@@ -5,21 +5,18 @@
  * @uses none
  */
 import { pathSegments } from '@inixiative/json-rules';
-import { UNSAFE_PATH_SEGMENTS } from '@template/shared/utils/hasUnsafePathSegment';
+import { hasUnsafePathSegment } from '@template/shared/utils/hasUnsafePathSegment';
 
 export const setValueAtPath = (
   target: Record<string, unknown>,
   path: string,
   value: unknown,
 ): void => {
-  if (!path) {
-    throw new Error('Empty path');
-  }
-  const segments = pathSegments(path);
+  const segments = path ? pathSegments(path) : [];
   if (!segments.length) {
     throw new Error(`Empty path "${path}"`);
   }
-  if (segments.some((segment) => UNSAFE_PATH_SEGMENTS.has(segment))) {
+  if (hasUnsafePathSegment(path)) {
     throw new Error(`Unsafe path segment in "${path}"`);
   }
   let current: Record<string, unknown> = target;

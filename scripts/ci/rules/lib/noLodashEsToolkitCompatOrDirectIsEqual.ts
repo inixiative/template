@@ -6,11 +6,13 @@
  *
  * Bans:
  * 1. Any `lodash`, `lodash-es`, `@types/lodash*`, `lodash.*`, or `es-toolkit/compat*` dependency
- *    (including `npm:` aliases in `package.json`) or import/re-export/require/type-import/mock.
- * 2. Direct `isEqual` usage from `es-toolkit` or any `es-toolkit/*` subpath (named import,
- *    re-export, namespace access, dynamic import, or `require`). `es-toolkit`'s `isEqual` returns
- *    `false` for Prisma `[object Decimal]` instances and treats `Buffer` and `Uint8Array` as
- *    unequal; use `@template/shared/utils/isEqualValue` instead.
+ *    (including `npm:` aliases, `overrides`, `resolutions`, and workspace catalogs in `package.json`)
+ *    or import/re-export/require/require.resolve/type-import/mock.
+ * 2. Non-named imports/re-exports/dynamic loads of `es-toolkit` (so `isEqual` cannot bypass the ban
+ *    via `export *`, namespace objects, default imports, `import()`, or `require()`), and any named
+ *    `isEqual` import or re-export from `es-toolkit` or its subpaths. `es-toolkit`'s `isEqual`
+ *    returns `false` for Prisma `[object Decimal]` and treats `Buffer` and `Uint8Array` as unequal;
+ *    use `@template/shared/utils/isEqualValue` instead.
  */
 import ts from 'typescript';
 import {
@@ -20,7 +22,7 @@ import {
   listFiles,
   type Violation,
 } from './ciRuleRunner';
-import { memberAccessName, parseTsxSource, propertyNameText, unwrapExpression } from './tsAst';
+import { memberAccessName, parseTsxSource, stringLiteralText, unwrapExpression } from './tsAst';
 
 const CODE_EXTENSION = /\.(?:[cm]?[jt]sx?)$/;
 const PACKAGE_JSON_PATTERN = /(^|\/)package\.json$/;
@@ -29,7 +31,14 @@ const PACKAGE_DEPENDENCY_SECTIONS = [
   'devDependencies',
   'peerDependencies',
   'optionalDependencies',
+  'overrides',
+  'resolutions',
 ] as const;
+
+const DIRECT_IS_EQUAL_DETAIL =
+  'direct es-toolkit `isEqual` fails on Prisma Decimal and Buffer/Uint8Array; use `@template/shared/utils/isEqualValue`';
+const NAMED_ES_TOOLKIT_ONLY_DETAIL =
+  'use named imports/re-exports from `es-toolkit` (no namespace, star, default, require, or dynamic imports) so the `isEqual` ban stays enforced';
 
 const violations: Violation[] = [];
 
@@ -61,70 +70,34 @@ const lineOfJsonKey = (source: string, key: string): number => {
   return offset === -1 ? 1 : lineAt(source, offset);
 };
 
-const stringLiteralText = (node: ts.Node | undefined): string | null => {
-  if (!node) return null;
-  const candidate = ts.isExpression(node) ? unwrapExpression(node) : node;
-  return ts.isStringLiteralLike(candidate) ? candidate.text : null;
-};
-
-const boundPropertyName = (element: ts.BindingElement): string | null => {
-  if (element.propertyName) return propertyNameText(element.propertyName);
-  return ts.isIdentifier(element.name) ? element.name.text : null;
-};
-
-const isMockModuleCallee = (expression: ts.Expression): boolean => {
-  const access = memberAccessName(unwrapExpression(expression));
-  if (!access || access.name !== 'module') return false;
-  const target = unwrapExpression(access.object);
-  return ts.isIdentifier(target) && target.text === 'mock';
-};
-
-const unwrapRuntimeExpressionUp = (node: ts.Node): ts.Node => {
-  let current: ts.Node = node;
-  while (
-    current.parent &&
-    (ts.isParenthesizedExpression(current.parent) ||
-      ts.isAwaitExpression(current.parent) ||
-      ts.isAsExpression(current.parent) ||
-      ts.isSatisfiesExpression(current.parent) ||
-      ts.isTypeAssertionExpression(current.parent) ||
-      ts.isNonNullExpression(current.parent))
-  ) {
-    current = current.parent;
-  }
-  return current;
-};
-
-const recordViolationIfForbiddenSpecifier = (
+const scanManifestSection = (
   relativePath: string,
   source: string,
-  sourceFile: ts.SourceFile,
-  specifier: string | null,
-  node: ts.Node,
-): boolean => {
-  if (!specifier || !isForbiddenPackageSpecifier(specifier)) return false;
-  violations.push({
-    file: relativePath,
-    line: lineAt(source, node.getStart(sourceFile)),
-    key: `specifier:${specifier}`,
-    detail: `forbidden import "${specifier}"; use es-toolkit core instead`,
-  });
-  return true;
-};
-
-const recordDirectIsEqualViolation = (
-  relativePath: string,
-  source: string,
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  detail: string,
+  sectionName: string,
+  entries: unknown,
 ): void => {
-  violations.push({
-    file: relativePath,
-    line: lineAt(source, node.getStart(sourceFile)),
-    key: 'es-toolkit:isEqual',
-    detail,
-  });
+  if (!entries || typeof entries !== 'object' || Array.isArray(entries)) return;
+  for (const [packageName, rawVersion] of Object.entries(entries as Record<string, unknown>)) {
+    if (isForbiddenPackageSpecifier(packageName)) {
+      violations.push({
+        file: relativePath,
+        line: lineOfJsonKey(source, packageName),
+        key: `${sectionName}:${packageName}`,
+        detail: `forbidden dependency "${packageName}" in ${sectionName}; use es-toolkit core`,
+      });
+    }
+    if (typeof rawVersion === 'string') {
+      const aliasedPackage = parseNpmAliasPackageName(rawVersion);
+      if (aliasedPackage && isForbiddenPackageSpecifier(aliasedPackage)) {
+        violations.push({
+          file: relativePath,
+          line: lineOfJsonKey(source, packageName),
+          key: `${sectionName}:${packageName}:${aliasedPackage}`,
+          detail: `forbidden npm alias "${packageName}" -> "${rawVersion}" in ${sectionName}; use es-toolkit core`,
+        });
+      }
+    }
+  }
 };
 
 const scanPackageJson = (relativePath: string): void => {
@@ -132,247 +105,153 @@ const scanPackageJson = (relativePath: string): void => {
   if (!/lodash|es-toolkit\/compat/.test(source)) return;
   const manifest = JSON.parse(source) as Record<string, unknown>;
   for (const section of PACKAGE_DEPENDENCY_SECTIONS) {
-    const entries = manifest[section];
-    if (!entries || typeof entries !== 'object') continue;
-    for (const [packageName, rawVersion] of Object.entries(entries as Record<string, unknown>)) {
-      if (isForbiddenPackageSpecifier(packageName)) {
-        violations.push({
-          file: relativePath,
-          line: lineOfJsonKey(source, packageName),
-          key: `${section}:${packageName}`,
-          detail: `forbidden dependency "${packageName}" in ${section}; use es-toolkit core`,
-        });
-      }
-      if (typeof rawVersion === 'string') {
-        const aliasedPackage = parseNpmAliasPackageName(rawVersion);
-        if (aliasedPackage && isForbiddenPackageSpecifier(aliasedPackage)) {
-          violations.push({
-            file: relativePath,
-            line: lineOfJsonKey(source, packageName),
-            key: `${section}:${packageName}:${aliasedPackage}`,
-            detail: `forbidden npm alias "${packageName}" -> "${rawVersion}" in ${section}; use es-toolkit core`,
-          });
-        }
+    scanManifestSection(relativePath, source, section, manifest[section]);
+  }
+  const workspaces = manifest.workspaces;
+  if (workspaces && typeof workspaces === 'object' && !Array.isArray(workspaces)) {
+    const workspaceConfig = workspaces as Record<string, unknown>;
+    scanManifestSection(relativePath, source, 'workspaces.catalog', workspaceConfig.catalog);
+    const catalogs = workspaceConfig.catalogs;
+    if (catalogs && typeof catalogs === 'object' && !Array.isArray(catalogs)) {
+      for (const [catalogName, catalogEntries] of Object.entries(
+        catalogs as Record<string, unknown>,
+      )) {
+        scanManifestSection(
+          relativePath,
+          source,
+          `workspaces.catalogs.${catalogName}`,
+          catalogEntries,
+        );
       }
     }
   }
+};
+
+const moduleLoadKind = (call: ts.CallExpression): 'dynamic' | 'mock' | null => {
+  if (call.arguments.length < 1) return null;
+  if (call.expression.kind === ts.SyntaxKind.ImportKeyword) return 'dynamic';
+  const callee = unwrapExpression(call.expression);
+  if (ts.isIdentifier(callee) && callee.text === 'require') return 'dynamic';
+  const access = memberAccessName(callee);
+  if (!access) return null;
+  const receiver = unwrapExpression(access.object);
+  if (!ts.isIdentifier(receiver)) return null;
+  if (receiver.text === 'require' && access.name === 'resolve') return 'dynamic';
+  if (receiver.text === 'mock' && access.name === 'module') return 'mock';
+  return null;
 };
 
 const scanCodeFile = (relativePath: string): void => {
   const source = fetchSource(relativePath);
   if (!/lodash|es-toolkit/.test(source)) return;
   const sourceFile = parseTsxSource(relativePath, source);
-  const esToolkitNamespaces = new Set<string>();
 
-  const inspectDynamicEsToolkitResult = (call: ts.CallExpression): void => {
-    const outer = unwrapRuntimeExpressionUp(call);
-    const parent = outer.parent;
-    if (!parent) return;
-    if (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) {
-      const access = memberAccessName(parent);
-      if (access && access.name === 'isEqual') {
-        recordDirectIsEqualViolation(
-          relativePath,
-          source,
-          sourceFile,
-          parent,
-          'direct es-toolkit `isEqual` fails on Prisma Decimal and Buffer/Uint8Array; use `@template/shared/utils/isEqualValue`',
-        );
-      }
-      return;
-    }
-    if (ts.isVariableDeclaration(parent) && parent.initializer === outer) {
-      if (ts.isIdentifier(parent.name)) {
-        esToolkitNamespaces.add(parent.name.text);
-        return;
-      }
-      if (ts.isObjectBindingPattern(parent.name)) {
-        for (const element of parent.name.elements) {
-          if (boundPropertyName(element) === 'isEqual') {
-            recordDirectIsEqualViolation(
-              relativePath,
-              source,
-              sourceFile,
-              element,
-              'direct es-toolkit `isEqual` fails on Prisma Decimal and Buffer/Uint8Array; use `@template/shared/utils/isEqualValue`',
-            );
-          }
-        }
-      }
-    }
+  const recordViolation = (node: ts.Node, key: string, detail: string): void => {
+    violations.push({
+      file: relativePath,
+      line: lineAt(source, node.getStart(sourceFile)),
+      key,
+      detail,
+    });
   };
 
-  const visitImportsAndCalls = (node: ts.Node): void => {
+  const checkForbiddenSpecifier = (specifier: string | null, node: ts.Node): boolean => {
+    if (!specifier || !isForbiddenPackageSpecifier(specifier)) return false;
+    recordViolation(
+      node,
+      `specifier:${specifier}`,
+      `forbidden import "${specifier}"; use es-toolkit core instead`,
+    );
+    return true;
+  };
+
+  const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) {
       const specifier = stringLiteralText(node.moduleSpecifier);
-      recordViolationIfForbiddenSpecifier(
-        relativePath,
-        source,
-        sourceFile,
-        specifier,
-        node.moduleSpecifier,
-      );
-      if (specifier && isEsToolkitCoreSpecifier(specifier) && node.importClause?.namedBindings) {
-        const { namedBindings } = node.importClause;
-        if (ts.isNamedImports(namedBindings)) {
-          for (const element of namedBindings.elements) {
-            const importedName = element.propertyName?.text ?? element.name.text;
-            if (importedName === 'isEqual') {
-              recordDirectIsEqualViolation(
-                relativePath,
-                source,
-                sourceFile,
-                element,
-                'direct es-toolkit `isEqual` fails on Prisma Decimal and Buffer/Uint8Array; use `@template/shared/utils/isEqualValue`',
-              );
+      if (
+        !checkForbiddenSpecifier(specifier, node.moduleSpecifier) &&
+        specifier &&
+        isEsToolkitCoreSpecifier(specifier)
+      ) {
+        const bindings = node.importClause?.namedBindings;
+        if (node.importClause?.name || !bindings || !ts.isNamedImports(bindings)) {
+          recordViolation(node, 'es-toolkit:non-named-import', NAMED_ES_TOOLKIT_ONLY_DETAIL);
+        } else {
+          for (const element of bindings.elements) {
+            if ((element.propertyName?.text ?? element.name.text) === 'isEqual') {
+              recordViolation(element, 'es-toolkit:isEqual', DIRECT_IS_EQUAL_DETAIL);
             }
           }
-        } else if (ts.isNamespaceImport(namedBindings)) {
-          esToolkitNamespaces.add(namedBindings.name.text);
         }
       }
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
       const specifier = stringLiteralText(node.moduleSpecifier);
-      recordViolationIfForbiddenSpecifier(
-        relativePath,
-        source,
-        sourceFile,
-        specifier,
-        node.moduleSpecifier,
-      );
       if (
+        !checkForbiddenSpecifier(specifier, node.moduleSpecifier) &&
         specifier &&
-        isEsToolkitCoreSpecifier(specifier) &&
-        node.exportClause &&
-        ts.isNamedExports(node.exportClause)
+        isEsToolkitCoreSpecifier(specifier)
       ) {
-        for (const element of node.exportClause.elements) {
-          const exportedName = element.propertyName?.text ?? element.name.text;
-          if (exportedName === 'isEqual') {
-            recordDirectIsEqualViolation(
-              relativePath,
-              source,
-              sourceFile,
-              element,
-              'direct es-toolkit `isEqual` re-export fails on Prisma Decimal and Buffer/Uint8Array; use `@template/shared/utils/isEqualValue`',
-            );
+        if (!node.exportClause || !ts.isNamedExports(node.exportClause)) {
+          recordViolation(node, 'es-toolkit:non-named-export', NAMED_ES_TOOLKIT_ONLY_DETAIL);
+        } else {
+          for (const element of node.exportClause.elements) {
+            if ((element.propertyName?.text ?? element.name.text) === 'isEqual') {
+              recordViolation(element, 'es-toolkit:isEqual', DIRECT_IS_EQUAL_DETAIL);
+            }
           }
         }
       }
     } else if (ts.isExternalModuleReference(node)) {
       const specifier = stringLiteralText(node.expression);
-      recordViolationIfForbiddenSpecifier(
-        relativePath,
-        source,
-        sourceFile,
-        specifier,
-        node.expression,
-      );
       if (
+        !checkForbiddenSpecifier(specifier, node.expression) &&
         specifier &&
-        isEsToolkitCoreSpecifier(specifier) &&
-        ts.isImportEqualsDeclaration(node.parent)
+        isEsToolkitCoreSpecifier(specifier)
       ) {
-        esToolkitNamespaces.add(node.parent.name.text);
+        recordViolation(node, 'es-toolkit:require-equals', NAMED_ES_TOOLKIT_ONLY_DETAIL);
       }
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
       const specifier = stringLiteralText(node.argument.literal);
-      recordViolationIfForbiddenSpecifier(
-        relativePath,
-        source,
-        sourceFile,
-        specifier,
-        node.argument,
-      );
-      if (specifier && isEsToolkitCoreSpecifier(specifier) && node.qualifier) {
-        const qualifierText = node.qualifier.getText(sourceFile);
-        if (qualifierText === 'isEqual' || qualifierText.startsWith('isEqual.')) {
-          recordDirectIsEqualViolation(
-            relativePath,
-            source,
-            sourceFile,
-            node.qualifier,
-            'direct es-toolkit `isEqual` type reference; use `@template/shared/utils/isEqualValue`',
-          );
+      if (
+        !checkForbiddenSpecifier(specifier, node.argument) &&
+        specifier &&
+        isEsToolkitCoreSpecifier(specifier)
+      ) {
+        const qualifierText = node.qualifier?.getText(sourceFile);
+        if (!qualifierText || qualifierText === 'isEqual' || qualifierText.startsWith('isEqual.')) {
+          recordViolation(node, 'es-toolkit:isEqual', DIRECT_IS_EQUAL_DETAIL);
         }
       }
-    } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
-      const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
-      const isMockModule = isMockModuleCallee(node.expression);
-      if (isDynamicImport || isRequire || isMockModule) {
+    } else if (ts.isCallExpression(node)) {
+      const kind = moduleLoadKind(node);
+      if (kind) {
         const specifier = stringLiteralText(node.arguments[0]);
-        recordViolationIfForbiddenSpecifier(
-          relativePath,
-          source,
-          sourceFile,
-          specifier,
-          node.arguments[0],
-        );
-        if ((isDynamicImport || isRequire) && specifier && isEsToolkitCoreSpecifier(specifier)) {
-          inspectDynamicEsToolkitResult(node);
+        if (
+          !checkForbiddenSpecifier(specifier, node.arguments[0]) &&
+          kind === 'dynamic' &&
+          specifier &&
+          isEsToolkitCoreSpecifier(specifier)
+        ) {
+          recordViolation(node, 'es-toolkit:dynamic-load', NAMED_ES_TOOLKIT_ONLY_DETAIL);
         }
       }
     }
-    ts.forEachChild(node, visitImportsAndCalls);
+    ts.forEachChild(node, visit);
   };
 
-  visitImportsAndCalls(sourceFile);
-
-  if (esToolkitNamespaces.size === 0) return;
-
-  const visitNamespaceUsages = (node: ts.Node): void => {
-    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      const access = memberAccessName(node);
-      if (access && access.name === 'isEqual') {
-        const receiver = unwrapExpression(access.object);
-        if (ts.isIdentifier(receiver) && esToolkitNamespaces.has(receiver.text)) {
-          recordDirectIsEqualViolation(
-            relativePath,
-            source,
-            sourceFile,
-            node,
-            'direct es-toolkit `isEqual` via namespace fails on Prisma Decimal and Buffer/Uint8Array; use `@template/shared/utils/isEqualValue`',
-          );
-          return;
-        }
-      }
-    } else if (
-      ts.isVariableDeclaration(node) &&
-      ts.isObjectBindingPattern(node.name) &&
-      node.initializer
-    ) {
-      const initializer = unwrapExpression(node.initializer);
-      if (ts.isIdentifier(initializer) && esToolkitNamespaces.has(initializer.text)) {
-        for (const element of node.name.elements) {
-          if (boundPropertyName(element) === 'isEqual') {
-            recordDirectIsEqualViolation(
-              relativePath,
-              source,
-              sourceFile,
-              element,
-              'direct es-toolkit `isEqual` via namespace destructuring fails on Prisma Decimal and Buffer/Uint8Array; use `@template/shared/utils/isEqualValue`',
-            );
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visitNamespaceUsages);
-  };
-
-  visitNamespaceUsages(sourceFile);
+  visit(sourceFile);
 };
 
-const trackedFiles = (extension: RegExp): string[] =>
+const filesOutsideRuleFixtures = (extension: RegExp): string[] =>
   listFiles(['.'], extension)
     .map((file) => file.replace(/^\.\//, ''))
     .filter((file) => !file.startsWith('scripts/ci/rule-violations/'));
 
-for (const relativePath of trackedFiles(PACKAGE_JSON_PATTERN)) {
+for (const relativePath of filesOutsideRuleFixtures(PACKAGE_JSON_PATTERN)) {
   scanPackageJson(relativePath);
 }
 
-for (const relativePath of trackedFiles(CODE_EXTENSION)) {
+for (const relativePath of filesOutsideRuleFixtures(CODE_EXTENSION)) {
   scanCodeFile(relativePath);
 }
 
@@ -381,7 +260,7 @@ applyExemptionsAndBaselineThenExit({
   violations,
   failureExplanationLines: [
     'Forbidden lodash, es-toolkit/compat, or direct es-toolkit isEqual usage found:',
-    '  Use es-toolkit core and `@template/shared/utils/isEqualValue` instead (docs/claude/STYLE.md).',
+    '  Use named imports from es-toolkit core and `@template/shared/utils/isEqualValue` instead (docs/claude/STYLE.md).',
   ],
   passMessage: 'No lodash, es-toolkit/compat, or direct es-toolkit isEqual usage found.',
 });

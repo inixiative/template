@@ -18,7 +18,7 @@ import {
   listFiles,
   type Violation,
 } from './ciRuleRunner';
-import { callNameOf, parseTsxSource, unwrapExpression } from './tsAst';
+import { callNameOf, parseTsxSource, stringLiteralText } from './tsAst';
 
 const ALLOWED_FILES = new Set([
   'apps/api/src/lib/routeTemplates/utils/routeAuthorizationMiddleware.ts',
@@ -38,13 +38,6 @@ const forbiddenModulePattern = new RegExp(`(?:^|/)(?:${anyForbiddenName})(?:\\.[
 
 const isForbiddenModuleSpecifier = (specifier: string): boolean =>
   forbiddenModulePattern.test(specifier);
-
-const firstStringArgument = (call: ts.CallExpression): string | null => {
-  const arg = call.arguments[0];
-  if (!arg) return null;
-  const inner = unwrapExpression(arg);
-  return ts.isStringLiteralLike(inner) ? inner.text : null;
-};
 
 const violations: Violation[] = [];
 
@@ -88,7 +81,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
 
     if (ts.isCallExpression(node)) {
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        const specifier = firstStringArgument(node);
+        const specifier = stringLiteralText(node.arguments[0]);
         if (specifier && isForbiddenModuleSpecifier(specifier)) {
           violations.push({
             file,
@@ -100,7 +93,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
       } else {
         const calleeName = callNameOf(node);
         if (calleeName === 'require') {
-          const specifier = firstStringArgument(node);
+          const specifier = stringLiteralText(node.arguments[0]);
           if (specifier && isForbiddenModuleSpecifier(specifier)) {
             violations.push({
               file,
