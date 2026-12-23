@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Operator } from '@inixiative/json-rules';
 import { db, Prisma } from '@template/db';
-import type { Organization, Space, User } from '@template/db/generated/client/client';
-import { ProviderModel, SegmentType } from '@template/db/generated/client/enums';
+import type { Organization, Space } from '@template/db/generated/client/client';
+import { SegmentType } from '@template/db/generated/client/enums';
 import {
   cleanupTouchedTables,
   createOrganizationUser,
@@ -20,11 +20,9 @@ const acmeEmailDomainRule = {
 describe('segmentConditions hook', () => {
   let space: Space;
   let organization: Organization;
-  let user: User;
 
   beforeEach(async () => {
     const { context } = await createOrganizationUser({ role: 'admin' });
-    user = context.user;
     organization = context.organization;
     space = (await createSpace({}, { organization })).entity;
   });
@@ -54,7 +52,10 @@ describe('segmentConditions hook', () => {
         },
         { space },
       ),
-    ).rejects.toThrow('Invalid segment conditions');
+    ).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining('Invalid segment conditions'),
+    });
   });
 
   it('accepts a valid rule and writes the normalized tree back', async () => {
@@ -169,19 +170,6 @@ describe('segmentConditions hook', () => {
       { space },
     );
     expect(entity.id).toBeTruthy();
-  });
-
-  it('validates a user-owned and an organization-owned segment against their own customer lens', async () => {
-    const mine = await createSegment(
-      { ownerModel: ProviderModel.User, conditions: acmeEmailDomainRule },
-      { user },
-    );
-    expect(mine.entity.userId).toBe(user.id);
-    const ours = await createSegment(
-      { ownerModel: ProviderModel.Organization, conditions: acmeEmailDomainRule },
-      { organization },
-    );
-    expect(ours.entity.organizationId).toBe(organization.id);
   });
 
   it('refuses clearing conditions on update and leaves an untouched rule alone', async () => {

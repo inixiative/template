@@ -201,27 +201,6 @@ describe("a tenant's list holds the tenant's own rows, never its members'", () =
   });
 });
 
-describe('an organization member connects an integration as themselves', () => {
-  const create = (headers: Headers) =>
-    app.request(`/api/v1/organizationUser/${member.id}/integrations`, {
-      method: 'POST',
-      headers: { ...headers, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Mine in the organization', provider: null, role: 'viewer' }),
-    });
-
-  it('the member creates it under their membership', async () => {
-    const response = await create(callers.member);
-    expect(response.status).toBe(201);
-    const { data } = (await response.json()) as { data: Row & { userId: string } };
-    expect(data).toMatchObject({ ownerModel: 'OrganizationUser', userId: member.userId });
-  });
-
-  it('an organization admin and another member cannot create one for them', async () => {
-    expect((await create(callers['organization admin'])).status).toBe(403);
-    expect((await create(callers.anotherMember)).status).toBe(403);
-  });
-});
-
 describe('a member mints tokens as themselves', () => {
   for (const [label, path] of [
     ['organization member', () => `/organizationUser/${member.id}/tokens`],

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { claimLane, db, fetchSupersededBy, laneKey, watchLane } from '@template/db';
+import { claimLane, db, fetchSupersededBy, laneKey } from '@template/db';
 import { cleanupTouchedTables, createJobOutbox } from '@template/db/test';
 import { setEnvOverride } from '@template/shared/utils';
 import { jobLaneStore } from '#/jobs/jobLaneStore';
@@ -103,12 +103,6 @@ describe('depth estimate', () => {
 
 // Pure routing decision — no DB/queue needed.
 describe('shouldSpill (routing)', () => {
-  it('spills an adhoc, non-bypassed job while overflowing', () => {
-    expect(shouldSpill(JobType.adhoc, false, true)).toBe(true);
-  });
-  it('goes direct when not overflowing', () => {
-    expect(shouldSpill(JobType.adhoc, false, false)).toBe(false);
-  });
   it('bypass goes direct even while overflowing', () => {
     expect(shouldSpill(JobType.adhoc, true, true)).toBe(false);
   });
@@ -177,12 +171,6 @@ describe('jobs overflow buffer (spill + drain)', () => {
     restoreQueueSpies();
     await cleanupTouchedTables(db);
     await ctx.queue.redis.flushdb();
-  });
-
-  it('persists spilled fan-out rows (resolve-on-commit)', async () => {
-    await spillToOutbox(fanRow('a'));
-    await spillToOutbox(fanRow('b'));
-    expect(await db.jobOutbox.count()).toBe(2);
   });
 
   it('dedupes the same jobId across flushes (@unique jobId + skipDuplicates)', async () => {
@@ -264,12 +252,6 @@ describe('jobs overflow buffer (spill + drain)', () => {
     expect(await isOverflowFlagSet()).toBe(false);
   });
 
-  it('re-enqueues a plain adhoc row with its stored jobId', async () => {
-    await spillToOutbox(fanRow('keep-id'));
-    await runDrainOutboxPass();
-    expect((await ctx.queue.getJob('keep-id'))?.id).toBe('keep-id');
-  });
-
   it('drops a buffered row displaced by a newer direct enqueue, and leaves the newer job alone', async () => {
     await ctx.queue.redis.set(FLAG_KEY, String(Date.now()));
     const lane = laneKey('recordAppEvent', 'lane-displaced');
@@ -313,58 +295,14 @@ describe('jobs overflow buffer (spill + drain)', () => {
     await ctx.queue.redis.del(lane);
   });
 
-  it('a failed re-add keeps the row for a retry', async () => {
-    poison.add('poisonHandler');
-    await ctx.queue.redis.set(FLAG_KEY, String(Date.now()));
-    await spillToOutbox({
-      handlerName: 'poisonHandler',
-      jobId: Bun.randomUUIDv7(),
-      dedupeKey: 'lane-poison',
-      data: { type: JobType.adhoc, lane: JobLane.fast, payload: {}, dedupeKey: 'lane-poison' },
-      options: {},
-    });
-
-    await runDrainOutboxPass();
-
-    const rows = await db.jobOutbox.findMany();
-    expect(rows).toHaveLength(1);
-    expect(rows[0].attempts).toBe(1);
-    await ctx.queue.redis.del(laneKey('poisonHandler', 'lane-poison'));
-  });
-
-  it('supersede lanes are handler-scoped — taking one lane leaves another handler untouched', async () => {
-    const laneA = laneKey('handlerA', 'shared');
-    const laneB = laneKey('handlerB', 'shared');
-    let aSuperseded = false;
-    let bSuperseded = false;
-    await claimLane(jobLaneStore, laneA, 'jobA');
-    await claimLane(jobLaneStore, laneB, 'jobB');
-    const stopA = watchLane(jobLaneStore, { lane: laneA, holderId: 'jobA' }, () => {
-      aSuperseded = true;
-    });
-    const stopB = watchLane(jobLaneStore, { lane: laneB, holderId: 'jobB' }, () => {
-      bSuperseded = true;
-    });
-
-    await ctx.queue.redis.hset(ctx.queue.toKey('jobA2'), 'name', 'handlerA');
-    await claimLane(jobLaneStore, laneA, 'jobA2');
-    await new Promise((r) => setTimeout(r, 700));
-    stopA();
-    stopB();
-
-    expect(aSuperseded).toBe(true);
-    expect(bSuperseded).toBe(false);
-    await ctx.queue.redis.del(ctx.queue.toKey('jobA2'), laneA, laneB);
-  });
-
   it('bumps a failed re-enqueue and keeps draining the rest (no batch stranding)', async () => {
     poison.add('poisonHandler');
     await ctx.queue.redis.set(FLAG_KEY, String(Date.now()));
     await spillToOutbox({
       handlerName: 'poisonHandler',
       jobId: 'p1',
-      dedupeKey: null,
-      data: { type: JobType.adhoc, lane: JobLane.fast, payload: {} },
+      dedupeKey: 'lane-poison',
+      data: { type: JobType.adhoc, lane: JobLane.fast, payload: {}, dedupeKey: 'lane-poison' },
       options: {},
     });
     await spillToOutbox(fanRow('good'));

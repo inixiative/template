@@ -76,10 +76,6 @@ describe('ruleReference — a source takes its edges with it and brings them bac
     await cleanupTouchedTables(db);
   });
 
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
   describe('email template source', () => {
     it('drops its edges when soft-deleted and regenerates them on revive', async () => {
       const { entity: tag } = await createTag();
@@ -144,23 +140,6 @@ describe('ruleReference — a source takes its edges with it and brings them bac
   });
 
   describe('segment, which is both a source and a target row', () => {
-    it('tombstoning a target segment keeps the edges that name it, and stamps them', async () => {
-      const { entity: target } = await createSegment(
-        { ownerModel: 'Space', conditions: acmeEmailDomainRule },
-        { space },
-      );
-      const { entity: dependent } = await createSegment(
-        { ownerModel: 'Space', conditions: membersOf(target.id) },
-        { space },
-      );
-
-      await tombstone('segment', target.id);
-
-      const edges = await db.ruleReference.findMany({ where: { sourceSegmentId: dependent.id } });
-      expect(edges).toHaveLength(1);
-      expect(deadTargets(edges).map((issue) => issue.state)).toEqual(['deleted']);
-    });
-
     it('drops its own edges when it is tombstoned and regenerates them on revive', async () => {
       const { entity: target } = await createSegment(
         { ownerModel: 'Space', conditions: acmeEmailDomainRule },

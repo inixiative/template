@@ -66,10 +66,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   sent.length = 0;
-  await cleanupTouchedTables(db);
-});
-
-afterEach(async () => {
   emailRegistry.unregister(ADAPTER);
   await cleanupTouchedTables(db);
 });

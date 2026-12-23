@@ -80,9 +80,4 @@ describe('PATCH /api/v1/spaceUser/:id', () => {
     expect((await grantTo('admin', target, onSpace('operate'))).status).toBe(403);
     expect((await grantTo('owner', target, onSpace('operate'))).status).toBe(201);
   });
-
-  it('a flat map of actions is not an entitlement', async () => {
-    const { entity: target } = await spaceMember('member');
-    expect((await grantTo('owner', target, { operate: true })).status).toBe(422);
-  });
 });

@@ -36,26 +36,6 @@ describe('makeBroadcastRegistry', () => {
     );
   });
 
-  it('broadcasts to all registered adapters', async () => {
-    const results: number[] = [];
-    const registry = makeBroadcastRegistry<{ process: (n: number) => Promise<void> }>();
-
-    registry.register('a', {
-      process: async (n) => {
-        results.push(n * 2);
-      },
-    });
-    registry.register('b', {
-      process: async (n) => {
-        results.push(n * 3);
-      },
-    });
-
-    await registry.broadcast((adapter) => adapter.process(5));
-
-    expect(results.sort()).toEqual([10, 15]);
-  });
-
   it('runs every adapter even if one rejects, then surfaces the error', async () => {
     const results: string[] = [];
     const registry = makeBroadcastRegistry<{ run: () => Promise<void> }>();

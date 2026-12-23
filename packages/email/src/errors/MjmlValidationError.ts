@@ -14,7 +14,9 @@ export class MjmlValidationError extends Error {
   readonly issues: MjmlIssue[];
 
   constructor(issues: MjmlIssue[]) {
-    super(`Invalid MJML: ${issues.length} issue(s) found`);
+    super(
+      `Invalid MJML:\n${issues.map(({ line, tagName, message }) => `  line ${line}, ${tagName}: ${message}`).join('\n')}`,
+    );
     this.name = 'MjmlValidationError';
     this.issues = issues;
   }

@@ -89,7 +89,7 @@ describe('modelCapabilities', () => {
     );
     if (committed !== expected) {
       throw new Error(
-        'docs/claude/MODEL_CAPABILITIES.md is out of date. Run: bun docs/scripts/modelCapabilities.ts',
+        'docs/claude/MODEL_CAPABILITIES.md is out of date. Run: bun run with test api bun docs/scripts/modelCapabilities.ts',
       );
     }
     expect(committed).toBe(expected);

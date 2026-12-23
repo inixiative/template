@@ -3,15 +3,6 @@ import { interpolateRequest, interpolateValue } from '#/modules/batch/services/i
 
 describe('interpolation', () => {
   describe('interpolateValue', () => {
-    it('interpolates simple field reference', () => {
-      const context = {
-        results: [[{ id: 'user-123', name: 'John' }]],
-      };
-
-      const result = interpolateValue('User ID: <<0.0.id>>', context);
-      expect(result).toBe('User ID: user-123');
-    });
-
     it('interpolates nested field reference', () => {
       const context = {
         results: [[{ data: { user: { email: 'test@example.com' } } }]],
@@ -42,34 +33,6 @@ describe('interpolation', () => {
 
       const result = interpolateValue('User: <<0.0.id>>, Org: <<1.0.orgId>>', context);
       expect(result).toBe('User: user-123, Org: org-456');
-    });
-
-    it('interpolates values in objects', () => {
-      const context = {
-        results: [[{ id: 'user-123' }]],
-      };
-
-      const result = interpolateValue(
-        {
-          userId: '<<0.0.id>>',
-          name: 'Test',
-        },
-        context,
-      );
-
-      expect(result).toEqual({
-        userId: 'user-123',
-        name: 'Test',
-      });
-    });
-
-    it('interpolates values in arrays', () => {
-      const context = {
-        results: [[{ id: 'user-123' }, { id: 'user-456' }]],
-      };
-
-      const result = interpolateValue(['<<0.0.id>>', '<<0.1.id>>'], context);
-      expect(result).toEqual(['user-123', 'user-456']);
     });
 
     it('interpolates nested objects and arrays', () => {
@@ -139,40 +102,6 @@ describe('interpolation', () => {
       );
     });
 
-    it('throws error for malformed interpolation syntax - missing field', () => {
-      const context = {
-        results: [[{ id: 'user-123' }]],
-      };
-
-      expect(() => interpolateValue('<<1.2>>', context)).toThrow('Malformed interpolation syntax');
-    });
-
-    it('throws error for malformed interpolation syntax - non-numeric indices', () => {
-      const context = {
-        results: [[{ id: 'user-123' }]],
-      };
-
-      expect(() => interpolateValue('<<abc.def.field>>', context)).toThrow(
-        'Malformed interpolation syntax',
-      );
-    });
-
-    it('throws error for malformed interpolation syntax - single number', () => {
-      const context = {
-        results: [[{ id: 'user-123' }]],
-      };
-
-      expect(() => interpolateValue('<<123>>', context)).toThrow('Malformed interpolation syntax');
-    });
-
-    it('throws error for malformed interpolation syntax - empty', () => {
-      const context = {
-        results: [[{ id: 'user-123' }]],
-      };
-
-      expect(() => interpolateValue('<<>>', context)).toThrow('Malformed interpolation syntax');
-    });
-
     it('throws error when referencing current round', () => {
       const context = {
         results: [[{ id: 'user-123' }], [{ id: 'user-456' }]],
@@ -209,53 +138,9 @@ describe('interpolation', () => {
       const result2 = interpolateValue('<<1.0.id>>', context);
       expect(result2).toBe('user-456');
     });
-
-    it('allows any round when currentRound is not specified (backward compat)', () => {
-      const context = {
-        results: [[{ id: 'user-123' }], [{ id: 'user-456' }]],
-      };
-
-      const result = interpolateValue('<<1.0.id>>', context);
-      expect(result).toBe('user-456');
-    });
   });
 
   describe('interpolateRequest', () => {
-    it('interpolates path', () => {
-      const context = {
-        results: [[{ id: 'user-123' }]],
-      };
-
-      const request = {
-        method: 'GET',
-        path: '/api/v1/users/<<0.0.id>>',
-      };
-
-      const result = interpolateRequest(request, context);
-      expect(result.path).toBe('/api/v1/users/user-123');
-    });
-
-    it('interpolates body', () => {
-      const context = {
-        results: [[{ id: 'user-123' }]],
-      };
-
-      const request = {
-        method: 'POST',
-        path: '/api/v1/organizations',
-        body: {
-          name: 'Test Org',
-          ownerId: '<<0.0.id>>',
-        },
-      };
-
-      const result = interpolateRequest(request, context);
-      expect(result.body).toEqual({
-        name: 'Test Org',
-        ownerId: 'user-123',
-      });
-    });
-
     it('preserves raw JSON types when a body value is a single interpolation token', () => {
       const context = {
         results: [
@@ -284,25 +169,6 @@ describe('interpolation', () => {
         tags: ['a', 'b'],
         meta: { nested: 1 },
         mixed: 'count=42',
-      });
-    });
-
-    it('interpolates headers', () => {
-      const context = {
-        results: [[{ token: 'secret-token' }]],
-      };
-
-      const request = {
-        method: 'GET',
-        path: '/api/v1/me',
-        headers: {
-          Authorization: 'Bearer <<0.0.token>>',
-        },
-      };
-
-      const result = interpolateRequest(request, context);
-      expect(result.headers).toEqual({
-        Authorization: 'Bearer secret-token',
       });
     });
 

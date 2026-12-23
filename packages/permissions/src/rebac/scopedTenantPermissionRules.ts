@@ -44,7 +44,7 @@ type ScopedTenantPermissionRulesOptions = {
   onInvalidTenantPermissionRule?: (info: InvalidTenantPermissionRule) => void;
 };
 
-const refuseInvalidTenantPermissionRule = (
+const handleInvalidTenantPermissionRule = (
   options: ScopedTenantPermissionRulesOptions,
   info: InvalidTenantPermissionRule,
 ) => {
@@ -72,8 +72,8 @@ const addScopedTenantRulesForResource = (
   ];
 
   for (const [action, rule] of Object.entries(extendableRules)) {
-    const refuseRule = (message: string) =>
-      refuseInvalidTenantPermissionRule(options, {
+    const handleInvalidRule = (message: string) =>
+      handleInvalidTenantPermissionRule(options, {
         tenantModel: tenant.model,
         tenantId: tenant.id,
         resource,
@@ -83,7 +83,7 @@ const addScopedTenantRulesForResource = (
 
     const sideIssue = reasonRuleIsOffItsOwnSide(tenant.model, resource, rule);
     if (sideIssue) {
-      refuseRule(sideIssue);
+      handleInvalidRule(sideIssue);
       continue;
     }
 
@@ -110,7 +110,7 @@ const addScopedTenantRulesForResource = (
       }
     }
     if (validationIssue) {
-      refuseRule(validationIssue);
+      handleInvalidRule(validationIssue);
       continue;
     }
 
@@ -139,7 +139,7 @@ export const scopedTenantPermissionRules = (
     if (extendableActions.size === 0) continue;
 
     if (!isPlainObject(tenant.tenantPermissionRules)) {
-      refuseInvalidTenantPermissionRule(options, {
+      handleInvalidTenantPermissionRule(options, {
         tenantModel: tenant.model,
         tenantId: tenant.id,
         resource,
@@ -152,7 +152,7 @@ export const scopedTenantPermissionRules = (
     const rulesForResource = (tenant.tenantPermissionRules as Record<string, unknown>)[resource];
     if (rulesForResource == null) continue;
     if (!isPlainObject(rulesForResource)) {
-      refuseInvalidTenantPermissionRule(options, {
+      handleInvalidTenantPermissionRule(options, {
         tenantModel: tenant.model,
         tenantId: tenant.id,
         resource,

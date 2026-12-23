@@ -26,6 +26,7 @@ import { installPermissionsFor } from '#/lib/permissions/userPermissions';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import { fetchOwnerRootArtifact } from '#/modules/artifact/services/artifactOwner';
 import type { AppEnv } from '#/types/appEnv';
+import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
 
 const fakeContext = (permix: Permix): Context<AppEnv> =>
   ({
@@ -625,6 +626,102 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
     expect(() => check(strangerPermix, 'contact', hydratedPoisoned, 'read')).toThrow(
       StoredPermissionRuleRefusedError,
     );
+  });
+
+  it('a rule that excludes values lists the records check() admits: tenant rule, row rule and entitlement', async () => {
+    const seat = await createOrganizationUser({ role: 'viewer' });
+    const organization = seat.context.organization;
+    const { entity: otherOrganization } = await createOrganization();
+    const { entity: stranger } = await createUser();
+    const excluding = (field: string, value: string) => ({
+      all: [
+        { field, operator: Operator.exists },
+        { field, operator: Operator.notIn, value: [value] },
+      ],
+    });
+    await db.organization.update({
+      where: { id: organization.id },
+      data: {
+        tenantPermissionRules: { 'db:Contact': { read: { rule: excluding('label', 'payroll') } } },
+      },
+    });
+
+    const contactOf = async (
+      organizationId: string,
+      label: string | null,
+      permissionRules?: Prisma.InputJsonObject,
+    ) =>
+      (
+        await createContact({
+          ownerModel: 'Organization',
+          organizationId,
+          label,
+          type: 'website',
+          value: { url: `https://${Bun.randomUUIDv7()}.example.com` },
+          ...(permissionRules ? { permissionRules } : {}),
+        })
+      ).entity.id;
+    const ownRule = { read: { rule: excluding('label', 'legal') } };
+    const admittedContactIds = [
+      await contactOf(organization.id, 'public'),
+      await contactOf(otherOrganization.id, 'public', ownRule),
+    ];
+    for (const label of ['payroll', null]) await contactOf(organization.id, label);
+    for (const label of ['legal', null]) await contactOf(otherOrganization.id, label, ownRule);
+    await contactOf(otherOrganization.id, 'public');
+
+    const strangerPermix = await createInstalledPermix({
+      user: stranger,
+      token: null,
+      organizationUsers: [],
+      spaceUsers: [],
+    });
+    const listedOrganizationOwnedIds = async (
+      permix: Permix,
+      model: 'contact' | 'integration',
+      action: string,
+    ) => {
+      const where = await fetchAdmittedRecordsWhere(fakeContext(permix), model, action);
+      const rows = (await db
+        .delegate(model)
+        .findMany({ where: { AND: [{ ownerModel: 'Organization' }, where] } })) as { id: string }[];
+      return rows.map(({ id }) => id).sort();
+    };
+    await assertDifferentialEquivalence('stranger', strangerPermix, 'contact');
+    expect(await listedOrganizationOwnedIds(strangerPermix, 'contact', 'read')).toEqual(
+      admittedContactIds.sort(),
+    );
+
+    const integrationOf = async (organizationId: string, provider: 'slack' | 'linear' | null) =>
+      (await createIntegration({ ownerModel: 'Organization', organizationId, provider })).entity.id;
+    const linearId = await integrationOf(organization.id, 'linear');
+    for (const provider of ['slack', null] as const) await integrationOf(organization.id, provider);
+    await integrationOf(otherOrganization.id, 'linear');
+    const entitledPermix = await createInstalledPermix({
+      user: seat.context.user,
+      token: null,
+      organizationUsers: [
+        {
+          ...seat.entity,
+          organization,
+          targetEntitlements: [
+            {
+              ...entitlementInputFor(
+                'db:Integration',
+                ['db:Organization', organization.id, 'organization'],
+                ['delete'],
+              ),
+              where: excluding('provider', 'slack'),
+            },
+          ],
+        },
+      ],
+      spaceUsers: [],
+    });
+    await assertDifferentialEquivalence('entitled viewer', entitledPermix, 'integration', 'delete');
+    expect(await listedOrganizationOwnedIds(entitledPermix, 'integration', 'delete')).toEqual([
+      linearId,
+    ]);
   });
 
   it('caches tenantPermissionRules through fetchThroughCache (with write invalidation and deleted-scope bypass) and scopes rootWhere rowRuleShapes', async () => {

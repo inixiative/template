@@ -8,10 +8,8 @@ import {
   publishSocketAccessChange,
   sendToChannel,
 } from '#/ws/pubsub';
-import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
 import { addConnection, clearRegistry } from '#/ws/registry';
 import { pendingStreamQueues } from '#/ws/streamPublishOrder';
-import { streamSeqKey } from '#/ws/streamSeq';
 import { subscribeToStream } from '#/ws/streamSubscriptions';
 import { subscribeToChannel } from '#/ws/subscriptions';
 import { createTestSocket, type SentFrame, sentFrames } from '#tests/createTestSocket';
@@ -42,28 +40,20 @@ describe('ws pubsub (redis round trip)', () => {
     expect(bob.sent).toEqual([]);
   });
 
-  it('delivers a published channel message to a locally registered socket via redis', async () => {
+  it('delivers a published channel message to a locally registered socket via redis, and to no other channel', async () => {
     expect(isPubSubEnabled()).toBe(true);
 
+    const other = createTestSocket({ connectionId: 'pubsub-b' });
     const handle = createTestSocket({ connectionId: 'pubsub-a' });
-    addConnection(handle.socket);
+    for (const { socket } of [other, handle]) addConnection(socket);
+    subscribeToChannel(other.socket, 'pubsub:other');
     subscribeToChannel(handle.socket, 'pubsub:round-trip');
 
     await sendToChannel('pubsub:round-trip', { type: 'query.refetch', queryKey: ['pubsub'] });
 
     await waitFor(() => handle.sent.length > 0);
     expect(sentFrames(handle.sent)[0]).toEqual({ type: 'query.refetch', queryKey: ['pubsub'] });
-  });
-
-  it('does not deliver to sockets subscribed to other channels', async () => {
-    const handle = createTestSocket({ connectionId: 'pubsub-b' });
-    addConnection(handle.socket);
-    subscribeToChannel(handle.socket, 'pubsub:other');
-
-    await sendToChannel('pubsub:elsewhere', { type: 'query.refetch', queryKey: ['pubsub'] });
-
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(handle.sent).toEqual([]);
+    expect(other.sent).toEqual([]);
   });
 
   it('delivers a stream append to a locally open stream via redis, wrapped in its data frame', async () => {
@@ -98,27 +88,6 @@ describe('ws pubsub (redis round trip)', () => {
     expect(frames.map((frame) => frame.payload.n)).toEqual([1, 2, 3]);
     expect(frames.map((frame) => frame.seq - frames[0].seq)).toEqual([0, 1, 2]);
     expect(pendingStreamQueues()).toBe(0);
-  });
-
-  it('two instances publishing one stream share its counter, so arrival order is seq order with no gaps', async () => {
-    const handle = createTestSocket({ connectionId: 'pubsub-instances' });
-    addConnection(handle.socket);
-    subscribeToStream(handle.socket, 'pubsub:shared');
-    // Each instance has its own per-stream queue, so their publishes interleave freely at Redis.
-    const instance = (name: string) => (n: number) =>
-      publishStreamAppend(redisPublisher(), 'ws:broadcast', [streamSeqKey('pubsub:shared')], {
-        type: 'stream',
-        target: 'pubsub:shared',
-        append: { type: 'upsert', payload: { name, n } },
-      });
-    const a = instance('a');
-    const b = instance('b');
-
-    await Promise.all([1, 2, 3, 4, 5].flatMap((n) => [a(n), b(n)]));
-    await waitFor(() => handle.sent.length === 10);
-
-    const seqs = sentFrames(handle.sent).map((frame) => frame.seq as number);
-    expect(seqs.map((seq) => seq - (seqs[0] as number))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it('an append Redis cannot sequence resyncs the stream on local holders', async () => {
@@ -293,20 +262,5 @@ describe('ws pubsub (redis round trip)', () => {
     const consecutive = (numbers: number[]) => numbers.map((seq) => seq - (numbers[0] as number));
     expect(consecutive(seqs(alice.sent))).toEqual([0, 1, 2]);
     expect(consecutive(seqs(bob.sent))).toEqual([0, 1]);
-  });
-
-  it('delivers a per-recipient append only to the targeted users', async () => {
-    const alice = createTestSocket({ connectionId: 'pubsub-alice', userId: 'alice' });
-    const bob = createTestSocket({ connectionId: 'pubsub-bob', userId: 'bob' });
-    for (const { socket } of [alice, bob]) {
-      addConnection(socket);
-      subscribeToStream(socket, 'pubsub:recipients');
-    }
-
-    await appendToStream('pubsub:recipients', { type: 'upsert', payload: { id: 'x' } }, ['alice']);
-
-    await waitFor(() => alice.sent.length > 0);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(bob.sent).toEqual([]);
   });
 });

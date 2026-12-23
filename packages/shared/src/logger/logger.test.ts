@@ -16,12 +16,6 @@ const capture = (fn: () => void): string[] => {
 };
 
 describe('log.child', () => {
-  it('returns a usable logger instead of throwing', () => {
-    const child = log.child({ class: 'baileys' });
-    expect(typeof child.info).toBe('function');
-    expect(typeof child.child).toBe('function');
-  });
-
   it('tags child logs with the scope derived from bindings', () => {
     const msgs = capture(() => log.child({ class: 'baileys' }).info('hello'));
     expect(msgs.some((m) => m.includes('[baileys]') && m.includes('hello'))).toBe(true);

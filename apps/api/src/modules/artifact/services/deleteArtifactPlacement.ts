@@ -9,15 +9,13 @@ import type { ArtifactPlacement } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions/client';
 import { isRootKind } from '@template/shared/artifact';
 import { makeError } from '#/lib/errors';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { ownerColumns, sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
 import {
   fetchArtifact,
   withLockedPlacement,
 } from '#/modules/artifact/services/artifactPlacementUtils';
-import {
-  validatePlacementDeletable,
-  validatePlacementPermissions,
-} from '#/modules/artifact/validations/validatePlacementPermissions';
+import { validatePlacementPermissions } from '#/modules/artifact/validations/validatePlacementPermissions';
 
 export const deleteArtifactPlacement = async (
   permix: Permix,
@@ -35,7 +33,7 @@ export const deleteArtifactPlacement = async (
     [],
     async ({ current, lockedArtifact, lockedContainer }) => {
       await validatePlacementPermissions(permix, lockedArtifact, lockedContainer, 'delete');
-      await validatePlacementDeletable(permix, current);
+      await validateRecordPermission(permix, 'artifactPlacement', current, 'delete');
 
       if (sameArtifactOwner(lockedArtifact, lockedContainer) && isRootKind(lockedContainer.kind)) {
         const otherSameOwnerPlacements = await db.artifactPlacement.count({

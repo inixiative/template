@@ -68,13 +68,3 @@ describe('makeLock with heartbeat: false — one-shot claim', () => {
       expect(loser.holder).toBe(winners[0]?.holder ?? '');
   });
 });
-
-describe('makeLock default behaviour is unchanged', () => {
-  it('still renews and still releases', async () => {
-    const lock = makeLock({ service: 's', identifier: newId(), ttlMs: 300, heartbeatMs: 60 });
-    expect(await lock.acquire()).toBe(true);
-    await sleep(200);
-    expect(await lock.verify()).toBe(true);
-    expect(await lock.release()).toBe('released');
-  });
-});

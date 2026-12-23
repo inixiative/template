@@ -33,8 +33,9 @@ describe('POST /api/admin/user/:id/redact', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('redacts user data', async () => {
-    const { entity: targetUser } = await createUser();
+  it('redacts user data and deletes the user tokens', async () => {
+    const { entity: targetUser, context } = await createUser();
+    await createToken({ ownerModel: 'User' }, context);
 
     const response = await fetch(post(`/api/admin/user/${targetUser.id}/redact`, {}));
     expect(response.status).toBe(204);
@@ -45,13 +46,6 @@ describe('POST /api/admin/user/:id/redact', () => {
     expect(redactedUser?.email).toBe(`deleted-${targetUser.id}@deleted.null`);
     expect(redactedUser?.name).toBe('[DELETED]');
     expect(redactedUser?.deletedAt).not.toBeNull();
-  });
-
-  it('deletes user tokens', async () => {
-    const { entity: targetUser, context } = await createUser();
-    await createToken({ ownerModel: 'User' }, context);
-
-    await fetch(post(`/api/admin/user/${targetUser.id}/redact`, {}));
 
     const tokens = await db.token.findMany({ where: { userId: targetUser.id } });
     expect(tokens.length).toBe(0);

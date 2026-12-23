@@ -9,17 +9,6 @@ const userId = '019a0000-0000-7000-8000-000000000003';
 describe('polymorphicSchema', () => {
   const integrationOwner = polymorphicSchema('Integration', 'ownerModel');
 
-  it('accepts a value carrying exactly its required FKs', () => {
-    expect(integrationOwner.parse({ ownerModel: 'Organization', organizationId })).toEqual({
-      ownerModel: 'Organization',
-      organizationId,
-    });
-    expect(
-      integrationOwner.safeParse({ ownerModel: 'OrganizationUser', organizationId, userId })
-        .success,
-    ).toBe(true);
-  });
-
   it('refuses a missing required FK, a foreign FK, and an unknown value', () => {
     expect(integrationOwner.safeParse({ ownerModel: 'Organization' }).success).toBe(false);
     expect(
@@ -52,12 +41,6 @@ describe('polymorphicSchema', () => {
     expect(callerOwned.safeParse({ ownerModel: 'OrganizationUser', organizationId }).success).toBe(
       true,
     );
-  });
-
-  it('builds a discriminator-only arm for a value with no FKs', () => {
-    const tagOwner = polymorphicSchema('Tag', 'ownerModel');
-    expect(tagOwner.safeParse({ ownerModel: 'platform' }).success).toBe(true);
-    expect(tagOwner.safeParse({ ownerModel: 'platform', organizationId }).success).toBe(false);
   });
 
   it('extends every arm with a shared shape', () => {

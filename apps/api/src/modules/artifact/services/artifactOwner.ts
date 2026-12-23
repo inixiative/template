@@ -26,6 +26,13 @@ import type { AppEnv } from '#/types/appEnv';
 export type OwnedArtifact = Pick<Artifact, 'ownerModel' | 'userId' | 'organizationId' | 'spaceId'>;
 export type OwnerRef = Pick<OwnedArtifact, 'ownerModel'> & Partial<OwnedArtifact>;
 
+export const ARTIFACT_OWNER_SELECT = {
+  ownerModel: true,
+  userId: true,
+  organizationId: true,
+  spaceId: true,
+} as const;
+
 export const artifactOwner = (artifact: OwnedArtifact): { ownerModel: string; ownerId: string } =>
   polymorphicOwnerIdentity('Artifact', artifact);
 
@@ -138,6 +145,14 @@ export const ownerColumns = (artifact: OwnerRef): OwnedArtifact => {
   }
   return { ...emptyOwnerKeys, ownerModel: artifact.ownerModel, ...picked };
 };
+
+export const artifactPseudoRecord = (kind: ArtifactKind, owner: OwnerRef) => ({
+  id: '',
+  kind,
+  effectiveReadAccess: 'private',
+  effectiveOperateAccess: 'private',
+  ...ownerColumns(owner),
+});
 
 export const ownerRootCacheKey = (owner: OwnedArtifact): string => {
   const { ownerModel, ownerId } = artifactOwner(owner);

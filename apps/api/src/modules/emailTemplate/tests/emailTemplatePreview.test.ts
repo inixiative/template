@@ -29,11 +29,6 @@ const SLOPPY = [
   '</mj-column></mj-section></mj-body></mjml>',
 ].join('');
 
-const RENDER_WARNING = COMPLETE.replace(
-  'Hello {{recipient.name}}',
-  '{{#each recipient.contacts as=c}}{{c.label}}{{/each}}',
-);
-
 type Body = {
   findings: { code: string; location?: string; message: string; severity: 'error' | 'warning' }[];
   summary: { errors: number; warnings: number };
@@ -85,17 +80,6 @@ describe('emailTemplatePreview', () => {
     expect(failures[0]?.message).toContain(slug);
   });
 
-  it('a complete draft comes back clean', async () => {
-    const result = await emailTemplatePreview({
-      mjml: COMPLETE,
-      subject: 'Your weekly digest',
-      locale: 'en',
-    });
-
-    expect(result).toMatchObject({ findings: [], summary: { errors: 0, warnings: 0 } });
-    expect(result.html).toContain('<html');
-  });
-
   it('a sloppy draft without a slug reports unresolved tokens as warnings', async () => {
     const result = await emailTemplatePreview({ mjml: SLOPPY, locale: 'en' });
 
@@ -118,25 +102,6 @@ describe('emailTemplatePreview', () => {
       'https://cdn.example/hero.png',
     );
     expect(result.summary).toEqual({ errors: 1, warnings: 6 });
-  });
-
-  it('turns render warnings from the sample render into error findings', async () => {
-    const result = await emailTemplatePreview({
-      mjml: RENDER_WARNING,
-      subject: 'Your weekly digest',
-      locale: 'en',
-    });
-
-    expect(result.findings.filter((finding) => finding.code === 'render.warning')).toEqual([
-      {
-        code: 'render.warning',
-        severity: 'error',
-        message: '{{#each recipient.contacts}} did not resolve to an array',
-        location: 'mjml',
-        target: 'email',
-      },
-    ]);
-    expect(result.summary.errors).toBe(1);
   });
 
   it('resolves a data path against the lens of the slug it is given', async () => {

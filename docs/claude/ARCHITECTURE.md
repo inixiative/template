@@ -200,11 +200,11 @@ Sharing is the clearest case. Without rules you get only the access the system w
 The guardrails are part of the design:
 
 - A record's rule is ORed with the schema's, so it can widen access but never revoke what the schema grants.
-- Permission rules and entitlement `where`s are positive: a rule that could pass on a missing value is refused (422).
+- A permission rule or entitlement `where` that could pass on a missing value is refused (422). Excluding a value takes an `exists` on the same field beside it.
 - The API checks a permission rule with `validateActionRule` before it is saved.
 - Writing a contact's rules takes `manage` on that contact, like any other field.
 
-**Now and next.** Serialization is the first half and it's here: rules are rows, stored per tenant, validated before they're saved, changed without a deploy, and tenants share ad hoc by writing one. The second half is reflection: compiling the same permission rules to a Prisma query and to SQL ([INFRA-026](../../tickets/INFRA-026-compile-permissions-to-query.md), planned for `@inixiative/permissions` 1.0, end of 2026). It's mostly a mapping, not an invention: permission rules are positive, so the things a query can't express (negation, missing values, aggregates) are already refused. With both in place, the rules tenants have already written answer questions the template can't answer today:
+**Now and next.** Serialization is the first half and it's here: rules are rows, stored per tenant, validated before they're saved, changed without a deploy, and tenants share ad hoc by writing one. The second half is reflection: compiling the same permission rules to a Prisma query and to SQL ([INFRA-026](../../tickets/INFRA-026-compile-permissions-to-query.md), planned for `@inixiative/permissions` 1.0, end of 2026). It's mostly a mapping, not an invention: a permission rule never holds on a missing value, so the things a query can't express (unguarded negation, aggregates) are already refused. With both in place, the rules tenants have already written answer questions the template can't answer today:
 
 - **"Which records can I read?" in one query**, paged and sorted, instead of fetching everything and checking each: collections filtered by what you can read ([AUTH-008](../../tickets/AUTH-008-permission-filtered-collections.md)).
 - **"Who can see this?"**, for recipients ([COMM-005](../../tickets/COMM-005-rebac-targeting-to-prisma.md)) and audits.

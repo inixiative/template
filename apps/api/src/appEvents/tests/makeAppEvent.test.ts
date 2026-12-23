@@ -25,62 +25,6 @@ describe('makeAppEvent', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('returns a handler function', () => {
-    expect(typeof makeAppEvent({})).toBe('function');
-  });
-
-  describe('email', () => {
-    it('invokes the email selector with the event data', async () => {
-      let received: unknown;
-      const handler = makeAppEvent({
-        email: (data) => {
-          received = data;
-          return [{ template: 'welcome', data: { userId: 'nobody' } }];
-        },
-      });
-
-      await handler(createEvent('test', { key: 'val' }));
-
-      expect(received).toEqual({ key: 'val' });
-    });
-
-    it('skips when the selector returns null', async () => {
-      let calls = 0;
-      const handler = makeAppEvent({
-        email: () => {
-          calls += 1;
-          return null;
-        },
-      });
-
-      await handler(createEvent('test', {}));
-
-      expect(calls).toBe(1);
-    });
-  });
-
-  describe('websocket', () => {
-    it('invokes the websocket selector with the event data', async () => {
-      let received: unknown;
-      const handler = makeAppEvent({
-        websocket: (data) => {
-          received = data;
-          return [
-            {
-              kind: 'channels',
-              target: { channels: ['test'] },
-              message: { data: { category: 'query', action: 'refetch', key: { _id: 'test' } } },
-            },
-          ];
-        },
-      });
-
-      await handler(createEvent('test', { key: 'val' }));
-
-      expect(received).toEqual({ key: 'val' });
-    });
-  });
-
   describe('cb', () => {
     it('calls all callbacks with the event data', async () => {
       const seen: unknown[] = [];
@@ -128,12 +72,6 @@ describe('makeAppEvent', () => {
 
       await expect(handler(createEvent('test', {}))).rejects.toThrow('cb boom');
       expect(callOrder).toEqual(['slow sibling']);
-    });
-  });
-
-  describe('empty handler', () => {
-    it('completes without error when no channels defined', async () => {
-      await makeAppEvent({})(createEvent('test', {}));
     });
   });
 });

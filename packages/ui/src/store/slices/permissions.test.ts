@@ -1,141 +1,84 @@
-import { beforeEach, describe, expect, it } from 'bun:test';
-import type { HydratedRecord } from '@template/db';
+import { afterEach, describe, expect, it } from 'bun:test';
 import type { MeReadResponses } from '@template/sdk';
 import { useAppStore } from '@template/ui/store';
-import { createTestStore } from '@template/ui/test';
+import { act, cleanup, renderHook } from '@testing-library/react';
 
 type UserWithRelations = MeReadResponses[200]['data'];
 
+const organization = { id: 'org-1' };
+const space = { id: 'space-1', organizationId: 'org-1' };
+
+const installFor = (me: Record<string, unknown>) =>
+  useAppStore
+    .getState()
+    .permissions.installPermissionsForUser({ id: 'user-1', ...me } as unknown as UserWithRelations);
+
+const organizationMember = (role: string) => ({
+  organizationUsers: [{ id: 'orgUser-1', role, organizationId: 'org-1', targetEntitlements: [] }],
+});
+
+const spaceMember = (role: string) => ({
+  spaceUsers: [
+    {
+      id: 'spaceUser-1',
+      role,
+      organizationId: 'org-1',
+      spaceId: 'space-1',
+      targetEntitlements: [],
+    },
+  ],
+});
+
+const can: ReturnType<typeof useAppStore.getState>['permissions']['check'] = (...args) =>
+  useAppStore.getState().permissions.check(...args);
+
 describe('permissions slice', () => {
-  let store: ReturnType<typeof createTestStore>;
-  const organizationRecord: HydratedRecord = { id: 'org-1' };
-
-  beforeEach(() => {
-    store = createTestStore();
+  afterEach(() => {
+    cleanup();
+    useAppStore.getState().permissions.clear();
   });
 
-  describe('initial state', () => {
-    it('should have required methods', () => {
-      const { permissions } = store.getState();
+  it('gives a space role its actions on that space, and none on its organization', async () => {
+    await installFor(spaceMember('admin'));
 
-      expect(typeof permissions.check).toBe('function');
-      expect(typeof permissions.clear).toBe('function');
-      expect(typeof permissions.installPermissionsForUser).toBe('function');
-    });
+    expect(can('space', space, 'manage')).toBe(true);
+    expect(can('space', space, 'own')).toBe(false);
+    expect(can('space', { ...space, id: 'space-2' }, 'read')).toBe(false);
+    expect(can('organization', organization, 'manage')).toBe(false);
   });
 
-  describe('check', () => {
-    it('should return false for unauthorized actions', () => {
-      const result = store
-        .getState()
-        .permissions.check('organization', organizationRecord, 'delete');
+  it('a second install replaces the first: a removed membership grants nothing', async () => {
+    await installFor(organizationMember('owner'));
+    await installFor({});
 
-      expect(result).toBe(false);
-    });
+    expect(can('organization', organization, 'read')).toBe(false);
   });
 
-  describe('clear', () => {
-    it('should reset permissions', () => {
-      // Clear should execute without errors
-      expect(() => {
-        store.getState().permissions.clear();
-      }).not.toThrow();
+  it('a superadmin who spoofs a user holds only what that user holds', async () => {
+    await installFor({ platformRole: 'superadmin' });
+    expect(can('organization', organization, 'own')).toBe(true);
 
-      // After clear, check should return false
-      const result = store
-        .getState()
-        .permissions.check('organization', organizationRecord, 'delete');
-      expect(result).toBe(false);
-    });
+    await installFor(organizationMember('viewer'));
+
+    expect(useAppStore.getState().permissions.permix.isSuperadmin()).toBe(false);
+    expect(can('organization', organization, 'read')).toBe(true);
+    expect(can('organization', organization, 'manage')).toBe(false);
   });
 
-  describe('setup', () => {
-    it('a second setup replaces the first: a removed membership grants nothing', async () => {
-      const member = (role: string) =>
-        ({
-          id: 'user-1',
-          organizationUsers: [
-            { id: 'orgUser-1', role, organizationId: 'org-1', targetEntitlements: [] },
-          ],
-          spaceUsers: [],
-        }) as unknown as UserWithRelations;
-      const { permissions } = useAppStore.getState();
-      permissions.clear();
-      await useAppStore.getState().permissions.installPermissionsForUser(member('owner'));
-      expect(
-        useAppStore.getState().permissions.check('organization', organizationRecord, 'own'),
-      ).toBe(true);
-      await useAppStore.getState().permissions.installPermissionsForUser({
-        ...member('owner'),
-        organizationUsers: [],
-      } as UserWithRelations);
-      expect(
-        useAppStore.getState().permissions.check('organization', organizationRecord, 'read'),
-      ).toBe(false);
-    });
+  it('a mounted component sees the permissions installed after it rendered', async () => {
+    const { result } = renderHook(() =>
+      useAppStore((state) => state.permissions).check('organization', organization, 'own'),
+    );
+    expect(result.current).toBe(false);
 
-    it('should configure permissions from user data', async () => {
-      const mockUser = {
-        id: 'user-1',
-        email: 'test@example.com',
-        organizationUsers: [
-          {
-            role: 'owner',
-            organizationId: 'org-1',
-            targetEntitlements: [],
-          },
-        ],
-        spaceUsers: [],
-      } as unknown as UserWithRelations;
+    await act(() => installFor(organizationMember('owner')));
+    expect(result.current).toBe(true);
+  });
 
-      // Setup should complete without throwing
-      await store.getState().permissions.installPermissionsForUser(mockUser);
-      expect(true).toBe(true); // If we get here, it didn't throw
-    });
+  it('clear leaves nothing granted', async () => {
+    await installFor(organizationMember('owner'));
+    useAppStore.getState().permissions.clear();
 
-    it('should handle users without organizationUsers', async () => {
-      const mockUser = {
-        id: 'user-1',
-        email: 'test@example.com',
-      } as unknown as UserWithRelations;
-
-      await store.getState().permissions.installPermissionsForUser(mockUser);
-      expect(true).toBe(true);
-    });
-
-    it('should handle superadmin users', async () => {
-      const mockSuperadminUser = {
-        id: 'user-1',
-        email: 'superadmin@example.com',
-        isSuperadmin: true,
-      } as unknown as UserWithRelations;
-
-      await store.getState().permissions.installPermissionsForUser(mockSuperadminUser);
-      expect(true).toBe(true);
-    });
-
-    it('should handle users with both org and space permissions', async () => {
-      const mockUser = {
-        id: 'user-1',
-        email: 'test@example.com',
-        organizationUsers: [
-          {
-            role: 'owner',
-            organizationId: 'org-1',
-            targetEntitlements: [],
-          },
-        ],
-        spaceUsers: [
-          {
-            role: 'member',
-            spaceId: 'space-1',
-            targetEntitlements: [],
-          },
-        ],
-      } as unknown as UserWithRelations;
-
-      await store.getState().permissions.installPermissionsForUser(mockUser);
-      expect(true).toBe(true);
-    });
+    expect(can('organization', organization, 'read')).toBe(false);
   });
 });

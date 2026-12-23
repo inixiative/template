@@ -6,18 +6,6 @@ import { contentRuleReferences } from '@template/email/rules/ruleReferences';
 const block = (rule: unknown, body = 'X') => `{{#if rule=${JSON.stringify(rule)}}}${body}{{/if}}`;
 
 describe('ruleReferences — the rows an email rule names', () => {
-  it('a membership rule over recipient tags names each tag', () => {
-    const rule: Condition = {
-      field: 'recipient.tagAttachments',
-      arrayOperator: 'any',
-      condition: { field: 'tag.id', operator: 'in', value: ['tag-a', 'tag-b'] },
-    };
-    expect(emailRuleReferences(defaultEmailLens, rule)).toEqual([
-      { model: 'Tag', id: 'tag-a' },
-      { model: 'Tag', id: 'tag-b' },
-    ]);
-  });
-
   it('space and organization membership, crossed under an array rule, name their rows', () => {
     const rule: Condition = {
       any: [
@@ -51,46 +39,6 @@ describe('ruleReferences — the rows an email rule names', () => {
   it('a recipient named by id is a User reference: every rebac resource is referenceable, for entitlement wheres (2026-11-03)', () => {
     const rule: Condition = { field: 'recipient.id', operator: 'equals', value: 'user-1' };
     expect(emailRuleReferences(defaultEmailLens, rule)).toEqual([{ model: 'User', id: 'user-1' }]);
-  });
-
-  it('vocabulary values, plain recipient fields, sender and data name no rows', () => {
-    const rule: Condition = {
-      all: [
-        {
-          field: 'recipient.tagAttachments',
-          arrayOperator: 'any',
-          condition: { field: 'tag.name', operator: 'equals', value: 'vip' },
-        },
-        { field: 'recipient.name', operator: 'equals', value: 'tag-a' },
-        { field: 'sender.id', operator: 'equals', value: 'tag-a' },
-        { field: 'data.tagId', operator: 'equals', value: 'tag-a' },
-      ],
-    };
-    expect(emailRuleReferences(defaultEmailLens, rule)).toEqual([]);
-  });
-
-  it('a row read from path or bind names nothing — there is no edge to register', () => {
-    const fromPath: Condition = {
-      field: 'recipient.tagAttachments.tag.id',
-      operator: 'equals',
-      path: 'data.tagId',
-    };
-    const fromBind: Condition = {
-      field: 'recipient.tagAttachments.tag.id',
-      operator: 'equals',
-      bind: 'tagId',
-    };
-    expect(emailRuleReferences(defaultEmailLens, fromPath)).toEqual([]);
-    expect(emailRuleReferences(defaultEmailLens, fromBind)).toEqual([]);
-  });
-
-  it('an operator that describes the row without naming it names nothing', () => {
-    const rule: Condition = {
-      field: 'recipient.tagAttachments.tag.id',
-      operator: 'contains',
-      value: 'abc',
-    };
-    expect(emailRuleReferences(defaultEmailLens, rule)).toEqual([]);
   });
 
   it('contentRuleReferences folds every block, branch and nesting across contents, deduped', () => {

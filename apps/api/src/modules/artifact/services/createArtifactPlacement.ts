@@ -7,13 +7,14 @@
 import type { Artifact, ArtifactPlacement } from '@template/db/generated/client/client';
 import { ArtifactKind } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import {
+  artifactPseudoRecord,
   fetchOwnerRootArtifact,
   type OwnerRef,
   withLockedArtifacts,
 } from '#/modules/artifact/services/artifactOwner';
 import { fetchArtifact, writePlacement } from '#/modules/artifact/services/artifactPlacementUtils';
-import { validateArtifactCreateAtOwner } from '#/modules/artifact/validations/validateArtifactCreateAtOwner';
 import { validateNotRootArtifact } from '#/modules/artifact/validations/validateNotRootArtifact';
 import type { PlacementAccessInput } from '#/modules/artifact/validations/validatePlacementAccess';
 import { validatePlacementPermissions } from '#/modules/artifact/validations/validatePlacementPermissions';
@@ -30,7 +31,12 @@ export const createArtifactPlacement = async (
   validateNotRootArtifact(artifact, 'Root container cannot be placed inside another container');
   let container: Artifact;
   if ('owner' in input) {
-    await validateArtifactCreateAtOwner(permix, ArtifactKind.root, input.owner);
+    await validateRecordPermission(
+      permix,
+      'artifact',
+      artifactPseudoRecord(ArtifactKind.root, input.owner),
+      'create',
+    );
     container = await fetchOwnerRootArtifact(input.owner);
   } else {
     container = await fetchArtifact(input.containerArtifactId);

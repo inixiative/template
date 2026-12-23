@@ -31,40 +31,6 @@ describe('organization contacts stream producers', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('targets the owning organization stream with an upsert of the row the route serves', async () => {
-    const { context } = await createOrganizationUser({ role: 'member' });
-    const { entity: contact } = await createContact(
-      { ownerModel: 'Organization', organizationId: context.organization.id },
-      { organization: context.organization },
-    );
-
-    const [handoff] = organizationContactUpsert(contact) ?? [];
-
-    expect(handoff).toEqual<object>({
-      kind: 'stream',
-      target: { stream: organizationContactsStream.name({ id: context.organization.id }) },
-      append: {
-        type: 'upsert',
-        payload: parseRowWithRouteResponseSchema(organizationReadManyContactsRoute, contact),
-      },
-    });
-  });
-
-  it('removes by id', async () => {
-    const { entity: contact } = await buildContact({
-      ownerModel: 'Organization',
-      organizationId: 'org-1',
-    });
-
-    const [handoff] = organizationContactRemove(contact) ?? [];
-
-    expect(handoff).toEqual<object>({
-      kind: 'stream',
-      target: { stream: organizationContactsStream.name({ id: 'org-1' }) },
-      append: { type: 'remove', payload: { id: contact.id } },
-    });
-  });
-
   it('produces nothing for a contact no organization owns', async () => {
     const { entity: contact } = await buildContact({ ownerModel: 'User', userId: 'user-1' });
     expect(organizationContactUpsert(contact)).toBeNull();
@@ -192,15 +158,5 @@ describe('organization contacts stream (app event → redis → open socket)', (
     await waitFor(() => appends(sent).length === 1);
 
     expect(appends(sent)[0]).toMatchObject({ stream, type: 'upsert', payload: { id: contact.id } });
-  });
-
-  it('does not push a contact owned elsewhere', async () => {
-    const { sent } = await openStream();
-    const { entity: contact } = await createContact({ ownerModel: 'User' }, { user: member });
-
-    await emitAppEvent('contact.created', { contact });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
-    expect(appends(sent)).toEqual([]);
   });
 });

@@ -127,6 +127,7 @@ describe('batch sub-requests under the owner lock', () => {
 
       expect(racedBeforeCommit).toBe(false);
       expect(held.summary.status).toBe('success');
+      expect(held.batch[0]?.[0]?.status).toBe(200);
       expect(raced.summary.status).toBe('failed');
       expect(raced.batch[0]?.[0]?.status).toBe(422);
       expect(await conditionsOf(first)).toEqual(membersOf(second.id));
@@ -228,6 +229,7 @@ describe('batch sub-requests under the owner lock', () => {
 
       expect(racedBeforeBatchEnd).toBe(true);
       expect(held.summary.status).toBe('success');
+      expect(held.batch[0]?.[0]?.status).toBe(200);
       expect(raced.summary.status).toBe('failed');
       expect(raced.batch[0]?.[0]?.status).toBe(422);
       expect(await conditionsOf(second)).toEqual(acmeEmailDomainRule);

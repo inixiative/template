@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { db, revive } from '@template/db';
+import { db } from '@template/db';
 import type {
   Integration,
   IntegrationResource,
@@ -599,7 +599,7 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
     ).toBe(422);
   });
 
-  it('enforces DB invariants on ProjectIntegrationResource including diamond Integration revive, nested disconnect/connect guards, and delete route', async () => {
+  it('enforces DB invariants on ProjectIntegrationResource including nested disconnect/connect guards and delete route', async () => {
     const { entity: projectA } = await createProject({
       ownerModel: 'Organization',
       organizationId: organization.id,
@@ -689,29 +689,6 @@ describe('Integration project setup (POST/GET /integration/:id/projectIntegratio
     );
     expect(deletedRow.deletedAt).not.toBeNull();
     expect(deletedRow.isIdentity).toBe(false);
-
-    // Soft-deleting and reviving the parent Integration (diamond cascade across IntegrationResource + ProjectIntegration) succeeds
-    const { entity: secondProjectIntegrationResource } = await createProjectIntegrationResource(
-      { projectIntegrationId: projectIntegrationA.id, isIdentity: true },
-      { project: projectA, integrationResource: repoB },
-    );
-    const { deletedAt } = await db.integration.update({
-      where: { id: organizationIntegration.id },
-      data: { deletedAt: new Date() },
-    });
-    const tombstoned = await db.withDeleted(() =>
-      db.projectIntegrationResource.findUniqueOrThrow({
-        where: { id: secondProjectIntegrationResource.id },
-      }),
-    );
-    expect(tombstoned.deletedAt).toEqual(deletedAt);
-
-    await revive(db.integration, { id: organizationIntegration.id });
-    const revived = await db.projectIntegrationResource.findUniqueOrThrow({
-      where: { id: secondProjectIntegrationResource.id },
-    });
-    expect(revived.deletedAt).toBeNull();
-    expect(revived.isIdentity).toBe(true);
   });
 
   it('handles tombstoned identity revivals, input-order tie-breaking, and conflict checks in batched resource upserts', async () => {

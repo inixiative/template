@@ -41,137 +41,56 @@ const createUserPermix = async (
 };
 
 describe('admittedRecords & admittedActors wrappers', () => {
-  it('admittedRecords matches check() on Project across owner kinds and access levels', async () => {
-    const memberPermix = await createUserPermix('u1', [{ organizationId: 'o1', role: 'member' }]);
-    const condition = admittedRecords(memberPermix, 'project', 'read');
-
-    const rows: HydratedRecord[] = [
-      {
-        id: 'p1',
-        ownerModel: 'Organization',
-        organizationId: 'o1',
-        organization: { id: 'o1' },
-        readAccess: 'private',
-        operateAccess: 'private',
-      },
-      {
-        id: 'p2',
-        ownerModel: 'Organization',
-        organizationId: 'o1',
-        organization: { id: 'o1' },
-        readAccess: 'tenant',
-        operateAccess: 'private',
-      },
-      {
-        id: 'p3',
-        ownerModel: 'Organization',
-        organizationId: 'o1',
-        organization: { id: 'o1' },
-        readAccess: 'private',
-        operateAccess: 'tenant',
-      },
-      {
-        id: 'p4',
-        ownerModel: 'Organization',
-        organizationId: 'o2',
-        organization: { id: 'o2' },
-        readAccess: 'public',
-        operateAccess: 'private',
-      },
-      {
-        id: 'p5',
-        ownerModel: 'OrganizationUser',
-        organizationId: 'o1',
-        userId: 'u1',
-        organization: { id: 'o1' },
-        organizationUser: { id: 'ou1', organizationId: 'o1', userId: 'u1', user: { id: 'u1' } },
-        readAccess: 'private',
-        operateAccess: 'private',
-      },
-      {
-        id: 'p6',
-        ownerModel: 'OrganizationUser',
-        organizationId: 'o1',
-        userId: 'u2',
-        organization: { id: 'o1' },
-        organizationUser: { id: 'ou2', organizationId: 'o1', userId: 'u2', user: { id: 'u2' } },
-        readAccess: 'private',
-        operateAccess: 'private',
-      },
-    ];
-
-    for (const row of rows) {
-      expect(checkCondition(condition, row) === true).toBe(
-        check(memberPermix, 'project', row, 'read'),
-      );
-    }
-  });
-
-  it('admittedRecords respects Contact rowRuleShapes and scoped tenantPermissionRules', async () => {
-    const stranger = await createUserPermix('u-stranger');
-    const organizationRules = scopedTenantPermissionRules(
-      bindingsOf([
-        {
-          model: 'Organization',
-          id: 'o1',
-          tenantPermissionRules: {
-            'db:Contact': {
-              read: { rule: { field: 'label', operator: Operator.equals, value: 'pub' } },
+  it("a tenant rule that excludes a value opens only its own tenant's records, even to someone who reads both organizations", async () => {
+    const tenantPermissionRules = {
+      'db:Space': {
+        read: {
+          all: [
+            { rel: 'organization', action: 'read' },
+            {
+              rule: {
+                all: [
+                  { field: 'name', operator: Operator.exists },
+                  { field: 'name', operator: Operator.notEquals, value: 'Payroll' },
+                ],
+              },
             },
-          },
+          ],
         },
-      ]),
+      },
+    };
+    const additionalRules = scopedTenantPermissionRules(
+      bindingsOf([{ model: 'Organization', id: 'o1', tenantPermissionRules }]),
       { schemaMap },
     );
-    const rowShape = { read: true };
-    const condition = admittedRecords(stranger, 'contact', 'read', {
-      additionalRules: organizationRules,
-      rowRuleShapes: { 'db:Contact': [rowShape] },
+    const spaceOf = (organizationId: string, name: string | null | undefined): HydratedRecord => ({
+      id: `${organizationId}-${name}`,
+      name,
+      organizationId,
+      organization: {
+        id: organizationId,
+        ...(organizationId === 'o1' ? { tenantPermissionRules } : {}),
+      },
     });
+    const spaces = ['o1', 'o2'].flatMap((organizationId) =>
+      ['Roadmap', 'Payroll', null, undefined].map((name) => spaceOf(organizationId, name)),
+    );
 
-    const rows: HydratedRecord[] = [
-      {
-        id: 'c1',
-        ownerModel: 'Organization',
-        organizationId: 'o1',
-        organization: {
-          id: 'o1',
-          tenantPermissionRules: {
-            'db:Contact': {
-              read: { rule: { field: 'label', operator: Operator.equals, value: 'pub' } },
-            },
-          },
-        },
-        label: 'pub',
-        permissionRules: null,
-      },
-      {
-        id: 'c2',
-        ownerModel: 'Organization',
-        organizationId: 'o1',
-        organization: {
-          id: 'o1',
-          tenantPermissionRules: {
-            'db:Contact': {
-              read: { rule: { field: 'label', operator: Operator.equals, value: 'pub' } },
-            },
-          },
-        },
-        label: 'priv',
-        permissionRules: null,
-      },
-      {
-        id: 'c3',
-        ownerModel: 'Organization',
-        organizationId: 'o2',
-        organization: { id: 'o2' },
-        label: 'priv',
-        permissionRules: rowShape,
-      },
-    ];
-
-    for (const row of rows) {
-      expect(checkCondition(condition, row) === true).toBe(check(stranger, 'contact', row, 'read'));
+    for (const { organizationIds, readable } of [
+      { organizationIds: ['o1', 'o2'], readable: ['o1-Roadmap'] },
+      { organizationIds: ['o1'], readable: ['o1-Roadmap'] },
+      { organizationIds: ['o2'], readable: [] },
+      { organizationIds: [], readable: [] },
+    ]) {
+      const permix = await createUserPermix(
+        'u-viewer',
+        organizationIds.map((organizationId) => ({ organizationId, role: 'viewer' })),
+      );
+      const condition = admittedRecords(permix, 'space', 'read', { additionalRules });
+      const idsWhere = (admits: (space: HydratedRecord) => boolean) =>
+        spaces.filter(admits).map(({ id }) => id);
+      expect(idsWhere((space) => check(permix, 'space', space, 'read'))).toEqual(readable);
+      expect(idsWhere((space) => checkCondition(condition, space) === true)).toEqual(readable);
     }
   });
 

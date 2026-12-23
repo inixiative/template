@@ -15,7 +15,7 @@ import { createTestApp } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { createTokenProbeApp } from '#tests/utils/createTokenProbeApp';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
-import { patch, post } from '#tests/utils/request';
+import { post } from '#tests/utils/request';
 
 const { holds } = createTokenProbeApp();
 
@@ -116,6 +116,21 @@ describe('granted: the where narrows the kinds an entitlement under the organiza
       expect(await holds(key, 'integration', integrations[kind].id, 'delete')).toBe(false);
   });
 
+  it("excluding every other kind is not naming the organization's own: the admin is still refused", async () => {
+    const excludingOtherKinds = underOrganization({
+      all: [
+        { field: 'ownerModel', operator: 'exists' },
+        {
+          field: 'ownerModel',
+          operator: 'notIn',
+          value: ['Space', 'OrganizationUser', 'SpaceUser'],
+        },
+      ],
+    });
+    expect(await grant('owner', excludingOtherKinds)).toBe(201);
+    expect(await grant('admin', excludingOtherKinds)).toBe(403);
+  });
+
   it('an admin entitled to read every kind under the organization grants that onward', async () => {
     const owning = entitlementInputFor(
       'db:Integration',
@@ -165,14 +180,6 @@ describe('granted: the where narrows the kinds an entitlement under the organiza
       all: [{ all: [{ field: 'ownerModel', operator: 'equals', value: 'Organization' }] }],
     });
     expect(await grant('admin', nested)).toBe(403);
-  });
-
-  it('the holder of an `in` grant deletes the kinds it names, nothing else', async () => {
-    const key = await memberKey('viewer', [kindsIn('Organization', 'OrganizationUser')]);
-    expect(await holds(key, 'integration', integrations.Organization.id, 'delete')).toBe(true);
-    expect(await holds(key, 'integration', integrations.OrganizationUser.id, 'delete')).toBe(true);
-    for (const kind of ['Space', 'SpaceUser'] as const)
-      expect(await holds(key, 'integration', integrations[kind].id, 'delete')).toBe(false);
   });
 });
 

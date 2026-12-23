@@ -75,6 +75,7 @@ describe('Table', () => {
     );
     expect(screen.getByRole('status')).toBe(status);
     expect(status.textContent).toBe('');
+    expect(screen.getByText('Ada')).toBeTruthy();
   });
 
   test('an item drawn as several rows gets its own tbody, loading and loaded', () => {
@@ -118,18 +119,6 @@ describe('Table', () => {
       'Alan sourceAlan target',
     );
     expect(screen.getByText('Name')).toBeTruthy();
-  });
-
-  test('the same table shows its rows once loaded', () => {
-    render(
-      <Table<Row>
-        columns={columns}
-        data={[{ id: '1', name: 'Ada', role: 'owner' }]}
-        keyExtractor={(row) => row.id}
-        isLoading={false}
-      />,
-    );
-    expect(screen.getByText('Ada')).toBeTruthy();
   });
 });
 

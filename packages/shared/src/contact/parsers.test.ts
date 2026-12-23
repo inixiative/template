@@ -45,183 +45,94 @@ describe('parseSimpleHandleUrl', () => {
 });
 
 describe('parseLinkedinUrl', () => {
-  it('parses /in/ as personal', () => {
-    expect(parseLinkedinUrl('https://linkedin.com/in/aron')).toEqual({
-      classifier: 'personal',
-      handle: 'aron',
-    });
+  it.each([
+    ['/in/ as personal', 'https://linkedin.com/in/aron', 'personal', 'aron'],
+    ['/company/ as company', 'https://www.linkedin.com/company/anthropic', 'company', 'anthropic'],
+    ['/school/ as school', 'https://linkedin.com/school/mit/', 'school', 'mit'],
+    [
+      'without its query and fragment',
+      'https://linkedin.com/in/aron?trk=ref#about',
+      'personal',
+      'aron',
+    ],
+  ] as const)('parses %s', (_case, url, classifier, handle) => {
+    expect(parseLinkedinUrl(url)).toEqual({ classifier, handle });
   });
 
-  it('parses /company/ as company', () => {
-    expect(parseLinkedinUrl('https://www.linkedin.com/company/anthropic')).toEqual({
-      classifier: 'company',
-      handle: 'anthropic',
-    });
-  });
-
-  it('parses /school/ as school', () => {
-    expect(parseLinkedinUrl('https://linkedin.com/school/mit/')).toEqual({
-      classifier: 'school',
-      handle: 'mit',
-    });
-  });
-
-  it('drops query params and fragment', () => {
-    expect(parseLinkedinUrl('https://linkedin.com/in/aron?trk=ref#about')).toEqual({
-      classifier: 'personal',
-      handle: 'aron',
-    });
-  });
-
-  it('rejects unknown prefix', () => {
-    expect(() => parseLinkedinUrl('https://linkedin.com/learning/x')).toThrow();
-  });
-
-  it('rejects non-linkedin host', () => {
-    expect(() => parseLinkedinUrl('https://facebook.com/in/aron')).toThrow();
+  it.each([
+    ['an unknown prefix', 'https://linkedin.com/learning/x'],
+    ['another host', 'https://facebook.com/in/aron'],
+  ])('rejects %s', (_case, url) => {
+    expect(() => parseLinkedinUrl(url)).toThrow();
   });
 });
 
 describe('parseGithubUrl', () => {
-  it('extracts handle, defaulting classifier to user', () => {
-    expect(parseGithubUrl('https://github.com/sindresorhus')).toEqual({
-      classifier: 'user',
-      handle: 'sindresorhus',
-    });
-  });
-
-  it('honors classifier hint when supplied', () => {
-    expect(parseGithubUrl('https://github.com/anthropics', 'org')).toEqual({
-      classifier: 'org',
-      handle: 'anthropics',
-    });
-  });
-
-  it('strips path beyond the handle (e.g. /repo)', () => {
-    expect(parseGithubUrl('https://github.com/anthropics/claude-code')).toEqual({
-      classifier: 'user',
-      handle: 'anthropics',
-    });
+  it.each([
+    ['a user by default', 'https://github.com/sindresorhus', undefined, 'user', 'sindresorhus'],
+    ['the hinted classifier', 'https://github.com/anthropics', 'org', 'org', 'anthropics'],
+    [
+      'the owner of a repository URL',
+      'https://github.com/anthropics/claude-code',
+      undefined,
+      'user',
+      'anthropics',
+    ],
+  ] as const)('parses %s', (_case, url, hint, classifier, handle) => {
+    expect(parseGithubUrl(url, hint)).toEqual({ classifier, handle });
   });
 });
 
-describe('parseTwitterUrl', () => {
-  it('parses x.com URLs', () => {
-    expect(parseTwitterUrl('https://x.com/elonmusk')).toEqual({ handle: 'elonmusk' });
+describe('handle-only URLs', () => {
+  it.each([
+    ['twitter x.com', parseTwitterUrl, 'https://x.com/elonmusk', 'elonmusk'],
+    ['twitter twitter.com', parseTwitterUrl, 'https://twitter.com/jack', 'jack'],
+    ['twitter @ and case', parseTwitterUrl, 'https://x.com/@Dril', 'dril'],
+    ['telegram', parseTelegramUrl, 'https://t.me/durov', 'durov'],
+    [
+      'bluesky /profile/',
+      parseBlueskyUrl,
+      'https://bsky.app/profile/aron.bsky.social',
+      'aron.bsky.social',
+    ],
+    ['facebook', parseFacebookUrl, 'https://facebook.com/zuck', 'zuck'],
+    ['instagram', parseInstagramUrl, 'https://instagram.com/cristiano', 'cristiano'],
+    ['threads @', parseThreadsUrl, 'https://threads.net/@zuck', 'zuck'],
+    ['tiktok @', parseTiktokUrl, 'https://tiktok.com/@charlidamelio', 'charlidamelio'],
+    ['reddit /u/', parseRedditUrl, 'https://reddit.com/u/spez', 'spez'],
+    ['reddit /user/', parseRedditUrl, 'https://reddit.com/user/spez', 'spez'],
+    ['youtube @', parseYoutubeUrl, 'https://youtube.com/@MrBeast', 'mrbeast'],
+    ['youtube /c/', parseYoutubeUrl, 'https://youtube.com/c/MrBeast', 'mrbeast'],
+    ['youtube /user/', parseYoutubeUrl, 'https://youtube.com/user/MrBeast', 'mrbeast'],
+    ['youtube bare handle', parseYoutubeUrl, 'https://youtube.com/MrBeast', 'mrbeast'],
+  ] as const)('parses %s', (_case, parse, url, handle) => {
+    expect(parse(url)).toEqual({ handle });
   });
 
-  it('parses twitter.com URLs', () => {
-    expect(parseTwitterUrl('https://twitter.com/jack')).toEqual({ handle: 'jack' });
-  });
-
-  it('strips leading @ and lowercases together', () => {
-    expect(parseTwitterUrl('https://x.com/@Dril')).toEqual({ handle: 'dril' });
-  });
-});
-
-describe('parseTelegramUrl', () => {
-  it('extracts handle from t.me', () => {
-    expect(parseTelegramUrl('https://t.me/durov')).toEqual({ handle: 'durov' });
-  });
-});
-
-describe('parseBlueskyUrl', () => {
-  it('extracts handle behind /profile/', () => {
-    expect(parseBlueskyUrl('https://bsky.app/profile/aron.bsky.social')).toEqual({
-      handle: 'aron.bsky.social',
-    });
-  });
-
-  it('rejects URLs without /profile/ prefix', () => {
-    expect(() => parseBlueskyUrl('https://bsky.app/aron.bsky.social')).toThrow();
-  });
-});
-
-describe('parseFacebookUrl', () => {
-  it('extracts handle', () => {
-    expect(parseFacebookUrl('https://facebook.com/zuck')).toEqual({ handle: 'zuck' });
-  });
-});
-
-describe('parseInstagramUrl', () => {
-  it('extracts handle', () => {
-    expect(parseInstagramUrl('https://instagram.com/cristiano')).toEqual({ handle: 'cristiano' });
-  });
-});
-
-describe('parseThreadsUrl', () => {
-  it('extracts handle and strips @', () => {
-    expect(parseThreadsUrl('https://threads.net/@zuck')).toEqual({ handle: 'zuck' });
-  });
-});
-
-describe('parseTiktokUrl', () => {
-  it('extracts handle and strips @', () => {
-    expect(parseTiktokUrl('https://tiktok.com/@charlidamelio')).toEqual({
-      handle: 'charlidamelio',
-    });
+  it.each([
+    ['bluesky without /profile/', parseBlueskyUrl, 'https://bsky.app/aron.bsky.social'],
+    ['reddit without a prefix', parseRedditUrl, 'https://reddit.com/spez'],
+    [
+      'a youtube channel id, which is not a handle',
+      parseYoutubeUrl,
+      'https://youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA',
+    ],
+    ['youtube on another host', parseYoutubeUrl, 'https://vimeo.com/@mrbeast'],
+  ] as const)('rejects %s', (_case, parse, url) => {
+    expect(() => parse(url)).toThrow();
   });
 });
 
 describe('parseMastodonUrl', () => {
-  it('extracts instance and handle', () => {
-    expect(parseMastodonUrl('https://mastodon.social/@Gargron')).toEqual({
-      instance: 'mastodon.social',
-      handle: 'gargron',
-    });
-  });
-
-  it('works for arbitrary instance hosts', () => {
-    expect(parseMastodonUrl('https://hachyderm.io/@aron')).toEqual({
-      instance: 'hachyderm.io',
-      handle: 'aron',
-    });
+  it.each([
+    ['https://mastodon.social/@Gargron', 'mastodon.social', 'gargron'],
+    ['https://hachyderm.io/@aron', 'hachyderm.io', 'aron'],
+  ])('reads the instance and handle of %s', (url, instance, handle) => {
+    expect(parseMastodonUrl(url)).toEqual({ instance, handle });
   });
 
   it('rejects when handle segment lacks @', () => {
     expect(() => parseMastodonUrl('https://mastodon.social/gargron')).toThrow();
-  });
-});
-
-describe('parseRedditUrl', () => {
-  it('accepts /u/ prefix', () => {
-    expect(parseRedditUrl('https://reddit.com/u/spez')).toEqual({ handle: 'spez' });
-  });
-
-  it('accepts /user/ prefix', () => {
-    expect(parseRedditUrl('https://reddit.com/user/spez')).toEqual({ handle: 'spez' });
-  });
-
-  it('rejects URLs without a recognized prefix', () => {
-    expect(() => parseRedditUrl('https://reddit.com/spez')).toThrow();
-  });
-});
-
-describe('parseYoutubeUrl', () => {
-  it('parses @handle URLs', () => {
-    expect(parseYoutubeUrl('https://youtube.com/@MrBeast')).toEqual({ handle: 'mrbeast' });
-  });
-
-  it('parses /c/<handle> URLs', () => {
-    expect(parseYoutubeUrl('https://youtube.com/c/MrBeast')).toEqual({ handle: 'mrbeast' });
-  });
-
-  it('parses /user/<handle> URLs', () => {
-    expect(parseYoutubeUrl('https://youtube.com/user/MrBeast')).toEqual({ handle: 'mrbeast' });
-  });
-
-  it('parses bare /<handle> URLs as a fallback', () => {
-    expect(parseYoutubeUrl('https://youtube.com/MrBeast')).toEqual({ handle: 'mrbeast' });
-  });
-
-  // Channel IDs (UCxxx) aren't human handles — surface as an error so callers
-  // can prompt for the canonical @handle URL.
-  it('rejects /channel/<id> URLs', () => {
-    expect(() => parseYoutubeUrl('https://youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA')).toThrow();
-  });
-
-  it('rejects non-youtube hosts', () => {
-    expect(() => parseYoutubeUrl('https://vimeo.com/@mrbeast')).toThrow();
   });
 });
 
@@ -230,7 +141,7 @@ describe('canonicalUrl', () => {
     expect(canonicalUrl('https://www.Example.COM/Path/')).toBe('example.com/Path');
   });
 
-  it('drops fragment, keeps query', () => {
+  it('drops the fragment', () => {
     expect(canonicalUrl('https://example.com/p#section')).toBe('example.com/p');
   });
 

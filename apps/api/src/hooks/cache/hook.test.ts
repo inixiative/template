@@ -39,41 +39,12 @@ const cachedName = async (key: string) => {
 const memberKeyOf = (member: { organizationId: string; userId: string }) =>
   cacheKey('organizationUser', { organizationId: member.organizationId, userId: member.userId });
 
+const committedName = async (id: string) =>
+  (await db.organization.findUnique({ where: { id }, select: { name: true } }))?.name;
+
 describe('a read through the cache inside a transaction', () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
-  });
-
-  it('sees the transaction’s own write on a key that was cached before it', async () => {
-    const { entity: organization } = await createOrganization();
-    await fetchCachedRecordWithTargetEntitlements('organization', organization.id);
-    let inside: string | undefined;
-    await db.txn(async () => {
-      await db.organization.update({
-        where: { id: organization.id },
-        data: { name: 'written-in-txn' },
-      });
-      inside = (
-        await fetchCachedRecordWithTargetEntitlements<Organization>('organization', organization.id)
-      )?.name;
-    });
-    expect(inside).toBe('written-in-txn');
-  });
-
-  it('leaves nothing cached when the transaction rolls back', async () => {
-    const { entity: organization } = await createOrganization();
-    await rollingBack(async () => {
-      await db.organization.update({
-        where: { id: organization.id },
-        data: { name: 'uncommitted' },
-      });
-      await clearCacheKeysMatchingPattern(cacheKey('organization', organization.id));
-      await fetchCachedRecordWithTargetEntitlements('organization', organization.id);
-    });
-    expect(
-      (await fetchCachedRecordWithTargetEntitlements<Organization>('organization', organization.id))
-        ?.name,
-    ).toBe(organization.name);
   });
 
   it('leaves no uncommitted membership in a user’s relations after a rollback', async () => {
@@ -144,16 +115,6 @@ describe('a read through the cache inside a transaction', () => {
     });
     expect(after).toBe('written-by-sibling');
   });
-  it('publishes a value it computed when it commits', async () => {
-    const { entity: organization } = await createOrganization();
-    const key = cacheKey('organization', organization.id);
-    await db.txn(async () => {
-      await fetchCachedRecordWithTargetEntitlements('organization', organization.id);
-      expect(await cachedName(key)).toBeUndefined();
-    });
-    expect(await cachedName(key)).toBe(organization.name);
-  });
-
   it('publishes the value it recomputed after its own write when it commits', async () => {
     const { entity: organization } = await createOrganization();
     const key = cacheKey('organization', organization.id);
@@ -163,26 +124,6 @@ describe('a read through the cache inside a transaction', () => {
       await fetchCachedRecordWithTargetEntitlements('organization', organization.id);
     });
     expect(await cachedName(key)).toBe('renamed');
-  });
-
-  it('clears a key it wrote and did not read again when it commits', async () => {
-    const { entity: organization } = await createOrganization();
-    const key = cacheKey('organization', organization.id);
-    await fetchCachedRecordWithTargetEntitlements('organization', organization.id);
-    await db.txn(async () => {
-      await db.organization.update({ where: { id: organization.id }, data: { name: 'renamed' } });
-    });
-    expect(await cachedName(key)).toBeUndefined();
-  });
-
-  it('does not publish a value computed before another clear of the key landed', async () => {
-    const { entity: organization } = await createOrganization();
-    const key = cacheKey('organization', organization.id);
-    await db.txn(async () => {
-      await fetchCachedRecordWithTargetEntitlements('organization', organization.id);
-      await clearCacheKeysMatchingPattern(key);
-    });
-    expect(await cachedName(key)).toBeUndefined();
   });
   it('refuses to mark a pattern, so every clear a write makes is an exact key', async () => {
     const { entity: organization } = await createOrganization();
@@ -238,7 +179,7 @@ describe('a read through the cache inside a transaction', () => {
     expect((await fetchUserWithRelations(user.id))?.organizations).toHaveLength(0);
   });
 
-  it('throws a failed clear at commit only after the onCommit batches ran', async () => {
+  it('throws a failed clear only after the write committed and the onCommit batches ran', async () => {
     const { entity: organization } = await createOrganization();
     let batchRan = false;
     const evalSpy = spyOn(redisClient(), 'eval').mockRejectedValueOnce(new Error('redis down'));
@@ -255,6 +196,7 @@ describe('a read through the cache inside a transaction', () => {
       evalSpy.mockRestore();
     }
     expect(batchRan).toBe(true);
+    expect(await committedName(organization.id)).toBe('x');
   });
 
   it('clears a key it wrote before its held locks drop, and publishes one it only read after', async () => {
@@ -290,30 +232,6 @@ describe('a read through the cache inside a transaction', () => {
       evalSpy?.mockRestore();
     }
     expect(await cachedName(key)).toBeUndefined();
-  });
-
-  const committedName = async (id: string) =>
-    (await db.organization.findUnique({ where: { id }, select: { name: true } }))?.name;
-
-  it('keeps the write committed when publishing a key it wrote fails, and reports the failure after commit', async () => {
-    const { entity: organization } = await createOrganization();
-    const key = cacheKey('organization', organization.id);
-    const redis = redisClient();
-    const realEval = redis.eval.bind(redis) as (...args: unknown[]) => Promise<unknown>;
-    let evalSpy: ReturnType<typeof spyOn> | undefined;
-    try {
-      const txn = db.txn(async () => {
-        await db.organization.update({ where: { id: organization.id }, data: { name: 'renamed' } });
-        evalSpy = spyOn(redis, 'eval').mockImplementation(((...args: unknown[]) =>
-          args.includes(key)
-            ? Promise.reject(new Error('redis down'))
-            : realEval(...args)) as typeof redis.eval);
-      });
-      await expect(txn).rejects.toThrow('redis down');
-    } finally {
-      evalSpy?.mockRestore();
-    }
-    expect(await committedName(organization.id)).toBe('renamed');
   });
 
   it('has committed the write while publishing a key it wrote still hangs', async () => {

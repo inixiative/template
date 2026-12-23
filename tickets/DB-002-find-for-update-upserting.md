@@ -66,8 +66,8 @@ Each patch is a per-call-site answer to a primitive's gap.
   rollback with the error propagating, one throwing callback does not stop the rest, runs before
   on-commit callbacks, nested `db.txn` registers on the outer.
 - `packages/db/src/test/findForUpdateUpserting.test.ts` — 5 concurrent create-if-missing on one
-  email produce one row and no P2002 (fails with P2002 when the acquire is removed); released after
-  commit and after rollback; waiter timeout throws `FindForUpdateLockTimeoutError`; re-entrant
+  email produce one row and no P2002 (fails with P2002 when the acquire is removed); waiter
+  timeout throws `FindForUpdateLockTimeoutError`; re-entrant
   fence does not deadlock; key is order-independent; validation rejects arrays/`in`/operators/
   null/undefined/empty.
 

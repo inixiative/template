@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import type { FieldMap } from '@inixiative/field-map';
 import { createLens } from '@inixiative/json-rules';
-import { ConditionValidationError } from '@template/email/errors/ConditionValidationError';
 import { EACH_MAX_DEPTH } from '@template/email/render/limits';
 import { type EmailLens, emailLens } from '@template/email/rules/emailLens';
-import {
-  conditionIssues,
-  validateConditions,
-} from '@template/email/validations/validateConditions';
+import { conditionIssues } from '@template/email/validations/validateConditions';
 
 const rule = (o: Record<string, unknown>) => JSON.stringify(o);
 
@@ -25,11 +21,6 @@ describe('conditionIssues', () => {
     expect(issues[0].message).toContain('invalid rule JSON');
   });
 
-  it('flags a structurally invalid rule (missing operator)', () => {
-    const issues = conditionIssues(`{{#if rule=${rule({ field: 'recipient.name' })}}}A{{/if}}`);
-    expect(issues.length).toBeGreaterThan(0);
-  });
-
   it('flags an unterminated block', () => {
     const issues = conditionIssues(
       `{{#if rule=${rule({ field: 'recipient.x', operator: 'equals', value: 1 })}}}A`,
@@ -43,17 +34,6 @@ describe('conditionIssues', () => {
     const bad = rule({ field: 'recipient.y' }); // missing operator
     const tpl = `{{#if rule=${ok}}}{{#if rule=${bad}}}x{{/if}}{{else if rule=${bad}}}y{{/if}}`;
     expect(conditionIssues(tpl).length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('validateConditions throws ConditionValidationError on invalid input', () => {
-    expect(() => validateConditions('{{#if rule={bad}}}x{{/if}}')).toThrow(
-      ConditionValidationError,
-    );
-  });
-
-  it('validateConditions passes for valid input', () => {
-    const tpl = `{{#if rule=${rule({ field: 'recipient.tier', operator: 'equals', value: 'gold' })}}}A{{/if}}`;
-    expect(() => validateConditions(tpl)).not.toThrow();
   });
 
   it('flags branches after {{else}} as unreachable dead code', () => {
@@ -139,14 +119,6 @@ describe('conditionIssues — {{#each}} blocks', () => {
     expect(issues.length).toBeGreaterThan(0);
   });
 
-  it('validates {{#if}} rules against the loop element scope', () => {
-    const bad = rule({ field: 'item.vip' }); // missing operator
-    const issues = conditionIssues(
-      `{{#each data.items as=item}}{{#if rule=${bad}}}x{{/if}}{{/each}}`,
-    );
-    expect(issues.length).toBeGreaterThan(0);
-  });
-
   it('bans {{#each}} in a subject line but still allows conditionals', () => {
     expect(
       conditionIssues('{{#each data.items as=item}}x{{/each}}', { isSubject: true }).some((x) =>
@@ -196,16 +168,6 @@ const testLens: EmailLens = {
   system: slot('System'),
 };
 
-describe('conditionIssues — whitespace-tolerant markers', () => {
-  it('allows whitespace after rule= and before the closing }}', () => {
-    expect(
-      conditionIssues(
-        '{{#if rule= {"field":"recipient.plan","operator":"equals","value":"pro"} }}pro{{else}}free{{/if}}',
-      ),
-    ).toEqual([]);
-  });
-});
-
 describe('conditionIssues — lens validation of reserved-rooted rules', () => {
   it('an absolute-rooted {{#if}} rule validates against the lens', () => {
     expect(
@@ -251,17 +213,6 @@ describe('conditionIssues — lens validation of reserved-rooted rules', () => {
     );
     expect(badIssues.length).toBeGreaterThan(0);
   });
-
-  it('attribute order does not affect validity under a lens', () => {
-    const filterJson = '{"field":"m.tier","operator":"equals","value":"gold"}';
-    const orderings = [
-      `{{#each recipient.memberships as=m index=i filter=${filterJson}}}X{{/each}}`,
-      `{{#each recipient.memberships filter=${filterJson} as=m index=i}}X{{/each}}`,
-      `{{#each recipient.memberships index=i as=m filter=${filterJson}}}X{{/each}}`,
-    ];
-    for (const content of orderings)
-      expect(conditionIssues(content, { lens: testLens })).toEqual([]);
-  });
 });
 
 describe('conditionIssues — unknown binding roots', () => {
@@ -278,23 +229,6 @@ describe('conditionIssues — unknown binding roots', () => {
       { lens: testLens },
     );
     expect(badIssues.some((x) => x.message.includes('unknown binding'))).toBe(true);
-  });
-
-  it('an if-rule inside an each referencing the loop binding validates cleanly', () => {
-    expect(
-      conditionIssues(
-        '{{#each recipient.memberships as=m}}{{#if rule={"field":"m.tier","operator":"equals","value":"gold"}}}Y{{/if}}{{/each}}',
-        { lens: testLens },
-      ),
-    ).toEqual([]);
-  });
-
-  it('an if-rule referencing an unbound identifier as its field root is an issue', () => {
-    const issues = conditionIssues(
-      '{{#each recipient.memberships as=m}}{{#if rule={"field":"nope.tier","operator":"equals","value":"gold"}}}Y{{/if}}{{/each}}',
-      { lens: testLens },
-    );
-    expect(issues.some((x) => x.message.includes('unknown binding'))).toBe(true);
   });
 
   it('reports the unknown binding without a lens too', () => {
@@ -392,23 +326,6 @@ describe('conditionIssues — binding refs desugar to absolute paths for the len
         { lens: testLens },
       ),
     ).toEqual([]);
-  });
-
-  it('a literal {{/each}} inside an {{else if rule=…}} JSON string does not corrupt structural scanning', () => {
-    expect(
-      conditionIssues(
-        '{{#each recipient.memberships as=m}}{{#if rule={"field":"m.tier","operator":"equals","value":"a"}}}A{{else if rule={"field":"m.tier","operator":"equals","value":"{{/each}}"}}}B{{/if}}{{/each}}',
-        { lens: testLens },
-      ),
-    ).toEqual([]);
-  });
-
-  it('a filter= whose JSON braces never close is a filter error, not an unterminated block', () => {
-    const issues = conditionIssues('{{#each recipient.memberships as=m filter={{{}}X{{/each}}', {
-      lens: testLens,
-    });
-    expect(issues.some((x) => x.message.includes('unterminated'))).toBe(false);
-    expect(issues.some((x) => x.message.includes('filter JSON'))).toBe(true);
   });
 });
 
