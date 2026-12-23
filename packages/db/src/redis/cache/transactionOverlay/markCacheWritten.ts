@@ -10,6 +10,7 @@ import {
   type CacheOverlay,
   onOverlayKey,
 } from '@template/db/redis/cache/transactionOverlay/cacheOverlay';
+import { uniq } from 'es-toolkit';
 
 const dropHeld = (overlay: CacheOverlay, key: string): Promise<void> =>
   onOverlayKey(overlay, key, async () => {
@@ -23,5 +24,5 @@ export const markCacheWritten = async (keys: string[]): Promise<void> => {
   const pattern = keys.find(isCacheKeyPattern);
   if (pattern) throw new Error(`markCacheWritten() takes exact keys, not a pattern: ${pattern}`);
   for (const key of keys) overlay.written.add(key);
-  await Promise.all([...new Set(keys)].map((key) => dropHeld(overlay, key)));
+  await Promise.all(uniq(keys).map((key) => dropHeld(overlay, key)));
 };

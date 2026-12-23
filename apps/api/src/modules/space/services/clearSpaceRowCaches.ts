@@ -5,6 +5,7 @@
  * @uses infrastructure:prisma
  */
 import { db, type Prisma, wherePolymorphicSideIsOneOf } from '@template/db';
+import { uniq } from 'es-toolkit';
 import { cacheKeysByModel } from '#/hooks/cache/constants/cacheKeysByModel';
 import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
 import { spaceKeyColumns } from '#/modules/space/services/spaceKeyColumns';
@@ -42,7 +43,7 @@ export const clearSpaceRowCaches = async (spaceId: string, organizationId: strin
   if (sharedArtifacts.length > 0) {
     await queueCacheClear(
       'Artifact',
-      [...new Set(sharedArtifacts.map((row) => row.artifactId))].map((id) => ({ id })),
+      uniq(sharedArtifacts.map((row) => row.artifactId)).map((id) => ({ id })),
     );
   }
 };

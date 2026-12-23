@@ -12,6 +12,7 @@ import {
   projectLens,
 } from '@inixiative/json-rules';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
+import { isEmptyObject } from 'es-toolkit';
 import { leafFilterSchema } from '#/lib/routeTemplates/filters/filterComponents';
 
 const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string, z.ZodTypeAny> => {
@@ -22,7 +23,7 @@ const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string
   for (const [field, entry] of Object.entries(visit.fields)) {
     if (entry.kind === 'object') {
       const childShape = buildNodeShape(byPath, `${nodePath}.${field}`);
-      if (Object.keys(childShape).length === 0) continue;
+      if (isEmptyObject(childShape)) continue;
       const child = z.object(childShape).strict();
       // to-many → Prisma relation operators; to-one → nest directly.
       shape[field] = (
@@ -47,7 +48,7 @@ const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string
 export const buildSearchFieldsSchema = (filterLens: LensNarrowing): z.ZodTypeAny | undefined => {
   const byPath = projectLens(omitSensitiveFieldsFromLens(filterLens));
   const shape = buildNodeShape(byPath, getLensRoot(filterLens).model);
-  if (Object.keys(shape).length === 0) return undefined;
+  if (isEmptyObject(shape)) return undefined;
   // Combinators are advertised exactly one level deep: their children are plain nodes carrying
   // no combinator of their own. The wire accepts a combinator at any node, but a recursive
   // schema cannot be serialized into the OpenAPI doc, so the advertised surface is the bounded

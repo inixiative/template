@@ -13,20 +13,16 @@ import {
   withDiscriminatorDefaults,
 } from '@template/db';
 import { castArray } from '@template/shared/utils/castArray';
-import { identity, keyBy, mapValues } from 'es-toolkit';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { uniq } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 type TagRow = Partial<Prisma.TagGetPayload<Record<string, never>>> & Record<string, unknown>;
 
 // Derived from the polymorphism registry — single source of truth.
-const ownerKeyFields = [
-  ...new Set(Object.values(PolymorphismRegistry.Tag?.axes[0]?.fkMap ?? {}).flat()),
-];
+const ownerKeyFields = uniq(Object.values(PolymorphismRegistry.Tag?.axes[0]?.fkMap ?? {}).flat());
 
-const ownerSelect: Record<string, true> = mapValues(
-  keyBy(ownerKeyFields, identity),
-  () => true as const,
-);
+const ownerSelect: Record<string, true> = recordFromKeys(ownerKeyFields, () => true as const);
 
 type CategoryOwner = { ownerModel: string } & Record<string, unknown>;
 
@@ -63,11 +59,9 @@ const validateRowAgainstCategory = (row: TagRow, category: CategoryOwner | undef
 // Batch-fetch every referenced TagCategory in one findMany, then validate
 // rows against the in-memory map. Avoids N+1 on createManyAndReturn.
 const validateRowsBatch = async (rows: TagRow[]): Promise<void> => {
-  const ids = [
-    ...new Set(
-      rows.map((r) => r.tagCategoryId).filter((id): id is string => typeof id === 'string'),
-    ),
-  ];
+  const ids = uniq(
+    rows.map((r) => r.tagCategoryId).filter((id): id is string => typeof id === 'string'),
+  );
   if (ids.length === 0) {
     // Each row will throw its own "not found" via the single-row path.
     for (const row of rows) validateRowAgainstCategory(row, undefined);

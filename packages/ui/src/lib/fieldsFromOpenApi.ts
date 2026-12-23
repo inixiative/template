@@ -8,6 +8,7 @@
 import { resolveRef } from '@template/sdk/lenses/resolveRef';
 import type { SdkSchema } from '@template/sdk/lenses/sdkSchema';
 import openApiSpec from '@template/sdk/openapi.gen.json';
+import { uniq } from 'es-toolkit';
 
 export type EnumFilter = {
   field: string;
@@ -108,7 +109,7 @@ const extractOrderableFields = (schema: SpecNode): string[] => {
   const resolved = resolveRef(schema);
   for (const variant of resolved?.anyOf ?? [resolved]) {
     const values = stringValues(variant?.enum ?? variant?.items?.enum);
-    if (values) return [...new Set(values.map((v) => v.split(':')[0]))];
+    if (values) return uniq(values.map((v) => v.split(':')[0]));
   }
   return [];
 };

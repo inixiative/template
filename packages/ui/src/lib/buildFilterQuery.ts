@@ -17,6 +17,7 @@ import {
   serializeBracketQuery,
 } from '@template/shared/bracketQuery';
 import { castArray } from '@template/shared/utils/castArray';
+import { isEmptyObject } from 'es-toolkit';
 
 // Values carry their real type end to end: serializeBracketQuery marks null/boolean with `[:]`,
 // finite numbers with `[$]`, and same-model field references with `[@]`, and the server parses
@@ -98,7 +99,7 @@ const addFilters = (nested: Record<string, unknown>, filters: FilterMap): void =
       });
       // A group whose clauses all carried empty values is no filter — drop it, and drop the
       // combinator entirely when no group survives (a childless combinator is a 400 server-side).
-      const live = children.filter((child) => Object.keys(child).length > 0);
+      const live = children.filter((child) => !isEmptyObject(child));
       if (live.length > 0) nested[field] = live;
       continue;
     }
@@ -138,7 +139,7 @@ export const buildFilterQuery = (
 
   addFilters(nested, filters);
 
-  if (Object.keys(nested).length > 0) {
+  if (!isEmptyObject(nested)) {
     const params = serializeBracketQuery({ searchFields: nested });
     for (const key of new Set(params.keys())) {
       const allValues = params.getAll(key);

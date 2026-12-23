@@ -7,7 +7,6 @@
 import { DbAction, db, HookTiming, registerDbHook, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { EntitlementTargetModel } from '@template/db/generated/client/enums';
 import { castArray } from '@template/shared/utils/castArray';
-import { groupBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 type Row = Record<string, unknown>;
@@ -26,11 +25,8 @@ const targetIdOf = (row: Row): string =>
 
 // A full delegate is its owner whole, so no write of any kind gives it a row of its own.
 const refuseRowsOnFull = async (rows: Row[]) => {
-  const byModel = groupBy(
-    rows.filter((row) => isDelegateModel(row.targetModel)),
-    (item) => String(item.targetModel),
-  );
-  for (const [model, group] of Object.entries(byModel)) {
+  const delegateRows = rows.filter((row) => isDelegateModel(row.targetModel));
+  for (const [model, group] of Map.groupBy(delegateRows, (row) => String(row.targetModel))) {
     const full = await db.delegate(model).findFirst({
       where: { id: { in: group.map(targetIdOf) }, full: true },
       select: { id: true },

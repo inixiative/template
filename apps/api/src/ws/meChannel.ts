@@ -5,6 +5,7 @@
  * @uses none
  */
 import { channelKey, parseChannelKey, WS_CHANNELS } from '@template/shared/ws';
+import { isEmptyObject } from 'es-toolkit';
 
 const channels: Record<string, { name: unknown; me?: boolean }> = WS_CHANNELS;
 
@@ -21,5 +22,5 @@ export const wireChannelOf = (channel: string): string => {
   if (!Object.hasOwn(channels, _id) || channels[_id]?.me !== true) return channel;
   if (!path || !Object.hasOwn(path, 'userId')) return channel;
   const { userId: _userId, ...rest } = path;
-  return channelKey({ _id, path: Object.keys(rest).length ? rest : undefined });
+  return channelKey({ _id, path: isEmptyObject(rest) ? undefined : rest });
 };

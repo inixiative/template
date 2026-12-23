@@ -12,7 +12,8 @@ import {
   sideKeyColumns,
 } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
-import { identity, keyBy, mapValues, uniq } from 'es-toolkit';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { uniq } from 'es-toolkit';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
@@ -25,8 +26,8 @@ const familySelect: Record<string, true> = {
   id: true,
   key: true,
   ownerModel: true,
-  ...mapValues(
-    keyBy(sideKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel')), identity),
+  ...recordFromKeys(
+    sideKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel')),
     () => true as const,
   ),
 };

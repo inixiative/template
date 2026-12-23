@@ -8,7 +8,7 @@ import type { Condition } from '@inixiative/json-rules';
 import { db, type RuleReferenceRow, ruleReferences, ruleReferenceTargets } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
 import { type RuleHealth, type RuleIssue, referenceKey, ruleIssues } from '@template/shared/rules';
-import { groupBy, keyBy } from 'es-toolkit';
+import { groupBy, keyBy, uniq } from 'es-toolkit';
 import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 
 export type SegmentRuleState = { segment: Segment; health: RuleHealth; issues: RuleIssue[] };
@@ -108,9 +108,9 @@ export const segmentRuleStates = async (
   let frontier = [...reached.keys()];
   while (frontier.length) {
     Object.assign(edges, await edgesFor(frontier));
-    const next = [
-      ...new Set(frontier.flatMap((id) => referencedSegmentIds(edges[id] ?? []))),
-    ].filter((id) => !reached.has(id));
+    const next = uniq(frontier.flatMap((id) => referencedSegmentIds(edges[id] ?? []))).filter(
+      (id) => !reached.has(id),
+    );
     for (const segment of next.length
       ? await db.segment.findMany({ where: { id: { in: next } } })
       : [])

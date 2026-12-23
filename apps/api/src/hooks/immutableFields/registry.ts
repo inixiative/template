@@ -4,7 +4,7 @@
  * @uses infrastructure:prisma
  */
 import { ATTRIBUTE_MODELS, type ModelName, relationsOfModel, toModelName } from '@template/db';
-import { mapKeys, mapValues } from 'es-toolkit';
+import { mapKeys, mapValues, uniq } from 'es-toolkit';
 import { polymorphismImmutableFields } from '#/hooks/falsePolymorphism/toImmutableFields';
 
 // Fields that should never be modified on any model
@@ -88,12 +88,10 @@ export const ImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFields
       const existing = baseImmutableFieldsOverrides[modelName as ModelName];
       return {
         ...existing,
-        refuse: [
-          ...new Set([
-            ...(existing?.refuse ?? []),
-            ...(config.locatorField ? [config.locatorField] : []),
-          ]),
-        ],
+        refuse: uniq([
+          ...(existing?.refuse ?? []),
+          ...(config.locatorField ? [config.locatorField] : []),
+        ]),
       };
     },
   ),
@@ -123,7 +121,7 @@ export const immutableFieldsForModel = (model: ModelName): readonly string[] => 
   if (overrides?.exclude?.length) fields = fields.filter((f) => !overrides.exclude!.includes(f));
   if (overrides?.include?.length) fields = [...fields, ...overrides.include];
 
-  const result = [...new Set(fields)];
+  const result = uniq(fields);
   immutableFieldsCache.set(model, result);
   return result;
 };

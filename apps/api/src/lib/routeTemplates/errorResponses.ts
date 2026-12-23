@@ -6,11 +6,11 @@
  */
 import { z } from '@hono/zod-openapi';
 import { type ErrorLabel, type Guidance, HTTP_ERROR_MAP } from '@template/shared/errors';
-import { keyBy, mapValues } from 'es-toolkit';
+import { keyBy, mapValues, uniq } from 'es-toolkit';
 
 const errorMetas = Object.values(HTTP_ERROR_MAP);
-const errorLabels: ErrorLabel[] = [...new Set(errorMetas.map((meta) => meta.label))];
-const guidances: Guidance[] = [...new Set(errorMetas.map((meta) => meta.guidance))];
+const errorLabels: ErrorLabel[] = uniq(errorMetas.map((meta) => meta.label));
+const guidances: Guidance[] = uniq(errorMetas.map((meta) => meta.guidance));
 
 const errorDescriptions = [
   { code: 400, description: 'Bad Request' },

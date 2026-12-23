@@ -8,6 +8,7 @@ import { currentLocation } from '@template/ui/lib/currentLocation';
 import { pickSearchParams, searchParamValue } from '@template/ui/lib/searchParams';
 import type { AppStore } from '@template/ui/store/types';
 import type { NavigationSlice, SearchParamsToKeep } from '@template/ui/store/types/navigation';
+import { isEmptyObject } from 'es-toolkit';
 import type { StateCreator } from 'zustand';
 
 const searchKeptFromCurrentSearch = (
@@ -22,7 +23,7 @@ const searchKeptFromCurrentSearch = (
     params.forEach((value, key) => {
       search[key] = value;
     });
-    return Object.keys(search).length > 0 ? search : undefined;
+    return isEmptyObject(search) ? undefined : search;
   }
 
   const preservedContext =
@@ -49,7 +50,7 @@ const parseNavigateTarget = (
   });
 
   const target = { path: url.pathname, hash: url.hash.slice(1) };
-  return Object.keys(search).length > 0 ? { ...target, search } : target;
+  return isEmptyObject(search) ? target : { ...target, search };
 };
 
 const mergeSearch = (
@@ -57,7 +58,7 @@ const mergeSearch = (
   right?: Record<string, string>,
 ): Record<string, string> | undefined => {
   const merged = { ...(left || {}), ...(right || {}) };
-  return Object.keys(merged).length > 0 ? merged : undefined;
+  return isEmptyObject(merged) ? undefined : merged;
 };
 
 export const createNavigationSlice: StateCreator<AppStore, [], [], NavigationSlice> = (

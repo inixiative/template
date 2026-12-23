@@ -25,7 +25,7 @@ import {
 import { ownerScopeOfRow } from '@template/email/render/owner';
 import type { OwnerScope } from '@template/email/render/types';
 import type { RuleReference } from '@template/shared/rules';
-import { uniqBy } from 'es-toolkit';
+import { uniq, uniqBy } from 'es-toolkit';
 
 export type ComposeTemplateResult = {
   id: string;
@@ -76,9 +76,10 @@ export const composeTemplate = async (
     }
     return components;
   });
-  const existingTargets = await existingTargetsOf(template.id, [
-    ...new Set(Object.values(componentResolutions)),
-  ]);
+  const existingTargets = await existingTargetsOf(
+    template.id,
+    uniq(Object.values(componentResolutions)),
+  );
 
   return {
     id: template.id,

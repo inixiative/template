@@ -17,6 +17,7 @@ import {
 } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
 import { ArtifactKind, ArtifactOwnerModel } from '@template/db/generated/client/enums';
+import { uniq } from 'es-toolkit';
 import type { Context } from 'hono';
 import { actingUser } from '#/lib/context/actingUser';
 import { makeError } from '#/lib/errors';
@@ -106,7 +107,7 @@ export const withArtifactOwnersLock = <T>(
 };
 
 const lockArtifactsInTxn = async (ids: string[]): Promise<Map<string, Artifact>> => {
-  const uniqueIds = [...new Set(ids)];
+  const uniqueIds = uniq(ids);
   const rows = await db.findForUpdate<Artifact>('Artifact', { id: { in: uniqueIds } });
   if (rows.length !== uniqueIds.length)
     throw makeError({ status: 404, message: 'Artifact not found' });

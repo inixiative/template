@@ -11,6 +11,7 @@ import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetch
 import type { ComponentNode, Node, SlotNode } from '@template/email/render/nodes';
 import { parseBlocks } from '@template/email/render/parseBlocks';
 import type { OwnerScope, RenderObserver } from '@template/email/render/types';
+import { uniq } from 'es-toolkit';
 
 export type ResolveHydrateBodies = (slugs: string[]) => Promise<Record<string, string | undefined>>;
 
@@ -48,13 +49,11 @@ const hydrateNodes = async (
   path: string[],
   observer?: RenderObserver,
 ): Promise<Node[]> => {
-  const slugs = [
-    ...new Set(
-      nodes
-        .filter((node): node is ComponentNode => node.type === 'component')
-        .map((node) => node.slug),
-    ),
-  ];
+  const slugs = uniq(
+    nodes
+      .filter((node): node is ComponentNode => node.type === 'component')
+      .map((node) => node.slug),
+  );
   const bodies = slugs.length ? await resolve(slugs) : {};
 
   const out: Node[] = [];

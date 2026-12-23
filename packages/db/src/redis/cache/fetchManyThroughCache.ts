@@ -23,6 +23,7 @@ import { fetchManyThroughTransactionCacheOverlay } from '@template/db/redis/cach
 import { validateCacheKeyHasNoUndefined } from '@template/db/redis/cache/validateCacheKeyHasNoUndefined';
 import { redisClient } from '@template/db/redis/client';
 import { log } from '@template/shared/logger';
+import { uniq } from 'es-toolkit';
 import superjson from 'superjson';
 
 export const fetchManyThroughCache = async <T>(
@@ -32,7 +33,7 @@ export const fetchManyThroughCache = async <T>(
 ): Promise<(T | null)[]> => {
   if (keys.length === 0) return [];
 
-  const uniqueKeys = [...new Set(keys)];
+  const uniqueKeys = uniq(keys);
   const [onlyKey] = uniqueKeys;
   if (uniqueKeys.length === 1 && onlyKey !== undefined) {
     const value = await fetchThroughCache<T | null>(

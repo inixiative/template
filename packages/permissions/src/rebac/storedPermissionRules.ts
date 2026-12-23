@@ -16,7 +16,7 @@ import {
 } from '@template/permissions/rebac/scopedTenantPermissionRules';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import type { SchemaMap } from '@template/permissions/rebac/types';
-import { isPlainObject } from 'es-toolkit';
+import { isEmptyObject, isPlainObject } from 'es-toolkit';
 
 const validateRecordOwnPermissionRules = (
   schemaMap: SchemaMap,
@@ -134,5 +134,5 @@ export const additionalRulesForHydratedRecord = (
     validateRecordOwnPermissionRules(schemaMap, resource, rowRules, additionalRules);
   }
 
-  return additionalRules && Object.keys(additionalRules).length > 0 ? additionalRules : undefined;
+  return additionalRules && !isEmptyObject(additionalRules) ? additionalRules : undefined;
 };

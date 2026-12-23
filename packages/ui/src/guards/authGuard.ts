@@ -16,6 +16,7 @@ import {
   searchParamValue,
 } from '@template/ui/lib/searchParams';
 import type { AppStore } from '@template/ui/store/types';
+import { isEmptyObject } from 'es-toolkit';
 
 type BeforeLoadContext = {
   location: {
@@ -52,7 +53,7 @@ const redirectToInternalPath = (
   const hash = parsed.hash ? parsed.hash.slice(1) : undefined;
   throw redirect({
     to: parsed.pathname,
-    search: Object.keys(targetSearch).length > 0 ? targetSearch : undefined,
+    search: isEmptyObject(targetSearch) ? undefined : targetSearch,
     ...(hash ? { hash } : {}),
   });
 };

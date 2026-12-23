@@ -10,6 +10,7 @@ import { fetchEmbeddingComponentSlugs } from '@template/email/render/fetchEmbedd
 import { fetchTemplateThroughOwnerCascade } from '@template/email/render/fetchTemplateThroughOwnerCascade';
 import { ownerCascadeWhere } from '@template/email/render/ownerCascadeWhere';
 import type { OwnerScope } from '@template/email/render/types';
+import { uniq } from 'es-toolkit';
 
 export const fetchEffectiveTemplatesInOwnerScope = async (
   componentSlugs: readonly string[],
@@ -33,7 +34,7 @@ export const fetchEffectiveTemplatesInOwnerScope = async (
   if (!matched.length) return [];
 
   const matchedIds = new Set(matched.map((template) => template.id));
-  const candidateSlugs = [...new Set(matched.map((template) => template.slug))];
+  const candidateSlugs = uniq(matched.map((template) => template.slug));
   const winners = await Promise.all(
     candidateSlugs.map((slug) => fetchTemplateThroughOwnerCascade(slug, ctx)),
   );

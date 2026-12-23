@@ -5,11 +5,12 @@
  * @uses infrastructure:prisma, primitive:caching
  */
 import { db } from '@template/db';
+import { uniq } from 'es-toolkit';
 import { syncJoinRows } from '#/hooks/artifactTree/syncJoinRows';
 import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
 
 export const syncPermissionDescendants = async (permissionIds: string[]): Promise<void> => {
-  const uniqueIds = [...new Set(permissionIds)];
+  const uniqueIds = uniq(permissionIds);
   if (uniqueIds.length === 0) return;
 
   await db.withoutDeleted(async () => {
@@ -24,9 +25,7 @@ export const syncPermissionDescendants = async (permissionIds: string[]): Promis
     ]);
 
     const cacheEvictIds = new Set(existingRows.map((row) => row.artifactId));
-    const sourceArtifactIds = [
-      ...new Set(activePermissions.map((permission) => permission.artifactId)),
-    ];
+    const sourceArtifactIds = uniq(activePermissions.map((permission) => permission.artifactId));
     const descendantRows =
       sourceArtifactIds.length > 0
         ? await db.artifactAncestor.findMany({

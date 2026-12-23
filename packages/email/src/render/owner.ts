@@ -18,7 +18,7 @@ import {
 } from '@template/db/registries/wherePolymorphicSideIsOneOf';
 import type { OwnerScope } from '@template/email/render/types';
 import type { EmailLensOwner } from '@template/email/rules/scopeEmailLens';
-import { identity, keyBy, mapValues } from 'es-toolkit';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
 
 export const parentOwner = (owner: EmailOwnerModel): EmailOwnerModel | null => {
   switch (owner) {
@@ -64,7 +64,7 @@ const tierOwnerKeys = (
   const kinds = BINDABLE_OWNER_MODELS.filter(
     (kind) => identified.includes(kind) || !carried.includes(BIND_NAME_BY_OWNER_MODEL[kind]),
   );
-  return mapValues(keyBy(kinds, identity), (kind) =>
+  return recordFromKeys(kinds, (kind) =>
     identified.includes(kind) ? (ctx[BIND_NAME_BY_OWNER_MODEL[kind]] ?? null) : null,
   );
 };

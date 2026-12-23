@@ -6,6 +6,7 @@
  */
 import type { Generation } from '@template/db/redis/cache/generation/fetchCacheGeneration';
 import { makeSerializedQueue, type SerializedQueue } from '@template/shared/utils';
+import { uniq } from 'es-toolkit';
 
 export type OverlayEntry = { payload: string; ttlSeconds: number; generation: Generation | null };
 
@@ -42,6 +43,6 @@ export const onOverlayKeys = <T>(
   keys: readonly string[],
   fn: () => Promise<T>,
 ): Promise<T> =>
-  [...new Set(keys)]
+  uniq(keys)
     .sort()
     .reduceRight<() => Promise<T>>((next, key) => () => onOverlayKey(overlay, key, next), fn)();

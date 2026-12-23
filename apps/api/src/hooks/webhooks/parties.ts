@@ -103,22 +103,26 @@ export const fetchWebhookPartiesByRow = async (
     ];
   }
   const refs = (webhookRelatedModels[model] ?? []).filter(
-    (ref): ref is FalsePolymorphismRef => isFalsePolymorphismRef(ref) && isWebhookModel(ref.model),
+    (ref): ref is FalsePolymorphismRef & { model: WebhookModel } =>
+      isFalsePolymorphismRef(ref) && isWebhookModel(ref.model),
   );
   if (refs.length === 0 || rows.length === 0) return [];
   return Promise.all(
-    Object.entries(groupBy(refs, (item) => item.model)).map(async ([webhookModel, modelRefs]) => {
-      const partyMaps = await Promise.all(
-        modelRefs.map((ref) => fetchWebhookPartiesThroughRelation(ref, rows)),
-      );
-      const merged = partyMaps.reduce<Record<string, Party[]>>(
-        (acc, nextMap) =>
-          mergeWith(acc, nextMap, (current: Party[] | undefined, next: Party[]) =>
-            current ? current.concat(next) : next,
-          ),
-        {},
-      );
-      return [webhookModel as WebhookModel, merged] as [WebhookModel, Record<string, Party[]>];
-    }),
+    Array.from(
+      Map.groupBy(refs, (item) => item.model),
+      async ([webhookModel, modelRefs]): Promise<[WebhookModel, Record<string, Party[]>]> => {
+        const partyMaps = await Promise.all(
+          modelRefs.map((ref) => fetchWebhookPartiesThroughRelation(ref, rows)),
+        );
+        const merged = partyMaps.reduce<Record<string, Party[]>>(
+          (acc, nextMap) =>
+            mergeWith(acc, nextMap, (current: Party[] | undefined, next: Party[]) =>
+              current ? current.concat(next) : next,
+            ),
+          {},
+        );
+        return [webhookModel, merged];
+      },
+    ),
   );
 };

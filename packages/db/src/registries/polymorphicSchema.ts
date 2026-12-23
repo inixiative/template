@@ -14,7 +14,8 @@ import type {
   PolymorphicSchemaOptions,
 } from '@template/db/registries/polymorphicSchemaTypes';
 import { uuidV7Schema } from '@template/shared/utils';
-import { identity, keyBy, mapValues } from 'es-toolkit';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { findKey } from 'es-toolkit';
 import { z } from 'zod';
 
 /** Request-boundary twin of the write rule in `hooks/falsePolymorphism/toRules`: one strict arm per value. */
@@ -39,17 +40,14 @@ export const polymorphicSchema = <
     discriminator,
     ...sideKeyColumns(polymorphicAxis(model, axisField)),
   ]);
-  const collision = Object.keys(options.extend ?? {}).find((key) => axisColumns.has(key));
+  const collision = findKey(options.extend ?? {}, (_schema, key) => axisColumns.has(key));
   if (collision) throw new Error(`${model}.${axisField}: extend cannot redefine ${collision}`);
   const omitted = new Set<string>(options.omit);
   const [first, ...rest] = values.map((value) =>
     z.strictObject({
       [discriminator]: z.literal(value),
-      ...mapValues(
-        keyBy(
-          (fkMap[value] ?? []).filter((fk) => !omitted.has(fk)),
-          identity,
-        ),
+      ...recordFromKeys(
+        (fkMap[value] ?? []).filter((fk) => !omitted.has(fk)),
         () => uuidV7Schema,
       ),
       ...options.extend,

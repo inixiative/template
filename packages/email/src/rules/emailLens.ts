@@ -49,7 +49,8 @@ import { walkConditionTree } from '@template/email/rules/walkConditionTree';
 import { type LensPathWalk, walkLensPath } from '@template/email/rules/walkLensPath';
 import type { RuleLens, RuleReference, RuleVocabulary } from '@template/shared/rules';
 import { notDeleted } from '@template/shared/rules';
-import { identity, keyBy, mapValues, omit, pick, pickBy, startCase } from 'es-toolkit';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { keyBy, mapValues, omit, pick, pickBy, startCase } from 'es-toolkit';
 
 export const OPAQUE_SLOT = 'opaque';
 export const EMAIL_MAP_NAME = 'email';
@@ -124,7 +125,7 @@ const RECIPIENT_NARROWING_BY_SENDER: Record<ProviderModel, ModelNarrowing> = {
 export const defaultRecipientNarrowing = (sender: EmailLensOwner): ModelNarrowing | undefined =>
   sender ? RECIPIENT_NARROWING_BY_SENDER[sender.ownerModel] : undefined;
 
-const referenceableSources = mapValues(keyBy(RULE_REFERENCEABLE_MODELS, identity), (model) => ({
+const referenceableSources = recordFromKeys(RULE_REFERENCEABLE_MODELS, (model) => ({
   sources: { id: 'name' in prismaMap.models[model].fields ? { label: 'name' } : true },
 }));
 
@@ -231,7 +232,7 @@ const SYSTEM_FIELDS: Record<string, ScalarType> = {
     keyBy(SYSTEM_TOKENS, (item) => item.name),
     (item) => item.kind,
   ),
-  ...mapValues(keyBy(RAIL_PROVIDED_SYSTEM_FIELDS, identity), () => 'String' as const),
+  ...recordFromKeys(RAIL_PROVIDED_SYSTEM_FIELDS, () => 'String' as const),
 };
 
 export const systemFieldsSlotLens = (): Lens =>

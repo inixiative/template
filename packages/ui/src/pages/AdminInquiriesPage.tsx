@@ -30,6 +30,7 @@ import {
   inquiryFiltersToSearchFields,
   narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
+import { isEmptyObject } from 'es-toolkit';
 import type * as React from 'react';
 import { useMemo, useState } from 'react';
 
@@ -54,7 +55,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const searchFields = inquiryFiltersToSearchFields(merged, expiredCutoff);
   if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
-  const hasSearchFields = Object.keys(searchFields).length > 0;
+  const hasSearchFields = !isEmptyObject(searchFields);
 
   const { data, isLoading } = useQuery(
     inquiryQuery({

@@ -5,6 +5,7 @@
  * @uses none
  */
 import { createHash } from 'node:crypto';
+import { uniq } from 'es-toolkit';
 
 type UpsertingValue = string | number | bigint | boolean | Date;
 
@@ -72,9 +73,7 @@ export const findForUpdateLockIdentifiers = (
   const [[field, { in: values }]] = listed as [[string, { in: unknown }]];
   if (!Array.isArray(values))
     throw new Error(`db.findForUpdate(): the 'in' for '${field}' must be an array`);
-  return [
-    ...new Set(
-      values.map((value) => findForUpdateLockIdentifier(model, { ...where, [field]: value })),
-    ),
-  ];
+  return uniq(
+    values.map((value) => findForUpdateLockIdentifier(model, { ...where, [field]: value })),
+  );
 };

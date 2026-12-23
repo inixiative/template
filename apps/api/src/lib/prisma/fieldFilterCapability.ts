@@ -8,7 +8,7 @@ import {
   isFieldReferenceOperator,
   type JsonFieldOperator,
 } from '@template/shared/bracketQuery';
-import { identity, keyBy, mapValues } from 'es-toolkit';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
 
 /**
  * @atlas
@@ -103,8 +103,8 @@ const operatorOperandsFor = (
   operatorNames: readonly string[],
   acceptsNull: boolean,
 ): Readonly<Record<string, OperatorOperand>> =>
-  mapValues(
-    keyBy(operatorNames, identity),
+  recordFromKeys(
+    operatorNames,
     (operatorName): OperatorOperand => ({
       valueKind: 'field',
       cardinality: isArrayFieldOperator(operatorName) ? 'many' : 'one',
