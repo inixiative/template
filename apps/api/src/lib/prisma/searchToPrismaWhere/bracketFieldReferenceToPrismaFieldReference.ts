@@ -10,7 +10,7 @@ import { db, type ModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import type { BracketFieldReference } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
+import type { BracketQueryContext, QueriedField } from '#/lib/prisma/searchToPrismaWhere/types';
 
 const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
@@ -39,10 +39,10 @@ const crossModelError = (targetPath: string, model: ModelName) =>
     message: `Field reference '${targetPath}' crosses out of ${model}. Field references only support fields on the same model.`,
   });
 
-export const fieldReferenceToPrismaFieldReference = (
+export const bracketFieldReferenceToPrismaFieldReference = (
   fieldReference: BracketFieldReference,
   operator: string,
-  { model, field, path, relationPath }: FilteredField,
+  { model, field, path, relationPath }: QueriedField,
   { searchableFields, allowAnyField }: BracketQueryContext,
 ): unknown => {
   const targetPath = fieldReference.$field;

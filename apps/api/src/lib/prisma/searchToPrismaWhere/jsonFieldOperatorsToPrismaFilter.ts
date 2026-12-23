@@ -9,7 +9,8 @@ import { dialect } from '@template/db/lens';
 import { mapValues, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import { JSON_FILTER_OPERATORS } from '#/lib/prisma/fieldFilterCapability';
-import { escapeLikePattern } from '#/lib/prisma/searchWhere/escapeLikePattern';
+import { escapeLikePattern } from '#/lib/prisma/searchToPrismaWhere/escapeLikePattern';
+import type { PrismaFilter } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
 
 // `path` arrives as dotted string or array; normalize to segments, then let the
@@ -25,10 +26,10 @@ const jsonPathToSegments = (value: BracketQueryValue | undefined): string[] => {
   throw makeError({ status: 400, message: 'json filter `path` must be a string or string[]' });
 };
 
-export const jsonOperatorsToPrismaFilter = (
+export const jsonFieldOperatorsToPrismaFilter = (
   operators: BracketQueryRecord,
   path: string,
-): Record<string, unknown> => {
+): PrismaFilter => {
   if (!some(operators, (_, key) => key !== 'path')) {
     throw makeError({
       status: 400,

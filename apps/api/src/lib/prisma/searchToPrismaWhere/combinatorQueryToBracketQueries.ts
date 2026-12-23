@@ -16,11 +16,11 @@ const MAX_COMBINATOR_GROUPS = 25;
 // `{ '0': …, '1': … }` → ordered array. The wire carries combinator groups under numeric
 // segments and the parse yields numeric-STRING keys, never a real array, so order comes from
 // the key rather than insertion.
-export const combinatorGroupsInOrder = (
+export const combinatorQueryToBracketQueries = (
   combinator: string,
-  value: BracketQueryValue | undefined,
+  combinatorQuery: BracketQueryValue | undefined,
 ): BracketQueryRecord[] => {
-  const groups = isBracketQueryRecord(value) ? Object.entries(value) : [];
+  const groups = isBracketQueryRecord(combinatorQuery) ? Object.entries(combinatorQuery) : [];
   if (
     !groups.length ||
     groups.some(([key, group]) => !/^\d+$/.test(key) || !isBracketQueryRecord(group))

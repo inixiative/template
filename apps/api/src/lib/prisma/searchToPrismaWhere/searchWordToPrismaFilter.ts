@@ -6,14 +6,15 @@
  */
 import type { FieldEntry } from '@inixiative/field-map';
 import { dialect } from '@template/db/lens';
-import { escapeLikePattern } from '#/lib/prisma/searchWhere/escapeLikePattern';
+import { escapeLikePattern } from '#/lib/prisma/searchToPrismaWhere/escapeLikePattern';
+import type { PrismaFilter } from '#/lib/prisma/searchToPrismaWhere/types';
 
 // Prisma has no universal substring op: String → contains, String[] → has,
 // Json → string_contains; anything else is not text-searchable → undefined.
 export const searchWordToPrismaFilter = (
   field: FieldEntry,
   word: string,
-): Record<string, unknown> | undefined => {
+): PrismaFilter | undefined => {
   if (field.kind !== 'scalar') return undefined;
   if (field.type === 'String') {
     if (field.isList) return dialect.supportsScalarListSearch ? { has: word } : undefined;

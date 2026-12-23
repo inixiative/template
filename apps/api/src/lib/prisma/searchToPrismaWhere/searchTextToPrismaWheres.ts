@@ -8,10 +8,11 @@ import { fieldAtPath } from '@inixiative/field-map';
 import type { ModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { makeError } from '#/lib/errors';
-import { nestPrismaFilterUnderPath } from '#/lib/prisma/searchWhere/nestPrismaFilterUnderPath';
-import { searchWordToPrismaFilter } from '#/lib/prisma/searchWhere/searchWordToPrismaFilter';
+import { nestPrismaFilterUnderPath } from '#/lib/prisma/searchToPrismaWhere/nestPrismaFilterUnderPath';
+import { searchWordToPrismaFilter } from '#/lib/prisma/searchToPrismaWhere/searchWordToPrismaFilter';
+import type { PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 
-export const searchTextToWheres = ({
+export const searchTextToPrismaWheres = ({
   search,
   searchPaths,
   searchableFields,
@@ -21,14 +22,14 @@ export const searchTextToWheres = ({
   searchPaths?: string[];
   searchableFields: readonly string[];
   model: ModelName;
-}): Record<string, unknown>[] => {
-  const wheres: Record<string, unknown>[] = [];
+}): PrismaWhere[] => {
+  const wheres: PrismaWhere[] = [];
 
   for (const path of searchPaths ?? []) {
     if (!searchableFields.includes(path)) {
       throw makeError({
         status: 500,
-        message: `searchWhere: searchPaths entry '${path}' is not a searchable path of the ${model} lens.`,
+        message: `searchToPrismaWhere: searchPaths entry '${path}' is not a searchable path of the ${model} lens.`,
       });
     }
   }

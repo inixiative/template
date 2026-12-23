@@ -68,7 +68,7 @@ describe('buildSearchFieldsSchema', () => {
   });
 
   it('does NOT advertise a nested combinator — the schema is a bounded unroll, the wire is not', () => {
-    // searchWhere accepts a combinator at any node; only the advertised (typed) surface is
+    // searchToPrismaWhere accepts a combinator at any node; only the advertised (typed) surface is
     // narrowed, because a recursive schema cannot be serialized into the OpenAPI doc.
     bad({ AND: [{ AND: [{ name: { contains: 'a' } }] }] });
     bad({ AND: [{ OR: [{ name: { contains: 'a' } }] }] });

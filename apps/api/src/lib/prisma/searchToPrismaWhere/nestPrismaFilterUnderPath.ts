@@ -1,5 +1,6 @@
 import { fieldAtPath } from '@inixiative/field-map';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import type { PrismaFilter, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 /**
  * @atlas
  * @kind query
@@ -10,8 +11,8 @@ import { prismaMap } from '@template/db/generated/prismaMap';
 export const nestPrismaFilterUnderPath = (
   model: string,
   path: string,
-  prismaFilter: Record<string, unknown>,
-): Record<string, unknown> => {
+  prismaFilter: PrismaFilter,
+): PrismaWhere => {
   const [name = '', ...rest] = path.split('.');
   if (!rest.length) return { [name]: prismaFilter };
 

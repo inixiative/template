@@ -9,11 +9,12 @@ import { toModelName } from '@template/db';
 import { searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import { memoize } from 'lodash-es';
-import { bracketQueryToWheres } from '#/lib/prisma/searchWhere/bracketQueryToWheres';
-import { searchTextToWheres } from '#/lib/prisma/searchWhere/searchTextToWheres';
+import { bracketQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/bracketQueryToPrismaWheres';
+import { searchTextToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/searchTextToPrismaWheres';
+import type { PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
-type SearchWhereOptions = {
+type SearchToPrismaWhereOptions = {
   filterLens: LensNarrowing;
   search?: string;
   searchFields?: BracketQueryRecord;
@@ -23,20 +24,20 @@ type SearchWhereOptions = {
   orNullFields?: string[];
 };
 
-export const searchWhere = ({
+export const searchToPrismaWhere = ({
   filterLens,
   search,
   searchFields = {},
   searchPaths,
   allowAnyField = false,
   orNullFields = [],
-}: SearchWhereOptions): Record<string, unknown> => {
+}: SearchToPrismaWhereOptions): PrismaWhere => {
   const model = toModelName(getLensRoot(filterLens).model);
   const searchableFields = searchablePaths(filterLens);
   const searchableLens = omitSensitiveFieldsFromLens(filterLens);
   const wheres = [
-    ...searchTextToWheres({ search, searchPaths, searchableFields, model }),
-    ...bracketQueryToWheres(searchFields, model, {
+    ...searchTextToPrismaWheres({ search, searchPaths, searchableFields, model }),
+    ...bracketQueryToPrismaWheres(searchFields, model, {
       lensFieldsAt: memoize(
         (relationPath) => lensVisit(searchableLens, relationPath)?.fields ?? {},
       ),

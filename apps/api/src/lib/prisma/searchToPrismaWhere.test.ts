@@ -8,13 +8,13 @@ import {
   RawWhereError,
 } from '@template/db';
 import { lensFor } from '@template/db/lens';
-import { searchWhere } from '#/lib/prisma/searchWhere';
+import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
-describe('searchWhere', () => {
+describe('searchToPrismaWhere', () => {
   describe('search text (one word, every searchable field)', () => {
     it('emits a case-insensitive OR across String fields', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         search: 'aron',
       });
@@ -31,7 +31,7 @@ describe('searchWhere', () => {
     });
 
     it('splits a multi-word search into per-token OR groups that AND together', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         search: 'aron smith',
       });
@@ -55,13 +55,13 @@ describe('searchWhere', () => {
 
     it('collapses extra whitespace and ignores a blank search', () => {
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           search: '   ',
         }),
       ).toEqual({});
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           search: '  aron   smith  ',
         }),
@@ -74,7 +74,7 @@ describe('searchWhere', () => {
     });
 
     it('walks a to-one relation path as plain nesting', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('Inquiry'),
           root: { picks: [], relations: { sourceUser: { picks: ['name', 'email'] } } },
@@ -94,7 +94,7 @@ describe('searchWhere', () => {
     });
 
     it('wraps a to-many relation path in `some`', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('User'),
           root: { picks: ['name'], relations: { tokens: { picks: ['name'] } } },
@@ -114,7 +114,7 @@ describe('searchWhere', () => {
     });
 
     it('drops non-String paths (contains is meaningless for enums / DateTime / Boolean)', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('User'),
           root: { picks: ['name', 'platformRole', 'createdAt', 'emailVerified'] },
@@ -127,7 +127,7 @@ describe('searchWhere', () => {
     });
 
     it('escapes LIKE metacharacters in the free-text term', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         search: '50%_',
       });
@@ -137,15 +137,15 @@ describe('searchWhere', () => {
     });
 
     it('emits no OR when every searchable field is non-String', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['platformRole', 'createdAt'] } },
         search: 'foo',
       });
       expect(result).toEqual({});
     });
 
-    it('returns empty when there is no search term and no searchFields', () => {
-      const result = searchWhere({
+    it('returns empty when there is no search text and no searchFields', () => {
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
       });
       expect(result).toEqual({});
@@ -154,7 +154,7 @@ describe('searchWhere', () => {
 
   describe('searchFields — bare value applies the kind default operator', () => {
     it('String → contains, case-sensitive', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: 'aron' },
       });
@@ -164,7 +164,7 @@ describe('searchWhere', () => {
     });
 
     it('enum → equals (no contains, no mode)', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
         searchFields: { platformRole: 'superadmin' },
       });
@@ -174,7 +174,7 @@ describe('searchWhere', () => {
     });
 
     it('Int → equals, with string coercion to number', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('CronJob'), root: { picks: ['maxAttempts'] } },
         searchFields: { maxAttempts: '3' },
       });
@@ -182,7 +182,7 @@ describe('searchWhere', () => {
     });
 
     it('Boolean → equals, coercing "true" / "false" strings', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['emailVerified'] } },
         searchFields: { emailVerified: 'true' },
       });
@@ -190,7 +190,7 @@ describe('searchWhere', () => {
     });
 
     it('DateTime → equals with Date coercion from ISO string', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['createdAt'] } },
         searchFields: { createdAt: '2026-05-10T12:00:00Z' },
       });
@@ -200,7 +200,7 @@ describe('searchWhere', () => {
     });
 
     it('DateTime → equals with Date coercion from ms-timestamp string', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['createdAt'] } },
         searchFields: { createdAt: '1715353200000' },
       });
@@ -210,7 +210,7 @@ describe('searchWhere', () => {
 
     it('Json bare value throws — requires an operator', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
           searchFields: { content: 'anything' },
         }),
@@ -218,7 +218,7 @@ describe('searchWhere', () => {
     });
 
     it('Json filter builds a Prisma json where (string_contains + path)', () => {
-      const where = searchWhere({
+      const where = searchToPrismaWhere({
         filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
         searchFields: { content: { path: 'a.b', string_contains: 'x' } },
       });
@@ -226,7 +226,7 @@ describe('searchWhere', () => {
     });
 
     it('Json bare null → equals AnyNull (db-NULL or json-null)', () => {
-      const where = searchWhere({
+      const where = searchToPrismaWhere({
         filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
         searchFields: { content: null },
       });
@@ -235,7 +235,7 @@ describe('searchWhere', () => {
     });
 
     it('Json bare true → equals true (symbol, no operator required)', () => {
-      const where = searchWhere({
+      const where = searchToPrismaWhere({
         filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
         searchFields: { content: true },
       });
@@ -243,7 +243,7 @@ describe('searchWhere', () => {
     });
 
     it('Json bare false → equals false (symbol, no operator required)', () => {
-      const where = searchWhere({
+      const where = searchToPrismaWhere({
         filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
         searchFields: { content: false },
       });
@@ -251,7 +251,7 @@ describe('searchWhere', () => {
     });
 
     it('Json equals operator preserves a boolean value', () => {
-      const where = searchWhere({
+      const where = searchToPrismaWhere({
         filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
         searchFields: { content: { equals: true } },
       });
@@ -261,7 +261,7 @@ describe('searchWhere', () => {
 
   describe('searchFields — explicit operators', () => {
     it('String operators are case-sensitive unless the caller opts in', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: { startsWith: 'A' } },
       });
@@ -271,7 +271,7 @@ describe('searchWhere', () => {
     });
 
     it("keeps an explicit mode: 'insensitive' opt-in", () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: { startsWith: 'A', mode: 'insensitive' } },
       });
@@ -281,7 +281,7 @@ describe('searchWhere', () => {
     });
 
     it('escapes LIKE metacharacters so a pattern operator matches its value literally', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         searchFields: {
           name: { contains: '50%_off', endsWith: 'a\\b' },
@@ -299,18 +299,20 @@ describe('searchWhere', () => {
     it('escapes an insensitive equality (Prisma compiles it to ILIKE) but not a sensitive one', () => {
       const lens = { parent: lensFor('User'), root: { picks: ['name'] } };
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: lens,
           searchFields: { name: { equals: '50%', mode: 'insensitive' } },
         }),
       ).toEqual({ AND: [{ name: { equals: '50\\%', mode: 'insensitive' } }] });
-      expect(searchWhere({ filterLens: lens, searchFields: { name: { equals: '50%' } } })).toEqual({
+      expect(
+        searchToPrismaWhere({ filterLens: lens, searchFields: { name: { equals: '50%' } } }),
+      ).toEqual({
         AND: [{ name: { equals: '50%' } }],
       });
     });
 
     it('escapes a bare String value, which defaults to contains', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: '50%' },
       });
@@ -318,7 +320,7 @@ describe('searchWhere', () => {
     });
 
     it("doesn't add mode when caller explicitly passes mode", () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: { contains: 'A', mode: 'default' } },
       });
@@ -328,7 +330,7 @@ describe('searchWhere', () => {
     });
 
     it("doesn't add mode for String in/notIn (Prisma doesn't support mode on those)", () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['email'] } },
         searchFields: { email: { in: ['a@x.com', 'b@x.com'] } },
       });
@@ -338,7 +340,7 @@ describe('searchWhere', () => {
     });
 
     it("doesn't add mode for enum equals (mode is a String-only Prisma concept)", () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
         searchFields: { platformRole: { equals: 'superadmin' } },
       });
@@ -348,7 +350,7 @@ describe('searchWhere', () => {
     });
 
     it('coerces Int operator values', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('CronJob'), root: { picks: ['maxAttempts'] } },
         searchFields: { maxAttempts: { gte: '5', lt: '10' } },
       });
@@ -356,7 +358,7 @@ describe('searchWhere', () => {
     });
 
     it('coerces DateTime operator values (ISO string and ms-timestamp)', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['createdAt'] } },
         searchFields: { createdAt: { gte: '2026-01-01T00:00:00Z', lt: '1735689600000' } },
       });
@@ -368,7 +370,7 @@ describe('searchWhere', () => {
     });
 
     it('normalises singleton in value to an array', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
         searchFields: { platformRole: { in: 'superadmin' } },
       });
@@ -378,7 +380,7 @@ describe('searchWhere', () => {
     });
 
     it('pulls a NULL member out of `in` on a nullable field and ORs it back (Prisma rejects NULL inside in)', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
         searchFields: { deliverability: { in: ['deliverable', null] } },
       });
@@ -389,7 +391,7 @@ describe('searchWhere', () => {
 
     it('rejects a NULL member inside `in` on a required field', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
           searchFields: { platformRole: { in: ['superadmin', null] } },
         }),
@@ -398,7 +400,7 @@ describe('searchWhere', () => {
 
     it('keeps sibling operators ANDed outside the `in` null-split OR so NULL rows cannot bypass them', () => {
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { name: { in: ['alice', null], not: null } },
         }),
@@ -407,7 +409,7 @@ describe('searchWhere', () => {
       });
 
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { name: { in: ['alice', null], startsWith: 'a', mode: 'insensitive' } },
         }),
@@ -421,7 +423,7 @@ describe('searchWhere', () => {
 
     it('splits a NULL member out of `in` inside nested to-many and to-one relations', () => {
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: {
             parent: lensFor('Organization'),
             root: { relations: { contacts: { picks: ['label'] } } },
@@ -445,7 +447,7 @@ describe('searchWhere', () => {
         root: { picks: ['componentSlugs', 'locale'] },
       };
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: lens,
           searchFields: {
             componentSlugs: { has: 'header', isEmpty: false },
@@ -465,7 +467,7 @@ describe('searchWhere', () => {
   describe('searchFields — operator validation per kind', () => {
     it("rejects 'contains' on enum field", () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
           searchFields: { platformRole: { contains: 'super' } },
         }),
@@ -474,7 +476,7 @@ describe('searchWhere', () => {
 
     it("rejects 'gt' on String field", () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { name: { gt: 'a' } },
         }),
@@ -483,7 +485,7 @@ describe('searchWhere', () => {
 
     it("rejects 'in' on DateTime field", () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['createdAt'] } },
           searchFields: { createdAt: { in: ['2026-01-01'] } },
         }),
@@ -492,7 +494,7 @@ describe('searchWhere', () => {
 
     it("rejects 'contains' on Boolean field", () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['emailVerified'] } },
           searchFields: { emailVerified: { contains: 'tr' } },
         }),
@@ -503,7 +505,7 @@ describe('searchWhere', () => {
   describe('searchFields — coercion errors', () => {
     it('throws on non-numeric Int input', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('CronJob'), root: { picks: ['maxAttempts'] } },
           searchFields: { maxAttempts: 'abc' },
         }),
@@ -512,7 +514,7 @@ describe('searchWhere', () => {
 
     it("throws on Boolean inputs that aren't true/false strings", () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['emailVerified'] } },
           searchFields: { emailVerified: 'yes' },
         }),
@@ -521,7 +523,7 @@ describe('searchWhere', () => {
 
     it('throws on garbage DateTime input', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['createdAt'] } },
           searchFields: { createdAt: 'not-a-date' },
         }),
@@ -532,7 +534,7 @@ describe('searchWhere', () => {
   describe('picks whitelist', () => {
     it('throws when a field is not in picks', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { name: 'aron', password: 'secret' },
         }),
@@ -541,7 +543,7 @@ describe('searchWhere', () => {
 
     it('throws on invalid path notation', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { 'bad path!': 'x' },
         }),
@@ -551,7 +553,7 @@ describe('searchWhere', () => {
 
   describe('relation operators (some / every / none / is / isNot)', () => {
     it('threads through `some` filter into a to-many relation', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('User'),
           root: { relations: { tokens: { picks: ['name'] } } },
@@ -564,7 +566,7 @@ describe('searchWhere', () => {
     });
 
     it('threads through `every` with kind-aware coercion on the nested field', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('User'),
           root: { relations: { tokens: { picks: ['isActive'] } } },
@@ -584,7 +586,7 @@ describe('searchWhere', () => {
       const root = { picks: ['name'], relations: { tokens: { picks: ['name'] } } };
       for (const field of ['tokens', 'name'])
         expect(() =>
-          searchWhere({
+          searchToPrismaWhere({
             filterLens: { parent: lensFor('User'), root },
             searchFields: { [field]: tokens },
             allowAnyField: true,
@@ -597,7 +599,7 @@ describe('searchWhere', () => {
     it('keeps a nullable list case-insensitive beside another operator', () => {
       const insensitive = { mode: 'insensitive' };
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { name: { in: ['alice', null], startsWith: 'a', ...insensitive } },
         }),
@@ -611,7 +613,7 @@ describe('searchWhere', () => {
 
     it('rejects non-whitelisted relation paths', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['email'] } },
           searchFields: { tokens: { some: { name: 'x' } } },
         }),
@@ -624,10 +626,10 @@ describe('searchWhere', () => {
         root: { relations: { contacts: { picks: ['label'] } } },
       };
       expect(() =>
-        searchWhere({ filterLens: orgLens, searchFields: { contacts: { label: 'x' } } }),
+        searchToPrismaWhere({ filterLens: orgLens, searchFields: { contacts: { label: 'x' } } }),
       ).toThrow(/Relation operator 'label' is not valid on to-many relation 'contacts'/);
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: orgLens,
           searchFields: { contacts: { is: { label: 'x' } } },
         }),
@@ -638,7 +640,7 @@ describe('searchWhere', () => {
         root: { relations: { user: { picks: ['name'] } } },
       };
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: orgUserLens,
           searchFields: { user: { some: { name: 'alice' } } },
         }),
@@ -648,7 +650,7 @@ describe('searchWhere', () => {
 
   describe('allowAnyField (superadmin bypass)', () => {
     it('allows fields not in picks when bypass is on', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: [] } },
         searchFields: { name: 'aron', platformRole: 'user' },
         allowAnyField: true,
@@ -660,7 +662,7 @@ describe('searchWhere', () => {
 
     it("still validates operators per kind — bypass doesn't loosen kind rules", () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: [] } },
           searchFields: { platformRole: { contains: 'super' } },
           allowAnyField: true,
@@ -670,7 +672,7 @@ describe('searchWhere', () => {
 
     it('refuses a field that does not exist, at the root and below a relation', () => {
       const build = (searchFields: BracketQueryRecord) =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: [] } },
           searchFields,
           allowAnyField: true,
@@ -685,7 +687,7 @@ describe('searchWhere', () => {
 
   describe('orNullFields', () => {
     it('widens orNullFields to OR null', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: 'aron' },
         orNullFields: ['name'],
@@ -699,7 +701,7 @@ describe('searchWhere', () => {
   describe('edge cases', () => {
     it('rejects array values without an operator', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { name: ['a', 'b'] },
         }),
@@ -710,7 +712,7 @@ describe('searchWhere', () => {
       let nested: BracketQueryRecord = { name: 'leaf' };
       for (let i = 0; i < 11; i += 1) nested = { AND: { 0: nested } };
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: nested,
         }),
@@ -720,7 +722,7 @@ describe('searchWhere', () => {
 
   describe('narrowing wheres (applyFilterLensWheresToPrismaWhere owns them all)', () => {
     it('composes no narrowing wheres — root and relation wheres are applied by applyFilterLensWheresToPrismaWhere in paginate', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('User'),
           root: {
@@ -741,14 +743,14 @@ describe('searchWhere', () => {
 
   describe('soft-delete pass-through (injection lives in paginate)', () => {
     it('does not inject deletedAt — a bare lens produces no conditions', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
       });
       expect(result).toEqual({});
     });
 
     it('a root deletedAt lens where is applyFilterLensWheresToPrismaWhere business too — nothing composes here', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('User'),
           root: { picks: [], where: { field: 'deletedAt', operator: 'notEquals', value: null } },
@@ -758,7 +760,7 @@ describe('searchWhere', () => {
     });
 
     it('a lens can accept a deletedAt filter while the database controls visibility', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['deletedAt'] } },
         searchFields: { deletedAt: { not: null } },
       });
@@ -772,7 +774,7 @@ describe('searchWhere', () => {
     };
 
     it('searches only the given paths, in caller order', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: WITH_TO_MANY,
         search: 'greg',
         searchPaths: ['name', 'email'],
@@ -790,7 +792,7 @@ describe('searchWhere', () => {
     });
 
     it('leaves explicit searchFields on the full lens whitelist, so relation filters still work', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: WITH_TO_MANY,
         search: 'greg',
         searchPaths: ['name'],
@@ -805,26 +807,26 @@ describe('searchWhere', () => {
     });
 
     it('an empty searchPaths disables free-text search entirely', () => {
-      expect(searchWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: [] })).toEqual(
-        {},
-      );
+      expect(
+        searchToPrismaWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: [] }),
+      ).toEqual({});
     });
 
     it('throws 500 (route-author bug, not a client 400) on a path outside the lens', () => {
       expect(() =>
-        searchWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: ['nope'] }),
+        searchToPrismaWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: ['nope'] }),
       ).toThrow("searchPaths entry 'nope' is not a searchable path of the User lens");
       try {
-        searchWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: ['nope'] });
+        searchToPrismaWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: ['nope'] });
       } catch (err) {
         expect((err as { status: number }).status).toBe(500);
       }
     });
 
-    it('validates searchPaths even without a search term, so lens drift fails on every request', () => {
-      expect(() => searchWhere({ filterLens: WITH_TO_MANY, searchPaths: ['nope'] })).toThrow(
-        "searchPaths entry 'nope' is not a searchable path of the User lens",
-      );
+    it('validates searchPaths even without search text, so lens drift fails on every request', () => {
+      expect(() =>
+        searchToPrismaWhere({ filterLens: WITH_TO_MANY, searchPaths: ['nope'] }),
+      ).toThrow("searchPaths entry 'nope' is not a searchable path of the User lens");
     });
   });
 
@@ -835,7 +837,7 @@ describe('searchWhere', () => {
     };
 
     it('emits one independent relation block per indexed child', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: TOKENS,
         searchFields: {
           AND: {
@@ -855,7 +857,7 @@ describe('searchWhere', () => {
     });
 
     it('orders children by index, not by key insertion', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { AND: { 10: { name: 'ten' }, 2: { name: 'two' } } },
       });
@@ -865,7 +867,7 @@ describe('searchWhere', () => {
     });
 
     it('accepts a combinator nested under a relation, keeping the relation prefix', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: TOKENS,
         searchFields: { tokens: { some: { AND: { 0: { name: 'tok-a' }, 1: { name: 'tok-b' } } } } },
       });
@@ -883,7 +885,7 @@ describe('searchWhere', () => {
     });
 
     it('flattens a combinator nested directly inside another (AND is associative)', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { AND: { 0: { AND: { 0: { name: 'aron' } } } } },
       });
@@ -892,7 +894,7 @@ describe('searchWhere', () => {
 
     it('still enforces the whitelist inside a child', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { AND: { 0: { nope: 'x' } } },
         }),
@@ -901,7 +903,7 @@ describe('searchWhere', () => {
 
     it('400s when children are not indexed', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { AND: { name: 'x' } },
         }),
@@ -913,7 +915,7 @@ describe('searchWhere', () => {
         Array.from({ length: 26 }, (_, i) => [String(i), { name: `n${i}` }]),
       );
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { AND: tooMany },
         }),
@@ -921,7 +923,7 @@ describe('searchWhere', () => {
     });
 
     it('leaves a query with no combinator untouched', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: TOKENS,
         searchFields: { tokens: { some: { name: 'tok-prod' } } },
       });
@@ -931,7 +933,7 @@ describe('searchWhere', () => {
     });
 
     it('keeps OR as one union condition instead of flattening it into the enclosing AND', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         searchFields: { OR: { 0: { name: 'aron' }, 1: { email: 'phil@x.com' } } },
       });
@@ -947,7 +949,7 @@ describe('searchWhere', () => {
     });
 
     it('ANDs the leaves inside a single OR arm', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         searchFields: { OR: { 0: { name: 'aron', email: 'aron@x.com' }, 1: { name: 'phil' } } },
       });
@@ -966,7 +968,7 @@ describe('searchWhere', () => {
     });
 
     it('nests OR inside AND', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         searchFields: {
           AND: { 0: { email: 'x@y.com' }, 1: { OR: { 0: { name: 'aron' }, 1: { name: 'phil' } } } },
@@ -983,7 +985,7 @@ describe('searchWhere', () => {
     });
 
     it('flattens an AND nested inside an OR arm into that arm', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         searchFields: {
           OR: {
@@ -1007,7 +1009,7 @@ describe('searchWhere', () => {
     });
 
     it('splits a NULL member out of `in` inside an OR arm', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
         searchFields: { OR: { 0: { deliverability: { in: ['deliverable', null] } } } },
       });
@@ -1024,7 +1026,7 @@ describe('searchWhere', () => {
 
     it('still enforces the whitelist inside an OR arm', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { OR: { 0: { nope: 'x' } } },
         }),
@@ -1033,7 +1035,7 @@ describe('searchWhere', () => {
 
     it('names OR in the indexed-children error', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { OR: 'aron' },
         }),
@@ -1041,7 +1043,7 @@ describe('searchWhere', () => {
     });
 
     it('hands an OR nested under a relation to Prisma as-is', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: TOKENS,
         searchFields: { tokens: { some: { OR: { 0: { name: 'tok-a' }, 1: { name: 'tok-b' } } } } },
       });
@@ -1059,7 +1061,7 @@ describe('searchWhere', () => {
     });
 
     it('splits a NULL member out of `in` inside an AND group, as it does at the top level', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('Contact'), root: { picks: ['deliverability'] } },
         searchFields: { AND: { 0: { deliverability: { in: ['deliverable', null] } } } },
       });
@@ -1069,7 +1071,7 @@ describe('searchWhere', () => {
     });
 
     it('applies orNullFields inside an AND group', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { AND: { 0: { name: 'aron' } } },
         orNullFields: ['name'],
@@ -1081,7 +1083,7 @@ describe('searchWhere', () => {
 
     it('400s on a scalar combinator value', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
           searchFields: { AND: 'aron' },
         }),
@@ -1089,7 +1091,7 @@ describe('searchWhere', () => {
     });
 
     it('accepts sparse indices', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
         searchFields: { AND: { 0: { name: 'aron' }, 5: { email: 'aron@x.com' } } },
       });
@@ -1112,7 +1114,7 @@ describe('searchWhere', () => {
 
     it('lists fuzzy as a valid operator of a trigram-indexed column', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: FUZZY_LENS,
           searchFields: { name: { gt: 'Alxander' } },
         }),
@@ -1121,14 +1123,14 @@ describe('searchWhere', () => {
 
     it('rejects fuzzy on columns with no trigram index, even for superadmin', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: FUZZY_LENS,
           searchFields: { image: { fuzzy: 'Phil' } },
           allowAnyField: true,
         }),
       ).toThrow(/Operator 'fuzzy' is not valid for field 'image'/);
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: FUZZY_LENS,
           searchFields: { contacts: { some: { subtype: { fuzzy: 'Work' } } } },
           allowAnyField: true,
@@ -1137,7 +1139,7 @@ describe('searchWhere', () => {
     });
 
     it('compiles fuzzy on root fields, relations, combinators, orNullFields, and combined filters', () => {
-      const rootResult = searchWhere({
+      const rootResult = searchToPrismaWhere({
         filterLens: FUZZY_LENS,
         searchFields: { name: { fuzzy: 'Alxander' } },
       });
@@ -1147,7 +1149,7 @@ describe('searchWhere', () => {
         }),
       );
 
-      const relationResult = searchWhere({
+      const relationResult = searchToPrismaWhere({
         filterLens: FUZZY_LENS,
         searchFields: {
           contacts: { some: { valueKey: { fuzzy: 'phil@example.com', not: 'blocked' } } },
@@ -1172,7 +1174,7 @@ describe('searchWhere', () => {
         }),
       );
 
-      const combinedWithNullIn = searchWhere({
+      const combinedWithNullIn = searchToPrismaWhere({
         filterLens: FUZZY_LENS,
         searchFields: { name: { fuzzy: 'Alxander', in: ['Bob', null] } },
       });
@@ -1186,7 +1188,7 @@ describe('searchWhere', () => {
       );
 
       // Inside OR combinator + orNullFields
-      const orAndOrNull = searchWhere({
+      const orAndOrNull = searchToPrismaWhere({
         filterLens: FUZZY_LENS,
         searchFields: {
           OR: {
@@ -1230,7 +1232,7 @@ describe('searchWhere', () => {
 
       expect400(
         () =>
-          searchWhere({
+          searchToPrismaWhere({
             filterLens: FUZZY_LENS,
             searchFields: { name: { fuzzy: 'Phil', bogusKey: 'x' } },
           }),
@@ -1239,7 +1241,7 @@ describe('searchWhere', () => {
 
       expect400(
         () =>
-          searchWhere({
+          searchToPrismaWhere({
             filterLens: FUZZY_LENS,
             searchFields: { name: { fuzzy: 'Phil', mode: 'default' } },
           }),
@@ -1247,7 +1249,7 @@ describe('searchWhere', () => {
       );
 
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: FUZZY_LENS,
           searchFields: {
             name: { fuzzy: '__prw_cap_00000000-0000-4000-8000-000000000001' },
@@ -1255,7 +1257,7 @@ describe('searchWhere', () => {
         }),
       ).toThrow(RawWhereError);
       try {
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: FUZZY_LENS,
           searchFields: {
             name: { fuzzy: '__prw_cap_00000000-0000-4000-8000-000000000001' },
@@ -1268,7 +1270,7 @@ describe('searchWhere', () => {
 
       expect400(
         () =>
-          searchWhere({
+          searchToPrismaWhere({
             filterLens: FUZZY_LENS,
             searchFields: { name: { fuzzy: '   ' } },
           }),
@@ -1277,7 +1279,7 @@ describe('searchWhere', () => {
 
       expect400(
         () =>
-          searchWhere({
+          searchToPrismaWhere({
             filterLens: FUZZY_LENS,
             searchFields: { name: { fuzzy: 'a'.repeat(51) } },
           }),
@@ -1289,7 +1291,7 @@ describe('searchWhere', () => {
         { name: { fuzzy: 'Phil' }, contacts: { some: { valueKey: { fuzzy: 'phil' } } } },
       ]) {
         expect400(
-          () => searchWhere({ filterLens: FUZZY_LENS, searchFields }),
+          () => searchToPrismaWhere({ filterLens: FUZZY_LENS, searchFields }),
           /Too many fuzzy filters: a request may hold 1/,
         );
       }
@@ -1303,7 +1305,7 @@ describe('searchWhere', () => {
         root: { picks: ['label', 'valueKey', 'createdAt', 'updatedAt'] },
       };
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens,
           searchFields: {
             label: { equals: { $field: 'valueKey' } },
@@ -1319,7 +1321,7 @@ describe('searchWhere', () => {
     });
 
     it('compiles `not` to nested `{ not: { equals: fields.<field> } }`', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('Contact'),
           root: { picks: ['label', 'valueKey'] },
@@ -1346,7 +1348,7 @@ describe('searchWhere', () => {
         },
       };
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens,
           searchFields: {
             tokens: { some: { expiresAt: { gt: { $field: 'createdAt' } } } },
@@ -1368,7 +1370,7 @@ describe('searchWhere', () => {
     });
 
     it('unwraps 1-hop single-column forward FK when the resolved FK field is searchable', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('Contact'),
           root: { picks: ['id', 'organizationId'] },
@@ -1382,7 +1384,7 @@ describe('searchWhere', () => {
 
     it('refuses forward-FK unwrap when the resolved FK field is not searchable without leaking the FK name', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: {
             parent: lensFor('Contact'),
             root: {
@@ -1401,7 +1403,7 @@ describe('searchWhere', () => {
     });
 
     it('supports same-type enum field references without rejecting them as invalid enum literals', () => {
-      const result = searchWhere({
+      const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('Inquiry'),
           root: { picks: ['sourceModel', 'targetModel'] },
@@ -1415,7 +1417,7 @@ describe('searchWhere', () => {
 
     it('names both enum types when rejecting mismatched enum field references', () => {
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: {
             parent: lensFor('Contact'),
             root: { picks: ['type', 'ownerModel'] },
@@ -1436,7 +1438,7 @@ describe('searchWhere', () => {
 
       // Non-searchable target (hidden field not in picks)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { equals: { $field: 'subtype' } } },
         }),
@@ -1444,7 +1446,7 @@ describe('searchWhere', () => {
 
       // Cross-model path
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { equals: { $field: 'organization.name' } } },
         }),
@@ -1452,7 +1454,7 @@ describe('searchWhere', () => {
 
       // Deep dotted path (a.b.c)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { equals: { $field: 'organization.parent.name' } } },
         }),
@@ -1460,7 +1462,7 @@ describe('searchWhere', () => {
 
       // Type mismatch (String vs DateTime)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { equals: { $field: 'createdAt' } } },
         }),
@@ -1468,7 +1470,7 @@ describe('searchWhere', () => {
 
       // Bare field reference (no operator)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { $field: 'valueKey' } },
         }),
@@ -1476,7 +1478,7 @@ describe('searchWhere', () => {
 
       // Pattern operator (`contains`)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { contains: { $field: 'valueKey' } } },
         }),
@@ -1486,7 +1488,7 @@ describe('searchWhere', () => {
 
       // Array operator (`in`)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { in: [{ $field: 'valueKey' }] } },
         }),
@@ -1494,7 +1496,7 @@ describe('searchWhere', () => {
 
       // Case-insensitive mode beside field reference
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { equals: { $field: 'valueKey' }, mode: 'insensitive' } },
         }),
@@ -1502,7 +1504,7 @@ describe('searchWhere', () => {
 
       // Unknown non-operator sibling key carrying a field reference
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { equals: 'foo', bogus: { $field: 'valueKey' } } },
         }),
@@ -1510,7 +1512,7 @@ describe('searchWhere', () => {
 
       // Malformed { $field } token
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { equals: { $field: 'bad value' } } },
         }),
@@ -1518,7 +1520,7 @@ describe('searchWhere', () => {
 
       // Field reference directly under a relation operator (must 400, never fail open)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: {
             parent: lensFor('User'),
             root: { picks: ['name'], relations: { tokens: { picks: ['createdAt'] } } },
@@ -1529,7 +1531,7 @@ describe('searchWhere', () => {
 
       // Dotted top-level key must 400 instead of resolving against the wrong model
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { 'organization.updatedAt': { gt: { $field: 'createdAt' } } },
         }),
@@ -1537,7 +1539,7 @@ describe('searchWhere', () => {
 
       // Json field (top-level and nested inside a Json filter object)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { permissionRules: { equals: { $field: 'label' } } },
         }),
@@ -1546,7 +1548,7 @@ describe('searchWhere', () => {
       );
 
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { permissionRules: { equals: { nested: { $field: 'label' } } } },
         }),
@@ -1556,7 +1558,7 @@ describe('searchWhere', () => {
 
       // Empty filter object (must 400, never fail open)
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: {} },
         }),
@@ -1564,14 +1566,14 @@ describe('searchWhere', () => {
 
       // Invalid mode value or mode on non-String field
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { label: { equals: 'foo', mode: 'bogus' } },
         }),
       ).toThrow(/Invalid 'mode' value 'bogus'/);
 
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           searchFields: { createdAt: { equals: '2026-01-01T00:00:00Z', mode: 'insensitive' } },
         }),
@@ -1585,7 +1587,7 @@ describe('searchWhere', () => {
       };
 
       expect(
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           allowAnyField: true,
           searchFields: { label: { equals: { $field: 'valueKey' } } },
@@ -1595,7 +1597,7 @@ describe('searchWhere', () => {
       });
 
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           allowAnyField: true,
           searchFields: { label: { equals: { $field: 'createdAt' } } },
@@ -1603,7 +1605,7 @@ describe('searchWhere', () => {
       ).toThrow(/does not match/);
 
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           allowAnyField: true,
           searchFields: { ghostField: { equals: { $field: 'label' } } },
@@ -1611,7 +1613,7 @@ describe('searchWhere', () => {
       ).toThrow(/Field 'ghostField' does not exist/);
 
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           allowAnyField: true,
           searchFields: { label: { is: { some: { equals: { $field: 'valueKey' } } } } },
@@ -1619,7 +1621,7 @@ describe('searchWhere', () => {
       ).toThrow(/Operator 'is' is not valid for field 'label' \(String\)/);
 
       expect(() =>
-        searchWhere({
+        searchToPrismaWhere({
           filterLens: contactLens,
           allowAnyField: true,
           searchFields: { label: { some: { foo: 'bar' } } },

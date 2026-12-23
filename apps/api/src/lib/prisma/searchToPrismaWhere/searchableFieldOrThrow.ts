@@ -8,7 +8,7 @@ import { type FieldEntry, fieldOf, own } from '@inixiative/field-map';
 import type { ModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { makeError } from '#/lib/errors';
-import type { BracketQueryContext } from '#/lib/prisma/searchWhere/types';
+import type { BracketQueryContext } from '#/lib/prisma/searchToPrismaWhere/types';
 
 // The lens's own entry for a field, enum values narrowed. A superadmin may name any schema field.
 export const searchableFieldOrThrow = (

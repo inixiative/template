@@ -9,22 +9,26 @@ import { isBracketFieldReference } from '@template/shared/bracketQuery';
 import { castArray, mapValues, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import type { OperatorFieldFilterCapability } from '#/lib/prisma/fieldFilterCapability';
-import { coerceValueForField } from '#/lib/prisma/searchWhere/coerceValueForField';
-import { coerceValueToType } from '#/lib/prisma/searchWhere/coerceValueToType';
-import { escapeLikePatternForOperator } from '#/lib/prisma/searchWhere/escapeLikePatternForOperator';
-import { fieldReferenceToPrismaFieldReference } from '#/lib/prisma/searchWhere/fieldReferenceToPrismaFieldReference';
-import { fieldTypeLabel } from '#/lib/prisma/searchWhere/fieldTypeLabel';
-import { fuzzyTermToRawWhereLeaf } from '#/lib/prisma/searchWhere/fuzzyTermToRawWhereLeaf';
-import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
+import { bracketFieldReferenceToPrismaFieldReference } from '#/lib/prisma/searchToPrismaWhere/bracketFieldReferenceToPrismaFieldReference';
+import { coerceValueForField } from '#/lib/prisma/searchToPrismaWhere/coerceValueForField';
+import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/coerceValueToScalarType';
+import { escapeLikePatternIfOperatorUsesLike } from '#/lib/prisma/searchToPrismaWhere/escapeLikePatternIfOperatorUsesLike';
+import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/fieldTypeLabel';
+import { fuzzyTermToRawSqlFilter } from '#/lib/prisma/searchToPrismaWhere/fuzzyTermToRawSqlFilter';
+import type {
+  BracketQueryContext,
+  PrismaFilter,
+  QueriedField,
+} from '#/lib/prisma/searchToPrismaWhere/types';
 import { type BracketQueryRecord, isBracketQueryPrimitive } from '#/lib/utils/parseBracketNotation';
 
 export const operatorsToPrismaFilter = (
   operators: BracketQueryRecord,
-  filteredField: FilteredField,
+  queriedField: QueriedField,
   capability: OperatorFieldFilterCapability,
   context: BracketQueryContext,
-): Record<string, unknown> => {
-  const { field, path } = filteredField;
+): PrismaFilter => {
+  const { field, path } = queriedField;
   if (!some(operators, (_, operator) => operator !== 'mode')) {
     throw makeError({
       status: 400,
@@ -63,10 +67,10 @@ export const operatorsToPrismaFilter = (
           message: `Field reference on field '${path}' does not support 'mode'.`,
         });
       }
-      return fieldReferenceToPrismaFieldReference(value, operator, filteredField, context);
+      return bracketFieldReferenceToPrismaFieldReference(value, operator, queriedField, context);
     }
     if (operand.valueKind === 'boolean') {
-      return coerceValueToType('Boolean', value, path);
+      return coerceValueToScalarType('Boolean', value, path);
     }
     if (operand.cardinality === 'many') {
       if (value === null && operand.acceptsNull) return null;
@@ -98,9 +102,9 @@ export const operatorsToPrismaFilter = (
       });
     }
     if (operand.valueKind === 'fuzzyTerm') {
-      return fuzzyTermToRawWhereLeaf(value, operators.mode, filteredField, context);
+      return fuzzyTermToRawSqlFilter(value, operators.mode, queriedField, context);
     }
-    return escapeLikePatternForOperator(
+    return escapeLikePatternIfOperatorUsesLike(
       operator,
       coerceValueForField(field, value, path),
       operators.mode === 'insensitive',

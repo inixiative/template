@@ -8,32 +8,30 @@ import { andWhere } from '@inixiative/json-rules';
 import { type ModelName, toModelName } from '@template/db';
 import { isCombinator } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import { combinatorGroupsInOrder } from '#/lib/prisma/searchWhere/combinatorGroupsInOrder';
-import { fieldQueryToWheres } from '#/lib/prisma/searchWhere/fieldQueryToWheres';
-import { relationQueryToPrismaFilter } from '#/lib/prisma/searchWhere/relationQueryToPrismaFilter';
-import { searchableFieldOrThrow } from '#/lib/prisma/searchWhere/searchableFieldOrThrow';
-import type { BracketQueryContext } from '#/lib/prisma/searchWhere/types';
+import { combinatorQueryToBracketQueries } from '#/lib/prisma/searchToPrismaWhere/combinatorQueryToBracketQueries';
+import { fieldQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/fieldQueryToPrismaWheres';
+import { relationQueryToPrismaFilter } from '#/lib/prisma/searchToPrismaWhere/relationQueryToPrismaFilter';
+import { searchableFieldOrThrow } from '#/lib/prisma/searchToPrismaWhere/searchableFieldOrThrow';
+import type { BracketQueryContext, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
-type Wheres = Record<string, unknown>[];
-
 // The caller ANDs the wheres.
-export const bracketQueryToWheres = (
+export const bracketQueryToPrismaWheres = (
   bracketQuery: BracketQueryRecord,
   model: ModelName,
   context: BracketQueryContext,
   relationPath = '',
   depth = 0,
-): Wheres => {
+): PrismaWhere[] => {
   if (depth > 10)
     throw makeError({ status: 400, message: 'Search query nesting too deep (max 10 levels)' });
 
-  return Object.entries(bracketQuery).flatMap(([key, value]): Wheres => {
+  return Object.entries(bracketQuery).flatMap(([key, query]): PrismaWhere[] => {
     // A combinator names no field, so its groups resolve against the same relation path. Only AND
     // flattens into the caller's AND; flattening OR would turn a union into an intersection.
     if (isCombinator(key)) {
-      const wheresByGroup = combinatorGroupsInOrder(key, value).map((group) =>
-        bracketQueryToWheres(group, model, context, relationPath, depth + 1),
+      const wheresByGroup = combinatorQueryToBracketQueries(key, query).map((group) =>
+        bracketQueryToPrismaWheres(group, model, context, relationPath, depth + 1),
       );
       return key === 'AND' ? wheresByGroup.flat() : [{ [key]: wheresByGroup.map(andWhere) }];
     }
@@ -47,16 +45,22 @@ export const bracketQueryToWheres = (
     }
     const field = searchableFieldOrThrow(model, relationPath, key, context);
     if (field.kind === 'object') {
-      const nestedWhere = (nestedQuery: BracketQueryRecord) =>
+      const nestedQueryToPrismaWhere = (nestedQuery: BracketQueryRecord) =>
         andWhere(
-          bracketQueryToWheres(nestedQuery, toModelName(field.type), context, path, depth + 1),
+          bracketQueryToPrismaWheres(
+            nestedQuery,
+            toModelName(field.type),
+            context,
+            path,
+            depth + 1,
+          ),
         );
-      return [{ [key]: relationQueryToPrismaFilter(field, value, path, nestedWhere) }];
+      return [{ [key]: relationQueryToPrismaFilter(field, query, path, nestedQueryToPrismaWhere) }];
     }
 
-    const wheres = fieldQueryToWheres(
+    const wheres = fieldQueryToPrismaWheres(
       { model, name: key, field, path, relationPath },
-      value,
+      query,
       context,
     );
     if (!context.orNullFields.includes(path)) return wheres;

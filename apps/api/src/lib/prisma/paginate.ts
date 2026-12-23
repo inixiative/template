@@ -30,7 +30,7 @@ import {
   hydrateCursorValues,
   type SortKey,
 } from '#/lib/prisma/keysetCursor';
-import { searchWhere } from '#/lib/prisma/searchWhere';
+import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 const DEFAULT_CURSOR_PAGE_SIZE = 100;
@@ -166,7 +166,7 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
     filterLens,
     andWhere([
       baseWhere,
-      searchWhere({
+      searchToPrismaWhere({
         filterLens,
         search,
         searchFields,

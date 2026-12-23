@@ -3,7 +3,7 @@ import type { LensNarrowing } from '@inixiative/json-rules';
 import { db } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { serializeBracketQuery } from '@template/shared/bracketQuery';
-import { searchWhere } from '#/lib/prisma/searchWhere';
+import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
 import { buildSearchFieldsSchema } from '#/lib/routeTemplates/filters/buildSearchFieldsSchema';
 import {
   type BracketQueryRecord,
@@ -617,12 +617,15 @@ describe('fieldFilterCapability schema ↔ runtime ↔ Prisma contract', () => {
 
       if (!testCase.expectAccepted) {
         expect(() =>
-          searchWhere({ filterLens: testCase.lens, searchFields: testCase.input }),
+          searchToPrismaWhere({ filterLens: testCase.lens, searchFields: testCase.input }),
         ).toThrow();
         return;
       }
 
-      const where = searchWhere({ filterLens: testCase.lens, searchFields: testCase.input });
+      const where = searchToPrismaWhere({
+        filterLens: testCase.lens,
+        searchFields: testCase.input,
+      });
       const delegate = db[testCase.model] as unknown as {
         findMany: (args: { where: unknown }) => Promise<unknown[]>;
       };
@@ -639,21 +642,21 @@ describe('fieldFilterCapability schema ↔ runtime ↔ Prisma contract', () => {
     const parsed = parseBracketNotation(`?${query}`, 'searchFields').searchFields;
     expect(parsed).toEqual({ name: { in: null } });
     if (!isBracketQueryRecord(parsed)) throw new Error('expected bracket query record');
-    const where = searchWhere({ filterLens: userLens, searchFields: parsed });
+    const where = searchToPrismaWhere({ filterLens: userLens, searchFields: parsed });
     const rows = await db.user.findMany({ where });
     expect(Array.isArray(rows)).toBe(true);
   });
 
   it('rejects mode-only and invalid mode values even under allowAnyField (superadmin)', () => {
     expect(() =>
-      searchWhere({
+      searchToPrismaWhere({
         filterLens: userLens,
         searchFields: { name: { mode: 'insensitive' } },
         allowAnyField: true,
       }),
     ).toThrow(/requires an operator/);
     expect(() =>
-      searchWhere({
+      searchToPrismaWhere({
         filterLens: userLens,
         searchFields: { name: { contains: 'a', mode: 'bogus' } },
         allowAnyField: true,

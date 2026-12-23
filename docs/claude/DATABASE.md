@@ -45,7 +45,7 @@
   - [Redis Locks Held Until the Transaction Ends](#redis-locks-held-until-the-transaction-ends)
   - [Row Locks and Create-If-Missing](#row-locks-and-create-if-missing)
 - [Query Building Utilities](#query-building-utilities)
-  - [searchWhere](#searchwhere)
+  - [searchToPrismaWhere](#searchtoprismawhere)
   - [Soft-delete read scoping](#soft-delete-read-scoping)
   - [Soft-delete cascade: every child is classified](#soft-delete-cascade-every-child-is-classified)
   - [Path Notation Utilities](#path-notation-utilities)
@@ -710,12 +710,12 @@ Prefer complete rows when reading data. Use `include: { organization: true }` wh
 
 Located in `apps/api/src/lib/prisma/`.
 
-### searchWhere
+### searchToPrismaWhere
 
-`searchWhere` (`apps/api/src/lib/prisma/searchWhere.ts`) turns a list request's search into one Prisma `where`: the search box (`?search=`) and the bracket filters (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
+`searchToPrismaWhere` (`apps/api/src/lib/prisma/searchToPrismaWhere.ts`) turns a list request's search into one Prisma `where`: the search text (`?search=`) and the bracket query (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
 
 ```typescript
-searchWhere({
+searchToPrismaWhere({
   filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
   search: 'phil smith',
   searchFields: { email: { endsWith: '@acme.com' } },
@@ -727,35 +727,45 @@ searchWhere({
 // ] }
 ```
 
-The names in `searchWhere/` use four words:
+What the request asked for, and what Prisma takes, come in matching steps. A function named `aToPrismaB` goes from the first to the second:
 
-| Word | Means | Example |
-|---|---|---|
-| query | What the request asked for, unchecked (`searchFields`, as parsed from its brackets) | `{ name: { contains: 'phil' } }` |
-| Prisma filter | What Prisma takes for one field | `{ contains: 'phil', mode: 'insensitive' }` |
-| raw where leaf | A condition Prisma has no operator for, sent as SQL; it takes the place of a field's whole Prisma filter | `fuzzy` |
-| where | A finished Prisma `where`; a list of them is ANDed | `{ name: { contains: 'phil' } }` |
+| Request | Example | Prisma | Example |
+|---|---|---|---|
+| search text (`?search=`) | `phil smith` | where: a condition on the whole record, keyed by field | `{ name: { contains: 'phil' } }` |
+| bracket query (`searchFields`, parsed) | `{ name: { contains: 'phil' } }` | where | `{ name: { contains: 'phil' } }` |
+| field or relation query: what sits under one name | `{ contains: 'phil' }`, or just `phil` | filter | `{ contains: 'phil', mode: 'insensitive' }` |
+| operator and its value | `contains`, `phil` | operator and its value | `contains`, `'phil'` |
 
-The search box:
+A list of wheres (`…ToPrismaWheres`) is ANDed. Each is also a type: `PrismaWhere` and `PrismaFilter`.
+
+The search text:
 
 | Step | Job |
 |---|---|
-| `searchTextToWheres` | One where per word: the word must appear in one of the lens's searchable columns. `searchPaths` narrows which. |
-| `searchWordToPrismaFilter` | How one column is searched for a word: `contains`, `has` or `string_contains`. |
+| `searchTextToPrismaWheres` | One where per search word (the text split on spaces): the word must appear in one of the lens's searchable fields. `searchPaths` narrows which. |
+| `searchWordToPrismaFilter` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
 | `nestPrismaFilterUnderPath` | Puts that filter at `organization.name`, crossing a to-many relation with `some`. |
 
-The bracket filters:
+The bracket query:
 
 | Step | Job |
 |---|---|
-| `bracketQueryToWheres` | Walks the query, through AND/OR groups (`combinatorGroupsInOrder`) and relations. |
-| `searchableFieldOrThrow` | Looks a field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
-| `relationQueryToPrismaFilter` | A relation's query: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
-| `fieldQueryToWheres` | The query on a field that is a column, not a relation. `name=x` is short for the field's default operator. |
-| `operatorsToPrismaFilter` | Checks each operator against `fieldFilterCapability` and converts its value. `jsonOperatorsToPrismaFilter` does it for a Json column. |
-| `splitPrismaFilterIntoWheres` | Splits a filter Prisma cannot hold in one object: a raw where leaf, a NULL inside `in`, or several operators on a list field. |
+| `bracketQueryToPrismaWheres` | Walks the query name by name. A name is `AND`/`OR`, a relation, or a field. |
+| `combinatorQueryToBracketQueries` | `AND`/`OR`: its numbered groups, each a bracket query of its own. |
+| `searchableFieldOrThrow` | Looks a relation or field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
+| `relationQueryToPrismaFilter` | A relation: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
+| `fieldQueryToPrismaWheres` | A field. `name=x` is short for the field's default operator. |
+| `operatorsToPrismaFilter` | Checks each operator against `fieldFilterCapability` and converts its value. `jsonFieldOperatorsToPrismaFilter` does it for a Json field. |
+| `splitOperatorsPrismaCannotCombine` | One field's filter becomes several wheres when Prisma can't take its operators together: `fuzzy` beside another, a NULL inside `in`, or two on a list field. |
 
-Converting one operator's value: `coerceValueForField` (text to the column's type), `escapeLikePatternForOperator` (`%`, `_` and `\` match only themselves), `fieldReferenceToPrismaFieldReference` (`[@]`), `fuzzyTermToRawWhereLeaf` (`fuzzy`).
+One operator's value:
+
+| Step | Job |
+|---|---|
+| `coerceValueForField` | URL text to the field's type (`coerceValueToScalarType`), or a check that the enum allows it. |
+| `escapeLikePatternIfOperatorUsesLike` | Makes `%`, `_` and `\` match only themselves. |
+| `bracketFieldReferenceToPrismaFieldReference` | `[@]`: another field on the same record. |
+| `fuzzyTermToRawSqlFilter` | `fuzzy`, which Prisma has no operator for: a `@inixiative/prisma-raw-where` leaf. A fuzzy term is matched whole, so it may hold several words. |
 
 - Every mistake in the request is a 400 that names the field.
 - `orNullFields` lists fields whose filters also let NULL through (an inquiry that never expires passes `expiresAt[gte]`).

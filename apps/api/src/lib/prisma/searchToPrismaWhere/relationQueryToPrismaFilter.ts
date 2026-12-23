@@ -12,6 +12,7 @@ import {
 } from '@template/shared/bracketQuery';
 import { isEmpty, mapValues } from 'lodash-es';
 import { makeError } from '#/lib/errors';
+import type { PrismaFilter, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 import {
   type BracketQueryRecord,
   type BracketQueryValue,
@@ -22,12 +23,12 @@ export const relationQueryToPrismaFilter = (
   field: FieldEntry,
   relationQuery: BracketQueryValue | undefined,
   path: string,
-  nestedWhere: (nestedQuery: BracketQueryRecord) => Record<string, unknown>,
-): Record<string, unknown> => {
+  nestedQueryToPrismaWhere: (nestedQuery: BracketQueryRecord) => PrismaWhere,
+): PrismaFilter => {
   if (!isBracketQueryRecord(relationQuery) || isEmpty(relationQuery))
     throw makeError({ status: 400, message: `Relation '${path}' requires nested field filters.` });
   if (!field.isList && !Object.keys(relationQuery).some(isRelationOperator))
-    return nestedWhere(relationQuery);
+    return nestedQueryToPrismaWhere(relationQuery);
 
   const operators: readonly string[] = field.isList
     ? TO_MANY_RELATION_OPERATORS
@@ -45,6 +46,6 @@ export const relationQueryToPrismaFilter = (
         message: `Relation operator '${operator}' on '${path}' requires nested field filters.`,
       });
     }
-    return nestedWhere(nestedQuery);
+    return nestedQueryToPrismaWhere(nestedQuery);
   });
 };

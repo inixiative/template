@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { searchWordToPrismaFilter } from '#/lib/prisma/searchWhere/searchWordToPrismaFilter';
+import { searchWordToPrismaFilter } from '#/lib/prisma/searchToPrismaWhere/searchWordToPrismaFilter';
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
 describe('searchWordToPrismaFilter', () => {

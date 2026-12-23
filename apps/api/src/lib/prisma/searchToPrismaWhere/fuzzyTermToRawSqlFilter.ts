@@ -11,15 +11,19 @@ import {
   MAX_FUZZY_TERM_LENGTH,
 } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
+import type {
+  BracketQueryContext,
+  PrismaFilter,
+  QueriedField,
+} from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryPrimitive } from '#/lib/utils/parseBracketNotation';
 
-export const fuzzyTermToRawWhereLeaf = (
+export const fuzzyTermToRawSqlFilter = (
   value: BracketQueryPrimitive,
   mode: unknown,
-  { model, name, path }: FilteredField,
+  { model, name, path }: QueriedField,
   { fuzzyFilterCount }: BracketQueryContext,
-): Record<string, unknown> => {
+): PrismaFilter => {
   if (mode === 'default') {
     throw makeError({
       status: 400,

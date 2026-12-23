@@ -40,7 +40,7 @@ const COERCERS: Record<string, (value: unknown) => unknown> = {
   DateTime: dateOf,
 };
 
-export const coerceValueToType = (type: string, value: unknown, path: string): unknown => {
+export const coerceValueToScalarType = (type: string, value: unknown, path: string): unknown => {
   const coerced = COERCERS[type](value);
   if (coerced !== undefined) return coerced;
   throw makeError({
