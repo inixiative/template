@@ -20,8 +20,14 @@ afterEach(async () => {
 });
 
 describe('registerCronJobs reconciles the schedulers with the enabled rows', () => {
-  it('keeps enabled schedules, disables jobs whose handler was retired and removes orphans', async () => {
+  it('keeps enabled schedules, disables jobs whose handler was retired and removes orphans and legacy repeatables', async () => {
     const enabledJob = await createScheduledCronJob(patterns[1]);
+    const legacyKey = new Bun.CryptoHasher('md5').update(enabledJob.jobId).digest('hex');
+    const { redis } = jobs();
+    const repeatKey = jobs().realQueue.toKey('repeat');
+    await redis.zadd(repeatKey, Date.now() + 60_000, legacyKey);
+    await redis.hset(`${repeatKey}:${legacyKey}`, { name: handler, pattern: patterns[0] });
+    expect((await jobs().realQueue.getJobSchedulers()).map(({ key }) => key)).toContain(legacyKey);
     const orphanKey = newJobId();
     await jobs().realQueue.upsertJobScheduler(
       orphanKey,
@@ -43,6 +49,7 @@ describe('registerCronJobs reconciles the schedulers with the enabled rows', () 
 
     const ours = new Set<string | undefined>([
       enabledJob.jobId,
+      legacyKey,
       orphanKey,
       jobWithRetiredHandler.jobId,
     ]);
