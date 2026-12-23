@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'bun:test';
-import { childRelations, parentRelations } from '#/hooks/softDeleteCascade/childRelations';
-import { reviveOrder } from '#/hooks/softDeleteCascade/reviveGraph';
+import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
+import {
+  cascadeExemptRelations,
+  childRelations,
+  parentRelations,
+} from '#/hooks/softDeleteCascade/childRelations';
+import {
+  cascadeGraphCycle,
+  cascadeOrder,
+  reviveGraphCycle,
+  reviveOrder,
+} from '#/hooks/softDeleteCascade/reviveGraph';
 
 describe('childRelations', () => {
   it('a polymorphic arm reaches only the rows of its own arm, though a deeper arm shares its keys', () => {
@@ -52,5 +62,34 @@ describe('childRelations', () => {
     expect(order).not.toContain('Token');
     expect(order).not.toContain('Session');
     expect(order).not.toContain('Inquiry');
+  });
+
+  it('reviveGraphCycle and cascadeGraphCycle report acyclic schema graphs', () => {
+    expect(reviveGraphCycle()).toBeNull();
+    expect(cascadeGraphCycle()).toBeNull();
+    const order = cascadeOrder();
+    expect(order.indexOf('Token')).toBeGreaterThan(order.indexOf('Integration'));
+    expect(order.indexOf('Entitlement')).toBeGreaterThan(order.indexOf('Token'));
+    expect(order.indexOf('Inquiry')).toBeGreaterThan(order.indexOf('Token'));
+  });
+
+  it('cascadeExemptRelations is the exact CASCADE_EXEMPT complement of childRelations', () => {
+    expect(
+      cascadeExemptRelations('Project')
+        .map((relation) => `${relation.model}.${relation.field}`)
+        .sort(),
+    ).toEqual(['Entitlement.sourceProject', 'RuleReference.targetProject']);
+    expect(
+      cascadeExemptRelations('Artifact')
+        .map((relation) => `${relation.model}.${relation.field}`)
+        .sort(),
+    ).toEqual(['ResourceBinding.sourceArtifact']);
+  });
+
+  it('childDeleteAction classifies close, hardDelete, tombstone, and leave consistently', () => {
+    expect(childDeleteAction('Inquiry').kind).toBe('close');
+    expect(childDeleteAction('WebhookSubscription').kind).toBe('hardDelete');
+    expect(childDeleteAction('Project').kind).toBe('tombstone');
+    expect(childDeleteAction('AuditLog').kind).toBe('leave');
   });
 });

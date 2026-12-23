@@ -235,10 +235,6 @@ describe('granting entitlements from the organization (Aron, 2026-10-26)', () =>
       ).toBe(403);
     });
 
-    it('a where that can hold on a missing value is malformed: write it positively', async () => {
-      expect((await grantTokens({ field: 'role', operator: 'isEmpty' })).status).toBe(422);
-    });
-
     it('a role in a list pins nothing: the admin is refused', async () => {
       expect(
         (await grantTokens({ field: 'role', operator: 'in', value: ['member', 'owner'] })).status,

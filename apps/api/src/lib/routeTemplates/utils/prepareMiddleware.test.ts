@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import type { RouteConfig } from '@hono/zod-openapi';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import { TWO_FACTOR_REVERIFY_REQUIRED_CODE } from '@template/shared/auth/twoFactor';
 import type { MiddlewareHandler } from 'hono';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteOperation } from '#/lib/routeTemplates/types';
 import { prepareMiddleware } from '#/lib/routeTemplates/utils/prepareMiddleware';
+import { resolveRouteArgs } from '#/lib/routeTemplates/utils/resolveRouteArgs';
 import { meResourceMiddleware } from '#/middleware/resources/meResourceMiddleware';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
 import { Modules } from '#/modules/modules';
@@ -15,11 +15,14 @@ const firstRateLimit: MiddlewareHandler = async (_c, next) => next();
 const secondRateLimit: MiddlewareHandler = async (_c, next) => next();
 const routeOwnMiddleware: MiddlewareHandler = async (_c, next) => next();
 
-const prepareMiddlewareFor = (args: Partial<RouteArgs>, operationId = 'organizationRead') =>
-  prepareMiddleware(
-    { model: Modules.organization, middleware: [routeOwnMiddleware], ...args },
-    { skipId: false, operationId, route: () => ({}) as RouteConfig },
-  );
+const prepareMiddlewareFor = (args: Partial<RouteArgs>, operation: RouteOperation = 'read') => {
+  const routeArgs = resolveRouteArgs(operation, {
+    model: Modules.organization,
+    middleware: [routeOwnMiddleware],
+    ...args,
+  });
+  return prepareMiddleware(routeArgs);
+};
 
 describe('prepareMiddleware', () => {
   it('runs declared permission check before the route own middleware', () => {
@@ -45,36 +48,33 @@ describe('prepareMiddleware', () => {
 
   it('refuses route middleware on a deferred create route', () => {
     expect(() =>
-      prepareMiddlewareFor(
-        { submodel: Modules.contact, submodelPermission: 'create' },
-        'organizationCreateContact',
-      ),
+      prepareMiddlewareFor({ submodel: Modules.contact, submodelPermission: 'create' }, 'create'),
     ).toThrow('deferred create routes cannot declare route middleware');
   });
 
   it('refuses top-level permission: create when the route loads an :id resource', () => {
     expect(() =>
       prepareMiddlewareFor(
-        { permission: 'create', middleware: undefined },
-        'organizationDuplicate',
+        { action: 'duplicate', permission: 'create', middleware: undefined },
+        'action',
       ),
     ).toThrow("permission 'create' cannot be checked on a loaded record; use submodelPermission");
   });
 
-  it('orders meResource -> routeConfig -> forbid -> rateLimits -> authorization -> requireRecentTwoFactor -> middleware', () => {
+  it('orders meResource -> routeArgs -> forbid -> rateLimits -> authorization -> requireRecentTwoFactor -> middleware', () => {
     const meChain = prepareMiddleware(
-      {
+      resolveRouteArgs('read', {
         model: Modules.me,
+        skipId: true,
         forbid: { tokens: true },
         rateLimits: [firstRateLimit, secondRateLimit],
         permission: 'read',
         requireRecentTwoFactor: true,
         middleware: [routeOwnMiddleware],
-      },
-      { skipId: true, operationId: 'meRead', route: () => ({}) as RouteConfig },
+      }),
     );
 
-    // meResource (0) -> routeConfigSetter (1) -> forbid (2) -> firstRateLimit (3) -> secondRateLimit (4) -> permission (5) -> recentTwoFactor (6) -> routeOwnMiddleware (7)
+    // meResource (0) -> routeArgsSetter (1) -> forbid (2) -> firstRateLimit (3) -> secondRateLimit (4) -> permission (5) -> recentTwoFactor (6) -> routeOwnMiddleware (7)
     expect(meChain.indexOf(meResourceMiddleware)).toBe(0);
     expect(meChain.indexOf(firstRateLimit)).toBe(3);
     expect(meChain.indexOf(secondRateLimit)).toBe(4);
@@ -82,18 +82,19 @@ describe('prepareMiddleware', () => {
     expect(meChain).toHaveLength(8);
 
     const adminChain = prepareMiddleware(
-      {
+      resolveRouteArgs('action', {
         model: Modules.user,
+        action: 'resetTwoFactor',
+        skipId: true,
         forbid: { tokens: true },
         rateLimits: [firstRateLimit],
         admin: true,
         requireRecentTwoFactor: true,
         middleware: [routeOwnMiddleware],
-      },
-      { skipId: true, operationId: 'adminUserResetTwoFactor', route: () => ({}) as RouteConfig },
+      }),
     );
 
-    // routeConfigSetter (0) -> forbid (1) -> firstRateLimit (2) -> validateSuperadmin (3) -> recentTwoFactor (4) -> routeOwnMiddleware (5)
+    // routeArgsSetter (0) -> forbid (1) -> firstRateLimit (2) -> validateSuperadmin (3) -> recentTwoFactor (4) -> routeOwnMiddleware (5)
     expect(adminChain.indexOf(firstRateLimit)).toBe(2);
     expect(adminChain.indexOf(validateSuperadmin)).toBe(3);
     expect(adminChain.indexOf(routeOwnMiddleware)).toBe(5);
@@ -108,14 +109,15 @@ describe('prepareMiddleware', () => {
     };
 
     const chain = prepareMiddleware(
-      {
+      resolveRouteArgs('action', {
         model: Modules.user,
+        action: 'resetTwoFactor',
+        skipId: true,
         forbid: { tokens: true },
         admin: true,
         requireRecentTwoFactor: true,
         middleware: [trackedOwn],
-      },
-      { skipId: true, operationId: 'adminUserResetTwoFactor', route: () => ({}) as RouteConfig },
+      }),
     );
 
     const mountAdminChain = ({
@@ -199,14 +201,14 @@ describe('prepareMiddleware', () => {
     };
 
     const chain = prepareMiddleware(
-      {
+      resolveRouteArgs('read', {
         model: Modules.organization,
+        skipId: true,
         forbid: { tokens: true },
         rateLimits: [trackedFirstLimit, trackedSecondLimit],
         public: true,
         middleware: [trackedOwn],
-      },
-      { skipId: true, operationId: 'organizationRead', route: () => ({}) as RouteConfig },
+      }),
     );
 
     const mountChain = (authCredentialKind: 'token' | 'jwt') =>

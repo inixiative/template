@@ -4,7 +4,7 @@
 
 ## Context
 
-An entitlement `{ resource, anchor: { resource, id, path? }, where?, actions }` reaches a record when the record's hydrated `anchor.path` leads to the anchor, each polymorphic step being the kind its relation names (`organization` = an organization's own integrations, `space.organization` = its spaces'). A grant is checked on the pseudo record the library's `placeEntitlement` builds from the hydrated anchor along the path, plus the `where`'s exact `equals` values; what it does not carry reads as unknown (json-rules `absent: 'unknown'`), and every rule and `where` is positive.
+An entitlement `{ resource, anchor: { resource, id, path? }, where?, actions }` reaches a record when the record's hydrated `anchor.path` leads to the anchor, each polymorphic step being the kind its relation names (`organization` = an organization's own integrations, `space.organization` = its spaces'). A grant is checked on the pseudo record the library's `placeEntitlement` builds from the hydrated anchor along the path, plus the `where`'s exact `equals` values; what it does not carry reads as unknown (json-rules `absent: 'unknown'`), and no rule or `where` holds on a missing value.
 
 ## Reach as a condition (listing)
 
