@@ -4,6 +4,7 @@ import {
   ATTRIBUTE_MODELS,
   attributeFieldsByModel,
   attributeModelViolations,
+  checkAttributeIndexes,
   isAttributeModel,
   validateAttributeModels,
 } from '@template/db/lib/attributes';
@@ -32,26 +33,19 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
     { kind: 'index', fields: ['valueJson'], type: 'Gin' },
   ];
   const violationsWith = (columnName: string, ...replacements: IndexEntry[]) =>
-    attributeModelViolations({
-      indexesByModel: {
-        Setting: [
-          ...settingIndexes.filter(({ fields }) => !fields.includes(columnName)),
-          ...replacements,
-        ],
-      },
-    });
+    checkAttributeIndexes('Setting', ATTRIBUTE_MODELS.setting, [
+      ...settingIndexes.filter(({ fields }) => !fields.includes(columnName)),
+      ...replacements,
+    ]);
 
   it('names the index each value column is missing', () => {
-    expect(attributeModelViolations({ indexesByModel: { Setting: [] } })).toEqual([
+    expect(checkAttributeIndexes('Setting', ATTRIBUTE_MODELS.setting, [])).toEqual([
       'Setting.valueBoolean: missing index (add @@index([key, valueBoolean]))',
       'Setting.valueText: missing index (add @@index([key, valueText]))',
       'Setting.valueNumber: missing index (add @@index([key, valueNumber]))',
       'Setting.valueDate: missing index (add @@index([key, valueDate]))',
       'Setting.valueJson: missing GIN index (add @@index([valueJson], type: Gin))',
     ]);
-    expect(() => validateAttributeModels({ indexesByModel: { Setting: [] } })).toThrow(
-      /Setting\.valueJson: missing GIN index/,
-    );
   });
 
   it('accepts a value column indexed alone or right after the locator, and refuses it later in an index', () => {

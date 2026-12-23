@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { type IndexEntry, modelOf } from '@inixiative/field-map';
+import { modelOf } from '@inixiative/field-map';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { ATTRIBUTE_MODELS } from '@template/db/lib/attributes/registry';
 import type { AttributeModelConfig } from '@template/db/lib/attributes/types';
@@ -14,7 +14,6 @@ import { toModelName } from '@template/db/utils/modelNames';
 
 export type ValidateAttributeModelsOptions = {
   models?: Record<string, AttributeModelConfig>;
-  indexesByModel?: Record<string, readonly IndexEntry[]>;
 };
 
 /**
@@ -23,7 +22,6 @@ export type ValidateAttributeModelsOptions = {
  */
 export const attributeModelViolations = ({
   models = ATTRIBUTE_MODELS,
-  indexesByModel,
 }: ValidateAttributeModelsOptions = {}): string[] =>
   Object.entries(models).flatMap(([accessorName, config]) => {
     const modelName = toModelName(config.model);
@@ -32,10 +30,6 @@ export const attributeModelViolations = ({
 
     return [
       ...checkAttributeColumns(modelName, config),
-      ...checkAttributeIndexes(
-        modelName,
-        config,
-        indexesByModel?.[modelName] ?? model.indexes ?? [],
-      ),
+      ...checkAttributeIndexes(modelName, config, model.indexes ?? []),
     ];
   });
