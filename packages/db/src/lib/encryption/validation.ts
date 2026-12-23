@@ -6,10 +6,10 @@
  */
 import type { Db } from '@template/db/clientTypes';
 import { ENCRYPTED_MODELS, encryptedColumnNamesForKey } from '@template/db/lib/encryption/registry';
-import { throwCollectedErrors } from '@template/shared/utils';
+import { throwCollectedErrorsAsync } from '@template/shared/utils';
 
 export const validateEncryptionVersions = (db: Db): Promise<void> =>
-  throwCollectedErrors('Invalid encryption versions', async (errors) => {
+  throwCollectedErrorsAsync('Invalid encryption versions', async (errors) => {
     for (const [modelName, modelConfig] of Object.entries(ENCRYPTED_MODELS)) {
       for (const [keyName, keyConfig] of Object.entries(modelConfig.keys)) {
         const fields = encryptedColumnNamesForKey(keyName);

@@ -10,12 +10,11 @@ class ProblemsError extends Error {
 }
 
 describe('throwCollectedErrors', () => {
-  it('passes when nothing was collected', async () => {
-    expect(throwCollectedErrors('Invalid config', () => {})).toBeUndefined();
-    await expect(throwCollectedErrors('Invalid config', async () => {})).resolves.toBeUndefined();
+  it('passes when nothing was collected', () => {
+    expect(() => throwCollectedErrors('Invalid config', () => {})).not.toThrow();
   });
 
-  it('throws every problem under the heading right away when the block is sync', () => {
+  it('throws every problem under the heading', () => {
     const validate = () =>
       throwCollectedErrors('Invalid config', (errors) => {
         errors.push('first');
@@ -23,40 +22,6 @@ describe('throwCollectedErrors', () => {
       });
 
     expect(validate).toThrow('Invalid config:\nfirst\nsecond');
-  });
-
-  it('rejects with every problem once an async block is done', async () => {
-    const validating = throwCollectedErrors('Invalid config', async (errors) => {
-      errors.push('first');
-      await Promise.resolve();
-      errors.push('second');
-    });
-
-    await expect(validating).rejects.toThrow('Invalid config:\nfirst\nsecond');
-  });
-
-  it('waits for an async block that returns a value', async () => {
-    const validating: Promise<void> = throwCollectedErrors('Invalid config', async (errors) =>
-      errors.push('first'),
-    );
-
-    await expect(validating).rejects.toThrow('Invalid config:\nfirst');
-  });
-
-  it('runs a lazy promise, which starts only when awaited', async () => {
-    const validating = throwCollectedErrors(
-      'Invalid config',
-      (errors): PromiseLike<void> => ({
-        then: (onFulfilled, onRejected) =>
-          Promise.resolve()
-            .then(() => {
-              errors.push('first');
-            })
-            .then(onFulfilled, onRejected),
-      }),
-    );
-
-    await expect(validating).rejects.toThrow('Invalid config:\nfirst');
   });
 
   it('throws the error the caller builds from the problems', () => {
@@ -72,18 +37,24 @@ describe('throwCollectedErrors', () => {
     expect(validate).toThrow(expect.objectContaining({ problems: [problem] }));
   });
 
-  it('lets an error thrown while collecting through', async () => {
+  it('lets an error thrown while collecting through', () => {
     const validate = () =>
       throwCollectedErrors('Invalid config', (errors) => {
         errors.push('first');
         if (errors.length) throw new TypeError('bug');
       });
-    const validating = throwCollectedErrors('Invalid config', async (errors) => {
-      errors.push('first');
-      if (errors.length) throw new TypeError('bug');
-    });
 
     expect(validate).toThrow(TypeError);
-    await expect(validating).rejects.toThrow(TypeError);
+  });
+
+  it('does not compile with an async block, whose problems it would miss', () => {
+    const validate = () =>
+      // @ts-expect-error an async block belongs to throwCollectedErrorsAsync
+      throwCollectedErrors('Invalid config', async (errors) => {
+        await Promise.resolve();
+        errors.push('missed');
+      });
+
+    expect(validate).not.toThrow();
   });
 });

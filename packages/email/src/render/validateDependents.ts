@@ -17,7 +17,7 @@ import {
 } from '@template/email/render/unconditionalUnsubscribe';
 import { conditionIssues } from '@template/email/validations/validateConditions';
 import { tokenIssues } from '@template/email/validations/validateTokens';
-import { throwCollectedErrors } from '@template/shared/utils';
+import { throwCollectedErrorsAsync } from '@template/shared/utils';
 
 export type TemplateExpander = (mjml: string, observer?: RenderObserver) => Promise<string>;
 
@@ -34,7 +34,7 @@ export const validateDependents = async (
   { expandPending, expandPrevious }: ValidateDependentsExpanders,
 ): Promise<void> => {
   if (!componentSlugs.length) return;
-  await throwCollectedErrors<DependentTemplateIssue>(
+  await throwCollectedErrorsAsync<DependentTemplateIssue>(
     (broken) => new DependentTemplateError(componentSlugs[0]!, broken),
     async (broken) => {
       for (const template of await fetchEffectiveTemplatesInOwnerScope(componentSlugs, ctx)) {
