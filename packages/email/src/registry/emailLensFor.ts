@@ -4,15 +4,14 @@
  * @partOf feature:email
  * @uses infrastructure:prisma, primitive:shared
  */
-
 import { lensVisit } from '@inixiative/json-rules';
 import { lensFor } from '@template/db/lens';
-import {
-  type EmailOwnerRef,
-  emailLensOwnerOf,
-  fetchLensThroughOwnerCascade,
-  type OwnerScope,
-} from '@template/email/render';
+import { emailTemplateRegistry } from '@template/email/registry/emailTemplateRegistry';
+import type { Sender } from '@template/email/registry/sender';
+import { senderLensOwner } from '@template/email/registry/senderLensOwner';
+import { fetchLensThroughOwnerCascade } from '@template/email/render/fetchTemplateThroughOwnerCascade';
+import { type EmailOwnerRef, emailLensOwnerOf } from '@template/email/render/owner';
+import type { OwnerScope } from '@template/email/render/types';
 import {
   defaultRecipientNarrowing,
   type EmailLens,
@@ -21,9 +20,6 @@ import {
   scopeEmailLens,
 } from '@template/email/rules';
 import type { RuleLens } from '@template/shared/rules';
-import { emailTemplateRegistry } from '#/lib/email/emailTemplateRegistry';
-import type { Sender } from '#/lib/email/sender';
-import { senderLensOwner } from '#/lib/email/senderLensOwner';
 
 const senderLens = (sender: Sender): RuleLens | null =>
   sender.type === 'platform' || sender.type === 'admin' ? null : lensFor(sender.type);

@@ -11,9 +11,9 @@ import type { EmailComponent } from '@template/db/generated/client/client';
 import {
   type EmailOwnerRef,
   emailOwnerRefOf,
-  inheritingOwnersWhere,
   isAncestorOrSameEmailOwner,
   ownerCascadeWhere,
+  ownerInverseCascadeWhere,
   ownerScopeKey,
 } from '@template/email/render';
 import { chunk, compact, groupBy, uniq } from 'lodash-es';
@@ -48,7 +48,7 @@ const lineageWhereForGroup = (
   const ownerFilter = orWhere(
     compact([
       ownerCascadeWhere('EmailComponent', owner),
-      inheritingOwnersWhere('EmailComponent', owner),
+      ownerInverseCascadeWhere('EmailComponent', owner, { includeOwnTier: true }),
     ]),
   );
   return andWhere([{ locale, componentSlugs: { hasSome: slugs } }, ownerFilter]);
@@ -60,7 +60,7 @@ const inheritingTemplateWhereForGroup = (
   const first = entries[0];
   if (!first) return null;
   const { locale, owner } = first;
-  const inheriting = inheritingOwnersWhere('EmailTemplate', owner);
+  const inheriting = ownerInverseCascadeWhere('EmailTemplate', owner, { includeOwnTier: true });
   if (!inheriting) return null;
   const slugs = uniq(entries.map((entry) => entry.slug));
   return andWhere([{ locale, componentSlugs: { hasSome: slugs } }, inheriting]);

@@ -18,6 +18,7 @@ import type {
   Segment,
 } from '@template/db/generated/client/client';
 import type { RuleReferenceSourceModel } from '@template/db/generated/client/enums';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
 import { fetchTemplateLens, ownerScopeOfRow } from '@template/email/render';
 import {
   componentRuleContents,
@@ -37,7 +38,6 @@ import {
 } from '#/hooks/ruleReference/fetchReferencingSources';
 import { isRuleSourceNewlyDegraded } from '#/hooks/ruleReference/isRuleSourceNewlyDegraded';
 import type { RuleDegradationContext } from '#/hooks/ruleReference/makeRuleDegradationContext';
-import { emailLensFor } from '#/lib/email/emailLensFor';
 import { entitlementWhereLens } from '#/lib/permissions/entitlementWhereLens';
 import { resolvedCustomerRelationshipLens } from '#/modules/customerRelationship/lib/resolvedCustomerRelationshipLens';
 import { segmentOwnerId } from '#/modules/segment/lib/segmentOwner';

@@ -10,9 +10,9 @@ import {
   createNoopVerifier,
   type EmailVerifier,
 } from '@template/email/client/verification';
+import type { Sender } from '@template/email/registry/sender';
 import { makeBroadcastRegistry } from '@template/shared/adapter';
 import { isTest } from '@template/shared/utils';
-import type { Sender } from '#/lib/email/sender';
 
 export const emailRegistry = makeBroadcastRegistry<EmailClient>();
 

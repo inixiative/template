@@ -7,7 +7,7 @@
 
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { emailTemplateLibraryRowSchema } from '#/modules/emailTemplate/schemas/emailTemplateRead.schema';
+import { emailTemplateReadResponseSchema } from '#/modules/emailTemplate/schemas/emailTemplateRead.schema';
 import { Modules } from '#/modules/modules';
 
 export const spaceReadManyEmailTemplatesRoute = readRoute({
@@ -17,7 +17,7 @@ export const spaceReadManyEmailTemplatesRoute = readRoute({
   many: true,
   paginate: true,
   filterLens: { parent: lensFor('EmailTemplate') },
-  responseSchema: emailTemplateLibraryRowSchema,
+  responseSchema: emailTemplateReadResponseSchema,
   description:
-    'The emails this space can send: its own rows and the rows it inherits from the tiers above, each tagged own or inherited.',
+    'The emails this space can send: its own rows and the rows it inherits from the tiers above.',
 });

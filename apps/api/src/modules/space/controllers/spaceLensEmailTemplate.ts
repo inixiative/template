@@ -4,9 +4,10 @@
  * @partOf feature:tenancy, feature:email
  * @uses primitive:routeTemplates
  */
+
+import { fetchEmailTemplateLens } from '@template/email/registry';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { fetchEmailTemplateLens } from '#/modules/emailTemplate/services/fetchEmailTemplateLens';
 import { spaceLensEmailTemplateRoute } from '#/modules/space/routes/spaceLensEmailTemplate';
 
 export const spaceLensEmailTemplateController = makeController(

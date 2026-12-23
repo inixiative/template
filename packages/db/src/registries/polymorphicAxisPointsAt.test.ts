@@ -3,6 +3,7 @@ import { bindRule, check, listBindings } from '@inixiative/json-rules';
 import {
   conditionPolymorphicAxisPointsAtBoundRow,
   polymorphicBindings,
+  polymorphicOwnerIdentity,
 } from '@template/db/registries/polymorphicAxisPointsAt';
 
 describe('conditionPolymorphicAxisPointsAtBoundRow', () => {
@@ -77,5 +78,60 @@ describe('conditionPolymorphicAxisPointsAtBoundRow', () => {
     const asUser = bindRule(condition, polymorphicBindings('User', 'user-1'));
     expect(check(asUser, spaceUser)).toBe(true);
     expect(check(asUser, organizationUser)).toBe(true);
+  });
+});
+
+describe('polymorphicOwnerIdentity', () => {
+  it('returns stable (ownerModel, ownerId) for keyless, single-key, and composite owner arms', () => {
+    expect(polymorphicOwnerIdentity('EmailTemplate', { ownerModel: 'default' })).toEqual({
+      ownerModel: 'default',
+      ownerId: 'default',
+    });
+    expect(
+      polymorphicOwnerIdentity('EmailTemplate', {
+        ownerModel: 'Organization',
+        organizationId: 'org-1',
+      }),
+    ).toEqual({
+      ownerModel: 'Organization',
+      ownerId: 'org-1',
+    });
+    expect(
+      polymorphicOwnerIdentity('EmailTemplate', {
+        ownerModel: 'SpaceUser',
+        organizationId: 'org-1',
+        spaceId: 'space-1',
+        userId: 'user-1',
+      }),
+    ).toEqual({
+      ownerModel: 'SpaceUser',
+      ownerId: 'org-1:space-1:user-1',
+    });
+    expect(
+      polymorphicOwnerIdentity('Artifact', {
+        ownerModel: 'Space',
+        organizationId: 'org-1',
+        spaceId: 'space-1',
+      }),
+    ).toEqual({
+      ownerModel: 'Space',
+      ownerId: 'org-1:space-1',
+    });
+  });
+
+  it('throws when a keyed owner arm is missing any required key column', () => {
+    expect(() =>
+      polymorphicOwnerIdentity('EmailTemplate', {
+        ownerModel: 'Organization',
+        organizationId: null,
+      }),
+    ).toThrow(/requires non-empty organizationId/);
+    expect(() =>
+      polymorphicOwnerIdentity('Artifact', {
+        ownerModel: 'Space',
+        organizationId: 'org-1',
+        spaceId: '',
+      }),
+    ).toThrow(/requires non-empty spaceId/);
   });
 });

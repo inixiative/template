@@ -12,6 +12,7 @@ import {
   polymorphicArmKeys,
   polymorphicAxis,
   polymorphicKeyColumns,
+  polymorphicOwnerIdentity,
   toModelName,
 } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
@@ -32,14 +33,8 @@ export const ARTIFACT_OWNER_SELECT = {
   spaceId: true,
 } as const;
 
-export const artifactOwner = (
-  artifact: OwnedArtifact,
-): { ownerModel: string; ownerId: string } => ({
-  ownerModel: artifact.ownerModel,
-  ownerId: polymorphicKeyColumns('Artifact', 'ownerModel', artifact.ownerModel)
-    .map((column) => String(artifact[column as keyof OwnedArtifact]))
-    .join(':'),
-});
+export const artifactOwner = (artifact: OwnedArtifact): { ownerModel: string; ownerId: string } =>
+  polymorphicOwnerIdentity('Artifact', artifact);
 
 export const sameArtifactOwner = (a: OwnedArtifact, b: OwnedArtifact): boolean => {
   const left = artifactOwner(a);

@@ -6,6 +6,12 @@
  */
 import type { CommunicationKind } from '@template/db/generated/client/client';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
+import {
+  type RenderIssuePolicy,
+  renderPolicyFor,
+} from '@template/email/registry/emailTemplateRegistry';
+import type { Sender } from '@template/email/registry/sender';
 import {
   type ComposeTemplateResult,
   composeTemplate,
@@ -20,11 +26,8 @@ import {
 } from '@template/email/render';
 import { type EmailLens, narrowVariables } from '@template/email/rules';
 import { LogScope, log } from '@template/shared/logger';
-import { emailLensFor } from '#/lib/email/emailLensFor';
-import { type RenderIssuePolicy, renderPolicyFor } from '#/lib/email/emailTemplateRegistry';
 import { fetchReferenceKeysExcludingDegradedSegments } from '#/lib/email/fetchReferenceKeysExcludingDegradedSegments';
 import { renderForRecipient } from '#/lib/email/renderForRecipient';
-import type { Sender } from '#/lib/email/sender';
 
 export const senderToOwnerScope = (sender: Sender): OwnerScope => {
   const { type, ...keys } = sender;
