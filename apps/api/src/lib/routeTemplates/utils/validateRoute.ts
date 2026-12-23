@@ -4,17 +4,18 @@
  * @partOf primitive:routeTemplates
  * @uses primitive:authz
  */
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 import { validateDeferredCreateRoute } from '#/lib/routeTemplates/utils/validateDeferredCreateRoute';
 import { validateRouteAuthorization } from '#/lib/routeTemplates/utils/validateRouteAuthorization';
+import { validateRouteTwoFactor } from '#/lib/routeTemplates/utils/validateRouteTwoFactor';
 
-export type RouteValidationSetup = {
-  operationId: string;
-  skipId: boolean;
-};
+const routeValidators = [
+  validateRouteAuthorization,
+  validateDeferredCreateRoute,
+  validateRouteTwoFactor,
+] as const;
 
 /** Runs route-level structural and authorization validators while routes are built at boot. */
-export const validateRoute = (args: RouteArgs, setup: RouteValidationSetup): void => {
-  validateRouteAuthorization(args, setup.operationId);
-  validateDeferredCreateRoute(args, setup);
+export const validateRoute = (routeArgs: ResolvedRouteArgs): void => {
+  for (const validate of routeValidators) validate(routeArgs);
 };

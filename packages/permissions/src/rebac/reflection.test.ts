@@ -41,6 +41,59 @@ const createUserPermix = async (
 };
 
 describe('admittedRecords & admittedActors wrappers', () => {
+  it("a tenant rule that excludes a value opens only its own tenant's records, even to someone who reads both organizations", async () => {
+    const tenantPermissionRules = {
+      'db:Space': {
+        read: {
+          all: [
+            { rel: 'organization', action: 'read' },
+            {
+              rule: {
+                all: [
+                  { field: 'name', operator: Operator.exists },
+                  { field: 'name', operator: Operator.notEquals, value: 'Payroll' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    };
+    const additionalRules = scopedTenantPermissionRules(
+      bindingsOf([{ model: 'Organization', id: 'o1', tenantPermissionRules }]),
+      { schemaMap },
+    );
+    const spaceOf = (organizationId: string, name: string | null | undefined): HydratedRecord => ({
+      id: `${organizationId}-${name}`,
+      name,
+      organizationId,
+      organization: {
+        id: organizationId,
+        ...(organizationId === 'o1' ? { tenantPermissionRules } : {}),
+      },
+    });
+    const spaces = ['o1', 'o2'].flatMap((organizationId) =>
+      ['Roadmap', 'Payroll', null, undefined].map((name) => spaceOf(organizationId, name)),
+    );
+
+    for (const { organizationIds, readable } of [
+      { organizationIds: ['o1', 'o2'], readable: ['o1-Roadmap'] },
+      { organizationIds: ['o1'], readable: ['o1-Roadmap'] },
+      { organizationIds: ['o2'], readable: [] },
+      { organizationIds: [], readable: [] },
+    ]) {
+      const permix = await createUserPermix(
+        'u-viewer',
+        organizationIds.map((organizationId) => ({ organizationId, role: 'viewer' })),
+      );
+      const condition = admittedRecords(permix, 'space', 'read', { additionalRules });
+      const idsWhere = (admits: (space: HydratedRecord) => boolean) =>
+        spaces.filter(admits).map(({ id }) => id);
+      expect(idsWhere((space) => check(permix, 'space', space, 'read'))).toEqual(readable);
+      expect(idsWhere((space) => checkCondition(condition, space) === true)).toEqual(readable);
+    }
+  });
+
   it('admittedActors reflects grants and entitlement candidates for a hydrated record', () => {
     const project: HydratedRecord = {
       id: 'p1',

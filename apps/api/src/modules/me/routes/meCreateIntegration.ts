@@ -4,7 +4,7 @@
  * @partOf feature:users
  * @uses primitive:routeTemplates, feature:integrations
  */
-import { createRoute, permissionsBodyRefinement } from '#/lib/routeTemplates';
+import { createRoute } from '#/lib/routeTemplates';
 import {
   INTEGRATION_IMMUTABLE_FIELDS,
   integrationCreateBodySchema,
@@ -18,7 +18,6 @@ export const meCreateIntegrationRoute = createRoute({
   submodelPermission: 'create',
   submodel: Modules.integration,
   skipId: true,
-  bodyRefinement: permissionsBodyRefinement,
   bodySchema: integrationCreateBodySchema,
   responseSchema: integrationReadResponseSchema,
   sanitizeKeys: INTEGRATION_IMMUTABLE_FIELDS,
