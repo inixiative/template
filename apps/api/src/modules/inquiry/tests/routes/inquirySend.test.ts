@@ -126,7 +126,7 @@ describe('POST /api/v1/inquiry/:id/send', () => {
     const { data } = await parseSuccessBody<Record<string, unknown>>(response);
 
     expect(response.status).toBe(200);
-    expect(data.targetUser).toBeDefined();
+    expect(data.targetUser).toMatchObject({ id: invitee.id });
     expect(data.sourceOrganization).toMatchObject({ id: org.id });
   });
 
@@ -350,7 +350,7 @@ describe('POST /api/v1/inquiry/:id/send — autoResolve', () => {
     );
     const { data } = await parseSuccessBody<Record<string, unknown>>(response);
 
-    expect(data.targetUser).toBeDefined();
+    expect(data.targetUser).toMatchObject({ id: invitee.id });
     expect(data.sourceOrganization).toMatchObject({ id: org.id });
   });
 
@@ -389,7 +389,7 @@ describe('POST /api/v1/inquiry/:id/send — autoResolve', () => {
     expect(data.status).toBe(record.status);
     expect(data.updatedAt).toBe(record.updatedAt.toISOString());
     expect(data.auditLogsAsSubject?.length).toBe(record.auditLogsAsSubject.length);
-    expect(data.targetUser).toBeDefined();
+    expect(data.targetUser).toMatchObject({ id: invitee.id });
   });
 
   it('rejects re-sending an expired changesRequested inquiry with 410', async () => {

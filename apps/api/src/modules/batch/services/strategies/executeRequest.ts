@@ -6,7 +6,7 @@
  */
 import { captureTraceContext } from '@template/shared/telemetry';
 import type { Hono } from 'hono';
-import { omitBy } from 'lodash-es';
+import { mapKeys, omitBy } from 'lodash-es';
 import { clientIpHeader } from '#/lib/clientAddress';
 import { AUTH_PROBE_HEADER } from '#/lib/utils/authProbe';
 import { SPOOF_USER_EMAIL_HEADER } from '#/lib/utils/spoofHeaders';
@@ -44,14 +44,14 @@ const STRIPPED_SUBREQUEST_HEADERS = new Set([
   'tracestate',
 ]);
 
-const omitDisallowedSubrequestHeaders = (
+const lowercasedAllowedSubrequestHeaders = (
   headers: Record<string, string>,
 ): Record<string, string> => {
   const configuredIpHeader = clientIpHeader();
-  return omitBy(headers, (_value, key) => {
-    const lower = key.toLowerCase();
-    return STRIPPED_SUBREQUEST_HEADERS.has(lower) || lower === configuredIpHeader;
-  });
+  return omitBy(
+    mapKeys(headers, (_value, name) => name.toLowerCase()),
+    (_value, name) => STRIPPED_SUBREQUEST_HEADERS.has(name) || name === configuredIpHeader,
+  );
 };
 
 export const executeRequest = async (
@@ -73,20 +73,16 @@ export const executeRequest = async (
     throw new Error('Batch sub-request path must start with /api/');
   }
 
-  const mergedHeaders = omitDisallowedSubrequestHeaders({
-    ...sharedHeaders,
-    ...request.headers,
-  });
-
   const url = resolved.toString();
 
   // Only pass essential headers - don't copy all base headers
   const headers = new Headers({
-    ...mergedHeaders,
-    'Content-Type': 'application/json',
+    ...lowercasedAllowedSubrequestHeaders(sharedHeaders),
+    ...lowercasedAllowedSubrequestHeaders(request.headers ?? {}),
+    'content-type': 'application/json',
     'x-batch-id': batchId,
+    ...captureTraceContext(),
   });
-  for (const [key, value] of Object.entries(captureTraceContext())) headers.set(key, value);
 
   const method = request.method.toUpperCase();
   const init: RequestInit = {

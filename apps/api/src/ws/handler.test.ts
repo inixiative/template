@@ -15,6 +15,7 @@ import {
 import { waitFor } from '@template/shared/test/waitFor';
 import { WS_CHANNELS } from '@template/shared/ws';
 import { app } from '#/app';
+import { resolveOperation } from '#/lib/openapi/resolveOperation';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
 import { websocketHandler } from '#/ws/handler';
 import { meChannel } from '#/ws/meChannel';
@@ -51,7 +52,10 @@ const createTestInquiry = async (targetUserId?: string) => {
 };
 
 describe('websocketHandler', () => {
-  beforeAll(() => initWebSocketPubSub());
+  beforeAll(async () => {
+    await initWebSocketPubSub();
+    await resolveOperation('meReadManySegmentMemberships');
+  });
 
   afterEach(async () => {
     clearRegistry();
@@ -342,10 +346,11 @@ describe('websocketHandler', () => {
     await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
     sent.length = 0;
 
-    const spy = spyOn(app, 'request').mockImplementationOnce((() =>
+    const spy = spyOn(app, 'request').mockImplementation((() =>
       Promise.resolve(new Response('busy', { status: 503 }))) as never);
     try {
       await reauthorizeOpenSubscriptions();
+      await waitFor(() => sent.length > 0);
     } finally {
       spy.mockRestore();
     }

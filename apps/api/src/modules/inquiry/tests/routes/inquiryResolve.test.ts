@@ -151,7 +151,7 @@ describe('POST /api/v1/inquiry/:id/resolve', () => {
     const { data } = await parseSuccessBody<Record<string, unknown>>(response);
 
     expect(response.status).toBe(200);
-    expect(data.sourceOrganization).toBeDefined();
+    expect(data.sourceOrganization).toMatchObject({ id: org.id });
     expect(data.targetUser).toMatchObject({ id: invitee.id });
   });
 

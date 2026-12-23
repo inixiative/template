@@ -591,17 +591,16 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
 
     it('an integration that is not full, with no role and no entitlements, is created and holds nothing', async () => {
       const { user, organizationUser } = await asMember('member');
-      expect(
-        (await create(user, [organizationUser], organizationUser, { name: 'empty' })).status,
-      ).toBe(201);
-      expect(
-        (
-          await create(user, [organizationUser], organizationUser, {
-            name: 'emptyList',
-            entitlements: [],
-          })
-        ).status,
-      ).toBe(201);
+      for (const permissions of [{ name: 'empty' }, { name: 'emptyList', entitlements: [] }]) {
+        const response = await create(user, [organizationUser], organizationUser, permissions);
+        expect(response.status).toBe(201);
+        const { data: integration } = (await response.json()) as { data: Integration };
+        const { status, key } = await mintOn(integration, user, [organizationUser], { full: true });
+        expect(status).toBe(201);
+        for (const action of ['read', 'operate', 'manage', 'own'])
+          expect(await holds(key!, 'organization', organization.id, action)).toBe(false);
+        expect(await holds(key!, 'integration', integration.id, 'read')).toBe(false);
+      }
     });
 
     it('its user creates one at or below their role as a member, owned by the member row; a viewer does not (Aron, 2026-10-29)', async () => {

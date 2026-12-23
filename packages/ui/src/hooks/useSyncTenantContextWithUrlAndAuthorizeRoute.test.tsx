@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
@@ -109,5 +109,49 @@ describe('switching context from the picker', () => {
     });
 
     await waitFor(() => expect(context().organization?.id).toBe(ORG));
+  });
+});
+
+describe('spoofing', () => {
+  const EMAIL = 'viewer@example.test';
+  const setSpoof = mock(async (_email: string | null) => {});
+  const spoofUserEmail = () => useAppStore.getState().auth.spoofUserEmail;
+
+  beforeEach(() => {
+    setSpoof.mockReset();
+    setSpoof.mockImplementation(async (email) => {
+      if (setSpoof.mock.calls.length > 5) return;
+      useAppStore.setState((state) => ({ auth: { ...state.auth, spoofUserEmail: email } }));
+    });
+    useAppStore.setState((state) => ({ auth: { ...state.auth, setSpoof } }));
+  });
+
+  it('started from the menu, it is set once and the URL follows; ended there, the URL drops it', async () => {
+    const router = renderAt('/dashboard');
+    await settle();
+
+    await act(() => useAppStore.getState().auth.setSpoof(EMAIL));
+    await settle();
+    expect(spoofUserEmail()).toBe(EMAIL);
+    expect(router.state.location.search).toMatchObject({ spoof: EMAIL });
+
+    await act(() => useAppStore.getState().auth.setSpoof(null));
+    await settle();
+    expect(spoofUserEmail()).toBeNull();
+    expect(router.state.location.search).not.toHaveProperty('spoof');
+    expect(setSpoof.mock.calls).toEqual([[EMAIL], [null]]);
+  });
+
+  it('started from a link, it is set once and the URL keeps it; going to a URL without it ends it', async () => {
+    const router = renderAt(`/dashboard?spoof=${EMAIL}`);
+    await settle();
+    expect(spoofUserEmail()).toBe(EMAIL);
+    expect(router.state.location.search).toMatchObject({ spoof: EMAIL });
+
+    act(() => router.history.push('/dashboard'));
+    await settle();
+    expect(spoofUserEmail()).toBeNull();
+    expect(router.state.location.search).not.toHaveProperty('spoof');
+    expect(setSpoof.mock.calls).toEqual([[EMAIL], [null]]);
   });
 });

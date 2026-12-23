@@ -101,7 +101,7 @@ describe('cleanupScanGate', () => {
     expect(bash('git push origin --delete stale')).toBeUndefined();
     expect(bash('git push origin :stale')).toBeUndefined();
     expect(bash('git push --tags')).toBeUndefined();
-    git('-C', repo, 'commit', '-q', '--allow-empty', '-m', 'unpushed-after-remote-test');
+    git('-C', repo, 'update-ref', '-d', 'refs/remotes/origin/main');
   });
 
   test('a commit chained before a push in one call is refused', () => {
