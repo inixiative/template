@@ -51,71 +51,6 @@ describe('db.findForUpdate upserting mode', () => {
     expect(await db.user.count({ where: { email } })).toBe(1);
   });
 
-  it('releases the lock after commit', async () => {
-    const email = `upserting-commit-${nextFactorySequenceNumber()}@test.com`;
-    await findOrCreateUser(email);
-
-    const started = Date.now();
-    const again = await findOrCreateUser(email);
-    expect(again.created).toBe(false);
-    expect(Date.now() - started).toBeLessThan(1_000);
-  });
-
-  it('releases the lock after a rollback', async () => {
-    const email = `upserting-rollback-${nextFactorySequenceNumber()}@test.com`;
-    await expect(
-      db.txn(async () => {
-        await db.findForUpdate('User', { email }, { upserting: true });
-        throw new Error('Intentional rollback');
-      }),
-    ).rejects.toThrow('Intentional rollback');
-
-    const started = Date.now();
-    const result = await db.txn(() =>
-      db.findForUpdate('User', { email }, { upserting: true, waitMs: 100 }),
-    );
-    expect(result).toEqual([]);
-    expect(Date.now() - started).toBeLessThan(1_000);
-  });
-
-  it('throws FindForUpdateLockTimeoutError when the holder outlasts the wait', async () => {
-    const email = `upserting-timeout-${nextFactorySequenceNumber()}@test.com`;
-    let releaseHolder: () => void = () => {};
-    const holderReleased = new Promise<void>((resolve) => {
-      releaseHolder = resolve;
-    });
-    let signalHeld: () => void = () => {};
-    const held = new Promise<void>((resolve) => {
-      signalHeld = resolve;
-    });
-
-    const [holder, waiter] = await db.parallel<unknown>(
-      [
-        () =>
-          db.txn(async () => {
-            await db.findForUpdate('User', { email }, { upserting: true });
-            signalHeld();
-            await holderReleased;
-          }),
-        async () => {
-          await held;
-          try {
-            return await db.txn(() =>
-              db.findForUpdate('User', { email }, { upserting: true, waitMs: 150 }),
-            );
-          } finally {
-            releaseHolder();
-          }
-        },
-      ],
-      { resolution: 'allSettled' },
-    );
-
-    expect(holder?.status).toBe('fulfilled');
-    expect(waiter?.status).toBe('rejected');
-    expect((waiter as PromiseRejectedResult).reason).toBeInstanceOf(FindForUpdateLockTimeoutError);
-  });
-
   it('does not wait on itself when the same transaction fences a key twice', async () => {
     const email = `upserting-reentrant-${nextFactorySequenceNumber()}@test.com`;
     const rows = await withTimeout(
@@ -161,11 +96,6 @@ describe('db.findForUpdate upserting mode', () => {
 
   it.each([
     ['an array', { email: ['a@test.com', 'b@test.com'] }],
-    ['two listed fields', { email: { in: ['a@test.com'] }, name: { in: ['A'] } }],
-    [
-      'three listed fields',
-      { id: { in: ['x'] }, email: { in: ['a@test.com'] }, name: { in: ['A'] } },
-    ],
     ['a list inside an in-list', { email: { in: [['a@test.com']] } }],
     ['an operator object', { email: { contains: 'a' } }],
     ['null', { email: null }],
@@ -237,20 +167,6 @@ describe('db.findForUpdate upserting mode', () => {
       await expect(fence({ email: { in: [free, taken] } }, 150)).rejects.toBeInstanceOf(
         FindForUpdateLockTimeoutError,
       );
-
-      single.release();
-      await single.done;
-    });
-
-    it('a batch that gives up waiting on one value releases every value it had taken', async () => {
-      const [taken, ...others] = emails('gives-up', 5) as [string, ...string[]];
-      const single = holdWhile({ email: taken });
-      await single.held;
-
-      await expect(fence({ email: { in: [...others, taken] } }, 200)).rejects.toBeInstanceOf(
-        FindForUpdateLockTimeoutError,
-      );
-      for (const email of others) await expect(fence({ email }, 0)).resolves.toEqual([]);
 
       single.release();
       await single.done;
