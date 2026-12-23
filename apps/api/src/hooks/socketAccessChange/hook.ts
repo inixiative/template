@@ -4,6 +4,7 @@
  * @partOf primitive:websockets
  * @uses infrastructure:prisma, infrastructure:redis
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   DbAction,
   db,
@@ -13,7 +14,6 @@ import {
   PERMISSION_RULES_MODELS,
   registerDbHook,
 } from '@template/db';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { uniq } from 'es-toolkit';
 import {
   changedPairs,

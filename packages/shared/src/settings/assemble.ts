@@ -4,6 +4,7 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   type AttributeValueType,
   decodeAttributeColumnValue,
@@ -18,7 +19,6 @@ import type {
   SettingTree,
 } from '@template/shared/settings/types';
 import { indexBy } from '@template/shared/utils/indexBy';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 
 export type RawSettingRow = {
   readonly id: string;

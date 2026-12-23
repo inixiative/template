@@ -27,6 +27,7 @@
 // missingComponentSlugs is a NOOP field for both models (packages/db registries/noopFields), so
 // the job's restamp neither writes an audit entry nor re-enters this hook.
 
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   DbAction,
   db,
@@ -42,7 +43,6 @@ import { log } from '@template/shared/logger';
 import { ConcurrencyType } from '@template/shared/utils';
 import { castArray } from '@template/shared/utils/castArray';
 import { indexBy } from '@template/shared/utils/indexBy';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { maskSensitiveAndOmitNoopFieldsForAudit } from '#/hooks/auditLog/utils';
 import {
   resolveComponentVersions,

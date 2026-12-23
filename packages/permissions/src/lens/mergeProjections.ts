@@ -4,9 +4,14 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { type Lens, type LensNarrowing, lensVisit, type Row } from '@inixiative/json-rules';
+import {
+  isEqualValue,
+  type Lens,
+  type LensNarrowing,
+  lensVisit,
+  type Row,
+} from '@inixiative/json-rules';
 import { modelHasId } from '@template/permissions/lens/modelHasId';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { uniqMap } from '@template/shared/utils/uniqMap';
 import { cloneDeep, isPlainObject, uniq } from 'es-toolkit';
 

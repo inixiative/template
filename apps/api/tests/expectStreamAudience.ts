@@ -1,4 +1,4 @@
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
+import { isEqualValue } from '@inixiative/json-rules';
 import type { StreamDefinition, StreamParams } from '@template/shared/ws';
 import { app } from '#/app';
 import { resolveOperationRoute } from '#/ws/operationRoute';

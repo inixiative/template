@@ -12,7 +12,7 @@
  *    via `export *`, namespace objects, default imports, `import()`, or `require()`), and any named
  *    `isEqual` import or re-export from `es-toolkit` or its subpaths. `es-toolkit`'s `isEqual`
  *    returns `false` for Prisma `[object Decimal]` and treats `Buffer` and `Uint8Array` as unequal;
- *    use `@template/shared/utils/isEqualValue` instead.
+ *    use `isEqualValue` from `@inixiative/json-rules` instead.
  */
 import ts from 'typescript';
 import {
@@ -36,7 +36,7 @@ const PACKAGE_DEPENDENCY_SECTIONS = [
 ] as const;
 
 const DIRECT_IS_EQUAL_DETAIL =
-  'direct es-toolkit `isEqual` fails on Prisma Decimal and Buffer/Uint8Array; use `@template/shared/utils/isEqualValue`';
+  'direct es-toolkit `isEqual` fails on Prisma Decimal and Buffer/Uint8Array; use `isEqualValue` from `@inixiative/json-rules`';
 const NAMED_ES_TOOLKIT_ONLY_DETAIL =
   'use named imports/re-exports from `es-toolkit` (no namespace, star, default, require, or dynamic imports) so the `isEqual` ban stays enforced';
 
@@ -260,7 +260,7 @@ applyExemptionsAndBaselineThenExit({
   violations,
   failureExplanationLines: [
     'Forbidden lodash, es-toolkit/compat, or direct es-toolkit isEqual usage found:',
-    '  Use named imports from es-toolkit core and `@template/shared/utils/isEqualValue` instead (docs/claude/STYLE.md).',
+    '  Use named imports from es-toolkit core and `isEqualValue` from `@inixiative/json-rules` instead (docs/claude/STYLE.md).',
   ],
   passMessage: 'No lodash, es-toolkit/compat, or direct es-toolkit isEqual usage found.',
 });

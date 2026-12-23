@@ -4,6 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses feature:email, feature:segment
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   assertRuleReferencesExist,
   type HookOptions,
@@ -15,7 +16,6 @@ import {
 import type { RuleReferenceSourceModel } from '@template/db/generated/client/enums';
 import type { RuleReference } from '@template/shared/rules';
 import { castArray } from '@template/shared/utils/castArray';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { compact, keyBy } from 'es-toolkit';
 import {
   isRuleReferenceSourceModel,

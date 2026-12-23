@@ -47,7 +47,7 @@
     "@inixiative/field-map": "^0.3.0",
     "@inixiative/globals": "^0.1.0",
     "@inixiative/json-rules": "^4.13.0",
-    "@inixiative/permissions": "^1.5.0",
+    "@inixiative/permissions": "^1.5.1",
     "@inixiative/prisma-ddl": "^0.4.0",
     "@inixiative/prisma-raw-where": "^0.2.2",
     "@prisma/adapter-pg": "^7.10.1",

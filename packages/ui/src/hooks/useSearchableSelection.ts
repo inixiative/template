@@ -5,8 +5,8 @@
  * @uses none
  */
 
+import { isEqualValue } from '@inixiative/json-rules';
 import { castArray } from '@template/shared/utils/castArray';
-import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import type {
   SearchableSelectOption,
   SearchableSelectProps,
