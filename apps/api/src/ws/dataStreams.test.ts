@@ -722,7 +722,10 @@ describe('data streams (real app)', () => {
       await websocketHandler.message(socket, openFrame(stream));
       sent.length = 0;
 
-      await withStreamRouteStatus(503, () => reauthorizeOpenSubscriptions());
+      await withStreamRouteStatus(503, async () => {
+        await reauthorizeOpenSubscriptions();
+        await waitFor(() => sent.length > 0);
+      });
 
       expect(sentFrames(sent)).toEqual([
         { type: 'error', action: 'open', stream, retryable: true },
@@ -735,10 +738,12 @@ describe('data streams (real app)', () => {
       await websocketHandler.message(socket, openFrame(stream));
       const probe = spyOn(app, 'request');
       try {
+        const probes = () =>
+          probe.mock.calls.filter(([input]) => String(input).endsWith('/contacts'));
         await Promise.all([reauthorizeOpenSubscriptions(), reauthorizeOpenSubscriptions()]);
-        expect(
-          probe.mock.calls.filter(([input]) => String(input).endsWith('/contacts')),
-        ).toHaveLength(1);
+        await waitFor(() => probes().length > 0);
+        await socket.data.queue.run(async () => {});
+        expect(probes()).toHaveLength(1);
       } finally {
         probe.mockRestore();
       }
@@ -747,6 +752,7 @@ describe('data streams (real app)', () => {
     it('evicts the connection when the re-authorization itself throws', async () => {
       const { socket, closeInfo } = connect(memberBearer);
       await websocketHandler.message(socket, openFrame(stream));
+      await socket.data.queue.run(async () => {});
       const run = spyOn(socket.data.queue, 'run').mockRejectedValue(
         new Error('re-authorization broke'),
       );
@@ -837,6 +843,7 @@ describe('data streams (real app)', () => {
           : Promise.resolve(new Response(null, { status: 403 }))) as never);
       try {
         await reauthorizeOpenSubscriptions();
+        await waitFor(() => sent.length >= 2);
       } finally {
         spy.mockRestore();
       }
