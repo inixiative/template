@@ -3,7 +3,6 @@ import type { IndexEntry } from '@inixiative/field-map';
 import {
   ATTRIBUTE_MODELS,
   attributeFieldsByModel,
-  attributeModelViolations,
   checkAttributeIndexes,
   isAttributeModel,
   validateAttributeModels,
@@ -12,7 +11,6 @@ import type { AttributeModelConfig } from '@template/db/lib/attributes/types';
 
 describe('validateAttributeModels (DMMF 5-column contract + required indexes)', () => {
   it('validates all registered ATTRIBUTE_MODELS against prismaMap', () => {
-    expect(attributeModelViolations()).toEqual([]);
     expect(() => validateAttributeModels()).not.toThrow();
   });
 
@@ -95,18 +93,19 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
       } as unknown as AttributeModelConfig,
     };
 
-    const violations = attributeModelViolations({ models: broken });
-    expect(violations.some((error) => error.includes('locatorField'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueTypeField'))).toBe(true);
-    expect(violations.some((error) => error.includes('resourceModelField'))).toBe(true);
-    expect(violations.some((error) => error.includes('disabledField'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueBoolean'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueText'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueNumber'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueDate'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueJson'))).toBe(true);
-    expect(() => validateAttributeModels({ models: broken })).toThrow(
-      /Invalid ATTRIBUTE_MODELS configuration/,
-    );
+    const validate = () => validateAttributeModels({ models: broken });
+    expect(validate).toThrow(/^Invalid ATTRIBUTE_MODELS configuration:\n/);
+    for (const field of [
+      'locatorField',
+      'valueTypeField',
+      'resourceModelField',
+      'disabledField',
+      'valueBoolean',
+      'valueText',
+      'valueNumber',
+      'valueDate',
+      'valueJson',
+    ])
+      expect(validate).toThrow(field);
   });
 });

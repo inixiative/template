@@ -11,7 +11,6 @@ export * from './parsing/unpackAttributeValue';
 export * from './registry';
 export * from './resolveAttributeTarget';
 export * from './types';
-export * from './validation/attributeModelViolations';
 export * from './validation/checkAttributeColumns';
 export * from './validation/checkAttributeIndexes';
 export * from './validation/validateAttributeModels';
