@@ -101,6 +101,7 @@ describe('IntegrationFamily', () => {
       const refused = await memberApp.fetch(
         post(`/api/v1/organization/${context.organization.id}/integrationFamilies`, {
           key: 'google',
+          name: 'Google',
         }),
       );
       expect(refused.status).toBe(403);

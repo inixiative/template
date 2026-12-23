@@ -8,7 +8,7 @@ import { hasModelColumn, hasToOneRelation } from '@inixiative/field-map';
 import type { Condition } from '@inixiative/json-rules';
 import { type ActionRule, orActionRules, ruleFieldEqualsValue } from '@inixiative/permissions';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { ownerAxisField } from '@template/db/registries/carriedOwnerKeys';
+import { ownerAxisField } from '@template/db/registries/ancestorOwnerKeys';
 import {
   type PolymorphicAxis,
   polymorphismConfigForModel,

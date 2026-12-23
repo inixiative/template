@@ -150,7 +150,6 @@ export {
   type ApplyWriteDataOptions,
   applyWriteDataOverPreviousRow,
 } from './utils/applyWriteDataOverPreviousRow';
-export { carryOwnerKeys } from './utils/carryOwnerKeys';
 // Type-safe delegate helpers (pass-the-delegate pattern)
 export {
   type AnyCrudDelegate,
@@ -175,6 +174,10 @@ export {
 export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
 export { fuzzyFieldFilter } from './utils/fuzzyFieldFilter';
 export { hasTrigramIndex } from './utils/hasTrigramIndex';
+export {
+  type AncestorOwnerLookup,
+  injectAncestorOwnerKeys,
+} from './utils/injectAncestorOwnerKeys';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
 export { isUniqueConstraintError } from './utils/isUniqueConstraintError';

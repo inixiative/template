@@ -101,7 +101,7 @@ describe('GET /api/admin/organization', () => {
     expect(data.some((org) => org.id === orgA.id)).toBe(false);
   });
 
-  it('filters by advanced search on specific field', async () => {
+  it('filters by an advanced search on one field', async () => {
     const response = await fetch(get('/api/admin/organization?searchFields[name]=Banana'));
     const { data } = await parseSuccessBody<ReadManyResponse>(response);
 
@@ -138,7 +138,7 @@ describe('GET /api/admin/organization', () => {
 
     expect(response.status).toBe(400);
     const { message } = await parseErrorBody(response);
-    expect(message).toContain('Invalid query parameters');
+    expect(message).toContain('does not exist on Organization');
   });
 
   it('filters by multiple valid searchFields', async () => {

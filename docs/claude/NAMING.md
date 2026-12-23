@@ -52,6 +52,7 @@ each word below has one meaning and every name uses it.
 | `register` | Adds something to a registry (a side effect) | `registerFactory`, `registerTestTracker` |
 | `define` | Declares a typed definition and returns it; registers nothing | `defineStream` |
 | `validate` | Throws when the input is wrong; never returns a problem. A function that returns the list of problems is named for the list (`conditionIssues`) | `validateWhereIsNotEmpty` |
+| `inject` | Writes derived columns onto a record in place | `injectAncestorOwnerKeys` |
 | `aToB` | Converts one shape to another | `stripeToUser` |
 | `read` | Route and controller names only | `organizationRead`, `readRoute` |
 | `resolve` | Picks one value from several sources by precedence | |
@@ -117,6 +118,8 @@ polymorphic slots and back-relations are under [Polymorphic Sides](#polymorphic-
 | Builder of a function or handler | `make<Thing>` | `makeError`, `makeJob`, `makeController` |
 
 The verb rules are in [Terminology](#terminology).
+
+**Simple search** is `?search=phil smith`: each word, in every searchable field. **Advanced search** is `?searchFields[name][contains]=phil`: this operator, on this field. Never "global", "combined", "free-text", "broad" or "specific". See [DATABASE.md § searchToPrismaWhere](DATABASE.md#searchtoprismawhere).
 
 ### Variables
 

@@ -4,9 +4,14 @@
  * @partOf primitive:shared
  * @uses none
  */
-export const RELATION_OPERATORS = ['some', 'every', 'none', 'is', 'isNot'] as const;
+export const TO_MANY_RELATION_OPERATORS = ['some', 'every', 'none'] as const;
+export const TO_ONE_RELATION_OPERATORS = ['is', 'isNot'] as const;
+export const RELATION_OPERATORS = [
+  ...TO_MANY_RELATION_OPERATORS,
+  ...TO_ONE_RELATION_OPERATORS,
+] as const;
 
-// Prisma's boolean combinators, used as bracket-query segments with INDEXED children
+// Prisma's boolean combinators, used as bracket-query segments with numbered groups
 // (`searchFields[AND][0][…]`) — siblings need indices because the record parse merges
 // repeated keys. Structural like the relation operators: they group, never name a field.
 // Order is not semantic, but the two differ where it counts: AND is associative with the
@@ -70,20 +75,11 @@ export type JsonFieldOperator = (typeof JSON_FIELD_OPERATORS)[number];
 export const isArrayFieldOperator = (op: string): op is ArrayFieldOperator =>
   (ARRAY_FIELD_OPERATORS as readonly string[]).includes(op);
 
-export const isFieldOperator = (op: string): op is FieldOperator =>
-  (FIELD_OPERATORS as readonly string[]).includes(op);
-
 export const isFieldReferenceOperator = (op: string): op is FieldReferenceOperator =>
   (FIELD_REFERENCE_OPERATORS as readonly string[]).includes(op);
 
 export const isRelationOperator = (op: string): op is RelationOperator =>
   (RELATION_OPERATORS as readonly string[]).includes(op);
-
-export const stripRelationOperators = (path: string): string =>
-  path
-    .split('.')
-    .filter((segment) => !isRelationOperator(segment))
-    .join('.');
 
 export const isCombinator = (op: string): op is CombinatorOperator =>
   (COMBINATOR_OPERATORS as readonly string[]).includes(op);

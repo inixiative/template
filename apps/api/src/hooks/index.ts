@@ -9,7 +9,7 @@ import { registerEmailTemplateSlugReservationHook } from '#/hooks/emailTemplateS
 import { registerEmailVersioningHook } from '#/hooks/emailVersioning/hook';
 import { registerEntitlementChangeRequestsHook } from '#/hooks/entitlementChangeRequests/hook';
 import { registerValidateEntitlementLensHook } from '#/hooks/entitlementLens/hook';
-import { registerCarriedOwnerKeysHook } from '#/hooks/falsePolymorphism/carriedOwnerKeysHook';
+import { registerAncestorOwnerKeysHook } from '#/hooks/falsePolymorphism/ancestorOwnerKeysHook';
 import { registerFileVersionNumberHook } from '#/hooks/fileVersionNumber/hook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
@@ -34,7 +34,7 @@ import { registerUserEmailContactHook } from '#/hooks/userEmailContact/hook';
 import { registerWebhookHook } from '#/hooks/webhooks/hook';
 
 export const registerHooks = () => {
-  registerCarriedOwnerKeysHook();
+  registerAncestorOwnerKeysHook();
   registerFullDelegateTakesNoRoleOrEntitlementsHook();
   registerValidateEntitlementLensHook();
   registerEntitlementChangeRequestsHook();
