@@ -541,12 +541,24 @@ describe('makeLock', () => {
     });
 
     it('stops on release', async () => {
-      const id = newId();
-      const lock = makeLock({ service: 's', identifier: id, ...fastOpts });
-      await lock.acquire();
+      let refreshes = 0;
+      const redis = stubRedis(async (...args) => {
+        if (isRefresh(args)) refreshes += 1;
+        return 1;
+      });
+      const lock = makeLock({
+        key: 'lock:test:stops-on-release',
+        redis,
+        ttlMs: 1_000,
+        heartbeatMs: 10,
+      });
+
+      expect(await lock.acquire()).toBe(true);
+      await waitFor(() => refreshes > 0);
       await lock.release();
-      await sleep(fastOpts.ttlMs + 50);
-      expect(await redisClient().get(keyFor(id))).toBeNull();
+      const refreshesAtRelease = refreshes;
+      await sleep(50);
+      expect(refreshes).toBe(refreshesAtRelease);
     });
   });
   describe('release', () => {

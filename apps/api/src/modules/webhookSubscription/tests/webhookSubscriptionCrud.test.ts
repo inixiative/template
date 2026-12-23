@@ -77,8 +77,17 @@ describe('WebhookSubscription CRUD', () => {
         ownerModel: 'Organization',
         organizationId: org.id,
       });
+      const { entity: member, context } = await createOrganizationUser(
+        { role: 'member' },
+        { organization: org },
+      );
+      const memberApp = createTestApp({
+        mockUser: context.user,
+        mockOrganizationUsers: [member],
+        mount: [(app) => app.route('/api/v1/webhookSubscription', webhookSubscriptionRouter)],
+      });
 
-      const response = await fetch(get(`/api/v1/webhookSubscription/${sub.id}`));
+      const response = await memberApp.fetch(get(`/api/v1/webhookSubscription/${sub.id}`));
       expect(response.status).toBe(200);
     });
 

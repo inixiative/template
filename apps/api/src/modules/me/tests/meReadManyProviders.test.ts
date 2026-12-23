@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
 import type { Organization, Space, User } from '@template/db/generated/client/client';
+import type { ProviderModel } from '@template/db/generated/client/enums';
 import {
   cleanupTouchedTables,
   createCustomerRelationship,
@@ -60,20 +61,28 @@ describe('GET /me/providers', () => {
     expect(data.some((p) => p.providerSpaceId === space.id)).toBe(true);
   });
 
-  it('filters by providerModel', async () => {
-    const response = await fetch(get('/api/v1/me/providers?providerModel=Space'));
-    const { data } = await parseSuccessBody<ReadManyProvidersResponse>(response);
+  it('filters by provider model and by provider space', async () => {
+    const asCustomerOf = async (provider: Organization | Space, providerModel: ProviderModel) =>
+      (
+        await createCustomerRelationship({
+          customerModel: 'User',
+          customerUserId: user.id,
+          providerModel,
+          [`provider${providerModel}Id`]: provider.id,
+        })
+      ).entity.id;
+    const { entity: otherSpace } = await createSpace();
+    const ofSpace = await asCustomerOf(space, 'Space');
+    const ofOtherSpace = await asCustomerOf(otherSpace, 'Space');
+    await asCustomerOf(org, 'Organization');
+    const idsMatching = async (query: string) => {
+      const response = await fetch(get(`/api/v1/me/providers?${query}`));
+      const { data } = await parseSuccessBody<ReadManyProvidersResponse>(response);
+      return data.map(({ id }) => id).sort();
+    };
 
-    expect(response.status).toBe(200);
-    expect(data.every((p) => p.providerModel === 'Space')).toBe(true);
-  });
-
-  it('filters by providerSpaceId', async () => {
-    const response = await fetch(get(`/api/v1/me/providers?providerSpaceId=${space.id}`));
-    const { data } = await parseSuccessBody<ReadManyProvidersResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.every((p) => p.providerSpaceId === space.id)).toBe(true);
+    expect(await idsMatching('providerModel=Space')).toEqual([ofSpace, ofOtherSpace].sort());
+    expect(await idsMatching(`providerSpaceId=${space.id}`)).toEqual([ofSpace]);
   });
 
   it('excludes providers for other users', async () => {
@@ -94,6 +103,6 @@ describe('GET /me/providers', () => {
     const { data } = await parseSuccessBody<ReadManyProvidersResponse>(response);
 
     expect(response.status).toBe(200);
-    expect(data.every((p) => p.customerUserId === user.id)).toBe(true);
+    expect(data).toEqual([]);
   });
 });

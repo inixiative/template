@@ -41,6 +41,34 @@ describe('POST /api/v1/batch/execute', () => {
     await cleanupTouchedTables(db);
   });
 
+  const headersSeenBySubrequest = async (headers: {
+    shared: Record<string, string>;
+    request: Record<string, string>;
+  }) => {
+    let seen = new Headers();
+    const probe = createTestApp({
+      mockUser: user,
+      mount: [
+        ...routers,
+        (app) =>
+          app.get('/api/v1/probe-headers', (c) => {
+            seen = c.req.raw.headers;
+            return c.json({ data: { ok: true } });
+          }),
+      ],
+    });
+    const response = await probe.fetch(
+      post('/api/v1/batch/execute', {
+        requests: [[{ method: 'GET', path: '/api/v1/probe-headers', headers: headers.request }]],
+        headers: headers.shared,
+        strategy: 'allowFailures',
+      }),
+    );
+    const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
+    expect(data.batch[0][0].status).toBe(200);
+    return seen;
+  };
+
   describe('Basic functionality', () => {
     it('executes multiple requests in parallel within one round', async () => {
       const response = await fetch(
@@ -123,42 +151,24 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[1][0].body.data.name).toBe(`After base-org-${seq} <<kept>>`);
     });
 
-    it('applies shared headers to all requests', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [[{ method: 'GET', path: '/api/v1/me' }]],
-          headers: { 'X-Custom-Header': 'test-value' },
-          strategy: 'allowFailures',
-        }),
-      );
+    it('lets a request header replace the shared one, whatever the case of either name', async () => {
+      const seen = await headersSeenBySubrequest({
+        shared: { 'X-Same-Case': 'shared', 'X-Other-Case': 'shared', 'X-Only-Shared': 'shared' },
+        request: { 'X-Same-Case': 'override', 'x-other-case': 'override' },
+      });
 
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch[0][0].status).toBe(200);
+      expect(seen.get('x-same-case')).toBe('override');
+      expect(seen.get('x-other-case')).toBe('override');
+      expect(seen.get('x-only-shared')).toBe('shared');
     });
 
-    it('allows request-specific headers to override shared headers', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'GET',
-                path: '/api/v1/me',
-                headers: { 'X-Custom': 'override' },
-              },
-            ],
-          ],
-          headers: { 'X-Custom': 'shared' },
-          strategy: 'allowFailures',
-        }),
-      );
+    it('sends every sub-request as JSON, whatever content type the caller names', async () => {
+      const seen = await headersSeenBySubrequest({
+        shared: { 'content-type': 'text/plain' },
+        request: { 'Content-Type': 'application/json', 'content-type': 'text/plain' },
+      });
 
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch[0][0].status).toBe(200);
+      expect(seen.get('content-type')).toBe('application/json');
     });
   });
 
@@ -196,7 +206,7 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[1][0].error).toBeDefined();
 
       const org = await db.organization.findFirst({ where: { slug: successSlug } });
-      expect(org).toBeDefined();
+      expect(org).not.toBeNull();
     });
   });
 
@@ -344,62 +354,31 @@ describe('POST /api/v1/batch/execute', () => {
     });
 
     it('strips authentication and spoof headers from sub-requests and sharedHeaders', async () => {
-      let seenHeaders: Record<string, string | undefined> = {};
-      const headerHarness = createTestApp({
-        mockUser: user,
-        mount: [
-          ...routers,
-          (app) =>
-            app.get('/api/v1/probe-headers', (c) => {
-              seenHeaders = {
-                authorization: c.req.header('authorization'),
-                cookie: c.req.header('cookie'),
-                spoof: c.req.header('x-spoof-user-email'),
-                forwarded: c.req.header('x-forwarded-for'),
-                edgeIp: c.req.header('fly-client-ip'),
-                custom: c.req.header('x-custom-safe'),
-              };
-              return c.json({ data: { ok: true } });
-            }),
-        ],
-      });
-
-      const response = await withEnv({ CLIENT_IP_HEADER: 'fly-client-ip' }, () =>
-        headerHarness.fetch(
-          post('/api/v1/batch/execute', {
-            headers: {
-              Authorization: 'Bearer stolen',
-              Cookie: 'session=stolen',
-              'Fly-Client-IP': '198.51.100.42',
-              'X-Custom-Safe': 'kept',
-            },
-            requests: [
-              [
-                {
-                  method: 'GET',
-                  path: '/api/v1/probe-headers',
-                  headers: {
-                    'X-Spoof-User-Email': 'victim@example.com',
-                    'X-Forwarded-For': '127.0.0.1',
-                    'Fly-Client-IP': '198.51.100.99',
-                  },
-                },
-              ],
-            ],
-            strategy: 'allowFailures',
-          }),
-        ),
+      const seen = await withEnv({ CLIENT_IP_HEADER: 'fly-client-ip' }, () =>
+        headersSeenBySubrequest({
+          shared: {
+            Authorization: 'Bearer stolen',
+            Cookie: 'session=stolen',
+            'Fly-Client-IP': '198.51.100.42',
+            'X-Custom-Safe': 'kept',
+          },
+          request: {
+            'X-Spoof-User-Email': 'victim@example.com',
+            'X-Forwarded-For': '127.0.0.1',
+            'Fly-Client-IP': '198.51.100.99',
+          },
+        }),
       );
 
-      expect(response.status).toBe(200);
-      expect(seenHeaders).toEqual({
-        authorization: undefined,
-        cookie: undefined,
-        spoof: undefined,
-        forwarded: undefined,
-        edgeIp: undefined,
-        custom: 'kept',
-      });
+      for (const stripped of [
+        'authorization',
+        'cookie',
+        'x-spoof-user-email',
+        'x-forwarded-for',
+        'fly-client-ip',
+      ])
+        expect(seen.get(stripped)).toBeNull();
+      expect(seen.get('x-custom-safe')).toBe('kept');
     });
 
     it('refuses the whole batch when it calls Better Auth', async () => {

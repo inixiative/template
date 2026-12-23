@@ -207,6 +207,22 @@ describe('artifact routes', () => {
     const edge = await placeDraftsInShared();
     expect(edge.readAccess).toBe('inherit');
     expect(edge.operateAccess).toBe('inherit');
+
+    expect((await place(memberFetch, shared, drafts)).status).toBe(403);
+
+    const viewed = await createFolder(
+      adminFetch,
+      `/api/v1/organization/${organization.id}/artifacts`,
+    );
+    const grant = await adminFetch(
+      post(`/api/v1/artifact/${viewed.id}/artifactPermissions`, {
+        granteeModel: 'User',
+        granteeUserId: member.id,
+        role: 'viewer',
+      }),
+    );
+    expect(grant.status).toBe(201);
+    expect((await place(memberFetch, drafts, viewed)).status).toBe(403);
   });
 
   it("a viewer-role token cannot use its user's owner grant", async () => {
@@ -275,9 +291,6 @@ describe('artifact routes', () => {
   });
 
   it('refuses a same-owner edge or placement visibility update when the caller lacks manage on the artifact', async () => {
-    // member has operate (member) on shared and admin (manage) on drafts -> cannot place shared into drafts
-    expect((await place(memberFetch, shared, drafts)).status).toBe(403);
-
     // Privilege escalation regression: member has viewer on secretDoc and admin on drafts -> cannot place or PATCH secretDoc in drafts
     const secretDoc = await createFolder(
       adminFetch,

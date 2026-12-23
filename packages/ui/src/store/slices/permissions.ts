@@ -39,18 +39,14 @@ export const createPermissionsSlice: StateCreator<AppStore, [], [], PermissionsS
         }));
       },
       installPermissionsForUser: async (me: UserWithRelations) => {
-        const { permix } = get().permissions;
-        await permix.setup([], { replace: true });
+        const permix = createPermissions();
         permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.User, me));
-        if (isSuperadmin(me)) {
-          permix.setSuperadmin(true);
-          return;
-        }
-
+        permix.setSuperadmin(isSuperadmin(me));
         await applyPermissions(
           permix,
           permissionsOfUser(me.id, me.organizationUsers ?? [], me.spaceUsers ?? []),
         );
+        set((state) => ({ permissions: { ...state.permissions, permix } }));
       },
     },
   };
