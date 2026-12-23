@@ -167,7 +167,7 @@ export const Table = <T,>({
         {/* Infinite scroll sentinel + loading indicator */}
         {infiniteScroll && (
           <>
-            <div ref={sentinelRef} aria-hidden="true" />
+            <div key={data.length} ref={sentinelRef} aria-hidden="true" />
             {infiniteScroll.isLoading && (
               <div className="flex items-center justify-center py-4 text-muted-foreground">
                 <Icon icon="lucide:loader-2" className="h-4 w-4 animate-spin mr-2" />
