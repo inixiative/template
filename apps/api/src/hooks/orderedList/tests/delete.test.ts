@@ -3,6 +3,7 @@ import { db, unregisterDbHook } from '@template/db';
 import { ContactType } from '@template/db/generated/client/enums';
 import { createUser } from '@template/db/test';
 import {
+  createEmailContact,
   createPhoneContact,
   fetchContactPositionsIncludingDeleted,
   fetchNotDeletedContactPositions,
@@ -142,7 +143,7 @@ describe('hard delete', () => {
 });
 
 describe('multi-scope isolation — bulk soft-delete', () => {
-  it('deleting across two owners compacts each list independently', async () => {
+  it('deleting across two owners and two types compacts each list independently', async () => {
     const { entity: u1 } = await createUser();
     const { entity: u2 } = await createUser();
     const a1 = await createPhoneContact(u1.id);
@@ -150,13 +151,18 @@ describe('multi-scope isolation — bulk soft-delete', () => {
     const b2 = await createPhoneContact(u2.id);
     await createPhoneContact(u2.id);
     await createPhoneContact(u2.id); // u2: [1,2,3]
+    const u1Email = await createEmailContact(u1.id);
+    await createEmailContact(u1.id);
 
     await db.contact.updateManyAndReturn({
-      where: { id: { in: [a1.id, b2.id] } },
+      where: { id: { in: [a1.id, b2.id, u1Email.id] } },
       data: { deletedAt: new Date() },
     });
 
     expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1]);
+    expect(positions(await fetchNotDeletedContactPositions(u1.id, ContactType.email))).toEqual([
+      1, 2,
+    ]);
     expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1, 2]);
   });
 });
@@ -164,7 +170,7 @@ describe('multi-scope isolation — bulk soft-delete', () => {
 describe('multi-scope isolation — deleteMany', () => {
   beforeEach(() => unregisterDbHook('preventHardDelete'));
 
-  it('deleting across two owners compacts each list independently', async () => {
+  it('deleting across two owners and two types compacts each list independently', async () => {
     const { entity: u1 } = await createUser();
     const { entity: u2 } = await createUser();
     await createPhoneContact(u1.id);
@@ -173,10 +179,15 @@ describe('multi-scope isolation — deleteMany', () => {
     await createPhoneContact(u2.id);
     const b2 = await createPhoneContact(u2.id);
     await createPhoneContact(u2.id);
+    const u1Email = await createEmailContact(u1.id);
+    await createEmailContact(u1.id);
 
-    await db.contact.deleteMany({ where: { id: { in: [b1.id, b2.id] } } });
+    await db.contact.deleteMany({ where: { id: { in: [b1.id, b2.id, u1Email.id] } } });
 
     expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1, 2]);
+    expect(positions(await fetchNotDeletedContactPositions(u1.id, ContactType.email))).toEqual([
+      1, 2,
+    ]);
     expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1, 2]);
   });
 });

@@ -58,11 +58,13 @@ describe('maskSensitiveFieldsInPayload', () => {
       userId: '1',
       account: { password: 'secret', email: 'a@b.c' },
       items: [{ keyHash: 'h' }],
+      provider: { encryptedSecrets: 'cipher' },
     };
     const result = maskSensitiveFieldsInPayload(payload);
     expect(result.account.password).toBe('[MASKED]');
     expect(result.account.email).toBe('a@b.c');
     expect(result.items[0].keyHash).toBe('[MASKED]');
+    expect(result.provider.encryptedSecrets).toBe('[MASKED]');
     expect(result.userId).toBe('1');
   });
 });

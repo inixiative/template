@@ -99,32 +99,40 @@ describe('tagOwnerCategory hook', () => {
     expect(tag.entity.organizationId).toBe(org.id);
   });
 
-  describe('updateManyAndReturn', () => {
-    const createUserTags = async (count: number) => {
-      const { entity: user } = await createUser();
-      const cat = await createTagCategory({ ownerModel: TagOwnerModel.User }, { user });
-      const tags = [];
-      for (let i = 0; i < count; i++) {
-        const tag = await createTag(
-          { name: tagName('bulk'), ownerModel: TagOwnerModel.User, resources: [] },
-          { user, tagCategory: cat.entity },
-        );
-        tags.push(tag.entity);
-      }
-      return { user, category: cat.entity, tags };
-    };
+  it('refuses moving several tags at once to another category (422)', async () => {
+    const { entity: user } = await createUser();
+    const { entity: tagCategory } = await createTagCategory(
+      { ownerModel: TagOwnerModel.User },
+      { user },
+    );
+    const target = await createTagCategory({ ownerModel: TagOwnerModel.User }, { user });
+    for (const name of [tagName('bulk'), tagName('bulk')])
+      await createTag(
+        { name, ownerModel: TagOwnerModel.User, resources: [] },
+        { user, tagCategory },
+      );
+    const move = async () =>
+      db.tag.updateManyAndReturn({
+        where: { userId: user.id },
+        data: { tagCategoryId: target.entity.id },
+      });
+    await expect(move()).rejects.toThrow(/Tag\.tagCategoryId cannot change after create/);
+    expect(await db.tag.count({ where: { tagCategoryId: tagCategory.id } })).toBe(2);
+  });
 
-    it('refuses moving multiple tags to another category (422)', async () => {
-      const { user, category, tags } = await createUserTags(2);
-      const target = await createTagCategory({ ownerModel: TagOwnerModel.User }, { user });
-      const move = async () =>
-        db.tag.updateManyAndReturn({
-          where: { userId: user.id },
-          data: { tagCategoryId: target.entity.id },
-        });
-      await expect(move()).rejects.toThrow(/Tag\.tagCategoryId cannot change after create/);
-      const unchanged = await db.tag.findMany({ where: { id: { in: tags.map((t) => t.id) } } });
-      expect(unchanged.every((t) => t.tagCategoryId === category.id)).toBe(true);
-    });
+  it('cascades a user soft delete to its tags and tag categories', async () => {
+    const { entity: user } = await createUser();
+    const { entity: tagCategory } = await createTagCategory(
+      { ownerModel: TagOwnerModel.User },
+      { user },
+    );
+    const { entity: tag } = await createTag(
+      { name: tagName('cascade'), ownerModel: TagOwnerModel.User, resources: [] },
+      { user, tagCategory },
+    );
+    await db.user.update({ where: { id: user.id }, data: { deletedAt: new Date() } });
+
+    expect(await db.tag.findUnique({ where: { id: tag.id } })).toBeNull();
+    expect(await db.tagCategory.findUnique({ where: { id: tagCategory.id } })).toBeNull();
   });
 });

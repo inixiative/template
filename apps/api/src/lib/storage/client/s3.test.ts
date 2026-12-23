@@ -90,7 +90,7 @@ describe('s3 storage adapter', () => {
     expect(resp.status).toBeGreaterThanOrEqual(400);
   });
 
-  it('putObject, fetchObjectBytesOrThrow, fetchObjectSha256OrThrow, and presignGet response headers work end to end', async () => {
+  it('putObject, headObject, fetchObjectBytesOrThrow, fetchObjectSha256OrThrow, copyObject and presignGet response headers work end to end', async () => {
     const key = `${testPrefix}/with spaces/hello.txt`;
     const bytes = new TextEncoder().encode('sha-check-payload');
     await storage.putObject({ bucket: 'user', key, body: bytes, contentType: 'text/plain' });

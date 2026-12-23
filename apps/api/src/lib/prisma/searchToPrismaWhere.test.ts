@@ -1333,7 +1333,7 @@ describe('searchToPrismaWhere', () => {
           filterLens: contactLens,
           searchFields: { 'organization.updatedAt': { gt: { $field: 'createdAt' } } },
         }),
-      ).toThrow(/Invalid search field|not searchable/);
+      ).toThrow(/Invalid search field/);
 
       // Json field (top-level and nested inside a Json filter object)
       expect(() =>

@@ -238,4 +238,29 @@ describe('ws pubsub (redis round trip)', () => {
 
     expect(handle.sent).toEqual([]);
   });
+
+  it('counts a per-recipient stream per user, so an append for one user is no gap for another', async () => {
+    const alice = createTestSocket({ connectionId: 'pubsub-seq-alice', userId: 'alice' });
+    const bob = createTestSocket({ connectionId: 'pubsub-seq-bob', userId: 'bob' });
+    for (const { socket } of [alice, bob]) {
+      addConnection(socket);
+      subscribeToStream(socket, 'pubsub:per-user');
+    }
+
+    await appendToStream('pubsub:per-user', { type: 'upsert', payload: { n: 1 } }, [
+      'alice',
+      'bob',
+    ]);
+    await appendToStream('pubsub:per-user', { type: 'upsert', payload: { n: 2 } }, ['alice']);
+    await appendToStream('pubsub:per-user', { type: 'upsert', payload: { n: 3 } }, [
+      'alice',
+      'bob',
+    ]);
+    await waitFor(() => alice.sent.length === 3 && bob.sent.length === 2);
+
+    const seqs = (sent: string[]) => sentFrames(sent).map((frame) => frame.seq as number);
+    const consecutive = (numbers: number[]) => numbers.map((seq) => seq - (numbers[0] as number));
+    expect(consecutive(seqs(alice.sent))).toEqual([0, 1, 2]);
+    expect(consecutive(seqs(bob.sent))).toEqual([0, 1]);
+  });
 });

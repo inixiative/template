@@ -216,14 +216,16 @@ describe('sendWebhook handler', () => {
       expect(events[0]?.error).toBe(`HTTP ${status}: ${statusText}`);
     });
 
-    it('throws on a network failure before the last attempt', async () => {
+    it('throws on a network failure before the last attempt, and records its error', async () => {
       refuseConnection();
       const sub = await createSubscription();
 
       await expect(deliver(attempt(2), sub.id)).rejects.toThrow('Connection refused');
 
       const events = await eventsOf(sub.id);
-      expect(events.map((event) => [event.status, event.httpStatus])).toEqual([['retrying', null]]);
+      expect(events.map((event) => [event.status, event.httpStatus, event.error])).toEqual([
+        ['retrying', null, 'Connection refused'],
+      ]);
     });
 
     it('records the final outcome on the last attempt: unreachable, and the job completes', async () => {

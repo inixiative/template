@@ -2,6 +2,25 @@ import { describe, expect, it } from 'bun:test';
 import { buildFilterQuery, type FilterMap } from '@template/ui/lib/buildFilterQuery';
 
 describe('buildFilterQuery', () => {
+  it('emits no keys when state is empty', () => {
+    expect(Object.keys(buildFilterQuery('', [], {}, []))).toEqual([]);
+  });
+
+  it('search + filter + orderBy all present', () => {
+    expect(
+      buildFilterQuery(
+        'acme',
+        ['name'],
+        { status: { operator: 'in', value: ['sent', 'approved'] } },
+        [{ field: 'createdAt', direction: 'desc' }],
+      ),
+    ).toEqual({
+      search: 'acme',
+      'searchFields[status][in]': ['sent', 'approved'],
+      orderBy: ['createdAt:desc'],
+    });
+  });
+
   it('serializes plain field filters into bracket keys', () => {
     const query = buildFilterQuery('', [], { status: { operator: 'in', value: ['active'] } }, []);
     expect(query).toEqual({ 'searchFields[status][in]': 'active' });
@@ -205,10 +224,6 @@ describe('buildFilterQuery', () => {
 });
 
 describe('buildFilterQuery — search', () => {
-  it('emits no keys when state is empty', () => {
-    expect(Object.keys(buildFilterQuery('', [], {}, []))).toEqual([]);
-  });
-
   it('forwards the raw term as the top-level search param (BE fans it out)', () => {
     expect(buildFilterQuery('foo', ['name', 'email'], {}, [])).toEqual({ search: 'foo' });
   });
@@ -282,21 +297,6 @@ describe('buildFilterQuery — orderBy', () => {
         { field: 'organizationUser.role', direction: 'asc' },
       ]),
     ).toEqual({ orderBy: ['createdAt:desc', 'organizationUser.role:asc'] });
-  });
-
-  it('search + filter + orderBy all present', () => {
-    expect(
-      buildFilterQuery(
-        'acme',
-        ['name'],
-        { status: { operator: 'in', value: ['sent', 'approved'] } },
-        [{ field: 'createdAt', direction: 'desc' }],
-      ),
-    ).toEqual({
-      search: 'acme',
-      'searchFields[status][in]': ['sent', 'approved'],
-      orderBy: ['createdAt:desc'],
-    });
   });
 });
 
