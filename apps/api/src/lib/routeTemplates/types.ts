@@ -19,6 +19,27 @@ export type RequestRefinement = {
   bivarianceHack(value: unknown, ctx: z.RefinementCtx): void | Promise<void>;
 }['bivarianceHack'];
 
+export type RouteOperation = 'create' | 'read' | 'update' | 'delete' | 'action';
+
+export type HasId<T extends RouteArgs, O extends RouteOperation> = T['skipId'] extends true
+  ? false
+  : T['submodel'] extends string
+    ? true
+    : T['many'] extends true
+      ? false
+      : O extends 'create'
+        ? false
+        : true;
+
+export type ResolvedRouteArgs<
+  T extends RouteArgs = RouteArgs,
+  O extends RouteOperation = RouteOperation,
+> = Omit<T, 'skipId'> & {
+  operation: O;
+  operationId: string;
+  hasId: HasId<T, O>;
+};
+
 export type RouteForbid = {
   tokens?: boolean;
   jwt?: boolean;

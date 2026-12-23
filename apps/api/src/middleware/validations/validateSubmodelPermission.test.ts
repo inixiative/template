@@ -525,7 +525,7 @@ describe('validateSubmodelPermission on a route with no submodel is a configurat
       responseSchema: z.object({}),
     });
     const context = {
-      get: (key: string) => (key === 'routeConfig' ? route : undefined),
+      get: (key: string) => (key === 'routeArgs' ? route : undefined),
     } as unknown as Parameters<ReturnType<typeof validateSubmodelPermission>>[0];
     await expect(validateSubmodelPermission('read')(context, async () => {})).rejects.toThrow(
       'pseudoRecordOfSubmodel needs a route with a model submodel',

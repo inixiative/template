@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { z } from '@hono/zod-openapi';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
+import { resolveRouteArgs } from '#/lib/routeTemplates/utils/resolveRouteArgs';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
 import { validateRoute } from '#/lib/routeTemplates/utils/validateRoute';
 import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
@@ -9,13 +10,17 @@ import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin'
 import { Modules } from '#/modules/modules';
 
 const routeAuthorizationMiddlewareFor = (args: Partial<RouteArgs>) =>
-  routeAuthorizationMiddleware({ model: Modules.organization, ...args });
+  routeAuthorizationMiddleware(resolveRouteArgs('read', { model: Modules.organization, ...args }));
 
 const validateRouteFor = (
   args: Partial<RouteArgs>,
   operationId = 'organizationRead',
   skipId = true,
-) => validateRoute({ model: Modules.organization, ...args }, { operationId, skipId });
+) =>
+  validateRoute({
+    ...resolveRouteArgs('read', { model: Modules.organization, skipId, ...args }),
+    operationId,
+  });
 
 describe('routeAuthorizationMiddleware', () => {
   it('returns one validator middleware for permission', () => {

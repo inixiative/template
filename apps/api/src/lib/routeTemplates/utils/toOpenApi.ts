@@ -6,7 +6,7 @@
  */
 import type { RouteConfig } from '@hono/zod-openapi';
 import { omit } from 'lodash-es';
-import type { RouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
+import type { ResolvedRouteArgs, RouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
 import {
   AUTHORIZATION_KEYS,
   AUTHORIZATION_OPENAPI_EXTENSIONS,
@@ -14,7 +14,7 @@ import {
 } from '#/lib/routeTemplates/utils/routeAuthorization';
 import { selfAuthorizedRoutes } from '#/modules/selfAuthorizedRoutes';
 
-type BuilderOnlyKey = Exclude<keyof RouteArgs, keyof RouteConfig>;
+type BuilderOnlyKey = Exclude<keyof RouteArgs | keyof ResolvedRouteArgs, keyof RouteConfig>;
 type ForbidKey = keyof RouteForbid;
 
 const FORBID_OPENAPI_EXTENSIONS = {
@@ -55,6 +55,8 @@ const BUILDER_ONLY_MAP = {
   authenticated: true,
   public: true,
   selfAuthorized: true,
+  operation: true,
+  hasId: true,
 } satisfies Record<BuilderOnlyKey, true>;
 
 const BUILDER_ONLY_KEYS = Object.keys(BUILDER_ONLY_MAP) as readonly BuilderOnlyKey[];

@@ -5,25 +5,21 @@
  * @uses primitive:authz
  */
 import { castArray } from 'lodash-es';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
-import type { RouteValidationSetup } from '#/lib/routeTemplates/utils/validateRoute';
 
-export const validateDeferredCreateRoute = (
-  args: RouteArgs,
-  { operationId, skipId }: RouteValidationSetup,
-): void => {
-  if (args.permission === 'create' && (args.submodel || !skipId)) {
+export const validateDeferredCreateRoute = (routeArgs: ResolvedRouteArgs): void => {
+  if (routeArgs.permission === 'create' && (routeArgs.submodel || routeArgs.hasId)) {
     throw new Error(
-      `${operationId}: permission 'create' cannot be checked on a loaded record; use submodelPermission`,
+      `${routeArgs.operationId}: permission 'create' cannot be checked on a loaded record; use submodelPermission`,
     );
   }
 
-  if (!deferredCreateAuthorization({ ...args, operationId })) return;
+  if (!deferredCreateAuthorization(routeArgs)) return;
 
-  if (args.middleware && castArray(args.middleware).length > 0) {
+  if (routeArgs.middleware && castArray(routeArgs.middleware).length > 0) {
     throw new Error(
-      `${operationId}: deferred create routes cannot declare route middleware (it would run before post-validation create authorization)`,
+      `${routeArgs.operationId}: deferred create routes cannot declare route middleware (it would run before post-validation create authorization)`,
     );
   }
 };

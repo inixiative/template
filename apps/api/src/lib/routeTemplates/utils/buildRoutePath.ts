@@ -5,23 +5,16 @@
  * @uses none
  */
 import pluralize from 'pluralize';
+import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 
-type BuildRoutePathArgs = {
-  submodel?: string;
-  action?: string;
-  skipId?: boolean;
-  many?: boolean;
-  operation?: 'create' | 'read' | 'update' | 'delete' | 'action';
-};
-
-export const buildRoutePath = (args: BuildRoutePathArgs): string => {
-  const { submodel, action, skipId = false, many = false, operation } = args;
+export const buildRoutePath = (
+  routeArgs: Pick<ResolvedRouteArgs, 'hasId' | 'submodel' | 'action' | 'many' | 'operation'>,
+): string => {
+  const { hasId, submodel, action, many = false, operation } = routeArgs;
 
   const parts: string[] = [''];
 
-  // Need {id} when: submodel (need parent) OR single-item operation (not create, not many)
-  const needsId = !skipId && (submodel || (!many && operation !== 'create'));
-  if (needsId) {
+  if (hasId) {
     parts.push('{id}');
   }
 
