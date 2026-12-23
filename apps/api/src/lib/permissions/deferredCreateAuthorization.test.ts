@@ -228,6 +228,12 @@ describe('deferred create authorization', () => {
               where: { field: 'locale', operator: Operator.equals, value: 'en' },
               actions: { create: true },
             }),
+            toEntitlementInput({
+              resource: 'db:EmailComponent',
+              anchor: { resource: 'db:Organization', id: org.id, path: 'organization' },
+              where: { field: 'locale', operator: Operator.equals, value: 'en' },
+              actions: { create: true },
+            }),
           ],
         },
         { organization: org },
@@ -263,6 +269,31 @@ describe('deferred create authorization', () => {
         ),
       );
       expect(frenchCreate.status).toBe(403);
+
+      const omittedLocaleComponentCreate = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailComponents`,
+          {
+            slug: `default-component-${seq}`,
+            mjml: '<mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-section>',
+          },
+          headers,
+        ),
+      );
+      expect(omittedLocaleComponentCreate.status).toBe(201);
+
+      const frenchComponentCreate = await app.request(
+        post(
+          `/api/v1/organization/${org.id}/emailComponents`,
+          {
+            slug: `french-component-${seq}`,
+            locale: 'fr',
+            mjml: '<mj-section><mj-column><mj-text>Bonjour</mj-text></mj-column></mj-section>',
+          },
+          headers,
+        ),
+      );
+      expect(frenchComponentCreate.status).toBe(403);
 
       const omittedLocalePreview = await app.request(
         post(

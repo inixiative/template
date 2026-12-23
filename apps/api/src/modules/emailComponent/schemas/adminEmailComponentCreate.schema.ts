@@ -18,9 +18,10 @@ export const adminEmailComponentCreateBodySchema = EmailComponentScalarInputSche
   spaceId: true,
   userId: true,
 })
-  .partial({ locale: true, inheritToSpaces: true })
+  .partial({ inheritToSpaces: true })
   .extend({
     slug: z.string().regex(SLUG_PATTERN),
+    locale: z.string().default('en'),
     ownerModel: EmailComponentScalarSchema.shape.ownerModel.default('default'),
   })
   .openapi('AdminEmailComponentCreateBody');
