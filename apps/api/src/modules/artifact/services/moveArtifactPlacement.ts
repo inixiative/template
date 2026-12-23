@@ -8,6 +8,7 @@ import { db } from '@template/db';
 import type { ArtifactPlacement } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions/client';
 import { makeError } from '#/lib/errors';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import {
   fetchOwnerRootArtifactOrThrow,
   sameArtifactOwner,
@@ -18,10 +19,7 @@ import {
   withLockedPlacement,
 } from '#/modules/artifact/services/artifactPlacementUtils';
 import type { PlacementAccessInput } from '#/modules/artifact/validations/validatePlacementAccess';
-import {
-  validatePlacementDeletable,
-  validatePlacementPermissions,
-} from '#/modules/artifact/validations/validatePlacementPermissions';
+import { validatePlacementPermissions } from '#/modules/artifact/validations/validatePlacementPermissions';
 
 type MoveArtifactPlacementInput = PlacementAccessInput & {
   targetContainerArtifactId?: string;
@@ -38,7 +36,7 @@ export const moveArtifactPlacement = async (
     fetchArtifactOrThrow(placement.containerArtifactId),
   ]);
   await validatePlacementPermissions(permix, artifact, sourceContainer, 'delete');
-  await validatePlacementDeletable(permix, placement);
+  await validateRecordPermission(permix, 'artifactPlacement', placement, 'delete');
 
   const targetContainer =
     targetContainerArtifactId !== undefined
@@ -63,7 +61,7 @@ export const moveArtifactPlacement = async (
     async ({ current, lockedArtifact, lockedContainer: lockedSource, locked }) => {
       const lockedTarget = locked.get(targetContainer.id)!;
       await validatePlacementPermissions(permix, lockedArtifact, lockedSource, 'delete');
-      await validatePlacementDeletable(permix, current);
+      await validateRecordPermission(permix, 'artifactPlacement', current, 'delete');
       await validatePlacementPermissions(permix, lockedArtifact, lockedTarget, 'create', access);
       const resolvedAccess = await validatePlacementTarget(lockedArtifact, lockedTarget, access);
       return db.artifactPlacement.update({
