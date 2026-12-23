@@ -84,7 +84,7 @@
     "@iconify-json/simple-icons": "^1.2.107",
     "@iconify/utils": "^3.1.8",
     "@inixiative/atlas": "^0.6.0",
-    "@inixiative/config": "^0.5.314",
+    "@inixiative/config": "^0.5.316",
     "@mendable/firecrawl-js": "^4.61.0",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/router-generator": "^1.169.1",
