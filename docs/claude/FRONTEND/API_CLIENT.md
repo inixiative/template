@@ -288,9 +288,11 @@ const sentinelRef = useInfiniteScrollTrigger({
 
 <div>
   {items.map(item => <Card key={item.id} />)}
-  <div ref={sentinelRef} />
+  {hasMore && <div key={items.length} ref={sentinelRef} />}
 </div>
 ```
+
+An IntersectionObserver reports a change only, so a sentinel that stays in view (a short page on a tall screen) would never load the next page. The `key` and the `hasMore` condition give it a new sentinel after each page that added items and when more items appear. `Table` does this itself.
 
 ### State Persistence
 
@@ -362,7 +364,7 @@ Run from `packages/ui` (requires `bunfig.toml` for happy-dom preload):
 cd packages/ui && bun run test
 ```
 
-Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `queryCapabilitiesFromOpenApi.test.ts`, `buildFilterQuery.test.ts`, `dataStatePersistence.test.ts`, `useInfiniteDataQuery.test.ts`, `useInfiniteScrollTrigger.test.ts`, `Pagination.test.ts`, `useOptimisticMutation.test.ts`, `makeAuthenticatedApiFetch.test.ts`, `masterData.test.tsx`, `fetchBatchResults.test.ts`; `prefetchBatchQueries.test.ts`; the SDK's `batchQuery` in `packages/sdk/src/batch/batchQuery.test.ts`; bracket encoding in `@template/shared/bracketQuery`.
+Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `queryCapabilitiesFromOpenApi.test.ts`, `buildFilterQuery.test.ts`, `dataStatePersistence.test.ts`, `useInfiniteDataQuery.test.ts`, `useInfiniteScrollTrigger.test.ts`, `Pagination.test.tsx`, `useOptimisticMutation.test.ts`, `makeAuthenticatedApiFetch.test.ts`, `masterData.test.tsx`, `fetchBatchResults.test.ts`; `prefetchBatchQueries.test.ts`; the SDK's `batchQuery` in `packages/sdk/src/batch/batchQuery.test.ts`; bracket encoding in `@template/shared/bracketQuery`.
 
 ## Key Files
 

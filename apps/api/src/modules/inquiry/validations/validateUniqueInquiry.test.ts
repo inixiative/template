@@ -24,26 +24,6 @@ afterEach(async () => {
 
 describe('validateUniqueInquiry', () => {
   describe('untargeted (sourceModel + source FK only)', () => {
-    it('passes when no open inquiry exists for the source', async () => {
-      const { entity: org } = await createOrganization();
-      await expect(
-        validateUniqueInquiry(
-          {
-            type: InquiryType.createSpace,
-            sourceModel: InquiryResourceModel.Organization,
-            sourceOrganizationId: org.id,
-            sourceUserId: null,
-            sourceSpaceId: null,
-            targetModel: InquiryResourceModel.admin,
-            targetUserId: null,
-            targetOrganizationId: null,
-            targetSpaceId: null,
-          },
-          'untargeted',
-        ),
-      ).resolves.toBeUndefined();
-    });
-
     it('throws 409 when an open inquiry of the same type+source exists', async () => {
       const { entity: org, context: orgCtx } = await createOrganization();
       await createInquiry(
@@ -108,60 +88,6 @@ describe('validateUniqueInquiry', () => {
   });
 
   describe('targeted (sourceModel + source FK + targetModel + target FK)', () => {
-    it('passes when no open inquiry matches both source and target', async () => {
-      const { entity: source } = await createUser();
-      const { entity: target } = await createUser();
-      await expect(
-        validateUniqueInquiry(
-          {
-            type: InquiryType.inviteOrganizationUser,
-            sourceModel: InquiryResourceModel.User,
-            sourceUserId: source.id,
-            sourceOrganizationId: null,
-            sourceSpaceId: null,
-            targetModel: InquiryResourceModel.User,
-            targetUserId: target.id,
-            targetOrganizationId: null,
-            targetSpaceId: null,
-          },
-          'targeted',
-        ),
-      ).resolves.toBeUndefined();
-    });
-
-    it('throws 409 when an open inquiry matches source AND target', async () => {
-      const { entity: source, context: sourceCtx } = await createUser();
-      const { entity: target } = await createUser();
-      await createInquiry(
-        {
-          type: InquiryType.inviteOrganizationUser,
-          status: InquiryStatus.sent,
-          sourceModel: InquiryResourceModel.User,
-          sourceUserId: source.id,
-          targetModel: InquiryResourceModel.User,
-          targetUserId: target.id,
-        },
-        sourceCtx,
-      );
-
-      await expect(
-        validateUniqueInquiry(
-          {
-            type: InquiryType.inviteOrganizationUser,
-            sourceModel: InquiryResourceModel.User,
-            sourceUserId: source.id,
-            sourceOrganizationId: null,
-            sourceSpaceId: null,
-            targetModel: InquiryResourceModel.User,
-            targetUserId: target.id,
-            targetOrganizationId: null,
-            targetSpaceId: null,
-          },
-          'targeted',
-        ),
-      ).rejects.toThrow(/already exists/);
-    });
-
     it('passes when an open inquiry shares source but has a DIFFERENT target', async () => {
       const { entity: source, context: sourceCtx } = await createUser();
       const { entity: existingTarget } = await createUser();

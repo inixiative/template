@@ -130,45 +130,7 @@ describe('createManyAndReturn', () => {
 });
 
 describe('multi-scope isolation — createManyAndReturn', () => {
-  it('rows for two different owners get independent sequences', async () => {
-    const { entity: u1 } = await createUser();
-    const { entity: u2 } = await createUser();
-    await createPhoneContact(u1.id); // u1 existing @1
-
-    await db.contact.createManyAndReturn({
-      data: [phoneContactData(u2.id), phoneContactData(u1.id), phoneContactData(u2.id)],
-    });
-
-    expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1, 2]);
-    expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1, 2]);
-  });
-
-  it('rows for two different types (same owner) get independent sequences', async () => {
-    const { entity: u } = await createUser();
-    await createPhoneContact(u.id); // phone @1
-
-    await db.contact.createManyAndReturn({
-      data: [
-        phoneContactData(u.id),
-        {
-          ownerModel: ContactOwnerModel.User,
-          userId: u.id,
-          type: ContactType.email,
-          value: { address: `a${nextFactorySequenceNumber()}@ex.com` },
-        },
-        phoneContactData(u.id),
-      ],
-    });
-
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.phone))).toEqual([
-      1, 2, 3,
-    ]);
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.email))).toEqual([
-      1, 2,
-    ]);
-  });
-
-  it('batches MAX reads across empty, populated, and fixed-position scopes in one createManyAndReturn', async () => {
+  it('batches MAX reads across empty, populated, fixed-position and two-type scopes in one createManyAndReturn', async () => {
     const { entity: u1 } = await createUser();
     const { entity: u2 } = await createUser();
     const { entity: u3 } = await createUser();
@@ -180,6 +142,12 @@ describe('multi-scope isolation — createManyAndReturn', () => {
     const createdContacts = await db.contact.createManyAndReturn({
       data: [
         phoneContactData(u1.id, 1),
+        {
+          ownerModel: ContactOwnerModel.User,
+          userId: u1.id,
+          type: ContactType.email,
+          value: { address: `test${nextFactorySequenceNumber()}@example.com` },
+        },
         phoneContactData(u1.id),
         phoneContactData(u2.id),
         phoneContactData(u3.id),
@@ -187,8 +155,11 @@ describe('multi-scope isolation — createManyAndReturn', () => {
       ],
     });
 
-    expect(createdContacts).toHaveLength(5);
+    expect(createdContacts).toHaveLength(6);
     expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1, 2, 3, 4]);
+    expect(positions(await fetchNotDeletedContactPositions(u1.id, ContactType.email))).toEqual([
+      1, 2,
+    ]);
     expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1]);
     expect(positions(await fetchNotDeletedContactPositions(u3.id))).toEqual([1, 2]);
   });

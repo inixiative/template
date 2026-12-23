@@ -54,25 +54,6 @@ describe('GET /api/v1/inquiry/:id', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('source can read own inquiry', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.sent,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-    });
-
-    const response = await fetch(get(`/api/v1/inquiry/${inquiry.id}`));
-    const { data } = await parseSuccessBody<Inquiry>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.id).toBe(inquiry.id);
-  });
-
   it('returns the inquiry with its audit history', async () => {
     const { entity: invitee } = await createUser();
     const { entity: inquiry } = await createInquiry({

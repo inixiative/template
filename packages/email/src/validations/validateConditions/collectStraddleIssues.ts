@@ -11,7 +11,7 @@ import type { Node } from '@template/email/render/nodes';
 export const collectStraddleIssues = (nodes: Node[], issues: ConditionIssue[]): void => {
   let idx = 0;
 
-  const validateScope = (text: string): void => {
+  const collectIssueWhenUnbalanced = (text: string): void => {
     if (!isStructurallyBalanced(text)) {
       issues.push({
         path: `$straddle[${idx}]`,
@@ -37,11 +37,11 @@ export const collectStraddleIssues = (nodes: Node[], issues: ConditionIssue[]): 
           else body.push(child);
         }
         buffer += collectScope(overrides);
-        validateScope(collectScope(body));
+        collectIssueWhenUnbalanced(collectScope(body));
       }
     }
     return buffer;
   };
 
-  validateScope(collectScope(nodes));
+  collectIssueWhenUnbalanced(collectScope(nodes));
 };

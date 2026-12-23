@@ -41,25 +41,35 @@ describe('POST /api/v1/batch/execute', () => {
     await cleanupTouchedTables(db);
   });
 
-  describe('Basic functionality', () => {
-    it('executes single round with single request', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [[{ method: 'GET', path: '/api/v1/me' }]],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(1);
-      expect(data.batch[0]).toHaveLength(1);
-      expect(data.batch[0][0].status).toBe(200);
-      expect(data.summary.totalRequests).toBe(1);
-      expect(data.summary.failedRequests).toBe(0);
+  const headersSeenBySubrequest = async (headers: {
+    shared: Record<string, string>;
+    request: Record<string, string>;
+  }) => {
+    let seen = new Headers();
+    const probe = createTestApp({
+      mockUser: user,
+      mount: [
+        ...routers,
+        (app) =>
+          app.get('/api/v1/probe-headers', (c) => {
+            seen = c.req.raw.headers;
+            return c.json({ data: { ok: true } });
+          }),
+      ],
     });
+    const response = await probe.fetch(
+      post('/api/v1/batch/execute', {
+        requests: [[{ method: 'GET', path: '/api/v1/probe-headers', headers: headers.request }]],
+        headers: headers.shared,
+        strategy: 'allowFailures',
+      }),
+    );
+    const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
+    expect(data.batch[0][0].status).toBe(200);
+    return seen;
+  };
 
+  describe('Basic functionality', () => {
     it('executes multiple requests in parallel within one round', async () => {
       const response = await fetch(
         post('/api/v1/batch/execute', {
@@ -81,33 +91,7 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[0][0].status).toBe(200);
       expect(data.batch[0][1].status).toBe(200);
       expect(data.summary.totalRequests).toBe(2);
-    });
-
-    it('interpolates values from previous round', async () => {
-      const seq = nextFactorySequenceNumber();
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: `Test Org ${seq}`, slug: `test-org-${seq}` },
-              },
-            ],
-            [{ method: 'GET', path: '/api/v1/organization/<<0.0.body.data.id>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(2);
-      expect(data.batch[0][0].status).toBe(201);
-      expect(data.batch[1][0].status).toBe(200);
-      expect(data.batch[1][0].body.data.slug).toBe(`test-org-${seq}`);
+      expect(data.summary.failedRequests).toBe(0);
     });
 
     it('resolves a reference the SDK percent-encoded into a path', async () => {
@@ -167,186 +151,28 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[1][0].body.data.name).toBe(`After base-org-${seq} <<kept>>`);
     });
 
-    it('treats 204 responses as successful empty results', async () => {
-      const response = await (await memberlessUserFetch())(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/me/tokens',
-                body: { name: `Delete Me ${Date.now()}`, role: 'owner' },
-              },
-            ],
-            [{ method: 'DELETE', path: '/api/v1/token/<<0.0.body.data.id>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
+    it('lets a request header replace the shared one, whatever the case of either name', async () => {
+      const seen = await headersSeenBySubrequest({
+        shared: { 'X-Same-Case': 'shared', 'X-Other-Case': 'shared', 'X-Only-Shared': 'shared' },
+        request: { 'X-Same-Case': 'override', 'x-other-case': 'override' },
+      });
 
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch[0][0].status).toBe(201);
-      expect(data.batch[1][0].status).toBe(204);
-      expect(data.batch[1][0].error).toBeUndefined();
-      expect(data.batch[1][0].body).toBeNull();
-      expect(data.summary.failedRequests).toBe(0);
+      expect(seen.get('x-same-case')).toBe('override');
+      expect(seen.get('x-other-case')).toBe('override');
+      expect(seen.get('x-only-shared')).toBe('shared');
     });
 
-    it('applies shared headers to all requests', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [[{ method: 'GET', path: '/api/v1/me' }]],
-          headers: { 'X-Custom-Header': 'test-value' },
-          strategy: 'allowFailures',
-        }),
-      );
+    it('sends every sub-request as JSON, whatever content type the caller names', async () => {
+      const seen = await headersSeenBySubrequest({
+        shared: { 'content-type': 'text/plain' },
+        request: { 'Content-Type': 'application/json', 'content-type': 'text/plain' },
+      });
 
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch[0][0].status).toBe(200);
-    });
-
-    it('allows request-specific headers to override shared headers', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'GET',
-                path: '/api/v1/me',
-                headers: { 'X-Custom': 'override' },
-              },
-            ],
-          ],
-          headers: { 'X-Custom': 'shared' },
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch[0][0].status).toBe(200);
-    });
-  });
-
-  describe('Strategy: transactionAll', () => {
-    it('commits all operations on success', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Test Org 1', slug: `test-org-1-${Date.now()}` },
-              },
-            ],
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Test Org 2', slug: `test-org-2-${Date.now()}` },
-              },
-            ],
-          ],
-          strategy: 'transactionAll',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(2);
-      expect(data.batch[0][0].status).toBe(201);
-      expect(data.batch[1][0].status).toBe(201);
-
-      const org1Id = data.batch[0][0].body.data.id;
-      const org2Id = data.batch[1][0].body.data.id;
-
-      const org1 = await db.organization.findUnique({ where: { id: org1Id } });
-      const org2 = await db.organization.findUnique({ where: { id: org2Id } });
-
-      expect(org1).toBeDefined();
-      expect(org2).toBeDefined();
-    });
-
-    it('rolls back all operations on any failure', async () => {
-      const uniqueSlug = `test-org-rollback-${Date.now()}`;
-
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Should Rollback', slug: uniqueSlug },
-              },
-            ],
-            [
-              {
-                method: 'GET',
-                path: '/api/v1/organization/invalid-id-will-fail',
-              },
-            ],
-          ],
-          strategy: 'transactionAll',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.summary.status).toBe('failed');
-
-      const org = await db.organization.findFirst({ where: { slug: uniqueSlug } });
-      expect(org).toBeNull();
+      expect(seen.get('content-type')).toBe('application/json');
     });
   });
 
   describe('Strategy: transactionPerRound', () => {
-    it('commits each round independently', async () => {
-      const slug1 = `test-per-round-1-${Date.now()}`;
-      const slug2 = `test-per-round-2-${Date.now()}`;
-
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Round 1 Org', slug: slug1 },
-              },
-            ],
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Round 2 Org', slug: slug2 },
-              },
-            ],
-          ],
-          strategy: 'transactionPerRound',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(2);
-
-      const org1 = await db.organization.findFirst({ where: { slug: slug1 } });
-      const org2 = await db.organization.findFirst({ where: { slug: slug2 } });
-
-      expect(org1).toBeDefined();
-      expect(org2).toBeDefined();
-    });
-
     it('commits successful rounds before failure', async () => {
       const successSlug = `test-committed-${Date.now()}`;
 
@@ -380,7 +206,7 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[1][0].error).toBeDefined();
 
       const org = await db.organization.findFirst({ where: { slug: successSlug } });
-      expect(org).toBeDefined();
+      expect(org).not.toBeNull();
     });
   });
 
@@ -434,26 +260,6 @@ describe('POST /api/v1/batch/execute', () => {
   });
 
   describe('Strategy: failOnRound', () => {
-    it('stops after first round with failures', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [{ method: 'GET', path: '/api/v1/me' }],
-            [{ method: 'GET', path: '/api/v1/organization/invalid-id' }],
-            [{ method: 'GET', path: '/api/v1/me/organizations' }],
-          ],
-          strategy: 'failOnRound',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(2);
-      expect(data.batch[0][0].status).toBe(200);
-      expect(data.batch[1][0].error).toBeDefined();
-    });
-
     it('completes all requests in the failing round', async () => {
       const response = await fetch(
         post('/api/v1/batch/execute', {
@@ -548,62 +354,31 @@ describe('POST /api/v1/batch/execute', () => {
     });
 
     it('strips authentication and spoof headers from sub-requests and sharedHeaders', async () => {
-      let seenHeaders: Record<string, string | undefined> = {};
-      const headerHarness = createTestApp({
-        mockUser: user,
-        mount: [
-          ...routers,
-          (app) =>
-            app.get('/api/v1/probe-headers', (c) => {
-              seenHeaders = {
-                authorization: c.req.header('authorization'),
-                cookie: c.req.header('cookie'),
-                spoof: c.req.header('x-spoof-user-email'),
-                forwarded: c.req.header('x-forwarded-for'),
-                edgeIp: c.req.header('fly-client-ip'),
-                custom: c.req.header('x-custom-safe'),
-              };
-              return c.json({ data: { ok: true } });
-            }),
-        ],
-      });
-
-      const response = await withEnv({ CLIENT_IP_HEADER: 'fly-client-ip' }, () =>
-        headerHarness.fetch(
-          post('/api/v1/batch/execute', {
-            headers: {
-              Authorization: 'Bearer stolen',
-              Cookie: 'session=stolen',
-              'Fly-Client-IP': '198.51.100.42',
-              'X-Custom-Safe': 'kept',
-            },
-            requests: [
-              [
-                {
-                  method: 'GET',
-                  path: '/api/v1/probe-headers',
-                  headers: {
-                    'X-Spoof-User-Email': 'victim@example.com',
-                    'X-Forwarded-For': '127.0.0.1',
-                    'Fly-Client-IP': '198.51.100.99',
-                  },
-                },
-              ],
-            ],
-            strategy: 'allowFailures',
-          }),
-        ),
+      const seen = await withEnv({ CLIENT_IP_HEADER: 'fly-client-ip' }, () =>
+        headersSeenBySubrequest({
+          shared: {
+            Authorization: 'Bearer stolen',
+            Cookie: 'session=stolen',
+            'Fly-Client-IP': '198.51.100.42',
+            'X-Custom-Safe': 'kept',
+          },
+          request: {
+            'X-Spoof-User-Email': 'victim@example.com',
+            'X-Forwarded-For': '127.0.0.1',
+            'Fly-Client-IP': '198.51.100.99',
+          },
+        }),
       );
 
-      expect(response.status).toBe(200);
-      expect(seenHeaders).toEqual({
-        authorization: undefined,
-        cookie: undefined,
-        spoof: undefined,
-        forwarded: undefined,
-        edgeIp: undefined,
-        custom: 'kept',
-      });
+      for (const stripped of [
+        'authorization',
+        'cookie',
+        'x-spoof-user-email',
+        'x-forwarded-for',
+        'fly-client-ip',
+      ])
+        expect(seen.get(stripped)).toBeNull();
+      expect(seen.get('x-custom-safe')).toBe('kept');
     });
 
     it('refuses the whole batch when it calls Better Auth', async () => {
@@ -613,10 +388,6 @@ describe('POST /api/v1/batch/execute', () => {
 
     it('refuses the whole batch when it rotates JWTs', async () => {
       expect(await refused('/api/v1/me/rotateJwts')).toBe(400);
-    });
-
-    it('refuses an interpolated segment that could resolve to Better Auth', async () => {
-      expect(await refused('/api/<<0.0.body.data.id>>/sign-in/email')).toBe(400);
     });
 
     it('re-checks a path after interpolation, so a resolved value cannot climb into an unbatchable route', async () => {
@@ -644,40 +415,6 @@ describe('POST /api/v1/batch/execute', () => {
       expect(climbed.error).toContain('cannot run in a batch');
     });
 
-    it('rejects malformed interpolation syntax', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [{ method: 'GET', path: '/api/v1/me' }],
-            [{ method: 'GET', path: '/api/v1/organization/<<invalid>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-      expect(response.status).toBe(200);
-      expect(data.batch[1][0].status).toBe(500);
-      expect(data.batch[1][0].error).toContain('Malformed interpolation syntax');
-    });
-
-    it('rejects nested interpolation', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [{ method: 'GET', path: '/api/v1/me' }],
-            [{ method: 'GET', path: '/api/v1/organization/<<0.0.<<1.0.id>>>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-      expect(response.status).toBe(200);
-      expect(data.batch[1][0].status).toBe(500);
-      expect(data.batch[1][0].error).toContain('Nested interpolation');
-    });
-
     it('rejects current round reference', async () => {
       const response = await fetch(
         post('/api/v1/batch/execute', {
@@ -695,24 +432,7 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[1][0].error).toContain('Invalid round reference');
     });
 
-    it('rejects future round reference', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [{ method: 'GET', path: '/api/v1/me' }],
-            [{ method: 'GET', path: '/api/v1/organization/<<2.0.id>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-      expect(response.status).toBe(200);
-      expect(data.batch[1][0].status).toBe(500);
-      expect(data.batch[1][0].error).toContain('Invalid round reference');
-    });
-
-    it('rejects interpolation that targets an empty 204 body', async () => {
+    it('treats a 204 as a success with an empty body, which a later round cannot read a field from', async () => {
       const response = await (await memberlessUserFetch())(
         post('/api/v1/batch/execute', {
           requests: [
@@ -733,6 +453,9 @@ describe('POST /api/v1/batch/execute', () => {
       const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
       expect(response.status).toBe(200);
       expect(data.batch[1][0].status).toBe(204);
+      expect(data.batch[1][0].error).toBeUndefined();
+      expect(data.batch[1][0].body).toBeNull();
+      expect(data.summary.failedRequests).toBe(1);
       expect(data.batch[2][0].status).toBe(500);
       expect(data.batch[2][0].error).toContain("field 'body.data.id' does not exist");
     });

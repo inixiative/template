@@ -1,5 +1,5 @@
 import { BASELINE_MIGRATION } from '../../packages/db/scripts/migrations';
-import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { fetchSecret } from '../api/fetchSecret';
 import { execFileAsync } from '../utils/exec';
 import type { ProjectConfig } from '../utils/fetchProjectConfig';
 
@@ -48,7 +48,7 @@ export const baselineDeployedDatabases = async (config: LaunchConfig): Promise<v
   const databases = await Promise.all(
     deployedEnvironments(config).map(async (environment) => ({
       environment,
-      databaseUrl: await fetchSecretOrThrow('DATABASE_URL', {
+      databaseUrl: await fetchSecret('DATABASE_URL', {
         projectId: config.infisical.projectId,
         environment,
         path: '/api',

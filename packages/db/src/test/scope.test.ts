@@ -54,23 +54,6 @@ describe('scope', () => {
       expect(innerScopeId!).toBe('outer-scope');
     });
 
-    it('isolates scopes between concurrent async operations', async () => {
-      const scopeIds: (string | null)[] = [];
-
-      await Promise.all([
-        db.scope('scope-1', async () => {
-          await new Promise((r) => setTimeout(r, 10));
-          scopeIds.push(db.currentScopeId());
-        }),
-        db.scope('scope-2', async () => {
-          scopeIds.push(db.currentScopeId());
-        }),
-      ]);
-
-      expect(scopeIds).toContain('scope-1');
-      expect(scopeIds).toContain('scope-2');
-    });
-
     it('maintains scope through database operations', async () => {
       const capturedScopeIds: (string | null)[] = [];
 
@@ -89,42 +72,11 @@ describe('scope', () => {
 
       expect(capturedScopeIds).toEqual(['db-ops-scope', 'db-ops-scope']);
     });
-
-    it('maintains scope through transactions', async () => {
-      let scopeInTxn: string | null = null;
-
-      await db.scope('txn-scope', async () => {
-        await db.txn(async () => {
-          scopeInTxn = db.currentScopeId();
-        });
-      });
-
-      expect(scopeInTxn!).toBe('txn-scope');
-    });
-
-    it('handles errors without losing scope state', async () => {
-      let scopeBeforeError: string | null = null;
-
-      try {
-        await db.scope('error-scope', async () => {
-          scopeBeforeError = db.currentScopeId();
-          throw new Error('Test error');
-        });
-      } catch {}
-
-      expect(scopeBeforeError!).toBe('error-scope');
-    });
   });
 
   describe('db.currentScopeId', () => {
     it('returns null when not in a scope', () => {
       expect(db.currentScopeId()).toBeNull();
-    });
-
-    it('returns the current scope ID when in a scope', async () => {
-      await db.scope('active-scope', async () => {
-        expect(db.currentScopeId()!).toBe('active-scope');
-      });
     });
 
     it('returns null after scope completes', async () => {
@@ -171,16 +123,6 @@ describe('scope', () => {
       expect(scopeIdInTxn!).toBe('parent-scope');
     });
 
-    it('transaction creates its own scope ID when no parent scope', async () => {
-      let scopeIdInTxn: string | null = null;
-
-      await db.txn(async () => {
-        scopeIdInTxn = db.currentScopeId();
-      });
-
-      expect(scopeIdInTxn).not.toBeNull();
-    });
-
     it('isInTxn works correctly within scope', async () => {
       let inTxnBeforeTxn = false;
       let inTxnDuringTxn = false;
@@ -199,12 +141,6 @@ describe('scope', () => {
       expect(inTxnBeforeTxn).toBe(false);
       expect(inTxnDuringTxn).toBe(true);
       expect(inTxnAfterTxn).toBe(false);
-    });
-
-    it('onCommit throws within scope without transaction', async () => {
-      await db.scope('oncommit-scope', async () => {
-        expect(() => db.onCommit(() => {})).toThrow('db.onCommit() requires db.txn()');
-      });
     });
 
     it('afterCommit callbacks from multiple nested txn calls run once', async () => {

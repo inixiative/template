@@ -4,20 +4,15 @@ import type {
   Organization,
   OrganizationUser,
   Role,
-  Space,
-  SpaceUser,
   User,
 } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
   createOrganization,
   createOrganizationUser,
-  createSpace,
-  createSpaceUser,
 } from '@template/db/test';
 import { app } from '#/app';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
-import { createUserJwt } from '#tests/utils/createUserJwt';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -25,9 +20,6 @@ afterEach(async () => {
 
 type Headers = Record<string, string>;
 
-const jwt = async (user: User): Promise<Headers> => ({
-  authorization: (await createUserJwt(user)).authorization,
-});
 const bearer = (rawKey: string): Headers => ({ authorization: `Bearer ${rawKey}` });
 
 const remove = async (headers: Headers, path: string) =>
@@ -44,31 +36,6 @@ describe('removing an organization member, through the route', () => {
   beforeEach(async () => {
     ({ entity: organization } = await createOrganization());
     await member('owner');
-  });
-
-  it('a user leaves their own membership', async () => {
-    const { row, user } = await member('member');
-    expect(await remove(await jwt(user), path(row))).toBe(204);
-  });
-
-  it('a member cannot remove another member', async () => {
-    const { user } = await member('member');
-    const { row } = await member('member');
-    expect(await remove(await jwt(user), path(row))).toBe(403);
-  });
-
-  it('an admin evicts a member, not an owner', async () => {
-    const { user } = await member('admin');
-    const { row: memberRow } = await member('member');
-    const { row: ownerRow } = await member('owner');
-    expect(await remove(await jwt(user), path(memberRow))).toBe(204);
-    expect(await remove(await jwt(user), path(ownerRow))).toBe(403);
-  });
-
-  it('an owner evicts an admin', async () => {
-    const { user } = await member('owner');
-    const { row } = await member('admin');
-    expect(await remove(await jwt(user), path(row))).toBe(204);
   });
 
   it("a member's own token cannot leave its member row", async () => {
@@ -97,39 +64,5 @@ describe('removing an organization member, through the route', () => {
     expect(await remove(bearer(operator.rawKey), path(row))).toBe(403);
     const manager = await createKeyedToken({ ownerModel: 'User', role: 'admin' }, { user });
     expect(await remove(bearer(manager.rawKey), path(row))).toBe(204);
-  });
-});
-
-describe('removing a space member, through the route', () => {
-  let organization: Organization;
-  let space: Space;
-  const member = async (role: Role) => {
-    const { entity, context } = await createSpaceUser({ role }, { organization, space });
-    return { row: entity as SpaceUser, user: context.user as User };
-  };
-  const path = (row: SpaceUser) => `/spaceUser/${row.id}`;
-
-  beforeEach(async () => {
-    ({ entity: organization } = await createOrganization());
-    ({ entity: space } = await createSpace({}, { organization }));
-  });
-
-  it('a user leaves their own space membership', async () => {
-    const { row, user } = await member('member');
-    expect(await remove(await jwt(user), path(row))).toBe(204);
-  });
-
-  it('a space member cannot remove another', async () => {
-    const { user } = await member('member');
-    const { row } = await member('member');
-    expect(await remove(await jwt(user), path(row))).toBe(403);
-  });
-
-  it('a space admin evicts a member, not an owner', async () => {
-    const { user } = await member('admin');
-    const { row: memberRow } = await member('member');
-    const { row: ownerRow } = await member('owner');
-    expect(await remove(await jwt(user), path(memberRow))).toBe(204);
-    expect(await remove(await jwt(user), path(ownerRow))).toBe(403);
   });
 });

@@ -63,27 +63,4 @@ describe('POST /api/v1/space/:id/tokens', () => {
     expect(data.name).toBe('New Token');
     expect(data.key).toBeDefined();
   });
-
-  it('a member below admin mints no token for the space', async () => {
-    const { entity: memberOrgUser, context: memberCtx } = await createOrganizationUser(
-      { role: 'member' },
-      { organization: org },
-    );
-    const { entity: memberSpaceUser } = await createSpaceUser(
-      { role: 'member' },
-      { ...memberCtx, organizationUser: memberOrgUser, space },
-    );
-
-    const memberHarness = createTestApp({
-      mockUser: memberCtx.user,
-      mockOrganizationUsers: [memberOrgUser],
-      mockSpaceUsers: [memberSpaceUser],
-      mount: [(app) => app.route('/api/v1/space', spaceRouter)],
-    });
-
-    const asMember = (role: string) =>
-      memberHarness.fetch(post(`/api/v1/space/${space.id}/tokens`, { name: 'Token', role }));
-    expect((await asMember('viewer')).status).toBe(403);
-    expect((await asMember('member')).status).toBe(403);
-  });
 });

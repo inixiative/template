@@ -42,45 +42,18 @@ const normalizeNavPath = (path: string): string =>
   path.replace(/:([A-Za-z0-9_]+)/g, (_, param: string) => `$${param}`);
 
 describe('frontend nav contract', () => {
-  it('web nav paths resolve to generated route targets', () => {
+  it.each([
+    ['web', webNavConfig],
+    ['admin', adminNavConfig],
+    ['superadmin', superadminNavConfig],
+  ])('%s nav paths resolve to generated route targets', (app, navConfig) => {
     const routeTargets = fetchRouteTargetsFromRouteTree(
-      resolve(process.cwd(), 'apps/web/app/routeTree.gen.ts'),
+      resolve(process.cwd(), `apps/${app}/app/routeTree.gen.ts`),
     );
-    const navPaths = flattenNavPaths([
-      ...webNavConfig.user,
-      ...webNavConfig.organization,
-      ...webNavConfig.space,
-    ]);
-
-    // Deduplicate paths (same path can appear in multiple contexts)
-    const uniquePaths = [...new Set(navPaths)];
-    const invalid = uniquePaths.filter((path) => !routeTargets.has(normalizeNavPath(path)));
-    expect(invalid).toEqual([]);
-  });
-
-  it('admin nav paths resolve to generated route targets', () => {
-    const routeTargets = fetchRouteTargetsFromRouteTree(
-      resolve(process.cwd(), 'apps/admin/app/routeTree.gen.ts'),
+    const navPaths = new Set(
+      flattenNavPaths([...navConfig.user, ...navConfig.organization, ...navConfig.space]),
     );
-    const navPaths = flattenNavPaths([
-      ...adminNavConfig.user,
-      ...adminNavConfig.organization,
-      ...adminNavConfig.space,
-    ]);
-
-    // Deduplicate paths (same path can appear in multiple contexts)
-    const uniquePaths = [...new Set(navPaths)];
-    const invalid = uniquePaths.filter((path) => !routeTargets.has(normalizeNavPath(path)));
-    expect(invalid).toEqual([]);
-  });
-
-  it('superadmin nav paths resolve to generated route targets', () => {
-    const routeTargets = fetchRouteTargetsFromRouteTree(
-      resolve(process.cwd(), 'apps/superadmin/app/routeTree.gen.ts'),
-    );
-    const invalid = flattenNavPaths(superadminNavConfig.user).filter(
-      (path) => !routeTargets.has(normalizeNavPath(path)),
-    );
+    const invalid = [...navPaths].filter((path) => !routeTargets.has(normalizeNavPath(path)));
     expect(invalid).toEqual([]);
   });
 

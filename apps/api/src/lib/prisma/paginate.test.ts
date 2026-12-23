@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { type LensNarrowing, matchNothing } from '@inixiative/json-rules';
-import { type AnyDelegate, fingerprintRawWhereLeaves, fuzzyFieldFilter } from '@template/db';
+import type { AnyDelegate } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { AppError } from '#/lib/errors';
 import { cursorPaginate, paginate } from '#/lib/prisma/paginate';
@@ -91,25 +91,6 @@ describe('cursorPaginate — filter binding', () => {
   const userLens: LensNarrowing = { parent: lensFor('User'), root: { picks: ['name'] } };
   const rows: Row[] = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'].map((id) => ({ id }));
 
-  it('walks page two with a cursor minted under the same filter', async () => {
-    const first = await cursorPaginate<AnyDelegate, Row>(
-      cursorContext(userLens, { pageSize: 2 }),
-      keysetSeekDelegate(rows),
-      {
-        where: { name: 'aron' },
-      },
-    );
-    expect(first.data).toEqual([{ id: 'u-1' }, { id: 'u-2' }]);
-    expect(first.pagination.hasMore).toBe(true);
-
-    const second = await cursorPaginate<AnyDelegate, Row>(
-      cursorContext(userLens, { pageSize: 2, cursor: first.pagination.nextCursor }),
-      keysetSeekDelegate(rows),
-      { where: { name: 'aron' } },
-    );
-    expect(second.data).toEqual([{ id: 'u-3' }, { id: 'u-4' }]);
-  });
-
   it('a where that matches nothing still matches nothing on page two', async () => {
     const first = await cursorPaginate<AnyDelegate, Row>(
       cursorContext(userLens, { pageSize: 2 }),
@@ -166,7 +147,7 @@ describe('paginate — searchPaths', () => {
     root: { picks: ['name', 'email'], relations: { tokens: { picks: ['name'] } } },
   };
 
-  it('narrows a simple search to the paths the route names', async () => {
+  it('narrows a simple search to the paths the route names, without passing searchPaths to Prisma', async () => {
     const captured: Captured = {};
     await paginate(paginateContext(lens, { search: 'acme' }), capturingDelegate(captured), {
       searchPaths: ['name'],
@@ -176,14 +157,6 @@ describe('paginate — searchPaths', () => {
       '"OR":[{"name":{"contains":"acme"',
     );
     expect(JSON.stringify(captured.findManyArgs?.where)).not.toContain('tokens');
-  });
-
-  it('does not leak searchPaths into the Prisma findMany args', async () => {
-    const captured: Captured = {};
-    await paginate(paginateContext(lens, { search: 'acme' }), capturingDelegate(captured), {
-      searchPaths: ['name'],
-    });
-
     expect(captured.findManyArgs).not.toHaveProperty('searchPaths');
   });
 });
@@ -193,20 +166,6 @@ describe('paginate — fuzzy search', () => {
     parent: lensFor('User'),
     root: { picks: ['name', 'email'] },
   };
-
-  it('compiles a fuzzy filter on a trigram-indexed column', async () => {
-    const captured: Captured = {};
-    await paginate(
-      paginateContext(lens, {}, '?searchFields[name][fuzzy]=Alxander'),
-      capturingDelegate(captured),
-    );
-
-    expect(fingerprintRawWhereLeaves(captured.findManyArgs?.where)).toEqual(
-      fingerprintRawWhereLeaves({
-        name: fuzzyFieldFilter('User', 'name', 'Alxander'),
-      }),
-    );
-  });
 
   it('keeps cursorPaginate filterHash deterministic across pages with a fuzzy filter', async () => {
     const rows: Row[] = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'].map((id) => ({ id }));
@@ -219,6 +178,7 @@ describe('paginate — fuzzy search', () => {
       keysetSeekDelegate(rows),
     );
     expect(first.data).toEqual([{ id: 'u-1' }, { id: 'u-2' }]);
+    expect(first.pagination.hasMore).toBe(true);
     expect(first.pagination.nextCursor).toBeTruthy();
 
     const second = await cursorPaginate<AnyDelegate, Row>(

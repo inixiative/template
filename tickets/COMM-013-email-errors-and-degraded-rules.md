@@ -23,7 +23,7 @@ everyone, including the log.
 (issues with path and message), `DivergentDuplicateSlugError`, `EmailRenderError`
 `circular_ref` from `validateNoCycle`, and a bare `Error` for a non-system template
 without an unconditional unsubscribe token. Reach: the whole payload, template and
-inlined component bodies. `assertValidConditions` runs without a lens on both branches
+inlined component bodies. `validateConditions` runs without a lens on both branches
 that save, so the lens check never runs at save.
 
 **Read time** has two sub-channels.

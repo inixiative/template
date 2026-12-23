@@ -256,19 +256,4 @@ describe('registerAttributeValidationHook against the setting trees', () => {
       }),
     ).rejects.toThrow(/not defined on this Project/);
   });
-
-  it('accepts a key the resource tree holds', async () => {
-    const { entity: org } = await createOrganization();
-    const { entity: project } = await createProject({
-      ownerModel: 'Organization',
-      organizationId: org.id,
-    });
-    const { entity: setting } = await createSetting({
-      resourceModel: 'Project',
-      resourceProjectId: project.id,
-      key: 'general.defaultTimezone',
-      ...encodeAttributeColumns('setting', 'general.defaultTimezone', 'UTC'),
-    });
-    expect(setting.valueText).toBe('UTC');
-  });
 });

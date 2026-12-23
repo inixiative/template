@@ -6,7 +6,7 @@
  */
 import type { RouteConfig } from '@hono/zod-openapi';
 import { type AccessorName, isAccessorName } from '@template/db';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 
 export type DeferredCreateAuthorization = {
   model: AccessorName;
@@ -15,26 +15,22 @@ export type DeferredCreateAuthorization = {
 };
 
 export const deferredCreateAuthorization = (
-  route:
-    | RouteConfig
-    | (Partial<
-        Pick<RouteArgs, 'model' | 'submodel' | 'permission' | 'submodelPermission' | 'bodySchema'>
-      > & { operationId?: string }),
+  route: RouteConfig | Partial<ResolvedRouteArgs>,
 ): DeferredCreateAuthorization | null => {
-  const args = route as Partial<RouteArgs> & { operationId?: string };
-  const action = args.submodel ? args.submodelPermission : args.permission;
+  const routeArgs = route as Partial<ResolvedRouteArgs>;
+  const action = routeArgs.submodel ? routeArgs.submodelPermission : routeArgs.permission;
   if (action !== 'create') return null;
 
-  const createdModel = args.submodel ?? args.model;
+  const createdModel = routeArgs.submodel ?? routeArgs.model;
   if (!createdModel || !isAccessorName(createdModel)) {
     throw new Error(
-      `${args.operationId}: ${args.submodel ? 'submodelPermission' : 'permission'} 'create' requires a model accessor (got '${createdModel}')`,
+      `${routeArgs.operationId}: ${routeArgs.submodel ? 'submodelPermission' : 'permission'} 'create' requires a model accessor (got '${createdModel}')`,
     );
   }
 
   return {
     model: createdModel,
-    inputTarget: args.bodySchema ? 'json' : 'query',
-    isSubmodel: Boolean(args.submodel),
+    inputTarget: routeArgs.bodySchema ? 'json' : 'query',
+    isSubmodel: Boolean(routeArgs.submodel),
   };
 };

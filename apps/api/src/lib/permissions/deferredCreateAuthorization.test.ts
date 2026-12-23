@@ -1,14 +1,15 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from '@hono/zod-openapi';
 import { Operator } from '@inixiative/json-rules';
+import * as dbModule from '@template/db';
 import {
   db,
   isAccessorName,
   polymorphicAxis,
   relationsOfModel,
-  relationToOwnerOrThrow,
+  relationToOwner,
   sideKeyColumns,
   toModelName,
 } from '@template/db';
@@ -542,33 +543,43 @@ describe('deferred create authorization', () => {
         mount: [mountCheck],
       });
 
-      expect(
-        (
-          await sourceApp.fetch(
-            post('/test/multi-axis', { targetIntegrationId: otherTargetIntegration.id }),
-          )
-        ).status,
-      ).toBe(200);
-      expect(inputAfterValidate).not.toHaveProperty('sourceOrganizationId');
+      const cachedFetchSpy = spyOn(dbModule, 'fetchCachedRecordWithTargetEntitlements');
+      try {
+        expect(
+          (
+            await sourceApp.fetch(
+              post('/test/multi-axis', { targetIntegrationId: otherTargetIntegration.id }),
+            )
+          ).status,
+        ).toBe(200);
+        expect(inputAfterValidate).not.toHaveProperty('sourceOrganizationId');
+        expect(cachedFetchSpy.mock.calls).toEqual([['integration', otherTargetIntegration.id]]);
 
-      expect(
-        (
-          await targetApp.fetch(
-            post('/test/multi-axis', { targetIntegrationId: targetIntegration.id }),
-          )
-        ).status,
-      ).toBe(200);
+        cachedFetchSpy.mockClear();
+        expect(
+          (
+            await targetApp.fetch(
+              post('/test/multi-axis', { targetIntegrationId: targetIntegration.id }),
+            )
+          ).status,
+        ).toBe(200);
+        expect(cachedFetchSpy.mock.calls).toEqual([['integration', targetIntegration.id]]);
 
-      expect(
-        (
-          await targetApp.fetch(
-            post('/test/multi-axis', {
-              targetIntegrationId: otherTargetIntegration.id,
-              forgedTargetOrganizationId: targetOrg.id,
-            }),
-          )
-        ).status,
-      ).toBe(403);
+        cachedFetchSpy.mockClear();
+        expect(
+          (
+            await targetApp.fetch(
+              post('/test/multi-axis', {
+                targetIntegrationId: otherTargetIntegration.id,
+                forgedTargetOrganizationId: targetOrg.id,
+              }),
+            )
+          ).status,
+        ).toBe(403);
+        expect(cachedFetchSpy.mock.calls).toEqual([['integration', otherTargetIntegration.id]]);
+      } finally {
+        cachedFetchSpy.mockRestore();
+      }
     });
   });
 
@@ -933,7 +944,7 @@ describe('deferred create authorization', () => {
 
         const submodelName = toModelName(deferredAuthorization.model);
         const ownerModelName = toModelName(ownerModule);
-        const { relation, axisField } = relationToOwnerOrThrow(submodelName, ownerModelName);
+        const { relation, axisField } = relationToOwner(submodelName, ownerModelName);
 
         const forbiddenColumns = new Set<string>();
         if (axisField) {

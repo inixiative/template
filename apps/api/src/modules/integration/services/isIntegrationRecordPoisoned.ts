@@ -4,7 +4,7 @@
  * @partOf feature:integrations, feature:webhooks
  * @uses infrastructure:prisma
  */
-import { db, polymorphicKeyColumnOrThrow } from '@template/db';
+import { db, requiredPolymorphicKeyColumn } from '@template/db';
 import type { WebhookModel } from '@template/db/generated/client/enums';
 
 export const isIntegrationRecordPoisoned = async (input: {
@@ -15,7 +15,7 @@ export const isIntegrationRecordPoisoned = async (input: {
   const record = await db.integrationRecord.findFirst({
     where: {
       integrationId: input.integrationId,
-      [polymorphicKeyColumnOrThrow('IntegrationRecord', 'recordModel', input.recordModel)]:
+      [requiredPolymorphicKeyColumn('IntegrationRecord', 'recordModel', input.recordModel)]:
         input.recordId,
       poisonedAt: { not: null },
     },

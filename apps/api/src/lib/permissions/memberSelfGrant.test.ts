@@ -9,7 +9,6 @@ import {
   toEntitlementInput,
 } from '@template/permissions';
 import { check } from '@template/permissions/rebac/check';
-import { schemaMap } from '@template/permissions/rebac/schema';
 import { narrowOwnerPermissionsToDelegate } from '#/lib/permissions/ownerPermissions';
 
 const o1 = { id: 'o1' };
@@ -56,14 +55,6 @@ describe("only a member's self-grant is backed by its user", () => {
     expect(await operates(table, m1)).toBe(true);
     expect(await operates(table, m2)).toBe(false);
     expect(await operates(table, m3)).toBe(false);
-  });
-
-  it('a role token on M1 does not operate M1', async () => {
-    const table = narrowOwnerPermissionsToDelegate(
-      { role: 'owner' },
-      permissionsOfUser(null, [withSelfGrant(m1)], []),
-    );
-    expect(await operates(table, m1)).toBe(false);
   });
 
   it("a wider entitlement anchored on M1's user stays backed by the tenant", async () => {

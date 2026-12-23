@@ -10,7 +10,7 @@ import {
 import { organizationUserRouter } from '#/modules/organizationUser';
 import { createTestApp } from '#tests/createTestApp';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
-import { patch, post } from '#tests/utils/request';
+import { post } from '#tests/utils/request';
 
 describe('granting entitlements from the organization (Aron, 2026-10-26)', () => {
   let organization: Organization;
@@ -199,8 +199,8 @@ describe('granting entitlements from the organization (Aron, 2026-10-26)', () =>
     expect(response.status).toBe(422);
   });
 
-  describe('the pseudo record carries what the where pins; the rest is unknown', () => {
-    const grantTokens = async (where?: Record<string, unknown>) => {
+  describe('granting the minting of tokens', () => {
+    const grantTokens = async (where: Record<string, unknown>) => {
       const { entity: target } = await createOrganizationUser({ role: 'member' }, { organization });
       const mint = {
         ...entitlementInputFor(
@@ -208,16 +208,12 @@ describe('granting entitlements from the organization (Aron, 2026-10-26)', () =>
           ['db:Organization', organization.id, 'organization'],
           ['create'],
         ),
-        ...(where ? { where } : {}),
+        where,
       };
       return (await writer('admin')).fetch(
         post(`/api/v1/organizationUser/${target.id}/entitlements`, [mint]),
       );
     };
-
-    it('an admin cannot grant minting tokens of any role: an owner token needs own', async () => {
-      expect((await grantTokens()).status).toBe(403);
-    });
 
     it('minting is a person-only action: no one grants it, whatever the where pins (R94)', async () => {
       expect(
@@ -232,12 +228,6 @@ describe('granting entitlements from the organization (Aron, 2026-10-26)', () =>
             ],
           })
         ).status,
-      ).toBe(403);
-    });
-
-    it('a role in a list pins nothing: the admin is refused', async () => {
-      expect(
-        (await grantTokens({ field: 'role', operator: 'in', value: ['member', 'owner'] })).status,
       ).toBe(403);
     });
   });

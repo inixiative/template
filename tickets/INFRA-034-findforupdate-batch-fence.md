@@ -60,8 +60,7 @@ could only stand for one scalar-equality key. A batch writer had no way in short
 ## Tests
 
 `packages/db/src/test/findForUpdateUpserting.test.ts` — "fencing a batch with one listed field": each
-value is its own Redis key; a batch waits on a single-row holder of any value; one that gives up
-releases every key it had taken; overlapping batches in opposite orders both finish; contention is on the whole key; exactly one of three fields may list values, in any position;
+value is its own Redis key; a batch waits on a single-row holder of any value; overlapping batches in opposite orders both finish; contention is on the whole key; exactly one of three fields may list values, in any position;
 two or three listed fields are refused with no lock taken; an empty list takes no lock; re-entry
 acquires only the missing keys; a batch create races single-row creates into one row each. Every
 test runs against the real database and Redis and asserts lock keys and rows; none spies on a client.

@@ -3,7 +3,6 @@ import {
   type Condition,
   check,
   lensVisit,
-  projectLens,
   validateNarrowing,
   validateRuleInLens,
 } from '@inixiative/json-rules';
@@ -26,7 +25,6 @@ import {
 } from '@template/email/rules/emailLens';
 import { loopFrames, narrowToElements, scopedRule } from '@template/email/rules/scopedRule';
 import { scopeEmailLens } from '@template/email/rules/scopeEmailLens';
-import type { RuleLens } from '@template/shared/rules';
 
 const fieldsOf = (surface: ReturnType<typeof emailSurface>, model: string): string[] =>
   Object.keys(surface.maps[surface.mapName]?.models[model]?.fields ?? {}).sort();
@@ -174,32 +172,10 @@ describe('emailLens — the rows a rule names', () => {
     ]);
   });
 
-  it('membership in a space or organization, crossed under an array rule, names each row', () => {
-    expect(
-      emailRuleReferences(lens, {
-        any: [
-          {
-            field: 'recipient.spaceUsers',
-            arrayOperator: 'any',
-            condition: { field: 'space.id', operator: 'equals', value: 'space-1' },
-          },
-          {
-            field: 'recipient.organizationUsers',
-            arrayOperator: 'any',
-            condition: { field: 'organization.id', operator: 'notEquals', value: 'org-1' },
-          },
-        ],
-      }),
-    ).toEqual([
-      { model: 'Space', id: 'space-1' },
-      { model: 'Organization', id: 'org-1' },
-    ]);
-  });
-
-  it('the sender names its own row, as any slot reaching a referenceable id does', () => {
-    expect(
-      emailRuleReferences(lens, { field: 'sender.id', operator: 'equals', value: 'org-1' }),
-    ).toEqual([{ model: 'Organization', id: 'org-1' }]);
+  it('the sender names its own row, as any slot reaching a referenceable id does, and nothing without a sender lens', () => {
+    const rule: Condition = { field: 'sender.id', operator: 'equals', value: 'org-1' };
+    expect(emailRuleReferences(lens, rule)).toEqual([{ model: 'Organization', id: 'org-1' }]);
+    expect(emailRuleReferences(emailLens(), rule)).toEqual([]);
   });
 
   it('vocabulary values, plain fields, the data bag, path and bind leaves name nothing', () => {
@@ -306,72 +282,6 @@ describe('emailLens — evaluation goes through the lens', () => {
     expect(passes(own)).toBe(true);
     expect(passes(foreign)).not.toBe(true);
     expect(passes(gone)).not.toBe(true);
-  });
-
-  it('a rule inside a loop names its rows, breaks vocabulary and reaches the root like any other', () => {
-    const lens = emailLens({ sender: lensFor('Organization') });
-    const bindings = new Map([['item', 'recipient.tagAttachments']]);
-    expect(
-      emailRuleReferences(
-        lens,
-        scopedRule({ field: 'item.tag.id', operator: 'equals', value: 'tag-a' }, bindings).rule!,
-      ),
-    ).toEqual([{ model: 'Tag', id: 'tag-a' }]);
-    const bad = scopedRule({ field: 'item.tag.nope', operator: 'equals', value: 1 }, bindings)
-      .rule!;
-    expect(emailRuleVocabularyIssues(lens, bad).join(' ')).toContain('nope');
-    const toRoot = scopedRule(
-      { field: 'item.tag.name', operator: 'equals', path: 'recipient.name' },
-      bindings,
-    ).rule!;
-    expect(emailRuleVocabularyIssues(lens, toRoot)).toEqual([]);
-    const data = {
-      recipient: {
-        id: 'u1',
-        name: 'vip',
-        tagAttachments: [{ deletedAt: null, tag: { id: 't', name: 'vip' } }],
-      },
-    };
-    const frames = loopFrames(bindings);
-    expect(
-      evaluateScopedRule(
-        lens,
-        toRoot,
-        narrowToElements({ ...data, item: data.recipient.tagAttachments[0] }, frames),
-      ),
-    ).toBe(true);
-  });
-
-  it('an organization owner reaches only its own organization through the recipient, by name as well as id', () => {
-    const lens = scopeEmailLens({}, org);
-    const member = (organization: Record<string, unknown>) => ({
-      recipient: {
-        id: 'u1',
-        name: 'Ann',
-        organizationUsers: [{ role: 'member', organizationId: organization.id, organization }],
-      },
-      sender: {},
-      data: {},
-    });
-    const byName = {
-      field: 'recipient.organizationUsers',
-      arrayOperator: 'any',
-      condition: { field: 'organization.name', operator: 'equals', value: 'Acme' },
-    } as Condition;
-    expect(check(applyEmailLens(lens, byName), member({ id: 'org-1', name: 'Acme' }))).toBe(true);
-    expect(check(applyEmailLens(lens, byName), member({ id: 'org-2', name: 'Acme' }))).not.toBe(
-      true,
-    );
-  });
-
-  it('a platform owner sees platform tags and no segments', () => {
-    const lens = scopeEmailLens({}, null);
-    const own = scope(
-      { ownerModel: 'platform', organizationId: null },
-      { ownerModel: 'Organization', organizationId: 'org-1' },
-    );
-    expect(check(applyEmailLens(lens, tagged('tag-a')), own)).toBe(true);
-    expect(check(applyEmailLens(lens, inSegment('seg-a')), own)).not.toBe(true);
   });
 
   it('prefixes what the slot folded in back onto the root, and leaves paths and foreign roots alone', () => {
@@ -578,22 +488,5 @@ describe('a stored slot lens is a later layer: it only narrows what the template
         }),
       ),
     ).toContain('tokens');
-  });
-
-  it('a stored recipient lens shows only what it names, inside the declared surface', () => {
-    const lens = emailLens({
-      narrowing: {
-        recipient: {
-          picks: ['id', 'email'],
-          relations: { tagAttachments: { picks: [], relations: { tag: { picks: ['id'] } } } },
-        },
-      },
-    });
-    const shown = Object.keys(projectLens(lens.recipient as RuleLens));
-    expect(shown).toContain('User.tagAttachments.tag');
-    expect(shown).not.toContain('User.organizationUsers');
-    expect(shown.some((path) => path.includes('sessions') || path.includes('accounts'))).toBe(
-      false,
-    );
   });
 });

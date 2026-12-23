@@ -1,37 +1,7 @@
 import { describe, expect, it } from 'bun:test';
-import { buildNestedPath, isValidPathNotation } from '#/lib/prisma/pathNotation';
+import { isValidPathNotation } from '#/lib/prisma/pathNotation';
 
 describe('pathNotation', () => {
-  describe('buildNestedPath', () => {
-    it('builds single-level path', () => {
-      const result = buildNestedPath('name', 'asc');
-      expect(result).toEqual({ name: 'asc' });
-    });
-
-    it('builds two-level nested path', () => {
-      const result = buildNestedPath('user.email', 'asc');
-      expect(result).toEqual({ user: { email: 'asc' } });
-    });
-
-    it('builds three-level nested path', () => {
-      const result = buildNestedPath('organization.user.name', 'desc');
-      expect(result).toEqual({ organization: { user: { name: 'desc' } } });
-    });
-
-    it('builds deep nested path with complex value', () => {
-      const result = buildNestedPath('a.b.c.d', { contains: 'test', mode: 'insensitive' });
-      expect(result).toEqual({
-        a: {
-          b: {
-            c: {
-              d: { contains: 'test', mode: 'insensitive' },
-            },
-          },
-        },
-      });
-    });
-  });
-
   describe('isValidPathNotation', () => {
     it('accepts valid single field', () => {
       expect(isValidPathNotation('name')).toBe(true);

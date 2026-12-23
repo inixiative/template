@@ -100,7 +100,7 @@ export {
   redisNamespace,
   redisPublisher,
   redisSubscriber,
-  rollingCacheByNameOrThrow,
+  rollingCacheByName,
   unregisterRollingCache,
   upsertCache,
 } from './redis';
@@ -123,9 +123,9 @@ export {
   isBindableOwnerModel,
   polymorphicBindings,
   polymorphicKeyColumn,
-  polymorphicKeyColumnOrThrow,
   polymorphicKeyColumns,
   polymorphicOwnerIdentity,
+  requiredPolymorphicKeyColumn,
   rowPolymorphicAxisPointsAt,
 } from './registries/polymorphicAxisPointsAt';
 export { polymorphicSchema } from './registries/polymorphicSchema';
@@ -207,7 +207,7 @@ export {
 } from './utils/polymorphicArmKeys';
 export { relationsOfModel } from './utils/prismaMapRelations';
 export { isCleared, isPrismaNull } from './utils/prismaNull';
-export { relationToOwnerOrThrow } from './utils/relationToOwner';
+export { relationToOwner } from './utils/relationToOwner';
 export { revive } from './utils/revive';
 export {
   isRuleReferenceableModel,
@@ -224,6 +224,7 @@ export {
   dynamicRuleReferences,
   ruleReferences,
 } from './utils/ruleReferences';
+export { RuleValidationError } from './utils/ruleValidationError';
 export {
   compiledSourceWhere,
   type SourceQueryScope,
@@ -246,7 +247,6 @@ export {
   type ReferenceScope,
 } from './validations/deadRuleReferences';
 export {
-  type RuleValidation,
   type ValidateRuleForLensOptions,
   validateRuleForLens,
 } from './validations/validateRuleForLens';

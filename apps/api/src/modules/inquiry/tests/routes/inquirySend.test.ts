@@ -58,7 +58,7 @@ describe('POST /api/v1/inquiry/:id/send', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('sends a draft inquiry', async () => {
+  it('sends a draft with an expiry ahead and returns both sides', async () => {
     const { entity: invitee } = await createUser();
     const { entity: inquiry } = await createInquiry({
       type: InquiryType.inviteOrganizationUser,
@@ -75,58 +75,16 @@ describe('POST /api/v1/inquiry/:id/send', () => {
         expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
       }),
     );
-    const { data } = await parseSuccessBody<Inquiry>(response);
+    const { data } = await parseSuccessBody<
+      Inquiry & { sourceOrganization: unknown; targetUser: unknown }
+    >(response);
 
     expect(response.status).toBe(200);
     expect(data.status).toBe(InquiryStatus.sent);
     expect(data.sentAt).toBeTruthy();
-  });
-
-  it('sets expiresAt when sending a draft', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.draft,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-    });
-
-    const response = await fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/send`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-      }),
-    );
-    const { data } = await parseSuccessBody<Inquiry>(response);
-
-    expect(response.status).toBe(200);
     expect(data.expiresAt).not.toBeNull();
     expect(new Date(data.expiresAt!).getTime()).toBeGreaterThan(Date.now());
-  });
-
-  it('returns both sides in the response', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.draft,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-    });
-
-    const response = await fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/send`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-      }),
-    );
-    const { data } = await parseSuccessBody<Record<string, unknown>>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.targetUser).toBeDefined();
+    expect(data.targetUser).toMatchObject({ id: invitee.id });
     expect(data.sourceOrganization).toMatchObject({ id: org.id });
   });
 
@@ -259,139 +217,6 @@ describe('POST /api/v1/inquiry/:id/send — autoResolve', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('auto-approves and returns status approved', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.draft,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-    });
-
-    const response = await fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/send`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-      }),
-    );
-    const { data } = await parseSuccessBody<Inquiry>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.status).toBe(InquiryStatus.approved);
-  });
-
-  it('auto-approve uses the sent inquiry (not stale draft) when resolving', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.draft,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-    });
-
-    await fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/send`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-      }),
-    );
-
-    const record = await db.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } });
-    expect(record.status).toBe(InquiryStatus.approved);
-    expect(record.sentAt).not.toBeNull();
-  });
-
-  it('auto-approve runs handler side effects (creates OrganizationUser)', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.draft,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-    });
-
-    const response = await fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/send`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-      }),
-    );
-    expect(response.status).toBe(200);
-
-    const membership = await db.organizationUser.findUnique({
-      where: { organizationId_userId: { organizationId: org.id, userId: invitee.id } },
-    });
-    expect(membership).not.toBeNull();
-    expect(membership?.role).toBe('member');
-  });
-
-  it('auto-approve response carries both sides', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.draft,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-    });
-
-    const response = await fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/send`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-      }),
-    );
-    const { data } = await parseSuccessBody<Record<string, unknown>>(response);
-
-    expect(data.targetUser).toBeDefined();
-    expect(data.sourceOrganization).toMatchObject({ id: org.id });
-  });
-
-  it('auto-approve response matches the final sent-side inquiry record', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.draft,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-    });
-
-    const response = await fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/send`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-      }),
-    );
-    const { data } = await parseSuccessBody<
-      Record<string, unknown> & { auditLogsAsSubject?: unknown[] }
-    >(response);
-
-    const record = await db.inquiry.findUniqueOrThrow({
-      where: { id: inquiry.id },
-      include: {
-        targetUser: true,
-        targetOrganization: true,
-        targetSpace: true,
-        auditLogsAsSubject: true,
-      },
-    });
-
-    expect(response.status).toBe(200);
-    expect(data.status).toBe(record.status);
-    expect(data.updatedAt).toBe(record.updatedAt.toISOString());
-    expect(data.auditLogsAsSubject?.length).toBe(record.auditLogsAsSubject.length);
-    expect(data.targetUser).toBeDefined();
-  });
-
   it('rejects re-sending an expired changesRequested inquiry with 410', async () => {
     const { entity: invitee } = await createUser();
     const { entity: inquiry } = await createInquiry({
@@ -472,6 +297,25 @@ describe('POST /api/v1/inquiry/:id/send — autoResolve', () => {
     });
     return { response, record, membership };
   };
+
+  it('auto-approves the sent inquiry, admits the invitee and returns the final record with both sides', async () => {
+    const { response, record, membership } = await sendDraftInvitation();
+    const { data } = await parseSuccessBody<
+      Inquiry & { sourceOrganization: unknown; targetUser: unknown; auditLogsAsSubject: unknown[] }
+    >(response);
+
+    expect(response.status).toBe(200);
+    expect(record.status).toBe(InquiryStatus.approved);
+    expect(record.sentAt).not.toBeNull();
+    expect(membership?.role).toBe('member');
+    expect(data.status).toBe(record.status);
+    expect(String(data.updatedAt)).toBe(record.updatedAt.toISOString());
+    expect(data.auditLogsAsSubject).toHaveLength(
+      await db.auditLog.count({ where: { subjectInquiryId: record.id } }),
+    );
+    expect(data.targetUser).toMatchObject({ id: record.targetUserId });
+    expect(data.sourceOrganization).toMatchObject({ id: org.id });
+  });
 
   it('auto-denies with the returned response and admits nobody', async () => {
     inquiryServices.inviteOrganizationUser.autoResolve = async () => ({

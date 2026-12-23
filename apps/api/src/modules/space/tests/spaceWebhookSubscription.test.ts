@@ -76,22 +76,6 @@ describe('space/webhookSubscriptions', () => {
   });
 
   describe('POST /space/:id/webhookSubscriptions', () => {
-    it('creates a space-owned webhook subscription', async () => {
-      const seq = nextFactorySequenceNumber();
-      const response = await fetch(
-        post(`/api/v1/space/${space.id}/webhookSubscriptions`, {
-          resourceModel: 'CustomerRelationship',
-          url: `https://example.com/space-webhook-${seq}`,
-        }),
-      );
-      const { data } = await parseSuccessBody<WebhookSubscription>(response);
-
-      expect(response.status).toBe(201);
-      expect(data.ownerModel).toBe('Space');
-      expect(data.spaceId).toBe(space.id);
-      expect(data.organizationId).toBeNull();
-    });
-
     it('allows member creating webhook', async () => {
       const { entity: memberOrgUser, context: memberContext } = await createOrganizationUser(
         { role: 'member' },
@@ -130,39 +114,27 @@ describe('space/webhookSubscriptions', () => {
   });
 
   describe('GET /space/:id/webhookSubscriptions', () => {
-    it('returns space webhooks', async () => {
+    it("returns the space's webhooks and no other space's", async () => {
       const seq = nextFactorySequenceNumber();
-      await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'Space',
-        spaceId: space.id,
-        url: `https://example.com/space-list-${seq}`,
-      });
-
-      const response = await fetch(get(`/api/v1/space/${space.id}/webhookSubscriptions`));
-      const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
-
-      expect(response.status).toBe(200);
-      expect(Array.isArray(data)).toBe(true);
-      expect(data.some((s) => s.url.includes(`space-list-${seq}`))).toBe(true);
-      expect(data.every((s) => s.ownerModel === 'Space')).toBe(true);
-    });
-
-    it('excludes other space webhooks', async () => {
       const { entity: otherSpace } = await createSpace({}, { organization: org });
-      const seq = nextFactorySequenceNumber();
-      await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'Space',
-        spaceId: otherSpace.id,
-        url: `https://example.com/other-space-${seq}`,
-      });
+      for (const [spaceId, name] of [
+        [space.id, 'list'],
+        [otherSpace.id, 'other'],
+      ])
+        await createWebhookSubscription({
+          resourceModel: 'CustomerRelationship',
+          ownerModel: 'Space',
+          spaceId,
+          url: `https://example.com/${name}-${seq}`,
+        });
 
       const response = await fetch(get(`/api/v1/space/${space.id}/webhookSubscriptions`));
       const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
 
       expect(response.status).toBe(200);
-      expect(data.every((s) => s.spaceId === space.id)).toBe(true);
+      expect(data.map(({ ownerModel, spaceId, url }) => [ownerModel, spaceId, url])).toEqual([
+        ['Space', space.id, `https://example.com/list-${seq}`],
+      ]);
     });
   });
 });

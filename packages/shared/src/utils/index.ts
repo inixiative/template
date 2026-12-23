@@ -22,4 +22,6 @@ export { makeSerializedQueue, type SerializedQueue } from './serializedQueue';
 export { settleWithin } from './settleWithin';
 export { stableHash } from './stableHash';
 export { startHeartbeat } from './startHeartbeat';
+export { throwCollectedErrors } from './throwCollectedErrors';
+export { throwCollectedErrorsAsync } from './throwCollectedErrorsAsync';
 export { throwIfFailures } from './throwIfFailures';

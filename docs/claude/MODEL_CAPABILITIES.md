@@ -58,7 +58,7 @@ Every cross-cutting behavior in `template` (soft delete, auditing, polymorphism,
 
 ## Model Capabilities Matrix
 
-Generated from `prismaMap` and the live registries above via `bun docs/scripts/modelCapabilities.ts` (verify with `--check`).
+Generated from `prismaMap` and the live registries above via `bun run with test api bun docs/scripts/modelCapabilities.ts` (verify with `--check`).
 
 <!-- capabilities:start -->
 
@@ -78,8 +78,8 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | Contact | soft | - | ownerModel | - | - | - | yes | noop, immutable-override | yes | - | - | - | yes |
 | CronJob | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | yes |
-| EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
-| EmailTemplate | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
+| EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | yes |
+| EmailTemplate | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | yes |
 | Entitlement | soft, cascade-exempt | yes | sourceModel, targetModel | axis: targetModel | - | - | - | immutable-override | yes | yes | - | - | - |
 | FileVersion | soft | yes | - | Artifact (artifactId) | - | - | - | internal, immutable-override | - | - | - | - | yes |
 | Flow | hard-on-tombstone | - | - | - | - | - | - | - | - | - | - | - | yes |
@@ -147,6 +147,6 @@ Keep registries flat, explicit, and owned by their capability rather than collap
 5. **Keep this directory current:**
    When adding a new capability registry or Prisma model, add its link to the directory table above and run:
    ```bash
-   bun docs/scripts/modelCapabilities.ts
+   bun run with test api bun docs/scripts/modelCapabilities.ts
    bun scripts/docs/regenToc.ts docs/claude/MODEL_CAPABILITIES.md
    ```

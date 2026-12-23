@@ -133,11 +133,11 @@ export const makeController = <
       const responseSchema = response.content['application/json'].schema;
       if (!responseSchema) throw new Error('Route declares 200 response but missing schema');
       responders.ok = (data: unknown, metadata?: ResponseMetadata) => {
-        const validatedData = parseResponseOrThrow500(responseSchema.shape.data, data);
+        const validatedData = parseResponse(responseSchema.shape.data, data);
         const responseObj: JsonResponseBody = { data: validatedData };
 
         if (responseSchema.shape.pagination) {
-          responseObj.pagination = parseResponseOrThrow500(
+          responseObj.pagination = parseResponse(
             responseSchema.shape.pagination,
             metadata?.pagination,
           );
@@ -155,7 +155,7 @@ export const makeController = <
       if (!responseSchema) throw new Error('Route declares 201 response but missing schema');
       responders.created = (data: unknown, location?: string) => {
         if (location) c.header('Location', location);
-        const validatedData = parseResponseOrThrow500(responseSchema.shape.data, data);
+        const validatedData = parseResponse(responseSchema.shape.data, data);
         return c.json({ data: validatedData }, 201);
       };
     }
@@ -183,7 +183,7 @@ export class ResponseValidationError extends Error {
   }
 }
 
-const parseResponseOrThrow500 = <T>(schema: ZodType<T>, data: unknown): T => {
+const parseResponse = <T>(schema: ZodType<T>, data: unknown): T => {
   try {
     return schema.parse(data);
   } catch (error) {

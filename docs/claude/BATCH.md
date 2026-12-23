@@ -93,6 +93,8 @@ console.log(data.summary.status); // 'success' | 'partialSuccess' | 'failed'
 console.log(data.batch);           // Array of round results
 ```
 
+A request's own `headers` replace the shared ones, whatever the case of either name. Every request is sent as JSON.
+
 **Response Structure:**
 ```typescript
 {
@@ -564,20 +566,17 @@ transaction a sibling had open.
 
 ## Testing
 
-Comprehensive test suite covering all strategies and edge cases.
-
-**File:** `apps/api/src/modules/batch/tests/batchExecute.test.ts`
-
-**Coverage:**
-- Basic functionality (5 tests)
-- Strategy behavior (8 tests)
-- Security validations (7 tests)
-- **Total:** 21 tests, 82 expect() calls
+- `apps/api/src/modules/batch/tests/batchExecute.test.ts`: request execution, strategies, security validations and limits
+- `apps/api/src/modules/batch/tests/batchOwnerLock.test.ts`: commit and rollback of the transaction strategies, under the owner lock
+- `apps/api/src/modules/batch/tests/batchTokenReach.test.ts`: a token stays inside its credential in later rounds, and loses what a round took from it
+- `apps/api/src/modules/batch/tests/batchTransactionCache.test.ts`: permission changes read inside one transaction, and none left behind by a rollback
+- `apps/api/src/modules/batch/services/assertBatchable.test.ts`: routes a batch refuses, references in the path included
+- `apps/api/src/modules/batch/services/interpolation.test.ts`: references to earlier rounds in paths, headers and bodies
 
 **Run tests:**
 ```bash
 cd apps/api
-bun test src/modules/batch/tests/batchExecute.test.ts
+bun run test src/modules/batch/tests/batchExecute.test.ts
 ```
 
 ---

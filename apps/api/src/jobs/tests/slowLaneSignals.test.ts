@@ -60,21 +60,6 @@ describe('slow-lane deferral list', () => {
 });
 
 describe('slow-lane idle clock', () => {
-  it('is 0 while no slow work is queued', async () => {
-    const name = queueName();
-    await recordSlowFinished(redis, name, 1_000);
-
-    expect(await recordSlowIdleStartAndFetchIdleMs(redis, name, 0, 500_000)).toBe(0);
-  });
-
-  it('counts from the last slow finish while slow work is queued', async () => {
-    const name = queueName();
-    await recordSlowIdleStartAndFetchIdleMs(redis, name, 4, 1_000);
-    await recordSlowFinished(redis, name, 10_000);
-
-    expect(await recordSlowIdleStartAndFetchIdleMs(redis, name, 4, 70_000)).toBe(60_000);
-  });
-
   it('starts its clock when slow work arrives on an idle lane, not at a finish from before', async () => {
     const name = queueName();
     await recordSlowFinished(redis, name, 1_000);

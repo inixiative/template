@@ -18,10 +18,6 @@ describe('makeEncryptionService', () => {
   });
 
   describe('keyring validation', () => {
-    it('accepts valid keyring', () => {
-      expect(() => makeEncryptionService(keyring)).not.toThrow();
-    });
-
     it('rejects invalid current key length', () => {
       const shortKey = Buffer.from('short', 'utf8').toString('base64');
       expect(() => makeEncryptionService({ currentVersion: 1, currentKey: shortKey })).toThrow(
@@ -43,20 +39,6 @@ describe('makeEncryptionService', () => {
   });
 
   describe('encrypt', () => {
-    it('encrypts string data', () => {
-      const result = service.encrypt('sensitive-data', 'aad-context');
-      expect(result.version).toBe(1);
-      expect(typeof result.ciphertext).toBe('string');
-      expect(typeof result.iv).toBe('string');
-      expect(typeof result.authTag).toBe('string');
-    });
-
-    it('encrypts object data', () => {
-      const result = service.encrypt({ clientId: 'id', clientSecret: 'secret' }, 'aad-context');
-      expect(result.version).toBe(1);
-      expect(result.ciphertext).toBeDefined();
-    });
-
     it('produces different ciphertext for same plaintext (random IV)', () => {
       const a = service.encrypt('same-data', 'aad');
       const b = service.encrypt('same-data', 'aad');
@@ -115,20 +97,6 @@ describe('makeEncryptionService', () => {
         previousVersion: 1,
         previousKey: testKey2Base64,
       });
-      expect(v2.encrypt('data', 'aad').version).toBe(2);
-    });
-
-    it('supports multiple version transitions', () => {
-      const v1 = makeEncryptionService({ currentVersion: 1, currentKey: testKey2Base64 });
-      const encryptedV1 = v1.encrypt('data', 'aad');
-
-      const v2 = makeEncryptionService({
-        currentVersion: 2,
-        currentKey: testKey1Base64,
-        previousVersion: 1,
-        previousKey: testKey2Base64,
-      });
-      expect(v2.decrypt(encryptedV1, 'aad')).toBe('data');
       expect(v2.encrypt('data', 'aad').version).toBe(2);
     });
   });

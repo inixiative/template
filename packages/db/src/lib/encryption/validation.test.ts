@@ -28,34 +28,24 @@ describe('validateEncryptionVersions', () => {
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_VERSION', '2');
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_KEY_PREVIOUS', undefined);
 
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.errors[0]).toContain('Previous key required when version > 1');
+      await expect(validateEncryptionVersions(db)).rejects.toThrow(
+        'Previous key required when version > 1',
+      );
     });
 
     it('accepts version 1 without previous key', async () => {
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(true);
-      expect(result.errors).toEqual([]);
+      await expect(validateEncryptionVersions(db)).resolves.toBeUndefined();
     });
   });
 
   describe('version validation rules', () => {
-    it('passes when no encrypted data exists', async () => {
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(true);
-    });
-
     it('detects version downgrade (env < DB max)', async () => {
       await createAuthProvider({ encryptedSecretsKeyVersion: 2 });
 
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_VERSION', '1');
-      const result = await validateEncryptionVersions(db);
-
-      expect(result.valid).toBe(false);
-      expect(result.errors[0]).toContain('Version downgrade detected');
-      expect(result.errors[0]).toContain('Env version 1 < DB max version 2');
+      const refusal = validateEncryptionVersions(db);
+      await expect(refusal).rejects.toThrow('Version downgrade detected');
+      await expect(refusal).rejects.toThrow('Env version 1 < DB max version 2');
     });
 
     it('detects version jump too large', async () => {
@@ -64,10 +54,9 @@ describe('validateEncryptionVersions', () => {
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_VERSION', '3');
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_KEY_PREVIOUS', testKey2Base64);
 
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(false);
-      expect(result.errors[0]).toContain('Version jump too large');
-      expect(result.errors[0]).toContain('can only increment by 1');
+      const refusal = validateEncryptionVersions(db);
+      await expect(refusal).rejects.toThrow('Version jump too large');
+      await expect(refusal).rejects.toThrow('can only increment by 1');
     });
 
     it('prevents version bump when not all records on latest', async () => {
@@ -77,10 +66,9 @@ describe('validateEncryptionVersions', () => {
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_VERSION', '3');
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_KEY_PREVIOUS', testKey2Base64);
 
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(false);
-      expect(result.errors[0]).toContain('Cannot bump version');
-      expect(result.errors[0]).toContain('All records must be on version 2');
+      const refusal = validateEncryptionVersions(db);
+      await expect(refusal).rejects.toThrow('Cannot bump version');
+      await expect(refusal).rejects.toThrow('All records must be on version 2');
     });
 
     it('detects too many versions (>2)', async () => {
@@ -91,9 +79,7 @@ describe('validateEncryptionVersions', () => {
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_VERSION', '3');
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_KEY_PREVIOUS', testKey2Base64);
 
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.includes('Too many versions'))).toBe(true);
+      await expect(validateEncryptionVersions(db)).rejects.toThrow('Too many versions');
     });
 
     it('allows version increment by 1', async () => {
@@ -102,8 +88,7 @@ describe('validateEncryptionVersions', () => {
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_VERSION', '2');
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_KEY_PREVIOUS', testKey2Base64);
 
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(true);
+      await expect(validateEncryptionVersions(db)).resolves.toBeUndefined();
     });
 
     it('allows 2 versions during migration', async () => {
@@ -113,8 +98,7 @@ describe('validateEncryptionVersions', () => {
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_VERSION', '2');
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_KEY_PREVIOUS', testKey2Base64);
 
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(true);
+      await expect(validateEncryptionVersions(db)).resolves.toBeUndefined();
     });
   });
 });

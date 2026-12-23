@@ -4,12 +4,10 @@
  * @partOf feature:inquiry
  * @uses primitive:routeTemplates, primitive:authz, infrastructure:prisma
  */
-import type { HydratedRecord, Prisma } from '@template/db';
-import { hydrate } from '@template/db';
+import type { Prisma } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
-import { check, schemaMap } from '@template/permissions/rebac';
 import { contextResource } from '#/lib/context/contextResource';
-import { makeError } from '#/lib/errors';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { makeController } from '#/lib/utils/makeController';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { inquiryUpdateRoute } from '#/modules/inquiry/routes/inquiryUpdate';
@@ -28,12 +26,12 @@ export const inquiryUpdateController = makeController(inquiryUpdateRoute, async 
   const effectiveContent = service.contentSchema.parse(content ?? inquiry.content);
   if (service.validate) await service.validate(inquiry, effectiveContent);
 
-  const partial = await hydrate('inquiry', {
-    ...inquiry,
-    content: effectiveContent,
-  } as HydratedRecord);
-  if (!check(permix, 'inquiry', partial, 'send'))
-    throw makeError({ status: 403, message: 'Access denied' });
+  await validateRecordPermission(
+    permix,
+    'inquiry',
+    { ...inquiry, content: effectiveContent },
+    'send',
+  );
 
   const updated = await db.txn(async () => {
     validateInquiryIsEditable(await lockInquiryAtVersion(inquiry.id, expectedUpdatedAt));

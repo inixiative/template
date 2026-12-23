@@ -8,7 +8,7 @@ import {
   renameInfisicalEnvironment,
 } from '@inixiative/infra';
 import { ENCRYPTED_MODELS } from '../../packages/db/src/lib/encryption/registry';
-import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { fetchSecret } from '../api/fetchSecret';
 import { infisicalClient } from '../api/infisicalClient';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
@@ -204,7 +204,7 @@ export const setupInfisical = async (
 
       let hasValidSecret = false;
       try {
-        const existing = await fetchSecretOrThrow('BETTER_AUTH_SECRET', {
+        const existing = await fetchSecret('BETTER_AUTH_SECRET', {
           projectId,
           environment: step.environment,
           path: '/api',
@@ -228,12 +228,12 @@ export const setupInfisical = async (
       if (!stagingEnabled && step.environment === 'staging') continue;
       let hasValidKey = false;
       try {
-        const existing = await fetchSecretOrThrow('WEBHOOK_SIGNING_PRIVATE_KEY', {
+        const existing = await fetchSecret('WEBHOOK_SIGNING_PRIVATE_KEY', {
           projectId,
           environment: step.environment,
           path: '/api',
         });
-        const existingPublic = await fetchSecretOrThrow('WEBHOOK_SIGNING_PUBLIC_KEY', {
+        const existingPublic = await fetchSecret('WEBHOOK_SIGNING_PUBLIC_KEY', {
           projectId,
           environment: step.environment,
           path: '/api',
@@ -303,7 +303,7 @@ export const setupInfisical = async (
 
       const fetchSecretOrNull = async (key: string): Promise<string | null> => {
         try {
-          const value = await fetchSecretOrThrow(key, {
+          const value = await fetchSecret(key, {
             projectId,
             environment: step.environment,
             path: '/api',

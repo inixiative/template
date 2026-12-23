@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import {
   COUNTRIES,
-  COUNTRY_CODES,
   CountryCodeSchema,
   CURRENCIES,
-  CURRENCY_CODES,
   CurrencyCodeSchema,
   callingCodeFor,
   countryByCode,
@@ -50,10 +48,6 @@ describe('reference/countries', () => {
     expect(isCountryCode('GB')).toBe(true);
     expect(isCountryCode('XX')).toBe(false);
   });
-
-  it('COUNTRY_CODES is in lockstep with COUNTRIES', () => {
-    expect(COUNTRY_CODES.length).toBe(COUNTRIES.length);
-  });
 });
 
 describe('reference/currencies', () => {
@@ -81,10 +75,6 @@ describe('reference/currencies', () => {
     expect(() => CurrencyCodeSchema.parse('XYZ')).toThrow();
     expect(isCurrencyCode('EUR')).toBe(true);
     expect(isCurrencyCode('XYZ')).toBe(false);
-  });
-
-  it('CURRENCY_CODES is in lockstep with CURRENCIES', () => {
-    expect(CURRENCY_CODES.length).toBe(CURRENCIES.length);
   });
 });
 

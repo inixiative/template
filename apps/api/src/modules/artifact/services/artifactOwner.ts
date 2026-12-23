@@ -146,12 +146,20 @@ export const ownerColumns = (artifact: OwnerRef): OwnedArtifact => {
   return { ...emptyOwnerKeys, ownerModel: artifact.ownerModel, ...picked };
 };
 
+export const artifactPseudoRecord = (kind: ArtifactKind, owner: OwnerRef) => ({
+  id: '',
+  kind,
+  effectiveReadAccess: 'private',
+  effectiveOperateAccess: 'private',
+  ...ownerColumns(owner),
+});
+
 export const ownerRootCacheKey = (owner: OwnedArtifact): string => {
   const { ownerModel, ownerId } = artifactOwner(owner);
   return cacheKey('artifact', { root: `${ownerModel}:${ownerId}` });
 };
 
-export const fetchOwnerRootArtifactOrThrow = async (owner: OwnerRef): Promise<Artifact> => {
+export const fetchOwnerRootArtifact = async (owner: OwnerRef): Promise<Artifact> => {
   const columns = ownerColumns(owner);
   const root = await fetchThroughCache(ownerRootCacheKey(columns), () =>
     db.artifact.findFirst({ where: { ...columns, kind: ArtifactKind.root } }),

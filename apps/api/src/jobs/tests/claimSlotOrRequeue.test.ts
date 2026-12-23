@@ -110,21 +110,6 @@ describe('claimSlotOrRequeue', () => {
     release();
   });
 
-  it('a slow line-jumper sent back to its band leaves the deferred count', async () => {
-    await recordSlowDeferral(queue.redis, queue.name, 'jumper', Date.now() - 1_000);
-    waiting = 1;
-
-    await expect(
-      claimSlotOrRequeue(
-        jobIn(JobLane.slow, SLOW_LANE_PRIORITY, 'jumper'),
-        queue,
-        makeSlowSlotPool(4),
-      ),
-    ).rejects.toBeInstanceOf(WaitingError);
-
-    expect(await fetchSlowDeferredJobCount(queue.redis, queue.name)).toBe(0);
-  });
-
   it('still parks the job when the deferral list cannot be written', async () => {
     const zadd = spyOn(queue.redis, 'zadd').mockImplementation((async () => {
       throw new Error('redis down');
@@ -141,22 +126,17 @@ describe('claimSlotOrRequeue', () => {
     }
   });
 
-  it('moves a prioritized job that started ahead of waiting fast work back to its priority', async () => {
+  it('moves a prioritized job that started ahead of waiting fast work back to its priority, out of the deferred count', async () => {
     waiting = 3;
     const slots = makeSlowSlotPool(4);
-    const jumped = jobIn(JobLane.slow);
+    const jumped = jobIn(JobLane.slow, SLOW_LANE_PRIORITY, 'jumper');
+    await recordSlowDeferral(queue.redis, queue.name, 'jumper', Date.now() - 1_000);
 
     await expect(claimSlotOrRequeue(jumped, queue, slots)).rejects.toBeInstanceOf(WaitingError);
 
     expect(jumped.moveToWait).toHaveBeenCalledWith('worker-token');
     expect(slots.held()).toBe(0);
-  });
-
-  it('runs a prioritized job that started with no fast work waiting', async () => {
-    const between = jobIn(JobLane.fast, 5);
-    const release = await claimSlotOrRequeue(between, queue, makeSlowSlotPool(4));
-    release();
-    expect(between.moveToWait).not.toHaveBeenCalled();
+    expect(await fetchSlowDeferredJobCount(queue.redis, queue.name)).toBe(0);
   });
 });
 

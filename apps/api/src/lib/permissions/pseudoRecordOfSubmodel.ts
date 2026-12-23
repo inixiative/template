@@ -9,7 +9,7 @@ import {
   emptySideKeyColumns,
   isAccessorName,
   polymorphicAxis,
-  relationToOwnerOrThrow,
+  relationToOwner,
   resourceOfModel,
   toModelName,
 } from '@template/db';
@@ -23,7 +23,7 @@ export type SubmodelPseudoRecord = {
 };
 
 export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord => {
-  const submodel = c.get('routeConfig')?.submodel;
+  const submodel = c.get('routeArgs')?.submodel;
   const owner = c.get('resource') as Record<string, unknown> | null;
   const ownerType = c.get('resourceType');
   if (!submodel || !isAccessorName(submodel) || !owner || !ownerType)
@@ -33,7 +33,7 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
 
   const submodelName = toModelName(submodel);
   const ownerModel = toModelName(ownerType);
-  const { relation, axisField } = relationToOwnerOrThrow(submodelName, ownerModel);
+  const { relation, axisField } = relationToOwner(submodelName, ownerModel);
   const [pseudoRecord] = pseudoRecordsBelowAnchor(
     schemaMap,
     resourceOfModel(submodel),

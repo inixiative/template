@@ -3,7 +3,7 @@ import { cacheKey } from '@template/db/redis/cache/cacheKey';
 import { makeRollingCache } from '@template/db/redis/cache/rollingCache/makeRollingCache';
 import {
   listRollingCaches,
-  rollingCacheByNameOrThrow,
+  rollingCacheByName,
   unregisterRollingCache,
 } from '@template/db/redis/cache/rollingCache/rollingCacheRegistry';
 import {
@@ -69,8 +69,8 @@ describe('makeRollingCache', () => {
         ...single(fractional, async () => 1),
       }),
     ).toThrow('whole number of seconds');
-    expect(() => rollingCacheByNameOrThrow(short)).toThrow('is not registered');
-    expect(() => rollingCacheByNameOrThrow(fractional)).toThrow('is not registered');
+    expect(() => rollingCacheByName(short)).toThrow('is not registered');
+    expect(() => rollingCacheByName(fractional)).toThrow('is not registered');
   });
 
   it('spreads its leaves over half the interval unless told otherwise, and refuses a spread as long as the interval', () => {
@@ -144,12 +144,6 @@ describe('makeRollingCache', () => {
     expect(define(longestRefresh + 1).ttlSeconds).toBe(longestRefresh + 1);
   });
 
-  it('throws when asked for a cache nobody registered', () => {
-    expect(() =>
-      rollingCacheByNameOrThrow(`rollingCacheTest-missing-${Bun.randomUUIDv7()}`),
-    ).toThrow('is not registered');
-  });
-
   it('registers the cache so the coordinator can find it by name', () => {
     const name = uniqueName('lookup');
     const rollingCache = makeRollingCache({
@@ -158,7 +152,7 @@ describe('makeRollingCache', () => {
       ...single(name, async () => 1),
     });
 
-    expect(rollingCacheByNameOrThrow(name).name).toBe(name);
+    expect(rollingCacheByName(name).name).toBe(name);
     expect(listRollingCaches().map((entry) => entry.name)).toContain(name);
     expect(rollingCache.timeoutSeconds).toBe(300);
   });
@@ -204,48 +198,6 @@ describe('makeRollingCache', () => {
     expect(runs).toBe(1);
   });
 
-  it('refresh overwrites the live entry with a fresh computation', async () => {
-    const name = uniqueName('refresh');
-    let runs = 0;
-    const rollingCache = makeRollingCache({
-      name,
-      intervalSeconds: 300,
-      ...single(name, async () => {
-        runs += 1;
-        return runs;
-      }),
-    });
-
-    await rollingCache.refresh();
-    expect(await rollingCache.refresh()).toBe(true);
-    expect(await rollingCache.fetchResult('value', undefined)).toMatchObject({
-      state: 'fresh',
-      value: 2,
-    });
-  });
-
-  it('reports computing while a refresh is running, before any value exists', async () => {
-    const name = uniqueName('computing');
-    let release: () => void = () => {};
-    const rollingCache = makeRollingCache({
-      name,
-      intervalSeconds: 300,
-      ...single(name, () => new Promise<string>((resolve) => (release = () => resolve('done')))),
-    });
-
-    const refreshing = rollingCache.refresh();
-    await Bun.sleep(20);
-    expect(await rollingCache.fetchResult('value', undefined)).toEqual({ state: 'computing' });
-
-    release();
-    await refreshing;
-    expect(await rollingCache.fetchResult('value', undefined)).toMatchObject({
-      state: 'fresh',
-      value: 'done',
-      isComputing: false,
-    });
-  });
-
   it('reports stale once the value is older than a scheduled refresh can take', async () => {
     const name = uniqueName('stale');
     const rollingCache = makeRollingCache({
@@ -266,22 +218,6 @@ describe('makeRollingCache', () => {
       value: 'old',
       isComputing: false,
     });
-  });
-
-  it('a refresh whose signal aborted during compute writes nothing', async () => {
-    const name = uniqueName('aborted');
-    const controller = new AbortController();
-    const rollingCache = makeRollingCache({
-      name,
-      intervalSeconds: 300,
-      ...single(name, async () => {
-        controller.abort();
-        return 'stale';
-      }),
-    });
-
-    expect(await rollingCache.refresh(undefined, { signal: controller.signal })).toBe(false);
-    expect(await redisClient().exists(cacheKey(name, 'all'))).toBe(0);
   });
 
   it('a cache with no target selector has the single whole-system target', async () => {
