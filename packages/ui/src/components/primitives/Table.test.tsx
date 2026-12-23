@@ -1,8 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, type Mock, mock, spyOn } from 'bun:test';
 import { Table } from '@template/ui/components/primitives/Table';
 import { act, cleanup, render } from '@testing-library/react';
 
-const realIntersectionObserver = globalThis.IntersectionObserver;
+class AlwaysInViewObserver extends IntersectionObserver {
+  constructor(private readonly notify: IntersectionObserverCallback) {
+    super(notify);
+  }
+  observe = () =>
+    queueMicrotask(() =>
+      this.notify([{ isIntersecting: true }] as IntersectionObserverEntry[], this),
+    );
+}
 
 describe('Table infinite scroll', () => {
   const onLoadMore = mock(() => {});
@@ -15,25 +23,17 @@ describe('Table infinite scroll', () => {
     />
   );
 
+  let observerSpy: Mock<(callback: IntersectionObserverCallback) => IntersectionObserver>;
+
   beforeEach(() => {
     onLoadMore.mockClear();
-    globalThis.IntersectionObserver = class {
-      constructor(private callback: IntersectionObserverCallback) {}
-      observe = () =>
-        queueMicrotask(() =>
-          this.callback(
-            [{ isIntersecting: true }] as IntersectionObserverEntry[],
-            this as unknown as IntersectionObserver,
-          ),
-        );
-      unobserve = () => {};
-      disconnect = () => {};
-    } as unknown as typeof IntersectionObserver;
+    observerSpy = spyOn(globalThis, 'IntersectionObserver');
+    observerSpy.mockImplementation((callback) => new AlwaysInViewObserver(callback));
   });
 
   afterEach(() => {
     cleanup();
-    globalThis.IntersectionObserver = realIntersectionObserver;
+    observerSpy.mockRestore();
   });
 
   it('keeps loading while the end of the list stays in view, but not after a load that added nothing', async () => {
