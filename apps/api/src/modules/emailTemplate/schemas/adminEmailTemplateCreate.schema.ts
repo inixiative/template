@@ -21,9 +21,10 @@ export const adminEmailTemplateCreateBodySchema = EmailTemplateScalarInputSchema
   spaceId: true,
   userId: true,
 })
-  .partial({ locale: true, kind: true, inheritToSpaces: true })
+  .partial({ kind: true, inheritToSpaces: true })
   .extend({
     slug: z.string().regex(SLUG_PATTERN),
+    locale: z.string().default('en'),
     ownerModel: EmailTemplateScalarSchema.shape.ownerModel.default('default'),
   })
   .openapi('AdminEmailTemplateCreateBody');

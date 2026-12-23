@@ -14,8 +14,6 @@ export const bodyScopedRoutes = {
     '`createArtifactPlacement` checks `create` at the container or owner the body names.',
 
   // integration
-  integrationCreateToken:
-    '`createToken` checks `create` on the token the body describes, and the grant it carries.',
   integrationUpdateManySettings:
     "`upsertResourceSettings` checks each key's own rule; the keys are in the body.",
 
@@ -24,20 +22,14 @@ export const bodyScopedRoutes = {
     "`upsertResourceSettings` checks each key's own rule; the keys are in the body.",
 
   // me
-  meCreateToken:
-    '`createToken` checks `create` on the token the body describes, and the grant it carries.',
   meUpdateManySettings:
     "`upsertResourceSettings` checks each key's own rule; the keys are in the body.",
 
   // organization
-  organizationCreateToken:
-    '`createToken` checks `create` on the token the body describes, and the grant it carries.',
   organizationUpdateManySettings:
     "`upsertResourceSettings` checks each key's own rule; the keys are in the body.",
 
   // organizationUser
-  organizationUserCreateToken:
-    '`createToken` checks `create` on the token the body describes, and the grant it carries.',
   organizationUserUpdateManySettings:
     "`upsertResourceSettings` checks each key's own rule; the keys are in the body.",
 
@@ -52,14 +44,10 @@ export const bodyScopedRoutes = {
     "`upsertResourceSettings` checks each key's own rule; the keys are in the body.",
 
   // space
-  spaceCreateToken:
-    '`createToken` checks `create` on the token the body describes, and the grant it carries.',
   spaceUpdateManySettings:
     "`upsertResourceSettings` checks each key's own rule; the keys are in the body.",
 
   // spaceUser
-  spaceUserCreateToken:
-    '`createToken` checks `create` on the token the body describes, and the grant it carries.',
   spaceUserUpdateManySettings:
     "`upsertResourceSettings` checks each key's own rule; the keys are in the body.",
 } as const satisfies Record<string, string>;

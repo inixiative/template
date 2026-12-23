@@ -53,7 +53,7 @@ One value for the whole app, in one place. The open question is how it reaches P
 | `ALTER DATABASE … SET pg_trgm.…` | Works behind a pooler; needs a home in the managed DDL, and every environment must run it |
 | `SET LOCAL` in the query's transaction | Works behind a pooler; puts every fuzzy search in a transaction |
 
-#391 built the first way and took it out before merging: `git show e0173dbfa`.
+#391 built the first way and took it out before merging: commit `e0173dbfa` in that PR.
 
 ## Done when
 

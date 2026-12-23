@@ -31,7 +31,7 @@ export type EmailDraftInput = Partial<EmailOwnerRef> & {
   mjml: string;
   subject?: string;
   slug?: string;
-  locale?: string;
+  locale: string;
 };
 
 export type RenderedEmailDraft = {
@@ -107,7 +107,7 @@ export const renderEmailDraft = async (input: EmailDraftInput): Promise<Rendered
     organizationId: input.organizationId,
     spaceId: input.spaceId,
     userId: input.userId,
-    locale: input.locale ?? 'en',
+    locale: input.locale,
   };
 
   const lens = input.slug

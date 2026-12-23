@@ -25,7 +25,7 @@ export type PolymorphicAxis = {
   field: string; // e.g., 'customerModel', 'ownerModel'
   fkMap: Partial<Record<PolymorphicValue, readonly string[]>>; // typeValue → required FK fields
   dualPolymorphismId?: string; // the plain column holding the one id the set typed FK points at
-  carriesOwnerKeysOf?: readonly ModelName[];
+  injectAncestorOwnerKeys?: true;
 };
 
 export type PolymorphicConfig = {
@@ -63,7 +63,6 @@ export const PolymorphismRegistry = {
           SpaceUser: ['organizationId', 'spaceId', 'userId'],
           Integration: ['integrationId'],
         },
-        carriesOwnerKeysOf: ['Integration'],
       },
     ],
   },
@@ -305,7 +304,7 @@ export const PolymorphismRegistry = {
           Token: ['sourceTokenId'],
           Project: ['sourceProjectId'],
         },
-        carriesOwnerKeysOf: ['Integration', 'Token', 'Project'],
+        injectAncestorOwnerKeys: true,
       },
       {
         field: 'targetModel',
@@ -321,7 +320,7 @@ export const PolymorphismRegistry = {
           Token: ['targetTokenId'],
           Project: ['targetProjectId'],
         },
-        carriesOwnerKeysOf: ['Integration', 'Token', 'Project'],
+        injectAncestorOwnerKeys: true,
       },
     ],
   },

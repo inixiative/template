@@ -81,7 +81,7 @@ resourceContextMiddleware (per-route)
   - Enforces 404 (0 results) or 409 (>1 results)
   - Sets resource, resourceType
     ↓
-The route's declared authorization check (validatePermission, validateSubmodelPermission, validateAuthenticatedMiddleware)
+The route's declared authorization check (validatePermission, validateSubmodelPermission, validateAuthenticatedMiddleware; deferred create routes authenticate here and run validateDeferredCreatePermission in makeController after validation)
     ↓
 Route handler
   - Access context via getters
@@ -286,7 +286,7 @@ const { data, pagination } = await paginate(c, db.user, {
 });
 ```
 
-**Used by:** `paginate()` → `buildWhereClause()` — applies picks-based whitelist + AND-merges `filterLens.root.where` into the final Prisma where. Superadmin's `skipFieldValidation` bypasses picks but still translates the where.
+**Used by:** `paginate()` → `searchToPrismaWhere()`, which lets a request filter only the fields the lens shows, then `applyFilterLensWheresToPrismaWhere()`, which adds the lens's own wheres. Superadmin's `allowAnyField` lifts the first, never the second.
 
 ### Context Types
 

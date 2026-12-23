@@ -13,8 +13,8 @@ import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import { validateEmailComponentWritePermissions } from '#/modules/emailComponent/validations/validateEmailComponentWritePermissions';
 
-export type EmailComponentAtOwnerInput = Pick<EmailComponent, 'slug' | 'mjml'> &
-  Partial<Pick<EmailComponent, 'locale' | 'inheritToSpaces'>>;
+export type EmailComponentAtOwnerInput = Pick<EmailComponent, 'slug' | 'locale' | 'mjml'> &
+  Partial<Pick<EmailComponent, 'inheritToSpaces'>>;
 
 export const saveEmailComponentAtOwner = async (
   owner: EmailOwnerRef,
@@ -22,9 +22,6 @@ export const saveEmailComponentAtOwner = async (
   permix: Permix,
   mode: 'create' | 'update',
 ): Promise<EmailComponent> => {
-  const locale = input.locale ?? 'en';
-  const normalized = { ...input, locale };
-
   const component = await withOwnerLock(
     polymorphicOwnerIdentity('EmailComponent', owner),
     'email',
@@ -34,15 +31,15 @@ export const saveEmailComponentAtOwner = async (
           if (mode === 'create') {
             const existing = await db.emailComponent.findFirst({
               where: {
-                slug: normalized.slug,
-                ...ownerWhere('EmailComponent', { ...owner, locale }),
+                slug: input.slug,
+                ...ownerWhere('EmailComponent', { ...owner, locale: input.locale }),
               },
             });
             if (existing)
               throw makeError({ status: 409, message: 'A component already uses this slug' });
           }
           const saved = await saveEmailComponent(
-            { ...normalized, ...owner },
+            { ...input, ...owner },
             {
               assertCanWriteComponents: (components) =>
                 validateEmailComponentWritePermissions(permix, owner, components),
