@@ -28,11 +28,21 @@ describe('encryption helpers', () => {
       expect(result.encryptedSecretsMetadata).toHaveProperty('authTag');
     });
 
-    it('uses correct AAD from buildAAD', async () => {
-      const record = { ...mockRecord, secrets: { value: 'test' } };
-      const result = await encryptField('authProvider', 'secrets', record);
+    it.each([
+      ['id', { id: 'another-id' }],
+      ['organization', { organizationId: 'another-org' }],
+    ])('binds the ciphertext to the record: it does not decrypt under another %s', async (_, other) => {
+      const encrypted = await encryptField('authProvider', 'secrets', {
+        ...mockRecord,
+        secrets: { value: 'test' },
+      });
 
-      expect(result.encryptedSecrets).toBeDefined();
+      expect(
+        await decryptField('authProvider', 'secrets', { ...mockRecord, ...encrypted }),
+      ).toEqual({ value: 'test' });
+      await expect(
+        decryptField('authProvider', 'secrets', { ...mockRecord, ...encrypted, ...other }),
+      ).rejects.toThrow();
     });
 
     it('includes current version in result', async () => {
