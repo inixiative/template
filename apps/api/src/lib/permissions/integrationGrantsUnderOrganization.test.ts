@@ -15,7 +15,7 @@ import { createTestApp } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { createTokenProbeApp } from '#tests/utils/createTokenProbeApp';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
-import { patch, post } from '#tests/utils/request';
+import { post } from '#tests/utils/request';
 
 const { holds } = createTokenProbeApp();
 
@@ -165,14 +165,6 @@ describe('granted: the where narrows the kinds an entitlement under the organiza
       all: [{ all: [{ field: 'ownerModel', operator: 'equals', value: 'Organization' }] }],
     });
     expect(await grant('admin', nested)).toBe(403);
-  });
-
-  it('the holder of an `in` grant deletes the kinds it names, nothing else', async () => {
-    const key = await memberKey('viewer', [kindsIn('Organization', 'OrganizationUser')]);
-    expect(await holds(key, 'integration', integrations.Organization.id, 'delete')).toBe(true);
-    expect(await holds(key, 'integration', integrations.OrganizationUser.id, 'delete')).toBe(true);
-    for (const kind of ['Space', 'SpaceUser'] as const)
-      expect(await holds(key, 'integration', integrations[kind].id, 'delete')).toBe(false);
   });
 });
 

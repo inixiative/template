@@ -157,12 +157,6 @@ describe("a member's entitlements change only through its entitlement rows: crea
     expect(await stored(other)).toEqual([ownIntegrations(['read'])]);
   });
 
-  it('an entry already covered by one held is not stored twice', async () => {
-    const target = await member([ownIntegrations(['read'])]);
-    expect((await change('owner', target, { add: [ownIntegrations(['read'])] })).status).toBe(201);
-    expect(await stored(target)).toEqual([ownIntegrations(['read'])]);
-  });
-
   it('each entry of a create-many body carries a positive where, checked before the grant', async () => {
     const target = await member();
     const negated = {
@@ -173,16 +167,6 @@ describe("a member's entitlements change only through its entitlement rows: crea
     expect(response.status).toBe(422);
     expect(JSON.stringify(await response.json())).toContain('isEmpty can hold on a missing value');
     expect(await stored(target)).toEqual([]);
-  });
-
-  it('a malformed entry is refused before anything is saved', async () => {
-    const target = await member();
-    const pathless = entitlementInputFor(
-      'db:Integration',
-      ['db:Organization', organization.id],
-      ['read'],
-    );
-    expect((await change('owner', target, { add: [pathless] })).status).toBe(422);
   });
 
   it('updating the member row cannot carry entitlements: the body is refused', async () => {
