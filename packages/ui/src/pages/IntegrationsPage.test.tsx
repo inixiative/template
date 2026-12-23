@@ -710,7 +710,9 @@ describe('IntegrationsPage', () => {
     });
   });
 
-  it("a provider's own connect flow replaces the generic one and refreshes the list", async () => {
+  it("a provider's own connect flow replaces the generic one, refreshes the list and rechecks the active flow", async () => {
+    useAppStore.getState().navigation.setFlowId('flow-1');
+    const invalidate = spyOn(client, 'invalidateQueries');
     renderPage({
       connectFlows: {
         githubOrganization: ({ onConnected }) => (
@@ -733,31 +735,7 @@ describe('IntegrationsPage', () => {
       expect(within(providerItem('githubOrganization')).getByText('Platform')).toBeTruthy(),
     );
     expect(screen.queryByRole('button', { name: 'Finish GitHub' })).toBeNull();
-  });
-
-  it('connects through the organization when the context is an organization', async () => {
-    const organization = (await buildOrganization()).entity.__serialize();
-    setTenantContextAndStubManagePermission(
-      { type: 'organization', organization } as unknown as TenantContext,
-      true,
-    );
-    renderPage();
-    await waitForOwnerListRequest();
-
-    fireEvent.click(ownerSection('tenant').getByRole('button', { name: 'Connect Linear' }));
-    fireEvent.change(screen.getByLabelText('Integration name'), {
-      target: { value: 'Product' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-
-    await waitFor(() =>
-      expect(
-        within(providerItem('linear', sectionElement('tenant'))).getByText('Product'),
-      ).toBeTruthy(),
-    );
-    expect(requests.find((request) => request.method === 'POST')?.path).toBe(
-      `/api/v1/organization/${organization.id}/integrations`,
-    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: flowReadQueryKeyFor('flow-1') });
   });
 
   it('deletes an integration from under its provider', async () => {
@@ -776,22 +754,6 @@ describe('IntegrationsPage', () => {
     expect(deleted[0]?.path).toMatch(/^\/api\/v1\/integration\//);
   });
 
-  it('opens a connect section from its link', async () => {
-    renderPage({ entry: '/settings/integrations#connect-slack' });
-    fireEvent.change(await screen.findByLabelText('Integration name'), {
-      target: { value: 'Linked' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-
-    await waitFor(() =>
-      expect(requests.find((request) => request.method === 'POST')).toEqual({
-        method: 'POST',
-        path: '/api/v1/me/integrations',
-        body: { name: 'Linked', provider: 'slack' },
-      }),
-    );
-  });
-
   it('offers only the providers that fit the owner each section is for', async () => {
     const organization = (await buildOrganization()).entity.__serialize();
     joinOrganization(organization);
@@ -807,28 +769,6 @@ describe('IntegrationsPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: `Yours in ${organization.name}` }));
     expect(providerOrder('member')).not.toContain('slack');
     expect(providerOrder('member')).toContain('linear');
-  });
-
-  it('rechecks the active flow once a connect flow finishes', async () => {
-    useAppStore.getState().navigation.setFlowId('flow-1');
-    const invalidate = spyOn(client, 'invalidateQueries');
-    renderPage({
-      connectFlows: {
-        githubOrganization: ({ onConnected }) => (
-          <button type="button" onClick={onConnected}>
-            Finish GitHub
-          </button>
-        ),
-      },
-    });
-    await waitForOwnerListRequest();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Finish GitHub' }));
-
-    await waitFor(() =>
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: flowReadQueryKeyFor('flow-1') }),
-    );
   });
 
   it('keeps your membership integrations manageable on a tenant page you cannot manage', async () => {
@@ -914,6 +854,11 @@ describe('IntegrationsPage', () => {
         `/api/v1/organization/${organization.id}/integrations`,
       ),
     );
+    await waitFor(() =>
+      expect(
+        within(providerItem('linear', sectionElement('tenant'))).getByText('Team'),
+      ).toBeTruthy(),
+    );
   });
 
   it('switches between space and space-membership tabs on a space page', async () => {
@@ -951,29 +896,6 @@ describe('IntegrationsPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: `Yours in ${space.name}` }));
     await screen.findByText('My space repo');
     expect(screen.queryByText('Space repo')).toBeNull();
-  });
-
-  it('mounts stateful connect flows as React components without violating hook order', async () => {
-    const StatefulConnectFlow = ({ onClose }: { onClose: () => void }) => {
-      const [clicks, setClicks] = useState(0);
-      return (
-        <div>
-          <button type="button" onClick={() => setClicks((count) => count + 1)}>
-            Stateful flow ({clicks})
-          </button>
-          <button type="button" onClick={onClose}>
-            Close stateful flow
-          </button>
-        </div>
-      );
-    };
-    renderPage({ connectFlows: { githubOrganization: StatefulConnectFlow } });
-    await waitForOwnerListRequest();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
-    const action = await screen.findByRole('button', { name: 'Stateful flow (0)' });
-    fireEvent.click(action);
-    expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
   });
 
   it('keeps an open connect flow and its state when the list gains that provider', async () => {

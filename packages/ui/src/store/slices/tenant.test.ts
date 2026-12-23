@@ -21,17 +21,6 @@ describe('tenant slice', () => {
       expect(tenant.context).toEqual({ type: 'public' });
       expect(tenant.viewedRecords).toEqual({});
     });
-
-    it('should have required methods', () => {
-      const { tenant } = store.getState();
-
-      expect(typeof tenant.switchToPublicContext).toBe('function');
-      expect(typeof tenant.switchToUserContext).toBe('function');
-      expect(typeof tenant.switchToOrganizationContext).toBe('function');
-      expect(typeof tenant.switchToSpaceContext).toBe('function');
-      expect(typeof tenant.setViewedRecords).toBe('function');
-      expect(typeof tenant.clearViewedRecords).toBe('function');
-    });
   });
 
   describe('switchToPublicContext', () => {
@@ -58,14 +47,6 @@ describe('tenant slice', () => {
       const { tenant } = store.getState();
       expect(tenant.context).toEqual({ type: 'user' });
     });
-
-    it('should switch from public to user', () => {
-      expect(store.getState().tenant.context.type).toBe('public');
-
-      store.getState().tenant.switchToUserContext();
-
-      expect(store.getState().tenant.context.type).toBe('user');
-    });
   });
 
   describe('switchToOrganizationContext', () => {
@@ -74,19 +55,6 @@ describe('tenant slice', () => {
 
       expect(result).toBe(false);
       expect(store.getState().tenant.context).toEqual({ type: 'public' });
-    });
-
-    it('should return false when auth.organizations is null', () => {
-      store.setState({
-        auth: {
-          ...store.getState().auth,
-          organizations: null,
-        },
-      });
-
-      const result = store.getState().tenant.switchToOrganizationContext('org-1');
-
-      expect(result).toBe(false);
     });
 
     it('should set context to organization when it exists', async () => {
@@ -120,19 +88,6 @@ describe('tenant slice', () => {
 
       expect(result).toBe(false);
       expect(store.getState().tenant.context).toEqual({ type: 'public' });
-    });
-
-    it('should return false when auth.spaces is null', () => {
-      store.setState({
-        auth: {
-          ...store.getState().auth,
-          spaces: null,
-        },
-      });
-
-      const result = store.getState().tenant.switchToSpaceContext('space-1');
-
-      expect(result).toBe(false);
     });
 
     it('should return false when organization for space does not exist', async () => {

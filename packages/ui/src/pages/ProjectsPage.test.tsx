@@ -17,7 +17,6 @@ import {
   buildSpaceUser,
   buildUser,
 } from '@template/db/test';
-import type { MeReadResponses } from '@template/sdk';
 import { organizationReadManyProjectsQueryKey } from '@template/sdk';
 import type { SettingCatalog } from '@template/shared/settings';
 import {
@@ -29,8 +28,8 @@ import { ProjectDetailPage } from '@template/ui/pages/ProjectDetailPage';
 import { ProjectsPage } from '@template/ui/pages/ProjectsPage';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
+import { installRealSession } from '@template/ui/test/installRealSession';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { keyBy } from 'lodash-es';
 
 const initialState = useAppStore.getState();
 
@@ -74,7 +73,6 @@ const testCatalog: SettingCatalog = {
 };
 
 type RecordedRequest = { method: string; path: string; body: unknown };
-type MePayload = MeReadResponses[200]['data'];
 
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let client: QueryClient;
@@ -82,52 +80,6 @@ let requests: RecordedRequest[];
 let listResponses: Record<string, unknown[]>;
 let singleResponses: Record<string, unknown>;
 let failRoutes: Record<string, { status: number; message: string }>;
-
-const installRealSession = async (opts: {
-  user: ReturnType<Awaited<ReturnType<typeof buildUser>>['entity']['__serialize']>;
-  organizations?: Array<
-    ReturnType<Awaited<ReturnType<typeof buildOrganization>>['entity']['__serialize']>
-  >;
-  organizationUsers?: Array<
-    ReturnType<Awaited<ReturnType<typeof buildOrganizationUser>>['entity']['__serialize']>
-  >;
-  spaces?: Array<ReturnType<Awaited<ReturnType<typeof buildSpace>>['entity']['__serialize']>>;
-  spaceUsers?: Array<
-    ReturnType<Awaited<ReturnType<typeof buildSpaceUser>>['entity']['__serialize']>
-  >;
-  context: AuthenticatedContext;
-}) => {
-  const organizations = opts.organizations ?? [];
-  const organizationUsers = opts.organizationUsers ?? [];
-  const spaces = opts.spaces ?? [];
-  const spaceUsers = opts.spaceUsers ?? [];
-
-  const me = {
-    ...opts.user,
-    organizations,
-    organizationUsers,
-    spaces,
-    spaceUsers,
-  } as unknown as MePayload;
-
-  useAppStore.setState((state) => ({
-    auth: {
-      ...state.auth,
-      user: opts.user as unknown as typeof state.auth.user,
-      organizations: keyBy(organizations, 'id') as unknown as typeof state.auth.organizations,
-      organizationUsers: keyBy(
-        organizationUsers,
-        'organizationId',
-      ) as unknown as typeof state.auth.organizationUsers,
-      spaces: keyBy(spaces, 'id') as unknown as typeof state.auth.spaces,
-      spaceUsers: keyBy(spaceUsers, 'spaceId') as unknown as typeof state.auth.spaceUsers,
-      isAuthenticated: true,
-    },
-    tenant: { ...state.tenant, context: opts.context },
-  }));
-
-  await useAppStore.getState().permissions.installPermissionsForUser(me);
-};
 
 beforeEach(() => {
   listResponses = {};

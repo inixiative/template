@@ -9,9 +9,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Role } from '@template/db/generated/client/enums';
 import { buildUser } from '@template/db/test';
 import { SpaceTransferInquiryPage } from '@template/ui/pages/SpaceTransferInquiryPage';
+import { SpaceUpdateInquiryPage } from '@template/ui/pages/SpaceUpdateInquiryPage';
 import { useAppStore } from '@template/ui/store';
 import type { TenantContext } from '@template/ui/store/types/tenant';
 import { cleanup, render, screen } from '@testing-library/react';
+import type { ComponentType } from 'react';
 
 const initialState = useAppStore.getState();
 const organizationId = '01a17900-0000-7000-8000-000000000011';
@@ -24,7 +26,9 @@ type Me = Parameters<
   ReturnType<typeof useAppStore.getState>['permissions']['installPermissionsForUser']
 >[0];
 
-const signInAs = async (roles: { organization?: Role; space?: Role }) => {
+type MemberRoles = { organization?: Role; space?: Role };
+
+const signInAs = async (roles: MemberRoles) => {
   const { entity } = await buildUser();
   const me = {
     ...entity.__serialize(),
@@ -74,31 +78,44 @@ afterEach(() => {
   client.clear();
 });
 
-const renderPage = async () => {
-  render(
-    <QueryClientProvider client={client}>
-      <SpaceTransferInquiryPage />
-    </QueryClientProvider>,
-  );
-  await screen.findByText('New transfer request');
-};
+const pages: Array<{
+  Page: ComponentType;
+  heading: string;
+  button: string;
+  offered: Array<[string, MemberRoles, boolean]>;
+}> = [
+  {
+    Page: SpaceTransferInquiryPage,
+    heading: 'New transfer request',
+    button: 'Request transfer',
+    offered: [
+      ["the owner of the space's organization is offered it", { organization: 'owner' }, true],
+      ["an admin of the space's organization is not", { organization: 'admin' }, false],
+      ['an owner of the space alone is not', { space: 'owner' }, false],
+    ],
+  },
+  {
+    Page: SpaceUpdateInquiryPage,
+    heading: 'New update request',
+    button: 'Submit request',
+    offered: [
+      ['an owner of the space is offered it', { space: 'owner' }, true],
+      ["the owner of the space's organization is offered it", { organization: 'owner' }, true],
+      ['an admin of the space is not', { space: 'admin' }, false],
+    ],
+  },
+];
 
-describe('SpaceTransferInquiryPage: requesting a transfer', () => {
-  it("the owner of the space's organization is offered the transfer", async () => {
-    await signInAs({ organization: 'owner' });
-    await renderPage();
-    expect(screen.queryByRole('button', { name: 'Request transfer' })).not.toBeNull();
+for (const { Page, heading, button, offered } of pages)
+  describe(`space inquiry pages: ${heading}`, () => {
+    it.each(offered)('%s', async (_who, roles, isOffered) => {
+      await signInAs(roles);
+      render(
+        <QueryClientProvider client={client}>
+          <Page />
+        </QueryClientProvider>,
+      );
+      await screen.findByText(heading);
+      expect(screen.queryByRole('button', { name: button }) !== null).toBe(isOffered);
+    });
   });
-
-  it("an admin of the space's organization is not", async () => {
-    await signInAs({ organization: 'admin' });
-    await renderPage();
-    expect(screen.queryByRole('button', { name: 'Request transfer' })).toBeNull();
-  });
-
-  it('an owner of the space alone is not', async () => {
-    await signInAs({ space: 'owner' });
-    await renderPage();
-    expect(screen.queryByRole('button', { name: 'Request transfer' })).toBeNull();
-  });
-});
