@@ -58,9 +58,19 @@ describe('integration resources', () => {
   });
 
   it('registering a resource twice refreshes it, and registering a removed one revives it', async () => {
-    const first = await parseSuccessBody<IntegrationResource>(await register({}));
-    const twice = await parseSuccessBody<IntegrationResource>(await register({ name: 'renamed' }));
+    const { entity: project } = await createProject({ ownerModel: 'User' }, { user });
+    const first = await parseSuccessBody<IntegrationResource>(
+      await register({ projectId: project.id }),
+    );
+    const twice = await parseSuccessBody<IntegrationResource>(
+      await register({ projectId: project.id, name: 'renamed' }),
+    );
     expect(twice.data).toMatchObject({ id: first.data.id, name: 'renamed' });
+    expect(
+      await db.projectIntegrationResource.count({
+        where: { integrationResourceId: first.data.id },
+      }),
+    ).toBe(1);
 
     await db.integrationResource.update({
       where: { id: first.data.id },

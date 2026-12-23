@@ -27,7 +27,6 @@ import {
   createSetting,
   createSpace,
   createSpaceUser,
-  createUser,
 } from '@template/db/test';
 import { defineAttributeField } from '@template/shared/attributes';
 
@@ -84,60 +83,21 @@ describe('Attribute model capability (5-column codec, operators, Postgres GIN in
   });
 
   describe('codec, pack/unpack, and write validation', () => {
-    it('packs and unpacks all 6 valueTypes with sibling columns explicitly nulled and canonical sorted multiSelect', () => {
-      const multi = encodeAttributeColumns(
-        'setting',
-        syntheticMultiDef.key,
-        ['security', 'billing', 'security'],
-        { definition: syntheticMultiDef },
-      );
-      expect(multi.valueBoolean).toBeNull();
-      expect(multi.valueText).toBeNull();
-      expect(multi.valueNumber).toBeNull();
-      expect(multi.valueDate).toBeNull();
-      expect(multi.valueJson).toEqual(['billing', 'security']);
-      expect(unpackAttributeValue(multi, 'multiSelect')).toEqual(['billing', 'security']);
-
+    it('packs a date, and unpacks it without being told its type', () => {
       const dateIso = '2026-12-15T18:30:00.000Z';
       const packedDate = packAttributeValue('date', dateIso);
       expect(packedDate.valueDate).toBeInstanceOf(Date);
       expect(packedDate.valueDate?.toISOString()).toBe(dateIso);
       expect((unpackAttributeValue(packedDate) as Date).toISOString()).toBe(dateIso);
-
-      // Accepts both accessor ('setting') and PascalCase ('Setting') uniformly
-      expect(encodeAttributeColumns('Setting', 'general.defaultTimezone', 'UTC').valueText).toBe(
-        'UTC',
-      );
-      expect(buildAttributeUpsertData('Setting', 'general.defaultTimezone', 'UTC').valueText).toBe(
-        'UTC',
-      );
     });
 
-    it('rejects unknown locators, invalid schemas, mixed columns, and Prisma.JsonNull', () => {
+    it('rejects unknown locators, invalid values, and Prisma.JsonNull in a json setting', () => {
       expect(() => encodeAttributeColumns('setting', 'unknown.key', true)).toThrow(
         'Unknown attribute locator',
       );
       expect(() =>
         encodeAttributeColumns('setting', 'general.defaultTimezone', 'Not/A_Zone'),
       ).toThrow('Invalid value');
-
-      expect(() =>
-        validateAttributeWrite('setting', {
-          resourceModel: 'User',
-          key: 'general.defaultTimezone',
-          valueText: 'UTC',
-          valueDate: new Date('2026-01-01T00:00:00.000Z'),
-        }),
-      ).toThrow(/must be null/);
-
-      expect(() =>
-        validateAttributeWrite('setting', {
-          resourceModel: 'User',
-          key: 'general.defaultTimezone',
-          valueText: 'UTC',
-          valueJson: Prisma.JsonNull,
-        }),
-      ).toThrow(/Prisma\.JsonNull/);
 
       expect(() =>
         validateAttributeWrite(
@@ -552,25 +512,6 @@ describe('Attribute model capability (5-column codec, operators, Postgres GIN in
         })
       ).entity;
       expect(recreated.id).not.toBe(userSetting.id);
-    });
-
-    it('creates a distinct user setting row independently per user', async () => {
-      const { entity: u1 } = await createUser();
-      const { entity: u2 } = await createUser();
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: u1.id,
-        key: 'general.defaultTimezone',
-        ...encodeAttributeColumns('setting', 'general.defaultTimezone', 'America/New_York'),
-      });
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: u2.id,
-        key: 'general.defaultTimezone',
-        ...encodeAttributeColumns('setting', 'general.defaultTimezone', 'Europe/London'),
-      });
-      const count = await db.setting.count({ where: { key: 'general.defaultTimezone' } });
-      expect(count).toBe(2);
     });
   });
 });

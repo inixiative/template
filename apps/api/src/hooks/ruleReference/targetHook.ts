@@ -16,7 +16,7 @@ import {
   registerDbHook,
 } from '@template/db';
 import { castArray } from '@template/shared/utils/castArray';
-import { groupBy, keyBy, mapValues, uniq } from 'es-toolkit';
+import { groupBy, identity, keyBy, mapValues, uniq } from 'es-toolkit';
 import type { HookRow } from '#/hooks/shared/hookRows';
 
 // An edge row that names another row on one false-polymorphic axis and keeps a copy of that row's
@@ -46,10 +46,7 @@ const stampEdges = async (edge: NamingEdge, model: string, flipped: HookRow[]) =
       where: {
         [edge.axis]: model,
         [edge.id]: { in: rows.map((row) => row.id as string) },
-        ...mapValues(
-          keyBy(columns, (column) => column),
-          () => ({ not: null }),
-        ),
+        ...mapValues(keyBy(columns, identity), () => ({ not: null })),
       },
       data: { [edge.stamp]: stamp === '0' ? null : new Date(Number(stamp)) },
     });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import type { User, WebhookSubscription } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
+  createOrganizationUser,
   createUser,
   createWebhookSubscription,
   nextFactorySequenceNumber,
@@ -93,46 +94,42 @@ describe('me/webhookSubscriptions', () => {
   });
 
   describe('GET /me/webhookSubscriptions', () => {
-    it('returns user webhooks', async () => {
+    it("returns the user's webhooks and nobody else's", async () => {
       const seq = nextFactorySequenceNumber();
-      await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'User',
-        userId: user.id,
-        url: `https://example.com/list-${seq}`,
-      });
-
-      const response = await fetch(get('/api/v1/me/webhookSubscriptions'));
-      const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
-
-      expect(response.status).toBe(200);
-      expect(Array.isArray(data)).toBe(true);
-      expect(data.some((s) => s.url.includes(`list-${seq}`))).toBe(true);
-    });
-
-    it('excludes other user webhooks', async () => {
       const { entity: otherUser } = await createUser();
-      const seq = nextFactorySequenceNumber();
+      for (const [userId, name] of [
+        [user.id, 'list'],
+        [otherUser.id, 'other'],
+      ])
+        await createWebhookSubscription({
+          resourceModel: 'CustomerRelationship',
+          ownerModel: 'User',
+          userId,
+          url: `https://example.com/${name}-${seq}`,
+        });
+
+      const response = await fetch(get('/api/v1/me/webhookSubscriptions'));
+      const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
+
+      expect(response.status).toBe(200);
+      expect(data.map(({ userId, url }) => [userId, url])).toEqual([
+        [user.id, `https://example.com/list-${seq}`],
+      ]);
+    });
+
+    it('excludes webhooks of an organization the user belongs to', async () => {
+      const { entity: member } = await createOrganizationUser({ role: 'owner' }, { user });
       await createWebhookSubscription({
         resourceModel: 'CustomerRelationship',
-        ownerModel: 'User',
-        userId: otherUser.id,
-        url: `https://example.com/other-${seq}`,
+        ownerModel: 'Organization',
+        organizationId: member.organizationId,
       });
 
       const response = await fetch(get('/api/v1/me/webhookSubscriptions'));
       const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
 
       expect(response.status).toBe(200);
-      expect(data.every((s) => s.userId === user.id)).toBe(true);
-    });
-
-    it('excludes org-owned webhooks', async () => {
-      const response = await fetch(get('/api/v1/me/webhookSubscriptions'));
-      const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.every((s) => s.ownerModel === 'User')).toBe(true);
+      expect(data).toEqual([]);
     });
   });
 });

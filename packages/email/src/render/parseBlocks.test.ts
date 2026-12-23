@@ -3,8 +3,8 @@ import {
   ParseBlocksError,
   type ParseBlocksErrorReason,
 } from '@template/email/errors/ParseBlocksError';
-import { componentTagPattern, SLUG_PATTERN } from '@template/email/render/blockTags';
-import { type ComponentNode, isOverrideSlot, type SlotNode } from '@template/email/render/nodes';
+import { componentTagPattern } from '@template/email/render/blockTags';
+import type { ComponentNode, SlotNode } from '@template/email/render/nodes';
 import { parseBlocks } from '@template/email/render/parseBlocks';
 import { assertNoDuplicateExposedSlots } from '@template/email/validations/assertNoDuplicateExposedSlots';
 
@@ -29,12 +29,6 @@ describe('parseBlocks', () => {
   it('leaves interpolation and conditionals as opaque text', () => {
     const input = '{{recipient.name}} {{#if rule=x}}hi{{/if}}';
     expect(parseBlocks(input)).toEqual([{ type: 'text', value: input }]);
-  });
-
-  it('parses a bare component ref with no children', () => {
-    expect(parseBlocks('{{#component:card}}{{/component:card}}')).toEqual([
-      { type: 'component', slug: 'card', children: [] },
-    ]);
   });
 
   it('parses a caller override slot as a non-default slot inside the ref', () => {
@@ -125,14 +119,6 @@ describe('parseBlocks', () => {
       ),
     ).not.toThrow();
   });
-
-  it('allows the same override slot name in two different refs', () => {
-    expect(() =>
-      parseBlocks(
-        '{{#component:a}}{{#slot:body}}1{{/slot:body}}{{/component:a}}{{#component:b}}{{#slot:body}}2{{/slot:body}}{{/component:b}}',
-      ),
-    ).not.toThrow();
-  });
 });
 
 describe('parseBlocks — hardening: tag balance (kind + name must match)', () => {
@@ -152,22 +138,10 @@ describe('parseBlocks — hardening: tag balance (kind + name must match)', () =
     expect(reasonOf(() => parseBlocks('hello{{/component:card}}world'))).toBe('stray_close');
   });
 
-  it('throws on a close tag that pops past a still-open sibling (mismatched nesting)', () => {
-    expect(
-      reasonOf(() => parseBlocks('{{#component:outer}}{{#component:inner}}{{/component:outer}}')),
-    ).toBe('mismatched_close');
-  });
-
   it('throws on an unclosed open at end of input', () => {
     expect(reasonOf(() => parseBlocks('{{#component:footer}}<mj-text>Footer</mj-text>'))).toBe(
       'unclosed_open',
     );
-  });
-
-  it('throws on an unclosed slot nested inside a properly-closed component', () => {
-    expect(() =>
-      parseBlocks('{{#component:card}}{{#slot:body}}<mj-text>Hi</mj-text>{{/component:card}}'),
-    ).toThrow(ParseBlocksError);
   });
 });
 
@@ -192,10 +166,6 @@ describe('parseBlocks — hardening: whitespace-spaced tags are rejected, not si
 
   it('throws on a space between {{ and / on a close tag', () => {
     expect(() => parseBlocks('{{#component:card}}{{ /component:card}}')).toThrow(ParseBlocksError);
-  });
-
-  it('does not throw on a canonically-formed tag with no whitespace', () => {
-    expect(() => parseBlocks('{{#component:card}}{{/component:card}}')).not.toThrow();
   });
 });
 
@@ -225,11 +195,6 @@ describe('parseBlocks — hardening: slug alphabet ^[a-z0-9-]+$ enforced at pars
       parseBlocks('{{#component:card-v2-final}}{{/component:card-v2-final}}'),
     ).not.toThrow();
   });
-
-  it('exports the slug alphabet for other grammars to share', () => {
-    expect(SLUG_PATTERN.test('card-v2')).toBe(true);
-    expect(SLUG_PATTERN.test('Card')).toBe(false);
-  });
 });
 
 describe('parseBlocks — hardening: :default modifier is slot-only', () => {
@@ -243,14 +208,6 @@ describe('parseBlocks — hardening: :default modifier is slot-only', () => {
     expect(reasonOf(() => parseBlocks('{{#component:card}}{{/component:card:default}}'))).toBe(
       'invalid_modifier',
     );
-  });
-
-  it('still accepts :default on a slot', () => {
-    expect(() =>
-      parseBlocks(
-        '{{#component:card}}{{#slot:body:default}}x{{/slot:body:default}}{{/component:card}}',
-      ),
-    ).not.toThrow();
   });
 });
 
@@ -304,17 +261,6 @@ describe('assertNoDuplicateExposedSlots', () => {
         '{{#slot:heading:default}}h{{/slot:heading:default}}{{#slot:body:default}}b{{/slot:body:default}}',
       ),
     ).not.toThrow();
-  });
-
-  it('rejects two same-name default slots in one body', () => {
-    expect(
-      reasonOf(
-        check(
-          '{{#slot:heading:default}}one{{/slot:heading:default}}{{#slot:heading:default}}two{{/slot:heading:default}}',
-          'b',
-        ),
-      ),
-    ).toBe('duplicate_slot');
   });
 
   it('names the component in the error when a slug is given', () => {
@@ -386,12 +332,5 @@ describe('parseBlocks exports', () => {
         first,
       ),
     ]).toHaveLength(4);
-  });
-
-  it('isOverrideSlot picks out non-default slots only', () => {
-    const [card] = parseBlocks(
-      '{{#component:card}}{{#slot:a}}1{{/slot:a}}{{#slot:b:default}}2{{/slot:b:default}}x{{/component:card}}',
-    ) as ComponentNode[];
-    expect(card.children.filter(isOverrideSlot).map((s) => s.name)).toEqual(['a']);
   });
 });

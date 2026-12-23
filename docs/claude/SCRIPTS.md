@@ -314,8 +314,8 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 - Fails on `Object.fromEntries` usage (calls, aliases, destructuring, `globalThis.Object.fromEntries`) in non-test source under `apps/` and `packages/`; use `es-toolkit` (`keyBy`, `mapValues`, `zipObject`, `pick`, `pickBy`, `omit`, `omitBy`) instead ([STYLE.md § Object & Collection Transforms](./STYLE.md#object--collection-transforms))
 - Genuine Web-API iterable conversions (`URLSearchParams`, `Headers`) with no `es-toolkit` equivalent go in `scripts/ci/no-object-from-entries/exempt.txt` as `<file>:<key>\t<reason>`
 
-**no-lodash-or-es-toolkit-compat.sh:**
-- Fails on any `lodash*`, `lodash-es*`, or `es-toolkit/compat*` import or `package.json` dependency across `apps/`, `packages/`, `init/`, `scripts/`, and `tests/`, and on importing `isEqual` directly from `es-toolkit`; use `es-toolkit` core and `@template/shared/utils/isEqualValue` instead.
+**no-lodash-es-toolkit-compat-or-direct-is-equal.sh:**
+- Fails on any `lodash*`, `lodash-es*`, `@types/lodash*`, or `es-toolkit/compat*` import, re-export, type import, `require`, `mock.module`, or `package.json` dependency (including `npm:` aliases) across the repository, and on direct `isEqual` usage from `es-toolkit` or any `es-toolkit/*` subpath; use `es-toolkit` core and `@template/shared/utils/isEqualValue` instead.
 
 **no-logic-in-barrels.sh:**
 - Fails when a barrel `index.ts(x)` file defines functions, classes, or top-level control flow; move logic to named sibling files and re-export ([STYLE.md § Minimal Index Files](./STYLE.md#minimal-index-files), [NAMING.md](./NAMING.md))

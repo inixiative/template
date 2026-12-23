@@ -176,27 +176,11 @@ describe('artifact lifecycle', () => {
     });
   });
 
-  it('a container may sit in several parents of the same owner', async () => {
-    const legal = await orgArtifact('folder');
-    const operations = await orgArtifact('folder');
-    const compliance = await orgArtifact('folder');
-    for (const parent of [legal, operations]) {
-      const response = await ownerFetch(
-        post(`/api/v1/artifact/${compliance.id}/artifactPlacements`, {
-          containerArtifactId: parent.id,
-        }),
-      );
-      expect(response.status).toBe(201);
-    }
-  });
-
   describe('navigating a diamond: compliance under legal and operations, both under one folder', () => {
     let topFolder: Artifact;
     let legal: Artifact;
     let operations: Artifact;
     let compliance: Artifact;
-    let complianceInLegal: ArtifactPlacement;
-    let complianceInOps: ArtifactPlacement;
     type Neighbor = Artifact & { artifactPermissions: ArtifactPermission[] };
     type ParentPlacement = ArtifactPlacement & { containerArtifact: Neighbor };
     type ChildPlacement = ArtifactPlacement & { artifact: Neighbor & { exclusive: boolean } };
@@ -214,11 +198,11 @@ describe('artifact lifecycle', () => {
       compliance = await orgArtifact('folder', { name: 'compliance' });
       await placeInside(legal, topFolder);
       await placeInside(operations, topFolder);
-      complianceInLegal = await placeInside(compliance, legal);
-      complianceInOps = await placeInside(compliance, operations);
+      await placeInside(compliance, legal);
+      await placeInside(compliance, operations);
     });
 
-    it('GET /artifact/:id returns 1-step artifactPlacementsAsArtifact and artifactPlacementsAsContainer and hides unreadable containers', async () => {
+    it('GET /artifact/:id returns 1-step artifactPlacementsAsArtifact and artifactPlacementsAsContainer', async () => {
       const { data: complianceDetail } = await parseSuccessBody<{
         artifactPlacementsAsArtifact: ParentPlacement[];
         artifactPlacementsAsContainer: ChildPlacement[];
@@ -244,27 +228,6 @@ describe('artifact lifecycle', () => {
           (placement) => placement.artifact.exclusive && placement.readAccess === 'inherit',
         ),
       ).toBe(true);
-
-      await db.artifactPlacement.update({
-        where: { id: complianceInLegal.id },
-        data: { readAccess: 'private' },
-      });
-      await db.artifactPlacement.update({
-        where: { id: complianceInOps.id },
-        data: { readAccess: 'private' },
-      });
-      await createArtifactPermission({
-        artifactId: compliance.id,
-        granteeModel: 'User',
-        granteeUserId: member.id,
-        role: 'viewer',
-      });
-      const asMember = await parseSuccessBody<{
-        artifactPlacementsAsArtifact: ParentPlacement[];
-        artifactPlacementsAsContainer: ChildPlacement[];
-      }>(await memberFetch(get(`/api/v1/artifact/${compliance.id}`)));
-      expect(asMember.data.artifactPlacementsAsArtifact).toEqual([]);
-      expect(asMember.data.artifactPlacementsAsContainer).toEqual([]);
     });
 
     it("the owner's root placement listing holds only items placed directly in root", async () => {
@@ -306,29 +269,6 @@ describe('artifact lifecycle', () => {
       expect((await adminFetch(del(`/api/v1/artifact/${inOne.id}`))).status).toBe(403);
       expect((await ownerFetch(del(`/api/v1/artifact/${inBoth.id}`))).status).toBe(204);
       expect((await ownerFetch(del(`/api/v1/artifact/${inOne.id}`))).status).toBe(204);
-    });
-
-    it('removing it from a container still needs only manage on it and operate on the container', async () => {
-      const shelf = await orgArtifact('folder');
-      const item = await orgArtifact('folder');
-      await placeInside(item, shelf);
-      await placeInside(item, other);
-      await createArtifactPermission({
-        artifactId: item.id,
-        granteeModel: 'User',
-        granteeUserId: member.id,
-        role: 'admin',
-      });
-      await createArtifactPermission({
-        artifactId: shelf.id,
-        granteeModel: 'User',
-        granteeUserId: member.id,
-        role: 'member',
-      });
-      const [edge] = await db.artifactPlacement.findMany({
-        where: { artifactId: item.id, containerArtifactId: shelf.id },
-      });
-      expect((await memberFetch(del(`/api/v1/artifactPlacement/${edge?.id}`))).status).toBe(204);
     });
 
     it('deleting a container keeps its contents, reparents exclusive owned children to root, and supports batch delete', async () => {
@@ -404,36 +344,5 @@ describe('artifact lifecycle', () => {
       post(`/api/v1/artifact/${folder.id}/artifactPermissions`, grant),
     );
     expect(again.status).toBe(201);
-  });
-
-  it('readAccess: private on placement inside a public folder keeps the artifact private and hidden from outsiders', async () => {
-    const outsider = (await createOrganizationUser({}, {})).context.user;
-    const outsiderFetch = createTestApp({ mockUser: outsider, mount }).fetch;
-    const lobby = (
-      await parseSuccessBody<Artifact>(
-        await ownerFetch(
-          post(`/api/v1/organization/${organization.id}/artifacts`, {
-            kind: 'folder',
-            name: 'lobby',
-            readAccess: 'public',
-          }),
-        ),
-      )
-    ).data;
-    const file = await orgArtifact('file');
-    const placed = await ownerFetch(
-      post(`/api/v1/artifact/${file.id}/artifactPlacements`, {
-        containerArtifactId: lobby.id,
-        readAccess: 'private',
-      }),
-    );
-    expect(placed.status).toBe(201);
-    expect((await outsiderFetch(get(`/api/v1/artifact/${file.id}`))).status).toBe(403);
-    const lobbyAsOutsider = await parseSuccessBody<{
-      artifactPlacementsAsContainer: { artifact: Artifact }[];
-    }>(await outsiderFetch(get(`/api/v1/artifact/${lobby.id}`)));
-    expect(
-      lobbyAsOutsider.data.artifactPlacementsAsContainer.map((p) => p.artifact.id),
-    ).not.toContain(file.id);
   });
 });

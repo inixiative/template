@@ -61,9 +61,8 @@ describe('tokenizeBatchInterpolation', () => {
     expect(() => tokenizeBatchInterpolation('a << b')).toThrow('unclosed <<');
     expect(() => tokenizeBatchInterpolation('a >> b')).toThrow('closing >> without opening <<');
     expect(() => tokenizeBatchInterpolation('<<0.0.<<1.0.id>>>>')).toThrow('Nested interpolation');
-    expect(() => tokenizeBatchInterpolation('<<invalid>>')).toThrow(
-      'Malformed interpolation syntax',
-    );
+    for (const malformed of ['<<invalid>>', '<<1.2>>', '<<abc.def.field>>', '<<123>>', '<<>>'])
+      expect(() => tokenizeBatchInterpolation(malformed)).toThrow('Malformed interpolation syntax');
   });
 });
 

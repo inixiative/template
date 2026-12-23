@@ -2,70 +2,30 @@ import { describe, expect, it } from 'bun:test';
 import { inferDependencies, mergeDependencies } from '@template/db/test/dependencyInference';
 
 describe('inferDependencies', () => {
-  describe('simple models', () => {
-    it('User - no dependencies', () => {
-      const deps = inferDependencies('User');
-      expect(Object.keys(deps).length).toBe(0);
-    });
-
-    it('Organization - no dependencies', () => {
-      const deps = inferDependencies('Organization');
-      expect(Object.keys(deps).length).toBe(0);
-    });
-
-    it('Session - depends on User', () => {
-      const deps = inferDependencies('Session');
-      expect(deps.user).toBeDefined();
-      expect(deps.user.modelName).toBe('User');
-      expect(deps.user.foreignKey).toEqual({ id: 'userId' });
-      expect(deps.user.required).toBe(true);
-    });
+  it.each(['User', 'Organization'] as const)('%s - no dependencies', (model) => {
+    expect(Object.keys(inferDependencies(model)).length).toBe(0);
   });
 
-  describe('models with composite FK', () => {
-    it('OrganizationUser - infers user and organization separately', () => {
-      const deps = inferDependencies('OrganizationUser');
-      expect(deps.user).toBeDefined();
-      expect(deps.user.modelName).toBe('User');
-      expect(deps.organization).toBeDefined();
-      expect(deps.organization.modelName).toBe('Organization');
-    });
-
-    it('Token - optional dependencies for fake polymorphism', () => {
-      const deps = inferDependencies('Token');
-      // user and organization are optional (fake polymorphism pattern)
-      expect(deps.user?.required).toBe(false);
-      expect(deps.organization?.required).toBe(false);
-    });
-  });
-
-  describe('models with optional relations (fake polymorphism)', () => {
-    it('Inquiry - optional dependencies for fake polymorphism', () => {
-      const deps = inferDependencies('Inquiry');
-      // Fake polymorphism relations may or may not be inferred depending on schema
-      // Check that if they exist, they are optional
-      if (deps.sourceUser) expect(deps.sourceUser.required).toBe(false);
-      if (deps.targetUser) expect(deps.targetUser.required).toBe(false);
-      if (deps.sourceOrganization) expect(deps.sourceOrganization.required).toBe(false);
-      if (deps.targetOrganization) expect(deps.targetOrganization.required).toBe(false);
-    });
-
-    it('WebhookSubscription - optional dependencies for fake polymorphism', () => {
-      const deps = inferDependencies('WebhookSubscription');
-      // user and organization are optional
-      expect(deps.user?.required).toBe(false);
-      expect(deps.organization?.required).toBe(false);
-    });
-  });
-
-  describe('models with required relations', () => {
-    it('WebhookEvent - depends on WebhookSubscription (required)', () => {
-      const deps = inferDependencies('WebhookEvent');
-      expect(deps.webhookSubscription).toBeDefined();
-      expect(deps.webhookSubscription.modelName).toBe('WebhookSubscription');
-      expect(deps.webhookSubscription.foreignKey).toEqual({ id: 'webhookSubscriptionId' });
-      expect(deps.webhookSubscription.required).toBe(true);
-    });
+  it.each([
+    ['Session', { user: { modelName: 'User', foreignKey: { id: 'userId' }, required: true } }],
+    [
+      'OrganizationUser',
+      { user: { modelName: 'User' }, organization: { modelName: 'Organization' } },
+    ],
+    ['Token', { user: { required: false }, organization: { required: false } }],
+    ['WebhookSubscription', { user: { required: false }, organization: { required: false } }],
+    [
+      'WebhookEvent',
+      {
+        webhookSubscription: {
+          modelName: 'WebhookSubscription',
+          foreignKey: { id: 'webhookSubscriptionId' },
+          required: true,
+        },
+      },
+    ],
+  ] as const)('%s - infers its relations, and which are required', (model, expected) => {
+    expect(inferDependencies(model)).toMatchObject(expected);
   });
 });
 

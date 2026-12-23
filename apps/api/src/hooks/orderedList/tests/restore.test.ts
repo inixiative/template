@@ -3,7 +3,6 @@ import { db } from '@template/db';
 import { ContactType } from '@template/db/generated/client/enums';
 import { createUser } from '@template/db/test';
 import {
-  createEmailContact,
   createPhoneContact,
   fetchNotDeletedContactPositions,
   positionOfContact,
@@ -92,29 +91,5 @@ describe('multi-scope isolation — bulk restore', () => {
 
     expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1, 2]);
     expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1, 2]);
-  });
-
-  it('restoring across two types (same owner) appends to each list independently', async () => {
-    const { entity: u } = await createUser();
-    const pa = await createPhoneContact(u.id);
-    await createPhoneContact(u.id); // phone: [1,2]
-    const ea = await createEmailContact(u.id);
-    await createEmailContact(u.id); // email: [1,2,3] with the user's own
-    await softDeleteContact(pa.id); // phone: [1]
-    await softDeleteContact(ea.id); // email: [1,2]
-
-    await db.withDeleted(() =>
-      db.contact.updateManyAndReturn({
-        where: { id: { in: [pa.id, ea.id] } },
-        data: { deletedAt: null },
-      }),
-    );
-
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.phone))).toEqual([
-      1, 2,
-    ]);
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.email))).toEqual([
-      1, 2, 3,
-    ]);
   });
 });

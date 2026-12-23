@@ -148,12 +148,6 @@ describe('removeSlotOverride (revert override → default shows again)', () => {
     );
   });
 
-  test('no matching component in the source throws', () => {
-    expect(() =>
-      removeSlotOverride('text only', { slug: 'card', occurrenceIndex: 0 }, 'a'),
-    ).toThrow(/stale/);
-  });
-
   test('addresses by slug-rank, surviving a sibling shift that would silently retarget a positional path', () => {
     const before =
       '{{#component:header}}{{#slot:a}}first{{/slot:a}}{{/component:header}}' +

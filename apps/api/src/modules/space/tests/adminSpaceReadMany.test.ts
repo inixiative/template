@@ -17,9 +17,8 @@ describe('GET /api/admin/space', () => {
   let testDb: ReturnType<typeof createTestApp>['db'];
   let org1: Organization;
   let org2: Organization;
-  let _space1: Space;
+  let space1: Space;
   let space2: Space;
-  let _space3: Space;
 
   beforeEach(async () => {
     const { entity: superadmin } = await createUser({ platformRole: PlatformRole.superadmin });
@@ -29,11 +28,10 @@ describe('GET /api/admin/space', () => {
     org2 = o2;
 
     const { entity: s1 } = await createSpace({ name: 'Alpha Space' }, { organization: org1 });
-    _space1 = s1;
+    space1 = s1;
     const { entity: s2 } = await createSpace({ name: 'Beta Space' }, { organization: org1 });
     space2 = s2;
-    const { entity: s3 } = await createSpace({ name: 'Gamma Space' }, { organization: org2 });
-    _space3 = s3;
+    await createSpace({ name: 'Gamma Space' }, { organization: org2 });
 
     const harness = createTestApp({
       mockUser: superadmin,
@@ -47,20 +45,12 @@ describe('GET /api/admin/space', () => {
     await cleanupTouchedTables(testDb);
   });
 
-  it('returns all spaces', async () => {
-    const response = await fetch(get('/api/admin/space'));
-    expect(response.status).toBe(200);
-
-    const { data } = await parseSuccessBody<Space[]>(response);
-    expect(data.length).toBeGreaterThanOrEqual(3);
-  });
-
   it('filters by organizationId', async () => {
     const response = await fetch(get(`/api/admin/space?organizationId=${org1.id}`));
     expect(response.status).toBe(200);
 
     const { data } = await parseSuccessBody<Space[]>(response);
-    expect(data.every((s) => s.organizationId === org1.id)).toBe(true);
+    expect(data.map(({ id }) => id).sort()).toEqual([space1.id, space2.id].sort());
   });
 
   it('searches by name', async () => {
@@ -68,7 +58,7 @@ describe('GET /api/admin/space', () => {
     expect(response.status).toBe(200);
 
     const { data } = await parseSuccessBody<Space[]>(response);
-    expect(data.some((s) => s.name === 'Alpha Space')).toBe(true);
+    expect(data.map(({ id }) => id)).toEqual([space1.id]);
   });
 
   it('filters deleted spaces', async () => {

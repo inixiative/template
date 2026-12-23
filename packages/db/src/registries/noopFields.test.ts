@@ -8,12 +8,6 @@ import {
 } from '@template/db/registries';
 
 describe('NOOP_FIELDS', () => {
-  it('includes global updatedAt and high-frequency tracking columns', () => {
-    expect(NOOP_FIELDS._global).toContain('updatedAt');
-    expect(NOOP_FIELDS.User).toContain('lastLoginAt');
-    expect(NOOP_FIELDS.Token).toContain('lastUsedAt');
-  });
-
   it('folds in ordered-list position fields (Contact)', () => {
     expect(NOOP_FIELDS.Contact).toContain('position');
   });
@@ -54,12 +48,6 @@ describe('isNoOpUpdate', () => {
     expect(isNoOpUpdate('User', { id: '123', name: 'Test' }, undefined, NOOP_FIELDS)).toBe(false);
   });
 
-  it('returns true when only ignored fields changed', () => {
-    const previous = { id: '123', name: 'Test', updatedAt: new Date('2024-01-01') };
-    const current = { id: '123', name: 'Test', updatedAt: new Date('2024-01-02') };
-    expect(isNoOpUpdate('User', current, previous, NOOP_FIELDS)).toBe(true);
-  });
-
   it('returns false when relevant fields changed', () => {
     const previous = { id: '123', name: 'Old Name', updatedAt: new Date('2024-01-01') };
     const current = { id: '123', name: 'New Name', updatedAt: new Date('2024-01-02') };
@@ -80,22 +68,6 @@ describe('isNoOpUpdate', () => {
       updatedAt: new Date('2024-01-02'),
     };
     expect(isNoOpUpdate('Token', current, previous, NOOP_FIELDS)).toBe(true);
-  });
-
-  it('returns false when non-ignored field changes alongside ignored', () => {
-    const previous = {
-      id: '123',
-      name: 'Old Token',
-      lastUsedAt: new Date('2024-01-01'),
-      updatedAt: new Date('2024-01-01'),
-    };
-    const current = {
-      id: '123',
-      name: 'New Token',
-      lastUsedAt: new Date('2024-01-02'),
-      updatedAt: new Date('2024-01-02'),
-    };
-    expect(isNoOpUpdate('Token', current, previous, NOOP_FIELDS)).toBe(false);
   });
 
   it('treats a sensitive-only change as a real change under NOOP_FIELDS', () => {

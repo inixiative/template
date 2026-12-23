@@ -169,6 +169,23 @@ describe('OpenAPI security', () => {
         .map(({ op }) => op.operationId)
         .sort(),
     ).toEqual(['batchExecute', 'identifyRead']);
+    expect(
+      nonAdminOrInternalOperations
+        .filter(({ op }) => op['x-public'] === true)
+        .map(({ op }) => op.operationId)
+        .sort(),
+    ).toEqual([
+      'authProviderReadMany',
+      'contactInfo',
+      'emailTemplateInfo',
+      'inquiryInfo',
+      'organizationRead',
+      'organizationReadAuthProvider',
+      'segmentInfo',
+      'settingInfo',
+      'spaceRead',
+      'webhookSubscriptionInfo',
+    ]);
 
     const selfAuthorizedInSpec = nonAdminOrInternalOperations
       .filter(({ op }) => 'x-self-authorized' in op)

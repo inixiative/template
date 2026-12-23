@@ -327,18 +327,6 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
     expect(unauthenticatedDollarFieldResponse.status).toBe(401);
 
-    const unauthenticatedMalformedSymbolResponse = await fetch(
-      get(
-        '/fieldReferenceProtectedProbe?searchFields[label][contains]=a&searchFields[label][not][:]=maybe',
-      ),
-    );
-    expect(unauthenticatedMalformedSymbolResponse.status).toBe(401);
-
-    const unauthenticatedMalformedKeyResponse = await fetch(
-      get('/fieldReferenceProtectedProbe?searchFields[label][equals]x=a'),
-    );
-    expect(unauthenticatedMalformedKeyResponse.status).toBe(401);
-
     const unrelatedResponse = await fetch(get('/health?foo[$field]=bar&baz[@]=!'));
     expect(unrelatedResponse.status).toBe(200);
   });

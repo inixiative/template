@@ -84,10 +84,6 @@ describe('deliverEmailMessage — claim policy', () => {
     attempts.length = 0;
     outcomes.length = 0;
     waits.length = 0;
-    await cleanupTouchedTables(db);
-  });
-
-  afterEach(async () => {
     emailRegistry.unregister(ADAPTER);
     await cleanupTouchedTables(db);
   });
@@ -246,10 +242,6 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
 
   afterEach(async () => {
     sent.length = 0;
-    await cleanupTouchedTables(db);
-  });
-
-  afterEach(async () => {
     emailRegistry.unregister(RENDER_ADAPTER);
     await cleanupTouchedTables(db);
   });
@@ -299,17 +291,19 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     return db.communicationLog.findUniqueOrThrow({ where: { id: log.id } });
   };
 
-  it('renders the recipient as the database holds them when the job runs, not when it was queued', async () => {
-    await saveTemplate('send-time-name', 'Hello {{recipient.name}}');
+  it('renders, addresses and logs the recipient as the database holds them when the job runs, not when it was queued', async () => {
+    await saveTemplate('send-time-recipient', 'Hello {{recipient.name}}');
     const { entity: user } = await createUser({ name: 'Queued Name' });
-    await db.user.update({ where: { id: user.id }, data: { name: 'Current Name' } });
+    const email = `moved-${user.id}@example.com`;
+    await db.user.update({ where: { id: user.id }, data: { name: 'Current Name', email } });
 
-    const row = await deliver('send-time-name', user.id);
+    const row = await deliver('send-time-recipient', user.id);
 
     expect(row.status).toBe(CommunicationStatus.sent);
     expect(sent[0]?.html).toContain('Hello Current Name');
     expect(sent[0]?.html).not.toContain('Queued Name');
-    expect(sent[0]?.to).toBe(user.email);
+    expect(sent[0]?.to).toBe(email);
+    expect(row.address).toBe(email);
   });
 
   it('closes a send whose recipient no longer resolves as not_found, without sending', async () => {
@@ -656,7 +650,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     });
   });
 
-  describe('targeting, copies and the address are read when the send runs', () => {
+  describe('targeting and copies are read when the send runs', () => {
     it('closes a send whose recipient no longer matches the registry targeting as not_found', async () => {
       await saveTemplate('send-time-targeting', 'Hello');
       const { entity: user } = await createUser({ name: 'Was Targeted' });
@@ -683,18 +677,6 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
       });
 
       expect(sent[0]?.cc).toEqual([current]);
-    });
-
-    it("sends to the recipient's current address and records it on the log", async () => {
-      await saveTemplate('send-time-address', 'Hello');
-      const { entity: user } = await createUser();
-      const current = `moved-${user.id}@example.com`;
-      await db.user.update({ where: { id: user.id }, data: { email: current } });
-
-      const row = await deliver('send-time-address', user.id);
-
-      expect(sent[0]?.to).toBe(current);
-      expect(row.address).toBe(current);
     });
   });
 });

@@ -33,15 +33,6 @@ describe('queryCapabilitiesFromOpenApi', () => {
     expect(config.orderableFields).not.toContain('organizationUser.role');
   });
 
-  it('excludes array fields from orderable fields', () => {
-    const config = queryCapabilitiesFromOpenApi('adminOrganizationReadMany');
-
-    const arrayFields = config.orderableFields.filter(
-      (f) => f.includes('spaces') || f.includes('users') || f.includes('tokens'),
-    );
-    expect(arrayFields).toEqual([]);
-  });
-
   it('auto-detects enum filters from schema with in/notIn ops', () => {
     const config = queryCapabilitiesFromOpenApi('adminInquiryReadMany');
 

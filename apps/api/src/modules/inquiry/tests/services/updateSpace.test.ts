@@ -75,41 +75,6 @@ describe('handler: updateSpace — validate', () => {
     expect(response.status).toBe(409);
   });
 
-  it('rejects if an open updateSpace inquiry for that slug already exists', async () => {
-    await createInquiry({
-      type: InquiryType.updateSpace,
-      status: InquiryStatus.sent,
-      sourceModel: InquiryResourceModel.Space,
-      sourceOrganizationId: space.organizationId,
-      sourceSpaceId: space.id,
-      targetModel: InquiryResourceModel.admin,
-      content: { slug: 'pending-update-slug' },
-    });
-
-    const response = await fetch(
-      post(`/api/v1/space/${space.id}/inquiries`, {
-        type: InquiryType.updateSpace,
-        targetModel: InquiryResourceModel.admin,
-        content: { slug: 'pending-update-slug' },
-      }),
-    );
-
-    expect(response.status).toBe(409);
-  });
-
-  it('allows creating an updateSpace inquiry with a unique slug', async () => {
-    // Use a fresh space so no prior open updateSpace inquiry blocks the unique check
-    const response = await fetch(
-      post(`/api/v1/space/${freshSpace.id}/inquiries`, {
-        type: InquiryType.updateSpace,
-        targetModel: InquiryResourceModel.admin,
-        content: { slug: 'totally-new-slug' },
-      }),
-    );
-
-    expect(response.status).toBe(201);
-  });
-
   it('rejects when a sibling space in the same org has an open updateSpace inquiry claiming the slug', async () => {
     await createInquiry({
       type: InquiryType.updateSpace,

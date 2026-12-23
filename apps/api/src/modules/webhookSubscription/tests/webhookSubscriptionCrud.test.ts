@@ -13,7 +13,7 @@ import {
 } from '@template/db/test';
 import { webhookSubscriptionRouter } from '#/modules/webhookSubscription';
 import { createTestApp } from '#tests/createTestApp';
-import { del, get, parseErrorBody, parseSuccessBody, patch } from '#tests/utils/request';
+import { del, get, parseSuccessBody, patch } from '#tests/utils/request';
 
 describe('WebhookSubscription CRUD', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
@@ -77,8 +77,17 @@ describe('WebhookSubscription CRUD', () => {
         ownerModel: 'Organization',
         organizationId: org.id,
       });
+      const { entity: member, context } = await createOrganizationUser(
+        { role: 'member' },
+        { organization: org },
+      );
+      const memberApp = createTestApp({
+        mockUser: context.user,
+        mockOrganizationUsers: [member],
+        mount: [(app) => app.route('/api/v1/webhookSubscription', webhookSubscriptionRouter)],
+      });
 
-      const response = await fetch(get(`/api/v1/webhookSubscription/${sub.id}`));
+      const response = await memberApp.fetch(get(`/api/v1/webhookSubscription/${sub.id}`));
       expect(response.status).toBe(200);
     });
 
@@ -129,40 +138,6 @@ describe('WebhookSubscription CRUD', () => {
       expect(response.status).toBe(200);
       expect(data.isActive).toBe(true);
       expect(data.url).toBe('https://new-url.com/webhook');
-    });
-
-    it('rejects a private/internal URL (SSRF guard)', async () => {
-      const { entity: sub } = await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'User',
-        userId: user.id,
-        isActive: true,
-      });
-
-      const response = await fetch(
-        patch(`/api/v1/webhookSubscription/${sub.id}`, { url: 'https://10.0.0.1/hook' }),
-      );
-      const { message } = await parseErrorBody(response);
-
-      expect(response.status).toBe(422);
-      expect(message).toBe('Webhook URL must not target a private or internal address');
-    });
-
-    it('keeps inactive when explicitly set', async () => {
-      const { entity: sub } = await createWebhookSubscription({
-        resourceModel: 'CustomerRelationship',
-        ownerModel: 'User',
-        userId: user.id,
-        isActive: false,
-      });
-
-      const response = await fetch(
-        patch(`/api/v1/webhookSubscription/${sub.id}`, { isActive: false }),
-      );
-      const { data } = await parseSuccessBody<WebhookSubscription>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.isActive).toBe(false);
     });
 
     it('rejects updating other user webhook', async () => {

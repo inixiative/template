@@ -122,16 +122,12 @@ describe('a writer gives its permissions or less (Aron, 2026-10-25/26)', () => {
   });
 
   describe('minting a token', () => {
-    it('an admin cannot mint an owner token on an owner integration', async () => {
+    it('an admin mints neither a full nor an owner token on an owner integration; an admin token manages and does not own', async () => {
       const integration = await orgIntegration('owner');
+      expect((await mint(admin, `integration/${integration.id}`, { full: true })).status).toBe(403);
       expect((await mint(admin, `integration/${integration.id}`, { role: 'owner' })).status).toBe(
         403,
       );
-    });
-
-    it('an admin cannot mint a full token on an owner integration; an admin token manages and does not own', async () => {
-      const integration = await orgIntegration('owner');
-      expect((await mint(admin, `integration/${integration.id}`, { full: true })).status).toBe(403);
       const minted = await mint(admin, `integration/${integration.id}`, { role: 'admin' });
       expect(minted.status).toBe(201);
       expect(await holds(minted.key!, 'organization', organization.id, 'manage')).toBe(true);
@@ -353,14 +349,6 @@ describe('a writer gives its permissions or less (Aron, 2026-10-25/26)', () => {
     it('its user mints a full token on it: they operate its member', async () => {
       const { m, integration } = await memberIntegration();
       expect((await mint(m, `integration/${integration.id}`, { full: true })).status).toBe(201);
-    });
-
-    it('a member mints a full token on their member row: they operate it', async () => {
-      const m = await member('member');
-      expect(
-        (await mint(m, `organizationUser/${m.organizationUser.id}`, { role: null, full: true }))
-          .status,
-      ).toBe(201);
     });
   });
 });

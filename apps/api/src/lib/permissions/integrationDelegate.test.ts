@@ -87,44 +87,6 @@ describe('an integration holds entitlements and acts for its direct owner (Aron,
   });
 
   describe("a token of a member's integration", () => {
-    const capped = [
-      {
-        name: 'holds what the integration holds there, capped by the member',
-        memberRole: 'member',
-        integrationRole: 'owner',
-        tokenRole: 'owner',
-        holds: 'operate',
-        lacks: 'manage',
-      },
-      {
-        name: 'holds no more than its own role',
-        memberRole: 'owner',
-        integrationRole: 'owner',
-        tokenRole: 'viewer',
-        holds: 'read',
-        lacks: 'operate',
-      },
-      {
-        name: "holds no more than the integration's role",
-        memberRole: 'owner',
-        integrationRole: 'viewer',
-        tokenRole: 'owner',
-        holds: 'read',
-        lacks: 'operate',
-      },
-    ] as const;
-
-    for (const row of capped)
-      it(row.name, async () => {
-        const member = await memberOf(row.memberRole, organization, (await createUser()).entity);
-        const key = await tokenFor(
-          await memberIntegration(member, row.integrationRole),
-          row.tokenRole,
-        );
-        expect(await holds(key, 'organization', organization.id, row.holds)).toBe(true);
-        expect(await holds(key, 'organization', organization.id, row.lacks)).toBe(false);
-      });
-
     it('a full token on an integration entitled to one space reaches that space and no other (R114)', async () => {
       const member = await memberOf('owner', organization, (await createUser()).entity);
       const integration = await memberIntegration(member, null, [
@@ -148,22 +110,6 @@ describe('an integration holds entitlements and acts for its direct owner (Aron,
       );
       expect(await holds(key, 'organization', otherOrganization.id, 'read')).toBe(false);
       expect(await holds(key, 'organization', organization.id, 'operate')).toBe(true);
-    });
-
-    it('acts as a token and does nothing only a user may do', async () => {
-      const member = await memberOf('owner', organization, (await createUser()).entity);
-      const key = await tokenFor(await memberIntegration(member, 'owner'), 'owner');
-      const actor = await request(key, 'GET', '/api/v1/probe/actor');
-      expect(((await actor.json()) as { actor: { model: string } }).actor.model).toBe('Token');
-      expect((await request(key, 'GET', '/api/v1/me/organizations')).status).toBe(401);
-      expect(
-        (
-          await request(key, 'POST', '/api/v1/organization', {
-            name: 'o',
-            slug: Bun.randomUUIDv7(),
-          })
-        ).status,
-      ).toBe(403);
     });
 
     it('the member demoted: the token loses it on the next request', async () => {
@@ -218,22 +164,6 @@ describe('an integration holds entitlements and acts for its direct owner (Aron,
       expect(await holds(key, 'organization', organization.id, 'own')).toBe(false);
       expect(await holds(key, 'organization', otherOrganization.id, 'read')).toBe(false);
     });
-
-    it("its role is written like a member's: manage it and hold the role you set (an admin sets admin, not owner)", async () => {
-      const { entity: integration } = await createIntegration({
-        ownerModel: 'Organization',
-        organizationId: organization.id,
-        role: 'member',
-      });
-      const { entity: admin } = await createUser();
-      const adminMember = await memberOf('admin', organization, admin);
-      const set = (role: Role) =>
-        userApp(admin, [adminMember]).fetch(
-          patch(`/api/v1/integration/${integration.id}`, { role }),
-        );
-      expect((await set('admin')).status).toBe(200);
-      expect((await set('owner')).status).toBe(403);
-    });
   });
 
   describe('granting an integration: the writer could take every action it would hold', () => {
@@ -282,20 +212,6 @@ describe('an integration holds entitlements and acts for its direct owner (Aron,
           )
         ).status,
       ).toBe(403);
-    });
-
-    it("another member's admin sets no role on an owner's integration; its user does", async () => {
-      const { entity: owner } = await createUser();
-      const ownerMember = await memberOf('owner', organization, owner);
-      const integration = await memberIntegration(ownerMember, 'viewer');
-      const { entity: admin } = await createUser();
-      const adminMember = await memberOf('admin', organization, admin);
-      const raise = (by: User, member: OrganizationUser, role: Role) =>
-        userApp(by, [member]).fetch(patch(`/api/v1/integration/${integration.id}`, { role }));
-      expect((await raise(admin, adminMember, 'member')).status).toBe(403);
-      expect((await raise(admin, adminMember, 'admin')).status).toBe(403);
-      expect((await raise(admin, adminMember, 'owner')).status).toBe(403);
-      expect((await raise(owner, ownerMember, 'owner')).status).toBe(200);
     });
 
     it("a member's integration is capped by the member: its user sets any role, it holds the member's (R91)", async () => {

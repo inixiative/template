@@ -460,8 +460,8 @@ is unavailable during the outage; stream appends cannot be sequenced, so local h
   key from an unauthorized or junk open, seeding and the claim race, coalesced opens, a
   dropped frame closing the socket, transient vs rejected statuses, the pending-frame cap, credential swaps and re-authorization after revocation.
 - `apps/api/src/ws/streamAudience.test.ts`: the audience enforcement.
-- `apps/api/src/ws/pubsub.test.ts`: per-stream publish order, a shared counter across instances,
-  an unsequenced append, a subscriber reconnect, and per-recipient delivery.
+- `apps/api/src/ws/pubsub.test.ts`: per-stream publish order, an unsequenced append, a
+  subscriber reconnect, and per-recipient delivery and counters.
 - `apps/api/src/ws/multiInstance.test.ts`: two API instances and a publish-only worker, each its
   own process (`apps/api/tests/wsInstance/`) against a throwaway Redis container: one gap-free seq
   order on every instance, per-user counters, a dropped subscriber resyncing only its own holders,

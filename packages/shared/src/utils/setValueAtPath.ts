@@ -5,23 +5,20 @@
  * @uses none
  */
 import { pathSegments } from '@inixiative/json-rules';
-
-export const UNSAFE_PATH_SEGMENTS: ReadonlySet<string> = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
-]);
-
-const ARRAY_INDEX_SEGMENT = /^(?:0|[1-9]\d*)$/;
+import { UNSAFE_PATH_SEGMENTS } from '@template/shared/utils/hasUnsafePathSegment';
 
 export const setValueAtPath = (
   target: Record<string, unknown>,
   path: string,
   value: unknown,
 ): void => {
-  if (!path) return;
+  if (!path) {
+    throw new Error('Empty path');
+  }
   const segments = pathSegments(path);
-  if (!segments.length) return;
+  if (!segments.length) {
+    throw new Error(`Empty path "${path}"`);
+  }
   if (segments.some((segment) => UNSAFE_PATH_SEGMENTS.has(segment))) {
     throw new Error(`Unsafe path segment in "${path}"`);
   }
@@ -30,7 +27,7 @@ export const setValueAtPath = (
     const segment = segments[i];
     const next = Object.hasOwn(current, segment) ? current[segment] : undefined;
     if (next === null || typeof next !== 'object') {
-      current[segment] = ARRAY_INDEX_SEGMENT.test(segments[i + 1]) ? [] : {};
+      current[segment] = {};
     }
     current = current[segment] as Record<string, unknown>;
   }

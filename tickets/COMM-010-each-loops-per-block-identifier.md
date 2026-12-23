@@ -12,7 +12,7 @@
 
 Sibling to COMM-009 (converged with Zealot `ZLT-3326`, 2026-07-08). Today the only way to render a list (digest rows, reference lists) is to pre-render it into a `data` string upstream, which defeats the authoring story. This adds a loop block to the render grammar.
 
-Dotted-path traversal is already in place here (`interpolate.ts` resolves `{{data.mission.name}}` via lodash `get`, with the `UNSAFE_PATH_SEGMENTS` prototype-pollution guard) — loops build directly on it.
+Dotted-path traversal is already in place here (`interpolate.ts` resolves `{{data.mission.name}}` via `@inixiative/json-rules`'s `readOwnPath`, with the `hasUnsafePathSegment` prototype-pollution guard) — loops build directly on it.
 
 ## Grammar
 
@@ -39,7 +39,7 @@ Dotted-path traversal is already in place here (`interpolate.ts` resolves `{{dat
 
 Per element, extend the enclosing scope with the declared bindings: `{ sender, recipient, data, <every in-scope as=/index= name> }`. All three consumers read the same scope:
 
-- **substitution** — the variable pattern accepts any `{{<ident>.<path>}}` where `<ident>` is a reserved prefix or slug-shaped; resolution stays lodash `get` against the scope, `UNSAFE_PATH_SEGMENTS` guard included. An identifier not in scope stays visible in the output (existing unresolved behavior), so top-level behavior is unchanged outside loops.
+- **substitution** — the variable pattern accepts any `{{<ident>.<path>}}` where `<ident>` is a reserved prefix or slug-shaped; resolution stays `readOwnPath` against the scope, `hasUnsafePathSegment` guard included. An identifier not in scope stays visible in the output (existing unresolved behavior), so top-level behavior is unchanged outside loops.
 - **`filter=`** — evaluated with `check(rule, scope)` per element; fields are absolute against the scope (`mission.status`), and `path`-RHS can reference `sender`/`recipient`/`data` or any enclosing binding. Filtering never grows its own operator language; json-rules' `$`/array-rule relative semantics inside the condition are untouched.
 - **loop-body conditionals** — `{{#if}}` inside the loop evaluates against the same scope: `each` is handled in the same recursive pass as `if`, threading the loop scope through `evaluateConditions` instead of the top-level variables.
 

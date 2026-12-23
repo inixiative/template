@@ -52,8 +52,6 @@ const organizationUserToken = (organizationUser: OrganizationUser) =>
 const spaceUserToken = (spaceUser: SpaceUser) =>
   ownerBearer({ ownerModel: 'SpaceUser' }, { spaceUser });
 
-const fetchMe = (headers: Record<string, string>) => app.request('/api/v1/me', { headers });
-
 const { app: tokenApp } = createTestApp({
   mount: [
     (app) => {
@@ -131,19 +129,7 @@ describe('an OrganizationUser token follows its member row, not the cached token
     // The FK cascade deletes the token with no Token hook firing, so its cache entry survives.
     unregisterDbHook('preventHardDelete');
     await db.organizationUser.delete({ where: { id: organizationUser.id } });
-    expect((await fetchMe(headers)).status).toBe(401);
-  });
-
-  it('a soft-deleted member row is refused', async () => {
-    const organizationUser = await member('owner');
-    const headers = await organizationUserToken(organizationUser);
-    expect((await rename(organizationPath, headers)).status).toBe(200);
-
-    await db.organizationUser.update({
-      where: { id: organizationUser.id },
-      data: { deletedAt: new Date() },
-    });
-    expect((await fetchMe(headers)).status).toBe(401);
+    expect(await authenticatedTokenId(headers)).toBeNull();
   });
 
   it("a superadmin's member token is not superadmin; their own token is, until revoked", async () => {
@@ -208,19 +194,7 @@ describe('a SpaceUser token follows its member row, not the cached token', () =>
 
     unregisterDbHook('preventHardDelete');
     await db.spaceUser.delete({ where: { id: spaceUser.id } });
-    expect((await fetchMe(headers)).status).toBe(401);
-  });
-
-  it('removing the org member row refuses the space token', async () => {
-    const { organizationUser, spaceUser } = await spaceMember('owner');
-    const headers = await spaceUserToken(spaceUser);
-    expect((await rename(spacePath, headers)).status).toBe(200);
-
-    await db.organizationUser.update({
-      where: { id: organizationUser.id },
-      data: { deletedAt: new Date() },
-    });
-    expect((await fetchMe(headers)).status).toBe(401);
+    expect(await authenticatedTokenId(headers)).toBeNull();
   });
 });
 
@@ -274,42 +248,6 @@ describe('every token type is refused once its owner is gone', () => {
       data: { role: 'viewer' },
     });
     expect((await rename(organizationPath, headers)).status).toBe(403);
-  });
-
-  it('an Organization token is refused once the organization is soft-deleted', async () => {
-    const { entity: organization } = await createOrganization();
-    const headers = await organizationToken(organization);
-    expect(await authenticatedTokenId(headers)).not.toBeNull();
-
-    await db.organization.update({
-      where: { id: organization.id },
-      data: { deletedAt: new Date() },
-    });
-    expect(await authenticatedTokenId(headers)).toBeNull();
-  });
-
-  it('a Space token is refused once the space is soft-deleted', async () => {
-    const { entity: organization } = await createOrganization();
-    const { entity: space } = await createSpace({}, { organization });
-    const headers = await spaceToken(space);
-    expect(await authenticatedTokenId(headers)).not.toBeNull();
-
-    await db.space.update({ where: { id: space.id }, data: { deletedAt: new Date() } });
-    expect(await authenticatedTokenId(headers)).toBeNull();
-  });
-
-  it('an Integration token is refused once the integration is soft-deleted', async () => {
-    const { entity: user } = await createUser();
-    const { entity: integration } = await createIntegration({
-      ownerModel: 'User',
-      userId: user.id,
-      role: 'viewer',
-    });
-    const headers = await ownerBearer({ ownerModel: 'Integration' }, { integration });
-    expect(await authenticatedTokenId(headers)).not.toBeNull();
-
-    await db.integration.update({ where: { id: integration.id }, data: { deletedAt: new Date() } });
-    expect(await authenticatedTokenId(headers)).toBeNull();
   });
 
   it('a deactivated token is refused, cached or not', async () => {

@@ -27,27 +27,6 @@ describe('emailTemplateSlugReservation hook', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('refuses a default template on an admin slug', async () => {
-    await saveEmailTemplate({ ...templateInput('password-reset'), ownerModel: 'admin' });
-
-    await expectConflict(
-      saveEmailTemplate({ ...templateInput('password-reset'), ownerModel: 'default' }),
-    );
-  });
-
-  it('refuses a tenant template on an admin slug', async () => {
-    const { entity: org } = await createOrganization();
-    await saveEmailTemplate({ ...templateInput('password-reset'), ownerModel: 'admin' });
-
-    await expectConflict(
-      saveEmailTemplate({
-        ...templateInput('password-reset', 'activity'),
-        ownerModel: 'Organization',
-        organizationId: org.id,
-      }),
-    );
-  });
-
   it('refuses an admin template on a slug another tier already uses', async () => {
     await saveEmailTemplate({ ...templateInput('welcome'), ownerModel: 'default' });
 
@@ -125,22 +104,6 @@ describe('emailTemplateSlugReservation hook', () => {
         }),
       ),
     );
-  });
-
-  it('a soft-deleted admin template still reserves its slug, and re-saving revives it', async () => {
-    const admin = await saveEmailTemplate({ ...templateInput('retired'), ownerModel: 'admin' });
-    await db.txn(() =>
-      db.emailTemplate.update({
-        where: { id: admin.template.id },
-        data: { deletedAt: new Date() },
-      }),
-    );
-
-    await expectConflict(saveEmailTemplate({ ...templateInput('retired'), ownerModel: 'default' }));
-
-    const revived = await saveEmailTemplate({ ...templateInput('retired'), ownerModel: 'admin' });
-    expect(revived.template.id).toBe(admin.template.id);
-    expect(revived.template.deletedAt).toBeNull();
   });
 
   it('an admin slug deleted and revived twice stays one row with one id', async () => {

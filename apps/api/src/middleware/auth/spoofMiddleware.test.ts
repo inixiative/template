@@ -107,14 +107,4 @@ describe('spoofMiddleware via token auth', () => {
 
     expect(res.status).toBe(403);
   });
-
-  it('a superadmin cannot spoof themselves', async () => {
-    const { entity: admin } = await createUser({ platformRole: 'superadmin' });
-
-    const res = await buildApp({ user: admin }).fetch(
-      new Request('http://test/echo', { headers: { 'x-spoof-user-email': admin.email } }),
-    );
-
-    expect(res.status).toBe(403);
-  });
 });

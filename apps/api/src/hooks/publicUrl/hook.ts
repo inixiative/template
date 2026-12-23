@@ -1,10 +1,10 @@
-import { readOwnPath } from '@inixiative/json-rules';
 /**
  * @atlas
  * @kind hook
  * @partOf feature:webhooks, feature:integrations
  * @uses infrastructure:prisma, primitive:errors
  */
+import { readOwnPath } from '@inixiative/json-rules';
 import { applyWriteDataOverPreviousRow, HookTiming, registerDbHook } from '@template/db';
 import { setValueAtPath } from '@template/shared/utils/setValueAtPath';
 import { z } from 'zod';

@@ -1,11 +1,10 @@
-import { readOwnPath } from '@inixiative/json-rules';
 /**
  * @atlas
  * @kind utils
  * @partOf feature:email
  * @uses primitive:shared
  */
-
+import { readOwnPath } from '@inixiative/json-rules';
 import type { Scope } from '@template/email/render/evaluateTemplate/types';
 
 export const resolvePath = (path: string, scope: Scope): unknown => {

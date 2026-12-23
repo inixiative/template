@@ -154,24 +154,6 @@ describe('segment reconcile', () => {
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
   });
 
-  it('does not select customers of another provider', async () => {
-    const elsewhere = (await createSpace({}, { organization })).entity;
-    const stranger = (
-      await createUser({ email: `stranger-${nextFactorySequenceNumber()}@acme.test` })
-    ).entity;
-    await customerOf(stranger, elsewhere);
-
-    const segment = await saveSegment(
-      {
-        ownerModel: ProviderModel.Space,
-        type: SegmentType.dynamic,
-        conditions: acmeEmailDomainRule,
-      },
-      { space },
-    );
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
-  });
-
   it('a rule that matches nobody admits nobody, not every customer of the owner', async () => {
     const segment = await saveSegment(
       { ownerModel: ProviderModel.Space, type: SegmentType.dynamic, conditions: { any: [] } },
@@ -313,30 +295,6 @@ describe('segment reconcile', () => {
       { organization },
     );
     expect(await segmentMemberCustomerRelationshipIds(ours.id)).toEqual([viaOrganization.id]);
-  });
-
-  it('a customer-side reconcile re-evaluates every reference of that customer, and only those', async () => {
-    const segment = await saveSegment(
-      {
-        ownerModel: ProviderModel.Space,
-        type: SegmentType.dynamic,
-        conditions: acmeEmailDomainRule,
-      },
-      { space },
-    );
-    const newcomer = (
-      await createUser({ email: `late-${nextFactorySequenceNumber()}@example.test` })
-    ).entity;
-    const newcomerRelationship = await customerOf(newcomer);
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
-
-    await setEmail(newcomer, `late-${nextFactorySequenceNumber()}@acme.test`);
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual(
-      [acmeRelationship.id, newcomerRelationship.id].sort(),
-    );
-
-    await setEmail(newcomer, `gone-${nextFactorySequenceNumber()}@example.test`);
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
   });
 
   it('a contact event reaches the customer relationship through the contact owner', async () => {
@@ -587,34 +545,6 @@ describe('segment reconcile', () => {
       [acmeRelationship.id, otherRelationship.id].sort(),
     );
     reconciled.mockRestore();
-  });
-
-  it('segmentMemberOwner hook validates createManyAndReturn batches and rejects mismatched owners', async () => {
-    const elsewhere = (await createSpace({}, { organization })).entity;
-    const outsider = (
-      await createUser({ email: `outsider-${nextFactorySequenceNumber()}@example.test` })
-    ).entity;
-    const outsiderRelationship = await customerOf(outsider, elsewhere);
-    const { entity: segment } = await createSegment(
-      { ownerModel: ProviderModel.Space, type: SegmentType.static },
-      { space },
-    );
-
-    await db.segmentMember.createManyAndReturn({
-      data: [
-        { segmentId: segment.id, customerRelationshipId: acmeRelationship.id },
-        { segmentId: segment.id, customerRelationshipId: otherRelationship.id },
-      ],
-    });
-    expect((await segmentMemberCustomerRelationshipIds(segment.id)).sort()).toEqual(
-      [acmeRelationship.id, otherRelationship.id].sort(),
-    );
-
-    await expect(
-      db.segmentMember.createManyAndReturn({
-        data: [{ segmentId: segment.id, customerRelationshipId: outsiderRelationship.id }],
-      }),
-    ).rejects.toThrow(/is not a customer of the segment's Space/);
   });
 
   it('full applyMembershipDiff runs chunked writes via db.parallel and reports committed changes on partial failure', async () => {

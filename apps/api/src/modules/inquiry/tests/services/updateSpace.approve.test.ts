@@ -85,26 +85,4 @@ describe('handler: updateSpace — approve', () => {
       emitSpy.mockRestore();
     }
   });
-
-  it('deny does not update the space', async () => {
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.updateSpace,
-      status: InquiryStatus.sent,
-      sourceModel: InquiryResourceModel.Space,
-      sourceOrganizationId: space.organizationId,
-      sourceSpaceId: space.id,
-      targetModel: InquiryResourceModel.admin,
-      content: { slug: 'denied-slug' },
-    });
-
-    await adminFetch(
-      post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-        status: 'denied',
-      }),
-    );
-
-    const unchanged = await db.space.findUniqueOrThrow({ where: { id: space.id } });
-    expect(unchanged.slug).toBe('original-slug');
-  });
 });

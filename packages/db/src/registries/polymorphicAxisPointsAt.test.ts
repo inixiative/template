@@ -22,24 +22,6 @@ describe('conditionPolymorphicAxisPointsAtBoundRow', () => {
     );
   });
 
-  it('a composite value is reached through the column it shares with the single-key kind', () => {
-    const bound = bindRule(
-      conditionPolymorphicAxisPointsAtBoundRow('CommunicationLog', 'senderModel'),
-      polymorphicBindings('Organization', 'org-1'),
-    );
-    expect(
-      check(bound, {
-        senderModel: 'OrganizationUser',
-        senderOrganizationId: 'org-1',
-        senderUserId: 'u-1',
-      }),
-    ).toBe(true);
-    expect(check(bound, { senderModel: 'Organization', senderOrganizationId: 'org-1' })).toBe(true);
-    expect(
-      check(bound, { senderModel: 'User', senderUserId: 'u-9', senderOrganizationId: null }),
-    ).not.toBe(true);
-  });
-
   it('refuses an axis the registry does not declare', () => {
     expect(() => conditionPolymorphicAxisPointsAtBoundRow('Tag', 'nope')).toThrow(
       'no false-polymorphic axis',

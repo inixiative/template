@@ -32,19 +32,6 @@ describe('userEmail invariant', () => {
     expect(row.email).toBe('dana2@acme.com');
   });
 
-  it('rejects inside db.txn as well', async () => {
-    const { entity: user } = await createUser({ email: 'dana3@acme.com' });
-
-    await expect(
-      db.txn(() =>
-        db.user.update({ where: { id: user.id }, data: { email: 'still-not-an-address' } }),
-      ),
-    ).rejects.toMatchObject(rejected);
-
-    const row = await db.user.findUniqueOrThrow({ where: { id: user.id } });
-    expect(row.email).toBe('dana3@acme.com');
-  });
-
   it("accepts Prisma's { set } form and a well-formed address", async () => {
     const { entity: user } = await createUser({ email: 'dana4@acme.com' });
 

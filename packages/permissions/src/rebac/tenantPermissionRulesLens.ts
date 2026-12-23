@@ -77,7 +77,7 @@ export const tenantPermissionRulesLens = (tenantModel: BindableOwnerModel): Lens
   },
 });
 
-const actionsByTenantModel = memoize((tenantModel: BindableOwnerModel) =>
+const makeExtendableActionsLookup = memoize((tenantModel: BindableOwnerModel) =>
   memoize((resource: string): string[] =>
     Object.keys(lensVisit(tenantPermissionRulesLens(tenantModel), resource)?.fields ?? {}),
   ),
@@ -87,4 +87,4 @@ const actionsByTenantModel = memoize((tenantModel: BindableOwnerModel) =>
 export const actionsTenantMayExtend = (
   tenantModel: BindableOwnerModel,
   resource: string,
-): string[] => actionsByTenantModel(tenantModel)(resource);
+): string[] => makeExtendableActionsLookup(tenantModel)(resource);

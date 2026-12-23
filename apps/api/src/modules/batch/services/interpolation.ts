@@ -12,6 +12,7 @@ import {
   decodePercentEncodedBatchReferences,
   tokenizeBatchInterpolation,
 } from '@template/shared/batchInterpolation';
+import { UNSAFE_PATH_SEGMENTS } from '@template/shared/utils/hasUnsafePathSegment';
 import { mapValues } from 'es-toolkit';
 import { isValidPathNotation } from '#/lib/prisma/pathNotation';
 import { assertBatchable } from '#/modules/batch/services/assertBatchable';
@@ -23,13 +24,11 @@ type InterpolationContext = {
   currentRound?: number;
 };
 
-const FORBIDDEN_KEYS = ['__proto__', 'constructor', 'prototype'];
-
 const navigateFieldPath = (value: unknown, path: string): unknown => {
   const parts = path.split('.');
   let result = value;
   for (const part of parts) {
-    if (FORBIDDEN_KEYS.includes(part)) {
+    if (UNSAFE_PATH_SEGMENTS.has(part)) {
       throw new Error(`Forbidden field access: ${part}`);
     }
     if (result === null || result === undefined) {

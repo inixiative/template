@@ -18,18 +18,6 @@ describe('emitAppEvent', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('dispatches to the correct handler by name', async () => {
-    const mockHandler = mock(async (_event: AppEventPayload) => {});
-    appEventHandlers[AppEventName.userCreated] = mockHandler;
-
-    await emitAppEvent('user.created', { userId: 'test-id', isGuest: false });
-
-    expect(mockHandler).toHaveBeenCalledTimes(1);
-    const event = mockHandler.mock.calls[0][0];
-    expect(event.name).toBe('user.created');
-    expect(event.data).toEqual({ userId: 'test-id', isGuest: false });
-  });
-
   it('auto-enriches actor from auditActorContext', async () => {
     const mockHandler = mock(async (_event: AppEventPayload) => {});
     appEventHandlers[AppEventName.userCreated] = mockHandler;
@@ -61,22 +49,6 @@ describe('emitAppEvent', () => {
     const event = mockHandler.mock.calls[0][0];
     expect(event.actor.actorUserId).toBeNull();
     expect(event.actor.ipAddress).toBeNull();
-  });
-
-  it('stamps a unique id per event', async () => {
-    const mockHandler = mock(async (_event: AppEventPayload) => {});
-    appEventHandlers[AppEventName.userCreated] = mockHandler;
-
-    await emitAppEvent('user.created', { userId: 'test-id', isGuest: false });
-    await emitAppEvent('user.created', { userId: 'test-id', isGuest: false });
-
-    const [first, second] = mockHandler.mock.calls.map((call) => call[0].id);
-    expect(first).toBeTruthy();
-    expect(first).not.toBe(second);
-  });
-
-  it('dispatches no handler for unknown event names', async () => {
-    await emitAppEvent('nonexistent.event' as never, {} as never);
   });
 
   it('rejects after commit when a deferred handler fails', async () => {

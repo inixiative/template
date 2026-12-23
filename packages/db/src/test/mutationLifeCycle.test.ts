@@ -182,42 +182,6 @@ describe('mutationLifeCycle', () => {
     it('ignores unregistering a name that was never registered', () => {
       expect(() => unregisterDbHook('test-hook-never-registered')).not.toThrow();
     });
-
-    it('allows after hooks on all Many operations', () => {
-      expect(() => {
-        registerDbHook(
-          'test-hook-after-many',
-          'User',
-          HookTiming.after,
-          [DbAction.createManyAndReturn, DbAction.updateManyAndReturn, DbAction.deleteMany],
-          async () => {},
-        );
-      }).not.toThrow();
-    });
-
-    it('allows before hooks on all operations', () => {
-      expect(() => {
-        registerDbHook(
-          'test-hook-before-all',
-          'User',
-          HookTiming.before,
-          [DbAction.createManyAndReturn, DbAction.updateManyAndReturn, DbAction.deleteMany],
-          async () => {},
-        );
-      }).not.toThrow();
-    });
-
-    it('allows after hooks on single-record operations', () => {
-      expect(() => {
-        registerDbHook(
-          'test-hook-after-single',
-          'User',
-          HookTiming.after,
-          [DbAction.create, DbAction.update, DbAction.delete, DbAction.upsert],
-          async () => {},
-        );
-      }).not.toThrow();
-    });
   });
 
   describe('executeHooks', () => {
@@ -246,58 +210,13 @@ describe('mutationLifeCycle', () => {
       expect(await recordOrder(HookTiming.after)).toEqual(['model', 'global']);
     });
 
-    it('does not execute hooks for different models', async () => {
+    it.each([
+      ['action', HookTiming.before, DbAction.delete],
+      ['timing', HookTiming.after, DbAction.create],
+    ])('does not execute hooks for a different %s', async (_, timing, action) => {
       const hookFn = mock(() => Promise.resolve());
 
-      registerDbHook(
-        'test-hook-different-model',
-        'Session',
-        HookTiming.before,
-        [DbAction.create],
-        hookFn,
-      );
-
-      await executeHooks(HookTiming.before, {
-        model: 'User',
-        operation: 'create',
-        action: DbAction.create,
-        args: {},
-      });
-
-      expect(hookFn).not.toHaveBeenCalled();
-    });
-
-    it('does not execute hooks for different actions', async () => {
-      const hookFn = mock(() => Promise.resolve());
-
-      registerDbHook(
-        'test-hook-different-action',
-        'User',
-        HookTiming.before,
-        [DbAction.delete],
-        hookFn,
-      );
-
-      await executeHooks(HookTiming.before, {
-        model: 'User',
-        operation: 'create',
-        action: DbAction.create,
-        args: {},
-      });
-
-      expect(hookFn).not.toHaveBeenCalled();
-    });
-
-    it('does not execute hooks for different timing', async () => {
-      const hookFn = mock(() => Promise.resolve());
-
-      registerDbHook(
-        'test-hook-different-timing',
-        'User',
-        HookTiming.after,
-        [DbAction.create],
-        hookFn,
-      );
+      registerDbHook('test-hook-different', 'User', timing, [action], hookFn);
 
       await executeHooks(HookTiming.before, {
         model: 'User',
@@ -380,36 +299,6 @@ describe('mutationLifeCycle', () => {
           args: {},
         }),
       ).rejects.toThrow('Hook error');
-    });
-
-    it('handles no registered hooks gracefully', async () => {
-      await expect(
-        executeHooks(HookTiming.before, {
-          model: 'CronJob',
-          operation: 'create',
-          action: DbAction.create,
-          args: {},
-        }),
-      ).resolves.toBeUndefined();
-    });
-  });
-
-  describe('DbAction enum', () => {
-    it('has all expected actions', () => {
-      expect(DbAction.create as string).toBe('create');
-      expect(DbAction.createManyAndReturn as string).toBe('createManyAndReturn');
-      expect(DbAction.update as string).toBe('update');
-      expect(DbAction.updateManyAndReturn as string).toBe('updateManyAndReturn');
-      expect(DbAction.delete as string).toBe('delete');
-      expect(DbAction.deleteMany as string).toBe('deleteMany');
-      expect(DbAction.upsert as string).toBe('upsert');
-    });
-  });
-
-  describe('HookTiming enum', () => {
-    it('has before and after timings', () => {
-      expect(HookTiming.before).toBe(HookTiming.before);
-      expect(HookTiming.after).toBe(HookTiming.after);
     });
   });
 });

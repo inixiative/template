@@ -53,21 +53,12 @@ describe('GET /api/v1/space/:id/spaceUsers', () => {
     await cleanupTouchedTables(testDb);
   });
 
-  it('returns space users', async () => {
-    const response = await fetch(get(`/api/v1/space/${space.id}/spaceUsers`));
-    expect(response.status).toBe(200);
-
-    const { data } = await parseSuccessBody<SpaceUser[]>(response);
-    expect(data.length).toBe(1);
-    expect(data[0].id).toBe(spaceUser.id);
-  });
-
-  it('returns multiple space users', async () => {
+  it('returns every space user', async () => {
     const { entity: memberOrgUser, context: memberCtx } = await createOrganizationUser(
       { role: 'member' },
       { organization: org },
     );
-    await createSpaceUser(
+    const { entity: memberSpaceUser } = await createSpaceUser(
       { role: 'member' },
       { user: memberCtx.user, organization: org, space, organizationUser: memberOrgUser },
     );
@@ -76,6 +67,6 @@ describe('GET /api/v1/space/:id/spaceUsers', () => {
     expect(response.status).toBe(200);
 
     const { data } = await parseSuccessBody<SpaceUser[]>(response);
-    expect(data.length).toBe(2);
+    expect(data.map(({ id }) => id).sort()).toEqual([spaceUser.id, memberSpaceUser.id].sort());
   });
 });

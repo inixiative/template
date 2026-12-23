@@ -6,12 +6,12 @@
  */
 import { readLensValue, readOwnPath } from '@inixiative/json-rules';
 import { RESERVED_SCOPE_ROOTS } from '@template/email/render/conditionParser';
-import { hasUnsafeSegment } from '@template/email/render/evaluateTemplate/hasUnsafeSegment';
 import type {
   Scope,
   TemplateEvaluationOptions,
 } from '@template/email/render/evaluateTemplate/types';
 import { OPAQUE_SLOT, slotOf } from '@template/email/rules/emailLens';
+import { hasUnsafePathSegment } from '@template/shared/utils/hasUnsafePathSegment';
 
 type TokenValue = { value: unknown } | { problem: string };
 
@@ -35,7 +35,7 @@ export const readTokenValue = (
   scope: Scope,
   options?: TemplateEvaluationOptions,
 ): TokenValue => {
-  if (path && hasUnsafeSegment(path)) return { problem: 'addresses a prototype key' };
+  if (path && hasUnsafePathSegment(path)) return { problem: 'addresses a prototype key' };
 
   if (RESERVED_SCOPE_ROOTS.has(root)) {
     if (!path) return { problem: 'names a scope root, not a value' };
