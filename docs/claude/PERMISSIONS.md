@@ -603,7 +603,7 @@ The action is checked on the record, never asked of the anchor. Who backs it: fo
 
 ### What a Rule May Exclude
 
-A schema action, a record's `permissionRules`, a tenant's `tenantPermissionRules` and an entitlement `where` may exclude literal values with `notEquals` or `notIn`, only beside a plain `exists` on the same column, in the outer `all` of the same condition:
+A schema action, a record's `permissionRules`, a tenant's `tenantPermissionRules` and an entitlement `where` may carry a guarded exclusion: a literal `notEquals` or `notIn` beside a plain `exists` on the same field, in the outer `all` of the same condition:
 
 ```ts
 { all: [
@@ -612,13 +612,13 @@ A schema action, a record's `permissionRules`, a tenant's `tenantPermissionRules
 ] }
 ```
 
-- **Why the `exists`:** an exclusion alone passes on a record whose column is null or missing. With it, "everything but payroll" leaves a contact with no label closed. Any other negation is refused (422), an exclusion through a relation (`organization.name`) or on an `actor:` field included.
+- **Why the `exists`:** an exclusion alone passes on a record whose field is null or missing. With it, "everything but payroll" leaves a contact with no label closed. Any other negation is refused (422), an exclusion through a relation (`organization.name`) or on an `actor:` field included.
 - **It narrows its own grant and revokes nothing.** Rules and entitlements add up, so a role or another grant can still open what this one leaves out.
 - **It names no tenant.** A tenant rule is cut to that tenant's records by `scopeRuleToTenant`, an entitlement by its anchor. A schema action has only what it writes.
 - **It proves nothing when granting.** `ownerModel notIn [Space, …]` still counts as reaching every kind, so a writer who may grant only the organization's own names it: `ownerModel equals 'Organization'`.
 - Literals are compared by case: `Payroll` is not `payroll`. Prefer `in` when a new value should start closed.
 
-One check decides, the library's: `validateActionRule` for rules and `entitlementProblem` for a `where`, in the writer (`validateEntitlementGrants`) and when a request is asked. Routes add no check of their own.
+One check decides, the library's: `validateActionRule` for rules and `entitlementProblem` for a `where`, in the writer (`validateEntitlementGrants`) and when a request is asked.
 
 ### Changing Entitlements
 

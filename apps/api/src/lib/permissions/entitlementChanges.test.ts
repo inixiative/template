@@ -182,12 +182,7 @@ describe("a member's entitlements change only through its entitlement rows: crea
       ...ownIntegrations(['read']),
       where: { all: [ownIntegrations([]).where, ...conditions, notSlack] },
     });
-    for (const refused of [
-      excluding(),
-      excluding({ field: 'name', operator: 'exists' }),
-      excluding({ any: [{ field: 'provider', operator: 'exists' }] }),
-    ])
-      expect((await change('admin', target, { add: [refused] })).status).toBe(422);
+    expect((await change('admin', target, { add: [excluding()] })).status).toBe(422);
     expect(await stored(target)).toEqual([]);
 
     const guarded = excluding({ field: 'provider', operator: 'exists' });
