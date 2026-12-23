@@ -4,17 +4,16 @@
  * @partOf primitive:routeTemplates
  * @uses none
  */
+import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 import { OpenApiTags } from '#/modules/openApiTags';
 
-type BuildTagsArgs = {
-  model: string;
-  submodel?: string;
-  tags?: string[];
-  admin?: boolean;
-  internal?: boolean;
-};
-
-export const buildTags = ({ model, submodel, tags, admin, internal }: BuildTagsArgs): string[] => {
+export const buildTags = ({
+  model,
+  submodel,
+  tags,
+  admin,
+  internal,
+}: ResolvedRouteArgs): string[] => {
   const baseTags = tags ?? [submodel || model];
   const sorted = [...baseTags].sort((a, b) => a.localeCompare(b));
   if (admin) return [OpenApiTags.admin, ...sorted];
