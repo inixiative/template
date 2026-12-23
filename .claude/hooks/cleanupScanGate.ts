@@ -100,7 +100,7 @@ const unscannedCommits = (landing: Landing): string[] => {
   }
 };
 
-const SCAN = 'Run the cleanup scan before pushing: .claude/skills/cleanup-scan/SKILL.md';
+const SCAN = 'Run the cleanup scan before pushing: .claude/skills/inixiative-cleanup-scan/SKILL.md';
 const RECORD = 'Its last step records the scanned commit: bun run cleanup-scan:record (runs the full check, then records HEAD)';
 
 export const gate = (input: HookInput): string | undefined => {

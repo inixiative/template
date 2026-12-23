@@ -50,7 +50,7 @@ beforeEach(() => {
 
 describe('cleanupScanGate', () => {
   test('a push of an unscanned HEAD is denied with the skill to run', () => {
-    expect(bash('git push origin main')).toContain('.claude/skills/cleanup-scan/SKILL.md');
+    expect(bash('git push origin main')).toContain('.claude/skills/inixiative-cleanup-scan/SKILL.md');
   });
 
   test('a push of the scanned HEAD passes', () => {

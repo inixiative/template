@@ -25,7 +25,7 @@ Consult `COMPARISONS.md` and `FEATURES.md` before assuming something is missing;
 - **Protected CI paths:** `scripts/ci/rules/**`, `scripts/ci/run-ci-rules.sh`, `scripts/ci/rule-violations/**`. Never bypass failures by editing CI rules or fixtures — fix the violating source code unless the user explicitly asks to change a rule.
 - **NEVER run `git stash`**, for any reason (use `git show HEAD:<path>`, `git diff`, or read directly). Fix broken things directly; never stash-to-bisect.
 - **NEVER use `git -c <key>=<value>`** to bypass any rule (stash ban, signing, hooks, `--no-verify`).
-- **Worktrees via repo scripts only:** always use `bun run worktree:create <base> <new-branch>` (`--skip-db` for docs-only), `bun run worktree:destroy <name> [--force]`, and `bun run worktree:list` — NEVER raw `git worktree add/remove/move/prune`. The `bashMainCheckoutGuard` hook (`.claude/hooks/`) enforces this and blocks mutating commands in the main checkout once a session has used a worktree. See `.claude/skills/worktrees/SKILL.md`.
+- **Worktrees via repo scripts only:** always use `bun run worktree:create <base> <new-branch>` (`--skip-db` for docs-only), `bun run worktree:destroy <name> [--force]`, and `bun run worktree:list` — NEVER raw `git worktree add/remove/move/prune`. The `bashMainCheckoutGuard` hook (`.claude/hooks/`) enforces this and blocks mutating commands in the main checkout once a session has used a worktree. See `.claude/skills/inixiative-worktrees/SKILL.md`.
 
 ## 2. Craft, Primitives, and Pattern Discovery
 
@@ -98,5 +98,5 @@ CI rule runner and fixtures: `docs/claude/SCRIPTS.md`.
 2. Implement the smallest coherent change using existing utilities/types; remove stale/duplicate logic.
 3. Keep imports aligned with alias rules and `@atlas` blocks accurate.
 4. Run targeted checks, then `bun run check`.
-5. Before pushing, run the cleanup scan (`.claude/skills/cleanup-scan/SKILL.md`); `cleanupScanGate` refuses `git push` until HEAD is scanned (pure `*.md` / dotfile / tsconfig / biome diffs are exempt).
+5. Before pushing, run the cleanup scan (`.claude/skills/inixiative-cleanup-scan/SKILL.md`); `cleanupScanGate` refuses `git push` until HEAD is scanned (pure `*.md` / dotfile / tsconfig / biome diffs are exempt).
 6. Summarize what changed, what was verified, and any unverified gaps.
