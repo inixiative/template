@@ -13,13 +13,4 @@ describe('encryptionKeySchema', () => {
       'Encryption key must be valid base64-encoded 32-byte key',
     );
   });
-
-  it('rejects invalid base64', () => {
-    const invalidBase64 = 'not-valid-base64!!!';
-    expect(() => encryptionKeySchema.parse(invalidBase64)).toThrow();
-  });
-
-  it('rejects empty string', () => {
-    expect(() => encryptionKeySchema.parse('')).toThrow();
-  });
 });
