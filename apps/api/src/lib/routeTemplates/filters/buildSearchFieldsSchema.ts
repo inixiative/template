@@ -11,7 +11,6 @@ import {
   type PathProjection,
   projectLens,
 } from '@inixiative/json-rules';
-import { hasTrigramIndex } from '@template/db';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import { leafFilterSchema } from '#/lib/routeTemplates/filters/filterComponents';
 
@@ -35,7 +34,7 @@ const buildNodeShape = (byPath: PathProjection, nodePath: string): Record<string
       ).optional();
       continue;
     }
-    const leaf = leafFilterSchema(entry, { trigramIndexed: hasTrigramIndex(visit.model, field) });
+    const leaf = leafFilterSchema(visit.model, field, entry);
     if (leaf) shape[field] = leaf.optional();
   }
 

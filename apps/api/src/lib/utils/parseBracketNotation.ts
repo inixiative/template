@@ -23,6 +23,9 @@ export type BracketQueryRecord = {
   [key: string]: BracketQueryValue | undefined;
 };
 
+export const isBracketQueryPrimitive = (v: unknown): v is BracketQueryPrimitive =>
+  typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null;
+
 export const isBracketQueryRecord = (value: unknown): value is BracketQueryRecord =>
   typeof value === 'object' &&
   value !== null &&
@@ -37,7 +40,7 @@ type BracketMarker = {
 const BRACKET_MARKERS: Record<string, BracketMarker> = {
   [BRACKET_SYMBOL_SEGMENT]: { label: 'symbol', cast: castBracketSymbol },
   [BRACKET_NUMBER_SEGMENT]: { label: 'number', cast: castBracketNumber },
-  // Emit `{ $field }` verbatim so `buildWhereClause` / `fieldReference.ts` validates the token
+  // Emit `{ $field }` verbatim so `searchToPrismaWhere` / `bracketFieldReferenceToPrismaFieldReference` validates the token
   // with field-path context and rejects malformed or disallowed references with HTTP 400.
   [BRACKET_FIELD_REFERENCE_SEGMENT]: {
     label: 'field reference',
