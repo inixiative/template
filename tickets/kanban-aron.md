@@ -29,6 +29,7 @@ kanban
     COMM-001-email-system
     FEAT-008-permissions-builder
     API-004-route-exposure-tags
+    AUTH-015-list-access-down-a-tree
   In Progress
     INFRA-027-rate-limiter-atomicity-fail-open-scopes
     INFRA-029-preset-facet-knobs
@@ -59,6 +60,7 @@ kanban
 - [BRAND-002: Email Template Governance — Business Plan](./BRAND-002-email-template-governance-business-plan.md) ⭐ - Stopgap SaaS launch plan (lens-gated template builder + API); sequences INFRA-002, INFRA-011, FEAT-009, COMM-001 + net-new billing/themes/builder
 
 **Permissions / lifecycle:**
+- [AUTH-015: List access down a tree](./AUTH-015-list-access-down-a-tree.md) - List what someone can reach through nested folders or groups: start where they hold access and walk down
 
 **Infrastructure:**
 - [INFRA-002: Rules Builder](./INFRA-002-rules-builder.md) ⭐ - Visual rules builder (rules-builder repo)
@@ -124,8 +126,8 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 
 ## Quick Stats
 
-- **Total Tickets**: 22
-- **Todo**: 13
+- **Total Tickets**: 23
+- **Todo**: 14
 - **In Progress**: 6
 - **Review**: 2
 - **Blocked**: 2 (waiting on rules builder)
@@ -151,4 +153,4 @@ FEAT-021 (Segments, PR #105)
 
 ---
 
-_Last Updated: 2026-10-10_
+_Last Updated: 2026-12-22_

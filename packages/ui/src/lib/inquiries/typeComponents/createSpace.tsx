@@ -1,12 +1,12 @@
 /**
  * @atlas
- * @kind registry
+ * @kind component
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
 import type { InquiryItem } from '@template/sdk';
 import type { SpaceContent } from '@template/shared/inquiry';
-import { registerInquiryType } from '@template/ui/lib/inquiries/registry';
+import type { InquiryTypeComponents } from '@template/ui/lib/inquiries/typeComponents/types';
 
 const CreateSpaceSourceSummary = ({ inquiry }: { inquiry: InquiryItem }) => {
   const content = inquiry.content as SpaceContent | null | undefined;
@@ -22,8 +22,8 @@ const CreateSpaceTargetSummary = ({ inquiry }: { inquiry: InquiryItem }) => (
   <span>{inquiry.sourceOrganization?.name ?? '—'}</span>
 );
 
-registerInquiryType('createSpace', {
+export const createSpaceComponents: InquiryTypeComponents = {
   label: 'Space Request',
   source: { summary: CreateSpaceSourceSummary },
   target: { summary: CreateSpaceTargetSummary },
-});
+};

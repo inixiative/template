@@ -302,13 +302,14 @@ const seeds = [
 
 ### Password Seeding
 
-Prime users include pre-hashed passwords (bcrypt):
+Prime users sign in with `asd123!`. better-auth checks two things on an email login, so both have to match what it writes itself: the password hash comes from its own `hashPassword`, and a credential account's `accountId` is its user's id.
 
 ```typescript
 // packages/db/prisma/seeds/account.seed.ts
-import { hashSync } from 'bcryptjs';
+import { hashPassword } from 'better-auth/crypto';
 
-const HASHED_PASSWORD = hashSync('asd123!', 10);
+export const PRIME_USER_PASSWORD = 'asd123!';
+const HASHED_PASSWORD = await hashPassword(PRIME_USER_PASSWORD);
 
 export const accountSeeds: SeedFile = {
   model: 'account',
@@ -317,7 +318,7 @@ export const accountSeeds: SeedFile = {
     {
       id: '01936d42-8c4a-7000-8000-000000000011',
       userId: '01936d42-8c4a-7000-8000-000000000001',
-      accountId: 'user@example.com',
+      accountId: '01936d42-8c4a-7000-8000-000000000001',
       providerId: 'credential',
       password: HASHED_PASSWORD,
       prime: true,
