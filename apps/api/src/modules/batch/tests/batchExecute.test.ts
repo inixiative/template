@@ -270,8 +270,8 @@ describe('POST /api/v1/batch/execute', () => {
       const org1 = await db.organization.findUnique({ where: { id: org1Id } });
       const org2 = await db.organization.findUnique({ where: { id: org2Id } });
 
-      expect(org1).toBeDefined();
-      expect(org2).toBeDefined();
+      expect(org1).not.toBeNull();
+      expect(org2).not.toBeNull();
     });
 
     it('rolls back all operations on any failure', async () => {
@@ -343,8 +343,8 @@ describe('POST /api/v1/batch/execute', () => {
       const org1 = await db.organization.findFirst({ where: { slug: slug1 } });
       const org2 = await db.organization.findFirst({ where: { slug: slug2 } });
 
-      expect(org1).toBeDefined();
-      expect(org2).toBeDefined();
+      expect(org1).not.toBeNull();
+      expect(org2).not.toBeNull();
     });
 
     it('commits successful rounds before failure', async () => {
@@ -380,7 +380,7 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[1][0].error).toBeDefined();
 
       const org = await db.organization.findFirst({ where: { slug: successSlug } });
-      expect(org).toBeDefined();
+      expect(org).not.toBeNull();
     });
   });
 
