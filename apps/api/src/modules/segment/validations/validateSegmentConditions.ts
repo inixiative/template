@@ -2,7 +2,7 @@
  * @atlas
  * @kind validator
  * @partOf feature:segment
- * @uses infrastructure:prisma
+ * @uses infrastructure:prisma, primitive:errors
  */
 import type { Condition } from '@inixiative/json-rules';
 import {
@@ -12,11 +12,14 @@ import {
   validateRuleForLens,
 } from '@template/db';
 import type { ProviderModel } from '@template/db/generated/client/enums';
+import { makeError } from '#/lib/errors';
 import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 import { resolvedCustomerRelationshipLens } from '#/modules/customerRelationship/lib/resolvedCustomerRelationshipLens';
-import { invalidSegmentConditionsError } from '#/modules/segment/lib/invalidSegmentConditionsError';
 
 const PROBE_OWNER_ID = '00000000-0000-7000-8000-000000000000';
+
+const invalidSegmentConditionsError = (errors: string[]) =>
+  makeError({ status: 422, message: `Invalid segment conditions: ${errors.join('; ')}` });
 
 export const validateSegmentConditions = (
   rawConditions: unknown,

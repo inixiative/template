@@ -2,7 +2,7 @@
  * @atlas
  * @kind service
  * @partOf infrastructure:prisma
- * @uses none
+ * @uses primitive:shared
  */
 import { fieldOf, hasColumn, isScalarField } from '@inixiative/field-map';
 import {

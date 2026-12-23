@@ -626,7 +626,7 @@ Pipeline steps:
 
 ```typescript
 import { validateMjml } from '@template/email/validations/validateMjml';
-import { MjmlValidationError } from '@template/email/validations/MjmlValidationError';
+import { MjmlValidationError } from '@template/email/errors/MjmlValidationError';
 // Both are also re-exported from the package root: '@template/email'
 
 try {

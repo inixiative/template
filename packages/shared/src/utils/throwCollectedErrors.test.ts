@@ -35,6 +35,31 @@ describe('throwCollectedErrors', () => {
     await expect(validating).rejects.toThrow('Invalid config:\nfirst\nsecond');
   });
 
+  it('waits for an async block that returns a value', async () => {
+    const validating: Promise<void> = throwCollectedErrors('Invalid config', async (errors) =>
+      errors.push('first'),
+    );
+
+    await expect(validating).rejects.toThrow('Invalid config:\nfirst');
+  });
+
+  it('runs a lazy promise, which starts only when awaited', async () => {
+    const validating = throwCollectedErrors(
+      'Invalid config',
+      (errors): PromiseLike<void> => ({
+        // biome-ignore lint/suspicious/noThenProperty: a lazy promise is what this proves
+        then: (onFulfilled, onRejected) =>
+          Promise.resolve()
+            .then(() => {
+              errors.push('first');
+            })
+            .then(onFulfilled, onRejected),
+      }),
+    );
+
+    await expect(validating).rejects.toThrow('Invalid config:\nfirst');
+  });
+
   it('throws the error the caller builds from the problems', () => {
     const problem = { path: 'name', message: 'is required' };
     const validate = () =>

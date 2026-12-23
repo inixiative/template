@@ -6,7 +6,7 @@
  */
 type ErrorHeading<Problem> =
   | ((problems: Problem[]) => Error)
-  | (Problem extends string ? string : never);
+  | ([Problem] extends [string] ? string : never);
 
 const throwIfAny = <Problem>(heading: ErrorHeading<Problem>, problems: Problem[]): void => {
   if (!problems.length) return;
@@ -14,9 +14,12 @@ const throwIfAny = <Problem>(heading: ErrorHeading<Problem>, problems: Problem[]
   throw new Error(`${heading}:\n${problems.join('\n')}`);
 };
 
+const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
+  typeof (value as Partial<PromiseLike<unknown>> | undefined)?.then === 'function';
+
 export function throwCollectedErrors<Problem = string>(
   heading: ErrorHeading<Problem>,
-  collect: (errors: Problem[]) => Promise<void>,
+  collect: (errors: Problem[]) => PromiseLike<unknown>,
 ): Promise<void>;
 export function throwCollectedErrors<Problem = string>(
   heading: ErrorHeading<Problem>,
@@ -24,10 +27,11 @@ export function throwCollectedErrors<Problem = string>(
 ): void;
 export function throwCollectedErrors<Problem = string>(
   heading: ErrorHeading<Problem>,
-  collect: (errors: Problem[]) => void | Promise<void>,
+  collect: (errors: Problem[]) => unknown,
 ): void | Promise<void> {
   const errors: Problem[] = [];
   const collecting = collect(errors);
-  if (collecting instanceof Promise) return collecting.then(() => throwIfAny(heading, errors));
+  if (isPromiseLike(collecting))
+    return Promise.resolve(collecting).then(() => throwIfAny(heading, errors));
   throwIfAny(heading, errors);
 }
