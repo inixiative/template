@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import type { User, WebhookSubscription } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
+  createOrganizationUser,
   createUser,
   createWebhookSubscription,
   nextFactorySequenceNumber,
@@ -127,12 +128,19 @@ describe('me/webhookSubscriptions', () => {
       expect(data.every((s) => s.userId === user.id)).toBe(true);
     });
 
-    it('excludes org-owned webhooks', async () => {
+    it('excludes webhooks of an organization the user belongs to', async () => {
+      const { entity: member } = await createOrganizationUser({ role: 'owner' }, { user });
+      await createWebhookSubscription({
+        resourceModel: 'CustomerRelationship',
+        ownerModel: 'Organization',
+        organizationId: member.organizationId,
+      });
+
       const response = await fetch(get('/api/v1/me/webhookSubscriptions'));
       const { data } = await parseSuccessBody<WebhookSubscription[]>(response);
 
       expect(response.status).toBe(200);
-      expect(data.every((s) => s.ownerModel === 'User')).toBe(true);
+      expect(data).toEqual([]);
     });
   });
 });
