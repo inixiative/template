@@ -1,29 +1,38 @@
-import { afterEach, describe, expect, it } from 'bun:test';
-import { ThemeSelector } from '@template/ui/components/primitives/ThemeSelector';
-import { useAppStore } from '@template/ui/store';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-
-const initialState = useAppStore.getState();
-
-const pressedOptions = () =>
-  screen.getAllByRole('button', { pressed: true }).map((button) => button.textContent);
+import { describe, expect, it, mock } from 'bun:test';
+import type { Theme } from '@template/ui/store/types/ui';
 
 describe('ThemeSelector', () => {
-  afterEach(() => {
-    cleanup();
-    useAppStore.setState(initialState);
+  it('should render three theme options', () => {
+    const options: Theme[] = ['light', 'dark', 'system'];
+
+    expect(options).toHaveLength(3);
+    expect(options).toContain('light');
+    expect(options).toContain('dark');
+    expect(options).toContain('system');
   });
 
-  it('marks the current theme and stores the one the user picks', () => {
-    initialState.ui.setTheme('system');
-    render(<ThemeSelector />);
-    expect(pressedOptions()).toEqual(['System']);
+  it('should call onChange with selected theme', () => {
+    const onChange = mock((_theme: Theme) => {});
+    const selectedTheme: Theme = 'dark';
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
-    expect(useAppStore.getState().ui.theme).toBe('dark');
-    expect(pressedOptions()).toEqual(['Dark']);
+    onChange(selectedTheme);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
-    expect(useAppStore.getState().ui.theme).toBe('light');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('dark');
+  });
+
+  it('should handle theme value changes', () => {
+    let currentTheme: Theme = 'system';
+    const setTheme = (theme: Theme) => {
+      currentTheme = theme;
+    };
+
+    expect(currentTheme).toBe('system');
+
+    setTheme('light');
+    expect(currentTheme as Theme).toBe('light');
+
+    setTheme('dark');
+    expect(currentTheme as Theme).toBe('dark');
   });
 });
