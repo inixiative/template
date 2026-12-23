@@ -8,7 +8,7 @@ export { emailLensFor, fetchStoredLensAndBuildEmailLens } from './emailLensFor';
 export {
   type EmailEntry,
   emailTemplateRegistry,
-  narrowSlotLensToRowsMatching,
+  narrowSlotLensToRowsMatchingOrThrow,
   type RecipientTarget,
   type RenderIssuePolicy,
   type RenderSpec,

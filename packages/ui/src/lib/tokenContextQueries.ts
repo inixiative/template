@@ -27,8 +27,8 @@ import { apiQuery } from '@template/ui/lib/apiQuery';
 import { makeContextQueries, mutation, query } from '@template/ui/lib/makeContextQueries';
 import {
   type MyMembershipOwnership,
-  myOrganizationUser,
-  mySpaceUser,
+  myOrganizationUserOrThrow,
+  mySpaceUserOrThrow,
 } from '@template/ui/lib/myMembership';
 
 type ReadManyOptions = Parameters<typeof meReadManyTokens>[0];
@@ -64,7 +64,7 @@ export const tokenContextQueries = makeContextQueries<MyMembershipOwnership>()({
         (opts) => organizationCreateToken({ ...opts, path }),
       );
     }
-    const path = { id: myOrganizationUser(organization.id).id };
+    const path = { id: myOrganizationUserOrThrow(organization.id).id };
     return ownerQueries(
       organizationUserReadManyTokensQueryKey({ path }),
       (opts) => organizationUserReadManyTokens({ ...opts, path }),
@@ -80,7 +80,7 @@ export const tokenContextQueries = makeContextQueries<MyMembershipOwnership>()({
         (opts) => spaceCreateToken({ ...opts, path }),
       );
     }
-    const path = { id: mySpaceUser(space.id).id };
+    const path = { id: mySpaceUserOrThrow(space.id).id };
     return ownerQueries(
       spaceUserReadManyTokensQueryKey({ path }),
       (opts) => spaceUserReadManyTokens({ ...opts, path }),

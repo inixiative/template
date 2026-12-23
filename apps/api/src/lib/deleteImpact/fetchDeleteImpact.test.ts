@@ -45,7 +45,7 @@ import {
   fetchRowsToClose,
 } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 import { fetchDeleteImpact } from '#/lib/deleteImpact/fetchDeleteImpact';
-import { fetchOwnerRootArtifact } from '#/modules/artifact/services/artifactOwner';
+import { fetchOwnerRootArtifactOrThrow } from '#/modules/artifact/services/artifactOwner';
 import { fetchReparentedArtifactCount } from '#/modules/artifact/services/fetchReparentedArtifactCount';
 import { inquiryCancellation } from '#/modules/inquiry/services/inquiryCancellation';
 import { inquiryTerminalStatuses } from '#/modules/inquiry/validations/validateInquiryStatus';
@@ -448,7 +448,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     const { entity: organizationA } = await createOrganization();
     const { entity: organizationB } = await createOrganization();
     const { entity: grantee } = await createUser();
-    const rootA = await fetchOwnerRootArtifact({
+    const rootA = await fetchOwnerRootArtifactOrThrow({
       ownerModel: ArtifactOwnerModel.Organization,
       organizationId: organizationA.id,
       spaceId: null,

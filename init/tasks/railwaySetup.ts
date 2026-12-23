@@ -12,7 +12,7 @@ import {
 } from '@inixiative/infra';
 import { fetchRailwayEnvironments } from '../api/fetchRailwayEnvironments';
 import { fetchRailwayVariableWhenSet } from '../api/fetchRailwayVariableWhenSet';
-import { fetchSecret } from '../api/fetchSecret';
+import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
 import { infisicalClient } from '../api/infisicalClient';
 import { railwayClient } from '../api/railwayClient';
 import { railwayUserToken } from '../api/railwayUserToken';
@@ -433,7 +433,7 @@ export const setupRailway = async (
         return connectionId;
       }
 
-      const railwayWorkspaceToken = await fetchSecret('RAILWAY_WORKSPACE_TOKEN', {
+      const railwayWorkspaceToken = await fetchSecretOrThrow('RAILWAY_WORKSPACE_TOKEN', {
         projectId: infisicalProjectId,
         environment: 'root',
       }).catch((error: unknown) => {
@@ -812,25 +812,25 @@ export const setupRailway = async (
     }
 
     // Fetch final URLs from Infisical (source of truth)
-    const prodApiUrl = await fetchSecret('API_URL', {
+    const prodApiUrl = await fetchSecretOrThrow('API_URL', {
       projectId: infisicalProjectId,
       environment: 'prod',
       path: '/',
     });
 
-    const stagingApiUrl = await fetchSecret('API_URL', {
+    const stagingApiUrl = await fetchSecretOrThrow('API_URL', {
       projectId: infisicalProjectId,
       environment: 'staging',
       path: '/',
     });
 
-    const prodRedisUrl = await fetchSecret('REDIS_URL', {
+    const prodRedisUrl = await fetchSecretOrThrow('REDIS_URL', {
       projectId: infisicalProjectId,
       environment: 'prod',
       path: '/api',
     });
 
-    const stagingRedisUrl = await fetchSecret('REDIS_URL', {
+    const stagingRedisUrl = await fetchSecretOrThrow('REDIS_URL', {
       projectId: infisicalProjectId,
       environment: 'staging',
       path: '/api',

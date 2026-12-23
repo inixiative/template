@@ -53,8 +53,8 @@ const databaseUrl = (name: keyof typeof databaseNames) => {
 };
 let deployedDatabases: Record<string, keyof typeof databaseNames> = {};
 
-mock.module('../../api/fetchSecret', () => ({
-  fetchSecret: async (_key: string, options: { environment: string }) =>
+mock.module('../../api/fetchSecretOrThrow', () => ({
+  fetchSecretOrThrow: async (_key: string, options: { environment: string }) =>
     databaseUrl(deployedDatabases[options.environment] ?? 'empty'),
 }));
 

@@ -16,11 +16,11 @@ import {
 import { log } from '@template/shared/logger';
 import { makeError } from '#/lib/errors';
 import { storage } from '#/lib/storage';
-import { fetchArtifact } from '#/modules/artifact/services/artifactPlacementUtils';
+import { fetchArtifactOrThrow } from '#/modules/artifact/services/artifactPlacementUtils';
 import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
 import type { fileDownloadResponseSchema } from '#/modules/fileVersion/schemas/fileVersionSchemas';
 import {
-  fetchArtifactMinimumReadableVersion,
+  fetchArtifactMinimumReadableVersionOrThrow,
   validateFileVersionReadable,
 } from '#/modules/fileVersion/services/fileVersionUtils';
 
@@ -66,7 +66,7 @@ export const downloadFileArtifact = async (
   input: { disposition: 'inline' | 'attachment' },
 ): Promise<FileDownloadResult> => {
   validateFileArtifact(artifact);
-  const minimumReadableVersion = await fetchArtifactMinimumReadableVersion(permix, artifact);
+  const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(permix, artifact);
   const latest = await db.fileVersion.findFirst({
     where: { artifactId: artifact.id, status: FileVersionStatus.active },
     orderBy: { version: 'desc' },
@@ -83,7 +83,7 @@ export const downloadFileVersion = async (
   fileVersion: FileVersion,
   input: { disposition: 'inline' | 'attachment' },
 ): Promise<FileDownloadResult> => {
-  const artifact = await fetchArtifact(fileVersion.artifactId);
+  const artifact = await fetchArtifactOrThrow(fileVersion.artifactId);
   validateFileArtifact(artifact);
   await validateFileVersionReadable(permix, artifact, fileVersion.version);
   if (fileVersion.status !== FileVersionStatus.active) {

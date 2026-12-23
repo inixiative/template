@@ -61,7 +61,7 @@ describe('TokenInputView - setSecretAsync via VCR', () => {
   }, 60_000);
 });
 
-describe('TokenInputView - fetchSecret via VCR', () => {
+describe('TokenInputView - fetchSecretOrThrow via VCR', () => {
   beforeEach(() => {
     infisicalRecorder.clearQueues();
   });
@@ -70,16 +70,16 @@ describe('TokenInputView - fetchSecret via VCR', () => {
     infisicalRecorder.clearQueues();
   });
 
-  test('fetchSecret returns values from VCR fixtures', async () => {
+  test('fetchSecretOrThrow returns values from VCR fixtures', async () => {
     infisicalRecorder.queueMany('http', ['secrets.read.masked', 'secrets.read.masked']);
 
-    const { fetchSecret } = await import(`../../api/fetchSecret?v=${Date.now()}`);
+    const { fetchSecretOrThrow } = await import(`../../api/fetchSecretOrThrow?v=${Date.now()}`);
 
-    const tokenId = await fetchSecret('PLANETSCALE_TOKEN_ID', {
+    const tokenId = await fetchSecretOrThrow('PLANETSCALE_TOKEN_ID', {
       projectId: liveProjectId,
       environment: 'root',
     });
-    const token = await fetchSecret('PLANETSCALE_TOKEN', {
+    const token = await fetchSecretOrThrow('PLANETSCALE_TOKEN', {
       projectId: liveProjectId,
       environment: 'root',
     });

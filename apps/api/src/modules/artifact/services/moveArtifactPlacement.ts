@@ -10,11 +10,11 @@ import type { Permix } from '@template/permissions/client';
 import { makeError } from '#/lib/errors';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import {
-  fetchOwnerRootArtifact,
+  fetchOwnerRootArtifactOrThrow,
   sameArtifactOwner,
 } from '#/modules/artifact/services/artifactOwner';
 import {
-  fetchArtifact,
+  fetchArtifactOrThrow,
   validatePlacementTarget,
   withLockedPlacement,
 } from '#/modules/artifact/services/artifactPlacementUtils';
@@ -32,16 +32,16 @@ export const moveArtifactPlacement = async (
 ): Promise<ArtifactPlacement> => {
   const access: PlacementAccessInput = { readAccess, operateAccess };
   const [artifact, sourceContainer] = await Promise.all([
-    fetchArtifact(placement.artifactId),
-    fetchArtifact(placement.containerArtifactId),
+    fetchArtifactOrThrow(placement.artifactId),
+    fetchArtifactOrThrow(placement.containerArtifactId),
   ]);
   await validatePlacementPermissions(permix, artifact, sourceContainer, 'delete');
   await validateRecordPermission(permix, 'artifactPlacement', placement, 'delete');
 
   const targetContainer =
     targetContainerArtifactId !== undefined
-      ? await fetchArtifact(targetContainerArtifactId)
-      : await fetchOwnerRootArtifact(sourceContainer);
+      ? await fetchArtifactOrThrow(targetContainerArtifactId)
+      : await fetchOwnerRootArtifactOrThrow(sourceContainer);
   await validatePlacementPermissions(permix, artifact, targetContainer, 'create', access);
   if (sourceContainer.id === targetContainer.id) {
     throw makeError({ status: 422, message: 'A move needs a different destination' });

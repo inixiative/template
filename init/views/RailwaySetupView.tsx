@@ -3,7 +3,7 @@ import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { fetchSecret } from '../api/fetchSecret';
+import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
 import { railwayClient } from '../api/railwayClient';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { ActionSpinner } from '../components/ActionSpinner';
@@ -192,7 +192,7 @@ export const RailwaySetupView: React.FC<RailwaySetupViewProps> = ({ onComplete, 
     let hasToken = false;
 
     try {
-      const token = await fetchSecret('RAILWAY_WORKSPACE_TOKEN', {
+      const token = await fetchSecretOrThrow('RAILWAY_WORKSPACE_TOKEN', {
         projectId: infisicalProjectId,
         environment: 'root',
       });

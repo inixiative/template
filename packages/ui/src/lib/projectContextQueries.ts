@@ -61,8 +61,8 @@ import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedAp
 import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
 import {
   type MyMembershipOwnership,
-  myOrganizationUser,
-  mySpaceUser,
+  myOrganizationUserOrThrow,
+  mySpaceUserOrThrow,
 } from '@template/ui/lib/myMembership';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 
@@ -121,7 +121,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
         (opts) => organizationCreateProject({ ...opts, path, throwOnError: true }),
       );
     }
-    const path = { id: myOrganizationUser(organization.id).id };
+    const path = { id: myOrganizationUserOrThrow(organization.id).id };
     return buildProjectOwnerQueries(
       'OrganizationUser',
       (query) => organizationUserReadManyProjectsQueryKey({ path, query }),
@@ -139,7 +139,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
         (opts) => spaceCreateProject({ ...opts, path, throwOnError: true }),
       );
     }
-    const path = { id: mySpaceUser(space.id).id };
+    const path = { id: mySpaceUserOrThrow(space.id).id };
     return buildProjectOwnerQueries(
       'SpaceUser',
       (query) => spaceUserReadManyProjectsQueryKey({ path, query }),

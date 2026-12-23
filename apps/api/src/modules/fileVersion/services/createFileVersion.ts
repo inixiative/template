@@ -19,7 +19,7 @@ import { makeError } from '#/lib/errors';
 import { type PresignPostResult, storage } from '#/lib/storage';
 import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
 import {
-  fetchArtifactMinimumReadableVersion,
+  fetchArtifactMinimumReadableVersionOrThrow,
   omitFileVersionKey,
   type PublicFileVersion,
   withLockedFileArtifact,
@@ -45,7 +45,7 @@ export const createFileVersion = async (
     Date.now() - (FILE_PRESIGN_EXPIRES_SECONDS + FILE_PENDING_GRACE_SECONDS) * 1000,
   );
   const fileVersion = await withLockedFileArtifact(artifact.id, async (locked) => {
-    const minimumReadableVersion = await fetchArtifactMinimumReadableVersion(permix, locked);
+    const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(permix, locked);
     const pendingCount = await db.fileVersion.count({
       where: {
         artifactId: locked.id,

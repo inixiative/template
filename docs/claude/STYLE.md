@@ -81,7 +81,7 @@ Use `lodash-es` (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `ke
 | `util` | Not `helper` |
 | `services` | Not `handlers` |
 | `make*` | Factories/curry |
-| `validate*` | Guards: throw when the input is wrong, never return the problem |
+| `validate*` | Guards: throw when the input is wrong, never return the problem. To report every problem at once, collect them with `throwCollectedErrors` (`packages/shared/src/utils/`) |
 | `get*` | Accessors |
 | `is*` | Boolean checks |
 | `txn` | The db transaction client, not `transaction` (accepted abbreviations: NAMING.md) |

@@ -46,8 +46,8 @@ import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedAp
 import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
 import {
   type MyMembershipOwnership,
-  myOrganizationUser,
-  mySpaceUser,
+  myOrganizationUserOrThrow,
+  mySpaceUserOrThrow,
 } from '@template/ui/lib/myMembership';
 
 export type SettingListQueryParams = NonNullable<MeReadManySettingsData['query']>;
@@ -113,7 +113,7 @@ export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()
           }),
       );
     }
-    const path = { id: myOrganizationUser(organization.id).id };
+    const path = { id: myOrganizationUserOrThrow(organization.id).id };
     return buildSettingQueries(
       'OrganizationUser',
       (query) => organizationUserReadManySettingsQueryKey({ path, query }),
@@ -143,7 +143,7 @@ export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()
           }),
       );
     }
-    const path = { id: mySpaceUser(space.id).id };
+    const path = { id: mySpaceUserOrThrow(space.id).id };
     return buildSettingQueries(
       'SpaceUser',
       (query) => spaceUserReadManySettingsQueryKey({ path, query }),

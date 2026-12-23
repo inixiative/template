@@ -3,7 +3,7 @@ import { cacheKey } from '@template/db/redis/cache/cacheKey';
 import { makeRollingCache } from '@template/db/redis/cache/rollingCache/makeRollingCache';
 import {
   listRollingCaches,
-  rollingCacheByName,
+  rollingCacheByNameOrThrow,
   unregisterRollingCache,
 } from '@template/db/redis/cache/rollingCache/rollingCacheRegistry';
 import {
@@ -69,8 +69,8 @@ describe('makeRollingCache', () => {
         ...single(fractional, async () => 1),
       }),
     ).toThrow('whole number of seconds');
-    expect(() => rollingCacheByName(short)).toThrow('is not registered');
-    expect(() => rollingCacheByName(fractional)).toThrow('is not registered');
+    expect(() => rollingCacheByNameOrThrow(short)).toThrow('is not registered');
+    expect(() => rollingCacheByNameOrThrow(fractional)).toThrow('is not registered');
   });
 
   it('spreads its leaves over half the interval unless told otherwise, and refuses a spread as long as the interval', () => {
@@ -152,7 +152,7 @@ describe('makeRollingCache', () => {
       ...single(name, async () => 1),
     });
 
-    expect(rollingCacheByName(name).name).toBe(name);
+    expect(rollingCacheByNameOrThrow(name).name).toBe(name);
     expect(listRollingCaches().map((entry) => entry.name)).toContain(name);
     expect(rollingCache.timeoutSeconds).toBe(300);
   });

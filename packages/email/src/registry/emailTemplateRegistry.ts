@@ -34,7 +34,7 @@ export type EmailEntry = {
   render?: RenderSpec;
 };
 
-export const narrowSlotLensToRowsMatching = (
+export const narrowSlotLensToRowsMatchingOrThrow = (
   slot: SlotLens | undefined,
   where: Condition,
 ): LensNarrowing => {

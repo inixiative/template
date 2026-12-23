@@ -16,7 +16,7 @@ import {
 } from '@template/shared/inquiry';
 import { makeError } from '#/lib/errors';
 import {
-  fetchOwnerRootArtifact,
+  fetchOwnerRootArtifactOrThrow,
   type OwnedArtifact,
   ownerColumns,
   sameArtifactOwner,
@@ -163,7 +163,7 @@ export const transferArtifactService: InquiryService<
       const tracked = content.keepTracking && allowTracking !== false;
 
       if (content.keepTracking && allowTracking === false) {
-        const sourceRoot = await fetchOwnerRootArtifact(sourceOwner);
+        const sourceRoot = await fetchOwnerRootArtifactOrThrow(sourceOwner);
         await copyArtifactInto(artifact, sourceRoot, { includeHistory: true });
       }
       await db.artifactPermission.updateManyAndReturn({
@@ -179,7 +179,7 @@ export const transferArtifactService: InquiryService<
           effectiveOperateAccess: 'private',
         },
       });
-      const targetRoot = await fetchOwnerRootArtifact(targetOwner);
+      const targetRoot = await fetchOwnerRootArtifactOrThrow(targetOwner);
       const existingAtTargetRoot = await db.artifactPlacement.findFirst({
         where: { artifactId: transferred.id, containerArtifactId: targetRoot.id },
       });

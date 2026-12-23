@@ -100,7 +100,7 @@ export {
   redisNamespace,
   redisPublisher,
   redisSubscriber,
-  rollingCacheByName,
+  rollingCacheByNameOrThrow,
   unregisterRollingCache,
   upsertCache,
 } from './redis';

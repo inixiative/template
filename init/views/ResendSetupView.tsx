@@ -8,8 +8,8 @@ import {
   confirmResendDnsSetup,
   type DnsVerificationResult,
   ensureResendSendingDomain,
-  fetchInfisicalProjectId,
-  fetchStoredResendApiKey,
+  fetchInfisicalProjectIdOrThrow,
+  fetchStoredResendApiKeyOrThrow,
   storeResendApiKey,
   storeResendFromAddress,
 } from '../tasks/resendSetup';
@@ -95,7 +95,7 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
   };
 
   const showDnsRecords = async (currentFromAddress: string) => {
-    const projectId = await fetchInfisicalProjectId();
+    const projectId = await fetchInfisicalProjectIdOrThrow();
     setRunning(true);
     setActiveAction('Loading domain details from Resend...');
 
@@ -103,7 +103,7 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
       await clearError('resend');
       await syncConfig();
       const freshConfig = await fetchProjectConfig();
-      const apiKey = await fetchStoredResendApiKey(projectId);
+      const apiKey = await fetchStoredResendApiKeyOrThrow(projectId);
       const storedDomainId = freshConfig.resend.domainId;
 
       // If we already have the domainId, fetch directly (avoids upsert round-trip)
@@ -154,7 +154,7 @@ export const ResendSetupView: React.FC<ResendSetupViewProps> = ({ onComplete, on
       await clearError('resend');
       await syncConfig();
 
-      const projectId = await fetchInfisicalProjectId();
+      const projectId = await fetchInfisicalProjectIdOrThrow();
       const latestConfig = await fetchProjectConfig();
       const resendProgress = latestConfig.resend.progress;
 

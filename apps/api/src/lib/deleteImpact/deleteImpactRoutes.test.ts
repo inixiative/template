@@ -26,7 +26,7 @@ import {
 } from '@template/db/test';
 import type { DeleteImpact } from '#/lib/deleteImpact/deleteImpactSchema';
 import { artifactRouter } from '#/modules/artifact';
-import { fetchOwnerRootArtifact } from '#/modules/artifact/services/artifactOwner';
+import { fetchOwnerRootArtifactOrThrow } from '#/modules/artifact/services/artifactOwner';
 import { integrationRouter } from '#/modules/integration';
 import { projectRouter } from '#/modules/project';
 import { segmentRouter } from '#/modules/segment';
@@ -247,7 +247,7 @@ describe('GET /api/v1/{project,segment,artifact,integration}/{id}/deleteImpact',
       { organization: context.organization },
     );
 
-    const root = await fetchOwnerRootArtifact({
+    const root = await fetchOwnerRootArtifactOrThrow({
       ownerModel: ArtifactOwnerModel.Organization,
       organizationId: context.organization.id,
       spaceId: null,

@@ -7,7 +7,7 @@ export { fetchThroughCache } from './cache/fetchThroughCache';
 export { makeRollingCache } from './cache/rollingCache/makeRollingCache';
 export {
   listRollingCaches,
-  rollingCacheByName,
+  rollingCacheByNameOrThrow,
   unregisterRollingCache,
 } from './cache/rollingCache/rollingCacheRegistry';
 export {

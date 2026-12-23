@@ -26,7 +26,7 @@ export const storePendingTotpSetup = async (userId: string, secret: string): Pro
   await redisClient().setex(setupKey(userId), TOTP_SETUP_TTL_SECONDS, JSON.stringify(encrypted));
 };
 
-export const fetchPendingTotpSetup = async (userId: string): Promise<string> => {
+export const fetchPendingTotpSetupOrThrow = async (userId: string): Promise<string> => {
   const raw = await redisClient().get(setupKey(userId));
   if (!raw)
     throw makeError({ status: 400, message: 'Authenticator setup expired. Start setup again.' });

@@ -519,7 +519,7 @@ const check = await fetchRollingCacheAndQueueRefreshWhenMissing(spaceStats, 'tot
   the next interval.
 - **A written value is never null or undefined**: `fetchThroughCache()` keeps null for only a minute and reads
   undefined as a miss. Write an empty value of the shape instead.
-- `rollingCacheByName(name)` throws for a name nothing registered; tests that define their own cache
+- `rollingCacheByNameOrThrow(name)` throws for a name nothing registered; tests that define their own cache
   remove it with `unregisterRollingCache`.
 
 Scheduling (root, branch and leaf jobs) is in [JOBS.md](JOBS.md#rolling-caches-root-branch-leaf).

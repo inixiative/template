@@ -29,7 +29,7 @@ import { applyPermissions, createPermissions } from '@template/permissions/clien
 import { check, schemaMap } from '@template/permissions/rebac';
 import { actionsTenantMayExtend } from '@template/permissions/rebac/tenantPermissionRulesLens';
 import { ARTIFACT_MAX_DEPTH } from '@template/shared/artifact';
-import { fetchOwnerRootArtifact } from '#/modules/artifact/services/artifactOwner';
+import { fetchOwnerRootArtifactOrThrow } from '#/modules/artifact/services/artifactOwner';
 
 const folderOf = async (
   organization: Organization,
@@ -44,7 +44,7 @@ const folderOf = async (
     })
   ).entity;
   if (readAccess || operateAccess) {
-    const root = await fetchOwnerRootArtifact({
+    const root = await fetchOwnerRootArtifactOrThrow({
       ownerModel: 'Organization',
       organizationId: organization.id,
     });
@@ -521,7 +521,7 @@ describe('artifact ReBAC & closure inheritance', () => {
     expect(nowPublic.effectiveReadAccess).toBe('public');
 
     // Cache invalidates on parent placement flipping tenant -> private
-    const orgRoot = await fetchOwnerRootArtifact({
+    const orgRoot = await fetchOwnerRootArtifactOrThrow({
       ownerModel: 'Organization',
       organizationId: organization.id,
     });
@@ -543,7 +543,7 @@ describe('artifact ReBAC & closure inheritance', () => {
 
     // OrganizationUser tenant placement is readable by org peers, not outsiders
     const { context: peerCtx } = await createOrganizationUser({ role: 'member' }, { organization });
-    const peerRoot = await fetchOwnerRootArtifact({
+    const peerRoot = await fetchOwnerRootArtifactOrThrow({
       ownerModel: 'OrganizationUser',
       organizationId: organization.id,
       userId: peerCtx.user.id,
@@ -568,7 +568,7 @@ describe('artifact ReBAC & closure inheritance', () => {
     );
 
     // Space tenant placement is readable by space members, not non-space org members
-    const spaceRoot = await fetchOwnerRootArtifact({
+    const spaceRoot = await fetchOwnerRootArtifactOrThrow({
       ownerModel: 'Space',
       organizationId: organization.id,
       spaceId: space.id,
@@ -598,7 +598,7 @@ describe('artifact ReBAC & closure inheritance', () => {
     );
 
     // Even if written directly at the DB layer, ownerTenant excludes User so outsiders never gain read
-    const userRoot = await fetchOwnerRootArtifact({
+    const userRoot = await fetchOwnerRootArtifactOrThrow({
       ownerModel: 'User',
       userId: peerCtx.user.id,
     });
@@ -679,7 +679,7 @@ describe('artifact ReBAC & closure inheritance', () => {
       [{ id: organization.id, role: 'member' }],
       [{ id: space.id, role: 'viewer' }],
     );
-    const spaceRoot = await fetchOwnerRootArtifact({
+    const spaceRoot = await fetchOwnerRootArtifactOrThrow({
       ownerModel: 'Space',
       organizationId: organization.id,
       spaceId: space.id,
@@ -711,7 +711,7 @@ describe('artifact ReBAC & closure inheritance', () => {
       { role: 'member' },
       { organization, space, organizationUser: orgUser, user: orgUserCtx.user },
     );
-    const spaceUserRoot = await fetchOwnerRootArtifact({
+    const spaceUserRoot = await fetchOwnerRootArtifactOrThrow({
       ownerModel: 'SpaceUser',
       organizationId: organization.id,
       spaceId: space.id,

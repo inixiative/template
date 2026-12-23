@@ -10,11 +10,14 @@ import type { Permix } from '@template/permissions/client';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import {
   artifactPseudoRecord,
-  fetchOwnerRootArtifact,
+  fetchOwnerRootArtifactOrThrow,
   type OwnerRef,
   withLockedArtifacts,
 } from '#/modules/artifact/services/artifactOwner';
-import { fetchArtifact, writePlacement } from '#/modules/artifact/services/artifactPlacementUtils';
+import {
+  fetchArtifactOrThrow,
+  writePlacement,
+} from '#/modules/artifact/services/artifactPlacementUtils';
 import { validateNotRootArtifact } from '#/modules/artifact/validations/validateNotRootArtifact';
 import type { PlacementAccessInput } from '#/modules/artifact/validations/validatePlacementAccess';
 import { validatePlacementPermissions } from '#/modules/artifact/validations/validatePlacementPermissions';
@@ -37,9 +40,9 @@ export const createArtifactPlacement = async (
       artifactPseudoRecord(ArtifactKind.root, input.owner),
       'create',
     );
-    container = await fetchOwnerRootArtifact(input.owner);
+    container = await fetchOwnerRootArtifactOrThrow(input.owner);
   } else {
-    container = await fetchArtifact(input.containerArtifactId);
+    container = await fetchArtifactOrThrow(input.containerArtifactId);
   }
 
   await validatePlacementPermissions(permix, artifact, container, 'create', access);

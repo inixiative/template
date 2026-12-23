@@ -12,7 +12,7 @@ import { makeError } from '#/lib/errors';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import { ownerColumns, sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
 import {
-  fetchArtifact,
+  fetchArtifactOrThrow,
   withLockedPlacement,
 } from '#/modules/artifact/services/artifactPlacementUtils';
 import { validatePlacementPermissions } from '#/modules/artifact/validations/validatePlacementPermissions';
@@ -22,8 +22,8 @@ export const deleteArtifactPlacement = async (
   placement: ArtifactPlacement,
 ): Promise<void> => {
   const [artifact, container] = await Promise.all([
-    fetchArtifact(placement.artifactId),
-    fetchArtifact(placement.containerArtifactId),
+    fetchArtifactOrThrow(placement.artifactId),
+    fetchArtifactOrThrow(placement.containerArtifactId),
   ]);
   await validatePlacementPermissions(permix, artifact, container, 'delete');
   await withLockedPlacement(
