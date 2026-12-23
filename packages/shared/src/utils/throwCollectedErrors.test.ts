@@ -11,38 +11,55 @@ class ProblemsError extends Error {
 
 describe('throwCollectedErrors', () => {
   it('passes when nothing was collected', async () => {
-    await expect(throwCollectedErrors('Invalid config', () => {})).resolves.toBeUndefined();
+    expect(throwCollectedErrors('Invalid config', () => {})).toBeUndefined();
+    await expect(throwCollectedErrors('Invalid config', async () => {})).resolves.toBeUndefined();
   });
 
-  it('throws every problem under the heading, once the collecting is done', async () => {
-    const refusal = throwCollectedErrors('Invalid config', async (errors) => {
+  it('throws every problem under the heading right away when the block is sync', () => {
+    const validate = () =>
+      throwCollectedErrors('Invalid config', (errors) => {
+        errors.push('first');
+        errors.push('second');
+      });
+
+    expect(validate).toThrow('Invalid config:\nfirst\nsecond');
+  });
+
+  it('rejects with every problem once an async block is done', async () => {
+    const validating = throwCollectedErrors('Invalid config', async (errors) => {
       errors.push('first');
       await Promise.resolve();
       errors.push('second');
     });
 
-    await expect(refusal).rejects.toThrow('Invalid config:\nfirst\nsecond');
+    await expect(validating).rejects.toThrow('Invalid config:\nfirst\nsecond');
   });
 
-  it('throws the error the caller builds from the problems', async () => {
+  it('throws the error the caller builds from the problems', () => {
     const problem = { path: 'name', message: 'is required' };
+    const validate = () =>
+      throwCollectedErrors<Problem>(
+        (problems) => new ProblemsError(problems),
+        (problems) => {
+          problems.push(problem);
+        },
+      );
 
-    const refusal = throwCollectedErrors<Problem>(
-      (problems) => new ProblemsError(problems),
-      (problems) => {
-        problems.push(problem);
-      },
-    );
-
-    await expect(refusal).rejects.toMatchObject({ message: 'has problems', problems: [problem] });
+    expect(validate).toThrow(expect.objectContaining({ problems: [problem] }));
   });
 
   it('lets an error thrown while collecting through', async () => {
-    const refusal = throwCollectedErrors('Invalid config', (errors) => {
+    const validate = () =>
+      throwCollectedErrors('Invalid config', (errors) => {
+        errors.push('first');
+        if (errors.length) throw new TypeError('bug');
+      });
+    const validating = throwCollectedErrors('Invalid config', async (errors) => {
       errors.push('first');
-      throw new TypeError('bug');
+      if (errors.length) throw new TypeError('bug');
     });
 
-    await expect(refusal).rejects.toThrow(TypeError);
+    expect(validate).toThrow(TypeError);
+    await expect(validating).rejects.toThrow(TypeError);
   });
 });

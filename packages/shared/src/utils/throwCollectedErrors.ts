@@ -8,17 +8,26 @@ type ErrorHeading<Problem> =
   | ((problems: Problem[]) => Error)
   | (Problem extends string ? string : never);
 
-/**
- * Runs `collect` with an empty list to push problems onto, then throws them all as one error.
- * `heading` is the line above the joined problems, or builds the error from them.
- */
-export const throwCollectedErrors = async <Problem = string>(
+const throwIfAny = <Problem>(heading: ErrorHeading<Problem>, problems: Problem[]): void => {
+  if (!problems.length) return;
+  if (typeof heading === 'function') throw heading(problems);
+  throw new Error(`${heading}:\n${problems.join('\n')}`);
+};
+
+export function throwCollectedErrors<Problem = string>(
+  heading: ErrorHeading<Problem>,
+  collect: (errors: Problem[]) => Promise<void>,
+): Promise<void>;
+export function throwCollectedErrors<Problem = string>(
+  heading: ErrorHeading<Problem>,
+  collect: (errors: Problem[]) => void,
+): void;
+export function throwCollectedErrors<Problem = string>(
   heading: ErrorHeading<Problem>,
   collect: (errors: Problem[]) => void | Promise<void>,
-): Promise<void> => {
+): void | Promise<void> {
   const errors: Problem[] = [];
-  await collect(errors);
-  if (!errors.length) return;
-  if (typeof heading === 'function') throw heading(errors);
-  throw new Error(`${heading}:\n${errors.join('\n')}`);
-};
+  const collecting = collect(errors);
+  if (collecting instanceof Promise) return collecting.then(() => throwIfAny(heading, errors));
+  throwIfAny(heading, errors);
+}
