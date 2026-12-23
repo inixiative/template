@@ -16,7 +16,7 @@ import {
   type ScalarFieldOperator,
   serializeBracketQuery,
 } from '@template/shared/bracketQuery';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 
 // Values carry their real type end to end: serializeBracketQuery marks null/boolean with `[:]`,
 // finite numbers with `[$]`, and same-model field references with `[@]`, and the server parses

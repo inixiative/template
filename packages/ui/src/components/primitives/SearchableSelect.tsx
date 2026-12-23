@@ -5,11 +5,12 @@
  * @uses none
  */
 import * as Ariakit from '@ariakit/react';
+import { mapEntries } from '@template/shared/utils';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import { useSearchableSelection } from '@template/ui/hooks/useSearchableSelection';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import { cn } from '@template/ui/lib/utils';
-import { groupBy, map } from 'lodash-es';
+import { groupBy } from 'es-toolkit';
 import { startTransition, useState } from 'react';
 
 export type SearchableSelectOption<TValue extends string = string> = SelectOption<TValue> & {
@@ -107,7 +108,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
     if (visibleOptions.length === 0)
       return <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>;
     if (!visibleOptions.some((option) => option.group)) return visibleOptions.map(renderItem);
-    return map(
+    return mapEntries(
       groupBy(visibleOptions, (option) => option.group ?? ''),
       (groupOptions, group) => (
         <Ariakit.SelectGroup key={group} className="py-1">

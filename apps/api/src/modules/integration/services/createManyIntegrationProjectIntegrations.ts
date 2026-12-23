@@ -8,7 +8,7 @@ import { db } from '@template/db';
 import type { Integration } from '@template/db/generated/client/client';
 import { IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
-import { keyBy, uniq } from 'lodash-es';
+import { keyBy, uniq } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import type { IntegrationCreateProjectIntegrationInput } from '#/modules/integration/schemas/integrationProjectIntegrationSchemas';
 import { validateIntegrationProjectIntegrations } from '#/modules/integration/validations/validateIntegrationProjectIntegrations';
@@ -51,7 +51,7 @@ export const createManyIntegrationProjectIntegrations = async (
         },
       },
     });
-    const rowsById = keyBy(rows, 'id');
+    const rowsById = keyBy(rows, (item) => item.id);
     return projectIntegrationIds.map((id) => rowsById[id]!);
   });
 };

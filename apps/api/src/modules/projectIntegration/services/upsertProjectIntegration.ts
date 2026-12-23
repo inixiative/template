@@ -8,7 +8,7 @@ import { db, TENANT_COLUMNS } from '@template/db';
 import type { Integration, ProjectIntegration } from '@template/db/generated/client/client';
 import type { ProjectOwnerModel } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import type { IntegrationCreateProjectIntegrationInput } from '#/modules/integration/schemas/integrationProjectIntegrationSchemas';

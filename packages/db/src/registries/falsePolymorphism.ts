@@ -5,7 +5,7 @@
  * @uses none
  */
 import type { ModelName } from '@template/db/utils/modelNames';
-import { keyBy, mapValues } from 'lodash-es';
+import { keyBy, mapValues } from 'es-toolkit';
 
 // ============================================================================
 // POLYMORPHISM REGISTRY - Single source of truth for false polymorphism
@@ -529,4 +529,7 @@ export const sideKeyColumns = (axis: PolymorphicAxis): string[] => [
 
 /** Every key column of a side, null: the base a writer sets one value's keys over. */
 export const emptySideKeyColumns = (axis: PolymorphicAxis): Record<string, null> =>
-  mapValues(keyBy(sideKeyColumns(axis)), () => null);
+  mapValues(
+    keyBy(sideKeyColumns(axis), (key) => key),
+    () => null,
+  );

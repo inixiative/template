@@ -9,7 +9,7 @@ import {
   settingAt,
   settingsIn,
 } from '@template/shared/settings';
-import { isEqual } from 'lodash-es';
+import { isEqual } from 'es-toolkit';
 
 const boxes = (label: string, defaultValue: number) => ({
   valueType: 'number' as const,

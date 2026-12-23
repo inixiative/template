@@ -9,7 +9,7 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { BridgedContext } from '@template/db/clientTypes';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { LogScope, log } from '@template/shared/logger';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 
 export enum DbAction {
   create = 'create',

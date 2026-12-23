@@ -10,7 +10,7 @@ import {
   type SingleAction,
 } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 import { makeError } from '#/lib/errors';
 import { invalidSegmentConditionsError } from '#/modules/segment/lib/invalidSegmentConditionsError';
 import { validateSegmentConditions } from '#/modules/segment/validations/validateSegmentConditions';

@@ -70,7 +70,7 @@ packages/db/src/index.ts
 
 ### Object & Collection Transforms
 
-Use `lodash-es` (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `keyBy`, `groupBy`, `countBy`, `zipObject`) instead of hand-rolled `Object.fromEntries(...)` (enforced by `no-object-from-entries.sh`), `const next = { ...prev }; delete next[k]`, or `const { k: _unused, ...rest } = obj` tricks. When keys can contain dots or brackets (e.g. setting keys or filter paths), use `omitBy`/`pickBy` instead of `omit`/`pick` so Lodash does not parse them as nested paths.
+Use `es-toolkit` core (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `keyBy`, `groupBy`, `countBy`, `zipObject`) — never `lodash`/`lodash-es` or `es-toolkit/compat` (enforced by `no-lodash-or-compat.sh`) — and `@template/shared/utils` (`castArray`, `isEmpty`, `isEqualValue`, `someValue`, `everyValue`, `mapEntries`, `readPath`, `writePath`) instead of hand-rolled `Object.fromEntries(...)` (enforced by `no-object-from-entries.sh`), `const next = { ...prev }; delete next[k]`, or `const { k: _unused, ...rest } = obj` tricks. `omit` and `pick` in `es-toolkit` always take an array of keys (`omit(obj, ['k'])`) and treat keys literally (no dotted-path parsing).
 
 ---
 

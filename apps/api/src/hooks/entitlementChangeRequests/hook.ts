@@ -14,7 +14,7 @@ import {
 import type { Entitlement, Inquiry, Prisma } from '@template/db/generated/client/client';
 import { InquiryType } from '@template/db/generated/client/enums';
 import { auditActorContext } from '@template/db/lib/auditActorContext';
-import { chunk, groupBy, sortBy, uniqBy } from 'lodash-es';
+import { chunk, groupBy, sortBy, uniqBy } from 'es-toolkit';
 import { changedPairs, HOOK_FETCH_CHUNK_SIZE, UPDATE_ACTIONS } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
 import { cancelInquiry } from '#/modules/inquiry/services/cancelInquiry';
@@ -62,7 +62,7 @@ const fetchOpenChangeRequests = async (
       })),
     );
   }
-  return sortBy(requests, 'id');
+  return sortBy(requests, [(item) => item.id]);
 };
 
 /**

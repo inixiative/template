@@ -16,7 +16,7 @@ import {
   type SettingTrees,
   settingsIn,
 } from '@template/shared/settings';
-import { groupBy, uniqBy } from 'lodash-es';
+import { groupBy, uniqBy } from 'es-toolkit';
 
 const isKey = (key: string): ActionRule => ({
   rule: { field: 'key', operator: Operator.equals, value: key },
@@ -56,7 +56,7 @@ const perKey = (
 
 export const settingResourcePermissionFromTrees = (trees: SettingTrees): ResourcePermission => {
   const settingsOfModels = SETTING_RESOURCE_MODELS.flatMap((model) =>
-    uniqBy(settingsIn(trees[model], 'every'), 'key').map((definition) => ({
+    uniqBy(settingsIn(trees[model], 'every'), (item) => item.key).map((definition) => ({
       model,
       definition,
     })),

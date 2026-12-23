@@ -8,7 +8,7 @@ import { modelOf } from '@inixiative/field-map';
 import { hasDeletedAt, type ModelName, modelNames } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { polymorphicAxisOfRelation } from '@template/db/registries/polymorphicAxisOfRelation';
-import { groupBy, mapValues } from 'lodash-es';
+import { groupBy, mapValues } from 'es-toolkit';
 import { CASCADE_EXEMPT } from '#/hooks/softDeleteCascade/cascadeExempt';
 
 export type ChildRelation = {
@@ -101,7 +101,10 @@ const parentRelationsByChild = (): Record<string, ParentRelation[]> => {
       },
     }));
   });
-  return mapValues(groupBy(edges, 'childModel'), (items) => items.map((item) => item.relation));
+  return mapValues(
+    groupBy(edges, (item) => item.childModel),
+    (items) => items.map((item) => item.relation),
+  );
 };
 
 export const parentRelations = (model: string): ParentRelation[] => {

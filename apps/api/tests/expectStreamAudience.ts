@@ -1,5 +1,5 @@
 import type { StreamDefinition, StreamParams } from '@template/shared/ws';
-import { isEqual } from 'lodash-es';
+import { isEqual } from 'es-toolkit';
 import { app } from '#/app';
 import { resolveOperationRoute } from '#/ws/operationRoute';
 import type { WSHeaders } from '#/ws/probe';

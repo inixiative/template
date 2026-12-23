@@ -30,9 +30,9 @@
     "@inixiative/vcr": "^0.1.0",
     "@template/db": "workspace:*",
     "@template/shared": "workspace:*",
+    "es-toolkit": "^1.54.0",
     "he": "^2.0.0",
     "html-to-text": "^10.0.1",
-    "lodash-es": "^4.18.1",
     "mjml": "^5.4.1",
     "node-html-parser": "^9.0.18",
     "resend": "^6.50.0"

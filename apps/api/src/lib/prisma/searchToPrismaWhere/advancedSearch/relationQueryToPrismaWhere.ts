@@ -9,7 +9,8 @@ import {
   TO_MANY_RELATION_OPERATORS,
   TO_ONE_RELATION_OPERATORS,
 } from '@template/shared/bracketQuery';
-import { isEmpty, mapValues } from 'lodash-es';
+import { isEmpty } from '@template/shared/utils';
+import { mapValues } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import type { PrismaWhere, QueriedField } from '#/lib/prisma/searchToPrismaWhere/types';
 import {

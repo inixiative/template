@@ -7,7 +7,7 @@
 import { redisPublisher, redisSubscriber } from '@template/db';
 import { LogScope, log } from '@template/shared/logger';
 import { type StreamAppend, streamAppendFrame } from '@template/shared/ws';
-import { uniq } from 'lodash-es';
+import { uniq } from 'es-toolkit';
 import { broadcastLocal, sendToChannelLocal, sendToStreamLocal } from '#/ws/delivery';
 import { publishStreamAppend } from '#/ws/queries/publishStreamAppend';
 import { connectionIdsByStream, connectionsById } from '#/ws/registry';

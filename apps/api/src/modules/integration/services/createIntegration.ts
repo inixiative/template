@@ -8,7 +8,7 @@ import { db, type EntitlementInput, type Prisma, polymorphicKeyColumns } from '@
 import type { Integration } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions';
 import { isIntegrationOnePer } from '@template/shared/integrations/integrationOnePer';
-import { omit, orderBy, pick } from 'lodash-es';
+import { omit, orderBy, pick } from 'es-toolkit';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
 import { validateIntegrationConfiguration } from '#/modules/integration/validations/validateIntegrationConfiguration';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
@@ -57,13 +57,13 @@ export const createIntegration = (
     const ownersRows = await db.withDeleted(() =>
       db.findForUpdate<Pick<Integration, 'id' | 'provider' | 'deletedAt' | 'integrationFamilyId'>>(
         'Integration',
-        pick(input, ownerColumns),
+        pick(input as Record<string, unknown>, ownerColumns),
         { upserting: true },
       ),
     );
     const [existing] = orderBy(
       ownersRows,
-      [(found) => found.deletedAt !== null, 'deletedAt'],
+      [(found) => found.deletedAt !== null, (item) => item.deletedAt],
       ['asc', 'desc'],
     );
     if (!existing) return createJoiningItsFamily();
@@ -94,7 +94,7 @@ export const createIntegration = (
       db.integration.update({
         where: { id: existing.id },
         data: {
-          ...omit(input, [...ownerColumns, 'integrationFamilyId']),
+          ...omit(input as Record<string, unknown>, [...ownerColumns, 'integrationFamilyId']),
           ...(existing.deletedAt ? { deletedAt: null } : {}),
         },
       }),

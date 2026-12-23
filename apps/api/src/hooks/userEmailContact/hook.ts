@@ -1,6 +1,6 @@
 import { db, HookTiming, registerDbHook } from '@template/db';
 import { ContactOwnerModel, ContactSource, ContactType } from '@template/db/generated/client/enums';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 import { CREATE_ACTIONS } from '#/hooks/shared/hookRows';
 
 type CreatedUser = { id: string; email: string };

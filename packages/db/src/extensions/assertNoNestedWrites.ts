@@ -8,7 +8,7 @@ import { fieldOf, modelOf } from '@inixiative/field-map';
 import type { Prisma } from '@template/db/generated/client/client';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { toAccessor } from '@template/db/utils/modelNames';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 
 const NESTED_WRITE_OPS = new Set([
   'create',

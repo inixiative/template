@@ -5,7 +5,7 @@
  * @uses none
  */
 import type { EntitlementEntry } from '@template/permissions/client';
-import { isEqual, pick } from 'lodash-es';
+import { isEqual, pick } from 'es-toolkit';
 
 export type MemberResource = 'db:OrganizationUser' | 'db:SpaceUser';
 

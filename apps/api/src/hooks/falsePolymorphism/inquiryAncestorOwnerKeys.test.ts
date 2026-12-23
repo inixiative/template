@@ -11,7 +11,7 @@ import {
   createSpace,
   createToken,
 } from '@template/db/test';
-import { mapKeys, upperFirst } from 'lodash-es';
+import { mapKeys, upperFirst } from 'es-toolkit';
 
 const sides = ['source', 'target'] as const;
 const other = { source: 'target', target: 'source' } as const;

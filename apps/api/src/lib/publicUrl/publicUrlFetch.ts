@@ -6,7 +6,7 @@
  */
 import dns from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { sortBy } from 'lodash-es';
+import { sortBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { hostnameOf } from '#/lib/publicUrl/hostnameOf';
 import { isPrivateAddress } from '#/lib/publicUrl/isPrivateAddress';
@@ -38,7 +38,7 @@ const sendToCheckedAddress = async (
     });
 
   // why: the request goes to the address that was checked, so a later DNS answer cannot move it.
-  const [{ address, family }] = sortBy(addresses, 'family');
+  const [{ address, family }] = sortBy(addresses, [(item) => item.family]);
   const headers = new Headers(request.headers);
   headers.set('host', target.host);
   target.hostname = family === 6 ? `[${address}]` : address;

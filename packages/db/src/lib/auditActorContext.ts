@@ -5,7 +5,6 @@
  * @uses none
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { assign } from 'lodash-es';
 
 export type ActorSnapshot = { model: string; record: Record<string, unknown> };
 
@@ -58,7 +57,7 @@ export const auditActorContext = {
   currentActor,
   extend: (partial: Partial<AuditActor>): void => {
     const current = currentActor();
-    if (current) assign(current, partial);
+    if (current) Object.assign(current, partial);
   },
   includesDeleted,
   withDeleted: <T>(fn: () => T | Promise<T>) => runWithVisibility(true, fn),

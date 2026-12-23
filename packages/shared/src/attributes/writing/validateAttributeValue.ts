@@ -14,7 +14,7 @@ import type {
   AttributeValueConstraints,
 } from '@template/shared/attributes/typing/definition';
 import type { AttributeValueType } from '@template/shared/attributes/typing/valueTypes';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 
 const notAnOption = (constraints: AttributeValueConstraints, value: unknown): unknown[] => {
   if (!constraints.options) return [];

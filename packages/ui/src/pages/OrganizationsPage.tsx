@@ -24,7 +24,7 @@ import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { useAppStore } from '@template/ui/store';
-import { countBy } from 'lodash-es';
+import { countBy } from 'es-toolkit';
 import { useMemo, useState } from 'react';
 
 type Organization = NonNullable<MeReadManyOrganizationsResponse>['data'][number];
@@ -39,7 +39,7 @@ export const OrganizationsPage = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   const spaceCountByOrg = useMemo(
-    () => countBy(Object.values(spaces ?? {}), 'organizationId'),
+    () => countBy(Object.values(spaces ?? {}), (item) => item.organizationId),
     [spaces],
   );
 

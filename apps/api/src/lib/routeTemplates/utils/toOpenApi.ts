@@ -5,7 +5,7 @@
  * @uses none
  */
 import type { RouteConfig } from '@hono/zod-openapi';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import type { ResolvedRouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
 import {
   AUTHORIZATION_KEYS,
@@ -92,5 +92,8 @@ export const toOpenApi = <
     }
     extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = value;
   }
-  return { ...(omit(route, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>), ...extensions };
+  return {
+    ...(omit(route as Record<string, unknown>, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>),
+    ...extensions,
+  };
 };

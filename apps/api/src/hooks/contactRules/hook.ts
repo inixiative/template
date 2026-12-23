@@ -7,7 +7,7 @@ import {
   type SingleAction,
 } from '@template/db';
 import { ContactRegistry } from '@template/shared/contact';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 import { normalizeContactValue } from '#/hooks/contactRules/normalizeContactValue';
 import { makeError } from '#/lib/errors';
 

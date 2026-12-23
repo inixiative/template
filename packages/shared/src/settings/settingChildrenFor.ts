@@ -11,7 +11,7 @@ import type {
   SettingNode,
   SettingResourceKinds,
 } from '@template/shared/settings/types';
-import { omit, pick, pickBy } from 'lodash-es';
+import { omit, pick, pickBy } from 'es-toolkit';
 
 const PERMISSION_KEYS = ['__read', '__manage'] as const;
 

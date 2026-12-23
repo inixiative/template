@@ -33,7 +33,7 @@ import type {
 } from '@template/db/test/factoryTypes';
 import { injectAncestorOwnerKeys } from '@template/db/utils/injectAncestorOwnerKeys';
 import { toAccessor } from '@template/db/utils/modelNames';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 const serializeEntity = <T>(obj: T): Serialized<T> => {
   if (obj === null || obj === undefined) {

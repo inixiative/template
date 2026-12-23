@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { bindLens, type LensNarrowing, Operator, validateNarrowing } from '@inixiative/json-rules';
 import { polymorphicBindings } from '@template/db';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 import { customerRelationshipsByIdLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipsByIdLens';
 import { lensProjectionSourcesAndSelect } from '#tests/utils/lensProjectionSourcesAndSelect';
@@ -25,7 +25,7 @@ const sortedKeys = (value: unknown): unknown => {
 };
 
 const declaredLayerDigest = (lens: LensNarrowing): string => {
-  const declared = omit(lens.parent as LensNarrowing, 'parent');
+  const declared = omit(lens.parent as LensNarrowing, ['parent']);
   return createHash('sha256')
     .update(JSON.stringify(sortedKeys(JSON.parse(JSON.stringify(declared)))))
     .digest('hex');

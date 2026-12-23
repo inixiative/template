@@ -35,7 +35,7 @@ import {
 } from '@template/permissions/rebac/rebacSchemaRules';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
 import type { ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 // Default rows are readable by every authenticated actor (tenants see and override them);
 // writes on default and all actions on admin match no owner arm, so only a superadmin reaches them.
@@ -110,7 +110,7 @@ export const schemaMap: SchemaMap = {
                   rule: {
                     field: 'source',
                     operator: Operator.in,
-                    value: Object.values(omit(ContactSource, ContactSource.userCreation)),
+                    value: Object.values(omit(ContactSource, [ContactSource.userCreation])),
                   },
                 },
               ],
@@ -143,7 +143,7 @@ export const schemaMap: SchemaMap = {
     },
     'db:Integration': { actions: { ...integrationAdministering, ...integrationAccess } },
     'db:IntegrationFamily': {
-      actions: { ...omit(integrationAdministering, 'delegateFull'), ...integrationAccess },
+      actions: { ...omit(integrationAdministering, ['delegateFull']), ...integrationAccess },
     },
     'db:IntegrationResource': {
       actions: {
@@ -156,7 +156,7 @@ export const schemaMap: SchemaMap = {
     },
     'db:Project': {
       actions: {
-        ...omit(integrationAdministering, 'delegateFull'),
+        ...omit(integrationAdministering, ['delegateFull']),
         operate: { any: ownerAccessOperateBranches() },
         read: { any: ownerAccessReadBranches() },
       },

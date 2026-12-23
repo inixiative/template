@@ -6,7 +6,8 @@
  */
 import { own } from '@inixiative/field-map';
 import { isBracketFieldReference } from '@template/shared/bracketQuery';
-import { castArray, mapValues, some } from 'lodash-es';
+import { castArray, someValue } from '@template/shared/utils';
+import { mapValues } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import type { OperatorFieldFilterCapability } from '#/lib/prisma/fieldFilterCapability';
 import { bracketFieldReferenceToPrismaFieldReference } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/bracketFieldReferenceToPrismaFieldReference';
@@ -29,7 +30,7 @@ export const bracketOperatorsToPrismaOperators = (
   context: BracketQueryContext,
 ): PrismaOperators => {
   const { field, path } = queriedField;
-  if (!some(operators, (_, operator) => operator !== 'mode')) {
+  if (!someValue(operators, (_, operator) => operator !== 'mode')) {
     throw makeError({
       status: 400,
       message: `Filter on '${path}' requires an operator.`,

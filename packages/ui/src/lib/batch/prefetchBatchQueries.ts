@@ -10,7 +10,7 @@ import {
   type BatchEntryResponse,
   fetchBatchResults,
 } from '@template/ui/lib/batch/fetchBatchResults';
-import { isUndefined, omitBy } from 'lodash-es';
+import { isUndefined, omitBy } from 'es-toolkit';
 
 export type PrefetchableBatchQuery = BatchQuery & { readonly queryFn: QueryFunction } & Pick<
     FetchQueryOptions,

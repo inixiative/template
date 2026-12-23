@@ -22,12 +22,11 @@
     "@inixiative/field-map": "^0.3.0",
     "@inixiative/json-rules": "^4.13.0",
     "@template/shared": "workspace:*",
-    "lodash-es": "^4.18.1"
+    "es-toolkit": "^1.54.0"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
-    "@tanstack/react-query": "^5.108.9",
-    "@types/lodash-es": "^4.17.12"
+    "@tanstack/react-query": "^5.108.9"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.0.0"

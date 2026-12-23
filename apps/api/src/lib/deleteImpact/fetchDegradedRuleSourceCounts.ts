@@ -15,7 +15,7 @@ import {
 import type { RuleReferenceSourceModel } from '@template/db/generated/client/enums';
 import { referenceKey } from '@template/shared/rules';
 import type { ModelRow } from '@template/shared/utils/modelRow';
-import { chunk, groupBy, partition } from 'lodash-es';
+import { chunk, groupBy, partition } from 'es-toolkit';
 import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import type { CascadeRow } from '#/hooks/softDeleteCascade/fkWhere';
 import { fetchReferenceKeysExcludingDegradedSegments } from '#/lib/email/fetchReferenceKeysExcludingDegradedSegments';

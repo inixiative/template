@@ -12,7 +12,7 @@ import type {
   Token,
   User,
 } from '@template/db/generated/client/client';
-import { groupBy, keyBy, omit } from 'lodash-es';
+import { groupBy, keyBy, omit } from 'es-toolkit';
 import { isTokenOwnerPresent } from '#/lib/context/fetchTokenContext';
 import type { TokenWithRelations } from '#/lib/context/types';
 import { activeUnexpiredTokenWhere } from '#/lib/permissions/admittedActors/activeUnexpiredTokenWhere';
@@ -53,9 +53,12 @@ export const fetchCandidateActorBatch = async ({
 
   const tokenWithoutEntitlementsById = keyBy(
     entitlementWhere
-      ? tokensWithMatchingEntitlements.map((token) => omit(token, 'targetEntitlements'))
+      ? tokensWithMatchingEntitlements.map(
+          (token) =>
+            omit(token as Record<string, unknown>, ['targetEntitlements']) as unknown as Token,
+        )
       : tokensWithMatchingEntitlements,
-    'id',
+    (item) => item.id,
   ) as Record<string, Token>;
 
   const hydratedTokens = (tokensWithMatchingEntitlements.length > 0
@@ -95,9 +98,9 @@ export const fetchCandidateActorBatch = async ({
       : [[], [], []];
 
   return {
-    userById: keyBy(users, 'id'),
-    organizationUsersByUserId: groupBy(organizationUsers, 'userId'),
-    spaceUsersByUserId: groupBy(spaceUsers, 'userId'),
+    userById: keyBy(users, (item) => item.id),
+    organizationUsersByUserId: groupBy(organizationUsers, (item) => item.userId),
+    spaceUsersByUserId: groupBy(spaceUsers, (item) => item.userId),
     tokensWithPresentOwner,
     tokenWithoutEntitlementsById,
   };

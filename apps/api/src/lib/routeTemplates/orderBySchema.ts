@@ -6,7 +6,7 @@
  */
 import { z } from '@hono/zod-openapi';
 import { Prisma } from '@template/db';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 import { buildNestedPath } from '#/lib/prisma/pathNotation';
 
 const orderByItemSchema = z.string().regex(/^[\w.]+:(asc|desc)$/i);

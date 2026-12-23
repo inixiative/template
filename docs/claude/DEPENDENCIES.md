@@ -116,7 +116,7 @@ Part of `@template/email` package. Date math and `{{datetime}}` formatting come 
 
 | Package | Purpose | Notes |
 |---------|---------|-------|
-| `lodash-es` | Utilities | Tree-shakeable lodash |
+| `es-toolkit` | Utilities | Modern TypeScript-first functional utilities (core only; `/compat` banned) |
 | `uuidv7` | ID generation | Time-sortable UUIDs |
 | `pluralize` | String utils | Model name pluralization |
 

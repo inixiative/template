@@ -4,7 +4,7 @@
  * @partOf primitive:websockets
  * @uses none
  */
-import { isEqual } from 'lodash-es';
+import { isEqual } from 'es-toolkit';
 import type { WSHeaders } from '#/ws/probe';
 import { unsubscribeFromStream } from '#/ws/streamSubscriptions';
 import { unsubscribeFromChannel } from '#/ws/subscriptions';

@@ -127,7 +127,7 @@ acknowledgement timeout) before calling the reconnect callback that invalidates 
 close or unsubscribe goes out only when its open or subscribe actually reached the server, and
 one the server drops for load is re-sent while the stream or channel stays released.
 
-Stream opens and closes settle for `streamSettleMs` (100 ms, a `lodash-es` `debounce` per stream)
+Stream opens and closes settle for `streamSettleMs` (100 ms, an `es-toolkit` `debounce` per stream)
 before the client reconciles held against sent, so holder
 churn nets out: a stream opened and released inside the window (a row scrolled past) sends
 nothing, and a stream released and re-held inside it (a remount) stays open without a new

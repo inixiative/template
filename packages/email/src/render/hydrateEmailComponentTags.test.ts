@@ -11,7 +11,7 @@ import {
 } from '@template/email/render/hydrateEmailComponentTags';
 import { saveEmailTemplate } from '@template/email/render/save';
 import type { OwnerScope } from '@template/email/render/types';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 
 const resolverFrom =
   (bodies: Record<string, string>): ResolveHydrateBodies =>

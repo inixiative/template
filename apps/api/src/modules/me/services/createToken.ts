@@ -8,8 +8,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { type HydratedRecord, hydrate } from '@template/db';
 import type { TokenOwnerModel } from '@template/db/generated/client/enums';
 import type { DelegatePermissions } from '@template/permissions';
+import { omit } from 'es-toolkit';
 import type { Context } from 'hono';
-import { omit } from 'lodash-es';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
 import { validateFullGrant } from '#/lib/permissions/validateFullGrant';
@@ -69,7 +69,7 @@ export const createToken = async (c: Context<AppEnv>, params: CreateTokenParams)
           expiresAt: params.expiresAt,
         },
       }),
-      'keyHash',
+      ['keyHash'],
     );
     const targetEntitlements = await changeEntitlements(
       permix,

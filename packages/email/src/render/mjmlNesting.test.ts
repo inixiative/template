@@ -6,14 +6,14 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { canNestMjml, MJML_CHILD_TAGS } from '@template/email/render/mjmlNesting';
-import { pickBy } from 'lodash-es';
+import { pickBy } from 'es-toolkit';
 import presetDependencies from 'mjml-preset-core/lib/dependencies.js';
 
 describe('MJML nesting contract', () => {
   test('mirrors the preset exactly, so the editor and the compiler cannot disagree', () => {
     const fromPreset = pickBy(presetDependencies, (children): children is string[] =>
       children.every((child) => typeof child === 'string'),
-    );
+    ) as Record<string, string[]>;
 
     expect(MJML_CHILD_TAGS).toEqual(fromPreset);
   });

@@ -19,8 +19,8 @@ import {
   schemaMap,
 } from '@template/permissions/rebac';
 import { LogScope, log } from '@template/shared/logger';
+import { isPlainObject } from 'es-toolkit';
 import type { Context } from 'hono';
-import { isPlainObject } from 'lodash-es';
 import type { AppEnv } from '#/types/appEnv';
 
 const RESOURCES_WITH_PERMISSION_RULES = PERMISSION_RULES_MODELS.map(resourceOfModel);

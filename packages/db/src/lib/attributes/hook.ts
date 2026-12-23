@@ -26,7 +26,7 @@ import {
   deduplicateMultiSelect,
   isStringArray,
 } from '@template/shared/attributes';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 
 type Row = Record<string, unknown>;
 

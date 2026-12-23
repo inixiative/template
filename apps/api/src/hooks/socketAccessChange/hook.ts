@@ -13,7 +13,7 @@ import {
   PERMISSION_RULES_MODELS,
   registerDbHook,
 } from '@template/db';
-import { isEqual, uniq } from 'lodash-es';
+import { isEqual, uniq } from 'es-toolkit';
 import {
   changedPairs,
   type HookRow,

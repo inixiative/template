@@ -12,13 +12,13 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@template/shared": "workspace:*",
-    "@template/sdk": "workspace:*",
-    "@template/ui": "workspace:*",
+    "@iconify/react": "*",
     "@tanstack/react-query": "*",
     "@tanstack/react-router": "*",
-    "@iconify/react": "*",
-    "lodash-es": "^4.18.1",
+    "@template/sdk": "workspace:*",
+    "@template/shared": "workspace:*",
+    "@template/ui": "workspace:*",
+    "es-toolkit": "^1.54.0",
     "react": "*",
     "react-dom": "*"
   },
@@ -26,7 +26,6 @@
     "@happy-dom/global-registrator": "^21.0.4",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/router-plugin": "*",
-    "@types/lodash-es": "^4.17.12",
     "@types/react": "*",
     "@types/react-dom": "*",
     "@vitejs/plugin-react": "^6.3.0",

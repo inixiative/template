@@ -16,7 +16,7 @@ import {
 } from '@template/db';
 import type { Organization, Space, User } from '@template/db/generated/client/client';
 import { Role } from '@template/db/generated/client/enums';
-import { compact, uniqBy } from 'lodash-es';
+import { compact, uniqBy } from 'es-toolkit';
 
 const USER_CACHE_TTL = 60 * 10 + 6; // 10.1 minutes
 
@@ -86,7 +86,7 @@ export const fetchRelationsOfUser = async (
     organizationUsers,
     organizations: compact(organizations),
     spaceUsers,
-    spaces: uniqBy(compact([...memberSpaces, ...ownedSpaces.flat()]), 'id'),
+    spaces: uniqBy(compact([...memberSpaces, ...ownedSpaces.flat()]), (item) => item.id),
   };
 };
 

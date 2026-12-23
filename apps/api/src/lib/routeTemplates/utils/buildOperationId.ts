@@ -4,7 +4,7 @@
  * @partOf primitive:routeTemplates
  * @uses none
  */
-import { camelCase, upperFirst } from 'lodash-es';
+import { camelCase, upperFirst } from 'es-toolkit';
 import pluralize from 'pluralize';
 
 type BuildOperationIdArgs = {

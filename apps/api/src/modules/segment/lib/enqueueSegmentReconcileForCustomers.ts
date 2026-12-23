@@ -4,7 +4,7 @@
  * @partOf feature:segment
  * @uses primitive:jobs
  */
-import { chunk, uniqBy } from 'lodash-es';
+import { chunk, uniqBy } from 'es-toolkit';
 import { enqueueJob } from '#/jobs/enqueue';
 import type { CustomerSide } from '#/modules/customerRelationship/lib/customerRelationshipSides';
 

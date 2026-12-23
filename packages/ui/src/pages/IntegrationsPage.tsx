@@ -62,7 +62,7 @@ import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissi
 import { integrationReadManyProjectIntegrationsQueryOptions } from '@template/ui/lib/projectContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { partition } from 'lodash-es';
+import { partition } from 'es-toolkit';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 type Integration =

@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db/client';
 import { type RuleReference, referenceKey } from '@template/shared/rules';
-import { groupBy, map, sortBy } from 'lodash-es';
+import { groupBy, sortBy } from 'es-toolkit';
 
 export type RuleReferenceTargetDeletedState = { deletedAt: Date | null };
 
@@ -23,13 +23,12 @@ export const fetchRuleReferenceTargetsDeletedAtForUpdate = async (
   references: RuleReference[],
 ): Promise<Map<string, RuleReferenceTargetDeletedState>> => {
   const states = new Map<string, RuleReferenceTargetDeletedState>();
-  for (const [model, group] of sortBy(
-    Object.entries(groupBy(references, 'model')),
+  for (const [model, group] of sortBy(Object.entries(groupBy(references, (item) => item.model)), [
     ([name]) => name,
-  )) {
+  ])) {
     const rows = await db.withDeleted(() =>
       db.findForUpdate<{ id: string; deletedAt?: Date | null }>(model, {
-        id: { in: [...new Set(map(group, 'id'))] },
+        id: { in: [...new Set(group.map((item) => item.id))] },
       }),
     );
     for (const row of rows)

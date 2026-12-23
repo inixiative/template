@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'bun:test';
 import type { PolymorphicModel } from '@template/db/registries/polymorphicSchemaTypes';
 import { nestIncludedRelations } from '@template/db/utils/nestIncludedRelations';
-import { get } from 'lodash-es';
+import { readPath } from '@template/shared/utils';
 
 describe('nestIncludedRelations', () => {
   const keys = { organizationId: 'o', spaceId: 's', userId: 'u' };
@@ -69,7 +69,7 @@ describe('nestIncludedRelations', () => {
       { ...inquiry, targetUser: user },
       inquiry,
     ] as const);
-    expect<unknown>(get(full.targetToken, 'user')).toBe(full.targetUser);
+    expect<unknown>(readPath(full.targetToken, 'user')).toBe(full.targetUser);
     expect(partial.targetToken).not.toHaveProperty('user');
   });
 

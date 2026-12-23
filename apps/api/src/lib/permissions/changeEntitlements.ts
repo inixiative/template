@@ -22,7 +22,7 @@ import {
   toEntitlementEntry,
   toEntitlementInput,
 } from '@template/permissions';
-import { isEqual, partition, uniq } from 'lodash-es';
+import { isEqual, partition, uniq } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import { validateEntitlementGrants } from '#/lib/permissions/validateEntitlementGrants';

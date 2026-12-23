@@ -6,7 +6,7 @@
  */
 import type { Segment } from '@template/db/generated/client/client';
 import { SegmentType } from '@template/db/generated/client/enums';
-import { isEqual } from 'lodash-es';
+import { isEqual } from 'es-toolkit';
 import {
   applyMembershipDiff,
   type MembershipDiff,

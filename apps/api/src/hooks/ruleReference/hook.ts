@@ -14,7 +14,8 @@ import {
 } from '@template/db';
 import type { RuleReferenceSourceModel } from '@template/db/generated/client/enums';
 import type { RuleReference } from '@template/shared/rules';
-import { castArray, compact, isEqual, keyBy } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
+import { compact, isEqual, keyBy } from 'es-toolkit';
 import {
   isRuleReferenceSourceModel,
   RULE_REFERENCE_SURFACES,
@@ -45,7 +46,7 @@ const touchedRows = (
   result: unknown,
   columns: readonly string[],
 ): SourceRow[] => {
-  const before = keyBy(rowsOf(previous), 'id');
+  const before = keyBy(rowsOf(previous), (item) => item.id);
   return rowsOf(result).filter((row) =>
     columns.some((column) => !isEqual(before[row.id]?.[column], row[column])),
   );
@@ -68,7 +69,7 @@ const assertChangedRuleReferencesExist = async (
   previous: SourceRow[],
 ): Promise<void> => {
   const surface = RULE_REFERENCE_SURFACES[model];
-  const before = keyBy(previous, 'id');
+  const before = keyBy(previous, (item) => item.id);
   for (const row of rows) {
     if (row.deletedAt != null) continue;
     const { judged } = await surface.fetchRuleReferencesOfRow(

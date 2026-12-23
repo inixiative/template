@@ -4,11 +4,13 @@
  * @partOf primitive:ui
  * @uses none
  */
+
+import { castArray } from '@template/shared/utils';
 import type {
   SearchableSelectOption,
   SearchableSelectProps,
 } from '@template/ui/components/primitives/SearchableSelect';
-import { castArray, isEqual } from 'lodash-es';
+import { isEqual } from 'es-toolkit';
 import { useEffect, useState } from 'react';
 
 export const useSearchableSelection = <TValue extends string>(

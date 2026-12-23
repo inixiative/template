@@ -7,7 +7,7 @@
 import { type MeReadResponses, meRead } from '@template/sdk';
 import { makeAuthenticatedApiFetch } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import type { AppStore } from '@template/ui/store/types';
-import { keyBy } from 'lodash-es';
+import { keyBy } from 'es-toolkit';
 
 type _MeData = MeReadResponses[200]['data'];
 
@@ -32,10 +32,10 @@ export const fetchAndHydrateMe = async (
 
   const { organizationUsers, organizations, spaceUsers, spaces, twoFactorAction, ...user } =
     userData;
-  const organizationsDict = keyBy(organizations || [], 'id');
-  const organizationUsersDict = keyBy(organizationUsers || [], 'organizationId');
-  const spacesDict = keyBy(spaces || [], 'id');
-  const spaceUsersDict = keyBy(spaceUsers || [], 'spaceId');
+  const organizationsDict = keyBy(organizations || [], (item) => item.id);
+  const organizationUsersDict = keyBy(organizationUsers || [], (item) => item.organizationId);
+  const spacesDict = keyBy(spaces || [], (item) => item.id);
+  const spaceUsersDict = keyBy(spaceUsers || [], (item) => item.spaceId);
 
   set((state) => ({
     auth: {

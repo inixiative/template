@@ -59,11 +59,11 @@ import { LogScope, log } from '@template/shared/logger';
 import { incrementCounter } from '@template/shared/telemetry';
 import {
   type ConcurrencyType,
+  castArray,
   minimumConcurrencyLimitFor,
   runAllWithConcurrencyLimit,
   throwIfFailures,
 } from '@template/shared/utils';
-import { castArray, keys } from 'lodash-es';
 import { uuidv7 } from 'uuidv7';
 
 const store = new AsyncLocalStorage<Scope>();
@@ -338,7 +338,7 @@ const dbMethods = {
   ): Promise<T[]> => {
     const openTransaction = store.getStore()?.openTransaction;
     if (!openTransaction) throw new Error('db.findForUpdate() requires db.txn()');
-    const predicates = keys(where);
+    const predicates = Object.keys(where);
     if (!predicates.length) throw new Error('db.findForUpdate() requires at least one predicate');
     const modelName = toModelName(model);
     const meta = modelOf(prismaMap, modelName);

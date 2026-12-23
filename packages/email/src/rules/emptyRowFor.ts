@@ -6,14 +6,14 @@
  */
 import { projectLens } from '@inixiative/json-rules';
 import { OPAQUE_SLOT, type SlotLens } from '@template/email/rules/emailLens';
-import { mapValues, pickBy } from 'lodash-es';
+import { mapValues, pickBy } from 'es-toolkit';
 
 export const emptyRowFor = (slot: SlotLens | undefined): Record<string, unknown> => {
   if (!slot || slot === OPAQUE_SLOT) return {};
   const [root] = Object.values(projectLens(slot));
   if (!root) return {};
   return mapValues(
-    pickBy(root.fields, (field) => field.kind === 'object'),
+    pickBy(root.fields, (field) => field.kind === 'object') as typeof root.fields,
     (field) => (field.isList ? [] : null),
   );
 };

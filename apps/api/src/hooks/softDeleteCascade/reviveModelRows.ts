@@ -8,7 +8,7 @@ import { fieldOf } from '@inixiative/field-map';
 import { andWhere } from '@inixiative/json-rules';
 import { db, type SingletonOnReviveRule, singletonOnReviveRule } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { chunk, keyBy, mapValues, pick, uniq, uniqBy } from 'lodash-es';
+import { chunk, keyBy, mapValues, pick, uniq, uniqBy } from 'es-toolkit';
 import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import { type CascadeRow, tupleKey } from '#/hooks/softDeleteCascade/fkWhere';
 
@@ -26,7 +26,10 @@ const fetchCollidingSingletonIds = async (
   const nonNullScopes = rule.scopeFields
     .filter((field) => fieldOf(prismaMap, model, field)?.isRequired !== true)
     .map((field) => ({ [field]: { not: null } }));
-  const scopeSelect = mapValues(keyBy(rule.scopeFields), () => true as const);
+  const scopeSelect = mapValues(
+    keyBy(rule.scopeFields, (key) => key),
+    () => true as const,
+  );
   const candidates = (await db.withDeleted(() =>
     db.delegate(model).findMany({
       where: andWhere([

@@ -4,8 +4,10 @@
  * @partOf primitive:authz
  * @uses primitive:authz
  */
+
+import { castArray } from '@template/shared/utils';
+import { omit } from 'es-toolkit';
 import type { Context } from 'hono';
-import { castArray, omit } from 'lodash-es';
 import { pseudoRecordOfSubmodel } from '#/lib/permissions/pseudoRecordOfSubmodel';
 import { validatePseudoRecordsPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
 import type { DeferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';

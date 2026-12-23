@@ -4,7 +4,7 @@
  * @partOf primitive:caching
  * @uses none
  */
-import { isNil } from 'lodash-es';
+import { isNil } from 'es-toolkit';
 
 const NEGATIVE_TTL = 60;
 

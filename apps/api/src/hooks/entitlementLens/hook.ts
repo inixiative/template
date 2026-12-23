@@ -6,7 +6,7 @@
  */
 import { DbAction, HookTiming, registerDbHook } from '@template/db';
 import type { EntitlementResourceModel } from '@template/db/generated/client/enums';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 import { validateEntitlementLens } from '#/lib/permissions/validateEntitlementLens';
 
 type EntitlementRow = { resource: EntitlementResourceModel; lens?: unknown };

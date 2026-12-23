@@ -39,8 +39,8 @@ import type { AuditSubjectModel } from '@template/db/generated/client/enums';
 import { auditActorStore } from '@template/db/lib/auditActorContext';
 import { recomputeAndStoreMissingComponentSlugs } from '@template/email/render';
 import { log } from '@template/shared/logger';
-import { ConcurrencyType } from '@template/shared/utils';
-import { castArray, isEqual } from 'lodash-es';
+import { ConcurrencyType, castArray } from '@template/shared/utils';
+import { isEqual } from 'es-toolkit';
 import { maskSensitiveAndOmitNoopFieldsForAudit } from '#/hooks/auditLog/utils';
 import {
   resolveComponentVersions,

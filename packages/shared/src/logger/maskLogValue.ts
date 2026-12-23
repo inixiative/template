@@ -4,7 +4,7 @@
  * @partOf infrastructure:observability
  * @uses none
  */
-import { keyBy, mapValues } from 'lodash-es';
+import { keyBy, mapValues } from 'es-toolkit';
 import { stringify } from 'safe-stable-stringify';
 
 const sensitiveKey =
@@ -50,8 +50,9 @@ export const maskLogValue = (value: unknown, seen = new WeakSet<object>(), depth
   if (Array.isArray(value))
     return value.slice(0, 50).map((item) => maskLogValue(item, seen, depth + 1));
   const record = value as Record<string, unknown>;
-  return mapValues(keyBy(Object.keys(record).slice(0, 100)), (key) =>
-    sensitiveKey.test(key) ? '[MASKED]' : maskLogValue(record[key], seen, depth + 1),
+  return mapValues(
+    keyBy(Object.keys(record).slice(0, 100), (key) => key),
+    (key) => (sensitiveKey.test(key) ? '[MASKED]' : maskLogValue(record[key], seen, depth + 1)),
   );
 };
 

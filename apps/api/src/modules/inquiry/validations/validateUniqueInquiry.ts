@@ -12,7 +12,7 @@ import {
   polymorphismConfigForModel,
 } from '@template/db';
 import type { InquiryType } from '@template/db/generated/client/enums';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { openInquiryWhere } from '#/modules/inquiry/validations/validateInquiryStatus';
 

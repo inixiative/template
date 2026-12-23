@@ -7,7 +7,7 @@
 import { db } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
 import { SegmentType } from '@template/db/generated/client/enums';
-import { groupBy } from 'lodash-es';
+import { groupBy } from 'es-toolkit';
 import { segmentOwnerId } from '#/modules/segment/lib/segmentOwner';
 import { filterSegmentsWithoutRuleIssues } from '#/modules/segment/services/attachRuleHealthToSegments';
 import { isReconcilableDynamicSegment } from '#/modules/segment/services/reconcileSegment';

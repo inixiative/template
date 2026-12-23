@@ -9,7 +9,7 @@ import { fetchSettingDefinitionForRow } from '@template/db/lib/settings/fetchSet
 import type { ModelName } from '@template/db/utils/modelNames';
 import { ATTRIBUTE_COLUMN_NAMES } from '@template/shared/attributes';
 import { SETTING_RESOURCE_MODELS, SETTING_TREES, settingAt } from '@template/shared/settings';
-import { lowerFirst, mapKeys, mapValues, upperFirst } from 'lodash-es';
+import { lowerFirst, mapKeys, mapValues, upperFirst } from 'es-toolkit';
 
 /**
  * Registry of Prisma models opting into the 5-column Attribute capability

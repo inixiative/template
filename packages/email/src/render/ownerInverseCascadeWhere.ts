@@ -12,7 +12,7 @@ import {
   ownerTierWhere,
   tierRequiresInheritToSpaces,
 } from '@template/email/render/owner';
-import { isNil, omitBy } from 'lodash-es';
+import { isNil, omitBy } from 'es-toolkit';
 
 type OwnerInverseCascadeRow = EmailOwnerRef & {
   inheritToSpaces?: boolean;

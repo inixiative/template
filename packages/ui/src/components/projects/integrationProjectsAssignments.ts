@@ -7,7 +7,7 @@
 import type { IntegrationCreateManyProjectIntegrationsData } from '@template/sdk';
 import type { ProjectResourceSpec } from '@template/shared/integrations/projectResourceSpecs';
 import type { ProjectRecord } from '@template/ui/lib/projectContextQueries';
-import { compact, groupBy, isPlainObject } from 'lodash-es';
+import { compact, groupBy, isPlainObject } from 'es-toolkit';
 
 export const CREATE_NEW_PROJECT = '__new__';
 export const SKIP_RESOURCE = '__skip__';
@@ -71,7 +71,7 @@ export const indexExistingAssignments = (
         isIdentity: projectIntegrationResource.isIdentity,
       })),
   );
-  return groupBy(flattened, 'integrationResourceId');
+  return groupBy(flattened, (item) => item.integrationResourceId);
 };
 
 export const defaultAssignmentFor = (
@@ -310,7 +310,7 @@ const classifyResourceChange = (
 const buildNewProjectEntries = (
   drafts: readonly NewProjectDraft[],
 ): IntegrationCreateManyProjectIntegrationsData['body'] => {
-  const defaultNameCounts = groupBy(drafts, 'defaultName');
+  const defaultNameCounts = groupBy(drafts, (item) => item.defaultName);
   return drafts.map((draft) => ({
     project: {
       name:
@@ -330,15 +330,17 @@ const buildNewProjectEntries = (
 const buildExistingProjectEntries = (
   updates: readonly ExistingProjectResourceUpdate[],
 ): IntegrationCreateManyProjectIntegrationsData['body'] =>
-  Object.entries(groupBy(updates, 'projectId')).map(([projectId, projectIntegrationResources]) => ({
-    projectId,
-    projectIntegrationResources: projectIntegrationResources.map(
-      ({ integrationResourceId, isIdentity }) => ({
-        integrationResourceId,
-        isIdentity,
-      }),
-    ),
-  }));
+  Object.entries(groupBy(updates, (item) => item.projectId)).map(
+    ([projectId, projectIntegrationResources]) => ({
+      projectId,
+      projectIntegrationResources: projectIntegrationResources.map(
+        ({ integrationResourceId, isIdentity }) => ({
+          integrationResourceId,
+          isIdentity,
+        }),
+      ),
+    }),
+  );
 
 export const buildIntegrationProjectsSavePlan = (params: {
   mappedResources: readonly MappedIntegrationResource[];

@@ -12,7 +12,7 @@ import {
   decodePercentEncodedBatchReferences,
   tokenizeBatchInterpolation,
 } from '@template/shared/batchInterpolation';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 import { isValidPathNotation } from '#/lib/prisma/pathNotation';
 import { assertBatchable } from '#/modules/batch/services/assertBatchable';
 import type { BatchRequest } from '#/modules/batch/services/strategies/types';

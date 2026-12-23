@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates
  */
 
-import { map } from 'lodash-es';
 import { emitAppEvent } from '#/appEvents/emit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
@@ -21,7 +20,7 @@ export const segmentDeleteController = makeController(segmentDeleteRoute, async 
   });
   await emitAppEvent('segment.deleted', {
     segment: deleted,
-    customerRelationshipIds: map(members, 'customerRelationshipId'),
+    customerRelationshipIds: members.map((member) => member.customerRelationshipId),
   });
   return respond.noContent();
 });

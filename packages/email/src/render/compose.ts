@@ -25,7 +25,7 @@ import {
 import { ownerScopeOfRow } from '@template/email/render/owner';
 import type { OwnerScope } from '@template/email/render/types';
 import type { RuleReference } from '@template/shared/rules';
-import { uniqBy } from 'lodash-es';
+import { uniqBy } from 'es-toolkit';
 
 export type ComposeTemplateResult = {
   id: string;
@@ -56,7 +56,7 @@ const existingTargetsOf = async (
   })) as RuleReferenceRow[];
   return uniqBy(
     ruleReferenceTargets(edges).filter((target) => target.state === 'existing'),
-    'key',
+    (item) => item.key,
   ).map(({ model, id }) => ({ model, id }));
 };
 

@@ -11,7 +11,7 @@ import {
   minimumConcurrencyLimitFor,
   throwIfFailures,
 } from '@template/shared/utils';
-import { chunk } from 'lodash-es';
+import { chunk } from 'es-toolkit';
 
 export type MembershipDiff = { added: string[]; removed: string[] };
 

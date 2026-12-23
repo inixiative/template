@@ -13,7 +13,7 @@ import {
   polymorphicSchema,
   sideKeyColumns,
 } from '@template/db';
-import { isNil, omitBy, pick } from 'lodash-es';
+import { isNil, omitBy, pick } from 'es-toolkit';
 import type { z } from 'zod';
 
 type PolymorphicBodyRefinementOptions<

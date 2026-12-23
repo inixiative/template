@@ -17,7 +17,7 @@ import type {
   SettingResourceKinds,
   SettingTree,
 } from '@template/shared/settings/types';
-import { isEqual } from 'lodash-es';
+import { isEqual } from 'es-toolkit';
 
 export type RawSettingRow = {
   readonly id: string;

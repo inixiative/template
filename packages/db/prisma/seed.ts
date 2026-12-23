@@ -11,11 +11,12 @@ import { auditActorContext, nullAuditActor } from '@template/db/lib/auditActorCo
 import { LogScope, log } from '@template/shared/logger';
 import {
   ConcurrencyType,
+  isEmpty,
   minimumConcurrencyLimitFor,
   runAllWithConcurrencyLimit,
 } from '@template/shared/utils';
 import { isUuidV7 } from '@template/shared/utils/isUuidV7';
-import { isEmpty, omit, pickBy } from 'lodash-es';
+import { omit, pickBy } from 'es-toolkit';
 import { seeds } from './seeds';
 
 export type SeedFile<T = Record<string, unknown>> = {
@@ -90,7 +91,7 @@ export const seedTable = async (seedFile: SeedFile, savers: SeedSavers = {}): Pr
 
   if (seedFile.savedByApp && save) {
     for (const raw of eligibleRecords) {
-      const record = omit(raw, 'prime') as SeedRecord;
+      const record = omit(raw, ['prime']) as SeedRecord;
       await save(record);
       log.success(`  - Saved: ${record.id}`, LogScope.seed);
     }
@@ -101,7 +102,7 @@ export const seedTable = async (seedFile: SeedFile, savers: SeedSavers = {}): Pr
 
   await runAllWithConcurrencyLimit(
     eligibleRecords.map((record) => async () => {
-      const data = omit(record, 'prime');
+      const data = omit(record, ['prime']);
       const id = data.id as string;
 
       const updateData = seedFile.createOnly

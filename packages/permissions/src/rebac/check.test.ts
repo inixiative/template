@@ -6,7 +6,7 @@ import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import { createPermissions, type Permix } from '@template/permissions/client';
 import { makeCheck } from '@template/permissions/rebac/check';
 import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 describe('rebac check', () => {
   let permix: Permix;

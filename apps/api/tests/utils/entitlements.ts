@@ -1,7 +1,7 @@
 import { db, type EntitlementInput, type EntitlementTarget, toAccessor } from '@template/db';
 import type { Entitlement } from '@template/db/generated/client/client';
 import { toEntitlementEntry, toEntitlementInput } from '@template/permissions';
-import { isEqual } from 'lodash-es';
+import { isEqual } from 'es-toolkit';
 import { del, post } from '#tests/utils/request';
 
 type Fetch = { fetch: (request: Request) => Promise<Response> };

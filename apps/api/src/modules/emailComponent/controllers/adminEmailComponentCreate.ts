@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import { EMAIL_OWNER_FIELDS } from '@template/email/render/owner';
-import { omit, pick } from 'lodash-es';
+import { omit, pick } from 'es-toolkit';
 import { makeController } from '#/lib/utils/makeController';
 import { adminEmailComponentCreateRoute } from '#/modules/emailComponent/routes/adminEmailComponentCreate';
 import { saveEmailComponentAtOwner } from '#/modules/emailComponent/services/saveEmailComponentAtOwner';

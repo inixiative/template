@@ -1,3 +1,3 @@
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils';
 
 export const toArray = (value: unknown): unknown[] => castArray(value);

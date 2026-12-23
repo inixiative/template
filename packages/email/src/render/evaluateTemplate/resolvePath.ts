@@ -6,12 +6,12 @@
  */
 
 import type { Scope } from '@template/email/render/evaluateTemplate/types';
-import { get } from 'lodash-es';
+import { readPath } from '@template/shared/utils';
 
 export const resolvePath = (path: string, scope: Scope): unknown => {
   const dot = path.indexOf('.');
   const root = dot === -1 ? path : path.slice(0, dot);
   if (!Object.hasOwn(scope, root)) return undefined;
   const base = scope[root];
-  return dot === -1 ? base : get(base, path.slice(dot + 1));
+  return dot === -1 ? base : readPath(base, path.slice(dot + 1));
 };

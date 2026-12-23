@@ -8,7 +8,8 @@ import { type FieldEntry, fieldAtPath, modelOf } from '@inixiative/field-map';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { hasDeletedAt } from '@template/db/utils/fieldMetadata';
 import { type NodeScope, walkWhere } from '@template/db/utils/whereWalker';
-import { isEmpty, mapValues, pickBy } from 'lodash-es';
+import { isEmpty } from '@template/shared/utils';
+import { mapValues, pickBy } from 'es-toolkit';
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -32,7 +33,7 @@ const listRelationNames = (model: string): Record<string, true> =>
   mapValues(
     pickBy(
       modelOf(prismaMap, model)?.fields ?? {},
-      (field: FieldEntry) => field.kind === 'object' && field.isList,
+      (field: FieldEntry) => field.kind === 'object' && Boolean(field.isList),
     ),
     () => true as const,
   );

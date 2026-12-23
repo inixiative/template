@@ -13,7 +13,7 @@ import {
   type ModelName,
   toAccessor,
 } from '@template/db/utils/modelNames';
-import { compact } from 'lodash-es';
+import { compact } from 'es-toolkit';
 
 type CacheDomain = AccessorName | ModelName | (string & {});
 

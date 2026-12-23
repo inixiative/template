@@ -10,7 +10,7 @@ import type { BindableOwnerModel } from '@template/db/registries/polymorphicAxis
 import { type ModelName, resourceOfModel } from '@template/db/utils/modelNames';
 import { modelsHeldUnderTenant } from '@template/db/utils/tenantRowsAbove';
 import { schemaMap } from '@template/permissions/rebac/schema';
-import { mapKeys, mapValues, memoize, pick, pickBy } from 'lodash-es';
+import { mapKeys, mapValues, pick, pickBy } from 'es-toolkit';
 
 const root = 'TenantPermissionRules';
 
@@ -24,7 +24,10 @@ const rebacSchemaAsFieldMap: FieldMap = {
       })),
     },
     ...mapValues(schemaMap.permissions, (permission) => ({
-      fields: mapValues(permission?.actions, () => ({ kind: 'scalar' as const, type: 'Boolean' })),
+      fields: mapValues(permission?.actions ?? {}, () => ({
+        kind: 'scalar' as const,
+        type: 'Boolean',
+      })),
     })),
   },
 };
@@ -68,15 +71,25 @@ export const tenantPermissionRulesLens = (tenantModel: BindableOwnerModel): Lens
       pickBy(
         pick(resourcesATenantMayExtend, modelsHeldUnderTenant(tenantModel)),
         (narrowing): narrowing is { picks?: string[]; omits?: string[] } => narrowing !== undefined,
-      ),
+      ) as Record<string, { picks?: string[]; omits?: string[] }>,
       (_, model) => resourceOfModel(model),
     ),
   },
 });
 
+const actionsTenantMayExtendCache = new Map<string, string[]>();
+
 /** The actions of a resource a tenant of this kind may extend, as its lens shows them. */
-export const actionsTenantMayExtend = memoize(
-  (tenantModel: BindableOwnerModel, resource: string): string[] =>
-    Object.keys(lensVisit(tenantPermissionRulesLens(tenantModel), resource)?.fields ?? {}),
-  (tenantModel, resource) => `${tenantModel} ${resource}`,
-);
+export const actionsTenantMayExtend = (
+  tenantModel: BindableOwnerModel,
+  resource: string,
+): string[] => {
+  const key = `${tenantModel} ${resource}`;
+  const cached = actionsTenantMayExtendCache.get(key);
+  if (cached) return cached;
+  const actions = Object.keys(
+    lensVisit(tenantPermissionRulesLens(tenantModel), resource)?.fields ?? {},
+  );
+  actionsTenantMayExtendCache.set(key, actions);
+  return actions;
+};

@@ -6,7 +6,7 @@
  */
 import { type Lens, type LensNarrowing, lensVisit, type Row } from '@inixiative/json-rules';
 import { modelHasId } from '@template/permissions/lens/modelHasId';
-import { cloneDeep, isEqual, isPlainObject, uniq } from 'lodash-es';
+import { cloneDeep, isEqual, isPlainObject, uniq } from 'es-toolkit';
 
 export type LensProjection<PathKey extends string = string> = {
   path: PathKey;

@@ -20,7 +20,7 @@ import {
 } from '@template/permissions/rebac';
 import { grantsOfActorRequirement } from '@template/permissions/rebac/actorRequirementParts';
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 export type DelegateRoleOrFullWhere =
   | { full: true }
