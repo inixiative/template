@@ -11,7 +11,7 @@ import {
 
 const rule = (o: Record<string, unknown>) => JSON.stringify(o);
 
-describe('validateConditions', () => {
+describe('conditionIssues', () => {
   it('returns no issues for a valid if / else-if / else chain', () => {
     const tpl = `{{#if rule=${rule({ field: 'recipient.tier', operator: 'equals', value: 'gold' })}}}A{{else if rule=${rule(
       { field: 'recipient.tier', operator: 'in', value: ['silver', 'bronze'] },
@@ -78,7 +78,7 @@ describe('validateConditions', () => {
   });
 });
 
-describe('validateConditions — {{#each}} blocks', () => {
+describe('conditionIssues — {{#each}} blocks', () => {
   it('returns no issues for a valid loop over a reserved root', () => {
     expect(conditionIssues('{{#each data.items as=item index=i}}{{item.name}}{{/each}}')).toEqual(
       [],
@@ -196,7 +196,7 @@ const testLens: EmailLens = {
   system: slot('System'),
 };
 
-describe('validateConditions — whitespace-tolerant markers', () => {
+describe('conditionIssues — whitespace-tolerant markers', () => {
   it('allows whitespace after rule= and before the closing }}', () => {
     expect(
       conditionIssues(
@@ -206,7 +206,7 @@ describe('validateConditions — whitespace-tolerant markers', () => {
   });
 });
 
-describe('validateConditions — lens validation of reserved-rooted rules', () => {
+describe('conditionIssues — lens validation of reserved-rooted rules', () => {
   it('an absolute-rooted {{#if}} rule validates against the lens', () => {
     expect(
       conditionIssues(
@@ -264,7 +264,7 @@ describe('validateConditions — lens validation of reserved-rooted rules', () =
   });
 });
 
-describe('validateConditions — unknown binding roots', () => {
+describe('conditionIssues — unknown binding roots', () => {
   it('a binding-rooted filter is checked for scope membership', () => {
     expect(
       conditionIssues(
@@ -326,7 +326,7 @@ describe('validateConditions — unknown binding roots', () => {
   });
 });
 
-describe('validateConditions — binding refs desugar to absolute paths for the lens', () => {
+describe('conditionIssues — binding refs desugar to absolute paths for the lens', () => {
   it('a binding-rooted comparison `path` under a reserved-rooted `field` validates', () => {
     expect(
       conditionIssues(
@@ -412,7 +412,7 @@ describe('validateConditions — binding refs desugar to absolute paths for the 
   });
 });
 
-describe('validateConditions — {{#each}} nesting depth cap', () => {
+describe('conditionIssues — {{#each}} nesting depth cap', () => {
   const nest = (depth: number): string => {
     let inner = 'X';
     for (let level = depth; level >= 1; level--) {
@@ -443,7 +443,7 @@ describe('validateConditions — {{#each}} nesting depth cap', () => {
   });
 });
 
-describe('validateConditions — per-entity straddle check', () => {
+describe('conditionIssues — per-entity straddle check', () => {
   it('an each wrapping a bare component ref is fine (nothing to straddle)', () => {
     expect(
       conditionIssues('{{#each data.items as=m}}{{#component:card}}{{/component:card}}{{/each}}'),
@@ -479,7 +479,7 @@ describe('validateConditions — per-entity straddle check', () => {
   });
 });
 
-describe('validateConditions — a path value is judged through the lens wherever it sits', () => {
+describe('conditionIssues — a path value is judged through the lens wherever it sits', () => {
   const lens = emailLens();
   const probe = (path: string) => JSON.stringify({ field: 'data.org', operator: 'equals', path });
 

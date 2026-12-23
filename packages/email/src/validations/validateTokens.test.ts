@@ -34,7 +34,7 @@ const lens: EmailLens = {
 
 const messages = (content: string) => tokenIssues(content, { lens }).map((issue) => issue.message);
 
-describe('validateTokens — what the lens can decide is decided at save', () => {
+describe('tokenIssues — what the lens can decide is decided at save', () => {
   it('accepts a required path and a system token', () => {
     expect(messages('Hi {{recipient.name}} from {{sender.name}} on {{system.now}}')).toEqual([]);
   });
@@ -112,7 +112,7 @@ describe('validateTokens — what the lens can decide is decided at save', () =>
   });
 });
 
-describe('validateTokens — guards the review found gameable', () => {
+describe('tokenIssues — guards the review found gameable', () => {
   it('a guard on the Json root does not cover a path beneath it', () => {
     expect(
       messages('{{#if rule={"field":"data","operator":"exists"}}}{{data.anything}}{{/if}}')[0],
@@ -132,7 +132,7 @@ describe('validateTokens — guards the review found gameable', () => {
   });
 });
 
-describe('validateTokens — {{datetime}}', () => {
+describe('tokenIssues — {{datetime}}', () => {
   it('accepts a known time zone and no time zone', () => {
     expect(tokenIssues('{{datetime data.at tz=America/New_York}} {{datetime data.at}}')).toEqual(
       [],

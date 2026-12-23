@@ -18,26 +18,20 @@ import { invalidSegmentConditionsError } from '#/modules/segment/lib/invalidSegm
 
 const PROBE_OWNER_ID = '00000000-0000-7000-8000-000000000000';
 
-const validateRuleForSegmentLens = (
+export const validateSegmentConditions = (
   rawConditions: unknown,
   ownerModel: ProviderModel,
+  options: { selfId?: string } = {},
 ): Condition => {
+  let conditions: Condition;
   try {
-    return validateRuleForLens(rawConditions, customerRelationshipLens, {
+    conditions = validateRuleForLens(rawConditions, customerRelationshipLens, {
       compileWith: resolvedCustomerRelationshipLens(ownerModel, PROBE_OWNER_ID),
     });
   } catch (error) {
     if (error instanceof RuleValidationError) throw invalidSegmentConditionsError(error.errors);
     throw error;
   }
-};
-
-export const validateSegmentConditions = (
-  rawConditions: unknown,
-  ownerModel: ProviderModel,
-  options: { selfId?: string } = {},
-): Condition => {
-  const conditions = validateRuleForSegmentLens(rawConditions, ownerModel);
   const dynamic = dynamicRuleReferences(customerRelationshipLens, conditions);
   if (dynamic.length)
     throw invalidSegmentConditionsError(
