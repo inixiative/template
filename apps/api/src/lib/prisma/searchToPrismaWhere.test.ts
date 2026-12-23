@@ -125,7 +125,10 @@ describe('searchToPrismaWhere', () => {
 
     it('emits no OR when no searchable field holds text', () => {
       const result = searchToPrismaWhere({
-        filterLens: { parent: lensFor('User'), root: { picks: ['platformRole', 'createdAt'] } },
+        filterLens: {
+          parent: lensFor('User'),
+          root: { picks: ['platformRole', 'createdAt', 'emailVerified'] },
+        },
         search: 'foo',
       });
       expect(result).toEqual({});
@@ -533,6 +536,19 @@ describe('searchToPrismaWhere', () => {
     });
   });
 
+  describe('orNullFields', () => {
+    it('widens orNullFields to OR null', () => {
+      const result = searchToPrismaWhere({
+        filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
+        searchFields: { name: 'aron' },
+        orNullFields: ['name'],
+      });
+      expect(result).toEqual({
+        AND: [{ OR: [{ name: { contains: 'aron' } }, { name: null }] }],
+      });
+    });
+  });
+
   describe('edge cases', () => {
     it('rejects array values without an operator', () => {
       expect(() =>
@@ -834,13 +850,13 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('names OR in the numbered-groups error', () => {
+    it.each(['AND', 'OR'])('400s on a scalar %s value, naming the combinator', (combinator) => {
       expect(() =>
         searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
-          searchFields: { OR: 'aron' },
+          searchFields: { [combinator]: 'aron' },
         }),
-      ).toThrow(/'OR' requires numbered groups/);
+      ).toThrow(`'${combinator}' requires numbered groups`);
     });
 
     it('hands an OR nested under a relation to Prisma as-is', () => {
@@ -880,15 +896,6 @@ describe('searchToPrismaWhere', () => {
       expect(result).toEqual({
         AND: [{ OR: [{ name: { contains: 'aron' } }, { name: null }] }],
       });
-    });
-
-    it('400s on a scalar combinator value', () => {
-      expect(() =>
-        searchToPrismaWhere({
-          filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
-          searchFields: { AND: 'aron' },
-        }),
-      ).toThrow(/requires numbered groups/);
     });
   });
 
