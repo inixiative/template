@@ -487,10 +487,9 @@ Turborepo + Bun monorepo with 4 apps + 5 packages. Biome for linting/formatting 
 | CI lint rules with pass/fail fixtures | **Yes** | No | Boundary rules | No | No |
 | Guided infrastructure setup (TUI) | **Yes** (13-task React/Ink app) | CLI wizard | `nx init` | `create-next-app` | README instructions |
 | Code generation pipeline (schema → types → spec → SDK) | **Yes** | Partial (tRPC) | Custom | Manual | No |
-| MSW handler generation from API spec | **Yes** | No | No | No | No |
 
 ### Honest assessment
-The DX tooling is comprehensive. The code generation pipeline (Prisma schema → Zod schemas → OpenAPI spec → TypeScript SDK → MSW mock handlers) creates a single source of truth that cascades changes automatically. The test infrastructure — factories with dependency inference, smart table tracking, serialized factories for UI tests — is more sophisticated than what most Series A companies have. The CI lint rules with their own test fixtures (checking that rules correctly detect violations) is an unusually disciplined approach.
+The DX tooling is comprehensive. The code generation pipeline (Prisma schema → Zod schemas → OpenAPI spec → TypeScript SDK) creates a single source of truth that cascades changes automatically. The test infrastructure — factories with dependency inference, smart table tracking, serialized factories for UI tests — is more sophisticated than what most Series A companies have. The CI lint rules with their own test fixtures (checking that rules correctly detect violations) is an unusually disciplined approach.
 
 The init script is more than a rename tool — it's a 13-task TUI application that validates prerequisites, sets up Infisical secrets, provisions databases, configures hosting, and generates documentation. This is what makes the template usable from day one rather than requiring a week of setup.
 
@@ -571,7 +570,7 @@ These are the "invisible infrastructure" pieces that separate a maintained codeb
 ## 17. Frontend Architecture
 
 ### What the template provides
-React 19 + Vite 7 + TanStack Router (file-based, type-safe) + TanStack Query v5 + Zustand (6 slices) + shadcn. Three frontend apps sharing components from `packages/ui`. Declarative navigation with permission-based rendering. Context-aware routing with URL sync. Route guards. 20+ custom hooks. 13 shared pages. Optimistic mutations with rollback. WebSocket-driven cache invalidation (`useEventRefetch`). Per-space CSS theming for white-labeling. Error guidance categories in global toast system. Auto-generated API SDK + MSW mock handlers.
+React 19 + Vite 8 + TanStack Router (file-based, type-safe) + TanStack Query v5 + Zustand (6 slices) + shadcn. Three frontend apps sharing components from `packages/ui`. Declarative navigation with permission-based rendering. Context-aware routing with URL sync. Route guards. 20+ custom hooks. 13 shared pages. Optimistic mutations with rollback. WebSocket-driven cache invalidation (`useEventRefetch`). Per-space CSS theming for white-labeling. Error guidance categories in global toast system. Auto-generated API SDK + MSW mock handlers.
 
 ### In progress (not yet production-grade)
 - **Form components** — React Hook Form + Zod is wired, but the primitive set (Checkbox, Radio, Switch, DatePicker, FormField/FormError/FormLabel) is still being filled in
@@ -595,7 +594,6 @@ Treat the comparison table below as covering the architectural shape, not featur
 | Per-tenant theming (CSS vars) | **Yes** (`useApplySpaceThemeCssVariables`) | No | No | No |
 | Shared pages across apps | **Yes** (13 pages in packages/ui) | N/A (single app) | N/A | No |
 | Error guidance in toasts | **Yes** (6 guidance categories) | No | No | No |
-| Auto-generated mock handlers | **Yes** (MSW from OpenAPI) | No | No | No |
 | Multiple admin frontends | **Yes** (web + admin + superadmin) | No | No | Rare |
 
 ### The six Zustand slices
