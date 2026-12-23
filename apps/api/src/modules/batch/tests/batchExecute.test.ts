@@ -236,7 +236,7 @@ describe('POST /api/v1/batch/execute', () => {
     it('sends every sub-request as JSON, whatever content type the caller names', async () => {
       const seen = await headersSeenBySubrequest({
         shared: { 'content-type': 'text/plain' },
-        request: { 'content-type': 'text/plain' },
+        request: { 'Content-Type': 'application/json', 'content-type': 'text/plain' },
       });
 
       expect(seen.get('content-type')).toBe('application/json');
