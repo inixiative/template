@@ -391,11 +391,11 @@ describe('what an integration entitlement from the organization reaches (2026-10
   });
 
   it('a full token keeps every branch its member holds: one entry per path is not collapsed', async () => {
-    const rawKey = await fullMemberToken('viewer', [
+    const key = await fullMemberToken('viewer', [
       entitlementInputFor(
         'db:Integration',
         ['db:Organization', organization.id, 'organization'],
-        ['manage'],
+        ['operate'],
       ),
       entitlementInputFor(
         'db:Integration',
@@ -403,10 +403,11 @@ describe('what an integration entitlement from the organization reaches (2026-10
         ['manage'],
       ),
     ]);
-    expect(await holds(rawKey, 'integration', (await organizationIntegration()).id, 'manage')).toBe(
-      true,
-    );
-    expect(await holds(rawKey, 'integration', (await spaceIntegration()).id, 'manage')).toBe(true);
+    const { id: organizationOwned } = await organizationIntegration();
+    const { id: spaceOwned } = await spaceIntegration();
+    expect(await holds(key, 'integration', organizationOwned, 'operate')).toBe(true);
+    expect(await holds(key, 'integration', organizationOwned, 'manage')).toBe(false);
+    expect(await holds(key, 'integration', spaceOwned, 'manage')).toBe(true);
   });
 
   it('an org admin does not manage a space-owned integration', async () => {
