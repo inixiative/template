@@ -9,7 +9,7 @@ import {
   createToken,
 } from '@template/db/test';
 
-describe("an integration's token carries its integration's keys (Aron, 2026-10-25)", () => {
+describe("an integration's token receives its integration's ancestor owner keys (Aron, 2026-10-25)", () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
   });
@@ -27,7 +27,7 @@ describe("an integration's token carries its integration's keys (Aron, 2026-10-2
   it('the factory and the hook write the same keys, whatever the caller passed', async () => {
     const integration = await memberIntegration();
     const { entity: elsewhere } = await createOrganization();
-    const carried = {
+    const ancestorOwnerKeys = {
       integrationId: integration.id,
       organizationId: integration.organizationId,
       userId: integration.userId,
@@ -43,9 +43,11 @@ describe("an integration's token carries its integration's keys (Aron, 2026-10-2
       { integration },
     );
 
-    expect(built).toMatchObject(carried);
-    expect(created).toMatchObject(carried);
-    expect(await db.token.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject(carried);
+    expect(built).toMatchObject(ancestorOwnerKeys);
+    expect(created).toMatchObject(ancestorOwnerKeys);
+    expect(await db.token.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject(
+      ancestorOwnerKeys,
+    );
   });
 
   it("an organization's integration gives its tokens the organization and no user", async () => {

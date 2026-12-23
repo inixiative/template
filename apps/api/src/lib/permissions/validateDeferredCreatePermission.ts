@@ -2,16 +2,12 @@
  * @atlas
  * @kind validator
  * @partOf primitive:authz
- * @uses infrastructure:prisma, primitive:authz
+ * @uses primitive:authz
  */
-import { injectAncestorOwnerKeys, toModelName } from '@template/db';
 import type { Context } from 'hono';
 import { castArray, omit } from 'lodash-es';
-import {
-  ancestorOwnerLookupForContext,
-  pseudoRecordOfSubmodel,
-} from '#/lib/permissions/pseudoRecordOfSubmodel';
-import { validateRecordsPermission } from '#/lib/permissions/validateRecordPermission';
+import { pseudoRecordOfSubmodel } from '#/lib/permissions/pseudoRecordOfSubmodel';
+import { validatePseudoRecordsPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
 import type { DeferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferredCreateAuthorization';
 import type { AppEnv } from '#/types/appEnv';
 
@@ -31,16 +27,5 @@ export const validateDeferredCreatePermission = async (
     id: '',
   }));
 
-  const modelName = toModelName(deferredAuthorization.model);
-  const ownerLookup = ancestorOwnerLookupForContext(c);
-  await Promise.all(
-    pseudoRecords.map((record) => injectAncestorOwnerKeys(modelName, record, ownerLookup)),
-  );
-
-  await validateRecordsPermission(
-    c.get('permix'),
-    deferredAuthorization.model,
-    pseudoRecords,
-    'create',
-  );
+  await validatePseudoRecordsPermission(c, deferredAuthorization.model, pseudoRecords, 'create');
 };

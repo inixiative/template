@@ -6,14 +6,11 @@
  */
 import {
   type AccessorName,
-  type AncestorOwnerLookup,
   emptySideKeyColumns,
-  fetchCachedRecordWithTargetEntitlements,
   isAccessorName,
   polymorphicAxis,
   relationToOwnerOrThrow,
   resourceOfModel,
-  toAccessor,
   toModelName,
 } from '@template/db';
 import { pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
@@ -52,15 +49,4 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
     : {};
 
   return { submodel, pseudoRecord: { ...emptyOwnerKeys, ...pseudoRecord } };
-};
-
-export const ancestorOwnerLookupForContext = (c: Context<AppEnv>): AncestorOwnerLookup => {
-  const loadedOwner = c.get('resource') as Record<string, unknown> | null;
-  const loadedOwnerType = c.get('resourceType');
-  const loadedOwnerModel = loadedOwnerType ? toModelName(loadedOwnerType) : null;
-
-  return (model, id) => {
-    if (loadedOwner && model === loadedOwnerModel && loadedOwner.id === id) return loadedOwner;
-    return fetchCachedRecordWithTargetEntitlements(toAccessor(model), id);
-  };
 };

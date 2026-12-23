@@ -5,7 +5,6 @@ import { z } from '@hono/zod-openapi';
 import { Operator } from '@inixiative/json-rules';
 import {
   db,
-  injectAncestorOwnerKeys,
   isAccessorName,
   polymorphicAxis,
   relationsOfModel,
@@ -27,6 +26,7 @@ import {
 import { tokenGuardedByPresenceCheck } from '@template/email/render/authoring';
 import { toEntitlementInput } from '@template/permissions';
 import { app } from '#/app';
+import { validatePseudoRecordsPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
 import { createRoute } from '#/lib/routeTemplates';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { toOpenApi } from '#/lib/routeTemplates/utils';
@@ -34,7 +34,7 @@ import { deferredCreateAuthorization } from '#/lib/routeTemplates/utils/deferred
 import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET } from '#/lib/utils/authProbe';
 import { makeController } from '#/lib/utils/makeController';
 import { Modules } from '#/modules/modules';
-import { createTestApp } from '#tests/createTestApp';
+import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { createUserJwt } from '#tests/utils/createUserJwt';
 import { post } from '#tests/utils/request';
@@ -418,7 +418,7 @@ describe('deferred create authorization', () => {
       const created = await app.request(
         post(
           `/api/v1/integration/${integration.id}/tokens`,
-          { name: 'Carried Owner Key Token' },
+          { name: 'Ancestor Owner Key Token' },
           matchingHeaders,
         ),
       );
@@ -429,7 +429,7 @@ describe('deferred create authorization', () => {
       });
       expect(listed.status).toBe(200);
       const listedBody = (await listed.json()) as { data: { name: string }[] };
-      expect(listedBody.data.map((token) => token.name)).toContain('Carried Owner Key Token');
+      expect(listedBody.data.map((token) => token.name)).toContain('Ancestor Owner Key Token');
 
       expect(
         (
@@ -451,9 +451,10 @@ describe('deferred create authorization', () => {
       ).toBe(403);
     });
 
-    it('injects ancestor owner keys across every axis on a multi-axis record without cross-axis interference', async () => {
+    it('injects ancestor owner keys across every axis via validatePseudoRecordsPermission using loaded and cached ancestors', async () => {
       const { entity: sourceOrg } = await createOrganization();
       const { entity: targetOrg } = await createOrganization();
+      const { entity: otherTargetOrg } = await createOrganization();
       const { entity: sourceIntegration } = await createIntegration(
         { ownerModel: 'Organization', role: 'admin' },
         { organization: sourceOrg },
@@ -462,27 +463,81 @@ describe('deferred create authorization', () => {
         { ownerModel: 'Organization', role: 'admin' },
         { organization: targetOrg },
       );
+      const { entity: otherTargetIntegration } = await createIntegration(
+        { ownerModel: 'Organization', role: 'admin' },
+        { organization: otherTargetOrg },
+      );
+      const { entity: sourceAdmin, context: sourceContext } = await createOrganizationUser(
+        { role: 'admin' },
+        { organization: sourceOrg },
+      );
+      const { entity: targetAdmin, context: targetContext } = await createOrganizationUser(
+        { role: 'admin' },
+        { organization: targetOrg },
+      );
 
-      const inquiryPseudoRecord: Record<string, unknown> = {
-        sourceModel: 'Integration',
-        sourceIntegrationId: sourceIntegration.id,
-        targetModel: 'Integration',
-        targetIntegrationId: targetIntegration.id,
-      };
-      await injectAncestorOwnerKeys('Inquiry', inquiryPseudoRecord);
+      let inputAfterValidate: Record<string, unknown> | null = null;
+      const mountCheck: MountFn = (testApp) =>
+        testApp.post('/test/multi-axis', async (c) => {
+          const body = await c.req.json<{
+            targetIntegrationId: string;
+            forgedTargetOrganizationId?: string;
+          }>();
+          c.set('resource', sourceIntegration);
+          c.set('resourceType', 'integration');
+          const pseudoRecord: Record<string, unknown> = {
+            id: '',
+            sourceModel: 'Integration',
+            sourceIntegrationId: sourceIntegration.id,
+            targetModel: 'Integration',
+            targetIntegrationId: body.targetIntegrationId,
+            ...(body.forgedTargetOrganizationId
+              ? { targetOrganizationId: body.forgedTargetOrganizationId }
+              : {}),
+          };
+          await validatePseudoRecordsPermission(c, 'inquiry', [pseudoRecord], 'read');
+          inputAfterValidate = pseudoRecord;
+          return c.json({ ok: true });
+        });
 
-      expect(inquiryPseudoRecord).toMatchObject({
-        sourceModel: 'Integration',
-        sourceIntegrationId: sourceIntegration.id,
-        sourceOrganizationId: sourceOrg.id,
-        sourceSpaceId: null,
-        sourceUserId: null,
-        targetModel: 'Integration',
-        targetIntegrationId: targetIntegration.id,
-        targetOrganizationId: targetOrg.id,
-        targetSpaceId: null,
-        targetUserId: null,
+      const sourceApp = createTestApp({
+        mockUser: sourceContext.user,
+        mockOrganizationUsers: [sourceAdmin],
+        mount: [mountCheck],
       });
+      const targetApp = createTestApp({
+        mockUser: targetContext.user,
+        mockOrganizationUsers: [targetAdmin],
+        mount: [mountCheck],
+      });
+
+      expect(
+        (
+          await sourceApp.fetch(
+            post('/test/multi-axis', { targetIntegrationId: otherTargetIntegration.id }),
+          )
+        ).status,
+      ).toBe(200);
+      expect(inputAfterValidate).not.toHaveProperty('sourceOrganizationId');
+
+      expect(
+        (
+          await targetApp.fetch(
+            post('/test/multi-axis', { targetIntegrationId: targetIntegration.id }),
+          )
+        ).status,
+      ).toBe(200);
+
+      expect(
+        (
+          await targetApp.fetch(
+            post('/test/multi-axis', {
+              targetIntegrationId: otherTargetIntegration.id,
+              forgedTargetOrganizationId: targetOrg.id,
+            }),
+          )
+        ).status,
+      ).toBe(403);
     });
   });
 

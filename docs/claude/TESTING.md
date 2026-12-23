@@ -150,7 +150,7 @@ const { entity: user } = await createUser();
 
 Both have same signature: `(overrides?, context?) => Promise<{ entity, context }>`
 
-When a record carries keys from another owner, pass the matching built parent.
+When a record injects ancestor owner keys from another owner, pass the matching built parent.
 For example, `buildToken({ ownerModel: 'Integration' }, { integration })`
 takes its organization and user keys from that integration. A bare integration
 ID cannot supply those keys. Missing or mismatched parents fail the build.

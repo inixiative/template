@@ -19,12 +19,12 @@ export type AncestorOwnerKeyMapping = {
   toColumn: string;
 };
 
-/** The model whose ancestor owner keys are injected when an axis says `value`, or null when none apply. */
+/** The ancestor model whose owner keys are injected when an axis says `value`, or null when none apply. */
 export const ancestorOwnerModel = (axis: PolymorphicAxis, value: unknown): ModelName | null =>
   axis.ancestorOwnerKeysRegistry?.includes(value as ModelName) ? (value as ModelName) : null;
 
 /**
- * Column mappings from a referenced record's owner axis (`fromColumn`) onto this axis (`toColumn`).
+ * Column mappings from the ancestor record's owner axis (`fromColumn`) onto this axis (`toColumn`).
  * Paired through the Prisma relations: for each owner kind both axes point at, the column naming the
  * same field of that kind's row.
  */
