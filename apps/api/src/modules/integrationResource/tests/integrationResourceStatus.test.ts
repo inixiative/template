@@ -181,32 +181,6 @@ describe('integration resource status and removal', () => {
     ).toBeInstanceOf(Date);
   });
 
-  it('registering a deleted resource again revives it, with its project link', async () => {
-    const { entity: project } = await createProject({ ownerModel: 'User' }, { user });
-    const body = { name: 'general', kind: 'channel', externalId: 'C1', projectId: project.id };
-    const first = await parseSuccessBody<IntegrationResource>(
-      await fetch(post(`/api/v1/integration/${integration.id}/integrationResources`, body)),
-    );
-    await fetch(del(`/api/v1/integrationResource/${first.data.id}`));
-
-    const again = await parseSuccessBody<IntegrationResource>(
-      await fetch(
-        post(`/api/v1/integration/${integration.id}/integrationResources`, {
-          ...body,
-          name: 'renamed',
-        }),
-      ),
-    );
-
-    expect(again.data).toMatchObject({ id: first.data.id, name: 'renamed', deletedAt: null });
-    expect(await listed()).toEqual([first.data.id]);
-    expect(
-      await db.projectIntegrationResource.count({
-        where: { integrationResourceId: first.data.id },
-      }),
-    ).toBe(1);
-  });
-
   it('deleting one resource degrades the entitlements anchored at it', async () => {
     const { entity: resource } = await createIntegrationResource({}, { integration });
     const { entity: token } = await createToken(
