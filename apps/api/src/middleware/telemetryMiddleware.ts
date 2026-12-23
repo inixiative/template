@@ -15,6 +15,7 @@ import {
 import type { Context, MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 import { METHOD_NAME_ALL } from 'hono/router';
+import { maxBy } from 'lodash-es';
 import { makeRouteMatcher } from '#/lib/http/routeMatcher';
 import type { AppEnv } from '#/types/appEnv';
 
@@ -25,7 +26,9 @@ const isTelemetryExcludedRoute = makeRouteMatcher([
 
 const handlingRoutePath = (c: Context): string => {
   const routes = matchedRoutes(c);
-  const route = routes.find(({ method }) => method !== METHOD_NAME_ALL) ?? routes.at(-1);
+  const route =
+    routes.find(({ method }) => method !== METHOD_NAME_ALL) ??
+    maxBy(routes, ({ path }) => path.length);
   return route && route.path !== '/*' ? route.path : 'unmatched';
 };
 

@@ -60,7 +60,7 @@ it('joins a browser trace and uses route templates instead of user identifiers',
   expect(output).not.toContain('private-token');
 });
 
-it('names the route that handled the request when a later pattern also matches', async () => {
+it('names the route that handled the request when a later route also matches', async () => {
   const { app } = createTestApp({
     mount: [
       (app) => {
@@ -77,6 +77,24 @@ it('names the route that handled the request when a later pattern also matches',
   expect(output).toContain('GET /teams/mine');
   expect(output).not.toContain('GET /teams/:id');
   expect(output).toContain('GET unmatched');
+});
+
+it('names an all-method route when later middleware also matches', async () => {
+  const { app } = createTestApp({
+    mount: [
+      (app) => {
+        app.use('*', telemetryMiddleware);
+        app.all('/api/files/*', (c) => c.json({ ok: true }));
+        app.use('/api/*', (_c, next) => next());
+      },
+    ],
+  });
+  await app.request('/api/files/one/two', { method: 'POST' });
+  await app.request('/api/no-such-route', { method: 'POST' });
+  await sdk.forceFlush();
+  const output = batches.join('');
+  expect(output).toContain('"POST /api/files/*"');
+  expect(output).toContain('"POST /api/*"');
 });
 
 it('keeps failed job logs correlated with its remote trace and attempt', async () => {
