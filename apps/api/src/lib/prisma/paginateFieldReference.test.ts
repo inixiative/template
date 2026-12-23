@@ -214,7 +214,39 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
   });
 
-  it('returns HTTP 400 for malformed [@] tokens and a bare [@], checking the filtered field first', async () => {
+  it('returns HTTP 400 for cross-model paths, non-searchable fields, unsupported operators, unknown sibling keys, and malformed [@] tokens', async () => {
+    const crossModelResponse = await fetch(
+      get('/fieldReferenceProbe?searchFields[label][equals][@]=organization.name'),
+    );
+    expect(crossModelResponse.status).toBe(400);
+    expect((await parseErrorBody(crossModelResponse)).message).toContain('crosses out of Contact');
+
+    const hiddenFieldResponse = await fetch(
+      get('/fieldReferenceProbe?searchFields[label][equals][@]=subtype'),
+    );
+    expect(hiddenFieldResponse.status).toBe(400);
+    expect((await parseErrorBody(hiddenFieldResponse)).message).toContain(
+      "Field 'subtype' is not searchable",
+    );
+
+    const patternOperatorResponse = await fetch(
+      get('/fieldReferenceProbe?searchFields[label][contains][@]=valueKey'),
+    );
+    expect(patternOperatorResponse.status).toBe(400);
+    expect((await parseErrorBody(patternOperatorResponse)).message).toContain(
+      'does not support field references',
+    );
+
+    const bogusSiblingResponse = await fetch(
+      get(
+        '/fieldReferenceProbe?searchFields[label][equals]=foo&searchFields[label][bogus][@]=valueKey',
+      ),
+    );
+    expect(bogusSiblingResponse.status).toBe(400);
+    expect((await parseErrorBody(bogusSiblingResponse)).message).toContain(
+      "Operator 'bogus' is not valid",
+    );
+
     const malformedTokenResponse = await fetch(
       get('/fieldReferenceProbe?searchFields[label][equals][@]=bad%20value'),
     );
@@ -250,12 +282,31 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
   });
 
-  it('rejects raw [$field] segments with HTTP 400 and ignores malformed markers of other params', async () => {
+  it('rejects raw [$field] segments and malformed sibling [:] / [$] markers with HTTP 400 instead of widening results', async () => {
     const rawDollarFieldResponse = await fetch(
       get('/fieldReferenceProbe?searchFields[valueKey][equals][$field]=label'),
     );
     expect(rawDollarFieldResponse.status).toBe(400);
     expect((await parseErrorBody(rawDollarFieldResponse)).message).toContain("'$field'");
+
+    const malformedSiblingSymbolResponse = await fetch(
+      get('/fieldReferenceProbe?searchFields[label][contains]=a&searchFields[label][not][:]=maybe'),
+    );
+    expect(malformedSiblingSymbolResponse.status).toBe(400);
+    expect((await parseErrorBody(malformedSiblingSymbolResponse)).message).toContain(
+      "Invalid symbol value 'maybe'",
+    );
+
+    for (const malformedKey of [
+      'searchFields[label][equals]x=a',
+      'searchFields[label][equals=a',
+      'searchFields[]=a',
+      'searchFields[label][]=a',
+    ]) {
+      const response = await fetch(get(`/fieldReferenceProbe?${malformedKey}`));
+      expect(response.status).toBe(400);
+      expect((await parseErrorBody(response)).message).toContain('Invalid query parameter');
+    }
 
     const unrelatedMalformedParamResponse = await fetch(
       get('/fieldReferenceProbe?unrelated[:]=bogus&searchFields[label][equals][@]=valueKey'),
