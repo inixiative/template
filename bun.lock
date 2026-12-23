@@ -78,7 +78,7 @@
         "@hono/zod-openapi": "^1.6.4",
         "@inixiative/field-map": "^0.3.0",
         "@inixiative/integrations": "^0.11.0",
-        "@inixiative/json-rules": "^4.13.0",
+        "@inixiative/json-rules": "^4.15.5",
         "@inixiative/transitions": "^0.11.0",
         "@sentry/bun": "^11.28.0",
         "@simplewebauthn/server": "^14.2.1",
@@ -163,7 +163,7 @@
       "dependencies": {
         "@inixiative/field-map": "^0.3.0",
         "@inixiative/globals": "^0.1.0",
-        "@inixiative/json-rules": "^4.13.0",
+        "@inixiative/json-rules": "^4.15.5",
         "@inixiative/permissions": "^1.5.1",
         "@inixiative/prisma-ddl": "^0.4.0",
         "@inixiative/prisma-raw-where": "^0.2.2",
@@ -193,7 +193,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@inixiative/field-map": "^0.3.0",
-        "@inixiative/json-rules": "^4.13.0",
+        "@inixiative/json-rules": "^4.15.5",
         "@inixiative/rules-builder": "^0.42.2",
         "@inixiative/vcr": "^0.1.0",
         "@template/db": "workspace:*",
@@ -217,7 +217,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@inixiative/field-map": "^0.3.0",
-        "@inixiative/permissions": "^1.5.0",
+        "@inixiative/permissions": "^1.5.1",
         "@inixiative/transitions": "^0.11.0",
         "@template/db": "workspace:*",
         "@template/shared": "workspace:*",
@@ -230,7 +230,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@inixiative/field-map": "^0.3.0",
-        "@inixiative/json-rules": "^4.13.0",
+        "@inixiative/json-rules": "^4.15.5",
         "@template/shared": "workspace:*",
         "es-toolkit": "^1.54.0",
       },
@@ -248,7 +248,7 @@
       "dependencies": {
         "@inixiative/field-map": "^0.3.0",
         "@inixiative/integrations": "^0.11.0",
-        "@inixiative/json-rules": "^4.13.0",
+        "@inixiative/json-rules": "^4.15.5",
         "@opentelemetry/api": "^1.10.0",
         "@opentelemetry/context-async-hooks": "^3.2.0",
         "@opentelemetry/core": "^3.2.0",
@@ -283,7 +283,7 @@
         "@ariakit/react": "^0.4.44",
         "@iconify/react": "^6.0.5",
         "@inixiative/integrations": "^0.11.0",
-        "@inixiative/rules-builder": "^0.42.0",
+        "@inixiative/rules-builder": "^0.42.2",
         "@opentelemetry/api": "^1.10.0",
         "@opentelemetry/core": "^3.2.0",
         "@opentelemetry/sdk-trace": "^3.2.0",
