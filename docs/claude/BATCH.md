@@ -564,20 +564,16 @@ transaction a sibling had open.
 
 ## Testing
 
-Comprehensive test suite covering all strategies and edge cases.
+Tests live in `apps/api/src/modules/batch/`:
 
-**File:** `apps/api/src/modules/batch/tests/batchExecute.test.ts`
-
-**Coverage:**
-- Basic functionality (5 tests)
-- Strategy behavior (8 tests)
-- Security validations (7 tests)
-- **Total:** 21 tests, 82 expect() calls
+- `tests/batchExecute.test.ts`: request execution, strategies, security validations and limits
+- `tests/batchOwnerLock.test.ts`: commit and rollback of the transaction strategies, under the owner lock
+- `services/interpolation.test.ts`: references to earlier rounds in paths, headers and bodies
 
 **Run tests:**
 ```bash
 cd apps/api
-bun test src/modules/batch/tests/batchExecute.test.ts
+bun run test src/modules/batch/tests/batchExecute.test.ts
 ```
 
 ---

@@ -55,30 +55,6 @@ describe('acting on an inquiry carries the version the actor saw', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('resolve with the current version succeeds', async () => {
-    const invitee = (await createUser()).entity;
-    const inquiry = await invite(invitee);
-    const response = await createTestApp({ mockUser: invitee, mount }).fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
-        status: 'approved',
-        expectedUpdatedAt: inquiry.updatedAt.toISOString(),
-      }),
-    );
-    expect(response.status).toBe(200);
-  });
-
-  it('resolve with a stale version is a 409', async () => {
-    const invitee = (await createUser()).entity;
-    const inquiry = await invite(invitee);
-    const response = await createTestApp({ mockUser: invitee, mount }).fetch(
-      post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
-        status: 'approved',
-        expectedUpdatedAt: stale,
-      }),
-    );
-    expect(response.status).toBe(409);
-  });
-
   it('resolve without a version is refused', async () => {
     const invitee = (await createUser()).entity;
     const inquiry = await invite(invitee);

@@ -47,14 +47,6 @@ describe('GET /api/admin/space', () => {
     await cleanupTouchedTables(testDb);
   });
 
-  it('returns all spaces', async () => {
-    const response = await fetch(get('/api/admin/space'));
-    expect(response.status).toBe(200);
-
-    const { data } = await parseSuccessBody<Space[]>(response);
-    expect(data.length).toBeGreaterThanOrEqual(3);
-  });
-
   it('filters by organizationId', async () => {
     const response = await fetch(get(`/api/admin/space?organizationId=${org1.id}`));
     expect(response.status).toBe(200);

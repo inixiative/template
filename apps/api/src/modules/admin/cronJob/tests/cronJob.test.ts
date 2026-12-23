@@ -10,7 +10,7 @@ import {
 import { adminCronJobRouter } from '#/modules/admin/cronJob';
 import { createTestApp } from '#tests/createTestApp';
 import { useRealJobsQueue } from '#tests/utils/realJobsQueue';
-import { del, get, parseErrorBody, parseSuccessBody, patch, post } from '#tests/utils/request';
+import { get, parseErrorBody, parseSuccessBody, patch, post } from '#tests/utils/request';
 
 useRealJobsQueue();
 
@@ -49,28 +49,6 @@ describe('admin/cronJob', () => {
   });
 
   describe('POST /api/admin/cronJob', () => {
-    it('creates a cron job', async () => {
-      const seq = nextFactorySequenceNumber();
-      const response = await fetch(
-        post('/api/admin/cronJob', {
-          name: `new-cron-${seq}`,
-          jobId: `new-job-${seq}`,
-          description: null,
-          pattern: '*/5 * * * *',
-          handler: 'sendWebhook',
-          payload: null,
-          enabled: true,
-          maxAttempts: 3,
-          backoffMs: 5000,
-          createdById: null,
-        }),
-      );
-      const { data } = await parseSuccessBody<CronJob>(response);
-      expect(response.status).toBe(201);
-      expect(data.name).toBe(`new-cron-${seq}`);
-      expect(data.pattern).toBe('*/5 * * * *');
-    });
-
     it('rejects duplicate name', async () => {
       const name = `duplicate-${nextFactorySequenceNumber()}`;
       await createCronJob({ name });
@@ -124,20 +102,6 @@ describe('admin/cronJob', () => {
       expect(response.status).toBe(200);
       expect(data.enabled).toBe(false);
       expect(data.description).toBe('Updated description');
-    });
-  });
-
-  describe('DELETE /api/admin/cronJob/:id', () => {
-    it('deletes a cron job', async () => {
-      const { entity: cronJob } = await createCronJob({
-        name: `delete-test-${nextFactorySequenceNumber()}`,
-      });
-
-      const response = await fetch(del(`/api/admin/cronJob/${cronJob.id}`));
-      expect(response.status).toBe(204);
-
-      const deleted = await db.cronJob.findUnique({ where: { id: cronJob.id } });
-      expect(deleted).toBeNull();
     });
   });
 

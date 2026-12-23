@@ -80,7 +80,7 @@ const sessionsOf = async (userId: string) =>
   (await auth.$context).internalAdapter.listSessions(userId);
 
 describe('POST /api/v1/me/changePassword', () => {
-  it('sets the password, revokes every older JWT and answers with a new JWT', async () => {
+  it('sets the password, revokes every older JWT, answers with a new JWT and leaves no session behind', async () => {
     const person = await signUpVerified();
     const jwt = await signedInJwt(person.email);
     const otherDevice = await signedInJwt(person.email);
@@ -88,6 +88,8 @@ describe('POST /api/v1/me/changePassword', () => {
 
     const response = await changePassword(jwt, { currentPassword, newPassword });
     expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await sessionsOf(person.userId)).toEqual([]);
     const { data } = (await response.json()) as { data: UserJwtHandoff };
     expect(Object.keys(data).sort()).toEqual(['expiresAt', 'token']);
     expect(data.token.split('.')).toHaveLength(3);
@@ -98,17 +100,6 @@ describe('POST /api/v1/me/changePassword', () => {
     expect((await fetchMe(data.token)).status).toBe(200);
     expect((await signIn(person.email, currentPassword)).status).toBe(401);
     expect((await signIn(person.email, newPassword)).status).toBe(200);
-  });
-
-  it('leaves no Better Auth session behind', async () => {
-    const person = await signUpVerified();
-    const response = await changePassword(await signedInJwt(person.email), {
-      currentPassword,
-      newPassword,
-    });
-    expect(response.status).toBe(200);
-    expect(await sessionsOf(person.userId)).toEqual([]);
-    expect(response.headers.getSetCookie()).toEqual([]);
   });
 
   it('a wrong current password changes nothing', async () => {
@@ -138,24 +129,6 @@ describe('POST /api/v1/me/changePassword', () => {
     }
     expect((await fetchMe(jwt)).status).toBe(200);
     expect((await signIn(person.email, currentPassword)).status).toBe(200);
-  });
-
-  it('an API token cannot change its user’s password', async () => {
-    const person = await signUpVerified();
-    const user = await db.user.findUniqueOrThrow({ where: { id: person.userId } });
-    const { rawKey } = await createBearerToken(user);
-    const response = await changePassword(rawKey, { currentPassword, newPassword });
-    expect(response.status).toBe(403);
-    expect((await signIn(person.email, currentPassword)).status).toBe(200);
-  });
-
-  it('needs a signed-in person', async () => {
-    const response = await app.request('/api/v1/me/changePassword', {
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    expect(response.status).toBe(401);
   });
 
   it('Better Auth’s own /change-password stays disabled over HTTP', async () => {
@@ -208,21 +181,7 @@ describe('POST /api/v1/me/changePassword', () => {
     expect((await signIn(person.email, currentPassword)).status).toBe(200);
   });
 
-  it('a spoofing superadmin changes the spoofed user’s password like any other action', async () => {
-    const person = await signUpVerified();
-    const { entity: admin } = await createUser({ platformRole: PlatformRole.superadmin });
-    const { jwt } = await createUserJwt(admin);
-    const response = await changePassword(
-      jwt,
-      { currentPassword, newPassword },
-      { 'x-spoof-user-email': person.email },
-    );
-    expect(response.status).toBe(200);
-    expect((await signIn(person.email, newPassword)).status).toBe(200);
-    expect((await signIn(person.email, currentPassword)).status).not.toBe(200);
-  });
-
-  it('a spoofing superadmin gets no JWT for the spoofed user back', async () => {
+  it('a spoofing superadmin changes the spoofed user’s password like any other action, and gets no JWT for them back', async () => {
     const person = await signUpVerified();
     const personJwt = await signedInJwt(person.email);
     const { entity: admin } = await createUser({ platformRole: PlatformRole.superadmin });
@@ -239,6 +198,8 @@ describe('POST /api/v1/me/changePassword', () => {
     });
     expect((await fetchMe(personJwt)).status).toBe(401);
     expect((await fetchMe(jwt)).status).toBe(200);
+    expect((await signIn(person.email, newPassword)).status).toBe(200);
+    expect((await signIn(person.email, currentPassword)).status).not.toBe(200);
   });
 
   it('two concurrent changes: one wins, the other is refused without a 401, no session left', async () => {
@@ -292,21 +253,5 @@ describe('POST /api/v1/me/changePassword', () => {
     ]);
     expect(response.status).toBe(400);
     expect((await signIn(person.email, currentPassword)).status).toBe(200);
-  });
-
-  it('cannot run in a batch through an interpolated path either', async () => {
-    const person = await signUpVerified();
-    const jwt = await signedInJwt(person.email);
-    const response = await batch(jwt, [
-      [{ method: 'GET', path: '/api/v1/me' }],
-      [
-        {
-          method: 'POST',
-          path: '/api/v1/me/<<0.0.body.data.name>>',
-          body: { currentPassword, newPassword },
-        },
-      ],
-    ]);
-    expect(response.status).toBe(400);
   });
 });

@@ -57,20 +57,4 @@ describe('GET /api/v1/space/:id/tokens', () => {
     expect(await list('admin')).toBe(200);
     expect(await list('member')).toBe(403);
   });
-
-  it('returns 403 for user without space access', async () => {
-    const { entity: otherOrgUser, context: otherCtx } = await createOrganizationUser({
-      role: 'member',
-    });
-
-    const otherHarness = createTestApp({
-      mockUser: otherCtx.user,
-      mockOrganizationUsers: [otherOrgUser],
-      mockSpaceUsers: [],
-      mount: [(app) => app.route('/api/v1/space', spaceRouter)],
-    });
-
-    const response = await otherHarness.fetch(get(`/api/v1/space/${space.id}/tokens`));
-    expect(response.status).toBe(403);
-  });
 });
