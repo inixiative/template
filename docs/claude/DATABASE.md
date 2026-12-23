@@ -740,7 +740,7 @@ Three words name the pieces:
 | operators | What is asked of one field. Bracket operators come from the request; Prisma operators are checked and converted. | `{ contains: 'phil' }` |
 | where | A condition on the whole record, keyed by field. A list of wheres is ANDed. | `{ name: { contains: 'phil' } }` |
 
-`aToPrismaB` takes a piece of the request and returns the matching piece of Prisma. `PrismaOperators` and `PrismaWhere` are types.
+A function named "something to Prisma something" (`bracketOperatorsToPrismaOperators`) takes a piece of the request and returns the matching piece of Prisma. `PrismaOperators` and `PrismaWhere` are types.
 
 `simpleSearch/`:
 
