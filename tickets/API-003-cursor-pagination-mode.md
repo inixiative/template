@@ -23,7 +23,7 @@ Trade-off accepted: cursor mode has no random access (no jump to page N, no tota
 - Signed opaque cursor token contract
 - Load-more/infinite-scroll UI primitive counterpart to `Pagination.tsx` (may split to an FE ticket)
 
-**Reused unchanged** (the fork is only the tail of `paginate`): lens declaration/binding resolution, `buildWhereClause` search composition, `liveWhere`/`liveIncludes` soft-delete scoping, superadmin bypass, `buildOrderBy`.
+**Reused unchanged** (the fork is only the tail of `paginate`): lens declaration/binding resolution, `searchToPrismaWhere` search composition, `liveWhere`/`liveIncludes` soft-delete scoping, superadmin bypass, `buildOrderBy`.
 
 ## Tasks
 
