@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'bun:test';
-import { buildPageRange } from '@template/ui/components/primitives/Pagination';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { buildPageRange, Pagination } from '@template/ui/components/primitives/Pagination';
+import { cleanup, render, screen } from '@testing-library/react';
 
 describe('buildPageRange', () => {
   it('returns empty for single page', () => {
@@ -57,44 +58,44 @@ describe('buildPageRange', () => {
   });
 });
 
-describe('Pagination — record range calculation', () => {
-  it('computes correct range for first page', () => {
-    const pageSize = 20;
-    const currentPage = 1;
-    const totalRecords = 156;
-    const from = (currentPage - 1) * pageSize + 1;
-    const to = Math.min(currentPage * pageSize, totalRecords);
-    expect(from).toBe(1);
-    expect(to).toBe(20);
+describe('Pagination', () => {
+  afterEach(cleanup);
+
+  const renderPage = (currentPage: number, totalRecords: number, pageSize = 20) =>
+    render(
+      <Pagination
+        currentPage={currentPage}
+        totalPages={Math.max(1, Math.ceil(totalRecords / pageSize))}
+        onPageChange={() => {}}
+        totalRecords={totalRecords}
+        pageSize={pageSize}
+        pageSizeOptions={[10, 20]}
+        onPageSizeChange={() => {}}
+      />,
+    );
+
+  const recordRange = () => screen.queryByText(/^Showing/)?.textContent;
+
+  it.each([
+    [1, '1–20'],
+    [3, '41–60'],
+    [8, '141–156'],
+  ])('shows the records of page %i of 156 records', (page, range) => {
+    renderPage(page, 156);
+    expect(recordRange()).toBe(`Showing ${range} of 156`);
   });
 
-  it('computes correct range for middle page', () => {
-    const pageSize = 20;
-    const currentPage = 3;
-    const totalRecords = 156;
-    const from = (currentPage - 1) * pageSize + 1;
-    const to = Math.min(currentPage * pageSize, totalRecords);
-    expect(from).toBe(41);
-    expect(to).toBe(60);
+  it.each([
+    ['no records exist', 1, 0],
+    ['the page is past the last one', 3, 20],
+  ])('shows no record range when %s', (_, page, totalRecords) => {
+    renderPage(page, totalRecords);
+    expect(recordRange()).toBeUndefined();
   });
 
-  it('computes correct range for last page (partial)', () => {
-    const pageSize = 20;
-    const currentPage = 8;
-    const totalRecords = 156;
-    const from = (currentPage - 1) * pageSize + 1;
-    const to = Math.min(currentPage * pageSize, totalRecords);
-    expect(from).toBe(141);
-    expect(to).toBe(156);
-  });
-
-  it('handles small page sizes', () => {
-    const pageSize = 5;
-    const currentPage = 2;
-    const totalRecords = 12;
-    const from = (currentPage - 1) * pageSize + 1;
-    const to = Math.min(currentPage * pageSize, totalRecords);
-    expect(from).toBe(6);
-    expect(to).toBe(10);
+  it.each([2, 5])('has no next page on page %i of 2', (page) => {
+    renderPage(page, 40);
+    expect(screen.getByLabelText<HTMLButtonElement>('Next page').disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLButtonElement>('Previous page').disabled).toBe(false);
   });
 });
