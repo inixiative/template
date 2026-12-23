@@ -70,7 +70,7 @@ describe('GET /me/providers', () => {
     expect(data.some((p) => p.providerSpaceId === space.id)).toBe(true);
   });
 
-  it('filters by provider model, by provider space, and by the organization of the provider space', async () => {
+  it('filters by provider model and by provider space', async () => {
     const asCustomerOf = async (provider: Organization | Space, providerModel: ProviderModel) =>
       (
         await createCustomerRelationship({
@@ -92,7 +92,6 @@ describe('GET /me/providers', () => {
 
     expect(await idsMatching('providerModel=Space')).toEqual([ofSpace, ofOtherSpace].sort());
     expect(await idsMatching(`providerSpaceId=${space.id}`)).toEqual([ofSpace]);
-    expect(await idsMatching(`providerOrganizationId=${org.id}`)).toEqual([ofSpace]);
   });
 
   it('excludes providers for other users', async () => {

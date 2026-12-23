@@ -78,7 +78,10 @@ describe('AuthProvider Endpoints', () => {
   describe('GET /api/v1/authProvider (public)', () => {
     it('lists, without auth, the platform providers whose credentials are both set', async () => {
       const providersWith = async (env: Record<string, string | undefined>) => {
-        const response = await withEnv(env, () => publicFetch(get('/api/v1/authProvider')));
+        const response = await withEnv(
+          { GITHUB_CLIENT_ID: undefined, GITHUB_CLIENT_SECRET: undefined, ...env },
+          () => publicFetch(get('/api/v1/authProvider')),
+        );
         expect(response.status).toBe(200);
         return (await parseSuccessBody<PlatformProviders>(response)).data;
       };

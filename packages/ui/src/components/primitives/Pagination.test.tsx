@@ -5,15 +5,16 @@ import { cleanup, render, screen } from '@testing-library/react';
 describe('Pagination', () => {
   afterEach(cleanup);
 
-  const renderPage = (currentPage: number, totalRecords: number, pageSize = 20) =>
+  const PAGE_SIZE = 20;
+  const renderPage = (currentPage: number, totalRecords: number) =>
     render(
       <Pagination
         currentPage={currentPage}
-        totalPages={Math.max(1, Math.ceil(totalRecords / pageSize))}
+        totalPages={Math.max(1, Math.ceil(totalRecords / PAGE_SIZE))}
         onPageChange={() => {}}
         totalRecords={totalRecords}
-        pageSize={pageSize}
-        pageSizeOptions={[10, 20]}
+        pageSize={PAGE_SIZE}
+        pageSizeOptions={[PAGE_SIZE]}
         onPageSizeChange={() => {}}
       />,
     );

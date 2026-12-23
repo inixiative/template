@@ -595,7 +595,8 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
         const response = await create(user, [organizationUser], organizationUser, permissions);
         expect(response.status).toBe(201);
         const { data: integration } = (await response.json()) as { data: Integration };
-        const { key } = await mintOn(integration, user, [organizationUser], { full: true });
+        const { status, key } = await mintOn(integration, user, [organizationUser], { full: true });
+        expect(status).toBe(201);
         for (const action of ['read', 'operate', 'manage', 'own'])
           expect(await holds(key!, 'organization', organization.id, action)).toBe(false);
         expect(await holds(key!, 'integration', integration.id, 'read')).toBe(false);

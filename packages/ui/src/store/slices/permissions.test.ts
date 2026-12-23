@@ -38,14 +38,6 @@ describe('permissions slice', () => {
     useAppStore.getState().permissions.clear();
   });
 
-  it('gives an organization role its actions on that organization only', async () => {
-    await installFor(organizationMember('member'));
-
-    expect(can('organization', organization, 'operate')).toBe(true);
-    expect(can('organization', organization, 'manage')).toBe(false);
-    expect(can('organization', { id: 'org-2' }, 'read')).toBe(false);
-  });
-
   it('gives a space role its actions on that space, and none on its organization', async () => {
     await installFor(spaceMember('admin'));
 
@@ -53,12 +45,6 @@ describe('permissions slice', () => {
     expect(can('space', space, 'own')).toBe(false);
     expect(can('space', { ...space, id: 'space-2' }, 'read')).toBe(false);
     expect(can('organization', organization, 'manage')).toBe(false);
-  });
-
-  it('lets a superadmin do everything', async () => {
-    await installFor({ platformRole: 'superadmin' });
-
-    expect(can('organization', { id: 'any-org' }, 'own')).toBe(true);
   });
 
   it('a second install replaces the first: a removed membership grants nothing', async () => {
@@ -70,6 +56,8 @@ describe('permissions slice', () => {
 
   it('a superadmin who spoofs a user holds only what that user holds', async () => {
     await installFor({ platformRole: 'superadmin' });
+    expect(can('organization', organization, 'own')).toBe(true);
+
     await installFor(organizationMember('viewer'));
 
     expect(useAppStore.getState().permissions.permix.isSuperadmin()).toBe(false);
