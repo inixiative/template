@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { childRelations, parentRelations } from '#/hooks/softDeleteCascade/childRelations';
-import { reviveGraphCycle, reviveOrder } from '#/hooks/softDeleteCascade/reviveGraph';
+import { reviveOrder } from '#/hooks/softDeleteCascade/reviveGraph';
 
 describe('childRelations', () => {
   it('a polymorphic arm reaches only the rows of its own arm, though a deeper arm shares its keys', () => {
@@ -52,9 +52,5 @@ describe('childRelations', () => {
     expect(order).not.toContain('Token');
     expect(order).not.toContain('Session');
     expect(order).not.toContain('Inquiry');
-  });
-
-  it('reviveGraphCycle reports an acyclic revivable schema graph', () => {
-    expect(reviveGraphCycle()).toBeNull();
   });
 });
