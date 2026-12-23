@@ -17,10 +17,10 @@ export const validateSearchableField = (
   name: string,
   { lensFieldsAt, searchablePaths, allowAnyField }: BracketQueryContext,
 ): FieldEntry => {
-  const field =
-    own(lensFieldsAt(relationPath), name) ??
-    (allowAnyField ? fieldOf(prismaMap, model, name) : undefined);
-  if (field) return field as FieldEntry;
+  const lensField = own(lensFieldsAt(relationPath), name);
+  if (lensField) return lensField as FieldEntry;
+  const schemaField = fieldOf(prismaMap, model, name);
+  if (allowAnyField && schemaField) return schemaField;
   const path = relationPath ? `${relationPath}.${name}` : name;
   throw makeError({
     status: 400,
