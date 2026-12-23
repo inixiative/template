@@ -4,6 +4,6 @@
  * @partOf feature:email
  * @uses primitive:shared
  */
-export { assertValidConditions } from './assertValidConditions';
+export { conditionIssues } from './conditionIssues';
 export type { ValidateConditionsOptions } from './types';
 export { validateConditions } from './validateConditions';

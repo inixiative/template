@@ -28,10 +28,10 @@ import {
 } from '@template/email/render/validatePendingComponents';
 import type { EmailLens } from '@template/email/rules';
 import { assertNoOverrideIsPinnedToChangingKind } from '@template/email/validations/assertNoOverrideIsPinnedToChangingKind';
-import { resolveEmailTemplateKindAtOwnerOrThrow } from '@template/email/validations/resolveEmailTemplateKindAtOwnerOrThrow';
-import { assertValidConditions } from '@template/email/validations/validateConditions';
+import { resolveEmailTemplateKindAtOwner } from '@template/email/validations/resolveEmailTemplateKindAtOwner';
+import { validateConditions } from '@template/email/validations/validateConditions';
 import { validateMjml } from '@template/email/validations/validateMjml';
-import { assertValidTokens } from '@template/email/validations/validateTokens';
+import { validateTokens } from '@template/email/validations/validateTokens';
 
 export type SaveTemplateInput = Partial<EmailTemplate> & {
   mjml: string;
@@ -88,12 +88,12 @@ export const validateEmailTemplateSave = async (
   };
 
   await validateMjml(input.mjml);
-  assertValidConditions(input.mjml, { lens });
-  if (input.subject) assertValidConditions(input.subject, { isSubject: true, lens });
+  validateConditions(input.mjml, { lens });
+  if (input.subject) validateConditions(input.subject, { isSubject: true, lens });
 
   const { mjml, refs, pendingComponents } = await decomposeDraftFromOwnerCascade(input.mjml, ctx);
 
-  const kind = await resolveEmailTemplateKindAtOwnerOrThrow(ctx, {
+  const kind = await resolveEmailTemplateKindAtOwner(ctx, {
     slug: input.slug,
     locale: ctx.locale,
     kind: input.kind,
@@ -126,9 +126,9 @@ export const validateEmailTemplateSave = async (
   });
 
   const composed = await validatedPending.expandPending(finalTemplate.mjml);
-  assertValidConditions(composed, { lens });
-  assertValidTokens(composed, { lens });
-  if (finalTemplate.subject) assertValidTokens(finalTemplate.subject, { lens, isSubject: true });
+  validateConditions(composed, { lens });
+  validateTokens(composed, { lens });
+  if (finalTemplate.subject) validateTokens(finalTemplate.subject, { lens, isSubject: true });
 
   const unsubscribeIssue = unconditionalUnsubscribeIssue(finalTemplate, composed);
   if (unsubscribeIssue) throw new TokenValidationError([unsubscribeIssue]);

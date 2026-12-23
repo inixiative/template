@@ -1,45 +1,45 @@
 import { describe, expect, it } from 'bun:test';
-import { relationToOwnerOrThrow } from '@template/db/utils/relationToOwner';
+import { relationToOwner } from '@template/db/utils/relationToOwner';
 
-describe('relationToOwnerOrThrow', () => {
+describe('relationToOwner', () => {
   it('finds the grantee relation of an ArtifactPermission for every kind of owner', () => {
-    expect(relationToOwnerOrThrow('ArtifactPermission', 'User')).toEqual({
+    expect(relationToOwner('ArtifactPermission', 'User')).toEqual({
       relation: 'granteeUser',
       axisField: 'granteeModel',
     });
-    expect(relationToOwnerOrThrow('ArtifactPermission', 'Organization')).toEqual({
+    expect(relationToOwner('ArtifactPermission', 'Organization')).toEqual({
       relation: 'granteeOrganization',
       axisField: 'granteeModel',
     });
-    expect(relationToOwnerOrThrow('ArtifactPermission', 'OrganizationUser')).toEqual({
+    expect(relationToOwner('ArtifactPermission', 'OrganizationUser')).toEqual({
       relation: 'granteeOrganizationUser',
       axisField: 'granteeModel',
     });
-    expect(relationToOwnerOrThrow('ArtifactPermission', 'Space')).toEqual({
+    expect(relationToOwner('ArtifactPermission', 'Space')).toEqual({
       relation: 'granteeSpace',
       axisField: 'granteeModel',
     });
-    expect(relationToOwnerOrThrow('ArtifactPermission', 'SpaceUser')).toEqual({
+    expect(relationToOwner('ArtifactPermission', 'SpaceUser')).toEqual({
       relation: 'granteeSpaceUser',
       axisField: 'granteeModel',
     });
   });
 
   it('finds an owner relation, polymorphic or plain', () => {
-    expect(relationToOwnerOrThrow('Contact', 'Organization')).toEqual({
+    expect(relationToOwner('Contact', 'Organization')).toEqual({
       relation: 'organization',
       axisField: 'ownerModel',
     });
-    expect(relationToOwnerOrThrow('AuthProvider', 'Organization')).toEqual({
+    expect(relationToOwner('AuthProvider', 'Organization')).toEqual({
       relation: 'organization',
     });
   });
 
   it('refuses a pair with several relations and none on the owner axis, and a pair with none', () => {
-    expect(() => relationToOwnerOrThrow('Inquiry', 'Organization')).toThrow('so none is its owner');
-    expect(() => relationToOwnerOrThrow('Entitlement', 'OrganizationUser')).toThrow(
+    expect(() => relationToOwner('Inquiry', 'Organization')).toThrow('so none is its owner');
+    expect(() => relationToOwner('Entitlement', 'OrganizationUser')).toThrow(
       'so none is its owner',
     );
-    expect(() => relationToOwnerOrThrow('Flow', 'Organization')).toThrow('so none is its owner');
+    expect(() => relationToOwner('Flow', 'Organization')).toThrow('so none is its owner');
   });
 });

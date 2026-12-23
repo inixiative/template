@@ -2,7 +2,7 @@
  * @atlas
  * @kind service
  * @partOf infrastructure:prisma
- * @uses none
+ * @uses primitive:shared
  */
 import { fieldOf, hasColumn, isScalarField } from '@inixiative/field-map';
 import {
@@ -18,6 +18,7 @@ import {
   SOFT_DELETE_MODELS,
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { throwCollectedErrors } from '@template/shared/utils';
 import {
   fieldsRefusedAfterCreate,
   immutableFieldsForModel,
@@ -189,16 +190,13 @@ export const unclassifiedChildViolations = (
       ),
   );
 
-export const validateDeleteBehavior = () => {
-  const violations = [
-    ...hardDeleteOnTombstoneViolations(),
-    ...skipReviveViolations(),
-    ...closeOnParentDeleteViolations(),
-    ...singletonOnReviveViolations(),
-    ...reviveGraphCycleViolations(),
-  ];
-  if (violations.length)
-    throw new Error(
-      `[softDeleteCascade] delete behavior is inconsistent:\n  ${violations.join('\n  ')}`,
+export const validateDeleteBehavior = () =>
+  throwCollectedErrors('[softDeleteCascade] delete behavior is inconsistent', (errors) => {
+    errors.push(
+      ...hardDeleteOnTombstoneViolations(),
+      ...skipReviveViolations(),
+      ...closeOnParentDeleteViolations(),
+      ...singletonOnReviveViolations(),
+      ...reviveGraphCycleViolations(),
     );
-};
+  });

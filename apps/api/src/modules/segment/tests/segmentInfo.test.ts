@@ -53,14 +53,14 @@ describe('GET /api/v1/segment/info', () => {
     );
     expect(scalars.length).toBeGreaterThan(5);
     for (const field of scalars) {
-      const validation = validateSegmentConditions(
-        { field: field.path, operator: Operator.exists },
-        'Organization',
-      );
-      expect({ path: field.path, valid: validation.valid }).toEqual({
-        path: field.path,
-        valid: true,
-      });
+      expect(
+        () =>
+          validateSegmentConditions(
+            { field: field.path, operator: Operator.exists },
+            'Organization',
+          ),
+        field.path,
+      ).not.toThrow();
     }
   });
 });

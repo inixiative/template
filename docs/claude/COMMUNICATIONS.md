@@ -428,7 +428,7 @@ Segment. Inline component writes decomposed during template or nested component 
 **Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
 override keeps the kind of the row it overrides (a tenant's `password-reset` stays `system`), and a
 new email may not start as `system` unless the platform starts it: a `default` or `admin` row
-(`PLATFORM_EMAIL_OWNER_MODELS`) may be created as `system` (`resolveEmailTemplateKindAtOwnerOrThrow`,
+(`PLATFORM_EMAIL_OWNER_MODELS`) may be created as `system` (`resolveEmailTemplateKindAtOwner`,
 in the save path; R-2026-12-01-01).
 
 | Route | What it does |
@@ -610,12 +610,12 @@ const { template, components } = await saveEmailTemplate(
 
 Pipeline steps:
 1. Validate MJML syntax (`validateMjml`) and conditional rules in `mjml` and `subject`
-   (`assertValidConditions`): fail fast instead of shipping a render-time time-bomb
+   (`validateConditions`): fail fast instead of shipping a render-time time-bomb
 2. Look up every referenced slug through the owner's cascade (`fetchComponentsThroughOwnerCascade`)
 3. Extract components (`decomposeNodes`): inline bodies that differ from the cascade become component writes
 4. Refuse component reference cycles (`validateNoCycle`)
 5. Save components + template in one transaction (`db.txn`), then expand the saved template and
-   validate conditions and tokens on the composed MJML (`assertValidTokens`); a non-system template
+   validate conditions and tokens on the composed MJML (`validateTokens`); a non-system template
    must carry an unconditional `{{system.unsubscribeUrl}}`. With `lensFor`, every template that uses
    a saved component is re-validated (`validateDependents`). Component MJML is a fragment, so it is
    not run through the full-document MJML validator.
@@ -626,7 +626,7 @@ Pipeline steps:
 
 ```typescript
 import { validateMjml } from '@template/email/validations/validateMjml';
-import { MjmlValidationError } from '@template/email/validations/MjmlValidationError';
+import { MjmlValidationError } from '@template/email/errors/MjmlValidationError';
 // Both are also re-exported from the package root: '@template/email'
 
 try {
@@ -841,7 +841,7 @@ edges are persisted so that "who references X" is an index and a stale rule is n
   source — or an operator that describes the row without naming it (`contains`, `between`) — is
   `dynamic`: no save can check which rows it names, so save refuses it (`dynamicRuleReferences`;
   email throws `RuleReferenceError`, a segment's conditions fail validation). When save is handed a lens (the api
-  always is), its condition gate (`assertValidConditions`) refuses any rule path the lens does not
+  always is), its condition gate (`validateConditions`) refuses any rule path the lens does not
   resolve — an FK spelling or typo path is a 422, never a silently unregistered rule; `branchOnRuleHealth`
   asks the same question at render through `ruleVocabularyIssues`. With no lens there is nothing
   to decide and only extraction runs.

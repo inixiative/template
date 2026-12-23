@@ -485,21 +485,17 @@ describe('saveEmailTemplate', () => {
     ).rejects.toBeInstanceOf(EmailKindValidationError);
   });
 
-  it('MjmlValidationError contains issues array', async () => {
-    try {
-      await saveEmailTemplate({
+  it('names the line, tag and reason of each MJML problem', async () => {
+    await expect(
+      saveEmailTemplate({
         slug: 'invalid2',
         name: 'Invalid2',
         subject: 'Hello',
         kind: 'system',
         mjml: '<mjml><mj-body><mj-unknown>Bad</mj-unknown></mj-body></mjml>',
         ownerModel: 'default',
-      });
-      expect(true).toBe(false); // Should not reach here
-    } catch (err) {
-      expect(err).toBeInstanceOf(MjmlValidationError);
-      expect((err as MjmlValidationError).issues.length).toBeGreaterThan(0);
-    }
+      }),
+    ).rejects.toThrow(/^Invalid MJML:\n {2}line 1, mj-unknown: .+/);
   });
 });
 
