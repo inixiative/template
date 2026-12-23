@@ -16,6 +16,11 @@ export type CloseOnParentDeleteRule = {
   close?: (row: Record<string, unknown>, data: Record<string, unknown>) => Promise<unknown>;
 };
 
+type RowToClose = {
+  row: Record<string, unknown>;
+  data: Record<string, unknown>;
+};
+
 // Children a parent's delete closes instead of burying, keyed by the child. Each child row is put in
 // a category; a row whose category is a field/value map gets it written (or passed to its closer), a row with none is left.
 // Nothing is tombstoned, so every row stays not-deleted as the record of what happened. Every parent of a
@@ -36,8 +41,17 @@ export const CLOSE_ON_PARENT_DELETE: Record<string, CloseOnParentDeleteRule> = {
   },
 };
 
-export const isClosedOnParentDelete = (model: string): boolean =>
-  Object.hasOwn(CLOSE_ON_PARENT_DELETE, model);
+export const fetchRowsToClose = async (
+  model: string,
+  where: Record<string, unknown>,
+  rule: CloseOnParentDeleteRule,
+): Promise<RowToClose[]> => {
+  const rows = (await db.delegate(model).findMany({ where })) as Record<string, unknown>[];
+  return rows.flatMap((row) => {
+    const data = categorize(rule.categorization, row) as Record<string, unknown> | null;
+    return data ? [{ row, data }] : [];
+  });
+};
 
 // One close per row, each through the lifecycle (audited and evented), with the row's own category.
 export const closeChildren = async (
@@ -45,10 +59,7 @@ export const closeChildren = async (
   where: Record<string, unknown>,
   rule: CloseOnParentDeleteRule,
 ) => {
-  const rows = (await db.delegate(model).findMany({ where })) as Record<string, unknown>[];
-  for (const row of rows) {
-    const data = categorize(rule.categorization, row) as Record<string, unknown> | null;
-    if (!data) continue;
+  for (const { row, data } of await fetchRowsToClose(model, where, rule)) {
     if (rule.close) {
       await rule.close(row, data);
     } else {

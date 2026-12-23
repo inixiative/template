@@ -10,13 +10,13 @@
 
 ## Why it compiles
 
-The permission algebra is positive: a rule can only widen, and the things Prisma and SQL can't express cleanly are already refused in permission rules. A permission `{ rule }` and an entitlement `where` must be positive json-rules (`validateRule(..., { positive: true })`): no negation, no `isEmpty` or `notExists`, no `if`/`then`/`else`, no array or aggregate rules. So most of the algebra maps straight onto a query. It won't be perfect (bridges and per-row rules below), but for the most part a rule compiles to Prisma and to SQL, the two targets json-rules already has.
+The permission algebra only adds: a rule can only widen, and the things Prisma and SQL can't express cleanly are already refused in permission rules. A permission `{ rule }` and an entitlement `where` never hold on a missing value (`validateActionRule`, `entitlementProblem`): no negation but a literal exclusion beside its own `exists`, no `isEmpty` or `notExists`, no `if`/`then`/`else`, no array or aggregate rules. So most of the algebra maps straight onto a query. It won't be perfect (bridges and per-row rules below), but for the most part a rule compiles to Prisma and to SQL, the two targets json-rules already has.
 
 ## Compilability, part by part
 
 - **`{ rule }` (a condition)** → json-rules `toPrisma` / `toSql`. Reuse it; don't re-implement it.
 - **`__actor` inside a condition** → the actor is known when the query is built, so its fields become constants before compiling.
-- **`any` / `all`** → `OR` / `AND` of the compiled parts. Clean, because the algebra has no negation.
+- **`any` / `all`** → `OR` / `AND` of the compiled parts. Clean, because an exclusion carries its own `exists`.
 - **`true` / `false` / `null`** → `TRUE` / `FALSE`.
 - **string delegation** → recurse into the schema's rule for that action. Needs a compile-time cycle guard: a visited set on `resource:action`.
 - **role grants (the permix table)** → a grant on the whole resource is `TRUE`; grants on records are `id IN (...)`.
@@ -67,7 +67,7 @@ Why it has not been needed: permissions walk up, so "some member of some team of
 3. **Bridges** — accept the cross-map degradation (prefetch far ids / `check()`-fallback), since a bridged grant can't be one query. Where exactly does the compiler signal "this hop is not compilable" (like `toSql`'s `sql: null` + `error`)?
 4. **Per-record `permissionRules` overrides** — the row-level additive grants: do they compile (an `OR` with the row's stored rule) or stay eval-only? They're the one part that's data-dependent per row.
 5. **Cycle handling at compile time** vs. the eval's object-identity WeakMap.
-6. **Negation in schema rules.** Tentative ruling (Aron, 2026-10-31): schema rules may negate (e.g. "not your own login contact"); stored rules must be positive. "If we end up needing to make this a harder rule for the condition to Prisma chain, maybe we'll do it there." Decide when compiling: does a negated schema condition compile cleanly, or must schemas go positive too?
+6. **Negation in schema rules.** Settled in permissions 1.5.0: every rule, schema or stored, may exclude literal values beside an `exists` on the same field, and nothing else ([what a rule may exclude](../docs/claude/PERMISSIONS.md#what-a-rule-may-exclude)).
 
 ## Not in scope
 

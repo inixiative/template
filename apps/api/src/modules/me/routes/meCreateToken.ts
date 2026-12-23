@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates, feature:auth
  */
 
-import { createRoute, permissionsBodyRefinement } from '#/lib/routeTemplates';
+import { createRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 import {
@@ -18,7 +18,6 @@ export const meCreateTokenRoute = createRoute({
   submodel: Modules.token,
   skipId: true,
   submodelPermission: 'create',
-  bodyRefinement: permissionsBodyRefinement,
   bodySchema: tokenCreateBodySchema,
   responseSchema: tokenCreateResponseSchema,
   tags: [OpenApiTags.me, OpenApiTags.token],
