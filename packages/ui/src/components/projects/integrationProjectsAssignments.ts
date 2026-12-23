@@ -330,7 +330,8 @@ const buildNewProjectEntries = (
 const buildExistingProjectEntries = (
   updates: readonly ExistingProjectResourceUpdate[],
 ): IntegrationCreateManyProjectIntegrationsData['body'] =>
-  Object.entries(groupBy(updates, (item) => item.projectId)).map(
+  Array.from(
+    Map.groupBy(updates, (item) => item.projectId),
     ([projectId, projectIntegrationResources]) => ({
       projectId,
       projectIntegrationResources: projectIntegrationResources.map(
