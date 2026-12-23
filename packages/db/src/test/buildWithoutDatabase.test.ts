@@ -56,7 +56,7 @@ test('an ID alone or an unrelated parent cannot supply ancestor owner keys', asy
   await expect(buildToken(options, { integration })).rejects.toThrow('matching Integration');
 });
 
-test('source and target inject ancestor owner keys from their own parent even when both point to integrations', async () => {
+test('source and target receive ancestor owner keys from their own parent even when both point to integrations', async () => {
   const { entity: sourceIntegration } = await buildIntegration({
     ownerModel: 'User',
     userId: 'person',

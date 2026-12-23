@@ -449,4 +449,38 @@ describe('inquiryResourcePermissionFromParties through the real check, per inqui
       ).toBe(false);
     }
   });
+
+  it('changeEntitlements: reading an ancestor integration does not let a viewer send to a token they cannot read', async () => {
+    const viewer = await principal({ organization: 'viewer' });
+    const admin = await principal({ organization: 'admin' });
+    const orgIntegration = {
+      id: 'g1',
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      organization,
+    };
+    const tokenOfIntegration = {
+      id: 't1',
+      ownerModel: 'Integration',
+      integrationId: orgIntegration.id,
+      organizationId: organization.id,
+      organization,
+      integration: orgIntegration,
+    };
+    const toToken = {
+      type: 'changeEntitlements',
+      sourceModel: 'User',
+      sourceUserId: 'u1',
+      sourceUser: { id: 'u1' },
+      targetModel: 'Token',
+      targetTokenId: tokenOfIntegration.id,
+      targetToken: tokenOfIntegration,
+      targetIntegrationId: orgIntegration.id,
+      targetIntegration: orgIntegration,
+      targetOrganizationId: organization.id,
+      targetOrganization: organization,
+    };
+    expect(can(viewer, toToken, 'send')).toBe(false);
+    expect(can(admin, toToken, 'send')).toBe(true);
+  });
 });
