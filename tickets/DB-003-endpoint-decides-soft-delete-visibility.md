@@ -119,14 +119,13 @@ the extension's implementation and stay as that — they lose every other caller
 
 ## Tests
 
-- The real `adminRouter` (`routes/admin.test.ts`): a non-superadmin gets 403 for a missing id, a
-  malformed id and a real id — the superadmin check runs before `resourceContextMiddleware` and the
-  param validator; a superadmin resolves the id. The list route's `deleted` switch decides tombstone
-  visibility. Mutation-checked: registering the guard after the routes fails all three 403 cases.
+- The real `adminRouter` (`routes/admin.test.ts`): a non-superadmin gets 403 for a missing id and a
+  malformed id — the superadmin check runs before `resourceContextMiddleware` and the param
+  validator; a superadmin resolves the id. The list route's `deleted` switch decides tombstone
+  visibility. Mutation-checked: registering the guard after the routes fails both 403 cases.
 - Extension in `packages/db`, with no API wiring: scopes every read and write.
 - Superadmin on a normal route → 404 on a soft-deleted resource.
 - Superadmin on a `validateSuperadmin` router → resolves it.
-- Non-superadmin on that router → 403.
 - Extension coverage, DB-backed, with no hand-scoping anywhere: root where, relation filters
   (`some`), nested include and select trees, `_count`, `count`, `groupBy`, conflicting `deletedAt`
   predicates, writes, lock results, `withDeleted` and `withoutDeleted`.

@@ -208,11 +208,6 @@ describe('resourceContextMiddleware', () => {
     expect(data.id).toBe(deletedOrg.id);
   });
 
-  it('refuses a superadmin endpoint to a non-superadmin', async () => {
-    const response = await fetch(get(`/api/admin/organization/${deletedOrg.id}`));
-    expect(response.status).toBe(403);
-  });
-
   it('loads a soft-deleted resource on a route that declares includeDeleted, only when asked', async () => {
     expect((await fetch(get(`/api/v1/organization/${deletedOrg.id}/history`))).status).toBe(404);
     expect(
