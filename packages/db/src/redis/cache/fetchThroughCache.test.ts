@@ -359,7 +359,7 @@ describe('fetchThroughCache single-flight failure modes', () => {
 
     release();
     expect(await holder).toBe('holder');
-  }, 15_000);
+  });
 
   it('derives the ttl from the value when given a function', async () => {
     const key = cacheKey('user', 'ttl-fn');

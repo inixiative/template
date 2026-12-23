@@ -41,8 +41,9 @@
 | `@prisma/adapter-pg` | Postgres driver | Native pg adapter for Prisma |
 | `pg` | Postgres client | Connection pooling |
 | `prisma-zod-generator` | Zod schemas | Generates Zod from Prisma models |
-| `@inixiative/field-map` (`^0.1.1`) | The schema map: types, Prisma reader, own-property readers, JSON Schema reader, compile-time paths | `field-map generate` writes `prismaMap.gen.ts` (packages/db, in `db:generate`); every package reads the map through its readers, never a local copy of the field shape |
+| `@inixiative/field-map` (`^0.3.0`) | The schema map: types, Prisma reader, own-property readers, JSON Schema reader, compile-time paths | `field-map generate` writes `prismaMap.gen.ts` (packages/db, in `db:generate`); every package reads the map through its readers, never a local copy of the field shape |
 | `@inixiative/prisma-ddl` (`^0.4.0`) | Managed DDL | Extensions, check constraints, expression indexes and exclusion constraints, declared in `packages/db/prisma-ddl.config.ts`; its `prisma-ddl` command runs `db push` and the `migrate` commands |
+| `@inixiative/prisma-raw-where` (`^0.2.2`) | Raw SQL filters | Puts an operator Prisma lacks (trigram `%` and `<%`) inside a Prisma `where`, with its values as parameters |
 | `@inixiative/globals` (`^0.1.0`) | Shared settings store | Peer dependency of `@inixiative/prisma-ddl` |
 
 ---

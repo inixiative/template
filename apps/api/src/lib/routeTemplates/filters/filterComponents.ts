@@ -6,11 +6,15 @@
  */
 
 import { z } from '@hono/zod-openapi';
+import { own } from '@inixiative/field-map';
 import type { FieldMapEntry } from '@inixiative/json-rules';
 import {
   FIELD_REFERENCE_TOKEN_PATTERN,
+  FUZZY_OPERATOR,
   isBracketFieldReference,
   isValidFieldReferenceToken,
+  MAX_FUZZY_FILTERS,
+  MAX_FUZZY_TERM_LENGTH,
 } from '@template/shared/bracketQuery';
 import { mapValues, some } from 'lodash-es';
 import {
@@ -70,7 +74,15 @@ const valueSchema = (
   return z.string();
 };
 
+const FUZZY_TERM_SCHEMA = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_FUZZY_TERM_LENGTH)
+  .describe(`A request may hold ${MAX_FUZZY_FILTERS} fuzzy filter, across every field.`);
+
 const operandSchema = (operand: OperatorOperand, fieldValue: z.ZodTypeAny): z.ZodTypeAny => {
+  if (operand.valueKind === 'fuzzyTerm') return FUZZY_TERM_SCHEMA;
   const elementSchema = operand.valueKind === 'boolean' ? z.boolean() : fieldValue;
   const body =
     operand.cardinality === 'many'
@@ -93,29 +105,37 @@ const operatorObjectSchema = (capability: OperatorFieldFilterCapability): z.ZodT
       (value) => some(value, (val, key) => key !== 'mode' && val !== undefined),
       'Filter requires at least one operator',
     );
-  return capability.acceptsMode
-    ? objectSchema.refine(
-        (value) => !(value.mode !== undefined && some(value, isBracketFieldReference)),
-        "Field reference does not support 'mode'",
-      )
-    : objectSchema;
+  if (!capability.acceptsMode) return objectSchema;
+  const modeCheckedSchema = objectSchema.refine(
+    (value) => !(value.mode !== undefined && some(value, isBracketFieldReference)),
+    "Field reference does not support 'mode'",
+  );
+  if (!own(capability.operators, FUZZY_OPERATOR)) return modeCheckedSchema;
+  return modeCheckedSchema.refine(
+    (value) => value.mode !== 'default' || value[FUZZY_OPERATOR] === undefined,
+    `'${FUZZY_OPERATOR}' is always case-insensitive`,
+  );
 };
 
 // One lazy cache of named `<Type>[Nullable|List]Filter` $refs. Narrowed enums stay inline
 // because their allowed value set varies per route.
 const __filterComponents = new Map<string, z.ZodTypeAny>();
 
-const componentNameFor = (entry: FieldMapEntry): string | undefined => {
+const componentNameFor = (
+  entry: FieldMapEntry,
+  capability: OperatorFieldFilterCapability,
+): string | undefined => {
   if (entry.kind !== 'scalar') return undefined;
   if (entry.isList) return `${entry.type}ListFilter`;
-  return entry.isRequired ? `${entry.type}Filter` : `${entry.type}NullableFilter`;
+  const fuzzy = own(capability.operators, FUZZY_OPERATOR) ? 'Fuzzy' : '';
+  return `${fuzzy}${entry.type}${entry.isRequired ? '' : 'Nullable'}Filter`;
 };
 
 const operatorFilterSchema = (
   entry: FieldMapEntry,
   capability: OperatorFieldFilterCapability,
 ): z.ZodTypeAny => {
-  const componentName = componentNameFor(entry);
+  const componentName = componentNameFor(entry, capability);
   if (!componentName) return operatorObjectSchema(capability);
   const cached = __filterComponents.get(componentName);
   if (cached) return cached;
@@ -125,8 +145,11 @@ const operatorFilterSchema = (
 };
 
 // Mechanical Zod emitter over `fieldFilterCapability`: zero domain rules live here.
-export const leafFilterSchema = (entry: FieldMapEntry): z.ZodType | undefined => {
-  const capability = fieldFilterCapability(entry);
+export const leafFilterSchema = (
+  entry: FieldMapEntry,
+  options: { trigramIndexed: boolean },
+): z.ZodType | undefined => {
+  const capability = fieldFilterCapability(entry, options);
   if (!capability) return undefined;
   const filter =
     capability.kind === 'json' ? jsonFilterSchema : operatorFilterSchema(entry, capability);
