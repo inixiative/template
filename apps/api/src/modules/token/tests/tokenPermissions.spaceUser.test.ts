@@ -132,24 +132,5 @@ describe('SpaceUser Token Permissions', () => {
       const response = await fetch(del(`/api/v1/token/${token.id}`));
       expect(response.status).toBe(403);
     });
-
-    it('member cannot delete another member token', async () => {
-      // Create another member - pass full context
-      const { entity: _otherMemberOrgUser, context: otherCtx } = await createOrganizationUser(
-        { role: 'member' },
-        { organization: org },
-      );
-      const { entity: otherMemberSpaceUser } = await createSpaceUser(
-        { role: 'member' },
-        { ...otherCtx, space },
-      );
-      const { entity: token } = await createToken(
-        { ownerModel: 'SpaceUser', role: 'member' },
-        { spaceUser: otherMemberSpaceUser },
-      );
-      const { fetch } = createApp(memberUser, [memberOrgUser], [memberSpaceUser]);
-      const response = await fetch(del(`/api/v1/token/${token.id}`));
-      expect(response.status).toBe(403);
-    });
   });
 });

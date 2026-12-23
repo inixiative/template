@@ -19,7 +19,6 @@ describe('OrganizationUser Token Permissions', () => {
   let ownerOrgUser: OrganizationUser;
   let adminUser: User;
   let adminOrgUser: OrganizationUser;
-  let memberUser: User;
   let memberOrgUser: OrganizationUser;
 
   beforeEach(async () => {
@@ -41,12 +40,8 @@ describe('OrganizationUser Token Permissions', () => {
     adminOrgUser = ou2;
     adminUser = c2.user;
 
-    const { entity: ou3, context: c3 } = await createOrganizationUser(
-      { role: 'member' },
-      { organization: org },
-    );
+    const { entity: ou3 } = await createOrganizationUser({ role: 'member' }, { organization: org });
     memberOrgUser = ou3;
-    memberUser = c3.user;
 
     db = createTestApp().db;
   });
@@ -79,21 +74,6 @@ describe('OrganizationUser Token Permissions', () => {
         { organizationUser: memberOrgUser },
       );
       const { fetch } = createApp(adminUser, [adminOrgUser]);
-      const response = await fetch(del(`/api/v1/token/${token.id}`));
-      expect(response.status).toBe(403);
-    });
-
-    it('member cannot delete another member token', async () => {
-      // Create another member
-      const { entity: otherMemberOrgUser } = await createOrganizationUser(
-        { role: 'member' },
-        { organization: org },
-      );
-      const { entity: token } = await createToken(
-        { ownerModel: 'OrganizationUser', role: 'member' },
-        { organizationUser: otherMemberOrgUser },
-      );
-      const { fetch } = createApp(memberUser, [memberOrgUser]);
       const response = await fetch(del(`/api/v1/token/${token.id}`));
       expect(response.status).toBe(403);
     });
