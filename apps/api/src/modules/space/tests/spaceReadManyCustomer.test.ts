@@ -54,7 +54,7 @@ describe('GET /api/v1/space/:id/customers', () => {
     await cleanupTouchedTables(testDb);
   });
 
-  it("returns the space's user and organization customers", async () => {
+  it("returns the space's user and organization customers, and no other space's", async () => {
     const { entity: customerUser } = await createUser();
     const { entity: customerOrg } = await createOrganizationUser({ role: 'owner' });
     await createCustomerRelationship({
@@ -68,6 +68,13 @@ describe('GET /api/v1/space/:id/customers', () => {
       customerOrganizationId: customerOrg.organizationId,
       providerModel: 'Space',
       providerSpaceId: space.id,
+    });
+    const { entity: otherSpace } = await createSpace({}, { organization: org });
+    await createCustomerRelationship({
+      customerModel: 'User',
+      customerUserId: customerUser.id,
+      providerModel: 'Space',
+      providerSpaceId: otherSpace.id,
     });
 
     const response = await fetch(get(`/api/v1/space/${space.id}/customers`));
