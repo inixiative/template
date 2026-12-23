@@ -611,7 +611,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('rejects non-whitelisted relation paths', () => {
+    it('rejects relation paths the lens does not show', () => {
       expect(() =>
         searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['email'] } },
@@ -649,7 +649,7 @@ describe('searchToPrismaWhere', () => {
   });
 
   describe('allowAnyField (superadmin)', () => {
-    it('allows fields not in picks when bypass is on', () => {
+    it('lets allowAnyField name a field the lens does not pick', () => {
       const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: [] } },
         searchFields: { name: 'aron', platformRole: 'user' },
@@ -660,7 +660,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it("still validates operators per kind — bypass doesn't loosen kind rules", () => {
+    it('still validates operators per kind: allowAnyField does not loosen them', () => {
       expect(() =>
         searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: [] } },
@@ -791,7 +791,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('leaves explicit searchFields on the full lens whitelist, so relation filters still work', () => {
+    it('leaves a specific search every searchable path, relations included', () => {
       const result = searchToPrismaWhere({
         filterLens: WITH_TO_MANY,
         search: 'greg',
@@ -806,7 +806,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('an empty searchPaths disables free-text search entirely', () => {
+    it('an empty searchPaths disables broad search entirely', () => {
       expect(
         searchToPrismaWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: [] }),
       ).toEqual({});
@@ -856,7 +856,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('orders children by index, not by key insertion', () => {
+    it('orders groups by number, not by key insertion', () => {
       const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { AND: { 10: { name: 'ten' }, 2: { name: 'two' } } },
@@ -892,7 +892,7 @@ describe('searchToPrismaWhere', () => {
       expect(result).toEqual({ AND: [{ name: { contains: 'aron' } }] });
     });
 
-    it('still enforces the whitelist inside a child', () => {
+    it('still allows only searchable fields inside a group', () => {
       expect(() =>
         searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
@@ -901,7 +901,7 @@ describe('searchToPrismaWhere', () => {
       ).toThrow(/not searchable/);
     });
 
-    it('400s when children are not indexed', () => {
+    it('400s when groups are not numbered', () => {
       expect(() =>
         searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
@@ -1024,7 +1024,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('still enforces the whitelist inside an OR arm', () => {
+    it('still allows only searchable fields inside an OR group', () => {
       expect(() =>
         searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
@@ -1033,7 +1033,7 @@ describe('searchToPrismaWhere', () => {
       ).toThrow(/not searchable/);
     });
 
-    it('names OR in the indexed-children error', () => {
+    it('names OR in the numbered-groups error', () => {
       expect(() =>
         searchToPrismaWhere({
           filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },

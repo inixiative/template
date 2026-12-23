@@ -78,6 +78,6 @@ export const bracketFieldReferenceToPrismaFieldReference = (
     db.delegate(model).fields as Record<string, unknown>,
     targetFieldName,
   );
-  // why: Prisma 7's scalar `not` takes a nested filter (`{ equals: <prismaFieldReference> }`), not a bare FieldRef.
+  // why: Prisma 7's scalar `not` takes nested operators (`{ equals: <prismaFieldReference> }`), not a bare FieldRef.
   return operator === 'not' ? { equals: prismaFieldReference } : prismaFieldReference;
 };

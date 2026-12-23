@@ -32,7 +32,7 @@ export const prismaOperatorsToWheresPrismaAccepts = (
     ];
   }
 
-  // why: Prisma 7 list filters accept at most one operator per object.
+  // why: Prisma 7 takes one operator per object on a list field.
   if (field.isList) return map(rest, (value, operator) => ({ [name]: { [operator]: value } }));
 
   return [...leafWheres, { [name]: rest }];

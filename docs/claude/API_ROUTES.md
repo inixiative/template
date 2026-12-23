@@ -509,14 +509,14 @@ GET /api/v1/organizations?search=acme
 ```typescript
 const { data, pagination } = await paginate(c, db.user, { searchPaths: ['name', 'email'] });
 ```
-`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables broad search. Explicit `searchFields` filters keep the full lens whitelist.
+`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables broad search. Explicit `searchFields` still reach every searchable path.
 
 **Specific search** — bracket notation per field:
 ```
 GET /api/v1/organizations?searchFields[name]=acme&searchFields[slug]=corp
 ```
 
-**Prisma operators** — nested brackets:
+**Bracket operators** — nested brackets:
 ```
 # Text operators
 GET /api/v1/users?searchFields[email][contains]=@example.com
@@ -545,7 +545,7 @@ GET /api/v1/users?searchFields[OR][0][posts][some][status]=published&searchField
 # Nested: verified, and either published or pinned
 GET /api/v1/users?searchFields[AND][0][verified][:]=true&searchFields[AND][1][OR][0][posts][some][status]=published&searchFields[AND][1][OR][1][posts][some][pinned][:]=true
 ```
-Indices are required — repeated keys merge, so siblings need them to stay distinct. A combinator names no field, so it does not lengthen the field path a group's leaves resolve against, and the per-field whitelist still applies inside each group. It does count as a level against the max-10 nesting guard. Capped at 25 groups each: every group can carry its own relation subqueries.
+Indices are required — repeated keys merge, so siblings need them to stay distinct. A combinator names no field, so it does not lengthen the field path a group's leaves resolve against, and only searchable fields are allowed inside each group. It does count as a level against the max-10 nesting guard. Capped at 25 groups each: every group can carry its own relation subqueries.
 
 The two combinators differ in one place. `AND` is associative with the enclosing `AND`, so its groups flatten into it. `OR` is not, so it stays one condition whose arms are each group's own leaves AND'd together. Nest them freely on the wire; the typed `searchFields` schema advertises only one level, because each advertised level multiplies the inlined shape across every read route's OpenAPI doc.
 

@@ -760,7 +760,7 @@ Three words name the pieces:
 | `relationQueryToPrismaWhere` | A relation: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
 | `fieldQueryToPrismaWheres` | A field. `name=x` is short for the field's default operator. |
 | `bracketOperatorsToPrismaOperators` | Checks each operator against `fieldFilterCapability` and converts its value. `bracketJsonOperatorsToPrismaOperators` does it for a Json field. |
-| `prismaOperatorsToWheresPrismaAccepts` | Puts the operators under the field's name, rewriting the three combinations Prisma refuses (below). |
+| `prismaOperatorsToWheresPrismaAccepts` | Puts the operators under the field's name, rewriting the three shapes Prisma refuses (below). |
 
 One operator's value:
 
@@ -780,7 +780,7 @@ What Prisma refuses in one object, and what is sent instead:
 | two operators on a list field | `[{ tags: { has: 'a' } }, { tags: { hasSome: ['b', 'c'] } }]` |
 
 - Every mistake in the request is a 400.
-- `orNullFields` lists fields whose filters also let NULL through (an inquiry that never expires passes `expiresAt[gte]`).
+- `orNullFields` lists fields where a specific search also lets NULL through (an inquiry that never expires passes `expiresAt[gte]`).
 - The lens's own `where` clauses are not applied here: `applyFilterLensWheresToPrismaWhere` adds them to the finished query.
 
 ### Soft-delete read scoping
