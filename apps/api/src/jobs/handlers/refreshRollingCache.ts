@@ -4,7 +4,7 @@
  * @partOf primitive:jobs, primitive:caching
  * @uses infrastructure:redis
  */
-import { redisClient, rollingCacheByNameOrThrow } from '@template/db';
+import { redisClient, rollingCacheByName } from '@template/db';
 import { makeSingletonJob } from '#/jobs/makeSingletonJob';
 import { rollingCacheTimerKey } from '#/jobs/rollingCacheTimerKey';
 
@@ -28,12 +28,12 @@ export type RefreshRollingCachePayload = { name: string };
 // each tick's enqueue is a no-op, and the next pass starts on the first tick after it closes. A leaf
 // that fails all its retries keeps its last good value and still lets the branch close
 // (enqueueChildJob sets `ignoreDependencyOnFailure`); the next pass tries it again. An unregistered
-// name throws (rollingCacheByNameOrThrow).
+// name throws (rollingCacheByName).
 export const refreshRollingCache = makeSingletonJob<RefreshRollingCachePayload>(
   {
     stages: [
       async (ctx, { name }) => {
-        const rollingCache = rollingCacheByNameOrThrow(name);
+        const rollingCache = rollingCacheByName(name);
         const targets = await rollingCache.targets();
         await ctx.enqueueChildJobs(
           'refreshRollingCacheTarget',

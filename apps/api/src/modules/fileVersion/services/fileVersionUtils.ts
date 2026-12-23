@@ -18,7 +18,7 @@ export type PublicFileVersion = Omit<FileVersion, 'key'>;
 export const omitFileVersionKey = (fileVersion: FileVersion): PublicFileVersion =>
   omit(fileVersion, 'key');
 
-export const fetchArtifactMinimumReadableVersionOrThrow = async (
+export const fetchArtifactMinimumReadableVersion = async (
   permix: Permix,
   artifact: Artifact,
 ): Promise<number> => {
@@ -37,12 +37,12 @@ export const validateFileVersionReadable = async (
   validateArtifactPermissionFromVersion(permix, hydrated, version);
 };
 
-export const fetchReadableFileVersionByIdOrThrow = async (
+export const fetchReadableFileVersionById = async (
   permix: Permix,
   artifact: Artifact,
   fileVersionId: string,
 ): Promise<FileVersion> => {
-  const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(permix, artifact);
+  const minimumReadableVersion = await fetchArtifactMinimumReadableVersion(permix, artifact);
   const row = await db.fileVersion.findUnique({ where: { id: fileVersionId } });
   if (!row || row.artifactId !== artifact.id) {
     throw makeError({ status: 404, message: 'File version not found' });

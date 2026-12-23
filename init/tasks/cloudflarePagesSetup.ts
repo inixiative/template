@@ -6,7 +6,7 @@ import {
   infisicalOperations,
   makeBearerClient,
 } from '@inixiative/infra';
-import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { fetchSecret } from '../api/fetchSecret';
 import { infisicalClient } from '../api/infisicalClient';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
@@ -196,7 +196,7 @@ const fetchEnvVars = async (
   // FE apps need it to call the backend.
   if (!result.VITE_API_URL) {
     try {
-      const apiUrl = await fetchSecretOrThrow('API_URL', {
+      const apiUrl = await fetchSecret('API_URL', {
         projectId,
         environment: env,
         path: '/api',

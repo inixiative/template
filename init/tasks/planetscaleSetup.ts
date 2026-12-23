@@ -28,7 +28,7 @@ const initPrismaMigrationTable = async (connectionString: string): Promise<void>
   }
 };
 
-import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { fetchSecret } from '../api/fetchSecret';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
 import {
@@ -165,7 +165,7 @@ export const setupPlanetScale = async (
     }
 
     // why: a role's password is shown once, so creating it and storing its URL are one step.
-    const createRoleConnectionUrlOrThrow = async (branch: string, roleName: string) => {
+    const createRoleConnectionUrl = async (branch: string, roleName: string) => {
       const role = await createPlanetScaleRoleWhenBranchReady(planetscale, {
         organization,
         database: databaseName,
@@ -180,7 +180,7 @@ export const setupPlanetScale = async (
 
     if (!(await isComplete('planetscale', 'storeProdConnectionString'))) {
       await onStepComplete?.('Creating production role...');
-      const prodConnectionString = await createRoleConnectionUrlOrThrow(
+      const prodConnectionString = await createRoleConnectionUrl(
         'prod',
         `${configProjectName}-production-init`,
       );
@@ -200,7 +200,7 @@ export const setupPlanetScale = async (
 
     if (!(await isComplete('planetscale', 'storeStagingConnectionString'))) {
       await onStepComplete?.('Creating staging role...');
-      const stagingConnectionString = await createRoleConnectionUrlOrThrow(
+      const stagingConnectionString = await createRoleConnectionUrl(
         'staging',
         `${configProjectName}-staging-init`,
       );
@@ -223,7 +223,7 @@ export const setupPlanetScale = async (
       try {
         // Fetch connection strings from Infisical (source of truth)
         await onStepComplete?.('Fetching prod connection string from Infisical...');
-        const prodConnectionString = await fetchSecretOrThrow('DATABASE_URL', {
+        const prodConnectionString = await fetchSecret('DATABASE_URL', {
           projectId: infisicalProjectId,
           environment: 'prod',
           path: '/api',
@@ -242,7 +242,7 @@ export const setupPlanetScale = async (
     if (!(await isComplete('planetscale', 'initStagingMigrationTable'))) {
       try {
         await onStepComplete?.('Fetching staging connection string from Infisical...');
-        const stagingConnectionString = await fetchSecretOrThrow('DATABASE_URL', {
+        const stagingConnectionString = await fetchSecret('DATABASE_URL', {
           projectId: infisicalProjectId,
           environment: 'staging',
           path: '/api',
@@ -271,13 +271,13 @@ export const setupPlanetScale = async (
     // Suppressed for TUI: console.log(`   • Configure Render/Vercel to use these connections\n`);
 
     // Fetch connection strings from Infisical (source of truth)
-    const prodConnectionString = await fetchSecretOrThrow('DATABASE_URL', {
+    const prodConnectionString = await fetchSecret('DATABASE_URL', {
       projectId: infisicalProjectId,
       environment: 'prod',
       path: '/api',
     });
 
-    const stagingConnectionString = await fetchSecretOrThrow('DATABASE_URL', {
+    const stagingConnectionString = await fetchSecret('DATABASE_URL', {
       projectId: infisicalProjectId,
       environment: 'staging',
       path: '/api',

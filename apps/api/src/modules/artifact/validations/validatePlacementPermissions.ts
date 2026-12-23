@@ -16,7 +16,7 @@ import {
   type PlacementAccessInput,
   resolvePlacementAccess,
 } from '#/modules/artifact/validations/validatePlacementAccess';
-import { fetchArtifactMinimumReadableVersionOrThrow } from '#/modules/fileVersion/services/fileVersionUtils';
+import { fetchArtifactMinimumReadableVersion } from '#/modules/fileVersion/services/fileVersionUtils';
 
 const placementWidensEffectiveAccess = (
   container: Artifact,
@@ -56,10 +56,7 @@ export const validatePlacementPermissions = async (
   if (!sameOwner && mode === 'delete') return;
   await validateRecordPermission(permix, 'artifact', artifact, sameOwner ? 'manage' : 'read');
   if (sameOwner && mode !== 'delete' && placementWidensEffectiveAccess(container, mode, access)) {
-    const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(
-      permix,
-      artifact,
-    );
+    const minimumReadableVersion = await fetchArtifactMinimumReadableVersion(permix, artifact);
     if (minimumReadableVersion > 1) throw makeError({ status: 403, message: 'Forbidden' });
   }
 };
