@@ -5,7 +5,7 @@
  * @uses none
  */
 
-import { ownerAxisField } from '@template/db/registries/carriedOwnerKeys';
+import { ownerAxisField } from '@template/db/registries/ancestorOwnerKeys';
 import {
   type PolymorphicAxis,
   polymorphismConfigForModel,

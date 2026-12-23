@@ -45,13 +45,13 @@
   - [Redis Locks Held Until the Transaction Ends](#redis-locks-held-until-the-transaction-ends)
   - [Row Locks and Create-If-Missing](#row-locks-and-create-if-missing)
 - [Query Building Utilities](#query-building-utilities)
-  - [buildWhereClause](#buildwhereclause)
+  - [searchToPrismaWhere](#searchtoprismawhere)
   - [Soft-delete read scoping](#soft-delete-read-scoping)
   - [Soft-delete cascade: every child is classified](#soft-delete-cascade-every-child-is-classified)
   - [Path Notation Utilities](#path-notation-utilities)
 - [False Polymorphism](#false-polymorphism)
   - [Special Owner Values (No FK)](#special-owner-values-no-fk)
-  - [Carried Owner Keys](#carried-owner-keys)
+  - [Ancestor Owner Keys](#ancestor-owner-keys)
   - [Back-Relations Over Shared Key Columns](#back-relations-over-shared-key-columns)
 - [Entitlement](#entitlement)
   - [Tokens](#tokens)
@@ -384,7 +384,7 @@ A searchable String column (one the route's filter lens lets callers filter) tha
 @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
 ```
 
-There is no list to keep beside the schema: field-map records each index's `type` and each column's `ops` in `prismaMap`, and `hasTrigramIndex(model, field)` (`packages/db/src/utils/hasTrigramIndex.ts`) reads them. `fieldFilterCapability(field, { trigramIndexed })` (`apps/api/src/lib/prisma/fieldFilterCapability.ts`) adds `fuzzy` for such a column, so the where-builder and the OpenAPI filter (`FuzzyStringFilter`, `FuzzyStringNullableFilter`) follow the same answer. The `db:verify` test in `packages/db/src/test/trigramIndexes.test.ts` proves the database holds the declared indexes.
+There is no list to keep beside the schema: field-map records each index's `type` and each column's `ops` in `prismaMap`, and `hasTrigramIndex(model, field)` (`packages/db/src/utils/hasTrigramIndex.ts`) reads them. `fieldFilterCapability(model, name, field)` (`apps/api/src/lib/prisma/fieldFilterCapability.ts`) adds `fuzzy` for such a column, so the where-builder and the OpenAPI filter (`FuzzyStringFilter`, `FuzzyStringNullableFilter`) follow the same answer. The `db:verify` test in `packages/db/src/test/trigramIndexes.test.ts` proves the database holds the declared indexes.
 
 `packages/db/src/client.ts` configures the client via `withRawWhere` from `@inixiative/prisma-raw-where`, and `fuzzyFieldFilter` (`packages/db/src/utils/fuzzyFieldFilter.ts`) compiles `fuzzy` into Postgres's word similarity (`<%`) on a column with a trigram index. `cursorPaginate` fingerprints raw-where leaves via `fingerprintRawWhereLeaves` before computing `stableHash`, keeping cursor validation deterministic without weakening per-call ephemeral wire capabilities.
 
@@ -710,53 +710,78 @@ Prefer complete rows when reading data. Use `include: { organization: true }` wh
 
 Located in `apps/api/src/lib/prisma/`.
 
-### buildWhereClause
+### searchToPrismaWhere
 
-Constructs Prisma `where` clauses with search support:
+`searchToPrismaWhere` (`apps/api/src/lib/prisma/searchToPrismaWhere.ts`) turns a list request's search into one Prisma `where`: the simple search (`?search=`) and the advanced search (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
 
 ```typescript
-import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
-
-const where = buildWhereClause({
-  search: 'john',                        // Simple search string
-  searchFields: { email: 'example.com' }, // Field-specific search
-  searchableFields: ['name', 'email', 'user.email'],
-  filters: { deletedAt: null },          // Additional filters
+searchToPrismaWhere({
+  filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
+  search: 'phil smith',
+  searchFields: { email: { endsWith: '@acme.com' } },
 });
-
-const users = await db.user.findMany({ where });
+// { AND: [
+//   { OR: [{ email: { contains: 'phil', mode: 'insensitive' } }, { name: { contains: 'phil', … } }] },
+//   { OR: [{ email: { contains: 'smith', mode: 'insensitive' } }, { name: { contains: 'smith', … } }] },
+//   { email: { endsWith: '@acme.com' } },
+// ] }
 ```
 
-**What it does:**
-1. Applies `search` across all `searchableFields` (case-insensitive `contains`, OR logic)
-2. Applies `searchFields` to individual fields (case-sensitive; a bare String value is `contains`; pass `mode: 'insensitive'` to opt in), AND logic with search
-3. Rejects an enum value the lens doesn't allow (an `enumOmits`/`enumPicks` value, or one outside the enum) with a 400 naming the valid values, for a bare value and for every operator value
-4. Escapes LIKE metacharacters (`%`, `_`, `\`) in `contains` / `startsWith` / `endsWith`, an insensitive `equals` / `not`, Json `string_*`, and the `search` term, so a value matches only itself
-5. Merges with `filters` object
-6. Returns combined `where` clause
+There are two kinds of search, each with its own folder in `searchToPrismaWhere/`:
 
-**Security:** Uses `isValidPathNotation()` to prevent injection attacks on nested field paths.
+- **Simple search** (`?search=phil smith`): look for each word in every searchable field.
+- **Advanced search** (`?searchFields[name][contains]=phil`): ask for this operator on this field.
 
-**Example output:**
-```typescript
-buildWhereClause({
-  search: 'test',
-  searchableFields: ['name', 'email'],
-  filters: { deletedAt: null }
-});
-// Returns:
-// {
-//   AND: [
-//     { deletedAt: null },
-//     { OR: [
-//       { name: { contains: 'test', mode: 'insensitive' } },
-//       { email: { contains: 'test', mode: 'insensitive' } }
-//     ]}
-//   ]
-// }
-```
+Three words name the pieces:
 
-> The explicit `deletedAt: null` above is no longer required — see Soft-delete read scoping below.
+| Word | Means | Example |
+|---|---|---|
+| query | What the request sent, unchecked. A bracket query holds combinator, relation and field queries. | `{ name: { contains: 'phil' } }` |
+| operators | What is asked of one field. Bracket operators come from the request; Prisma operators are checked and converted. | `{ contains: 'phil' }` |
+| where | A condition on the whole record, keyed by field. A list of wheres is ANDed. | `{ name: { contains: 'phil' } }` |
+
+A function named "something to Prisma something" (`bracketOperatorsToPrismaOperators`) takes a piece of the request and returns the matching piece of Prisma. `PrismaOperators` and `PrismaWhere` are types.
+
+`simpleSearch/`:
+
+| Step | Job |
+|---|---|
+| `searchTextToPrismaWheres` | One where per word: the word must appear in one of the lens's searchable fields. `searchPaths` narrows which. |
+| `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
+| `nestPrismaOperatorsUnderPath` | Puts those operators at `organization.name`, crossing a to-many relation with `some`. |
+
+`advancedSearch/`:
+
+| Step | Job |
+|---|---|
+| `bracketQueryToPrismaWheres` | Walks the query name by name. A name is `AND`/`OR`, a relation, or a field. |
+| `combinatorQueryToBracketQueries` | `AND`/`OR`: its numbered groups, each a bracket query of its own. |
+| `validateSearchableField` | Looks a relation or field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
+| `relationQueryToPrismaWhere` | A relation: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
+| `fieldQueryToPrismaWheres` | A field. `name=x` is short for the field's default operator. |
+| `bracketOperatorsToPrismaOperators` | Checks each operator against `fieldFilterCapability` and converts its value. `bracketJsonOperatorsToPrismaOperators` does it for a Json field. |
+| `prismaOperatorsToWheresPrismaAccepts` | Puts the operators under the field's name, rewriting the three shapes Prisma refuses (below). |
+
+One operator's value:
+
+| Step | Job |
+|---|---|
+| `coerceValueForField` | URL text to the field's type (`coerceValueToScalarType`), or a check that the enum allows it. |
+| `escapeLikePatternIfOperatorUsesLike` | Makes `%`, `_` and `\` match only themselves. |
+| `bracketFieldReferenceToPrismaFieldReference` | `[@]`: another field on the same record. |
+| `fuzzyTermToRawWhereLeaf` | `fuzzy`, which Prisma has no operator for: a `@inixiative/prisma-raw-where` leaf. A fuzzy term is matched whole, so it may hold several words. |
+
+What Prisma refuses in one object, and what is sent instead:
+
+| Asked for | Sent |
+|---|---|
+| `fuzzy` beside another operator | `[{ name: <raw where leaf> }, { name: { startsWith: 'A' } }]` |
+| a NULL inside `in` | `{ OR: [{ name: { in: ['a'] } }, { name: null }] }` |
+| two operators on a list field | `[{ tags: { has: 'a' } }, { tags: { hasSome: ['b', 'c'] } }]` |
+
+- Every mistake in the request is a 400.
+- `orNullFields` lists fields where an advanced search also lets NULL through (an inquiry that never expires passes `expiresAt[gte]`).
+- The lens's own `where` clauses are not applied here: `applyFilterLensWheresToPrismaWhere` adds them to the finished query.
 
 ### Soft-delete read scoping
 
@@ -803,9 +828,8 @@ isValidPathNotation('_private.field');    // false (starts with underscore)
 ```
 
 **Use cases:**
-- Dynamic orderBy from query params
-- Dynamic search fields from user input
-- Nested filtering without SQL injection risk
+- `orderBy` from query params (`buildNestedPath`)
+- Paths in batch interpolation (`isValidPathNotation`)
 
 **Security limits:**
 - Max depth: 5 levels (configurable via `MAX_PATH_DEPTH`)
@@ -813,19 +837,6 @@ isValidPathNotation('_private.field');    // false (starts with underscore)
 - No consecutive dots
 - No leading/trailing dots
 - No underscore prefixes (prevents access to internal fields)
-
-**Integration with buildWhereClause:**
-```typescript
-// Safe nested field search
-const where = buildWhereClause({
-  searchFields: {
-    'user.email': 'example.com',
-    'organization.name': 'acme'
-  },
-  searchableFields: ['name', 'user.email', 'organization.name']
-});
-// Automatically uses buildNestedPath internally
-```
 
 ---
 
@@ -884,13 +895,13 @@ enum EmailOwnerModel {
 2. Admin override (if super admin has customized)
 3. Default (seeded baseline)
 
-### Carried Owner Keys
+### Ancestor Owner Keys
 
-An axis can list values in `carriesOwnerKeysOf`: a row whose axis names one of those records carries that record's own owner keys beside its own. This is about where a row is filed, not about authority: Project is listed though it is no permission delegate (those are `DELEGATE_MODELS`, PERMISSIONS.md). A Token with `ownerModel: Integration` requires `integrationId` and also carries its integration's `userId` / `organizationId` / `spaceId`, so tenancy scans stay plain column filters. Every arm of an owner axis, or of an axis that already carries keys, that names a record with an owner of its own must be listed (`packages/db/src/registries/carriedOwnerKeys.test.ts`, Aron 2026-11-19), so a row filed under such a record always carries its whole owner chain. The `falsePolymorphism:carriedOwnerKeys` hook copies them from that record on create and upsert through `carryOwnerKeys`, which the test factory also calls, so the two never disagree; the write rule neither requires nor forbids them, and request bodies never carry them.
+Every `ownerModel` axis injects ancestor owner keys intrinsically, and a non-owner filing axis (such as `Inquiry`'s `sourceModel` and `targetModel`) opts in with `injectAncestorOwnerKeys: true`: whenever the axis names a model that has an `ownerModel` axis of its own, the row receives that record's owner keys beside its own (`axisInjectsAncestorOwnerKeys` / `ancestorOwnerKeyArms`). This is about where a row is filed, not about authority: Project receives ancestor keys on `Inquiry` though it is no permission delegate (those are `DELEGATE_MODELS`, PERMISSIONS.md), whereas pointer/reference axes like `Entitlement.sourceModel` and `TagAttachment.resourceModel` leave the flag off (`Setting.resourceModel` is not yet opted in pending `ProjectIntegration` parent-edge resolution and backfill). A Token with `ownerModel: Integration` requires `integrationId` and also receives its integration's `userId` / `organizationId` / `spaceId`, so tenancy scans stay plain column filters. `packages/db/src/registries/ancestorOwnerKeys.test.ts` (Aron, 2026-11-19) verifies that every owned arm on an injecting axis maps every column of its target's `ownerModel` axis and has no cycles. The `falsePolymorphism:ancestorOwnerKeys` hook injects them from that record on create and upsert through `injectAncestorOwnerKeys`, which the test factory and `validatePseudoRecordsPermission` (used by submodel and deferred-create permission validators) also call, so those paths inject the same ancestor owner keys for active parents (persisted writes also resolve soft-deleted parents via `db.withDeleted`); the write rule neither requires nor forbids them, and request bodies never supply them.
 
-The parent's keys come from its `ownerModel` axis, and the chain needs no config: the record already holds what its own axis carried, so one copy brings the whole chain (a token gives an inquiry its integration and that integration's owner). Which column holds which parent key is read from the Prisma relations, never from column names (`packages/db/src/registries/carriedOwnerKeys.ts`, through `polymorphicArmColumns` in `packages/db/src/utils/polymorphicArmKeys.ts`): for each owner kind both axes point at, the arm relations name the same field of that kind's row (`Token.space` on `organizationId` + `spaceId`, `Inquiry.targetSpace` on `targetOrganizationId` + `targetSpaceId`), so those columns pair. `wherePolymorphicSideIsOneOf(model, side, [{ ownerKeys }])` (`packages/db/src/registries/wherePolymorphicSideIsOneOf.ts`) is "this owner's rows, and those of what it holds" as one flat filter on those columns, the owner given by the models it is keyed on (`{ Organization: id, Space: null, User: null }`); the inquiry lists use it, since an inquiry is not a submodel and has no permission placement. A submodel's list under an owner uses `submodelOwnerWhere` instead, the same placement its permission check made, so the list and the check can't drift (PERMISSIONS.md § Lists under an owner).
+The parent's keys come from its `ownerModel` axis, and the chain needs no config: the record already holds what its own axis injected, so one pass brings the whole chain (a token gives an inquiry its integration and that integration's owner). Which column receives which parent key is read from the Prisma relations, never from column names (`packages/db/src/registries/ancestorOwnerKeys.ts`, through `polymorphicArmColumns` in `packages/db/src/utils/polymorphicArmKeys.ts`): for each owner kind both axes point at, the arm relations name the same field of that kind's row (`Token.space` on `organizationId` + `spaceId`, `Inquiry.targetSpace` on `targetOrganizationId` + `targetSpaceId`), so those columns pair as `{ fromColumn, toColumn }`. `wherePolymorphicSideIsOneOf(model, side, [{ ownerKeys }])` (`packages/db/src/registries/wherePolymorphicSideIsOneOf.ts`) is "this owner's rows, and those of what it holds" as one flat filter on those columns, the owner given by the models it is keyed on (`{ Organization: id, Space: null, User: null }`); the inquiry lists use it, since an inquiry is not a submodel and has no permission placement. A submodel's list under an owner uses `submodelOwnerWhere` instead, the same placement its permission check made, so the list and the check can't drift (PERMISSIONS.md § Lists under an owner).
 
-Persisted writes resolve carried keys from the stored parent, including a soft-deleted parent. An in-memory factory build resolves the same keys from the supplied parent for each relation. When both ends of an inquiry point to integrations, each end can carry a different owner. See [test factories](TESTING.md) for examples.
+Persisted writes resolve ancestor owner keys from the stored parent, including a soft-deleted parent. An in-memory factory build resolves the same keys from the supplied parent for each relation. When both ends of an inquiry point to integrations, each end injects its own axis's ancestor owner keys independently. See [test factories](TESTING.md) for examples.
 
 ### Back-Relations Over Shared Key Columns
 
@@ -957,7 +968,7 @@ Schema-level configuration in `packages/db/src/registries/`:
 | Helper (`@template/db`) | Derives |
 |---|---|
 | `polymorphicAxis(model, axisField)` | The axis config; throws on an unknown model or axis |
-| `modelWhoseOwnerKeysAreCarried(axis, value)` / `carriedOwnerKeyColumns(model, axis, value)` / `carriedOwnerKeyPairs` / `keysHeldOnAxis(model, axis, value)` / `carryOwnerKeys(model, row)` | The record a value carries owner keys from; the columns it carries, paired with that record's keys through the arm relations; every key column a row holds for a value (its arm's and those it carries: the write rule, the factory and the carry all read it); copy them from that record (the hook and the test factory both call it) |
+| `axisInjectsAncestorOwnerKeys(axis, value)` / `ancestorOwnerKeyArms(axis)` / `ancestorOwnerKeyColumns(model, axis, value)` / `ancestorOwnerKeyMappings` / `keysHeldOnAxis(model, axis, value)` / `injectAncestorOwnerKeys(model, row)` | Whether an axis value injects ancestor owner keys (and which arms on an axis do); the columns it injects, mapped from that record's owner columns (`{ fromColumn, toColumn }`) through the arm relations; every key column a row holds for a value (its arm's and those injected from ancestors: the write rule, the factory and the injector all read it); inject them onto the row across every axis (the hook, test factory, and submodel/deferred-create permission validators call it) |
 | `polymorphicKeyColumn(model, axisField, value)` / `polymorphicKeyColumnOrThrow` / `axisTargetIdColumn(model, axis, value)` | The column holding the id of the row a value points at (a composite arm answers through its relation; a member arm has none), or that and throw when there is none; that, or the axis's `dualPolymorphismId` |
 | `sideKeyColumns(axis)` / `emptySideKeyColumns(axis)` | Every key column a side uses, once each; the same as `{ column: null }`, the base a writer sets one value's keys over (`polymorphicArmKeys`) |
 | `wherePolymorphicSideIsOneOf(model, sides, matches)` | Rows where any of the given sides points at one of the matches: a `ModelRow` (the side's discriminator plus its id column, the dual id on a dual side, one `in` per model), or `{ ownerKeys }` (an owner's rows and those of what it holds, as one flat filter on the side's columns). One arm comes back as it is; several as `{ OR }` |

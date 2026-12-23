@@ -70,6 +70,6 @@ describe('GET /api/admin/organization', () => {
 
     expect(response.status).toBe(400);
     const { message } = await parseErrorBody(response);
-    expect(message).toContain('Invalid query parameters');
+    expect(message).toContain('does not exist on Organization');
   });
 });

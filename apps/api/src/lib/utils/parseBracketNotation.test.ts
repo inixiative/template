@@ -338,7 +338,7 @@ describe('parseBracketNotation — field references ([@] marker)', () => {
     });
   });
 
-  it('passes malformed [@] tokens through as { $field } so buildWhereClause rejects them post-auth', () => {
+  it('passes malformed [@] tokens through as { $field } so searchToPrismaWhere rejects them post-auth', () => {
     expect(parseBracketNotation('?searchFields[a][equals][@]=bad value').searchFields).toEqual({
       a: { equals: { $field: 'bad value' } },
     });

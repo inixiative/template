@@ -37,7 +37,7 @@ const connectRealJobsQueue = async () => {
     redis.disconnect();
   };
 
-  return { realQueue, upsertJobScheduler, removeJobScheduler, schedulerOf, close };
+  return { redis, realQueue, upsertJobScheduler, removeJobScheduler, schedulerOf, close };
 };
 
 export type RealJobsQueue = Awaited<ReturnType<typeof connectRealJobsQueue>>;

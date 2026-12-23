@@ -1,37 +1,78 @@
 import { describe, expect, it } from 'bun:test';
+import { z } from '@hono/zod-openapi';
 import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { routeAuthorizationMiddleware } from '#/lib/routeTemplates/utils/routeAuthorizationMiddleware';
+import { validateRoute } from '#/lib/routeTemplates/utils/validateRoute';
 import { validateAuthenticatedMiddleware } from '#/middleware/auth/validateAuthenticatedMiddleware';
 import { validateInternalSecret } from '#/middleware/validations/validateInternalSecret';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
 import { Modules } from '#/modules/modules';
 
-const routeAuthorizationMiddlewareFor = (
+const routeAuthorizationMiddlewareFor = (args: Partial<RouteArgs>) =>
+  routeAuthorizationMiddleware({ model: Modules.organization, ...args });
+
+const validateRouteFor = (
   args: Partial<RouteArgs>,
   operationId = 'organizationRead',
-) => routeAuthorizationMiddleware({ model: Modules.organization, ...args }, operationId);
+  skipId = true,
+) => validateRoute({ model: Modules.organization, ...args }, { operationId, skipId });
 
 describe('routeAuthorizationMiddleware', () => {
   it('returns one validator middleware for permission', () => {
     expect(routeAuthorizationMiddlewareFor({ permission: 'read' })).toHaveLength(1);
   });
 
-  it('returns one validator middleware for submodelPermission', () => {
+  it('returns validateAuthenticatedMiddleware for deferred top-level permission: create', () => {
     expect(
-      routeAuthorizationMiddlewareFor({ submodel: Modules.contact, submodelPermission: 'create' }),
-    ).toHaveLength(1);
+      routeAuthorizationMiddlewareFor({
+        permission: 'create',
+        bodySchema: z.object({ name: z.string() }),
+      }),
+    ).toEqual([validateAuthenticatedMiddleware]);
+  });
+
+  it('returns validateAuthenticatedMiddleware for deferred submodelPermission: create', () => {
+    expect(
+      routeAuthorizationMiddlewareFor({
+        submodel: Modules.contact,
+        submodelPermission: 'create',
+        bodySchema: z.object({ type: z.string() }),
+      }),
+    ).toEqual([validateAuthenticatedMiddleware]);
+
+    expect(
+      routeAuthorizationMiddlewareFor({
+        submodel: Modules.emailTemplate,
+        submodelPermission: 'create',
+        query: z.object({ slug: z.string() }),
+      }),
+    ).toEqual([validateAuthenticatedMiddleware]);
+
+    expect(
+      routeAuthorizationMiddlewareFor({
+        submodel: Modules.contact,
+        submodelPermission: 'create',
+      }),
+    ).toEqual([validateAuthenticatedMiddleware]);
+  });
+
+  it('returns one validator middleware for non-create submodelPermission', () => {
+    const middleware = routeAuthorizationMiddlewareFor({
+      submodel: Modules.contact,
+      submodelPermission: 'read',
+    });
+    expect(middleware).toHaveLength(1);
+    expect(middleware[0]).not.toBe(validateAuthenticatedMiddleware);
   });
 
   it('returns validateAuthenticatedMiddleware for authenticated: true', () => {
-    expect(routeAuthorizationMiddlewareFor({ authenticated: true }, 'identifyRead')).toEqual([
+    expect(routeAuthorizationMiddlewareFor({ authenticated: true })).toEqual([
       validateAuthenticatedMiddleware,
     ]);
   });
 
   it('returns validateSuperadmin for admin routes', () => {
-    expect(routeAuthorizationMiddlewareFor({ admin: true }, 'adminOrganizationReadMany')).toEqual([
-      validateSuperadmin,
-    ]);
+    expect(routeAuthorizationMiddlewareFor({ admin: true })).toEqual([validateSuperadmin]);
   });
 
   it('returns no middleware for public: true', () => {
@@ -40,105 +81,126 @@ describe('routeAuthorizationMiddleware', () => {
 
   it('returns no middleware for a matching registered selfAuthorized route', () => {
     expect(
-      routeAuthorizationMiddlewareFor(
-        { selfAuthorized: 'organizationCreate' },
-        'organizationCreate',
-      ),
+      routeAuthorizationMiddlewareFor({ selfAuthorized: 'projectCreateProjectIntegration' }),
     ).toEqual([]);
   });
 
   it('returns validateInternalSecret for internal routes', () => {
-    expect(routeAuthorizationMiddlewareFor({ internal: true }, 'internalOrganizationRead')).toEqual(
-      [validateInternalSecret],
+    expect(routeAuthorizationMiddlewareFor({ internal: true })).toEqual([validateInternalSecret]);
+  });
+});
+
+describe('validateRoute', () => {
+  it('refuses deferred create routes with non-model accessors or permission: create on a loaded record', () => {
+    expect(() =>
+      validateRouteFor(
+        { model: Modules.me, permission: 'create', bodySchema: z.object({ name: z.string() }) },
+        'meCreate',
+      ),
+    ).toThrow("meCreate: permission 'create' requires a model accessor");
+
+    expect(() =>
+      validateRouteFor(
+        {
+          submodel: Modules.me,
+          submodelPermission: 'create',
+          bodySchema: z.object({ name: z.string() }),
+        },
+        'organizationCreateMe',
+      ),
+    ).toThrow("organizationCreateMe: submodelPermission 'create' requires a model accessor");
+
+    expect(() =>
+      validateRouteFor(
+        {
+          submodel: Modules.contact,
+          permission: 'create',
+          bodySchema: z.object({ label: z.string() }),
+        },
+        'organizationCreateContact',
+      ),
+    ).toThrow(
+      "organizationCreateContact: permission 'create' cannot be checked on a loaded record; use submodelPermission",
     );
   });
 
   it('refuses a route with no authorization declaration', () => {
-    expect(() => routeAuthorizationMiddlewareFor({})).toThrow('must declare one of');
+    expect(() => validateRouteFor({})).toThrow('must declare one of');
   });
 
   it('refuses authenticated: false', () => {
-    expect(() => routeAuthorizationMiddlewareFor({ authenticated: false as never })).toThrow(
+    expect(() => validateRouteFor({ authenticated: false as never })).toThrow(
       'authenticated is declared as false',
     );
   });
 
   it('refuses public: false', () => {
-    expect(() => routeAuthorizationMiddlewareFor({ public: false as never })).toThrow(
+    expect(() => validateRouteFor({ public: false as never })).toThrow(
       'public is declared as false',
     );
   });
 
   it('refuses submodelPermission without a submodel', () => {
-    expect(() => routeAuthorizationMiddlewareFor({ submodelPermission: 'read' })).toThrow(
+    expect(() => validateRouteFor({ submodelPermission: 'read' })).toThrow(
       'submodelPermission requires submodel',
     );
   });
 
   it('refuses two authorization declarations on one route', () => {
-    expect(() => routeAuthorizationMiddlewareFor({ permission: 'read', public: true })).toThrow(
+    expect(() => validateRouteFor({ permission: 'read', public: true })).toThrow(
       'mutually exclusive',
     );
-    expect(() => routeAuthorizationMiddlewareFor({ authenticated: true, public: true })).toThrow(
+    expect(() => validateRouteFor({ authenticated: true, public: true })).toThrow(
+      'mutually exclusive',
+    );
+    expect(() => validateRouteFor({ permission: 'read', authenticated: true })).toThrow(
       'mutually exclusive',
     );
     expect(() =>
-      routeAuthorizationMiddlewareFor({ permission: 'read', authenticated: true }),
-    ).toThrow('mutually exclusive');
-    expect(() =>
-      routeAuthorizationMiddlewareFor({
+      validateRouteFor({
         submodel: Modules.contact,
         permission: 'read',
         submodelPermission: 'read',
       }),
     ).toThrow('mutually exclusive');
     expect(() =>
-      routeAuthorizationMiddlewareFor(
-        { permission: 'read', selfAuthorized: 'organizationCreate' },
-        'organizationCreate',
+      validateRouteFor(
+        { permission: 'read', selfAuthorized: 'projectCreateProjectIntegration' },
+        'projectCreateProjectIntegration',
       ),
     ).toThrow('mutually exclusive');
   });
 
   it('refuses admin or internal combined with another declaration or each other', () => {
-    expect(() => routeAuthorizationMiddlewareFor({ admin: true, internal: true })).toThrow(
+    expect(() => validateRouteFor({ admin: true, internal: true })).toThrow('mutually exclusive');
+    expect(() => validateRouteFor({ admin: true, permission: 'read' })).toThrow(
       'mutually exclusive',
     );
-    expect(() => routeAuthorizationMiddlewareFor({ admin: true, permission: 'read' })).toThrow(
-      'mutually exclusive',
-    );
-    expect(() => routeAuthorizationMiddlewareFor({ internal: true, public: true })).toThrow(
-      'mutually exclusive',
-    );
+    expect(() => validateRouteFor({ internal: true, public: true })).toThrow('mutually exclusive');
   });
 
   it('refuses a declaration passed as undefined', () => {
-    expect(() => routeAuthorizationMiddlewareFor({ permission: undefined })).toThrow(
-      'is declared as undefined',
-    );
+    expect(() => validateRouteFor({ permission: undefined })).toThrow('is declared as undefined');
     expect(() =>
-      routeAuthorizationMiddlewareFor({ submodel: Modules.contact, submodelPermission: undefined }),
+      validateRouteFor({ submodel: Modules.contact, submodelPermission: undefined }),
     ).toThrow('is declared as undefined');
-    expect(() => routeAuthorizationMiddlewareFor({ selfAuthorized: undefined })).toThrow(
+    expect(() => validateRouteFor({ selfAuthorized: undefined })).toThrow(
       'is declared as undefined',
     );
   });
 
   it('refuses a selfAuthorized value that is not registered or is a prototype key', () => {
     expect(() =>
-      routeAuthorizationMiddlewareFor(
-        { selfAuthorized: 'notARealRoute' as never },
-        'notARealRoute',
-      ),
+      validateRouteFor({ selfAuthorized: 'notARealRoute' as never }, 'notARealRoute'),
     ).toThrow('not registered in selfAuthorizedRoutes');
-    expect(() =>
-      routeAuthorizationMiddlewareFor({ selfAuthorized: 'toString' as never }, 'toString'),
-    ).toThrow('not registered in selfAuthorizedRoutes');
+    expect(() => validateRouteFor({ selfAuthorized: 'toString' as never }, 'toString')).toThrow(
+      'not registered in selfAuthorizedRoutes',
+    );
   });
 
   it('refuses a selfAuthorized value that does not match the route operationId', () => {
     expect(() =>
-      routeAuthorizationMiddlewareFor({ selfAuthorized: 'organizationCreate' }, 'organizationRead'),
+      validateRouteFor({ selfAuthorized: 'projectCreateProjectIntegration' }, 'organizationRead'),
     ).toThrow("must match operationId 'organizationRead'");
   });
 });

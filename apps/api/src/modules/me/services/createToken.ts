@@ -7,11 +7,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { type HydratedRecord, hydrate } from '@template/db';
 import type { TokenOwnerModel } from '@template/db/generated/client/enums';
-import { type DelegatePermissions, TokenAction } from '@template/permissions';
-import { check, schemaMap } from '@template/permissions/rebac';
+import type { DelegatePermissions } from '@template/permissions';
 import type { Context } from 'hono';
 import { omit } from 'lodash-es';
-import { makeError } from '#/lib/errors';
 import { changeEntitlements } from '#/lib/permissions/changeEntitlements';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
 import { validateFullGrant } from '#/lib/permissions/validateFullGrant';
@@ -42,11 +40,9 @@ export const createToken = async (c: Context<AppEnv>, params: CreateTokenParams)
   const db = c.get('db');
   const row = omit(params, ['name', 'expiresAt']);
   const permix = c.get('permix');
-  const pseudo = await hydrate('token', { id: '', ...row } as HydratedRecord);
-  if (!check(permix, 'token', pseudo, TokenAction.create))
-    throw makeError({ status: 403, message: 'Access denied' });
   assertNotSuperadminTokenWithTwoFactor(c);
   await assertRecentTwoFactor(c);
+  const pseudo = await hydrate('token', { id: '', ...row } as HydratedRecord);
   validateDelegateRole(pseudo);
   if (row.full) validateFullGrant(permix, 'token', pseudo);
 

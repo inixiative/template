@@ -14,6 +14,9 @@ export const emailComponentCreateBodySchema = EmailComponentScalarInputSchema.pi
   mjml: true,
   inheritToSpaces: true,
 })
-  .partial({ locale: true, inheritToSpaces: true })
-  .extend({ slug: z.string().regex(SLUG_PATTERN) })
+  .partial({ inheritToSpaces: true })
+  .extend({
+    slug: z.string().regex(SLUG_PATTERN),
+    locale: z.string().default('en'),
+  })
   .openapi('EmailComponentCreateBody');

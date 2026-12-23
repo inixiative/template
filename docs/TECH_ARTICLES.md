@@ -250,7 +250,7 @@ Eight deep-dive technical articles targeting senior/staff engineers. Each articl
 
 ## Article 8: From Prisma Schema to Type-Safe SDK — A Code Generation Pipeline That Actually Works
 
-**Hook:** Change a database column. The Zod schema updates. The OpenAPI spec updates. The TypeScript SDK updates. The mock handlers update. One source of truth, zero drift.
+**Hook:** Change a database column. The Zod schema updates. The OpenAPI spec updates. The TypeScript SDK updates. One source of truth, zero drift.
 
 **Outline:**
 
@@ -264,12 +264,10 @@ Eight deep-dive technical articles targeting senior/staff engineers. Each articl
    - **Zod schemas** → runtime validation (generated from Prisma)
    - **OpenAPI 3.1 spec** → API documentation (generated from Zod)
    - **TypeScript SDK** → client library (generated from OpenAPI)
-   - **MSW mock handlers** → test mocks (generated from OpenAPI)
 3. Each stage in detail
    - Prisma → Zod: `zod-prisma-types` with custom transforms
    - Zod → OpenAPI: `@asteasolutions/zod-to-openapi` with route registration
    - OpenAPI → SDK: code generation with typed request/response pairs
-   - OpenAPI → MSW: handler generation with realistic fake data
 4. Test factories with auto-inferred relationships
    - Factory knows that creating a `Space` requires an `Organization`
    - Auto-creates parent records unless explicitly provided
