@@ -22,11 +22,12 @@ afterEach(async () => {
 describe('registerCronJobs reconciles the schedulers with the enabled rows', () => {
   it('keeps enabled schedules, disables jobs whose handler was retired and removes orphans and legacy repeatables', async () => {
     const enabledJob = await createScheduledCronJob(patterns[1]);
-    const legacy = await jobs().realQueue.add(
-      handler,
-      {},
-      { repeat: { pattern: patterns[0], jobId: enabledJob.jobId } },
-    );
+    const legacyKey = new Bun.CryptoHasher('md5').update(enabledJob.jobId).digest('hex');
+    const { redis } = jobs();
+    const repeatKey = jobs().realQueue.toKey('repeat');
+    await redis.zadd(repeatKey, Date.now() + 60_000, legacyKey);
+    await redis.hset(`${repeatKey}:${legacyKey}`, { name: handler, pattern: patterns[0] });
+    expect((await jobs().realQueue.getJobSchedulers()).map(({ key }) => key)).toContain(legacyKey);
     const orphanKey = newJobId();
     await jobs().realQueue.upsertJobScheduler(
       orphanKey,
@@ -46,9 +47,9 @@ describe('registerCronJobs reconciles the schedulers with the enabled rows', () 
       jobHandlers.rotateEncryptionKeys = originalHandler;
     }
 
-    const ours = new Set([
+    const ours = new Set<string | undefined>([
       enabledJob.jobId,
-      legacy.repeatJobKey,
+      legacyKey,
       orphanKey,
       jobWithRetiredHandler.jobId,
     ]);
@@ -68,13 +69,13 @@ describe('registerCronJobs reconciles the schedulers with the enabled rows', () 
     });
   });
 
-  it('throws before removing orphaned schedulers when an upsert fails, so a working legacy repeatable stays', async () => {
-    const cronJob = await createScheduledCronJob();
-    await jobs().realQueue.removeJobScheduler(cronJob.jobId);
-    const legacy = await jobs().realQueue.add(
-      handler,
-      {},
-      { repeat: { pattern: patterns[0], jobId: cronJob.jobId } },
+  it('throws before removing orphaned schedulers when an upsert fails', async () => {
+    await createScheduledCronJob();
+    const orphanKey = newJobId();
+    await jobs().realQueue.upsertJobScheduler(
+      orphanKey,
+      { pattern: patterns[0] },
+      { name: handler },
     );
     jobs().upsertJobScheduler.mockImplementationOnce(() =>
       Promise.reject(new Error('Redis unavailable')),
@@ -83,7 +84,7 @@ describe('registerCronJobs reconciles the schedulers with the enabled rows', () 
     await expect(registerCronJobs()).rejects.toThrow('Redis unavailable');
 
     const keys = (await jobs().realQueue.getJobSchedulers()).map((scheduler) => scheduler.key);
-    expect(keys).toContain(legacy.repeatJobKey as string);
+    expect(keys).toContain(orphanKey);
   });
 
   it('does not touch the schedulers while an admin write holds the cron-jobs lock', async () => {

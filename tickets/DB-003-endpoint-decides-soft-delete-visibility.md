@@ -108,7 +108,7 @@ the extension's implementation and stay as that — they lose every other caller
 
 ## Follow-ups
 
-- `paginate`'s `skipFieldValidation: superadmin` (searchable-field whitelist) is still keyed on the
+- `paginate`'s `allowAnyField: superadmin` (searchable-field whitelist) is still keyed on the
   actor, though `buildRequest` describes it as an *admin-route* behaviour — candidate for the same
   treatment.
 - `adminUserRouter` (`modules/user`, `adminUserRedact`) is built by `autoRegisterAdminRoutes` and

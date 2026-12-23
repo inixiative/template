@@ -16,7 +16,7 @@ A narrowing's `where` is the tenant/permission **scope** — "from what you can 
 scopeNarrowing((c) => ({ root: { where: { field: 'brandUuid', operator: 'equals', value: getBrand(c).uuid } } }))
 ```
 
-The concrete `brandUuid` is baked in by the closure reading it off the request context; `buildWhereClause` folds the stacked chain into the query. That closure is **code, not data**, and that's the blocker:
+The concrete `brandUuid` is baked in by the closure reading it off the request context; `searchToPrismaWhere` folds the stacked chain into the query. That closure is **code, not data**, and that's the blocker:
 
 - **It can't be persisted.** A narrowing whose scope is a closure can't be stored on a row, so a *brandless* config object — e.g. an email template default that every brand inherits — cannot carry its own tenant-scoped narrowing. The scope has to be re-supplied by a hand-written closure at every call site.
 - **INFRA-016 doesn't cover it.** Serialization-by-ref keeps `where` as-is, but only as a **literal** Condition (`{ value: 'brand-abc' }`). Serializing the closure's output bakes one tenant's id in (defeats brandless); serializing without it loses the scope. There's no third option today.

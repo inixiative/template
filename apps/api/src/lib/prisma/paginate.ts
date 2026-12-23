@@ -21,7 +21,6 @@ import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRe
 import { makeError } from '#/lib/errors';
 import { applyFilterLensWheresToPrismaWhere } from '#/lib/prisma/applyFilterLensWheresToPrismaWhere';
 import { buildOrderBy } from '#/lib/prisma/buildOrderBy';
-import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
 import {
   assertChainMatches,
   assertFilterMatches,
@@ -31,6 +30,7 @@ import {
   hydrateCursorValues,
   type SortKey,
 } from '#/lib/prisma/keysetCursor';
+import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 const DEFAULT_CURSOR_PAGE_SIZE = 100;
@@ -160,19 +160,21 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
 
   const model = getLensRoot(filterLens).model;
   const baseWhere = (findManyOptions.where ?? {}) as Record<string, unknown>;
-  const searchWhere = buildWhereClause({
-    filterLens,
-    search,
-    searchFields,
-    searchPaths,
-    skipFieldValidation: superadmin,
-    orNullFields,
-  });
 
   // Lens relation wheres are authorization scope — they apply on superadmin endpoints too.
   const composed = await applyFilterLensWheresToPrismaWhere(
     filterLens,
-    andWhere([baseWhere, searchWhere as Record<string, unknown>]),
+    andWhere([
+      baseWhere,
+      searchToPrismaWhere({
+        filterLens,
+        search,
+        searchFields,
+        searchPaths,
+        allowAnyField: superadmin,
+        orNullFields,
+      }),
+    ]),
   );
   const where = composed as FindManyWhere<T>;
 

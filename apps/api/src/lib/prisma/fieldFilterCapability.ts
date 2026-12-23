@@ -1,5 +1,6 @@
 import { type FieldEntry, own } from '@inixiative/field-map';
 import { type FieldMapEntry, NUMERIC_KINDS } from '@inixiative/json-rules';
+import { hasTrigramIndex } from '@template/db';
 import { dialect } from '@template/db/lens';
 import {
   FUZZY_OPERATOR,
@@ -98,10 +99,6 @@ const FUZZY_OPERAND: OperatorOperand = {
   acceptsFieldReference: false,
 };
 
-type FieldFilterCapabilityOptions = {
-  readonly trigramIndexed?: boolean;
-};
-
 const operatorOperandsFor = (
   operatorNames: readonly string[],
   acceptsNull: boolean,
@@ -129,8 +126,9 @@ const bareValueTypes = (
 ): readonly (FieldValueType | 'null')[] => (acceptsNull ? [valueType, 'null'] : [valueType]);
 
 export const fieldFilterCapability = (
+  model: string,
+  name: string,
   field: FieldEntry | FieldMapEntry,
-  options: FieldFilterCapabilityOptions = {},
 ): FieldFilterCapability | undefined => {
   if (field.kind !== 'scalar' && field.kind !== 'enum') return undefined;
 
@@ -180,7 +178,7 @@ export const fieldFilterCapability = (
     kind: 'scalar',
     valueType,
     operators:
-      field.type === 'String' && options.trigramIndexed
+      field.type === 'String' && hasTrigramIndex(model, name)
         ? { ...operators, [FUZZY_OPERATOR]: FUZZY_OPERAND }
         : operators,
     bare: {
