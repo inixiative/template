@@ -3,7 +3,7 @@ import type { FieldMap } from '@inixiative/field-map';
 import { createLens } from '@inixiative/json-rules';
 import { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';
 import { type EmailLens, OPAQUE_SLOT, systemFieldsSlotLens } from '@template/email/rules/emailLens';
-import { validateTokens } from '@template/email/validations/validateTokens';
+import { tokenIssues } from '@template/email/validations/validateTokens';
 
 const map: FieldMap = {
   models: {
@@ -32,8 +32,7 @@ const lens: EmailLens = {
   system: systemFieldsSlotLens(),
 };
 
-const messages = (content: string) =>
-  validateTokens(content, { lens }).map((issue) => issue.message);
+const messages = (content: string) => tokenIssues(content, { lens }).map((issue) => issue.message);
 
 describe('validateTokens — what the lens can decide is decided at save', () => {
   it('accepts a required path and a system token', () => {
@@ -107,9 +106,9 @@ describe('validateTokens — what the lens can decide is decided at save', () =>
 
   it('without a lens only the grammar is decided', () => {
     expect(
-      validateTokens('{{recipient.anything}} {{Nope}}').map((issue) => issue.message)[0],
+      tokenIssues('{{recipient.anything}} {{Nope}}').map((issue) => issue.message)[0],
     ).toContain('is not a token or block');
-    expect(validateTokens('{{recipient.anything}}')).toEqual([]);
+    expect(tokenIssues('{{recipient.anything}}')).toEqual([]);
   });
 });
 
@@ -126,7 +125,7 @@ describe('validateTokens — guards the review found gameable', () => {
 
   it('a subject cannot iterate', () => {
     expect(
-      validateTokens('{{#each recipient.tags as=t}}{{t}}{{/each}}', { lens, isSubject: true }).map(
+      tokenIssues('{{#each recipient.tags as=t}}{{t}}{{/each}}', { lens, isSubject: true }).map(
         (issue) => issue.message,
       )[0],
     ).toContain('not allowed in the subject');
@@ -135,20 +134,20 @@ describe('validateTokens — guards the review found gameable', () => {
 
 describe('validateTokens — {{datetime}}', () => {
   it('accepts a known time zone and no time zone', () => {
-    expect(validateTokens('{{datetime data.at tz=America/New_York}} {{datetime data.at}}')).toEqual(
+    expect(tokenIssues('{{datetime data.at tz=America/New_York}} {{datetime data.at}}')).toEqual(
       [],
     );
   });
 
   it('refuses a time zone it does not know, instead of printing UTC', () => {
     expect(
-      validateTokens('{{datetime data.at tz=Mars/Olympus}}').map((issue) => issue.message),
+      tokenIssues('{{datetime data.at tz=Mars/Olympus}}').map((issue) => issue.message),
     ).toEqual(['{{datetime}} has an unknown time zone: Mars/Olympus']);
   });
 
   it('accepts a date-fns format, with and without a time zone, in any attribute order', () => {
     expect(
-      validateTokens(
+      tokenIssues(
         '{{datetime data.at format="MMM d, h:mm a zzz"}} {{datetime data.at tz=Europe/Paris format="PPpp"}}',
       ),
     ).toEqual([]);
@@ -231,7 +230,7 @@ describe('validateTokens — {{datetime}}', () => {
         '{{#each recipient.contacts as=c index=i}}{{datetime now offset={"ahead":{"days":{"path":"i"}}}}}{{/each}}',
       ),
     ).toEqual([]);
-    expect(validateTokens('{{datetime data.__proto__}}').map((issue) => issue.message)).toEqual([
+    expect(tokenIssues('{{datetime data.__proto__}}').map((issue) => issue.message)).toEqual([
       'addresses a prototype key',
     ]);
   });

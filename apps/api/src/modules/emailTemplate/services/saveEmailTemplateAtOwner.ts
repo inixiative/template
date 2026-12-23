@@ -9,7 +9,7 @@ import { db, polymorphicOwnerIdentity } from '@template/db';
 import type { EmailTemplate } from '@template/db/generated/client/client';
 import { hydrateEmailRow, saveEmailTemplate } from '@template/email/render';
 import { type EmailOwnerRef, ownerWhere } from '@template/email/render/owner';
-import { resolveEmailTemplateKindAtOwnerOrThrow } from '@template/email/validations/resolveEmailTemplateKindAtOwnerOrThrow';
+import { resolveEmailTemplateKindAtOwner } from '@template/email/validations/resolveEmailTemplateKindAtOwner';
 import type { Permix } from '@template/permissions/client';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
@@ -29,7 +29,7 @@ export const saveEmailTemplateAtOwner = async (
   const normalized = { ...input, locale };
 
   // Run slow MJML compilation + preflight outside the owner lock and DB transaction.
-  const preflightKind = await resolveEmailTemplateKindAtOwnerOrThrow(owner, normalized);
+  const preflightKind = await resolveEmailTemplateKindAtOwner(owner, normalized);
   await assertEmailTemplatePreflightPasses({ ...owner, ...normalized, kind: preflightKind });
 
   const template = await withOwnerLock(

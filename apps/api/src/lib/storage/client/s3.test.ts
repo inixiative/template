@@ -115,18 +115,18 @@ describe('s3 storage adapter', () => {
     expect(resp.status).toBeGreaterThanOrEqual(400);
   });
 
-  it('putObject, fetchObjectBytesOrThrow, fetchObjectSha256OrThrow, and presignGet response headers work end to end', async () => {
+  it('putObject, fetchObjectBytes, fetchObjectSha256, and presignGet response headers work end to end', async () => {
     const key = `${testPrefix}/with spaces/hello.txt`;
     const bytes = new TextEncoder().encode('sha-check-payload');
     await storage.putObject({ bucket: 'user', key, body: bytes, contentType: 'text/plain' });
 
-    const fetched = await storage.fetchObjectBytesOrThrow({ bucket: 'user', key, maxBytes: 1024 });
+    const fetched = await storage.fetchObjectBytes({ bucket: 'user', key, maxBytes: 1024 });
     expect(new TextDecoder().decode(fetched)).toBe('sha-check-payload');
-    await expect(
-      storage.fetchObjectBytesOrThrow({ bucket: 'user', key, maxBytes: 4 }),
-    ).rejects.toThrow('Object exceeds the read limit');
+    await expect(storage.fetchObjectBytes({ bucket: 'user', key, maxBytes: 4 })).rejects.toThrow(
+      'Object exceeds the read limit',
+    );
 
-    const sha = await storage.fetchObjectSha256OrThrow({ bucket: 'user', key });
+    const sha = await storage.fetchObjectSha256({ bucket: 'user', key });
     expect(sha).toMatch(/^[a-f0-9]{64}$/);
 
     const copyKey = `${testPrefix}/copied.txt`;
@@ -136,7 +136,7 @@ describe('s3 storage adapter', () => {
       targetBucket: 'user',
       targetKey: copyKey,
     });
-    expect(await storage.fetchObjectSha256OrThrow({ bucket: 'user', key: copyKey })).toBe(sha);
+    expect(await storage.fetchObjectSha256({ bucket: 'user', key: copyKey })).toBe(sha);
 
     const { url } = await storage.presignGet({
       bucket: 'user',

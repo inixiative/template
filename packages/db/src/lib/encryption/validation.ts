@@ -7,7 +7,7 @@
 import type { Db } from '@template/db/clientTypes';
 import { ENCRYPTED_MODELS, encryptedColumnNamesForKey } from '@template/db/lib/encryption/registry';
 
-export const validateEncryptionVersions = async (db: Db) => {
+export const validateEncryptionVersions = async (db: Db): Promise<void> => {
   const errors: string[] = [];
 
   for (const [modelName, modelConfig] of Object.entries(ENCRYPTED_MODELS)) {
@@ -88,8 +88,5 @@ export const validateEncryptionVersions = async (db: Db) => {
     }
   }
 
-  return {
-    valid: errors.length === 0,
-    errors,
-  };
+  if (errors.length > 0) throw new Error(`Invalid encryption versions:\n${errors.join('\n')}`);
 };

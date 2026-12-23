@@ -4,7 +4,7 @@
  * @partOf feature:integrations, feature:webhooks
  * @uses infrastructure:prisma
  */
-import { db, polymorphicKeyColumnOrThrow } from '@template/db';
+import { db, requiredPolymorphicKeyColumn } from '@template/db';
 import type { IntegrationRecord, Prisma } from '@template/db/generated/client/client';
 import type { WebhookModel } from '@template/db/generated/client/enums';
 
@@ -26,7 +26,7 @@ export const poisonIntegrationRecord = (input: {
   db.txn(async () => {
     const recordKey = {
       integrationId: input.integrationId,
-      [polymorphicKeyColumnOrThrow('IntegrationRecord', 'recordModel', input.recordModel)]:
+      [requiredPolymorphicKeyColumn('IntegrationRecord', 'recordModel', input.recordModel)]:
         input.recordId,
     };
     const poison = { poisonedAt: new Date(), poisonedReason: input.reason };

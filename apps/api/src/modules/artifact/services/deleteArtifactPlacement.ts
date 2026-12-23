@@ -11,7 +11,7 @@ import { isRootKind } from '@template/shared/artifact';
 import { makeError } from '#/lib/errors';
 import { ownerColumns, sameArtifactOwner } from '#/modules/artifact/services/artifactOwner';
 import {
-  fetchArtifactOrThrow,
+  fetchArtifact,
   withLockedPlacement,
 } from '#/modules/artifact/services/artifactPlacementUtils';
 import {
@@ -24,8 +24,8 @@ export const deleteArtifactPlacement = async (
   placement: ArtifactPlacement,
 ): Promise<void> => {
   const [artifact, container] = await Promise.all([
-    fetchArtifactOrThrow(placement.artifactId),
-    fetchArtifactOrThrow(placement.containerArtifactId),
+    fetchArtifact(placement.artifactId),
+    fetchArtifact(placement.containerArtifactId),
   ]);
   await validatePlacementPermissions(permix, artifact, container, 'delete');
   await withLockedPlacement(

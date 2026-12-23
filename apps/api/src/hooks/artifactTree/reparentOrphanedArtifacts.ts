@@ -8,7 +8,7 @@ import { db } from '@template/db';
 import { ArtifactKind } from '@template/db/generated/client/enums';
 import {
   artifactOwner,
-  fetchOwnerRootArtifactOrThrow,
+  fetchOwnerRootArtifact,
   type OwnedArtifact,
   ownerColumns,
   sameArtifactOwner,
@@ -56,7 +56,7 @@ export const reparentOrphanedArtifacts = async (artifactIds: string[]): Promise<
 
     const sortedGroups = [...byOwner.entries()].sort(([a], [b]) => a.localeCompare(b));
     for (const [, { ownerFields, orphanIds }] of sortedGroups) {
-      const root = await fetchOwnerRootArtifactOrThrow(ownerFields);
+      const root = await fetchOwnerRootArtifact(ownerFields);
       const created = await db.artifactPlacement.createManyAndReturn({
         data: orphanIds.map((id) => ({
           containerArtifactId: root.id,

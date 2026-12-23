@@ -8,14 +8,11 @@ import type { Artifact, ArtifactPlacement } from '@template/db/generated/client/
 import { ArtifactKind } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import {
-  fetchOwnerRootArtifactOrThrow,
+  fetchOwnerRootArtifact,
   type OwnerRef,
   withLockedArtifacts,
 } from '#/modules/artifact/services/artifactOwner';
-import {
-  fetchArtifactOrThrow,
-  writePlacement,
-} from '#/modules/artifact/services/artifactPlacementUtils';
+import { fetchArtifact, writePlacement } from '#/modules/artifact/services/artifactPlacementUtils';
 import { validateArtifactCreateAtOwner } from '#/modules/artifact/validations/validateArtifactCreateAtOwner';
 import { validateNotRootArtifact } from '#/modules/artifact/validations/validateNotRootArtifact';
 import type { PlacementAccessInput } from '#/modules/artifact/validations/validatePlacementAccess';
@@ -34,9 +31,9 @@ export const createArtifactPlacement = async (
   let container: Artifact;
   if ('owner' in input) {
     await validateArtifactCreateAtOwner(permix, ArtifactKind.root, input.owner);
-    container = await fetchOwnerRootArtifactOrThrow(input.owner);
+    container = await fetchOwnerRootArtifact(input.owner);
   } else {
-    container = await fetchArtifactOrThrow(input.containerArtifactId);
+    container = await fetchArtifact(input.containerArtifactId);
   }
 
   await validatePlacementPermissions(permix, artifact, container, 'create', access);

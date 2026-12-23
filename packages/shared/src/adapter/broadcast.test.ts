@@ -14,24 +14,24 @@ describe('makeBroadcastRegistry', () => {
     expect(() => registry.get('missing')).toThrow('Adapter not found: missing');
   });
 
-  it('resolveOrThrow returns named adapter if it exists', () => {
+  it('resolve returns named adapter if it exists', () => {
     const registry = makeBroadcastRegistry<{ value: number }>();
     registry.register('primary', { value: 1 });
     registry.register('fallback', { value: 2 });
 
-    expect(registry.resolveOrThrow('primary', 'fallback')).toEqual({ value: 1 });
+    expect(registry.resolve('primary', 'fallback')).toEqual({ value: 1 });
   });
 
-  it('resolveOrThrow returns fallback when name is undefined', () => {
+  it('resolve returns fallback when name is undefined', () => {
     const registry = makeBroadcastRegistry<{ value: number }>();
     registry.register('fallback', { value: 2 });
 
-    expect(registry.resolveOrThrow(undefined, 'fallback')).toEqual({ value: 2 });
+    expect(registry.resolve(undefined, 'fallback')).toEqual({ value: 2 });
   });
 
-  it('resolveOrThrow throws when fallback is missing', () => {
+  it('resolve throws when fallback is missing', () => {
     const registry = makeBroadcastRegistry<{ value: number }>();
-    expect(() => registry.resolveOrThrow(undefined, 'missing')).toThrow(
+    expect(() => registry.resolve(undefined, 'missing')).toThrow(
       'Default adapter not found: missing',
     );
   });

@@ -47,12 +47,11 @@ each word below has one meaning and every name uses it.
 |------|-------|---------|
 | `fetch` | Reads with I/O: database, cache, Redis, HTTP | `fetchCachedRecordWithTargetEntitlements`, `fetchThroughCache` |
 | no verb | A pure in-memory lookup, or a plain value built from inputs | `encryptedColumnNamesForKey`, `sensitiveFieldsOf`, `lensFromFieldTypes` |
-| `…OrThrow` | Throws when nothing is there | `openTransactionForPrismaQueryOrThrow` |
 | `make` | Returns a function, handler or stateful handle | `makeController`, `makeJob`, `makeLock` |
 | `create` | Writes a record, or builds an adapter client | `createInquiry`, `createResendClient` |
 | `register` | Adds something to a registry (a side effect) | `registerFactory`, `registerTestTracker` |
 | `define` | Declares a typed definition and returns it; registers nothing | `defineStream` |
-| `validate` | Throws when the input is wrong; never returns a problem | `validateWhereIsNotEmpty` |
+| `validate` | Throws when the input is wrong; never returns a problem. A function that returns the list of problems is named for the list (`conditionIssues`) | `validateWhereIsNotEmpty` |
 | `aToB` | Converts one shape to another | `stripeToUser` |
 | `read` | Route and controller names only | `organizationRead`, `readRoute` |
 | `resolve` | Picks one value from several sources by precedence | |
@@ -72,6 +71,7 @@ business logic is `services`; `handlers` are jobs and frontend event handlers. Z
 - uses a metaphor only its author reads (`settle`, `shadow`, `trip`, `sweep`);
 - says something the code does not do (a clientIp that returns a rate-limit bucket address, now `clientRateLimitBucketAddress`);
 - is a bare verb, a bare noun or a past participle (`collect`, `registry`, `built`);
+- ends in `…OrThrow`: throwing when nothing is there is the normal case, and a function that can come back empty says so in its return type. Names a library defines stay, such as Prisma's `findUniqueOrThrow` (R-2026-12-23-03);
 - abbreviates a model or concept (Ref for Relationship, `orgId`). Accepted: `Nav`, `org` in frontend URL segments (never in identifiers), and `txn` for the db transaction client (`db.txn`) (R-2026-11-28-01).
 
 ### Field vocabulary

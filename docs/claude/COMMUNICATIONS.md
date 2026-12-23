@@ -428,7 +428,7 @@ Segment. Inline component writes decomposed during template or nested component 
 **Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
 override keeps the kind of the row it overrides (a tenant's `password-reset` stays `system`), and a
 new email may not start as `system` unless the platform starts it: a `default` or `admin` row
-(`PLATFORM_EMAIL_OWNER_MODELS`) may be created as `system` (`resolveEmailTemplateKindAtOwnerOrThrow`,
+(`PLATFORM_EMAIL_OWNER_MODELS`) may be created as `system` (`resolveEmailTemplateKindAtOwner`,
 in the save path; R-2026-12-01-01).
 
 | Route | What it does |
@@ -610,12 +610,12 @@ const { template, components } = await saveEmailTemplate(
 
 Pipeline steps:
 1. Validate MJML syntax (`validateMjml`) and conditional rules in `mjml` and `subject`
-   (`assertValidConditions`): fail fast instead of shipping a render-time time-bomb
+   (`validateConditions`): fail fast instead of shipping a render-time time-bomb
 2. Look up every referenced slug through the owner's cascade (`fetchComponentsThroughOwnerCascade`)
 3. Extract components (`decomposeNodes`): inline bodies that differ from the cascade become component writes
 4. Refuse component reference cycles (`validateNoCycle`)
 5. Save components + template in one transaction (`db.txn`), then expand the saved template and
-   validate conditions and tokens on the composed MJML (`assertValidTokens`); a non-system template
+   validate conditions and tokens on the composed MJML (`validateTokens`); a non-system template
    must carry an unconditional `{{system.unsubscribeUrl}}`. With `lensFor`, every template that uses
    a saved component is re-validated (`validateDependents`). Component MJML is a fragment, so it is
    not run through the full-document MJML validator.
@@ -687,7 +687,7 @@ chain (user or org) down to the `default` floor, carrying the user id for interp
 1. Resolve the entity lens; bail if missing or no email adapter is registered.
 2. Resolve the template row for the sender's scope and build the owner-scoped email lens from that
    row; fetch recipients in one batch through its **recipient lens** with the entry's targeting
-   `where` (`narrowSlotLensToRowsMatchingOrThrow`), pruned to what the lens picks plus what its `where`s read. The
+   `where` (`narrowSlotLensToRowsMatching`), pruned to what the lens picks plus what its `where`s read. The
    delivery job carries the recipient's id, the bound targeting `where` and the cc / bcc rules — no
    addresses: `deliverEmail` re-reads the recipient through the lens at send time with the
    targeting re-checked (`not_found` once it no longer matches), resolves cc / bcc through the same
@@ -841,7 +841,7 @@ edges are persisted so that "who references X" is an index and a stale rule is n
   source — or an operator that describes the row without naming it (`contains`, `between`) — is
   `dynamic`: no save can check which rows it names, so save refuses it (`dynamicRuleReferences`;
   email throws `RuleReferenceError`, a segment's conditions fail validation). When save is handed a lens (the api
-  always is), its condition gate (`assertValidConditions`) refuses any rule path the lens does not
+  always is), its condition gate (`validateConditions`) refuses any rule path the lens does not
   resolve — an FK spelling or typo path is a 422, never a silently unregistered rule; `branchOnRuleHealth`
   asks the same question at render through `ruleVocabularyIssues`. With no lens there is nothing
   to decide and only extraction runs.

@@ -3,14 +3,14 @@ import { listBindings, projectLens, toLensSelect } from '@inixiative/json-rules'
 import { emailLensFor } from '@template/email/registry/emailLensFor';
 import {
   emailTemplateRegistry,
-  narrowSlotLensToRowsMatchingOrThrow,
+  narrowSlotLensToRowsMatching,
 } from '@template/email/registry/emailTemplateRegistry';
 import { emailLens } from '@template/email/rules';
 
-describe('narrowSlotLensToRowsMatchingOrThrow', () => {
+describe('narrowSlotLensToRowsMatching', () => {
   it("targets the template's recipient lens with a bound where — the shape is the lens's, not the entry's", () => {
     const where = { field: 'id', operator: 'equals', value: 'u1' } as const;
-    const lens = narrowSlotLensToRowsMatchingOrThrow(emailLens().recipient, where);
+    const lens = narrowSlotLensToRowsMatching(emailLens().recipient, where);
     const paths = Object.keys(projectLens(lens));
     expect(paths).toContain('User.tagAttachments.tag');
     expect(paths).toContain('User.customerRelationshipsAsCustomer.segmentMembers.segment');
@@ -19,7 +19,7 @@ describe('narrowSlotLensToRowsMatchingOrThrow', () => {
 
   it('targets a recipient lens that keeps no id: the targeting where sits in its first layer', () => {
     const where = { field: 'id', operator: 'equals', value: 'u1' } as const;
-    const lens = narrowSlotLensToRowsMatchingOrThrow(
+    const lens = narrowSlotLensToRowsMatching(
       emailLens({ narrowing: { recipient: { picks: ['email'] } } }).recipient,
       where,
     );

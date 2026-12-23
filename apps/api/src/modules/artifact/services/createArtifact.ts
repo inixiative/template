@@ -9,15 +9,12 @@ import type { Artifact } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions/client';
 import { makeError } from '#/lib/errors';
 import {
-  fetchOwnerRootArtifactOrThrow,
+  fetchOwnerRootArtifact,
   ownerColumns,
   sameArtifactOwner,
   withLockedArtifacts,
 } from '#/modules/artifact/services/artifactOwner';
-import {
-  fetchArtifactOrThrow,
-  insertArtifact,
-} from '#/modules/artifact/services/artifactPlacementUtils';
+import { fetchArtifact, insertArtifact } from '#/modules/artifact/services/artifactPlacementUtils';
 import { validateArtifactPermission } from '#/modules/artifact/validations/validateArtifactPermission';
 import {
   isCustomPlacementAccess,
@@ -40,8 +37,8 @@ export const createArtifact = async (
 ): Promise<Artifact> => {
   const ownerFields = ownerColumns(data);
   const container = containerArtifactId
-    ? await fetchArtifactOrThrow(containerArtifactId)
-    : await fetchOwnerRootArtifactOrThrow(ownerFields);
+    ? await fetchArtifact(containerArtifactId)
+    : await fetchOwnerRootArtifact(ownerFields);
   const accessInput: PlacementAccessInput = { readAccess, operateAccess };
   const resolvedAccess = resolvePlacementAccess(container, accessInput);
   const containerAction = isCustomPlacementAccess(container, accessInput) ? 'manage' : 'operate';

@@ -12,7 +12,7 @@ import type { OwnerScope } from '@template/email/render/types';
 import { deriveComponentExpectations } from '@template/email/rules/componentExpectations';
 import type { EmailLens } from '@template/email/rules/emailLens';
 import { assertNoDuplicateExposedSlots } from '@template/email/validations/assertNoDuplicateExposedSlots';
-import { assertValidConditions } from '@template/email/validations/validateConditions';
+import { validateConditions } from '@template/email/validations/validateConditions';
 import { validateMjml } from '@template/email/validations/validateMjml';
 
 const componentValidationDocuments = (mjml: string): string[] => [
@@ -74,7 +74,7 @@ export const validateComponentDraftAndDeriveExpectations = async (
 ): Promise<string[]> => {
   await validateComponentMjml(input.mjml);
   assertNoDuplicateExposedSlots(parseBlocks(input.mjml), input.slug);
-  assertValidConditions(input.mjml, { lens });
+  validateConditions(input.mjml, { lens });
   return deriveComponentExpectations(input.mjml);
 };
 

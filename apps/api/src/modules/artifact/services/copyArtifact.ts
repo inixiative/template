@@ -9,19 +9,16 @@ import type { Artifact } from '@template/db/generated/client/client';
 import { ArtifactKind, FileVersionStatus } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import {
-  fetchOwnerRootArtifactOrThrow,
+  fetchOwnerRootArtifact,
   type OwnerRef,
   ownerColumns,
   withLockedArtifacts,
 } from '#/modules/artifact/services/artifactOwner';
-import {
-  fetchArtifactOrThrow,
-  insertArtifact,
-} from '#/modules/artifact/services/artifactPlacementUtils';
+import { fetchArtifact, insertArtifact } from '#/modules/artifact/services/artifactPlacementUtils';
 import { validateArtifactCreateAtOwner } from '#/modules/artifact/validations/validateArtifactCreateAtOwner';
 import { validateArtifactPermission } from '#/modules/artifact/validations/validateArtifactPermission';
 import { validateNotRootArtifact } from '#/modules/artifact/validations/validateNotRootArtifact';
-import { fetchArtifactMinimumReadableVersionOrThrow } from '#/modules/fileVersion/services/fileVersionUtils';
+import { fetchArtifactMinimumReadableVersion } from '#/modules/fileVersion/services/fileVersionUtils';
 
 type CopyArtifactInput =
   | { source: Artifact; targetContainerArtifactId: string; name?: string; includeHistory?: boolean }
@@ -100,9 +97,9 @@ export const copyArtifact = async (permix: Permix, input: CopyArtifactInput): Pr
   let targetContainer: Artifact;
   if ('owner' in input) {
     await validateArtifactCreateAtOwner(permix, source.kind, input.owner);
-    targetContainer = await fetchOwnerRootArtifactOrThrow(input.owner);
+    targetContainer = await fetchOwnerRootArtifact(input.owner);
   } else {
-    targetContainer = await fetchArtifactOrThrow(input.targetContainerArtifactId);
+    targetContainer = await fetchArtifact(input.targetContainerArtifactId);
     await validateArtifactCreateAtOwner(permix, source.kind, targetContainer);
   }
   await validateArtifactPermission(permix, targetContainer, 'operate');
@@ -115,7 +112,7 @@ export const copyArtifact = async (permix: Permix, input: CopyArtifactInput): Pr
     await validateArtifactCreateAtOwner(permix, lockedSource.kind, lockedTarget);
     const minimumReadableVersion =
       lockedSource.kind === ArtifactKind.file
-        ? await fetchArtifactMinimumReadableVersionOrThrow(permix, lockedSource)
+        ? await fetchArtifactMinimumReadableVersion(permix, lockedSource)
         : 1;
     return copyArtifactInto(lockedSource, lockedTarget, {
       name,

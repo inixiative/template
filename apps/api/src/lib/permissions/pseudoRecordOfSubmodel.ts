@@ -7,7 +7,7 @@
 import {
   type AccessorName,
   isAccessorName,
-  relationToOwnerOrThrow,
+  relationToOwner,
   resourceOfModel,
   toModelName,
 } from '@template/db';
@@ -30,7 +30,7 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
     );
 
   const ownerModel = toModelName(ownerType);
-  const { relation, axisField } = relationToOwnerOrThrow(toModelName(submodel), ownerModel);
+  const { relation, axisField } = relationToOwner(toModelName(submodel), ownerModel);
   const [pseudoRecord] = pseudoRecordsBelowAnchor(
     schemaMap,
     resourceOfModel(submodel),

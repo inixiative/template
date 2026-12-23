@@ -15,8 +15,8 @@ import {
   hasUnconditionalUnsubscribe,
   unconditionalUnsubscribeIssue,
 } from '@template/email/render/unconditionalUnsubscribe';
-import { validateConditions } from '@template/email/validations/validateConditions';
-import { validateTokens } from '@template/email/validations/validateTokens';
+import { conditionIssues } from '@template/email/validations/validateConditions';
+import { tokenIssues } from '@template/email/validations/validateTokens';
 
 export type TemplateExpander = (mjml: string, observer?: RenderObserver) => Promise<string>;
 
@@ -41,9 +41,9 @@ export const validateDependents = async (
 
     const composed = await expandPending(template.mjml);
     const issues = [
-      ...validateConditions(composed, { lens }),
-      ...validateTokens(composed, { lens }),
-      ...validateTokens(template.subject, { lens, isSubject: true }),
+      ...conditionIssues(composed, { lens }),
+      ...tokenIssues(composed, { lens }),
+      ...tokenIssues(template.subject, { lens, isSubject: true }),
     ];
 
     const unsubscribeIssue = unconditionalUnsubscribeIssue(template, composed);

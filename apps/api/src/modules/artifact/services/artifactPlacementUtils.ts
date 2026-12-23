@@ -18,7 +18,7 @@ import {
   validatePlacementAccess,
 } from '#/modules/artifact/validations/validatePlacementAccess';
 
-export const fetchArtifactOrThrow = async (artifactId: string): Promise<Artifact> => {
+export const fetchArtifact = async (artifactId: string): Promise<Artifact> => {
   const artifact = await db.artifact.findUnique({ where: { id: artifactId } });
   if (!artifact) throw makeError({ status: 404, message: 'Artifact not found' });
   return artifact;
