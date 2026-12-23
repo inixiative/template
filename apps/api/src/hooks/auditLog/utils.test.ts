@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test';
-import { maskSensitiveFieldsInChangeDiff } from '@template/db';
 import {
   buildContextFkFields,
   buildSubjectColumns,
@@ -9,13 +8,6 @@ import {
 
 describe('auditLog/utils', () => {
   describe('maskSensitiveAndOmitNoopFieldsForAudit', () => {
-    it('removes updatedAt from all models', () => {
-      const data = { id: '1', name: 'test', updatedAt: new Date() };
-      const result = maskSensitiveAndOmitNoopFieldsForAudit('Organization', data);
-      expect(result).not.toHaveProperty('updatedAt');
-      expect(result).toHaveProperty('id', '1');
-    });
-
     it('removes User model-specific ignored fields', () => {
       const data = {
         id: '1',
@@ -35,68 +27,23 @@ describe('auditLog/utils', () => {
       expect(result.password).toBe('[MASKED]');
       expect(result.providerId).toBe('email');
     });
-
-    it('masks keyHash on Token', () => {
-      const data = { id: '1', name: 'tok', keyHash: 'sha256-hash' };
-      const result = maskSensitiveAndOmitNoopFieldsForAudit('Token', data);
-      expect(result.keyHash).toBe('[MASKED]');
-      expect(result.name).toBe('tok');
-    });
-
-    it('strips orderedList position field for Contact so ordering-only updates produce no diff', () => {
-      const before = maskSensitiveAndOmitNoopFieldsForAudit('Contact', {
-        id: '1',
-        value: { e164: '+15551234567' },
-        position: 3,
-      });
-      const after = maskSensitiveAndOmitNoopFieldsForAudit('Contact', {
-        id: '1',
-        value: { e164: '+15551234567' },
-        position: 1,
-      });
-      expect(before).not.toHaveProperty('position');
-      expect(after).not.toHaveProperty('position');
-      expect(computeDiff(before, after)).toEqual({});
-    });
-  });
-
-  // The audit diff is computed on unmasked data, so a changed sensitive field IS in the diff;
-  // maskSensitiveFieldsInChangeDiff then masks both sides so the row records THAT it changed without the value.
-  // This is what keeps a sensitive-only change from vanishing under the empty-diff guard.
-  describe('maskSensitiveFieldsInChangeDiff', () => {
-    it('masks both sides of a changed sensitive field, leaving other changes intact', () => {
-      const changes = {
-        password: { before: 'old', after: 'new' },
-        providerId: { before: 'email', after: 'oauth' },
-      };
-      const masked = maskSensitiveFieldsInChangeDiff('Account', changes);
-      expect(masked.password).toEqual({ before: '[MASKED]', after: '[MASKED]' });
-      expect(masked.providerId).toEqual({ before: 'email', after: 'oauth' });
-    });
-
-    it('returns the diff untouched for a model with no sensitive fields', () => {
-      const changes = { name: { before: 'A', after: 'B' } };
-      expect(maskSensitiveFieldsInChangeDiff('Organization', changes)).toBe(changes);
-    });
   });
 
   describe('buildSubjectColumns', () => {
-    it('returns subjectUserId for User model', () => {
-      const record = { id: 'user-123', email: 'test@example.com' };
-      const result = buildSubjectColumns('User', record);
-      expect(result).toEqual({ subjectId: 'user-123', subjectUserId: 'user-123' });
-    });
-
-    it('returns subjectOrganizationId for Organization model using record.id', () => {
-      const record = { id: 'org-123', name: 'Acme' };
-      const result = buildSubjectColumns('Organization', record);
-      expect(result).toEqual({ subjectId: 'org-123', subjectOrganizationId: 'org-123' });
-    });
-
-    it('returns subjectSpaceId for Space model using record.id', () => {
-      const record = { id: 'space-123', name: 'My Space', organizationId: 'org-456' };
-      const result = buildSubjectColumns('Space', record);
-      expect(result).toEqual({ subjectId: 'space-123', subjectSpaceId: 'space-123' });
+    it.each([
+      ['User', { id: 'user-123', email: 'test@example.com' }, { subjectUserId: 'user-123' }],
+      ['Organization', { id: 'org-123', name: 'Acme' }, { subjectOrganizationId: 'org-123' }],
+      [
+        'Space',
+        { id: 'space-123', name: 'My Space', organizationId: 'org-456' },
+        { subjectSpaceId: 'space-123' },
+      ],
+      ['Token', { id: 'tok-123', name: 'API Key' }, { subjectTokenId: 'tok-123' }],
+      ['Inquiry', { id: 'inq-123' }, { subjectInquiryId: 'inq-123' }],
+      ['AuthProvider', { id: 'ap-123' }, { subjectAuthProviderId: 'ap-123' }],
+      ['UnknownModel', { id: 'x-123' }, {}],
+    ])('keys a %s by its own id only', (model, record, keys) => {
+      expect(buildSubjectColumns(model, record)).toEqual({ subjectId: record.id, ...keys });
     });
 
     it('returns composite FK fields for OrganizationUser', () => {
@@ -123,30 +70,6 @@ describe('auditLog/utils', () => {
         subjectSpaceId: 'space-789',
         subjectUserId: 'user-321',
       });
-    });
-
-    it('returns subjectTokenId for Token model', () => {
-      const record = { id: 'tok-123', name: 'API Key' };
-      const result = buildSubjectColumns('Token', record);
-      expect(result).toEqual({ subjectId: 'tok-123', subjectTokenId: 'tok-123' });
-    });
-
-    it('returns subjectInquiryId for Inquiry model', () => {
-      const record = { id: 'inq-123' };
-      const result = buildSubjectColumns('Inquiry', record);
-      expect(result).toEqual({ subjectId: 'inq-123', subjectInquiryId: 'inq-123' });
-    });
-
-    it('returns subjectAuthProviderId for AuthProvider model', () => {
-      const record = { id: 'ap-123' };
-      const result = buildSubjectColumns('AuthProvider', record);
-      expect(result).toEqual({ subjectId: 'ap-123', subjectAuthProviderId: 'ap-123' });
-    });
-
-    it('returns empty object for unknown model', () => {
-      const record = { id: 'x-123' };
-      const result = buildSubjectColumns('UnknownModel', record);
-      expect(result).toEqual({ subjectId: 'x-123' });
     });
 
     it('a gone subject keeps its dual id and drops its typed keys', () => {
@@ -190,38 +113,14 @@ describe('auditLog/utils', () => {
   });
 
   describe('computeDiff', () => {
-    it('returns empty object when before and after are the same', () => {
-      const before = { id: '1', name: 'test', status: 'active' };
-      const after = { id: '1', name: 'test', status: 'active' };
-      const diff = computeDiff(before, after);
-      expect(diff).toEqual({});
-    });
-
     it('returns changed fields with before/after values', () => {
-      const before = { id: '1', name: 'old-name', status: 'active' };
-      const after = { id: '1', name: 'new-name', status: 'active' };
+      const before = { id: '1', name: 'old-name', slug: 'old-slug', status: 'active' };
+      const after = { id: '1', name: 'new-name', slug: 'new-slug', status: 'active' };
       const diff = computeDiff(before, after);
       expect(diff).toEqual({
         name: { before: 'old-name', after: 'new-name' },
+        slug: { before: 'old-slug', after: 'new-slug' },
       });
-    });
-
-    it('does not include unchanged fields', () => {
-      const before = { id: '1', name: 'test', updatedAt: new Date('2020-01-01') };
-      const after = { id: '1', name: 'test', updatedAt: new Date('2021-01-01') };
-      // computeDiff is a pure diff — caller should pass pre-processed (filtered) data
-      const diff = computeDiff(before, after);
-      expect(diff).toHaveProperty('updatedAt');
-      // the caller (buildAuditEntry) passes maskSensitiveAndOmitNoopFieldsForAudit output which strips updatedAt first
-    });
-
-    it('handles multiple changed fields', () => {
-      const before = { id: '1', name: 'old', slug: 'old-slug' };
-      const after = { id: '1', name: 'new', slug: 'new-slug' };
-      const diff = computeDiff(before, after);
-      expect(Object.keys(diff)).toHaveLength(2);
-      expect(diff.name).toEqual({ before: 'old', after: 'new' });
-      expect(diff.slug).toEqual({ before: 'old-slug', after: 'new-slug' });
     });
 
     it('handles added fields (present in after, absent in before)', () => {

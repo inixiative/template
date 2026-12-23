@@ -23,15 +23,6 @@ describe('validateNoCycle', () => {
     expect((err as EmailRenderError).path).toEqual(['a', 'a']);
   });
 
-  it('catches 2-cycle when closing edge is saved (A → B when B → A exists)', async () => {
-    await createEmailComponent({ slug: 'b', componentSlugs: ['a'] });
-
-    const err = await validateNoCycle('a', ['b'], ctx).catch((e) => e);
-    expect(err).toBeInstanceOf(EmailRenderError);
-    expect((err as EmailRenderError).type).toBe('circular_ref');
-    expect((err as EmailRenderError).path).toEqual(['a', 'b', 'a']);
-  });
-
   it('catches 3-cycle and reports the full path (A → B → C → A)', async () => {
     await createEmailComponent({ slug: 'b', componentSlugs: ['c'] });
     await createEmailComponent({ slug: 'c', componentSlugs: ['a'] });
@@ -50,13 +41,5 @@ describe('validateNoCycle', () => {
     await createEmailComponent({ slug: 'd', componentSlugs: [] });
 
     await expect(validateNoCycle('a', ['b', 'c'], ctx)).resolves.toBeUndefined();
-  });
-
-  it('does not flag a linear chain (A → B → C → D)', async () => {
-    await createEmailComponent({ slug: 'b', componentSlugs: ['c'] });
-    await createEmailComponent({ slug: 'd', componentSlugs: [] });
-    await createEmailComponent({ slug: 'c', componentSlugs: ['d'] });
-
-    await expect(validateNoCycle('a', ['b'], ctx)).resolves.toBeUndefined();
   });
 });

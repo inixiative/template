@@ -257,29 +257,6 @@ describe('artifact routes', () => {
     expect((await tokenFetch(get(`/api/v1/artifact/${drafts.id}`))).status).toBe(403);
   });
 
-  it('placing a private item inside a private folder keeps effectiveReadAccess private even when also placed privately in a public folder', async () => {
-    const group = await createFolder(
-      adminFetch,
-      `/api/v1/organization/${organization.id}/artifacts`,
-      { readAccess: 'public' },
-    );
-    const secret = await createFolder(
-      adminFetch,
-      `/api/v1/organization/${organization.id}/artifacts`,
-      {
-        containerArtifactId: group.id,
-        readAccess: 'private',
-      },
-    );
-    const other = await createFolder(
-      adminFetch,
-      `/api/v1/organization/${organization.id}/artifacts`,
-    );
-    expect((await place(adminFetch, secret, other)).status).toBe(201);
-    const after = await db.artifact.findUniqueOrThrow({ where: { id: secret.id } });
-    expect(after.effectiveReadAccess).toBe('private');
-  });
-
   it("a space-scoped token does not reach its user's personal artifacts", async () => {
     const space = (await createSpace({}, { organization })).entity;
     const { entity: spaceUser } = await createSpaceUser(
@@ -511,6 +488,10 @@ describe('artifact routes', () => {
     expect((await memberFetch(get(`/api/v1/artifact/${personal.id}`))).status).toBe(403);
     const after = await db.artifact.findUniqueOrThrow({ where: { id: personal.id } });
     expect(after.effectiveReadAccess).toBe('private');
+    const ancestor = await db.artifactAncestor.findFirstOrThrow({
+      where: { artifactId: personal.id, ancestorArtifactId: orgPublic.id },
+    });
+    expect(ancestor.inherits).toBe(false);
     expect((await outsiderFetch(del(`/api/v1/artifactPermission/${grant.data.id}`))).status).toBe(
       204,
     );

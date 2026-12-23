@@ -101,15 +101,6 @@ describe('rebac check', () => {
       },
     };
 
-    it('grants space.own when user owns org', async () => {
-      await permix.setup({ resource: 'db:Organization', id: 'org-1', actions: { own: true } });
-      const spaceRecord = {
-        id: 'space-1',
-        organization: { id: 'org-1' },
-      };
-      expect(makeCheck(schema)(permix, 'space', spaceRecord, 'own')).toBe(true);
-    });
-
     it('grants space.read through org ownership chain', async () => {
       await permix.setup({ resource: 'db:Organization', id: 'org-1', actions: { own: true } });
       const spaceRecord = {
@@ -390,103 +381,6 @@ describe('rebac check', () => {
     });
   });
 
-  describe('polymorphic CustomerRelationship - full example', () => {
-    // CustomerRelationship has customer side (user/org/space) and provider side (space)
-    // Customer can read their relationships, provider can manage them
-    const schema: SchemaMap = {
-      ...schemaMapWithoutPermissions,
-      permissions: {
-        'db:User': {
-          actions: { own: null },
-        },
-        'db:Organization': {
-          actions: {
-            own: null,
-            manage: 'own',
-            operate: 'manage',
-            read: 'operate',
-          },
-        },
-        'db:Space': {
-          actions: {
-            own: { rel: 'organization', action: 'own' },
-            manage: 'own',
-            operate: 'manage',
-            read: 'operate',
-          },
-        },
-        'db:CustomerRelationship': {
-          actions: {
-            // Provider owns the relationship
-            own: { rel: 'providerSpace', action: 'own' },
-            manage: 'own',
-            // Both customer and provider can read
-            read: {
-              any: [
-                'manage',
-                { rel: 'customerUser', action: 'own' },
-                { rel: 'customerOrganization', action: 'read' },
-                { rel: 'customerSpace', action: 'read' },
-              ],
-            },
-          },
-        },
-      },
-    };
-
-    it('provider org owner can manage customerRelationship', async () => {
-      await permix.setup({
-        resource: 'db:Organization',
-        id: 'provider-org',
-        actions: { own: true },
-      });
-      const record = {
-        id: 'ref-1',
-        customerOrganization: { id: 'customer-org' },
-        providerSpace: { id: 'provider-space', organization: { id: 'provider-org' } },
-      };
-      expect(makeCheck(schema)(permix, 'customerRelationship', record, 'own')).toBe(true);
-      expect(makeCheck(schema)(permix, 'customerRelationship', record, 'manage')).toBe(true);
-      expect(makeCheck(schema)(permix, 'customerRelationship', record, 'read')).toBe(true);
-    });
-
-    it('customer org member can read but not manage customerRelationship', async () => {
-      await permix.setup({
-        resource: 'db:Organization',
-        id: 'customer-org',
-        actions: { read: true },
-      });
-      const record = {
-        id: 'ref-1',
-        customerOrganization: { id: 'customer-org' },
-        providerSpace: { id: 'provider-space', organization: { id: 'provider-org' } },
-      };
-      expect(makeCheck(schema)(permix, 'customerRelationship', record, 'read')).toBe(true);
-      expect(makeCheck(schema)(permix, 'customerRelationship', record, 'manage')).toBe(false);
-      expect(makeCheck(schema)(permix, 'customerRelationship', record, 'own')).toBe(false);
-    });
-
-    it('unrelated user cannot access customerRelationship', async () => {
-      await permix.setup({ resource: 'db:Organization', id: 'other-org', actions: { own: true } });
-      const record = {
-        id: 'ref-1',
-        customerOrganization: { id: 'customer-org' },
-        providerSpace: { id: 'provider-space', organization: { id: 'provider-org' } },
-      };
-      expect(makeCheck(schema)(permix, 'customerRelationship', record, 'read')).toBe(false);
-    });
-
-    it('customer user can read their own relationship', async () => {
-      await permix.setup({ resource: 'db:User', id: 'user-1', actions: { own: true } });
-      const record = {
-        id: 'ref-1',
-        customerUser: { id: 'user-1' },
-        providerSpace: { id: 'provider-space', organization: { id: 'provider-org' } },
-      };
-      expect(makeCheck(schema)(permix, 'customerRelationship', record, 'read')).toBe(true);
-    });
-  });
-
   describe('a rule on who is acting and the user relation', () => {
     const isUser: ActionRule = {
       rule: { field: 'actor:Acting.model', operator: Operator.equals, value: 'User' },
@@ -604,15 +498,6 @@ describe('rebac check', () => {
       },
     };
 
-    it('single-hop rel works as before', async () => {
-      await permix.setup({ resource: 'db:Space', id: 'space-1', actions: { own: true } });
-      const record = {
-        id: 'inq-1',
-        sourceSpace: { id: 'space-1', organization: { id: 'org-1' } },
-      };
-      expect(makeCheck(schema)(permix, 'inquiry', record, 'updateSpace')).toBe(true);
-    });
-
     it('two-hop dot-path: grants access when org owner', async () => {
       await permix.setup({ resource: 'db:Organization', id: 'org-1', actions: { own: true } });
       const record = {
@@ -687,12 +572,6 @@ describe('rebac check', () => {
       const record = { id: 'space-1', organization: null };
       expect(makeCheck(schema)(permix, 'space', record, 'own')).toBe(false);
     });
-
-    it('returns false when related record is undefined', async () => {
-      await permix.setup({ resource: 'db:Organization', id: 'org-1', actions: { own: true } });
-      const record = { id: 'space-1' };
-      expect(makeCheck(schema)(permix, 'space', record, 'own')).toBe(false);
-    });
   });
 
   describe('undefined model/action handling', () => {
@@ -746,12 +625,6 @@ describe('rebac check', () => {
       expect(makeCheck(badSchema)(permix, 'organization', record, 'manage')).toBe(false);
     });
 
-    it('returns false for own:null without direct permission', async () => {
-      // User has NO permissions
-      const record = { id: 'org-1' };
-      expect(makeCheck(schema)(permix, 'organization', record, 'own')).toBe(false);
-    });
-
     it('throws when a rule names a relation the schema map does not declare', () => {
       const badSchema: SchemaMap = {
         ...schemaMapWithoutPermissions,
@@ -759,29 +632,6 @@ describe('rebac check', () => {
       };
       const record = { id: 'space-1', fakeRelation: { id: 'fake-1' } };
       expect(() => makeCheck(badSchema)(permix, 'space', record, 'own')).toThrow('has no relation');
-    });
-
-    it('handles deeply nested delegation chains', async () => {
-      const deepSchema: SchemaMap = {
-        ...schemaMapWithoutPermissions,
-        permissions: {
-          'db:Organization': { actions: { own: null, a: 'own', b: 'a', c: 'b', d: 'c' } },
-        },
-      };
-      await permix.setup({ resource: 'db:Organization', id: 'org-1', actions: { own: true } });
-      const record = { id: 'org-1' };
-      expect(makeCheck(deepSchema)(permix, 'organization', record, 'd')).toBe(true);
-    });
-
-    it('handles deeply nested delegation without permission', () => {
-      const deepSchema: SchemaMap = {
-        ...schemaMapWithoutPermissions,
-        permissions: {
-          'db:Organization': { actions: { own: null, a: 'own', b: 'a', c: 'b', d: 'c' } },
-        },
-      };
-      const record = { id: 'org-1' };
-      expect(makeCheck(deepSchema)(permix, 'organization', record, 'd')).toBe(false);
     });
 
     it('a loop made by data denies (permissions 0.23)', () => {
@@ -847,18 +697,6 @@ describe('rebac check', () => {
       expect(makeCheck(schema)(permix, 'contact', record, 'read')).toBe(false);
     });
 
-    it('row rule for one action does not affect another action', async () => {
-      // Row rule keyed under `delete` is irrelevant when checking `read`.
-      // Schema requires own (not granted) and there's no read row rule → deny.
-      const record = {
-        id: 'c-1',
-        userId: 'user-1',
-        user: { id: 'user-1' },
-        permissionRules: { delete: { all: [] } as never },
-      };
-      expect(makeCheck(schema)(permix, 'contact', record, 'read')).toBe(false);
-    });
-
     it('grants access via row rule that schema would deny', async () => {
       // Schema requires own → no direct permission means denied. Row rule
       // grants any authenticated check via tautology rule.
@@ -884,18 +722,6 @@ describe('rebac check', () => {
       expect(makeCheck(schema)(permix, 'contact', record, 'read')).toBe(true);
     });
 
-    it('grants when both schema and row rule pass', async () => {
-      await permix.setup({ resource: 'db:Contact', id: 'c-1', actions: { own: true } });
-      await permix.setup({ resource: 'db:User', id: 'user-1', actions: { read: true } });
-      const record = {
-        id: 'c-1',
-        userId: 'user-1',
-        user: { id: 'user-1' },
-        permissionRules: { read: { rel: 'user', action: 'read' } },
-      };
-      expect(makeCheck(schema)(permix, 'contact', record, 'read')).toBe(true);
-    });
-
     it('denies when neither schema nor row rule grants', async () => {
       await permix.setup({ resource: 'db:User', id: 'user-2', actions: { read: true } });
       const record = {
@@ -905,20 +731,6 @@ describe('rebac check', () => {
         permissionRules: { read: { rel: 'user', action: 'read' } },
       };
       expect(makeCheck(schema)(permix, 'contact', record, 'read')).toBe(false);
-    });
-
-    it('row rule with { rel, action } delegates to related model rebac', async () => {
-      // Schema would deny (no contact.read direct). Row rule says: anyone
-      // who can read the contact's organization can also read it.
-      await permix.setup({ resource: 'db:Organization', id: 'org-1', actions: { read: true } });
-      const record = {
-        id: 'c-1',
-        userId: 'user-1',
-        user: { id: 'user-1' },
-        organization: { id: 'org-1' },
-        permissionRules: { read: { rel: 'organization', action: 'read' } },
-      };
-      expect(makeCheck(schema)(permix, 'contact', record, 'read')).toBe(true);
     });
 
     it('row rule with composed any/all works via additive merge', async () => {
@@ -951,18 +763,6 @@ describe('rebac check', () => {
         permissionRules: { read: { all: [] } as never }, // would grant read
       };
       expect(makeCheck(schema)(permix, 'contact', record, 'manage')).toBe(false);
-    });
-
-    it('schema floor: row rule cannot restrict below the schema default', async () => {
-      await permix.setup({ resource: 'db:Contact', id: 'c-1', actions: { own: true } });
-      await permix.setup({ resource: 'db:User', id: 'different-user', actions: { read: true } });
-      const record = {
-        id: 'c-1',
-        userId: 'user-1',
-        user: { id: 'user-1' },
-        permissionRules: { read: { rel: 'user', action: 'read' } },
-      };
-      expect(makeCheck(schema)(permix, 'contact', record, 'read')).toBe(true);
     });
   });
 

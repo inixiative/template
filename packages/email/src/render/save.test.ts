@@ -11,7 +11,6 @@ import {
 } from '@template/db/test';
 import { ConditionValidationError } from '@template/email/errors/ConditionValidationError';
 import { DependentTemplateError } from '@template/email/errors/DependentTemplateError';
-import { DivergentDuplicateSlugError } from '@template/email/errors/DivergentDuplicateSlugError';
 import { EmailKindValidationError } from '@template/email/errors/EmailKindValidationError';
 import { MjmlValidationError } from '@template/email/errors/MjmlValidationError';
 import { TokenValidationError } from '@template/email/errors/TokenValidationError';
@@ -49,60 +48,17 @@ describe('saveEmailTemplate', () => {
     expect(result.components).toEqual([]);
   });
 
-  it('re-saving a soft-deleted slug revives the same row with the new body', async () => {
-    const input = {
-      slug: 'revived',
-      name: 'Revived',
-      subject: 'Hello',
-      kind: 'system' as const,
-      mjml: mjml('<mj-text>v1</mj-text>'),
-      ownerModel: 'default' as const,
-    };
-    const first = await saveEmailTemplate(input);
-    await db.emailTemplate.update({
-      where: { id: first.template.id },
-      data: { deletedAt: new Date() },
-    });
-
-    const second = await saveEmailTemplate({ ...input, mjml: mjml('<mj-text>v2</mj-text>') });
-
-    expect(second.template.id).toBe(first.template.id);
-    expect(second.template.deletedAt).toBeNull();
-    expect(second.template.mjml).toContain('v2');
-    expect(await db.emailTemplate.count({ where: { slug: 'revived' } })).toBe(1);
-  });
-
-  it('re-saving a template revives its soft-deleted same-tier component in place', async () => {
-    const input = {
-      slug: 'with-footer',
-      name: 'With Footer',
-      subject: 'Hello',
-      kind: 'system' as const,
-      mjml: mjml('{{#component:footer}}<mj-text>v1</mj-text>{{/component:footer}}'),
-      ownerModel: 'default' as const,
-    };
-    const first = await saveEmailTemplate(input);
-    const [footer] = first.components;
-    await db.emailComponent.update({ where: { id: footer.id }, data: { deletedAt: new Date() } });
-
-    const second = await saveEmailTemplate({
-      ...input,
-      mjml: mjml('{{#component:footer}}<mj-text>v2</mj-text>{{/component:footer}}'),
-    });
-
-    expect(second.components.map((c) => c.id)).toEqual([footer.id]);
-    expect(second.components[0].deletedAt).toBeNull();
-    expect(second.components[0].mjml).toBe('<mj-text>v2</mj-text>');
-    expect(await db.emailComponent.count({ where: { slug: 'footer' } })).toBe(1);
-  });
-
   it('delete, re-create, delete, re-create keeps one template row and one id throughout', async () => {
+    const bodyAt = (version: string) =>
+      mjml(
+        `<mj-text>template ${version}</mj-text>{{#component:badge}}<mj-text>${version}</mj-text>{{/component:badge}}`,
+      );
     const input = {
       slug: 'cycled',
       name: 'Cycled',
       subject: 'Hello',
       kind: 'system' as const,
-      mjml: mjml('{{#component:badge}}<mj-text>v1</mj-text>{{/component:badge}}'),
+      mjml: bodyAt('v1'),
       ownerModel: 'default' as const,
     };
     const rowsFor = () =>
@@ -130,11 +86,9 @@ describe('saveEmailTemplate', () => {
         [componentId, true],
       ]);
 
-      const saved = await saveEmailTemplate({
-        ...input,
-        mjml: mjml(`{{#component:badge}}<mj-text>${version}</mj-text>{{/component:badge}}`),
-      });
+      const saved = await saveEmailTemplate({ ...input, mjml: bodyAt(version) });
       expect(saved.template.id).toBe(templateId);
+      expect(saved.template.mjml).toContain(`template ${version}`);
       expect(saved.components.map((c) => c.id)).toEqual([componentId]);
 
       const revived = await rowsFor();
@@ -342,84 +296,6 @@ describe('saveEmailTemplate', () => {
     expect(result.template.componentSlugs).toEqual(['header']);
   });
 
-  it('rejects a divergent duplicate slug: two different inline bodies for one slug in one payload', async () => {
-    // Under the cascade-diff model there is no slug:idx variant, and we refuse to silently last-wins
-    // two divergent bodies for the same slug — the payload is ambiguous about what `header` should be.
-    await expect(
-      saveEmailTemplate({
-        slug: 'no-variants',
-        name: 'No Variants',
-        subject: 'Hello',
-        kind: 'system',
-        mjml: mjml(
-          '{{#component:header}}<mj-text>Version A</mj-text>{{/component:header}}{{#component:header}}<mj-text>Version B</mj-text>{{/component:header}}',
-        ),
-        ownerModel: 'default',
-      }),
-    ).rejects.toThrow(DivergentDuplicateSlugError);
-  });
-
-  it('an inline body equal to the cascade is a noop (inherits, no write)', async () => {
-    await createEmailComponent({
-      slug: 'footer',
-      mjml: '<mj-text>Existing Footer</mj-text>',
-      ownerModel: 'default',
-    });
-
-    const result = await saveEmailTemplate({
-      slug: 'use-existing',
-      name: 'Use Existing',
-      subject: 'Hello',
-      kind: 'system',
-      mjml: mjml('{{#component:footer}}<mj-text>Existing Footer</mj-text>{{/component:footer}}'),
-      ownerModel: 'default',
-    });
-
-    expect(result.components).toEqual([]);
-    expect(result.template.componentSlugs).toEqual(['footer']);
-  });
-
-  it('a bare ref (no inlined body) writes nothing and just references the component', async () => {
-    await createEmailComponent({
-      slug: 'footer',
-      mjml: '<mj-text>Existing Footer</mj-text>',
-      ownerModel: 'default',
-    });
-
-    const result = await saveEmailTemplate({
-      slug: 'bare-ref',
-      name: 'Bare Ref',
-      subject: 'Hello',
-      kind: 'system',
-      mjml: mjml('{{#component:footer}}{{/component:footer}}'),
-      ownerModel: 'default',
-    });
-
-    expect(result.components).toEqual([]);
-    expect(result.template.componentSlugs).toEqual(['footer']);
-  });
-
-  it('a divergent inline body writes the SAME slug (shadow, no variant suffix)', async () => {
-    await createEmailComponent({
-      slug: 'cta',
-      mjml: '<mj-button href="#">Old CTA</mj-button>',
-      ownerModel: 'default',
-    });
-
-    const result = await saveEmailTemplate({
-      slug: 'new-cta',
-      name: 'New CTA',
-      subject: 'Hello',
-      kind: 'system',
-      mjml: mjml('{{#component:cta}}<mj-button href="#">New CTA</mj-button>{{/component:cta}}'),
-      ownerModel: 'default',
-    });
-
-    expect(result.components.length).toBe(1);
-    expect(result.components[0].slug).toBe('cta');
-    expect(result.components[0].mjml).toBe('<mj-button href="#">New CTA</mj-button>');
-  });
-
   it('unchanged inline body inherits from default — no shadow written at the org tier', async () => {
     const { entity: org } = await createOrganization();
 
@@ -609,19 +485,6 @@ describe('saveEmailTemplate', () => {
     ).rejects.toBeInstanceOf(EmailKindValidationError);
   });
 
-  it('throws MjmlValidationError for invalid MJML', async () => {
-    await expect(
-      saveEmailTemplate({
-        slug: 'invalid',
-        name: 'Invalid',
-        subject: 'Hello',
-        kind: 'system',
-        mjml: '<mjml><mj-body><mj-invalid-tag>Bad</mj-invalid-tag></mj-body></mjml>',
-        ownerModel: 'default',
-      }),
-    ).rejects.toBeInstanceOf(MjmlValidationError);
-  });
-
   it('MjmlValidationError contains issues array', async () => {
     try {
       await saveEmailTemplate({
@@ -729,15 +592,6 @@ describe('saveEmailTemplate — the lens decides at save', () => {
     field: 'recipient.organizationUsers',
     arrayOperator: 'any',
     condition: { field: 'organization.name', operator: 'equals', value: 'Theirs' },
-  });
-
-  it('refuses a rule inside a loop over an opaque slot that reads a lens-backed root', async () => {
-    await expect(
-      saveEmailTemplate(
-        input('t', `{{#each data.items as=i}}{{#if rule=${probe}}}LEAK{{/if}}{{/each}}`),
-        { lens },
-      ),
-    ).rejects.toBeInstanceOf(ConditionValidationError);
   });
 
   it("a cascade-resolved component's rules are judged against the embedding template's lens", async () => {

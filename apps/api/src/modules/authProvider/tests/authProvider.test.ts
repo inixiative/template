@@ -244,7 +244,7 @@ describe('AuthProvider Endpoints', () => {
   });
 
   describe('POST /api/v1/organization/:id/authProviders', () => {
-    it('creates auth provider with encrypted secrets', async () => {
+    it('creates an enabled auth provider with encrypted secrets, and leaves them out of the response', async () => {
       const response = await userFetch(
         post(`/api/v1/organization/${org.id}/authProviders`, {
           type: 'OAUTH',
@@ -265,43 +265,13 @@ describe('AuthProvider Endpoints', () => {
       expect(data.organizationId).toBe(org.id);
       expect(data.type).toBe('OAUTH');
       expect(data.provider).toBe('github');
-
-      const raw = await db.authProvider.findUnique({ where: { id: data.id } });
-      expect(typeof raw?.encryptedSecrets).toBe('string');
-    });
-
-    it('sets default enabled to true', async () => {
-      const response = await userFetch(
-        post(`/api/v1/organization/${org.id}/authProviders`, {
-          type: 'SAML',
-          provider: 'okta',
-          name: 'Okta SAML',
-          config: { metadataUrl: 'https://okta.com/metadata' },
-          secrets: { signingCert: 'test-cert' },
-        }),
-      );
-      const { data } = await parseSuccessBody<AuthProvider>(response);
-
-      expect(response.status).toBe(201);
       expect(data.enabled).toBe(true);
-    });
-
-    it('omits encrypted fields in response', async () => {
-      const response = await userFetch(
-        post(`/api/v1/organization/${org.id}/authProviders`, {
-          type: 'OAUTH',
-          provider: 'microsoft',
-          name: 'Microsoft',
-          config: { clientId: 'ms-id' },
-          secrets: { clientSecret: 'ms-secret' },
-        }),
-      );
-      const { data } = await parseSuccessBody<AuthProvider>(response);
-
-      expect(response.status).toBe(201);
       expect(data).not.toHaveProperty('encryptedSecrets');
       expect(data).not.toHaveProperty('encryptedSecretsMetadata');
       expect(data).not.toHaveProperty('encryptedSecretsKeyVersion');
+
+      const raw = await db.authProvider.findUnique({ where: { id: data.id } });
+      expect(typeof raw?.encryptedSecrets).toBe('string');
     });
     it('re-adding a deleted provider revives it with the new body', async () => {
       const body = {

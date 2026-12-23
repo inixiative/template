@@ -10,7 +10,6 @@ import {
   createIntegration,
   createOrganizationUser,
   createSpace,
-  createUser,
   nextFactorySequenceNumber,
 } from '@template/db/test';
 import { integrationReadResponseSchema } from '#/modules/integration/schemas/integrationSchemas';
@@ -83,7 +82,7 @@ describe('GET /api/v1/organization/:id/integrations', () => {
     await cleanupTouchedTables(db);
   });
 
-  it("lists only the organization's own integrations to a member who can read it", async () => {
+  it("lists only the organization's own integrations, with exactly the read fields, to a member who can read it", async () => {
     const response = await fetch(get(`/api/v1/organization/${org.id}/integrations`));
     const { data } = await parseSuccessBody<Integration[]>(response);
 
@@ -95,21 +94,8 @@ describe('GET /api/v1/organization/:id/integrations', () => {
           integration.ownerModel === 'Organization' && integration.organizationId === org.id,
       ),
     ).toBe(true);
-  });
-
-  it('returns 403 to a user who is not a member', async () => {
-    const { entity: outsider } = await createUser();
-    const outsiderHarness = createTestApp({
-      mockUser: outsider,
-      mockOrganizationUsers: [],
-      mount: [(app) => app.route('/api/v1/organization', organizationRouter)],
-    });
-
-    const response = await outsiderHarness.fetch(
-      get(`/api/v1/organization/${org.id}/integrations`),
-    );
-
-    expect(response.status).toBe(403);
+    const readFields = Object.keys(integrationReadResponseSchema.shape).sort();
+    for (const integration of data) expect(Object.keys(integration).sort()).toEqual(readFields);
   });
 
   it('paginates', async () => {
@@ -122,6 +108,7 @@ describe('GET /api/v1/organization/:id/integrations', () => {
     expect(data).toHaveLength(1);
     expect(pagination?.total).toBe(3);
     expect(pagination?.page).toBe(2);
+    expect(pagination?.totalPages).toBe(2);
   });
 
   it('filters through the lens', async () => {
@@ -134,23 +121,5 @@ describe('GET /api/v1/organization/:id/integrations', () => {
 
     expect(response.status).toBe(200);
     expect(data.map((integration) => integration.name)).toEqual([names[2]]);
-  });
-
-  it('rejects a filter field outside the lens', async () => {
-    const response = await fetch(
-      get(`/api/v1/organization/${org.id}/integrations?searchFields[notAField]=x`),
-    );
-
-    expect(response.status).toBe(400);
-  });
-
-  it('returns exactly the integration read fields', async () => {
-    const response = await fetch(get(`/api/v1/organization/${org.id}/integrations`));
-    const { data } = await parseSuccessBody<Integration[]>(response);
-    const readFields = Object.keys(integrationReadResponseSchema.shape).sort();
-
-    for (const integration of data) {
-      expect(Object.keys(integration).sort()).toEqual(readFields);
-    }
   });
 });

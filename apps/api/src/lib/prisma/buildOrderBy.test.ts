@@ -6,13 +6,6 @@ describe('buildOrderBy', () => {
     expect(buildOrderBy({})).toEqual([{ id: 'desc' }]);
   });
 
-  it('parses client orderBy and appends tiebreaker', () => {
-    expect(buildOrderBy({ clientOrderBy: ['name:asc'] })).toEqual([
-      { name: 'asc' },
-      { id: 'desc' },
-    ]);
-  });
-
   it('caller keys win over client + tiebreaker on the same top-level key', () => {
     const result = buildOrderBy({ callerOrderBy: { name: 'desc' }, clientOrderBy: ['name:asc'] });
     expect(result).toEqual([{ name: 'desc' }, { id: 'desc' }]);

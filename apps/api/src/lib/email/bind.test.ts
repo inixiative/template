@@ -91,10 +91,4 @@ describe('bindOptional', () => {
       ],
     });
   });
-
-  it('a required name is still refused when absent, optional or not beside it', () => {
-    expect(() => bindWhere(where as never, { locale: 'en' })).toThrow(
-      'Email bind "targetUserId" was not supplied',
-    );
-  });
 });

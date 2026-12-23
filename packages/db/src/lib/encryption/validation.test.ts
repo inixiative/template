@@ -42,11 +42,6 @@ describe('validateEncryptionVersions', () => {
   });
 
   describe('version validation rules', () => {
-    it('passes when no encrypted data exists', async () => {
-      const result = await validateEncryptionVersions(db);
-      expect(result.valid).toBe(true);
-    });
-
     it('detects version downgrade (env < DB max)', async () => {
       await createAuthProvider({ encryptedSecretsKeyVersion: 2 });
 

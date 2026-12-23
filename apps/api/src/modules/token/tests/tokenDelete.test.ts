@@ -34,40 +34,16 @@ describe('DELETE /token/:id', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('deletes a User token', async () => {
-    const { entity: token } = await createToken({ ownerModel: 'User' }, { user });
-
-    const response = await fetch(del(`/api/v1/token/${token.id}`));
-    expect(response.status).toBe(204);
-
-    const deleted = await db.token.findUnique({ where: { id: token.id } });
-    expect(deleted).toBeNull();
-  });
-
-  it('deletes an Organization token', async () => {
-    const { entity: token } = await createToken(
-      { ownerModel: 'Organization' },
-      { organization: org },
-    );
-
-    const response = await fetch(del(`/api/v1/token/${token.id}`));
-    expect(response.status).toBe(204);
-
-    const deleted = await db.token.findUnique({ where: { id: token.id } });
-    expect(deleted).toBeNull();
-  });
-
-  it('deletes an OrganizationUser token', async () => {
-    const { entity: token } = await createToken(
-      { ownerModel: 'OrganizationUser' },
-      { organizationUser: orgUser },
-    );
-
-    const response = await fetch(del(`/api/v1/token/${token.id}`));
-    expect(response.status).toBe(204);
-
-    const deleted = await db.token.findUnique({ where: { id: token.id } });
-    expect(deleted).toBeNull();
+  it('deletes your own token, your organization token and your member token', async () => {
+    for (const { entity: token } of [
+      await createToken({ ownerModel: 'User' }, { user }),
+      await createToken({ ownerModel: 'Organization' }, { organization: org }),
+      await createToken({ ownerModel: 'OrganizationUser' }, { organizationUser: orgUser }),
+    ]) {
+      const { status } = await fetch(del(`/api/v1/token/${token.id}`));
+      expect([token.ownerModel, status]).toEqual([token.ownerModel, 204]);
+      expect(await db.token.findUnique({ where: { id: token.id } })).toBeNull();
+    }
   });
 });
 

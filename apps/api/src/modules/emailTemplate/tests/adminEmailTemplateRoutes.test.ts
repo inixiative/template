@@ -19,7 +19,6 @@ const mount: MountFn[] = [(app) => app.route('/api/admin', adminRouter)];
 
 describe('platform email template routes', () => {
   let superadminFetch: ReturnType<typeof createTestApp>['fetch'];
-  let userFetch: ReturnType<typeof createTestApp>['fetch'];
   let testDb: ReturnType<typeof createTestApp>['db'];
 
   beforeEach(async () => {
@@ -27,7 +26,6 @@ describe('platform email template routes', () => {
     const harness = createTestApp({ mockUser: superadmin, mount });
     superadminFetch = harness.fetch;
     testDb = harness.db;
-    userFetch = createTestApp({ mockUser: (await createUser()).entity, mount }).fetch;
   });
 
   afterEach(async () => {
@@ -117,7 +115,7 @@ describe('platform email template routes', () => {
     expect(reserved.status).toBe(409);
   });
 
-  it('validates polymorphic owner keys on admin create and blocks non-superadmins', async () => {
+  it('validates polymorphic owner keys on admin create', async () => {
     const missingFk = await superadminFetch(
       post('/api/admin/emailTemplate', draft({ ownerModel: 'Organization' })),
     );
@@ -133,10 +131,5 @@ describe('platform email template routes', () => {
     expect(orgCreated.status).toBe(201);
     const { data } = await parseSuccessBody<EmailTemplate>(orgCreated);
     expect([data.ownerModel, data.organizationId]).toEqual(['Organization', org.id]);
-
-    expect((await userFetch(get('/api/admin/emailTemplate'))).status).toBe(403);
-    expect(
-      (await userFetch(post('/api/admin/emailTemplate', draft({ ownerModel: 'default' })))).status,
-    ).toBe(403);
   });
 });

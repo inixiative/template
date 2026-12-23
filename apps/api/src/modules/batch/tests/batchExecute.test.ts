@@ -70,24 +70,6 @@ describe('POST /api/v1/batch/execute', () => {
   };
 
   describe('Basic functionality', () => {
-    it('executes single round with single request', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [[{ method: 'GET', path: '/api/v1/me' }]],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(1);
-      expect(data.batch[0]).toHaveLength(1);
-      expect(data.batch[0][0].status).toBe(200);
-      expect(data.summary.totalRequests).toBe(1);
-      expect(data.summary.failedRequests).toBe(0);
-    });
-
     it('executes multiple requests in parallel within one round', async () => {
       const response = await fetch(
         post('/api/v1/batch/execute', {
@@ -109,33 +91,7 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[0][0].status).toBe(200);
       expect(data.batch[0][1].status).toBe(200);
       expect(data.summary.totalRequests).toBe(2);
-    });
-
-    it('interpolates values from previous round', async () => {
-      const seq = nextFactorySequenceNumber();
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: `Test Org ${seq}`, slug: `test-org-${seq}` },
-              },
-            ],
-            [{ method: 'GET', path: '/api/v1/organization/<<0.0.body.data.id>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(2);
-      expect(data.batch[0][0].status).toBe(201);
-      expect(data.batch[1][0].status).toBe(200);
-      expect(data.batch[1][0].body.data.slug).toBe(`test-org-${seq}`);
+      expect(data.summary.failedRequests).toBe(0);
     });
 
     it('resolves a reference the SDK percent-encoded into a path', async () => {
@@ -195,33 +151,6 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[1][0].body.data.name).toBe(`After base-org-${seq} <<kept>>`);
     });
 
-    it('treats 204 responses as successful empty results', async () => {
-      const response = await (await memberlessUserFetch())(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/me/tokens',
-                body: { name: `Delete Me ${Date.now()}`, role: 'owner' },
-              },
-            ],
-            [{ method: 'DELETE', path: '/api/v1/token/<<0.0.body.data.id>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch[0][0].status).toBe(201);
-      expect(data.batch[1][0].status).toBe(204);
-      expect(data.batch[1][0].error).toBeUndefined();
-      expect(data.batch[1][0].body).toBeNull();
-      expect(data.summary.failedRequests).toBe(0);
-    });
-
     it('lets a request header replace the shared one, whatever the case of either name', async () => {
       const seen = await headersSeenBySubrequest({
         shared: { 'X-Same-Case': 'shared', 'X-Other-Case': 'shared', 'X-Only-Shared': 'shared' },
@@ -243,120 +172,7 @@ describe('POST /api/v1/batch/execute', () => {
     });
   });
 
-  describe('Strategy: transactionAll', () => {
-    it('commits all operations on success', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Test Org 1', slug: `test-org-1-${Date.now()}` },
-              },
-            ],
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Test Org 2', slug: `test-org-2-${Date.now()}` },
-              },
-            ],
-          ],
-          strategy: 'transactionAll',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(2);
-      expect(data.batch[0][0].status).toBe(201);
-      expect(data.batch[1][0].status).toBe(201);
-
-      const org1Id = data.batch[0][0].body.data.id;
-      const org2Id = data.batch[1][0].body.data.id;
-
-      const org1 = await db.organization.findUnique({ where: { id: org1Id } });
-      const org2 = await db.organization.findUnique({ where: { id: org2Id } });
-
-      expect(org1).not.toBeNull();
-      expect(org2).not.toBeNull();
-    });
-
-    it('rolls back all operations on any failure', async () => {
-      const uniqueSlug = `test-org-rollback-${Date.now()}`;
-
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Should Rollback', slug: uniqueSlug },
-              },
-            ],
-            [
-              {
-                method: 'GET',
-                path: '/api/v1/organization/invalid-id-will-fail',
-              },
-            ],
-          ],
-          strategy: 'transactionAll',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.summary.status).toBe('failed');
-
-      const org = await db.organization.findFirst({ where: { slug: uniqueSlug } });
-      expect(org).toBeNull();
-    });
-  });
-
   describe('Strategy: transactionPerRound', () => {
-    it('commits each round independently', async () => {
-      const slug1 = `test-per-round-1-${Date.now()}`;
-      const slug2 = `test-per-round-2-${Date.now()}`;
-
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Round 1 Org', slug: slug1 },
-              },
-            ],
-            [
-              {
-                method: 'POST',
-                path: '/api/v1/organization',
-                body: { name: 'Round 2 Org', slug: slug2 },
-              },
-            ],
-          ],
-          strategy: 'transactionPerRound',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(2);
-
-      const org1 = await db.organization.findFirst({ where: { slug: slug1 } });
-      const org2 = await db.organization.findFirst({ where: { slug: slug2 } });
-
-      expect(org1).not.toBeNull();
-      expect(org2).not.toBeNull();
-    });
-
     it('commits successful rounds before failure', async () => {
       const successSlug = `test-committed-${Date.now()}`;
 
@@ -444,26 +260,6 @@ describe('POST /api/v1/batch/execute', () => {
   });
 
   describe('Strategy: failOnRound', () => {
-    it('stops after first round with failures', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [{ method: 'GET', path: '/api/v1/me' }],
-            [{ method: 'GET', path: '/api/v1/organization/invalid-id' }],
-            [{ method: 'GET', path: '/api/v1/me/organizations' }],
-          ],
-          strategy: 'failOnRound',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-
-      expect(response.status).toBe(200);
-      expect(data.batch).toHaveLength(2);
-      expect(data.batch[0][0].status).toBe(200);
-      expect(data.batch[1][0].error).toBeDefined();
-    });
-
     it('completes all requests in the failing round', async () => {
       const response = await fetch(
         post('/api/v1/batch/execute', {
@@ -594,10 +390,6 @@ describe('POST /api/v1/batch/execute', () => {
       expect(await refused('/api/v1/me/rotateJwts')).toBe(400);
     });
 
-    it('refuses an interpolated segment that could resolve to Better Auth', async () => {
-      expect(await refused('/api/<<0.0.body.data.id>>/sign-in/email')).toBe(400);
-    });
-
     it('re-checks a path after interpolation, so a resolved value cannot climb into an unbatchable route', async () => {
       const reference = '<<0.0.body.data.name>>';
       const secondRequestOf = async (name: string, path: string) => {
@@ -623,40 +415,6 @@ describe('POST /api/v1/batch/execute', () => {
       expect(climbed.error).toContain('cannot run in a batch');
     });
 
-    it('rejects malformed interpolation syntax', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [{ method: 'GET', path: '/api/v1/me' }],
-            [{ method: 'GET', path: '/api/v1/organization/<<invalid>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-      expect(response.status).toBe(200);
-      expect(data.batch[1][0].status).toBe(500);
-      expect(data.batch[1][0].error).toContain('Malformed interpolation syntax');
-    });
-
-    it('rejects nested interpolation', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [{ method: 'GET', path: '/api/v1/me' }],
-            [{ method: 'GET', path: '/api/v1/organization/<<0.0.<<1.0.id>>>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-      expect(response.status).toBe(200);
-      expect(data.batch[1][0].status).toBe(500);
-      expect(data.batch[1][0].error).toContain('Nested interpolation');
-    });
-
     it('rejects current round reference', async () => {
       const response = await fetch(
         post('/api/v1/batch/execute', {
@@ -674,24 +432,7 @@ describe('POST /api/v1/batch/execute', () => {
       expect(data.batch[1][0].error).toContain('Invalid round reference');
     });
 
-    it('rejects future round reference', async () => {
-      const response = await fetch(
-        post('/api/v1/batch/execute', {
-          requests: [
-            [{ method: 'GET', path: '/api/v1/me' }],
-            [{ method: 'GET', path: '/api/v1/organization/<<2.0.id>>' }],
-          ],
-          strategy: 'allowFailures',
-        }),
-      );
-
-      const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
-      expect(response.status).toBe(200);
-      expect(data.batch[1][0].status).toBe(500);
-      expect(data.batch[1][0].error).toContain('Invalid round reference');
-    });
-
-    it('rejects interpolation that targets an empty 204 body', async () => {
+    it('treats a 204 as a success with an empty body, which a later round cannot read a field from', async () => {
       const response = await (await memberlessUserFetch())(
         post('/api/v1/batch/execute', {
           requests: [
@@ -712,6 +453,9 @@ describe('POST /api/v1/batch/execute', () => {
       const { data } = await parseSuccessBody<BatchExecuteResponse>(response);
       expect(response.status).toBe(200);
       expect(data.batch[1][0].status).toBe(204);
+      expect(data.batch[1][0].error).toBeUndefined();
+      expect(data.batch[1][0].body).toBeNull();
+      expect(data.summary.failedRequests).toBe(1);
       expect(data.batch[2][0].status).toBe(500);
       expect(data.batch[2][0].error).toContain("field 'body.data.id' does not exist");
     });

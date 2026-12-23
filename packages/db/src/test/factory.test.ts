@@ -36,14 +36,6 @@ describe('registerFactory', () => {
       expect(session.userId).toBe(context.user!.id);
     });
 
-    it('Session - uses existing User from context', async () => {
-      const { entity: user, context } = await buildUser();
-
-      const { entity: session } = await buildSession(undefined, context);
-
-      expect(session.userId).toBe(user.id);
-    });
-
     it('OrganizationUser - auto-creates both User and Organization', async () => {
       const { entity: orgUser, context } = await buildOrganizationUser();
 

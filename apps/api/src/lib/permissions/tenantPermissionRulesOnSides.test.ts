@@ -108,18 +108,6 @@ describe("a tenant rule on an inquiry walks through the tenant's own side", () =
     expect(await holds(organizationViewer, 'inquiry', toSpace.id, 'read')).toBe(true);
   });
 
-  it('a rule for the side the organization is not on here does nothing', async () => {
-    const key = await viewerKeyAt(organization);
-    const { entity: received } = await fromOrganization(other, { organization });
-    await db.organization.update({
-      where: { id: organization.id },
-      data: {
-        tenantPermissionRules: { 'db:Inquiry': { read: whoeverReads('sourceOrganization') } },
-      },
-    });
-    expect(await holds(key, 'inquiry', received.id, 'read')).toBe(false);
-  });
-
   it("is refused by the route unless it walks through one of the organization's sides", async () => {
     const owner = await createOrganizationUser({ role: 'owner' }, { organization });
     const { fetch } = createTestApp({

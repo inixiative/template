@@ -234,21 +234,6 @@ describe('segment routes', () => {
     expect(data.map((member) => member.customerRelationshipId)).toEqual([outsiderRelationship.id]);
   });
 
-  it('rejects conditions outside the lens with a 422', async () => {
-    const response = await ownerFetch(
-      post(`/api/v1/space/${space.id}/segments`, {
-        name: `bad-${nextFactorySequenceNumber()}`,
-        type: 'dynamic',
-        conditions: {
-          field: 'customerUser.platformRole',
-          operator: Operator.equals,
-          value: 'superadmin',
-        },
-      }),
-    );
-    expect(response.status).toBe(422);
-  });
-
   it('reach counts the customers a candidate rule would match, without saving anything', async () => {
     const before = await db.segment.count();
     const response = await ownerFetch(

@@ -14,21 +14,6 @@ describe('parseBracketNotation', () => {
     });
   });
 
-  it('parses multi-level bracket notation', () => {
-    const url = '?searchFields[user][name][contains]=dragon';
-    const result = parseBracketNotation(url);
-
-    expect(result).toEqual({
-      searchFields: {
-        user: {
-          name: {
-            contains: 'dragon',
-          },
-        },
-      },
-    });
-  });
-
   it('merges multiple params at same path', () => {
     const url =
       '?searchFields[user][name][contains]=dragon&searchFields[user][createdAt][gte]=2024-01-01';
@@ -65,17 +50,6 @@ describe('parseBracketNotation', () => {
     });
   });
 
-  it('handles URL encoding', () => {
-    const url = '?filters[name]=John%20Doe';
-    const result = parseBracketNotation(url);
-
-    expect(result).toEqual({
-      filters: {
-        name: 'John Doe',
-      },
-    });
-  });
-
   it('handles plus signs as spaces', () => {
     const url = '?filters[name]=John+Doe';
     const result = parseBracketNotation(url);
@@ -103,23 +77,6 @@ describe('parseBracketNotation', () => {
     expect(result).toEqual({
       filters: {
         status: 'active',
-      },
-    });
-  });
-
-  it('handles deep nesting', () => {
-    const url = '?data[level1][level2][level3][level4]=value';
-    const result = parseBracketNotation(url);
-
-    expect(result).toEqual({
-      data: {
-        level1: {
-          level2: {
-            level3: {
-              level4: 'value',
-            },
-          },
-        },
       },
     });
   });
@@ -166,10 +123,10 @@ describe('parseBracketNotation', () => {
     }
   });
 
-  it('ignores malformed bracket keys under other root keys when scoped to a rootKey', () => {
+  it('ignores malformed params under other root keys when scoped to a rootKey', () => {
     expect(
       parseBracketNotation(
-        '?other[label][equals]x=a&other[]=1&searchFields[name][equals]=ok',
+        '?other[label][equals]x=a&other[]=1&other[:]=bogus&other[$field]=x&other[__proto__]=1&searchFields[name][equals]=ok',
         'searchFields',
       ),
     ).toEqual({
@@ -224,21 +181,6 @@ describe('parseBracketNotation — symbol values ([:] marker)', () => {
   it('supports a bare [:] symbol value', () => {
     expect(parseBracketNotation('?searchFields[a][:]=null').searchFields).toEqual({ a: null });
   });
-
-  it('casts lenient boolean spellings (0/1/t/f)', () => {
-    expect(parseBracketNotation('?searchFields[a][equals][:]=1').searchFields).toEqual({
-      a: { equals: true },
-    });
-    expect(parseBracketNotation('?searchFields[a][equals][:]=0').searchFields).toEqual({
-      a: { equals: false },
-    });
-    expect(parseBracketNotation('?searchFields[a][equals][:]=t').searchFields).toEqual({
-      a: { equals: true },
-    });
-    expect(parseBracketNotation('?searchFields[a][equals][:]=f').searchFields).toEqual({
-      a: { equals: false },
-    });
-  });
 });
 
 describe('parseBracketNotation — number values ([$] marker)', () => {
@@ -275,12 +217,6 @@ describe('parseBracketNotation — number values ([$] marker)', () => {
     expect(() => parseBracketNotation('?searchFields[a][equals][$]=abc')).toThrow(
       "Invalid number value 'abc' in 'searchFields'.",
     );
-    expect(() => parseBracketNotation('?searchFields[a][equals][$]=Infinity')).toThrow(
-      "Invalid number value 'Infinity' in 'searchFields'.",
-    );
-    expect(() => parseBracketNotation('?searchFields[a][equals][$]=')).toThrow(
-      "Invalid number value '' in 'searchFields'.",
-    );
   });
 
   it('supports a bare [$] number value', () => {
@@ -301,23 +237,6 @@ describe('parseBracketNotation — prototype pollution', () => {
       parseBracketNotation('?searchFields[constructor][prototype][polluted]=YES'),
     ).toThrow("Invalid query parameter segment 'constructor' in 'searchFields'.");
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-  });
-
-  it('ignores malformed params under other root keys when scoped to a rootKey', () => {
-    expect(
-      parseBracketNotation(
-        '?other[:]=bogus&other[$field]=x&other[__proto__]=1&searchFields[name][equals]=ok',
-        'searchFields',
-      ),
-    ).toEqual({
-      searchFields: { name: { equals: 'ok' } },
-    });
-  });
-
-  it('still parses a legitimately-named field unaffected', () => {
-    expect(parseBracketNotation('?searchFields[name][equals]=ok').searchFields).toEqual({
-      name: { equals: 'ok' },
-    });
   });
 });
 

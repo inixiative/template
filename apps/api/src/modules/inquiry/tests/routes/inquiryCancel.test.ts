@@ -50,7 +50,7 @@ describe('DELETE /api/v1/inquiry/:id/cancel', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('cancels a sent inquiry and leaves it not-deleted', async () => {
+  it('cancels a sent inquiry, clears its expiry and leaves it not-deleted', async () => {
     const { entity: invitee } = await createUser();
     const { entity: inquiry } = await createInquiry({
       type: InquiryType.inviteOrganizationUser,
@@ -60,6 +60,7 @@ describe('DELETE /api/v1/inquiry/:id/cancel', () => {
       targetModel: InquiryResourceModel.User,
       targetUserId: invitee.id,
       content: { organizationId: org.id, role: 'member' },
+      expiresAt: new Date('2099-01-01'),
     });
 
     const emitted: Array<{ name: string; status: string }> = [];
@@ -78,6 +79,7 @@ describe('DELETE /api/v1/inquiry/:id/cancel', () => {
       expect(response.status).toBe(204);
       expect(await db.inquiry.findUnique({ where: { id: inquiry.id } })).toMatchObject({
         status: InquiryStatus.canceled,
+        expiresAt: null,
         deletedAt: null,
       });
       expect(emitted).toEqual([
@@ -86,30 +88,6 @@ describe('DELETE /api/v1/inquiry/:id/cancel', () => {
     } finally {
       emitSpy.mockRestore();
     }
-  });
-
-  it('clears expiresAt when canceling an expiring inquiry', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.sent,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'member' },
-      expiresAt: new Date('2099-01-01'),
-    });
-
-    const response = await fetch(
-      del(
-        `/api/v1/inquiry/${inquiry.id}/cancel?expectedUpdatedAt=${encodeURIComponent(new Date(inquiry.updatedAt).toISOString())}`,
-      ),
-    );
-    expect(response.status).toBe(204);
-
-    const updated = await db.inquiry.findUnique({ where: { id: inquiry.id } });
-    expect(updated?.expiresAt).toBeNull();
   });
 
   it('rejects canceling an already resolved inquiry', async () => {

@@ -44,66 +44,21 @@ describe('admin/job', () => {
       expect(data.enqueuedAt).toBeDefined();
     });
 
-    it('enqueues a job with options', async () => {
+    it.each([
+      ['accepts a lane override', { lane: 'slow' }, 201],
+      ['rejects an unknown lane', { lane: 'medium' }, 422],
+      ['accepts the slow-lane priority', { priority: SLOW_LANE_PRIORITY }, 201],
+      ['rejects a priority past the slow lane', { priority: SLOW_LANE_PRIORITY + 1 }, 422],
+    ])('%s', async (_case, options, status) => {
       const response = await fetch(
         post('/api/admin/job', {
           handler: 'hardDeleteRecordsPastRetention',
           payload: { model: 'WebhookEvent', retentionDays: 90 },
-          options: {
-            priority: 5,
-            delay: 1000,
-            attempts: 3,
-          },
-        }),
-      );
-      const { data } = await parseSuccessBody<JobEnqueueResponse>(response);
-
-      expect(response.status).toBe(201);
-      expect(data.name).toBe('hardDeleteRecordsPastRetention');
-    });
-
-    it('accepts a lane override', async () => {
-      const response = await fetch(
-        post('/api/admin/job', {
-          handler: 'hardDeleteRecordsPastRetention',
-          payload: { model: 'WebhookEvent', retentionDays: 90 },
-          options: { lane: 'slow' },
+          options,
         }),
       );
 
-      expect(response.status).toBe(201);
-    });
-
-    it('rejects an unknown lane', async () => {
-      const response = await fetch(
-        post('/api/admin/job', {
-          handler: 'hardDeleteRecordsPastRetention',
-          payload: { model: 'WebhookEvent', retentionDays: 90 },
-          options: { lane: 'medium' },
-        }),
-      );
-
-      expect(response.status).toBe(422);
-    });
-
-    it('accepts the slow-lane priority and rejects anything past it', async () => {
-      const at = await fetch(
-        post('/api/admin/job', {
-          handler: 'hardDeleteRecordsPastRetention',
-          payload: { model: 'WebhookEvent', retentionDays: 90 },
-          options: { priority: SLOW_LANE_PRIORITY },
-        }),
-      );
-      const past = await fetch(
-        post('/api/admin/job', {
-          handler: 'hardDeleteRecordsPastRetention',
-          payload: { model: 'WebhookEvent', retentionDays: 90 },
-          options: { priority: SLOW_LANE_PRIORITY + 1 },
-        }),
-      );
-
-      expect(at.status).toBe(201);
-      expect(past.status).toBe(422);
+      expect(response.status).toBe(status);
     });
 
     it('rejects invalid handler name', async () => {

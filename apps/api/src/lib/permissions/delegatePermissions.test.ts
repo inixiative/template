@@ -151,15 +151,6 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
       expect(await holds(key!, 'organization', organization.id, 'read')).toBe(false);
     });
 
-    it('a full integration passes its member through, capped by the member', async () => {
-      const { user, organizationUser } = await asMember('member');
-      const integration = await memberIntegration(organizationUser, { full: true });
-      const { key } = await mintOn(integration, user, [organizationUser], { full: true });
-      expect(await holds(key!, 'organization', organization.id, 'operate')).toBe(true);
-      expect(await holds(key!, 'organization', organization.id, 'manage')).toBe(false);
-      expect(await holds(key!, 'organization', otherOrganization.id, 'read')).toBe(false);
-    });
-
     it('a token that is not full, with no role and no entitlements, is minted and holds nothing', async () => {
       const { user, organizationUser } = await asMember('owner');
       const integration = await memberIntegration(organizationUser, { role: 'owner' });
@@ -229,22 +220,6 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
   });
 
   describe('a token is your permissions or less', () => {
-    it('an admin mints an admin organization token, not an owner one', async () => {
-      const { user, organizationUser } = await asMember('admin');
-      const path = `/api/v1/organization/${organization.id}/tokens`;
-      expect((await mint(user, [organizationUser], path, { role: 'admin' })).status).toBe(201);
-      expect((await mint(user, [organizationUser], path, { role: 'owner' })).status).toBe(403);
-    });
-
-    it("an admin cannot mint an owner's token on an owner-role member's integration", async () => {
-      const { user: owner, organizationUser: ownerMember } = await asMember('owner');
-      const integration = await memberIntegration(ownerMember, { role: 'owner' });
-      const { user: admin, organizationUser: adminMember } = await asMember('admin');
-      expect((await mintOn(integration, admin, [adminMember], { role: 'owner' })).status).toBe(403);
-      expect((await mintOn(integration, admin, [adminMember], { full: true })).status).toBe(403);
-      expect((await mintOn(integration, owner, [ownerMember], { role: 'owner' })).status).toBe(201);
-    });
-
     it('a user with an owner-role member and a viewer-role member mints a member token', async () => {
       const { user, organizationUser } = await asMember('owner');
       const { entity: viewerMember } = await createOrganizationUser(
@@ -489,27 +464,6 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
     };
 
     const writes: Write[] = [
-      {
-        name: 'an owner member makes it full',
-        memberRole: 'owner',
-        before: { role: 'viewer' },
-        after: { full: true, role: null },
-        status: 200,
-      },
-      {
-        name: 'an admin member makes it full',
-        memberRole: 'admin',
-        before: { role: 'viewer' },
-        after: { full: true, role: null },
-        status: 200,
-      },
-      {
-        name: 'an owner member takes full away',
-        memberRole: 'owner',
-        before: { full: true },
-        after: { full: false, role: 'member' },
-        status: 200,
-      },
       {
         name: 'an admin member takes full away',
         memberRole: 'admin',

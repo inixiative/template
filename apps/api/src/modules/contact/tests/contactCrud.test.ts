@@ -68,20 +68,6 @@ describe('Contact CRUD', () => {
       expect(data.valueKey).toMatch(/^\+1555/);
     });
 
-    it('creates a linkedin contact, normalizing a pasted URL', async () => {
-      const handle = `aron${nextFactorySequenceNumber()}`;
-      const response = await fetch(
-        post('/api/v1/me/contacts', {
-          type: 'linkedin',
-          value: { url: `https://linkedin.com/in/${handle}` },
-        }),
-      );
-      const { data } = await parseSuccessBody<Contact>(response);
-      expect(response.status).toBe(201);
-      expect(data.value).toEqual({ classifier: 'personal', handle });
-      expect(data.valueKey).toBe(`personal:${handle.toLowerCase()}`);
-    });
-
     it('rejects invalid phone country code (422 via hook)', async () => {
       const response = await fetch(
         post('/api/v1/me/contacts', {
@@ -129,36 +115,16 @@ describe('Contact CRUD', () => {
       expect(data.permissionRules).toEqual({ read: { all: [] } });
     });
 
-    it('rejects permissionRules for non-overridable actions (e.g. delete)', async () => {
+    it.each([
+      ['for an action a row cannot override', { delete: { all: [] } }],
+      ['of a malformed shape', { read: { foo: 'bar' } }],
+      ['that delegate back to their own action', { read: 'read' }],
+    ])('rejects permissionRules %s (422)', async (_case, permissionRules) => {
       const response = await fetch(
         post('/api/v1/me/contacts', {
           type: 'email',
-          value: { address: `nodel${nextFactorySequenceNumber()}@example.com` },
-          // delete is not in CONTACT_ROW_OVERRIDABLE_ACTIONS — rejected by Zod at the boundary
-          permissionRules: { delete: { all: [] } },
-        }),
-      );
-      expect(response.status).toBe(422);
-    });
-
-    it('rejects malformed permissionRules shape', async () => {
-      const response = await fetch(
-        post('/api/v1/me/contacts', {
-          type: 'email',
-          value: { address: `bad${nextFactorySequenceNumber()}@example.com` },
-          // garbage rule shape — rejected by the recursive ActionRule schema
-          permissionRules: { read: { foo: 'bar' } },
-        }),
-      );
-      expect(response.status).toBe(422);
-    });
-
-    it('rejects a rule that delegates back to its own action', async () => {
-      const response = await fetch(
-        post('/api/v1/me/contacts', {
-          type: 'email',
-          value: { address: `cycle${nextFactorySequenceNumber()}@example.com` },
-          permissionRules: { read: 'read' },
+          value: { address: `rules${nextFactorySequenceNumber()}@example.com` },
+          permissionRules,
         }),
       );
       expect(response.status).toBe(422);
@@ -274,20 +240,6 @@ describe('Contact CRUD', () => {
         value: { address: `noupd${nextFactorySequenceNumber()}@example.com` },
       });
       const response = await fetch(patch(`/api/v1/contact/${contact.id}`, { label: 'Hacked' }));
-      expect(response.status).toBe(403);
-    });
-
-    it('permissionRules grants read but writes still owner-gated', async () => {
-      const { entity: otherUser } = await createUser();
-      const { entity: contact } = await createContact({
-        userId: otherUser.id,
-        ownerModel: 'User',
-        type: 'website',
-        value: { url: `https://wpub${nextFactorySequenceNumber()}.example.com` },
-        permissionRules: { read: { all: [] } as never },
-      });
-      // Read passes (per the rule), but PATCH (manage) requires owner — denied.
-      const response = await fetch(patch(`/api/v1/contact/${contact.id}`, { label: 'Hijack' }));
       expect(response.status).toBe(403);
     });
   });

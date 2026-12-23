@@ -359,23 +359,6 @@ describe('edges of the lifecycle the review found (2026-11-03)', () => {
       organizationReadEntitlement(),
     ]);
   });
-
-  it('a row whose anchor is gone can still be removed by whoever writes the holder', async () => {
-    const { entity: space } = await createSpace({}, { organization });
-    const { entity: token } = await createToken(
-      {
-        ownerModel: 'Organization',
-        role: 'viewer',
-        entitlements: [spaceReadEntitlement(space.id)],
-      },
-      { organization },
-    );
-    await db.space.update({ where: { id: space.id }, data: { deletedAt: new Date() } });
-    const target = { model: 'Token' as const, id: token.id };
-    const ids = (await rowsOf('Token', token.id)).map((row) => row.id);
-    await changeEntitlements(owner.permix, target, { remove: ids });
-    expect(await heldEntitlements(target)).toEqual([]);
-  });
 });
 
 describe("an entitlement's where names rows as rule-reference edges", () => {

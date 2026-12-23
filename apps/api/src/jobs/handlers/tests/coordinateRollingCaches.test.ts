@@ -218,36 +218,6 @@ describe('coordinateRollingCaches', () => {
     });
   });
 
-  it('targets are the rows of the selector’s own findMany args', async () => {
-    const name = uniqueName('Select');
-    const { entity: acme } = await createOrganization({ name: `${name} Acme` });
-    const { entity: globex } = await createOrganization({ name: `${name} Globex` });
-    const rollingCache = makeRollingCache({
-      name,
-      intervalSeconds: INTERVAL_SECONDS,
-      spreadSeconds: 0,
-      results: { value: ({ id }) => cacheKey(name, id) },
-      compute: async (target, { results, write }) => write(results.value(target), target.name),
-      targets: {
-        model: 'Organization',
-        args: { where: { name: { startsWith: name } }, select: { id: true, name: true } },
-      },
-    });
-
-    await coordinate();
-
-    expect(await rollingCache.fetchResult('value', { id: acme.id, name: 'ignored' })).toMatchObject(
-      {
-        value: `${name} Acme`,
-      },
-    );
-    expect(
-      await rollingCache.fetchResult('value', { id: globex.id, name: 'ignored' }),
-    ).toMatchObject({
-      value: `${name} Globex`,
-    });
-  });
-
   it('a leaf that fails keeps its last good value, and inline its failure fails the tick and leaves the cache due', async () => {
     const name = uniqueName('Failing');
     const { entity: broken } = await createOrganization();

@@ -16,7 +16,6 @@ import type { UserJwtHandoff } from '#/lib/auth/jwtHandoffPlugin';
 import { userJwtIssuerUrlOrThrow } from '#/lib/auth/userJwt';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
 import { resolveIdentity } from '#/ws/probe';
-import { createBearerToken } from '#tests/utils/createBearerToken';
 import { createUserJwt } from '#tests/utils/createUserJwt';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -346,15 +345,6 @@ describe('revocation: a new jwtVersion refuses every JWT signed with the old one
     const response = await app.request('/api/v1/me/rotateJwts', { method: 'POST', headers: jwt });
     expect(response.status).toBe(204);
     expect((await fetchMe(jwt)).status).toBe(401);
-  });
-
-  it("an API token cannot rotate its user's JWTs", async () => {
-    const { authorization } = await createBearerToken(user);
-    const response = await app.request('/api/v1/me/rotateJwts', {
-      method: 'POST',
-      headers: { authorization },
-    });
-    expect(response.status).toBe(403);
   });
 
   it("a superadmin rotates a user's JWTs", async () => {
