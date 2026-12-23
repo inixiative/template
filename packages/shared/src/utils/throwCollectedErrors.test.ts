@@ -47,7 +47,6 @@ describe('throwCollectedErrors', () => {
     const validating = throwCollectedErrors(
       'Invalid config',
       (errors): PromiseLike<void> => ({
-        // biome-ignore lint/suspicious/noThenProperty: a lazy promise is what this proves
         then: (onFulfilled, onRejected) =>
           Promise.resolve()
             .then(() => {
