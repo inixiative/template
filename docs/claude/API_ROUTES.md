@@ -177,8 +177,8 @@ A lens narrowing can declare a `where` in three places, and they assert three di
 
 ### How pagination applies them
 
-- **Root clauses**: compiled in `buildWhereClause` and ANDed into the query unconditionally — superadmin included. Lens narrowing is authorization shape, not a visibility preference.
-- **Non-root clauses**: `applyFilterLensWheresToPrismaWhere` compiles each once, keyed by dotted path, then walks the fully composed where (caller base where + client filters + global search). Wherever the query traverses a relation, the clause folds in with operator-aware semantics: ANDed inside `some`/`none`/`is` and bare to-one nesting; into `every` by implication (an out-of-scope row must never fail it); as a fail-closed `is` sibling on bare `isNot`. A relation the query never touches contributes nothing — the lens where doesn't add joins, it colors the joins the query already makes.
+- **Root clauses**: compiled in `applyFilterLensWheresToPrismaWhere` and ANDed into the query unconditionally — superadmin included. Lens narrowing is authorization shape, not a visibility preference.
+- **Non-root clauses**: `applyFilterLensWheresToPrismaWhere` compiles each once, keyed by dotted path, then walks the fully composed where (caller base where + advanced search + simple search). Wherever the query traverses a relation, the clause folds in with operator-aware semantics: ANDed inside `some`/`none`/`is` and bare to-one nesting; into `every` by implication (an out-of-scope row must never fail it); as a fail-closed `is` sibling on bare `isNot`. A relation the query never touches contributes nothing — the lens where doesn't add joins, it colors the joins the query already makes.
 - **Soft-delete scope** is not paginate's job: the db client's soft-delete extension scopes the final query, its include/select trees and the lens count plans. It is visibility, not authorization, and the endpoint decides it — superadmin endpoints (the admin router) run unscoped; every other route is scoped to not-deleted rows for every caller, superadmin included.
 
 One line: **root where = who's in the list; relation where = what you see when you look sideways from a row; model where = the same, declared once per model instead of once per edge.**
@@ -489,7 +489,7 @@ If you need relation data, pass `include` in the options first. In many cases th
 - Reads `filterLens` from route context (set by middleware) — used for picks-based whitelist + server-side where
 - Reads `orderBy` from query and parses it
 - Appends `{ id: desc }` as stable pagination tiebreaker
-- Calls `buildWhereClause` to combine search + filters
+- Calls `searchToPrismaWhere` for the simple search (`search`) and the advanced search (`searchFields`)
 
 **Stable pagination**: `paginate()` automatically appends `{ id: desc }` as a tiebreaker if no `id` ordering is specified. This ensures consistent results across pages when sorting by non-unique fields (e.g., `name`). Since IDs are UUIDv7 (time-sortable), this also provides chronological ordering as a fallback.
 
@@ -500,23 +500,23 @@ If you need relation data, pass `include` in the options first. In many cases th
 
 List endpoints support search via query parameters. Define a `filterLens` on the route and search schemas are auto-injected for the SDK / OpenAPI surface.
 
-**Simple search** — broad term fanned across the lens's searchable fields by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. Non-text fields are skipped.
+**Simple search** — every word looked for across the lens's searchable fields by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. Non-text fields are skipped.
 ```
 GET /api/v1/organizations?search=acme
 ```
 
-**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the global `search` term to a subset:
+**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the simple search to a subset:
 ```typescript
 const { data, pagination } = await paginate(c, db.user, { searchPaths: ['name', 'email'] });
 ```
-`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables free-text search. Explicit `searchFields` filters keep the full lens whitelist.
+`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables simple search. Explicit `searchFields` still reach every searchable path.
 
 **Advanced search** — bracket notation per field:
 ```
 GET /api/v1/organizations?searchFields[name]=acme&searchFields[slug]=corp
 ```
 
-**Prisma operators** — nested brackets:
+**Bracket operators** — nested brackets:
 ```
 # Text operators
 GET /api/v1/users?searchFields[email][contains]=@example.com
@@ -531,7 +531,7 @@ GET /api/v1/orgs?searchFields[members][every][role]=admin
 GET /api/v1/items?searchFields[comments][none][flagged]=true
 ```
 
-**Clause groups via `AND` / `OR`** — every path sharing a prefix merges into one object, so a relation carries one group by default. Two filters on the SAME relation therefore need a combinator with indexed children, or the second silently merges into the first and changes its meaning:
+**Clause groups via `AND` / `OR`** — every path sharing a prefix merges into one object, so a relation carries one group by default. Two filters on the SAME relation therefore need a combinator with numbered groups, or the second silently merges into the first and changes its meaning:
 ```
 # One group: ONE post must be both published AND pinned
 GET /api/v1/users?searchFields[posts][some][status]=published&searchFields[posts][some][pinned][:]=true
@@ -545,7 +545,7 @@ GET /api/v1/users?searchFields[OR][0][posts][some][status]=published&searchField
 # Nested: verified, and either published or pinned
 GET /api/v1/users?searchFields[AND][0][verified][:]=true&searchFields[AND][1][OR][0][posts][some][status]=published&searchFields[AND][1][OR][1][posts][some][pinned][:]=true
 ```
-Indices are required — repeated keys merge, so siblings need them to stay distinct. A combinator names no field, so it does not lengthen the field path a group's leaves resolve against, and the per-field whitelist still applies inside each group. It does count as a level against the max-10 nesting guard. Capped at 25 groups each: every group is its own relation subquery.
+Indices are required — repeated keys merge, so siblings need them to stay distinct. A combinator names no field, so it does not lengthen the field path a group's leaves resolve against, and only searchable fields are allowed inside each group. It does count as a level against the max-10 nesting guard. Capped at 25 groups each: every group can carry its own relation subqueries.
 
 The two combinators differ in one place. `AND` is associative with the enclosing `AND`, so its groups flatten into it. `OR` is not, so it stays one condition whose arms are each group's own leaves AND'd together. Nest them freely on the wire; the typed `searchFields` schema advertises only one level, because each advertised level multiplies the inlined shape across every read route's OpenAPI doc.
 
@@ -632,7 +632,7 @@ filterLens: {
 },
 ```
 
-**Defense in depth — `enumOmits` + `where`:** `enumOmits` hides values from the SDK type surface (consumer types can't even express the omitted enum value). `where` enforces the same filter server-side. **Both are needed**: type narrowing prevents accidental misuse, server `where` enforces under raw API calls. `paginate()` reads `searchFields` from the raw bracket query, not the schema-validated query, so `buildWhereClause` re-checks enum values against the lens: an omitted or unknown value is a 400, never an empty 200 or a Prisma 500.
+**Defense in depth — `enumOmits` + `where`:** `enumOmits` hides values from the SDK type surface (consumer types can't even express the omitted enum value). `where` enforces the same filter server-side. **Both are needed**: type narrowing prevents accidental misuse, server `where` enforces under raw API calls. `paginate()` reads `searchFields` from the raw bracket query, not the schema-validated query, so `searchToPrismaWhere` re-checks enum values against the lens: an omitted or unknown value is a 400, never an empty 200 or a Prisma 500.
 
 ### Per-request scope — bind tokens
 
@@ -654,7 +654,7 @@ const { data, pagination } = await paginate(c, db.inquiry, {
 
 ### Admin routes
 
-Admin routes typically don't restrict picks — superadmin's `skipFieldValidation` bypasses the whitelist at runtime. But `paginate()` still needs a narrowing on context to enter `buildWhereClause`. Declare a bare lens:
+Admin routes typically don't restrict picks — superadmin's `allowAnyField` bypasses the whitelist at runtime. But `paginate()` still needs a narrowing on context to enter `searchToPrismaWhere`. Declare a bare lens:
 
 ```typescript
 readRoute({
@@ -667,7 +667,7 @@ readRoute({
 });
 ```
 
-No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `skipFieldValidation: true` (superadmin), all bracket-query fields pass through.
+No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema; one that does not exist is a 400.
 
 ### Controller — `paginate()` integration
 
@@ -690,15 +690,14 @@ const { data, pagination } = await paginate(c, db.organization, {
 ### How it works
 
 1. `prepareMiddleware` injects an inline middleware that sets `filterLens` on context from the route's static `filterLens`
-2. After auth runs, `paginate()` binds the narrowing's tokens from its `bindings`, reads `searchFields` on demand via `searchFieldsFromContext(c)` (`#/lib/context/searchFieldsFromContext`), and calls `buildWhereClause`
-3. `buildWhereClause` validates fields against `searchablePaths(filterLens)` (the columns each shown path keeps), validates operators, nullability, and coercion via `fieldFilterCapability`, validates enum values against the same lens projection the `searchFields` query schema is built from, translates the lens's wheres via `toPrisma`, and AND-merges everything
+2. After auth runs, `paginate()` binds the narrowing's tokens from its `bindings`, reads `searchFields` on demand via `searchFieldsFromContext(c)` (`#/lib/context/searchFieldsFromContext`), and calls `searchToPrismaWhere`
+3. `searchToPrismaWhere` looks each field up in the lens (whether the lens shows it, its type, its allowed enum values) and checks operators, nullability and coercion via `fieldFilterCapability`. `applyFilterLensWheresToPrismaWhere` then adds the lens's own wheres
 
 ### Security
 
 - Only paths the lens shows can be searched: columns kept by `picks` / `omits`, through relations the route's `filterLens` turns on
-- **Superadmin bypass:** users with `platformRole: 'superadmin'` skip the whitelist (`skipFieldValidation: true`). Path notation validation still applies.
-- Path notation: camelCase enforced, rejects snake_case, prevents injection
-- Supports Prisma meta-fields (`_count`, `_max`, `_min`, `_avg`, `_sum`)
+- **Superadmin bypass:** users with `platformRole: 'superadmin'` may filter any field in the schema (`allowAnyField: true`), not only the lens's.
+- A field the lens hides and a field that does not exist get the same 400
 - Relations must be turned on by the route's `filterLens` (non-superadmin)
 - Max 10 levels of nesting in the bracket query
 - Routes without a `filterLens` skip search entirely (`paginate` no-ops the search path)
@@ -727,16 +726,16 @@ The API parses bracket notation in query strings into nested objects on demand p
 1. Controllers and `paginate()` read `searchFields` post-auth via `searchFieldsFromContext(c)` (`#/lib/context/searchFieldsFromContext`)
 2. `searchFieldsFromContext` calls `parseBracketNotation(c.req.url, 'searchFields')`, scoped to `searchFields` params so unrelated query params never break a route
 3. Malformed bracket keys, invalid `[:]` / `[$]` marker values, raw `$field` or prototype segments, conflicting paths, and non-record roots fail closed with HTTP 400
-4. Downstream utilities like `buildWhereClause` validate operators, nullability, types, and `[@]` field references against the route's `filterLens` and `fieldFilterCapability`
+4. Downstream utilities like `searchToPrismaWhere` validate operators, nullability, types, and `[@]` field references against the route's `filterLens` and `fieldFilterCapability`
 
 **Implementation:** `apps/api/src/lib/utils/parseBracketNotation.ts` and `apps/api/src/lib/context/searchFieldsFromContext.ts`.
 
 **Use cases:**
-- `searchFields[name]=value` for field-specific search
+- `searchFields[name]=value` for an advanced search
 - `filters[status]=active` for complex filtering (future)
 - Any custom bracket notation your API needs
 
-**Note**: This is a generic utility - it parses ALL bracket notation, not just search-related params. Specific handling (like search validation) happens in downstream utilities like `buildWhereClause`.
+**Note**: This is a generic utility - it parses ALL bracket notation, not just search-related params. Specific handling (like search validation) happens in downstream utilities like `searchToPrismaWhere`.
 
 ### Relation Field Security
 
@@ -768,7 +767,7 @@ filterLens: {
 ?searchFields[organizationUsers][some][user][email]=test        // ✗ not kept on organizationUsers.user
 ?searchFields[spaces][some][name]=x                             // ✗ spaces is not turned on
 
-// Superadmin: all valid fields allowed regardless of the lens (skipFieldValidation bypass)
+// Superadmin: all valid fields allowed regardless of the lens (allowAnyField bypass)
 ```
 
 A narrowing layered on another can only narrow: it may hide a relation (`omits`) or restate one its parent turned on to add a `where`, and its wheres may read only what the parent shows. Turn on everything a route crosses in its `filterLens`.

@@ -146,10 +146,11 @@ const operatorFilterSchema = (
 
 // Mechanical Zod emitter over `fieldFilterCapability`: zero domain rules live here.
 export const leafFilterSchema = (
+  model: string,
+  name: string,
   entry: FieldMapEntry,
-  options: { trigramIndexed: boolean },
 ): z.ZodType | undefined => {
-  const capability = fieldFilterCapability(entry, options);
+  const capability = fieldFilterCapability(model, name, entry);
   if (!capability) return undefined;
   const filter =
     capability.kind === 'json' ? jsonFilterSchema : operatorFilterSchema(entry, capability);

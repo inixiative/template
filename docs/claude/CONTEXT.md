@@ -286,7 +286,7 @@ const { data, pagination } = await paginate(c, db.user, {
 });
 ```
 
-**Used by:** `paginate()` → `buildWhereClause()` — applies picks-based whitelist + AND-merges `filterLens.root.where` into the final Prisma where. Superadmin's `skipFieldValidation` bypasses picks but still translates the where.
+**Used by:** `paginate()` → `searchToPrismaWhere()`, which lets a request filter only the fields the lens shows, then `applyFilterLensWheresToPrismaWhere()`, which adds the lens's own wheres. Superadmin's `allowAnyField` lifts the first, never the second.
 
 ### Context Types
 

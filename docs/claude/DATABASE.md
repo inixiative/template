@@ -45,7 +45,7 @@
   - [Redis Locks Held Until the Transaction Ends](#redis-locks-held-until-the-transaction-ends)
   - [Row Locks and Create-If-Missing](#row-locks-and-create-if-missing)
 - [Query Building Utilities](#query-building-utilities)
-  - [buildWhereClause](#buildwhereclause)
+  - [searchToPrismaWhere](#searchtoprismawhere)
   - [Soft-delete read scoping](#soft-delete-read-scoping)
   - [Soft-delete cascade: every child is classified](#soft-delete-cascade-every-child-is-classified)
   - [Path Notation Utilities](#path-notation-utilities)
@@ -384,7 +384,7 @@ A searchable String column (one the route's filter lens lets callers filter) tha
 @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
 ```
 
-There is no list to keep beside the schema: field-map records each index's `type` and each column's `ops` in `prismaMap`, and `hasTrigramIndex(model, field)` (`packages/db/src/utils/hasTrigramIndex.ts`) reads them. `fieldFilterCapability(field, { trigramIndexed })` (`apps/api/src/lib/prisma/fieldFilterCapability.ts`) adds `fuzzy` for such a column, so the where-builder and the OpenAPI filter (`FuzzyStringFilter`, `FuzzyStringNullableFilter`) follow the same answer. The `db:verify` test in `packages/db/src/test/trigramIndexes.test.ts` proves the database holds the declared indexes.
+There is no list to keep beside the schema: field-map records each index's `type` and each column's `ops` in `prismaMap`, and `hasTrigramIndex(model, field)` (`packages/db/src/utils/hasTrigramIndex.ts`) reads them. `fieldFilterCapability(model, name, field)` (`apps/api/src/lib/prisma/fieldFilterCapability.ts`) adds `fuzzy` for such a column, so the where-builder and the OpenAPI filter (`FuzzyStringFilter`, `FuzzyStringNullableFilter`) follow the same answer. The `db:verify` test in `packages/db/src/test/trigramIndexes.test.ts` proves the database holds the declared indexes.
 
 `packages/db/src/client.ts` configures the client via `withRawWhere` from `@inixiative/prisma-raw-where`, and `fuzzyFieldFilter` (`packages/db/src/utils/fuzzyFieldFilter.ts`) compiles `fuzzy` into Postgres's word similarity (`<%`) on a column with a trigram index. `cursorPaginate` fingerprints raw-where leaves via `fingerprintRawWhereLeaves` before computing `stableHash`, keeping cursor validation deterministic without weakening per-call ephemeral wire capabilities.
 
@@ -710,53 +710,78 @@ Prefer complete rows when reading data. Use `include: { organization: true }` wh
 
 Located in `apps/api/src/lib/prisma/`.
 
-### buildWhereClause
+### searchToPrismaWhere
 
-Constructs Prisma `where` clauses with search support:
+`searchToPrismaWhere` (`apps/api/src/lib/prisma/searchToPrismaWhere.ts`) turns a list request's search into one Prisma `where`: the simple search (`?search=`) and the advanced search (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
 
 ```typescript
-import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
-
-const where = buildWhereClause({
-  search: 'john',                        // Simple search string
-  searchFields: { email: 'example.com' }, // Field-specific search
-  searchableFields: ['name', 'email', 'user.email'],
-  filters: { deletedAt: null },          // Additional filters
+searchToPrismaWhere({
+  filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
+  search: 'phil smith',
+  searchFields: { email: { endsWith: '@acme.com' } },
 });
-
-const users = await db.user.findMany({ where });
+// { AND: [
+//   { OR: [{ email: { contains: 'phil', mode: 'insensitive' } }, { name: { contains: 'phil', … } }] },
+//   { OR: [{ email: { contains: 'smith', mode: 'insensitive' } }, { name: { contains: 'smith', … } }] },
+//   { email: { endsWith: '@acme.com' } },
+// ] }
 ```
 
-**What it does:**
-1. Applies `search` across all `searchableFields` (case-insensitive `contains`, OR logic)
-2. Applies `searchFields` to individual fields (case-sensitive; a bare String value is `contains`; pass `mode: 'insensitive'` to opt in), AND logic with search
-3. Rejects an enum value the lens doesn't allow (an `enumOmits`/`enumPicks` value, or one outside the enum) with a 400 naming the valid values, for a bare value and for every operator value
-4. Escapes LIKE metacharacters (`%`, `_`, `\`) in `contains` / `startsWith` / `endsWith`, an insensitive `equals` / `not`, Json `string_*`, and the `search` term, so a value matches only itself
-5. Merges with `filters` object
-6. Returns combined `where` clause
+There are two kinds of search, each with its own folder in `searchToPrismaWhere/`:
 
-**Security:** Uses `isValidPathNotation()` to prevent injection attacks on nested field paths.
+- **Simple search** (`?search=phil smith`): look for each word in every searchable field.
+- **Advanced search** (`?searchFields[name][contains]=phil`): ask for this operator on this field.
 
-**Example output:**
-```typescript
-buildWhereClause({
-  search: 'test',
-  searchableFields: ['name', 'email'],
-  filters: { deletedAt: null }
-});
-// Returns:
-// {
-//   AND: [
-//     { deletedAt: null },
-//     { OR: [
-//       { name: { contains: 'test', mode: 'insensitive' } },
-//       { email: { contains: 'test', mode: 'insensitive' } }
-//     ]}
-//   ]
-// }
-```
+Three words name the pieces:
 
-> The explicit `deletedAt: null` above is no longer required — see Soft-delete read scoping below.
+| Word | Means | Example |
+|---|---|---|
+| query | What the request sent, unchecked. A bracket query holds combinator, relation and field queries. | `{ name: { contains: 'phil' } }` |
+| operators | What is asked of one field. Bracket operators come from the request; Prisma operators are checked and converted. | `{ contains: 'phil' }` |
+| where | A condition on the whole record, keyed by field. A list of wheres is ANDed. | `{ name: { contains: 'phil' } }` |
+
+A function named "something to Prisma something" (`bracketOperatorsToPrismaOperators`) takes a piece of the request and returns the matching piece of Prisma. `PrismaOperators` and `PrismaWhere` are types.
+
+`simpleSearch/`:
+
+| Step | Job |
+|---|---|
+| `searchTextToPrismaWheres` | One where per word: the word must appear in one of the lens's searchable fields. `searchPaths` narrows which. |
+| `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
+| `nestPrismaOperatorsUnderPath` | Puts those operators at `organization.name`, crossing a to-many relation with `some`. |
+
+`advancedSearch/`:
+
+| Step | Job |
+|---|---|
+| `bracketQueryToPrismaWheres` | Walks the query name by name. A name is `AND`/`OR`, a relation, or a field. |
+| `combinatorQueryToBracketQueries` | `AND`/`OR`: its numbered groups, each a bracket query of its own. |
+| `validateSearchableField` | Looks a relation or field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
+| `relationQueryToPrismaWhere` | A relation: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
+| `fieldQueryToPrismaWheres` | A field. `name=x` is short for the field's default operator. |
+| `bracketOperatorsToPrismaOperators` | Checks each operator against `fieldFilterCapability` and converts its value. `bracketJsonOperatorsToPrismaOperators` does it for a Json field. |
+| `prismaOperatorsToWheresPrismaAccepts` | Puts the operators under the field's name, rewriting the three shapes Prisma refuses (below). |
+
+One operator's value:
+
+| Step | Job |
+|---|---|
+| `coerceValueForField` | URL text to the field's type (`coerceValueToScalarType`), or a check that the enum allows it. |
+| `escapeLikePatternIfOperatorUsesLike` | Makes `%`, `_` and `\` match only themselves. |
+| `bracketFieldReferenceToPrismaFieldReference` | `[@]`: another field on the same record. |
+| `fuzzyTermToRawWhereLeaf` | `fuzzy`, which Prisma has no operator for: a `@inixiative/prisma-raw-where` leaf. A fuzzy term is matched whole, so it may hold several words. |
+
+What Prisma refuses in one object, and what is sent instead:
+
+| Asked for | Sent |
+|---|---|
+| `fuzzy` beside another operator | `[{ name: <raw where leaf> }, { name: { startsWith: 'A' } }]` |
+| a NULL inside `in` | `{ OR: [{ name: { in: ['a'] } }, { name: null }] }` |
+| two operators on a list field | `[{ tags: { has: 'a' } }, { tags: { hasSome: ['b', 'c'] } }]` |
+
+- Every mistake in the request is a 400.
+- `orNullFields` lists fields where an advanced search also lets NULL through (an inquiry that never expires passes `expiresAt[gte]`).
+- The lens's own `where` clauses are not applied here: `applyFilterLensWheresToPrismaWhere` adds them to the finished query.
 
 ### Soft-delete read scoping
 
@@ -803,9 +828,8 @@ isValidPathNotation('_private.field');    // false (starts with underscore)
 ```
 
 **Use cases:**
-- Dynamic orderBy from query params
-- Dynamic search fields from user input
-- Nested filtering without SQL injection risk
+- `orderBy` from query params (`buildNestedPath`)
+- Paths in batch interpolation (`isValidPathNotation`)
 
 **Security limits:**
 - Max depth: 5 levels (configurable via `MAX_PATH_DEPTH`)
@@ -813,19 +837,6 @@ isValidPathNotation('_private.field');    // false (starts with underscore)
 - No consecutive dots
 - No leading/trailing dots
 - No underscore prefixes (prevents access to internal fields)
-
-**Integration with buildWhereClause:**
-```typescript
-// Safe nested field search
-const where = buildWhereClause({
-  searchFields: {
-    'user.email': 'example.com',
-    'organization.name': 'acme'
-  },
-  searchableFields: ['name', 'user.email', 'organization.name']
-});
-// Automatically uses buildNestedPath internally
-```
 
 ---
 
