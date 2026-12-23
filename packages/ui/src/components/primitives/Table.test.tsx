@@ -5,7 +5,18 @@ import { act, cleanup, render } from '@testing-library/react';
 const realIntersectionObserver = globalThis.IntersectionObserver;
 
 describe('Table infinite scroll', () => {
+  const onLoadMore = mock(() => {});
+  const table = (rowCount: number, { isLoading = false, hasMore = true } = {}) => (
+    <Table
+      columns={[{ key: 'id', label: 'Id' }]}
+      data={Array.from({ length: rowCount }, (_, index) => ({ id: String(index) }))}
+      keyExtractor={(row) => row.id}
+      infiniteScroll={{ onLoadMore, hasMore, isLoading }}
+    />
+  );
+
   beforeEach(() => {
+    onLoadMore.mockClear();
     globalThis.IntersectionObserver = class {
       constructor(private callback: IntersectionObserverCallback) {}
       observe = () =>
@@ -26,26 +37,25 @@ describe('Table infinite scroll', () => {
   });
 
   it('keeps loading while the end of the list stays in view, but not after a load that added nothing', async () => {
-    const onLoadMore = mock(() => {});
-    const table = (rowCount: number, isLoading: boolean) => (
-      <Table
-        columns={[{ key: 'id', label: 'Id' }]}
-        data={Array.from({ length: rowCount }, (_, index) => ({ id: String(index) }))}
-        keyExtractor={(row) => row.id}
-        infiniteScroll={{ onLoadMore, hasMore: true, isLoading }}
-      />
-    );
-
-    const { rerender } = render(table(2, false));
+    const { rerender } = render(table(2));
     await act(async () => {});
     expect(onLoadMore).toHaveBeenCalledTimes(1);
 
-    await act(async () => rerender(table(2, true)));
-    await act(async () => rerender(table(4, false)));
+    await act(async () => rerender(table(2, { isLoading: true })));
+    await act(async () => rerender(table(4)));
     expect(onLoadMore).toHaveBeenCalledTimes(2);
 
-    await act(async () => rerender(table(4, true)));
-    await act(async () => rerender(table(4, false)));
+    await act(async () => rerender(table(4, { isLoading: true })));
+    await act(async () => rerender(table(4)));
     expect(onLoadMore).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads again when a finished list turns out to have more', async () => {
+    const { rerender } = render(table(4, { hasMore: false }));
+    await act(async () => {});
+    expect(onLoadMore).not.toHaveBeenCalled();
+
+    await act(async () => rerender(table(4)));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 });

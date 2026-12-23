@@ -288,11 +288,11 @@ const sentinelRef = useInfiniteScrollTrigger({
 
 <div>
   {items.map(item => <Card key={item.id} />)}
-  <div key={items.length} ref={sentinelRef} />
+  {hasMore && <div key={items.length} ref={sentinelRef} />}
 </div>
 ```
 
-The `key` observes a new sentinel after each page that added items. An IntersectionObserver reports a change only, so a sentinel that stays in view (a short page on a tall screen) would otherwise never load the next one. `Table` does this itself.
+An IntersectionObserver reports a change only, so a sentinel that stays in view (a short page on a tall screen) would never load the next page. The `key` and the `hasMore` condition give it a new sentinel after each page that added items and when more items appear. `Table` does this itself.
 
 ### State Persistence
 
