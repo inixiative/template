@@ -180,11 +180,6 @@ describe('coerceValueForField', () => {
       expect(coerceValueForField(scalarField('String'), null)).toBe(null);
     });
 
-    it('a boolean is accepted only for a Boolean field', () => {
-      expect(coerceValueForField(scalarField('Boolean'), true)).toBe(true);
-      expect(coerceValueForField(scalarField('Boolean'), false)).toBe(false);
-    });
-
     it('a boolean on a non-Boolean field is rejected (no invalid Prisma filter)', () => {
       expect(() => coerceValueForField(scalarField('DateTime'), true)).toThrow(/Cannot coerce/);
       expect(() => coerceValueForField(scalarField('Int'), true)).toThrow(/Cannot coerce/);

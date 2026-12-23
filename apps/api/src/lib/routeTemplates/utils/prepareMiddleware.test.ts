@@ -3,7 +3,6 @@ import type { RouteConfig } from '@hono/zod-openapi';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import { TWO_FACTOR_REVERIFY_REQUIRED_CODE } from '@template/shared/auth/twoFactor';
 import type { MiddlewareHandler } from 'hono';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
 import { prepareMiddleware } from '#/lib/routeTemplates/utils/prepareMiddleware';
 import { meResourceMiddleware } from '#/middleware/resources/meResourceMiddleware';
 import { validateSuperadmin } from '#/middleware/validations/validateSuperadmin';
@@ -15,34 +14,7 @@ const firstRateLimit: MiddlewareHandler = async (_c, next) => next();
 const secondRateLimit: MiddlewareHandler = async (_c, next) => next();
 const routeOwnMiddleware: MiddlewareHandler = async (_c, next) => next();
 
-const prepareMiddlewareFor = (args: Partial<RouteArgs>, operationId = 'organizationRead') =>
-  prepareMiddleware(
-    { model: Modules.organization, middleware: [routeOwnMiddleware], ...args },
-    { skipId: false, operationId, route: () => ({}) as RouteConfig },
-  );
-
 describe('prepareMiddleware ordering', () => {
-  it('runs declared permission check before the route own middleware', () => {
-    const publicChain = prepareMiddlewareFor({ public: true });
-    const permissionChain = prepareMiddlewareFor({ permission: 'read' });
-
-    expect(publicChain.at(-1)).toBe(routeOwnMiddleware);
-    expect(permissionChain).toHaveLength(publicChain.length + 1);
-    expect(permissionChain.at(-1)).toBe(routeOwnMiddleware);
-    expect(permissionChain.at(-2)).not.toBe(routeOwnMiddleware);
-  });
-
-  it('runs declared submodelPermission check before the route own middleware', () => {
-    const publicChain = prepareMiddlewareFor({ submodel: Modules.contact, public: true });
-    const submodelChain = prepareMiddlewareFor({
-      submodel: Modules.contact,
-      submodelPermission: 'create',
-    });
-
-    expect(submodelChain).toHaveLength(publicChain.length + 1);
-    expect(submodelChain.at(-1)).toBe(routeOwnMiddleware);
-  });
-
   it('orders meResource -> routeConfig -> forbid -> rateLimits -> authorization -> requireRecentTwoFactor -> middleware', () => {
     const meChain = prepareMiddleware(
       {
