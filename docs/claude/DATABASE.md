@@ -756,7 +756,7 @@ A function named "something to Prisma something" (`bracketOperatorsToPrismaOpera
 |---|---|
 | `bracketQueryToPrismaWheres` | Walks the query name by name. A name is `AND`/`OR`, a relation, or a field. |
 | `combinatorQueryToBracketQueries` | `AND`/`OR`: its numbered groups, each a bracket query of its own. |
-| `searchableFieldOrThrow` | Looks a relation or field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
+| `validateSearchableField` | Looks a relation or field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
 | `relationQueryToPrismaWhere` | A relation: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
 | `fieldQueryToPrismaWheres` | A field. `name=x` is short for the field's default operator. |
 | `bracketOperatorsToPrismaOperators` | Checks each operator against `fieldFilterCapability` and converts its value. `bracketJsonOperatorsToPrismaOperators` does it for a Json field. |

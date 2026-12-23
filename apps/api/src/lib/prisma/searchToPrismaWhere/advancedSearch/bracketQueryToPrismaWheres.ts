@@ -11,7 +11,7 @@ import { makeError } from '#/lib/errors';
 import { combinatorQueryToBracketQueries } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/combinatorQueryToBracketQueries';
 import { fieldQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/fieldQueryToPrismaWheres';
 import { relationQueryToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/relationQueryToPrismaWhere';
-import { searchableFieldOrThrow } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/searchableFieldOrThrow';
+import { validateSearchableField } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/validateSearchableField';
 import type { BracketQueryContext, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
@@ -43,7 +43,7 @@ export const bracketQueryToPrismaWheres = (
         message: `Invalid search field '${path}': write each step in its own brackets, as in [${key.replaceAll('.', '][')}].`,
       });
     }
-    const field = searchableFieldOrThrow(model, relationPath, key, context);
+    const field = validateSearchableField(model, relationPath, key, context);
     const queriedField = { model, name: key, field, path, relationPath };
     if (field.kind === 'object') {
       const nestedQueryToPrismaWhere = (nestedQuery: BracketQueryRecord) =>

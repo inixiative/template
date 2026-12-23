@@ -11,7 +11,7 @@ import { makeError } from '#/lib/errors';
 import type { BracketQueryContext } from '#/lib/prisma/searchToPrismaWhere/types';
 
 // The lens's own entry for a field, enum values narrowed. A superadmin may name any schema field.
-export const searchableFieldOrThrow = (
+export const validateSearchableField = (
   model: ModelName,
   relationPath: string,
   name: string,
