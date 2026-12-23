@@ -12,6 +12,7 @@ import type { OwnerScope } from '@template/email/render/types';
 export const fetchComponentsThroughOwnerCascade = async (
   slugs: string[],
   ctx: OwnerScope,
+  options?: { excludeComponentId?: string },
 ): Promise<Record<string, EmailComponent | undefined>> => {
   if (!slugs.length) return {};
 
@@ -22,7 +23,9 @@ export const fetchComponentsThroughOwnerCascade = async (
 
   const merged: Record<string, EmailComponent | undefined> = Object.create(null);
   for (const slug of slugs) {
-    merged[slug] = results.find((r) => Object.hasOwn(r, slug))?.[slug];
+    merged[slug] = results.find(
+      (r) => Object.hasOwn(r, slug) && r[slug]?.id !== options?.excludeComponentId,
+    )?.[slug];
   }
   return merged;
 };

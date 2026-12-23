@@ -6,6 +6,7 @@
  */
 import { CommunicationKind, EmailOwnerModel } from '@template/db/generated/client/enums';
 import { PREFLIGHT_CODE_SPECS } from '@template/email/preflight';
+import { emailTemplateRegistry } from '@template/email/registry/emailTemplateRegistry';
 import { SLUG_PATTERN } from '@template/email/render/blockTags';
 import {
   DATETIME,
@@ -23,7 +24,6 @@ import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
 import { defaultEmailLens, OPAQUE_SLOT } from '@template/email/rules/emailLens';
 import { RAIL_PROVIDED_SYSTEM_FIELDS } from '@template/email/rules/railProvidedSystemFields';
 import { lensFields } from '@template/shared/rules';
-import { emailTemplateRegistry } from '#/lib/email/emailTemplateRegistry';
 import { descriptionsBySchemaFieldPath } from '#/lib/jsonSchema/descriptionsBySchemaFieldPath';
 import { makeController } from '#/lib/utils/makeController';
 import { emailTemplateInfoRoute } from '#/modules/emailTemplate/routes/emailTemplateInfo';

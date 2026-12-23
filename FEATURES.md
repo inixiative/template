@@ -125,7 +125,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ### Person JWT (BetterAuth sign-in)
 
-- ✅ **BetterAuth Sign-in** - BetterAuth ^1.6 runs email/password, email verification and OAuth. Its session exists only for the sign-in handshake (10 minutes at most, in Redis); `jwtHandoffPlugin` swaps it for a JWT before the response leaves the API and deletes it
+- ✅ **BetterAuth Sign-in** - BetterAuth ^1.7 runs email/password, email verification and OAuth. Its session exists only for the sign-in handshake (10 minutes at most, in Redis); `jwtHandoffPlugin` swaps it for a JWT before the response leaves the API and deletes it
 - ✅ **Person JWT** - Sign-in answers with `{ token, expiresAt, user }`: an ES256 JWT (`sub` = user, `iss` = `aud` = `API_URL`, 30 days). The SPAs store it in localStorage and send it as `Authorization: Bearer <jwt>`. `jwtAuthMiddleware` verifies it from its signature; no session lookup. Details: [AUTH.md](docs/claude/AUTH.md#user-jwt)
 - ✅ **Email/Password Auth** - Password hashing via BetterAuth. Email verification is required before sign-in
 - ✅ **OAuth Flow → JWT** - The provider redirects to the API, which appends a single-use one-time token to `/auth/callback#ott=…` (fragment, never logged). The callback page exchanges it for the JWT. Neither the JWT nor a session token appears in a URL
@@ -518,9 +518,9 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ## Frontend Architecture
 
-**Modern React Stack with Type Safety** - React 19 + TypeScript 5.9, TanStack Router v1 for file-based routing, TanStack Query v5 for server state, Zustand for client state. Vite 7 for lightning-fast builds, Tailwind CSS 4 for styling.
+**Modern React Stack with Type Safety** - React 19 + TypeScript 6, TanStack Router v1 for file-based routing, TanStack Query v5 for server state, Zustand for client state. Vite 8 for lightning-fast builds, Tailwind CSS 4 for styling.
 
-- ✅ React 19 + TypeScript 5.9
+- ✅ React 19 + TypeScript 6
 - ✅ **File-Based Routing** - TanStack Router scans `app/routes/` directory and generates type-safe route tree. Routes colocated with page components. Nested layouts via `__root.tsx` and `_authenticated.tsx`. Automatic code splitting per route for optimal bundle sizes
 
 - ✅ **Declarative Navigation System** - Navigation config files organized by context (user/org/space/public) and feature (dashboard/settings/communications). Each nav item declares path, label, icon, and required permissions. Menu items automatically filtered based on user permissions and current context. Config reusable across web/admin/superadmin apps with context-specific overrides
@@ -792,35 +792,34 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 ## Tech Stack
 
 **Backend:**
-- Bun 1.4.2 (runtime & package manager; `.bun-version`)
-- Hono ^4.12 (web framework)
-- Prisma ^7.4 (ORM)
+- Bun 1.4.4 (runtime & package manager; `.bun-version`)
+- Hono ^5.0 (web framework)
+- Prisma ^7.10 (ORM)
 - PostgreSQL 18 (alpine)
 - Redis 7 (alpine)
-- BetterAuth ^1.6 (authentication)
+- BetterAuth ^1.7 (authentication)
 - Permix ^3.6 (ReBAC authorization)
-- BullMQ ^5.70 (job queue)
-- IORedis ^5.10 (Redis client)
+- BullMQ ^6.9 (job queue)
+- IORedis ^6.2 (Redis client)
 
 **Frontend:**
-- React ^19.2 (with React DOM ^19.2)
+- React ^19.3 (with React DOM ^19.3)
 - TypeScript 6.0.3 (pinned by the shared `@inixiative/config` toolchain)
-- TanStack Router ^1.166 (file-based routing)
-- TanStack Query ^5.90 (server state)
-- Zustand ^5.0 (client state)
-- Vite ^7.3 (build tool)
-- Tailwind CSS ^4.2 (styling)
+- TanStack Router ^1.171 (file-based routing)
+- TanStack Query ^5.108 (server state)
+- Zustand ^5.1 (client state)
+- Vite ^8.4 (build tool)
+- Tailwind CSS ^4.3 (styling)
 - Shadcn UI + React Aria Components (accessible components)
 - Iconify React ^6 (icons)
 
 **Developer Tools:**
-- Turborepo ^2.8 (monorepo orchestration)
+- Turborepo ^2.11 (monorepo orchestration)
 - Bun native test runner (testing)
 - Biome 2.5.2 (linting/formatting)
 - Docker Compose (local services)
 - Infisical (secrets management)
-- OpenAPI-TS ^0.97 + Scalar (API docs)
-- @hey-api/client-fetch ^0.13 (SDK generation)
+- OpenAPI-TS ^0.99 (SDK generation) + Scalar (API docs)
 
 ---
 

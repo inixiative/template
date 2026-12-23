@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { ExportResultCode } from '@opentelemetry/core';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   type ReadableSpan,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { makeBrowserSpanExporter } from '@template/ui/lib/makeBrowserSpanExporter';
 
 const recordedSpans = (): ReadableSpan[] => {
   const memory = new InMemorySpanExporter();
-  const tracer = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(memory)],
+  const tracer = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter: memory })],
   }).getTracer('test');
   tracer.startSpan('browser.error').end();
   return memory.getFinishedSpans();

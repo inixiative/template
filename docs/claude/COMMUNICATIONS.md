@@ -26,8 +26,8 @@
   - [Save Pipeline](#save-pipeline)
   - [MJML Validation](#mjml-validation)
   - [Send Pipeline](#send-pipeline)
-    - [Registry (`apps/api/src/lib/email/emailTemplateRegistry.ts`)](#registry-appsapisrclibemailemailtemplateregistryts)
-    - [Sender (`apps/api/src/lib/email/sender.ts`)](#sender-appsapisrclibemailsenderts)
+    - [Registry (`packages/email/src/registry/emailTemplateRegistry.ts`)](#registry-packagesemailsrcregistryemailtemplateregistryts)
+    - [Sender (`packages/email/src/registry/sender.ts`)](#sender-packagesemailsrcregistrysenderts)
     - [Planner (`planEmailDeliveries`)](#planner-planemaildeliveries)
     - [Deliver (`deliverEmail`) — per recipient](#deliver-deliveremail--per-recipient)
     - [Render issues — behaviour lives in the registry entry](#render-issues--behaviour-lives-in-the-registry-entry)
@@ -362,7 +362,7 @@ other lens. Everything a template does with a path or a rule goes through it:
 **The lens is the row owner's.** `emailLensOwnerOf(owner)` (`packages/email/src/render/owner.ts`) turns
 an email row's owner reference into the lens owner the scope binds: an `Organization` or a `Space` is
 itself, and a `User`, `OrganizationUser` or `SpaceUser` owner is its user; platform rows (`default`,
-`admin`) have none. `emailLensFor(slug, owner)` (`apps/api/src/lib/email/emailLensFor.ts`)
+`admin`) have none. `emailLensFor(slug, owner)` (`packages/email/src/registry/emailLensFor.ts`)
 builds the slug's declared lens (the registry entry's sender and data lenses, the User recipient
 over `DEFAULT_RECIPIENT_NARROWING`, a sender slot from the actual sender when no entry declares
 one; every prisma slot foreign-key-free and without sensitive fields) and narrows it by the slots stored on the
@@ -422,9 +422,8 @@ stay superadmin-only for writes. `db:EmailTemplate` and `db:EmailComponent` take
 `actorIsAuthenticated` so list and read agree, matching tenant inheritance): a member's `OrganizationUser` / `SpaceUser` row is
 reached by the member and the tenant's owner, never its admins or viewers, and a space's rows by
 the space, not through the organization. Create is `actorOperatesOwnerUserOrManagesOwnerTenant`, as
-Segment. Inline component writes decomposed during template save are checked against
-`db:EmailComponent` (`create` / `manage`) so row-level template grants cannot overwrite shared
-owner-tier components.
+Segment. Inline component writes decomposed during template or nested component save are checked against
+`db:EmailComponent` (`create` / `manage`) so narrow single-row entitlements (e.g. a token with `manage` on one template) or split `tenantPermissionRules` cannot bypass `db:EmailComponent` rules to overwrite shared owner-tier components.
 
 **Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
 override keeps the kind of the row it overrides (a tenant's `password-reset` stays `system`), and a
@@ -435,19 +434,29 @@ in the save path; R-2026-12-01-01).
 | Route | What it does |
 |---|---|
 | `GET /v1/emailTemplate/info` | Public static grammar: kinds, owner tiers, slug pattern, registered slugs, scope roots, built-in + rail-provided system tokens, default recipient fields, markup syntax/limits, and preflight codes (`PREFLIGHT_CODE_SPECS`), with `guide` pointing to the authenticated `lens` routes |
-| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), each tagged `ownership: own \| inherited` |
+| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
 | `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
 | `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner (validated via `polymorphicBodyRefinement`). |
 | `GET …/emailTemplate/lens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/lens` accepts any polymorphic owner. |
-| `GET /admin/emailTemplate?ownerModel=default\|admin` | Superadmin: one platform tier's rows, every one `own` (the tiers never share a slug: `emailTemplateSlugReservation`) |
+| `GET /admin/emailTemplate` | Superadmin: lists email templates across all owners (filterable via `searchFields`, e.g. `searchFields[ownerModel][equals]=default`) |
 | `POST /admin/emailTemplate` | Superadmin: create at any polymorphic owner (`ownerModel` + owner FKs validated via `polymorphicBodyRefinement`, default `'default'`), through the same save path |
-| `GET /emailTemplate/{id}` (`read`) | Read a single row (includes `default` rows for authenticated users) |
-| `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path |
-| `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row; the slug falls back to the tier above, so delete is "reset to default" |
+| `GET /emailTemplate/{id}` (`read`) | Read a single row with `mjml` hydrated in its owner scope (includes `default` rows for authenticated users) |
+| `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path and returns hydrated `mjml`. Components it carries are decomposed and written with it. |
+| `GET /emailTemplate/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ overrideTemplateCount }` across the inverse owner cascade |
+| `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row (`204 No Content`); the slug falls back to the tier above, so delete is "reset to default" |
+| `GET /{organization,space}/{id}/emailComponents`, `GET /me/emailComponents` | The owner's components and every component inherited down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
+| `POST …/emailComponents` | Create a component at the owner (`409` on not-deleted duplicate; revives tombstoned natural key in place); supports nested `{{#component:slug}}…` writes with `db:EmailComponent` permission checks |
+| `GET /admin/emailComponent`, `POST /admin/emailComponent` | Superadmin component list across all owners (filterable via `searchFields`) and polymorphic create (`polymorphicBodyRefinement`) |
+| `GET /emailComponent/{id}` (`read`) | Read a single component with nested components hydrated |
+| `PATCH /emailComponent/{id}` (`manage`) | Edit a component (including nested inline components and `inheritToSpaces`); validates cycles and every effective dependent template (owned or inherited) in the editing owner's scope |
+| `GET /emailComponent/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ fallbackTemplateCount, degradedTemplateCount }` across inverse-cascade and inherited templates, verifying fallback health |
+| `DELETE /emailComponent/{id}` (`manage`) | Tombstone the component (`204 No Content`) |
 
-**Every save goes through `saveEmailTemplateAtOwner`**, running `assertEmailTemplatePreflightPasses`
+**Every template save goes through `saveEmailTemplateAtOwner`** (backed by the no-write `validateEmailTemplateSave` validator), running `assertEmailTemplatePreflightPasses`
 before acquiring `withOwnerLock(owner, 'email')` + `db.txn`: a draft with a preflight error is
-refused (422) before any lock is held or row is written. Preview and the save gate share one
+refused (422) before any lock is held or row is written. All template and component API reads and
+save responses return hydrated `mjml` (`hydrateEmailRows`, batched per `(owner, locale)` owner scope — list endpoints hydrate inherited rows in the reading owner's scope, while single-row reads hydrate in the row's own scope),
+while Postgres stores decomposed `mjml` so `decompose(hydrated)` round-trips with zero spurious writes. Preview and the save gate share one
 service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). Any non-system email
 without an unsubscribe link is an error in preflight; `system` and untyped drafts get a warning,
 and save also enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email
@@ -643,7 +652,7 @@ emitAppEvent(name, data) → email bridge → planEmailDeliveries (planner) → 
 
 `PlanEmailDeliveriesPayload` is `{ eventName, template, data }` — no caller-supplied recipients.
 
-#### Registry (`apps/api/src/lib/email/emailTemplateRegistry.ts`)
+#### Registry (`packages/email/src/registry/emailTemplateRegistry.ts`)
 
 Each template slug maps to an `EmailEntry` describing how to resolve its data + recipients
 from the event — all as **lenses** (`@inixiative/json-rules`), resolved in the worker:
@@ -660,7 +669,7 @@ type EmailEntry = {
 };
 ```
 
-#### Sender (`apps/api/src/lib/email/sender.ts`)
+#### Sender (`packages/email/src/registry/sender.ts`)
 
 The identity an email is sent *as* — a discriminated union keyed on `CommunicationLogSenderModel`
 (`platform | admin | User | Organization | Space | OrganizationUser | SpaceUser`).
@@ -740,7 +749,7 @@ Idempotency keys are event-anchored, hash-last: planner `{event}:{template}:{has
 #### Render issues — behaviour lives in the registry entry
 
 `renderEmailTemplateWithFallback` renders subject and body, collecting `RenderIssue`s. What happens next is
-declared on the template's code registry entry (`apps/api/src/lib/email/emailTemplateRegistry.ts`,
+declared on the template's code registry entry (`packages/email/src/registry/emailTemplateRegistry.ts`,
 `render: { onIssue, substitute }`), never on the row:
 
 - **subject issue** — always fatal for that render (a truncated subject is never sent).

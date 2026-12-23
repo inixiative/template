@@ -4,9 +4,10 @@
  * @partOf feature:email, superadmin
  * @uses primitive:routeTemplates
  */
+
+import { fetchEmailTemplateLens } from '@template/email/registry';
 import { makeController } from '#/lib/utils/makeController';
 import { adminEmailTemplateLensRoute } from '#/modules/emailTemplate/routes/adminEmailTemplateLens';
-import { fetchEmailTemplateLens } from '#/modules/emailTemplate/services/fetchEmailTemplateLens';
 
 export const adminEmailTemplateLensController = makeController(
   adminEmailTemplateLensRoute,

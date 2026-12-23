@@ -8,7 +8,7 @@ import {
   createTag,
 } from '@template/db/test';
 import { ConditionValidationError } from '@template/email/errors';
-import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
+import { saveEmailTemplate } from '@template/email/render';
 import { expectRuleReferenceErrorDeadReferences } from '#tests/utils/deadReferences';
 
 const deadTargets = (edges: RuleReferenceRow[]) =>

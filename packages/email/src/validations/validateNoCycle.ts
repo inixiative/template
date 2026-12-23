@@ -10,8 +10,9 @@ import type { OwnerScope } from '@template/email/render/types';
 
 export const validateNoCycle = async (
   savingSlug: string,
-  outgoingRefs: string[],
+  outgoingRefs: readonly string[],
   ctx: OwnerScope,
+  pendingRefs?: ReadonlyMap<string, readonly string[]>,
 ): Promise<void> => {
   const stack: { slug: string; path: string[] }[] = outgoingRefs.map((ref) => ({
     slug: ref,
@@ -26,6 +27,14 @@ export const validateNoCycle = async (
     }
     if (visited.has(slug)) continue;
     visited.add(slug);
+
+    const pending = pendingRefs?.get(slug);
+    if (pending !== undefined) {
+      for (const childRef of pending) {
+        stack.push({ slug: childRef, path: [...path, childRef] });
+      }
+      continue;
+    }
 
     const components = await fetchComponentsThroughOwnerCascade([slug], ctx);
     const component = components[slug];

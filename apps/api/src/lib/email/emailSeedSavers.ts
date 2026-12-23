@@ -7,9 +7,13 @@
 import { db } from '@template/db';
 import type { EmailComponent } from '@template/db/generated/client/client';
 import type { SeedSavers } from '@template/db/prisma/seed';
-import { ownerScopeOf, type SaveTemplateInput, saveComponents } from '@template/email/render';
-import { emailLensFor } from '#/lib/email/emailLensFor';
-import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
+import {
+  ownerScopeOf,
+  type SaveTemplateInput,
+  saveComponents,
+  saveEmailTemplate,
+} from '@template/email/render';
 
 export const emailSeedSavers: SeedSavers = {
   emailComponent: (record) => {

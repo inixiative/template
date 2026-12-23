@@ -7,6 +7,8 @@
 import type { Condition } from '@inixiative/json-rules';
 import { fetchLens } from '@template/db/hydrate';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
+import { narrowSlotLensToRowsMatchingOrThrow } from '@template/email/registry/emailTemplateRegistry';
+import type { Sender } from '@template/email/registry/sender';
 import {
   type InterpolateOptions,
   interpolate,
@@ -14,9 +16,7 @@ import {
   type Variables,
 } from '@template/email/render';
 import { declaredFields, type EmailLens, OPAQUE_SLOT } from '@template/email/rules';
-import { narrowSlotLensToRowsMatchingOrThrow } from '#/lib/email/emailTemplateRegistry';
 import { fetchSenderRowThroughLens } from '#/lib/email/fetchSenderRowThroughLens';
-import type { Sender } from '#/lib/email/sender';
 
 export type RecipientRef = {
   recipientId: string;
