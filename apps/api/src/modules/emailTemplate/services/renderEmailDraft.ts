@@ -7,14 +7,15 @@
 import { deadRuleReferences } from '@template/db';
 import { DependentTemplateError } from '@template/email/errors/DependentTemplateError';
 import { PREFLIGHT_CODE, type PreflightFinding } from '@template/email/preflight';
-import { decomposeNodes } from '@template/email/render/decompose';
+import {
+  emailLensFor,
+  fetchStoredLensAndBuildEmailLens,
+} from '@template/email/registry/emailLensFor';
+import { decomposeDraftFromOwnerCascade } from '@template/email/render/decomposeDraftFromOwnerCascade';
 import type { RuleErrorSink } from '@template/email/render/evaluateTemplate';
-import { expandComponentTagsWithFetcher } from '@template/email/render/expandComponentTags';
-import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
+import { makePendingComponentExpanders } from '@template/email/render/expandComponentTagsWithPending';
 import { interpolate, type Variables } from '@template/email/render/interpolate';
-import { collectSlugsFromNodes } from '@template/email/render/nodes';
 import type { EmailOwnerRef } from '@template/email/render/owner';
-import { parseBlocks } from '@template/email/render/parseBlocks';
 import type { OwnerScope } from '@template/email/render/types';
 import { validateDependents } from '@template/email/render/validateDependents';
 import type { EmailLens } from '@template/email/rules/emailLens';
@@ -23,9 +24,7 @@ import { contentReferenceScopes } from '@template/email/rules/ruleReferences';
 import { assertValidConditions } from '@template/email/validations/validateConditions';
 import type { RuleReference } from '@template/shared/rules';
 import { referenceKey } from '@template/shared/rules';
-import { keyBy, mapValues } from 'lodash-es';
 import mjml2html from 'mjml';
-import { emailLensFor, fetchStoredLensAndBuildEmailLens } from '#/lib/email/emailLensFor';
 import { fetchReferenceKeysExcludingDegradedSegments } from '#/lib/email/fetchReferenceKeysExcludingDegradedSegments';
 
 export type EmailDraftInput = Partial<EmailOwnerRef> & {
@@ -54,31 +53,21 @@ const SAMPLE_VARIABLES: Variables = {
 };
 
 const expandDraft = async (input: EmailDraftInput, owner: OwnerScope) => {
-  const nodes = parseBlocks(input.mjml);
-  const existing = await fetchComponentsThroughOwnerCascade(collectSlugsFromNodes(nodes), owner);
-  const { mjml, writes } = decomposeNodes(nodes, (slug) => existing[slug]?.mjml);
-  const drafted = new Map(writes.map((write) => [write.slug, write.mjml]));
-  const expand = (source: string) =>
-    expandComponentTagsWithFetcher(source, async (slugs) => {
-      const missing = slugs.filter((slug) => !drafted.has(slug) && !existing[slug]);
-      const persisted = missing.length
-        ? await fetchComponentsThroughOwnerCascade(missing, owner)
-        : {};
-      return mapValues(keyBy(slugs), (slug) => {
-        const draft = drafted.get(slug);
-        return draft === undefined ? (existing[slug] ?? persisted[slug]) : { mjml: draft };
-      });
-    });
-  const expandedMjml = await expand(mjml);
+  const { mjml, pendingComponents } = await decomposeDraftFromOwnerCascade(input.mjml, owner);
+  const pendingBySlug = new Map(
+    pendingComponents.map((component) => [component.slug, { mjml: component.mjml }]),
+  );
+  const { expandPending, expandPrevious } = makePendingComponentExpanders(pendingBySlug, owner);
+  const expandedMjml = await expandPending(mjml);
   const dependents = new Map<string, PreflightFinding>();
-  for (const write of writes) {
+  if (pendingComponents.length) {
     try {
       await validateDependents(
-        write.slug,
-        input.slug ?? '',
+        pendingComponents.map((component) => component.slug),
+        input.slug ?? null,
         owner,
         fetchStoredLensAndBuildEmailLens,
-        expand,
+        { expandPending, expandPrevious },
       );
     } catch (error) {
       if (!(error instanceof DependentTemplateError)) throw error;

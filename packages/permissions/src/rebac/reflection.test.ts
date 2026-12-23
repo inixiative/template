@@ -452,7 +452,7 @@ describe('admittedRecords & admittedActors wrappers', () => {
     );
   });
 
-  it('admittedRecords matches check() on EmailTemplate across owner tiers and anonymous actors', async () => {
+  it('admittedRecords matches check() on EmailTemplate and EmailComponent across owner tiers and anonymous actors', async () => {
     const memberPermix = await createUserPermix('u1', [{ organizationId: 'o1', role: 'viewer' }]);
     const anonymousPermix = createPermissions();
 
@@ -489,12 +489,12 @@ describe('admittedRecords & admittedActors wrappers', () => {
       },
     ];
 
-    for (const permix of [memberPermix, anonymousPermix]) {
-      const condition = admittedRecords(permix, 'emailTemplate', 'read');
-      for (const row of rows) {
-        expect(checkCondition(condition, row) === true).toBe(
-          check(permix, 'emailTemplate', row, 'read'),
-        );
+    for (const model of ['emailTemplate', 'emailComponent'] as const) {
+      for (const permix of [memberPermix, anonymousPermix]) {
+        const condition = admittedRecords(permix, model, 'read');
+        for (const row of rows) {
+          expect(checkCondition(condition, row) === true).toBe(check(permix, model, row, 'read'));
+        }
       }
     }
   });

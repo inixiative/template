@@ -16,6 +16,12 @@ import {
 } from '@template/db';
 import { fetchLens } from '@template/db/hydrate';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
+import {
+  emailTemplateRegistry,
+  narrowSlotLensToRowsMatchingOrThrow,
+} from '@template/email/registry/emailTemplateRegistry';
+import type { Sender } from '@template/email/registry/sender';
 import {
   fetchTemplateLens,
   fetchTemplateThroughOwnerCascade,
@@ -36,14 +42,8 @@ import { emailRegistry } from '#/lib/email';
 import { bindLens } from '#/lib/email/bindLens';
 import { bindWhere } from '#/lib/email/bindWhere';
 import { emailJobLaneForRecipientCount } from '#/lib/email/emailJobLaneForRecipientCount';
-import { emailLensFor } from '#/lib/email/emailLensFor';
-import {
-  emailTemplateRegistry,
-  narrowSlotLensToRowsMatchingOrThrow,
-} from '#/lib/email/emailTemplateRegistry';
 import { deliverJobId, plannerJobId } from '#/lib/email/idempotency';
 import type { Recipient } from '#/lib/email/recipient';
-import type { Sender } from '#/lib/email/sender';
 import { senderFromEntityFields } from '#/lib/email/senderFromEntityFields';
 import { senderToOwnerScope } from '#/lib/emailTemplate';
 

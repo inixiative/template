@@ -21,7 +21,7 @@ export {
 } from './extensions/hookRegistry';
 // Prisma namespace for advanced types (Prisma.UserWhereInput, etc.)
 export { Prisma } from './generated/client/client';
-// Enum schemas (from prisma-zod-generator); object/input schemas live at @template/db/zod/*
+// Enum schemas (from prisma-zod-generator); one file each at @template/db/zod/enums/*
 export * from './generated/zod/enums.gen';
 // Scalar schemas (model schemas without relations)
 export * from './generated/zod/scalarSchemas.gen';
@@ -108,6 +108,11 @@ export {
 export * from './registries';
 // biome-ignore lint/complexity/noBannedTypes: Prisma GetPayload generics require {}
 export type PrismaBaseArgs = {};
+export {
+  fingerprintRawWhereLeaves,
+  isRawWhereLeaf,
+  RawWhereError,
+} from '@inixiative/prisma-raw-where';
 export { equalsSuppliedBind } from './registries/equalsSuppliedBind';
 export {
   BIND_NAME_BY_OWNER_MODEL,
@@ -120,6 +125,7 @@ export {
   polymorphicKeyColumn,
   polymorphicKeyColumnOrThrow,
   polymorphicKeyColumns,
+  polymorphicOwnerIdentity,
   rowPolymorphicAxisPointsAt,
 } from './registries/polymorphicAxisPointsAt';
 export { polymorphicSchema } from './registries/polymorphicSchema';
@@ -166,6 +172,8 @@ export {
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
 export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
+export { fuzzyFieldFilter } from './utils/fuzzyFieldFilter';
+export { hasTrigramIndex } from './utils/hasTrigramIndex';
 export {
   type AncestorOwnerLookup,
   injectAncestorOwnerKeys,

@@ -34,7 +34,6 @@ type Finding = {
   ranges?: { from: number; to: number }[];
   target?: string;
 };
-type LibraryRow = EmailTemplate & { ownership: 'own' | 'inherited' };
 
 const mount: MountFn[] = [
   (app) => {
@@ -129,27 +128,24 @@ describe('email template routes at an owner', () => {
     expect(failing.status).toBe(422);
   });
 
-  it('lists its own emails and the defaults it inherits, tagged own or inherited; deleting its row falls back to the default', async () => {
+  it('lists its own emails and the defaults it inherits; deleting its row falls back to the default', async () => {
     const shared = slug();
     await createEmailTemplate({ slug: shared, ownerModel: 'default', locale: 'en', mjml: CLEAN });
     const { data: own } = await parseSuccessBody<EmailTemplate>(
       await adminFetch(post(orgPath(), { slug: shared, name: 'Ours', subject: 'Hi', mjml: CLEAN })),
     );
 
-    const ownershipOf = async () => {
-      const { data } = await parseSuccessBody<LibraryRow[]>(await adminFetch(get(orgPath())));
+    const ownerModelsOf = async () => {
+      const { data } = await parseSuccessBody<EmailTemplate[]>(await adminFetch(get(orgPath())));
       return data
         .filter((row) => row.slug === shared)
-        .map((row) => [row.ownerModel, row.ownership])
+        .map((row) => row.ownerModel)
         .sort();
     };
-    expect(await ownershipOf()).toEqual([
-      ['Organization', 'own'],
-      ['default', 'inherited'],
-    ]);
+    expect(await ownerModelsOf()).toEqual(['Organization', 'default']);
 
     expect((await adminFetch(del(`/api/v1/emailTemplate/${own.id}`))).status).toBe(204);
-    expect(await ownershipOf()).toEqual([['default', 'inherited']]);
+    expect(await ownerModelsOf()).toEqual(['default']);
   });
 
   it('updates its own email through the save path, held to preflight', async () => {
@@ -366,7 +362,7 @@ describe('email template routes at an owner', () => {
       }),
     );
     const { data: french } = await parseSuccessBody<EmailTemplate>(created);
-    const { data } = await parseSuccessBody<LibraryRow[]>(await adminFetch(get(orgPath())));
+    const { data } = await parseSuccessBody<EmailTemplate[]>(await adminFetch(get(orgPath())));
     expect(data.map((row) => row.id)).toContain(french.id);
   });
 
@@ -440,7 +436,9 @@ describe('email template routes at an owner', () => {
 
     const listRes = await outsiderFetch(get(orgPath()));
     expect(listRes.status).toBe(200);
-    const { data } = await parseSuccessBody<LibraryRow[]>(listRes);
-    expect(data.some((row) => row.slug === emailSlug && row.ownership === 'own')).toBe(true);
+    const { data } = await parseSuccessBody<EmailTemplate[]>(listRes);
+    expect(data.some((row) => row.slug === emailSlug && row.ownerModel === 'Organization')).toBe(
+      true,
+    );
   });
 });

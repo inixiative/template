@@ -23,8 +23,8 @@ fi
 # Idempotent seed: upserts non-prime entries (e.g. the platform admin user
 # defined in user.seed.ts). NODE_ENV is supplied by the runtime — Railway
 # sets NODE_ENV=production, which the seed runner uses to filter out any
-# `prime: true` entries (dev fixtures stay out of prod). createOnly records
-# (Account) skip on re-run so passwords aren't overwritten.
+# `prime: true` entries (dev fixtures stay out of prod). A re-run overwrites
+# what is left, passwords included, unless its seed file omits the field.
 #
 # Tolerant of seed errors: the runner looks up by id, then creates. If a
 # row with the same unique key (e.g. User.email) already exists under a

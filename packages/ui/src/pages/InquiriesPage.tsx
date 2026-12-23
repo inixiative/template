@@ -19,6 +19,7 @@ import {
   sentInquiryContextQueries,
 } from '@template/ui/lib/inquiries/contextQueries';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
+import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryTypeComponentsFor';
 import {
   INQUIRY_TYPE_LABELS,
   type InquiryFilters,
@@ -26,7 +27,6 @@ import {
   inquiryFiltersToSearchFields,
   narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
-import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
 import { useAppStore } from '@template/ui/store';
 import { useMemo, useState } from 'react';
 

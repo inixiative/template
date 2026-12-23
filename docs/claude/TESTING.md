@@ -161,7 +161,7 @@ still resolve the authoritative row, including tombstones.
 
 To reject even a caught database read, run the in-memory tests in a separate
 process from `packages/db` with
-`bun test --preload ./src/test/forbidDatabase.ts packages/db/src/test/buildWithoutDatabase.test.ts packages/db/src/test/factory.test.ts packages/db/src/test/dependencyInference.test.ts`.
+`bun test --preload ./src/test/forbidDatabase.ts src/test/buildWithoutDatabase.test.ts src/test/factory.test.ts src/test/dependencyInference.test.ts`.
 
 ### Serialization for API/UI-Shaped Assertions
 

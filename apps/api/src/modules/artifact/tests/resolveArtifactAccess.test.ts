@@ -209,7 +209,7 @@ describe('artifact ReBAC & closure inheritance', () => {
     expect(artifactEffectiveRole(permixForUser(reader), await hydrate('artifact', leaf))).toBe(
       'viewer',
     );
-  }, 15_000);
+  });
 
   it('an expired grant gives nothing, evaluated live against the clock', async () => {
     const folder = await folderOf(organization);

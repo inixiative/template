@@ -59,11 +59,7 @@ const redirectToInternalPath = (
 
 export const createAuthGuards = (currentAppStore: () => AppStore) => ({
   redirectToLoginUnlessAuthenticated: async (context?: BeforeLoadContext) => {
-    try {
-      await currentAppStore().auth.initialize();
-    } catch {
-      // Ignore initialization errors - redirect handles unauthenticated state
-    }
+    await currentAppStore().auth.initialize();
 
     if (!currentAppStore().auth.isAuthenticated) {
       redirectWithReturnPath('/login', context);
@@ -75,11 +71,7 @@ export const createAuthGuards = (currentAppStore: () => AppStore) => ({
   },
 
   redirectUnlessTwoFactorRequired: async (context?: BeforeLoadContext) => {
-    try {
-      await currentAppStore().auth.initialize();
-    } catch {
-      // Ignore initialization errors - redirect handles unauthenticated state
-    }
+    await currentAppStore().auth.initialize();
 
     if (!currentAppStore().auth.isAuthenticated) {
       redirectWithReturnPath('/login', context);

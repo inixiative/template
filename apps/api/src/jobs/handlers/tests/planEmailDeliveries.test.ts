@@ -11,15 +11,15 @@ import {
   createUser,
 } from '@template/db/test';
 import type { EmailClient, SendEmailOptions } from '@template/email/client/types';
-import { lensFromFieldTypes } from '@template/email/rules';
-import { planEmailDeliveries } from '#/jobs/handlers/planEmailDeliveries';
-import { emailRegistry } from '#/lib/email';
 import {
   type EmailEntry,
   emailTemplateRegistry,
   type RecipientTarget,
-} from '#/lib/email/emailTemplateRegistry';
-import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
+} from '@template/email/registry/emailTemplateRegistry';
+import { saveEmailTemplate } from '@template/email/render';
+import { lensFromFieldTypes } from '@template/email/rules';
+import { planEmailDeliveries } from '#/jobs/handlers/planEmailDeliveries';
+import { emailRegistry } from '#/lib/email';
 import { createTestApp } from '#tests/createTestApp';
 
 const ADAPTER = 'test-recorder';

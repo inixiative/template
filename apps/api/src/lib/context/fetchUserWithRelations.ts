@@ -53,10 +53,9 @@ const fetchSpacesOfOrganization = (organizationId: string): Promise<Space[]> =>
     USER_CACHE_TTL,
   );
 
-export const fetchUserWithRelations = async (userId: string): Promise<UserWithRelations | null> => {
-  const user = await fetchCachedRecordWithTargetEntitlements<User>('user', userId, USER_CACHE_TTL);
-  if (!user) return null;
-
+export const fetchRelationsOfUser = async (
+  userId: string,
+): Promise<Omit<UserWithRelations, keyof User>> => {
   const [organizationUsers, spaceUsers] = await Promise.all([
     fetchOrganizationUsersOf(userId),
     fetchSpaceUsersOf(userId),
@@ -84,10 +83,14 @@ export const fetchUserWithRelations = async (userId: string): Promise<UserWithRe
   ]);
 
   return {
-    ...user,
     organizationUsers,
     organizations: compact(organizations),
     spaceUsers,
     spaces: uniqBy(compact([...memberSpaces, ...ownedSpaces.flat()]), 'id'),
   };
+};
+
+export const fetchUserWithRelations = async (userId: string): Promise<UserWithRelations | null> => {
+  const user = await fetchCachedRecordWithTargetEntitlements<User>('user', userId, USER_CACHE_TTL);
+  return user ? { ...user, ...(await fetchRelationsOfUser(userId)) } : null;
 };

@@ -12,6 +12,7 @@ export * from './hydrateRecordForPermissions';
 export * from './inquiries';
 export * from './makeContextQueries';
 export * from './masterData';
+export * from './ownsContextOrganization';
 export { permissionCheckTargetForTenantContext } from './permissionCheckTargetForTenantContext';
 export * from './projectContextQueries';
 export * from './queryCapabilitiesFromOpenApi';

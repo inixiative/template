@@ -11,6 +11,8 @@
     "./errors": "./src/errors/index.ts",
     "./errors/*": "./src/errors/*.ts",
     "./preflight": "./src/preflight/index.ts",
+    "./registry": "./src/registry/index.ts",
+    "./registry/*": "./src/registry/*.ts",
     "./render": "./src/render/index.ts",
     "./rules": "./src/rules/index.ts",
     "./targeting": "./src/targeting/index.ts",
@@ -22,7 +24,7 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@inixiative/field-map": "^0.2.0",
+    "@inixiative/field-map": "^0.3.0",
     "@inixiative/json-rules": "^4.13.0",
     "@inixiative/rules-builder": "^0.42.0",
     "@inixiative/vcr": "^0.1.0",

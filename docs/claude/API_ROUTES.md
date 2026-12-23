@@ -551,6 +551,13 @@ The two combinators differ in one place. `AND` is associative with the enclosing
 
 **Supported operators:** `contains`, `startsWith`, `endsWith`, `equals`, `not`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `has`, `hasSome`, `hasEvery`, `isEmpty` (list fields), `some`, `every`, `none`, `is`, `isNot`, plus the `AND` / `OR` combinators above.
 
+**`fuzzy` forgives typos.** It works on every searchable String column that has a trigram index (DATABASE.md, *Trigram Search Indexes*), and matches when a word in the value is close to the term. `search=` is not affected.
+```
+GET /api/v1/users?searchFields[name][fuzzy]=Hamiltn   finds Alexander Hamilton
+```
+How close counts is Postgres's default (a `pg_trgm` word similarity of 0.6). It finds a longer word with one letter missing, and usually misses swapped letters and short names: "Micheal" does not find Michael.
+A term has 1 to 50 characters, and a request holds at most one of these filters, because each scores every row the index does not rule out. Anything else is a 400, as is `fuzzy` on a column with no trigram index. A NULL is never close to a term, so it counts as no match under `every`, `none` and `isNot` too, where `contains` leaves it unknown.
+
 **Bare values default to the field's operator** — `searchFields[email]=foo` is shorthand for the field's default op (String → `contains`, scalar/enum lists → `has`, others → `equals`). The leaf schema accepts either the bare value or the operator object.
 
 **JSON fields** filter (not order) via their own operators: `path` (dotted string or array), `string_contains`, `string_starts_with`, `string_ends_with`, `equals`, `not`. The `path` shape is provider-specific (Postgres key array / MySQL JSONPath) — handled by `dialect` (`packages/db/src/lens/dialect.ts`, imported from `@template/db/lens`).
@@ -1130,7 +1137,7 @@ import { UserScalarSchema } from '@template/db/zod/models';
 ### Inputs from Generated
 
 ```typescript
-import { UserCreateInputObjectZodSchema } from '@template/db/zod/objects/UserCreateInput.schema';
+import { UserScalarInputSchema } from '@template/db';
 ```
 
 ### Colocation Rule

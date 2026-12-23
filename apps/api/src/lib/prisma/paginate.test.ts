@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { type LensNarrowing, matchNothing } from '@inixiative/json-rules';
-import type { AnyDelegate } from '@template/db';
+import { type AnyDelegate, fingerprintRawWhereLeaves, fuzzyFieldFilter } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { AppError } from '#/lib/errors';
 import { cursorPaginate, paginate } from '#/lib/prisma/paginate';
@@ -16,14 +16,18 @@ const capturingDelegate = (captured: Captured): AnyDelegate =>
     count: async () => 0,
   }) as unknown as AnyDelegate;
 
-const paginateContext = (filterLens: LensNarrowing, query: Record<string, unknown> = {}) => {
+const paginateContext = (
+  filterLens: LensNarrowing,
+  query: Record<string, unknown> = {},
+  searchQuery = '',
+) => {
   const vars: Record<string, unknown> = {
     filterLens,
     permix: { isSuperadmin: () => false },
   };
   return {
     get: (key: string) => vars[key],
-    req: { url: 'http://localhost/test', valid: () => query },
+    req: { url: `http://localhost/test${searchQuery}`, valid: () => query },
   } as unknown as Parameters<typeof paginate>[0];
 };
 
@@ -181,5 +185,61 @@ describe('paginate — searchPaths', () => {
     });
 
     expect(captured.findManyArgs).not.toHaveProperty('searchPaths');
+  });
+});
+
+describe('paginate — fuzzy search', () => {
+  const lens: LensNarrowing = {
+    parent: lensFor('User'),
+    root: { picks: ['name', 'email'] },
+  };
+
+  it('compiles trigram filters on a trigram-indexed column', async () => {
+    const captured: Captured = {};
+    await paginate(
+      paginateContext(lens, {}, '?searchFields[name][fuzzy]=Alxander'),
+      capturingDelegate(captured),
+    );
+
+    expect(fingerprintRawWhereLeaves(captured.findManyArgs?.where)).toEqual(
+      fingerprintRawWhereLeaves({
+        name: fuzzyFieldFilter('User', 'name', 'Alxander'),
+      }),
+    );
+  });
+
+  it('keeps cursorPaginate filterHash deterministic across pages with rawWhere trigram predicates', async () => {
+    const rows: Row[] = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'].map((id) => ({ id }));
+    const first = await cursorPaginate<AnyDelegate, Row>(
+      paginateContext(
+        lens,
+        { pageSize: 2 },
+        '?searchFields[name][fuzzy]=Alxander',
+      ) as unknown as Parameters<typeof cursorPaginate>[0],
+      keysetSeekDelegate(rows),
+    );
+    expect(first.data).toEqual([{ id: 'u-1' }, { id: 'u-2' }]);
+    expect(first.pagination.nextCursor).toBeTruthy();
+
+    const second = await cursorPaginate<AnyDelegate, Row>(
+      paginateContext(
+        lens,
+        { pageSize: 2, cursor: first.pagination.nextCursor },
+        '?searchFields[name][fuzzy]=Alxander',
+      ) as unknown as Parameters<typeof cursorPaginate>[0],
+      keysetSeekDelegate(rows),
+    );
+    expect(second.data).toEqual([{ id: 'u-3' }, { id: 'u-4' }]);
+
+    await expect(
+      cursorPaginate<AnyDelegate, Row>(
+        paginateContext(
+          lens,
+          { pageSize: 2, cursor: first.pagination.nextCursor },
+          '?searchFields[name][fuzzy]=Different',
+        ) as unknown as Parameters<typeof cursorPaginate>[0],
+        keysetSeekDelegate(rows),
+      ),
+    ).rejects.toThrow('Pagination cursor does not match the requested filter');
   });
 });
