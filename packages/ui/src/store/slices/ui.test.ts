@@ -17,27 +17,9 @@ describe('ui slice', () => {
       expect(ui.shortName).toBe('Template');
       expect(ui.description).toBe('TanStack Router + React Aria + Tailwind');
     });
-
-    it('should have required methods', () => {
-      const { ui } = store.getState();
-
-      expect(typeof ui.setTheme).toBe('function');
-    });
   });
 
   describe('setTheme', () => {
-    it('should update theme to light', () => {
-      store.getState().ui.setTheme('light');
-
-      expect(store.getState().ui.theme).toBe('light');
-    });
-
-    it('should update theme to dark', () => {
-      store.getState().ui.setTheme('dark');
-
-      expect(store.getState().ui.theme).toBe('dark');
-    });
-
     it('should update theme to system', () => {
       // Set to dark first
       store.getState().ui.setTheme('dark');

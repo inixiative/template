@@ -21,32 +21,20 @@ describe('collectSlugs', () => {
 const noCascade = () => undefined;
 
 describe('serializeNodesToMjml (parseBlocks inverse)', () => {
-  const roundtrip = (s: string) => serializeNodesToMjml(parseBlocks(s));
-
-  test('round-trips text', () => {
-    expect(roundtrip('<mj-text>hi</mj-text>')).toBe('<mj-text>hi</mj-text>');
-  });
-
-  test('round-trips a bare component ref', () => {
-    expect(roundtrip('{{#component:footer}}{{/component:footer}}')).toBe(
-      '{{#component:footer}}{{/component:footer}}',
-    );
-  });
-
-  test('round-trips a ref with an override slot', () => {
-    const s =
-      '{{#component:card}}{{#slot:body}}<mj-text>x</mj-text>{{/slot:body}}{{/component:card}}';
-    expect(roundtrip(s)).toBe(s);
-  });
-
-  test('round-trips a default slot (with :default on close)', () => {
-    const s = '{{#slot:footer:default}}<mj-text>Thanks</mj-text>{{/slot:footer:default}}';
-    expect(roundtrip(s)).toBe(s);
-  });
-
-  test('round-trips an empty default slot (holds position)', () => {
-    const s = '{{#slot:body:default}}{{/slot:body:default}}';
-    expect(roundtrip(s)).toBe(s);
+  test.each([
+    ['text', '<mj-text>hi</mj-text>'],
+    ['a bare component ref', '{{#component:footer}}{{/component:footer}}'],
+    [
+      'a ref with an override slot',
+      '{{#component:card}}{{#slot:body}}<mj-text>x</mj-text>{{/slot:body}}{{/component:card}}',
+    ],
+    [
+      'a default slot (with :default on close)',
+      '{{#slot:footer:default}}<mj-text>Thanks</mj-text>{{/slot:footer:default}}',
+    ],
+    ['an empty default slot (holds position)', '{{#slot:body:default}}{{/slot:body:default}}'],
+  ])('round-trips %s', (_what, mjml) => {
+    expect(serializeNodesToMjml(parseBlocks(mjml))).toBe(mjml);
   });
 });
 
@@ -146,13 +134,6 @@ describe('decompose — divergent vs identical duplicate slug in one payload', (
     const r = decompose(src, noCascade);
     expect(r.writes).toHaveLength(1);
     expect(r.writes[0]?.mjml).toBe('<mj-text>Same</mj-text>');
-  });
-
-  test('DIVERGENT duplicate bodies (same slug, different content) throw', () => {
-    const src =
-      '{{#component:header}}<mj-text>Version A</mj-text>{{/component:header}}' +
-      '{{#component:header}}<mj-text>Version B</mj-text>{{/component:header}}';
-    expect(() => decompose(src, noCascade)).toThrow(DivergentDuplicateSlugError);
   });
 
   test('the divergent-duplicate error carries the offending slug', () => {

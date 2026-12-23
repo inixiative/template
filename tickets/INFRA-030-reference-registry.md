@@ -160,18 +160,19 @@ tightened around today's two models.
 
 ### Tests
 
-`apps/api/src/hooks/ruleReference/ruleReference.test.ts` (18, DB-backed — scoper,
+`apps/api/src/hooks/ruleReference/ruleReference.test.ts` (DB-backed — scoper,
 preventHardDelete, rules): typed edges per surface and per referenced model, subject as a surface,
-set-diff keeps survivors, clear, components, refused on missing /
-soft-deleted, a `path` or describing operator saves with no edge, a soft-delete stamps every edge
-naming the target and a restore clears them, a purge nulls the FK and leaves the edge naming the
-row, the client refuses a hard delete, the registry refuses a contradicting FK.
+set-diff keeps survivors, clear, components, a soft-deleted row and a row read from `path` are
+refused, a soft-delete stamps every edge naming the target and a restore clears them, a purge nulls
+the FK and leaves the edge naming the row, the client refuses a hard delete.
+`apps/api/src/lib/email/saveEmailTemplate.test.ts`: a missing row and a describing operator are
+refused. `packages/db/src/test/factoryPolymorphism.test.ts`: the registry refuses a contradicting FK.
 `packages/shared/src/rules/ruleHealth.test.ts` (8): sound, reference issue, no live set, no
 references, missing binding, supplied binding (null included), lens drift, every issue reported.
-`apps/api/src/modules/segment/tests/segmentRuleHealth.test.ts` (4): a segment's edge written and
-set-diffed, sound rule, a gone segment degrades evaluation and the read says why until restore, a
-membership loop refused at save.
-`packages/email/src/rules/ruleReferences.test.ts` (7) and the reference-liveness cases in
+`apps/api/src/modules/segment/tests/segmentRuleHealth.test.ts`: a gone segment degrades evaluation
+and the read says why until restore, a membership loop refused at save, a resent rule keeps its dead
+reference while a changed rule naming it is refused.
+`packages/email/src/rules/ruleReferences.test.ts` and the reference-liveness cases in
 `evaluateConditions.test.ts` — live set renders, a key outside it is a rule error, an empty set
 fails closed, an omitted set fails closed too (nothing was confirmed). The renderer tests use
 `data.*` paths because rules are now checked against the real lens at evaluation.
