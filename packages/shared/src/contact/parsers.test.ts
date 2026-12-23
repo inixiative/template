@@ -230,7 +230,7 @@ describe('canonicalUrl', () => {
     expect(canonicalUrl('https://www.Example.COM/Path/')).toBe('example.com/Path');
   });
 
-  it('drops fragment, keeps query', () => {
+  it('drops the fragment', () => {
     expect(canonicalUrl('https://example.com/p#section')).toBe('example.com/p');
   });
 
