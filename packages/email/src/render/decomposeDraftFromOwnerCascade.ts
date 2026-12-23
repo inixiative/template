@@ -10,6 +10,7 @@ import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetch
 import { collectSlugsFromNodes } from '@template/email/render/nodes';
 import { parseBlocks } from '@template/email/render/parseBlocks';
 import type { OwnerScope } from '@template/email/render/types';
+import { uniq } from 'es-toolkit';
 
 export type DecomposedDraft = {
   mjml: string;
@@ -29,12 +30,12 @@ export const decomposeDraftFromOwnerCascade = async (
     slug: write.slug,
     locale: ctx.locale,
     mjml: write.mjml,
-    componentSlugs: [...new Set(write.refs)],
+    componentSlugs: uniq(write.refs),
   })) as EmailComponent[];
 
   return {
     mjml,
-    refs: [...new Set(refs)],
+    refs: uniq(refs),
     pendingComponents,
   };
 };

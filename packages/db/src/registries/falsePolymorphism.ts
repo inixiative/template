@@ -5,7 +5,8 @@
  * @uses none
  */
 import type { ModelName } from '@template/db/utils/modelNames';
-import { identity, keyBy, mapValues } from 'es-toolkit';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { uniq } from 'es-toolkit';
 
 // ============================================================================
 // POLYMORPHISM REGISTRY - Single source of truth for false polymorphism
@@ -523,10 +524,9 @@ export const polymorphicAxis = (model: ModelName, axisField: string): Polymorphi
 };
 
 /** Every key column a side uses, across all its values, once each. */
-export const sideKeyColumns = (axis: PolymorphicAxis): string[] => [
-  ...new Set(Object.values(axis.fkMap).flatMap((keys) => [...(keys ?? [])])),
-];
+export const sideKeyColumns = (axis: PolymorphicAxis): string[] =>
+  uniq(Object.values(axis.fkMap).flatMap((keys) => [...(keys ?? [])]));
 
 /** Every key column of a side, null: the base a writer sets one value's keys over. */
 export const emptySideKeyColumns = (axis: PolymorphicAxis): Record<string, null> =>
-  mapValues(keyBy(sideKeyColumns(axis), identity), () => null);
+  recordFromKeys(sideKeyColumns(axis), () => null);

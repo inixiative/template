@@ -9,7 +9,7 @@ import {
   type OwnerScopeBoundary,
   projectIntegrationOwnerViolation,
 } from '@template/shared/integrations/projectIntegrationOwner';
-import { uniq } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
@@ -70,8 +70,8 @@ export const validateProjectIntegrationOwner = async (
   }
   if (!pending.length) return;
 
-  const uniqueProjectIds = uniq(pending.map((row) => row.projectId));
-  const uniqueIntegrationIds = uniq(pending.map((row) => row.integrationId));
+  const uniqueProjectIds = uniqMap(pending, (row) => row.projectId);
+  const uniqueIntegrationIds = uniqMap(pending, (row) => row.integrationId);
 
   const [projectsById, integrationsById] = await Promise.all([
     fetchRowsById<OwnerBoundaryRow>('Project', uniqueProjectIds, OWNER_BOUNDARY_SELECT),

@@ -7,6 +7,7 @@
 import { andWhere } from '@inixiative/json-rules';
 import type { Prisma } from '@template/db';
 import { ArtifactKind } from '@template/db/generated/client/enums';
+import { isEmptyObject } from 'es-toolkit';
 import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
 import {
   fetchAdmittedRecordsWhere,
@@ -31,9 +32,9 @@ export const ownerArtifactsQuery = async (c: ValidatedContext<'query', { orderBy
     ]) as Prisma.ArtifactWhereInput,
     include: {
       artifactPermissions: {
-        ...(Object.keys(admittedManageWhere).length > 0
-          ? { where: { artifact: admittedManageWhere as Prisma.ArtifactWhereInput } }
-          : {}),
+        ...(isEmptyObject(admittedManageWhere)
+          ? {}
+          : { where: { artifact: admittedManageWhere as Prisma.ArtifactWhereInput } }),
         orderBy: { createdAt: 'asc' as const },
       },
     } satisfies Prisma.ArtifactInclude,

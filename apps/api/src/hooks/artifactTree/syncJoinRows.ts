@@ -4,6 +4,7 @@
  * @partOf feature:files
  * @uses infrastructure:prisma
  */
+import { indexBy } from '@template/shared/utils/indexBy';
 
 type SyncJoinRowsOptions<Existing extends { id: string }, Desired> = {
   existing: Existing[];
@@ -24,7 +25,7 @@ export const syncJoinRows = async <Existing extends { id: string }, Desired>({
   deleteIds,
   createRows,
 }: SyncJoinRowsOptions<Existing, Desired>): Promise<void> => {
-  const existingByKey = new Map(existing.map((row) => [keyOfExisting(row), row]));
+  const existingByKey = indexBy(existing, keyOfExisting);
   const toDeleteIds: string[] = [];
   const toCreate: Desired[] = [];
 

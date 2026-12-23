@@ -5,6 +5,7 @@
  * @uses feature:auth
  */
 import { LogScope, log } from '@template/shared/logger';
+import { isEmptyObject } from 'es-toolkit';
 import { makeUnrefInterval } from '#/lib/utils/makeUnrefInterval';
 import { SPOOF_USER_EMAIL_HEADER } from '#/lib/utils/spoofHeaders';
 import { wireChannelOf } from '#/ws/meChannel';
@@ -72,7 +73,7 @@ const isAffectedSocket = (ws: WSSocket, affectedUserIds: ReadonlySet<string>): b
   const { userId, headers } = ws.data;
   return userId
     ? affectedUserIds.has(userId) || Boolean(headers[SPOOF_USER_EMAIL_HEADER])
-    : Object.keys(headers).length > 0;
+    : !isEmptyObject(headers);
 };
 
 // `null` means the change can reach anyone, so every open socket is re-authorized.

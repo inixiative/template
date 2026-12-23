@@ -7,6 +7,7 @@
 import { db } from '@template/db';
 import type { Prisma } from '@template/db/generated/client/client';
 import { ArtifactKind } from '@template/db/generated/client/enums';
+import { uniq } from 'es-toolkit';
 import {
   ARTIFACT_OWNER_SELECT,
   artifactOwner,
@@ -48,7 +49,7 @@ export const fetchOrphanedArtifacts = async (
   });
 
 export const reparentOrphanedArtifacts = async (artifactIds: string[]): Promise<Set<string>> => {
-  const uniqueIds = [...new Set(artifactIds)];
+  const uniqueIds = uniq(artifactIds);
   const reparentedIds = new Set<string>();
   if (uniqueIds.length === 0) return reparentedIds;
 

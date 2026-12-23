@@ -4,6 +4,8 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
+
 export type SearchInput = string | URLSearchParams | Record<string, unknown> | null | undefined;
 
 const nonEmptyStringOrNull = (value: unknown): string | null => {
@@ -52,7 +54,7 @@ export const pickSearchParams = (
     }
   }
 
-  return Object.keys(picked).length > 0 ? picked : undefined;
+  return undefinedIfEmpty(picked);
 };
 
 export const buildPathWithSearch = (

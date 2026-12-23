@@ -14,6 +14,7 @@ import {
 } from '@template/email/render/nodes';
 import { parseBlocks } from '@template/email/render/parseBlocks';
 import type { OwnerScope, RenderObserver } from '@template/email/render/types';
+import { uniq } from 'es-toolkit';
 
 export type FetchComponents = (
   slugs: string[],
@@ -52,7 +53,7 @@ export const expandComponentTagsFromOwnerCascade = (
   );
 
 const fetchComponents = async (slugs: string[], renderer: Renderer): Promise<void> => {
-  const missing = [...new Set(slugs)].filter((slug) => !renderer.cache.has(slug));
+  const missing = uniq(slugs).filter((slug) => !renderer.cache.has(slug));
   if (!missing.length) return;
 
   const components = await renderer.lookup(missing);

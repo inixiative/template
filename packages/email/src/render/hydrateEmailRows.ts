@@ -12,6 +12,7 @@ import {
 import { type EmailOwnerRef, ownerScopeKey, ownerScopeOfRow } from '@template/email/render/owner';
 import type { OwnerScope } from '@template/email/render/types';
 import { LogScope, log } from '@template/shared/logger';
+import { uniq } from 'es-toolkit';
 
 type HydratableEmailRow = {
   id: string;
@@ -47,7 +48,7 @@ export const hydrateEmailRows = async <T extends HydratableEmailRow>(
     [...rowsByOwnerScope.values()].map(async ({ ownerScope, indexes }) => {
       const resolveBodies = makeOwnerCascadeHydrateBodyResolver(ownerScope);
       const groupRows = indexes.map((index) => rows[index]!);
-      const rootSlugs = [...new Set(groupRows.flatMap((row) => row.componentSlugs ?? []))];
+      const rootSlugs = uniq(groupRows.flatMap((row) => row.componentSlugs ?? []));
       if (rootSlugs.length) await resolveBodies(rootSlugs);
 
       const out = await Promise.all(

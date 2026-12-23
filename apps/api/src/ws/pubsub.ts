@@ -188,7 +188,7 @@ export const appendToStream = (
   userIds?: string[],
 ): Promise<void> =>
   inStreamOrder(stream, async () => {
-    const recipients = userIds && [...new Set(userIds)];
+    const recipients = userIds && uniq(userIds);
     const seqKeys = recipients
       ? recipients.map((userId) => streamSeqKey(stream, userId))
       : [streamSeqKey(stream)];

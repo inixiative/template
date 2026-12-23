@@ -16,7 +16,8 @@ import {
   type SettingTrees,
   settingsIn,
 } from '@template/shared/settings';
-import { groupBy, uniqBy } from 'es-toolkit';
+import { mapGroups } from '@template/shared/utils/mapGroups';
+import { uniqBy } from 'es-toolkit';
 
 const isKey = (key: string): ActionRule => ({
   rule: { field: 'key', operator: Operator.equals, value: key },
@@ -40,8 +41,10 @@ const perKey = (
   settingsOfModels: readonly SettingOfModel[],
   actionOf: (definition: SettingDefinition) => SettingPermissionAction,
 ): ActionRule => ({
-  any: Object.entries(groupBy(settingsOfModels, ({ definition }) => definition.key)).map(
-    ([key, held]) => ({
+  any: mapGroups(
+    settingsOfModels,
+    ({ definition }) => definition.key,
+    (held, key) => ({
       all: [
         isKey(key),
         {

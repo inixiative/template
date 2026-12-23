@@ -14,8 +14,8 @@ import {
 import type { ModelName } from '@template/db/utils/modelNames';
 import { polymorphicArmKeys } from '@template/db/utils/polymorphicArmKeys';
 import { type RuleReference, referenceKey } from '@template/shared/rules';
+import { indexBy } from '@template/shared/utils/indexBy';
 import type { ModelRow } from '@template/shared/utils/modelRow';
-import { groupBy } from 'es-toolkit';
 
 export type RuleReferenceSource = ModelRow<ModelName>;
 
@@ -55,9 +55,10 @@ export const syncRuleReferenceEdges = async (
     ]) as Prisma.RuleReferenceWhereInput,
   })) as Edge[];
 
-  const referenced = new Map(references.map((ref) => [referenceKey(ref), ref]));
-  const held = new Map(
-    existing.filter((edge) => referenced.has(edgeKey(edge))).map((edge) => [edgeKey(edge), edge]),
+  const referenced = indexBy(references, referenceKey);
+  const held = indexBy(
+    existing.filter((edge) => referenced.has(edgeKey(edge))),
+    edgeKey,
   );
   const added = [...referenced.values()].filter((ref) => !held.has(referenceKey(ref)));
   const states = referenced.size
@@ -72,12 +73,10 @@ export const syncRuleReferenceEdges = async (
     const target = states.get(edgeKey(edge));
     return target && (edge.targetDeletedAt?.getTime() ?? null) !== stampOf(target);
   });
-  for (const [stamp, group] of Object.entries(
-    groupBy(drifted, (edge) => stampOf(states.get(edgeKey(edge))) ?? 0),
-  )) {
+  for (const [stamp, group] of Map.groupBy(drifted, (edge) => stampOf(states.get(edgeKey(edge))))) {
     await db.ruleReference.updateManyAndReturn({
       where: { id: { in: group.map((edge) => edge.id) } },
-      data: { targetDeletedAt: stamp === '0' ? null : new Date(Number(stamp)) },
+      data: { targetDeletedAt: stamp === null ? null : new Date(stamp) },
     });
   }
 

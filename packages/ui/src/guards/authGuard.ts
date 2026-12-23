@@ -5,6 +5,7 @@
  * @uses none
  */
 import { redirect } from '@tanstack/react-router';
+import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
 import {
   PRESERVED_REDIRECT_PARAMS,
   safeInternalRedirect,
@@ -52,7 +53,7 @@ const redirectToInternalPath = (
   const hash = parsed.hash ? parsed.hash.slice(1) : undefined;
   throw redirect({
     to: parsed.pathname,
-    search: Object.keys(targetSearch).length > 0 ? targetSearch : undefined,
+    search: undefinedIfEmpty(targetSearch),
     ...(hash ? { hash } : {}),
   });
 };

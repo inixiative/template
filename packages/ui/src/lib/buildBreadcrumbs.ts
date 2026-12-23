@@ -6,6 +6,7 @@
  */
 import type { RouteMatch } from '@template/ui/lib/findRoute';
 import type { TenantContext } from '@template/ui/store/types/tenant';
+import { findKey } from 'es-toolkit';
 
 type Breadcrumb = {
   label: string;
@@ -46,7 +47,7 @@ export const buildBreadcrumbs = (
 
     let label = item.label;
     if (item.breadcrumbLabel && viewedRecords) {
-      const recordKey = Object.keys(viewedRecords).find((key) =>
+      const recordKey = findKey(viewedRecords, (_record, key) =>
         item.label.toLowerCase().includes(key.toLowerCase()),
       );
       if (recordKey && viewedRecords[recordKey]) {

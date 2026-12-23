@@ -12,6 +12,7 @@ import {
 import { AuditAction, type AuditSubjectModel } from '@template/db/generated/client/enums';
 import { auditActorContext, auditActorStore } from '@template/db/lib/auditActorContext';
 import { castArray } from '@template/shared/utils/castArray';
+import { isEmptyObject } from 'es-toolkit';
 import {
   type ContextRow,
   fetchRowsCarryingTenantColumns,
@@ -76,7 +77,7 @@ const buildAuditEntry = (
       ? computeDiff(filteredBefore, filteredAfter)
       : undefined;
 
-  if (action === AuditAction.update && changes && Object.keys(changes).length === 0) return null;
+  if (action === AuditAction.update && changes && isEmptyObject(changes)) return null;
 
   const processedAfter = filteredAfter ? maskSensitiveFields(model, filteredAfter) : undefined;
   const processedBefore = filteredBefore ? maskSensitiveFields(model, filteredBefore) : undefined;

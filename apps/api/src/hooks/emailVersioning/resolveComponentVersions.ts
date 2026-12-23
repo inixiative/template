@@ -7,6 +7,7 @@
 import { db } from '@template/db';
 import type { EmailComponent, EmailTemplate } from '@template/db/generated/client/client';
 import { fetchComponentsThroughOwnerCascade, type OwnerScope } from '@template/email/render';
+import { uniq } from 'es-toolkit';
 
 export type VersionedRecord = Pick<
   EmailTemplate | EmailComponent,
@@ -32,7 +33,7 @@ const ownerScopeOf = (record: VersionedRecord): OwnerScope => ({
 export const resolveComponentVersions = async (
   record: VersionedRecord,
 ): Promise<Record<string, string | null>> => {
-  const refs = [...new Set(record.componentSlugs ?? [])];
+  const refs = uniq(record.componentSlugs ?? []);
   if (!refs.length) return {};
 
   const children = await fetchComponentsThroughOwnerCascade(refs, ownerScopeOf(record));

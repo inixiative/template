@@ -16,6 +16,7 @@ import {
 } from '@inixiative/json-rules';
 import { db, walkWhere } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { isEmptyObject } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 type PlanStep = {
@@ -79,7 +80,7 @@ const visitWheres = async (
       const plan = toPrisma(clause, { map: lens, mapName: visit.mapName, model: visit.model });
       if (key === rootKey && plan.steps.length > 1) scopePlan(plan, visit.model, rootScope);
       const where = await executePrismaPlan(plan, db as never);
-      if (Object.keys(where).length > 0) clauses.push(where);
+      if (!isEmptyObject(where)) clauses.push(where);
     }
     if (clauses.length) wheres.set(key === rootKey ? '' : key.slice(rootKey.length + 1), clauses);
   }

@@ -8,7 +8,7 @@ import { fieldOf } from '@inixiative/field-map';
 import { andWhere, orWhere } from '@inixiative/json-rules';
 import { db, isHardDeletedOnTombstone } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { uniq } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import {
   childRelations,
   type ParentRelation,
@@ -80,10 +80,9 @@ const allParentsNotDeletedWhere = (model: string): Record<string, unknown>[] =>
 
 const regenerateDerivedChildren = async (revivedByModel: Map<string, CascadeRow[]>) => {
   for (const [parentModel, parentRows] of revivedByModel.entries()) {
-    const derivedModels = uniq(
-      childRelations(parentModel)
-        .filter((child) => isHardDeletedOnTombstone(child.model))
-        .map((child) => child.model),
+    const derivedModels = uniqMap(
+      childRelations(parentModel).filter((child) => isHardDeletedOnTombstone(child.model)),
+      (child) => child.model,
     );
     for (const childModel of derivedModels) {
       await REGENERATE_ON_REVIVE[childModel as keyof typeof REGENERATE_ON_REVIVE]?.(

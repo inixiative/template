@@ -7,6 +7,7 @@
 import { type Lens, type LensNarrowing, lensVisit, type Row } from '@inixiative/json-rules';
 import { modelHasId } from '@template/permissions/lens/modelHasId';
 import { isEqualValue } from '@template/shared/utils/isEqualValue';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import { cloneDeep, isPlainObject, uniq } from 'es-toolkit';
 
 export type LensProjection<PathKey extends string = string> = {
@@ -135,7 +136,8 @@ export const mergeProjections = <PathKey extends string>(
   projections: readonly LensProjection<PathKey>[],
 ): MergedProjections<PathKey> => ({
   rows: mergeList(sourceRows, [...projections], '', 'root'),
-  attribution: uniq(
-    projections.filter((projection) => projection.rows.length > 0).map(({ path }) => path),
+  attribution: uniqMap(
+    projections.filter((projection) => projection.rows.length > 0),
+    ({ path }) => path,
   ),
 });

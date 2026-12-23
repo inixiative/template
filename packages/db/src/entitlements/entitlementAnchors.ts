@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db/client';
 import type { EntitlementInput } from '@template/db/entitlements/entitlementRow';
-import { groupBy, uniq } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 
 type Row = Record<string, unknown>;
 
@@ -23,10 +23,10 @@ export const fetchEntitlementAnchors = async (
   inputs: EntitlementInput[],
 ): Promise<EntitlementAnchors> => {
   const anchors: EntitlementAnchors = {};
-  for (const [sourceModel, group] of Object.entries(groupBy(inputs, (item) => item.sourceModel))) {
+  for (const [sourceModel, group] of Map.groupBy(inputs, (item) => item.sourceModel)) {
     const rows = (await db.withDeleted(() =>
       db.delegate(sourceModel).findMany({
-        where: { id: { in: uniq(group.map((input) => input.sourceId)) } },
+        where: { id: { in: uniqMap(group, (input) => input.sourceId) } },
       }),
     )) as Row[];
     for (const row of rows) anchors[`${sourceModel}:${String(row.id)}`] = row;

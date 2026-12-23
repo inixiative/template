@@ -10,6 +10,7 @@ import type {
 } from '@template/ui/hooks/useSyncTenantContextWithUrlAndAuthorizeRoute/types';
 import { type SearchInput, toUrlSearchParams } from '@template/ui/lib/searchParams';
 import type { TenantContext } from '@template/ui/store/types/tenant';
+import { isEmptyObject } from 'es-toolkit';
 
 export type BuildSearchParamUpdatesInput = {
   searchParams: RoutingSearchParams;
@@ -47,7 +48,7 @@ export const buildSearchParamUpdates = ({
     if (searchParams.spaceId && isKnownSpace(searchParams.spaceId)) updates.space = null;
   }
 
-  if (!Object.keys(updates).length) return null;
+  if (isEmptyObject(updates)) return null;
   return updates;
 };
 

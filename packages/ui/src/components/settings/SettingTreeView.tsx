@@ -18,6 +18,7 @@ import {
   settingResourceKindsOf,
   settingsIn,
 } from '@template/shared/settings';
+import { indexBy } from '@template/shared/utils/indexBy';
 import {
   Button,
   Card,
@@ -106,7 +107,7 @@ export const SettingTreeView = ({
       tree ? assembleResourceSettings(tree, settingsQuery.data?.data ?? [], { kinds, path }) : [],
     [tree, settingsQuery.data?.data, kinds, path],
   );
-  const itemsByKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
+  const itemsByKey = useMemo(() => indexBy(items, (item) => item.key), [items]);
   const pathSegments = useMemo(() => (path ? path.split('.') : []), [path]);
   const root = useMemo(() => {
     const node = tree && settingNodesAlongKey(tree, path ?? '', kinds)?.at(-1);
