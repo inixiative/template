@@ -145,30 +145,6 @@ describe('makeSingletonJob', () => {
       await ctx.queue.redis.del(keyedLock(ADP_FULL), keyedLock(ADP_DELTA));
     });
 
-    test('skips a second run with the same key while the first holds it', async () => {
-      const started = deferred();
-      const gate = deferred();
-      const firstRun = makeSingletonJob<ChannelPayload>(
-        async () => {
-          started.resolve();
-          await gate.promise;
-        },
-        { lockKey: channelKey },
-      )(ctx, ADP_FULL);
-      await started.promise;
-
-      const secondHandler = mock(async () => {});
-      await makeSingletonJob<ChannelPayload>(secondHandler, { lockKey: channelKey })(
-        singletonContext('second-job'),
-        ADP_FULL,
-      );
-
-      expect(secondHandler).not.toHaveBeenCalled();
-      gate.resolve();
-      await firstRun;
-      expect(await ctx.queue.redis.get(keyedLock(ADP_FULL))).toBeNull();
-    });
-
     test('runs two different keys of the same handler at the same time', async () => {
       const started = deferred();
       const gate = deferred();

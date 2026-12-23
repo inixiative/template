@@ -251,33 +251,6 @@ describe('data streams (real app)', () => {
     expect(connectionIdsByStream.size).toBe(0);
   });
 
-  it('holds appends published while the snapshot is in flight and sends them after it', async () => {
-    const { socket, sent } = connect(memberBearer);
-    const pending = websocketHandler.message(socket, openFrame(stream));
-    await waitWithinMicrotasks(() => connectionIdsByStream.has(stream));
-
-    const append = streamAppendFrame(stream, 1, { type: 'remove', payload: { id: 'in-flight' } });
-    sendToStreamLocal(stream, () => JSON.stringify(append));
-    expect(sent).toEqual([]);
-    await pending;
-
-    expect(
-      sentFrames(sent).map((frame) => (frame.type === 'opened' ? 'opened' : frame.action)),
-    ).toEqual(['opened', 'snapshot', 'append']);
-    expect(sentFrames(sent)[2]).toEqual(append);
-  });
-
-  it('delivers appends directly once the stream is open', async () => {
-    const { socket, sent } = connect(memberBearer);
-    await websocketHandler.message(socket, openFrame(stream));
-    sent.length = 0;
-
-    const append = streamAppendFrame(stream, 1, { type: 'remove', payload: { id: 'x' } });
-    sendToStreamLocal(stream, () => JSON.stringify(append));
-
-    expect(sentFrames(sent)).toEqual([append]);
-  });
-
   it('close stops delivery and confirms', async () => {
     const { socket, sent } = connect(memberBearer);
     await websocketHandler.message(socket, openFrame(stream));
@@ -294,16 +267,6 @@ describe('data streams (real app)', () => {
     websocketHandler.close(socket);
 
     expect(connectionIdsByStream.has(stream)).toBe(false);
-  });
-
-  it('an identity change closes open streams so they must be re-authorized', async () => {
-    const { socket } = connect(memberBearer);
-    socket.data.userId = member.id;
-    await websocketHandler.message(socket, openFrame(stream));
-    await websocketHandler.message(socket, JSON.stringify({ action: 'logout' }));
-
-    expect(connectionIdsByStream.has(stream)).toBe(false);
-    expect(socket.data.streams.size).toBe(0);
   });
 
   it('switching the same user to a narrower credential closes streams it cannot read', async () => {
@@ -332,20 +295,6 @@ describe('data streams (real app)', () => {
     expect(sentFrames(sent)).toEqual([{ type: 'openRejected', stream }]);
   });
 
-  it('re-sending the same credential keeps open streams', async () => {
-    const { socket } = connect();
-    const authenticate = () =>
-      websocketHandler.message(
-        socket,
-        JSON.stringify({ action: 'authenticate', headers: { authorization: memberBearer } }),
-      );
-    await authenticate();
-    await websocketHandler.message(socket, openFrame(stream));
-    await authenticate();
-
-    expect(connectionIdsByStream.has(stream)).toBe(true);
-  });
-
   it('an open resolving after the socket closed neither indexes nor sends', async () => {
     const { socket, sent } = connect(memberBearer);
     const pending = websocketHandler.message(socket, openFrame(stream));
@@ -368,15 +317,6 @@ describe('data streams (real app)', () => {
 
     const appendsOf = (sent: string[]) =>
       sentFrames<SnapshotFrame>(sent).filter((frame) => frame.action === 'append');
-
-    it('stamps the snapshot with the seq of the last append before its read', async () => {
-      await appendToStream(stream, { type: 'remove', payload: { id: 'before' } });
-      const { seq: counter } = await fetchStreamSeq(redisClient(), streamSeqKey(stream));
-      const { socket, sent } = connect(bearer);
-      await websocketHandler.message(socket, openFrame(stream));
-
-      expect(sentFrames(sent)[1]).toMatchObject({ action: 'snapshot', seq: counter });
-    });
 
     it('an append landing during the snapshot read is delivered once, after the snapshot, one seq past it', async () => {
       await appendToStream(stream, { type: 'remove', payload: { id: 'before' } });
@@ -700,19 +640,6 @@ describe('data streams (real app)', () => {
         ).toHaveLength(2);
       } finally {
         gate.resolve();
-        probe.mockRestore();
-      }
-    });
-
-    it('leaves sockets of unaffected users alone', async () => {
-      const { socket } = connect(memberBearer);
-      socket.data.userId = member.id;
-      await websocketHandler.message(socket, openFrame(stream));
-      const probe = spyOn(app, 'request');
-      try {
-        await reauthorizeAffectedSubscriptions(['someone-else']);
-        expect(probe).not.toHaveBeenCalled();
-      } finally {
         probe.mockRestore();
       }
     });

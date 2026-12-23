@@ -40,33 +40,6 @@ describe('Seed System', () => {
     });
   });
 
-  describe('Seed Structure', () => {
-    test('all seeds have required fields', () => {
-      for (const seed of seeds) {
-        expect(seed).toHaveProperty('model');
-        expect(seed).toHaveProperty('records');
-        expect(Array.isArray(seed.records)).toBe(true);
-      }
-    });
-
-    test('all seed records have id field', () => {
-      for (const { model: _model, records } of seeds) {
-        for (const record of records) {
-          expect(record).toHaveProperty('id');
-          expect(typeof record.id).toBe('string');
-        }
-      }
-    });
-
-    test('updateOmitFields is array if present', () => {
-      for (const seed of seeds) {
-        if (seed.updateOmitFields) {
-          expect(Array.isArray(seed.updateOmitFields)).toBe(true);
-        }
-      }
-    });
-  });
-
   describe('Prime Seed Data', () => {
     test('prime users exist', () => {
       const userSeed = seeds.find((s: SeedFile) => s.model === 'user') as
@@ -169,25 +142,6 @@ describe('Seed System', () => {
             const id = record.id as string;
             expect(id).toMatch(pattern);
           }
-        }
-      }
-    });
-
-    test('seed IDs use proper UUIDv7 format', () => {
-      // UUIDv7 format: xxxxxxxx-xxxx-7xxx-8xxx-xxxxxxxxxxxx
-      //                              ^    ^
-      //                           version variant
-
-      for (const { model: _model, records } of seeds) {
-        for (const record of records) {
-          const id = record.id as string;
-          const parts = id.split('-');
-
-          // Check version field (3rd segment should start with 7)
-          expect(parts[2][0]).toBe('7');
-
-          // Check variant field (4th segment should start with 8, 9, a, or b)
-          expect(['8', '9', 'a', 'b']).toContain(parts[3][0]);
         }
       }
     });

@@ -44,24 +44,17 @@ describe('hardDeleteOnTombstone — rows that cannot outlive their parent', () =
     expect(await tokenStamp(token.id)).not.toBeNull();
   });
 
-  it('hard-deletes a tombstoned user’s webhook subscriptions', async () => {
+  it('hard-deletes a tombstoned user’s webhook subscriptions and flows', async () => {
     const { entity: user, context } = await createUser();
     const { entity: subscription } = await createWebhookSubscription(
       { resourceModel: 'CustomerRelationship', ownerModel: 'User' },
       context,
     );
-
-    await tombstoneUser(user.id);
-
-    expect(await db.webhookSubscription.findUnique({ where: { id: subscription.id } })).toBeNull();
-  });
-
-  it('hard-deletes a tombstoned user’s flows', async () => {
-    const { entity: user } = await createUser();
     const { entity: flow } = await createFlow({}, { user });
 
     await tombstoneUser(user.id);
 
+    expect(await db.webhookSubscription.findUnique({ where: { id: subscription.id } })).toBeNull();
     expect(await db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
   });
 

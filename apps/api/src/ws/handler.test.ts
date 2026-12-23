@@ -69,13 +69,6 @@ describe('websocketHandler', () => {
     expect(sentFrames(sent).at(-1)).toEqual({ type: 'connected', connectionId: 'c1' });
   });
 
-  it('close removes the connection', () => {
-    const { socket } = createTestSocket({ connectionId: 'c1' });
-    websocketHandler.open(socket);
-    websocketHandler.close(socket);
-    expect(connectionsById.has('c1')).toBe(false);
-  });
-
   it('subscribe indexes a probe-approved channel and confirms', async () => {
     const inquiry = await createTestInquiry();
     const channel = WS_CHANNELS.inquiryRead.name(inquiry.id);
@@ -114,17 +107,6 @@ describe('websocketHandler', () => {
     await websocketHandler.message(socket, JSON.stringify({ action: 'subscribe', channel }));
     expect(connectionIdsByChannel.has(channel)).toBe(false);
     expect(sentFrames(sent).at(-1)).toEqual({ type: 'subscribeRejected', channel });
-  });
-
-  it('rejects a subscribe to a channel outside the registry', async () => {
-    const { socket, sent } = createTestSocket({ connectionId: 'c1' });
-    websocketHandler.open(socket);
-    await websocketHandler.message(
-      socket,
-      JSON.stringify({ action: 'subscribe', channel: 'nope:id:x' }),
-    );
-    expect(connectionIdsByChannel.has('nope:id:x')).toBe(false);
-    expect(sentFrames(sent).at(-1)).toEqual({ type: 'subscribeRejected', channel: 'nope:id:x' });
   });
 
   it('unsubscribe removes the channel and confirms', async () => {

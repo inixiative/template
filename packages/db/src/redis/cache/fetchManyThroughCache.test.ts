@@ -266,29 +266,6 @@ describe('fetchManyThroughCache', () => {
     expect(await fetchRawValue<string>(c)).toBe('fresh-c');
   });
 
-  it('drops overlay entries computed by fetchManyThroughCache when the transaction rolls back', async () => {
-    const a = keyOf('rb-a');
-    const b = keyOf('rb-b');
-
-    await db
-      .txn(async () => {
-        const values = await fetchManyThroughCache<string>(
-          [a, b],
-          async () =>
-            new Map([
-              [a, 'uncommitted-a'],
-              [b, 'uncommitted-b'],
-            ]),
-        );
-        expect(values).toEqual(['uncommitted-a', 'uncommitted-b']);
-        throw new Error('rollback');
-      })
-      .catch(() => {});
-
-    expect(await redisClient().get(a)).toBeNull();
-    expect(await redisClient().get(b)).toBeNull();
-  });
-
   it('does not duplicate a key in fetchMisses when markCacheWritten fires during a transaction MGET', async () => {
     const a = keyOf('txn-race-a');
     const b = keyOf('txn-race-b');

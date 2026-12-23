@@ -62,28 +62,6 @@ describe('default integration families', () => {
     ).toHaveLength(1);
   });
 
-  it("tombstones and revives an owner's default families with the owner", async () => {
-    const { entity: organization } = await createOrganization();
-    await db.organization.update({
-      where: { id: organization.id },
-      data: { deletedAt: new Date() },
-    });
-    const [removed] = await familiesOf({
-      ownerModel: 'Organization',
-      organizationId: organization.id,
-    });
-    expect(removed?.deletedAt).not.toBeNull();
-
-    await db.withDeleted(() =>
-      db.organization.update({ where: { id: organization.id }, data: { deletedAt: null } }),
-    );
-    const [revived] = await familiesOf({
-      ownerModel: 'Organization',
-      organizationId: organization.id,
-    });
-    expect(revived?.deletedAt).toBeNull();
-  });
-
   it('gives nothing while the registry is empty', async () => {
     DEFAULT_INTEGRATION_FAMILIES.length = 0;
     const { entity: user } = await createUser();

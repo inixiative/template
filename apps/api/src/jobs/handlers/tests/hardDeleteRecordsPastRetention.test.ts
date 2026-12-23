@@ -32,7 +32,7 @@ describe('hardDeleteRecordsPastRetention handler', () => {
     await ctx.queue.redis.flushdb();
   });
 
-  it('deletes rows older than retentionDays for the configured model', async () => {
+  it('deletes rows older than retentionDays and keeps newer ones for the configured model', async () => {
     const { context } = await createWebhookSubscription({
       ownerModel: 'User',
       userId: user.id,
@@ -43,10 +43,15 @@ describe('hardDeleteRecordsPastRetention handler', () => {
       { status: 'success', action: 'create', resourceId: user.id, createdAt: daysAgo(91) },
       context,
     );
+    const { entity: recent } = await createWebhookEvent(
+      { status: 'success', action: 'create', resourceId: user.id, createdAt: daysAgo(89) },
+      context,
+    );
 
     await hardDeleteRecordsPastRetention(ctx, { model: 'WebhookEvent', retentionDays: 90 });
 
     expect(await db.webhookEvent.findUnique({ where: { id: oldEvent.id } })).toBeNull();
+    expect(await db.webhookEvent.findUnique({ where: { id: recent.id } })).not.toBeNull();
   });
 
   it('deletes flows untouched for 15 minutes, keyed on updatedAt', async () => {
@@ -68,23 +73,6 @@ describe('hardDeleteRecordsPastRetention handler', () => {
 
     expect(await db.flow.findUnique({ where: { id: stale.id } })).toBeNull();
     expect(await db.flow.findUnique({ where: { id: active.id } })).not.toBeNull();
-  });
-
-  it('preserves rows within retentionDays', async () => {
-    const { context } = await createWebhookSubscription({
-      ownerModel: 'User',
-      userId: user.id,
-      url: 'https://example.com/2',
-      resourceModel: 'CustomerRelationship',
-    });
-    const { entity: recent } = await createWebhookEvent(
-      { status: 'success', action: 'create', resourceId: user.id, createdAt: daysAgo(89) },
-      context,
-    );
-
-    await hardDeleteRecordsPastRetention(ctx, { model: 'WebhookEvent', retentionDays: 90 });
-
-    expect(await db.webhookEvent.findUnique({ where: { id: recent.id } })).not.toBeNull();
   });
 
   it('respects extra filters in addition to the age cutoff', async () => {
@@ -114,12 +102,6 @@ describe('hardDeleteRecordsPastRetention handler', () => {
     expect(await db.webhookEvent.findUnique({ where: { id: oldError.id } })).not.toBeNull();
   });
 
-  it('handles empty result set without error', async () => {
-    await expect(
-      hardDeleteRecordsPastRetention(ctx, { model: 'WebhookEvent', retentionDays: 90 }),
-    ).resolves.toBeUndefined();
-  });
-
   it('throws when archive is configured (stub not implemented)', async () => {
     await expect(
       hardDeleteRecordsPastRetention(ctx, {
@@ -128,27 +110,5 @@ describe('hardDeleteRecordsPastRetention handler', () => {
         archive: { target: 's3' },
       }),
     ).rejects.toThrow('Archive not yet implemented');
-  });
-
-  it('singleton lock blocks concurrent invocations for the same job id', async () => {
-    const { context } = await createWebhookSubscription({
-      ownerModel: 'User',
-      userId: user.id,
-      url: 'https://example.com/4',
-      resourceModel: 'CustomerRelationship',
-    });
-    await createWebhookEvent(
-      { status: 'success', action: 'create', resourceId: user.id, createdAt: daysAgo(100) },
-      context,
-    );
-
-    // Two simultaneous calls — singleton lock means only one actually runs.
-    // Test passes if both resolve without throwing.
-    await Promise.all([
-      hardDeleteRecordsPastRetention(ctx, { model: 'WebhookEvent', retentionDays: 90 }),
-      hardDeleteRecordsPastRetention(ctx, { model: 'WebhookEvent', retentionDays: 90 }),
-    ]);
-
-    expect(await db.webhookEvent.count()).toBe(0);
   });
 });

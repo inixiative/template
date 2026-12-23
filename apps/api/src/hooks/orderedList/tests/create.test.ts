@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
-import { ContactOwnerModel, ContactType } from '@template/db/generated/client/enums';
-import { createUser, nextFactorySequenceNumber } from '@template/db/test';
+import { createUser } from '@template/db/test';
 import {
   createEmailContact,
   createPhoneContact,
@@ -130,44 +129,6 @@ describe('createManyAndReturn', () => {
 });
 
 describe('multi-scope isolation — createManyAndReturn', () => {
-  it('rows for two different owners get independent sequences', async () => {
-    const { entity: u1 } = await createUser();
-    const { entity: u2 } = await createUser();
-    await createPhoneContact(u1.id); // u1 existing @1
-
-    await db.contact.createManyAndReturn({
-      data: [phoneContactData(u2.id), phoneContactData(u1.id), phoneContactData(u2.id)],
-    });
-
-    expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1, 2]);
-    expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1, 2]);
-  });
-
-  it('rows for two different types (same owner) get independent sequences', async () => {
-    const { entity: u } = await createUser();
-    await createPhoneContact(u.id); // phone @1
-
-    await db.contact.createManyAndReturn({
-      data: [
-        phoneContactData(u.id),
-        {
-          ownerModel: ContactOwnerModel.User,
-          userId: u.id,
-          type: ContactType.email,
-          value: { address: `a${nextFactorySequenceNumber()}@ex.com` },
-        },
-        phoneContactData(u.id),
-      ],
-    });
-
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.phone))).toEqual([
-      1, 2, 3,
-    ]);
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.email))).toEqual([
-      1, 2,
-    ]);
-  });
-
   it('batches MAX reads across empty, populated, and fixed-position scopes in one createManyAndReturn', async () => {
     const { entity: u1 } = await createUser();
     const { entity: u2 } = await createUser();

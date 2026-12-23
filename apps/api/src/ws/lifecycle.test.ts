@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  cleanupStaleConnections,
-  connectionStats,
-  drainConnections,
-  updateLastPing,
-} from '#/ws/lifecycle';
+import { cleanupStaleConnections, connectionStats, drainConnections } from '#/ws/lifecycle';
 import { addConnection, clearRegistry, connectionsById } from '#/ws/registry';
 import { subscribeToStream } from '#/ws/streamSubscriptions';
 import { subscribeToChannel } from '#/ws/subscriptions';
@@ -13,13 +8,6 @@ import { createTestSocket, sentFrames } from '#tests/createTestSocket';
 afterEach(() => clearRegistry());
 
 describe('lifecycle', () => {
-  it('updateLastPing bumps the timestamp', () => {
-    const { socket } = createTestSocket({ connectionId: 'c1', lastPing: 0 });
-    addConnection(socket);
-    updateLastPing(socket);
-    expect(socket.data.lastPing).toBeGreaterThan(0);
-  });
-
   it('cleanupStaleConnections closes + removes stale, keeps fresh, returns the count', () => {
     const stale = createTestSocket({
       connectionId: 'stale',

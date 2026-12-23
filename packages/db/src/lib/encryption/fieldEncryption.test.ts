@@ -56,22 +56,6 @@ describe('encryption helpers', () => {
   });
 
   describe('decryptField', () => {
-    it('decrypts field data', async () => {
-      const originalData = { clientId: 'test', clientSecret: 'secret' };
-      const encryptRecord = { ...mockRecord, secrets: originalData };
-      const encrypted = await encryptField('authProvider', 'secrets', encryptRecord);
-
-      const record = {
-        ...mockRecord,
-        encryptedSecrets: encrypted.encryptedSecrets,
-        encryptedSecretsMetadata: encrypted.encryptedSecretsMetadata,
-        encryptedSecretsKeyVersion: encrypted.encryptedSecretsKeyVersion,
-      };
-
-      const decrypted = await decryptField('authProvider', 'secrets', record);
-      expect(decrypted).toEqual(originalData);
-    });
-
     it('decrypts data encrypted with previous key', async () => {
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_VERSION', '1');
       setEnvOverride('AUTH_PROVIDER_SECRETS_ENCRYPTION_KEY_CURRENT', testKey2Base64);

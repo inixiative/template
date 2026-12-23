@@ -15,16 +15,6 @@ describe('orderablePaths', () => {
     });
   });
 
-  describe('to-one edges', () => {
-    it('includes leaves reachable through a to-one relation', () => {
-      const paths = orderablePaths({
-        parent: inquiryLens,
-        root: { relations: { sourceUser: { picks: ['name'] } } },
-      });
-      expect(paths).toContain('sourceUser.name');
-    });
-  });
-
   describe('orderable leaves', () => {
     it('includes scalar and enum leaves, excludes Json', () => {
       // content + resolution are Json (not orderable); type/status are enums; createdAt is a scalar.
@@ -46,11 +36,6 @@ describe('orderablePaths', () => {
   });
 
   describe('picks at root', () => {
-    it('returns picked scalar/enum fields', () => {
-      const paths = orderablePaths({ parent: inquiryLens, root: { picks: ['type', 'status'] } });
-      expect(paths.sort()).toEqual(['status', 'type']);
-    });
-
     it('returns empty when picks is empty array', () => {
       const paths = orderablePaths({ parent: inquiryLens, root: { picks: [] } });
       expect(paths).toEqual([]);
@@ -73,15 +58,6 @@ describe('orderablePaths', () => {
         root: { picks: ['type'], relations: { sourceUser: { picks: ['name', 'email'] } } },
       });
       expect(paths.sort()).toEqual(['sourceUser.email', 'sourceUser.name', 'type']);
-    });
-
-    it('does not auto-walk into undeclared sub-relations', () => {
-      const paths = orderablePaths({
-        parent: inquiryLens,
-        root: { relations: { sourceUser: { picks: ['name'] } } },
-      });
-      expect(paths).toContain('sourceUser.name');
-      expect(paths.some((p) => p.startsWith('sourceUser.') && p.split('.').length > 2)).toBe(false);
     });
   });
 

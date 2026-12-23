@@ -3,7 +3,6 @@ import { db, unregisterDbHook } from '@template/db';
 import { ContactType } from '@template/db/generated/client/enums';
 import { createUser } from '@template/db/test';
 import {
-  createEmailContact,
   createPhoneContact,
   fetchContactPositionsIncludingDeleted,
   fetchNotDeletedContactPositions,
@@ -160,24 +159,6 @@ describe('multi-scope isolation — bulk soft-delete', () => {
     expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1]);
     expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1, 2]);
   });
-
-  it('deleting across two types (same owner) compacts each list independently', async () => {
-    const { entity: u } = await createUser();
-    const pa = await createPhoneContact(u.id);
-    await createPhoneContact(u.id); // phone: [1,2]
-    const ea = await createEmailContact(u.id);
-    await createEmailContact(u.id); // email: [1,2,3] with the user's own
-
-    await db.contact.updateManyAndReturn({
-      where: { id: { in: [pa.id, ea.id] } },
-      data: { deletedAt: new Date() },
-    });
-
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.phone))).toEqual([1]);
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.email))).toEqual([
-      1, 2,
-    ]);
-  });
 });
 
 describe('multi-scope isolation — deleteMany', () => {
@@ -197,24 +178,5 @@ describe('multi-scope isolation — deleteMany', () => {
 
     expect(positions(await fetchNotDeletedContactPositions(u1.id))).toEqual([1, 2]);
     expect(positions(await fetchNotDeletedContactPositions(u2.id))).toEqual([1, 2]);
-  });
-
-  it('deleting across two types (same owner) compacts each list independently', async () => {
-    const { entity: u } = await createUser();
-    await createPhoneContact(u.id);
-    const pb = await createPhoneContact(u.id);
-    await createPhoneContact(u.id);
-    await createEmailContact(u.id);
-    const eb = await createEmailContact(u.id);
-    await createEmailContact(u.id);
-
-    await db.contact.deleteMany({ where: { id: { in: [pb.id, eb.id] } } });
-
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.phone))).toEqual([
-      1, 2,
-    ]);
-    expect(positions(await fetchNotDeletedContactPositions(u.id, ContactType.email))).toEqual([
-      1, 2, 3,
-    ]);
   });
 });

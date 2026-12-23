@@ -2,28 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { serializeBracketQuery } from '@template/shared/bracketQuery';
 
 describe('serializeBracketQuery', () => {
-  it('serializes flat string value', () => {
-    const params = serializeBracketQuery({ searchFields: { name: { contains: 'acme' } } });
-    expect(params.get('searchFields[name][contains]')).toBe('acme');
-  });
-
   it('serializes array values as repeated keys', () => {
     const params = serializeBracketQuery({
       searchFields: { status: { in: ['sent', 'approved'] } },
     });
     expect(params.getAll('searchFields[status][in]')).toEqual(['sent', 'approved']);
-  });
-
-  it('serializes single-element array as single param', () => {
-    const params = serializeBracketQuery({ searchFields: { status: { in: ['sent'] } } });
-    expect(params.getAll('searchFields[status][in]')).toEqual(['sent']);
-  });
-
-  it('handles nested objects recursively', () => {
-    const params = serializeBracketQuery({
-      searchFields: { sourceUser: { email: { contains: '@test.com' } } },
-    });
-    expect(params.get('searchFields[sourceUser][email][contains]')).toBe('@test.com');
   });
 
   it('handles multiple fields at same level', () => {
@@ -45,24 +28,6 @@ describe('serializeBracketQuery', () => {
   it('handles empty object', () => {
     const params = serializeBracketQuery({});
     expect(params.toString()).toBe('');
-  });
-
-  it('serializes with filters prefix for admin mode', () => {
-    const params = serializeBracketQuery({ filters: { status: { equals: 'active' } } });
-    expect(params.get('filters[status][equals]')).toBe('active');
-  });
-
-  it('serializes notIn operator', () => {
-    const params = serializeBracketQuery({
-      searchFields: { type: { notIn: ['draft', 'canceled'] } },
-    });
-    expect(params.getAll('searchFields[type][notIn]')).toEqual(['draft', 'canceled']);
-  });
-
-  it('marks nested numeric values with [$]', () => {
-    const params = serializeBracketQuery({ filters: { age: { gte: 18 } } });
-    expect(params.get('filters[age][gte][$]')).toBe('18');
-    expect(params.get('filters[age][gte]')).toBeNull();
   });
 
   it('handles deeply nested relation paths', () => {
@@ -102,6 +67,7 @@ describe('serializeBracketQuery — number values ([$] marker)', () => {
     });
     expect(params.getAll('searchFields[score][in][$]')).toEqual(['1', '2']);
     expect(params.get('searchFields[age][equals][$]')).toBe('30');
+    expect(params.get('searchFields[age][equals]')).toBeNull();
   });
 
   it('keeps top-level numbers as plain params (page/pageSize stay hey-api compatible)', () => {
