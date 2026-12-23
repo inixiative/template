@@ -17,7 +17,7 @@ export const meCreateTokenRoute = createRoute({
   model: Modules.me,
   submodel: Modules.token,
   skipId: true,
-  selfAuthorized: 'meCreateToken',
+  submodelPermission: 'create',
   bodyRefinement: permissionsBodyRefinement,
   bodySchema: tokenCreateBodySchema,
   responseSchema: tokenCreateResponseSchema,

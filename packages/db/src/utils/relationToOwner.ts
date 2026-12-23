@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { ownerAxisField } from '@template/db/registries/carriedOwnerKeys';
+import { ownerAxisField } from '@template/db/registries/ancestorOwnerKeys';
 import { polymorphicAxisOfRelation } from '@template/db/registries/polymorphicAxisOfRelation';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { relationsOfModel } from '@template/db/utils/prismaMapRelations';

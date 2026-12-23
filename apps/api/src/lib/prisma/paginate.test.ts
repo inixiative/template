@@ -147,7 +147,7 @@ describe('paginate — searchPaths', () => {
     root: { picks: ['name', 'email'], relations: { tokens: { picks: ['name'] } } },
   };
 
-  it('narrows the global search fan-out to the route-authored subset, without passing searchPaths to Prisma', async () => {
+  it('narrows a simple search to the paths the route names, without passing searchPaths to Prisma', async () => {
     const captured: Captured = {};
     await paginate(paginateContext(lens, { search: 'acme' }), capturingDelegate(captured), {
       searchPaths: ['name'],
@@ -167,7 +167,7 @@ describe('paginate — fuzzy search', () => {
     root: { picks: ['name', 'email'] },
   };
 
-  it('keeps cursorPaginate filterHash deterministic across pages with rawWhere trigram predicates', async () => {
+  it('keeps cursorPaginate filterHash deterministic across pages with a fuzzy filter', async () => {
     const rows: Row[] = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'].map((id) => ({ id }));
     const first = await cursorPaginate<AnyDelegate, Row>(
       paginateContext(

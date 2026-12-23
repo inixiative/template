@@ -6,14 +6,12 @@
  */
 import { bodyScopedRoutes } from '#/modules/selfAuthorizedRoutes/bodyScoped';
 import { filteredListRoutes } from '#/modules/selfAuthorizedRoutes/filteredList';
-import { rootCreateRoutes } from '#/modules/selfAuthorizedRoutes/rootCreate';
 import { transitionRoutes } from '#/modules/selfAuthorizedRoutes/transition';
 
 const routesByCategory = {
   filteredList: filteredListRoutes,
   bodyScoped: bodyScopedRoutes,
   transition: transitionRoutes,
-  rootCreate: rootCreateRoutes,
 } as const;
 
 export type SelfAuthorizedRouteCategory = keyof typeof routesByCategory;

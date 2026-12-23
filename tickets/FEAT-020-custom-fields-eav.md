@@ -215,7 +215,7 @@ Plus: `originUuid → IntegrationSource` on every bridged model; `packages/db/sr
 - [ ] Port `foldConditionTree` + `rewriteConditionLeaves` (with `LeafScope`) and the rule-surface `trees` / `mapTrees` registry — the only tree walkers rule migrations and validators use
 - [ ] `enrichments` narrowing on the anchor lens: brand bind + soft-delete wheres on the relation, `picks`, 3-level `sources` groupBy
 - [ ] Facets: per-source container, per-field cards, field selectors, presets with variables (INFRA-029) — the Zealot `segmentDecoration.ts` shape, minus its side-channel
-- [ ] Global search / paginate traverse `enrichments` with the relation wheres (visit-wheres fold)
+- [ ] Simple search / paginate traverse `enrichments` with the relation wheres (visit-wheres fold)
 
 ### Performance (the landmines, as work items)
 - [ ] Materialized read table = the ONLY surface for sort-by-field, cursor pagination, and aggregates; custom-field sort is not offered until it exists

@@ -220,7 +220,7 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
     expect(malformedTokenResponse.status).toBe(400);
     expect((await parseErrorBody(malformedTokenResponse)).message).toContain(
-      'Invalid field reference',
+      "Field 'bad value' is not searchable",
     );
 
     const hiddenFieldMalformedResponse = await fetch(
@@ -238,7 +238,7 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
     expect(mixedValidAndMalformedResponse.status).toBe(400);
     expect((await parseErrorBody(mixedValidAndMalformedResponse)).message).toContain(
-      'Invalid field reference',
+      "Field 'bad value' is not searchable",
     );
 
     const bareRootFieldReferenceResponse = await fetch(

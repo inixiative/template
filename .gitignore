@@ -196,3 +196,5 @@ scripts/init/test-*.ts
 
 # Atlas-generated code map (regenerate with: bunx atlas generate)
 MAP.md
+/docs/standards/
+/.claude/skills/inixiative-*/

@@ -5,7 +5,10 @@ import { enumField, relationField, scalarField } from '#tests/utils/modelFields'
 
 describe('fieldFilterCapability', () => {
   it('models nullable vs required String with mode and field references', () => {
-    const nullable = fieldFilterCapability({ ...scalarField('String'), isRequired: false });
+    const nullable = fieldFilterCapability('User', 'image', {
+      ...scalarField('String'),
+      isRequired: false,
+    });
     expect(nullable?.kind).toBe('scalar');
     if (!nullable || nullable.kind === 'json') throw new Error('expected scalar capability');
     expect(nullable.valueType).toBe('string');
@@ -37,7 +40,10 @@ describe('fieldFilterCapability', () => {
     expect(nullable.operators.contains.acceptsNull).toBe(false);
     expect(nullable.operators.contains.acceptsFieldReference).toBe(false);
 
-    const required = fieldFilterCapability({ ...scalarField('String'), isRequired: true });
+    const required = fieldFilterCapability('User', 'image', {
+      ...scalarField('String'),
+      isRequired: true,
+    });
     if (!required || required.kind === 'json') throw new Error('expected scalar capability');
     expect(required.bare).toEqual({ operator: 'contains', valueTypes: ['string'] });
     expect(required.operators.equals.acceptsNull).toBe(false);
@@ -47,7 +53,10 @@ describe('fieldFilterCapability', () => {
 
   it('models numeric, DateTime, and Boolean scalars', () => {
     for (const numericType of ['Int', 'BigInt', 'Float', 'Decimal'] as const) {
-      const cap = fieldFilterCapability({ ...scalarField(numericType), isRequired: false });
+      const cap = fieldFilterCapability('User', 'image', {
+        ...scalarField(numericType),
+        isRequired: false,
+      });
       if (!cap || cap.kind === 'json') throw new Error(`expected ${numericType} capability`);
       expect(cap.valueType).toBe('number');
       expect(cap.acceptsMode).toBe(false);
@@ -66,13 +75,19 @@ describe('fieldFilterCapability', () => {
       expect(cap.operators.in.acceptsFieldReference).toBe(false);
     }
 
-    const dateTime = fieldFilterCapability({ ...scalarField('DateTime'), isRequired: true });
+    const dateTime = fieldFilterCapability('User', 'image', {
+      ...scalarField('DateTime'),
+      isRequired: true,
+    });
     if (!dateTime || dateTime.kind === 'json') throw new Error('expected DateTime capability');
     expect(dateTime.valueType).toBe('string');
     expect(dateTime.bare).toEqual({ operator: 'equals', valueTypes: ['string'] });
     expect(Object.keys(dateTime.operators)).toEqual(['equals', 'gt', 'gte', 'lt', 'lte', 'not']);
 
-    const bool = fieldFilterCapability({ ...scalarField('Boolean'), isRequired: false });
+    const bool = fieldFilterCapability('User', 'image', {
+      ...scalarField('Boolean'),
+      isRequired: false,
+    });
     if (!bool || bool.kind === 'json') throw new Error('expected Boolean capability');
     expect(bool.valueType).toBe('boolean');
     expect(Object.keys(bool.operators)).toEqual(['equals', 'not']);
@@ -81,7 +96,10 @@ describe('fieldFilterCapability', () => {
   });
 
   it('models scalar and enum lists with Prisma list operators and no field references', () => {
-    const stringList = fieldFilterCapability({ ...scalarField('String'), isList: true });
+    const stringList = fieldFilterCapability('User', 'image', {
+      ...scalarField('String'),
+      isList: true,
+    });
     if (!stringList || stringList.kind === 'json') throw new Error('expected list capability');
     expect(stringList.acceptsMode).toBe(false);
     expect(stringList.bare).toEqual({ operator: 'has', valueTypes: ['string', 'null'] });
@@ -95,7 +113,7 @@ describe('fieldFilterCapability', () => {
     expect(stringList.operators.isEmpty.valueKind).toBe('boolean');
     expect(every(stringList.operators, (op) => !op.acceptsFieldReference)).toBe(true);
 
-    const enumList = fieldFilterCapability({
+    const enumList = fieldFilterCapability('User', 'image', {
       ...enumField('CommunicationKind', ['platform', 'activity']),
       isList: true,
     });
@@ -106,7 +124,7 @@ describe('fieldFilterCapability', () => {
   });
 
   it('models scalar enums, Json, and returns undefined for relations, Json[], and Bytes', () => {
-    const requiredEnum = fieldFilterCapability({
+    const requiredEnum = fieldFilterCapability('User', 'image', {
       ...enumField('Role', ['admin', 'member']),
       isRequired: true,
     });
@@ -116,18 +134,23 @@ describe('fieldFilterCapability', () => {
     expect(requiredEnum.operators.equals.acceptsNull).toBe(false);
     expect(requiredEnum.operators.in.acceptsNullElement).toBe(false);
 
-    const jsonCap = fieldFilterCapability({ ...scalarField('Json'), isRequired: true });
+    const jsonCap = fieldFilterCapability('User', 'image', {
+      ...scalarField('Json'),
+      isRequired: true,
+    });
     expect(jsonCap?.kind).toBe('json');
     if (jsonCap?.kind !== 'json') throw new Error('expected json capability');
     expect(jsonCap.bare).toEqual({ operator: 'equals', valueTypes: ['boolean', 'null'] });
     expect(jsonCap.operators.equals).toBe('json');
     expect(jsonCap.operators.string_contains).toBe('string');
-    expect(fieldFilterCapability({ ...scalarField('Json'), isList: true })).toBeUndefined();
-    expect(fieldFilterCapability(scalarField('Bytes'))).toBeUndefined();
-    expect(fieldFilterCapability(relationField('User'))).toBeUndefined();
+    expect(
+      fieldFilterCapability('User', 'image', { ...scalarField('Json'), isList: true }),
+    ).toBeUndefined();
+    expect(fieldFilterCapability('User', 'image', scalarField('Bytes'))).toBeUndefined();
+    expect(fieldFilterCapability('User', 'image', relationField('User'))).toBeUndefined();
   });
   it('adds fuzzy to a trigram-indexed String column only', () => {
-    const indexed = fieldFilterCapability(scalarField('String'), { trigramIndexed: true });
+    const indexed = fieldFilterCapability('User', 'name', scalarField('String'));
     if (!indexed || indexed.kind === 'json') throw new Error('expected scalar capability');
     expect(Object.keys(indexed.operators)).toEqual([
       'contains',
@@ -149,14 +172,16 @@ describe('fieldFilterCapability', () => {
 
     const operatorNames = (capability: ReturnType<typeof fieldFilterCapability>) =>
       capability && capability.kind !== 'json' ? Object.keys(capability.operators) : [];
-    expect(operatorNames(fieldFilterCapability(scalarField('String')))).not.toContain('fuzzy');
+    expect(
+      operatorNames(fieldFilterCapability('User', 'image', scalarField('String'))),
+    ).not.toContain('fuzzy');
     expect(
       operatorNames(
-        fieldFilterCapability({ ...scalarField('String'), isList: true }, { trigramIndexed: true }),
+        fieldFilterCapability('User', 'name', { ...scalarField('String'), isList: true }),
       ),
     ).not.toContain('fuzzy');
-    expect(
-      operatorNames(fieldFilterCapability(scalarField('Int'), { trigramIndexed: true })),
-    ).not.toContain('fuzzy');
+    expect(operatorNames(fieldFilterCapability('User', 'name', scalarField('Int')))).not.toContain(
+      'fuzzy',
+    );
   });
 });

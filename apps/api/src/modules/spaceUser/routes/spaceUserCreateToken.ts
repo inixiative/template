@@ -15,7 +15,7 @@ import {
 export const spaceUserCreateTokenRoute = createRoute({
   model: Modules.spaceUser,
   submodel: Modules.token,
-  selfAuthorized: 'spaceUserCreateToken',
+  submodelPermission: 'create',
   bodyRefinement: permissionsBodyRefinement,
   bodySchema: tokenCreateBodySchema,
   responseSchema: tokenCreateResponseSchema,

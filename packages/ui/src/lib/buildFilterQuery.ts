@@ -128,7 +128,7 @@ export const buildFilterQuery = (
 ): Record<string, unknown> => {
   const query: Record<string, unknown> = {};
 
-  // Free-text search is server-side: the API's `search` param fans the term out across every
+  // Simple search is server-side: the API's `search` param fans the term out across every
   // searchable field with OR(contains), token by token. The FE just forwards the raw string.
   if (search && searchableFields.length > 0) {
     query.search = search;
