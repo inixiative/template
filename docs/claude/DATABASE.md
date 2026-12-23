@@ -727,17 +727,37 @@ searchWhere({
 // ] }
 ```
 
-| File in `searchWhere/` | Job |
+The names in `searchWhere/` use four words:
+
+| Word | Means | Example |
+|---|---|---|
+| query | What the request asked for, unchecked (`searchFields`, as parsed from its brackets) | `{ name: { contains: 'phil' } }` |
+| Prisma filter | What Prisma takes for one field | `{ contains: 'phil', mode: 'insensitive' }` |
+| raw where leaf | A condition Prisma has no operator for, sent as SQL; it takes the place of a field's whole Prisma filter | `fuzzy` |
+| where | A finished Prisma `where`; a list of them is ANDed | `{ name: { contains: 'phil' } }` |
+
+The search box:
+
+| Step | Job |
 |---|---|
-| `searchTextConditions` | The search box: every word must appear in one of the lens's searchable columns. `searchPaths` narrows which. |
-| `bracketQueryConditions` | Walks the bracket filters, through AND/OR groups and relations. |
-| `filterableFieldOrThrow` | Looks a field up in the lens, once: whether it may be filtered, its type, and its allowed enum values. A superadmin may name any field in the schema. |
-| `fieldConditions` | One field's filter. `name=x` is short for the field's default operator. |
-| `operatorFilter` | Checks each operator against `fieldFilterCapability` and converts its value. |
-| `operatorConditions` | Splits what Prisma cannot hold in one object. |
+| `searchTextToWheres` | One where per word: the word must appear in one of the lens's searchable columns. `searchPaths` narrows which. |
+| `searchWordToPrismaFilter` | How one column is searched for a word: `contains`, `has` or `string_contains`. |
+| `nestPrismaFilterUnderPath` | Puts that filter at `organization.name`, crossing a to-many relation with `some`. |
+
+The bracket filters:
+
+| Step | Job |
+|---|---|
+| `bracketQueryToWheres` | Walks the query, through AND/OR groups (`combinatorGroupsInOrder`) and relations. |
+| `searchableFieldOrThrow` | Looks a field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
+| `relationQueryToPrismaFilter` | A relation's query: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
+| `fieldQueryToWheres` | The query on a field that is a column, not a relation. `name=x` is short for the field's default operator. |
+| `operatorsToPrismaFilter` | Checks each operator against `fieldFilterCapability` and converts its value. `jsonOperatorsToPrismaFilter` does it for a Json column. |
+| `splitPrismaFilterIntoWheres` | Splits a filter Prisma cannot hold in one object: a raw where leaf, a NULL inside `in`, or several operators on a list field. |
+
+Converting one operator's value: `coerceValueForField` (text to the column's type), `escapeLikePatternForOperator` (`%`, `_` and `\` match only themselves), `fieldReferenceToPrismaFieldReference` (`[@]`), `fuzzyTermToRawWhereLeaf` (`fuzzy`).
 
 - Every mistake in the request is a 400 that names the field.
-- `%`, `_` and `\` in a value match only themselves.
 - `orNullFields` lists fields whose filters also let NULL through (an inquiry that never expires passes `expiresAt[gte]`).
 - The lens's own `where` clauses are not applied here: `applyFilterLensWheresToPrismaWhere` adds them to the finished query.
 

@@ -14,7 +14,7 @@ import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBra
 
 // `path` arrives as dotted string or array; normalize to segments, then let the
 // dialect render the provider form (Postgres key array / MySQL JSONPath string).
-const toSegments = (value: BracketQueryValue | undefined): string[] => {
+const jsonPathToSegments = (value: BracketQueryValue | undefined): string[] => {
   if (
     Array.isArray(value) &&
     value.every((segment): segment is string => typeof segment === 'string')
@@ -25,31 +25,30 @@ const toSegments = (value: BracketQueryValue | undefined): string[] => {
   throw makeError({ status: 400, message: 'json filter `path` must be a string or string[]' });
 };
 
-// Translate a JsonFilter request object into a Prisma JSON where value.
-export const buildJsonWhere = (
-  input: BracketQueryRecord,
-  fieldPath: string,
+export const jsonOperatorsToPrismaFilter = (
+  operators: BracketQueryRecord,
+  path: string,
 ): Record<string, unknown> => {
-  if (!some(input, (_, key) => key !== 'path')) {
+  if (!some(operators, (_, key) => key !== 'path')) {
     throw makeError({
       status: 400,
-      message: `Json filter on '${fieldPath}' requires an operator alongside 'path'.`,
+      message: `Json filter on '${path}' requires an operator alongside 'path'.`,
     });
   }
-  return mapValues(input, (value, op) => {
-    if (op === 'path') return dialect.jsonPath(toSegments(value));
-    const valueKind = own(JSON_FILTER_OPERATORS, op);
+  return mapValues(operators, (value, operator) => {
+    if (operator === 'path') return dialect.jsonPath(jsonPathToSegments(value));
+    const valueKind = own(JSON_FILTER_OPERATORS, operator);
     if (!valueKind) {
       throw makeError({
         status: 400,
-        message: `Operator '${op}' is not valid for json field '${fieldPath}'. Valid: path, ${Object.keys(JSON_FILTER_OPERATORS).join(', ')}.`,
+        message: `Operator '${operator}' is not valid for json field '${path}'. Valid: path, ${Object.keys(JSON_FILTER_OPERATORS).join(', ')}.`,
       });
     }
     if (valueKind === 'string') {
       if (typeof value !== 'string') {
         throw makeError({
           status: 400,
-          message: `Operator '${op}' on json field '${fieldPath}' expects a string value.`,
+          message: `Operator '${operator}' on json field '${path}' expects a string value.`,
         });
       }
       return escapeLikePattern(value);
@@ -58,7 +57,7 @@ export const buildJsonWhere = (
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
       throw makeError({
         status: 400,
-        message: `Operator '${op}' on json field '${fieldPath}' expects a scalar JSON value.`,
+        message: `Operator '${operator}' on json field '${path}' expects a scalar JSON value.`,
       });
     }
     return value;

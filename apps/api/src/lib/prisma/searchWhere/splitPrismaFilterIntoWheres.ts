@@ -8,16 +8,16 @@ import type { FieldEntry } from '@inixiative/field-map';
 import { isRawWhereLeaf } from '@template/db';
 import { isEmpty, map, omit, pick, pickBy, without } from 'lodash-es';
 
-export const operatorConditions = (
-  key: string,
+export const splitPrismaFilterIntoWheres = (
+  name: string,
   field: FieldEntry,
-  operators: Record<string, unknown>,
+  prismaFilter: Record<string, unknown>,
 ): Record<string, unknown>[] => {
   // why: a raw-where leaf fills a field's whole filter object, so it cannot sit beside other operators.
-  const rawWhereLeaves = pickBy(operators, (value) => isRawWhereLeaf(value));
-  const leafConditions = map(rawWhereLeaves, (leaf) => ({ [key]: leaf }));
-  const rest: Record<string, unknown> = omit(operators, Object.keys(rawWhereLeaves));
-  if (isEmpty(omit(rest, 'mode'))) return leafConditions;
+  const rawWhereLeaves = pickBy(prismaFilter, (value) => isRawWhereLeaf(value));
+  const leafWheres = map(rawWhereLeaves, (leaf) => ({ [name]: leaf }));
+  const rest: Record<string, unknown> = omit(prismaFilter, Object.keys(rawWhereLeaves));
+  if (isEmpty(omit(rest, 'mode'))) return leafWheres;
 
   // why: Prisma rejects a NULL member inside `in`, so NULL becomes an OR arm of `in` alone and the
   // sibling operators stay ANDed outside it.
@@ -25,14 +25,14 @@ export const operatorConditions = (
     const mode = pick(rest, 'mode');
     const others = omit(rest, ['in', 'mode']);
     return [
-      ...leafConditions,
-      { OR: [{ [key]: { in: without(rest.in, null), ...mode } }, { [key]: null }] },
-      ...(isEmpty(others) ? [] : [{ [key]: { ...others, ...mode } }]),
+      ...leafWheres,
+      { OR: [{ [name]: { in: without(rest.in, null), ...mode } }, { [name]: null }] },
+      ...(isEmpty(others) ? [] : [{ [name]: { ...others, ...mode } }]),
     ];
   }
 
   // why: Prisma 7 list filters accept at most one operator per object.
-  if (field.isList) return map(rest, (value, operator) => ({ [key]: { [operator]: value } }));
+  if (field.isList) return map(rest, (value, operator) => ({ [name]: { [operator]: value } }));
 
-  return [...leafConditions, { [key]: rest }];
+  return [...leafWheres, { [name]: rest }];
 };

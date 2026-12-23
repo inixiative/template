@@ -8,10 +8,10 @@ import { fieldAtPath } from '@inixiative/field-map';
 import type { ModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { makeError } from '#/lib/errors';
-import { buildSearchPath } from '#/lib/prisma/searchWhere/buildSearchPath';
-import { fieldSearchOperator } from '#/lib/prisma/searchWhere/fieldSearchOperator';
+import { nestPrismaFilterUnderPath } from '#/lib/prisma/searchWhere/nestPrismaFilterUnderPath';
+import { searchWordToPrismaFilter } from '#/lib/prisma/searchWhere/searchWordToPrismaFilter';
 
-export const searchTextConditions = ({
+export const searchTextToWheres = ({
   search,
   searchPaths,
   searchableFields,
@@ -22,7 +22,7 @@ export const searchTextConditions = ({
   searchableFields: readonly string[];
   model: ModelName;
 }): Record<string, unknown>[] => {
-  const conditions: Record<string, unknown>[] = [];
+  const wheres: Record<string, unknown>[] = [];
 
   for (const path of searchPaths ?? []) {
     if (!searchableFields.includes(path)) {
@@ -36,17 +36,17 @@ export const searchTextConditions = ({
 
   if (search?.trim() && searchedPaths.length) {
     // Split on whitespace so "Phil Smith" matches a row where one field contains "Phil" and another
-    // contains "Smith" — the whole string is rarely in one column. Each token ORs across the fields;
-    // tokens AND together.
-    for (const token of search.trim().split(/\s+/)) {
-      const searchConditions = searchedPaths.flatMap((path) => {
-        const def = fieldAtPath(prismaMap, model, path);
-        const clause = def && fieldSearchOperator(def, token);
-        return clause ? [buildSearchPath(model, path, clause)] : [];
+    // contains "Smith" — the whole string is rarely in one column. Each word ORs across the fields;
+    // words AND together.
+    for (const word of search.trim().split(/\s+/)) {
+      const wordWheres = searchedPaths.flatMap((path) => {
+        const field = fieldAtPath(prismaMap, model, path);
+        const prismaFilter = field && searchWordToPrismaFilter(field, word);
+        return prismaFilter ? [nestPrismaFilterUnderPath(model, path, prismaFilter)] : [];
       });
-      if (searchConditions.length) conditions.push({ OR: searchConditions });
+      if (wordWheres.length) wheres.push({ OR: wordWheres });
     }
   }
 
-  return conditions;
+  return wheres;
 };

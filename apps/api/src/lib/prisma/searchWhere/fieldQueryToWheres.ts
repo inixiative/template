@@ -14,10 +14,10 @@ import {
   type FieldFilterCapability,
   fieldFilterCapability,
 } from '#/lib/prisma/fieldFilterCapability';
-import { fieldTypeLabel } from '#/lib/prisma/searchWhere/coerceValue';
-import { buildJsonWhere } from '#/lib/prisma/searchWhere/jsonFilter';
-import { operatorConditions } from '#/lib/prisma/searchWhere/operatorConditions';
-import { operatorFilter } from '#/lib/prisma/searchWhere/operatorFilter';
+import { fieldTypeLabel } from '#/lib/prisma/searchWhere/fieldTypeLabel';
+import { jsonOperatorsToPrismaFilter } from '#/lib/prisma/searchWhere/jsonOperatorsToPrismaFilter';
+import { operatorsToPrismaFilter } from '#/lib/prisma/searchWhere/operatorsToPrismaFilter';
+import { splitPrismaFilterIntoWheres } from '#/lib/prisma/searchWhere/splitPrismaFilterIntoWheres';
 import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
 import {
   type BracketQueryRecord,
@@ -26,33 +26,33 @@ import {
 } from '#/lib/utils/parseBracketNotation';
 
 // `name=x` is shorthand for the field's default operator, `name[contains]=x`.
-const operatorsOf = (
-  value: BracketQueryValue | undefined,
+const operatorsFromFieldQuery = (
+  fieldQuery: BracketQueryValue | undefined,
   capability: FieldFilterCapability,
   path: string,
 ): BracketQueryRecord => {
-  if (isBracketQueryRecord(value)) return value;
-  if (isBracketFieldReference(value))
+  if (isBracketQueryRecord(fieldQuery)) return fieldQuery;
+  if (isBracketFieldReference(fieldQuery))
     throw makeError({
       status: 400,
       message: `Field reference on field '${path}' requires an explicit operator (${FIELD_REFERENCE_OPERATORS.join(', ')}).`,
     });
-  if (Array.isArray(value))
+  if (Array.isArray(fieldQuery))
     throw makeError({
       status: 400,
       message: `Field '${path}' does not support array values without an operator`,
     });
-  if (capability.kind === 'json' && !isBracketSymbol(value))
+  if (capability.kind === 'json' && !isBracketSymbol(fieldQuery))
     throw makeError({
       status: 400,
       message: `Json field '${path}' requires an operator (path, string_contains, …)`,
     });
-  return { [value === null ? 'equals' : capability.bare.operator]: value };
+  return { [fieldQuery === null ? 'equals' : capability.bare.operator]: fieldQuery };
 };
 
-export const fieldConditions = (
+export const fieldQueryToWheres = (
   filteredField: FilteredField,
-  value: BracketQueryValue | undefined,
+  fieldQuery: BracketQueryValue | undefined,
   context: BracketQueryContext,
 ): Record<string, unknown>[] => {
   const { model, name, field, path } = filteredField;
@@ -62,11 +62,11 @@ export const fieldConditions = (
       status: 400,
       message: `Field '${path}' (${fieldTypeLabel(field)}) cannot be filtered.`,
     });
-  const operators = operatorsOf(value, capability, path);
-  if (capability.kind === 'json') return [{ [name]: buildJsonWhere(operators, path) }];
-  return operatorConditions(
+  const operators = operatorsFromFieldQuery(fieldQuery, capability, path);
+  if (capability.kind === 'json') return [{ [name]: jsonOperatorsToPrismaFilter(operators, path) }];
+  return splitPrismaFilterIntoWheres(
     name,
     field,
-    operatorFilter(operators, filteredField, capability, context),
+    operatorsToPrismaFilter(operators, filteredField, capability, context),
   );
 };

@@ -21,5 +21,5 @@ export type FilteredField = {
   name: string;
   field: FieldEntry;
   path: string;
-  prefix: string;
+  relationPath: string;
 };

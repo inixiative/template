@@ -9,8 +9,8 @@ import { toModelName } from '@template/db';
 import { searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import { memoize } from 'lodash-es';
-import { bracketQueryConditions } from '#/lib/prisma/searchWhere/bracketQueryConditions';
-import { searchTextConditions } from '#/lib/prisma/searchWhere/searchTextConditions';
+import { bracketQueryToWheres } from '#/lib/prisma/searchWhere/bracketQueryToWheres';
+import { searchTextToWheres } from '#/lib/prisma/searchWhere/searchTextToWheres';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 type SearchWhereOptions = {
@@ -34,9 +34,9 @@ export const searchWhere = ({
   const model = toModelName(getLensRoot(filterLens).model);
   const searchableFields = searchablePaths(filterLens);
   const searchableLens = omitSensitiveFieldsFromLens(filterLens);
-  const conditions = [
-    ...searchTextConditions({ search, searchPaths, searchableFields, model }),
-    ...bracketQueryConditions(searchFields, model, {
+  const wheres = [
+    ...searchTextToWheres({ search, searchPaths, searchableFields, model }),
+    ...bracketQueryToWheres(searchFields, model, {
       lensFieldsAt: memoize(
         (relationPath) => lensVisit(searchableLens, relationPath)?.fields ?? {},
       ),
@@ -46,5 +46,5 @@ export const searchWhere = ({
       fuzzyFilterCount: { count: 0 },
     }),
   ];
-  return conditions.length ? { AND: conditions } : {};
+  return wheres.length ? { AND: wheres } : {};
 };

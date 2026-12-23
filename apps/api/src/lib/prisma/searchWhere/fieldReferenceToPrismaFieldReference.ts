@@ -15,7 +15,7 @@ import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWher
 const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
 
-const unwrapSameModelField = (model: ModelName, targetPath: string): string | undefined => {
+const fieldNameOnSameModel = (model: ModelName, targetPath: string): string | undefined => {
   const segments = targetPath.split('.');
   if (segments.length === 1) return targetPath;
   if (segments.length !== 2) return undefined;
@@ -39,19 +39,19 @@ const crossModelError = (targetPath: string, model: ModelName) =>
     message: `Field reference '${targetPath}' crosses out of ${model}. Field references only support fields on the same model.`,
   });
 
-export const validateAndTransformFieldReference = (
+export const fieldReferenceToPrismaFieldReference = (
   fieldReference: BracketFieldReference,
   operator: string,
-  { model, field, path, prefix }: FilteredField,
+  { model, field, path, relationPath }: FilteredField,
   { searchableFields, allowAnyField }: BracketQueryContext,
 ): unknown => {
   const targetPath = fieldReference.$field;
-  const targetFieldName = unwrapSameModelField(model, targetPath);
+  const targetFieldName = fieldNameOnSameModel(model, targetPath);
   if (!targetFieldName) throw crossModelError(targetPath, model);
 
   // why: check searchability before prismaMap lookup so hidden/non-existent 1-segment fields and
   // unexposed 2-segment forward FKs do not leak schema names or bypass relation clamps.
-  const targetSearchPath = prefix ? `${prefix}.${targetFieldName}` : targetFieldName;
+  const targetSearchPath = relationPath ? `${relationPath}.${targetFieldName}` : targetFieldName;
   if (!allowAnyField && !searchableFields.includes(targetSearchPath)) {
     if (targetPath.includes('.')) throw crossModelError(targetPath, model);
     throw makeError({

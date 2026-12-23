@@ -11,17 +11,17 @@ import { makeError } from '#/lib/errors';
 import type { BracketQueryContext } from '#/lib/prisma/searchWhere/types';
 
 // The lens's own entry for a field, enum values narrowed. A superadmin may name any schema field.
-export const filterableFieldOrThrow = (
+export const searchableFieldOrThrow = (
   model: ModelName,
-  prefix: string,
+  relationPath: string,
   name: string,
   { lensFieldsAt, searchableFields, allowAnyField }: BracketQueryContext,
 ): FieldEntry => {
   const field =
-    own(lensFieldsAt(prefix), name) ??
+    own(lensFieldsAt(relationPath), name) ??
     (allowAnyField ? fieldOf(prismaMap, model, name) : undefined);
   if (field) return field as FieldEntry;
-  const path = prefix ? `${prefix}.${name}` : name;
+  const path = relationPath ? `${relationPath}.${name}` : name;
   throw makeError({
     status: 400,
     message: allowAnyField

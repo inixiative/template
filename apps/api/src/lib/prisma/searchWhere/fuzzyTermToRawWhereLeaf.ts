@@ -14,7 +14,7 @@ import { makeError } from '#/lib/errors';
 import type { BracketQueryContext, FilteredField } from '#/lib/prisma/searchWhere/types';
 import type { BracketQueryPrimitive } from '#/lib/utils/parseBracketNotation';
 
-export const fuzzyTermFilter = (
+export const fuzzyTermToRawWhereLeaf = (
   value: BracketQueryPrimitive,
   mode: unknown,
   { model, name, path }: FilteredField,

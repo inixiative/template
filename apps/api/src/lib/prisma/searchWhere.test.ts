@@ -12,7 +12,7 @@ import { searchWhere } from '#/lib/prisma/searchWhere';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 describe('searchWhere', () => {
-  describe('global search (single term, fan-out across fields)', () => {
+  describe('search text (one word, every searchable field)', () => {
     it('emits a case-insensitive OR across String fields', () => {
       const result = searchWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
@@ -360,11 +360,11 @@ describe('searchWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['createdAt'] } },
         searchFields: { createdAt: { gte: '2026-01-01T00:00:00Z', lt: '1735689600000' } },
       });
-      const clause = (result as { AND: Array<{ createdAt: { gte: Date; lt: Date } }> }).AND[0]
+      const prismaFilter = (result as { AND: Array<{ createdAt: { gte: Date; lt: Date } }> }).AND[0]
         .createdAt;
-      expect(clause.gte).toBeInstanceOf(Date);
-      expect(clause.gte.toISOString()).toBe('2026-01-01T00:00:00.000Z');
-      expect(clause.lt.getTime()).toBe(1735689600000);
+      expect(prismaFilter.gte).toBeInstanceOf(Date);
+      expect(prismaFilter.gte.toISOString()).toBe('2026-01-01T00:00:00.000Z');
+      expect(prismaFilter.lt.getTime()).toBe(1735689600000);
     });
 
     it('normalises singleton in value to an array', () => {
@@ -439,7 +439,7 @@ describe('searchWhere', () => {
       });
     });
 
-    it('splits multi-operator list filters into ANDed single-operator clauses without clobbering sibling AND groups', () => {
+    it("splits a list field's operators into ANDed wheres without clobbering sibling AND groups", () => {
       const lens = {
         parent: lensFor('EmailTemplate'),
         root: { picks: ['componentSlugs', 'locale'] },
@@ -765,13 +765,13 @@ describe('searchWhere', () => {
       expect(result).toEqual({ AND: [{ deletedAt: { not: null } }] });
     });
   });
-  describe('searchPaths — restricting the global fan-out', () => {
+  describe('searchPaths — restricting which fields the search text looks in', () => {
     const WITH_TO_MANY = {
       parent: lensFor('User'),
       root: { picks: ['name', 'email'], relations: { tokens: { picks: ['name'] } } },
     };
 
-    it('restricts the global search fan-out to the given subset, in caller order', () => {
+    it('searches only the given paths, in caller order', () => {
       const result = searchWhere({
         filterLens: WITH_TO_MANY,
         search: 'greg',
@@ -828,7 +828,7 @@ describe('searchWhere', () => {
     });
   });
 
-  describe('AND / OR combinators (clause groups)', () => {
+  describe('AND / OR combinator groups', () => {
     const TOKENS = {
       parent: lensFor('User'),
       root: { relations: { tokens: { picks: ['name'] } } },

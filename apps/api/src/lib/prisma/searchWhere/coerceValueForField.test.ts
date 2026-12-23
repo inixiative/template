@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { coerceBooleanValue, coerceValueForField } from '#/lib/prisma/searchWhere/coerceValue';
+import { coerceValueForField } from '#/lib/prisma/searchWhere/coerceValueForField';
+import { coerceValueToType } from '#/lib/prisma/searchWhere/coerceValueToType';
 import { enumField, scalarField } from '#tests/utils/modelFields';
 
 describe('coerceValueForField', () => {
@@ -114,13 +115,13 @@ describe('coerceValueForField', () => {
     });
   });
 
-  describe('coerceBooleanValue', () => {
+  describe('coerceValueToType', () => {
     it('coerces booleans and boolean strings and rejects invalid values', () => {
-      expect(coerceBooleanValue(true, 'field')).toBe(true);
-      expect(coerceBooleanValue(false, 'field')).toBe(false);
-      expect(coerceBooleanValue('true', 'field')).toBe(true);
-      expect(coerceBooleanValue('false', 'field')).toBe(false);
-      expect(() => coerceBooleanValue('yes', 'field')).toThrow(/Cannot coerce/);
+      expect(coerceValueToType('Boolean', true, 'field')).toBe(true);
+      expect(coerceValueToType('Boolean', false, 'field')).toBe(false);
+      expect(coerceValueToType('Boolean', 'true', 'field')).toBe(true);
+      expect(coerceValueToType('Boolean', 'false', 'field')).toBe(false);
+      expect(() => coerceValueToType('Boolean', 'yes', 'field')).toThrow(/Cannot coerce/);
     });
   });
 

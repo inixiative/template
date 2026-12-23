@@ -11,34 +11,34 @@ import {
   isBracketQueryRecord,
 } from '#/lib/utils/parseBracketNotation';
 
-const MAX_COMBINATOR_CHILDREN = 25;
+const MAX_COMBINATOR_GROUPS = 25;
 
-// `{ '0': …, '1': … }` → ordered array. The wire carries combinator siblings under numeric
+// `{ '0': …, '1': … }` → ordered array. The wire carries combinator groups under numeric
 // segments and the parse yields numeric-STRING keys, never a real array, so order comes from
 // the key rather than insertion.
-export const combinatorChildren = (
+export const combinatorGroupsInOrder = (
   combinator: string,
   value: BracketQueryValue | undefined,
 ): BracketQueryRecord[] => {
-  const entries = isBracketQueryRecord(value) ? Object.entries(value) : [];
+  const groups = isBracketQueryRecord(value) ? Object.entries(value) : [];
   if (
-    !entries.length ||
-    entries.some(([key, child]) => !/^\d+$/.test(key) || !isBracketQueryRecord(child))
+    !groups.length ||
+    groups.some(([key, group]) => !/^\d+$/.test(key) || !isBracketQueryRecord(group))
   ) {
     throw makeError({
       status: 400,
       message: `'${combinator}' requires indexed children, e.g. ${combinator}[0][field]`,
     });
   }
-  // Every group is its own relation subquery, so an unbounded list buys unbounded database
+  // Every group can carry its own relation subqueries, so an unbounded list buys unbounded database
   // work off one URL. Bounded for the same reason the nesting depth is.
-  if (entries.length > MAX_COMBINATOR_CHILDREN) {
+  if (groups.length > MAX_COMBINATOR_GROUPS) {
     throw makeError({
       status: 400,
-      message: `'${combinator}' accepts at most ${MAX_COMBINATOR_CHILDREN} groups, got ${entries.length}`,
+      message: `'${combinator}' accepts at most ${MAX_COMBINATOR_GROUPS} groups, got ${groups.length}`,
     });
   }
-  return entries
+  return groups
     .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([, child]) => child as BracketQueryRecord);
+    .map(([, group]) => group as BracketQueryRecord);
 };
