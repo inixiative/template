@@ -24,6 +24,14 @@ export {
   type FetchComponents,
 } from './expandComponentTags';
 export { fetchComponentsThroughOwnerCascade } from './fetchComponentsThroughOwnerCascade';
+export {
+  type EmailComponentDeleteImpact,
+  fetchEmailComponentDeleteImpact,
+} from './fetchEmailComponentDeleteImpact';
+export {
+  type EmailTemplateDeleteImpact,
+  fetchEmailTemplateDeleteImpact,
+} from './fetchEmailTemplateDeleteImpact';
 export { fetchMissingComponentSlugs } from './fetchMissingComponentSlugs';
 export {
   fetchComponentThroughOwnerCascade,
@@ -34,8 +42,10 @@ export {
 export {
   hydrateEmailComponentTags,
   hydrateEmailComponentTagsFromOwnerCascade,
+  makeOwnerCascadeHydrateBodyResolver,
   type ResolveHydrateBodies,
 } from './hydrateEmailComponentTags';
+export { hydrateEmailRow, hydrateEmailRows } from './hydrateEmailRows';
 export { type InterpolateOptions, interpolate, type Variables } from './interpolate';
 export { isPlatformEmailOwnerModel } from './isPlatformEmailOwnerModel';
 export { EACH_MAX_DEPTH, EACH_MAX_ELEMENTS } from './limits';
@@ -52,6 +62,7 @@ export {
   emailLensOwnerOf,
   fetchersPerOwnerTier,
   ownerCascade,
+  ownerScopeKey,
   ownerScopeOfRow,
   ownerWhere,
   parentOwner,
@@ -71,8 +82,15 @@ export {
   type SaveTemplateOptions,
   type SaveTemplateResult,
   saveEmailTemplate,
+  validateEmailTemplateSave,
 } from './save';
 export { saveComponents } from './saveComponents';
+export {
+  type SaveComponentInput,
+  type SaveComponentOptions,
+  type SaveComponentResult,
+  saveEmailComponent,
+} from './saveEmailComponent';
 export { SYSTEM_TOKENS, type SystemToken, type SystemTokenName } from './systemTokens';
 export {
   type EmailModel,

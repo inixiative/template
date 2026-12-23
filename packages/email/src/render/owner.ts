@@ -5,7 +5,7 @@
  * @uses none
  */
 
-import type { EmailOwnerModel } from '@template/db/generated/client/client';
+import { EmailOwnerModel } from '@template/db/generated/client/enums';
 import {
   BIND_NAME_BY_OWNER_MODEL,
   BINDABLE_OWNER_MODELS,
@@ -44,7 +44,15 @@ export const ownerCascade = (owner: EmailOwnerModel): EmailOwnerModel[] => {
   return chain;
 };
 
-type EmailOwnedModel = 'EmailTemplate' | 'EmailComponent';
+export type EmailOwnedModel = 'EmailTemplate' | 'EmailComponent';
+
+export const tierRequiresInheritToSpaces = (
+  parentTier: EmailOwnerModel,
+  childTier: EmailOwnerModel,
+): boolean => parentTier === 'Organization' && childTier === 'Space';
+
+export const ownerTierHasOptionalChildInheritance = (ownerModel: EmailOwnerModel): boolean =>
+  Object.values(EmailOwnerModel).some((tier) => tierRequiresInheritToSpaces(ownerModel, tier));
 
 const tierOwnerKeys = (
   model: EmailOwnedModel,
@@ -76,7 +84,7 @@ export const ownerTierWhere = (
   ...wherePolymorphicSideIsOneOf(model, 'ownerModel', [
     { ownerKeys: tierOwnerKeys(model, ctx, tier) },
   ]),
-  ...(tier === 'Organization' && ctx.ownerModel === 'Space' && { inheritToSpaces: true }),
+  ...(tierRequiresInheritToSpaces(tier, ctx.ownerModel) && { inheritToSpaces: true }),
 });
 
 export const fetchersPerOwnerTier = <T>(
@@ -94,10 +102,15 @@ export const fetchFirstNonEmptyResult = async <T>(
   return null;
 };
 
+export const EMAIL_OWNER_FIELDS = ['ownerModel', 'organizationId', 'spaceId', 'userId'] as const;
+
 export type EmailOwnerRef = Pick<
   OwnerScope,
   'ownerModel' | 'organizationId' | 'spaceId' | 'userId'
 >;
+
+export const ownerScopeKey = (scope: OwnerScope): string =>
+  `${scope.ownerModel}:${scope.organizationId ?? ''}:${scope.spaceId ?? ''}:${scope.userId ?? ''}:${scope.locale}`;
 
 export const ownerScopeOfRow = (row: EmailOwnerRef & { locale: string }): OwnerScope => ({
   ownerModel: row.ownerModel,

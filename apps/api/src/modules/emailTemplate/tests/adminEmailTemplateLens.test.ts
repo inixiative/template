@@ -15,7 +15,7 @@ import {
   createUser,
 } from '@template/db/test';
 import { PREFLIGHT_CODE_SPECS } from '@template/email/preflight';
-import { emailTemplateRegistry } from '#/lib/email/emailTemplateRegistry';
+import { emailTemplateRegistry } from '@template/email/registry/emailTemplateRegistry';
 import { adminEmailTemplateRouter, emailTemplateRouter } from '#/modules/emailTemplate';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';

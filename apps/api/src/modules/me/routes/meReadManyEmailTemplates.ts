@@ -7,7 +7,7 @@
 
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { emailTemplateLibraryRowSchema } from '#/modules/emailTemplate/schemas/emailTemplateRead.schema';
+import { emailTemplateReadResponseSchema } from '#/modules/emailTemplate/schemas/emailTemplateRead.schema';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 
@@ -18,9 +18,9 @@ export const meReadManyEmailTemplatesRoute = readRoute({
   many: true,
   paginate: true,
   filterLens: { parent: lensFor('EmailTemplate') },
-  responseSchema: emailTemplateLibraryRowSchema,
+  responseSchema: emailTemplateReadResponseSchema,
   description:
-    'The emails you can send: your own rows and the rows inherited from the default tier, each tagged own or inherited.',
+    'The emails you can send: your own rows and the rows inherited from the default tier.',
   skipId: true,
   tags: [OpenApiTags.me, OpenApiTags.emailTemplate],
 });
