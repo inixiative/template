@@ -657,7 +657,7 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
           organizationId,
           label,
           type: 'website',
-          value: { url: `https://${crypto.randomUUID()}.example.com` },
+          value: { url: `https://${Bun.randomUUIDv7()}.example.com` },
           ...(permissionRules ? { permissionRules } : {}),
         })
       ).entity.id;
