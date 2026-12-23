@@ -110,6 +110,13 @@ const CONTRACT_CASES: readonly ContractCase[] = [
     expectAccepted: false,
   },
   {
+    name: 'User.name rejects an unknown mode',
+    lens: userLens,
+    model: 'user',
+    input: { name: { contains: 'a', mode: 'bogus' } },
+    expectAccepted: false,
+  },
+  {
     name: 'User.name rejects [$] number on String equals',
     lens: userLens,
     model: 'user',
