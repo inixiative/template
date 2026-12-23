@@ -33,7 +33,7 @@ describe('serializeNodesToMjml (parseBlocks inverse)', () => {
       '{{#slot:footer:default}}<mj-text>Thanks</mj-text>{{/slot:footer:default}}',
     ],
     ['an empty default slot (holds position)', '{{#slot:body:default}}{{/slot:body:default}}'],
-  ])('round-trips %s', (_what, mjml) => {
+  ])('round-trips %s', (_case, mjml) => {
     expect(serializeNodesToMjml(parseBlocks(mjml))).toBe(mjml);
   });
 });

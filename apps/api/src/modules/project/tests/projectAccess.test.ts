@@ -249,31 +249,31 @@ describe('Project access (ReadAccess × OperateAccess)', () => {
   it('reading, updating and deleting a project each ask its own rule, under every owner kind', async () => {
     const inOrganization = { organizationId: organization.id };
     const inSpace = { ...inOrganization, spaceId: space.id };
-    const orgMembersProject = {
+    const underOrganizationUser = {
       ownerModel: 'OrganizationUser',
       ...inOrganization,
       userId: orgMemberUser.id,
     } as const;
-    for (const { owner, reader, refused } of [
+    for (const { owner, allowed, refused } of [
       {
         owner: { ownerModel: 'Organization', ...inOrganization },
-        reader: headers.orgAdmin,
+        allowed: headers.orgAdmin,
         refused: headers.orgMember,
       },
       {
         owner: { ownerModel: 'Space', ...inSpace },
-        reader: headers.orgOwner,
+        allowed: headers.orgOwner,
         refused: headers.spaceMember,
       },
-      { owner: orgMembersProject, reader: headers.orgOwner, refused: headers.orgAdmin },
+      { owner: underOrganizationUser, allowed: headers.orgOwner, refused: headers.orgAdmin },
       {
         owner: { ownerModel: 'SpaceUser', ...inSpace, userId: spaceMemberUser.id },
-        reader: headers.orgOwner,
+        allowed: headers.orgOwner,
         refused: headers.spaceAdmin,
       },
       {
         owner: { ownerModel: 'User', userId: orgOwnerUser.id },
-        reader: headers.ownerViewerToken,
+        allowed: headers.ownerViewerToken,
         refused: headers.outsider,
       },
     ] as const) {
@@ -282,26 +282,26 @@ describe('Project access (ReadAccess × OperateAccess)', () => {
         readAccess: ReadAccess.private,
         operateAccess: OperateAccess.private,
       });
-      expect((await request('GET', `/project/${project.id}`, reader)).status).toBe(200);
+      expect((await request('GET', `/project/${project.id}`, allowed)).status).toBe(200);
       expect((await request('GET', `/project/${project.id}`, refused)).status).toBe(403);
     }
 
-    const { entity: operable } = await createProject({
-      ...orgMembersProject,
+    const { entity: tenantOperateProject } = await createProject({
+      ...underOrganizationUser,
       readAccess: ReadAccess.private,
       operateAccess: OperateAccess.tenant,
     });
-    const path = `/project/${operable.id}`;
+    const path = `/project/${tenantOperateProject.id}`;
     expect((await request('GET', path, headers.orgAdmin)).status).toBe(200);
     expect((await request('PATCH', path, headers.orgAdmin, { name: 'x' })).status).toBe(403);
     expect((await request('DELETE', path, headers.orgAdmin)).status).toBe(403);
 
-    const { entity: shownToAll } = await createProject({
+    const { entity: publicReadProject } = await createProject({
       ownerModel: 'Organization',
       ...inOrganization,
       readAccess: ReadAccess.public,
     });
-    expect((await request('GET', `/project/${shownToAll.id}`)).status).toBe(200);
+    expect((await request('GET', `/project/${publicReadProject.id}`)).status).toBe(200);
   });
 
   it('explicit entitlements on db:Project open private projects on single-record read and owner lists, without leaking unmatched where clauses', async () => {

@@ -107,4 +107,24 @@ describe('GET /api/v1/space/:id/integrations', () => {
     const readFields = Object.keys(integrationReadResponseSchema.shape).sort();
     for (const integration of data) expect(Object.keys(integration).sort()).toEqual(readFields);
   });
+
+  it('filters and paginates', async () => {
+    await createIntegration({
+      name: 'Filtered out',
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+
+    const response = await fetch(
+      get(
+        `/api/v1/space/${space.id}/integrations?searchFields[name]=${encodeURIComponent('Space ')}&page=2&pageSize=2`,
+      ),
+    );
+    const { data, pagination } = await parseSuccessBody<Integration[]>(response);
+
+    expect(response.status).toBe(200);
+    expect(data).toHaveLength(1);
+    expect(pagination).toMatchObject({ page: 2, total: 3, totalPages: 2 });
+  });
 });

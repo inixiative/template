@@ -337,13 +337,18 @@ describe('createApiWebsocket', () => {
       ).toEqual([]);
     });
 
+    const retryableOpenError: WSFrameErrorFrame = {
+      type: 'error',
+      action: 'open',
+      stream,
+      retryable: true,
+    };
+    const openRejected: WSStreamAckFrame = { type: 'openRejected', stream };
+
     it.each([
-      ['the server rejected its open', { type: 'openRejected', stream }],
-      ['a retryable open error', { type: 'error', action: 'open', stream, retryable: true }],
-    ] satisfies [
-      string,
-      WSStreamAckFrame | WSFrameErrorFrame,
-    ][])('re-opens a stream re-held inside the settle window after %s', async (_, frame) => {
+      ['the server rejected its open', openRejected],
+      ['a retryable open error', retryableOpenError],
+    ])('re-opens a stream re-held inside the settle window after %s', async (_case, frame) => {
       const { api, ws } = connected({ ...fastTiming, streamSettleMs: 20 });
       api.open(stream);
       await waitForOpensSent(ws, 1);

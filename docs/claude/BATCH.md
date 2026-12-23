@@ -568,6 +568,9 @@ Tests live in `apps/api/src/modules/batch/`:
 
 - `tests/batchExecute.test.ts`: request execution, strategies, security validations and limits
 - `tests/batchOwnerLock.test.ts`: commit and rollback of the transaction strategies, under the owner lock
+- `tests/batchTokenReach.test.ts`: a token stays inside its credential in later rounds, and loses what a round took from it
+- `tests/batchTransactionCache.test.ts`: permission changes read inside one transaction, and none left behind by a rollback
+- `services/assertBatchable.test.ts`: routes a batch refuses, references in the path included
 - `services/interpolation.test.ts`: references to earlier rounds in paths, headers and bodies
 
 **Run tests:**

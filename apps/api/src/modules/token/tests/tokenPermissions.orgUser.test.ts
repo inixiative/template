@@ -40,8 +40,8 @@ describe('OrganizationUser Token Permissions', () => {
     adminOrgUser = ou2;
     adminUser = c2.user;
 
-    const { entity: ou3 } = await createOrganizationUser({ role: 'member' }, { organization: org });
-    memberOrgUser = ou3;
+    memberOrgUser = (await createOrganizationUser({ role: 'member' }, { organization: org }))
+      .entity;
 
     db = createTestApp().db;
   });

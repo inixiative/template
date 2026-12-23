@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import {
   cleanupTouchedTables,
@@ -8,18 +8,14 @@ import {
   createSpaceUser,
   createUser,
 } from '@template/db/test';
-import type { Sender } from '@template/email/registry/sender';
 import { fetchSenderRowThroughLens } from '#/lib/email/fetchSenderRowThroughLens';
 
-type SenderRow = { sender: Sender; row: Record<string, unknown> };
-
 describe('fetchSenderRowThroughLens', () => {
-  let senders: Record<
-    'User' | 'Organization' | 'Space' | 'OrganizationUser' | 'SpaceUser',
-    SenderRow
-  >;
+  afterEach(async () => {
+    await cleanupTouchedTables(db);
+  });
 
-  beforeEach(async () => {
+  it("is the sender's own row, its columns only", async () => {
     const { entity: otherOrganization } = await createOrganization();
     const { entity: organization } = await createOrganization();
     const { entity: otherSpace } = await createSpace({}, { organization });
@@ -44,34 +40,15 @@ describe('fetchSenderRowThroughLens', () => {
     const organizationId = organization.id;
     const spaceId = space.id;
     const userId = user.id;
-    senders = {
-      User: { sender: { type: 'User', userId }, row: user },
-      Organization: { sender: { type: 'Organization', organizationId }, row: organization },
-      Space: { sender: { type: 'Space', organizationId, spaceId }, row: space },
-      OrganizationUser: {
-        sender: { type: 'OrganizationUser', organizationId, userId },
-        row: organizationUser,
-      },
-      SpaceUser: {
-        sender: { type: 'SpaceUser', organizationId, spaceId, userId },
-        row: spaceUser,
-      },
-    };
-  });
 
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
-  it.each([
-    'User',
-    'Organization',
-    'Space',
-    'OrganizationUser',
-    'SpaceUser',
-  ] as const)('is the sending %s, its columns only', async (type) => {
-    const { sender, row } = senders[type];
-    expect(await fetchSenderRowThroughLens(sender)).toEqual(row);
+    for (const { sender, row } of [
+      { sender: { type: 'User', userId }, row: user },
+      { sender: { type: 'Organization', organizationId }, row: organization },
+      { sender: { type: 'Space', organizationId, spaceId }, row: space },
+      { sender: { type: 'OrganizationUser', organizationId, userId }, row: organizationUser },
+      { sender: { type: 'SpaceUser', organizationId, spaceId, userId }, row: spaceUser },
+    ] as const)
+      expect<unknown>(await fetchSenderRowThroughLens(sender)).toEqual(row);
   });
 
   it('is absent for the platform and admin, which no lens describes', async () => {

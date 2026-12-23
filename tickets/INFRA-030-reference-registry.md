@@ -166,7 +166,7 @@ set-diff keeps survivors, clear, components, a soft-deleted row and a row read f
 refused, a soft-delete stamps every edge naming the target and a restore clears them, a purge nulls
 the FK and leaves the edge naming the row, the client refuses a hard delete.
 `apps/api/src/lib/email/saveEmailTemplate.test.ts`: a missing row and a describing operator are
-refused. `packages/db/src/test/factoryPolymorphism.test.ts`: the registry refuses a contradicting FK.
+refused. `apps/api/src/hooks/falsePolymorphism/hook.test.ts`: the registry refuses a contradicting FK.
 `packages/shared/src/rules/ruleHealth.test.ts` (8): sound, reference issue, no live set, no
 references, missing binding, supplied binding (null included), lens drift, every issue reported.
 `apps/api/src/modules/segment/tests/segmentRuleHealth.test.ts`: a gone segment degrades evaluation

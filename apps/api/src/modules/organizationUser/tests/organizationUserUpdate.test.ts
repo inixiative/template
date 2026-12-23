@@ -125,17 +125,17 @@ describe('PATCH /api/v1/organizationUser/:id', () => {
     };
 
     describe('you write a role you hold, with manage at the organization (Aron, 2026-10-26)', () => {
-      const holderOf = async (action: string) => {
+      const appOfHolder = async (action: string) => {
         const { row, user } = await entitledMemberWith(
           entitlementInputFor('db:Organization', ['db:Organization', org.id], [action]),
         );
-        return { app: memberApp(user, row) };
+        return memberApp(user, row);
       };
       const setRole = (app: ReturnType<typeof memberApp>, id: string, role: Role) =>
         app.fetch(patch(`/api/v1/organizationUser/${id}`, { role }));
 
       it('manage granted on the organization makes admins and removes them, not owners', async () => {
-        const { app } = await holderOf('manage');
+        const app = await appOfHolder('manage');
         const target = await newMember();
         expect((await setRole(app, target.id, 'admin')).status).toBe(200);
         expect((await setRole(app, target.id, 'owner')).status).toBe(403);
@@ -153,7 +153,7 @@ describe('PATCH /api/v1/organizationUser/:id', () => {
       });
 
       it('own granted on the organization makes owners', async () => {
-        const { app } = await holderOf('own');
+        const app = await appOfHolder('own');
         const target = await newMember();
         expect((await setRole(app, target.id, 'owner')).status).toBe(200);
       });
