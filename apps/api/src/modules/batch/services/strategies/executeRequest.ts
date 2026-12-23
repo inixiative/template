@@ -73,20 +73,17 @@ export const executeRequest = async (
     throw new Error('Batch sub-request path must start with /api/');
   }
 
-  const mergedHeaders = omitDisallowedSubrequestHeaders({
-    ...sharedHeaders,
-    ...request.headers,
-  });
-
   const url = resolved.toString();
 
   // Only pass essential headers - don't copy all base headers
-  const headers = new Headers({
-    ...mergedHeaders,
+  const headers = new Headers(omitDisallowedSubrequestHeaders(sharedHeaders));
+  const overridingHeaders = {
+    ...omitDisallowedSubrequestHeaders(request.headers ?? {}),
     'Content-Type': 'application/json',
     'x-batch-id': batchId,
-  });
-  for (const [key, value] of Object.entries(captureTraceContext())) headers.set(key, value);
+    ...captureTraceContext(),
+  };
+  for (const [key, value] of Object.entries(overridingHeaders)) headers.set(key, value);
 
   const method = request.method.toUpperCase();
   const init: RequestInit = {
