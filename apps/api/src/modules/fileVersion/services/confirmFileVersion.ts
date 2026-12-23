@@ -17,10 +17,10 @@ import { log } from '@template/shared/logger';
 import { makeError } from '#/lib/errors';
 import { assertTransition } from '#/lib/permissions/assertTransition';
 import { storage } from '#/lib/storage';
-import { fetchArtifactOrThrow } from '#/modules/artifact/services/artifactPlacementUtils';
+import { fetchArtifact } from '#/modules/artifact/services/artifactPlacementUtils';
 import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
 import {
-  fetchReadableFileVersionByIdOrThrow,
+  fetchReadableFileVersionById,
   omitFileVersionKey,
   type PublicFileVersion,
   withLockedFileArtifact,
@@ -80,7 +80,7 @@ export const confirmFileVersion = async (
   fileVersion: FileVersion,
   input: { sha256?: string },
 ): Promise<PublicFileVersion> => {
-  const artifact = await fetchArtifactOrThrow(fileVersion.artifactId);
+  const artifact = await fetchArtifact(fileVersion.artifactId);
   validateFileArtifact(artifact);
 
   const lockOptions = {
@@ -98,7 +98,7 @@ export const confirmFileVersion = async (
   };
 
   const runConfirm = async (): Promise<PublicFileVersion> => {
-    const latest = await fetchReadableFileVersionByIdOrThrow(permix, artifact, fileVersion.id);
+    const latest = await fetchReadableFileVersionById(permix, artifact, fileVersion.id);
     if (latest.status === FileVersionStatus.active) {
       validateActiveSha256Matches(latest, input.sha256);
       return omitFileVersionKey(latest);
@@ -131,14 +131,14 @@ export const confirmFileVersion = async (
         });
       }
 
-      const sha256 = await storage.fetchObjectSha256OrThrow({ bucket: 'user', key: targetKey });
+      const sha256 = await storage.fetchObjectSha256({ bucket: 'user', key: targetKey });
       if (input.sha256 && sha256 !== input.sha256) {
         await failPendingFileVersion(permix, artifact.id, latest.id, latest.key);
         throw makeError({ status: 422, message: 'Uploaded object SHA-256 mismatch' });
       }
 
       const committed = await withLockedFileArtifact(artifact.id, async (locked) => {
-        const current = await fetchReadableFileVersionByIdOrThrow(permix, locked, latest.id);
+        const current = await fetchReadableFileVersionById(permix, locked, latest.id);
         if (current.status === FileVersionStatus.active) {
           validateActiveSha256Matches(current, input.sha256);
           return { fileVersion: current, promoted: false };

@@ -8,7 +8,7 @@ import { db } from '@template/db';
 import type { ArtifactPlacement } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions/client';
 import {
-  fetchArtifactOrThrow,
+  fetchArtifact,
   withLockedPlacement,
 } from '#/modules/artifact/services/artifactPlacementUtils';
 import {
@@ -23,8 +23,8 @@ export const updateArtifactPlacement = async (
   access: PlacementAccessInput,
 ): Promise<ArtifactPlacement> => {
   const [artifact, container] = await Promise.all([
-    fetchArtifactOrThrow(placement.artifactId),
-    fetchArtifactOrThrow(placement.containerArtifactId),
+    fetchArtifact(placement.artifactId),
+    fetchArtifact(placement.containerArtifactId),
   ]);
   await validatePlacementPermissions(permix, artifact, container, 'manage', access);
   validatePlacementAccess(container, access);

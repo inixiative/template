@@ -687,7 +687,7 @@ chain (user or org) down to the `default` floor, carrying the user id for interp
 1. Resolve the entity lens; bail if missing or no email adapter is registered.
 2. Resolve the template row for the sender's scope and build the owner-scoped email lens from that
    row; fetch recipients in one batch through its **recipient lens** with the entry's targeting
-   `where` (`narrowSlotLensToRowsMatchingOrThrow`), pruned to what the lens picks plus what its `where`s read. The
+   `where` (`narrowSlotLensToRowsMatching`), pruned to what the lens picks plus what its `where`s read. The
    delivery job carries the recipient's id, the bound targeting `where` and the cc / bcc rules — no
    addresses: `deliverEmail` re-reads the recipient through the lens at send time with the
    targeting re-checked (`not_found` once it no longer matches), resolves cc / bcc through the same

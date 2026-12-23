@@ -6,7 +6,7 @@
  */
 import type { Context, Next } from 'hono';
 import { errors, type JWTPayload } from 'jose';
-import { userJwtIssuerUrlOrThrow } from '#/lib/auth/userJwt';
+import { userJwtIssuerUrl } from '#/lib/auth/userJwt';
 import { verifyIssuerJwt } from '#/lib/auth/verifyIssuerJwt';
 import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
 import { setUserContext } from '#/lib/context/setUserContext';
@@ -37,7 +37,7 @@ export const jwtAuthMiddleware = async (c: Context<AppEnv>, next: Next) => {
 
   const user = await fetchUserWithRelations(claims.sub);
   if (!user) throw unauthorized();
-  const isPlatformIssued = claims.iss === userJwtIssuerUrlOrThrow();
+  const isPlatformIssued = claims.iss === userJwtIssuerUrl();
   if (isPlatformIssued && claims.ver !== user.jwtVersion) throw unauthorized();
 
   c.set('authCredentialKind', 'jwt');

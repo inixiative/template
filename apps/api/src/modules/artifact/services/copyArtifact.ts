@@ -11,17 +11,14 @@ import type { Permix } from '@template/permissions/client';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import {
   artifactPseudoRecord,
-  fetchOwnerRootArtifactOrThrow,
+  fetchOwnerRootArtifact,
   type OwnerRef,
   ownerColumns,
   withLockedArtifacts,
 } from '#/modules/artifact/services/artifactOwner';
-import {
-  fetchArtifactOrThrow,
-  insertArtifact,
-} from '#/modules/artifact/services/artifactPlacementUtils';
+import { fetchArtifact, insertArtifact } from '#/modules/artifact/services/artifactPlacementUtils';
 import { validateNotRootArtifact } from '#/modules/artifact/validations/validateNotRootArtifact';
-import { fetchArtifactMinimumReadableVersionOrThrow } from '#/modules/fileVersion/services/fileVersionUtils';
+import { fetchArtifactMinimumReadableVersion } from '#/modules/fileVersion/services/fileVersionUtils';
 
 type CopyArtifactInput =
   | { source: Artifact; targetContainerArtifactId: string; name?: string; includeHistory?: boolean }
@@ -105,9 +102,9 @@ export const copyArtifact = async (permix: Permix, input: CopyArtifactInput): Pr
       artifactPseudoRecord(source.kind, input.owner),
       'create',
     );
-    targetContainer = await fetchOwnerRootArtifactOrThrow(input.owner);
+    targetContainer = await fetchOwnerRootArtifact(input.owner);
   } else {
-    targetContainer = await fetchArtifactOrThrow(input.targetContainerArtifactId);
+    targetContainer = await fetchArtifact(input.targetContainerArtifactId);
     await validateRecordPermission(
       permix,
       'artifact',
@@ -130,7 +127,7 @@ export const copyArtifact = async (permix: Permix, input: CopyArtifactInput): Pr
     );
     const minimumReadableVersion =
       lockedSource.kind === ArtifactKind.file
-        ? await fetchArtifactMinimumReadableVersionOrThrow(permix, lockedSource)
+        ? await fetchArtifactMinimumReadableVersion(permix, lockedSource)
         : 1;
     return copyArtifactInto(lockedSource, lockedTarget, {
       name,

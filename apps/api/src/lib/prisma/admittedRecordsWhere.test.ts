@@ -24,7 +24,7 @@ import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/st
 import type { Context } from 'hono';
 import { installPermissionsFor } from '#/lib/permissions/userPermissions';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
-import { fetchOwnerRootArtifactOrThrow } from '#/modules/artifact/services/artifactOwner';
+import { fetchOwnerRootArtifact } from '#/modules/artifact/services/artifactOwner';
 import type { AppEnv } from '#/types/appEnv';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
 
@@ -198,16 +198,16 @@ describe('fetchAdmittedRecordsWhere differential equivalence against check()', (
     });
 
     // Artifacts + Placements + Active/Expired/Cross-tenant/CustomerRelationship ArtifactPermissions
-    const organizationARoot = await fetchOwnerRootArtifactOrThrow({
+    const organizationARoot = await fetchOwnerRootArtifact({
       ownerModel: 'Organization',
       organizationId: organizationA.id,
     });
-    const spaceARoot = await fetchOwnerRootArtifactOrThrow({
+    const spaceARoot = await fetchOwnerRootArtifact({
       ownerModel: 'Space',
       organizationId: organizationA.id,
       spaceId: spaceA.id,
     });
-    const memberARoot = await fetchOwnerRootArtifactOrThrow({
+    const memberARoot = await fetchOwnerRootArtifact({
       ownerModel: 'OrganizationUser',
       organizationId: organizationA.id,
       userId: memberSeatA.context.user.id,
