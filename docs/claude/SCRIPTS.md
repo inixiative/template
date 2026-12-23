@@ -315,7 +315,7 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 - Genuine Web-API iterable conversions (`URLSearchParams`, `Headers`) with no `es-toolkit` equivalent go in `scripts/ci/no-object-from-entries/exempt.txt` as `<file>:<key>\t<reason>`
 
 **no-lodash-es-toolkit-compat-or-direct-is-equal.sh:**
-- Fails on any `lodash*`, `lodash-es*`, `@types/lodash*`, or `es-toolkit/compat*` import, re-export, type import, `require`, `mock.module`, or `package.json` dependency (including `npm:` aliases) across the repository, and on direct `isEqual` usage from `es-toolkit` or any `es-toolkit/*` subpath; use `es-toolkit` core and `@template/shared/utils/isEqualValue` instead.
+- Fails on any `lodash*`, `lodash-es*`, `@types/lodash*`, or `es-toolkit/compat*` import, re-export, type import, `require`, `require.resolve`, `mock.module`, or `package.json` entry (including `npm:` aliases, `overrides`, `resolutions`, and workspace catalogs) across the repository; requires named imports/re-exports for `es-toolkit` (banning namespace, star, default, `require`, and dynamic loads) and bans `isEqual` from `es-toolkit` or its subpaths; use named `es-toolkit` core imports and `@template/shared/utils/isEqualValue` instead.
 
 **no-logic-in-barrels.sh:**
 - Fails when a barrel `index.ts(x)` file defines functions, classes, or top-level control flow; move logic to named sibling files and re-export ([STYLE.md § Minimal Index Files](./STYLE.md#minimal-index-files), [NAMING.md](./NAMING.md))
