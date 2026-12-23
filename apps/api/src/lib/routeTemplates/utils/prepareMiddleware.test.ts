@@ -21,7 +21,7 @@ const prepareMiddlewareFor = (args: Partial<RouteArgs>, operationId = 'organizat
     { skipId: false, operationId, route: () => ({}) as RouteConfig },
   );
 
-describe('prepareMiddleware ordering', () => {
+describe('prepareMiddleware', () => {
   it('runs declared permission check before the route own middleware', () => {
     const publicChain = prepareMiddlewareFor({ public: true });
     const permissionChain = prepareMiddlewareFor({ permission: 'read' });
@@ -36,11 +36,29 @@ describe('prepareMiddleware ordering', () => {
     const publicChain = prepareMiddlewareFor({ submodel: Modules.contact, public: true });
     const submodelChain = prepareMiddlewareFor({
       submodel: Modules.contact,
-      submodelPermission: 'create',
+      submodelPermission: 'read',
     });
 
     expect(submodelChain).toHaveLength(publicChain.length + 1);
     expect(submodelChain.at(-1)).toBe(routeOwnMiddleware);
+  });
+
+  it('refuses route middleware on a deferred create route', () => {
+    expect(() =>
+      prepareMiddlewareFor(
+        { submodel: Modules.contact, submodelPermission: 'create' },
+        'organizationCreateContact',
+      ),
+    ).toThrow('deferred create routes cannot declare route middleware');
+  });
+
+  it('refuses top-level permission: create when the route loads an :id resource', () => {
+    expect(() =>
+      prepareMiddlewareFor(
+        { permission: 'create', middleware: undefined },
+        'organizationDuplicate',
+      ),
+    ).toThrow("permission 'create' cannot be checked on a loaded record; use submodelPermission");
   });
 
   it('orders meResource -> routeConfig -> forbid -> rateLimits -> authorization -> requireRecentTwoFactor -> middleware', () => {

@@ -86,13 +86,18 @@ Other parts of the system (use them, don't parallel them):
 
 An action on something that does not exist yet, or on a collection, is checked on a **pseudo record of the model it is about**, placed under its owner, through the ordinary check:
 
-- **Create:** build the would-be row, hydrate it, check `create` on that model:
+- **Create:** declare `submodelPermission: 'create'` (or top-level `permission: 'create'`) on the route so `makeController` checks `'create'` on the pseudo record built from the validated input, or in a service outside a create route (`createProject`) call `validateRecordPermission(permix, 'project', pseudoRecord, 'create')`:
   ```ts
-  const standIn = await hydrate('token', { id: '', ...row } as HydratedRecord);
-  check(permix, 'token', standIn, TokenAction.create);
+  createRoute({
+    model: Modules.organization,
+    submodel: Modules.token,
+    submodelPermission: 'create',
+    bodySchema: tokenCreateBodySchema,
+    responseSchema: tokenCreateResponseSchema,
+  });
   ```
   The rule for creating a token lives on `db:Token`, never on its owner (`token.create` on organization/space/user was the bug behind a bypass: stored actions on a member's organization entry satisfied it).
-- **Collections are pseudo records too** (user, 10-26): a route's `submodelPermission: action` (run by `validateSubmodelPermission`) checks the action on a pseudo record of the route's submodel under the loaded owner (the relation `relationToOwnerOrThrow` finds); it never reads the body. Lists that are really "which of these can I see" (spaces of an organization, member-shaped lists, customers, segment memberships, inquiries) stay a model check on the real owner until AUTH-008.
+- **Collections and creates are pseudo records too** (user, 10-26; deferred creates 12-22): a route's `submodelPermission: action` checks the action on a pseudo record of the route's submodel under the loaded owner (the relation `relationToOwnerOrThrow` finds) — in middleware (`validateSubmodelPermission`) for reads without reading the body, and post-validation in `makeController` (`validateDeferredCreatePermission`) for `create` routes so field-scoped entitlements and tenant rules see the validated input. Lists that are really "which of these can I see" (spaces of an organization, member-shaped lists, customers, segment memberships, inquiries) stay a model check on the real owner until AUTH-008.
 - **Role writes** (members, integrations) need the body, so they run in the controller: `memberRoleWrite` / `integrationRoleWrite` on the row as it is and on the row as it will be.
 - **Grants:** the library's `pseudoRecordsOfEntitlement` builds one pseudo record per kind the entry reaches, from the hydrated anchor down the path (each step's known foreign keys, each owner placed under the anchor), and `canGrantEntitlement` checks each action on every one. A polymorphic step reaches every kind that carries its keys (`organization` on an integration = the org's, its spaces', its members'); the `where`'s root leaves (the `where`, or each leaf of its top `all`) on the kind field narrow the first step's kinds, each checked with json-rules; the path already fixes the keys, so leaves on them narrow nothing. `canGrantEntitlement` is two passes: the writer's role table alone (no entitlements, no actor — person-only actions are never grantable), else one held entitlement passed on whole (same resource and anchor, actions held or lowered by pure delegation, `where` copied or narrowed, its granter still backing it). Held entitlements never combine.
 
@@ -108,7 +113,7 @@ An action on something that does not exist yet, or on a collection, is checked o
 | deciding who is related to what by comparing `actor:` ids | an action on the record: acting as a member is `operate` on the member row; actor rules only gate person-only actions |
 | a role token acting as its member by default | `operate` on the member row: held by `full`, or given by hand as an entitlement |
 | write-time "ceiling" with a trim in `validateDelegateGrant` | `roleHeldAtOwner` + `memberRoleWrite`/`integrationRoleWrite` + `canGrantEntitlement` |
-| copying carried owner keys onto a pseudo record | hydrate the relation and read it |
+| hand-copying ancestor owner keys in a controller or service | let `injectAncestorOwnerKeys` and `hydrate` supply them across every axis |
 | explicit `validateRules` in controllers | the rules hook |
 | a library clause special-casing "conditional" actions | removed in 0.8: the owner walk already re-runs the rule's conditions |
 | `greaterRole` folded into one role check | two checks: the role-write rule on the row as it is and as it will be |

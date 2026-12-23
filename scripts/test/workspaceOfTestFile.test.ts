@@ -19,7 +19,7 @@ describe('workspaceOfTestFile', () => {
       'packages/ui',
     );
     expect(
-      workspaceOfTestFile(`${REPO}/packages/db/src/registries/carriedOwnerKeys.test.ts`, REPO),
+      workspaceOfTestFile(`${REPO}/packages/db/src/registries/ancestorOwnerKeys.test.ts`, REPO),
     ).toBe('apps/api');
     expect(workspaceOfTestFile(`${REPO}/packages/permissions/src/rebac/schema.test.js`, REPO)).toBe(
       'apps/api',
