@@ -6,7 +6,9 @@
  */
 import {
   type AccessorName,
+  emptySideKeyColumns,
   isAccessorName,
+  polymorphicAxis,
   relationToOwnerOrThrow,
   resourceOfModel,
   toModelName,
@@ -29,8 +31,9 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
       `pseudoRecordOfSubmodel needs a route with a model submodel and a loaded owner (got submodel ${submodel}, owner ${ownerType})`,
     );
 
+  const submodelName = toModelName(submodel);
   const ownerModel = toModelName(ownerType);
-  const { relation, axisField } = relationToOwnerOrThrow(toModelName(submodel), ownerModel);
+  const { relation, axisField } = relationToOwnerOrThrow(submodelName, ownerModel);
   const [pseudoRecord] = pseudoRecordsBelowAnchor(
     schemaMap,
     resourceOfModel(submodel),
@@ -40,5 +43,10 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
     axisField ? { field: axisField, operator: 'equals', value: ownerModel } : undefined,
   );
   if (!pseudoRecord) throw new Error(`${submodel} has no pseudo record under ${ownerType}`);
-  return { submodel, pseudoRecord };
+
+  const emptyOwnerKeys = axisField
+    ? emptySideKeyColumns(polymorphicAxis(submodelName, axisField))
+    : {};
+
+  return { submodel, pseudoRecord: { ...emptyOwnerKeys, ...pseudoRecord } };
 };

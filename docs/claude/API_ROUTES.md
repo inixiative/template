@@ -103,8 +103,8 @@ import { readRoute, createRoute, updateRoute, deleteRoute, actionRoute } from '#
 | `paginate` | boolean | Add pagination query params (requires `many`) |
 | `admin` | boolean | Marks a superadmin-only route (`validateSuperadmin` middleware, `'Admin'` tag, `admin*` operationId) |
 | `internal` | boolean | Marks an internal shared-secret route (`validateInternalSecret` middleware, `internal*` operationId) |
-| `permission` | Action | Declares a record-level permission check (`validatePermission`) |
-| `submodelPermission` | Action | Declares a submodel pseudo-record permission check (`validateSubmodelPermission`, requires `submodel`) |
+| `permission` | Action | Declares a record-level permission check (`validatePermission`), or deferred create authorization in `makeController` for top-level `permission: 'create'` |
+| `submodelPermission` | Action | Declares a submodel pseudo-record permission check (`validateSubmodelPermission`, or deferred create authorization in `makeController` for `submodelPermission: 'create'`; requires `submodel`) |
 | `authenticated` | `true` | Requires an authenticated user JWT or API token (`validateAuthenticatedMiddleware`, emits `x-authenticated: true`) |
 | `public` | `true` | Explicitly marks an intentionally unauthenticated route |
 | `selfAuthorized` | SelfAuthorizedRouteId | Marks a route whose controller/service authorizes itself; must match its `operationId` in `modules/selfAuthorizedRoutes/` |
@@ -1062,10 +1062,19 @@ readRoute({
   responseSchema,
 });
 
-// Authorizes in its own controller or service, backed by a typed entry in modules/selfAuthorizedRoutes/
+// A top-level create: authenticates in middleware, authorizes the pseudo record built from the validated input in makeController
 createRoute({
   model: 'organization',
-  selfAuthorized: 'organizationCreate',
+  permission: 'create',
+  bodySchema,
+  responseSchema,
+});
+
+// Authorizes in its own controller or service, backed by a typed entry in modules/selfAuthorizedRoutes/
+createRoute({
+  model: 'project',
+  submodel: 'projectIntegration',
+  selfAuthorized: 'projectCreateProjectIntegration',
   bodySchema,
   responseSchema,
 });
@@ -1073,19 +1082,19 @@ createRoute({
 
 | Declaration | Who passes |
 |---|---|
-| `permission` | whoever holds the action on the loaded record (`validatePermission`) |
-| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`) |
+| `permission` | whoever holds the action on the loaded record (`validatePermission`), or on the pseudo record(s) built from the validated input in `makeController` for top-level `permission: 'create'` |
+| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`), or for `submodelPermission: 'create'` on the submodel's pseudo record in `makeController`: the validated input, with the loaded owner's fields written over it |
 | `authenticated: true` | any authenticated user JWT or API token (`validateAuthenticatedMiddleware`) |
 | `public: true` | anyone, with or without a credential |
 | `selfAuthorized` | authorized inside the controller/service; must name a registered key in `modules/selfAuthorizedRoutes/` matching the route's `operationId` |
 | `admin: true` (mounted on the admin router) | a superadmin (`validateSuperadmin` installed by both `adminRouter` and `routeAuthorizationMiddleware`) |
 | `internal: true` (mounted on the internal router) | the internal shared secret (`validateInternalSecret` installed by both `internalRouter` and `routeAuthorizationMiddleware`) |
 
-Every route declares exactly one of these, and `permission` / `submodelPermission` take an action's name: a rule with conditions is named in the permission schema, never written on the route. Omitting a declaration, combining two, passing `undefined` / `public: false` / `authenticated: false`, passing `submodelPermission` without `submodel`, or passing a `selfAuthorized` key that does not match the route's `operationId` throws when the route is built (`validateRouteAuthorization`). A route never lists `validatePermission`, `validateSubmodelPermission`, or `validateAuthenticatedMiddleware` manually (`scripts/ci/rules/no-manual-permission-middleware.sh` enforces this across `apps/api/src`).
+Every route declares exactly one of these, and `permission` / `submodelPermission` take an action's name: a rule with conditions is named in the permission schema, never written on the route. Omitting a declaration, combining two, passing `undefined` / `public: false` / `authenticated: false`, passing `submodelPermission` without `submodel`, or passing a `selfAuthorized` key that does not match the route's `operationId` throws when the route is built (`validateRoute` → `validateRouteAuthorization` + `validateDeferredCreateRoute`). A route never lists `validatePermission`, `validateSubmodelPermission`, or `validateAuthenticatedMiddleware` manually (`scripts/ci/rules/no-manual-permission-middleware.sh` enforces this across `apps/api/src`), and every module controller file must export a `makeController(matchingRoute, handler)` call (enforced statically across `apps/api/src/modules/**/controllers/*.ts` by `scripts/ci/rules/controllers-use-make-controller.sh` and at boot for auto-registered modules by `autoRegisterRoutes` via `CONTROLLER_ROUTE`).
 
 Why: a check a route can forget is a check nothing can count. Each declaration is published in the OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-authenticated`, `x-public`, `x-self-authorized: <category>`, beside `x-forbid-*` and `x-require-recent-two-factor`), and `apps/api/src/routes/openapiSecurity.test.ts` reads the spec of the mounted app: every non-admin/non-internal operation must carry exactly one authorization extension, `/api/admin` and `/api/internal` operations must carry none, and every key in `modules/selfAuthorizedRoutes/` must match a mounted operation (stale entries fail too).
 
-Self-authorized routes are split into one file per category under `modules/selfAuthorizedRoutes/` (ordered by module within each file, with category injected by `registry.ts`): `filteredList`, `bodyScoped`, `transition`, and `rootCreate`.
+Self-authorized routes are split into one file per category under `modules/selfAuthorizedRoutes/` (ordered by module within each file, with category injected by `registry.ts`): `filteredList`, `bodyScoped`, and `transition`.
 
 ## Rate Limits and Middleware
 
@@ -1096,9 +1105,9 @@ Route middleware executes in a fixed order in `prepareMiddleware`:
 3. `forbid` — credential-kind gates (`tokens`, `jwt`, `spoof`, `batch`), so refused tokens/spoofs cannot exhaust a person's per-user rate-limit buckets
 4. `rateLimits` — ordered route-specific limiters (`authRateLimit`, `credentialChangeRateLimit`, `twoFactorRateLimit`), run ahead of DB loads, permission checks, and recent 2FA checks
 5. `includeDeleted` → `resourceContextMiddleware` → `filterLens` — loads the target record
-6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validateAuthenticatedMiddleware` / `validatePermission` / `validateSubmodelPermission`
-7. `routeTwoFactorMiddleware` (`requireRecentTwoFactor: true`) — runs `assertRecentTwoFactor` when declared (requires `forbid: { tokens: true }`), and emits `x-require-recent-two-factor: true` in OpenAPI
-8. `middleware` — route-specific post-authorization middleware
+6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validateAuthenticatedMiddleware` / `validatePermission` / `validateSubmodelPermission` (deferred create routes run `validateAuthenticatedMiddleware` here and `validateDeferredCreatePermission` in `makeController` after validation)
+7. `routeTwoFactorMiddleware` (`requireRecentTwoFactor: true`) — runs `assertRecentTwoFactor` when declared (requires `forbid: { tokens: true }`), and emits `x-require-recent-two-factor: true` in OpenAPI (on deferred creates, this runs before `makeController`'s post-validation create check)
+8. `middleware` — route-specific post-authorization middleware (refused at boot on deferred create routes by `validateDeferredCreateRoute`)
 
 ```typescript
 actionRoute({

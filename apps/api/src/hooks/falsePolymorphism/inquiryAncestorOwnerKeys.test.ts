@@ -16,7 +16,7 @@ import { mapKeys, upperFirst } from 'lodash-es';
 const sides = ['source', 'target'] as const;
 const other = { source: 'target', target: 'source' } as const;
 
-describe('an inquiry carries the owner keys of the record each side names (Aron, 2026-11-16)', () => {
+describe('an inquiry receives the ancestor owner keys of the record each side names (Aron, 2026-11-16)', () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
   });
@@ -72,7 +72,7 @@ describe('an inquiry carries the owner keys of the record each side names (Aron,
   };
 
   for (const side of sides) {
-    it(`${side}: a token of an organization's integration carries the token, the integration and the organization`, async () => {
+    it(`${side}: a token of an organization's integration receives the token, the integration and the organization`, async () => {
       const { organization, organizationIntegration, organizationToken } = await world();
       const inquiry = await inquiryOn(side, { model: 'Token', tokenId: organizationToken.id });
       expect(inquiry).toMatchObject({
@@ -84,7 +84,7 @@ describe('an inquiry carries the owner keys of the record each side names (Aron,
       });
     });
 
-    it(`${side}: a member's integration carries the organization and the user; a project carries its owner`, async () => {
+    it(`${side}: a member's integration injects the organization and the user; a project injects its owner`, async () => {
       const { organization, member, memberIntegration, project } = await world();
       expect(
         await inquiryOn(side, { model: 'Integration', integrationId: memberIntegration.id }),
@@ -160,10 +160,10 @@ describe('an inquiry carries the owner keys of the record each side names (Aron,
           .sort();
 
       for (const [view, { owner, holds }] of Object.entries(views)) {
-        const carried = await listed(
+        const listedNames = await listed(
           wherePolymorphicSideIsOneOf('Inquiry', `${side}Model`, [{ ownerKeys: owner }]),
         );
-        expect({ view, carried }).toEqual({ view, carried: [...holds].sort() });
+        expect({ view, listedNames }).toEqual({ view, listedNames: [...holds].sort() });
       }
     });
   }

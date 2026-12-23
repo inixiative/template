@@ -53,6 +53,7 @@ each word below has one meaning and every name uses it.
 | `register` | Adds something to a registry (a side effect) | `registerFactory`, `registerTestTracker` |
 | `define` | Declares a typed definition and returns it; registers nothing | `defineStream` |
 | `validate` | Throws when the input is wrong; never returns a problem | `validateWhereIsNotEmpty` |
+| `inject` | Writes derived columns onto a record in place | `injectAncestorOwnerKeys` |
 | `aToB` | Converts one shape to another | `stripeToUser` |
 | `read` | Route and controller names only | `organizationRead`, `readRoute` |
 | `resolve` | Picks one value from several sources by precedence | |
