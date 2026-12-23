@@ -20,7 +20,6 @@ import {
   createToken,
   createUser,
 } from '@template/db/test';
-import { toEntitlementInput } from '@template/permissions';
 import { app } from '#/app';
 import { inquiryRouter } from '#/modules/inquiry';
 import { meRouter } from '#/modules/me';
@@ -262,6 +261,41 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
     ).toBe(1);
   });
 
+  it('refuses an organization viewer sending to a member integration or an integration-owned token they cannot read', async () => {
+    const { entity: memberIntegration } = await createIntegration({
+      ownerModel: 'OrganizationUser',
+      organizationId: organization.id,
+      userId: admin.user.id,
+      role: 'viewer',
+    });
+    const { entity: orgIntegration } = await createIntegration({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      role: 'viewer',
+    });
+    const { entity: integrationToken } = await createToken(
+      { ownerModel: 'Integration', role: 'viewer' },
+      { integration: orgIntegration },
+    );
+    const { entity: plainViewerMember, context: plainViewerContext } = await createOrganizationUser(
+      { role: 'viewer' },
+      { organization },
+    );
+    const plainViewer = { user: plainViewerContext.user, member: plainViewerMember };
+
+    expect(
+      (
+        await ask(plainViewer, {
+          targetModel: 'Integration',
+          targetIntegrationId: memberIntegration.id,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await ask(plainViewer, { targetModel: 'Token', targetTokenId: integrationToken.id })).status,
+    ).toBe(403);
+  });
+
   it('injects ancestor owner keys before checking send on integration- and token-addressed inquiries', async () => {
     const { entity: ownerMember, context: ownerContext } = await createOrganizationUser(
       { role: 'owner' },
@@ -293,52 +327,31 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
       role: 'viewer',
     });
 
-    const { entity: plainViewerMember, context: plainViewerContext } = await createOrganizationUser(
-      { role: 'viewer' },
-      { organization },
+    const meOperateEntitlement = entitlementInputFor(
+      'db:User',
+      ['db:User', ownerMember.userId],
+      ['operate'],
     );
-    const plainViewer = { user: plainViewerContext.user, member: plainViewerMember };
-    expect(
-      (
-        await ask(plainViewer, {
-          targetModel: 'Integration',
-          targetIntegrationId: memberIntegration.id,
-        })
-      ).status,
-    ).toBe(403);
-    expect(
-      (await ask(plainViewer, { targetModel: 'Token', targetTokenId: integrationToken.id })).status,
-    ).toBe(403);
-
-    const meOperateEntitlement = toEntitlementInput({
-      resource: 'db:User',
-      anchor: { resource: 'db:User', id: ownerMember.userId },
-      actions: { operate: true },
-    });
-    const unentitledToken = await createKeyedToken(
+    const tokenWithoutSendEntitlement = await createKeyedToken(
       { ownerModel: 'User', role: null, entitlements: [meOperateEntitlement] },
       { user: ownerContext.user },
     );
-    const entitledToken = await createKeyedToken(
+    const tokenWithSendEntitlement = await createKeyedToken(
       {
         ownerModel: 'User',
         role: null,
         entitlements: [
           meOperateEntitlement,
-          toEntitlementInput({
-            resource: 'db:Inquiry',
-            anchor: {
-              resource: 'db:User',
-              id: ownerMember.userId,
-              path: 'sourceUser',
-            },
-            where: {
+          entitlementInputFor(
+            'db:Inquiry',
+            ['db:User', ownerMember.userId, 'sourceUser'],
+            ['send'],
+            {
               field: 'targetOrganizationId',
               operator: Operator.equals,
               value: organization.id,
             },
-            actions: { send: true },
-          }),
+          ),
         ],
       },
       { user: ownerContext.user },
@@ -360,7 +373,7 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
 
     expect(
       (
-        await askAsToken(unentitledToken.rawKey, {
+        await askAsToken(tokenWithoutSendEntitlement.rawKey, {
           targetModel: 'Integration',
           targetIntegrationId: memberIntegration.id,
         })
@@ -368,14 +381,14 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
     ).toBe(403);
     expect(
       (
-        await askAsToken(unentitledToken.rawKey, {
+        await askAsToken(tokenWithoutSendEntitlement.rawKey, {
           targetModel: 'Token',
           targetTokenId: integrationToken.id,
         })
       ).status,
     ).toBe(403);
 
-    const integrationResponse = await askAsToken(entitledToken.rawKey, {
+    const integrationResponse = await askAsToken(tokenWithSendEntitlement.rawKey, {
       targetModel: 'Integration',
       targetIntegrationId: memberIntegration.id,
     });
@@ -385,7 +398,7 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
       targetOrganizationId: organization.id,
     });
 
-    const tokenResponse = await askAsToken(entitledToken.rawKey, {
+    const tokenResponse = await askAsToken(tokenWithSendEntitlement.rawKey, {
       targetModel: 'Token',
       targetTokenId: integrationToken.id,
     });
@@ -396,7 +409,7 @@ describe('changeEntitlements: a request addressed to the record whose entitlemen
       targetOrganizationId: organization.id,
     });
 
-    const foreignForgedResponse = await askAsToken(entitledToken.rawKey, {
+    const foreignForgedResponse = await askAsToken(tokenWithSendEntitlement.rawKey, {
       targetModel: 'Integration',
       targetIntegrationId: foreignIntegration.id,
       targetOrganizationId: organization.id,
