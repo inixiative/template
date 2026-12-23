@@ -250,7 +250,7 @@ Eight deep-dive technical articles targeting senior/staff engineers. Each articl
 
 ## Article 8: From Prisma Schema to Type-Safe SDK — A Code Generation Pipeline That Actually Works
 
-**Hook:** Change a database column. The Zod schema updates. The OpenAPI spec updates. The TypeScript SDK updates. The mock handlers update. One source of truth, zero drift.
+**Hook:** Change a database column. The Zod schema updates. The OpenAPI spec updates. The TypeScript SDK updates. One source of truth, zero drift.
 
 **Outline:**
 

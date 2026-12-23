@@ -473,7 +473,7 @@ For enterprise customers requiring database-level isolation, a hybrid approach w
 ## 13. Developer Experience
 
 ### What the template provides
-Turborepo + Bun monorepo with 4 apps + 5 packages. Biome for linting/formatting (10-25x faster than ESLint+Prettier). Bun test runner with 93 test files. Test factories with Faker, auto-inferred relationships, and smart cleanup (only truncates modified tables). OpenAPI SDK auto-generation from route definitions. Prisma + Zod auto-generation from schema. Route tree generation. MSW handler auto-generation from SDK. Custom CI lint rules with their own pass/fail test fixtures. `<100ms` hot reload. Path aliases. React/Ink TUI init script with 13 setup tasks and prerequisite validation.
+Turborepo + Bun monorepo with 4 apps + 5 packages. Biome for linting/formatting (10-25x faster than ESLint+Prettier). Bun test runner with 93 test files. Test factories with Faker, auto-inferred relationships, and smart cleanup (only truncates modified tables). OpenAPI SDK auto-generation from route definitions. Prisma + Zod auto-generation from schema. Route tree generation. Custom CI lint rules with their own pass/fail test fixtures. `<100ms` hot reload. Path aliases. React/Ink TUI init script with 13 setup tasks and prerequisite validation.
 
 ### Comparison
 
@@ -570,7 +570,7 @@ These are the "invisible infrastructure" pieces that separate a maintained codeb
 ## 17. Frontend Architecture
 
 ### What the template provides
-React 19 + Vite 8 + TanStack Router (file-based, type-safe) + TanStack Query v5 + Zustand (6 slices) + shadcn. Three frontend apps sharing components from `packages/ui`. Declarative navigation with permission-based rendering. Context-aware routing with URL sync. Route guards. 20+ custom hooks. 13 shared pages. Optimistic mutations with rollback. WebSocket-driven cache invalidation (`useEventRefetch`). Per-space CSS theming for white-labeling. Error guidance categories in global toast system. Auto-generated API SDK + MSW mock handlers.
+React 19 + Vite 8 + TanStack Router (file-based, type-safe) + TanStack Query v5 + Zustand (6 slices) + shadcn. Three frontend apps sharing components from `packages/ui`. Declarative navigation with permission-based rendering. Context-aware routing with URL sync. Route guards. 20+ custom hooks. 13 shared pages. Optimistic mutations with rollback. WebSocket-driven cache invalidation (`useEventRefetch`). Per-space CSS theming for white-labeling. Error guidance categories in global toast system. Auto-generated API SDK.
 
 ### In progress (not yet production-grade)
 - **Form components** — React Hook Form + Zod is wired, but the primitive set (Checkbox, Radio, Switch, DatePicker, FormField/FormError/FormLabel) is still being filled in
