@@ -16,6 +16,7 @@ import {
 } from '@template/email/render/validateDependents';
 import type { EmailLens } from '@template/email/rules';
 import { validateNoCycle } from '@template/email/validations/validateNoCycle';
+import { indexBy } from '@template/shared/utils/indexBy';
 
 export type SaveEmailOptions = {
   lens?: EmailLens;
@@ -54,7 +55,7 @@ export const validatePendingComponents = async (
     validated.push({ ...component, expectations });
   }
 
-  const pendingBySlug = new Map(validated.map((component) => [component.slug, component]));
+  const pendingBySlug = indexBy(validated, (component) => component.slug);
   const { expandPending, expandPrevious } = makePendingComponentExpanders(pendingBySlug, ctx);
 
   return { components: validated, expandPending, expandPrevious };

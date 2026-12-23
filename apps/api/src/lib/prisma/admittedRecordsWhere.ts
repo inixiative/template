@@ -16,6 +16,7 @@ import {
 } from '@template/permissions/rebac';
 import { scopedTenantPermissionRules } from '@template/permissions/rebac/scopedTenantPermissionRules';
 import { LogScope, log } from '@template/shared/logger';
+import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
 import { isEmptyObject } from 'es-toolkit';
 import type { Context } from 'hono';
 import { pseudoRecordOfSubmodel } from '#/lib/permissions/pseudoRecordOfSubmodel';
@@ -47,8 +48,7 @@ export const fetchAdmittedRecordsWhere = async (
   const permix = c.get('permix');
   const rootModelName = toModelName(model);
   const rootResource = resourceOfModel(rootModelName);
-  const rootWhere =
-    options?.rootWhere && !isEmptyObject(options.rootWhere) ? options.rootWhere : undefined;
+  const rootWhere = undefinedIfEmpty(options?.rootWhere);
 
   let additionalRules: AdditionalRules | undefined;
   let rowRuleShapes: Record<string, readonly Record<string, ActionRule>[]> | undefined;

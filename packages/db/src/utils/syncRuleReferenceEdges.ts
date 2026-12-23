@@ -14,6 +14,7 @@ import {
 import type { ModelName } from '@template/db/utils/modelNames';
 import { polymorphicArmKeys } from '@template/db/utils/polymorphicArmKeys';
 import { type RuleReference, referenceKey } from '@template/shared/rules';
+import { indexBy } from '@template/shared/utils/indexBy';
 import type { ModelRow } from '@template/shared/utils/modelRow';
 
 export type RuleReferenceSource = ModelRow<ModelName>;
@@ -54,9 +55,10 @@ export const syncRuleReferenceEdges = async (
     ]) as Prisma.RuleReferenceWhereInput,
   })) as Edge[];
 
-  const referenced = new Map(references.map((ref) => [referenceKey(ref), ref]));
-  const held = new Map(
-    existing.filter((edge) => referenced.has(edgeKey(edge))).map((edge) => [edgeKey(edge), edge]),
+  const referenced = indexBy(references, referenceKey);
+  const held = indexBy(
+    existing.filter((edge) => referenced.has(edgeKey(edge))),
+    edgeKey,
   );
   const added = [...referenced.values()].filter((ref) => !held.has(referenceKey(ref)));
   const states = referenced.size

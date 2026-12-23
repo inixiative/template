@@ -8,6 +8,7 @@ import type { Condition } from '@inixiative/json-rules';
 import { db, type RuleReferenceRow, ruleReferences, ruleReferenceTargets } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
 import { type RuleHealth, type RuleIssue, referenceKey, ruleIssues } from '@template/shared/rules';
+import { indexBy } from '@template/shared/utils/indexBy';
 import { groupBy, keyBy, uniq } from 'es-toolkit';
 import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 
@@ -103,7 +104,7 @@ const referencedSegmentIds = (edges: RuleReferenceRow[]): string[] =>
 export const segmentRuleStates = async (
   segments: Segment[],
 ): Promise<Map<string, SegmentRuleState>> => {
-  const reached = new Map(segments.map((segment) => [segment.id, segment]));
+  const reached = indexBy(segments, (segment) => segment.id);
   const edges: Record<string, RuleReferenceRow[]> = {};
   let frontier = [...reached.keys()];
   while (frontier.length) {

@@ -5,7 +5,7 @@
  * @uses infrastructure:redis
  * @constructs childJobEnqueuer
  */
-import { isEmptyObject } from 'es-toolkit';
+import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
 import { enqueueJob } from '#/jobs/enqueue';
 import type { EnqueueChildJob, WorkerContext } from '#/jobs/types';
 import { validateChildJobHandler } from '#/jobs/validateChildJobHandler';
@@ -28,5 +28,5 @@ export const makeEnqueueChildJob =
       ...(parent && { parent, ignoreDependencyOnFailure: true }),
       ...(delay && { delay }),
     };
-    await enqueueJob(handlerName, payload, isEmptyObject(options) ? undefined : options);
+    await enqueueJob(handlerName, payload, undefinedIfEmpty(options));
   };

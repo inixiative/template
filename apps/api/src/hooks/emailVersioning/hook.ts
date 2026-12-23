@@ -41,6 +41,7 @@ import { recomputeAndStoreMissingComponentSlugs } from '@template/email/render';
 import { log } from '@template/shared/logger';
 import { ConcurrencyType } from '@template/shared/utils';
 import { castArray } from '@template/shared/utils/castArray';
+import { indexBy } from '@template/shared/utils/indexBy';
 import { isEqualValue } from '@template/shared/utils/isEqualValue';
 import { maskSensitiveAndOmitNoopFieldsForAudit } from '#/hooks/auditLog/utils';
 import {
@@ -76,7 +77,7 @@ const extractChanges = (options: HookOptions): Change[] => {
   const records = castArray(result);
   const previous = (options as HookOptions<VersionedRecord>).previous;
   if (Array.isArray(previous)) {
-    const byId = new Map(previous.map((p) => [p.id, p]));
+    const byId = indexBy(previous, (p) => p.id);
     return records.map((record) => ({ record, previous: byId.get(record.id) }));
   }
   return records.map((record) => ({ record, previous: previous ?? undefined }));

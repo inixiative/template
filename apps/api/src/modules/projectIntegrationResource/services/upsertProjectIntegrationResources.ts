@@ -7,6 +7,7 @@
 import { db, type Prisma } from '@template/db';
 import type { Integration, ProjectIntegration } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions/client';
+import { indexBy } from '@template/shared/utils/indexBy';
 import { makeError } from '#/lib/errors';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 import type { ProjectIntegrationResourceUpsertInput } from '#/modules/integration/schemas/integrationProjectIntegrationSchemas';
@@ -63,9 +64,7 @@ export const upsertProjectIntegrationResources = async (
     });
 
     const foundResourceIds = new Set(resources.map((resource) => resource.id));
-    const existingByResourceId = new Map(
-      existingRows.map((row) => [row.integrationResourceId, row]),
-    );
+    const existingByResourceId = indexBy(existingRows, (row) => row.integrationResourceId);
     let liveIdentityResourceId: string | null = liveIdentity?.integrationResourceId ?? null;
 
     const updateToNonIdentityIds: string[] = [];

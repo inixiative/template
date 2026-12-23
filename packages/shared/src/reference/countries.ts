@@ -4,6 +4,7 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { indexBy } from '@template/shared/utils/indexBy';
 import { z } from 'zod';
 
 // ISO-3166-1 alpha-2 country codes with English short name + ITU calling code.
@@ -270,9 +271,7 @@ export type Country = (typeof COUNTRIES)[number];
 export type CountryCode = Country['code'];
 
 export const COUNTRY_CODES = COUNTRIES.map((c) => c.code) as readonly CountryCode[];
-export const countryByCode: ReadonlyMap<CountryCode, Country> = new Map(
-  COUNTRIES.map((c) => [c.code, c]),
-);
+export const countryByCode: ReadonlyMap<CountryCode, Country> = indexBy(COUNTRIES, (c) => c.code);
 
 export const CountryCodeSchema = z.enum(COUNTRY_CODES as readonly [CountryCode, ...CountryCode[]]);
 

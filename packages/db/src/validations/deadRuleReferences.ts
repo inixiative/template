@@ -9,7 +9,7 @@ import { db } from '@template/db/client';
 import { hasDeletedAt } from '@template/db/utils/fieldMetadata';
 import { sourceQueryValues } from '@template/db/utils/sourceQueryValues';
 import { type RuleLens, type RuleReference, referenceKey } from '@template/shared/rules';
-import { uniq } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 
 export type ReferenceScope = { lens: RuleLens; references: RuleReference[] };
 
@@ -56,7 +56,7 @@ export const deadRuleReferences = async (
       dead.set(referenceKey(reference), { ...reference, state: 'missing' });
   for (const { lens, references: scopeReferences } of scopes)
     for (const [model, group] of Map.groupBy(scopeReferences, (item) => item.model)) {
-      const ids = uniq(group.map((item) => item.id));
+      const ids = uniqMap(group, (item) => item.id);
       const inScope = await ownerScopeIds(lens, model, ids);
       const deletedAt = await deletedAtById(model, ids);
       for (const id of ids) {

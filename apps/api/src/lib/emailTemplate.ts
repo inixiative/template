@@ -26,7 +26,7 @@ import {
 } from '@template/email/render';
 import { type EmailLens, narrowVariables } from '@template/email/rules';
 import { LogScope, log } from '@template/shared/logger';
-import { uniq } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import { fetchReferenceKeysExcludingDegradedSegments } from '#/lib/email/fetchReferenceKeysExcludingDegradedSegments';
 import { renderForRecipient } from '#/lib/email/renderForRecipient';
 
@@ -89,7 +89,7 @@ const renderComposed = (
 };
 
 const describe = (issues: RenderIssue[]): string =>
-  uniq(issues.map((issue) => issue.detail)).join('; ');
+  uniqMap(issues, (issue) => issue.detail).join('; ');
 
 export type RenderPolicy = { onIssue: RenderIssuePolicy; substitute?: string };
 

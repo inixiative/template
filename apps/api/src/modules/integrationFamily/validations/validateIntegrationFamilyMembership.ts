@@ -13,7 +13,7 @@ import {
 } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
 import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
-import { uniq } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
@@ -71,7 +71,7 @@ export const validateIntegrationFamilyMembership = async (
 
   const familiesById = await fetchRowsById<IntegrationFamily>(
     'IntegrationFamily',
-    uniq(members.map(({ integrationFamilyId }) => integrationFamilyId)),
+    uniqMap(members, ({ integrationFamilyId }) => integrationFamilyId),
     familySelect,
   );
 

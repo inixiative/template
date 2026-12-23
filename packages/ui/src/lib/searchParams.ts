@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { isEmptyObject } from 'es-toolkit';
+import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
 
 export type SearchInput = string | URLSearchParams | Record<string, unknown> | null | undefined;
 
@@ -54,7 +54,7 @@ export const pickSearchParams = (
     }
   }
 
-  return isEmptyObject(picked) ? undefined : picked;
+  return undefinedIfEmpty(picked);
 };
 
 export const buildPathWithSearch = (

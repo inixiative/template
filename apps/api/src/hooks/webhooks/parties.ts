@@ -17,6 +17,7 @@ import {
   wherePolymorphicSideIsOneOf,
 } from '@template/db';
 import type { WebhookModel } from '@template/db/generated/client/client';
+import { mapGroups } from '@template/shared/utils/mapGroups';
 import type { ModelRow } from '@template/shared/utils/modelRow';
 import { groupBy, keyBy, mapValues, mergeWith } from 'es-toolkit';
 
@@ -108,9 +109,10 @@ export const fetchWebhookPartiesByRow = async (
   );
   if (refs.length === 0 || rows.length === 0) return [];
   return Promise.all(
-    Array.from(
-      Map.groupBy(refs, (item) => item.model),
-      async ([webhookModel, modelRefs]): Promise<[WebhookModel, Record<string, Party[]>]> => {
+    mapGroups(
+      refs,
+      (item) => item.model,
+      async (modelRefs, webhookModel): Promise<[WebhookModel, Record<string, Party[]>]> => {
         const partyMaps = await Promise.all(
           modelRefs.map((ref) => fetchWebhookPartiesThroughRelation(ref, rows)),
         );

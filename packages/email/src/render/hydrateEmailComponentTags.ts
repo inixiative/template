@@ -4,14 +4,13 @@
  * @partOf feature:email
  * @uses none
  */
-
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
 import { serializeNodesToMjml } from '@template/email/render/decompose';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
 import type { ComponentNode, Node, SlotNode } from '@template/email/render/nodes';
 import { parseBlocks } from '@template/email/render/parseBlocks';
 import type { OwnerScope, RenderObserver } from '@template/email/render/types';
-import { uniq } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 
 export type ResolveHydrateBodies = (slugs: string[]) => Promise<Record<string, string | undefined>>;
 
@@ -49,10 +48,9 @@ const hydrateNodes = async (
   path: string[],
   observer?: RenderObserver,
 ): Promise<Node[]> => {
-  const slugs = uniq(
-    nodes
-      .filter((node): node is ComponentNode => node.type === 'component')
-      .map((node) => node.slug),
+  const slugs = uniqMap(
+    nodes.filter((node): node is ComponentNode => node.type === 'component'),
+    (node) => node.slug,
   );
   const bodies = slugs.length ? await resolve(slugs) : {};
 

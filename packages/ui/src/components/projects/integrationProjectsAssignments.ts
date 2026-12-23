@@ -6,6 +6,7 @@
  */
 import type { IntegrationCreateManyProjectIntegrationsData } from '@template/sdk';
 import type { ProjectResourceSpec } from '@template/shared/integrations/projectResourceSpecs';
+import { mapGroups } from '@template/shared/utils/mapGroups';
 import type { ProjectRecord } from '@template/ui/lib/projectContextQueries';
 import { compact, groupBy, isPlainObject } from 'es-toolkit';
 
@@ -330,9 +331,10 @@ const buildNewProjectEntries = (
 const buildExistingProjectEntries = (
   updates: readonly ExistingProjectResourceUpdate[],
 ): IntegrationCreateManyProjectIntegrationsData['body'] =>
-  Array.from(
-    Map.groupBy(updates, (item) => item.projectId),
-    ([projectId, projectIntegrationResources]) => ({
+  mapGroups(
+    updates,
+    (item) => item.projectId,
+    (projectIntegrationResources, projectId) => ({
       projectId,
       projectIntegrationResources: projectIntegrationResources.map(
         ({ integrationResourceId, isIdentity }) => ({

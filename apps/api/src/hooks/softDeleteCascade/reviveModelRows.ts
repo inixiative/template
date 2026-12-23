@@ -9,7 +9,8 @@ import { andWhere } from '@inixiative/json-rules';
 import { db, type SingletonOnReviveRule, singletonOnReviveRule } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
-import { chunk, pick, uniq, uniqBy } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
+import { chunk, pick, uniqBy } from 'es-toolkit';
 import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import { type CascadeRow, tupleKey } from '#/hooks/softDeleteCascade/fkWhere';
 
@@ -44,7 +45,7 @@ const fetchCollidingSingletonIds = async (
   const notDeletedSingletons: CascadeRow[] = [];
   const [singleScope] = rule.scopeFields;
   if (rule.scopeFields.length === 1 && singleScope) {
-    const sortedValues = uniq(candidates.map((row) => row[singleScope])).sort((a, b) =>
+    const sortedValues = uniqMap(candidates, (row) => row[singleScope]).sort((a, b) =>
       String(a).localeCompare(String(b)),
     );
     for (const batch of chunk(sortedValues, HOOK_FETCH_CHUNK_SIZE)) {

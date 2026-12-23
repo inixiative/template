@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
 import { currentLocation } from '@template/ui/lib/currentLocation';
 import { pickSearchParams, searchParamValue } from '@template/ui/lib/searchParams';
 import type { AppStore } from '@template/ui/store/types';
@@ -23,7 +24,7 @@ const searchKeptFromCurrentSearch = (
     params.forEach((value, key) => {
       search[key] = value;
     });
-    return isEmptyObject(search) ? undefined : search;
+    return undefinedIfEmpty(search);
   }
 
   const preservedContext =
@@ -58,7 +59,7 @@ const mergeSearch = (
   right?: Record<string, string>,
 ): Record<string, string> | undefined => {
   const merged = { ...(left || {}), ...(right || {}) };
-  return isEmptyObject(merged) ? undefined : merged;
+  return undefinedIfEmpty(merged);
 };
 
 export const createNavigationSlice: StateCreator<AppStore, [], [], NavigationSlice> = (

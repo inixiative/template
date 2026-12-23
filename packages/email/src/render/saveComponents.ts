@@ -14,6 +14,7 @@ import type { EmailLens } from '@template/email/rules/emailLens';
 import { assertNoDuplicateExposedSlots } from '@template/email/validations/assertNoDuplicateExposedSlots';
 import { validateConditions } from '@template/email/validations/validateConditions';
 import { validateMjml } from '@template/email/validations/validateMjml';
+import { indexBy } from '@template/shared/utils/indexBy';
 
 const componentValidationDocuments = (mjml: string): string[] => [
   `<mjml><mj-body>${mjml}</mj-body></mjml>`,
@@ -53,7 +54,7 @@ const validateComponentMjml = async (mjml: string): Promise<void> => {
 };
 
 const depthFirstOrder = (inputs: EmailComponent[]): EmailComponent[] => {
-  const bySlug = new Map(inputs.map((c) => [c.slug, c]));
+  const bySlug = indexBy(inputs, (c) => c.slug);
   const visited = new Set<string>();
   const ordered: EmailComponent[] = [];
 
