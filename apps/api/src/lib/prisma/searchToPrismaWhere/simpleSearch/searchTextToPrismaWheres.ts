@@ -8,8 +8,8 @@ import { fieldAtPath } from '@inixiative/field-map';
 import type { ModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { makeError } from '#/lib/errors';
-import { nestPrismaOperatorsUnderPath } from '#/lib/prisma/searchToPrismaWhere/broadSearch/nestPrismaOperatorsUnderPath';
-import { searchWordToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/broadSearch/searchWordToPrismaOperators';
+import { nestPrismaOperatorsUnderPath } from '#/lib/prisma/searchToPrismaWhere/simpleSearch/nestPrismaOperatorsUnderPath';
+import { searchWordToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/simpleSearch/searchWordToPrismaOperators';
 import type { PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 
 export const searchTextToPrismaWheres = ({

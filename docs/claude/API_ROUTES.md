@@ -178,7 +178,7 @@ A lens narrowing can declare a `where` in three places, and they assert three di
 ### How pagination applies them
 
 - **Root clauses**: compiled in `applyFilterLensWheresToPrismaWhere` and ANDed into the query unconditionally — superadmin included. Lens narrowing is authorization shape, not a visibility preference.
-- **Non-root clauses**: `applyFilterLensWheresToPrismaWhere` compiles each once, keyed by dotted path, then walks the fully composed where (caller base where + specific search + broad search). Wherever the query traverses a relation, the clause folds in with operator-aware semantics: ANDed inside `some`/`none`/`is` and bare to-one nesting; into `every` by implication (an out-of-scope row must never fail it); as a fail-closed `is` sibling on bare `isNot`. A relation the query never touches contributes nothing — the lens where doesn't add joins, it colors the joins the query already makes.
+- **Non-root clauses**: `applyFilterLensWheresToPrismaWhere` compiles each once, keyed by dotted path, then walks the fully composed where (caller base where + advanced search + simple search). Wherever the query traverses a relation, the clause folds in with operator-aware semantics: ANDed inside `some`/`none`/`is` and bare to-one nesting; into `every` by implication (an out-of-scope row must never fail it); as a fail-closed `is` sibling on bare `isNot`. A relation the query never touches contributes nothing — the lens where doesn't add joins, it colors the joins the query already makes.
 - **Soft-delete scope** is not paginate's job: the db client's soft-delete extension scopes the final query, its include/select trees and the lens count plans. It is visibility, not authorization, and the endpoint decides it — superadmin endpoints (the admin router) run unscoped; every other route is scoped to not-deleted rows for every caller, superadmin included.
 
 One line: **root where = who's in the list; relation where = what you see when you look sideways from a row; model where = the same, declared once per model instead of once per edge.**
@@ -489,7 +489,7 @@ If you need relation data, pass `include` in the options first. In many cases th
 - Reads `filterLens` from route context (set by middleware) — used for picks-based whitelist + server-side where
 - Reads `orderBy` from query and parses it
 - Appends `{ id: desc }` as stable pagination tiebreaker
-- Calls `searchToPrismaWhere` for the broad search (`search`) and the specific search (`searchFields`)
+- Calls `searchToPrismaWhere` for the simple search (`search`) and the advanced search (`searchFields`)
 
 **Stable pagination**: `paginate()` automatically appends `{ id: desc }` as a tiebreaker if no `id` ordering is specified. This ensures consistent results across pages when sorting by non-unique fields (e.g., `name`). Since IDs are UUIDv7 (time-sortable), this also provides chronological ordering as a fallback.
 
@@ -500,18 +500,18 @@ If you need relation data, pass `include` in the options first. In many cases th
 
 List endpoints support search via query parameters. Define a `filterLens` on the route and search schemas are auto-injected for the SDK / OpenAPI surface.
 
-**Broad search** — every word looked for across the lens's searchable fields by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. Non-text fields are skipped.
+**Simple search** — every word looked for across the lens's searchable fields by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. Non-text fields are skipped.
 ```
 GET /api/v1/organizations?search=acme
 ```
 
-**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the broad search to a subset:
+**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the simple search to a subset:
 ```typescript
 const { data, pagination } = await paginate(c, db.user, { searchPaths: ['name', 'email'] });
 ```
-`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables broad search. Explicit `searchFields` still reach every searchable path.
+`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables simple search. Explicit `searchFields` still reach every searchable path.
 
-**Specific search** — bracket notation per field:
+**Advanced search** — bracket notation per field:
 ```
 GET /api/v1/organizations?searchFields[name]=acme&searchFields[slug]=corp
 ```
@@ -731,7 +731,7 @@ The API parses bracket notation in query strings into nested objects on demand p
 **Implementation:** `apps/api/src/lib/utils/parseBracketNotation.ts` and `apps/api/src/lib/context/searchFieldsFromContext.ts`.
 
 **Use cases:**
-- `searchFields[name]=value` for field-specific search
+- `searchFields[name]=value` for an advanced search
 - `filters[status]=active` for complex filtering (future)
 - Any custom bracket notation your API needs
 

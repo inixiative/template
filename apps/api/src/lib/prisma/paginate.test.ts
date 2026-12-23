@@ -166,7 +166,7 @@ describe('paginate — searchPaths', () => {
     root: { picks: ['name', 'email'], relations: { tokens: { picks: ['name'] } } },
   };
 
-  it('narrows a broad search to the paths the route names', async () => {
+  it('narrows a simple search to the paths the route names', async () => {
     const captured: Captured = {};
     await paginate(paginateContext(lens, { search: 'acme' }), capturingDelegate(captured), {
       searchPaths: ['name'],

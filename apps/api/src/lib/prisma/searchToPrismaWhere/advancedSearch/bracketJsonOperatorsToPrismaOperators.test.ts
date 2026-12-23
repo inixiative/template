@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Prisma } from '@template/db';
-import { bracketJsonOperatorsToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketJsonOperatorsToPrismaOperators';
+import { bracketJsonOperatorsToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/bracketJsonOperatorsToPrismaOperators';
 
 describe('bracketJsonOperatorsToPrismaOperators (Postgres)', () => {
   it('passes value operators through', () => {

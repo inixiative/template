@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { coerceValueForField } from '#/lib/prisma/searchToPrismaWhere/specificSearch/coerceValueForField';
-import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/specificSearch/coerceValueToScalarType';
+import { coerceValueForField } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/coerceValueForField';
+import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/coerceValueToScalarType';
 import { enumField, scalarField } from '#tests/utils/modelFields';
 
 describe('coerceValueForField', () => {

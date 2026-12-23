@@ -9,12 +9,12 @@ import { isBracketFieldReference } from '@template/shared/bracketQuery';
 import { castArray, mapValues, some } from 'lodash-es';
 import { makeError } from '#/lib/errors';
 import type { OperatorFieldFilterCapability } from '#/lib/prisma/fieldFilterCapability';
-import { bracketFieldReferenceToPrismaFieldReference } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketFieldReferenceToPrismaFieldReference';
-import { coerceValueForField } from '#/lib/prisma/searchToPrismaWhere/specificSearch/coerceValueForField';
-import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/specificSearch/coerceValueToScalarType';
-import { escapeLikePatternIfOperatorUsesLike } from '#/lib/prisma/searchToPrismaWhere/specificSearch/escapeLikePatternIfOperatorUsesLike';
-import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/specificSearch/fieldTypeLabel';
-import { fuzzyTermToRawWhereLeaf } from '#/lib/prisma/searchToPrismaWhere/specificSearch/fuzzyTermToRawWhereLeaf';
+import { bracketFieldReferenceToPrismaFieldReference } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/bracketFieldReferenceToPrismaFieldReference';
+import { coerceValueForField } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/coerceValueForField';
+import { coerceValueToScalarType } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/coerceValueToScalarType';
+import { escapeLikePatternIfOperatorUsesLike } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/escapeLikePatternIfOperatorUsesLike';
+import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/fieldTypeLabel';
+import { fuzzyTermToRawWhereLeaf } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/fuzzyTermToRawWhereLeaf';
 import type {
   BracketQueryContext,
   PrismaOperators,

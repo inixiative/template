@@ -14,10 +14,10 @@ import {
   type FieldFilterCapability,
   fieldFilterCapability,
 } from '#/lib/prisma/fieldFilterCapability';
-import { bracketJsonOperatorsToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketJsonOperatorsToPrismaOperators';
-import { bracketOperatorsToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketOperatorsToPrismaOperators';
-import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/specificSearch/fieldTypeLabel';
-import { prismaOperatorsToWheresPrismaAccepts } from '#/lib/prisma/searchToPrismaWhere/specificSearch/prismaOperatorsToWheresPrismaAccepts';
+import { bracketJsonOperatorsToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/bracketJsonOperatorsToPrismaOperators';
+import { bracketOperatorsToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/bracketOperatorsToPrismaOperators';
+import { fieldTypeLabel } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/fieldTypeLabel';
+import { prismaOperatorsToWheresPrismaAccepts } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/prismaOperatorsToWheresPrismaAccepts';
 import type {
   BracketQueryContext,
   PrismaWhere,

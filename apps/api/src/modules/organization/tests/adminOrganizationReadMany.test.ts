@@ -101,7 +101,7 @@ describe('GET /api/admin/organization', () => {
     expect(data.some((org) => org.id === orgA.id)).toBe(false);
   });
 
-  it('filters by a specific search on one field', async () => {
+  it('filters by an advanced search on one field', async () => {
     const response = await fetch(get('/api/admin/organization?searchFields[name]=Banana'));
     const { data } = await parseSuccessBody<ReadManyResponse>(response);
 

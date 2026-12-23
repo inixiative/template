@@ -187,15 +187,15 @@ The helpers should make the `search` vs `searchFields` distinction explicit:
 - `search` (combined mode): one search box, API ORs `contains` across all `searchableFields`
 - `searchFields[field][operator]=value` (field mode): per-field targeted filtering
 
-### Step 8: Fix relation path handling in combined search (BACKEND BUG)
+### Step 8: Fix relation path handling in simple search (BACKEND BUG)
 
-**Problem:** `searchable()` produces flat paths like `organizationUsers.role` for one-to-many relations. But `searchToPrismaWhere` in combined search mode calls `buildNestedPath(field, { contains: search })` which produces `{ organizationUsers: { role: { contains: ... } } }`. Prisma rejects this because `organizationUsers` is an array relation — it needs `{ organizationUsers: { some: { role: { contains: ... } } } }`.
+**Problem:** `searchable()` produces flat paths like `organizationUsers.role` for one-to-many relations. But `searchToPrismaWhere` in simple search mode calls `buildNestedPath(field, { contains: search })` which produces `{ organizationUsers: { role: { contains: ... } } }`. Prisma rejects this because `organizationUsers` is an array relation — it needs `{ organizationUsers: { some: { role: { contains: ... } } } }`.
 
 **Why it hasn't broken yet:** No `searchable()` config in the codebase currently includes relation paths. The inquiry searchable fields are all flat scalars. But the `searchable()` helper and its test suite explicitly support relation paths (e.g. `organizationUsers.user.name`), so this is a latent bug that will surface as soon as someone adds a relation path to a searchable config.
 
 **Real use case:** Searching inquiries by the source user's email, the org's name, or the space's name. These are all relation paths through one-to-many joins.
 
-**Design constraint:** Combined search (`search` param) should only support fields that are directly pathable without relation operators — flat scalars and many-to-one relations (e.g. `sourceUser.email` where `sourceUser` is a belongs-to). One-to-many relations (e.g. `organizationUsers.role` where `organizationUsers` is a has-many) require `some`/`every`/`none` and must use `searchFields` mode instead. `searchable()` should validate this at config time and reject one-to-many paths, or separate them into a `searchFields`-only list.
+**Design constraint:** Simple search (`search` param) should only support fields that are directly pathable without relation operators — flat scalars and many-to-one relations (e.g. `sourceUser.email` where `sourceUser` is a belongs-to). One-to-many relations (e.g. `organizationUsers.role` where `organizationUsers` is a has-many) require `some`/`every`/`none` and must use `searchFields` mode instead. `searchable()` should validate this at config time and reject one-to-many paths, or separate them into a `searchFields`-only list.
 
 **Fix (backend):** `buildNestedPath` needs to be relation-aware. When a path segment corresponds to a one-to-many relation in the Prisma schema, inject `some` automatically. This requires either:
 - (a) Passing the Prisma runtime data model to `buildNestedPath` so it can detect relation types, or

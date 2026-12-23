@@ -8,10 +8,10 @@ import { andWhere } from '@inixiative/json-rules';
 import { type ModelName, toModelName } from '@template/db';
 import { isCombinator } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
-import { combinatorQueryToBracketQueries } from '#/lib/prisma/searchToPrismaWhere/specificSearch/combinatorQueryToBracketQueries';
-import { fieldQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/specificSearch/fieldQueryToPrismaWheres';
-import { relationQueryToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere/specificSearch/relationQueryToPrismaWhere';
-import { searchableFieldOrThrow } from '#/lib/prisma/searchToPrismaWhere/specificSearch/searchableFieldOrThrow';
+import { combinatorQueryToBracketQueries } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/combinatorQueryToBracketQueries';
+import { fieldQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/fieldQueryToPrismaWheres';
+import { relationQueryToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/relationQueryToPrismaWhere';
+import { searchableFieldOrThrow } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/searchableFieldOrThrow';
 import type { BracketQueryContext, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 

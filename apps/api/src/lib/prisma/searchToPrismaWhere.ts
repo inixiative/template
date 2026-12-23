@@ -9,8 +9,8 @@ import { toModelName } from '@template/db';
 import { searchablePaths } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import { memoize } from 'lodash-es';
-import { searchTextToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/broadSearch/searchTextToPrismaWheres';
-import { bracketQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/specificSearch/bracketQueryToPrismaWheres';
+import { bracketQueryToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/bracketQueryToPrismaWheres';
+import { searchTextToPrismaWheres } from '#/lib/prisma/searchToPrismaWhere/simpleSearch/searchTextToPrismaWheres';
 import type { BracketQueryContext, PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 

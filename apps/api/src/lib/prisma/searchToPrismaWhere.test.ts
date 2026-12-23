@@ -791,7 +791,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('leaves a specific search every searchable path, relations included', () => {
+    it('leaves an advanced search every searchable path, relations included', () => {
       const result = searchToPrismaWhere({
         filterLens: WITH_TO_MANY,
         search: 'greg',
@@ -806,7 +806,7 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('an empty searchPaths disables broad search entirely', () => {
+    it('an empty searchPaths disables simple search entirely', () => {
       expect(
         searchToPrismaWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: [] }),
       ).toEqual({});

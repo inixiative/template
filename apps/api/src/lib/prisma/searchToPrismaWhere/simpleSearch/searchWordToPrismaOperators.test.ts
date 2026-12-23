@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { searchWordToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/broadSearch/searchWordToPrismaOperators';
+import { searchWordToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/simpleSearch/searchWordToPrismaOperators';
 import { enumField, relationField, scalarField } from '#tests/utils/modelFields';
 
 describe('searchWordToPrismaOperators', () => {

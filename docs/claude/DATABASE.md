@@ -712,7 +712,7 @@ Located in `apps/api/src/lib/prisma/`.
 
 ### searchToPrismaWhere
 
-`searchToPrismaWhere` (`apps/api/src/lib/prisma/searchToPrismaWhere.ts`) turns a list request's search into one Prisma `where`: the broad search (`?search=`) and the specific search (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
+`searchToPrismaWhere` (`apps/api/src/lib/prisma/searchToPrismaWhere.ts`) turns a list request's search into one Prisma `where`: the simple search (`?search=`) and the advanced search (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
 
 ```typescript
 searchToPrismaWhere({
@@ -729,8 +729,8 @@ searchToPrismaWhere({
 
 There are two kinds of search, each with its own folder in `searchToPrismaWhere/`:
 
-- **Broad search** (`?search=phil smith`): look for each word in every searchable field.
-- **Specific search** (`?searchFields[name][contains]=phil`): ask for this operator on this field.
+- **Simple search** (`?search=phil smith`): look for each word in every searchable field.
+- **Advanced search** (`?searchFields[name][contains]=phil`): ask for this operator on this field.
 
 Three words name the pieces:
 
@@ -742,7 +742,7 @@ Three words name the pieces:
 
 `aToPrismaB` takes a piece of the request and returns the matching piece of Prisma. `PrismaOperators` and `PrismaWhere` are types.
 
-`broadSearch/`:
+`simpleSearch/`:
 
 | Step | Job |
 |---|---|
@@ -750,7 +750,7 @@ Three words name the pieces:
 | `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
 | `nestPrismaOperatorsUnderPath` | Puts those operators at `organization.name`, crossing a to-many relation with `some`. |
 
-`specificSearch/`:
+`advancedSearch/`:
 
 | Step | Job |
 |---|---|
@@ -780,7 +780,7 @@ What Prisma refuses in one object, and what is sent instead:
 | two operators on a list field | `[{ tags: { has: 'a' } }, { tags: { hasSome: ['b', 'c'] } }]` |
 
 - Every mistake in the request is a 400.
-- `orNullFields` lists fields where a specific search also lets NULL through (an inquiry that never expires passes `expiresAt[gte]`).
+- `orNullFields` lists fields where an advanced search also lets NULL through (an inquiry that never expires passes `expiresAt[gte]`).
 - The lens's own `where` clauses are not applied here: `applyFilterLensWheresToPrismaWhere` adds them to the finished query.
 
 ### Soft-delete read scoping
