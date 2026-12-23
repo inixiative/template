@@ -328,7 +328,36 @@ describe('emailComponent routes, nested components, hydrated reads, and delete i
         )
       ).status,
     ).toBe(200);
-    expect(await testDb.emailComponent.count({ where: { slug: campaignSlug } })).toBe(1);
+    const createdCampaign = await testDb.emailComponent.findFirstOrThrow({
+      where: { slug: campaignSlug },
+    });
+
+    // Modifying the now-live campaign component requires manage (403); once soft-deleted, reviving it inline checks create (200).
+    expect(
+      (
+        await scopedFetch(
+          patch(`/api/v1/emailComponent/${outer.id}`, {
+            mjml: `<mj-text>Outer</mj-text>{{#component:${campaignSlug}}}<mj-text>Edited</mj-text>{{/component:${campaignSlug}}}`,
+          }),
+        )
+      ).status,
+    ).toBe(403);
+    expect((await adminFetch(del(`/api/v1/emailComponent/${createdCampaign.id}`))).status).toBe(
+      204,
+    );
+    expect(
+      (
+        await scopedFetch(
+          patch(`/api/v1/emailComponent/${outer.id}`, {
+            mjml: `<mj-text>Outer</mj-text>{{#component:${campaignSlug}}}<mj-text>Revived</mj-text>{{/component:${campaignSlug}}}`,
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await testDb.emailComponent.findFirstOrThrow({ where: { slug: campaignSlug } })).id,
+    ).toBe(createdCampaign.id);
+
     expect(
       (
         await scopedFetch(

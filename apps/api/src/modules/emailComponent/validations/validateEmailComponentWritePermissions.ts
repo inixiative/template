@@ -16,14 +16,12 @@ export const validateEmailComponentWritePermissions = async (
   components: readonly Pick<EmailComponent, 'slug' | 'locale'>[],
 ): Promise<void> => {
   for (const component of components) {
-    const existing = await db.withDeleted(() =>
-      db.emailComponent.findFirst({
-        where: {
-          slug: component.slug,
-          ...ownerWhere('EmailComponent', { ...owner, locale: component.locale }),
-        },
-      }),
-    );
+    const existing = await db.emailComponent.findFirst({
+      where: {
+        slug: component.slug,
+        ...ownerWhere('EmailComponent', { ...owner, locale: component.locale }),
+      },
+    });
     await validateRecordPermission(
       permix,
       'emailComponent',
