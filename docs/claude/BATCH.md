@@ -93,6 +93,8 @@ console.log(data.summary.status); // 'success' | 'partialSuccess' | 'failed'
 console.log(data.batch);           // Array of round results
 ```
 
+A request's own `headers` replace the shared ones, whatever the case of either name. Every request is sent as JSON.
+
 **Response Structure:**
 ```typescript
 {
