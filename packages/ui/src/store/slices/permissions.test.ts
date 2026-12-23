@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import type { MeReadResponses } from '@template/sdk';
 import { useAppStore } from '@template/ui/store';
+import { act, cleanup, renderHook } from '@testing-library/react';
 
 type UserWithRelations = MeReadResponses[200]['data'];
 
@@ -33,6 +34,7 @@ const can: ReturnType<typeof useAppStore.getState>['permissions']['check'] = (..
 
 describe('permissions slice', () => {
   afterEach(() => {
+    cleanup();
     useAppStore.getState().permissions.clear();
   });
 
@@ -64,6 +66,25 @@ describe('permissions slice', () => {
     await installFor({});
 
     expect(can('organization', organization, 'read')).toBe(false);
+  });
+
+  it('a superadmin who spoofs a user holds only what that user holds', async () => {
+    await installFor({ platformRole: 'superadmin' });
+    await installFor(organizationMember('viewer'));
+
+    expect(useAppStore.getState().permissions.permix.isSuperadmin()).toBe(false);
+    expect(can('organization', organization, 'read')).toBe(true);
+    expect(can('organization', organization, 'manage')).toBe(false);
+  });
+
+  it('a mounted component sees the permissions installed after it rendered', async () => {
+    const { result } = renderHook(() =>
+      useAppStore((state) => state.permissions).check('organization', organization, 'own'),
+    );
+    expect(result.current).toBe(false);
+
+    await act(() => installFor(organizationMember('owner')));
+    expect(result.current).toBe(true);
   });
 
   it('clear leaves nothing granted', async () => {
