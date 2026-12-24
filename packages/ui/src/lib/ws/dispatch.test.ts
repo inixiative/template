@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { organizationReadManyUsersQueryKey } from '@template/sdk';
 import { type ChannelKeyInput, STREAM_DEFINITIONS, type WSEvent } from '@template/shared/ws';
 import { dataStreamQueryKey } from '@template/ui/lib/ws/dataStreamQueryKey';
 import { dispatchMessage } from '@template/ui/lib/ws/dispatch';
@@ -45,6 +46,18 @@ describe('dispatchMessage', () => {
 
     expect(qc().getQueryState(a)?.isInvalidated).toBe(true);
     expect(qc().getQueryState(b)?.isInvalidated).toBe(true);
+    expect(qc().getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
+  it("a changed member list refreshes every cached page of that organization's list only", async () => {
+    const pageOf = (id: string, page: number) => [
+      ...organizationReadManyUsersQueryKey({ path: { id }, query: { page } }),
+    ];
+    const [first, second, other] = [pageOf('a', 1), pageOf('a', 2), pageOf('b', 1)];
+    for (const queryKey of [first, second, other]) await prime(queryKey);
+    dispatch(refetchEvent({ _id: 'organizationReadManyUsers', path: { id: 'a' } }));
+    expect(qc().getQueryState(first)?.isInvalidated).toBe(true);
+    expect(qc().getQueryState(second)?.isInvalidated).toBe(true);
     expect(qc().getQueryState(other)?.isInvalidated).toBe(false);
   });
 

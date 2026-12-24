@@ -25,6 +25,7 @@ describe('ws subscribe probe (real app)', () => {
   let targetUser: User;
   let adminBearer: { authorization: string };
   let inquiryId: string;
+  let organizationId: string;
   let organizationBearer: { authorization: string };
 
   beforeEach(async () => {
@@ -32,6 +33,7 @@ describe('ws subscribe probe (real app)', () => {
     adminBearer = { authorization: (await createBearerToken(superadmin)).authorization };
 
     const { entity: sourceOrganization } = await createOrganization();
+    organizationId = sourceOrganization.id;
     ({ entity: targetUser } = await createUser());
     const { entity: inquiry } = await createInquiry({
       type: InquiryType.inviteOrganizationUser,
@@ -62,6 +64,16 @@ describe('ws subscribe probe (real app)', () => {
     expect(await canSubscribe(organizationBearer, WS_CHANNELS.inquiryRead.name(inquiryId))).toBe(
       true,
     );
+  });
+
+  it("an organization's member list is open to those who can read it, and to nobody else", async () => {
+    const memberList = WS_CHANNELS.organizationReadManyUsers;
+    const { entity: otherOrganization } = await createOrganization();
+    expect(await canSubscribe(organizationBearer, memberList.name(organizationId))).toBe(true);
+    expect(await canSubscribe(organizationBearer, memberList.name(otherOrganization.id))).toBe(
+      false,
+    );
+    expect(await canSubscribe({}, memberList.name(organizationId))).toBe(false);
   });
 
   afterEach(async () => {
