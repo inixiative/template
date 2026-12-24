@@ -230,6 +230,10 @@ Every `@inixiative/*` package installed across `package.json`, `apps/*/package.j
 - [Testing](./docs/claude/TESTING.md), [Scripts](./docs/claude/SCRIPTS.md), & [Environments](./docs/claude/ENVIRONMENTS.md): test harnesses, worktrees, CI rules, and Infisical env management.
 - [Primitive Vocabulary](https://www.inixiative.com/vocabulary.html): cross-package primitive reference.
 
+## Contributing
+
+Contributions are welcome. Read the [contributing guide](https://github.com/inixiative/.github/blob/main/CONTRIBUTING.md) before you open a pull request. Aron Greenspan and the inixiative project own all inixiative work, and merged contributions become theirs under the contributor agreement.
+
 ## License
 
 [MIT](./LICENSE)
