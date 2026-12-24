@@ -56,6 +56,7 @@ kanban
     DOC-002-ai-discoverable-api-metadata
     FE-002-editor-slice-pattern
     FE-006-conditional-form-v2
+    FE-007-animation-and-drag-and-drop
     COMM-009-component-slots-passthrough-children
     COMM-016-per-org-sending-domains
     COMM-017-email-component-crud-and-backend-cleanup
@@ -150,6 +151,7 @@ kanban
 - [FE-001: TanStack Start Migration (SEO)](./FE-001-web-tanstack-start-evaluation.md) - Migrate `apps/web` to Start with clean runtime boundaries
 - [FE-002: Editor Slice Pattern](./FE-002-editor-slice-pattern.md) - `makeEditorSlice` factory for standardized form/model editing state
 - [FE-006: Conditional Form v2](./FE-006-conditional-form-v2.md) - Rewrite of inixiative/conditional-form on json-rules + rules-builder; the home for generic FE in-memory filtering
+- [FE-007: Animation and Drag and Drop](./FE-007-animation-and-drag-and-drop.md) - One animation library and one drag-and-drop library for `packages/ui`, and what the skeleton and dialog work should leave room for
 
 ---
 
@@ -175,7 +177,7 @@ kanban
 
 ## Quick Stats
 
-- **Total Backlog Items**: 55
+- **Total Backlog Items**: 56
 - **Polish**: 3
 - **Enterprise**: 2
 - **Financial**: 2
@@ -184,7 +186,7 @@ kanban
 - **Audit & Compliance**: 1
 - **Security & Encryption**: 2
 - **AI Developer Experience**: 2
-- **Frontend Architecture**: 3
+- **Frontend Architecture**: 4
 - **Documentation & Discovery**: 2
 - **API Reliability**: 2
 
@@ -208,4 +210,4 @@ These features are valuable but not critical for MVP or initial production launc
 
 ---
 
-_Last Updated: 2026-12-23_
+_Last Updated: 2026-12-24_
