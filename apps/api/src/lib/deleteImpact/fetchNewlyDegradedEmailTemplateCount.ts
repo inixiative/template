@@ -8,8 +8,10 @@ import type { EmailComponent, EmailTemplate } from '@template/db/generated/clien
 import {
   type EmailTemplateComponentResolution,
   fetchComponentResolutionOfTemplate,
+  fetchDownstreamComponentScopes,
   fetchEmailTemplatesResolvingComponents,
   fetchExistingTargetsOfComposedTemplate,
+  fetchTemplateThroughOwnerCascade,
   ownerScopeKey,
   ownerScopeOfRow,
 } from '@template/email/render';
@@ -48,12 +50,21 @@ export const fetchNewlyDegradedEmailTemplateCount = async (
   }
 
   for (const template of Object.values(directTemplatesById)) {
-    const scope = ownerScopeOfRow(template);
-    const key = `${template.id}:${ownerScopeKey(scope)}`;
-    if (resolvedByTemplateAndScope.has(key)) continue;
-    const resolution = await fetchComponentResolutionOfTemplate(template.mjml, scope);
-    if (resolution.failures.length) continue;
-    resolvedByTemplateAndScope.set(key, { template, resolution });
+    const templateScope = ownerScopeOfRow(template);
+    const downstreamScopes = template.componentSlugs.length
+      ? await fetchDownstreamComponentScopes(template)
+      : [];
+    for (const scope of [templateScope, ...downstreamScopes]) {
+      const key = `${template.id}:${ownerScopeKey(scope)}`;
+      if (resolvedByTemplateAndScope.has(key)) continue;
+      if (scope !== templateScope) {
+        const winner = await fetchTemplateThroughOwnerCascade(template.slug, scope);
+        if (winner?.id !== template.id) continue;
+      }
+      const resolution = await fetchComponentResolutionOfTemplate(template.mjml, scope);
+      if (resolution.failures.length) continue;
+      resolvedByTemplateAndScope.set(key, { template, resolution });
+    }
   }
 
   const affectedCandidates: {

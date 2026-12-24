@@ -10,6 +10,7 @@ import {
   type EmailTemplateComponentResolution,
   fetchComponentResolutionOfTemplate,
 } from '@template/email/render/fetchComponentResolutionOfTemplate';
+import { fetchDownstreamComponentScopes } from '@template/email/render/fetchDownstreamComponentScopes';
 import { fetchEffectiveTemplatesInOwnerScope } from '@template/email/render/fetchEffectiveTemplatesInOwnerScope';
 import { fetchEmbeddingComponentSlugs } from '@template/email/render/fetchEmbeddingComponentSlugs';
 import { ownerScopeKey, ownerScopeOfRow } from '@template/email/render/owner';
@@ -64,9 +65,13 @@ export const fetchEmailTemplatesResolvingComponents = async (
       ],
     };
 
-    const affectedSlugs = await fetchEmbeddingComponentSlugs([component.slug], chainComponentWhere);
+    const [affectedSlugs, downstreamComponentScopes] = await Promise.all([
+      fetchEmbeddingComponentSlugs([component.slug], chainComponentWhere),
+      fetchDownstreamComponentScopes(component),
+    ]);
 
-    const [downstreamTemplates, effectiveAtComponentScope] = await Promise.all([
+    const scopes = [componentScope, ...downstreamComponentScopes];
+    const [downstreamTemplates, effectivePerScope] = await Promise.all([
       downstreamTemplateWhere
         ? db.withoutDeleted(() =>
             db.emailTemplate.findMany({
@@ -78,14 +83,21 @@ export const fetchEmailTemplatesResolvingComponents = async (
             }),
           )
         : Promise.resolve([] as EmailTemplate[]),
-      fetchEffectiveTemplatesInOwnerScope([component.slug], componentScope),
+      Promise.all(
+        scopes.map(async (scope) => ({
+          scope,
+          templates: await fetchEffectiveTemplatesInOwnerScope([component.slug], scope),
+        })),
+      ),
     ]);
 
     for (const template of downstreamTemplates) {
       recordCandidate(template, ownerScopeOfRow(template), component.id);
     }
-    for (const template of effectiveAtComponentScope) {
-      recordCandidate(template, componentScope, component.id);
+    for (const { scope, templates } of effectivePerScope) {
+      for (const template of templates) {
+        recordCandidate(template, scope, component.id);
+      }
     }
   }
 

@@ -28,6 +28,7 @@ export {
   fetchComponentResolutionOfTemplate,
 } from './fetchComponentResolutionOfTemplate';
 export { fetchComponentsThroughOwnerCascade } from './fetchComponentsThroughOwnerCascade';
+export { fetchDownstreamComponentScopes } from './fetchDownstreamComponentScopes';
 export {
   type EmailComponentDeleteImpact,
   fetchEmailComponentDeleteImpact,
