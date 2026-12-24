@@ -55,7 +55,6 @@ export function useInfiniteDataQuery<TItem>(
     initialPageParam: 0,
     getNextPageParam: (lastPage) => lastPage.nextPage,
     enabled,
-    throwOnError: false,
   });
 
   const data = React.useMemo(

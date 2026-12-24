@@ -33,8 +33,7 @@ type Options = {
   path: string;
   routes: Routes;
 };
-type Controls = { queryClient: QueryClient; routes: Routes };
-export type PageRun = (controls: Controls) => Promise<void>;
+export type PageRun = (controls: { queryClient: QueryClient }) => Promise<void>;
 
 const interceptRequests = (routes: Routes, errors: Set<unknown>) => {
   let pending = 0;
@@ -93,11 +92,10 @@ export const withPage = async (
   const state = window.history.state;
   const previousRouter = Object.getOwnPropertyDescriptor(window, '__TSR_ROUTER__');
   const errors = new Set<unknown>();
-  const servedRoutes: Routes = {
-    'GET /api/v1/me': () => jsonResponse<MeReadResponse>({ data: actor.me }),
-    ...routes,
-  };
-  const { spy, pending } = interceptRequests(servedRoutes, errors);
+  const { spy, pending } = interceptRequests(
+    { 'GET /api/v1/me': () => jsonResponse<MeReadResponse>({ data: actor.me }), ...routes },
+    errors,
+  );
   let queryClient: QueryClient | undefined;
   openPath = path;
   try {
@@ -124,7 +122,7 @@ export const withPage = async (
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await run({ queryClient, routes: servedRoutes });
+    await run({ queryClient });
   } catch (error) {
     errors.add(error);
   }

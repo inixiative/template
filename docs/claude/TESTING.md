@@ -567,8 +567,6 @@ The second UI preload blocks Prisma connections and registers the bundled icons 
 
 Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user and uses the app's own query client with retries off. It fails the test on an unexpected request or a render crash, even if the page hides the error, and restores shared state on exit. Run these scenarios serially.
 
-The callback receives `queryClient` and `routes`. Assign to `routes` to change an endpoint partway through, for example to make a list that loaded once start failing.
-
 Test a link from a page inside an organization or space, and assert its whole `navigate` call. On a personal page there is no `org` or `space` to lose, so a link that drops them still passes.
 
 Use `jsonResponse<OperationResponse>(body)` with the generated SDK type for successful JSON responses. For a list, wrap the rows in `paginatedBody` with the page size the page asks for.

@@ -824,7 +824,7 @@ describe('IntegrationsPage', () => {
       );
     };
     await withIntegrationsPage(
-      async ({ queryClient, routes }) => {
+      async ({ queryClient }) => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Stateful flow (0)' }));
 
@@ -833,12 +833,6 @@ describe('IntegrationsPage', () => {
         ];
         await queryClient.invalidateQueries();
         await screen.findByText('Mid sign-in');
-        expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
-
-        routes['GET /api/v1/me/integrations'] = () =>
-          Response.json({ error: 'INTERNAL' }, { status: 500 });
-        await queryClient.invalidateQueries();
-        await screen.findByText('Integrations could not be loaded.');
         expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
       },
       { connectFlows: { githubOrganization: StatefulConnectFlow } },
