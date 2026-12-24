@@ -67,7 +67,7 @@ missed" and "detect the loss and repair it": pick the lane, not a per-stream del
 
 `packages/shared/src/ws/channels.ts` exports `WS_CHANNELS`, the query-channel registry;
 its keys are the `WSChannelFamily` names. Registered query families are `inquiryRead`,
-`organizationReadManyUsers`, `meReadManySegmentMemberships`, `organizationReadManySegmentMemberships`,
+`meReadManySegmentMemberships`, `organizationReadManyUsers`, `organizationReadManySegmentMemberships`,
 `spaceReadManySegmentMemberships` and `segmentReadManySegmentMembers`. Stream families are not channels; they live in the stream
 registry (see [Stream definitions](#stream-definitions)).
 
@@ -151,7 +151,7 @@ membership change refetches on the customer's channel: `organizationReadManySegm
 An organization's member list refetches on `organizationReadManyUsers` whenever a row of it changes: a
 membership, a member's entitlements, or a member's own user record, in every organization they
 belong to. The writes are spread over many routes and jobs, so a database hook
-(`apps/api/src/hooks/memberList/hook.ts`) emits `organization.membersChanged`, once per organization
+(`apps/api/src/hooks/organizationMemberList/hook.ts`) emits `organization.membersChanged`, once per organization
 after commit; a sign-in (`NOOP_FIELDS`) emits nothing.
 A channel marked `me` in `WS_CHANNELS` is subscribed through `/me` and filed under the
 subscriber's user (`meChannel(channel, userId)`), so publishers send it to one user by id.

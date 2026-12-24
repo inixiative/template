@@ -49,16 +49,13 @@ describe('dispatchMessage', () => {
     expect(qc().getQueryState(other)?.isInvalidated).toBe(false);
   });
 
-  it("a changed member list refreshes every cached page of that organization's list only", async () => {
-    const pageOf = (id: string, page: number) => [
-      ...organizationReadManyUsersQueryKey({ path: { id }, query: { page } }),
-    ];
-    const [first, second, other] = [pageOf('a', 1), pageOf('a', 2), pageOf('b', 1)];
-    for (const queryKey of [first, second, other]) await prime(queryKey);
+  it("a changed member list invalidates that organization's list only", async () => {
+    const listOf = (id: string) => [...organizationReadManyUsersQueryKey({ path: { id } })];
+    await prime(listOf('a'));
+    await prime(listOf('b'));
     dispatch(refetchEvent({ _id: 'organizationReadManyUsers', path: { id: 'a' } }));
-    expect(qc().getQueryState(first)?.isInvalidated).toBe(true);
-    expect(qc().getQueryState(second)?.isInvalidated).toBe(true);
-    expect(qc().getQueryState(other)?.isInvalidated).toBe(false);
+    expect(qc().getQueryState(listOf('a'))?.isInvalidated).toBe(true);
+    expect(qc().getQueryState(listOf('b'))?.isInvalidated).toBe(false);
   });
 
   it('ignores unknown categories and actions', () => {

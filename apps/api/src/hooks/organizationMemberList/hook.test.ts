@@ -23,7 +23,7 @@ const refetchOf = (organizationId: string) => ({
   event: refetchQueryEvent({ _id: 'organizationReadManyUsers', path: { id: organizationId } }),
 });
 
-describe('memberList hook', () => {
+describe('organizationMemberList hook', () => {
   let user: User;
   let member: OrganizationUser;
   let otherMembership: OrganizationUser;
@@ -53,17 +53,17 @@ describe('memberList hook', () => {
       ['read'],
     );
 
-  it('a new member refreshes the member list of their organization', async () => {
+  it('a new member refetches the member list of their organization', async () => {
     const { entity: added } = await createOrganizationUser({ role: 'admin' });
     expect(publishedRefetches()).toEqual([refetchOf(added.organizationId)]);
   });
 
-  it('a role change refreshes only the organization it happened in', async () => {
+  it('a role change refetches only the organization it happened in', async () => {
     await db.organizationUser.update({ where: { id: member.id }, data: { role: 'admin' } });
     expect(publishedRefetches()).toEqual([refetchOf(member.organizationId)]);
   });
 
-  it('a removal refreshes it', async () => {
+  it('a removal refetches it', async () => {
     await db.organizationUser.update({
       where: { id: member.id },
       data: { deletedAt: new Date() },
@@ -71,19 +71,19 @@ describe('memberList hook', () => {
     expect(publishedRefetches()).toEqual([refetchOf(member.organizationId)]);
   });
 
-  it("a member's new entitlement refreshes it", async () => {
+  it("a member's new entitlement refetches it", async () => {
     await storeEntitlements({ model: 'OrganizationUser', row: member }, [readOwnOrganization()]);
     expect(publishedRefetches()).toEqual([refetchOf(member.organizationId)]);
   });
 
-  it("a token's entitlement refreshes nothing", async () => {
+  it("a token's entitlement refetches nothing", async () => {
     const { entity: token } = await createToken({ ownerModel: 'User' }, { user });
     publish.mockClear();
     await storeEntitlements({ model: 'Token', row: token }, [readOwnOrganization()]);
     expect(publishedRefetches()).toEqual([]);
   });
 
-  it("a user's new name refreshes every organization they belong to", async () => {
+  it("a user's new name refetches every organization they belong to", async () => {
     await db.user.update({ where: { id: user.id }, data: { name: 'New Name' } });
     const refetches = publishedRefetches();
     expect(refetches).toHaveLength(2);
@@ -91,13 +91,25 @@ describe('memberList hook', () => {
     expect(refetches).toContainEqual(refetchOf(otherMembership.organizationId));
   });
 
-  it('a sign-in and a save that changes nothing refresh nothing', async () => {
+  it('a user edited while deleted rows are visible refetches no organization they left', async () => {
+    await db.organizationUser.update({
+      where: { id: otherMembership.id },
+      data: { deletedAt: new Date() },
+    });
+    publish.mockClear();
+    await db.withDeleted(() =>
+      db.user.update({ where: { id: user.id }, data: { name: 'New Name' } }),
+    );
+    expect(publishedRefetches()).toEqual([refetchOf(member.organizationId)]);
+  });
+
+  it('a sign-in and a save that changes nothing refetch nothing', async () => {
     await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await db.organizationUser.update({ where: { id: member.id }, data: { role: member.role } });
     expect(publishedRefetches()).toEqual([]);
   });
 
-  it('a transaction refreshes each organization once, and only when it commits', async () => {
+  it('a transaction refetches each organization once, and only when it commits', async () => {
     const changeMember = async () => {
       await db.user.update({ where: { id: user.id }, data: { name: 'New Name' } });
       await db.organizationUser.update({ where: { id: member.id }, data: { role: 'admin' } });
