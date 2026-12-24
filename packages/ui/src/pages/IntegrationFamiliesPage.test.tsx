@@ -119,6 +119,7 @@ test('a family reads its own settings, counts its products and connects a new pr
     });
   const members = [await member('Me', 'githubUser'), await member('Me at work', 'githubUser')];
   let settingsRead = false;
+  const { promise: membersHeld, resolve: releaseMembers } = Promise.withResolvers<void>();
   await withPage(
     <IntegrationFamilyPage integrationFamilyId={current.id} />,
     {
@@ -148,10 +149,11 @@ test('a family reads its own settings, counts its products and connects a new pr
           settingsRead = true;
           return jsonResponse<IntegrationFamilyReadManySettingsResponse>({ data: [] });
         },
-        'GET /api/v1/me/integrations': (_, url) => {
+        'GET /api/v1/me/integrations': async (_, url) => {
           expect(url.searchParams.get('searchFields[integrationFamilyId][equals]')).toBe(
             current.id,
           );
+          await membersHeld;
           return jsonResponse<MeReadManyIntegrationsResponse>(
             paginatedBody(members, { pageSize: 1000 }),
           );
@@ -182,7 +184,10 @@ test('a family reads its own settings, counts its products and connects a new pr
       const githubOrganization = screen.getByTestId(
         'integration-family-product-githubOrganization',
       );
+      expect(githubUser.title).toBe('GitHub user');
+      releaseMembers();
       await within(githubUser).findByText('2');
+      expect(githubOrganization.title).toBe('GitHub organization: not connected');
       expect(githubUser.dataset.active).toBe('true');
       expect(githubOrganization.dataset.active).toBe('false');
       expect(githubOrganization.textContent).toBe('');

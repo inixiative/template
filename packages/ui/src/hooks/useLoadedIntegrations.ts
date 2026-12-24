@@ -12,11 +12,11 @@ import { keyBy } from 'es-toolkit';
 export const useLoadedIntegrations = (scopes: ConnectableIntegrationScope[]) =>
   useQueries({
     queries: scopes.map(({ queryKey, queryFn }) => ({ queryKey, queryFn, enabled: false })),
-    combine: (results) =>
-      results.some((result) => result.isPending)
-        ? undefined
-        : keyBy(
-            results.flatMap(({ data }) => data?.data ?? []),
-            (integration) => integration.id,
-          ),
+    combine: (results) => ({
+      integrationsById: keyBy(
+        results.flatMap(({ data }) => data?.data ?? []),
+        (integration) => integration.id,
+      ),
+      isLoading: results.some(({ isPending }) => isPending),
+    }),
   });

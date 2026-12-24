@@ -24,11 +24,9 @@ const SkeletonReader = <TQueryFnData, TData, TQueryKey extends QueryKey>({
   children,
 }: SkeletonProps<TQueryFnData, TData, TQueryKey>) => {
   const isSkeleton = useIsSkeleton();
-  const { data, error, isFetching, isLoadingError, isPending, refetch } = useQuery(query);
-  if (isLoadingError && !isFetching)
-    return <ErrorCard error={error} message={errorMessage} reset={refetch} />;
+  const { data, error, isLoadingError, isPending: isLoading, refetch } = useQuery(query);
+  if (isLoadingError) return <ErrorCard error={error} message={errorMessage} reset={refetch} />;
 
-  const isLoading = isPending || isLoadingError;
   return (
     <SkeletonContext value={isSkeleton || isLoading}>
       {!isSkeleton && <SkeletonStatus isLoading={isLoading} />}

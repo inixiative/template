@@ -5,6 +5,7 @@
  * @uses primitive:sdk
  */
 import { expect, test } from 'bun:test';
+import { buildProjectIntegration } from '@template/db/test';
 import type {
   MeReadManyIntegrationsResponse,
   OrganizationReadManyUsersResponse,
@@ -207,6 +208,62 @@ test("a project's integrations: one owner's list may fail, but none is offered b
       await screen.findByRole('button', { name: 'Connect Drive' });
       screen.getByText('No integrations are connected to this project yet.');
       within(screen.getByTestId('connectable-scope-Organization')).getByRole('alert');
+    },
+  );
+});
+
+test('retrying one owner list keeps the names of the integrations already loaded', async () => {
+  const actor = await buildActorInOrganization('owner');
+  const { organizationId } = actor;
+  const [{ id: organizationUserId }] = actor.me.organizationUsers;
+  const project = await buildProjectRecord('Rocket', {
+    ownerModel: 'OrganizationUser',
+    organizationId,
+    userId: actor.me.id,
+  });
+  const drive = await buildIntegrationSummaryRecord({
+    name: 'Drive',
+    provider: 'drive',
+    ownerModel: 'OrganizationUser',
+    organizationId,
+    userId: actor.me.id,
+  });
+  const link = (
+    await buildProjectIntegration({ projectId: project.id, integrationId: drive.id })
+  ).entity.__serialize();
+  const { promise: retryHeld, resolve: releaseRetry } = Promise.withResolvers<void>();
+  let organizationReads = 0;
+  await withPage(
+    <ProjectDetailPage projectId={project.id} view="integrations" />,
+    {
+      actor,
+      path: `/projects/${project.id}/integrations?org=${organizationId}`,
+      routes: {
+        'GET /api/v1/setting/info': settingInfo,
+        [`GET /api/v1/project/${project.id}`]: () =>
+          jsonResponse<ProjectReadResponse>({ data: project }),
+        [`GET /api/v1/project/${project.id}/projectIntegrations`]: () =>
+          jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
+            paginatedBody([link], { pageSize: 100 }),
+          ),
+        [`GET /api/v1/organizationUser/${organizationUserId}/integrations`]: () =>
+          jsonResponse<MeReadManyIntegrationsResponse>(paginatedBody([drive], { pageSize: 100 })),
+        [`GET /api/v1/organization/${organizationId}/integrations`]: async () => {
+          organizationReads++;
+          if (organizationReads > 1) await retryHeld;
+          return serverDown();
+        },
+      },
+    },
+    async () => {
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      await screen.findByRole('button', { name: 'Disconnect Drive' });
+
+      fireEvent.click(retry);
+      await waitFor(() => expect(organizationReads).toBe(2));
+      screen.getByRole('button', { name: 'Disconnect Drive' });
+      releaseRetry();
+      await screen.findByRole('button', { name: 'Try again' });
     },
   );
 });

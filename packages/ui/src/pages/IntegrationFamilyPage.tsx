@@ -5,7 +5,6 @@
  * @uses primitive:sdk, primitive:authz
  */
 import { Icon } from '@iconify/react';
-import { providersInIntegrationFamily } from '@inixiative/integrations/catalog/providersInIntegrationFamily';
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
 import {
@@ -17,6 +16,10 @@ import {
 import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
 import { Button, CardSkeleton, Page, Skeleton } from '@template/ui/components';
 import { CreateIntegrationModal } from '@template/ui/components/settings/CreateIntegrationModal';
+import {
+  type IntegrationFamilyMember,
+  IntegrationFamilyProducts,
+} from '@template/ui/components/settings/IntegrationFamilyProducts';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { useLoadedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
@@ -25,18 +28,12 @@ import {
   integrationContextQueries,
 } from '@template/ui/lib/integrationContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
-import {
-  type IntegrationProvider,
-  integrationProviders,
-} from '@template/ui/lib/integrationProviders';
+import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { countBy } from 'es-toolkit';
 import { useState } from 'react';
 
 const membershipOwnerModels: string[] = ['OrganizationUser', 'SpaceUser'];
-
-const isOfferedProvider = (key: string): key is IntegrationProvider => key in integrationProviders;
 
 type NewIntegration = Pick<
   MeCreateIntegrationData['body'],
@@ -70,53 +67,13 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
     onSuccess: () => queryClient.invalidateQueries({ queryKey: familyMembersQuery.queryKey }),
   });
 
-  const products = providersInIntegrationFamily(integrationFamily.key)
-    .map(({ key }) => key)
-    .filter(isOfferedProvider);
-
-  const renderProducts = (members: { provider: string | null }[] = []) => {
-    const integrationsPerProvider = countBy(members, (item) => item.provider ?? '');
-    return (
-      <ul aria-label="Products in this family" className="flex flex-wrap items-center gap-4">
-        {products.map((provider) => {
-          const count = integrationsPerProvider[provider] ?? 0;
-          const { label, icon } = integrationProviders[provider];
-          return (
-            <li
-              key={provider}
-              data-testid={`integration-family-product-${provider}`}
-              data-active={count > 0}
-              title={count > 0 ? `${label}: ${count} connected` : `${label}: not connected`}
-              className="flex items-center gap-1.5"
-            >
-              <span className="relative">
-                <Icon
-                  icon={icon}
-                  aria-label={label}
-                  className={
-                    count > 0 ? 'h-6 w-6' : 'h-6 w-6 text-muted-foreground opacity-40 grayscale'
-                  }
-                />
-                {count > 1 ? (
-                  <span className="absolute -right-2 -top-2 rounded-full bg-primary px-1 font-mono text-[10px] text-primary-foreground">
-                    {count}
-                  </span>
-                ) : null}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={`Add ${label}`}
-                onClick={() => setAddingProvider(provider)}
-              >
-                <Icon icon="lucide:plus" className="h-4 w-4" />
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-    );
-  };
+  const renderProducts = (members?: IntegrationFamilyMember[]) => (
+    <IntegrationFamilyProducts
+      familyKey={integrationFamily.key}
+      members={members}
+      onAdd={setAddingProvider}
+    />
+  );
 
   return (
     <div className="space-y-4">

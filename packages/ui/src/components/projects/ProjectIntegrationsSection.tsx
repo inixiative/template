@@ -181,7 +181,7 @@ export const ProjectIntegrationsSection = ({
     () => connectableIntegrationScopesForProject(project, auth),
     [project, auth],
   );
-  const loadedIntegrations = useLoadedIntegrations(scopes);
+  const { integrationsById, isLoading: isLoadingIntegrations } = useLoadedIntegrations(scopes);
 
   const connectMutation = useMutation({
     mutationFn: (integrationId: string) =>
@@ -302,8 +302,9 @@ export const ProjectIntegrationsSection = ({
                     emptyMessage="No integrations are connected to this project yet."
                     skeletonItem={connectedIntegrationSkeletonItem}
                     renderItem={(pi) => {
-                      const integration = loadedIntegrations?.[pi.integrationId];
-                      const displayName = integration?.name ?? pi.integrationId;
+                      const integration = integrationsById[pi.integrationId];
+                      const unlistedName = isLoadingIntegrations ? undefined : pi.integrationId;
+                      const displayName = integration?.name ?? unlistedName;
                       const isExpanded = expandedId === pi.id;
                       const piRecordForPermissions = {
                         ...pi,
@@ -315,7 +316,7 @@ export const ProjectIntegrationsSection = ({
                         <ListRow
                           key={pi.id}
                           testId={`connected-project-integration-${pi.id}`}
-                          name={loadedIntegrations ? displayName : <SkeletonText width="10rem" />}
+                          name={displayName ?? <SkeletonText width="10rem" />}
                           badges={
                             <IntegrationBadges
                               provider={integration?.provider}
@@ -325,7 +326,7 @@ export const ProjectIntegrationsSection = ({
                           }
                           actions={
                             <ConnectedIntegrationActions
-                              displayName={loadedIntegrations && displayName}
+                              displayName={displayName}
                               isExpanded={isExpanded}
                               canDisconnect={canDisconnectProjectIntegration(pi, integration)}
                               isDisconnecting={
@@ -356,7 +357,7 @@ export const ProjectIntegrationsSection = ({
                                     record: piRecordForPermissions,
                                     integrationProvider: integration?.provider ?? undefined,
                                   }}
-                                  title={`${displayName} settings`}
+                                  title={displayName && `${displayName} settings`}
                                 />
 
                                 {renderProjectIntegrationResources ? (
