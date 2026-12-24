@@ -12,7 +12,7 @@ import {
   organizationUpdate,
 } from '@template/sdk';
 import { Page } from '@template/ui/components';
-import { ProfileForm } from '@template/ui/components/settings';
+import { ProfileFormCard } from '@template/ui/components/settings';
 import { useOptimisticMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
@@ -50,7 +50,7 @@ export const OrganizationProfilePage = () => {
   return (
     <Page title="Profile" description="Your organization's name and slug">
       <div className="max-w-2xl space-y-6">
-        <ProfileForm
+        <ProfileFormCard
           key={organizationId}
           profile={data?.data}
           isLoading={isLoading}

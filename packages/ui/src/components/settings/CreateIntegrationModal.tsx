@@ -67,7 +67,7 @@ export const CreateIntegrationModal = memo(
     };
 
     return (
-      <Modal isOpen onClose={onClose} title={copy.title}>
+      <Modal isOpen onClose={onClose} isSaving={isSaving} title={copy.title}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="integration-name">Integration name</Label>
@@ -97,7 +97,7 @@ export const CreateIntegrationModal = memo(
           ) : null}
 
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
             <Button

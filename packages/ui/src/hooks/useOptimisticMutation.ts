@@ -122,7 +122,7 @@ const updateList = <TItem>(
   if (listKey) {
     const cached = currentData as { data: Record<string, TItem[]> } | undefined;
     if (!cached) return cached;
-    const list = update(cached.data[listKey] ?? [], true);
+    const list = update(cached.data[listKey], true);
     return { ...cached, data: { ...cached.data, [listKey]: list } };
   }
   if (!isInfiniteList(currentData))

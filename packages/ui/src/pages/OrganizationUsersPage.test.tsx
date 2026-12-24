@@ -37,33 +37,22 @@ const setup = async (role: Member['organizationUser']['role'] = 'owner') => {
   return { mallory, withOrganizationUsersPage };
 };
 
-it('removes a member using the membership ID, not the user ID', async () => {
+it('removes a member by membership ID and drops the row before the server answers', async () => {
   const { withOrganizationUsersPage } = await setup();
+  const { promise, resolve } = Promise.withResolvers<Response>();
   let removed = false;
   await withOrganizationUsersPage(
     async () => {
       const row = await screen.findByRole('row', { name: /Mallory Member/ });
       fireEvent.click(within(row).getByRole('button', { name: 'Remove member' }));
+      await waitFor(() => expect(screen.queryByText('Mallory Member')).toBeNull());
       await waitFor(() => expect(removed).toBe(true));
+      resolve(new Response(null, { status: 204 }));
     },
     () => {
       removed = true;
-      return new Response(null, { status: 204 });
+      return promise;
     },
-  );
-});
-
-it('drops the member from the list before the server answers', async () => {
-  const { withOrganizationUsersPage } = await setup();
-  const { promise, resolve } = Promise.withResolvers<Response>();
-  await withOrganizationUsersPage(
-    async () => {
-      const row = await screen.findByRole('row', { name: /Mallory Member/ });
-      fireEvent.click(within(row).getByRole('button', { name: 'Remove member' }));
-      await waitFor(() => expect(screen.queryByText('Mallory Member')).toBeNull());
-      resolve(new Response(null, { status: 204 }));
-    },
-    () => promise,
   );
 });
 

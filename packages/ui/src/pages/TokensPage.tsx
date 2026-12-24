@@ -196,12 +196,13 @@ const TokenSection = ({
         </div>
       )}
 
-      <CreateTokenModal
-        isOpen={isModalOpen && !revealedKey}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreate}
-        isSaving={createMutation.isPending}
-      />
+      {isModalOpen && !revealedKey && (
+        <CreateTokenModal
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreate}
+          isSaving={createMutation.isPending}
+        />
+      )}
 
       <SecretRevealModal
         secret={revealedKey}

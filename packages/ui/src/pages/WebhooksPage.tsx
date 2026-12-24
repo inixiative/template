@@ -132,12 +132,13 @@ export const WebhooksPage = () => {
         }}
         isLoading={isLoading}
       />
-      <CreateWebhookModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreate}
-        isSaving={createMutation.isPending}
-      />
+      {isModalOpen && (
+        <CreateWebhookModal
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreate}
+          isSaving={createMutation.isPending}
+        />
+      )}
     </Page>
   );
 };

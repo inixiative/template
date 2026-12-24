@@ -207,13 +207,14 @@ export const OrganizationAuthProvidersPage = () => {
         />
       </Page>
 
-      <AuthProviderModal
-        isOpen={isModalOpen}
-        onClose={closeModal}
-        onSubmit={editingProvider ? handleEdit : handleAdd}
-        provider={editingProvider ?? undefined}
-        isSaving={createMutation.isPending || updateMutation.isPending}
-      />
+      {isModalOpen && (
+        <AuthProviderModal
+          onClose={closeModal}
+          onSubmit={editingProvider ? handleEdit : handleAdd}
+          provider={editingProvider ?? undefined}
+          isSaving={createMutation.isPending || updateMutation.isPending}
+        />
+      )}
     </>
   );
 };

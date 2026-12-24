@@ -63,7 +63,7 @@ const CreateProjectModal = ({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={`New project (${scopeLabel})`}>
+    <Modal open={open} onClose={onClose} isSaving={isPending} title={`New project (${scopeLabel})`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="create-project-name">Project name</Label>
