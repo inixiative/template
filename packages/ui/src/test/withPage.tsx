@@ -89,13 +89,16 @@ const hydrateActor = async () => {
     throw new Error('Actor cannot enter the requested tenant');
 };
 
-let active = false;
+let openPath: string | null = null;
 export const withPage = async (
   page: ReactElement,
   { actor, path, routes }: Options,
   run: PageRun,
 ) => {
-  if (active) throw new Error('Page scenarios share process globals. Run them serially.');
+  if (openPath)
+    throw new Error(
+      `The page scenario at ${openPath} is still open. Run scenarios one at a time, and check whether an earlier test timed out.`,
+    );
   const previous = useAppStore.getState();
   const { happyDOM } = window as unknown as { happyDOM: { setURL: (url: string) => void } };
   const url = window.location.href;
@@ -105,7 +108,7 @@ export const withPage = async (
   const restoreSession = makeStorageRestorer(sessionStorage);
   const { errors, spy, pending } = interceptRequests(actor, routes);
   let client: QueryClient | undefined;
-  active = true;
+  openPath = path;
   try {
     localStorage.clear();
     sessionStorage.clear();
@@ -151,7 +154,7 @@ export const withPage = async (
     restoreSession();
   } finally {
     spy.mockRestore();
-    active = false;
+    openPath = null;
   }
   if (errors.length === 1) throw errors[0];
   if (errors.length) throw new AggregateError(errors, 'Page scenario failed');

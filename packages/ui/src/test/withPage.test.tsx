@@ -78,6 +78,15 @@ test('failure restores globals and a new tenant starts with fresh permissions, h
   );
 });
 
+test('a second scenario names the one still open', async () => {
+  const actor = await buildOrganizationScenario();
+  await withPage(<p>First</p>, { actor, path: '/first', routes: {} }, async () => {
+    await expect(
+      withPage(<p>Second</p>, { actor, path: '/second', routes: {} }, async () => {}),
+    ).rejects.toThrow('The page scenario at /first is still open');
+  });
+});
+
 test('a failed assertion is reported first when a request also never settles', async () => {
   const actor = await buildOrganizationScenario();
   const endpoint = new URL('/hanging', import.meta.env.VITE_API_URL || 'http://localhost:8000');
