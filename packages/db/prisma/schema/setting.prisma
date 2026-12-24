@@ -52,7 +52,7 @@ model Setting {
   valueNumber    Float?
   valueDate      DateTime?
   valueJson      Json?
-  /// @json(type: "String[]")
+  /// @jsonArray(type: String)
   valueJsonArray Json?
 
   auditLogsAsSubject AuditLog[] @relation("AuditLogSubjectSetting")

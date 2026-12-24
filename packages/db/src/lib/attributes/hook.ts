@@ -16,6 +16,7 @@ import {
   type AttributeModelName,
   attributeModelConfig,
 } from '@template/db/lib/attributes/registry';
+import { assertNoJsonNull } from '@template/db/lib/attributes/writing/assertNoJsonNull';
 import { validateAttributeWrite } from '@template/db/lib/attributes/writing/validateAttributeWrite';
 import { applyWriteDataOverPreviousRow } from '@template/db/utils/applyWriteDataOverPreviousRow';
 import { isTombstoneOnlyUpdate } from '@template/db/utils/isTombstoneOnlyUpdate';
@@ -81,22 +82,13 @@ export const registerAttributeValidationHook = (
   ): Promise<void> => {
     const accessor = toAccessor(model) as AttributeModelName;
     const heldDefinition = await definitionHeldByRowResource(model, mergedRow);
-    const result = validateAttributeWrite(
+    const { value, normalizedColumn } = validateAttributeWrite(
       accessor,
       mergedRow,
       heldDefinition ? { resolveDefinition: () => heldDefinition } : validationOptions,
     );
-    if (writableData) {
-      if (
-        result.normalizedValueJsonArray !== undefined &&
-        writableData.valueJsonArray !== undefined
-      ) {
-        writableData.valueJsonArray = result.normalizedValueJsonArray;
-      }
-      if (result.normalizedValueDate !== undefined && writableData.valueDate !== undefined) {
-        writableData.valueDate = result.normalizedValueDate;
-      }
-    }
+    if (normalizedColumn && writableData?.[normalizedColumn] !== undefined)
+      writableData[normalizedColumn] = value;
   };
 
   const processCreateData = async (data: unknown, model: ModelName): Promise<void> => {
@@ -160,10 +152,11 @@ export const registerAttributeValidationHook = (
     attributeModelNames,
     HookTiming.before,
     [DbAction.updateManyAndReturn],
-    async ({ args }) => {
+    async ({ model, args }) => {
       const data = (args as Row | null)?.data as Row | undefined;
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
       if (isTombstoneOnlyUpdate(data)) return;
+      assertNoJsonNull(toAccessor(model), data);
       if (isStringArray(data.valueJsonArray)) {
         data.valueJsonArray = deduplicateMultiSelect(data.valueJsonArray);
       }

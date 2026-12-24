@@ -1,5 +1,4 @@
 export * from './parsing/attributeColumnForValueType';
-export * from './parsing/attributeValueTypeForColumn';
 export * from './parsing/decodeAttributeColumnValue';
 export * from './parsing/deduplicateMultiSelect';
 export * from './parsing/isStringArray';

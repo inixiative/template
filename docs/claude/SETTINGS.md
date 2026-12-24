@@ -29,8 +29,8 @@ Every Prisma model registered in `ATTRIBUTE_MODELS` (`packages/db/src/lib/attrib
 - `valueText String?`
 - `valueNumber Float?`
 - `valueDate DateTime?`
-- `valueJson Json?` (raw JSON; nothing searches it by value, so it needs no index)
-- `valueJsonArray Json?` (`multiSelect`, tagged `/// @json(type: "String[]")`, with `@@index([valueJsonArray], type: Gin)`)
+- `valueJson Json?` (raw JSON; only compared whole, which a GIN index doesn't serve, so it needs none)
+- `valueJsonArray Json?` (`multiSelect`, tagged `/// @jsonArray(type: String)`, with `@@index([valueJsonArray], type: Gin)`)
 
 `multiSelect` has its own column so that everything in it is a list of strings. A search on a column that may hold lists or text has to check for both, and that check can't use the GIN index.
 
@@ -50,7 +50,7 @@ No `valueType` discriminator column is required on the row: the type, options an
   - `attributeWhereMultiSelectContains`, `attributeWhereMultiSelectContainsAll`, `attributeWhereMultiSelectContainsAny` (`valueJsonArray: { array_contains: ... }`, utilizing Postgres `GIN`)
   - `attributeOrderBy(model, locator, direction)` (scalar `valueType`s: `boolean`, `text`, `number`, `date`)
 - **Write-time invariant hook (`packages/db/src/lib/attributes/hook.ts`)**: `registerAttributeValidationHook()` uses shared `applyWriteDataOverPreviousRow` (`packages/db/src/utils/applyWriteDataOverPreviousRow.ts`) and generic `isTombstoneOnlyUpdate` (`packages/db/src/utils/isTombstoneOnlyUpdate.ts`, covering soft-deletes and revives `{ deletedAt: null }`) to refuse a locator the row's resource doesn't hold (`fetchDefinitionForRow`), enforce `validateAttributeWrite()`, canonicalize `multiSelect` arrays (including in `updateManyAndReturn`), and normalize `date` values on `create`, `createManyAndReturn`, `update`, `updateManyAndReturn`, and `upsert`. Each model's `locatorField` is refused on update via `ImmutableFieldsOverrides` (`apps/api/src/hooks/immutableFields/registry.ts`).
-- **Browser-safe shared protocol (`packages/shared/src/attributes/`)**: split into atomic `typing/` (`ATTRIBUTE_VALUE_TYPES`, `ATTRIBUTE_FIELD_KIND_BY_VALUE_TYPE`, `AttributeFieldDefinition` with optional `options` and `conditions`, `AttributeValidationError`), `parsing/` (`parseAttributeValue`, `parseAttributeDate`, `deduplicateMultiSelect`, `isStringArray`, `attributeColumnForValueType`, `decodeAttributeColumnValue`, `populatedAttributeColumns`), and `writing/` (`encodeAttributeValue`, `validateAttributeValue`, `validateAttributeTypedColumns`) with zero Prisma dependencies.
+- **Browser-safe shared protocol (`packages/shared/src/attributes/`)**: split into atomic `typing/` (`ATTRIBUTE_VALUE_TYPES`, `ATTRIBUTE_FIELD_KIND_BY_VALUE_TYPE`, `AttributeFieldDefinition` with optional `options` and `conditions`, `AttributeValidationError`), `parsing/` (`parseAttributeValue`, `parseAttributeDate`, `deduplicateMultiSelect`, `isStringArray`, `attributeColumnForValueType`, `attributeValueTypeForColumn`, `decodeAttributeColumnValue`, `populatedAttributeColumns`), and `writing/` (`encodeAttributeValue`, `validateAttributeValue`, `validateAttributeTypedColumns`) with zero Prisma dependencies.
 
 ---
 

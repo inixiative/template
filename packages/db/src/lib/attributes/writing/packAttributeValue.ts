@@ -15,10 +15,7 @@ export const packAttributeValue = (
 ): PrismaAttributeColumnPayload => {
   const encoded = encodeAttributeValue(valueType, value);
   return {
-    valueBoolean: encoded.valueBoolean,
-    valueText: encoded.valueText,
-    valueNumber: encoded.valueNumber,
-    valueDate: encoded.valueDate,
+    ...encoded,
     // Prisma 7 requires Prisma.DbNull to store SQL NULL in a nullable Json? column.
     valueJson:
       encoded.valueJson === null ? Prisma.DbNull : (encoded.valueJson as Prisma.InputJsonValue),

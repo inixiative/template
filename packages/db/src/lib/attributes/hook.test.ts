@@ -118,6 +118,13 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
         data: { valueJsonArray: Prisma.JsonNull },
       }),
     ).rejects.toThrow(/valueJsonArray: Prisma\.JsonNull/);
+
+    await expect(
+      db.setting.updateManyAndReturn({
+        where: { id: setting.id },
+        data: { valueJsonArray: Prisma.JsonNull },
+      }),
+    ).rejects.toThrow(/valueJsonArray: Prisma\.JsonNull/);
   });
 
   it('deduplicates and canonically sorts multiSelect arrays on create, update, and updateManyAndReturn', async () => {
@@ -136,13 +143,6 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
       data: { valueJsonArray: ['digest', 'digest', 'billing'] },
     });
     expect(updated.valueJsonArray).toEqual(['billing', 'digest']);
-
-    const bulkScoped = await db.setting.updateManyAndReturn({
-      where: { key: 'test.topics', resourceUserId: user.id },
-      data: { valueJsonArray: ['security', 'inquiries', 'security'] },
-    });
-    expect(bulkScoped).toHaveLength(1);
-    expect(bulkScoped[0]?.valueJsonArray).toEqual(['inquiries', 'security']);
 
     const bulkById = await db.setting.updateManyAndReturn({
       where: { id: created.id },

@@ -132,7 +132,10 @@ describe('Attribute model capability (6-column codec, operators, Postgres GIN in
         },
         { resolveDefinition: () => syntheticMultiDef },
       );
-      expect(inspectedMulti.normalizedValueJsonArray).toEqual(['billing', 'security']);
+      expect(inspectedMulti).toMatchObject({
+        normalizedColumn: 'valueJsonArray',
+        value: ['billing', 'security'],
+      });
     });
 
     it('validates runtime operand types and finite numbers in attributeWhereEquals and attributeWhereIn', () => {

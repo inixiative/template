@@ -39,7 +39,8 @@ In `zealot`, paginated routes and segments expose `enrichments` directly through
 Before writing code, decide where each piece belongs so `json-rules` stays pure and `template` avoids parallel machinery:
 
 1. **In `@inixiative/json-rules` (engine primitive vs. engine option):**
-   - **Settled 2026-12-23 (`R-2026-12-23-13`):** the column says what it holds, `/// @json(type: "String[]")`, in `@inixiative/field-map`. `@inixiative/json-rules` reads the tag and compiles `contains` to `{ array_contains: [item] }` alone, the same in `check()`, `toPrisma()` and `toSql()`. No `containsAny` / `containsAll` operators: they are an `any` / `all` of `contains`. `Setting.valueJsonArray` carries the tag.
+   - **Settled 2026-12-23 (`R-2026-12-23-13`):** the column says what it holds, `/// @jsonArray(type: String)`, in `@inixiative/field-map`. `@inixiative/json-rules` reads the tag and compiles `contains` to `{ array_contains: [item] }` alone, the same in `check()`, `toPrisma()` and `toSql()`. No `containsAny` / `containsAll` operators: they are an `any` / `all` of `contains`. `Setting.valueJsonArray` carries the tag. It takes effect once template is on field-map 0.4.0 and json-rules 4.16.0.
+   - **With that upgrade:** `checkAttributeIndexes` reads the tag and the index's `where` off the map, so a table that keeps every type in one `@json(typeBy: key)` column is told which index it lacks (its key, its lists, its numbers).
    - Keep `json-rules` agnostic of `ATTRIBUTE_MODELS` / `Setting` (pure JSONB array semantics that benefit every Postgres `Json` array column across `template`, `kingdom`, and `zealot`).
 
 2. **In `template` (`packages/db/src/lib/attributes/` helper util vs. dual compilation):**

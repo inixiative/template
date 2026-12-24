@@ -6,7 +6,11 @@
  */
 import type { Prisma } from '@template/db/generated/client/client';
 import type { AccessorName, ModelName } from '@template/db/utils/modelNames';
-import type { AttributeFieldDefinition, AttributeValueType } from '@template/shared/attributes';
+import type {
+  AttributeColumnName,
+  AttributeFieldDefinition,
+  AttributeValueType,
+} from '@template/shared/attributes';
 
 export type AttributeModelConfig<A extends AccessorName = AccessorName> = {
   readonly model: A;
@@ -51,8 +55,8 @@ export type PrismaAttributeColumnPayload = {
 export type ValidatedAttributeWrite = {
   value: unknown;
   definition?: AttributeFieldDefinition;
-  normalizedValueJsonArray?: string[];
-  normalizedValueDate?: Date;
+  /** The column to store `value` in, for a type that is stored normalized. */
+  normalizedColumn?: AttributeColumnName;
 };
 
 export type AttributeModelInput = AccessorName | ModelName;

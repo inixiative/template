@@ -22,7 +22,7 @@ const isBTreeIndexLeadingWith = (
     (locatorField !== undefined && fields[0] === locatorField && fields[1] === columnName));
 
 /** One violation per value column without its index: GIN on `valueJsonArray`, a BTree leading with each
- *  other column. `valueJson` holds raw JSON, which nothing searches by value. */
+ *  other column. `valueJson` is only compared whole, which a GIN index doesn't serve. */
 export const checkAttributeIndexes = (
   modelName: ModelName,
   { locatorField }: AttributeModelConfig,

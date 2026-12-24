@@ -4,18 +4,19 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { Prisma } from '@template/db/generated/client/client';
 import { toProtocolColumns } from '@template/db/lib/attributes/parsing/toProtocolColumns';
 import {
   type AttributeModelName,
   attributeModelConfig,
 } from '@template/db/lib/attributes/registry';
 import type { ValidatedAttributeWrite } from '@template/db/lib/attributes/types';
+import { assertNoJsonNull } from '@template/db/lib/attributes/writing/assertNoJsonNull';
 import type { ModelName } from '@template/db/utils/modelNames';
 import {
   ATTRIBUTE_COLUMN_NAMES,
   type AttributeFieldDefinition,
   AttributeValidationError,
+  attributeColumnForValueType,
   attributeValueTypeForColumn,
   isAttributeValueType,
   populatedAttributeColumns,
@@ -42,18 +43,7 @@ export const validateAttributeWrite = (
   const resolveDefinition = options?.resolveDefinition ?? config.resolveDefinition;
   const columns = toProtocolColumns(row);
 
-  const jsonNullColumn = ATTRIBUTE_COLUMN_NAMES.find(
-    (column) => columns[column] === Prisma.JsonNull,
-  );
-  if (jsonNullColumn) {
-    throw new AttributeValidationError([
-      {
-        code: 'invalid_attribute_json_null',
-        message: `${config.model}.${jsonNullColumn}: Prisma.JsonNull is not allowed; use Prisma.DbNull to store SQL NULL`,
-        path: [jsonNullColumn],
-      },
-    ]);
-  }
+  assertNoJsonNull(config.model, row);
 
   let definition: AttributeFieldDefinition | undefined;
   if (config.locatorField) {
@@ -101,13 +91,13 @@ export const validateAttributeWrite = (
 
   if (effectiveValueType) {
     const value = validateAttributeTypedColumns(effectiveValueType, columns, definition);
+    const isNormalized = effectiveValueType === 'multiSelect' || effectiveValueType === 'date';
     return {
       value,
       definition,
-      ...(effectiveValueType === 'multiSelect'
-        ? { normalizedValueJsonArray: value as string[] }
+      ...(isNormalized
+        ? { normalizedColumn: attributeColumnForValueType(effectiveValueType) }
         : {}),
-      ...(effectiveValueType === 'date' ? { normalizedValueDate: value as Date } : {}),
     };
   }
 
