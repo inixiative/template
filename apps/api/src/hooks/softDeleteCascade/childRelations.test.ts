@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'bun:test';
-import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
+import { cascadesInto, childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import {
   cascadeExemptRelations,
   childRelations,
   parentRelations,
 } from '#/hooks/softDeleteCascade/childRelations';
-import {
-  cascadeGraphCycle,
-  cascadeOrder,
-  reviveGraphCycle,
-  reviveOrder,
-} from '#/hooks/softDeleteCascade/reviveGraph';
+import { cascadeOrder, reviveGraphCycle, reviveOrder } from '#/hooks/softDeleteCascade/reviveGraph';
 
 describe('childRelations', () => {
   it('a polymorphic arm reaches only the rows of its own arm, though a deeper arm shares its keys', () => {
@@ -64,9 +59,8 @@ describe('childRelations', () => {
     expect(order).not.toContain('Inquiry');
   });
 
-  it('reviveGraphCycle and cascadeGraphCycle report acyclic schema graphs', () => {
+  it('reviveGraphCycle is null and cascadeOrder orders the acyclic schema graph', () => {
     expect(reviveGraphCycle()).toBeNull();
-    expect(cascadeGraphCycle()).toBeNull();
     const order = cascadeOrder();
     expect(order.indexOf('Token')).toBeGreaterThan(order.indexOf('Integration'));
     expect(order.indexOf('Entitlement')).toBeGreaterThan(order.indexOf('Token'));
@@ -86,10 +80,16 @@ describe('childRelations', () => {
     ).toEqual(['ResourceBinding.sourceArtifact']);
   });
 
-  it('childDeleteAction classifies close, hardDelete, tombstone, and leave consistently', () => {
+  it('childDeleteAction and cascadesInto classify close, hardDelete, tombstone, and leave consistently', () => {
     expect(childDeleteAction('Inquiry').kind).toBe('close');
     expect(childDeleteAction('WebhookSubscription').kind).toBe('hardDelete');
     expect(childDeleteAction('Project').kind).toBe('tombstone');
     expect(childDeleteAction('AuditLog').kind).toBe('leave');
+
+    expect(cascadesInto('WebhookSubscription', 'WebhookEvent')).toBe(true);
+    expect(cascadesInto('WebhookSubscription', 'Project')).toBe(false);
+    expect(cascadesInto('Organization', 'Project')).toBe(true);
+    expect(cascadesInto('Inquiry', 'AuditLog')).toBe(false);
+    expect(cascadesInto('Organization', 'AuditLog')).toBe(false);
   });
 });

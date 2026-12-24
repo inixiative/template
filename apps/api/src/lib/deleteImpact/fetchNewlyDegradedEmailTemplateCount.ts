@@ -6,6 +6,7 @@
  */
 import type { EmailComponent, EmailTemplate } from '@template/db/generated/client/client';
 import {
+  type EmailTemplateComponentResolution,
   fetchComponentResolutionOfTemplate,
   fetchEmailTemplatesResolvingComponents,
   fetchExistingTargetsOfComposedTemplate,
@@ -32,7 +33,7 @@ export const fetchNewlyDegradedEmailTemplateCount = async (
 
   const resolvedByTemplateAndScope = new Map<
     string,
-    { template: EmailTemplate; composed: string; componentIds: string[] }
+    { template: EmailTemplate; resolution: EmailTemplateComponentResolution }
   >();
 
   for (const { template, scope, resolution } of await fetchEmailTemplatesResolvingComponents(
@@ -42,23 +43,17 @@ export const fetchNewlyDegradedEmailTemplateCount = async (
     if (resolution.failures.length) continue;
     resolvedByTemplateAndScope.set(`${template.id}:${ownerScopeKey(scope)}`, {
       template,
-      composed: resolution.composed,
-      componentIds: uniq(Object.values(resolution.componentResolutions)),
+      resolution,
     });
   }
 
   for (const template of Object.values(directTemplatesById)) {
-    if (removedTemplateIds.has(template.id)) continue;
     const scope = ownerScopeOfRow(template);
     const key = `${template.id}:${ownerScopeKey(scope)}`;
     if (resolvedByTemplateAndScope.has(key)) continue;
     const resolution = await fetchComponentResolutionOfTemplate(template.mjml, scope);
     if (resolution.failures.length) continue;
-    resolvedByTemplateAndScope.set(key, {
-      template,
-      composed: resolution.composed,
-      componentIds: uniq(Object.values(resolution.componentResolutions)),
-    });
+    resolvedByTemplateAndScope.set(key, { template, resolution });
   }
 
   const affectedCandidates: {
@@ -68,14 +63,17 @@ export const fetchNewlyDegradedEmailTemplateCount = async (
   }[] = [];
   const allExistingTargets: RuleReference[] = [];
 
-  for (const { template, composed, componentIds } of resolvedByTemplateAndScope.values()) {
+  for (const { template, resolution } of resolvedByTemplateAndScope.values()) {
     const { references } = await RULE_REFERENCE_SURFACES.EmailTemplate.fetchRuleReferencesOfRow(
-      { ...template, mjml: composed },
+      { ...template, mjml: resolution.composed },
       [],
     );
     if (!references.some((reference) => degradingTargetKeys.has(referenceKey(reference)))) continue;
 
-    const existingTargets = await fetchExistingTargetsOfComposedTemplate(template.id, componentIds);
+    const existingTargets = await fetchExistingTargetsOfComposedTemplate(
+      template.id,
+      uniq(Object.values(resolution.componentResolutions)),
+    );
     allExistingTargets.push(...existingTargets);
     affectedCandidates.push({
       templateId: template.id,
