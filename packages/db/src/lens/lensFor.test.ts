@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'bun:test';
-import { createLens, Operator, toPrisma } from '@inixiative/json-rules';
+import {
+  type Condition,
+  createLens,
+  Operator,
+  toPrisma,
+  validateRuleInLens,
+} from '@inixiative/json-rules';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { type SettingTree, settingListItemTypes } from '@template/shared/settings';
 
@@ -19,21 +25,24 @@ const lens = createLens({
   model: 'Setting',
 });
 
+const ruleOn = (key: string, item: string | number | boolean): Condition => ({
+  all: [
+    { field: 'key', operator: Operator.equals, value: key },
+    { field: 'valueJsonArray', operator: Operator.contains, value: item },
+  ],
+});
+
 describe('a rule on a list setting', () => {
   it.each([
-    ['topics', 'Payroll'],
-    ['sizes', 5],
-    ['answers', true],
-  ])('looks for an item of the type %s holds, which the index answers', (key, item) => {
-    const rule = {
-      all: [
-        { field: 'key', operator: Operator.equals, value: key },
-        { field: 'valueJsonArray', operator: Operator.contains, value: item },
-      ],
-    };
-    expect(JSON.stringify(toPrisma(rule, { lens }))).toContain(
+    ['topics', 'Payroll', 5],
+    ['sizes', 5, 'Payroll'],
+    ['answers', true, 'true'],
+  ])('on %s, looks for an item of the type it holds and refuses another', (key, item, other) => {
+    expect(JSON.stringify(toPrisma(ruleOn(key, item), { lens }))).toContain(
       JSON.stringify({ valueJsonArray: { array_contains: [item] } }),
     );
+    expect(validateRuleInLens(ruleOn(key, item), lens).ok).toBe(true);
+    expect(validateRuleInLens(ruleOn(key, other), lens).ok).toBe(false);
   });
 
   it('types only the list settings', () => {
