@@ -22,7 +22,7 @@ import { useHasTenantMembership } from '@template/ui/hooks';
 import { integrationFamilyContextQueries } from '@template/ui/lib/integrationFamilyContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
-import { ownerIntegrationFamiliesQuery } from '@template/ui/lib/ownerIntegrationFamiliesQuery';
+import { ownerIntegrationFamiliesQueryOptions } from '@template/ui/lib/ownerIntegrationFamiliesQueryOptions';
 import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -51,7 +51,7 @@ const IntegrationFamilyOwnerSection = ({
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
-  const familiesQuery = ownerIntegrationFamiliesQuery(context, ownership);
+  const familiesQuery = ownerIntegrationFamiliesQueryOptions(context, ownership);
   const keySelectId = useId();
   const nameInputId = useId();
   const [name, setName] = useState('');

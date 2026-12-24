@@ -13,7 +13,7 @@ import {
 } from '@template/sdk';
 import { Page, Skeleton } from '@template/ui/components';
 import { ProfileFormCard } from '@template/ui/components/settings';
-import { useOptimisticMutation } from '@template/ui/hooks';
+import { createOptimisticRecordTarget, useOptimisticMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { useAppStore } from '@template/ui/store';
@@ -35,16 +35,7 @@ export const OrganizationProfilePage = () => {
     mutationFn: apiMutation((payload: Omit<OrganizationUpdateData, 'url'>) =>
       organizationUpdate(payload),
     ),
-    targets: [
-      {
-        queryKey: detailQueryKey,
-        optimisticUpdate: (old, payload: Omit<OrganizationUpdateData, 'url'>) => {
-          const cached = old as { data?: Record<string, unknown> } | undefined;
-          if (!cached?.data) return cached;
-          return { ...cached, data: { ...cached.data, ...payload.body } };
-        },
-      },
-    ],
+    targets: [createOptimisticRecordTarget({ queryKey: detailQueryKey })],
   });
 
   return (

@@ -1,11 +1,10 @@
 export { MASTER_DATA_QUERIES } from './registry';
-export { settingCatalogQuery } from './settingCatalogQuery';
+export { settingCatalogQueryOptions } from './settingCatalogQueryOptions';
 export {
   MasterDataPrefetcher,
   useContactInfo,
   useInquiryInfo,
   useSegmentInfo,
-  useSettingCatalog,
   useSettingInfo,
   useWebhookSubscriptionInfo,
 } from './useMasterData';

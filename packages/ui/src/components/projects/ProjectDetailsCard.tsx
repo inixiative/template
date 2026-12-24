@@ -16,7 +16,7 @@ import {
   Input,
   Label,
 } from '@template/ui/components/primitives';
-import { useOptimisticMutation } from '@template/ui/hooks';
+import { createOptimisticRecordTarget, useOptimisticMutation } from '@template/ui/hooks';
 import {
   type ProjectRecord,
   projectListQueryKeysForProject,
@@ -46,13 +46,7 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
   const updateMutation = useOptimisticMutation({
     mutationFn: projectUpdateMutationFn,
     targets: [
-      {
-        queryKey: projectReadQueryOptions(projectId).queryKey,
-        optimisticUpdate: (cached, variables: Pick<ProjectUpdateData, 'path' | 'body'>) => {
-          const loaded = cached as { data: ProjectRecord } | undefined;
-          return loaded && { ...loaded, data: { ...loaded.data, ...variables.body } };
-        },
-      },
+      createOptimisticRecordTarget({ queryKey: projectReadQueryOptions(projectId).queryKey }),
     ],
     mutationOptions: {
       onSuccess: () => {

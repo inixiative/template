@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import {
   contactInfoQueryKey,
   inquiryInfoQueryKey,
@@ -11,10 +11,10 @@ import { prefetchBatchQueries, usePrefetchBatchQueries } from '@template/ui/lib/
 import {
   MASTER_DATA_QUERIES,
   MasterDataPrefetcher,
+  settingCatalogQueryOptions,
   useContactInfo,
   useInquiryInfo,
   useSegmentInfo,
-  useSettingCatalog,
   useSettingInfo,
   useWebhookSubscriptionInfo,
 } from '@template/ui/lib/masterData';
@@ -145,7 +145,9 @@ describe('master data batch prefetch', () => {
     const { result: inquiryHook } = renderHook(() => useInquiryInfo(), { wrapper });
     const { result: segmentHook } = renderHook(() => useSegmentInfo(), { wrapper });
     const { result: settingHook } = renderHook(() => useSettingInfo(), { wrapper });
-    const { result: settingCatalogHook } = renderHook(() => useSettingCatalog(), { wrapper });
+    const { result: settingCatalogHook } = renderHook(() => useQuery(settingCatalogQueryOptions), {
+      wrapper,
+    });
     const { result: webhookHook } = renderHook(() => useWebhookSubscriptionInfo(), { wrapper });
 
     expect(contactHook.current.data?.data).toEqual(samplePayloads.contact as never);

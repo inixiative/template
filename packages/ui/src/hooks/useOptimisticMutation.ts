@@ -192,3 +192,17 @@ export const createOptimisticListTarget = <
     },
   } satisfies OptimisticTarget<TVariables>;
 };
+
+export const createOptimisticRecordTarget = <TVariables = unknown>({
+  queryKey,
+}: {
+  queryKey: QueryKey;
+}) =>
+  ({
+    queryKey,
+    optimisticUpdate: (currentData, variables) => {
+      const cached = currentData as { data: object } | undefined;
+      const { body } = variables as { body?: object };
+      return cached && { ...cached, data: { ...cached.data, ...body } };
+    },
+  }) satisfies OptimisticTarget<TVariables>;

@@ -30,11 +30,8 @@ import {
   ListRow,
   Page,
   Skeleton,
-  SkeletonContext,
-  skeletonAttributes,
   Tabs,
   tabElementId,
-  useIsSkeleton,
 } from '@template/ui/components';
 import { CreateIntegrationModal } from '@template/ui/components/settings/CreateIntegrationModal';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
@@ -56,13 +53,13 @@ import {
   integrationProviders,
   integrationProviderValues,
 } from '@template/ui/lib/integrationProviders';
-import { useSettingCatalog } from '@template/ui/lib/masterData';
+import { settingCatalogQueryOptions } from '@template/ui/lib/masterData/settingCatalogQueryOptions';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
   type OwnerIntegrationFamily,
-  ownerIntegrationFamiliesQuery,
-} from '@template/ui/lib/ownerIntegrationFamiliesQuery';
-import { ownerIntegrationsQuery } from '@template/ui/lib/ownerIntegrationsQuery';
+  ownerIntegrationFamiliesQueryOptions,
+} from '@template/ui/lib/ownerIntegrationFamiliesQueryOptions';
+import { ownerIntegrationsQueryOptions } from '@template/ui/lib/ownerIntegrationsQueryOptions';
 import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -347,41 +344,29 @@ const ConnectedProviderGroup = ({
 
 type AvailableProviderTileProps = {
   provider: IntegrationProvider | null;
-  isLoading: boolean;
   canConnect: boolean;
   sectionId: string;
 };
 
-const AvailableProviderTile = ({
-  provider,
-  isLoading,
-  canConnect,
-  sectionId,
-}: AvailableProviderTileProps) => {
+const AvailableProviderTile = ({ provider, canConnect, sectionId }: AvailableProviderTileProps) => {
   const [, setConnectOpen] = useSectionOpen(sectionId);
   const { label, icon } = providerMeta(provider);
-  const status = canConnect ? 'Not connected' : 'Disabled';
 
   return (
     <div
       data-key={provider ?? 'custom'}
-      className="rounded-lg border bg-card/40 p-3 transition-colors hover:bg-muted/25"
+      className="flex items-center gap-2.5 rounded-lg border bg-card/40 p-3 transition-colors hover:bg-muted/25"
     >
-      <div className="flex items-center justify-between gap-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <Icon icon={icon} className="h-4 w-4 shrink-0" aria-hidden />
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="truncate text-sm font-medium">{label}</span>
-            {provider ? (
-              <span
-                className="shrink-0 font-mono text-[11px] text-muted-foreground"
-                {...skeletonAttributes(isLoading)}
-              >
-                {status}
-              </span>
-            ) : null}
-          </div>
-        </div>
+      <dt className="flex min-w-0 items-center gap-2.5 text-sm font-medium">
+        <Icon icon={icon} className="h-4 w-4 shrink-0" aria-hidden />
+        <span className="truncate">{label}</span>
+      </dt>
+      {provider ? (
+        <dd className="shrink-0 font-mono text-[11px] text-muted-foreground">
+          {canConnect ? 'Not connected' : 'Disabled'}
+        </dd>
+      ) : null}
+      <dd className="ml-auto shrink-0">
         <Button
           type="button"
           variant="outline"
@@ -392,7 +377,7 @@ const AvailableProviderTile = ({
         >
           <Icon icon="lucide:plus" className="h-4 w-4" />
         </Button>
-      </div>
+      </dd>
     </div>
   );
 };
@@ -418,8 +403,13 @@ type ProviderListsProps = Omit<IntegrationOwnerProps, 'connectFlows'> & {
   integrations: Integration[];
   providers: Array<IntegrationProvider | null>;
   sectionIdPrefix: string;
+  providerSearch: string;
+  onProviderSearchChange: (providerSearch: string) => void;
+  expandedGroupOverrides: Record<string, boolean>;
+  onGroupExpandedChange: (groupKey: string, isExpanded: boolean) => void;
   canManage: boolean;
   canConnect: (provider: IntegrationProvider | null) => boolean;
+  hasIntegrationSettings: (provider: IntegrationProvider | null) => boolean;
   onDelete: (integration: Integration) => void;
 };
 
@@ -427,24 +417,19 @@ const ProviderLists = ({
   integrations,
   providers,
   sectionIdPrefix,
+  providerSearch,
+  onProviderSearchChange,
+  expandedGroupOverrides,
+  onGroupExpandedChange,
   canManage,
   canConnect,
+  hasIntegrationSettings,
   onDelete,
   onOpenIntegration,
   onOpenFamilySettings,
   onOpenProjectIntegrations,
 }: ProviderListsProps) => {
-  const isSkeleton = useIsSkeleton();
   const { hash } = useLocation();
-  const [providerSearch, setProviderSearch] = useState('');
-  const [expandedGroupOverrides, setExpandedGroupOverrides] = useState<Record<string, boolean>>({});
-  const { data: catalog } = useSettingCatalog();
-  const hasIntegrationSettings = (provider: IntegrationProvider | null) =>
-    Boolean(
-      catalog &&
-        settingsIn(catalog.trees.Integration, settingResourceKindsOf('Integration', { provider }))
-          .length > 0,
-    );
   const integrationsOfProvider = (provider: IntegrationProvider | null) =>
     integrations.filter((integration) => integration.provider === provider);
   const [connectedProviders, availableProviders] = partition(
@@ -500,12 +485,7 @@ const ProviderLists = ({
                   linkedProjectsByIntegrationId={linkedProjectsByIntegrationId}
                   isCollapsible={isCollapsible}
                   isGroupExpanded={isGroupExpanded}
-                  onToggleGroupExpanded={() =>
-                    setExpandedGroupOverrides((current) => ({
-                      ...current,
-                      [groupKey]: !isGroupExpanded,
-                    }))
-                  }
+                  onToggleGroupExpanded={() => onGroupExpandedChange(groupKey, !isGroupExpanded)}
                   canConnect={canConnect(provider)}
                   canManage={canManage}
                   hasIntegrationSettings={hasIntegrationSettings(provider)}
@@ -522,53 +502,48 @@ const ProviderLists = ({
       ) : null}
 
       {availableProviders.length > 0 ? (
-        <SkeletonContext value={false}>
-          <Card>
-            <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-end sm:justify-between">
-              <div className="space-y-1">
-                <CardTitle>Available integrations</CardTitle>
-                <CardDescription>
-                  Connect an integration or add a custom integration.
-                </CardDescription>
+        <Card>
+          <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-1">
+              <CardTitle>Available integrations</CardTitle>
+              <CardDescription>Connect an integration or add a custom integration.</CardDescription>
+            </div>
+            {showProviderSearch ? (
+              <div className="w-full sm:w-64">
+                <Label htmlFor={providerSearchId} className="sr-only">
+                  Search integrations
+                </Label>
+                <Input
+                  id={providerSearchId}
+                  type="search"
+                  value={providerSearch}
+                  onChange={(event) => onProviderSearchChange(event.target.value)}
+                  placeholder="Search integrations…"
+                />
               </div>
-              {showProviderSearch ? (
-                <div className="w-full sm:w-64">
-                  <Label htmlFor={providerSearchId} className="sr-only">
-                    Search integrations
-                  </Label>
-                  <Input
-                    id={providerSearchId}
-                    type="search"
-                    value={providerSearch}
-                    onChange={(event) => setProviderSearch(event.target.value)}
-                    placeholder="Search integrations…"
+            ) : null}
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {filteredAvailableProviders.length > 0 ? (
+              <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {filteredAvailableProviders.map((provider) => (
+                  <AvailableProviderTile
+                    key={provider ?? 'custom'}
+                    provider={provider}
+                    canConnect={canConnect(provider)}
+                    sectionId={sectionIdFor(sectionIdPrefix, provider)}
                   />
-                </div>
-              ) : null}
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {filteredAvailableProviders.length > 0 ? (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {filteredAvailableProviders.map((provider) => (
-                    <AvailableProviderTile
-                      key={provider ?? 'custom'}
-                      provider={provider}
-                      isLoading={isSkeleton}
-                      canConnect={canConnect(provider)}
-                      sectionId={sectionIdFor(sectionIdPrefix, provider)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {hasMatchingConnectedProvider
-                    ? `Already connected above for "${trimmedProviderSearch}".`
-                    : `No integrations match "${trimmedProviderSearch}".`}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        </SkeletonContext>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {hasMatchingConnectedProvider
+                  ? `Already connected above for "${trimmedProviderSearch}".`
+                  : `No integrations match "${trimmedProviderSearch}".`}
+              </p>
+            )}
+          </CardContent>
+        </Card>
       ) : null}
     </>
   );
@@ -603,9 +578,11 @@ const IntegrationOwnerSection = ({
 }: IntegrationOwnerSectionProps) => {
   const queryClient = useQueryClient();
   const { hash } = useLocation();
+  const [providerSearch, setProviderSearch] = useState('');
+  const [expandedGroupOverrides, setExpandedGroupOverrides] = useState<Record<string, boolean>>({});
   const permissions = useAppStore((state) => state.permissions);
   const integrationQueries = integrationContextQueries(context, ownership);
-  const integrationsQuery = ownerIntegrationsQuery(context, ownership);
+  const integrationsQuery = ownerIntegrationsQueryOptions(context, ownership);
   const canManage =
     ownership?.ownedByMyMembership ||
     permissions.check(...permissionCheckTargetForTenantContext(context), 'manage');
@@ -661,7 +638,7 @@ const IntegrationOwnerSection = ({
       if (!provider || !key) return renderForm([]);
       return (
         <Skeleton
-          query={ownerIntegrationFamiliesQuery(context, ownership)}
+          query={ownerIntegrationFamiliesQueryOptions(context, ownership)}
           errorMessage="Integration families could not be loaded."
         >
           {(integrationFamilies) => {
@@ -727,17 +704,39 @@ const IntegrationOwnerSection = ({
 
       <Skeleton query={integrationsQuery} errorMessage="Integrations could not be loaded.">
         {(integrations) => (
-          <ProviderLists
-            integrations={integrations ?? []}
-            providers={providers}
-            sectionIdPrefix={sectionIdPrefix}
-            canManage={canManage}
-            canConnect={canConnect}
-            onDelete={handleDelete}
-            onOpenIntegration={onOpenIntegration}
-            onOpenFamilySettings={onOpenFamilySettings}
-            onOpenProjectIntegrations={onOpenProjectIntegrations}
-          />
+          <Skeleton
+            query={settingCatalogQueryOptions}
+            errorMessage="Integrations could not be loaded."
+          >
+            {(catalog) => (
+              <ProviderLists
+                integrations={integrations ?? []}
+                providers={providers}
+                sectionIdPrefix={sectionIdPrefix}
+                providerSearch={providerSearch}
+                onProviderSearchChange={setProviderSearch}
+                expandedGroupOverrides={expandedGroupOverrides}
+                onGroupExpandedChange={(groupKey, isExpanded) =>
+                  setExpandedGroupOverrides((current) => ({ ...current, [groupKey]: isExpanded }))
+                }
+                canManage={canManage}
+                canConnect={canConnect}
+                hasIntegrationSettings={(provider) =>
+                  Boolean(
+                    catalog &&
+                      settingsIn(
+                        catalog.trees.Integration,
+                        settingResourceKindsOf('Integration', { provider }),
+                      ).length,
+                  )
+                }
+                onDelete={handleDelete}
+                onOpenIntegration={onOpenIntegration}
+                onOpenFamilySettings={onOpenFamilySettings}
+                onOpenProjectIntegrations={onOpenProjectIntegrations}
+              />
+            )}
+          </Skeleton>
         )}
       </Skeleton>
     </section>

@@ -5,17 +5,29 @@
  * @uses primitive:sdk
  */
 import { expect, test } from 'bun:test';
-import type { OrganizationReadManyUsersResponse } from '@template/sdk';
+import type {
+  MeReadManyIntegrationsResponse,
+  OrganizationReadManyUsersResponse,
+  ProjectReadManyProjectIntegrationsResponse,
+  ProjectReadResponse,
+  SettingInfoResponse,
+} from '@template/sdk';
 import { LoginForm } from '@template/ui/components/auth/LoginForm';
+import { IntegrationsPage } from '@template/ui/pages/IntegrationsPage';
 import { OrganizationsPage } from '@template/ui/pages/OrganizationsPage';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
 import { ProjectDetailPage } from '@template/ui/pages/ProjectDetailPage';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
+import { buildProjectRecord } from '@template/ui/test/buildProjectRecord';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+
+const settingInfo = () =>
+  jsonResponse<SettingInfoResponse>({ data: { guide: {}, types: { trees: {} } } });
 
 const serverDown = () => Response.json({ message: 'Server down' }, { status: 500 });
 
@@ -110,6 +122,91 @@ test('a failed slug check leaves the dialog open with what was typed', async () 
       await waitFor(() => expect(queryClient.isFetching()).toBe(0));
       expect(screen.getByLabelText<HTMLInputElement>('Organization Name')).toBe(nameInput);
       expect(nameInput.value).toBe('New Organization');
+    },
+  );
+});
+
+test('the provider search keeps its text through loading, a failed list and a retry', async () => {
+  let isFailing = true;
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await withPage(
+    <IntegrationsPage />,
+    {
+      actor: await buildActor(),
+      path: '/settings/integrations',
+      routes: {
+        'GET /api/v1/setting/info': settingInfo,
+        'GET /api/v1/me/integrations': async () => {
+          await held;
+          return isFailing
+            ? serverDown()
+            : jsonResponse<MeReadManyIntegrationsResponse>(paginatedBody([], { pageSize: 1000 }));
+        },
+      },
+    },
+    async () => {
+      const slack = await screen.findByText('Slack');
+      expect(slack.closest('dt')?.closest('[data-skeleton]')).not.toBeNull();
+      const search = () => screen.getByRole<HTMLInputElement>('searchbox');
+      fireEvent.change(search(), { target: { value: 'sla' } });
+
+      await act(async () => release());
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      isFailing = false;
+      fireEvent.click(retry);
+      await screen.findByText('Not connected');
+      expect(search().value).toBe('sla');
+      expect(screen.queryByText('Linear')).toBeNull();
+    },
+  );
+});
+
+test("a project's integrations: one owner's list may fail, but none is offered before the connected ones are known", async () => {
+  const actor = await buildActorInOrganization('owner');
+  const { organizationId } = actor;
+  const [{ id: organizationUserId }] = actor.me.organizationUsers;
+  const project = await buildProjectRecord('Rocket', {
+    ownerModel: 'OrganizationUser',
+    organizationId,
+    userId: actor.me.id,
+  });
+  const drive = await buildIntegrationSummaryRecord({
+    name: 'Drive',
+    provider: 'drive',
+    ownerModel: 'OrganizationUser',
+    organizationId,
+    userId: actor.me.id,
+  });
+  let isConnectedListFailing = true;
+  await withPage(
+    <ProjectDetailPage projectId={project.id} view="integrations" />,
+    {
+      actor,
+      path: `/projects/${project.id}/integrations?org=${organizationId}`,
+      routes: {
+        'GET /api/v1/setting/info': settingInfo,
+        [`GET /api/v1/project/${project.id}`]: () =>
+          jsonResponse<ProjectReadResponse>({ data: project }),
+        [`GET /api/v1/project/${project.id}/projectIntegrations`]: () =>
+          isConnectedListFailing
+            ? serverDown()
+            : jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
+                paginatedBody([], { pageSize: 100 }),
+              ),
+        [`GET /api/v1/organizationUser/${organizationUserId}/integrations`]: () =>
+          jsonResponse<MeReadManyIntegrationsResponse>(paginatedBody([drive], { pageSize: 100 })),
+        [`GET /api/v1/organization/${organizationId}/integrations`]: serverDown,
+      },
+    },
+    async () => {
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      expect(screen.queryByRole('button', { name: 'Connect Drive' })).toBeNull();
+
+      isConnectedListFailing = false;
+      fireEvent.click(retry);
+      await screen.findByRole('button', { name: 'Connect Drive' });
+      screen.getByText('No integrations are connected to this project yet.');
+      within(screen.getByTestId('connectable-scope-Organization')).getByRole('alert');
     },
   );
 });

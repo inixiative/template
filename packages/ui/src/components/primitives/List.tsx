@@ -29,13 +29,13 @@ export const List = <T,>({
   skeletonItem,
   className,
 }: ListProps<T>) => {
-  const isLoading = useIsSkeleton();
-  if (!isLoading && items.length === 0)
+  const isSkeleton = useIsSkeleton();
+  if (!isSkeleton && items.length === 0)
     return emptyMessage ? <p className="text-sm text-muted-foreground">{emptyMessage}</p> : null;
 
   return (
-    <ul className={cn('divide-y rounded-md border', className)} {...skeletonAttributes(isLoading)}>
-      {isLoading
+    <ul className={cn('divide-y rounded-md border', className)} {...skeletonAttributes(isSkeleton)}>
+      {isSkeleton
         ? Array.from({ length: 3 }, (_, row) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: skeleton rows have no identity
             <Fragment key={row}>

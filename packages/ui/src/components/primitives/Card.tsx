@@ -71,22 +71,28 @@ const CardContentSkeleton = () => (
 
 const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => {
-    const isLoading = useIsSkeleton();
+    const isSkeleton = useIsSkeleton();
     return (
       <div
         ref={ref}
         className={cn('p-6 pt-0', className)}
         {...props}
-        {...skeletonAttributes(isLoading)}
+        {...skeletonAttributes(isSkeleton)}
       >
         {React.Children.toArray(children).length > 0
           ? children
-          : isLoading && <CardContentSkeleton />}
+          : isSkeleton && <CardContentSkeleton />}
       </div>
     );
   },
 );
 CardContent.displayName = 'CardContent';
+
+const CardSkeleton = () => (
+  <Card>
+    <CardContent className="pt-6" />
+  </Card>
+);
 
 const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
@@ -102,5 +108,6 @@ export {
   CardDescription,
   CardFooter,
   CardHeader,
+  CardSkeleton,
   CardTitle,
 };

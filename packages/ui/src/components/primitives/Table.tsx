@@ -71,7 +71,7 @@ export const Table = <T,>({
   renderItemRows,
   skeletonItemRows,
 }: TableProps<T>) => {
-  const isLoading = useIsSkeleton();
+  const isSkeleton = useIsSkeleton();
   // Hooks must be called unconditionally, before any early returns.
   const sentinelRef = useInfiniteScrollTrigger({
     onLoadMore: infiniteScroll?.onLoadMore ?? noop,
@@ -83,7 +83,7 @@ export const Table = <T,>({
   const shouldShow = typeof show === 'function' ? show() : show;
   if (!shouldShow) return null;
 
-  if (!isLoading && data.length === 0 && !infiniteScroll?.isLoading) {
+  if (!isSkeleton && data.length === 0 && !infiniteScroll?.isLoading) {
     return (
       <EmptyState
         {...empty}
@@ -115,7 +115,7 @@ export const Table = <T,>({
               ))}
             </tr>
           </thead>
-          {isLoading &&
+          {isSkeleton &&
             Array.from({ length: skeletonItemCount }, (_, item) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: skeleton items have no identity
               <tbody key={item} className={itemBodyClassName} {...skeletonAttributes(true)}>
@@ -130,7 +130,7 @@ export const Table = <T,>({
                 )}
               </tbody>
             ))}
-          {!isLoading &&
+          {!isSkeleton &&
             data.map((item) => (
               <tbody
                 key={keyExtractor(item)}

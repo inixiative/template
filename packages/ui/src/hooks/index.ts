@@ -56,10 +56,11 @@ export {
   useListSearchFilterAndOrderState,
 } from './useListSearchFilterAndOrderState';
 export { useLoadedData } from './useLoadedData';
-export { useLoadedIntegrationScopes } from './useLoadedIntegrationScopes';
+export { useLoadedIntegrations } from './useLoadedIntegrations';
 export { useMediaQuery } from './useMediaQuery';
 export {
   createOptimisticListTarget,
+  createOptimisticRecordTarget,
   OPTIMISTIC_LIST_ITEM_ID,
   useOptimisticMutation,
 } from './useOptimisticMutation';

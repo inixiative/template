@@ -40,7 +40,7 @@ import {
 import { SettingField } from '@template/ui/components/settings/SettingField';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
-import { settingCatalogQuery } from '@template/ui/lib/masterData';
+import { settingCatalogQueryOptions } from '@template/ui/lib/masterData';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
   type ResourceSettingQueries,
@@ -356,14 +356,14 @@ export const SettingTreeView = ({ hideWhenEmpty = true, ...props }: SettingTreeV
   const card = { ...props, queries, queryKey, kinds };
 
   return (
-    <Skeleton query={settingCatalogQuery}>
+    <Skeleton query={settingCatalogQueryOptions}>
       {(catalog) => {
         const tree = catalog?.trees[queries.resourceModel];
         const hasSettings = Boolean(tree && settingsIn(tree, kinds, path).length);
-        if (catalog && !hasSettings && hideWhenEmpty) return null;
-        if (!hasSettings) return <SettingTreeCard {...card} tree={tree} />;
+        if (catalog && !hasSettings)
+          return hideWhenEmpty ? null : <SettingTreeCard {...card} tree={tree} />;
         return (
-          <Skeleton query={settingsQuery}>
+          <Skeleton query={{ ...settingsQuery, enabled: hasSettings }}>
             {(settings) => (
               <SettingTreeCard
                 key={hashKey(queryKey)}

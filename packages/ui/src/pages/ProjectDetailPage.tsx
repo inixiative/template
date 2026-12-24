@@ -7,7 +7,7 @@
 import { Icon } from '@iconify/react';
 import type { HydratedRecord } from '@template/db';
 import { Page } from '@template/ui/components/layout/Page';
-import { Badge, Button, Card, CardContent } from '@template/ui/components/primitives';
+import { Badge, Button, CardSkeleton } from '@template/ui/components/primitives';
 import { DeleteProjectCard } from '@template/ui/components/projects/DeleteProjectCard';
 import { ProjectDetailsCard } from '@template/ui/components/projects/ProjectDetailsCard';
 import {
@@ -35,12 +35,6 @@ export type ProjectDetailPageProps = {
   onNavigateBack?: () => void;
   onSelectView?: (view: ProjectDetailView) => void;
 };
-
-const ProjectCardSkeleton = () => (
-  <Card>
-    <CardContent className="pt-6" />
-  </Card>
-);
 
 type ProjectSettingsViewProps = {
   projectId: string;
@@ -83,7 +77,7 @@ const ProjectSettingsView = ({ projectId, project, onDeleted }: ProjectSettingsV
           }}
         />
       ) : (
-        <ProjectCardSkeleton />
+        <CardSkeleton />
       )}
       {project && canOnProject('delete') ? (
         <DeleteProjectCard project={project} onDeleted={onDeleted} />
@@ -122,7 +116,7 @@ export const ProjectDetailPage = ({
   };
 
   const renderIntegrationsView = (loadedProject?: ProjectRecord) => {
-    if (!loadedProject) return <ProjectCardSkeleton />;
+    if (!loadedProject) return <CardSkeleton />;
     return (
       <ProjectIntegrationsSection
         project={loadedProject}

@@ -16,7 +16,7 @@ export * from './Pagination';
 export * from './PasswordInput';
 export * from './SearchableSelect';
 export * from './Select';
-export * from './SkeletonContext';
+export { useIsSkeleton } from './SkeletonContext';
 export * from './SkeletonSized';
 export * from './SkeletonStatus';
 export * from './SkeletonText';

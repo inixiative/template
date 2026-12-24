@@ -18,8 +18,7 @@ import {
   CardTitle,
 } from '@template/ui/components/primitives';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
-import { useLoadedData } from '@template/ui/hooks/useLoadedData';
-import { useLoadedIntegrationScopes } from '@template/ui/hooks/useLoadedIntegrationScopes';
+import { useLoadedIntegrations } from '@template/ui/hooks/useLoadedIntegrations';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { integrationProviderLabel } from '@template/ui/lib/integrationProviders';
 import { ownerModelLabel } from '@template/ui/lib/ownerModelLabel';
@@ -178,18 +177,11 @@ export const ProjectIntegrationsSection = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const connectedQuery = projectReadManyProjectIntegrationsQueryOptions(project.id);
-  const connected = useLoadedData(connectedQuery);
-  const connectedIntegrationIds = new Set(connected?.data.map((row) => row.integrationId));
-
   const scopes = useMemo(
     () => connectableIntegrationScopesForProject(project, auth),
     [project, auth],
   );
-  const loadedScopes = useLoadedIntegrationScopes(scopes);
-  const isConnectable = (integration: IntegrationSummaryRecord) =>
-    !connectedIntegrationIds.has(integration.id);
-  const hasNothingToConnect =
-    loadedScopes.isLoaded && ![...loadedScopes.integrationsById.values()].some(isConnectable);
+  const loadedIntegrations = useLoadedIntegrations(scopes);
 
   const connectMutation = useMutation({
     mutationFn: (integrationId: string) =>
@@ -289,154 +281,159 @@ export const ProjectIntegrationsSection = ({
         </p>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Connected integrations</CardTitle>
-          <CardDescription>
-            Integrations linked to {project.name}. Expand any integration to configure its
-            project-specific settings and resources.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Skeleton query={connectedQuery}>
-            {(projectIntegrations) => (
-              <List
-                items={projectIntegrations?.data ?? []}
-                emptyMessage="No integrations are connected to this project yet."
-                skeletonItem={connectedIntegrationSkeletonItem}
-                renderItem={(pi) => {
-                  const integration = loadedScopes.integrationsById.get(pi.integrationId);
-                  const isResolvingIntegration = !integration && loadedScopes.isLoading;
-                  const displayName = integration?.name ?? pi.integrationId;
-                  const isExpanded = expandedId === pi.id;
-                  const piRecordForPermissions = {
-                    ...pi,
-                    project,
-                    ...(integration ? { integration } : {}),
-                  } as unknown as HydratedRecord;
+      <Skeleton query={connectedQuery}>
+        {(projectIntegrations) => {
+          const connectedIntegrationIds = new Set(
+            projectIntegrations?.data.map((row) => row.integrationId),
+          );
+          return (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Connected integrations</CardTitle>
+                  <CardDescription>
+                    Integrations linked to {project.name}. Expand any integration to configure its
+                    project-specific settings and resources.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <List
+                    items={projectIntegrations?.data ?? []}
+                    emptyMessage="No integrations are connected to this project yet."
+                    skeletonItem={connectedIntegrationSkeletonItem}
+                    renderItem={(pi) => {
+                      const integration = loadedIntegrations?.[pi.integrationId];
+                      const displayName = integration?.name ?? pi.integrationId;
+                      const isExpanded = expandedId === pi.id;
+                      const piRecordForPermissions = {
+                        ...pi,
+                        project,
+                        ...(integration ? { integration } : {}),
+                      } as unknown as HydratedRecord;
 
-                  return (
-                    <ListRow
-                      key={pi.id}
-                      testId={`connected-project-integration-${pi.id}`}
-                      name={isResolvingIntegration ? <SkeletonText width="10rem" /> : displayName}
-                      badges={
-                        <IntegrationBadges
-                          provider={integration?.provider}
-                          ownerModel={integration?.ownerModel}
-                          projectOwnerModel={project.ownerModel}
-                        />
-                      }
-                      actions={
-                        <ConnectedIntegrationActions
-                          displayName={isResolvingIntegration ? undefined : displayName}
-                          isExpanded={isExpanded}
-                          canDisconnect={canDisconnectProjectIntegration(pi, integration)}
-                          isDisconnecting={
-                            disconnectMutation.isPending &&
-                            disconnectMutation.variables?.projectIntegrationId === pi.id
-                          }
-                          onToggleDetails={() =>
-                            setExpandedId((current) => (current === pi.id ? null : pi.id))
-                          }
-                          onDisconnect={() =>
-                            disconnectMutation.mutate({
-                              projectIntegrationId: pi.id,
-                              integrationId: pi.integrationId,
-                            })
-                          }
-                        />
-                      }
-                      details={
-                        isExpanded ? (
-                          <div
-                            className="mt-4 space-y-4 border-t pt-4"
-                            data-testid={`project-integration-details-${pi.id}`}
-                          >
-                            <SettingTreeView
-                              target={{
-                                model: 'ProjectIntegration',
-                                id: pi.id,
-                                record: piRecordForPermissions,
-                                integrationProvider: integration?.provider ?? undefined,
-                              }}
-                              title={`${displayName} settings`}
+                      return (
+                        <ListRow
+                          key={pi.id}
+                          testId={`connected-project-integration-${pi.id}`}
+                          name={loadedIntegrations ? displayName : <SkeletonText width="10rem" />}
+                          badges={
+                            <IntegrationBadges
+                              provider={integration?.provider}
+                              ownerModel={integration?.ownerModel}
+                              projectOwnerModel={project.ownerModel}
                             />
+                          }
+                          actions={
+                            <ConnectedIntegrationActions
+                              displayName={loadedIntegrations && displayName}
+                              isExpanded={isExpanded}
+                              canDisconnect={canDisconnectProjectIntegration(pi, integration)}
+                              isDisconnecting={
+                                disconnectMutation.isPending &&
+                                disconnectMutation.variables?.projectIntegrationId === pi.id
+                              }
+                              onToggleDetails={() =>
+                                setExpandedId((current) => (current === pi.id ? null : pi.id))
+                              }
+                              onDisconnect={() =>
+                                disconnectMutation.mutate({
+                                  projectIntegrationId: pi.id,
+                                  integrationId: pi.integrationId,
+                                })
+                              }
+                            />
+                          }
+                          details={
+                            isExpanded ? (
+                              <div
+                                className="mt-4 space-y-4 border-t pt-4"
+                                data-testid={`project-integration-details-${pi.id}`}
+                              >
+                                <SettingTreeView
+                                  target={{
+                                    model: 'ProjectIntegration',
+                                    id: pi.id,
+                                    record: piRecordForPermissions,
+                                    integrationProvider: integration?.provider ?? undefined,
+                                  }}
+                                  title={`${displayName} settings`}
+                                />
 
-                            {renderProjectIntegrationResources ? (
-                              <div data-testid={`project-integration-resources-${pi.id}`}>
-                                {renderProjectIntegrationResources({
-                                  project,
-                                  projectIntegration: pi,
-                                  integration,
-                                })}
+                                {renderProjectIntegrationResources ? (
+                                  <div data-testid={`project-integration-resources-${pi.id}`}>
+                                    {renderProjectIntegrationResources({
+                                      project,
+                                      projectIntegration: pi,
+                                      integration,
+                                    })}
+                                  </div>
+                                ) : (
+                                  <Card data-testid={`project-integration-resources-${pi.id}`}>
+                                    <CardHeader>
+                                      <CardTitle className="text-base">Resources</CardTitle>
+                                      <CardDescription>
+                                        Integration resources attached to {project.name}.
+                                      </CardDescription>
+                                    </CardHeader>
+                                    <CardContent>
+                                      <p className="text-sm text-muted-foreground">
+                                        No resources configured for this integration yet.
+                                      </p>
+                                    </CardContent>
+                                  </Card>
+                                )}
                               </div>
-                            ) : (
-                              <Card data-testid={`project-integration-resources-${pi.id}`}>
-                                <CardHeader>
-                                  <CardTitle className="text-base">Resources</CardTitle>
-                                  <CardDescription>
-                                    Integration resources attached to {project.name}.
-                                  </CardDescription>
-                                </CardHeader>
-                                <CardContent>
-                                  <p className="text-sm text-muted-foreground">
-                                    No resources configured for this integration yet.
-                                  </p>
-                                </CardContent>
-                              </Card>
-                            )}
-                          </div>
-                        ) : null
-                      }
-                    />
-                  );
-                }}
-              />
-            )}
-          </Skeleton>
-        </CardContent>
-      </Card>
+                            ) : null
+                          }
+                        />
+                      );
+                    }}
+                  />
+                </CardContent>
+              </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Connect integration</CardTitle>
-          <CardDescription>
-            Choose from integrations available within this project&apos;s scope.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          {scopes.map((scope) => (
-            <Skeleton key={scope.key} query={queryOptions(scope)}>
-              {(scopeIntegrations) => {
-                const integrations = (scopeIntegrations?.data ?? []).filter(
-                  (integration) =>
-                    isConnectable(integration) &&
-                    loadedScopes.scopeKeyByIntegrationId.get(integration.id) === scope.key,
-                );
-                if (scopeIntegrations && !integrations.length) return null;
-                return (
-                  <div className="space-y-2" data-testid={`connectable-scope-${scope.ownerModel}`}>
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      {scope.label}
-                    </h3>
-                    <List
-                      items={integrations}
-                      skeletonItem={connectableIntegrationSkeletonItem}
-                      renderItem={renderConnectableIntegration}
-                    />
-                  </div>
-                );
-              }}
-            </Skeleton>
-          ))}
-          {hasNothingToConnect ? (
-            <p className="text-sm text-muted-foreground">
-              No additional integrations are available to connect to this project.
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Connect integration</CardTitle>
+                  <CardDescription>
+                    Choose from integrations available within this project&apos;s scope.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  {scopes.length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      No integrations are available to connect to this project.
+                    </p>
+                  )}
+                  {scopes.map((scope) => (
+                    <div
+                      key={scope.key}
+                      className="space-y-2"
+                      data-testid={`connectable-scope-${scope.ownerModel}`}
+                    >
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {scope.label}
+                      </h3>
+                      <Skeleton query={queryOptions(scope)}>
+                        {(integrations) => (
+                          <List
+                            items={(integrations?.data ?? []).filter(
+                              (integration) => !connectedIntegrationIds.has(integration.id),
+                            )}
+                            emptyMessage="No other integrations to connect."
+                            skeletonItem={connectableIntegrationSkeletonItem}
+                            renderItem={renderConnectableIntegration}
+                          />
+                        )}
+                      </Skeleton>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </>
+          );
+        }}
+      </Skeleton>
     </div>
   );
 };

@@ -15,7 +15,7 @@ import {
   type MeCreateIntegrationData,
 } from '@template/sdk';
 import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
-import { Button, Card, CardContent, Page, Skeleton } from '@template/ui/components';
+import { Button, CardSkeleton, Page, Skeleton } from '@template/ui/components';
 import { CreateIntegrationModal } from '@template/ui/components/settings/CreateIntegrationModal';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { useLoadedData } from '@template/ui/hooks';
@@ -59,7 +59,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
     pageSize: 1000,
     searchFields: { integrationFamilyId: { equals: integrationFamily.id } },
   };
-  const membersQuery = queryOptions({
+  const familyMembersQuery = queryOptions({
     queryKey: memberQueries.readManyQueryKey(memberListQuery),
     queryFn: async () => (await memberQueries.readMany({ query: memberListQuery })).data,
   });
@@ -67,7 +67,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
 
   const addProduct = useMutation({
     mutationFn: (body: NewIntegration) => memberQueries.create.mutationFn({ body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: membersQuery.queryKey }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: familyMembersQuery.queryKey }),
   });
 
   const products = providersInIntegrationFamily(integrationFamily.key)
@@ -121,7 +121,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
   return (
     <div className="space-y-4">
       {isOwnedByContext ? (
-        <Skeleton query={membersQuery}>{renderProducts}</Skeleton>
+        <Skeleton query={familyMembersQuery}>{renderProducts}</Skeleton>
       ) : (
         renderProducts()
       )}
@@ -202,9 +202,7 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
           loaded ? (
             <IntegrationFamilyDetails key={loaded.data.id} integrationFamily={loaded.data} />
           ) : (
-            <Card>
-              <CardContent className="pt-6" />
-            </Card>
+            <CardSkeleton />
           )
         }
       </Skeleton>

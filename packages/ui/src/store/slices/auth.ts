@@ -5,7 +5,6 @@
  * @uses none
  */
 import type { QueryClient } from '@tanstack/react-query';
-import type { TwoFactorAction } from '@template/shared/auth/twoFactor';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
 import { isSessionRefusedError } from '@template/ui/lib/auth/isSessionRefusedError';
 import { requestPasswordReset } from '@template/ui/lib/auth/requestPasswordReset';
@@ -145,11 +144,6 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
           set((state: AppStore) => ({ auth: { ...state.auth, twoFactorAction: null } }));
         }
         syncWsAuth();
-      },
-
-      setTwoFactorAction: (action: TwoFactorAction | null) => {
-        set((state: AppStore) => ({ auth: { ...state.auth, twoFactorAction: action } }));
-        if (action === null) syncWsAuth();
       },
 
       signUp: async (method: AuthMethod) => {

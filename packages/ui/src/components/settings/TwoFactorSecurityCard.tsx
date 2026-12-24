@@ -16,7 +16,6 @@ import {
   meTwoFactorPasskeyDelete,
   meTwoFactorPasskeyOptions,
   meTwoFactorPasskeyRename,
-  meTwoFactorQueryKey,
   meTwoFactorTotpConfirm,
   meTwoFactorTotpDisable,
   meTwoFactorTotpStart,
@@ -41,7 +40,7 @@ import { TotpSettingsSection } from '@template/ui/components/settings/TotpSettin
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { isTwoFactorReverifyError } from '@template/ui/lib/auth/twoFactor';
-import { twoFactorQuery } from '@template/ui/lib/auth/twoFactorQuery';
+import { twoFactorQueryOptions } from '@template/ui/lib/auth/twoFactorQueryOptions';
 import { describeError } from '@template/ui/lib/describeError';
 import { navigateToTwoFactorReverify } from '@template/ui/lib/routeRedirect';
 import { useAppStore } from '@template/ui/store';
@@ -75,7 +74,8 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
   const [currentPassword, setCurrentPassword] = useState('');
   const [totpSetup, setTotpSetup] = useState<TotpSetupState | null>(null);
 
-  const refreshStatus = () => queryClient.invalidateQueries({ queryKey: meTwoFactorQueryKey() });
+  const refreshStatus = () =>
+    queryClient.invalidateQueries({ queryKey: twoFactorQueryOptions.queryKey });
   const needsPassword = Boolean(status && !status.enabled && status.hasPassword);
   const statusBadge = status ? TWO_FACTOR_STATUS_BADGES[twoFactorStatusKey(status)] : null;
 
@@ -268,7 +268,7 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
 
   return (
     <>
-      <Skeleton query={twoFactorQuery}>
+      <Skeleton query={twoFactorQueryOptions}>
         {(twoFactor) => (
           <TwoFactorSettings
             status={twoFactor?.data}

@@ -14,7 +14,7 @@ export type OwnerIntegrationFamily = MeReadManyIntegrationFamiliesResponse['data
 
 const pageSize = 1000;
 
-export const ownerIntegrationFamiliesQuery = (
+export const ownerIntegrationFamiliesQueryOptions = (
   context: AuthenticatedContext,
   ownership?: MyMembershipOwnership,
 ) => {
