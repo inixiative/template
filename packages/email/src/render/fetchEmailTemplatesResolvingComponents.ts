@@ -10,12 +10,14 @@ import {
   type EmailTemplateComponentResolution,
   fetchComponentResolutionOfTemplate,
 } from '@template/email/render/fetchComponentResolutionOfTemplate';
+import { fetchDownstreamComponentScopes } from '@template/email/render/fetchDownstreamComponentScopes';
 import { fetchEffectiveTemplatesInOwnerScope } from '@template/email/render/fetchEffectiveTemplatesInOwnerScope';
 import { fetchEmbeddingComponentSlugs } from '@template/email/render/fetchEmbeddingComponentSlugs';
 import { ownerScopeKey, ownerScopeOfRow } from '@template/email/render/owner';
 import { ownerCascadeWhere } from '@template/email/render/ownerCascadeWhere';
 import { ownerInverseCascadeWhere } from '@template/email/render/ownerInverseCascadeWhere';
 import type { OwnerScope } from '@template/email/render/types';
+import { concurrencyLimits, runAllWithConcurrencyLimit } from '@template/shared/utils';
 
 type EmailTemplateResolvingComponent = {
   template: EmailTemplate;
@@ -64,9 +66,13 @@ export const fetchEmailTemplatesResolvingComponents = async (
       ],
     };
 
-    const affectedSlugs = await fetchEmbeddingComponentSlugs([component.slug], chainComponentWhere);
+    const [affectedSlugs, downstreamComponentScopes] = await Promise.all([
+      fetchEmbeddingComponentSlugs([component.slug], chainComponentWhere),
+      fetchDownstreamComponentScopes(component),
+    ]);
 
-    const [downstreamTemplates, effectiveAtComponentScope] = await Promise.all([
+    const scopes = [componentScope, ...downstreamComponentScopes];
+    const [downstreamTemplates, effectivePerScope] = await Promise.all([
       downstreamTemplateWhere
         ? db.withoutDeleted(() =>
             db.emailTemplate.findMany({
@@ -78,14 +84,22 @@ export const fetchEmailTemplatesResolvingComponents = async (
             }),
           )
         : Promise.resolve([] as EmailTemplate[]),
-      fetchEffectiveTemplatesInOwnerScope([component.slug], componentScope),
+      runAllWithConcurrencyLimit(
+        scopes.map((scope) => async () => ({
+          scope,
+          templates: await fetchEffectiveTemplatesInOwnerScope([component.slug], scope),
+        })),
+        concurrencyLimits.db,
+      ),
     ]);
 
     for (const template of downstreamTemplates) {
       recordCandidate(template, ownerScopeOfRow(template), component.id);
     }
-    for (const template of effectiveAtComponentScope) {
-      recordCandidate(template, componentScope, component.id);
+    for (const { scope, templates } of effectivePerScope) {
+      for (const template of templates) {
+        recordCandidate(template, scope, component.id);
+      }
     }
   }
 

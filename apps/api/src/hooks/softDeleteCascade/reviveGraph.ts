@@ -6,7 +6,7 @@
  */
 import { isSkippedOnRevive, modelNames } from '@template/db';
 import { uniq } from 'es-toolkit';
-import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
+import { cascadesInto, childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
 
 export const isRevivableModel = (model: string): boolean =>
@@ -71,13 +71,11 @@ const reviveGraph = (): TopologicalGraph => {
 const cascadeGraph = (): TopologicalGraph => {
   if (cascadeGraphCache) return cascadeGraphCache;
   cascadeGraphCache = topologicalGraph(modelNames.filter(isCascadedModel).sort(), (model) =>
-    childDeleteAction(model).kind === 'close'
-      ? []
-      : uniq(
-          childRelations(model)
-            .map((child) => child.model)
-            .filter(isCascadedModel),
-        ).sort(),
+    uniq(
+      childRelations(model)
+        .map((child) => child.model)
+        .filter((childModel) => cascadesInto(model, childModel)),
+    ).sort(),
   );
   return cascadeGraphCache;
 };
@@ -93,5 +91,3 @@ export const cascadeOrder = (): readonly string[] => {
   }
   return graph.order;
 };
-
-export const cascadeGraphCycle = (): readonly string[] | null => cascadeGraph().cycle;

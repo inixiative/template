@@ -23,3 +23,11 @@ export const childDeleteAction = (model: string): ChildDeleteAction => {
   if (hasDeletedAt(model)) return { kind: 'tombstone' };
   return { kind: 'leave' };
 };
+
+export const cascadesInto = (parentModel: string, childModel: string): boolean => {
+  const parentKind = childDeleteAction(parentModel).kind;
+  const childKind = childDeleteAction(childModel).kind;
+  if (parentKind === 'close' || parentKind === 'leave') return false;
+  if (parentKind === 'hardDelete') return childKind === 'hardDelete';
+  return childKind !== 'leave';
+};

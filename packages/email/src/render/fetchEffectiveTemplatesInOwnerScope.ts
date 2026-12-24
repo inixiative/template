@@ -20,7 +20,6 @@ export const fetchEffectiveTemplatesInOwnerScope = async (
     locale: ctx.locale,
     ...ownerCascadeWhere('EmailComponent', ctx),
   });
-  if (!affectedSlugs.length) return [];
 
   const matched = await db.withoutDeleted(() =>
     db.emailTemplate.findMany({

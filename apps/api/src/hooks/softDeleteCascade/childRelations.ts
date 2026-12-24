@@ -39,7 +39,7 @@ const armOf = (
 };
 
 type PartitionedInboundRelations = {
-  child: ChildRelation[];
+  children: ChildRelation[];
   cascadeExempt: ChildRelation[];
 };
 
@@ -49,12 +49,12 @@ const inboundRelations = (model: string): PartitionedInboundRelations => {
   const cached = relationsCache.get(model);
   if (cached) return cached;
 
-  const child: ChildRelation[] = [];
+  const children: ChildRelation[] = [];
   const cascadeExempt: ChildRelation[] = [];
 
-  for (const sourceModel of modelNames) {
-    const exemptFields = CASCADE_EXEMPT[sourceModel];
-    for (const [field, def] of Object.entries(modelOf(prismaMap, sourceModel)?.fields ?? {})) {
+  for (const childModel of modelNames) {
+    const exemptFields = CASCADE_EXEMPT[childModel];
+    for (const [field, def] of Object.entries(modelOf(prismaMap, childModel)?.fields ?? {})) {
       if (
         def.kind !== 'object' ||
         def.type !== model ||
@@ -63,23 +63,23 @@ const inboundRelations = (model: string): PartitionedInboundRelations => {
       )
         continue;
       const relation: ChildRelation = {
-        model: sourceModel,
+        model: childModel,
         field,
         fromFields: def.fromFields,
         toFields: def.toFields,
-        arm: armOf(sourceModel, model, def.fromFields),
+        arm: armOf(childModel, model, def.fromFields),
       };
       if (exemptFields?.includes(field)) cascadeExempt.push(relation);
-      else child.push(relation);
+      else children.push(relation);
     }
   }
 
-  const partitioned = { child, cascadeExempt };
+  const partitioned = { children, cascadeExempt };
   relationsCache.set(model, partitioned);
   return partitioned;
 };
 
-export const childRelations = (model: string): ChildRelation[] => inboundRelations(model).child;
+export const childRelations = (model: string): ChildRelation[] => inboundRelations(model).children;
 
 export const cascadeExemptRelations = (model: string): ChildRelation[] =>
   inboundRelations(model).cascadeExempt;
