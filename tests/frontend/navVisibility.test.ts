@@ -66,7 +66,7 @@ for (const [app, config] of Object.entries({ web, admin })) {
         expect(view.queryByText('Auth Providers')).toBeNull();
 
         setAccess((model) => model === context.type);
-        expect(!!view.queryByText('Auth Providers')).toBe(context.type === 'organization');
+        expect(view.queryByText('Auth Providers')).toBeNull();
         expect(view.queryByText('Transfer')).toBeNull();
       });
     }
@@ -82,7 +82,7 @@ for (const [app, config] of Object.entries({ web, admin })) {
       );
       const view = await renderNavigation(config);
       act(() => view.getByLabelText('Expand Settings').click());
-      expect(view.getByText('Auth Providers')).toBeDefined();
+      expect(view.queryByText('Auth Providers')).toBeNull();
       expect(view.getByText('Transfer')).toBeDefined();
       expect(view.queryByText('Update')).toBeNull();
     });

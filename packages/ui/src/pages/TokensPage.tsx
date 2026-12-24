@@ -145,9 +145,13 @@ const TokenSection = ({
   const handleCreate = (body: Pick<MeCreateTokenData['body'], 'name' | 'role' | 'expiresAt'>) => {
     createMutation.mutate(
       { body },
-      { onSuccess: (response) => setRevealedKey(response.data?.key ?? null) },
+      {
+        onSuccess: (response) => {
+          setRevealedKey(response.data?.key ?? null);
+          setIsModalOpen(false);
+        },
+      },
     );
-    setIsModalOpen(false);
   };
 
   const createButton = (
@@ -196,6 +200,7 @@ const TokenSection = ({
         isOpen={isModalOpen && !revealedKey}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreate}
+        isSaving={createMutation.isPending}
       />
 
       <SecretRevealModal

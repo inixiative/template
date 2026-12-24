@@ -79,7 +79,6 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
   const statusBadge = status ? TWO_FACTOR_STATUS_BADGES[twoFactorStatusKey(status)] : null;
 
   const actionMutation = useMutation({
-    throwOnError: false,
     meta: { skipErrorToast: true },
     mutationFn: (fn: () => Promise<void>) => fn(),
   });

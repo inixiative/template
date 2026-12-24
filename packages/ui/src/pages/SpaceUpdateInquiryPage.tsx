@@ -43,31 +43,37 @@ export const SpaceUpdateInquiryPage = () => {
     if (name.trim()) content.name = name.trim();
     if (slug.trim()) content.slug = slug.trim();
 
-    createMutation.mutate({
-      inquiry: {
-        type: 'updateSpace',
-        sourceOrganizationId: organizationId,
-        sourceSpaceId: spaceId,
-        targetOrganizationId: '',
+    createMutation.mutate(
+      {
+        inquiry: {
+          type: 'updateSpace',
+          sourceOrganizationId: organizationId,
+          sourceSpaceId: spaceId,
+          targetOrganizationId: '',
+        },
+        call: () =>
+          apiMutation(spaceCreateInquiry<true>)({
+            path: { id: spaceId },
+            body: {
+              type: 'updateSpace',
+              status: 'sent',
+              content,
+              targetModel: 'admin',
+            },
+          }),
+        optimisticItem: {
+          type: 'updateSpace',
+          status: 'sent',
+          content,
+        },
       },
-      call: () =>
-        apiMutation(spaceCreateInquiry<true>)({
-          path: { id: spaceId },
-          body: {
-            type: 'updateSpace',
-            status: 'sent',
-            content,
-            targetModel: 'admin',
-          },
-        }),
-      optimisticItem: {
-        type: 'updateSpace',
-        status: 'sent',
-        content,
+      {
+        onSuccess: () => {
+          setName('');
+          setSlug('');
+        },
       },
-    });
-    setName('');
-    setSlug('');
+    );
   };
 
   const activeContent = activeInquiry?.content as UpdateSpaceContent | null | undefined;

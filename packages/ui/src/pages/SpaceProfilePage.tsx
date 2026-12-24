@@ -12,13 +12,12 @@ import {
   spaceUpdate,
 } from '@template/sdk';
 import { Page } from '@template/ui/components';
-import { ProfileFormCard } from '@template/ui/components/settings';
+import { ProfileForm } from '@template/ui/components/settings';
 import { useOptimisticMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { useEffect, useState } from 'react';
 
 export const SpaceProfilePage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
@@ -31,15 +30,6 @@ export const SpaceProfilePage = () => {
       spaceProtected({ ...opts, path: { id: spaceId } }),
     ),
   });
-
-  const profile = data?.data;
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-
-  useEffect(() => {
-    setName(profile?.name ?? '');
-    setSlug(profile?.slug ?? '');
-  }, [profile?.name, profile?.slug]);
 
   const updateMutation = useOptimisticMutation({
     mutationFn: apiMutation((payload: Omit<SpaceUpdateData, 'url'>) => spaceUpdate(payload)),
@@ -55,25 +45,17 @@ export const SpaceProfilePage = () => {
     ],
   });
 
-  const handleSave = () => {
-    updateMutation.mutate({
-      path: { id: spaceId },
-      body: { name, slug },
-    });
-  };
-
   return (
     <Page title="Profile" description="Your space's name and slug">
       <div className="max-w-2xl space-y-6">
-        <ProfileFormCard
+        <ProfileForm
+          key={spaceId}
+          profile={data?.data}
           isLoading={isLoading}
-          name={name}
-          onNameChange={setName}
-          slug={slug}
-          onSlugChange={setSlug}
-          showSlug
-          onSave={handleSave}
           isSaving={updateMutation.isPending}
+          onSave={(body, options) =>
+            updateMutation.mutate({ path: { id: spaceId }, body }, options)
+          }
         />
       </div>
     </Page>

@@ -92,6 +92,7 @@ export const WebhooksPage = () => {
           <Button
             variant="ghost"
             size="sm"
+            aria-label={`Delete ${item.url}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
@@ -104,8 +105,7 @@ export const WebhooksPage = () => {
   const handleCreate = (
     data: Pick<MeCreateWebhookSubscriptionData['body'], 'resourceModel' | 'url'>,
   ) => {
-    createMutation.mutate({ body: data });
-    setIsModalOpen(false);
+    createMutation.mutate({ body: data }, { onSuccess: () => setIsModalOpen(false) });
   };
 
   return (
@@ -136,6 +136,7 @@ export const WebhooksPage = () => {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreate}
+        isSaving={createMutation.isPending}
       />
     </Page>
   );

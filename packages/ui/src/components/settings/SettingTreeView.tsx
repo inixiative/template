@@ -199,7 +199,6 @@ export const SettingTreeView = ({
   }, []);
 
   const saveMutation = useMutation({
-    throwOnError: false,
     mutationFn: (items: typeof dirtyItems) => queries.updateMany.mutationFn({ body: items }),
     onSuccess: () => {
       setDrafts({});
@@ -216,7 +215,6 @@ export const SettingTreeView = ({
   });
 
   const resetMutation = useMutation({
-    throwOnError: false,
     mutationFn: ({ id }: { id: string; key: string }) =>
       queries.delete.mutationFn({ path: { id } }),
     onSuccess: (_data, variables) => {

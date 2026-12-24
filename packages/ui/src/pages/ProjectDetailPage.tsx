@@ -116,7 +116,6 @@ export const ProjectDetailPage = ({
   };
 
   const updateMutation = useMutation({
-    throwOnError: false,
     mutationFn: () =>
       projectUpdateMutationFn({
         path: { id: projectId },
@@ -138,7 +137,6 @@ export const ProjectDetailPage = ({
   });
 
   const deleteMutation = useMutation({
-    throwOnError: false,
     mutationFn: () => projectDeleteMutationFn({ path: { id: projectId } }),
     onSuccess: () => {
       invalidateOwnerProjectLists();

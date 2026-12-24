@@ -112,7 +112,7 @@ Why: the user sees the change instantly, and one wrapper owns snapshot, rollback
 
 `useOptimisticMutation({ mutationFn, targets, mutationOptions? })` applies each target's `optimisticUpdate` to its query on mutate, rolls back on error, runs the target's `reconcile` with the response on success, and invalidates the target query on settle (unless `invalidateOnSettled: false`). `targets` can be a function of the variables.
 
-For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticExtras?, itemFromResponse? })` builds the target. `operation` is `'create' | 'update' | 'delete'`; the item id comes from `variables.path.id`, the fields from `variables.body`. A create inserts a placeholder row and replaces it with the response item.
+For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticExtras?, itemFromResponse?, itemId?, listKey? })` builds the target. `operation` is `'create' | 'update' | 'delete'`; the item id comes from `variables.path.id`, the fields from `variables.body`. A create inserts a placeholder row and replaces it with the response item. Pass `itemId` when the route's id sits on a nested record (removing a member takes the `organizationUser` id, while the row is the user), and `listKey` when `data` holds several named lists (`{ data: { organization, platform } }`).
 
 ```typescript
 const deleteMutation = useOptimisticMutation({
@@ -122,6 +122,17 @@ const deleteMutation = useOptimisticMutation({
 
 deleteMutation.mutate({ path: { id: org.id } });
 ```
+
+**A rejected save keeps the page and what was typed.** Mutations never throw into rendering: the optimistic change rolls back, `MutationCache` shows the toast, and the form stays as the user left it, ready to correct and send again. So a form clears or closes only in the `onSuccess` it passes to `mutate`, never right after calling it:
+
+```typescript
+createMutation.mutate({ body }, { onSuccess: () => setIsModalOpen(false) });
+```
+
+- A dialog's fields live in a form component inside `<Modal>`, so closing the dialog discards them and nothing clears them by hand. Pass the form `isSaving` to block a second submit.
+- An edit form keeps only the fields the user changed and reads the rest from the query (`ProfileForm`). Copying the query into state with an effect loses the edit, because the rollback runs the effect again.
+
+Why: throwing replaced the whole page with an error card, and clearing on submit made a rejected save cost the user everything they had typed.
 
 ## Data Hooks
 

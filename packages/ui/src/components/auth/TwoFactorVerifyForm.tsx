@@ -41,7 +41,6 @@ export const TwoFactorVerifyForm = ({
   const [code, setCode] = useState('');
 
   const verifyMutation = useMutation({
-    throwOnError: false,
     meta: { skipErrorToast: true },
     mutationFn: async (method: TwoFactorMethod) => {
       if (method === 'passkey') {

@@ -84,7 +84,6 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
   const integrationsPerProvider = countBy(membersQuery.data ?? [], (item) => item.provider ?? '');
 
   const addProduct = useMutation({
-    throwOnError: false,
     mutationFn: async (body: NewIntegration) => {
       if (!memberQueries) throw new Error('The integration family is not loaded');
       return memberQueries.create.mutationFn({ body });
@@ -184,7 +183,10 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
                 { value: integrationFamily.id, label: integrationFamilyLabel(integrationFamily) },
               ]}
               onClose={() => setAddingProvider(null)}
-              onSubmit={(body) => addProduct.mutate(body)}
+              onSubmit={(body) =>
+                addProduct.mutate(body, { onSuccess: () => setAddingProvider(null) })
+              }
+              isSaving={addProduct.isPending}
             />
           ) : null}
           <SettingTreeView

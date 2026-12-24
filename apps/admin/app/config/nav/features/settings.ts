@@ -71,6 +71,7 @@ export const settingsItem: NavItem = {
       label: 'Auth Providers',
       path: '/authProviders',
       icon: 'lucide:shield-check',
+      alias: true,
       access: ownsContextOrganization,
     },
     {

@@ -37,31 +37,37 @@ export const SpaceTransferInquiryPage = () => {
   );
 
   const handleSubmit = () => {
-    createMutation.mutate({
-      inquiry: {
-        type: 'transferSpace',
-        sourceOrganizationId: organizationId,
-        sourceSpaceId: spaceId,
-        targetOrganizationId: '',
+    createMutation.mutate(
+      {
+        inquiry: {
+          type: 'transferSpace',
+          sourceOrganizationId: organizationId,
+          sourceSpaceId: spaceId,
+          targetOrganizationId: '',
+        },
+        call: () =>
+          apiMutation(spaceCreateInquiry<true>)({
+            path: { id: spaceId },
+            body: {
+              type: 'transferSpace',
+              status: 'sent',
+              content: {},
+              targetModel: 'Organization',
+              targetOrganizationSlug: targetOrgSlug.trim(),
+            },
+          }),
+        optimisticItem: {
+          type: 'transferSpace',
+          status: 'sent',
+          targetOrganization: null,
+        },
       },
-      call: () =>
-        apiMutation(spaceCreateInquiry<true>)({
-          path: { id: spaceId },
-          body: {
-            type: 'transferSpace',
-            status: 'sent',
-            content: {},
-            targetModel: 'Organization',
-            targetOrganizationSlug: targetOrgSlug.trim(),
-          },
-        }),
-      optimisticItem: {
-        type: 'transferSpace',
-        status: 'sent',
-        targetOrganization: null,
+      {
+        onSuccess: () => {
+          setTargetOrgSlug('');
+        },
       },
-    });
-    setTargetOrgSlug('');
+    );
   };
 
   return (

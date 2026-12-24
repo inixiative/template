@@ -34,9 +34,6 @@ export const createAppQueryClient = (): QueryClient => {
         retry: 1,
         throwOnError: true,
       },
-      mutations: {
-        throwOnError: true,
-      },
     },
   });
   useAppStore.getState().connectQueryClientToWebsocket(queryClient);

@@ -7,7 +7,7 @@
 import type { MeCreateTokenData } from '@template/sdk';
 import { Button, Input, Label, Modal, Select } from '@template/ui/components';
 import { enumToSelectOptions, type SelectOption } from '@template/ui/lib/enumOptions';
-import { memo, useState } from 'react';
+import { useState } from 'react';
 
 type CreateTokenFormData = Pick<MeCreateTokenData['body'], 'name' | 'role' | 'expiresAt'>;
 type TokenRole = NonNullable<CreateTokenFormData['role']>;
@@ -36,72 +36,70 @@ const expiresAtForExpiry = (expiry: TokenExpiry): string | undefined => {
   return days === null ? undefined : new Date(Date.now() + days * DAY_MS).toISOString();
 };
 
-type CreateTokenModalProps = {
-  isOpen: boolean;
+type CreateTokenFormProps = {
   onClose: () => void;
   onSubmit: (data: CreateTokenFormData) => void;
-  title?: string;
+  isSaving: boolean;
 };
 
-export const CreateTokenModal = memo(
-  ({ isOpen, onClose, onSubmit, title = 'Create API Token' }: CreateTokenModalProps) => {
-    const [name, setName] = useState('');
-    const [role, setRole] = useState<TokenRole>(tokenRoleValues[0]);
-    const [expiry, setExpiry] = useState<TokenExpiry>('never');
+const CreateTokenForm = ({ onClose, onSubmit, isSaving }: CreateTokenFormProps) => {
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<TokenRole>(tokenRoleValues[0]);
+  const [expiry, setExpiry] = useState<TokenExpiry>('never');
 
-    const handleSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
-      if (name.trim()) {
-        onSubmit({ name: name.trim(), role, expiresAt: expiresAtForExpiry(expiry) });
-        setName('');
-        setRole(tokenRoleValues[0]);
-        setExpiry('never');
-        onClose();
-      }
-    };
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (name.trim()) onSubmit({ name: name.trim(), role, expiresAt: expiresAtForExpiry(expiry) });
+  };
 
-    return (
-      <Modal isOpen={isOpen} onClose={onClose} title={title}>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="token-name">Token Name</Label>
-            <Input
-              id="token-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="My API Token"
-              autoFocus
-            />
-            <p className="text-xs text-muted-foreground">
-              A descriptive name to help you identify this token
-            </p>
-          </div>
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="token-name">Token Name</Label>
+        <Input
+          id="token-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="My API Token"
+          autoFocus
+        />
+        <p className="text-xs text-muted-foreground">
+          A descriptive name to help you identify this token
+        </p>
+      </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="token-role">Role</Label>
-            <Select id="token-role" value={role} onChange={setRole} options={tokenRoleOptions} />
-          </div>
+      <div className="space-y-2">
+        <Label htmlFor="token-role">Role</Label>
+        <Select id="token-role" value={role} onChange={setRole} options={tokenRoleOptions} />
+      </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="token-expiry">Expires</Label>
-            <Select
-              id="token-expiry"
-              value={expiry}
-              onChange={setExpiry}
-              options={tokenExpiryOptions}
-            />
-          </div>
+      <div className="space-y-2">
+        <Label htmlFor="token-expiry">Expires</Label>
+        <Select
+          id="token-expiry"
+          value={expiry}
+          onChange={setExpiry}
+          options={tokenExpiryOptions}
+        />
+      </div>
 
-          <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!name.trim()}>
-              Create Token
-            </Button>
-          </div>
-        </form>
-      </Modal>
-    );
-  },
+      <div className="flex justify-end gap-2 pt-4">
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!name.trim() || isSaving}>
+          Create Token
+        </Button>
+      </div>
+    </form>
+  );
+};
+
+export const CreateTokenModal = ({
+  isOpen,
+  ...form
+}: CreateTokenFormProps & { isOpen: boolean }) => (
+  <Modal isOpen={isOpen} onClose={form.onClose} title="Create API Token">
+    <CreateTokenForm {...form} />
+  </Modal>
 );

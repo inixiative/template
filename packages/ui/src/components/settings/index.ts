@@ -3,6 +3,7 @@ export * from './ChangePasswordCard';
 export * from './CreateIntegrationModal';
 export * from './CreateTokenModal';
 export * from './CreateWebhookModal';
+export * from './ProfileForm';
 export * from './ProfileFormCard';
 export * from './SettingField';
 export * from './SettingsLayout';
