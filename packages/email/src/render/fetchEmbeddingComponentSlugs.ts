@@ -15,13 +15,11 @@ export const fetchEmbeddingComponentSlugs = async (
   let frontier = uniq(seedSlugs);
 
   while (frontier.length) {
-    const batch = frontier.filter((slug) => !seen.has(slug));
-    if (!batch.length) break;
-    for (const slug of batch) seen.add(slug);
+    for (const slug of frontier) seen.add(slug);
 
     const referencing = await db.withoutDeleted(() =>
       db.emailComponent.findMany({
-        where: { ...componentScopeWhere, componentSlugs: { hasSome: batch } },
+        where: { ...componentScopeWhere, componentSlugs: { hasSome: frontier } },
       }),
     );
     frontier = referencing.map((component) => component.slug).filter((slug) => !seen.has(slug));

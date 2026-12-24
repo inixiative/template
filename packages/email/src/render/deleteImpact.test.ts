@@ -274,4 +274,177 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       overrideTemplateCount: 0,
     });
   });
+
+  it('counts inherited templates resolving a component through a Space layout override, and respects inheritToSpaces and Space overrides of the component itself', async () => {
+    const { entity: org } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization: org });
+
+    const overriddenLayoutSlug = slug('overridden-layout');
+    const targetSlug = slug('overridden-layout-target');
+    const { component: orgTarget } = await saveEmailComponent({
+      slug: targetSlug,
+      mjml: '<mj-text>Org target</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    await saveEmailComponent({
+      slug: overriddenLayoutSlug,
+      mjml: '<mj-text>Org plain layout</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    await saveEmailTemplate({
+      slug: slug('org-overridden-layout-tpl'),
+      name: 'Org overridden layout',
+      subject: 'Hi',
+      mjml: wrapDoc(
+        `{{#component:${overriddenLayoutSlug}}}{{/component:${overriddenLayoutSlug}}}${unsubText}`,
+      ),
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    await saveEmailComponent({
+      slug: overriddenLayoutSlug,
+      mjml: `<mj-text>Space layout</mj-text>{{#component:${targetSlug}}}{{/component:${targetSlug}}}`,
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    expect(await fetchEmailComponentDeleteImpact(orgTarget)).toEqual({
+      fallbackTemplateCount: 0,
+      degradedTemplateCount: 1,
+    });
+
+    const nonInheritingTarget = await db.emailComponent.update({
+      where: { id: orgTarget.id },
+      data: { inheritToSpaces: false },
+    });
+    expect(await fetchEmailComponentDeleteImpact(nonInheritingTarget)).toEqual({
+      fallbackTemplateCount: 0,
+      degradedTemplateCount: 0,
+    });
+    await db.emailComponent.update({
+      where: { id: orgTarget.id },
+      data: { inheritToSpaces: true },
+    });
+
+    await saveEmailComponent({
+      slug: targetSlug,
+      mjml: '<mj-text>Space target</mj-text>',
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    expect(await fetchEmailComponentDeleteImpact(orgTarget)).toEqual({
+      fallbackTemplateCount: 0,
+      degradedTemplateCount: 0,
+    });
+  });
+
+  it('counts an inherited template when only a Space layout override exposes the slot containing the target component', async () => {
+    const { entity: org } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization: org });
+    const slotLayoutSlug = slug('slot-activation-layout');
+    const slotTargetSlug = slug('slot-activation-target');
+
+    const { component: slotTarget } = await saveEmailComponent({
+      slug: slotTargetSlug,
+      mjml: '<mj-text>Slot target</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    await saveEmailComponent({
+      slug: slotLayoutSlug,
+      mjml: '<mj-text>Org layout without header slot</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    await saveEmailTemplate({
+      slug: slug('slot-activation-tpl'),
+      name: 'Slot activation',
+      subject: 'Hi',
+      mjml: wrapDoc(
+        `{{#component:${slotLayoutSlug}}}{{#slot:header}}{{#component:${slotTargetSlug}}}{{/component:${slotTargetSlug}}}{{/slot:header}}{{/component:${slotLayoutSlug}}}${unsubText}`,
+      ),
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    await saveEmailComponent({
+      slug: slotLayoutSlug,
+      mjml: '{{#slot:header:default}}<mj-text>Default header</mj-text>{{/slot:header:default}}<mj-text>Space layout</mj-text>',
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    expect(await fetchEmailComponentDeleteImpact(slotTarget)).toEqual({
+      fallbackTemplateCount: 0,
+      degradedTemplateCount: 1,
+    });
+  });
+
+  it('deduplicates multi-scope component delete impact per template with degraded winning over fallback', async () => {
+    const { entity: org } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization: org });
+    const fallbackTargetSlug = slug('multi-scope-target');
+    const fallbackChildSlug = slug('multi-scope-child');
+    const missingLeafSlug = slug('multi-scope-missing');
+
+    await saveEmailComponent({
+      slug: fallbackChildSlug,
+      mjml: '<mj-text>Default child</mj-text>',
+      ownerModel: 'default',
+    });
+    await saveEmailComponent({
+      slug: fallbackTargetSlug,
+      mjml: `{{#component:${fallbackChildSlug}}}{{/component:${fallbackChildSlug}}}`,
+      ownerModel: 'default',
+    });
+    const { component: orgFallbackTarget } = await saveEmailComponent({
+      slug: fallbackTargetSlug,
+      mjml: '<mj-text>Org healthy target</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    await saveEmailTemplate({
+      slug: slug('multi-scope-tpl'),
+      name: 'Multi scope',
+      subject: 'Hi',
+      mjml: wrapDoc(
+        `{{#component:${fallbackTargetSlug}}}{{/component:${fallbackTargetSlug}}}${unsubText}`,
+      ),
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      inheritToSpaces: true,
+    });
+    const { component: spaceChild } = await saveEmailComponent({
+      slug: fallbackChildSlug,
+      mjml: '<mj-text>Space healthy child</mj-text>',
+      ownerModel: 'Space',
+      organizationId: org.id,
+      spaceId: space.id,
+    });
+    expect(await fetchEmailComponentDeleteImpact(orgFallbackTarget)).toEqual({
+      fallbackTemplateCount: 1,
+      degradedTemplateCount: 0,
+    });
+
+    await db.emailComponent.update({
+      where: { id: spaceChild.id },
+      data: {
+        mjml: `{{#component:${missingLeafSlug}}}{{/component:${missingLeafSlug}}}`,
+        componentSlugs: [missingLeafSlug],
+      },
+    });
+    expect(await fetchEmailComponentDeleteImpact(orgFallbackTarget)).toEqual({
+      fallbackTemplateCount: 0,
+      degradedTemplateCount: 1,
+    });
+  });
 });
