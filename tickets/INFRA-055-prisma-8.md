@@ -138,6 +138,16 @@ None of our five dual models fits. `Inquiry`, `Entitlement` and `RuleReference` 
 Maturity is unclear: Prisma's October post calls polymorphism experimental, and the 8.0.1 docs put no such
 label on it.
 
+**Add database checks for the polymorphic keys** (Aron, 2026-12-24). Today only a hook refuses a row whose
+keys do not match its type, so raw SQL can write one.
+
+- Generate one check per axis from `PolymorphismRegistry`: the type's own keys are set, and every other key
+  on that axis is empty.
+- **It does not need Prisma 8:** `prisma-ddl` declares checks on Prisma 7. On Prisma 8 they become `@@check`.
+- **Dual axes need a looser check:** a typed key goes null when its target is deleted, and the plain id stays.
+- `docs/claude/HOOKS.md` and the comment in `packages/db/src/registries/falsePolymorphism.ts` say the
+  database already enforces this. Correct them, or make them true with this work.
+
 ## Shape
 
 Libraries first, each at its own level, keeping Prisma 7 until every app is off it. The template last.
