@@ -7,14 +7,14 @@
 import { expect, test } from 'bun:test';
 import type { OrganizationReadAuthProviderResponse } from '@template/sdk';
 import { OrganizationAuthProvidersPage } from '@template/ui/pages/OrganizationAuthProvidersPage';
-import { buildOrganizationScenario } from '@template/ui/test/organizationFixtures';
-import { jsonResponse } from '@template/ui/test/responses';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { withPage } from '@template/ui/test/withPage';
 import { screen } from '@testing-library/react';
 
 test('shows the current organization’s auth providers', async () => {
-  const actor = await buildOrganizationScenario();
-  const github = await actor.provider('Business login', 'github');
+  const actor = await buildActorInOrganization();
+  const github = await actor.buildOrganizationAuthProvider('Business login', 'github');
   await withPage(
     <OrganizationAuthProvidersPage />,
     {

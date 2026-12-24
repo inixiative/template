@@ -9,13 +9,11 @@ import { buildProjectIntegration } from '@template/db/test';
 import { flowReadQueryKeyFor } from '@template/ui/lib/flows/flowReadQueryOptions';
 import { integrationProviderValues } from '@template/ui/lib/integrationProviders';
 import { useAppStore } from '@template/ui/store';
+import { buildActor } from '@template/ui/test/buildActor';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
 import { buildProjectRecord } from '@template/ui/test/buildProjectRecord';
 import { makeIntegrationsPageScenario } from '@template/ui/test/makeIntegrationsPageScenario';
-import {
-  buildOrganizationScenario,
-  buildSpaceScenario,
-  buildUserScenario,
-} from '@template/ui/test/organizationFixtures';
 import {
   act,
   fireEvent,
@@ -53,11 +51,12 @@ const watchNavigation = () => {
 
 describe('IntegrationsPage', () => {
   it('renders every catalog provider with its own status', async () => {
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
-      await buildUserScenario(),
-    );
-    integrationsByOwner.User = [await buildIntegration('Engineering', 'githubOrganization')];
-    await showPage(async () => {
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(await buildActor());
+    integrationsByOwner.User = [
+      await buildIntegrationForOwner('Engineering', 'githubOrganization'),
+    ];
+    await withIntegrationsPage(async () => {
       await screen.findByText('Engineering');
 
       for (const label of [
@@ -77,15 +76,16 @@ describe('IntegrationsPage', () => {
   });
 
   it("links a family member to its family's settings page, and leaves the rest unlinked", async () => {
-    const actor = await buildOrganizationScenario();
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(actor);
+    const actor = await buildActorInOrganization();
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(actor);
 
     const integrationFamilyId = '0195f7a2-0000-7000-8000-00000000f001';
     integrationsByOwner.Organization = [
-      await buildIntegration('Drive', 'drive', 'Organization', integrationFamilyId),
-      await buildIntegration('Team chat', 'slack', 'Organization'),
+      await buildIntegrationForOwner('Drive', 'drive', 'Organization', integrationFamilyId),
+      await buildIntegrationForOwner('Team chat', 'slack', 'Organization'),
     ];
-    await showPage(async () => {
+    await withIntegrationsPage(async () => {
       const navigate = watchNavigation();
       await screen.findByText('Drive');
 
@@ -99,15 +99,15 @@ describe('IntegrationsPage', () => {
   });
 
   it('reads every provider section from one list request per owner across tabs', async () => {
-    const actor = await buildOrganizationScenario('owner');
+    const actor = await buildActorInOrganization('owner');
     const organization = actor.me.organizations[0];
     const membershipId = actor.me.organizationUsers[0].id;
-    const { showPage, buildIntegration, integrationsByOwner, listRequests } =
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner, listRequests } =
       makeIntegrationsPageScenario(actor);
     integrationsByOwner.Organization = [
-      await buildIntegration('Engineering', 'githubOrganization', 'Organization'),
+      await buildIntegrationForOwner('Engineering', 'githubOrganization', 'Organization'),
     ];
-    await showPage(async ({ client }) => {
+    await withIntegrationsPage(async ({ queryClient }) => {
       await screen.findByText('Engineering');
       expect(providerItems(sectionElement('tenant')).length).toBe(
         integrationProviderValues.length + 1,
@@ -123,7 +123,7 @@ describe('IntegrationsPage', () => {
 
       fireEvent.click(screen.getByRole('tab', { name: `Yours in ${organization.name}` }));
       await waitFor(() => expect(listRequests()).toHaveLength(2));
-      await waitFor(() => expect(client.isFetching()).toBe(0));
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
       expect(listRequests()).toEqual([
         {
@@ -146,12 +146,13 @@ describe('IntegrationsPage', () => {
   });
 
   it('marks providers disabled when the actor cannot manage the owner', async () => {
-    const actor = await buildOrganizationScenario('viewer');
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(actor);
+    const actor = await buildActorInOrganization('viewer');
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(actor);
     integrationsByOwner.Organization = [
-      await buildIntegration('Engineering', 'githubOrganization', 'Organization'),
+      await buildIntegrationForOwner('Engineering', 'githubOrganization', 'Organization'),
     ];
-    await showPage(async () => {
+    await withIntegrationsPage(async () => {
       await screen.findByText('Engineering');
 
       expect(within(providerItem('githubOrganization')).getByText('Connected')).toBeTruthy();
@@ -167,16 +168,15 @@ describe('IntegrationsPage', () => {
   });
 
   it('groups each integration under its provider', async () => {
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
-      await buildUserScenario(),
-    );
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(await buildActor());
     integrationsByOwner.User = [
-      await buildIntegration('Frontend repo', 'githubOrganization'),
-      await buildIntegration('Backend repo', 'githubOrganization'),
-      await buildIntegration('Team chat', 'slack'),
-      await buildIntegration('Legacy', null),
+      await buildIntegrationForOwner('Frontend repo', 'githubOrganization'),
+      await buildIntegrationForOwner('Backend repo', 'githubOrganization'),
+      await buildIntegrationForOwner('Team chat', 'slack'),
+      await buildIntegrationForOwner('Legacy', null),
     ];
-    await showPage(async () => {
+    await withIntegrationsPage(async () => {
       await screen.findByText('Team chat');
       await screen.findByText('Legacy');
 
@@ -191,17 +191,25 @@ describe('IntegrationsPage', () => {
   });
 
   it('collapses large provider groups by default without prefetching collapsed rows and reveals all when expanded', async () => {
-    const { showPage, buildIntegration, integrationsByOwner, batchRequests, listRequests } =
-      makeIntegrationsPageScenario(await buildUserScenario());
+    const {
+      withIntegrationsPage,
+      buildIntegrationForOwner,
+      integrationsByOwner,
+      batchRequests,
+      listRequests,
+    } = makeIntegrationsPageScenario(await buildActor());
     const repos = [];
     for (let index = 1; index <= 102; index++) {
       repos.push(
-        await buildIntegration(`Repo ${String(index).padStart(3, '0')}`, 'githubOrganization'),
+        await buildIntegrationForOwner(
+          `Repo ${String(index).padStart(3, '0')}`,
+          'githubOrganization',
+        ),
       );
     }
-    const slack = await buildIntegration('Team chat', 'slack');
+    const slack = await buildIntegrationForOwner('Team chat', 'slack');
     integrationsByOwner.User = [...repos, slack];
-    await showPage(async () => {
+    await withIntegrationsPage(async () => {
       await screen.findByText('Team chat');
       const github = within(providerItem('githubOrganization'));
       expect(github.queryAllByTestId('integration-row')).toHaveLength(0);
@@ -221,14 +229,13 @@ describe('IntegrationsPage', () => {
   });
 
   it('keeps remaining rows visible when a hidden collapsible group drops to 2 items', async () => {
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
-      await buildUserScenario(),
-    );
-    const first = await buildIntegration('One', 'slack');
-    const second = await buildIntegration('Two', 'slack');
-    const third = await buildIntegration('Three', 'slack');
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(await buildActor());
+    const first = await buildIntegrationForOwner('One', 'slack');
+    const second = await buildIntegrationForOwner('Two', 'slack');
+    const third = await buildIntegrationForOwner('Three', 'slack');
     integrationsByOwner.User = [first, second, third];
-    await showPage(async ({ client }) => {
+    await withIntegrationsPage(async ({ queryClient }) => {
       fireEvent.click(await screen.findByRole('button', { name: 'Show 3' }));
       const slack = () => within(providerItem('slack'));
       await slack().findByText('One');
@@ -237,7 +244,7 @@ describe('IntegrationsPage', () => {
 
       integrationsByOwner.User = [first, second];
       await act(async () => {
-        await client.invalidateQueries();
+        await queryClient.invalidateQueries();
       });
       expect(await slack().findByText('One')).toBeTruthy();
       expect(slack().getByText('Two')).toBeTruthy();
@@ -246,21 +253,24 @@ describe('IntegrationsPage', () => {
   });
 
   it('batches linked project counts, shows total beyond pageSize, and navigates to project integrations', async () => {
-    const actor = await buildSpaceScenario({ space: 'owner' });
+    const actor = await buildActorInSpace({ space: 'owner' });
     const space = {
       ownerModel: 'Space',
       organizationId: actor.organizationId,
       spaceId: actor.spaceId,
     } as const;
     const {
-      showPage,
-      buildIntegration,
+      withIntegrationsPage,
+      buildIntegrationForOwner,
       integrationsByOwner,
-      storedProjectIntegrations,
+      projectIntegrationsByPath,
       batchRequests,
     } = makeIntegrationsPageScenario(actor);
-    const github = await buildIntegration('Acme GitHub', 'githubOrganization', 'Space');
-    integrationsByOwner.Space = [github, await buildIntegration('Acme Slack', 'slack', 'Space')];
+    const github = await buildIntegrationForOwner('Acme GitHub', 'githubOrganization', 'Space');
+    integrationsByOwner.Space = [
+      github,
+      await buildIntegrationForOwner('Acme Slack', 'slack', 'Space'),
+    ];
     const buildLink = async (name: string) => {
       const project = await buildProjectRecord(name, space);
       const { entity } = await buildProjectIntegration({
@@ -270,11 +280,11 @@ describe('IntegrationsPage', () => {
       return { ...entity.__serialize(), project, projectIntegrationResources: [] };
     };
     const alpha = await buildLink('Alpha');
-    storedProjectIntegrations[`/api/v1/integration/${github.id}/projectIntegrations`] = {
+    projectIntegrationsByPath[`/api/v1/integration/${github.id}/projectIntegrations`] = {
       total: 120,
       rows: [alpha, await buildLink('Beta')],
     };
-    await showPage(async () => {
+    await withIntegrationsPage(async () => {
       const navigate = watchNavigation();
       await screen.findByText('Acme GitHub');
 
@@ -293,11 +303,10 @@ describe('IntegrationsPage', () => {
   });
 
   it('filters available integrations via search and keeps the search box clearable even when <= 4 remain', async () => {
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
-      await buildUserScenario(),
-    );
-    integrationsByOwner.User = [await buildIntegration('Connected Slack', 'slack')];
-    await showPage(
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(await buildActor());
+    integrationsByOwner.User = [await buildIntegrationForOwner('Connected Slack', 'slack')];
+    await withIntegrationsPage(
       async () => {
         await screen.findByText('Connected Slack');
 
@@ -326,18 +335,18 @@ describe('IntegrationsPage', () => {
   });
 
   it('shows your own integrations only on the personal page, and a tenant page only its member and tenant ones', async () => {
-    const actor = await buildSpaceScenario({ organization: 'viewer', space: 'owner' });
+    const actor = await buildActorInSpace({ organization: 'viewer', space: 'owner' });
     const organization = actor.me.organizations[0];
     const space = actor.me.spaces[0];
-    const { showPage, buildIntegration, integrationsByOwner, listRequests } =
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner, listRequests } =
       makeIntegrationsPageScenario(actor);
-    integrationsByOwner.User = [await buildIntegration('My notes', 'notion')];
+    integrationsByOwner.User = [await buildIntegrationForOwner('My notes', 'notion')];
     integrationsByOwner.Organization = [
-      await buildIntegration('Company', 'notion', 'Organization'),
+      await buildIntegrationForOwner('Company', 'notion', 'Organization'),
     ];
-    integrationsByOwner.Space = [await buildIntegration('Workspace', 'notion', 'Space')];
+    integrationsByOwner.Space = [await buildIntegrationForOwner('Workspace', 'notion', 'Space')];
 
-    await showPage(
+    await withIntegrationsPage(
       async () => {
         await screen.findByText('My notes');
 
@@ -370,10 +379,10 @@ describe('IntegrationsPage', () => {
 
   describe('a family product', () => {
     it('sends you to set up a family when the owner has none of its key', async () => {
-      const actor = await buildOrganizationScenario();
-      const { showPage } = makeIntegrationsPageScenario(actor);
+      const actor = await buildActorInOrganization();
+      const { withIntegrationsPage } = makeIntegrationsPageScenario(actor);
 
-      await showPage(async () => {
+      await withIntegrationsPage(async () => {
         const navigate = watchNavigation();
 
         fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
@@ -387,8 +396,8 @@ describe('IntegrationsPage', () => {
     });
 
     it('submits Jira without selecting a family', async () => {
-      const { showPage, requests } = makeIntegrationsPageScenario(await buildUserScenario());
-      await showPage(async () => {
+      const { withIntegrationsPage, requests } = makeIntegrationsPageScenario(await buildActor());
+      await withIntegrationsPage(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect Jira' }));
         fireEvent.change(await screen.findByLabelText('Integration name'), {
           target: { value: 'Tickets' },
@@ -396,7 +405,9 @@ describe('IntegrationsPage', () => {
         expect(screen.queryByRole('button', { name: /Set up a/ })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
         await waitFor(() =>
-          expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+          expect(requests.find((request) => request.method === 'POST')).toEqual({
+            method: 'POST',
+            path: '/api/v1/me/integrations',
             body: { name: 'Tickets', provider: 'jira' },
           }),
         );
@@ -404,13 +415,13 @@ describe('IntegrationsPage', () => {
     });
 
     it("joins the owner's only family of its key without asking", async () => {
-      const { showPage, requests, addFamily } = makeIntegrationsPageScenario(
-        await buildUserScenario(),
+      const { withIntegrationsPage, requests, addIntegrationFamily } = makeIntegrationsPageScenario(
+        await buildActor(),
       );
-      const google = await addFamily('google');
-      await addFamily('github');
+      const google = await addIntegrationFamily('google');
+      await addIntegrationFamily('github');
 
-      await showPage(async () => {
+      await withIntegrationsPage(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
         await waitFor(() => expect(screen.getByLabelText('Integration name')).toBeTruthy());
         expect(screen.queryByLabelText('Family')).toBeNull();
@@ -427,11 +438,12 @@ describe('IntegrationsPage', () => {
     });
 
     it('connects with the organization family when the actor also has a personal one', async () => {
-      const actor = await buildOrganizationScenario();
-      const { showPage, requests, addFamily } = makeIntegrationsPageScenario(actor);
-      await addFamily('google');
-      const team = await addFamily('google', 'Organization');
-      await showPage(async () => {
+      const actor = await buildActorInOrganization();
+      const { withIntegrationsPage, requests, addIntegrationFamily } =
+        makeIntegrationsPageScenario(actor);
+      await addIntegrationFamily('google');
+      const team = await addIntegrationFamily('google', 'Organization');
+      await withIntegrationsPage(async () => {
         fireEvent.click(
           ownerSection('tenant').getByRole('button', { name: 'Connect Google Drive' }),
         );
@@ -449,13 +461,13 @@ describe('IntegrationsPage', () => {
     });
 
     it('asks which family when the owner has several of its key', async () => {
-      const { showPage, requests, addFamily } = makeIntegrationsPageScenario(
-        await buildUserScenario(),
+      const { withIntegrationsPage, requests, addIntegrationFamily } = makeIntegrationsPageScenario(
+        await buildActor(),
       );
-      await addFamily('github');
-      const second = await addFamily('github');
+      await addIntegrationFamily('github');
+      const second = await addIntegrationFamily('github');
 
-      await showPage(async () => {
+      await withIntegrationsPage(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
         fireEvent.change(await screen.findByLabelText('Integration name'), {
           target: { value: 'Acme' },
@@ -478,8 +490,8 @@ describe('IntegrationsPage', () => {
   });
 
   it("connect opens the provider's create flow and lists the new integration under it", async () => {
-    const { showPage, requests } = makeIntegrationsPageScenario(await buildUserScenario());
-    await showPage(async () => {
+    const { withIntegrationsPage, requests } = makeIntegrationsPageScenario(await buildActor());
+    await withIntegrationsPage(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Connect Slack' }));
       await screen.findByText('Connect Slack');
       fireEvent.change(screen.getByLabelText('Integration name'), {
@@ -502,8 +514,8 @@ describe('IntegrationsPage', () => {
   });
 
   it('always shows the Custom card, and Add custom creates an integration without a provider', async () => {
-    const { showPage, requests } = makeIntegrationsPageScenario(await buildUserScenario());
-    await showPage(async () => {
+    const { withIntegrationsPage, requests } = makeIntegrationsPageScenario(await buildActor());
+    await withIntegrationsPage(async () => {
       const custom = within(providerItem('custom'));
       expect(custom.getByText('Custom')).toBeTruthy();
       expect(custom.queryByTestId('integration-row')).toBeNull();
@@ -527,14 +539,15 @@ describe('IntegrationsPage', () => {
   });
 
   it("a provider's own connect flow replaces the generic one and refreshes the list", async () => {
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
-      await buildUserScenario(),
-    );
-    await showPage(
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(await buildActor());
+    await withIntegrationsPage(
       async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
         expect(screen.queryByLabelText('Integration name')).toBeNull();
-        integrationsByOwner.User = [await buildIntegration('Platform', 'githubOrganization')];
+        integrationsByOwner.User = [
+          await buildIntegrationForOwner('Platform', 'githubOrganization'),
+        ];
         fireEvent.click(screen.getByRole('button', { name: 'Finish GitHub' }));
 
         await waitFor(() =>
@@ -555,10 +568,10 @@ describe('IntegrationsPage', () => {
   });
 
   it('connects through the organization when the context is an organization', async () => {
-    const actor = await buildOrganizationScenario('owner');
+    const actor = await buildActorInOrganization('owner');
     const organization = actor.me.organizations[0];
-    const { showPage, requests } = makeIntegrationsPageScenario(actor);
-    await showPage(async () => {
+    const { withIntegrationsPage, requests } = makeIntegrationsPageScenario(actor);
+    await withIntegrationsPage(async () => {
       fireEvent.click(ownerSection('tenant').getByRole('button', { name: 'Connect Linear' }));
       fireEvent.change(screen.getByLabelText('Integration name'), {
         target: { value: 'Product' },
@@ -577,10 +590,10 @@ describe('IntegrationsPage', () => {
   });
 
   it('deletes an integration from under its provider', async () => {
-    const { showPage, buildIntegration, integrationsByOwner, requests } =
-      makeIntegrationsPageScenario(await buildUserScenario());
-    integrationsByOwner.User = [await buildIntegration('Old chat', 'slack')];
-    await showPage(async () => {
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner, requests } =
+      makeIntegrationsPageScenario(await buildActor());
+    integrationsByOwner.User = [await buildIntegrationForOwner('Old chat', 'slack')];
+    await withIntegrationsPage(async () => {
       await screen.findByText('Old chat');
 
       fireEvent.click(screen.getByRole('button', { name: 'Delete Old chat' }));
@@ -596,8 +609,8 @@ describe('IntegrationsPage', () => {
   });
 
   it('opens a connect section from its link', async () => {
-    const { showPage, requests } = makeIntegrationsPageScenario(await buildUserScenario());
-    await showPage(
+    const { withIntegrationsPage, requests } = makeIntegrationsPageScenario(await buildActor());
+    await withIntegrationsPage(
       async () => {
         fireEvent.change(await screen.findByLabelText('Integration name'), {
           target: { value: 'Linked' },
@@ -617,10 +630,10 @@ describe('IntegrationsPage', () => {
   });
 
   it('offers only the providers that fit the owner each section is for', async () => {
-    const actor = await buildOrganizationScenario('owner');
+    const actor = await buildActorInOrganization('owner');
     const organization = actor.me.organizations[0];
-    const { showPage } = makeIntegrationsPageScenario(actor);
-    await showPage(
+    const { withIntegrationsPage } = makeIntegrationsPageScenario(actor);
+    await withIntegrationsPage(
       async () => {
         await waitFor(() => expect(providerItem('slack', sectionElement('tenant'))).toBeTruthy());
         fireEvent.click(screen.getByRole('tab', { name: `Yours in ${organization.name}` }));
@@ -635,20 +648,20 @@ describe('IntegrationsPage', () => {
   });
 
   it('rechecks the active flow once a connect flow finishes', async () => {
-    const { showPage } = makeIntegrationsPageScenario(await buildUserScenario());
+    const { withIntegrationsPage } = makeIntegrationsPageScenario(await buildActor());
 
-    await showPage(
-      async ({ client }) => {
+    await withIntegrationsPage(
+      async ({ queryClient }) => {
         act(() => {
           useAppStore.getState().navigation.setFlowId('flow-1');
         });
         const key = flowReadQueryKeyFor('flow-1');
-        client.setQueryData(key, { currentStep: 0, steps: [{ id: 'connect' }] });
+        queryClient.setQueryData(key, { currentStep: 0, steps: [{ id: 'connect' }] });
 
         fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
         fireEvent.click(screen.getByRole('button', { name: 'Finish GitHub' }));
 
-        await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
+        await waitFor(() => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
       },
       {
         connectFlows: {
@@ -663,10 +676,10 @@ describe('IntegrationsPage', () => {
   });
 
   it('keeps your membership integrations manageable on a tenant page you cannot manage', async () => {
-    const actor = await buildOrganizationScenario('viewer');
+    const actor = await buildActorInOrganization('viewer');
     const organization = actor.me.organizations[0];
-    const { showPage } = makeIntegrationsPageScenario(actor);
-    await showPage(async () => {
+    const { withIntegrationsPage } = makeIntegrationsPageScenario(actor);
+    await withIntegrationsPage(async () => {
       expect(
         ownerSection('tenant')
           .getByRole('button', { name: 'Connect Slack' })
@@ -685,11 +698,10 @@ describe('IntegrationsPage', () => {
   });
 
   it('lists connected providers first, then the rest, then Custom, each once', async () => {
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
-      await buildUserScenario(),
-    );
-    integrationsByOwner.User = [await buildIntegration('Team chat', 'slack')];
-    await showPage(async () => {
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(await buildActor());
+    integrationsByOwner.User = [await buildIntegrationForOwner('Team chat', 'slack')];
+    await withIntegrationsPage(async () => {
       await screen.findByText('Team chat');
 
       const order = providerOrder('user');
@@ -703,12 +715,12 @@ describe('IntegrationsPage', () => {
   });
 
   it('connects through your membership from its own link, and through the tenant from the plain one', async () => {
-    const actor = await buildOrganizationScenario('owner');
+    const actor = await buildActorInOrganization('owner');
     const organization = actor.me.organizations[0];
     const membershipId = actor.me.organizationUsers[0].id;
-    const { showPage, requests } = makeIntegrationsPageScenario(actor);
+    const { withIntegrationsPage, requests } = makeIntegrationsPageScenario(actor);
     const seenOwnerModels = new Set<string>();
-    await showPage(
+    await withIntegrationsPage(
       async () => {
         await waitFor(() =>
           expect(
@@ -736,7 +748,7 @@ describe('IntegrationsPage', () => {
     );
 
     requests.length = 0;
-    await showPage(
+    await withIntegrationsPage(
       async () => {
         fireEvent.change(await screen.findByLabelText('Integration name'), {
           target: { value: 'Team' },
@@ -753,17 +765,18 @@ describe('IntegrationsPage', () => {
   });
 
   it('switches between space and space-membership tabs on a space page', async () => {
-    const actor = await buildSpaceScenario({ organization: 'owner', space: 'owner' });
+    const actor = await buildActorInSpace({ organization: 'owner', space: 'owner' });
     const space = actor.me.spaces[0];
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(actor);
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(actor);
     integrationsByOwner.Space = [
-      await buildIntegration('Space repo', 'githubOrganization', 'Space'),
+      await buildIntegrationForOwner('Space repo', 'githubOrganization', 'Space'),
     ];
     integrationsByOwner.SpaceUser = [
-      await buildIntegration('My space repo', 'githubOrganization', 'SpaceUser'),
+      await buildIntegrationForOwner('My space repo', 'githubOrganization', 'SpaceUser'),
     ];
 
-    await showPage(async () => {
+    await withIntegrationsPage(async () => {
       await screen.findByText('Space repo');
       expect(screen.queryByText('My space repo')).toBeNull();
 
@@ -774,7 +787,7 @@ describe('IntegrationsPage', () => {
   });
 
   it('mounts stateful connect flows as React components without violating hook order', async () => {
-    const { showPage } = makeIntegrationsPageScenario(await buildUserScenario());
+    const { withIntegrationsPage } = makeIntegrationsPageScenario(await buildActor());
     const StatefulConnectFlow = ({ onClose }: { onClose: () => void }) => {
       const [clicks, setClicks] = useState(0);
       return (
@@ -788,7 +801,7 @@ describe('IntegrationsPage', () => {
         </div>
       );
     };
-    await showPage(
+    await withIntegrationsPage(
       async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
         const action = await screen.findByRole('button', { name: 'Stateful flow (0)' });
@@ -800,9 +813,8 @@ describe('IntegrationsPage', () => {
   });
 
   it('keeps an open connect flow and its state when the list gains that provider', async () => {
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
-      await buildUserScenario(),
-    );
+    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
+      makeIntegrationsPageScenario(await buildActor());
     const StatefulConnectFlow = () => {
       const [clicks, setClicks] = useState(0);
       return (
@@ -811,19 +823,21 @@ describe('IntegrationsPage', () => {
         </button>
       );
     };
-    await showPage(
-      async ({ client, routes }) => {
+    await withIntegrationsPage(
+      async ({ queryClient, routes }) => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Stateful flow (0)' }));
 
-        integrationsByOwner.User = [await buildIntegration('Mid sign-in', 'githubOrganization')];
-        await client.invalidateQueries();
+        integrationsByOwner.User = [
+          await buildIntegrationForOwner('Mid sign-in', 'githubOrganization'),
+        ];
+        await queryClient.invalidateQueries();
         await screen.findByText('Mid sign-in');
         expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
 
         routes['GET /api/v1/me/integrations'] = () =>
           Response.json({ error: 'INTERNAL' }, { status: 500 });
-        await client.invalidateQueries();
+        await queryClient.invalidateQueries();
         await screen.findByText('Integrations could not be loaded.');
         expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
       },

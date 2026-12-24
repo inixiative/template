@@ -33,7 +33,7 @@ import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData';
 import type { ApiWebsocket } from '@template/ui/lib/ws/createApiWebsocket';
 import { useAppStore } from '@template/ui/store';
 import { createTestStore } from '@template/ui/test';
-import { jsonResponse } from '@template/ui/test/responses';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
 const method: EmailAuthMethod = {

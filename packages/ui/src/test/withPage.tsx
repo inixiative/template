@@ -10,6 +10,7 @@ import {
   createMemoryHistory,
   createRootRoute,
   createRouter,
+  ErrorComponent,
   RouterProvider,
 } from '@tanstack/react-router';
 import type { MeReadResponse } from '@template/sdk';
@@ -21,6 +22,7 @@ import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
 import { setToken } from '@template/ui/lib/auth/token';
 import { createAppQueryClient } from '@template/ui/lib/createAppQueryClient';
 import { useAppStore } from '@template/ui/store';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
@@ -31,38 +33,24 @@ type Options = {
   path: string;
   routes: Routes;
 };
-type Controls = { client: QueryClient; routes: Routes };
+type Controls = { queryClient: QueryClient; routes: Routes };
 export type PageRun = (controls: Controls) => Promise<void>;
-const makeStorageRestorer = (storage: Storage) => {
-  const items = new Map<string, string>();
-  for (let i = 0; i < storage.length; i++) {
-    const key = storage.key(i);
-    if (key !== null) items.set(key, storage.getItem(key) ?? '');
-  }
-  return () => {
-    storage.clear();
-    for (const [key, value] of items) storage.setItem(key, value);
-  };
-};
 
-const interceptRequests = (actor: Options['actor'], routes: Routes) => {
-  const errors: unknown[] = [];
+const interceptRequests = (routes: Routes, errors: Set<unknown>) => {
   let pending = 0;
   const origin = new URL(import.meta.env.VITE_API_URL || 'http://localhost:8000').origin;
   const intercept = async (input: RequestInfo | URL, init?: RequestInit) => {
     pending++;
     try {
-      const request = input instanceof Request && !init ? input : new Request(input, init);
+      const request = new Request(input, init);
       const target = new URL(request.url);
       const key = `${request.method} ${target.pathname}`;
       if (target.origin !== origin) throw new Error(`Unexpected request origin for ${key}`);
-      if (key === 'GET /api/v1/me')
-        return Response.json({ data: actor.me } satisfies MeReadResponse);
       const handler = routes[key];
       if (!handler) throw new Error(`Unexpected request ${key}`);
       return await handler(request, target);
     } catch (error) {
-      errors.push(error);
+      errors.add(error);
       throw error;
     } finally {
       pending--;
@@ -71,7 +59,7 @@ const interceptRequests = (actor: Options['actor'], routes: Routes) => {
   const spy = spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(intercept, { preconnect: fetch.preconnect }),
   );
-  return { errors, spy, pending: () => pending };
+  return { spy, pending: () => pending };
 };
 
 const hydrateActor = async () => {
@@ -104,10 +92,13 @@ export const withPage = async (
   const url = window.location.href;
   const state = window.history.state;
   const previousRouter = Object.getOwnPropertyDescriptor(window, '__TSR_ROUTER__');
-  const restoreLocal = makeStorageRestorer(localStorage);
-  const restoreSession = makeStorageRestorer(sessionStorage);
-  const { errors, spy, pending } = interceptRequests(actor, routes);
-  let client: QueryClient | undefined;
+  const errors = new Set<unknown>();
+  const servedRoutes: Routes = {
+    'GET /api/v1/me': () => jsonResponse<MeReadResponse>({ data: actor.me }),
+    ...routes,
+  };
+  const { spy, pending } = interceptRequests(servedRoutes, errors);
+  let queryClient: QueryClient | undefined;
   openPath = path;
   try {
     localStorage.clear();
@@ -116,46 +107,53 @@ export const withPage = async (
     window.history.replaceState(null, '');
     useAppStore.setState(useAppStore.getInitialState(), true);
     useAppStore.getState().permissions.clear();
-    client = createAppQueryClient();
-    const defaults = client.getDefaultOptions();
-    client.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retry: false } });
+    queryClient = createAppQueryClient();
+    const defaults = queryClient.getDefaultOptions();
+    queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retry: false } });
     await hydrateActor();
     const router = createRouter({
-      routeTree: createRootRoute({ component: () => page }),
+      routeTree: createRootRoute({
+        component: () => page,
+        errorComponent: ErrorComponent,
+        onCatch: (error) => errors.add(error),
+      }),
       history: createMemoryHistory({ initialEntries: [path] }),
     });
+    await router.load();
     render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await run({ client, routes });
+    await run({ queryClient, routes: servedRoutes });
   } catch (error) {
-    if (!errors.includes(error)) errors.push(error);
+    errors.add(error);
   }
   try {
     cleanup();
-    await client?.cancelQueries();
+    await queryClient?.cancelQueries();
     await waitFor(() => {
       if (pending()) throw new Error('A page request did not settle');
-      if (client?.isMutating()) throw new Error('A page mutation did not settle');
+      if (queryClient?.isMutating()) throw new Error('A page mutation did not settle');
     });
   } catch (error) {
-    errors.push(error);
+    errors.add(error);
   }
   try {
-    client?.clear();
+    queryClient?.clear();
     useAppStore.setState(previous, true);
     if (previousRouter) Object.defineProperty(window, '__TSR_ROUTER__', previousRouter);
     else Reflect.deleteProperty(window, '__TSR_ROUTER__');
     happyDOM.setURL(url);
     window.history.replaceState(state, '');
-    restoreLocal();
-    restoreSession();
+    localStorage.clear();
+    sessionStorage.clear();
+  } catch (error) {
+    errors.add(error);
   } finally {
     spy.mockRestore();
     openPath = null;
   }
-  if (errors.length === 1) throw errors[0];
-  if (errors.length) throw new AggregateError(errors, 'Page scenario failed');
+  if (errors.size === 1) throw [...errors][0];
+  if (errors.size) throw new AggregateError(errors, 'Page scenario failed');
 };

@@ -563,19 +563,19 @@ The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import
 
 ### SDK-backed UI pages
 
-The second UI preload blocks Prisma connections and registers the bundled icons after the DOM exists. Build actors with the in-memory factories in `packages/ui/src/test/organizationFixtures.ts`.
+The second UI preload blocks Prisma connections and registers the bundled icons after the DOM exists. Build the signed-in person with `buildActor`, `buildActorInOrganization` or `buildActorInSpace` from `packages/ui/src/test`; they use the in-memory factories.
 
-Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user, uses the app's own query client, fails unexpected requests even if the page swallows the error, and restores shared state on exit. Run these scenarios serially.
+Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user and uses the app's own query client with retries off. It fails the test on an unexpected request or a render crash, even if the page hides the error, and restores shared state on exit. Run these scenarios serially.
 
-The callback receives `client` and `routes`. Assign to `routes` to change an endpoint partway through, for example to make a list that loaded once start failing.
+The callback receives `queryClient` and `routes`. Assign to `routes` to change an endpoint partway through, for example to make a list that loaded once start failing.
 
 Test a link from a page inside an organization or space, and assert its whole `navigate` call. On a personal page there is no `org` or `space` to lose, so a link that drops them still passes.
 
-Use `jsonResponse<OperationResponse>(body)` with the generated SDK type for successful JSON responses. For a list, supply the rows the page should receive and its actual page size. Supply `page` and `total` together when the rows represent part of a larger result.
+Use `jsonResponse<OperationResponse>(body)` with the generated SDK type for successful JSON responses. For a list, wrap the rows in `paginatedBody` with the page size the page asks for.
 
 ```ts
 jsonResponse<OrganizationReadManyUsersResponse>(
-  pageBody([member], { page: 2, pageSize: 10, total: 11 }),
+  paginatedBody([member], { page: 2, pageSize: 10, total: 11 }),
 )
 ```
 

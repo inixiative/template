@@ -7,15 +7,16 @@
 import { expect, it } from 'bun:test';
 import type { OrganizationReadManyUsersResponse } from '@template/sdk';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
-import { buildOrganizationScenario } from '@template/ui/test/organizationFixtures';
-import { jsonResponse, pageBody } from '@template/ui/test/responses';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { type PageRun, withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 type Member = OrganizationReadManyUsersResponse['data'][number];
 const setup = async (role: Member['organizationUser']['role'] = 'owner') => {
-  const actor = await buildOrganizationScenario(role);
-  const mallory = await actor.member({ name: 'Mallory Member' });
+  const actor = await buildActorInOrganization(role);
+  const mallory = await actor.buildOrganizationMember('Mallory Member');
   const rows = [mallory];
   const show = (run: PageRun, remove?: () => Response) =>
     withPage(
@@ -27,12 +28,8 @@ const setup = async (role: Member['organizationUser']['role'] = 'owner') => {
           ...(remove && {
             [`DELETE /api/v1/organizationUser/${mallory.organizationUser.id}`]: remove,
           }),
-          [`GET /api/v1/organization/${actor.organizationId}/users`]: (request: Request) => {
-            expect(request.headers.get('authorization')).toBe('Bearer test-actor');
-            return jsonResponse<OrganizationReadManyUsersResponse>(
-              pageBody(rows, { pageSize: 10 }),
-            );
-          },
+          [`GET /api/v1/organization/${actor.organizationId}/users`]: () =>
+            jsonResponse<OrganizationReadManyUsersResponse>(paginatedBody(rows, { pageSize: 10 })),
         },
       },
       run,

@@ -22,12 +22,11 @@ import {
   type ProviderFitsOwner,
 } from '@template/ui/pages/IntegrationsPage';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
-import {
-  buildIntegrationFamilySummary,
-  buildIntegrationSummary,
-} from '@template/ui/test/integrationFixtures';
-import type { buildUserScenario } from '@template/ui/test/organizationFixtures';
-import { jsonResponse, pageBody } from '@template/ui/test/responses';
+import type { buildActor } from '@template/ui/test/buildActor';
+import { buildIntegrationFamilyRecord } from '@template/ui/test/buildIntegrationFamilyRecord';
+import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { type PageRun, withPage } from '@template/ui/test/withPage';
 import { waitFor } from '@testing-library/react';
 import { omit } from 'es-toolkit';
@@ -35,32 +34,25 @@ import { omit } from 'es-toolkit';
 type ListRequest = { method: 'GET'; path: string; page: number; pageSize: number };
 type ApiRequest = ListRequest | { method: 'POST' | 'DELETE'; path: string; body?: unknown };
 
-type ProjectIntegrationPage = {
-  rows: IntegrationReadManyProjectIntegrationsResponse['data'];
-  total?: number;
-};
-
-type RenderPageOptions = {
+type IntegrationsPageOptions = {
   connectFlows?: IntegrationConnectFlows;
   providerFitsOwner?: ProviderFitsOwner;
   hash?: string;
   personal?: boolean;
 };
-export const makeIntegrationsPageScenario = ({
-  me,
-}: Awaited<ReturnType<typeof buildUserScenario>>) => {
+export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof buildActor>>) => {
   const [organization] = me.organizations;
   const [space] = me.spaces;
   const userId = me.id;
   const organizationId = organization?.id;
   const spaceId = space?.id;
-  const membershipId = me.organizationUsers[0]?.id;
+  const organizationUserId = me.organizationUsers[0]?.id;
   const spaceUserId = me.spaceUsers[0]?.id;
   const owners = {
     User: { path: 'me', userId },
     Organization: { path: organizationId && `organization/${organizationId}`, organizationId },
     OrganizationUser: {
-      path: membershipId && `organizationUser/${membershipId}`,
+      path: organizationUserId && `organizationUser/${organizationUserId}`,
       organizationId,
       userId,
     },
@@ -68,34 +60,43 @@ export const makeIntegrationsPageScenario = ({
     SpaceUser: { path: spaceUserId && `spaceUser/${spaceUserId}`, organizationId, spaceId, userId },
   };
 
-  const buildIntegration = (
+  const buildIntegrationForOwner = (
     name: string,
     provider: IntegrationProvider | null,
     ownerModel: IntegrationOwnerModel = 'User',
     integrationFamilyId?: string,
   ) => {
     const owner = omit(owners[ownerModel], ['path']);
-    return buildIntegrationSummary({ name, provider, ownerModel, ...owner, integrationFamilyId });
+    return buildIntegrationSummaryRecord({
+      name,
+      provider,
+      ownerModel,
+      ...owner,
+      integrationFamilyId,
+    });
   };
   type Row = MeReadManyIntegrationsResponse['data'][number];
   const integrationsByOwner: Partial<Record<IntegrationOwnerModel, Row[]>> = {};
-  const families: Partial<
+  const integrationFamiliesByOwner: Partial<
     Record<IntegrationOwnerModel, MeReadManyIntegrationFamiliesResponse['data']>
   > = {};
-  const addFamily = async (
+  const addIntegrationFamily = async (
     key: 'google' | 'github',
     ownerModel: IntegrationOwnerModel = 'User',
   ) => {
-    const family = await buildIntegrationFamilySummary({
+    const family = await buildIntegrationFamilyRecord({
       key,
       ownerModel,
       ...omit(owners[ownerModel], ['path']),
     });
-    families[ownerModel] ??= [];
-    families[ownerModel].push(family);
+    integrationFamiliesByOwner[ownerModel] ??= [];
+    integrationFamiliesByOwner[ownerModel].push(family);
     return family;
   };
-  const storedProjectIntegrations: Record<string, ProjectIntegrationPage> = {};
+  const projectIntegrationsByPath: Record<
+    string,
+    { rows: IntegrationReadManyProjectIntegrationsResponse['data']; total?: number }
+  > = {};
   const batchRequests: BatchExecuteData['body']['requests'] = [];
   const requests: ApiRequest[] = [];
   const listRequests = () =>
@@ -112,10 +113,10 @@ export const makeIntegrationsPageScenario = ({
 
       if (item.method !== 'GET' || !projectIntegrationPaths.has(itemPath))
         throw new Error(`Unexpected batch entry ${item.path}`);
-      const entry = storedProjectIntegrations[itemPath];
+      const entry = projectIntegrationsByPath[itemPath];
       const rows = entry?.rows ?? [];
       const total = entry?.total ?? rows.length;
-      return { status: 200, body: pageBody(rows, { page: 1, pageSize: 100, total }) };
+      return { status: 200, body: paginatedBody(rows, { page: 1, pageSize: 100, total }) };
     });
     return batchExecuteResponse(responses);
   };
@@ -139,7 +140,7 @@ export const makeIntegrationsPageScenario = ({
       const path = `/api/v1/${prefix}/integrations`;
       routes[`GET /api/v1/${prefix}/integrationFamilies`] = () => {
         return jsonResponse<MeReadManyIntegrationFamiliesResponse>(
-          pageBody(families[owner] ?? [], { pageSize: 1000 }),
+          paginatedBody(integrationFamiliesByOwner[owner] ?? [], { pageSize: 1000 }),
         );
       };
       routes[`GET ${path}`] = (_, url) => {
@@ -151,12 +152,12 @@ export const makeIntegrationsPageScenario = ({
         expect(data.length).toBeLessThanOrEqual(pageSize);
         for (const row of data)
           projectIntegrationPaths.add(`/api/v1/integration/${row.id}/projectIntegrations`);
-        return jsonResponse<MeReadManyIntegrationsResponse>(pageBody(data, { pageSize }));
+        return jsonResponse<MeReadManyIntegrationsResponse>(paginatedBody(data, { pageSize }));
       };
       routes[`POST ${path}`] = async (request) => {
         const body = (await request.json()) as MeCreateIntegrationData['body'];
         requests.push({ method: 'POST', path, body });
-        const integration = await buildIntegration(
+        const integration = await buildIntegrationForOwner(
           body.name,
           body.provider ?? null,
           owner,
@@ -178,7 +179,7 @@ export const makeIntegrationsPageScenario = ({
     }
     return routes;
   };
-  const showPage = async (run: PageRun, options: RenderPageOptions = {}) => {
+  const withIntegrationsPage = async (run: PageRun, options: IntegrationsPageOptions = {}) => {
     const { connectFlows, providerFitsOwner, hash = '', personal = false } = options;
     const search = new URLSearchParams();
     if (!personal && organizationId) search.set('org', organizationId);
@@ -194,18 +195,17 @@ export const makeIntegrationsPageScenario = ({
       async (controls) => {
         await waitFor(() => expect(listRequests().length).toBeGreaterThan(0));
         await run(controls);
-        await waitFor(() => expect(controls.client.isFetching()).toBe(0));
       },
     );
   };
   return {
-    showPage,
-    buildIntegration,
+    withIntegrationsPage,
+    buildIntegrationForOwner,
     integrationsByOwner,
     requests,
-    storedProjectIntegrations,
+    projectIntegrationsByPath,
     batchRequests,
-    addFamily,
+    addIntegrationFamily,
     listRequests,
   };
 };

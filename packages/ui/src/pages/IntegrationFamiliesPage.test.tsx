@@ -17,31 +17,28 @@ import type {
 import { IntegrationFamiliesPage } from '@template/ui/pages/IntegrationFamiliesPage';
 import { IntegrationFamilyPage } from '@template/ui/pages/IntegrationFamilyPage';
 import { useAppStore } from '@template/ui/store';
-import {
-  buildIntegrationFamilySummary,
-  buildIntegrationSummary,
-} from '@template/ui/test/integrationFixtures';
-import {
-  buildOrganizationScenario,
-  buildUserScenario,
-} from '@template/ui/test/organizationFixtures';
-import { jsonResponse, pageBody } from '@template/ui/test/responses';
+import { buildActor } from '@template/ui/test/buildActor';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { buildIntegrationFamilyRecord } from '@template/ui/test/buildIntegrationFamilyRecord';
+import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 const path = '/settings/integrations/families';
 const family = (userId: string, name: string) =>
-  buildIntegrationFamilySummary({ key: 'github', name, ownerModel: 'User', userId });
+  buildIntegrationFamilyRecord({ key: 'github', name, ownerModel: 'User', userId });
 const makeFamilyListHandler = (rows: MeReadManyIntegrationFamiliesResponse['data']) => () =>
-  jsonResponse<MeReadManyIntegrationFamiliesResponse>(pageBody(rows, { pageSize: 1000 }));
+  jsonResponse<MeReadManyIntegrationFamiliesResponse>(paginatedBody(rows, { pageSize: 1000 }));
 
 test('opening the second family with the same key navigates to its own ID', async () => {
-  const actor = await buildOrganizationScenario();
+  const actor = await buildActorInOrganization();
   const { organizationId } = actor;
   const [organization] = actor.me.organizations;
   const [membership] = actor.me.organizationUsers;
   const teamFamily = (name: string) =>
-    buildIntegrationFamilySummary({
+    buildIntegrationFamilyRecord({
       key: 'github',
       name,
       ownerModel: 'Organization',
@@ -79,7 +76,7 @@ test('opening the second family with the same key navigates to its own ID', asyn
 });
 
 test('the chosen family appears after creation', async () => {
-  const actor = await buildUserScenario();
+  const actor = await buildActor();
   const rows: MeReadManyIntegrationFamiliesResponse['data'] = [];
   await withPage(
     <IntegrationFamiliesPage />,
@@ -109,11 +106,11 @@ test('the chosen family appears after creation', async () => {
 });
 
 test('a family reads its own settings, counts its products and connects a new product', async () => {
-  const actor = await buildUserScenario();
+  const actor = await buildActor();
   const current = await family(actor.me.id, 'Acme GitHub');
   const endpoint = `/api/v1/integrationFamily/${current.id}`;
   const member = (name: string, provider: 'githubUser' | 'githubOrganization') =>
-    buildIntegrationSummary({
+    buildIntegrationSummaryRecord({
       name,
       provider,
       ownerModel: 'User',
@@ -156,7 +153,7 @@ test('a family reads its own settings, counts its products and connects a new pr
             current.id,
           );
           return jsonResponse<MeReadManyIntegrationsResponse>(
-            pageBody(members, { pageSize: 1000 }),
+            paginatedBody(members, { pageSize: 1000 }),
           );
         },
         'POST /api/v1/me/integrations': async (request) => {
@@ -199,7 +196,7 @@ test('a family reads its own settings, counts its products and connects a new pr
 });
 
 test('a missing family gives a clear message', async () => {
-  const actor = await buildUserScenario();
+  const actor = await buildActor();
   const id = '0195f7a2-0000-7000-8000-00000000f001';
   await withPage(
     <IntegrationFamilyPage integrationFamilyId={id} />,

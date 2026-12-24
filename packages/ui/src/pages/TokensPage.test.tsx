@@ -15,11 +15,11 @@ import {
   type OrganizationUserReadManyTokensResponse,
 } from '@template/sdk';
 import { TokensPage } from '@template/ui/pages/TokensPage';
-import {
-  buildOrganizationScenario,
-  buildUserScenario,
-} from '@template/ui/test/organizationFixtures';
-import { jsonResponse, pageBody } from '@template/ui/test/responses';
+import { baseRecordFields } from '@template/ui/test/baseRecordFields';
+import { buildActor } from '@template/ui/test/buildActor';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { pick } from 'es-toolkit';
@@ -40,10 +40,7 @@ const token = async (
   });
   return {
     ...pick(entity.__serialize(), [
-      'id',
-      'createdAt',
-      'updatedAt',
-      'deletedAt',
+      ...baseRecordFields,
       'name',
       'keyPrefix',
       'isActive',
@@ -69,7 +66,7 @@ const personalRow = (token: Token): MeReadManyTokensResponse['data'][number] => 
   spaceUser: null,
 });
 const personalList = (data: MeReadManyTokensResponse['data']) =>
-  jsonResponse<MeReadManyTokensResponse>(pageBody(data, { pageSize: 10 }));
+  jsonResponse<MeReadManyTokensResponse>(paginatedBody(data, { pageSize: 10 }));
 const submitTokenForm = (name: string, expiry?: string) => {
   fireEvent.click(screen.getAllByRole('button', { name: /Create token/i })[0]);
   const expires = screen.getByLabelText('Expires') as HTMLSelectElement;
@@ -80,7 +77,7 @@ const submitTokenForm = (name: string, expiry?: string) => {
 };
 
 test('creating a token reveals the key once and lists its expiry without ever caching the key', async () => {
-  const actor = await buildUserScenario();
+  const actor = await buildActor();
   const created: Creation[] = [];
   const rows: MeReadManyTokensResponse['data'] = [];
   await withPage(
@@ -99,16 +96,16 @@ test('creating a token reveals the key once and lists its expiry without ever ca
         },
       },
     },
-    async ({ client }) => {
+    async ({ queryClient }) => {
       const checkList = () =>
         waitFor(() => {
-          const cached = client.getQueryData<MeReadManyTokensResponse>(
+          const cached = queryClient.getQueryData<MeReadManyTokensResponse>(
             meReadManyTokensQueryKey(),
           )?.data;
           expect(cached?.map((row) => row.id).sort()).toEqual(rows.map((row) => row.id).sort());
         });
       const queriesHoldingKey = new Set<string>();
-      client.getQueryCache().subscribe(({ query }) => {
+      queryClient.getQueryCache().subscribe(({ query }) => {
         if (JSON.stringify(query.state)?.includes(KEY)) queriesHoldingKey.add(query.queryHash);
       });
       await screen.findByText('No API tokens created yet');
@@ -146,7 +143,7 @@ test('creating a token reveals the key once and lists its expiry without ever ca
 });
 
 test('a 204 removes exactly the requested token', async () => {
-  const actor = await buildUserScenario();
+  const actor = await buildActor();
   const old = await token({ name: 'Old token' }, personal(actor.me.id));
   let deletes = 0;
   await withPage(
@@ -162,11 +159,11 @@ test('a 204 removes exactly the requested token', async () => {
         },
       },
     },
-    async ({ client }) => {
+    async ({ queryClient }) => {
       fireEvent.click(await screen.findByRole('button', { name: 'Delete Old token' }));
       await waitFor(() =>
         expect(
-          client
+          queryClient
             .getMutationCache()
             .getAll()
             .map((m) => m.state.status),
@@ -179,7 +176,7 @@ test('a 204 removes exactly the requested token', async () => {
 });
 
 test('a member sees OrganizationUser and Organization tokens under their respective owners', async () => {
-  const actor = await buildOrganizationScenario('member');
+  const actor = await buildActorInOrganization('member');
   const membership = actor.me.organizationUsers[0];
   const mine = await token(
     { name: 'Mine here' },
@@ -194,7 +191,7 @@ test('a member sees OrganizationUser and Organization tokens under their respect
     reads.push(row.id);
     return jsonResponse<
       OrganizationReadManyTokensResponse & OrganizationUserReadManyTokensResponse
-    >(pageBody([row], { pageSize: 10 }));
+    >(paginatedBody([row], { pageSize: 10 }));
   };
   await withPage(
     <TokensPage />,

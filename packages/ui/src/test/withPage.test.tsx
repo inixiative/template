@@ -8,13 +8,14 @@ import { expect, test } from 'bun:test';
 import { organizationUserDelete } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { useAppStore } from '@template/ui/store';
-import { buildOrganizationScenario } from '@template/ui/test/organizationFixtures';
+import { buildActor } from '@template/ui/test/buildActor';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { withPage } from '@template/ui/test/withPage';
 import { screen } from '@testing-library/react';
 
 test('wrong membership ID fails even if the component handles the rejected request', async () => {
-  const actor = await buildOrganizationScenario();
-  const member = await actor.member({ name: 'Example' });
+  const actor = await buildActorInOrganization();
+  const member = await actor.buildOrganizationMember('Example');
   const options = {
     actor,
     path: '/users/members',
@@ -38,17 +39,17 @@ test('failure restores globals and a new tenant starts with fresh permissions, h
   const url = window.location.href;
   const originalFetch = globalThis.fetch;
   const originalRouter = Reflect.get(window, '__TSR_ROUTER__');
-  const actor = await buildOrganizationScenario('owner');
-  const viewer = await buildOrganizationScenario('viewer');
+  const actor = await buildActorInOrganization('owner');
+  const viewer = await buildActorInOrganization('viewer');
   await expect(
     withPage(
       <p>First</p>,
       { actor, path: `/users/members?page=2&org=${actor.organizationId}`, routes: {} },
-      async ({ client }) => {
+      async ({ queryClient }) => {
         await screen.findByText('First');
         expect(useAppStore.getState().auth.user?.id).toBe(actor.me.id);
         expect(window.location.search).toContain('page=2');
-        client.setQueryData(['members'], actor.me);
+        queryClient.setQueryData(['members'], actor.me);
         localStorage.setItem('example', 'first');
         sessionStorage.setItem('example', 'first');
         throw new Error('Intentional failure');
@@ -62,13 +63,13 @@ test('failure restores globals and a new tenant starts with fresh permissions, h
   await withPage(
     <p>Second</p>,
     { actor: viewer, path: `/users/members?org=${viewer.organizationId}`, routes: {} },
-    async ({ client }) => {
+    async ({ queryClient }) => {
       await screen.findByText('Second');
       expect(screen.queryByText('First')).toBeNull();
       expect(window.location.search).toBe(`?org=${viewer.organizationId}`);
       expect(localStorage.getItem('example')).toBeNull();
       expect(sessionStorage.getItem('example')).toBeNull();
-      expect(client.getQueryData(['members'])).toBeUndefined();
+      expect(queryClient.getQueryData(['members'])).toBeUndefined();
       const { tenant, auth, permissions } = useAppStore.getState();
       expect(tenant.context.organization?.id).toBe(viewer.organizationId);
       expect(auth.user?.id).toBe(viewer.me.id);
@@ -79,7 +80,7 @@ test('failure restores globals and a new tenant starts with fresh permissions, h
 });
 
 test('a second scenario names the one still open', async () => {
-  const actor = await buildOrganizationScenario();
+  const actor = await buildActorInOrganization();
   await withPage(<p>First</p>, { actor, path: '/first', routes: {} }, async () => {
     await expect(
       withPage(<p>Second</p>, { actor, path: '/second', routes: {} }, async () => {}),
@@ -88,7 +89,7 @@ test('a second scenario names the one still open', async () => {
 });
 
 test('a failed assertion is reported first when a request also never settles', async () => {
-  const actor = await buildOrganizationScenario();
+  const actor = await buildActorInOrganization();
   const endpoint = new URL('/hanging', import.meta.env.VITE_API_URL || 'http://localhost:8000');
   const failure = await withPage(
     <p>Hanging</p>,
@@ -101,8 +102,20 @@ test('a failed assertion is reported first when a request also never settles', a
   expect(failure).toEqual(['Failed assertion', 'A page request did not settle']);
 });
 
+test('a page that crashes while rendering fails even if nothing looks for it', async () => {
+  const actor = await buildActor();
+  const Crashing = () => {
+    throw new Error('Crashed while rendering');
+  };
+  await expect(
+    withPage(<Crashing />, { actor, path: '/', routes: {} }, async () => {
+      expect(screen.queryByText('Old token')).toBeNull();
+    }),
+  ).rejects.toThrow('Crashed while rendering');
+});
+
 test('a delayed handler failure still fails the scenario after query cancellation', async () => {
-  const actor = await buildOrganizationScenario();
+  const actor = await buildActorInOrganization();
   const endpoint = new URL('/delayed', import.meta.env.VITE_API_URL || 'http://localhost:8000');
   await expect(
     withPage(
@@ -117,8 +130,8 @@ test('a delayed handler failure still fails the scenario after query cancellatio
           },
         },
       },
-      async ({ client }) => {
-        void client
+      async ({ queryClient }) => {
+        void queryClient
           .fetchQuery({
             queryKey: ['delayed'],
             queryFn: () => fetch(endpoint).catch(() => null),

@@ -31,14 +31,13 @@ import {
 } from '@template/ui/lib/projectContextQueries';
 import { ProjectDetailPage } from '@template/ui/pages/ProjectDetailPage';
 import { ProjectsPage } from '@template/ui/pages/ProjectsPage';
+import { buildActor } from '@template/ui/test/buildActor';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
+import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
 import { buildProjectRecord } from '@template/ui/test/buildProjectRecord';
-import { buildIntegrationSummary } from '@template/ui/test/integrationFixtures';
-import {
-  buildOrganizationScenario,
-  buildSpaceScenario,
-  buildUserScenario,
-} from '@template/ui/test/organizationFixtures';
-import { jsonResponse, pageBody } from '@template/ui/test/responses';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
@@ -89,7 +88,7 @@ type ProjectList = MeReadManyProjectsResponse &
 const makeProjectListHandler =
   (data: ProjectRecord[] = []) =>
   () =>
-    jsonResponse<ProjectList>(pageBody(data, { pageSize: 100 }));
+    jsonResponse<ProjectList>(paginatedBody(data, { pageSize: 100 }));
 const settings = (path: string) => ({
   'GET /api/v1/setting/info': () =>
     jsonResponse<SettingInfoResponse>({ data: { guide: {}, types: testCatalog } }),
@@ -106,7 +105,7 @@ const rename = (name: string) => {
 };
 
 test('an organization member can open shared projects and create only under their membership', async () => {
-  const actor = await buildOrganizationScenario('member');
+  const actor = await buildActorInOrganization('member');
   const org = actor.me.organizations[0];
   const shared = await buildProjectRecord('Org API', {
     ownerModel: 'Organization',
@@ -144,7 +143,7 @@ test('an organization member can open shared projects and create only under thei
 });
 
 test('an admin creates a shared project in the active organization', async () => {
-  const actor = await buildOrganizationScenario('admin');
+  const actor = await buildActorInOrganization('admin');
   const endpoint = `/api/v1/organization/${actor.organizationId}/projects`;
   const rows: ProjectRecord[] = [];
   await withPage(
@@ -180,7 +179,7 @@ test('an admin creates a shared project in the active organization', async () =>
 });
 
 test('an organization owner can create a space project without a space membership', async () => {
-  const actor = await buildSpaceScenario({ organization: 'owner' });
+  const actor = await buildActorInSpace({ organization: 'owner' });
   await withPage(
     <ProjectsPage />,
     {
@@ -199,7 +198,7 @@ test('an organization owner can create a space project without a space membershi
 });
 
 test('the Personal section renders without tenant tabs', async () => {
-  const actor = await buildUserScenario();
+  const actor = await buildActor();
   await withPage(
     <ProjectsPage />,
     { actor, path: '/projects', routes: { 'GET /api/v1/me/projects': makeProjectListHandler() } },
@@ -214,14 +213,14 @@ test('the Personal section renders without tenant tabs', async () => {
 
 for (const role of ['member', 'owner'] as const) {
   test(`${role} cannot edit ${role === 'member' ? 'shared projects' : 'another member’s project'}`, async () => {
-    const actor = await buildOrganizationScenario(role);
+    const actor = await buildActorInOrganization(role);
     const owner: Parameters<typeof buildProjectRecord>[1] =
       role === 'member'
         ? { ownerModel: 'Organization', organizationId: actor.organizationId }
         : {
             ownerModel: 'OrganizationUser',
             organizationId: actor.organizationId,
-            userId: (await actor.member({ name: 'Other' })).id,
+            userId: (await actor.buildOrganizationMember('Other')).id,
           };
     const row = await buildProjectRecord('Member Scratchpad', owner);
     const endpoint = `/api/v1/project/${row.id}`;
@@ -251,7 +250,7 @@ for (const role of ['member', 'owner'] as const) {
 
 for (const role of ['admin', 'owner'] as const) {
   test(`an ${role} edits and deletes a shared project and invalidates fresh caches`, async () => {
-    const actor = await buildOrganizationScenario(role);
+    const actor = await buildActorInOrganization(role);
     const row = await buildProjectRecord('Org Flagship', {
       ownerModel: 'Organization',
       organizationId: actor.organizationId,
@@ -293,22 +292,22 @@ for (const role of ['admin', 'owner'] as const) {
           },
         },
       },
-      async ({ client }) => {
+      async ({ queryClient }) => {
         await screen.findByDisplayValue(row.name);
         expect(
           ((await screen.findByLabelText('Default Timezone')) as HTMLSelectElement).disabled,
         ).toBe(false);
-        client.setQueryData(listKey, { data: [row] });
+        queryClient.setQueryData(listKey, { data: [row] });
         rename('New name');
-        await waitFor(() => expect(client.getQueryState(listKey)?.isInvalidated).toBe(true));
+        await waitFor(() => expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true));
         expect(row.name).toBe('New name');
-        client.setQueryData(listKey, { data: [row] });
-        expect(client.getQueryState(listKey)?.isInvalidated).toBe(false);
+        queryClient.setQueryData(listKey, { data: [row] });
+        expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(false);
         click('Delete project');
         await screen.findByText('Back to list');
         expect(deleted).toBe(true);
-        expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
-        expect(client.getQueryState(projectReadQueryOptions(row.id).queryKey)).toBeUndefined();
+        expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+        expect(queryClient.getQueryState(projectReadQueryOptions(row.id).queryKey)).toBeUndefined();
       },
     );
   });
@@ -316,7 +315,7 @@ for (const role of ['admin', 'owner'] as const) {
 
 for (const role of ['member', 'owner'] as const) {
   test(`a space project shows only connectable integrations and gates changes for the ${role}`, async () => {
-    const actor = await buildSpaceScenario(
+    const actor = await buildActorInSpace(
       role === 'member' ? { space: role } : { organization: role },
     );
     const space = {
@@ -325,15 +324,9 @@ for (const role of ['member', 'owner'] as const) {
       spaceId: actor.spaceId,
     } as const;
     const row = await buildProjectRecord('Edge Service', space);
-    const github = await buildIntegrationSummary({ name: 'GitHub Space', ...space });
-    expect(github).toMatchObject({
-      userId: null,
-      provider: null,
-      integrationFamilyId: null,
-      full: false,
-    });
-    const linear = await buildIntegrationSummary({ name: 'Linear Space', ...space });
-    const slack = await buildIntegrationSummary({
+    const github = await buildIntegrationSummaryRecord({ name: 'GitHub Space', ...space });
+    const linear = await buildIntegrationSummaryRecord({ name: 'Linear Space', ...space });
+    const slack = await buildIntegrationSummaryRecord({
       name: 'Slack Org',
       ownerModel: 'Organization',
       organizationId: actor.organizationId,
@@ -362,15 +355,15 @@ for (const role of ['member', 'owner'] as const) {
           [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
           [`GET ${endpoint}/projectIntegrations`]: () =>
             jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
-              pageBody(projectIntegrations, { pageSize: 100 }),
+              paginatedBody(projectIntegrations, { pageSize: 100 }),
             ),
           [`GET /api/v1/space/${actor.spaceId}/integrations`]: () =>
             jsonResponse<SpaceReadManyIntegrationsResponse>(
-              pageBody([github, linear], { pageSize: 100 }),
+              paginatedBody([github, linear], { pageSize: 100 }),
             ),
           [`GET /api/v1/organization/${actor.organizationId}/integrations`]: () =>
             jsonResponse<OrganizationReadManyIntegrationsResponse>(
-              pageBody([slack], { pageSize: 100 }),
+              paginatedBody([slack], { pageSize: 100 }),
             ),
           ...settings(projectIntegrationPath),
           [`POST ${endpoint}/projectIntegrations`]: async (request) => {
@@ -422,8 +415,8 @@ for (const role of ['member', 'owner'] as const) {
 }
 
 test('only personal projects belonging to the actor offer their integrations', async () => {
-  const { me } = await buildUserScenario();
-  const other = await buildUserScenario();
+  const { me } = await buildActor();
+  const other = await buildActor();
   const auth = {
     user: me,
     organizations: null,
@@ -441,7 +434,7 @@ test('only personal projects belonging to the actor offer their integrations', a
 });
 
 test('a rejected personal project edit shows an inline error and keeps the value', async () => {
-  const actor = await buildUserScenario();
+  const actor = await buildActor();
   const row = await buildProjectRecord('My Personal', { ownerModel: 'User', userId: actor.me.id });
   const endpoint = `/api/v1/project/${row.id}`;
   await withPage(
@@ -466,7 +459,7 @@ test('a rejected personal project edit shows an inline error and keeps the value
 });
 
 test('missing projects render an inline not-found message', async () => {
-  const actor = await buildUserScenario();
+  const actor = await buildActor();
   await withPage(
     <ProjectDetailPage projectId="missing-id" view="settings" />,
     {

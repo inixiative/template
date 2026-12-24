@@ -6,20 +6,19 @@
  */
 import { buildProject } from '@template/db/test';
 import type { ProjectRecord } from '@template/ui/lib/projectContextQueries';
+import { noOwnerIds, type RecordOwner } from '@template/ui/test/recordOwner';
 
-type Owner = Pick<ProjectRecord, 'ownerModel'> &
-  Partial<Pick<ProjectRecord, 'organizationId' | 'spaceId' | 'userId'>>;
-export const buildProjectRecord = async (name: string, owner: Owner): Promise<ProjectRecord> => {
+export const buildProjectRecord = async (
+  name: string,
+  input: RecordOwner & Partial<Pick<ProjectRecord, 'readAccess'>>,
+): Promise<ProjectRecord> => {
   const { entity } = await buildProject({
     name,
     description: null,
-    readAccess:
-      owner.ownerModel === 'Space' || owner.ownerModel === 'Organization' ? 'tenant' : 'private',
+    readAccess: 'private',
     operateAccess: 'private',
-    userId: null,
-    organizationId: null,
-    spaceId: null,
-    ...owner,
+    ...noOwnerIds,
+    ...input,
   });
   return entity.__serialize();
 };
