@@ -39,6 +39,7 @@ export const ProfileFormCard = ({
   const [edits, setEdits] = useState<Partial<Profile>>({});
   const name = edits.name ?? profile?.name ?? '';
   const slug = edits.slug ?? profile?.slug ?? '';
+  const onSuccess = () => setEdits((current) => (current === edits ? {} : current));
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -69,10 +70,7 @@ export const ProfileFormCard = ({
                   placeholder="my-slug"
                 />
               </div>
-              <Button
-                onClick={() => onSave({ name, slug }, { onSuccess: () => setEdits({}) })}
-                disabled={isSaving}
-              >
+              <Button onClick={() => onSave({ name, slug }, { onSuccess })} disabled={isSaving}>
                 {isSaving ? 'Saving...' : 'Save Changes'}
               </Button>
             </>

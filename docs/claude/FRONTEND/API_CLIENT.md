@@ -131,7 +131,7 @@ createMutation.mutate({ body }, { onSuccess: () => setIsModalOpen(false) });
 
 - A dialog with fields is mounted only while it is open (`{isModalOpen && <CreateTokenModal … />}`), so closing it discards them and nothing clears them by hand.
 - Pass the dialog `isSaving`. It blocks a second submit, and `Modal` can't be dismissed until the save ends; otherwise a late success would close whichever dialog is open by then.
-- An edit form keeps only the fields the user changed and reads the rest from the query (`ProfileFormCard`). Copying the query into state with an effect loses the edit, because the rollback runs the effect again.
+- An edit form keeps only the fields the user changed and reads the rest from the query (`ProfileFormCard`). Copying the query into state with an effect loses the edit, because the rollback runs the effect again. Its `onSuccess` drops only the edits it sent, so text typed while the save runs stays.
 
 Why: throwing replaced the whole page with an error card, and clearing on submit made a rejected save cost the user everything they had typed.
 
