@@ -563,7 +563,7 @@ The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import
 
 ### SDK-backed UI pages
 
-The second UI preload blocks Prisma connections and registers the bundled icons after the DOM exists. Build the signed-in person with `buildActor`, `buildActorInOrganization` or `buildActorInSpace` from `packages/ui/src/test`; they use the in-memory factories.
+The second UI preload blocks Prisma connections, registers the bundled icons and makes a failed assertion print an element as its HTML, all after the DOM exists. Build the signed-in person with `buildActor`, `buildActorInOrganization` or `buildActorInSpace` from `packages/ui/src/test`; they use the in-memory factories.
 
 Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user and uses the app's own query client with retries off. It fails the test on an unexpected request or a render crash, even if the page hides the error, and restores shared state on exit. Run these scenarios serially.
 
