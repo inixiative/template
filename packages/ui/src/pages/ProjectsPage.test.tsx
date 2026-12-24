@@ -471,7 +471,9 @@ test('missing projects render an inline not-found message', async () => {
       },
     },
     async () => {
-      await screen.findByText('Project not found');
+      await screen.findByText(
+        'This project could not be loaded or you do not have permission to view it.',
+      );
     },
   );
 });

@@ -30,8 +30,8 @@ export const AuthProviderModal = memo(
     const [displayName, setDisplayName] = useState(provider?.name || '');
     const [clientId, setClientId] = useState('');
     const [clientSecret, setClientSecret] = useState('');
-    const setsCredentials = type === 'OAUTH' && Boolean(!provider || clientId || clientSecret);
-    const isMissingCredential = setsCredentials && !(clientId && clientSecret);
+    const isSettingCredentials = type === 'OAUTH' && Boolean(!provider || clientId || clientSecret);
+    const isMissingCredential = isSettingCredentials && !(clientId && clientSecret);
     const credentialPlaceholder = provider ? 'Leave blank to keep the current one' : undefined;
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -41,7 +41,7 @@ export const AuthProviderModal = memo(
         type,
         provider: providerName.toLowerCase(),
         name: displayName,
-        secrets: setsCredentials ? { clientId, clientSecret } : {},
+        secrets: isSettingCredentials ? { clientId, clientSecret } : {},
       });
     };
 

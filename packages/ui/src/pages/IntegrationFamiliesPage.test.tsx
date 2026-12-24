@@ -209,7 +209,9 @@ test('a missing family gives a clear message', async () => {
       },
     },
     async () => {
-      await screen.findByText('Integration family not found');
+      await screen.findByText(
+        'This integration family could not be loaded or you do not have permission to view it.',
+      );
     },
   );
 });

@@ -54,6 +54,13 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
         },
       },
     ],
+    mutationOptions: {
+      onSuccess: () => {
+        if (!project) return;
+        for (const queryKey of projectListQueryKeysForProject(project, auth))
+          void queryClient.invalidateQueries({ queryKey });
+      },
+    },
   });
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -61,13 +68,7 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
     if (!project || !body.name || !canManage) return;
     updateMutation.mutate(
       { path: { id: projectId }, body },
-      {
-        onSuccess: () => {
-          setEdits((current) => (current === edits ? {} : current));
-          for (const queryKey of projectListQueryKeysForProject(project, auth))
-            void queryClient.invalidateQueries({ queryKey });
-        },
-      },
+      { onSuccess: () => setEdits((current) => (current === edits ? {} : current)) },
     );
   };
 
