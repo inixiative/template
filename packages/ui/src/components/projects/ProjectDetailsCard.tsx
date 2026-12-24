@@ -5,7 +5,6 @@
  * @uses primitive:sdk
  */
 import { useQueryClient } from '@tanstack/react-query';
-import type { ProjectUpdateData } from '@template/sdk';
 import {
   Button,
   Card,

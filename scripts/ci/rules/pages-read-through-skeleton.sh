@@ -9,8 +9,8 @@ cd "$ROOT_DIR"
 # all three by hand, and the case it forgets is an empty table that looks like "no rows". A page that
 # sets `SkeletonContext` tells the parts inside it that they are loaded when they are not.
 #
-# Hooks may call query hooks: they serve the login page, dialogs and the shell, which carry on when a
-# read fails. Exempt: `Skeleton`, `ErrorCard` (which is never itself loading) and tests.
+# Hooks in `packages/ui/src/{hooks,lib}` may call query hooks and are not scanned: they serve the login
+# page, dialogs and the shell, which carry on when a read fails. Exempt: `Skeleton`, `ErrorCard` (which is never itself loading) and tests.
 search_dirs=()
 for d in packages/ui/src/pages packages/ui/src/components apps/*/app; do
   [[ -d "$d" ]] && search_dirs+=("$d")

@@ -405,8 +405,6 @@ type ProviderListsProps = Omit<IntegrationOwnerProps, 'connectFlows'> & {
   sectionIdPrefix: string;
   providerSearch: string;
   onProviderSearchChange: (providerSearch: string) => void;
-  expandedGroupOverrides: Record<string, boolean>;
-  onGroupExpandedChange: (groupKey: string, isExpanded: boolean) => void;
   canManage: boolean;
   canConnect: (provider: IntegrationProvider | null) => boolean;
   hasIntegrationSettings: (provider: IntegrationProvider | null) => boolean;
@@ -419,8 +417,6 @@ const ProviderLists = ({
   sectionIdPrefix,
   providerSearch,
   onProviderSearchChange,
-  expandedGroupOverrides,
-  onGroupExpandedChange,
   canManage,
   canConnect,
   hasIntegrationSettings,
@@ -430,6 +426,7 @@ const ProviderLists = ({
   onOpenProjectIntegrations,
 }: ProviderListsProps) => {
   const { hash } = useLocation();
+  const [expandedGroupOverrides, setExpandedGroupOverrides] = useState<Record<string, boolean>>({});
   const integrationsOfProvider = (provider: IntegrationProvider | null) =>
     integrations.filter((integration) => integration.provider === provider);
   const [connectedProviders, availableProviders] = partition(
@@ -485,7 +482,12 @@ const ProviderLists = ({
                   linkedProjectsByIntegrationId={linkedProjectsByIntegrationId}
                   isCollapsible={isCollapsible}
                   isGroupExpanded={isGroupExpanded}
-                  onToggleGroupExpanded={() => onGroupExpandedChange(groupKey, !isGroupExpanded)}
+                  onToggleGroupExpanded={() =>
+                    setExpandedGroupOverrides((current) => ({
+                      ...current,
+                      [groupKey]: !isGroupExpanded,
+                    }))
+                  }
                   canConnect={canConnect(provider)}
                   canManage={canManage}
                   hasIntegrationSettings={hasIntegrationSettings(provider)}
@@ -579,7 +581,6 @@ const IntegrationOwnerSection = ({
   const queryClient = useQueryClient();
   const { hash } = useLocation();
   const [providerSearch, setProviderSearch] = useState('');
-  const [expandedGroupOverrides, setExpandedGroupOverrides] = useState<Record<string, boolean>>({});
   const permissions = useAppStore((state) => state.permissions);
   const integrationQueries = integrationContextQueries(context, ownership);
   const integrationsQuery = ownerIntegrationsQueryOptions(context, ownership);
@@ -715,10 +716,6 @@ const IntegrationOwnerSection = ({
                 sectionIdPrefix={sectionIdPrefix}
                 providerSearch={providerSearch}
                 onProviderSearchChange={setProviderSearch}
-                expandedGroupOverrides={expandedGroupOverrides}
-                onGroupExpandedChange={(groupKey, isExpanded) =>
-                  setExpandedGroupOverrides((current) => ({ ...current, [groupKey]: isExpanded }))
-                }
                 canManage={canManage}
                 canConnect={canConnect}
                 hasIntegrationSettings={(provider) =>
