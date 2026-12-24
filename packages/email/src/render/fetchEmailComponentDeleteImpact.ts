@@ -35,20 +35,13 @@ export const fetchEmailComponentDeleteImpact = async (
     const brokeUnsubscribe =
       unconditionalUnsubscribeIssue(template, after.composed) !== null &&
       hasUnconditionalUnsubscribe(before.composed);
-    const degraded = introducedFailure || brokeUnsubscribe;
 
-    degradedByTemplateId.set(
-      template.id,
-      degraded || degradedByTemplateId.get(template.id) === true,
-    );
+    degradedByTemplateId.set(template.id, introducedFailure || brokeUnsubscribe);
   }
 
-  let fallbackTemplateCount = 0;
-  let degradedTemplateCount = 0;
-  for (const degraded of degradedByTemplateId.values()) {
-    if (degraded) degradedTemplateCount++;
-    else fallbackTemplateCount++;
-  }
-
-  return { fallbackTemplateCount, degradedTemplateCount };
+  const degradedTemplateCount = [...degradedByTemplateId.values()].filter(Boolean).length;
+  return {
+    fallbackTemplateCount: degradedByTemplateId.size - degradedTemplateCount,
+    degradedTemplateCount,
+  };
 };

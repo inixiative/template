@@ -832,7 +832,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     });
   });
 
-  it('Segment: counts inherited templates whose degraded dependency is reached only through a Space override, slot activation, or Space-only sibling component', async () => {
+  it('Segment: counts inherited templates reaching a segmented component through a Space layout override or slot activation and ignores non-inheriting components', async () => {
     const { entity: organization } = await createOrganization();
     const { entity: space } = await createSpace({}, { organization });
     const { entity: segment } = await createSegment(
@@ -840,42 +840,40 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { organization },
     );
 
-    // 1. Intermediate Space layout override pulls in an Org segmented component.
-    const bridgeLayoutSlug = `bridge-layout-${nextFactorySequenceNumber()}`;
-    const bridgeBannerSlug = `bridge-banner-${nextFactorySequenceNumber()}`;
+    const overriddenLayoutSlug = `overridden-layout-${nextFactorySequenceNumber()}`;
+    const segmentBannerSlug = `segment-banner-${nextFactorySequenceNumber()}`;
     await saveEmailComponent({
-      slug: bridgeBannerSlug,
+      slug: segmentBannerSlug,
       ownerModel: 'Organization',
       organizationId: organization.id,
       inheritToSpaces: true,
       mjml: `<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
     });
     await saveEmailComponent({
-      slug: bridgeLayoutSlug,
+      slug: overriddenLayoutSlug,
       ownerModel: 'Organization',
       organizationId: organization.id,
       inheritToSpaces: true,
       mjml: '<mj-text>Org plain layout</mj-text>',
     });
     await saveEmailTemplate({
-      slug: `bridge-tpl-${nextFactorySequenceNumber()}`,
-      name: 'Bridge template',
+      slug: `overridden-layout-tpl-${nextFactorySequenceNumber()}`,
+      name: 'Overridden layout template',
       subject: 'Hello',
       ownerModel: 'Organization',
       organizationId: organization.id,
       inheritToSpaces: true,
-      mjml: wrapEmailMjml(componentTag(bridgeLayoutSlug)),
+      mjml: wrapEmailMjml(componentTag(overriddenLayoutSlug)),
     });
     await saveEmailComponent({
-      slug: bridgeLayoutSlug,
+      slug: overriddenLayoutSlug,
       ownerModel: 'Space',
       organizationId: organization.id,
       spaceId: space.id,
-      mjml: `<mj-text>Space layout</mj-text>${componentTag(bridgeBannerSlug)}`,
+      mjml: `<mj-text>Space layout</mj-text>${componentTag(segmentBannerSlug)}`,
     });
 
-    // 2. Slot activation: Org template passes Org segmented component into a slot only Space layout exposes.
-    const slotLayoutSlug = `seg-slot-layout-${nextFactorySequenceNumber()}`;
+    const slotLayoutSlug = `slot-activation-layout-${nextFactorySequenceNumber()}`;
     await saveEmailComponent({
       slug: slotLayoutSlug,
       ownerModel: 'Organization',
@@ -884,14 +882,14 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       mjml: '<mj-text>Org layout without slot</mj-text>',
     });
     await saveEmailTemplate({
-      slug: `seg-slot-tpl-${nextFactorySequenceNumber()}`,
-      name: 'Slot template',
+      slug: `slot-activation-tpl-${nextFactorySequenceNumber()}`,
+      name: 'Slot activation template',
       subject: 'Hello',
       ownerModel: 'Organization',
       organizationId: organization.id,
       inheritToSpaces: true,
       mjml: wrapEmailMjml(
-        `{{#component:${slotLayoutSlug}}}{{#slot:header}}${componentTag(bridgeBannerSlug)}{{/slot:header}}{{/component:${slotLayoutSlug}}}`,
+        `{{#component:${slotLayoutSlug}}}{{#slot:header}}${componentTag(segmentBannerSlug)}{{/slot:header}}{{/component:${slotLayoutSlug}}}`,
       ),
     });
     await saveEmailComponent({
@@ -902,8 +900,66 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       mjml: '{{#slot:header:default}}<mj-text>Default</mj-text>{{/slot:header:default}}',
     });
 
-    // 3. Broken at Org scope (missing sibling component), healthy at Space scope — both component-backed and direct.
+    const nonInheritingBannerSlug = `non-inheriting-banner-${nextFactorySequenceNumber()}`;
+    const layoutEmbeddingNonInheritingBannerSlug = `layout-embedding-non-inheriting-banner-${nextFactorySequenceNumber()}`;
+    await saveEmailComponent({
+      slug: nonInheritingBannerSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: false,
+      mjml: `<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
+    });
+    await saveEmailComponent({
+      slug: layoutEmbeddingNonInheritingBannerSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: '<mj-text>Org plain layout</mj-text>',
+    });
+    await saveEmailTemplate({
+      slug: `layout-embedding-non-inheriting-banner-tpl-${nextFactorySequenceNumber()}`,
+      name: 'Layout embedding non-inheriting banner',
+      subject: 'Hello',
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: wrapEmailMjml(componentTag(layoutEmbeddingNonInheritingBannerSlug)),
+    });
+    await createEmailComponent(
+      {
+        slug: layoutEmbeddingNonInheritingBannerSlug,
+        ownerModel: 'Space',
+        mjml: `<mj-text>Space layout</mj-text>${componentTag(nonInheritingBannerSlug)}`,
+        componentSlugs: [nonInheritingBannerSlug],
+      },
+      { space },
+    );
+
+    expect(await fetchDeleteImpact('Segment', segment)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 2, EmailTemplate: 2 },
+      references: {},
+    });
+  });
+
+  it('Segment: counts inherited templates broken at Org scope when a Space-only sibling component makes them healthy at Space scope', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization });
+    const { entity: segment } = await createSegment(
+      { ownerModel: 'Organization', conditions: acmeEmailRule },
+      { organization },
+    );
+
+    const segmentBannerSlug = `space-sibling-segment-banner-${nextFactorySequenceNumber()}`;
     const spaceOnlyBadgeSlug = `space-only-badge-${nextFactorySequenceNumber()}`;
+    await saveEmailComponent({
+      slug: segmentBannerSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: `<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
+    });
     await saveEmailComponent({
       slug: spaceOnlyBadgeSlug,
       ownerModel: 'Space',
@@ -916,8 +972,10 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
         slug: `broken-org-healthy-space-component-${nextFactorySequenceNumber()}`,
         ownerModel: 'Organization',
         inheritToSpaces: true,
-        mjml: wrapEmailMjml(`${componentTag(bridgeBannerSlug)}${componentTag(spaceOnlyBadgeSlug)}`),
-        componentSlugs: [bridgeBannerSlug, spaceOnlyBadgeSlug],
+        mjml: wrapEmailMjml(
+          `${componentTag(segmentBannerSlug)}${componentTag(spaceOnlyBadgeSlug)}`,
+        ),
+        componentSlugs: [segmentBannerSlug, spaceOnlyBadgeSlug],
       },
       { organization },
     );
@@ -934,47 +992,10 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { organization },
     );
 
-    // 4. Negative control: Org segmented component with inheritToSpaces=false is not inherited by Space.
-    const privateBannerSlug = `private-banner-${nextFactorySequenceNumber()}`;
-    const privateLayoutSlug = `private-layout-${nextFactorySequenceNumber()}`;
-    await saveEmailComponent({
-      slug: privateBannerSlug,
-      ownerModel: 'Organization',
-      organizationId: organization.id,
-      inheritToSpaces: false,
-      mjml: `<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
-    });
-    await saveEmailComponent({
-      slug: privateLayoutSlug,
-      ownerModel: 'Organization',
-      organizationId: organization.id,
-      inheritToSpaces: true,
-      mjml: '<mj-text>Org plain layout</mj-text>',
-    });
-    await saveEmailTemplate({
-      slug: `private-bridge-tpl-${nextFactorySequenceNumber()}`,
-      name: 'Private bridge',
-      subject: 'Hello',
-      ownerModel: 'Organization',
-      organizationId: organization.id,
-      inheritToSpaces: true,
-      mjml: wrapEmailMjml(componentTag(privateLayoutSlug)),
-    });
-    await createEmailComponent(
-      {
-        slug: privateLayoutSlug,
-        ownerModel: 'Space',
-        mjml: `<mj-text>Space layout</mj-text>${componentTag(privateBannerSlug)}`,
-        componentSlugs: [privateBannerSlug],
-      },
-      { space },
-    );
-
-    const impact = await fetchDeleteImpact('Segment', segment);
-    expect(impact).toEqual({
+    expect(await fetchDeleteImpact('Segment', segment)).toEqual({
       removed: {},
       closed: {},
-      degraded: { EmailComponent: 2, EmailTemplate: 4 },
+      degraded: { EmailComponent: 1, EmailTemplate: 2 },
       references: {},
     });
   });

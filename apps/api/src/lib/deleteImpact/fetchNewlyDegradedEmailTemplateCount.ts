@@ -51,10 +51,10 @@ export const fetchNewlyDegradedEmailTemplateCount = async (
 
   for (const template of Object.values(directTemplatesById)) {
     const templateScope = ownerScopeOfRow(template);
-    const downstreamScopes = template.componentSlugs.length
+    const downstreamComponentScopes = template.componentSlugs.length
       ? await fetchDownstreamComponentScopes(template)
       : [];
-    for (const scope of [templateScope, ...downstreamScopes]) {
+    for (const scope of [templateScope, ...downstreamComponentScopes]) {
       const key = `${template.id}:${ownerScopeKey(scope)}`;
       if (resolvedByTemplateAndScope.has(key)) continue;
       if (scope !== templateScope) {

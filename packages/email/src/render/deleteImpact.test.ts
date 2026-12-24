@@ -275,13 +275,12 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
     });
   });
 
-  it('counts inherited templates that resolve a component through a downstream component override or slot, deduplicates per template with degraded winning, and respects inheritToSpaces and shadows', async () => {
+  it('counts inherited templates resolving a component through a Space layout override, and respects inheritToSpaces and Space overrides of the component itself', async () => {
     const { entity: org } = await createOrganization();
     const { entity: space } = await createSpace({}, { organization: org });
 
-    // 1. Space overrides Org layout to embed Org target component D.
-    const layoutSlug = slug('space-bridge-layout');
-    const targetSlug = slug('space-bridge-target');
+    const overriddenLayoutSlug = slug('overridden-layout');
+    const targetSlug = slug('overridden-layout-target');
     const { component: orgTarget } = await saveEmailComponent({
       slug: targetSlug,
       mjml: '<mj-text>Org target</mj-text>',
@@ -290,23 +289,25 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       inheritToSpaces: true,
     });
     await saveEmailComponent({
-      slug: layoutSlug,
+      slug: overriddenLayoutSlug,
       mjml: '<mj-text>Org plain layout</mj-text>',
       ownerModel: 'Organization',
       organizationId: org.id,
       inheritToSpaces: true,
     });
     await saveEmailTemplate({
-      slug: slug('org-bridge-tpl'),
-      name: 'Org bridge',
+      slug: slug('org-overridden-layout-tpl'),
+      name: 'Org overridden layout',
       subject: 'Hi',
-      mjml: wrapDoc(`{{#component:${layoutSlug}}}{{/component:${layoutSlug}}}${unsubText}`),
+      mjml: wrapDoc(
+        `{{#component:${overriddenLayoutSlug}}}{{/component:${overriddenLayoutSlug}}}${unsubText}`,
+      ),
       ownerModel: 'Organization',
       organizationId: org.id,
       inheritToSpaces: true,
     });
     await saveEmailComponent({
-      slug: layoutSlug,
+      slug: overriddenLayoutSlug,
       mjml: `<mj-text>Space layout</mj-text>{{#component:${targetSlug}}}{{/component:${targetSlug}}}`,
       ownerModel: 'Space',
       organizationId: org.id,
@@ -317,7 +318,6 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       degradedTemplateCount: 1,
     });
 
-    // If Org target sets inheritToSpaces=false, Space cannot resolve it.
     const nonInheritingTarget = await db.emailComponent.update({
       where: { id: orgTarget.id },
       data: { inheritToSpaces: false },
@@ -331,7 +331,6 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       data: { inheritToSpaces: true },
     });
 
-    // If Space overrides the target component itself, Space resolves its own copy, not Org target.
     await saveEmailComponent({
       slug: targetSlug,
       mjml: '<mj-text>Space target</mj-text>',
@@ -343,10 +342,14 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       fallbackTemplateCount: 0,
       degradedTemplateCount: 0,
     });
+  });
 
-    // 2. Slot activation: Org template passes Org D into a header slot that only Space's layout exposes.
+  it('counts an inherited template when only a Space layout override exposes the slot containing the target component', async () => {
+    const { entity: org } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization: org });
     const slotLayoutSlug = slug('slot-activation-layout');
     const slotTargetSlug = slug('slot-activation-target');
+
     const { component: slotTarget } = await saveEmailComponent({
       slug: slotTargetSlug,
       mjml: '<mj-text>Slot target</mj-text>',
@@ -383,12 +386,15 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       fallbackTemplateCount: 0,
       degradedTemplateCount: 1,
     });
+  });
 
-    // 3. Multi-scope dedupe & degraded-wins: Org template falls back cleanly at Org scope, but Space's
-    // override of the fallback's child component is broken -> counted once as degraded.
+  it('deduplicates multi-scope component delete impact per template with degraded winning over fallback', async () => {
+    const { entity: org } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization: org });
     const fallbackTargetSlug = slug('multi-scope-target');
     const fallbackChildSlug = slug('multi-scope-child');
     const missingLeafSlug = slug('multi-scope-missing');
+
     await saveEmailComponent({
       slug: fallbackChildSlug,
       mjml: '<mj-text>Default child</mj-text>',
@@ -417,7 +423,6 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       organizationId: org.id,
       inheritToSpaces: true,
     });
-    // Both Org and Space fall back cleanly when Space child is healthy -> counted once as fallback.
     const { component: spaceChild } = await saveEmailComponent({
       slug: fallbackChildSlug,
       mjml: '<mj-text>Space healthy child</mj-text>',
@@ -430,7 +435,6 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
       degradedTemplateCount: 0,
     });
 
-    // Break Space's child -> Org falls back cleanly, Space degrades -> degraded wins, still counted once.
     await db.emailComponent.update({
       where: { id: spaceChild.id },
       data: {

@@ -17,6 +17,7 @@ import { ownerScopeKey, ownerScopeOfRow } from '@template/email/render/owner';
 import { ownerCascadeWhere } from '@template/email/render/ownerCascadeWhere';
 import { ownerInverseCascadeWhere } from '@template/email/render/ownerInverseCascadeWhere';
 import type { OwnerScope } from '@template/email/render/types';
+import { concurrencyLimits, runAllWithConcurrencyLimit } from '@template/shared/utils';
 
 type EmailTemplateResolvingComponent = {
   template: EmailTemplate;
@@ -83,11 +84,12 @@ export const fetchEmailTemplatesResolvingComponents = async (
             }),
           )
         : Promise.resolve([] as EmailTemplate[]),
-      Promise.all(
-        scopes.map(async (scope) => ({
+      runAllWithConcurrencyLimit(
+        scopes.map((scope) => async () => ({
           scope,
           templates: await fetchEffectiveTemplatesInOwnerScope([component.slug], scope),
         })),
+        concurrencyLimits.db,
       ),
     ]);
 

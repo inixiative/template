@@ -80,7 +80,7 @@ describe('childRelations', () => {
     ).toEqual(['ResourceBinding.sourceArtifact']);
   });
 
-  it('childDeleteAction and cascadesInto classify close, hardDelete, tombstone, and leave consistently', () => {
+  it('childDeleteAction classifies delete behavior and cascadesInto checks parent-to-child propagation', () => {
     expect(childDeleteAction('Inquiry').kind).toBe('close');
     expect(childDeleteAction('WebhookSubscription').kind).toBe('hardDelete');
     expect(childDeleteAction('Project').kind).toBe('tombstone');
