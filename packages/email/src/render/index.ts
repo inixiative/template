@@ -23,8 +23,12 @@ export {
   expandComponentTagsWithFetcher,
   type FetchComponents,
 } from './expandComponentTags';
-export { fetchComponentResolutionOfTemplate } from './fetchComponentResolutionOfTemplate';
+export {
+  type EmailTemplateComponentResolution,
+  fetchComponentResolutionOfTemplate,
+} from './fetchComponentResolutionOfTemplate';
 export { fetchComponentsThroughOwnerCascade } from './fetchComponentsThroughOwnerCascade';
+export { fetchDownstreamComponentScopes } from './fetchDownstreamComponentScopes';
 export {
   type EmailComponentDeleteImpact,
   fetchEmailComponentDeleteImpact,

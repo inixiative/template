@@ -369,20 +369,20 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { space },
     );
 
-    const { entity: deadTarget } = await createSegment(
+    const { entity: deletedTarget } = await createSegment(
       { ownerModel: 'Space', conditions: acmeEmailRule },
       { space },
     );
     const { entity: alreadyDegradedSegment } = await createSegment(
       {
         ownerModel: 'Space',
-        conditions: { all: [inSegment(segmentA.id), inSegment(deadTarget.id)] },
+        conditions: { all: [inSegment(segmentA.id), inSegment(deletedTarget.id)] },
       },
       { space },
     );
     await createEmailTemplate(
       {
-        slug: `stale-transitive-${nextFactorySequenceNumber()}`,
+        slug: `already-degraded-transitive-${nextFactorySequenceNumber()}`,
         ownerModel: 'Space',
         mjml: wrapEmailMjml(emailInSegmentBlock(alreadyDegradedSegment.id)),
       },
@@ -390,7 +390,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     );
     await createEmailTemplate(
       {
-        slug: `stale-mixed-${nextFactorySequenceNumber()}`,
+        slug: `already-degraded-mixed-${nextFactorySequenceNumber()}`,
         ownerModel: 'Space',
         mjml: wrapEmailMjml(
           `${emailInSegmentBlock(segmentA.id)}${emailInSegmentBlock(alreadyDegradedSegment.id)}`,
@@ -400,13 +400,13 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     );
     await createEmailComponent(
       {
-        slug: `stale-badge-${nextFactorySequenceNumber()}`,
+        slug: `already-degraded-badge-${nextFactorySequenceNumber()}`,
         ownerModel: 'Space',
-        mjml: `<mj-text>${emailInSegmentBlock(segmentA.id)}${emailInSegmentBlock(deadTarget.id)}</mj-text>`,
+        mjml: `<mj-text>${emailInSegmentBlock(segmentA.id)}${emailInSegmentBlock(deletedTarget.id)}</mj-text>`,
       },
       { space },
     );
-    await db.segment.update({ where: { id: deadTarget.id }, data: { deletedAt: new Date() } });
+    await db.segment.update({ where: { id: deletedTarget.id }, data: { deletedAt: new Date() } });
 
     const { entity: token } = await createToken({ ownerModel: 'Space' }, { space });
     await storeEntitlements({ model: 'Token', row: token }, [
@@ -454,7 +454,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { ownerModel: 'Organization', conditions: acmeEmailRule },
       { organization },
     );
-    const { entity: deadSegment } = await createSegment(
+    const { entity: deletedSegment } = await createSegment(
       { ownerModel: 'Organization', conditions: acmeEmailRule },
       { organization },
     );
@@ -484,7 +484,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       {
         slug: alreadyDegradedBannerSlug,
         ownerModel: 'Organization',
-        mjml: `<mj-text>${emailInSegmentBlock(deadSegment.id)}</mj-text>`,
+        mjml: `<mj-text>${emailInSegmentBlock(deletedSegment.id)}</mj-text>`,
       },
       { organization },
     );
@@ -563,7 +563,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       {
         slug: `already-degraded-rule-${nextFactorySequenceNumber()}`,
         ownerModel: 'Organization',
-        mjml: wrapEmailMjml(`${emailInSegmentBlock(deadSegment.id)}${componentTag(bannerSlug)}`),
+        mjml: wrapEmailMjml(`${emailInSegmentBlock(deletedSegment.id)}${componentTag(bannerSlug)}`),
         componentSlugs: [bannerSlug],
       },
       { organization },
@@ -624,7 +624,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { organization: otherOrganization },
     );
 
-    await db.segment.update({ where: { id: deadSegment.id }, data: { deletedAt: new Date() } });
+    await db.segment.update({ where: { id: deletedSegment.id }, data: { deletedAt: new Date() } });
 
     const impact = await fetchDeleteImpact('Segment', segment);
     expect(impact).toEqual({
@@ -637,7 +637,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
 
   it('Segment: ignores components replaced by a slot override when counting newly degraded templates', async () => {
     const { entity: organization } = await createOrganization();
-    const { entity: liveSegment } = await createSegment(
+    const { entity: segment } = await createSegment(
       { ownerModel: 'Organization', conditions: acmeEmailRule },
       { organization },
     );
@@ -646,16 +646,16 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { organization },
     );
 
-    const liveBannerSlug = `override-live-banner-${nextFactorySequenceNumber()}`;
-    const alreadyDegradedBannerSlug = `override-stale-banner-${nextFactorySequenceNumber()}`;
-    const liveLayoutSlug = `override-live-layout-${nextFactorySequenceNumber()}`;
-    const staleLayoutSlug = `override-stale-layout-${nextFactorySequenceNumber()}`;
+    const healthyBannerSlug = `override-healthy-banner-${nextFactorySequenceNumber()}`;
+    const alreadyDegradedBannerSlug = `override-already-degraded-banner-${nextFactorySequenceNumber()}`;
+    const healthyLayoutSlug = `override-healthy-layout-${nextFactorySequenceNumber()}`;
+    const alreadyDegradedLayoutSlug = `override-already-degraded-layout-${nextFactorySequenceNumber()}`;
 
     await saveEmailComponent({
-      slug: liveBannerSlug,
+      slug: healthyBannerSlug,
       ownerModel: 'Organization',
       organizationId: organization.id,
-      mjml: `<mj-text>${emailInSegmentBlock(liveSegment.id)}</mj-text>`,
+      mjml: `<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
     });
     await saveEmailComponent({
       slug: alreadyDegradedBannerSlug,
@@ -664,13 +664,13 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       mjml: `<mj-text>${emailInSegmentBlock(deletedSegment.id)}</mj-text>`,
     });
     await saveEmailComponent({
-      slug: liveLayoutSlug,
+      slug: healthyLayoutSlug,
       ownerModel: 'Organization',
       organizationId: organization.id,
-      mjml: `{{#slot:header:default}}${componentTag(liveBannerSlug)}{{/slot:header:default}}<mj-text>Body</mj-text>`,
+      mjml: `{{#slot:header:default}}${componentTag(healthyBannerSlug)}{{/slot:header:default}}<mj-text>Body</mj-text>`,
     });
     await saveEmailComponent({
-      slug: staleLayoutSlug,
+      slug: alreadyDegradedLayoutSlug,
       ownerModel: 'Organization',
       organizationId: organization.id,
       mjml: `{{#slot:header:default}}${componentTag(alreadyDegradedBannerSlug)}{{/slot:header:default}}<mj-text>Body</mj-text>`,
@@ -683,24 +683,24 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       ownerModel: 'Organization',
       organizationId: organization.id,
       mjml: wrapEmailMjml(
-        `{{#component:${liveLayoutSlug}}}{{#slot:header}}<mj-text>Plain</mj-text>{{/slot:header}}{{/component:${liveLayoutSlug}}}`,
+        `{{#component:${healthyLayoutSlug}}}{{#slot:header}}<mj-text>Plain</mj-text>{{/slot:header}}{{/component:${healthyLayoutSlug}}}`,
       ),
     });
 
     await saveEmailTemplate({
-      slug: `direct-with-overridden-stale-embed-${nextFactorySequenceNumber()}`,
-      name: 'Direct with overridden stale embed',
+      slug: `direct-with-overridden-already-degraded-embed-${nextFactorySequenceNumber()}`,
+      name: 'Direct with overridden already-degraded embed',
       subject: 'Hello',
       ownerModel: 'Organization',
       organizationId: organization.id,
       mjml: wrapEmailMjml(
-        `${emailInSegmentBlock(liveSegment.id)}{{#component:${staleLayoutSlug}}}{{#slot:header}}<mj-text>Plain</mj-text>{{/slot:header}}{{/component:${staleLayoutSlug}}}`,
+        `${emailInSegmentBlock(segment.id)}{{#component:${alreadyDegradedLayoutSlug}}}{{#slot:header}}<mj-text>Plain</mj-text>{{/slot:header}}{{/component:${alreadyDegradedLayoutSlug}}}`,
       ),
     });
 
     await db.segment.update({ where: { id: deletedSegment.id }, data: { deletedAt: new Date() } });
 
-    const impact = await fetchDeleteImpact('Segment', liveSegment);
+    const impact = await fetchDeleteImpact('Segment', segment);
     expect(impact).toEqual({
       removed: {},
       closed: {},
@@ -711,7 +711,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
 
   it('Segment: ignores rules written directly inside an overridden default slot when counting newly degraded templates', async () => {
     const { entity: organization } = await createOrganization();
-    const { entity: liveSegment } = await createSegment(
+    const { entity: segment } = await createSegment(
       { ownerModel: 'Organization', conditions: acmeEmailRule },
       { organization },
     );
@@ -720,41 +720,41 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       { organization },
     );
 
-    const liveRuleLayoutSlug = `direct-slot-live-layout-${nextFactorySequenceNumber()}`;
-    const staleRuleLayoutSlug = `direct-slot-stale-layout-${nextFactorySequenceNumber()}`;
+    const healthyRuleLayoutSlug = `direct-slot-healthy-layout-${nextFactorySequenceNumber()}`;
+    const alreadyDegradedRuleLayoutSlug = `direct-slot-already-degraded-layout-${nextFactorySequenceNumber()}`;
 
     await saveEmailComponent({
-      slug: liveRuleLayoutSlug,
+      slug: healthyRuleLayoutSlug,
       ownerModel: 'Organization',
       organizationId: organization.id,
-      mjml: `{{#slot:header:default}}<mj-text>${emailInSegmentBlock(liveSegment.id)}</mj-text>{{/slot:header:default}}<mj-text>Body</mj-text>`,
+      mjml: `{{#slot:header:default}}<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>{{/slot:header:default}}<mj-text>Body</mj-text>`,
     });
     await saveEmailComponent({
-      slug: staleRuleLayoutSlug,
+      slug: alreadyDegradedRuleLayoutSlug,
       ownerModel: 'Organization',
       organizationId: organization.id,
       mjml: `{{#slot:header:default}}<mj-text>${emailInSegmentBlock(deletedSegment.id)}</mj-text>{{/slot:header:default}}<mj-text>Body</mj-text>`,
     });
 
     await saveEmailTemplate({
-      slug: `overridden-direct-live-rule-${nextFactorySequenceNumber()}`,
-      name: 'Overridden direct live rule',
+      slug: `overridden-direct-healthy-rule-${nextFactorySequenceNumber()}`,
+      name: 'Overridden direct healthy rule',
       subject: 'Hello',
       ownerModel: 'Organization',
       organizationId: organization.id,
       mjml: wrapEmailMjml(
-        `{{#component:${liveRuleLayoutSlug}}}{{#slot:header}}<mj-text>Plain</mj-text>{{/slot:header}}{{/component:${liveRuleLayoutSlug}}}`,
+        `{{#component:${healthyRuleLayoutSlug}}}{{#slot:header}}<mj-text>Plain</mj-text>{{/slot:header}}{{/component:${healthyRuleLayoutSlug}}}`,
       ),
     });
 
     await saveEmailTemplate({
-      slug: `direct-with-overridden-stale-rule-${nextFactorySequenceNumber()}`,
-      name: 'Direct with overridden stale rule',
+      slug: `direct-with-overridden-already-degraded-rule-${nextFactorySequenceNumber()}`,
+      name: 'Direct with overridden already-degraded rule',
       subject: 'Hello',
       ownerModel: 'Organization',
       organizationId: organization.id,
       mjml: wrapEmailMjml(
-        `${emailInSegmentBlock(liveSegment.id)}{{#component:${staleRuleLayoutSlug}}}{{#slot:header}}<mj-text>Plain</mj-text>{{/slot:header}}{{/component:${staleRuleLayoutSlug}}}`,
+        `${emailInSegmentBlock(segment.id)}{{#component:${alreadyDegradedRuleLayoutSlug}}}{{#slot:header}}<mj-text>Plain</mj-text>{{/slot:header}}{{/component:${alreadyDegradedRuleLayoutSlug}}}`,
       ),
     });
 
@@ -763,11 +763,11 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       slug: mixedLayoutSlug,
       ownerModel: 'Organization',
       organizationId: organization.id,
-      mjml: `{{#slot:header:default}}<mj-text>${emailInSegmentBlock(deletedSegment.id)}</mj-text>{{/slot:header:default}}<mj-text>${emailInSegmentBlock(liveSegment.id)}</mj-text>`,
+      mjml: `{{#slot:header:default}}<mj-text>${emailInSegmentBlock(deletedSegment.id)}</mj-text>{{/slot:header:default}}<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
     });
     await saveEmailTemplate({
-      slug: `overrides-dead-slot-keeps-live-body-${nextFactorySequenceNumber()}`,
-      name: 'Overrides dead slot keeps live body',
+      slug: `overrides-already-degraded-slot-keeps-healthy-body-${nextFactorySequenceNumber()}`,
+      name: 'Overrides already-degraded slot keeps healthy body',
       subject: 'Hello',
       ownerModel: 'Organization',
       organizationId: organization.id,
@@ -776,8 +776,8 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       ),
     });
     await saveEmailTemplate({
-      slug: `renders-dead-slot-and-live-body-${nextFactorySequenceNumber()}`,
-      name: 'Renders dead slot and live body',
+      slug: `renders-already-degraded-slot-and-healthy-body-${nextFactorySequenceNumber()}`,
+      name: 'Renders already-degraded slot and healthy body',
       subject: 'Hello',
       ownerModel: 'Organization',
       organizationId: organization.id,
@@ -786,7 +786,7 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
 
     await db.segment.update({ where: { id: deletedSegment.id }, data: { deletedAt: new Date() } });
 
-    const impact = await fetchDeleteImpact('Segment', liveSegment);
+    const impact = await fetchDeleteImpact('Segment', segment);
     expect(impact).toEqual({
       removed: {},
       closed: {},
@@ -828,6 +828,174 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
       removed: {},
       closed: {},
       degraded: { EmailComponent: 1, EmailTemplate: 1 },
+      references: {},
+    });
+  });
+
+  it('Segment: counts inherited templates reaching a segmented component through a Space layout override or slot activation and ignores non-inheriting components', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization });
+    const { entity: segment } = await createSegment(
+      { ownerModel: 'Organization', conditions: acmeEmailRule },
+      { organization },
+    );
+
+    const overriddenLayoutSlug = `overridden-layout-${nextFactorySequenceNumber()}`;
+    const segmentBannerSlug = `segment-banner-${nextFactorySequenceNumber()}`;
+    await saveEmailComponent({
+      slug: segmentBannerSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: `<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
+    });
+    await saveEmailComponent({
+      slug: overriddenLayoutSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: '<mj-text>Org plain layout</mj-text>',
+    });
+    await saveEmailTemplate({
+      slug: `overridden-layout-tpl-${nextFactorySequenceNumber()}`,
+      name: 'Overridden layout template',
+      subject: 'Hello',
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: wrapEmailMjml(componentTag(overriddenLayoutSlug)),
+    });
+    await saveEmailComponent({
+      slug: overriddenLayoutSlug,
+      ownerModel: 'Space',
+      organizationId: organization.id,
+      spaceId: space.id,
+      mjml: `<mj-text>Space layout</mj-text>${componentTag(segmentBannerSlug)}`,
+    });
+
+    const slotLayoutSlug = `slot-activation-layout-${nextFactorySequenceNumber()}`;
+    await saveEmailComponent({
+      slug: slotLayoutSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: '<mj-text>Org layout without slot</mj-text>',
+    });
+    await saveEmailTemplate({
+      slug: `slot-activation-tpl-${nextFactorySequenceNumber()}`,
+      name: 'Slot activation template',
+      subject: 'Hello',
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: wrapEmailMjml(
+        `{{#component:${slotLayoutSlug}}}{{#slot:header}}${componentTag(segmentBannerSlug)}{{/slot:header}}{{/component:${slotLayoutSlug}}}`,
+      ),
+    });
+    await saveEmailComponent({
+      slug: slotLayoutSlug,
+      ownerModel: 'Space',
+      organizationId: organization.id,
+      spaceId: space.id,
+      mjml: '{{#slot:header:default}}<mj-text>Default</mj-text>{{/slot:header:default}}',
+    });
+
+    const nonInheritingBannerSlug = `non-inheriting-banner-${nextFactorySequenceNumber()}`;
+    const layoutEmbeddingNonInheritingBannerSlug = `layout-embedding-non-inheriting-banner-${nextFactorySequenceNumber()}`;
+    await saveEmailComponent({
+      slug: nonInheritingBannerSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: false,
+      mjml: `<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
+    });
+    await saveEmailComponent({
+      slug: layoutEmbeddingNonInheritingBannerSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: '<mj-text>Org plain layout</mj-text>',
+    });
+    await saveEmailTemplate({
+      slug: `layout-embedding-non-inheriting-banner-tpl-${nextFactorySequenceNumber()}`,
+      name: 'Layout embedding non-inheriting banner',
+      subject: 'Hello',
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: wrapEmailMjml(componentTag(layoutEmbeddingNonInheritingBannerSlug)),
+    });
+    await createEmailComponent(
+      {
+        slug: layoutEmbeddingNonInheritingBannerSlug,
+        ownerModel: 'Space',
+        mjml: `<mj-text>Space layout</mj-text>${componentTag(nonInheritingBannerSlug)}`,
+        componentSlugs: [nonInheritingBannerSlug],
+      },
+      { space },
+    );
+
+    expect(await fetchDeleteImpact('Segment', segment)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 2, EmailTemplate: 2 },
+      references: {},
+    });
+  });
+
+  it('Segment: counts inherited templates broken at Org scope when a Space-only sibling component makes them healthy at Space scope', async () => {
+    const { entity: organization } = await createOrganization();
+    const { entity: space } = await createSpace({}, { organization });
+    const { entity: segment } = await createSegment(
+      { ownerModel: 'Organization', conditions: acmeEmailRule },
+      { organization },
+    );
+
+    const segmentBannerSlug = `space-sibling-segment-banner-${nextFactorySequenceNumber()}`;
+    const spaceOnlyBadgeSlug = `space-only-badge-${nextFactorySequenceNumber()}`;
+    await saveEmailComponent({
+      slug: segmentBannerSlug,
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      inheritToSpaces: true,
+      mjml: `<mj-text>${emailInSegmentBlock(segment.id)}</mj-text>`,
+    });
+    await saveEmailComponent({
+      slug: spaceOnlyBadgeSlug,
+      ownerModel: 'Space',
+      organizationId: organization.id,
+      spaceId: space.id,
+      mjml: '<mj-text>Space badge</mj-text>',
+    });
+    await createEmailTemplate(
+      {
+        slug: `broken-org-healthy-space-component-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: wrapEmailMjml(
+          `${componentTag(segmentBannerSlug)}${componentTag(spaceOnlyBadgeSlug)}`,
+        ),
+        componentSlugs: [segmentBannerSlug, spaceOnlyBadgeSlug],
+      },
+      { organization },
+    );
+    await createEmailTemplate(
+      {
+        slug: `broken-org-healthy-space-direct-${nextFactorySequenceNumber()}`,
+        ownerModel: 'Organization',
+        inheritToSpaces: true,
+        mjml: wrapEmailMjml(
+          `${emailInSegmentBlock(segment.id)}${componentTag(spaceOnlyBadgeSlug)}`,
+        ),
+        componentSlugs: [spaceOnlyBadgeSlug],
+      },
+      { organization },
+    );
+
+    expect(await fetchDeleteImpact('Segment', segment)).toEqual({
+      removed: {},
+      closed: {},
+      degraded: { EmailComponent: 1, EmailTemplate: 2 },
       references: {},
     });
   });

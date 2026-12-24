@@ -6,6 +6,7 @@
  */
 import { andWhere, orWhere } from '@inixiative/json-rules';
 import { compact, uniq, uniqBy, zipObject } from 'es-toolkit';
+import { cascadesInto } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { type ChildRelation, parentRelations } from '#/hooks/softDeleteCascade/childRelations';
 
 export type CascadeRow = Record<string, unknown>;
@@ -45,10 +46,12 @@ export const parentsWhere = (
   rowsByModel: ReadonlyMap<string, CascadeRow[]>,
 ): Record<string, unknown> | undefined => {
   const clauses = compact(
-    parentRelations(model).map((parent) => {
-      const parentRows = rowsByModel.get(parent.parentModel);
-      return parentRows?.length ? fkWhere(parent, parentRows) : undefined;
-    }),
+    parentRelations(model)
+      .filter((parent) => cascadesInto(parent.parentModel, model))
+      .map((parent) => {
+        const parentRows = rowsByModel.get(parent.parentModel);
+        return parentRows?.length ? fkWhere(parent, parentRows) : undefined;
+      }),
   );
   return clauses.length ? orWhere(clauses) : undefined;
 };

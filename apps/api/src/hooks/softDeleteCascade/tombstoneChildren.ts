@@ -5,7 +5,7 @@
  * @uses none
  */
 import { db } from '@template/db';
-import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
+import { cascadesInto, childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
 import { closeChildren } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 import { type CascadeRow, fkWhere } from '#/hooks/softDeleteCascade/fkWhere';
@@ -19,7 +19,7 @@ const hardDelete = async (model: string, where: Record<string, unknown>) => {
   if (doomed.length) {
     const ids = doomed.map((row) => row.id);
     for (const child of childRelations(model)) {
-      if (childDeleteAction(child.model).kind !== 'hardDelete') continue;
+      if (!cascadesInto(model, child.model)) continue;
       const [from] = child.fromFields;
       if (child.fromFields.length === 1 && from)
         await hardDelete(child.model, { ...child.arm, [from]: { in: ids } });
