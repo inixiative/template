@@ -4,6 +4,7 @@ export * from './resourceModels';
 export * from './settingAt';
 export * from './settingChildrenFor';
 export * from './settingKeyOf';
+export * from './settingListItemTypes';
 export * from './settingNodesAlongKey';
 export * from './settingResourceKindsOf';
 export * from './settingsIn';

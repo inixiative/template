@@ -42,3 +42,10 @@ export const ATTRIBUTE_FIELD_KIND_BY_VALUE_TYPE: Record<AttributeValueType, Fiel
   'number[]': FieldKind.Json,
   'boolean[]': FieldKind.Json,
 };
+
+/** What one item of each list type is. */
+export const ATTRIBUTE_LIST_ITEM_KIND = {
+  'text[]': FieldKind.String,
+  'number[]': FieldKind.Float,
+  'boolean[]': FieldKind.Boolean,
+} as const satisfies Record<AttributeListValueType, FieldKind>;

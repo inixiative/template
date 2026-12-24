@@ -54,9 +54,9 @@
     "./telemetry/*": "./src/telemetry/*.ts"
   },
   "dependencies": {
-    "@inixiative/field-map": "^0.3.0",
+    "@inixiative/field-map": "^0.4.1",
     "@inixiative/integrations": "^0.11.0",
-    "@inixiative/json-rules": "^4.15.5",
+    "@inixiative/json-rules": "^4.16.1",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/context-async-hooks": "^3.2.0",
     "@opentelemetry/core": "^3.2.0",
