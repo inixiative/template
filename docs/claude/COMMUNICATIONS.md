@@ -511,7 +511,7 @@ A Space can inherit a template that resolves a component differently from its Or
 when the Space owns no email rows. An Organization template or component with
 `inheritToSpaces: false` can hide a default that the Space still uses. Delete previews check real
 Spaces under those Organizations in the same locale, alongside owners with their own components.
-Each affected template counts once, with a broken result taking precedence over a healthy fallback.
+Each affected template counts once, with a degraded result taking precedence over a healthy fallback.
 
 This cascade happens automatically during compose - `composeTemplate` and `composeComponent` handle lookup based on the ownership context.
 

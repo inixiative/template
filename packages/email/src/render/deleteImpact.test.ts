@@ -29,7 +29,7 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
   it('counts a default footer used only by a Space inheriting an Organization template', async () => {
     const { entity: organization } = await createOrganization();
     const organizationId = organization.id;
-    const footer = slug('shadow-footer');
+    const footer = slug('default-footer');
     const { component } = await saveEmailComponent({
       slug: footer,
       ownerModel: 'default',
@@ -70,7 +70,7 @@ describe('fetchEmailComponentDeleteImpact & fetchEmailTemplateDeleteImpact', () 
     const { entity: organization } = await createOrganization();
     const organizationId = organization.id;
     const footer = slug('inherited-footer');
-    const notice = { slug: slug('shadow-notice'), name: 'Notice', subject: 'Hi' };
+    const notice = { slug: slug('default-notice'), name: 'Notice', subject: 'Hi' };
     await saveEmailTemplate({
       ...notice,
       ownerModel: 'default',

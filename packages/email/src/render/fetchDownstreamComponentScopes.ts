@@ -38,7 +38,7 @@ export const fetchDownstreamComponentScopes = async (
   const scopes = rows.map(ownerScopeOfRow);
   if (!where.ownerModel.in.includes('Space')) return scopes;
 
-  const shadow = {
+  const nonInheritingOrganizationWhere = {
     ownerModel: 'Organization',
     locale: row.locale,
     inheritToSpaces: false,
@@ -48,7 +48,10 @@ export const fetchDownstreamComponentScopes = async (
       where: {
         organizationId: row.organizationId ?? undefined,
         organization: {
-          OR: [{ emailComponents: { some: shadow } }, { emailTemplates: { some: shadow } }],
+          OR: [
+            { emailComponents: { some: nonInheritingOrganizationWhere } },
+            { emailTemplates: { some: nonInheritingOrganizationWhere } },
+          ],
         },
       },
       select: { id: true, organizationId: true },
