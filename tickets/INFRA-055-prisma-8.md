@@ -83,8 +83,8 @@ Prisma 7's `dbgenerated("…")` becomes one.
 
 ### Lifecycle hooks
 
-Ours do more for writes, so they stay (Aron, 2026-12-24: "our lifecycle stuff is probably just ahead of
-Prisma").
+Aron, 2026-12-24: "our lifecycle stuff is probably just ahead of Prisma. Maybe not." For writes it is, on
+8.0.1. Prisma is ahead on what it can see.
 
 | | Ours (`registerDbHook`, `db.onCommit`) | Prisma 8 middleware |
 |---|---|---|
