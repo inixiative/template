@@ -85,9 +85,13 @@ On the frontend, `showApiErrorToast` (`packages/ui/src/lib/showApiErrorToast.ts`
 toast: `fieldErrors` become the message, and `guidance` picks the action (`fixInput`, `tryAgain`,
 `reauthenticate` with a login link, `requestPermission`, `refreshAndRetry`). `createAppQueryClient`
 calls it for every failed query and mutation unless its `meta` sets `skipErrorToast`
-(`doesQueryMetaSkipErrorToast`). A route that fails to render shows `RouteError`
-(`packages/ui/src/components/utility/ErrorBoundary.tsx`), the `errorComponent` of every app's root,
-`_authenticated` and `_public` routes. Don't toast API errors by hand in a component.
+(`doesQueryMetaSkipErrorToast`). Don't toast API errors by hand in a component. No query or mutation
+throws while rendering: a failed save leaves the page as it was, and a failed read shows an `ErrorCard`
+with "Try again" in the `Skeleton` that asked for it
+([COMPONENTS.md § Loading states](FRONTEND/COMPONENTS.md#loading-states)). Only a crash outside every
+`Skeleton` replaces the page, with `RouteError` (`packages/ui/src/components/utility/ErrorBoundary.tsx`):
+in the `ErrorBoundary` of the `_authenticated`, `_public` and `_fullscreen` layouts, which keeps the
+layout and clears when the URL changes, or as the `errorComponent` of those routes and the root.
 
 Every branch, and the not-found handler, answers through `respondAppError`, which
 stamps `requestId` and builds the response through the Hono context so headers

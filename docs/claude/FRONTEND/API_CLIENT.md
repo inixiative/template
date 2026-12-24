@@ -58,14 +58,18 @@ Both wrap an SDK call in `makeAuthenticatedApiFetch`, which:
 
 ```typescript
 import { organizationRead, organizationReadQueryKey } from '@template/sdk';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import { apiQuery } from '@template/ui/lib';
 
-const { data } = useQuery({
+const organizationQuery = queryOptions({
   queryKey: organizationReadQueryKey({ path: { id } }),
   queryFn: apiQuery((opts: Parameters<typeof organizationRead>[0]) => organizationRead(opts)),
 });
+
+<Skeleton query={organizationQuery}>{(organization) => …}</Skeleton>
 ```
+
+Pages and components read through `Skeleton`, which handles loading and failure ([COMPONENTS.md § Loading states](COMPONENTS.md#loading-states)); hooks may call `useQuery`.
 
 `apiMutation(fn)` returns a `mutationFn` that takes the request options as its variables:
 
@@ -357,7 +361,7 @@ const integrations = apiBatchQuery(meReadManyIntegrations, { query: { pageSize: 
 
 usePrefetchBatchQueries([integrations, signets, pools]);
 
-const { data } = useQuery(integrations);
+<Skeleton query={integrations}>{(data) => …}</Skeleton>
 ```
 
 - **`apiBatchQuery(sdkFunction, options)`** returns `{ path, queryKey, queryFn }`: the path and key from the SDK's `batchQuery`, and `queryFn: apiQuery(sdkFunction)`, so the batched path, the key and the fallback fetch all come from one SDK function. Put `meta`, `staleTime` and `gcTime` beside it on the same object; the batch and `useQuery` both read them from there.
@@ -366,7 +370,7 @@ const { data } = useQuery(integrations);
 - **`fetchBatchResults(requests)`** sends `POST /api/v1/batch/execute` through `apiMutation`, so the batch carries the same JWT and spoof header as every other request and the API applies them to each inner request. Past `batchLimits.requestsPerRound` (`@template/shared/utils`, the limit the route enforces) it sends one batch per 50 in parallel; a batch that fails leaves only its own entries unanswered.
 - **`usePrefetchBatchQueries(queries)`** calls `prefetchBatchQueries` during render, as React Query's `usePrefetchQuery` does, so the fetches have started before any child renders and a layout above `<Outlet />` answers its readers with one batch. It runs once per mount, and again when the set of query keys or the spoofed user changes.
 
-Master data is the first user: `MASTER_DATA_QUERIES` in `registry.ts` holds the static-per-deploy `/api/v1/<model>/info` catalogs (`contact`, `inquiry`, `segment`, `setting`, `webhookSubscription`, with a `TEMPLATE ABOVE` extension marker), each marked `meta: { public: true }` so logout and spoof keep them. `<MasterDataPrefetcher />` (mounted before `<Outlet />` in `apps/{web,admin,superadmin}/app/routes/_authenticated.tsx`) prefetches them, each entry carrying infinite `staleTime` and `gcTime`, and each reader hook (`useContactInfo`, `useInquiryInfo`, `useSegmentInfo`, `useSettingInfo`, `useWebhookSubscriptionInfo`) is `useQuery` over its entry.
+Master data is the first user: `MASTER_DATA_QUERIES` in `registry.ts` holds the static-per-deploy `/api/v1/<model>/info` catalogs (`contact`, `inquiry`, `segment`, `setting`, `webhookSubscription`, with a `TEMPLATE ABOVE` extension marker), each marked `meta: { public: true }` so logout and spoof keep them. `<MasterDataPrefetcher />` (mounted before `<Outlet />` in `apps/{web,admin,superadmin}/app/routes/_authenticated.tsx`) prefetches them, each entry carrying infinite `staleTime` and `gcTime`, and each reader hook (`useContactInfo`, `useInquiryInfo`, `useSegmentInfo`, `useSettingInfo`, `useWebhookSubscriptionInfo`) is `useQuery` over its entry. `settingCatalogQuery` is the `setting` entry read as the setting trees, for a `Skeleton`; `useSettingCatalog` is the same read as a hook.
 
 ## Testing
 

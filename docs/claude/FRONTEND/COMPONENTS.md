@@ -44,7 +44,7 @@ packages/ui/src/components/
 ├── primitives/        # Base UI (Button, Input, Card, Table, Select, FormErrorAlert, …)
 ├── settings/          # Settings modals and cards
 ├── users/             # InviteUserModal
-└── utility/           # ErrorBoundary, NotFound, Unauthorized, Toaster, SecretRevealModal, …
+└── utility/           # Skeleton, ErrorBoundary, NotFound, Unauthorized, Toaster, SecretRevealModal, …
 ```
 
 **Rule:** Put components where they're used, not by technical type.
@@ -144,7 +144,6 @@ type TableProps<T> = {
   scrollRef?: React.RefObject<HTMLDivElement | null>;
   sectionId?: string;
   className?: string;
-  isLoading?: boolean;          // header + skeleton items instead of data or the empty state
   renderItemRows?: (item: T) => React.ReactNode;  // an item drawn as several <tr>s, in its own <tbody>
   skeletonItemRows?: React.ReactNode;             // those rows while loading
 };
@@ -176,9 +175,30 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 
 ### Loading states
 
-**Nothing changes shape when data lands.** A page renders its layout at once and passes each data component its query's `isLoading`; the component draws its skeleton at its loaded size. Pages never place skeletons. "Skeleton" is the one word for this ([NAMING.md](../NAMING.md#components)).
+**Whatever reads data goes in a `Skeleton`** (`components/utility/Skeleton.tsx`). It takes a query, reads it, and draws its children from the data; loading and failure are its job, never the page's. A CI rule, `pages-read-through-skeleton`, fails a page or component that calls a query hook itself.
 
-| Component | While `isLoading` |
+```typescript
+<Skeleton query={tokensQuery} errorMessage="Tokens could not be loaded.">
+  {(tokens) => <Table columns={columns} data={tokens?.data ?? []} keyExtractor={(token) => token.id} />}
+</Skeleton>
+```
+
+| The read | What shows |
+|----------|------------|
+| is loading, or waits for a push or for the network | the children, drawn as a skeleton: `data` is `undefined` |
+| failed, with nothing loaded yet | an `ErrorCard` with "Try again", in this region only; `errorMessage` is its title and the server's reason goes below. It clears by itself when the data arrives |
+| is refreshing, or a refresh failed | the loaded content stays; a failure shows a toast |
+| loaded, and the children crash | the `ErrorCard`, in this region only |
+
+- **One `Skeleton` per read, as low as the page allows.** Titles, buttons, search fields and unsaved text live outside it, so they work while the data loads and survive a failure.
+- **Nested `Skeleton`s** stay a skeleton until the outer read lands, and announce loading once.
+- **Never hand it a disabled read.** It would be a skeleton forever. Choose the read, or draw something else, before the wrapper.
+- **`useLoadedData(query)`** gives a title or badge outside the wrapper what the `Skeleton` on the same page loaded. It never fetches.
+- **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check.
+
+**Nothing changes shape when data lands.** `Table`, `List` and `CardContent` learn that they are loading from the `Skeleton` around them (`useIsSkeleton`) and draw their skeleton at their loaded size, in the same element. Pages never place skeletons. "Skeleton" is the one word for this ([NAMING.md](../NAMING.md#components)).
+
+| Component | Inside a loading `Skeleton` |
 |-----------|-------------------|
 | `Table` | its real header and five skeleton items; a column's `skeleton` fills its cells (or `skeletonItemRows` fills each item); never the empty state |
 | `List` | three `skeletonItem`s (default: a one-line row) in the bordered list; never `emptyMessage` |
@@ -192,22 +212,21 @@ const columns = [
   { key: 'status', label: 'Status', render: (row) => <StatusBadge row={row} />, skeleton: <Badge tone="muted">pending</Badge> },
   { key: 'actions', label: '', render: (row) => <RowActions row={row} />, skeleton: <ActionButtonsSkeleton /> },
 ];
-<Table columns={columns} data={query.data?.data ?? []} keyExtractor={(row) => row.id} isLoading={query.isLoading} />
+<Table columns={columns} data={rows} keyExtractor={(row) => row.id} />
 
 <List
   items={projects}
-  isLoading={projectsQuery.isLoading}
   skeletonItem={<ListRow name={<SkeletonText width="12rem" />} secondary={<SkeletonText width="16rem" />} actions={<OpenProjectButton />} />}
   renderItem={(project) => <ListRow key={project.id} name={project.name} secondary={project.description} actions={<OpenProjectButton onOpen={() => open(project)} />} />}
 />
 
-<CardContent isLoading={!status}>{status && <TwoFactorDetails status={status} />}</CardContent>
-<CardTitle {...skeletonAttributes(isCatalogLoading)}>{title}</CardTitle>
+<CardContent>{status && <TwoFactorDetails status={status} />}</CardContent>
+<CardTitle {...skeletonAttributes(useIsSkeleton())}>{title}</CardTitle>
 ```
 
-**The skeleton attribute.** `skeletonAttributes(isLoading)` goes on the element that holds the data; the element is the same loading or not, and while loading it gets `inert` and `data-skeleton`, which the rules in [THEME_LAYOUT.md § Skeleton rules](THEME_LAYOUT.md#skeleton-rules) draw. Nothing inside an inert element is read, so `Table`, `List` and `CardContent`, whenever they are given `isLoading`, keep a `SkeletonStatus` beside it: an sr-only `role="status"` region that stays mounted while the component shows (an empty result may replace it) and reads "Loading…" while loading, empty otherwise. Any other skeleton region renders one too.
+**The skeleton attribute.** `skeletonAttributes(isLoading)` goes on the element that holds the data; the element is the same loading or not, and while loading it gets `inert` and `data-skeleton`, which the rules in [THEME_LAYOUT.md § Skeleton rules](THEME_LAYOUT.md#skeleton-rules) draw. Nothing inside an inert element is read aloud, so `Skeleton` keeps a `SkeletonStatus` beside its children: an sr-only `role="status"` region that reads "Loading…" while loading and is empty otherwise.
 
-Pass React Query's `isLoading`, not `isPending`: a disabled query with no data stays pending forever, so a component fed `isPending` would never stop pulsing. Children of a skeleton `CardContent` are still built, so they must not dereference data that is not there yet; guard them (`{status && …}`).
+Children of a skeleton `CardContent` are still built, so they must not dereference data that is not there yet; guard them (`{status && …}`).
 
 Icons: every `lucide:` and `simple-icons:` name the apps use is bundled by `bun run generate:frontend` (`packages/ui/src/lib/icons/bundledIconCollections.gen.ts`, registered in each app's `main.tsx`), so icons render in the first frame instead of after a fetch to the Iconify API.
 
@@ -302,10 +321,11 @@ export const ProfilePage = () => {
 **Components** (`packages/ui/src/components/settings/`):
 
 - `SettingTreeView` - Renders a resource's setting tree (`SETTING_TREES`, served by `/api/v1/setting/info`): labelled branches as headings, leaves as `SettingField`s, matching `provider:` kinds for integrations and project links, an optional `path` for one branch, batch Save of changed keys. `SettingsPage` is Settings → Settings (`/settings/settings`): the tree of wherever you are, plus your membership's. See `docs/claude/SETTINGS.md` § Setting trees
-- `ProfileFormCard` - Name / slug card shared by the three profile pages. It holds the user's unsaved edits; without `onSave` it is read-only and shows no slug. `showThemeSelector` adds the theme picker
+- `ProfileFormCard` - Name / slug card shared by the three profile pages. It holds the user's unsaved edits; without `onSave` it is read-only and shows no slug. `UserProfilePage` puts `AppearanceCard`, the theme picker, below it
+- `AppearanceCard` - The light / dark / system picker
 - `CreateTokenModal` - Token creation modal (API tokens are managed by `TokensPage`, which shows a new key once in `SecretRevealModal`)
 - `CreateWebhookModal` - Webhook subscription creation (managed by `WebhooksPage`)
-- `CreateIntegrationModal` - Connect flow for one provider, or a custom integration when `provider` is `null`; it is mounted only while its section is open. Integrations are managed by `IntegrationsPage`: one `Table` per owner section, with one item per provider in `packages/ui/src/lib/integrationProviders.ts` plus a Custom item (provider `null`), each drawn as rows (`renderItemRows`): the provider's row (status, Connect), then a row per integration it holds. Connected providers lead, then the rest. The provider catalog is known before the list loads, so the page draws its real provider rows at once and only the status is a skeleton until it does. Integrations are grouped from one list request per owner (`useOwnerIntegrations`, 1000 a page, every page loaded), never one request per provider: a fork's longer catalog would exceed the API rate limit; a provider's status comes from whether the owner holds an integration of it. The personal page shows your own account's integrations. An organization or space page shows only that tenant's: two tabs (`Tabs` primitive) when you are a member — the tenant's own and Yours in the tenant (your membership, `ownedByMyMembership`) — or just the tenant's own otherwise; never your personal ones (R-2026-11-29-01). Each connect opens through `useSectionOpen`, so `#connect-<provider>` (the page's own owner) and `#member-connect-<provider>` (which also selects the Yours tab) link straight to it (custom: `#add-custom`, `#member-add-custom`); a link opens nothing when that owner can't connect the provider. A fork passes `connectFlows` for its own connect UIs and `providerFitsOwner(provider, ownerModel)` to offer a provider only to the owners it fits; a finished connect flow rechecks the active flow with `invalidateUnfinishedActiveFlow` (`lib/flows/`), the same helper the `MutationCache` uses
+- `CreateIntegrationModal` - Connect flow for one provider, or a custom integration when `provider` is `null`; it is mounted only while its section is open. Integrations are managed by `IntegrationsPage`: one `Table` per owner section, with one item per provider in `packages/ui/src/lib/integrationProviders.ts` plus a Custom item (provider `null`), each drawn as rows (`renderItemRows`): the provider's row (status, Connect), then a row per integration it holds. Connected providers lead, then the rest. The provider catalog is known before the list loads, so the page draws its real provider rows at once and only the status is a skeleton until it does. Integrations are grouped from one list request per owner (`ownerIntegrationsQuery`, 1000 a page, every page loaded), never one request per provider: a fork's longer catalog would exceed the API rate limit; a provider's status comes from whether the owner holds an integration of it. The personal page shows your own account's integrations. An organization or space page shows only that tenant's: two tabs (`Tabs` primitive) when you are a member — the tenant's own and Yours in the tenant (your membership, `ownedByMyMembership`) — or just the tenant's own otherwise; never your personal ones (R-2026-11-29-01). Each connect opens through `useSectionOpen`, so `#connect-<provider>` (the page's own owner) and `#member-connect-<provider>` (which also selects the Yours tab) link straight to it (custom: `#add-custom`, `#member-add-custom`); a link opens nothing when that owner can't connect the provider. A fork passes `connectFlows` for its own connect UIs and `providerFitsOwner(provider, ownerModel)` to offer a provider only to the owners it fits; a finished connect flow rechecks the active flow with `invalidateUnfinishedActiveFlow` (`lib/flows/`), the same helper the `MutationCache` uses
 - `AuthProviderModal` - Auth provider configuration modal (managed by `OrganizationAuthProvidersPage`)
 - `SettingsLayout` - tabbed settings container; exported, not mounted by any app route
 
@@ -319,25 +339,24 @@ export const ProfilePage = () => {
 
 A page that offers an inquiry action gates it with `useCanActOnInquiry`, or, when it checks per option (the invite form's roles), with `canActOnRecordIfPresent` on the record `inquiryRecordForPermissionCheck` builds (`packages/ui/src/lib/inquiries/inquiryRecordForPermissionCheck.ts`). Never hand-roll the inquiry record: `db:Inquiry` gates on `sourceModel` and `targetModel`, and a record without them shows the action to superadmins only. See `docs/claude/INQUIRIES.md#usecanactoninquiry`.
 
-List pages share one shape: a `Page` with a create action, a `Table`, and `useOptimisticMutation` for create / delete:
+List pages share one shape: a `Page` with a create action, a `Table` in a `Skeleton`, and `useOptimisticMutation` for create / delete:
 
 ```typescript
-export const OrganizationsPage = () => {
-  const permissions = useAppStore((state) => state.permissions);
-  const { data } = useQuery({
-    queryKey: meReadManyOrganizationsQueryKey(),
-    queryFn: apiQuery((opts: Parameters<typeof meReadManyOrganizations>[0]) => meReadManyOrganizations(opts)),
-  });
+const organizationsQuery = queryOptions({
+  queryKey: meReadManyOrganizationsQueryKey(),
+  queryFn: apiQuery((opts: Parameters<typeof meReadManyOrganizations>[0]) => meReadManyOrganizations(opts)),
+});
 
+export const OrganizationsPage = () => {
   const deleteMutation = useOptimisticMutation({
     mutationFn: apiMutation((opts: Parameters<typeof organizationDelete>[0]) => organizationDelete(opts)),
-    targets: [createOptimisticListTarget({ queryKey: meReadManyOrganizationsQueryKey(), operation: 'delete' })],
+    targets: [createOptimisticListTarget({ queryKey: organizationsQuery.queryKey, operation: 'delete' })],
   });
-  // <Page title actions={<Button>Create</Button>}><Table … /></Page>
+  // <Page title actions={<Button>Create</Button>}><Skeleton query={organizationsQuery}>{(organizations) => <Table … />}</Skeleton></Page>
 };
 ```
 
-**Utility** (`components/utility/`): `ErrorBoundary`, `NotFound`, `RootNotFound`, `Unauthorized`, `ComingSoon`, `CopyPageLinkButton`, `Toaster`.
+**Utility** (`components/utility/`): `Skeleton` ([Loading states](#loading-states)), `ErrorCard`, `ErrorBoundary` (an app layout's last resort; it clears when the URL changes), `NotFound`, `RootNotFound`, `Unauthorized`, `ComingSoon`, `CopyPageLinkButton`, `Toaster`.
 
 ## Key Files
 
