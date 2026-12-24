@@ -541,7 +541,7 @@ const { data, pagination } = await json<User[]>(response);
 
 Frontend packages use `@happy-dom/global-registrator` for DOM testing. Each package/app has its own preload:
 
-- `packages/ui/bunfig.toml` → `src/test/setup.ts`
+- `packages/ui/bunfig.toml` → `src/test/setup.ts` then `src/test/preload.ts`
 - `apps/web/bunfig.toml` → `src/test/setup.ts`
 - `apps/admin/bunfig.toml` → `src/test/setup.ts`
 - `apps/superadmin/bunfig.toml` → `src/test/setup.ts`
@@ -560,3 +560,21 @@ bun test packages/ui/src
 ```
 
 The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import `@testing-library/react` or other libs — ES module imports are hoisted and those libs evaluate before the DOM exists.
+
+### SDK-backed UI pages
+
+The second UI preload blocks Prisma connections and registers the bundled icons after the DOM exists. Build the signed-in person with `buildActor`, `buildActorInOrganization` or `buildActorInSpace` from `packages/ui/src/test`; they use the in-memory factories.
+
+Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user and uses the app's own query client with retries off. It fails the test on an unexpected request or a render crash, even if the page hides the error, and restores shared state on exit. Run these scenarios serially.
+
+Test a link from a page inside an organization or space, and assert its whole `navigate` call. On a personal page there is no `org` or `space` to lose, so a link that drops them still passes.
+
+Use `jsonResponse<OperationResponse>(body)` with the generated SDK type for successful JSON responses. For a list, wrap the rows in `paginatedBody` with the page size the page asks for.
+
+```ts
+jsonResponse<OrganizationReadManyUsersResponse>(
+  paginatedBody([member], { page: 2, pageSize: 10, total: 11 }),
+)
+```
+
+Assert the request the UI sends. Leave authorization decisions, filtering and persistence to API tests.
