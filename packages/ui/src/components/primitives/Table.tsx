@@ -7,8 +7,8 @@
 import { Icon } from '@iconify/react';
 import { EmptyState, type EmptyStateProps } from '@template/ui/components/primitives/EmptyState';
 import { Pagination, type PaginationProps } from '@template/ui/components/primitives/Pagination';
+import { useIsSkeleton } from '@template/ui/components/primitives/SkeletonContext';
 import { SkeletonSized } from '@template/ui/components/primitives/SkeletonSized';
-import { SkeletonStatus } from '@template/ui/components/primitives/SkeletonStatus';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
 import { skeletonAttributes } from '@template/ui/components/primitives/skeletonAttributes';
 import { useInfiniteScrollTrigger } from '@template/ui/hooks/useInfiniteScrollTrigger';
@@ -45,7 +45,6 @@ export type TableProps<T> = {
   scrollRef?: React.RefObject<HTMLDivElement | null>;
   sectionId?: string;
   className?: string;
-  isLoading?: boolean;
   // why: an item spanning several <tr>s; the columns then only head the table, and onRowClick does not apply
   renderItemRows?: (item: T) => React.ReactNode;
   skeletonItemRows?: React.ReactNode;
@@ -69,10 +68,10 @@ export const Table = <T,>({
   scrollRef,
   sectionId,
   className,
-  isLoading,
   renderItemRows,
   skeletonItemRows,
 }: TableProps<T>) => {
+  const isLoading = useIsSkeleton();
   // Hooks must be called unconditionally, before any early returns.
   const sentinelRef = useInfiniteScrollTrigger({
     onLoadMore: infiniteScroll?.onLoadMore ?? noop,
@@ -103,7 +102,6 @@ export const Table = <T,>({
         className="border rounded-xl overflow-hidden bg-card"
         style={isViewport ? { maxHeight, overflow: 'auto' } : undefined}
       >
-        <SkeletonStatus isLoading={isLoading} />
         <table className="w-full" style={isViewport ? { tableLayout: 'fixed' } : undefined}>
           <thead className={cn('bg-muted/60 border-b', isViewport && 'sticky top-0 z-10')}>
             <tr>

@@ -5,7 +5,7 @@
  * @uses none
  */
 
-import { SkeletonStatus } from '@template/ui/components/primitives/SkeletonStatus';
+import { useIsSkeleton } from '@template/ui/components/primitives/SkeletonContext';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
 import { skeletonAttributes } from '@template/ui/components/primitives/skeletonAttributes';
 import { cn } from '@template/ui/lib/utils';
@@ -69,24 +69,23 @@ const CardContentSkeleton = () => (
   </div>
 );
 
-const CardContent = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement> & { isLoading?: boolean }
->(({ className, isLoading, children, ...props }, ref) => (
-  <>
-    <SkeletonStatus isLoading={isLoading} />
-    <div
-      ref={ref}
-      className={cn('p-6 pt-0', className)}
-      {...props}
-      {...skeletonAttributes(isLoading)}
-    >
-      {React.Children.toArray(children).length > 0
-        ? children
-        : isLoading && <CardContentSkeleton />}
-    </div>
-  </>
-));
+const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, children, ...props }, ref) => {
+    const isLoading = useIsSkeleton();
+    return (
+      <div
+        ref={ref}
+        className={cn('p-6 pt-0', className)}
+        {...props}
+        {...skeletonAttributes(isLoading)}
+      >
+        {React.Children.toArray(children).length > 0
+          ? children
+          : isLoading && <CardContentSkeleton />}
+      </div>
+    );
+  },
+);
 CardContent.displayName = 'CardContent';
 
 const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(

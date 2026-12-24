@@ -6,7 +6,6 @@
  */
 
 import { Icon } from '@iconify/react';
-import { useQuery } from '@tanstack/react-query';
 import type { MeCreateTokenData, OrganizationReadManyTokensResponse } from '@template/sdk';
 import {
   ActionButtonsSkeleton,
@@ -17,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
   Page,
+  Skeleton,
   SkeletonText,
   Table,
 } from '@template/ui/components';
@@ -57,13 +57,6 @@ const TokenSection = ({
   );
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const tokenQueries = tokenContextQueries(context, ownership);
-
-  const { data, isLoading } = useQuery({
-    queryKey: tokenQueries.readMany.queryKey,
-    queryFn: tokenQueries.readMany.queryFn,
-  });
-
-  const tokens = data?.data ?? [];
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: tokenQueries.delete.mutationFn,
@@ -162,18 +155,21 @@ const TokenSection = ({
   );
 
   const table = (
-    <Table
-      columns={columns}
-      data={tokens}
-      keyExtractor={(item) => item.id}
-      emptyMessage="No API tokens created yet"
-      empty={{
-        icon: 'lucide:key-round',
-        description: 'Tokens let scripts and integrations call the API on your behalf.',
-        action: { label: 'Create token', onClick: () => setIsModalOpen(true) },
-      }}
-      isLoading={isLoading}
-    />
+    <Skeleton query={tokenQueries.readMany}>
+      {(tokens) => (
+        <Table
+          columns={columns}
+          data={tokens?.data ?? []}
+          keyExtractor={(item) => item.id}
+          emptyMessage="No API tokens created yet"
+          empty={{
+            icon: 'lucide:key-round',
+            description: 'Tokens let scripts and integrations call the API on your behalf.',
+            action: { label: 'Create token', onClick: () => setIsModalOpen(true) },
+          }}
+        />
+      )}
+    </Skeleton>
   );
 
   return (
