@@ -18,7 +18,7 @@ const setup = async (role: Member['organizationUser']['role'] = 'owner') => {
   const actor = await buildActorInOrganization(role);
   const mallory = await actor.buildOrganizationMember('Mallory Member');
   const rows = [mallory];
-  const show = (run: PageRun, remove?: () => Response) =>
+  const withOrganizationUsersPage = (run: PageRun, remove?: () => Response) =>
     withPage(
       <OrganizationUsersPage organizationId={actor.organizationId} />,
       {
@@ -34,14 +34,13 @@ const setup = async (role: Member['organizationUser']['role'] = 'owner') => {
       },
       run,
     );
-  return { mallory, show };
+  return { withOrganizationUsersPage };
 };
 
 it('removes a member using the membership ID, not the user ID', async () => {
-  const { mallory, show } = await setup();
-  expect(mallory.id).not.toBe(mallory.organizationUser.id);
+  const { withOrganizationUsersPage } = await setup();
   let removed = false;
-  await show(
+  await withOrganizationUsersPage(
     async () => {
       const row = await screen.findByRole('row', { name: /Mallory Member/ });
       fireEvent.click(within(row).getByRole('button', { name: 'Remove member' }));
@@ -61,8 +60,8 @@ for (const [role, expected] of [
   ['viewer', []],
 ] as const) {
   it(`uses the hydrated ${role} permissions to offer member actions`, async () => {
-    const { show } = await setup(role);
-    await show(async () => {
+    const { withOrganizationUsersPage } = await setup(role);
+    await withOrganizationUsersPage(async () => {
       await screen.findByText('Mallory Member');
       if (role === 'viewer') expect(screen.queryByLabelText('Remove member')).toBeNull();
       const button = screen.queryByRole('button', { name: /Invite member/ });

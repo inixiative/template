@@ -10,7 +10,7 @@ import { noOwnerIds, type RecordOwner } from '@template/ui/test/recordOwner';
 
 export const buildProjectRecord = async (
   name: string,
-  input: RecordOwner & Partial<Pick<ProjectRecord, 'readAccess'>>,
+  owner: RecordOwner,
 ): Promise<ProjectRecord> => {
   const { entity } = await buildProject({
     name,
@@ -18,7 +18,7 @@ export const buildProjectRecord = async (
     readAccess: 'private',
     operateAccess: 'private',
     ...noOwnerIds,
-    ...input,
+    ...owner,
   });
   return entity.__serialize();
 };

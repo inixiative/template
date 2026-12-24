@@ -106,7 +106,7 @@ const rename = (name: string) => {
 
 test('an organization member can open shared projects and create only under their membership', async () => {
   const actor = await buildActorInOrganization('member');
-  const org = actor.me.organizations[0];
+  const organization = actor.me.organizations[0];
   const shared = await buildProjectRecord('Org API', {
     ownerModel: 'Organization',
     organizationId: actor.organizationId,
@@ -129,13 +129,13 @@ test('an organization member can open shared projects and create only under thei
       await screen.findByText(shared.name);
       expect(screen.queryByTestId('projects-section-personal')).toBeNull();
       expect(screen.queryByRole('tab', { name: 'Personal' })).toBeNull();
-      expect(button(`New project in ${org.name}'s projects`)).toBeNull();
+      expect(button(`New project in ${organization.name}'s projects`)).toBeNull();
       fireEvent.click(within(screen.getByTestId('projects-section-tenant')).getByText('Open'));
       expect(opened).toEqual([shared.id]);
-      fireEvent.click(screen.getByRole('tab', { name: `Yours in ${org.name}` }));
+      fireEvent.click(screen.getByRole('tab', { name: `Yours in ${organization.name}` }));
       expect(
         await within(screen.getByTestId('projects-section-member')).findByRole('button', {
-          name: `New project in Yours in ${org.name}`,
+          name: `New project in Yours in ${organization.name}`,
         }),
       ).toBeDefined();
     },

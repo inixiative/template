@@ -106,7 +106,6 @@ export const withPage = async (
     happyDOM.setURL(new URL(path, 'http://localhost').href);
     window.history.replaceState(null, '');
     useAppStore.setState(useAppStore.getInitialState(), true);
-    useAppStore.getState().permissions.clear();
     queryClient = createAppQueryClient();
     const defaults = queryClient.getDefaultOptions();
     queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retry: false } });
