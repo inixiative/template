@@ -1,6 +1,6 @@
 # INFRA-055 — Prisma 8, in every library and the template
 
-**Status:** 🆕 Not Started · **Line:** INFRA · **Priority:** Medium · **Related:** field-map, json-rules, prisma-ddl, prisma-raw-where, prisma-map
+**Status:** 🆕 Not Started, not needed yet (Aron, 2026-12-24) · **Line:** INFRA · **Priority:** Low · **Related:** field-map, json-rules, prisma-ddl, prisma-raw-where, prisma-map
 
 ## Context
 
@@ -8,7 +8,10 @@ Aron, 2026-12-23: "let's get a ticket into the template for Prisma 8 support, I 
 libraries and the template itself."
 
 Prisma 8.0.1 is out. It is a new library, not a version bump: a Prisma 7 app does not run on it
-unchanged. Facts below are from Prisma's own guides and the 8.0.1 package, read 2026-12-23.
+unchanged. Facts below are from Prisma's own guides and the 8.0.1 package, read 2026-12-23 and 24.
+
+**There is time.** Prisma 7 gets bug and security fixes until **22 June 2028**, and no new features from
+Prisma's team. Aron, 2026-12-24: "we don't have to get to Prisma 8 just yet."
 
 | Prisma 7 | Prisma 8 |
 |---|---|
@@ -29,6 +32,63 @@ unchanged. Facts below are from Prisma's own guides and the 8.0.1 package, read 
 - **7 and 8 can run side by side** on one PostgreSQL database, moving one route at a time, while 7
   keeps the migrations until the last step. Prisma's guide covers PostgreSQL only.
 
+## What Prisma 8 adds
+
+| Feature | What it is | For us |
+|---|---|---|
+| **Polymorphic models** | `@@discriminator(type)` on a base model, `@@base(Task, "bug")` on each variant. Rows read back as a typed union. | Not a replacement for ours. See [Polymorphism](#polymorphism). |
+| **Annotations** (the tagging) | A typed note on one query, made with `defineAnnotation` and attached with `meta.annotate(…)` or `.annotate(…)`. Middleware reads it. Each one says whether it goes on reads, writes or both. | Could carry the actor, the reason for a write, a trace id, or "include deleted" to our middleware. |
+| **Cache middleware** | Opt a read in with `cacheAnnotation`; a write drops named keys with `invalidateAnnotation` after its commit. Tags work only with a store that indexes them. The built-in store is per process. | Compare with our Redis cache; it needs a store of ours to be shared. |
+| **Hooks that know the outcome** | Middleware sees each statement, ORM call and transaction start and end. `activityFinalized` runs once it is `committed`, `rolled-back` or `unknown`. | Could carry `db.onCommit`. |
+| **Row locks** | `forUpdate()`, `forNoKeyUpdate()`, `forShare()`, `forKeyShare()`, with `nowait` or `skipLocked`. Not together with `include()`. | Replaces the raw `FOR UPDATE` in `packages/db/src/client.ts`. |
+| **Nested transactions** | `tx.transaction(…)` is a savepoint: an inner failure undoes only the inner work. | Check against how `db.txn` nests today. |
+| **Mixins** | `model mixin Timestamps { … }`, included in a model with `+Timestamps`. | Could hold the id, timestamp and `deletedAt` fields that repeat across models. |
+| **Query fragments and custom collections** | A reusable filter for every model with a given field, and our own methods on a model. | Prisma's suggested home for soft delete. Each query has to ask for it, so it is not enough alone. |
+| **More indexes in the schema** | Expression and full-text indexes, row-level security, and your own `@@check`. | Overlaps `prisma-ddl`. |
+| **Typed JSON** | A `type Address { … }` block is a typed field stored as `jsonb`. | Overlaps the typed Json columns in `field-map`. |
+| **Safer writes** | `deleteAll()` and `updateAll()` need a `where`, and an `undefined` filter value is refused. | Takes away a class of mistakes. |
+| **TypeScript migrations** | Data steps run in the same transaction. Two branches that each add a migration are planned as a graph. A database can refuse anything but reviewed migrations. | Replaces our migration scripts. |
+| **Extensions** | Better Auth, `pg_trgm`, `pgvector`, PostGIS, `citext`, `ltree`. Community: Zod for `jsonb`, audit log, OpenTelemetry, Sentry. | We use Better Auth and `pg_trgm`. |
+
+A second kind of tag, `` sql`…` ``, marks SQL inside the schema, in defaults, checks and index conditions.
+Prisma 7's `dbgenerated("…")` becomes one.
+
+### What it takes away
+
+- **Filters inside JSON** (`path`, `string_contains`, `array_contains`): a `Jsonb` field compares only as a
+  whole. This hits multi-select attributes and every `json-rules` rule on a Json column.
+- **List filters** (`has`, `hasSome`, `hasEvery`, `isEmpty`). We use them on `componentSlugs`.
+- **Both need raw SQL,** so `toSql` is the likelier path for `json-rules` than a new `toPrisma`.
+- **Soft delete and lifecycle hooks** will never be in Prisma's core (their ADR 293), nor will `$extends`
+  (ADR 289).
+- **A middleware that filters by tenant or `deletedAt` misses included rows.** Prisma's docs warn about
+  this. Ours must cover them, so ours has to walk the whole statement.
+- **`P2002` and `P2025` codes.** Errors carry `sqlState` (`23505` for a unique violation).
+- **Nested `upsert`**, and `set` on a relation.
+
+### Polymorphism
+
+**Decided (Aron, 2026-12-24): false polymorphism stays, and Prisma's does not replace our system.** "I think
+our false polymorphism is honestly really sweet… I'm convinced with false. It's pretty easy to use."
+
+Prisma's version describes one record with several shapes (a `Task` that is a `Bug` or a `Feature`). Ours
+describes a row that points at one of several models. Aron asked whether dual polymorphism could use their
+notation. Tested on 8.0.1 and PostgreSQL 18:
+
+| Test | Result |
+|---|---|
+| Our false polymorphism as it is: enum, optional typed keys, our check | **Works.** Tables, composite key and check are all created. |
+| Dual in their notation, one side, each arm with its own column | Works. The plain id survives deleting the target, and an unknown type is refused. |
+| Two arms that share `organizationId` with different foreign keys (`Organization` and `Space`) | **Refused:** `PSL_FOREIGN_KEY_CONFLICT_ON_STI_VARIANT`. |
+| Two sides, so two `@@discriminator` lines | **The second is ignored without an error.** |
+| A `User` row that also carries an organization key | PostgreSQL accepts it. Our own `@@check` is still needed. |
+
+None of our five dual models fits. `Inquiry`, `Entitlement` and `RuleReference` have two sides, and
+`Setting` and `AuditLog` have arms that share `organizationId`. Look again if Prisma lifts both limits.
+
+Maturity is unclear: Prisma's October post calls polymorphism experimental, and the 8.0.1 docs put no such
+label on it.
+
 ## Shape
 
 Libraries first, each at its own level, keeping Prisma 7 until every app is off it. The template last.
@@ -36,9 +96,9 @@ Libraries first, each at its own level, keeping Prisma 7 until every app is off 
 | Library | What it reads from Prisma | Work |
 |---|---|---|
 | `field-map` | The Prisma 7 client's runtime data model, or a Prisma 6 or 7 schema's text | A reader over `contract.json`. First, since the others read its map. |
-| `json-rules` | Writes the `where` objects `toPrisma` returns | A form for Prisma 8's chained queries, or `toSql` through its raw lane. **To decide with Aron.** |
+| `json-rules` | Writes the `where` objects `toPrisma` returns | A form for Prisma 8's chained queries, or `toSql` through its raw lane. Prisma 8 has no JSON or list filters, which favours `toSql`. **To decide with Aron.** |
 | `prisma-raw-where` | Rewrites Prisma 7's SQL inside a driver adapter | Prisma 8 takes raw SQL in a query. Likely not needed there; prove it, then retire it with Prisma 7. |
-| `prisma-ddl` | Wraps `db push` and `migrate` | Prisma 8 declares checks, and partial and expression indexes, in the schema itself. Compare feature by feature. What is left (exclusion constraints and building an index without locking were not found in its docs) decides whether it stays. It refuses Prisma 8 by name until then. |
+| `prisma-ddl` | Wraps `db push` and `migrate` | Prisma 8 declares checks, and partial and expression indexes, in the schema itself. Compare feature by feature. What is left decides whether it stays: exclusion constraints are not supported, and building an index without locking was not found in its docs or source. It refuses Prisma 8 by name until then. |
 | `prisma-map` | The Prisma 7 client | Confirm whether anything still uses it beside `field-map`; retire it if not. |
 
 `permissions`, `rules-builder`, `atlas` and `transitions` import nothing from Prisma.
@@ -67,9 +127,14 @@ Libraries first, each at its own level, keeping Prisma 7 until every app is off 
 
 ### Open
 
-- What Prisma 8 does with a list column (`String[]`), a list column that can be null, and a partial
-  `GIN` index. Not checked.
-- How long Prisma 7 gets fixes. Prisma's guides point to its release status page; not checked.
+- Whether a middleware can apply soft delete to included rows. The spike answers it.
+- Whether an ORM `where` takes a raw SQL condition. The docs show `fns.raw` in the SQL builder only.
+
+Answered 2026-12-24, on 8.0.1 and PostgreSQL 18:
+
+- **List columns work:** `String[]`, and `String[]?` for a list that can be null. Both get a check that
+  refuses null items; `String?[]` allows them.
+- **A partial `GIN` index and a trigram index work,** both declared in the schema.
 
 ## Tests
 
@@ -83,3 +148,11 @@ Libraries first, each at its own level, keeping Prisma 7 until every app is off 
 
 - https://www.prisma.io/docs/orm/coming-from-prisma-orm-7
 - https://www.prisma.io/docs/guides/upgrade-prisma-orm/postgresql-incremental
+- https://www.prisma.io/docs/orm/release-status
+- https://github.com/prisma/orm/releases/tag/v8.0.1
+- https://www.prisma.io/docs/orm/contract-authoring/psl-syntax#base-models-and-variants
+- https://www.prisma.io/docs/orm/middleware/how-middleware-works
+- https://www.prisma.io/docs/orm/middleware/built-in-cache
+- https://www.prisma.io/docs/orm/contract-authoring/advanced-postgresql
+- https://www.prisma.io/blog/prisma-orm-8-closes-330-most-requested-issues
+- Design records 173, 258, 259, 261, 269, 271, 289, 293 and 326 in https://github.com/prisma/orm
