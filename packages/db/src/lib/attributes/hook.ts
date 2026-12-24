@@ -24,8 +24,7 @@ import { type ModelName, toAccessor, toModelName } from '@template/db/utils/mode
 import {
   type AttributeFieldDefinition,
   AttributeValidationError,
-  deduplicateMultiSelect,
-  isStringArray,
+  canonicalList,
 } from '@template/shared/attributes';
 import { castArray } from '@template/shared/utils/castArray';
 
@@ -43,7 +42,7 @@ export type RegisterAttributeValidationHookOptions = {
 /**
  * Registers write-time invariant hooks across every model declared in `ATTRIBUTE_MODELS`:
  * - Enforces at most one populated typed value column (and exact schema match when code-defined)
- * - Deduplicates & canonically sorts `multiSelect` arrays in `valueJsonArray` and normalizes `date` values
+ * - Deduplicates & canonically sorts lists in `valueJsonArray` and normalizes `date` values
  * - Skips re-validation on tombstone-only (`{ deletedAt }`) updates so soft-delete cascades & revives never fail
  */
 export const registerAttributeValidationHook = (
@@ -157,8 +156,8 @@ export const registerAttributeValidationHook = (
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
       if (isTombstoneOnlyUpdate(data)) return;
       assertNoJsonNull(toAccessor(model), data);
-      if (isStringArray(data.valueJsonArray)) {
-        data.valueJsonArray = deduplicateMultiSelect(data.valueJsonArray);
+      if (Array.isArray(data.valueJsonArray)) {
+        data.valueJsonArray = canonicalList(data.valueJsonArray);
       }
     },
   );

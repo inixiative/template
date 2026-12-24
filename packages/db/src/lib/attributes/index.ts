@@ -2,7 +2,7 @@ export * from './hook';
 export * from './operators/orderBy';
 export * from './operators/whereEquals';
 export * from './operators/whereIn';
-export * from './operators/whereMultiSelect';
+export * from './operators/whereList';
 export * from './operators/whereRange';
 export * from './parsing/decodeAttributeValue';
 export * from './parsing/decodeStoredAttributeValue';

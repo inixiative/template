@@ -32,7 +32,7 @@ const organizationTree: SettingTree = {
   advanced: {
     __label: 'Advanced',
     topics: {
-      valueType: 'multiSelect',
+      valueType: 'text[]',
       options: ['a', 'b', 'c'].map((value) => ({ value, label: value })),
       defaultValue: ['a', 'b'],
       label: 'Topics',
@@ -163,7 +163,7 @@ describe('assembleResourceSettings', () => {
 });
 
 describe('diffSettingDrafts', () => {
-  it('emits only dirty keys, comparing multiSelect canonically and dates by instant', () => {
+  it('emits only dirty keys, comparing lists canonically and dates by instant', () => {
     const snoozeIso = '2026-12-31T23:59:00.000Z';
     const items = assembleResourceSettings(catalog.trees.Organization, [
       row({ id: 'set-snooze', key: 'advanced.snoozeUntil', valueDate: snoozeIso }),

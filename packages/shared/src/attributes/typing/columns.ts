@@ -4,6 +4,7 @@
  * @partOf primitive:shared
  * @uses none
  */
+import type { AttributeListItem } from '@template/shared/attributes/typing/valueTypes';
 
 /** Uniform 6-column contract carried by every model registered in ATTRIBUTE_MODELS. */
 export const ATTRIBUTE_COLUMN_NAMES = [
@@ -34,7 +35,7 @@ export type AttributeEncodedColumns = {
   valueNumber: number | null;
   valueDate: Date | null;
   valueJson: unknown;
-  valueJsonArray: string[] | null;
+  valueJsonArray: AttributeListItem[] | null;
 };
 
 export const EMPTY_ATTRIBUTE_COLUMNS: AttributeEncodedColumns = {

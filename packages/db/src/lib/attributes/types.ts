@@ -9,6 +9,7 @@ import type { AccessorName, ModelName } from '@template/db/utils/modelNames';
 import type {
   AttributeColumnName,
   AttributeFieldDefinition,
+  AttributeListItem,
   AttributeValueType,
 } from '@template/shared/attributes';
 
@@ -49,7 +50,7 @@ export type PrismaAttributeColumnPayload = {
   valueNumber: number | null;
   valueDate: Date | null;
   valueJson: Prisma.InputJsonValue | typeof Prisma.DbNull;
-  valueJsonArray: string[] | typeof Prisma.DbNull;
+  valueJsonArray: AttributeListItem[] | typeof Prisma.DbNull;
 };
 
 export type ValidatedAttributeWrite = {

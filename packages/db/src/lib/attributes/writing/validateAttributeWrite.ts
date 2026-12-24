@@ -18,6 +18,7 @@ import {
   AttributeValidationError,
   attributeColumnForValueType,
   attributeValueTypeForColumn,
+  isAttributeListValueType,
   isAttributeValueType,
   populatedAttributeColumns,
   validateAttributeTypedColumns,
@@ -32,7 +33,7 @@ export type ValidateAttributeWriteOptions = {
  * on violation:
  * - Enforces the Layer 1 invariant (at most one typed column populated; never Prisma.JsonNull).
  * - If `resolveDefinition` is configured on the model (or passed via options), checks the locator,
- *   exact typed column match, `options` and `conditions`, and normalizes `multiSelect`/`date`.
+ *   exact typed column match, `options` and `conditions`, and normalizes lists and dates.
  */
 export const validateAttributeWrite = (
   model: AttributeModelName | ModelName,
@@ -87,11 +88,14 @@ export const validateAttributeWrite = (
   const effectiveValueType =
     definition?.valueType ??
     (isAttributeValueType(rowValueType) ? rowValueType : undefined) ??
-    (populated.length === 1 ? attributeValueTypeForColumn(populated[0]) : undefined);
+    (populated.length === 1
+      ? attributeValueTypeForColumn(populated[0], columns[populated[0]])
+      : undefined);
 
   if (effectiveValueType) {
     const value = validateAttributeTypedColumns(effectiveValueType, columns, definition);
-    const isNormalized = effectiveValueType === 'multiSelect' || effectiveValueType === 'date';
+    const isNormalized =
+      isAttributeListValueType(effectiveValueType) || effectiveValueType === 'date';
     return {
       value,
       definition,

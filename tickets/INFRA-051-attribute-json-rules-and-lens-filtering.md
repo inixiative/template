@@ -8,7 +8,7 @@
 
 ## Problem
 
-`FEAT-026` (`inixiative/template#320`) shipped direct Prisma `where` / `orderBy` builders in `packages/db/src/lib/attributes/operators/` (`attributeWhereEquals`, `attributeWhereIn`, `attributeWhereRange`, `attributeWhereMultiSelectContains*`, `attributeOrderBy`).
+`FEAT-026` (`inixiative/template#320`) shipped direct Prisma `where` / `orderBy` builders in `packages/db/src/lib/attributes/operators/` (`attributeWhereEquals`, `attributeWhereIn`, `attributeWhereRange`, `attributeWhereListContains*`, `attributeOrderBy`).
 
 Most real filtering over `ATTRIBUTE_MODELS` tables (`Setting`, and future custom-field / enrichment value tables under `FEAT-020`) will happen inside **paginated list endpoints** (`readRoute({ many: true, paginate, filterLens })` -> `paginate` / `cursorPaginate`), **Segments**, **Entitlement `where` rules**, and **Admin filter UIs** (`rules-builder`). All of those run through **`@inixiative/json-rules` + `filterLens`**, not direct Prisma calls.
 
@@ -24,7 +24,7 @@ In `zealot`, paginated routes and segments expose `enrichments` directly through
 
 1. **Postgres JSONB `array_contains` (`GIN`) in `@inixiative/json-rules`:**
    - Today `json-rules/src/toPrisma/field.ts` (lines 350-359, 468-484) compiles `contains` on a `FieldKind.Json` column into `OR: [{ string_contains }, { array_contains }]`, which defeats Postgres `GIN` index usage and has wrong semantics for exact JSON array membership, and throws on array operands (`containsAll` / `containsAny`).
-   - Because `multiSelect` is a deduplicated `string[]` in `valueJsonArray` (`jsonb`) with `@@index([valueJsonArray], type: Gin)`, `json-rules` cannot currently compile `multiSelect` attribute rules to index-backed Prisma `array_contains` queries.
+   - Because a list (`text[]`, `number[]`, `boolean[]`) is stored deduplicated in `valueJsonArray` (`jsonb`) with `@@index([valueJsonArray], type: Gin)`, `json-rules` cannot currently compile list attribute rules to index-backed Prisma `array_contains` queries.
 
 2. **No `json-rules` / Lens bridge for `ATTRIBUTE_MODELS`:**
    - Callers writing rules over an Attribute table (e.g. "find all `Project`s where `settings` has `key = 'chorus.mode'` and `valueText = 'strict'`", or "find all `User`s where `topics` contains `'billing'`") currently have to manually know which of the 6 columns (`valueBoolean`, `valueText`, `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`) holds a given locator key.
@@ -39,7 +39,7 @@ In `zealot`, paginated routes and segments expose `enrichments` directly through
 Before writing code, decide where each piece belongs so `json-rules` stays pure and `template` avoids parallel machinery:
 
 1. **In `@inixiative/json-rules` (engine primitive vs. engine option):**
-   - **Settled 2026-12-23 (`R-2026-12-23-13`):** the column says what it holds, `/// @jsonArray(type: String)`, in `@inixiative/field-map`. `@inixiative/json-rules` reads the tag and compiles `contains` to `{ array_contains: [item] }` alone, the same in `check()`, `toPrisma()` and `toSql()`. No `containsAny` / `containsAll` operators: they are an `any` / `all` of `contains`. `Setting.valueJsonArray` carries the tag. It takes effect once template is on field-map 0.4.0 and json-rules 4.16.0.
+   - **Settled 2026-12-23 (`R-2026-12-23-13`):** the column says what it holds, `/// @jsonArray(type: String)`, in `@inixiative/field-map`. `@inixiative/json-rules` reads the tag and compiles `contains` to `{ array_contains: [item] }` alone, the same in `check()`, `toPrisma()` and `toSql()`. No `containsAny` / `containsAll` operators: they are an `any` / `all` of `contains`. `Setting.valueJsonArray` carries `/// @jsonArray(typeBy: key)`, since its lists hold text, numbers or booleans by key; the map's `jsonTypes`, read off the setting trees, says which. It takes effect once template is on field-map 0.4.0 and json-rules 4.16.0.
    - **With that upgrade:** `checkAttributeIndexes` reads the tag and the index's `where` off the map, so a table that keeps every type in one `@json(typeBy: key)` column is told which index it lacks (its key, its lists, its numbers).
    - Keep `json-rules` agnostic of `ATTRIBUTE_MODELS` / `Setting` (pure JSONB array semantics that benefit every Postgres `Json` array column across `template`, `kingdom`, and `zealot`).
 
@@ -56,7 +56,7 @@ Before writing code, decide where each piece belongs so `json-rules` stays pure 
        }
        ```
      - Add `attributeRelationCondition(relation, model, locator, operator, value, options?)` wrapping it in `{ relation, operator: 'some', rule: ... }` for parent-model filtering (e.g., filtering `Project`s, `Organization`s, or `User`s by their `settings` in paginated endpoints and Segments).
-     - Re-express `packages/db/src/lib/attributes/operators/*` (`attributeWhereEquals`, `attributeWhereIn`, `attributeWhereRange`, `attributeWhereMultiSelectContains*`) as thin wrappers over `toPrisma(attributeCondition(...))` so direct Prisma callers AND `json-rules` / paginated lens / `check()` callers share one single implementation (dual support with zero duplicated operator logic).
+     - Re-express `packages/db/src/lib/attributes/operators/*` (`attributeWhereEquals`, `attributeWhereIn`, `attributeWhereRange`, `attributeWhereListContains*`) as thin wrappers over `toPrisma(attributeCondition(...))` so direct Prisma callers AND `json-rules` / paginated lens / `check()` callers share one single implementation (dual support with zero duplicated operator logic).
    - **Option B (engine-level attribute metadata plugin/setting):**
      - Register an `attributeModels` adapter/config on the `json-rules` engine or `field-map` so rules can reference virtual attribute paths directly (e.g. `settings['general.defaultTimezone']`) and the compiler desugars them into relation + locator + typed column automatically. Higher leverage for `rules-builder` and AI rule generation, but larger surface area in `json-rules` and `field-map`.
 

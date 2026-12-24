@@ -4,8 +4,8 @@
  * @partOf primitive:shared
  * @uses none
  */
-import { deduplicateMultiSelect } from '@template/shared/attributes/parsing/deduplicateMultiSelect';
-import { isStringArray } from '@template/shared/attributes/parsing/isStringArray';
+import { canonicalList } from '@template/shared/attributes/parsing/canonicalList';
+import { isAttributeList } from '@template/shared/attributes/parsing/isAttributeList';
 import { parseAttributeDate } from '@template/shared/attributes/parsing/parseAttributeDate';
 import type { AttributeTypedColumns } from '@template/shared/attributes/typing/columns';
 import type { AttributeValueType } from '@template/shared/attributes/typing/valueTypes';
@@ -28,7 +28,11 @@ export const decodeAttributeColumnValue = (
       return parseAttributeDate(row.valueDate);
     case 'json':
       return row.valueJson ?? null;
-    case 'multiSelect':
-      return isStringArray(row.valueJsonArray) ? deduplicateMultiSelect(row.valueJsonArray) : null;
+    case 'text[]':
+    case 'number[]':
+    case 'boolean[]':
+      return isAttributeList(valueType, row.valueJsonArray)
+        ? canonicalList(row.valueJsonArray)
+        : null;
   }
 };

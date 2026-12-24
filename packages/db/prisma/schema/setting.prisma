@@ -7,8 +7,8 @@
 // a Prisma enum or DB table.
 // Registered in `ATTRIBUTE_MODELS` (`packages/db/src/lib/attributes/registry.ts`)
 // with the standard 6 typed value columns (`valueBoolean`, `valueText`,
-// `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`), with `multiSelect` stored as a
-// deduplicated `string[]` in `valueJsonArray` (GIN-indexed for `array_contains`).
+// `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`), with every list
+// (`text[]`, `number[]`, `boolean[]`) in `valueJsonArray`, whose one GIN index serves them all.
 
 model Setting {
   id                   String          @id @default(dbgenerated("uuidv7()")) @db.VarChar(36)
@@ -46,13 +46,13 @@ model Setting {
   key      String  @db.VarChar(120)
   disabled Boolean @default(false)
 
-  // Standard 6-column Attribute capability contract (multiSelect stores deduplicated string[] in valueJsonArray)
+  // Standard 6-column Attribute capability contract (a list is stored deduplicated in valueJsonArray; `key` says what it holds)
   valueBoolean   Boolean?
   valueText      String?
   valueNumber    Float?
   valueDate      DateTime?
   valueJson      Json?
-  /// @jsonArray(type: String)
+  /// @jsonArray(typeBy: key)
   valueJsonArray Json?
 
   auditLogsAsSubject AuditLog[] @relation("AuditLogSubjectSetting")

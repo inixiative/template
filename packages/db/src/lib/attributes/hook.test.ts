@@ -16,14 +16,14 @@ import { SETTING_TREES, settingAt } from '@template/shared/settings';
 const syntheticHookDefs: Record<string, AttributeFieldDefinition> = {
   'test.topics': defineAttributeField({
     key: 'test.topics',
-    valueType: 'multiSelect',
+    valueType: 'text[]',
     options: ['inquiries', 'security', 'billing', 'digest'].map((value) => ({
       value,
       label: value,
     })),
     defaultValue: ['inquiries'],
     label: 'Topics',
-    description: 'Synthetic multiSelect definition.',
+    description: 'Synthetic text list definition.',
   }),
   'test.maxTasks': defineAttributeField({
     key: 'test.maxTasks',
@@ -127,7 +127,7 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
     ).rejects.toThrow(/valueJsonArray: Prisma\.JsonNull/);
   });
 
-  it('deduplicates and canonically sorts multiSelect arrays on create, update, and updateManyAndReturn', async () => {
+  it('deduplicates and canonically sorts lists on create, update, and updateManyAndReturn', async () => {
     const { entity: user } = await createUser();
     const { entity: created } = await createSetting({
       resourceModel: 'User',

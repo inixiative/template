@@ -24,5 +24,6 @@ export const unpackAttributeValue = (
   if (valueType) return decodeAttributeColumnValue(valueType, columns);
   const populated = populatedAttributeColumns(columns);
   if (populated.length === 0) return null;
-  return decodeAttributeColumnValue(attributeValueTypeForColumn(populated[0]), columns);
+  const [column] = populated;
+  return decodeAttributeColumnValue(attributeValueTypeForColumn(column, columns[column]), columns);
 };
