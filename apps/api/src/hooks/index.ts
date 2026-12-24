@@ -9,7 +9,7 @@ import { registerEmailTemplateSlugReservationHook } from '#/hooks/emailTemplateS
 import { registerEmailVersioningHook } from '#/hooks/emailVersioning/hook';
 import { registerEntitlementChangeRequestsHook } from '#/hooks/entitlementChangeRequests/hook';
 import { registerValidateEntitlementLensHook } from '#/hooks/entitlementLens/hook';
-import { registerCarriedOwnerKeysHook } from '#/hooks/falsePolymorphism/carriedOwnerKeysHook';
+import { registerAncestorOwnerKeysHook } from '#/hooks/falsePolymorphism/ancestorOwnerKeysHook';
 import { registerFileVersionNumberHook } from '#/hooks/fileVersionNumber/hook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
@@ -20,20 +20,21 @@ import { registerOwnerRootArtifactHook } from '#/hooks/ownerRootArtifact/hook';
 import { registerPreventHardDeleteHook } from '#/hooks/preventHardDelete/hook';
 import { registerProjectIntegrationOwnerHook } from '#/hooks/projectIntegrationOwner/hook';
 import { registerProjectIntegrationResourceHook } from '#/hooks/projectIntegrationResource/hook';
+import { registerPublicUrlHook } from '#/hooks/publicUrl/hook';
 import { registerRuleReferenceHook } from '#/hooks/ruleReference/hook';
 import { registerRuleReferenceTargetHook } from '#/hooks/ruleReference/targetHook';
 import { registerRulesHook } from '#/hooks/rules/hook';
 import { registerSegmentConditionsHook } from '#/hooks/segmentConditions/hook';
 import { registerValidateSegmentMemberIsCustomerOfSegmentOwnerHook } from '#/hooks/segmentMemberOwner/hook';
+import { registerSocketAccessChangeHook } from '#/hooks/socketAccessChange/hook';
 import { registerSoftDeleteCascadeHook } from '#/hooks/softDeleteCascade/hook';
 import { registerTagOwnerCategoryHook } from '#/hooks/tagOwnerCategory/hook';
 import { registerUserEmailAddressValidationHook } from '#/hooks/userEmail/hook';
 import { registerUserEmailContactHook } from '#/hooks/userEmailContact/hook';
-import { registerWebhookSubscriptionUrlHook } from '#/hooks/webhookSubscriptionUrl/hook';
 import { registerWebhookHook } from '#/hooks/webhooks/hook';
 
 export const registerHooks = () => {
-  registerCarriedOwnerKeysHook();
+  registerAncestorOwnerKeysHook();
   registerFullDelegateTakesNoRoleOrEntitlementsHook();
   registerValidateEntitlementLensHook();
   registerEntitlementChangeRequestsHook();
@@ -45,6 +46,7 @@ export const registerHooks = () => {
   registerEmailVersioningHook();
   registerEmailTemplateSlugReservationHook();
   registerClearCacheHook();
+  registerSocketAccessChangeHook();
   registerContactRulesHook();
   registerCronJobSyncHook();
   registerImmutableFieldsHook();
@@ -53,6 +55,7 @@ export const registerHooks = () => {
   registerPreventHardDeleteHook();
   registerProjectIntegrationOwnerHook();
   registerProjectIntegrationResourceHook();
+  registerPublicUrlHook();
   registerRuleReferenceHook();
   registerRuleReferenceTargetHook();
   registerSegmentConditionsHook();
@@ -66,5 +69,4 @@ export const registerHooks = () => {
   registerUserEmailAddressValidationHook();
   registerUserEmailContactHook();
   registerWebhookHook();
-  registerWebhookSubscriptionUrlHook();
 };

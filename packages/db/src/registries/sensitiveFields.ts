@@ -6,7 +6,7 @@
  */
 import { encryptedFieldsByModel } from '@template/db/lib/encryption/registry';
 import { type FieldRegistry, unionRegistries } from '@template/db/registries/fieldRegistry';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 const SENSITIVE_FIELDS_BASE: FieldRegistry = {
   Account: ['password'],

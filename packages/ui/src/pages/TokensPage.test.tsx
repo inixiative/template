@@ -22,7 +22,7 @@ import {
 import { jsonResponse, pageBody } from '@template/ui/test/responses';
 import { withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 
 const KEY = 'tmpl_once_only_secret';
 const path = '/settings/tokens';
@@ -79,7 +79,7 @@ const submitTokenForm = (name: string, expiry?: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Create Token' }));
 };
 
-test('creating a token reveals the key once and lists its expiry without caching the key', async () => {
+test('creating a token reveals the key once and lists its expiry without ever caching the key', async () => {
   const actor = await buildUserScenario();
   const created: Creation[] = [];
   const rows: MeReadManyTokensResponse['data'] = [];
@@ -106,8 +106,11 @@ test('creating a token reveals the key once and lists its expiry without caching
             meReadManyTokensQueryKey(),
           )?.data;
           expect(cached?.map((row) => row.id).sort()).toEqual(rows.map((row) => row.id).sort());
-          expect(JSON.stringify(cached)).not.toContain(KEY);
         });
+      const queriesHoldingKey = new Set<string>();
+      client.getQueryCache().subscribe(({ query }) => {
+        if (JSON.stringify(query.state)?.includes(KEY)) queriesHoldingKey.add(query.queryHash);
+      });
       await screen.findByText('No API tokens created yet');
       const before = Date.now();
       submitTokenForm('CI deploy', '7');
@@ -137,6 +140,7 @@ test('creating a token reveals the key once and lists its expiry without caching
       await waitFor(() => expect(created).toHaveLength(2));
       expect(created[1]).not.toHaveProperty('expiresAt');
       await checkList();
+      expect([...queriesHoldingKey]).toEqual([]);
     },
   );
 });

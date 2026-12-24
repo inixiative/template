@@ -18,6 +18,7 @@ import {
 import { Role } from '@template/db/generated/client/enums';
 import { lensFor } from '@template/db/lens';
 import { creatableArtifactKinds } from '@template/shared/artifact';
+import { deleteImpactResponseSchema } from '#/lib/deleteImpact/deleteImpactSchema';
 import {
   makeContainerOrOwnerRefinement,
   ownerTargetFields,
@@ -83,3 +84,9 @@ export const artifactCopyBodyRefinement = makeContainerOrOwnerRefinement(
   'targetContainerArtifactId',
   true,
 );
+
+export const artifactDeleteImpactResponseSchema = deleteImpactResponseSchema
+  .extend({
+    reparentedArtifactCount: z.number().int().nonnegative(),
+  })
+  .openapi('ArtifactDeleteImpactResponse');

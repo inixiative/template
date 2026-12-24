@@ -7,7 +7,7 @@
 import { modelOf, tableName } from '@inixiative/field-map';
 import { db, hasDeletedAt, orderedListRegistry, Prisma } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { chunk } from 'lodash-es';
+import { chunk } from 'es-toolkit';
 
 type Where = Record<string, unknown>;
 type Row = Record<string, unknown>;

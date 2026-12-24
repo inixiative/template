@@ -19,6 +19,7 @@ import {
   sentInquiryContextQueries,
 } from '@template/ui/lib/inquiries/contextQueries';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
+import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryTypeComponentsFor';
 import {
   INQUIRY_TYPE_LABELS,
   type InquiryFilters,
@@ -26,8 +27,8 @@ import {
   inquiryFiltersToSearchFields,
   narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
-import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
 import { useAppStore } from '@template/ui/store';
+import { isEmptyObject } from 'es-toolkit';
 import { useMemo, useState } from 'react';
 
 type Row = InquiryItem;
@@ -56,7 +57,7 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
     includeExpired: filters?.includeExpired === undefined && hideExpired ? false : undefined,
   });
   const searchFields = inquiryFiltersToSearchFields(merged, expiredCutoff);
-  const hasSearchFields = Object.keys(searchFields).length > 0;
+  const hasSearchFields = !isEmptyObject(searchFields);
   const queryParams = hasSearchFields ? { query: { searchFields } } : undefined;
 
   const sentSlot = sentInquiryContextQueries(context, queryParams);

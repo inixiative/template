@@ -17,7 +17,7 @@ import type {
   OrganizationReadAuthProviderResponse,
   OrganizationReadManyUsersResponse,
 } from '@template/sdk';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 
 type Member = OrganizationReadManyUsersResponse['data'][number];
 type Role = Member['organizationUser']['role'];

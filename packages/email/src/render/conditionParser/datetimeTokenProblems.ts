@@ -12,7 +12,7 @@ import {
 } from '@inixiative/json-rules';
 import type { DatetimeToken } from '@template/email/render/conditionParser/datetimeTokenAt';
 import { isTimezoneId } from '@template/shared/reference/timezones';
-import { isPlainObject } from 'lodash-es';
+import { isPlainObject } from 'es-toolkit';
 
 const VALIDATION_BASE_ISO = '2026-01-01T00:00:00Z';
 

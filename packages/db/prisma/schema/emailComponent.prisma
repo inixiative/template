@@ -35,6 +35,8 @@ model EmailComponent {
   user                 User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
   auditLogs            AuditLog[]
   sourceRuleReferences RuleReference[]   @relation("RuleReferenceSource")
+  sourceEntitlements   Entitlement[]     @relation("EntitlementSource")
+  targetRuleReferences RuleReference[]   @relation("RuleReferenceTarget")
 
   communicationComponentVersions CommunicationComponentVersion[]
 
@@ -60,6 +62,7 @@ model EmailComponent {
   // Reverse-lookup: "which components reference this slug?" — used by
   // the save-side cycle validator and future editor "find usages".
   @@index([componentSlugs(ops: ArrayOps)], type: Gin)
+  @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "EmailComponent_slug_trgm_idx")
 }
 
 enum EmailOwnerModel {

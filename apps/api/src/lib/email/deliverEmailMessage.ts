@@ -10,6 +10,7 @@ import { CommunicationReasonCode } from '@template/db/generated/client/enums';
 import { EmailProviderError } from '@template/email/errors/EmailProviderError';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
 import { isEmailContentError } from '@template/email/errors/isEmailContentError';
+import type { Sender } from '@template/email/registry/sender';
 import { deriveTextFromHtml, sanitizeSubject, type Variables } from '@template/email/render';
 import { LogScope, log } from '@template/shared/logger';
 import { withRetry } from '@template/shared/utils';
@@ -21,7 +22,6 @@ import {
   fetchRecipientEmailAddressesMatching,
   recipientVariables,
 } from '#/lib/email/renderForRecipient';
-import type { Sender } from '#/lib/email/sender';
 import { unsubscribeUrl } from '#/lib/email/unsubscribe';
 import { type RenderedEmailTemplate, renderEmailTemplateWithFallback } from '#/lib/emailTemplate';
 import { canDeliver } from '#/lib/messaging/canDeliver';

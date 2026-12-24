@@ -29,7 +29,7 @@ import {
 } from '@template/ui/lib/integrationProviders';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { countBy } from 'lodash-es';
+import { countBy } from 'es-toolkit';
 import { useState } from 'react';
 
 const membershipOwnerModels: string[] = ['OrganizationUser', 'SpaceUser'];
@@ -81,7 +81,7 @@ export const IntegrationFamilyPage = ({ integrationFamilyId }: IntegrationFamily
     enabled: memberQueries?.owner.ownerModel === integrationFamily?.ownerModel,
     throwOnError: false,
   });
-  const integrationsPerProvider = countBy(membersQuery.data ?? [], 'provider');
+  const integrationsPerProvider = countBy(membersQuery.data ?? [], (item) => item.provider ?? '');
 
   const addProduct = useMutation({
     throwOnError: false,

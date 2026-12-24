@@ -40,16 +40,24 @@ describe('emailVersioning', () => {
     expect(saved.missingComponentSlugs).toEqual([]);
   });
 
-  it('backpropagates a fresh template snapshot when a child component changes', async () => {
+  it('backpropagates a fresh template snapshot when a child component changes, and defers the badge', async () => {
     const { template, components } = await saveEmailTemplate(greetingTemplate());
     const templatesBefore = await db.auditLog.count({
       where: { subjectEmailTemplateId: template.id },
     });
+    const enqueue = spyOn(enqueueModule, 'enqueueJob');
 
-    await db.emailComponent.update({
-      where: { id: components[0].id },
-      data: { mjml: '<mj-text>Updated</mj-text>' },
-    });
+    try {
+      await db.emailComponent.update({
+        where: { id: components[0].id },
+        data: { mjml: '<mj-text>Updated</mj-text>' },
+      });
+      expect(restampEnqueues(enqueue)).toEqual([
+        ['recomputeEmailDependents', { slug: 'greeting' }, { delay: 5000 }],
+      ]);
+    } finally {
+      enqueue.mockRestore();
+    }
 
     const newComponentSnapshot = await latestSnapshot({
       subjectEmailComponentId: components[0].id,
@@ -158,30 +166,6 @@ describe('emailVersioning', () => {
     await runRestamp('greeting');
     const liveTemplate = await db.emailTemplate.findUniqueOrThrow({ where: { id: template.id } });
     expect(liveTemplate.missingComponentSlugs).toEqual(['greeting']);
-  });
-
-  it('a component edit snapshots its ancestor in the transaction and defers the badge', async () => {
-    const { template, components } = await saveEmailTemplate(greetingTemplate());
-    const snapshotsBefore = await db.auditLog.count({
-      where: { subjectEmailTemplateId: template.id },
-    });
-    const enqueue = spyOn(enqueueModule, 'enqueueJob');
-
-    try {
-      await db.emailComponent.update({
-        where: { id: components[0].id },
-        data: { mjml: '<mj-text>Edited</mj-text>' },
-      });
-
-      expect(await db.auditLog.count({ where: { subjectEmailTemplateId: template.id } })).toBe(
-        snapshotsBefore + 1,
-      );
-      expect(restampEnqueues(enqueue)).toEqual([
-        ['recomputeEmailDependents', { slug: 'greeting' }, { delay: 5000 }],
-      ]);
-    } finally {
-      enqueue.mockRestore();
-    }
   });
 
   it('a rolled-back component write neither snapshots its ancestor nor enqueues a restamp', async () => {

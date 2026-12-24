@@ -8,7 +8,8 @@ import { check, narrowRule } from '@inixiative/json-rules';
 import type { CustomerRelationship, Segment } from '@template/db/generated/client/client';
 import { type ProviderModel, SegmentType } from '@template/db/generated/client/enums';
 import { branchOnRuleHealth } from '@template/shared/rules';
-import { chunk, groupBy } from 'lodash-es';
+import { mapGroups } from '@template/shared/utils/mapGroups';
+import { chunk } from 'es-toolkit';
 import {
   type ProviderSide,
   providerSideOfCustomerRelationship,
@@ -55,9 +56,11 @@ const customerRelationshipIdsByProvider = (
     const provider = providerSideOfCustomerRelationship(customerRelationship);
     return provider ? [{ provider, id: customerRelationship.id }] : [];
   });
-  return Object.values(
-    groupBy(withProvider, ({ provider }) => `${provider.providerModel}:${provider.providerId}`),
-  ).map((group) => ({ ...group[0]!.provider, ids: group.map(({ id }) => id) }));
+  return mapGroups(
+    withProvider,
+    ({ provider }) => `${provider.providerModel}:${provider.providerId}`,
+    (group) => ({ ...group[0]!.provider, ids: group.map(({ id }) => id) }),
+  );
 };
 
 const reconcileProviderPage = async (

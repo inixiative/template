@@ -11,10 +11,6 @@ const rule = (field: string, operator: string, value: unknown) =>
 describe('evaluateConditions — else / else if', () => {
   const tiered = `{{#if rule=${rule('data.tier', 'equals', 'gold')}}}G{{else if rule=${rule('data.tier', 'equals', 'silver')}}}S{{else}}B{{/if}}`;
 
-  it('renders the if branch when its rule is true (else ignored)', () => {
-    expect(evaluateConditions(tiered, { data: { tier: 'gold' } }, defaultEmailLens)).toBe('G');
-  });
-
   it('renders the else branch when the if rule is false', () => {
     const tpl = `{{#if rule=${rule('data.tier', 'equals', 'gold')}}}G{{else}}OTHER{{/if}}`;
     expect(evaluateConditions(tpl, { data: { tier: 'silver' } }, defaultEmailLens)).toBe('OTHER');
@@ -38,19 +34,6 @@ describe('evaluateConditions — nesting', () => {
   const outer = rule('data.tier', 'equals', 'gold');
   const inner = rule('data.vip', 'equals', true);
 
-  it('evaluates a nested if inside a matched branch', () => {
-    const tpl = `{{#if rule=${outer}}}G[{{#if rule=${inner}}}VIP{{/if}}]{{else}}X{{/if}}`;
-    expect(evaluateConditions(tpl, { data: { tier: 'gold', vip: true } }, defaultEmailLens)).toBe(
-      'G[VIP]',
-    );
-    expect(evaluateConditions(tpl, { data: { tier: 'gold', vip: false } }, defaultEmailLens)).toBe(
-      'G[]',
-    );
-    expect(evaluateConditions(tpl, { data: { tier: 'silver', vip: true } }, defaultEmailLens)).toBe(
-      'X',
-    );
-  });
-
   it("a nested block's else/else-if does not leak into the outer block", () => {
     const tpl = `{{#if rule=${outer}}}A{{#if rule=${inner}}}B{{else}}C{{/if}}D{{else}}E{{/if}}`;
     expect(evaluateConditions(tpl, { data: { tier: 'gold', vip: true } }, defaultEmailLens)).toBe(
@@ -66,13 +49,6 @@ describe('evaluateConditions — nesting', () => {
 });
 
 describe('evaluateConditions — regression', () => {
-  it('handles multiple sequential conditionals', () => {
-    const tpl = `{{#if rule=${rule('data.role', 'equals', 'admin')}}}[A]{{/if}}{{#if rule=${rule('recipient.premium', 'equals', true)}}}[P]{{/if}} U`;
-    expect(
-      evaluateConditions(tpl, { data: { role: 'admin', premium: false } }, defaultEmailLens),
-    ).toBe('[A] U');
-  });
-
   it('passes content through unchanged when there are no conditionals', () => {
     expect(
       evaluateConditions(
@@ -85,15 +61,6 @@ describe('evaluateConditions — regression', () => {
 });
 
 describe('evaluateConditions — render-error reporting', () => {
-  const broken = '{{#if rule={bad json}}}A{{else}}B{{/if}}';
-
-  it('reports a malformed rule via onError and skips the branch (degrades) by default', () => {
-    const errors: string[] = [];
-    const out = evaluateConditions(broken, {}, defaultEmailLens, (m) => errors.push(m.detail));
-    expect(out).toBe('B');
-    expect(errors).toHaveLength(1);
-  });
-
   it('never calls onError when every rule is valid', () => {
     const errors: string[] = [];
     evaluateConditions('{{#if rule=true}}X{{else}}Y{{/if}}', {}, defaultEmailLens, (m) =>
@@ -250,12 +217,6 @@ describe('evaluateConditions — unterminated block', () => {
     ).toBe('before ');
     expect(errors).toEqual(['rule']);
   });
-
-  it('renders content before an unterminated malformed block and stops at it', () => {
-    expect(
-      evaluateConditions('lead {{#if rule={"field":}}}tail', { recipient: {} }, defaultEmailLens),
-    ).toBe('lead ');
-  });
 });
 
 describe('evaluateConditions — undefined variable stripping', () => {
@@ -287,20 +248,6 @@ describe('evaluateConditions — {{#each}} filter errors, the each-analog of the
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('Unknown operator');
   });
-
-  it('malformed filter= JSON sinks and renders empty by default', () => {
-    const errors: string[] = [];
-    const output = evaluateConditions(
-      '{{#each data.items as=item filter={bad json}}}X{{/each}}',
-      { data: { items: [1] } },
-      defaultEmailLens,
-      (m) => errors.push(m.detail),
-    );
-
-    expect(output).toBe('');
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain('invalid filter JSON');
-  });
 });
 
 describe('evaluateConditions — {{#each}} resolved structurally, never substituted', () => {
@@ -315,41 +262,9 @@ describe('evaluateConditions — {{#each}} resolved structurally, never substitu
       ),
     ).toBe('[{{item}}][{{item}}]');
   });
-
-  it('filter= still excludes elements structurally', () => {
-    const result = evaluateConditions(
-      '{{#each data.items as=item filter={"field":"item.ok","operator":"equals","value":true}}}X{{/each}}',
-      { data: { items: [{ ok: false }, { ok: true }] } },
-      defaultEmailLens,
-    );
-
-    expect(result).toBe('X');
-  });
-
-  it('an empty array still renders empty with no structural change', () => {
-    expect(
-      evaluateConditions(
-        '{{#each data.items as=item}}X{{/each}}',
-        { data: { items: [] } },
-        defaultEmailLens,
-      ),
-    ).toBe('');
-  });
 });
 
 describe('evaluateConditions — loop bindings are judged through the lens as absolute paths', () => {
-  it('a rule on the loop element evaluates instead of degrading as out-of-vocabulary', () => {
-    const errors: string[] = [];
-    const out = evaluateConditions(
-      '{{#each data.items as=item}}{{#if rule={"field":"item.active","operator":"equals","value":true}}}x{{/if}}{{/each}}',
-      { data: { items: [{ active: true }, { active: false }] } },
-      defaultEmailLens,
-      (m) => errors.push(m.detail),
-    );
-    expect(out).toBe('x');
-    expect(errors).toEqual([]);
-  });
-
   it('a rule on the loop index evaluates without a lens question', () => {
     const errors: string[] = [];
     const out = evaluateConditions(

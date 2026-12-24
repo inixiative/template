@@ -13,6 +13,7 @@ import type {
 import type { EmailRenderError } from '@template/email/errors/EmailRenderError';
 
 export type RenderObserver = {
+  onComponentRendered?: (slug: string) => void;
   onRenderFailure?: (error: EmailRenderError) => void;
 };
 

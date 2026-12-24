@@ -14,7 +14,6 @@
   - [Direct Setters](#direct-setters)
 - [Context Access](#context-access)
   - [Direct Access for Simple Values](#direct-access-for-simple-values)
-    - [bracketQuery](#bracketquery)
     - [filterLens](#filterlens)
   - [Context Types](#context-types)
     - [TokenWithRelations](#tokenwithrelations)
@@ -82,7 +81,7 @@ resourceContextMiddleware (per-route)
   - Enforces 404 (0 results) or 409 (>1 results)
   - Sets resource, resourceType
     ↓
-The route's declared permission check (validatePermission, validateSubmodelPermission)
+The route's declared authorization check (validatePermission, validateSubmodelPermission, validateAuthenticatedMiddleware; deferred create routes authenticate here and run validateDeferredCreatePermission in makeController after validation)
     ↓
 Route handler
   - Access context via getters
@@ -110,7 +109,6 @@ type AppVars = {
   requestId: string;
   resource: unknown;
   resourceType: string | null;
-  bracketQuery: Record<string, any>;
   filterLens: LensNarrowing | null;
 };
 
@@ -129,7 +127,6 @@ type AppEnv = { Variables: AppVars };
 | `spaces` | `Space[] \| null` | All spaces user has access to (member + org owner) |
 | `token` | `TokenWithRelations \| null` | API token with relations |
 | `spoofedBy` | `User \| null` | Original admin when spoofing |
-| `bracketQuery` | `Record<string, any>` | Parsed URL search params (bracket notation) |
 | `filterLens` | `LensNarrowing \| null` | Lens narrowing — controls FILTER surface (picks, enumOmits, server-enforced where). Set from the route's static narrowing. NOT response shape. |
 | `permix` | `Permix` | Permission checker instance |
 | `requestId` | `string` | UUID for request tracing |
@@ -161,9 +158,6 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
   // Request tracing
   c.set('requestId', requestId);
   c.header('request-id', requestId);
-
-  // Parse bracket query params (?filter[role]=admin → { filter: { role: 'admin' } })
-  c.set('bracketQuery', parseBracketQuery(c.req.query()));
 
   // Fresh permission instance per request
   c.set('permix', createPermissions());
@@ -256,34 +250,10 @@ const spaceUsers = c.get('spaceUsers');        // SpaceUser[] | null
 const spaces = c.get('spaces');                // Space[] | null
 const requestId = c.get('requestId');          // string
 const db = c.get('db');                        // Db
-const bracketQuery = c.get('bracketQuery');    // Record<string, any>
 const filterLens = c.get('filterLens');        // LensNarrowing | null
 ```
 
 There are no getter helpers for these values: read them with `c.get()`, which is typed by the app's context variables.
-
-#### bracketQuery
-
-**Purpose:** Parsed URL search parameters using bracket notation for Prisma-style queries.
-
-**Example:**
-```typescript
-// URL: /api/users?filter[role]=admin&filter[status]=active&sort[name]=asc
-
-const bracketQuery = c.get('bracketQuery');
-// { filter: { role: 'admin', status: 'active' }, sort: { name: 'asc' } }
-
-// Use directly in Prisma query
-const users = await db.user.findMany({
-  where: bracketQuery.filter || {},
-  orderBy: bracketQuery.sort || {},
-});
-```
-
-**Common patterns:**
-- `?filter[field]=value` → `{ filter: { field: 'value' } }`
-- `?sort[field]=asc` → `{ sort: { field: 'asc' } }`
-- `?include[relation]=true` → `{ include: { relation: true } }`
 
 #### filterLens
 
@@ -316,7 +286,7 @@ const { data, pagination } = await paginate(c, db.user, {
 });
 ```
 
-**Used by:** `paginate()` → `buildWhereClause()` — applies picks-based whitelist + AND-merges `filterLens.root.where` into the final Prisma where. Superadmin's `skipFieldValidation` bypasses picks but still translates the where.
+**Used by:** `paginate()` → `searchToPrismaWhere()`, which lets a request filter only the fields the lens shows, then `applyFilterLensWheresToPrismaWhere()`, which adds the lens's own wheres. Superadmin's `allowAnyField` lifts the first, never the second.
 
 ### Context Types
 
@@ -405,7 +375,7 @@ await refreshUserContext(c);
 
 **What it does:**
 1. With a token: re-runs the token sign-in (`fetchTokenContext` with the token's `keyHash`) and rebuilds through `setTokenContext`, so a member's token keeps exactly its own member row and a revoked token stops with a 401
-2. With a user: reloads the user with all relations via cached `findUserWithRelations` and rebuilds through `setUserContext`
+2. With a user: reloads the user with all relations via `fetchUserWithRelations` (cached for 10 minutes) and rebuilds through `setUserContext`; a user who no longer exists stops with a 401
 3. Either way the table is replaced, never added to
 
 **When to use:**
@@ -413,30 +383,6 @@ await refreshUserContext(c);
 - After changing user's role in org or space
 - When you need fresh member data mid-request
 - In batch operations between rounds (data may have changed)
-
-**Implementation:**
-```typescript
-export const refreshUserContext = async (c: Context<AppEnv>): Promise<void> => {
-  const user = c.get('user');
-  if (!user) return;
-
-  // Clear stale permissions
-  const permix = c.get('permix');
-  await permix.setup([], { replace: true });
-
-  // Reload user with all relations (uses cache, optimized queries)
-  const userWithRelations = await findUserWithRelations(user.id);
-  if (!userWithRelations) return;
-
-  // Set up fresh context and permissions
-  await setUserContext(c, userWithRelations);
-};
-```
-
-**Performance:**
-- Uses cached `findUserWithRelations` (10-minute TTL)
-- Optimized queries: 1 query with include + 3 parallel queries
-- Much faster than sequential queries
 
 **Note:** Refreshes ALL permissions (user, org, space) to ensure consistency after member changes.
 

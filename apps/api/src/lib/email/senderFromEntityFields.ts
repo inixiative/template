@@ -4,8 +4,9 @@
  * @partOf feature:email
  * @uses none
  */
-import { isNil, mapValues } from 'lodash-es';
-import type { Sender } from '#/lib/email/sender';
+
+import type { Sender } from '@template/email/registry/sender';
+import { isNil, mapValues } from 'es-toolkit';
 
 export const senderFromEntityFields = (spec: Sender, entity: Record<string, unknown>): Sender =>
   mapValues(spec, (field, key) => {

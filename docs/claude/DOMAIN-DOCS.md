@@ -206,7 +206,7 @@ Domain docs are read by a model with a fixed budget per region (about 20k tokens
 - **Narrative code walkthroughs in the row.** The row points; part 4 (the doc section itself) explains.
 - **Duplicates of a rule that already exists.** Sharpen the existing row; do not add a second one next to it.
 
-- Good: `| Guard a create or a list under an owner: "may this caller add a contact to this organization" | **validateSubmodelPermission** · primitive `apps/api/src/middleware/validations/validateSubmodelPermission.ts` — an action on the loaded record itself is validatePermission | PERMISSIONS.md § validateSubmodelPermission | a validatePermission('manage') on the parent standing in for the child's rule |`
+- Good: `| Guard a list under an owner: "may this caller list contacts of this organization" | **validateSubmodelPermission** · primitive `apps/api/src/middleware/validations/validateSubmodelPermission.ts` — an action on the loaded record itself is validatePermission; submodel creates defer to validateDeferredCreatePermission in makeController | PERMISSIONS.md § validateSubmodelPermission | a validatePermission('read') on the parent standing in for the child's rule |`
 - Bad: `On 2026-10-26 Aron reminded Claude that collection routes should use the robust validateSubmodelPermission middleware, which makes gating seamless.`
 
 ---

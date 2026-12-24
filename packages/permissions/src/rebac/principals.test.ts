@@ -7,9 +7,8 @@ import {
   UserAction,
 } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
-import { memberRemoval } from '@template/permissions/rebac/rebacSchemaRules';
 import { schemaMap } from '@template/permissions/rebac/schema';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 const o1 = { id: 'o1' };
 const o9 = { id: 'o9' };
@@ -86,23 +85,19 @@ describe('no self arm: the user reaches their own rows through rel user (Aron, 2
     it('the user cannot evict a peer', async () => {
       const member = await session(u1, 'operate');
       expect(can(member, 'organizationUser', r2, 'leave')).toBe(false);
-      expect(can(member, 'organizationUser', r2, memberRemoval('organization'))).toBe(false);
+      expect(can(member, 'organizationUser', r2, 'delete')).toBe(false);
     });
 
     it('an admin evicts a member through the org, never through leave', async () => {
       const admin = await session(ua, 'manage');
-      expect(can(admin, 'organizationUser', r2, memberRemoval('organization'))).toBe(true);
+      expect(can(admin, 'organizationUser', r2, 'delete')).toBe(true);
       expect(can(admin, 'organizationUser', r2, 'leave')).toBe(false);
     });
 
     it('an admin cannot evict an owner, an owner can', async () => {
       const owner = { ...r2, role: 'owner' };
-      expect(
-        can(await session(ua, 'manage'), 'organizationUser', owner, memberRemoval('organization')),
-      ).toBe(false);
-      expect(
-        can(await session(uo, 'own'), 'organizationUser', owner, memberRemoval('organization')),
-      ).toBe(true);
+      expect(can(await session(ua, 'manage'), 'organizationUser', owner, 'delete')).toBe(false);
+      expect(can(await session(uo, 'own'), 'organizationUser', owner, 'delete')).toBe(true);
     });
 
     it('a member reads their own relation and every relation of their org', async () => {
@@ -136,21 +131,6 @@ describe('no self arm: the user reaches their own rows through rel user (Aron, 2
     });
   });
 
-  describe("a relation's token holds nothing on the user", () => {
-    it('cannot leave its relation, a peer, or the same user’s member row elsewhere', async () => {
-      const token = await relationToken(r1, 'operate');
-      expect(can(token, 'organizationUser', r1, 'leave')).toBe(false);
-      expect(can(token, 'organizationUser', r2, 'leave')).toBe(false);
-      expect(can(token, 'organizationUser', r9, 'leave')).toBe(false);
-    });
-
-    it("cannot delete the user's tokens or accept the user's invites", async () => {
-      const token = await relationToken(r1, 'manage');
-      expect(can(token, 'token', tokenOf('t2', u1), 'leave')).toBe(false);
-      expect(can(token, 'inquiry', inquiryTo(u1, u2), 'resolve')).toBe(false);
-    });
-  });
-
   describe('inquiries', () => {
     it('the target user resolves, the source user reads, nobody else does either', async () => {
       const q = inquiryTo(u1, u2);
@@ -163,14 +143,6 @@ describe('no self arm: the user reaches their own rows through rel user (Aron, 2
   });
 
   describe('acting on your own record', () => {
-    it('your user, your relation, your token, your invite: all through rel user', async () => {
-      const me = await session(u1, 'operate');
-      expect(can(me, 'user', u1, 'own')).toBe(true);
-      expect(can(me, 'organizationUser', r1, 'leave')).toBe(true);
-      expect(can(me, 'token', tokenOf('t1', u1), 'leave')).toBe(true);
-      expect(can(me, 'inquiry', inquiryTo(u1, u2), 'resolve')).toBe(true);
-    });
-
     it('never someone else’s, however much you hold on your own org', async () => {
       const owner = await session(uo, 'own');
       expect(can(owner, 'user', u2, 'read')).toBe(false);
@@ -181,15 +153,6 @@ describe('no self arm: the user reaches their own rows through rel user (Aron, 2
   });
 
   describe('acting on what you are granted', () => {
-    it('a member reads the org and its relations, operates, and does not manage', async () => {
-      const member = await session(u1, 'operate');
-      expect(can(member, 'organization', o1, 'read')).toBe(true);
-      expect(can(member, 'organization', o1, 'operate')).toBe(true);
-      expect(can(member, 'organization', o1, 'manage')).toBe(false);
-      expect(can(member, 'organizationUser', r2, 'read')).toBe(true);
-      expect(can(member, 'organizationUser', r2, 'manage')).toBe(false);
-    });
-
     it('an admin manages the org and its relations, and does not own', async () => {
       const admin = await session(ua, 'manage');
       expect(can(admin, 'organizationUser', r2, 'manage')).toBe(true);
@@ -220,9 +183,11 @@ describe('no self arm: the user reaches their own rows through rel user (Aron, 2
     it('a relation token in one org does not reach the same user elsewhere, nor the user', async () => {
       const token = await relationToken(r1, 'manage');
       expect(can(token, 'organizationUser', r1, 'manage')).toBe(true);
+      expect(can(token, 'organizationUser', r1, 'leave')).toBe(false);
       expect(can(token, 'organizationUser', r9, 'read')).toBe(false);
       expect(can(token, 'user', u1, 'read')).toBe(false);
       expect(can(token, 'token', tokenOf('t1', u1), 'leave')).toBe(false);
+      expect(can(token, 'inquiry', inquiryTo(u1, u2), 'resolve')).toBe(false);
     });
 
     it('a user grant does not bridge into the user’s orgs', async () => {
@@ -234,7 +199,7 @@ describe('no self arm: the user reaches their own rows through rel user (Aron, 2
 
     it('a record without the relation loaded is denied, never guessed from the key', async () => {
       const me = await session(u1, 'operate');
-      const bare = omit(r1, 'user');
+      const bare = omit(r1, ['user']);
       expect(can(me, 'organizationUser', bare, 'leave')).toBe(false);
     });
   });

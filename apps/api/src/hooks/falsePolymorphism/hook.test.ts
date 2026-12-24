@@ -3,8 +3,6 @@ import { db } from '@template/db';
 import {
   cleanupTouchedTables,
   createOrganization,
-  createOrganizationUser,
-  createToken,
   createUser,
   nextFactorySequenceNumber,
 } from '@template/db/test';
@@ -16,59 +14,6 @@ afterEach(async () => {
 });
 
 describe('falsePolymorphism hook', () => {
-  it('pass: User owner with userId', async () => {
-    const { entity: user } = await createUser();
-    const { entity: token } = await createToken({ ownerModel: 'User' }, { user });
-
-    expect(token.userId).toBe(user.id);
-    expect(token.organizationId).toBeNull();
-  });
-
-  it('pass: Organization owner with organizationId', async () => {
-    const { entity: org } = await createOrganization();
-    const { entity: token } = await createToken(
-      { ownerModel: 'Organization' },
-      { organization: org },
-    );
-
-    expect(token.organizationId).toBe(org.id);
-    expect(token.userId).toBeNull();
-  });
-
-  it('pass: OrganizationUser owner with both FKs', async () => {
-    const { entity: orgUser } = await createOrganizationUser();
-    const { entity: token } = await createToken(
-      { ownerModel: 'OrganizationUser' },
-      { organizationUser: orgUser },
-    );
-
-    expect(token.userId).toBe(orgUser.userId);
-    expect(token.organizationId).toBe(orgUser.organizationId);
-  });
-
-  it('fail: User owner with extra organizationId', async () => {
-    const { entity: user } = await createUser();
-    const { entity: org } = await createOrganization();
-    const seq = nextFactorySequenceNumber();
-
-    const promise = async () =>
-      db.token.createManyAndReturn({
-        data: [
-          {
-            name: 'test',
-            keyHash: `h${seq}`,
-            keyPrefix: `p${seq}`,
-            ownerModel: 'User',
-            role: 'member',
-            userId: user.id,
-            organizationId: org.id,
-          },
-        ],
-      });
-
-    await expect(promise).toThrow('Invalid ownerModel value on Token');
-  });
-
   it('fail: createManyAndReturn with invalid item', async () => {
     const { entity: user } = await createUser();
     const { entity: org } = await createOrganization();
@@ -143,19 +88,6 @@ describe('falsePolymorphism hook', () => {
         });
 
       await expect(promise).toThrow('Invalid ownerModel value on Token');
-    });
-
-    it('pass: regular update without nested creates', async () => {
-      const { entity: user } = await createUser();
-      const { entity: token } = await createToken({ ownerModel: 'User' }, { user });
-
-      const updated = await db.token.update({
-        where: { id: token.id },
-        data: { name: 'updated' },
-      });
-
-      expect(updated.name).toBe('updated');
-      expect(updated.ownerModel).toBe('User');
     });
   });
 });

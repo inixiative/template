@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db';
 import { expandComponentTagsWithFetcher } from '@template/email/render';
-import { keyBy, mapValues } from 'lodash-es';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
 
 export type ComponentSnapshot = { mjml: string; componentVersions: Record<string, string | null> };
 export type FetchSnapshot = (auditLogId: string) => Promise<ComponentSnapshot | null>;
@@ -35,7 +35,7 @@ export const recomposeFromSnapshots = async (
   }
 
   return expandComponentTagsWithFetcher(root.mjml, async (slugs) =>
-    mapValues(keyBy(slugs), (slug) => ({ mjml: bodies[slug] ?? '' })),
+    recordFromKeys(slugs, (slug) => ({ mjml: bodies[slug] ?? '' })),
   );
 };
 

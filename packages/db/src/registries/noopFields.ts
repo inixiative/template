@@ -4,9 +4,10 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import { type FieldRegistry, unionRegistries } from '@template/db/registries/fieldRegistry';
 import { orderedListFieldsByModel } from '@template/db/registries/orderedList';
-import { isEqual, omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 const NOOP_FIELDS_BASE: FieldRegistry = {
   _global: ['updatedAt'],
@@ -45,7 +46,7 @@ export const isNoOpUpdate = <T extends Record<string, unknown>>(
   registry: FieldRegistry,
 ): boolean => {
   if (!previousData) return false;
-  return isEqual(
+  return isEqualValue(
     omitRegisteredFields(model, currentData, registry),
     omitRegisteredFields(model, previousData, registry),
   );

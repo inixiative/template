@@ -7,7 +7,7 @@
  */
 import type { LensNarrowing, NarrowingDefaults } from '@inixiative/json-rules';
 import { SENSITIVE_FIELDS } from '@template/db/registries/sensitiveFields';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 const sensitiveFieldOmitDefaults: NarrowingDefaults = {
   models: mapValues(SENSITIVE_FIELDS, (omits) => ({ omits })),

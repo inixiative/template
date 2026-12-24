@@ -21,6 +21,12 @@ export const unwrapExpression = (expression: ts.Expression): ts.Expression => {
   return current;
 };
 
+export const stringLiteralText = (node: ts.Node | undefined): string | null => {
+  if (!node) return null;
+  const candidate = ts.isExpression(node) ? unwrapExpression(node) : node;
+  return ts.isStringLiteralLike(candidate) ? candidate.text : null;
+};
+
 export const propertyNameText = (name: ts.PropertyName): string | null => {
   if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) return name.text;
   if (ts.isComputedPropertyName(name)) {

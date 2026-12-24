@@ -5,7 +5,7 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import { DbAction, HookTiming, registerDbHook } from '@template/db';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 import { CREATE_ACTIONS } from '#/hooks/shared/hookRows';
 import {
   type ProjectIntegrationCreateRow,

@@ -22,6 +22,7 @@ import {
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
+import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryTypeComponentsFor';
 import {
   INQUIRY_TYPE_LABELS,
   type InquiryFilters,
@@ -29,7 +30,7 @@ import {
   inquiryFiltersToSearchFields,
   narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
-import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
+import { isEmptyObject } from 'es-toolkit';
 import type * as React from 'react';
 import { useMemo, useState } from 'react';
 
@@ -54,7 +55,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const searchFields = inquiryFiltersToSearchFields(merged, expiredCutoff);
   if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
-  const hasSearchFields = Object.keys(searchFields).length > 0;
+  const hasSearchFields = !isEmptyObject(searchFields);
 
   const { data, isLoading } = useQuery(
     inquiryQuery({

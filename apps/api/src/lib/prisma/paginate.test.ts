@@ -16,15 +16,18 @@ const capturingDelegate = (captured: Captured): AnyDelegate =>
     count: async () => 0,
   }) as unknown as AnyDelegate;
 
-const paginateContext = (filterLens: LensNarrowing, query: Record<string, unknown> = {}) => {
+const paginateContext = (
+  filterLens: LensNarrowing,
+  query: Record<string, unknown> = {},
+  searchQuery = '',
+) => {
   const vars: Record<string, unknown> = {
     filterLens,
-    bracketQuery: {},
     permix: { isSuperadmin: () => false },
   };
   return {
     get: (key: string) => vars[key],
-    req: { valid: () => query },
+    req: { url: `http://localhost/test${searchQuery}`, valid: () => query },
   } as unknown as Parameters<typeof paginate>[0];
 };
 
@@ -88,25 +91,6 @@ describe('cursorPaginate — filter binding', () => {
   const userLens: LensNarrowing = { parent: lensFor('User'), root: { picks: ['name'] } };
   const rows: Row[] = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'].map((id) => ({ id }));
 
-  it('walks page two with a cursor minted under the same filter', async () => {
-    const first = await cursorPaginate<AnyDelegate, Row>(
-      cursorContext(userLens, { pageSize: 2 }),
-      keysetSeekDelegate(rows),
-      {
-        where: { name: 'aron' },
-      },
-    );
-    expect(first.data).toEqual([{ id: 'u-1' }, { id: 'u-2' }]);
-    expect(first.pagination.hasMore).toBe(true);
-
-    const second = await cursorPaginate<AnyDelegate, Row>(
-      cursorContext(userLens, { pageSize: 2, cursor: first.pagination.nextCursor }),
-      keysetSeekDelegate(rows),
-      { where: { name: 'aron' } },
-    );
-    expect(second.data).toEqual([{ id: 'u-3' }, { id: 'u-4' }]);
-  });
-
   it('a where that matches nothing still matches nothing on page two', async () => {
     const first = await cursorPaginate<AnyDelegate, Row>(
       cursorContext(userLens, { pageSize: 2 }),
@@ -163,7 +147,7 @@ describe('paginate — searchPaths', () => {
     root: { picks: ['name', 'email'], relations: { tokens: { picks: ['name'] } } },
   };
 
-  it('narrows the global search fan-out to the route-authored subset', async () => {
+  it('narrows a simple search to the paths the route names, without passing searchPaths to Prisma', async () => {
     const captured: Captured = {};
     await paginate(paginateContext(lens, { search: 'acme' }), capturingDelegate(captured), {
       searchPaths: ['name'],
@@ -173,14 +157,49 @@ describe('paginate — searchPaths', () => {
       '"OR":[{"name":{"contains":"acme"',
     );
     expect(JSON.stringify(captured.findManyArgs?.where)).not.toContain('tokens');
-  });
-
-  it('does not leak searchPaths into the Prisma findMany args', async () => {
-    const captured: Captured = {};
-    await paginate(paginateContext(lens, { search: 'acme' }), capturingDelegate(captured), {
-      searchPaths: ['name'],
-    });
-
     expect(captured.findManyArgs).not.toHaveProperty('searchPaths');
+  });
+});
+
+describe('paginate — fuzzy search', () => {
+  const lens: LensNarrowing = {
+    parent: lensFor('User'),
+    root: { picks: ['name', 'email'] },
+  };
+
+  it('keeps cursorPaginate filterHash deterministic across pages with a fuzzy filter', async () => {
+    const rows: Row[] = ['u-1', 'u-2', 'u-3', 'u-4', 'u-5'].map((id) => ({ id }));
+    const first = await cursorPaginate<AnyDelegate, Row>(
+      paginateContext(
+        lens,
+        { pageSize: 2 },
+        '?searchFields[name][fuzzy]=Alxander',
+      ) as unknown as Parameters<typeof cursorPaginate>[0],
+      keysetSeekDelegate(rows),
+    );
+    expect(first.data).toEqual([{ id: 'u-1' }, { id: 'u-2' }]);
+    expect(first.pagination.hasMore).toBe(true);
+    expect(first.pagination.nextCursor).toBeTruthy();
+
+    const second = await cursorPaginate<AnyDelegate, Row>(
+      paginateContext(
+        lens,
+        { pageSize: 2, cursor: first.pagination.nextCursor },
+        '?searchFields[name][fuzzy]=Alxander',
+      ) as unknown as Parameters<typeof cursorPaginate>[0],
+      keysetSeekDelegate(rows),
+    );
+    expect(second.data).toEqual([{ id: 'u-3' }, { id: 'u-4' }]);
+
+    await expect(
+      cursorPaginate<AnyDelegate, Row>(
+        paginateContext(
+          lens,
+          { pageSize: 2, cursor: first.pagination.nextCursor },
+          '?searchFields[name][fuzzy]=Different',
+        ) as unknown as Parameters<typeof cursorPaginate>[0],
+        keysetSeekDelegate(rows),
+      ),
+    ).rejects.toThrow('Pagination cursor does not match the requested filter');
   });
 });

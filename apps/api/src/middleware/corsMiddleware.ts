@@ -3,9 +3,11 @@
  * @kind middleware
  * @uses infrastructure:env, primitive:errors
  */
+import { uniq } from 'es-toolkit';
 import { cors } from 'hono/cors';
 import type { Env } from '#/config/env';
 import { makeError } from '#/lib/errors';
+import { SPOOF_USER_EMAIL_HEADER } from '#/lib/utils/spoofHeaders';
 
 const allowedOrigins: Record<Env['ENVIRONMENT'], string[]> = {
   local: ['*'],
@@ -70,13 +72,11 @@ export const allowedCorsOrigins = (): string[] => {
       return exact ? [exact] : [];
     },
   );
-  return [
-    ...new Set([
-      ...(allowedOrigins[process.env.ENVIRONMENT] ?? []),
-      ...envUrls,
-      ...configuredOriginPatterns(),
-    ]),
-  ];
+  return uniq([
+    ...(allowedOrigins[process.env.ENVIRONMENT] ?? []),
+    ...envUrls,
+    ...configuredOriginPatterns(),
+  ]);
 };
 
 export const matchingCorsOriginUrl = (origin: string): URL | null => {
@@ -110,7 +110,7 @@ export const corsMiddleware = cors({
   allowHeaders: [
     'Content-Type',
     'Authorization',
-    'x-spoof-user-email',
+    SPOOF_USER_EMAIL_HEADER,
     'traceparent',
     'tracestate',
   ],

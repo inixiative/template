@@ -81,7 +81,7 @@ export const Pagination = ({
 
   // "Showing X-Y of Z results"
   const recordRange =
-    totalRecords != null && pageSize != null
+    totalRecords != null && pageSize != null && (currentPage - 1) * pageSize < totalRecords
       ? {
           from: (currentPage - 1) * pageSize + 1,
           to: Math.min(currentPage * pageSize, totalRecords),
@@ -177,7 +177,7 @@ export const Pagination = ({
             size="icon"
             className="h-8 w-8"
             onClick={() => onPageChange(currentPage + 1)}
-            disabled={currentPage === totalPages}
+            disabled={currentPage >= totalPages}
             aria-label="Next page"
           >
             <Icon icon="lucide:chevron-right" className="h-4 w-4" />
@@ -189,7 +189,7 @@ export const Pagination = ({
             size="icon"
             className="h-8 w-8"
             onClick={() => onPageChange(totalPages)}
-            disabled={currentPage === totalPages}
+            disabled={currentPage >= totalPages}
             aria-label="Last page"
           >
             <Icon icon="lucide:chevrons-right" className="h-4 w-4" />

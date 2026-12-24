@@ -10,7 +10,6 @@ kanban
   Backlog
     AUTH-006-webhook-tenant-isolation
     AUTH-007-user-one-writer
-    AUTH-005-websocket-permission-change-interruption
     FEAT-017-audit-log-hardening-lineage-and-explorer
     FEAT-019-extensible-actor-attribution
     FEAT-016-inquiry-lineage-and-nesting
@@ -18,6 +17,9 @@ kanban
     FEAT-028-inquiry-lifecycle-as-transitions
     FEAT-037-forms
     FEAT-038-partial-approvals-and-reviewer-reach
+    FEAT-039-members-as-customer-relationship-parties
+    DB-008-tune-trigram-thresholds
+    DB-009-slow-query-outlives-its-request
     API-001-idempotency-and-safe-retries
     API-003-cursor-pagination-mode
     API-005-route-permission-tags
@@ -56,6 +58,9 @@ kanban
     FE-006-conditional-form-v2
     COMM-009-component-slots-passthrough-children
     COMM-016-per-org-sending-domains
+    COMM-017-email-component-crud-and-backend-cleanup
+    COMM-018-scheduled-send-digest-fill-rules
+    COMM-019-ai-email-authoring
     DEV-005-pr-reader
     DEV-006-adopt-gloss
 ```
@@ -74,6 +79,9 @@ kanban
 **Communications:**
 - [COMM-009: Component Slots](./COMM-009-component-slots-passthrough-children.md) - `{{slot:name}}` passthrough children for wrapper components (not registered/cascading subcomponents); from ZLT-3139
 - [COMM-016: Per-org Sending Domains](./COMM-016-per-org-sending-domains.md) - Stub. Each org signs with its own verified domain; port of Zealot's "Per-brand email domains" once its shape settles
+- [COMM-017: EmailComponent CRUD & Backend Cleanup](./COMM-017-email-component-crud-and-backend-cleanup.md) - Immediate follow-up PR to #363: direct `EmailComponent` CRUD + inherited-scope dependent validation, hydrated reads, pre-delete impact reads (`DELETE` stays 204), and `validateEmailTemplateSave`
+- [COMM-018: Scheduled-Send Digest Fill Rules](./COMM-018-scheduled-send-digest-fill-rules.md) - Stub. Per-list fill rules, preview picks, and `RuleReference` gating for scheduled digest sends (from Zealot ZLT-7232/7233/7257)
+- [COMM-019: AI Email Authoring](./COMM-019-ai-email-authoring.md) - Stub. Postponed (keep `template` zero-LLM for now); LLM drafting over `validateEmailTemplateSave` plus zero-LLM `pasteFromAi` prompt builder (from Zealot ZLT-6615/7350/7351/7352)
 
 **Enterprise:**
 - [AUTH-001: SSO](./AUTH-001-sso.md) - SAML/OIDC, JIT provisioning, SCIM
@@ -105,6 +113,9 @@ kanban
 - [FEAT-028: Inquiry Lifecycle as Transitions](./FEAT-028-inquiry-lifecycle-as-transitions.md) - Inquiry's draft → sent → resolved statuses through `@inixiative/transitions`, after FEAT-027; held on purpose
 - [FEAT-037: Forms](./FEAT-037-forms.md) - 4-table tenant-published Forms primitive (`Form`, `FormVersion`, `FormField`, `FormSubmission`) over `ATTRIBUTE_MODELS` (`FEAT-020`) and `Inquiry`; blocked by `FEAT-020` rebase on `ATTRIBUTE_MODELS`
 - [FEAT-038: Partial approvals and reviewer reach](./FEAT-038-partial-approvals-and-reviewer-reach.md) - the review screen marks each asked item the reviewer cannot grant, and a resolved inquiry says whether its approval was partial
+- [FEAT-039: Members as customer relationship parties](./FEAT-039-members-as-customer-relationship-parties.md) - a membership can be a customer or a provider, and a `requestCustomerRelationship` inquiry is how anyone becomes a party; needs Aron's yes on the shape
+- [DB-008: Tune how close a fuzzy match has to be](./DB-008-tune-trigram-thresholds.md) - `fuzzy` keeps Postgres's default cut-off for the MVP; measure real misses before changing them
+- [DB-009: A slow query keeps its connection after the request gives up](./DB-009-slow-query-outlives-its-request.md) - nothing limits how long one query runs; measure the slowest legitimate ones before setting a limit
 - [INFRA-036: Clock-Sensitive Rule Tick](./INFRA-036-clock-sensitive-rule-tick.md) - json-rules `clockUnit` with the `clock.finestUnit` engine floor; `Segment.clockUnit` derived at save, `lastComputedAt` on what was computed; one cron row per unit, looking one unit ahead
 - [INFRA-038: WS Channel Tenancy](./INFRA-038-ws-channel-tenancy.md) - Tenancy query on channel names + probe-reported tenant, deferred until a route resolves its tenant outside its path
 - [INFRA-040: WS Content Channels](./INFRA-040-ws-content-channels.md) - Every delivery is a channel named by content and authorized by its route; drops per-user addressing
@@ -116,7 +127,6 @@ kanban
 
 **Security & Encryption:**
 - [AUTH-006: Webhook Tenant Isolation](./AUTH-006-webhook-tenant-isolation.md) - High-priority confirmed defect: scope recipients and payloads to the subscription owner's authorized records
-- [AUTH-005: WebSocket Permission Changes](./AUTH-005-websocket-permission-change-interruption.md) - Event-driven subscription interruption; deferred scaffolding follow-up, tracked in GitHub #126
 - [FEAT-013: Encryption](./FEAT-013-encryption.md) - Key escrow/backup, lifecycle management, feature visibility
 
 **AI Developer Experience:**
@@ -165,14 +175,14 @@ kanban
 
 ## Quick Stats
 
-- **Total Backlog Items**: 37
+- **Total Backlog Items**: 55
 - **Polish**: 3
 - **Enterprise**: 2
 - **Financial**: 2
 - **Communication**: 3
 - **Infrastructure**: 10
 - **Audit & Compliance**: 1
-- **Security & Encryption**: 3
+- **Security & Encryption**: 2
 - **AI Developer Experience**: 2
 - **Frontend Architecture**: 3
 - **Documentation & Discovery**: 2
@@ -198,4 +208,4 @@ These features are valuable but not critical for MVP or initial production launc
 
 ---
 
-_Last Updated: 2026-11-21_
+_Last Updated: 2026-12-23_

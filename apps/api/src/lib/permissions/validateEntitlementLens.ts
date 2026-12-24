@@ -14,7 +14,7 @@ import { isCleared } from '@template/db';
 import type { EntitlementResourceModel } from '@template/db/generated/client/enums';
 import { lensFor } from '@template/db/lens';
 import { lensPathsThatDropId } from '@template/permissions/lens/lensPathsThatDropId';
-import { isPlainObject } from 'lodash-es';
+import { isPlainObject } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 const malformed = (detail: string) =>

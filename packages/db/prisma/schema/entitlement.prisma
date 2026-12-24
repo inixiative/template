@@ -39,6 +39,8 @@ model Entitlement {
   sourceContactId             String?                  @db.VarChar(36)
   sourceSegmentId             String?                  @db.VarChar(36)
   sourceSegmentMemberId       String?                  @db.VarChar(36)
+  sourceEmailTemplateId       String?                  @db.VarChar(36)
+  sourceEmailComponentId      String?                  @db.VarChar(36)
   sourceInquiryId             String?                  @db.VarChar(36)
   sourceFlowId                String?                  @db.VarChar(36)
   sourceAuthProviderId        String?                  @db.VarChar(36)
@@ -68,6 +70,8 @@ model Entitlement {
   sourceToken               Token?               @relation("EntitlementSource", fields: [sourceTokenId], references: [id], onDelete: SetNull)
   sourceContact             Contact?             @relation("EntitlementSource", fields: [sourceContactId], references: [id], onDelete: SetNull)
   sourceSegment             Segment?             @relation("EntitlementSource", fields: [sourceSegmentId], references: [id], onDelete: SetNull)
+  sourceEmailTemplate       EmailTemplate?       @relation("EntitlementSource", fields: [sourceEmailTemplateId], references: [id], onDelete: SetNull)
+  sourceEmailComponent      EmailComponent?      @relation("EntitlementSource", fields: [sourceEmailComponentId], references: [id], onDelete: SetNull)
   sourceSegmentMember       SegmentMember?       @relation("EntitlementSource", fields: [sourceSegmentMemberId], references: [id], onDelete: SetNull)
   sourceInquiry             Inquiry?             @relation("EntitlementSource", fields: [sourceInquiryId], references: [id], onDelete: SetNull)
   sourceFlow                Flow?                @relation("EntitlementSource", fields: [sourceFlowId], references: [id], onDelete: SetNull)
@@ -105,6 +109,8 @@ model Entitlement {
   @@index([sourceContactId])
   @@index([sourceSegmentId])
   @@index([sourceSegmentMemberId])
+  @@index([sourceEmailTemplateId])
+  @@index([sourceEmailComponentId])
   @@index([sourceInquiryId])
   @@index([sourceFlowId])
   @@index([sourceAuthProviderId])
@@ -141,6 +147,8 @@ enum EntitlementResourceModel {
   Setting
   ProjectIntegration
   IntegrationFamily
+  EmailTemplate
+  EmailComponent
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific rebac resources below

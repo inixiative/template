@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import { ContactRegistry } from '@template/shared/contact';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 import { descriptionsBySchemaFieldPath } from '#/lib/jsonSchema/descriptionsBySchemaFieldPath';
 import { toJsonSchema } from '#/lib/jsonSchema/toJsonSchema';
 import { makeController } from '#/lib/utils/makeController';

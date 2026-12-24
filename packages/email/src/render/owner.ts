@@ -5,7 +5,7 @@
  * @uses none
  */
 
-import type { EmailOwnerModel } from '@template/db/generated/client/client';
+import { EmailOwnerModel } from '@template/db/generated/client/enums';
 import {
   BIND_NAME_BY_OWNER_MODEL,
   BINDABLE_OWNER_MODELS,
@@ -18,7 +18,7 @@ import {
 } from '@template/db/registries/wherePolymorphicSideIsOneOf';
 import type { OwnerScope } from '@template/email/render/types';
 import type { EmailLensOwner } from '@template/email/rules/scopeEmailLens';
-import { keyBy, mapValues } from 'lodash-es';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
 
 export const parentOwner = (owner: EmailOwnerModel): EmailOwnerModel | null => {
   switch (owner) {
@@ -44,11 +44,19 @@ export const ownerCascade = (owner: EmailOwnerModel): EmailOwnerModel[] => {
   return chain;
 };
 
-type EmailOwnedModel = 'EmailTemplate' | 'EmailComponent';
+export type EmailOwnedModel = 'EmailTemplate' | 'EmailComponent';
+
+export const tierRequiresInheritToSpaces = (
+  parentTier: EmailOwnerModel,
+  childTier: EmailOwnerModel,
+): boolean => parentTier === 'Organization' && childTier === 'Space';
+
+export const ownerTierHasOptionalChildInheritance = (ownerModel: EmailOwnerModel): boolean =>
+  Object.values(EmailOwnerModel).some((tier) => tierRequiresInheritToSpaces(ownerModel, tier));
 
 const tierOwnerKeys = (
   model: EmailOwnedModel,
-  ctx: OwnerScope,
+  ctx: EmailOwnerRef,
   tier: EmailOwnerModel,
 ): OwnerKeys => {
   const identified = ownerKindsTheArmIdentifies(model, 'ownerModel', tier).map(({ kind }) => kind);
@@ -56,7 +64,7 @@ const tierOwnerKeys = (
   const kinds = BINDABLE_OWNER_MODELS.filter(
     (kind) => identified.includes(kind) || !carried.includes(BIND_NAME_BY_OWNER_MODEL[kind]),
   );
-  return mapValues(keyBy(kinds), (kind) =>
+  return recordFromKeys(kinds, (kind) =>
     identified.includes(kind) ? (ctx[BIND_NAME_BY_OWNER_MODEL[kind]] ?? null) : null,
   );
 };
@@ -65,13 +73,18 @@ export const ownerWhere = (
   model: EmailOwnedModel,
   ctx: OwnerScope,
   tier: EmailOwnerModel = ctx.ownerModel,
+) => ({ locale: ctx.locale, ...ownerTierWhere(model, ctx, tier) });
+
+export const ownerTierWhere = (
+  model: EmailOwnedModel,
+  ctx: EmailOwnerRef,
+  tier: EmailOwnerModel = ctx.ownerModel,
 ) => ({
-  locale: ctx.locale,
   ownerModel: tier,
   ...wherePolymorphicSideIsOneOf(model, 'ownerModel', [
     { ownerKeys: tierOwnerKeys(model, ctx, tier) },
   ]),
-  ...(tier === 'Organization' && ctx.ownerModel === 'Space' && { inheritToSpaces: true }),
+  ...(tierRequiresInheritToSpaces(tier, ctx.ownerModel) && { inheritToSpaces: true }),
 });
 
 export const fetchersPerOwnerTier = <T>(
@@ -89,10 +102,15 @@ export const fetchFirstNonEmptyResult = async <T>(
   return null;
 };
 
+export const EMAIL_OWNER_FIELDS = ['ownerModel', 'organizationId', 'spaceId', 'userId'] as const;
+
 export type EmailOwnerRef = Pick<
   OwnerScope,
   'ownerModel' | 'organizationId' | 'spaceId' | 'userId'
 >;
+
+export const ownerScopeKey = (scope: OwnerScope): string =>
+  `${scope.ownerModel}:${scope.organizationId ?? ''}:${scope.spaceId ?? ''}:${scope.userId ?? ''}:${scope.locale}`;
 
 export const ownerScopeOfRow = (row: EmailOwnerRef & { locale: string }): OwnerScope => ({
   ownerModel: row.ownerModel,

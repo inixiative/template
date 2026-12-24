@@ -5,6 +5,7 @@ import {
   sideKeyColumns,
   toModelName,
 } from '@template/db';
+import { uniq } from 'es-toolkit';
 
 type ImmutableFieldsOverride = {
   exclude?: string[];
@@ -20,7 +21,7 @@ for (const [model, config] of Object.entries(PolymorphismRegistry)) {
   const typeFields = config.axes.map((axis) => axis.field);
   const dualPolymorphismIds = dualPolymorphismIdColumns(modelName);
   const refuse = dualPolymorphismIds.length
-    ? [...new Set([...config.axes.flatMap(sideKeyColumns), ...dualPolymorphismIds])]
+    ? uniq([...config.axes.flatMap(sideKeyColumns), ...dualPolymorphismIds])
     : [];
   if (typeFields.length)
     polymorphismImmutableFields[modelName] = {

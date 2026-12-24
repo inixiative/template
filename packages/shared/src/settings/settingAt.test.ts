@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { Operator } from '@inixiative/json-rules';
+import { isEqualValue, Operator } from '@inixiative/json-rules';
 import { validateAttributeValue } from '@template/shared/attributes';
 import {
   SETTING_RESOURCE_MODELS,
@@ -9,7 +9,6 @@ import {
   settingAt,
   settingsIn,
 } from '@template/shared/settings';
-import { isEqual } from 'lodash-es';
 
 const boxes = (label: string, defaultValue: number) => ({
   valueType: 'number' as const,
@@ -137,9 +136,9 @@ describe('SETTING_TREES', () => {
         (settingOfModel) => settingOfModel.setting.key === setting.key,
       )) {
         expect(other.setting.valueType).toBe(setting.valueType);
-        expect(isEqual(other.setting.options, setting.options)).toBe(true);
-        expect(isEqual(other.setting.conditions, setting.conditions)).toBe(true);
-        expect(isEqual(other.setting.defaultValue, setting.defaultValue)).toBe(true);
+        expect(isEqualValue(other.setting.options, setting.options)).toBe(true);
+        expect(isEqualValue(other.setting.conditions, setting.conditions)).toBe(true);
+        expect(isEqualValue(other.setting.defaultValue, setting.defaultValue)).toBe(true);
       }
   });
 

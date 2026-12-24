@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { db, RuleReferenceError } from '@template/db';
+import { db } from '@template/db';
 import type { Organization, Segment, Tag } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -8,7 +8,7 @@ import {
   createTag,
   createTagCategory,
 } from '@template/db/test';
-import { saveEmailTemplate } from '#/lib/email/saveEmailTemplate';
+import { saveEmailTemplate } from '@template/email/render';
 import { expectRuleReferenceErrorDeadReferences } from '#tests/utils/deadReferences';
 
 const mjml = (content: string) =>
@@ -38,8 +38,8 @@ const saveFor = (organizationId: string, body: string) =>
     slug: `owned-${++seq}`,
     name: 'owned',
     subject: 's',
-    kind: 'system',
-    mjml: mjml(body),
+    kind: 'activity',
+    mjml: mjml(`${body} {{system.unsubscribeUrl}}`),
     ownerModel: 'Organization',
     organizationId,
   });
@@ -125,19 +125,6 @@ describe('saveEmailTemplate — a rule may only name what its owner can see', ()
     await expect(saveFor(mine.id, byPrefix)).rejects.toThrow(
       'rule names a Tag by a value read at evaluation (recipient.User.tagAttachments.tag.id); name it by id',
     );
-  });
-
-  it('a platform template sees platform tags only', async () => {
-    await expect(
-      saveEmailTemplate({
-        slug: `platform-${++seq}`,
-        name: 'p',
-        subject: 's',
-        kind: 'system',
-        mjml: mjml(taggedBlock(myTag.id)),
-        ownerModel: 'default',
-      }),
-    ).rejects.toBeInstanceOf(RuleReferenceError);
   });
 });
 

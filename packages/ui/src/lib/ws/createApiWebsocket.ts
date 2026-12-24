@@ -9,7 +9,7 @@ import { createWebSocketClient, type WSDataEvent, type WSEvent } from '@template
 import { dispatchMessage } from '@template/ui/lib/ws/dispatch';
 import { failDataStream } from '@template/ui/lib/ws/failDataStream';
 import type { MessageContext } from '@template/ui/lib/ws/messageContext';
-import { type DebouncedFunc, debounce } from 'lodash-es';
+import { type DebouncedFunction, debounce } from 'es-toolkit';
 
 export type ApiWebsocketTiming = {
   heartbeatMs: number;
@@ -74,7 +74,7 @@ export const createApiWebsocket = (
   const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const frameRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const retryAttempts = new Map<string, number>();
-  const settlers = new Map<string, DebouncedFunc<() => void>>();
+  const settlers = new Map<string, DebouncedFunction<() => void>>();
   const sentOpens = new Set<string>();
   const sentSubscribes = new Set<string>();
   const lastSeqs = new Map<string, number>();

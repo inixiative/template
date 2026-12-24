@@ -4,7 +4,6 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma
  */
-
 import { accessorOfResource, db, type HydratedRecord, hydrateMany } from '@template/db';
 import type { EntitlementEntry, Permix } from '@template/permissions';
 import {
@@ -13,7 +12,8 @@ import {
   pseudoRecordsOfEntitlement,
   schemaMap,
 } from '@template/permissions/rebac';
-import { groupBy, isPlainObject, mapValues, memoize, omit, uniq } from 'lodash-es';
+import { uniqMap } from '@template/shared/utils/uniqMap';
+import { groupBy, isPlainObject, mapValues, memoize, omit } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 const ACCESS_FIELDS = [
@@ -34,7 +34,7 @@ const withoutAccessFields = (value: unknown): unknown => {
 
 const fetchGrantAnchors = async (anchorResource: string, entries: EntitlementEntry[]) => {
   const model = accessorOfResource(anchorResource);
-  const ids = uniq(entries.map(({ anchor }) => anchor.id));
+  const ids = uniqMap(entries, ({ anchor }) => anchor.id);
   const rows = (await db
     .delegate(model)
     .findMany({ where: { id: { in: ids } } })) as HydratedRecord[];
@@ -65,7 +65,7 @@ export const validateEntitlementGrants = async (
   entries: EntitlementEntry[],
 ): Promise<void> => {
   // why: load a resource on its first valid entry so a later bad resource cannot mask a denial.
-  const byAnchorResource = groupBy(entries, 'anchor.resource');
+  const byAnchorResource = groupBy(entries, (item) => item.anchor.resource);
   const fetchAnchors = memoize((anchorResource: string) =>
     fetchGrantAnchors(anchorResource, byAnchorResource[anchorResource]),
   );

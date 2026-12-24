@@ -339,7 +339,7 @@ transaction reads through it:
   would mark its own key and wait on itself.
 
 When the transaction commits, its keys go to Redis in Lua calls that take many keys each
-(`cache/queries/publishAtCommit.ts`, sent by `publishKeys`). A marked key is
+(`packages/db/src/redis/cache/queries/publishAtCommit.ts`, sent by `publishKeys`). A marked key is
 cleared (value, write time, new generation), and a value the transaction computed is published only
 if the key's generation is still the one read before the compute. An exact clear in between, from any
 process, moves the generation, wins and leaves a miss. A key the transaction neither wrote nor computed a
@@ -519,7 +519,7 @@ const check = await fetchRollingCacheAndQueueRefreshWhenMissing(spaceStats, 'tot
   the next interval.
 - **A written value is never null or undefined**: `fetchThroughCache()` keeps null for only a minute and reads
   undefined as a miss. Write an empty value of the shape instead.
-- `rollingCacheByNameOrThrow(name)` throws for a name nothing registered; tests that define their own cache
+- `rollingCacheByName(name)` throws for a name nothing registered; tests that define their own cache
   remove it with `unregisterRollingCache`.
 
 Scheduling (root, branch and leaf jobs) is in [JOBS.md](JOBS.md#rolling-caches-root-branch-leaf).

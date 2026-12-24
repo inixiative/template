@@ -9,7 +9,7 @@ import { fieldAtPath } from '@inixiative/field-map';
 import { andWhere, orWhere } from '@inixiative/json-rules';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { isRelationOperator } from '@template/shared/bracketQuery';
-import { keys, mapValues, omit, pick } from 'lodash-es';
+import { mapValues, omit, pick } from 'es-toolkit';
 
 const BOOLEAN_KEYS = new Set(['AND', 'OR', 'NOT']);
 
@@ -27,7 +27,7 @@ const merge = (
   if (clauses.length !== 1) return andWhere([node, ...clauses]);
 
   const [clause] = clauses;
-  const conflicts = keys(clause).filter(
+  const conflicts = Object.keys(clause).filter(
     (key) => node[key] !== undefined && node[key] !== clause[key],
   );
   if (!conflicts.length) return { ...node, ...clause };
@@ -87,7 +87,7 @@ const hop = (
   value: Record<string, unknown>,
   scopeAt: NodeScope,
 ): Record<string, unknown> => {
-  if (!keys(value).some(isRelationOperator)) {
+  if (!Object.keys(value).some(isRelationOperator)) {
     return field.isList ? value : scopeNode(ctx, value, scopeAt);
   }
   const out: Record<string, unknown> = mapValues(value, (opValue, op) => {

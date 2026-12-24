@@ -14,7 +14,7 @@ import {
 } from '@template/db/test';
 import type { BuildOverrides, ModelOf } from '@template/db/test/factoryTypes';
 
-test('built parents supply carried keys through multiple levels without a stored record', async () => {
+test('built parents supply ancestor owner keys through multiple levels without a stored record', async () => {
   const { entity: membership } = await buildOrganizationUser();
   const { organizationId, userId } = membership;
   const { entity: integration } = await buildIntegration({
@@ -46,7 +46,7 @@ test('built parents supply carried keys through multiple levels without a stored
   });
 });
 
-test('an ID alone or an unrelated parent cannot supply carried keys', async () => {
+test('an ID alone or an unrelated parent cannot supply ancestor owner keys', async () => {
   const { entity: integration } = await buildIntegration({
     ownerModel: 'Organization',
     organizationId: 'first',
@@ -56,7 +56,7 @@ test('an ID alone or an unrelated parent cannot supply carried keys', async () =
   await expect(buildToken(options, { integration })).rejects.toThrow('matching Integration');
 });
 
-test('source and target carry keys from their own parent even when both point to integrations', async () => {
+test('source and target receive ancestor owner keys from their own parent even when both point to integrations', async () => {
   const { entity: sourceIntegration } = await buildIntegration({
     ownerModel: 'User',
     userId: 'person',

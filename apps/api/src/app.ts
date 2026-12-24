@@ -4,6 +4,7 @@
  * @uses primitive:routeTemplates
  */
 import { OpenAPIHono } from '@hono/zod-openapi';
+import { once } from 'es-toolkit';
 import { registerSecuritySchemes } from '#/lib/auth/securitySchemes';
 import { validationDefaultHook } from '#/lib/openapi/validationDefaultHook';
 import { errorHandlerMiddleware } from '#/middleware/error/errorHandlerMiddleware';
@@ -31,11 +32,18 @@ app.route('/', routes);
 
 // OpenAPI
 registerSecuritySchemes(app);
-app.doc31('/openapi/docs', {
-  openapi: '3.1.0',
-  info: { title: `${process.env.PROJECT_NAME ?? 'Template'} API`, version: '0.1.0' },
-  tags: Object.values(OpenApiTags).map((name) => ({ name })),
-});
+export const openApiDocumentJson = once(() =>
+  JSON.stringify(
+    app.getOpenAPI31Document({
+      openapi: '3.1.0',
+      info: { title: `${process.env.PROJECT_NAME ?? 'Template'} API`, version: '0.1.0' },
+      tags: Object.values(OpenApiTags).map((name) => ({ name })),
+    }),
+  ),
+);
+app.get('/openapi/docs', (c) =>
+  c.body(openApiDocumentJson(), 200, { 'Content-Type': 'application/json' }),
+);
 
 // Not found (must be last)
 app.notFound(notFoundHandlerMiddleware);

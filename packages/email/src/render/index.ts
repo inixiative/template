@@ -23,7 +23,18 @@ export {
   expandComponentTagsWithFetcher,
   type FetchComponents,
 } from './expandComponentTags';
+export { fetchComponentResolutionOfTemplate } from './fetchComponentResolutionOfTemplate';
 export { fetchComponentsThroughOwnerCascade } from './fetchComponentsThroughOwnerCascade';
+export {
+  type EmailComponentDeleteImpact,
+  fetchEmailComponentDeleteImpact,
+} from './fetchEmailComponentDeleteImpact';
+export {
+  type EmailTemplateDeleteImpact,
+  fetchEmailTemplateDeleteImpact,
+} from './fetchEmailTemplateDeleteImpact';
+export { fetchEmailTemplatesResolvingComponents } from './fetchEmailTemplatesResolvingComponents';
+export { fetchExistingTargetsOfComposedTemplate } from './fetchExistingTargetsOfComposedTemplate';
 export { fetchMissingComponentSlugs } from './fetchMissingComponentSlugs';
 export {
   fetchComponentThroughOwnerCascade,
@@ -34,9 +45,12 @@ export {
 export {
   hydrateEmailComponentTags,
   hydrateEmailComponentTagsFromOwnerCascade,
+  makeOwnerCascadeHydrateBodyResolver,
   type ResolveHydrateBodies,
 } from './hydrateEmailComponentTags';
+export { hydrateEmailRow, hydrateEmailRows } from './hydrateEmailRows';
 export { type InterpolateOptions, interpolate, type Variables } from './interpolate';
+export { isPlatformEmailOwnerModel } from './isPlatformEmailOwnerModel';
 export { EACH_MAX_DEPTH, EACH_MAX_ELEMENTS } from './limits';
 export {
   type ComponentNode,
@@ -51,11 +65,17 @@ export {
   emailLensOwnerOf,
   fetchersPerOwnerTier,
   ownerCascade,
+  ownerScopeKey,
   ownerScopeOfRow,
   ownerWhere,
   parentOwner,
 } from './owner';
+export { ownerCascadeWhere } from './ownerCascadeWhere';
 export { parseBlocks } from './parseBlocks';
+export {
+  PLATFORM_EMAIL_OWNER_MODELS,
+  type PlatformEmailOwnerModel,
+} from './platformEmailOwnerModels';
 export { recomputeAndStoreMissingComponentSlugs } from './recomputeAndStoreMissingComponentSlugs';
 export { sanitizeSubject } from './sanitizeSubject';
 export {
@@ -65,8 +85,15 @@ export {
   type SaveTemplateOptions,
   type SaveTemplateResult,
   saveEmailTemplate,
+  validateEmailTemplateSave,
 } from './save';
 export { saveComponents } from './saveComponents';
+export {
+  type SaveComponentInput,
+  type SaveComponentOptions,
+  type SaveComponentResult,
+  saveEmailComponent,
+} from './saveEmailComponent';
 export { SYSTEM_TOKENS, type SystemToken, type SystemTokenName } from './systemTokens';
 export {
   type EmailModel,

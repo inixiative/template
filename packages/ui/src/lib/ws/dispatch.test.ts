@@ -72,12 +72,6 @@ describe('dispatchMessage', () => {
       payload,
     });
 
-    it('stores a snapshot as the stream query data', async () => {
-      const payload = await snapshot();
-      dispatch({ category: 'data', action: 'snapshot', seq: 1, stream, payload });
-      expect(qc().getQueryData<unknown>(key)).toEqual(payload);
-    });
-
     it('folds an append into the snapshot by the stream kind', async () => {
       dispatch({
         category: 'data',

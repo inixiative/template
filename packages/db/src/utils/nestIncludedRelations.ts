@@ -8,23 +8,25 @@ import { polymorphicAxisOfRelation } from '@template/db/registries/polymorphicAx
 import type { PolymorphicModel } from '@template/db/registries/polymorphicSchemaTypes';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { type ModelRelation, relationsOfModel } from '@template/db/utils/prismaMapRelations';
-import { castArray, every, groupBy, has, isArray, isPlainObject, values } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { groupBy, isPlainObject } from 'es-toolkit';
 
 type Row = Record<string, unknown>;
 
 const references = (row: Row, key: Readonly<Record<string, string>>, target: Row) =>
-  every(
-    key,
-    (localField, targetField) => row[localField] != null && row[localField] === target[targetField],
+  Object.entries(key).every(
+    ([targetField, localField]) =>
+      row[localField] != null && row[localField] === target[targetField],
   );
 
 // A requester can own the target token. Equal IDs must not link opposite sides.
 const relationsBySide = (model: PolymorphicModel) =>
-  values(
+  Object.values(
     groupBy(
       relationsOfModel(model),
       ({ field, targetModel, foreignKey }) =>
-        polymorphicAxisOfRelation(model, targetModel, values(foreignKey))?.field ?? field,
+        polymorphicAxisOfRelation(model, targetModel, Object.values(foreignKey ?? {}))?.field ??
+        field,
     ),
   );
 
@@ -45,7 +47,7 @@ const nestOnSide = (record: Row, relations: ModelRelation[]) => {
 
   for (const { model, row } of included) {
     for (const { field, targetModel, foreignKey } of relationsOfModel(model)) {
-      if (!foreignKey || has(row, field)) continue;
+      if (!foreignKey || Object.hasOwn(row, field)) continue;
       const match = included.find(
         (candidate) =>
           candidate.model === targetModel &&
@@ -69,5 +71,5 @@ export const nestIncludedRelations = <T extends Row | readonly Row[]>(
     for (const side of sides) nestOnSide(copy, side);
     return copy;
   });
-  return (isArray(input) ? nested : nested[0]) as T;
+  return (Array.isArray(input) ? nested : nested[0]) as T;
 };

@@ -6,7 +6,7 @@
  */
 import type { Prisma } from '@template/db';
 import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
-import { uniqBy } from 'lodash-es';
+import { uniqBy } from 'es-toolkit';
 
 export type SpaceKeyColumns = { spaceField: string; organizationField: string };
 

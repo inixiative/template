@@ -16,6 +16,8 @@ import {
 } from '@template/permissions/rebac';
 import { scopedTenantPermissionRules } from '@template/permissions/rebac/scopedTenantPermissionRules';
 import { LogScope, log } from '@template/shared/logger';
+import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
+import { isEmptyObject } from 'es-toolkit';
 import type { Context } from 'hono';
 import { pseudoRecordOfSubmodel } from '#/lib/permissions/pseudoRecordOfSubmodel';
 import { fetchDistinctRowRuleShapes } from '#/lib/prisma/admittedRecords/fetchDistinctRowRuleShapes';
@@ -46,8 +48,7 @@ export const fetchAdmittedRecordsWhere = async (
   const permix = c.get('permix');
   const rootModelName = toModelName(model);
   const rootResource = resourceOfModel(rootModelName);
-  const rootWhere =
-    options?.rootWhere && Object.keys(options.rootWhere).length > 0 ? options.rootWhere : undefined;
+  const rootWhere = undefinedIfEmpty(options?.rootWhere);
 
   let additionalRules: AdditionalRules | undefined;
   let rowRuleShapes: Record<string, readonly Record<string, ActionRule>[]> | undefined;
@@ -77,7 +78,7 @@ export const fetchAdmittedRecordsWhere = async (
           );
         },
       });
-      if (Object.keys(scopedRules).length > 0) additionalRules = scopedRules;
+      if (!isEmptyObject(scopedRules)) additionalRules = scopedRules;
     }
   }
 

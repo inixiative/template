@@ -77,14 +77,13 @@ describe('IntegrationsPage', () => {
   });
 
   it("links a family member to its family's settings page, and leaves the rest unlinked", async () => {
-    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
-      await buildUserScenario(),
-    );
+    const actor = await buildOrganizationScenario();
+    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(actor);
 
     const integrationFamilyId = '0195f7a2-0000-7000-8000-00000000f001';
-    integrationsByOwner.User = [
-      { ...(await buildIntegration('Drive', 'drive')), integrationFamilyId },
-      await buildIntegration('Team chat', 'slack'),
+    integrationsByOwner.Organization = [
+      await buildIntegration('Drive', 'drive', 'Organization', integrationFamilyId),
+      await buildIntegration('Team chat', 'slack', 'Organization'),
     ];
     await showPage(async () => {
       const navigate = watchNavigation();
@@ -92,9 +91,10 @@ describe('IntegrationsPage', () => {
 
       expect(screen.queryByRole('button', { name: 'Family settings for Team chat' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Family settings for Drive' }));
-      expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({ to: `/settings/integrations/families/${integrationFamilyId}` }),
-      );
+      expect(navigate).toHaveBeenCalledWith({
+        to: `/settings/integrations/families/${integrationFamilyId}`,
+        search: { org: actor.organizationId },
+      });
     });
   });
 
@@ -246,7 +246,12 @@ describe('IntegrationsPage', () => {
   });
 
   it('batches linked project counts, shows total beyond pageSize, and navigates to project integrations', async () => {
-    const actor = await buildUserScenario();
+    const actor = await buildSpaceScenario({ space: 'owner' });
+    const space = {
+      ownerModel: 'Space',
+      organizationId: actor.organizationId,
+      spaceId: actor.spaceId,
+    } as const;
     const {
       showPage,
       buildIntegration,
@@ -254,10 +259,10 @@ describe('IntegrationsPage', () => {
       storedProjectIntegrations,
       batchRequests,
     } = makeIntegrationsPageScenario(actor);
-    const github = await buildIntegration('Acme GitHub', 'githubOrganization');
-    integrationsByOwner.User = [github, await buildIntegration('Acme Slack', 'slack')];
+    const github = await buildIntegration('Acme GitHub', 'githubOrganization', 'Space');
+    integrationsByOwner.Space = [github, await buildIntegration('Acme Slack', 'slack', 'Space')];
     const buildLink = async (name: string) => {
-      const project = await buildProjectRecord(name, { ownerModel: 'User', userId: actor.me.id });
+      const project = await buildProjectRecord(name, space);
       const { entity } = await buildProjectIntegration({
         projectId: project.id,
         integrationId: github.id,
@@ -280,9 +285,10 @@ describe('IntegrationsPage', () => {
       fireEvent.click(countButton);
       expect(await screen.findByText('Showing first 2 of 120')).toBeTruthy();
       fireEvent.click(await screen.findByRole('button', { name: 'Alpha' }));
-      expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({ to: `/projects/${alpha.projectId}/integrations` }),
-      );
+      expect(navigate).toHaveBeenCalledWith({
+        to: `/projects/${alpha.projectId}/integrations`,
+        search: { org: actor.organizationId, space: actor.spaceId },
+      });
     });
   });
 
@@ -313,7 +319,6 @@ describe('IntegrationsPage', () => {
         expect(within(providerItem('notion')).getByText('Notion')).toBeTruthy();
       },
       {
-        createFor: 'User',
         providerFitsOwner: (provider) =>
           ['slack', 'linear', 'notion', 'jira', 'drive', 'confluence'].includes(provider),
       },
@@ -365,7 +370,8 @@ describe('IntegrationsPage', () => {
 
   describe('a family product', () => {
     it('sends you to set up a family when the owner has none of its key', async () => {
-      const { showPage } = makeIntegrationsPageScenario(await buildUserScenario());
+      const actor = await buildOrganizationScenario();
+      const { showPage } = makeIntegrationsPageScenario(actor);
 
       await showPage(async () => {
         const navigate = watchNavigation();
@@ -373,30 +379,28 @@ describe('IntegrationsPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Set up a Google family' }));
         expect(screen.queryByLabelText('Integration name')).toBeNull();
-        expect(navigate).toHaveBeenCalledWith(
-          expect.objectContaining({ to: '/settings/integrations/families' }),
-        );
+        expect(navigate).toHaveBeenCalledWith({
+          to: '/settings/integrations/families',
+          search: { org: actor.organizationId },
+        });
       });
     });
 
     it('submits Jira without selecting a family', async () => {
       const { showPage, requests } = makeIntegrationsPageScenario(await buildUserScenario());
-      await showPage(
-        async () => {
-          fireEvent.click(screen.getByRole('button', { name: 'Connect Jira' }));
-          fireEvent.change(await screen.findByLabelText('Integration name'), {
-            target: { value: 'Tickets' },
-          });
-          expect(screen.queryByRole('button', { name: /Set up a/ })).toBeNull();
-          fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-          await waitFor(() =>
-            expect(requests.find((request) => request.method === 'POST')).toMatchObject({
-              body: { name: 'Tickets', provider: 'jira' },
-            }),
-          );
-        },
-        { createFor: 'User' },
-      );
+      await showPage(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Connect Jira' }));
+        fireEvent.change(await screen.findByLabelText('Integration name'), {
+          target: { value: 'Tickets' },
+        });
+        expect(screen.queryByRole('button', { name: /Set up a/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        await waitFor(() =>
+          expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+            body: { name: 'Tickets', provider: 'jira' },
+          }),
+        );
+      });
     });
 
     it("joins the owner's only family of its key without asking", async () => {
@@ -404,24 +408,22 @@ describe('IntegrationsPage', () => {
         await buildUserScenario(),
       );
       const google = await addFamily('google');
+      await addFamily('github');
 
-      await showPage(
-        async () => {
-          fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
-          await waitFor(() => expect(screen.getByLabelText('Integration name')).toBeTruthy());
-          expect(screen.queryByLabelText('Family')).toBeNull();
-          fireEvent.change(screen.getByLabelText('Integration name'), {
-            target: { value: 'Docs' },
-          });
-          fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-          await waitFor(() =>
-            expect(requests.find((request) => request.method === 'POST')).toMatchObject({
-              body: { name: 'Docs', provider: 'drive', integrationFamilyId: google.id },
-            }),
-          );
-        },
-        { createFor: 'User' },
-      );
+      await showPage(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
+        await waitFor(() => expect(screen.getByLabelText('Integration name')).toBeTruthy());
+        expect(screen.queryByLabelText('Family')).toBeNull();
+        fireEvent.change(screen.getByLabelText('Integration name'), {
+          target: { value: 'Docs' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        await waitFor(() =>
+          expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+            body: { name: 'Docs', provider: 'drive', integrationFamilyId: google.id },
+          }),
+        );
+      });
     });
 
     it('connects with the organization family when the actor also has a personal one', async () => {
@@ -429,24 +431,21 @@ describe('IntegrationsPage', () => {
       const { showPage, requests, addFamily } = makeIntegrationsPageScenario(actor);
       await addFamily('google');
       const team = await addFamily('google', 'Organization');
-      await showPage(
-        async () => {
-          fireEvent.click(
-            ownerSection('tenant').getByRole('button', { name: 'Connect Google Drive' }),
-          );
-          fireEvent.change(await screen.findByLabelText('Integration name'), {
-            target: { value: 'Team drive' },
-          });
-          fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-          await waitFor(() =>
-            expect(requests.find((request) => request.method === 'POST')).toMatchObject({
-              path: `/api/v1/organization/${actor.organizationId}/integrations`,
-              body: { integrationFamilyId: team.id },
-            }),
-          );
-        },
-        { createFor: 'Organization' },
-      );
+      await showPage(async () => {
+        fireEvent.click(
+          ownerSection('tenant').getByRole('button', { name: 'Connect Google Drive' }),
+        );
+        fireEvent.change(await screen.findByLabelText('Integration name'), {
+          target: { value: 'Team drive' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        await waitFor(() =>
+          expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+            path: `/api/v1/organization/${actor.organizationId}/integrations`,
+            body: { integrationFamilyId: team.id },
+          }),
+        );
+      });
     });
 
     it('asks which family when the owner has several of its key', async () => {
@@ -456,86 +455,75 @@ describe('IntegrationsPage', () => {
       await addFamily('github');
       const second = await addFamily('github');
 
-      await showPage(
-        async () => {
-          fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
-          fireEvent.change(await screen.findByLabelText('Integration name'), {
-            target: { value: 'Acme' },
-          });
-          expect(screen.getByRole('button', { name: 'Connect' }).hasAttribute('disabled')).toBe(
-            true,
-          );
-          expect(screen.getByRole('option', { name: `${second.name} (GitHub)` })).toBeTruthy();
-          fireEvent.change(screen.getByLabelText('Family'), { target: { value: second.id } });
-          fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-          await waitFor(() =>
-            expect(requests.find((request) => request.method === 'POST')).toMatchObject({
-              body: {
-                name: 'Acme',
-                provider: 'githubOrganization',
-                integrationFamilyId: second.id,
-              },
-            }),
-          );
-        },
-        { createFor: 'User' },
-      );
+      await showPage(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
+        fireEvent.change(await screen.findByLabelText('Integration name'), {
+          target: { value: 'Acme' },
+        });
+        expect(screen.getByRole('button', { name: 'Connect' }).hasAttribute('disabled')).toBe(true);
+        expect(screen.getByRole('option', { name: `${second.name} (GitHub)` })).toBeTruthy();
+        fireEvent.change(screen.getByLabelText('Family'), { target: { value: second.id } });
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        await waitFor(() =>
+          expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+            body: {
+              name: 'Acme',
+              provider: 'githubOrganization',
+              integrationFamilyId: second.id,
+            },
+          }),
+        );
+      });
     });
   });
 
   it("connect opens the provider's create flow and lists the new integration under it", async () => {
     const { showPage, requests } = makeIntegrationsPageScenario(await buildUserScenario());
-    await showPage(
-      async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Connect Slack' }));
-        await screen.findByText('Connect Slack');
-        fireEvent.change(screen.getByLabelText('Integration name'), {
-          target: { value: 'Support workspace' },
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await showPage(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Slack' }));
+      await screen.findByText('Connect Slack');
+      fireEvent.change(screen.getByLabelText('Integration name'), {
+        target: { value: 'Support workspace' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
-        await waitFor(() =>
-          expect(within(providerItem('slack')).getByText('Support workspace')).toBeTruthy(),
-        );
-        expect(requests.find((request) => request.method === 'POST')).toEqual({
-          method: 'POST',
-          path: '/api/v1/me/integrations',
-          body: { name: 'Support workspace', provider: 'slack' },
-        });
-        await waitFor(() =>
-          expect(within(providerItem('slack')).getByText('Connected')).toBeTruthy(),
-        );
-      },
-      { createFor: 'User' },
-    );
+      await waitFor(() =>
+        expect(within(providerItem('slack')).getByText('Support workspace')).toBeTruthy(),
+      );
+      expect(requests.find((request) => request.method === 'POST')).toEqual({
+        method: 'POST',
+        path: '/api/v1/me/integrations',
+        body: { name: 'Support workspace', provider: 'slack' },
+      });
+      await waitFor(() =>
+        expect(within(providerItem('slack')).getByText('Connected')).toBeTruthy(),
+      );
+    });
   });
 
   it('always shows the Custom card, and Add custom creates an integration without a provider', async () => {
     const { showPage, requests } = makeIntegrationsPageScenario(await buildUserScenario());
-    await showPage(
-      async () => {
-        const custom = within(providerItem('custom'));
-        expect(custom.getByText('Custom')).toBeTruthy();
-        expect(custom.queryByTestId('integration-row')).toBeNull();
+    await showPage(async () => {
+      const custom = within(providerItem('custom'));
+      expect(custom.getByText('Custom')).toBeTruthy();
+      expect(custom.queryByTestId('integration-row')).toBeNull();
 
-        fireEvent.click(custom.getByRole('button', { name: 'Add custom' }));
-        await screen.findByText('Add custom integration');
-        fireEvent.change(screen.getByLabelText('Integration name'), {
-          target: { value: 'Internal webhook' },
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+      fireEvent.click(custom.getByRole('button', { name: 'Add custom' }));
+      await screen.findByText('Add custom integration');
+      fireEvent.change(screen.getByLabelText('Integration name'), {
+        target: { value: 'Internal webhook' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-        await waitFor(() =>
-          expect(within(providerItem('custom')).getByText('Internal webhook')).toBeTruthy(),
-        );
-        expect(requests.find((request) => request.method === 'POST')).toEqual({
-          method: 'POST',
-          path: '/api/v1/me/integrations',
-          body: { name: 'Internal webhook', provider: null },
-        });
-      },
-      { createFor: 'User' },
-    );
+      await waitFor(() =>
+        expect(within(providerItem('custom')).getByText('Internal webhook')).toBeTruthy(),
+      );
+      expect(requests.find((request) => request.method === 'POST')).toEqual({
+        method: 'POST',
+        path: '/api/v1/me/integrations',
+        body: { name: 'Internal webhook', provider: null },
+      });
+    });
   });
 
   it("a provider's own connect flow replaces the generic one and refreshes the list", async () => {
@@ -570,47 +558,41 @@ describe('IntegrationsPage', () => {
     const actor = await buildOrganizationScenario('owner');
     const organization = actor.me.organizations[0];
     const { showPage, requests } = makeIntegrationsPageScenario(actor);
-    await showPage(
-      async () => {
-        fireEvent.click(ownerSection('tenant').getByRole('button', { name: 'Connect Linear' }));
-        fireEvent.change(screen.getByLabelText('Integration name'), {
-          target: { value: 'Product' },
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await showPage(async () => {
+      fireEvent.click(ownerSection('tenant').getByRole('button', { name: 'Connect Linear' }));
+      fireEvent.change(screen.getByLabelText('Integration name'), {
+        target: { value: 'Product' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
-        await waitFor(() =>
-          expect(
-            within(providerItem('linear', sectionElement('tenant'))).getByText('Product'),
-          ).toBeTruthy(),
-        );
-        expect(requests.find((request) => request.method === 'POST')?.path).toBe(
-          `/api/v1/organization/${organization.id}/integrations`,
-        );
-      },
-      { createFor: 'Organization' },
-    );
+      await waitFor(() =>
+        expect(
+          within(providerItem('linear', sectionElement('tenant'))).getByText('Product'),
+        ).toBeTruthy(),
+      );
+      expect(requests.find((request) => request.method === 'POST')?.path).toBe(
+        `/api/v1/organization/${organization.id}/integrations`,
+      );
+    });
   });
 
   it('deletes an integration from under its provider', async () => {
     const { showPage, buildIntegration, integrationsByOwner, requests } =
       makeIntegrationsPageScenario(await buildUserScenario());
     integrationsByOwner.User = [await buildIntegration('Old chat', 'slack')];
-    await showPage(
-      async () => {
-        await screen.findByText('Old chat');
+    await showPage(async () => {
+      await screen.findByText('Old chat');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Delete Old chat' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Old chat' }));
 
-        await waitForElementToBeRemoved(() => screen.queryByText('Old chat'));
-        await waitFor(() =>
-          expect(within(providerItem('slack')).getByText('Not connected')).toBeTruthy(),
-        );
-        const deleted = requests.filter((request) => request.method === 'DELETE');
-        expect(deleted).toHaveLength(1);
-        expect(deleted[0]?.path).toMatch(/^\/api\/v1\/integration\//);
-      },
-      { deleteId: integrationsByOwner.User[0].id },
-    );
+      await waitForElementToBeRemoved(() => screen.queryByText('Old chat'));
+      await waitFor(() =>
+        expect(within(providerItem('slack')).getByText('Not connected')).toBeTruthy(),
+      );
+      const deleted = requests.filter((request) => request.method === 'DELETE');
+      expect(deleted).toHaveLength(1);
+      expect(deleted[0]?.path).toMatch(/^\/api\/v1\/integration\//);
+    });
   });
 
   it('opens a connect section from its link', async () => {
@@ -630,7 +612,7 @@ describe('IntegrationsPage', () => {
           }),
         );
       },
-      { hash: '#connect-slack', createFor: 'User' },
+      { hash: '#connect-slack' },
     );
   });
 
@@ -746,7 +728,6 @@ describe('IntegrationsPage', () => {
       },
       {
         hash: '#member-connect-linear',
-        createFor: 'OrganizationUser',
         providerFitsOwner: (_provider, ownerModel) => {
           seenOwnerModels.add(ownerModel);
           return true;
@@ -767,7 +748,7 @@ describe('IntegrationsPage', () => {
           ),
         );
       },
-      { hash: '#connect-linear', createFor: 'Organization' },
+      { hash: '#connect-linear' },
     );
   });
 
@@ -812,6 +793,38 @@ describe('IntegrationsPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
         const action = await screen.findByRole('button', { name: 'Stateful flow (0)' });
         fireEvent.click(action);
+        expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
+      },
+      { connectFlows: { githubOrganization: StatefulConnectFlow } },
+    );
+  });
+
+  it('keeps an open connect flow and its state when the list gains that provider', async () => {
+    const { showPage, buildIntegration, integrationsByOwner } = makeIntegrationsPageScenario(
+      await buildUserScenario(),
+    );
+    const StatefulConnectFlow = () => {
+      const [clicks, setClicks] = useState(0);
+      return (
+        <button type="button" onClick={() => setClicks((count) => count + 1)}>
+          Stateful flow ({clicks})
+        </button>
+      );
+    };
+    await showPage(
+      async ({ client, routes }) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub organization' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Stateful flow (0)' }));
+
+        integrationsByOwner.User = [await buildIntegration('Mid sign-in', 'githubOrganization')];
+        await client.invalidateQueries();
+        await screen.findByText('Mid sign-in');
+        expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
+
+        routes['GET /api/v1/me/integrations'] = () =>
+          Response.json({ error: 'INTERNAL' }, { status: 500 });
+        await client.invalidateQueries();
+        await screen.findByText('Integrations could not be loaded.');
         expect(screen.getByRole('button', { name: 'Stateful flow (1)' })).toBeTruthy();
       },
       { connectFlows: { githubOrganization: StatefulConnectFlow } },

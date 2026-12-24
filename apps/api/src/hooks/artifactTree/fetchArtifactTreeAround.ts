@@ -5,6 +5,7 @@
  * @uses infrastructure:prisma
  */
 import { db, type Prisma } from '@template/db';
+import { indexBy } from '@template/shared/utils/indexBy';
 
 const artifactWithTreeEdges = {
   include: { artifactPlacementsAsArtifact: true, artifactPermissions: true },
@@ -37,7 +38,7 @@ export const fetchArtifactTreeAround = async (descendantIds: string[]): Promise<
     where: { id: { in: descendantIds } },
     ...artifactWithTreeEdges,
   });
-  const artifacts = new Map(rows.map((row) => [row.id, row]));
+  const artifacts = indexBy(rows, (row) => row.id);
 
   const externalParentIds = new Set<string>();
   for (const node of artifacts.values()) {
@@ -56,6 +57,6 @@ export const fetchArtifactTreeAround = async (descendantIds: string[]): Promise<
 
   return {
     artifacts,
-    externalParents: new Map(parents.map((parent) => [parent.id, parent])),
+    externalParents: indexBy(parents, (parent) => parent.id),
   };
 };

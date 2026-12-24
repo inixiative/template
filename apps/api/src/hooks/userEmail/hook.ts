@@ -6,7 +6,7 @@
  */
 import { type HookOptions, HookTiming, registerDbHook } from '@template/db';
 import { emailAddressSchema } from '@template/shared/contact';
-import { isPlainObject } from 'lodash-es';
+import { isPlainObject } from 'es-toolkit';
 import { rowsBeingWritten, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 

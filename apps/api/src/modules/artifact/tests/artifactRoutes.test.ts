@@ -207,6 +207,22 @@ describe('artifact routes', () => {
     const edge = await placeDraftsInShared();
     expect(edge.readAccess).toBe('inherit');
     expect(edge.operateAccess).toBe('inherit');
+
+    expect((await place(memberFetch, shared, drafts)).status).toBe(403);
+
+    const viewed = await createFolder(
+      adminFetch,
+      `/api/v1/organization/${organization.id}/artifacts`,
+    );
+    const grant = await adminFetch(
+      post(`/api/v1/artifact/${viewed.id}/artifactPermissions`, {
+        granteeModel: 'User',
+        granteeUserId: member.id,
+        role: 'viewer',
+      }),
+    );
+    expect(grant.status).toBe(201);
+    expect((await place(memberFetch, drafts, viewed)).status).toBe(403);
   });
 
   it("a viewer-role token cannot use its user's owner grant", async () => {
@@ -239,29 +255,6 @@ describe('artifact routes', () => {
     ).toBe('viewer');
     expect((await place(tokenFetch, personalOwned, shared)).status).toBe(403);
     expect((await tokenFetch(get(`/api/v1/artifact/${drafts.id}`))).status).toBe(403);
-  });
-
-  it('placing a private item inside a private folder keeps effectiveReadAccess private even when also placed privately in a public folder', async () => {
-    const group = await createFolder(
-      adminFetch,
-      `/api/v1/organization/${organization.id}/artifacts`,
-      { readAccess: 'public' },
-    );
-    const secret = await createFolder(
-      adminFetch,
-      `/api/v1/organization/${organization.id}/artifacts`,
-      {
-        containerArtifactId: group.id,
-        readAccess: 'private',
-      },
-    );
-    const other = await createFolder(
-      adminFetch,
-      `/api/v1/organization/${organization.id}/artifacts`,
-    );
-    expect((await place(adminFetch, secret, other)).status).toBe(201);
-    const after = await db.artifact.findUniqueOrThrow({ where: { id: secret.id } });
-    expect(after.effectiveReadAccess).toBe('private');
   });
 
   it("a space-scoped token does not reach its user's personal artifacts", async () => {
@@ -298,9 +291,6 @@ describe('artifact routes', () => {
   });
 
   it('refuses a same-owner edge or placement visibility update when the caller lacks manage on the artifact', async () => {
-    // member has operate (member) on shared and admin (manage) on drafts -> cannot place shared into drafts
-    expect((await place(memberFetch, shared, drafts)).status).toBe(403);
-
     // Privilege escalation regression: member has viewer on secretDoc and admin on drafts -> cannot place or PATCH secretDoc in drafts
     const secretDoc = await createFolder(
       adminFetch,
@@ -462,7 +452,7 @@ describe('artifact routes', () => {
     expect((await place(adminFetch, sub[0]!, top[top.length - 1]!)).status).toBe(422);
     // 30 + 20 = 50 non-root levels (== ARTIFACT_MAX_DEPTH) succeeds
     expect((await place(adminFetch, sub[1]!, top[top.length - 1]!)).status).toBe(201);
-  }, 15_000);
+  });
 
   it('answers 403 when the caller cannot access the container', async () => {
     const own = await createFolder(outsiderFetch, '/api/v1/me/artifacts');
@@ -498,6 +488,10 @@ describe('artifact routes', () => {
     expect((await memberFetch(get(`/api/v1/artifact/${personal.id}`))).status).toBe(403);
     const after = await db.artifact.findUniqueOrThrow({ where: { id: personal.id } });
     expect(after.effectiveReadAccess).toBe('private');
+    const ancestor = await db.artifactAncestor.findFirstOrThrow({
+      where: { artifactId: personal.id, ancestorArtifactId: orgPublic.id },
+    });
+    expect(ancestor.inherits).toBe(false);
     expect((await outsiderFetch(del(`/api/v1/artifactPermission/${grant.data.id}`))).status).toBe(
       204,
     );
@@ -1593,7 +1587,7 @@ describe('artifact routes', () => {
       await adminFetch(patch(`/api/v1/artifactPermission/${versionGrant.id}`, { fromVersion: 2 })),
     );
     expect(lowered.data.fromVersion).toBe(2);
-  }, 15_000);
+  });
 
   it('ReadAccess/OperateAccess split: operateAccess tenant, private+tenant access, User+tenant 422, PATCH empty body 422, and entitlement-only /me lists', async () => {
     const viewerSeat = await createOrganizationUser({ role: 'viewer' }, { organization });
@@ -1825,5 +1819,5 @@ describe('artifact routes', () => {
     const mePlacementsResp = await entUserTokenFetch(get('/api/v1/me/artifactPlacements'));
     expect(mePlacementsResp.status).toBe(200);
     expect((await parseSuccessBody<ArtifactPlacement[]>(mePlacementsResp)).data).toEqual([]);
-  }, 15_000);
+  });
 });

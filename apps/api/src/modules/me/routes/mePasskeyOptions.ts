@@ -6,7 +6,6 @@
  */
 import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
-import { requireRecentTwoFactorMiddleware } from '#/middleware/auth/requireRecentTwoFactorMiddleware';
 import { credentialChangeRateLimit } from '#/middleware/rateLimit/credentialChangeRateLimit';
 import { twoFactorRateLimit } from '#/middleware/rateLimit/twoFactorRateLimit';
 import {
@@ -25,7 +24,7 @@ export const mePasskeyOptionsRoute = actionRoute({
   responseSchema: webAuthnOptionsResponseSchema,
   permission: UserAction.manageTwoFactor,
   rateLimits: [credentialChangeRateLimit, twoFactorRateLimit],
-  middleware: [requireRecentTwoFactorMiddleware()],
+  requireRecentTwoFactor: true,
   description: 'Generates WebAuthn registration options for adding a new passkey.',
   tags: [OpenApiTags.me, OpenApiTags.twoFactor],
 });

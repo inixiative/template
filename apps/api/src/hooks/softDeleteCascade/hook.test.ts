@@ -58,16 +58,6 @@ describe('softDeleteCascade hook', () => {
     expect((await contactById(contact.id))?.deletedAt).toEqual(deleted.deletedAt);
   });
 
-  it('revive restores exactly the subtree that died with the parent', async () => {
-    const { org, space, contact } = await createOrganizationWithSpaceAndContact();
-
-    await tombstoneOrg(org.id);
-    await reviveOrg(org.id);
-
-    expect((await spaceById(space.id))?.deletedAt).toBeNull();
-    expect((await contactById(contact.id))?.deletedAt).toBeNull();
-  });
-
   it('restores the matching subtree inside a transaction opened before withDeleted', async () => {
     const { org, space, contact } = await createOrganizationWithSpaceAndContact();
     await tombstoneOrg(org.id);

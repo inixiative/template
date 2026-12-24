@@ -14,7 +14,7 @@ import {
   type HookOptions,
   HookTiming,
 } from '@template/db/extensions/hookRegistry';
-import { openTransactionForPrismaQueryOrThrow } from '@template/db/extensions/transactionRegistry';
+import { openTransactionForPrismaQuery } from '@template/db/extensions/transactionRegistry';
 import type { Prisma } from '@template/db/generated/client/client';
 import { prismaMap } from '@template/db/generated/prismaMap';
 
@@ -56,7 +56,7 @@ export const makeMutationLifecycleInterceptor =
   (action: DbAction, { fetchPreviousRecords }: Interception = {}) =>
   async (params: MutationParams) => {
     const { model, operation, args, query } = params;
-    const openTransaction = openTransactionForPrismaQueryOrThrow(model, operation, params);
+    const openTransaction = openTransactionForPrismaQuery(model, operation, params);
     if (!openTransaction) return query(args);
     assertNoNestedWrites(model, args);
     assertWritesReturnFullRows(model, args);

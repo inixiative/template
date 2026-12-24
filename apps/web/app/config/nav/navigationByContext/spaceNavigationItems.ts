@@ -9,11 +9,9 @@ import { dashboardItem } from '#/config/nav/features/dashboard';
 import { projectsItem } from '#/config/nav/features/projects';
 import { segmentsItem } from '#/config/nav/features/segments';
 import { settingsItem } from '#/config/nav/features/settings';
-import { usersItem } from '#/config/nav/features/users';
 
 export const spaceNavigationItems: NavItem[] = [
   dashboardItem,
-  usersItem,
   projectsItem,
   segmentsItem,
   communicationsItem,

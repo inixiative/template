@@ -5,7 +5,11 @@
  * @uses none
  */
 
-import type { PreflightFinding, SyncPreflightCheck } from '@template/email/preflight/types';
+import {
+  PREFLIGHT_CODE,
+  type PreflightFinding,
+  type SyncPreflightCheck,
+} from '@template/email/preflight/types';
 import { visibleText } from '@template/email/preflight/visibleText';
 
 export const SPAM_TRIGGER_PHRASES = [
@@ -35,7 +39,7 @@ export const spamTriggerPhrases: SyncPreflightCheck = ({ subject, html }) => {
     for (const phrase of SPAM_TRIGGER_PHRASES) {
       if (!text.includes(phrase)) continue;
       findings.push({
-        code: 'spam.trigger',
+        code: PREFLIGHT_CODE.spamTrigger,
         severity: 'warning',
         message: `"${phrase}" is a common spam-filter trigger.`,
         location,

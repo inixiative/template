@@ -70,7 +70,7 @@ packages/db/src/index.ts
 
 ### Object & Collection Transforms
 
-Use `lodash-es` (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `keyBy`, `groupBy`, `countBy`, `zipObject`) instead of hand-rolled `Object.fromEntries(...)` (enforced by `no-object-from-entries.sh`), `const next = { ...prev }; delete next[k]`, or `const { k: _unused, ...rest } = obj` tricks. When keys can contain dots or brackets (e.g. setting keys or filter paths), use `omitBy`/`pickBy` instead of `omit`/`pick` so Lodash does not parse them as nested paths.
+Use `es-toolkit` core (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `keyBy`, `groupBy`, `countBy`, `zipObject`, `isEmptyObject`, `uniq`, `findKey`) — never `lodash`/`lodash-es`, `es-toolkit/compat`, or direct `isEqual` from `es-toolkit` (enforced by `no-lodash-es-toolkit-compat-or-direct-is-equal.sh`) — plus `@template/shared/utils/castArray`, `@template/shared/utils/setValueAtPath`, and, from `@inixiative/json-rules`, `readOwnPath` and `isEqualValue` (deep equality that handles Prisma `Decimal` and `Buffer`/`Uint8Array`), instead of hand-rolled `Object.fromEntries(...)` (enforced by `no-object-from-entries.sh`), `const next = { ...prev }; delete next[k]`, or `const { k: _unused, ...rest } = obj` tricks. `omit` and `pick` in `es-toolkit` always take an array of keys (`omit(obj, ['k'])`) and treat keys literally (no dotted-path parsing). Take one step where one exists: `Map.groupBy(rows, keyOf)` to loop over groups (it keeps each key's type, where `Object.entries(groupBy(...))` turns keys into strings), `uniq(values)` instead of `[...new Set(values)]`, `isEmptyObject(value)` instead of `Object.keys(value).length === 0`, and these from `@template/shared/utils/*`: `recordFromKeys(keys, valueFor)`, `indexBy(rows, keyOf)` for a `Map` of rows by key, `uniqMap(rows, toValue)`, `mapGroups(rows, keyOf, toResult)` for one result per group, and `undefinedIfEmpty(record)`. Import these, `castArray`, and `setValueAtPath` from their subpaths so browser bundles never pull in Node-only helpers from the `@template/shared/utils` barrel.
 
 ---
 
@@ -81,7 +81,7 @@ Use `lodash-es` (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `ke
 | `util` | Not `helper` |
 | `services` | Not `handlers` |
 | `make*` | Factories/curry |
-| `validate*` | Guards |
+| `validate*` | Guards: throw when the input is wrong, never return the problem. One that reports every problem at once collects them with `throwCollectedErrors`, or `throwCollectedErrorsAsync` when it awaits (`packages/shared/src/utils/`) |
 | `get*` | Accessors |
 | `is*` | Boolean checks |
 | `txn` | The db transaction client, not `transaction` (accepted abbreviations: NAMING.md) |

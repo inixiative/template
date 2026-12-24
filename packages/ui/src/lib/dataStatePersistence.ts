@@ -4,6 +4,8 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { isEmptyObject } from 'es-toolkit';
+
 export type ListPageState = {
   page?: number;
   pageSize?: number;
@@ -85,7 +87,7 @@ export function initialListPageState(
 
   if (checkUrl) {
     const fromUrl = listPageStateFromUrl();
-    if (Object.keys(fromUrl).length > 0) return fromUrl;
+    if (!isEmptyObject(fromUrl)) return fromUrl;
   }
 
   return {};

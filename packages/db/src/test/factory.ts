@@ -31,9 +31,9 @@ import type {
   Serialized,
   WhereUniqueOf,
 } from '@template/db/test/factoryTypes';
-import { carryOwnerKeys } from '@template/db/utils/carryOwnerKeys';
+import { injectAncestorOwnerKeys } from '@template/db/utils/injectAncestorOwnerKeys';
 import { toAccessor } from '@template/db/utils/modelNames';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 const serializeEntity = <T>(obj: T): Serialized<T> => {
   if (obj === null || obj === undefined) {
@@ -223,9 +223,9 @@ export const registerFactory = <K extends ModelName>(
       }
     }
 
-    if (!parentsByColumn) await carryOwnerKeys(modelName, merged);
+    if (!parentsByColumn) await injectAncestorOwnerKeys(modelName, merged);
     else
-      await carryOwnerKeys(modelName, merged, (parent, id, column) => {
+      await injectAncestorOwnerKeys(modelName, merged, (parent, id, column) => {
         const key = toAccessor(parent);
         const row = parentsByColumn.get(column) ?? ctx[key];
         if (!id || !row || row.id !== id || !('ownerModel' in row))

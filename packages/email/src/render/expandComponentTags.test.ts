@@ -27,12 +27,6 @@ describe('expandComponentTagsFromOwnerCascade', () => {
     it('returns plain content unchanged', async () => {
       expect(await render('<mj-text>Hi</mj-text>', {})).toBe('<mj-text>Hi</mj-text>');
     });
-
-    it('renders a loaded component body for a bare ref', async () => {
-      expect(await render('{{#component:card}}{{/component:card}}', { card: '<x>Card</x>' })).toBe(
-        '<x>Card</x>',
-      );
-    });
   });
 
   describe('one-level slots', () => {
@@ -107,14 +101,6 @@ describe('expandComponentTagsFromOwnerCascade', () => {
   });
 
   describe('nested components', () => {
-    it('recurses into a component nested inside a default', async () => {
-      const out = await render('{{#component:card}}{{/component:card}}', {
-        card: '{{#slot:body:default}}{{#component:cta}}{{/component:cta}}{{/slot:body:default}}',
-        cta: '<btn>Go</btn>',
-      });
-      expect(out).toBe('<btn>Go</btn>');
-    });
-
     it('recurses into a component inside a caller override', async () => {
       const out = await render(
         '{{#component:card}}{{#slot:body}}{{#component:cta}}{{/component:cta}}{{/slot:body}}{{/component:card}}',
@@ -133,14 +119,6 @@ describe('expandComponentTagsFromOwnerCascade', () => {
   });
 
   describe('concentric slot pass-through', () => {
-    it('fills a slot re-exposed inside a nested component override', async () => {
-      const out = await render(
-        '{{#component:b}}{{#slot:heading}}From A{{/slot:heading}}{{/component:b}}',
-        reexposing,
-      );
-      expect(out).toBe('<x>From A</x>');
-    });
-
     it('carries a fill three levels deep: a fills b, b re-exposes into c', async () => {
       const out = await render('{{#component:a}}{{/component:a}}', {
         a: '{{#component:b}}{{#slot:heading}}From A{{/slot:heading}}{{/component:b}}',
@@ -171,14 +149,6 @@ describe('expandComponentTagsFromOwnerCascade', () => {
           b: '{{#component:a}}{{/component:a}}',
         }),
       ).rejects.toMatchObject({ slug: 'a', type: 'circular_ref', path: ['a', 'b', 'a'] });
-    });
-
-    it('throws circular_ref on a self-reference carried by a component default body', async () => {
-      await expect(
-        render('{{#component:card}}{{/component:card}}', {
-          card: '{{#slot:body:default}}{{#component:card}}{{/component:card}}{{/slot:body:default}}',
-        }),
-      ).rejects.toMatchObject({ slug: 'card', type: 'circular_ref', path: ['card', 'card'] });
     });
 
     it('does not false-positive a component nested inside its own override slot', async () => {

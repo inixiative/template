@@ -11,6 +11,6 @@ export const tokenDeleteManyEntitlementsRoute = deleteRoute({
   model: Modules.token,
   submodel: Modules.entitlement,
   many: true,
-  selfAuthorized: 'tokenDeleteManyEntitlements',
+  permission: 'delete',
   description: "Removes a token's entitlements by id.",
 });

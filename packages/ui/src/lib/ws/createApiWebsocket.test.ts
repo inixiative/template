@@ -337,27 +337,23 @@ describe('createApiWebsocket', () => {
       ).toEqual([]);
     });
 
-    it('re-opens a stream re-held inside the settle window after the server rejected its open', async () => {
-      const { api, ws } = connected({ ...fastTiming, streamSettleMs: 20 });
-      api.open(stream);
-      await waitForOpensSent(ws, 1);
-      api.close(stream);
-      ws.receive({ type: 'openRejected', stream } satisfies WSStreamAckFrame);
-      api.open(stream);
-      await waitForOpensSent(ws, 2);
-    });
+    const retryableOpenError: WSFrameErrorFrame = {
+      type: 'error',
+      action: 'open',
+      stream,
+      retryable: true,
+    };
+    const openRejected: WSStreamAckFrame = { type: 'openRejected', stream };
 
-    it('re-opens a stream re-held inside the settle window after a retryable open error', async () => {
+    it.each([
+      ['the server rejected its open', openRejected],
+      ['a retryable open error', retryableOpenError],
+    ])('re-opens a stream re-held inside the settle window after %s', async (_case, frame) => {
       const { api, ws } = connected({ ...fastTiming, streamSettleMs: 20 });
       api.open(stream);
       await waitForOpensSent(ws, 1);
       api.close(stream);
-      ws.receive({
-        type: 'error',
-        action: 'open',
-        stream,
-        retryable: true,
-      } satisfies WSFrameErrorFrame);
+      ws.receive(frame);
       api.open(stream);
       await waitForOpensSent(ws, 2);
     });
@@ -419,31 +415,22 @@ describe('createApiWebsocket', () => {
       expect(client.getQueryData<unknown>(dataStreamQueryKey(stream))).toEqual({ data: [] });
     });
 
-    it('re-opens held streams after identity on reconnect, for a fresh snapshot', () => {
+    it('replays identity, then every subscribe, then every open on reconnect, for fresh snapshots', () => {
       const { api, ws } = connected();
+      const streams = ['org-0', 'org-1', 'org-2'].map(
+        (id) => `organizationReadManyContacts:id:${id}`,
+      );
+      const channels = ['ch0', 'ch1', 'ch2'];
       api.authenticate('tok');
-      api.open(stream);
+      for (const name of streams) api.open(name);
+      for (const channel of channels) api.subscribe(channel);
       ws.sent.length = 0;
       ws.open();
 
       expect(ws.sentFrames()).toEqual([
         { action: 'authenticate', headers: { authorization: 'Bearer tok' } },
-        { action: 'open', stream },
-      ]);
-    });
-
-    it('replays identity, then subscribes, then opens', () => {
-      const { api, ws } = connected();
-      api.authenticate('tok');
-      api.open(stream);
-      api.subscribe('ch1');
-      ws.sent.length = 0;
-      ws.open();
-
-      expect(ws.sentFrames().map((frame) => frame.action)).toEqual([
-        'authenticate',
-        'subscribe',
-        'open',
+        ...channels.map((channel) => ({ action: 'subscribe', channel })),
+        ...streams.map((name) => ({ action: 'open', stream: name })),
       ]);
     });
 
@@ -456,7 +443,7 @@ describe('createApiWebsocket', () => {
       expect(ws.sentFrames()).toEqual([{ action: 'logout' }, { action: 'open', stream }]);
     });
 
-    it('drops a rejected stream from replay and wipes its data', async () => {
+    it('wipes a stream the server stops authorizing mid-stream, ignores its later frames and drops it from replay', async () => {
       const unobserve = observe();
       const { api, ws } = connected();
       api.open(stream);
@@ -468,6 +455,8 @@ describe('createApiWebsocket', () => {
       const state = client.getQueryState(dataStreamQueryKey(stream));
       expect(state?.status).toBe('error');
       expect(state?.data).toBeUndefined();
+      ws.receive(snapshotFrame);
+      expect(client.getQueryState(dataStreamQueryKey(stream))?.data).toBeUndefined();
 
       ws.sent.length = 0;
       ws.open();
@@ -623,36 +612,6 @@ describe('createApiWebsocket', () => {
       await waitFor(() => client.getQueryState(dataStreamQueryKey(stream))?.status === 'error');
       await waitFor(() => opensOf(ws).length >= 2);
       unobserve();
-    });
-
-    it('closes a stream the server stops authorizing mid-stream', async () => {
-      const unobserve = observe();
-      const { api, ws } = connected();
-      api.open(stream);
-      await waitForOpensSent(ws, 1);
-      ws.receive({ type: 'opened', stream });
-      ws.receive(snapshotFrame);
-
-      ws.receive({ type: 'openRejected', stream });
-
-      expect(client.getQueryState(dataStreamQueryKey(stream))?.data).toBeUndefined();
-      ws.receive(snapshotFrame);
-      expect(client.getQueryState(dataStreamQueryKey(stream))?.data).toBeUndefined();
-      unobserve();
-    });
-
-    it('replays identity, then subscribes, then opens on reconnect', () => {
-      const { api, ws } = connected();
-      const names = Array.from({ length: 3 }, (_, i) => `organizationReadManyContacts:id:org-${i}`);
-      for (const name of names) api.open(name);
-      for (let i = 0; i < 3; i++) api.subscribe(`ch${i}`);
-      ws.sent.length = 0;
-      ws.open();
-
-      expect(ws.sentFrames().filter((frame) => frame.action === 'subscribe')).toHaveLength(3);
-      expect(opensOf(ws)).toHaveLength(3);
-      const actions = ws.sentFrames().map((frame) => frame.action);
-      expect(actions.indexOf('open')).toBeGreaterThan(actions.lastIndexOf('subscribe'));
     });
 
     it('resync re-opens a live stream once, and never a rejected one', async () => {

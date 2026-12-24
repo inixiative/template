@@ -5,7 +5,7 @@
  * @uses none
  */
 import { z } from '@hono/zod-openapi';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 // JSON schema that properly types to Prisma's InputJsonValue
 const InputJsonValueSchema: z.ZodType<unknown> = z

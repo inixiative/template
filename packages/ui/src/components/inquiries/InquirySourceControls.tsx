@@ -8,8 +8,8 @@ import type { InquiryItem } from '@template/sdk';
 import { Button } from '@template/ui/components/primitives/Button';
 import { useCancelInquiryMutation, useSendInquiryMutation } from '@template/ui/hooks/inquiry';
 import { useCanActOnInquiry } from '@template/ui/hooks/useCanActOnInquiry';
+import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryTypeComponentsFor';
 import { isInquiryClosedOrExpired } from '@template/ui/lib/inquiries/queryKeys';
-import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
 import { useState } from 'react';
 
 type InquirySourceControlsProps = {

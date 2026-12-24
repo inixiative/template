@@ -8,6 +8,7 @@ import { Operator } from '@inixiative/json-rules';
 import type { InquiryResourceModel, InquiryType } from '@template/db/generated/client/enums';
 import {
   actorIsUser,
+  kindRules,
   privilegedRoles,
   unprivilegedRoles,
 } from '@template/permissions/rebac/rebacSchemaRules';
@@ -111,12 +112,10 @@ export const INQUIRY_TYPES = {
         send: {
           all: [
             { rel: 'sourceUser', action: 'operate' },
-            {
-              any: [
-                { rel: 'targetToken', action: 'read' },
-                { rel: 'targetIntegration', action: 'read' },
-              ],
-            },
+            kindRules.ruleActionThroughEachKind('db:Inquiry', 'targetModel', 'read', [
+              'Token',
+              'Integration',
+            ]),
           ],
         },
       },

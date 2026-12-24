@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { FindForUpdateLockTimeoutError, LockLostError, Prisma } from '@template/db';
+import { FindForUpdateLockTimeoutError, LockLostError, Prisma, RawWhereError } from '@template/db';
 import { AttributeValidationError } from '@template/shared/attributes';
 import { HTTPException } from 'hono/http-exception';
 import { makeError } from '#/lib/errors';
@@ -61,6 +61,12 @@ const { fetch } = createTestApp({
           $metadata: { httpStatusCode: 404 },
         });
         throw error;
+      });
+      app.get('/raw-where-invalid-value', () => {
+        throw new RawWhereError('invalid_value', 'reserved capability format');
+      });
+      app.get('/raw-where-internal', () => {
+        throw new RawWhereError('pattern_mismatch', 'unexpected anchor column');
       });
       app.get('/raw', () => {
         throw new Error('boom');
@@ -179,6 +185,18 @@ describe('errorHandlerMiddleware', () => {
 
     const bucketResponse = await fetch(get('/storage-missing-bucket'));
     expect(bucketResponse.status).toBe(500);
+  });
+
+  it('answers RawWhereError(invalid_value) as 400 and keeps other RawWhereError codes as 500', async () => {
+    const invalidValue = await fetch(get('/raw-where-invalid-value'));
+    expect(invalidValue.status).toBe(400);
+    await expectEnvelope(invalidValue, {
+      error: 'BAD_REQUEST',
+      message: 'Invalid query parameters',
+    });
+
+    const internalError = await fetch(get('/raw-where-internal'));
+    expect(internalError.status).toBe(500);
   });
 
   it('stamps the request id on the generic 500', async () => {

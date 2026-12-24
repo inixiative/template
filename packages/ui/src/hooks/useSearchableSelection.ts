@@ -4,11 +4,13 @@
  * @partOf primitive:ui
  * @uses none
  */
+
+import { isEqualValue } from '@inixiative/json-rules';
+import { castArray } from '@template/shared/utils/castArray';
 import type {
   SearchableSelectOption,
   SearchableSelectProps,
 } from '@template/ui/components/primitives/SearchableSelect';
-import { castArray, isEqual } from 'lodash-es';
 import { useEffect, useState } from 'react';
 
 export const useSearchableSelection = <TValue extends string>(
@@ -33,8 +35,8 @@ export const useSearchableSelection = <TValue extends string>(
   const selected = resolve(value);
 
   useEffect(() => {
-    if (!isEqual(selected, retained)) setRetained(selected);
-    if (pending && !isEqual(value, pending.from)) setPending(undefined);
+    if (!isEqualValue(selected, retained)) setRetained(selected);
+    if (pending && !isEqualValue(value, pending.from)) setPending(undefined);
   }, [selected, retained, value, pending]);
 
   const setValue = (next: string | string[]) => {

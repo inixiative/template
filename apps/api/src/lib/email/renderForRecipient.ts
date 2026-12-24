@@ -7,6 +7,8 @@
 import type { Condition } from '@inixiative/json-rules';
 import { fetchLens } from '@template/db/hydrate';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
+import { narrowSlotLensToRowsMatching } from '@template/email/registry/emailTemplateRegistry';
+import type { Sender } from '@template/email/registry/sender';
 import {
   type InterpolateOptions,
   interpolate,
@@ -14,9 +16,7 @@ import {
   type Variables,
 } from '@template/email/render';
 import { declaredFields, type EmailLens, OPAQUE_SLOT } from '@template/email/rules';
-import { narrowSlotLensToRowsMatchingOrThrow } from '#/lib/email/emailTemplateRegistry';
 import { fetchSenderRowThroughLens } from '#/lib/email/fetchSenderRowThroughLens';
-import type { Sender } from '#/lib/email/sender';
 
 export type RecipientRef = {
   recipientId: string;
@@ -39,7 +39,7 @@ const dataVariables = async (
     throw new EmailRenderError(label, 'render_failed', [
       'the data slot is a model lens and its payload carries no id',
     ]);
-  const [row] = await fetchLens(narrowSlotLensToRowsMatchingOrThrow(slot, byId(data.id)));
+  const [row] = await fetchLens(narrowSlotLensToRowsMatching(slot, byId(data.id)));
   if (!row) throw new EmailRenderError(label, 'data_missing');
   return row;
 };
@@ -49,7 +49,7 @@ export const recipientVariables = async (
   { recipientId, sender, targeting, data = {}, label = 'message' }: RecipientRef,
 ): Promise<Variables> => {
   const where = targeting ? { all: [byId(recipientId), targeting] } : byId(recipientId);
-  const [recipient] = await fetchLens(narrowSlotLensToRowsMatchingOrThrow(lens.recipient, where));
+  const [recipient] = await fetchLens(narrowSlotLensToRowsMatching(lens.recipient, where));
   if (!recipient) throw new EmailRenderError(label, 'recipient_missing');
   return {
     sender: await fetchSenderRowThroughLens(sender),
@@ -64,7 +64,7 @@ export const fetchRecipientEmailAddressesMatching = async (
 ): Promise<string[] | undefined> => {
   if (!where) return undefined;
   const rows = await fetchLens<{ email: string }>(
-    narrowSlotLensToRowsMatchingOrThrow(lens.recipient, where),
+    narrowSlotLensToRowsMatching(lens.recipient, where),
   );
   return rows.length ? rows.map((row) => row.email) : undefined;
 };

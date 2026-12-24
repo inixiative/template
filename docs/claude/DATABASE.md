@@ -24,6 +24,8 @@
   - [Foreign Keys](#foreign-keys)
   - [DateTime Fields](#datetime-fields)
   - [Enum Naming](#enum-naming)
+  - [Trigram Search Indexes](#trigram-search-indexes)
+  - [Managed DDL](#managed-ddl)
   - [Reference Data (Code, Not Rows)](#reference-data-code-not-rows)
 - [Model Utilities](#model-utilities)
   - [PascalCase (ModelName)](#pascalcase-modelname)
@@ -43,13 +45,13 @@
   - [Redis Locks Held Until the Transaction Ends](#redis-locks-held-until-the-transaction-ends)
   - [Row Locks and Create-If-Missing](#row-locks-and-create-if-missing)
 - [Query Building Utilities](#query-building-utilities)
-  - [buildWhereClause](#buildwhereclause)
+  - [searchToPrismaWhere](#searchtoprismawhere)
   - [Soft-delete read scoping](#soft-delete-read-scoping)
   - [Soft-delete cascade: every child is classified](#soft-delete-cascade-every-child-is-classified)
   - [Path Notation Utilities](#path-notation-utilities)
 - [False Polymorphism](#false-polymorphism)
   - [Special Owner Values (No FK)](#special-owner-values-no-fk)
-  - [Carried Owner Keys](#carried-owner-keys)
+  - [Ancestor Owner Keys](#ancestor-owner-keys)
   - [Back-Relations Over Shared Key Columns](#back-relations-over-shared-key-columns)
 - [Entitlement](#entitlement)
   - [Tokens](#tokens)
@@ -67,7 +69,7 @@
 
 ```bash
 bun run local:db   # Start Postgres (and Redis) via Docker
-bun run reset:db   # Full reset: down → up → db:push → db:seed
+bun run reset:db   # Full reset for every worktree: down → up → db:push → db:seed
 ```
 
 Default: `postgres://postgres:postgres@localhost:5432/template`
@@ -105,6 +107,8 @@ packages/db/prisma/
 └── seeds/            # Seed data files
 ```
 
+Beside `prisma/`, `packages/db/prisma.config.ts` is Prisma's config and `packages/db/prisma-ddl.config.ts` declares the managed DDL ([Managed DDL](#managed-ddl)).
+
 **For model definitions and relationships:** See the schema files directly at `packages/db/prisma/schema/`. Each file is self-documenting with Prisma schema syntax.
 
 ### Generator Output
@@ -126,6 +130,7 @@ Run from repo root or `packages/db`:
 |--------|---------|---------|
 | Generate | `bun run db:generate` | Generate Prisma client + Zod schemas |
 | Push | `bun run db:push` | Push schema to DB, no migration (`db:push:dev` = worktree-aware local + test push) |
+| Reset | `bun run db:reset:local` | Empty this checkout's local database and replay the migrations; other worktrees keep theirs. Repo root only |
 | Migrate | `bun run db:migrate` | Create a migration file (`prisma migrate dev`) — after launch |
 | Deploy | `bun run db:deploy` | Apply migrations (`prisma migrate deploy`) — after launch |
 | Baseline | `bun run db:baseline` | Create `prisma/migrations/0_init` from the schema; the Launch step runs it |
@@ -145,7 +150,7 @@ The cut-over is `launched` in `project.config.ts`, flipped by the init script's 
 
 `scripts/checkLaunched.ts` reads the flag for the shell scripts. Guards that hold either way: `db:push:force` refuses outside `test`/`local`, and both it and `push-dev.sh` push through `scripts/db/push-local.sh`, which refuses a non-local `DATABASE_URL`. Those databases are throwaway per-worktree Docker containers, so `push-local.sh` carries the owner's consent for Prisma's AI-agent guard and agents can run the tests; `release.sh` never does.
 
-**What Launch does** (init → Launch, [#197](https://github.com/inixiative/template/pull/197)): `bun run db:baseline` writes `prisma/migrations/0_init` as the diff from an empty database to `prisma/schema` (once); for prod, and staging when enabled, it checks the deployed database matches `prisma/schema` and otherwise blocks launch ("deploy the current schema there, then launch"); it records `0_init` as applied on each (`prisma migrate resolve --applied 0_init`); then it sets `launched = true`. Commit `prisma/migrations` and `project.config.ts` together.
+**What Launch does** (init → Launch, [#197](https://github.com/inixiative/template/pull/197)): `bun run db:baseline` writes `prisma/migrations/0_init` as the diff from an empty database to `prisma/schema` (once) with the managed DDL, and saves that DDL beside it; for prod, and staging when enabled, it checks the deployed database matches `prisma/schema` and otherwise blocks launch ("deploy the current schema there, then launch"); it records `0_init` as applied on each (`prisma migrate resolve --applied 0_init`); then it sets `launched = true`. Commit `prisma/migrations` and `project.config.ts` together.
 
 **Not built:** nothing invokes `scripts/db/release.sh`. The Railway services the init creates run only `db:generate` at build and start the API/worker, and `scripts/deployment/deploy.sh` is a stub. Until a deploy hook runs it, the release step is run by hand against the target database.
 
@@ -297,13 +302,14 @@ const seeds = [
 
 ### Password Seeding
 
-Prime users include pre-hashed passwords (bcrypt):
+Prime users sign in with `asd123!`. better-auth checks two things on an email login, so both have to match what it writes itself: the password hash comes from its own `hashPassword`, and a credential account's `accountId` is its user's id.
 
 ```typescript
 // packages/db/prisma/seeds/account.seed.ts
-import { hashSync } from 'bcryptjs';
+import { hashPassword } from 'better-auth/crypto';
 
-const HASHED_PASSWORD = hashSync('asd123!', 10);
+export const PRIME_USER_PASSWORD = 'asd123!';
+const HASHED_PASSWORD = await hashPassword(PRIME_USER_PASSWORD);
 
 export const accountSeeds: SeedFile = {
   model: 'account',
@@ -312,7 +318,7 @@ export const accountSeeds: SeedFile = {
     {
       id: '01936d42-8c4a-7000-8000-000000000011',
       userId: '01936d42-8c4a-7000-8000-000000000001',
-      accountId: 'user@example.com',
+      accountId: '01936d42-8c4a-7000-8000-000000000001',
       providerId: 'credential',
       password: HASHED_PASSWORD,
       prime: true,
@@ -369,6 +375,51 @@ enum InquiryType {
   memberApplication
 }
 ```
+
+### Trigram Search Indexes
+
+A searchable String column (one the route's filter lens lets callers filter) that has a PostgreSQL trigram GIN index (`pg_trgm`, operator class `gin_trgm_ops`) accepts the `fuzzy` search operator, and its case-insensitive `contains` (`ILIKE '%…%'`) can use the index instead of scanning the table. Declare the index on the model:
+
+```prisma
+@@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
+```
+
+There is no list to keep beside the schema: field-map records each index's `type` and each column's `ops` in `prismaMap`, and `hasTrigramIndex(model, field)` (`packages/db/src/utils/hasTrigramIndex.ts`) reads them. `fieldFilterCapability(model, name, field)` (`apps/api/src/lib/prisma/fieldFilterCapability.ts`) adds `fuzzy` for such a column, so the where-builder and the OpenAPI filter (`FuzzyStringFilter`, `FuzzyStringNullableFilter`) follow the same answer. The `db:verify` test in `packages/db/src/test/trigramIndexes.test.ts` proves the database holds the declared indexes.
+
+`packages/db/src/client.ts` configures the client via `withRawWhere` from `@inixiative/prisma-raw-where`, and `fuzzyFieldFilter` (`packages/db/src/utils/fuzzyFieldFilter.ts`) compiles `fuzzy` into Postgres's word similarity (`<%`) on a column with a trigram index. `cursorPaginate` fingerprints raw-where leaves via `fingerprintRawWhereLeaves` before computing `stableHash`, keeping cursor validation deterministic without weakening per-call ephemeral wire capabilities.
+
+Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN index never collides with a B-tree `@@index([column])` on the same column.
+
+**Limits, and where to go next**
+
+- **One fuzzy filter per request, of at most 50 characters** (`MAX_FUZZY_FILTERS`, `MAX_FUZZY_TERM_LENGTH`). Each filter scores every row the index cannot rule out: on 200,000 rows one 50-character filter took 10 ms and ten 100-character filters took 3.1 s.
+- **Fuzzy matching is per column.** `search=` stays `contains` across every searchable path. Making it fuzzy would score every searchable column for each term, which is the expensive case above.
+- **The cut-off is Postgres's default** (0.6); nothing sets it. It is strict: swapped letters and short names miss ("Micheal" does not find "Michael"). Tuning it is a ticket: `tickets/DB-008-tune-trigram-thresholds.md`.
+- **Typo-tolerant search across many columns or models** scales as one denormalized search table, not as trigram checks spread over many columns: a row per searchable record with a weighted full-text vector and trigram-indexed key columns (title, name), kept in step on write, searched once and ranked. Past that, a hosted search service (keyword plus semantic).
+- **A small, cached set of values** (a field's distinct values, say) can be fuzzy-matched in application code by edit distance, with no database query at all.
+
+### Managed DDL
+
+PostgreSQL extensions, check constraints, expression indexes and exclusion constraints live in `packages/db/prisma-ddl.config.ts`, beside `prisma.config.ts`. [`@inixiative/prisma-ddl`](https://github.com/inixiative/prisma-ddl) manages them, and its `prisma-ddl` command runs Prisma's own commands with them. Template only calls the command:
+
+| Script (`packages/db`) | Command | What prisma-ddl adds to Prisma's |
+|---|---|---|
+| `db:push` | `prisma-ddl db push` | Creates the database if missing and installs the extensions first; afterwards syncs the managed objects and verifies them. |
+| `db:migrate` | `prisma-ddl migrate dev` | Adds the managed DDL that changed to the new migration and saves the change as `ddl.change.json` beside it, then stops so you can read it. Run it again to apply. |
+| `db:deploy` | `prisma-ddl migrate deploy` | On a database that already has migrations, builds new indexes on existing tables `CONCURRENTLY` first (`prismaDdl.concurrentIndexes` is on in the config); verifies after. |
+| `db:verify` | `prisma-ddl migrate diff --from-config-datasource --to-schema prisma/schema --exit-code` | Exits 2 when the database differs from the schema or from the managed DDL. Launch runs it on each deployed database. |
+| `db:baseline` | `prisma-ddl migrate diff --from-empty --to-schema prisma/schema --script -o …/0_init/migration.sql` | Launch's baseline, with its own rules around it: only before any migration, and refused when `0_init` was written for an older schema. |
+
+Each takes Prisma's flags; the [prisma-ddl README](https://github.com/inixiative/prisma-ddl#commands) has the details. Every other Prisma command (`generate`, `studio`, `migrate resolve`) runs as `prisma`. `namespace` and `schema` in the config cannot change after launch.
+
+**Merged branches.** Branches that changed different objects need no repair. When both touched the same object, check the merged migrations: delete a duplicate add, and if a deployed database got the older change last, write a migration that restores the one you want.
+
+**When `db:migrate` stops with an error:**
+
+| Cause | Fix |
+|---|---|
+| The object is already there from `db push` | Empty this checkout's local database and replay the migrations: `bun run db:reset:local`, which refuses a database that is not local. Not `reset:db`: it recreates the containers every worktree shares, which deletes their databases too, and pushes again. |
+| Existing rows break a new check, or a Prisma change such as a new required column | Delete the migration it wrote, fix the schema or the rows, and empty the local database the same way. |
 
 ### Reference Data (Code, Not Rows)
 
@@ -659,53 +710,78 @@ Prefer complete rows when reading data. Use `include: { organization: true }` wh
 
 Located in `apps/api/src/lib/prisma/`.
 
-### buildWhereClause
+### searchToPrismaWhere
 
-Constructs Prisma `where` clauses with search support:
+`searchToPrismaWhere` (`apps/api/src/lib/prisma/searchToPrismaWhere.ts`) turns a list request's search into one Prisma `where`: the simple search (`?search=`) and the advanced search (`?searchFields[name][contains]=x`). `paginate()` calls it for every list route; a controller never needs to. It takes a lens and plain values, not the request.
 
 ```typescript
-import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
-
-const where = buildWhereClause({
-  search: 'john',                        // Simple search string
-  searchFields: { email: 'example.com' }, // Field-specific search
-  searchableFields: ['name', 'email', 'user.email'],
-  filters: { deletedAt: null },          // Additional filters
+searchToPrismaWhere({
+  filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
+  search: 'phil smith',
+  searchFields: { email: { endsWith: '@acme.com' } },
 });
-
-const users = await db.user.findMany({ where });
+// { AND: [
+//   { OR: [{ email: { contains: 'phil', mode: 'insensitive' } }, { name: { contains: 'phil', … } }] },
+//   { OR: [{ email: { contains: 'smith', mode: 'insensitive' } }, { name: { contains: 'smith', … } }] },
+//   { email: { endsWith: '@acme.com' } },
+// ] }
 ```
 
-**What it does:**
-1. Applies `search` across all `searchableFields` (case-insensitive `contains`, OR logic)
-2. Applies `searchFields` to individual fields (case-sensitive; a bare String value is `contains`; pass `mode: 'insensitive'` to opt in), AND logic with search
-3. Rejects an enum value the lens doesn't allow (an `enumOmits`/`enumPicks` value, or one outside the enum) with a 400 naming the valid values, for a bare value and for every operator value
-4. Escapes LIKE metacharacters (`%`, `_`, `\`) in `contains` / `startsWith` / `endsWith`, an insensitive `equals` / `not`, Json `string_*`, and the `search` term, so a value matches only itself
-5. Merges with `filters` object
-6. Returns combined `where` clause
+There are two kinds of search, each with its own folder in `searchToPrismaWhere/`:
 
-**Security:** Uses `isValidPathNotation()` to prevent injection attacks on nested field paths.
+- **Simple search** (`?search=phil smith`): look for each word in every searchable field.
+- **Advanced search** (`?searchFields[name][contains]=phil`): ask for this operator on this field.
 
-**Example output:**
-```typescript
-buildWhereClause({
-  search: 'test',
-  searchableFields: ['name', 'email'],
-  filters: { deletedAt: null }
-});
-// Returns:
-// {
-//   AND: [
-//     { deletedAt: null },
-//     { OR: [
-//       { name: { contains: 'test', mode: 'insensitive' } },
-//       { email: { contains: 'test', mode: 'insensitive' } }
-//     ]}
-//   ]
-// }
-```
+Three words name the pieces:
 
-> The explicit `deletedAt: null` above is no longer required — see Soft-delete read scoping below.
+| Word | Means | Example |
+|---|---|---|
+| query | What the request sent, unchecked. A bracket query holds combinator, relation and field queries. | `{ name: { contains: 'phil' } }` |
+| operators | What is asked of one field. Bracket operators come from the request; Prisma operators are checked and converted. | `{ contains: 'phil' }` |
+| where | A condition on the whole record, keyed by field. A list of wheres is ANDed. | `{ name: { contains: 'phil' } }` |
+
+A function named "something to Prisma something" (`bracketOperatorsToPrismaOperators`) takes a piece of the request and returns the matching piece of Prisma. `PrismaOperators` and `PrismaWhere` are types.
+
+`simpleSearch/`:
+
+| Step | Job |
+|---|---|
+| `searchTextToPrismaWheres` | One where per word: the word must appear in one of the lens's searchable fields. `searchPaths` narrows which. |
+| `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
+| `nestPrismaOperatorsUnderPath` | Puts those operators at `organization.name`, crossing a to-many relation with `some`. |
+
+`advancedSearch/`:
+
+| Step | Job |
+|---|---|
+| `bracketQueryToPrismaWheres` | Walks the query name by name. A name is `AND`/`OR`, a relation, or a field. |
+| `combinatorQueryToBracketQueries` | `AND`/`OR`: its numbered groups, each a bracket query of its own. |
+| `validateSearchableField` | Looks a relation or field up in the lens, once: whether the lens shows it, its type, and its allowed enum values. A superadmin may name any field in the schema. |
+| `relationQueryToPrismaWhere` | A relation: `some`, `every`, `none`, `is`, `isNot`, or the related record's fields directly. |
+| `fieldQueryToPrismaWheres` | A field. `name=x` is short for the field's default operator. |
+| `bracketOperatorsToPrismaOperators` | Checks each operator against `fieldFilterCapability` and converts its value. `bracketJsonOperatorsToPrismaOperators` does it for a Json field. |
+| `prismaOperatorsToWheresPrismaAccepts` | Puts the operators under the field's name, rewriting the three shapes Prisma refuses (below). |
+
+One operator's value:
+
+| Step | Job |
+|---|---|
+| `coerceValueForField` | URL text to the field's type (`coerceValueToScalarType`), or a check that the enum allows it. |
+| `escapeLikePatternIfOperatorUsesLike` | Makes `%`, `_` and `\` match only themselves. |
+| `bracketFieldReferenceToPrismaFieldReference` | `[@]`: another field on the same record. |
+| `fuzzyTermToRawWhereLeaf` | `fuzzy`, which Prisma has no operator for: a `@inixiative/prisma-raw-where` leaf. A fuzzy term is matched whole, so it may hold several words. |
+
+What Prisma refuses in one object, and what is sent instead:
+
+| Asked for | Sent |
+|---|---|
+| `fuzzy` beside another operator | `[{ name: <raw where leaf> }, { name: { startsWith: 'A' } }]` |
+| a NULL inside `in` | `{ OR: [{ name: { in: ['a'] } }, { name: null }] }` |
+| two operators on a list field | `[{ tags: { has: 'a' } }, { tags: { hasSome: ['b', 'c'] } }]` |
+
+- Every mistake in the request is a 400.
+- `orNullFields` lists fields where an advanced search also lets NULL through (an inquiry that never expires passes `expiresAt[gte]`).
+- The lens's own `where` clauses are not applied here: `applyFilterLensWheresToPrismaWhere` adds them to the finished query.
 
 ### Soft-delete read scoping
 
@@ -728,6 +804,8 @@ The same rule applies to writes. An ordinary upsert cannot update a deleted row.
 When a soft-deletable parent is tombstoned, `softDeleteCascade` (`apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts`) does one of four things to each child relation (`childRelations`): closes it (`CLOSE_ON_PARENT_DELETE`), hard-deletes it (`HARD_DELETE_ON_TOMBSTONE`), tombstones it with the parent's `deletedAt` timestamp (the child has `deletedAt`), or leaves it alone because the relation only points at the parent (`CASCADE_EXEMPT`). On revive, `reviveCascade` (`apps/api/src/hooks/softDeleteCascade/reviveCascade.ts`) walks revivable models in topological parents-before-children order (`reviveOrder` in `reviveGraph.ts`), requires every applicable soft-deletable parent of a reviving child to be not-deleted (`parentRelations`), and locks candidate scopes (`reviveModelRows.ts`) to demote colliding conditional singletons registered in `SINGLETON_ON_REVIVE` (such as `ProjectIntegrationResource.isIdentity`) instead of crashing with a unique constraint error while preserving non-colliding rows. A child that fits none of the four delete behaviors used to be skipped silently and stayed not-deleted under a deleted parent; worse, `ruleReference:target` only fires when a row's `deletedAt` flips, so the entitlements anchored at it (`sourceDeletedAt`) and the rules naming it (`targetDeletedAt`) were never degraded. A deleted thing degrades the grants and rules that name it, it does not revoke them: the rest of the grant keeps working (Aron, 2026-11-19).
 
 So `IntegrationResource`, `ProjectIntegrationResource`, `SegmentMember` and `IntegrationRecord` carry `deletedAt` (the first two audited, as `Project` is; `SegmentMember` and `IntegrationRecord` are `SOFT_DELETE_ONLY`, written by reconcile and webhook jobs), and each unique is plain, so a tombstone keeps its key and adding it again revives it (Aron, 2026-11-22: "revive should revive the train normally w normal exemptions"). Registering a resource (`POST /integration/:id/integrationResources`) and linking it to a project are upserts inside `db.withDeleted` with `update: { deletedAt: null }`: registering a not-deleted key refreshes its name and metadata, and a revived resource brings back the links that died with it. A record poisoned again is revived poisoned as it was, and a returning segment member is revived (`revive`), with the grants anchored at it healing. Deleting is not the only way to stop caring about a resource: `IntegrationResource.status` is `tracked`, `missing` (the provider does not show it, reported by the resource's own integration) or `untracked` (the owner stopped listening, `PATCH /integrationResource/:id`); who may make which move is a transition ([PERMISSIONS.md § Transitions](PERMISSIONS.md#transitions)). An untracked resource keeps its row and its grants but leaves the main flows: the resource list omits it (`/integration/:id/integrationResources/untracked` lists it, and filtering the main list by it is a 400) and the link rule refuses linking it to a project (`db:ProjectIntegrationResource` create needs it tracked or missing); an app that syncs or delivers events from a provider skips it too (template has neither). A deleted one is gone until its key is added again (Aron, 2026-11-20). A not-deleted untracked one stays untracked when registered again; a removed untracked one comes back only when a person registers it as `tracked` ("You have to track it to revive it", Aron, 2026-11-22). `unclassifiedChildViolations` (`validateDeleteBehavior.ts`) lists every child relation of a soft-delete parent that has none of the four behaviours; its test holds the list to the history and log rows still awaiting Aron's call (`AuditLog`, `CommunicationLog`, `CommunicationComponentVersion`, `AppEvent`, `CronJob`), and fails on any new one. Once that list is empty the check joins `validateDeleteBehavior` at boot.
+
+The same classification and schema-graph primitives power pre-delete impact previews (`apps/api/src/lib/deleteImpact/fetchDeleteImpact.ts`, exposed as `GET /api/v1/{project,segment,artifact,integration}/{id}/deleteImpact` under each model's own delete permission): `childDeleteAction` (`childDeleteAction.ts`) is the single classifier shared by `tombstoneChildren`, `reviveGraph`, `validateDeleteBehavior`, and `fetchDeleteImpact`; `fetchRowsToClose` (`closeOnParentDelete.ts`) evaluates `CLOSE_ON_PARENT_DELETE` categorizations identically for `closeChildren` and impact counts; `cascadeExemptRelations` (`childRelations.ts`) reads the `CASCADE_EXEMPT` complement for surviving references (`Entitlement`, `ResourceBinding`, `CustomerRelationship`); and `fetchNewlyDegradedRowCounts` (`apps/api/src/lib/deleteImpact/fetchNewlyDegradedRowCounts.ts`) walks inbound `RuleReference` edges transitively through `Segment` while excluding removed and already-degraded sources, and counts healthy `EmailTemplate` rows affected either directly (judged at their own owner scope) or by resolving any affected `EmailComponent` through the owner cascade (`fetchNewlyDegradedEmailTemplateCount.ts`).
 
 ### Path Notation Utilities
 
@@ -752,9 +830,8 @@ isValidPathNotation('_private.field');    // false (starts with underscore)
 ```
 
 **Use cases:**
-- Dynamic orderBy from query params
-- Dynamic search fields from user input
-- Nested filtering without SQL injection risk
+- `orderBy` from query params (`buildNestedPath`)
+- Paths in batch interpolation (`isValidPathNotation`)
 
 **Security limits:**
 - Max depth: 5 levels (configurable via `MAX_PATH_DEPTH`)
@@ -762,19 +839,6 @@ isValidPathNotation('_private.field');    // false (starts with underscore)
 - No consecutive dots
 - No leading/trailing dots
 - No underscore prefixes (prevents access to internal fields)
-
-**Integration with buildWhereClause:**
-```typescript
-// Safe nested field search
-const where = buildWhereClause({
-  searchFields: {
-    'user.email': 'example.com',
-    'organization.name': 'acme'
-  },
-  searchableFields: ['name', 'user.email', 'organization.name']
-});
-// Automatically uses buildNestedPath internally
-```
 
 ---
 
@@ -833,13 +897,13 @@ enum EmailOwnerModel {
 2. Admin override (if super admin has customized)
 3. Default (seeded baseline)
 
-### Carried Owner Keys
+### Ancestor Owner Keys
 
-An axis can list values in `carriesOwnerKeysOf`: a row whose axis names one of those records carries that record's own owner keys beside its own. This is about where a row is filed, not about authority: Project is listed though it is no permission delegate (those are `DELEGATE_MODELS`, PERMISSIONS.md). A Token with `ownerModel: Integration` requires `integrationId` and also carries its integration's `userId` / `organizationId` / `spaceId`, so tenancy scans stay plain column filters. Every arm of an owner axis, or of an axis that already carries keys, that names a record with an owner of its own must be listed (`registries/carriedOwnerKeys.test.ts`, Aron 2026-11-19), so a row filed under such a record always carries its whole owner chain. The `falsePolymorphism:carriedOwnerKeys` hook copies them from that record on create and upsert through `carryOwnerKeys`, which the test factory also calls, so the two never disagree; the write rule neither requires nor forbids them, and request bodies never carry them.
+Every `ownerModel` axis injects ancestor owner keys intrinsically, and a non-owner filing axis (such as `Inquiry`'s `sourceModel` and `targetModel`) opts in with `injectAncestorOwnerKeys: true`: whenever the axis names a model that has an `ownerModel` axis of its own, the row receives that record's owner keys beside its own (`axisInjectsAncestorOwnerKeys` / `ancestorOwnerKeyArms`). This is about where a row is filed, not about authority: Project receives ancestor keys on `Inquiry` though it is no permission delegate (those are `DELEGATE_MODELS`, PERMISSIONS.md), whereas pointer/reference axes like `Entitlement.sourceModel` and `TagAttachment.resourceModel` leave the flag off (`Setting.resourceModel` is not yet opted in pending `ProjectIntegration` parent-edge resolution and backfill). A Token with `ownerModel: Integration` requires `integrationId` and also receives its integration's `userId` / `organizationId` / `spaceId`, so tenancy scans stay plain column filters. `packages/db/src/registries/ancestorOwnerKeys.test.ts` (Aron, 2026-11-19) verifies that every owned arm on an injecting axis maps every column of its target's `ownerModel` axis and has no cycles. The `falsePolymorphism:ancestorOwnerKeys` hook injects them from that record on create and upsert through `injectAncestorOwnerKeys`, which the test factory and `validatePseudoRecordsPermission` (used by submodel, deferred-create, and `createInquiry` permission checks) also call, so those paths inject the same ancestor owner keys for active parents (persisted writes also resolve soft-deleted parents via `db.withDeleted`); the write rule neither requires nor forbids them, and request bodies never supply them.
 
-The parent's keys come from its `ownerModel` axis, and the chain needs no config: the record already holds what its own axis carried, so one copy brings the whole chain (a token gives an inquiry its integration and that integration's owner). Which column holds which parent key is read from the Prisma relations, never from column names (`registries/carriedOwnerKeys.ts`, through `polymorphicArmColumns` in `utils/polymorphicArmKeys.ts`): for each owner kind both axes point at, the arm relations name the same field of that kind's row (`Token.space` on `organizationId` + `spaceId`, `Inquiry.targetSpace` on `targetOrganizationId` + `targetSpaceId`), so those columns pair. `wherePolymorphicSideIsOneOf(model, side, [{ ownerKeys }])` (`registries/wherePolymorphicSideIsOneOf.ts`) is "this owner's rows, and those of what it holds" as one flat filter on those columns, the owner given by the models it is keyed on (`{ Organization: id, Space: null, User: null }`); the inquiry lists use it, since an inquiry is not a submodel and has no permission placement. A submodel's list under an owner uses `submodelOwnerWhere` instead, the same placement its permission check made, so the list and the check can't drift (PERMISSIONS.md § Lists under an owner).
+The parent's keys come from its `ownerModel` axis, and the chain needs no config: the record already holds what its own axis received, so one pass brings the whole chain (a token gives an inquiry its integration and that integration's owner). Which column receives which parent key is read from the Prisma relations, never from column names (`packages/db/src/registries/ancestorOwnerKeys.ts`, through `polymorphicArmColumns` in `packages/db/src/utils/polymorphicArmKeys.ts`): for each owner kind both axes point at, the arm relations name the same field of that kind's row (`Token.space` on `organizationId` + `spaceId`, `Inquiry.targetSpace` on `targetOrganizationId` + `targetSpaceId`), so those columns pair as `{ fromColumn, toColumn }`. `wherePolymorphicSideIsOneOf(model, side, [{ ownerKeys }])` (`packages/db/src/registries/wherePolymorphicSideIsOneOf.ts`) is "this owner's rows, and those of what it holds" as one flat filter on those columns, the owner given by the models it is keyed on (`{ Organization: id, Space: null, User: null }`); the inquiry lists use it, since an inquiry is not a submodel and has no permission placement. A submodel's list under an owner uses `submodelOwnerWhere` instead, the same placement its permission check made, so the list and the check can't drift (PERMISSIONS.md § Lists under an owner).
 
-Persisted writes resolve carried keys from the stored parent, including a soft-deleted parent. An in-memory factory build resolves the same keys from the supplied parent for each relation. When both ends of an inquiry point to integrations, each end can carry a different owner. See [test factories](TESTING.md) for examples.
+Persisted writes resolve ancestor owner keys from the stored parent, including a soft-deleted parent. An in-memory factory build resolves the same keys from the supplied parent for each relation. When both ends of an inquiry point to integrations, each end receives its own axis's ancestor owner keys independently. See [test factories](TESTING.md) for examples.
 
 ### Back-Relations Over Shared Key Columns
 
@@ -869,7 +933,7 @@ A row is a directed edge in the standard names ([NAMING.md](NAMING.md)):
 | `targetModel`, `targetId` | the **holder**: `Token`, `Integration`, `OrganizationUser` or `SpaceUser` (`EntitlementTargetModel`). A delegate by its id (`targetTokenId`, `targetIntegrationId`); a member by its owner chain (`targetOrganizationId` + `targetUserId`, plus `targetSpaceId` for a `SpaceUser`) |
 | `resource` | the model the actions apply to (`EntitlementResourceModel`) |
 | `actions` | `String[]`, the actions held, GIN-indexed |
-| `where` | `Json?`, a positive json-rules condition over the entitled record |
+| `where` | `Json?`, a json-rules condition over the entitled record that never holds on a missing value ([PERMISSIONS.md](PERMISSIONS.md#what-a-rule-may-exclude)) |
 | `lens` | `Json?`, a json-rules lens narrowing: what the holder sees of what the grant reaches (records and their shape). One per grant: an equal row with a new lens replaces the held one ([building entitlements](../../packages/permissions/src/rebac/ENTITLEMENTS.md#the-lens)) |
 | `deletedAt` | the row's tombstone |
 
@@ -906,8 +970,8 @@ Schema-level configuration in `packages/db/src/registries/`:
 | Helper (`@template/db`) | Derives |
 |---|---|
 | `polymorphicAxis(model, axisField)` | The axis config; throws on an unknown model or axis |
-| `modelWhoseOwnerKeysAreCarried(axis, value)` / `carriedOwnerKeyColumns(model, axis, value)` / `carriedOwnerKeyPairs` / `keysHeldOnAxis(model, axis, value)` / `carryOwnerKeys(model, row)` | The record a value carries owner keys from; the columns it carries, paired with that record's keys through the arm relations; every key column a row holds for a value (its arm's and those it carries: the write rule, the factory and the carry all read it); copy them from that record (the hook and the test factory both call it) |
-| `polymorphicKeyColumn(model, axisField, value)` / `polymorphicKeyColumnOrThrow` / `axisTargetIdColumn(model, axis, value)` | The column holding the id of the row a value points at (a composite arm answers through its relation; a member arm has none), or that and throw when there is none; that, or the axis's `dualPolymorphismId` |
+| `axisInjectsAncestorOwnerKeys(axis, value)` / `ancestorOwnerKeyArms(axis)` / `ancestorOwnerKeyColumns(model, axis, value)` / `ancestorOwnerKeyMappings` / `keysHeldOnAxis(model, axis, value)` / `injectAncestorOwnerKeys(model, row)` | Whether an axis injects ancestor owner keys for a value (and which arms on an axis do); the columns a row receives, mapped from that record's owner columns (`{ fromColumn, toColumn }`) through the arm relations; every key column a row holds for a value (its arm's and those received from ancestors: the write rule, the factory and the injector all read it); inject them onto the row across every axis (the hook, test factory, and `validatePseudoRecordsPermission` call it) |
+| `polymorphicKeyColumn(model, axisField, value)` / `requiredPolymorphicKeyColumn` / `axisTargetIdColumn(model, axis, value)` | The column holding the id of the row a value points at (a composite arm answers through its relation; a member arm has none), or that and throw when there is none; that, or the axis's `dualPolymorphismId` |
 | `sideKeyColumns(axis)` / `emptySideKeyColumns(axis)` | Every key column a side uses, once each; the same as `{ column: null }`, the base a writer sets one value's keys over (`polymorphicArmKeys`) |
 | `wherePolymorphicSideIsOneOf(model, sides, matches)` | Rows where any of the given sides points at one of the matches: a `ModelRow` (the side's discriminator plus its id column, the dual id on a dual side, one `in` per model), or `{ ownerKeys }` (an owner's rows and those of what it holds, as one flat filter on the side's columns). One arm comes back as it is; several as `{ OR }` |
 | `polymorphicKeyColumns` / `rowPolymorphicAxisPointsAt` / `isArmColumns` | Every key column for a value (a member arm has two or three); the `{ model, id }` a row points at (a dual axis by its dual polymorphism id, else the typed FK); whether a relation's columns are exactly an arm's |

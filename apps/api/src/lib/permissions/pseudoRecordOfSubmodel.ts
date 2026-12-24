@@ -4,7 +4,15 @@
  * @partOf primitive:authz
  * @uses primitive:authz, infrastructure:prisma
  */
-import { type AccessorName, isAccessorName, resourceOfModel, toModelName } from '@template/db';
+import {
+  type AccessorName,
+  emptySideKeyColumns,
+  isAccessorName,
+  polymorphicAxis,
+  relationToOwner,
+  resourceOfModel,
+  toModelName,
+} from '@template/db';
 import { pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import type { Context } from 'hono';
 import type { AppEnv } from '#/types/appEnv';
@@ -15,7 +23,7 @@ export type SubmodelPseudoRecord = {
 };
 
 export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord => {
-  const submodel = c.get('routeConfig')?.submodel;
+  const submodel = c.get('routeArgs')?.submodel;
   const owner = c.get('resource') as Record<string, unknown> | null;
   const ownerType = c.get('resourceType');
   if (!submodel || !isAccessorName(submodel) || !owner || !ownerType)
@@ -23,14 +31,22 @@ export const pseudoRecordOfSubmodel = (c: Context<AppEnv>): SubmodelPseudoRecord
       `pseudoRecordOfSubmodel needs a route with a model submodel and a loaded owner (got submodel ${submodel}, owner ${ownerType})`,
     );
 
+  const submodelName = toModelName(submodel);
+  const ownerModel = toModelName(ownerType);
+  const { relation, axisField } = relationToOwner(submodelName, ownerModel);
   const [pseudoRecord] = pseudoRecordsBelowAnchor(
     schemaMap,
     resourceOfModel(submodel),
-    ownerType,
+    relation,
     resourceOfModel(ownerType),
     owner,
-    { field: 'ownerModel', operator: 'equals', value: toModelName(ownerType) },
+    axisField ? { field: axisField, operator: 'equals', value: ownerModel } : undefined,
   );
   if (!pseudoRecord) throw new Error(`${submodel} has no pseudo record under ${ownerType}`);
-  return { submodel, pseudoRecord };
+
+  const emptyOwnerKeys = axisField
+    ? emptySideKeyColumns(polymorphicAxis(submodelName, axisField))
+    : {};
+
+  return { submodel, pseudoRecord: { ...emptyOwnerKeys, ...pseudoRecord } };
 };

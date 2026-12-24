@@ -5,6 +5,7 @@
  * @uses feature:segment, primitive:appEvents
  */
 import { db, wherePolymorphicSideIsOneOf } from '@template/db';
+import { indexBy } from '@template/shared/utils/indexBy';
 import { makeJob } from '#/jobs/makeJob';
 import type { CustomerSide } from '#/modules/customerRelationship/lib/customerRelationshipSides';
 import {
@@ -27,10 +28,9 @@ const fetchCustomerRelationshipsOfCustomers = (customers: CustomerSide[]) =>
 const fetchChangesOnNotDeletedSegments = async (
   changes: MembershipChange[],
 ): Promise<MembershipChange[]> => {
-  const notDeleted = new Map(
-    (
-      await db.segment.findMany({ where: { id: { in: changes.map(({ segment }) => segment.id) } } })
-    ).map((segment) => [segment.id, segment]),
+  const notDeleted = indexBy(
+    await db.segment.findMany({ where: { id: { in: changes.map(({ segment }) => segment.id) } } }),
+    (segment) => segment.id,
   );
   return changes.flatMap(({ segment, diff }) => {
     const current = notDeleted.get(segment.id);

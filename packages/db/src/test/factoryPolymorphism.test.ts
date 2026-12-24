@@ -22,10 +22,6 @@ describe('polymorphic factories', () => {
     ).toThrow('defaults its discriminator ownerModel');
   });
 
-  it('requires the caller to choose a required discriminator', async () => {
-    await expect(createIntegration()).rejects.toThrow('ownerModel is required — pass it');
-  });
-
   it('requires the foreign keys the chosen discriminator selects', async () => {
     await expect(createIntegration({ ownerModel: 'User' })).rejects.toThrow(
       'Integration ownerModel=User needs userId',

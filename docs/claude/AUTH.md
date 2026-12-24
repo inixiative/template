@@ -172,7 +172,7 @@ The token's `iss` picks the issuer; an unknown `iss` is refused. `algorithms: ['
 
 ### jwtAuthMiddleware
 
-`apps/api/src/middleware/auth/jwtAuthMiddleware.ts`. A bearer shaped like a JWT (three dot-separated segments) is verified and its user loaded with `findUserWithRelations` (the cached user every request loads) → `setUserContext`. A JWT this API signed must carry the user's current `jwtVersion` as `ver`; a soft-deleted user is refused.
+`apps/api/src/middleware/auth/jwtAuthMiddleware.ts`. A bearer shaped like a JWT (three dot-separated segments) is verified and its user loaded with `fetchUserWithRelations` (the cached user every request loads) → `setUserContext`. A JWT this API signed must carry the user's current `jwtVersion` as `ver`; a soft-deleted user is refused.
 
 - A JWT-shaped bearer that fails is a **401**, never a fall-through to API-token hashing.
 - Unreachable issuer keys are a **503** (retryable, so a WebSocket keeps its identity).
@@ -180,7 +180,7 @@ The token's `iss` picks the issuer; an unknown `iss` is refused. `algorithms: ['
 
 ### Revocation and sign-out
 
-`rotateUserJwts(userId)` (`apps/api/src/modules/user/services/rotateUserJwts.ts`) is the one writer of `User.jwtVersion`: it increments it through the scoped db client, inside the caller's transaction. Every caller below goes through it; the cache hooks drop the cached user, so the next request with an older JWT is a 401. No Redis lookup and no extra query: the version rides on the user row each request already loads. Why a version, not a timestamp: it needs no clock comparison and no second store. Permissions are not on the JWT, so a role or member change applies on the next request without revoking anything. `jwtVerify` enforces `maxTokenAge` (30 days), so no JWT, external ones included, lives longer than that. A JWT from the configured external issuer carries that issuer's version, not ours, so the version check does not apply to it: rotating here (`/me/rotateJwts`, the admin rotation, password reset or change) does not end it. It ends when it expires (30 days at most), when the user is deleted here, when the issuer stops publishing its key, or, for a `grant` JWT, when the grant inquiry is revoked (read live). Signing out at the issuer is the issuer's job. The cached user row (`findUserWithRelations`, 10 minutes) is dropped by the cache hooks on the version bump; if that clear fails (the hook logs Redis errors), an old JWT can work until the cache entry expires, the same bound a role change has.
+`rotateUserJwts(userId)` (`apps/api/src/modules/user/services/rotateUserJwts.ts`) is the one writer of `User.jwtVersion`: it increments it through the scoped db client, inside the caller's transaction. Every caller below goes through it; the cache hooks drop the cached user, so the next request with an older JWT is a 401. No Redis lookup and no extra query: the version rides on the user row each request already loads. Why a version, not a timestamp: it needs no clock comparison and no second store. Permissions are not on the JWT, so a role or member change applies on the next request without revoking anything. `jwtVerify` enforces `maxTokenAge` (30 days), so no JWT, external ones included, lives longer than that. A JWT from the configured external issuer carries that issuer's version, not ours, so the version check does not apply to it: rotating here (`/me/rotateJwts`, the admin rotation, password reset or change) does not end it. It ends when it expires (30 days at most), when the user is deleted here, when the issuer stops publishing its key, or, for a `grant` JWT, when the grant inquiry is revoked (read live). Signing out at the issuer is the issuer's job. The cached user row (`fetchUserWithRelations`, 10 minutes) is dropped by the cache hooks on the version bump; if that clear fails (the hook logs Redis errors), an old JWT can work until the cache entry expires, the same bound a role change has.
 
 | What | Revokes |
 |---|---|
@@ -190,6 +190,8 @@ The token's `iss` picks the issuer; an unknown `iss` is refused. `algorithms: ['
 | `redactUser` (`POST /api/v1/me/redact`, `POST /api/admin/user/:id/redact`) | Every JWT of the deleted account (`rotateUserJwts`; the soft-deleted user is refused too) |
 | Password reset (BetterAuth `onPasswordReset`) | Every JWT this API signed for that user |
 | `POST /api/v1/me/changePassword` | Every JWT this API signed for the caller before the change (jwtHandoffPlugin rotates on `/change-password`); the response carries the new one, or nulls on a spoof |
+
+The web apps sign out on load only when `GET /me` answers 401. Any other failure (a 429, a 503, no network) shows the error and keeps the JWT, so a reload tries again.
 
 `jwtVersion` is never returned: every user response schema is `userResponseSchema` (`apps/api/src/modules/user/schemas/userResponseSchema.ts`, `UserScalarSchema.omit({ jwtVersion: true }).strip()`), `jwtHandoffPlugin` omits it from the sign-in `user`, and BetterAuth declares it `returned: false`, so none of its own responses carry it (a sign-up still waiting for email verification answers with BetterAuth's raw `user`). Nothing accepts it as input: BetterAuth declares it `input: false`, and no route takes a user body.
 
@@ -202,7 +204,7 @@ The token's `iss` picks the issuer; an unknown `iss` is refused. `algorithms: ['
 
 ### Spoofing and WebSockets
 
-A superadmin's JWT is superadmin, so spoofing rides it ([Spoof Middleware](#spoof-middleware)). A WebSocket's `authenticate` frame carries the JWT as its `authorization` header; `apps/api/src/ws/probe.ts` replays `/api/v1/identify` with it (any credential identifies; a token is a token, with no user), and `reauthorizeOpenStreams` drops an identity whose JWT was revoked or expired.
+A superadmin's JWT is superadmin, so spoofing rides it ([Spoof Middleware](#spoof-middleware)). A WebSocket's `authenticate` frame carries the JWT as its `authorization` header; `apps/api/src/ws/probe.ts` replays `/api/v1/identify` with it (any credential identifies; a token is a token, with no user), and `reauthorizeOpenSubscriptions` rejects subscriptions whose JWT was revoked or expired.
 
 
 ---
@@ -224,7 +226,7 @@ Why not let the browser hold a short-lived session for one call (the first desig
 
 ### Change password
 
-`POST /api/v1/me/changePassword` (`modules/me/routes/meChangePassword.ts`), body `{ currentPassword, newPassword }`, response `{ token, expiresAt }`:
+`POST /api/v1/me/changePassword` (`apps/api/src/modules/me/routes/meChangePassword.ts`), body `{ currentPassword, newPassword }`, response `{ token, expiresAt }`:
 
 - **Who:** a user. `permission: UserAction.changePassword` on the user, `actorIsUser` in the schema: an API token cannot change its user's password, whatever it holds. A superadmin passes on any credential. A superadmin spoofing a user can change that user's password like any other action (no spoof guard: a superadmin passes every check, on any credential); the response is then `{ token: null, expiresAt: null }`, so the spoofed user's new JWT never leaves the API, and the UI keeps its own JWT while spoofing or when the answer has no JWT. A superadmin cannot be spoofed ([Spoof Middleware](#spoof-middleware)), so a superadmin never changes their own password through a spoof.
 - **Not in a batch:** the route sets `forbid: { tokens: true, batch: true }`, which emits `x-forbid-tokens: true` and `x-forbid-batch: true` in OpenAPI; a batch that reaches it is refused before anything runs ([BATCH.md](./BATCH.md#routes-that-cannot-batch)).
@@ -288,14 +290,14 @@ sequenceDiagram
 
 - **Models:** `TwoFactor` (1:1 per user: AES-256-GCM encrypted `totpSecret` via `ENCRYPTED_MODELS`, `totpVerifiedAt`, scrypt-hashed 80-bit `backupCodeHashes`) and `Passkey` (1:N WebAuthn credentials scoped by `rpId`, `Float` `counter`). Both are audit-logged, never revived on user revive (`skipRevive`), and scrubbed/soft-deleted by `redactUser`.
 - **Pre-2FA sign-in handoff (`jwtHandoffPlugin`):** Both email/password (`/sign-in/email`) and Google OAuth (`/one-time-token/verify`) always exchange the BetterAuth handshake session for a User JWT and delete the session immediately. When `REQUIRE_TWO_FACTOR` is true or `user.twoFactorEnabled` is true, `jwtHandoffPlugin` issues a short-lived **15-minute** pre-2FA JWT (`PRE_TWO_FACTOR_JWT_TTL_SECONDS`, without `twoFactor: true`). There are no unauthenticated 2FA challenge routes.
-- **Platform-issued JWTs (`jwtIsPlatformIssued`):** `jwtAuthMiddleware` distinguishes JWTs signed by this API (`claims.iss === userJwtIssuerUrlOrThrow()`) from optional external OIDC/JWKS issuers (`AUTH_ISSUER` / `AUTH_JWKS_URL`). Only platform-issued JWTs are checked against `user.jwtVersion`, trusted for `twoFactor` / `twoFactorVerifiedAt` claims, and refreshed on 2FA enrollment/verification.
+- **Platform-issued JWTs (`jwtIsPlatformIssued`):** `jwtAuthMiddleware` distinguishes JWTs signed by this API (`claims.iss === userJwtIssuerUrl()`) from optional external OIDC/JWKS issuers (`AUTH_ISSUER` / `AUTH_JWKS_URL`). Only platform-issued JWTs are checked against `user.jwtVersion`, trusted for `twoFactor` / `twoFactorVerifiedAt` claims, and refreshed on 2FA enrollment/verification.
 - **JWT claim & API enforcement (`requireTwoFactorSessionMiddleware`):** Runs **before** `spoofMiddleware` in `apps/api/src/routes/api.ts`, so `c.get('user')` is always the real authenticated caller (`spoofMiddleware`, `requireTwoFactorSessionMiddleware`, and `meRead` all call the single shared `pendingTwoFactorAction(c, user)` helper). Uses the typed tuple `makeRouteMatcher` (`apps/api/src/lib/http/routeMatcher.ts`, e.g. `['POST', '/api/v1/me/twoFactor/verify']`) to allowlist pre-2FA paths:
   - Read-only `GET /api/v1/me` (returning `twoFactorAction: 'enroll' | 'verify' | null` with tenant rosters redacted while `twoFactorAction` is set) and `GET /api/v1/me/twoFactor`.
   - If `pendingTwoFactorAction` returns `'enroll'`, only the 4 enrollment endpoints (`POST /api/v1/me/twoFactor/totp/{start,confirm}`, `POST /api/v1/me/twoFactor/passkey/{options,confirm}`) are allowed; everything else returns `403 TWO_FACTOR_ENROLLMENT_REQUIRED`.
   - If `pendingTwoFactorAction` returns `'verify'`, only `POST /api/v1/me/twoFactor/verify` and `POST /api/v1/me/twoFactor/verify/passkey/options` are allowed; everything else returns `403 TWO_FACTOR_VERIFICATION_REQUIRED`. Completing enrollment or verification trades the 15-minute pre-2FA JWT for a 30-day `twoFactor: true` JWT with `twoFactorVerifiedAt: iat`.
 - **Declarative `RouteArgs.forbid` (`forbidAuthMiddleware`):** Routes declare `forbid: { tokens?: boolean; jwt?: boolean; spoof?: boolean; batch?: boolean }` on `RouteArgs`. `makeForbidMiddleware` accumulates every violated rule and throws a single error with all violations in `details` (`403` when any credential/spoof violation is present, `400` if batch-only); `toOpenApi` emits `x-forbid-tokens`, `x-forbid-jwt`, `x-forbid-spoof`, and `x-forbid-batch` (`true`) directly on the OpenAPI operation; `securityForRoute` omits forbidden schemes from OpenAPI `security`. **Why `forbid` lives on routes instead of the ReBAC permission schema:** superadmins always pass permission-schema checks by design, whereas credential/transport boundaries must still enforce on superadmins too ([PERMISSIONS.md § Person-Only Actions](./PERMISSIONS.md#person-only-actions)).
 - **Self-service management:** `GET /api/v1/me/twoFactor` and `POST /api/v1/me/twoFactor/*` (including `passkey/rename` and `passkey/delete`), guarded by `forbid: { tokens: true, spoof: true, batch: true }`, `twoFactorRateLimit`, and `UserAction.manageTwoFactor`. Pending TOTP secrets are encrypted in Redis via `encryptField`. When `REQUIRE_TWO_FACTOR` is enabled, removing the last remaining factor returns `422` for regular users; superadmins are exempt so they can reset their own last factor cleanly (which clears backup codes, sets `twoFactorEnabled = false`, and rotates JWTs).
-- **Recent 2FA re-verification (`requireRecentTwoFactorMiddleware` / `assertRecentTwoFactor`) & superadmin API token guard (`assertNotSuperadminTokenWithTwoFactor`):** Sensitive mutations (`meChangePassword`, `meRedact`, `adminUserResetTwoFactor`, token creation/escalation via `createToken`/`tokenUpdate`/`tokenCreateManyEntitlements`, and 2FA/passkey mutations once 2FA is active) require a fresh `twoFactorVerifiedAt` claim (within **15 minutes**, `TWO_FACTOR_REVERIFY_TTL_SECONDS`) on the User JWT obtained via `POST /api/v1/me/twoFactor/verify` (`method: 'totp' | 'backupCode' | 'passkey'`). Missing/expired verification returns `403` with `details: [{ code: 'TWO_FACTOR_REVERIFY_REQUIRED', methods, actions }]`. On the 3 token-management routes that still accept API tokens, `assertNotSuperadminTokenWithTwoFactor` runs as a separate unitary check so superadmin API tokens cannot bypass 2FA on 2FA-enabled accounts.
+- **Recent 2FA re-verification (`RouteArgs.requireRecentTwoFactor` / `assertRecentTwoFactor`) & superadmin API token guard (`assertNotSuperadminTokenWithTwoFactor`):** Routes that always enforce recent 2FA declare `requireRecentTwoFactor: true` alongside `forbid: { tokens: true }` on `RouteArgs` (`routeTwoFactorMiddleware` runs `assertRecentTwoFactor` after `routeAuthorizationMiddleware`, and `toOpenApi` emits `x-require-recent-two-factor: true`). Sensitive mutations (`meChangePassword`, `meRedact`, `adminUserResetTwoFactor`, token creation/escalation via `createToken`/`tokenUpdate`/`tokenCreateManyEntitlements`, and 2FA/passkey mutations once 2FA is active) require a fresh `twoFactorVerifiedAt` claim (within **15 minutes**, `TWO_FACTOR_REVERIFY_TTL_SECONDS`) on the User JWT obtained via `POST /api/v1/me/twoFactor/verify` (`method: 'totp' | 'backupCode' | 'passkey'`). Missing/expired verification returns `403` with `details: [{ code: 'TWO_FACTOR_REVERIFY_REQUIRED', methods, actions }]`. On the 3 token-management routes that still accept API tokens, `assertNotSuperadminTokenWithTwoFactor` runs as a separate unitary check so superadmin API tokens cannot bypass 2FA on 2FA-enabled accounts.
 - **Emergency superadmin reset:** `POST /api/admin/user/:id/resetTwoFactor` (`forbid: { tokens: true, batch: true }`, signed-in superadmin JWT + recent 2FA verification) scrubs `TwoFactor` in-place, soft-deletes all user `Passkey` rows, clears pending Redis setups/challenges, sets `User.twoFactorEnabled = false`, and revokes every active JWT via `rotateUserJwts`.
 
 Not built; each is a JWT route plus one `withThrowawaySession` call, keeping BetterAuth's endpoint in `disabledPaths`:
@@ -637,16 +639,17 @@ export const spoofMiddleware = async (c: Context<AppEnv>, next: Next) => {
   if (!rawEmail) return next();
 
   const spoofEmail = normalizeEmail(rawEmail);
-  const spoofedBasic = await findUserByEmail(spoofEmail);
+  const spoofedBasic = await fetchUserByEmail(spoofEmail);
   if (!spoofedBasic) return next();
   if (isSuperadminUser(spoofedBasic)) throw makeError({ status: 403, message: 'A superadmin cannot be spoofed' });
-  const spoofedUser = await findUserWithRelations(spoofedBasic.id);
+  const spoofedUser = await fetchUserWithRelations(spoofedBasic.id);
   if (!spoofedUser) return next();
 
   await setUserContext(c, spoofedUser);
   c.set('spoofedBy', user);
   c.header('x-spoofing-user-email', user.email);
   c.header('x-spoofed-user-email', spoofEmail);
+  c.header('x-spoofed-user-id', spoofedUser.id);
 
   await next();
 };

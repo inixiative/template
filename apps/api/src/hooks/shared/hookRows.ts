@@ -13,7 +13,8 @@ import {
   NOOP_FIELDS,
   type SingleAction,
 } from '@template/db';
-import { castArray, chunk, isPlainObject, keyBy } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { chunk, isPlainObject, keyBy } from 'es-toolkit';
 
 export type HookRow = Record<string, unknown>;
 type HookEntityRow = HookRow & { id?: string; deletedAt?: Date | null };
@@ -39,7 +40,7 @@ export const ALL_MUTATION_ACTIONS: DbAction[] = [
 export const fetchRowsById = async <T extends { id: string }>(
   model: ModelName,
   ids: string[],
-  select: Record<string, true>,
+  select?: Record<string, true>,
 ): Promise<Record<string, T>> => {
   if (!ids.length) return {};
   return db.withoutDeleted(async () => {
@@ -52,7 +53,7 @@ export const fetchRowsById = async <T extends { id: string }>(
         })) as T[]),
       );
     }
-    return keyBy(rows, 'id');
+    return keyBy(rows, (item) => item.id);
   });
 };
 
@@ -60,6 +61,9 @@ export const isManyAction = (action: DbAction): action is ManyAction =>
   action === DbAction.createManyAndReturn ||
   action === DbAction.updateManyAndReturn ||
   action === DbAction.deleteMany;
+
+export const isDeleteAction = (action: DbAction): action is DbAction.delete | DbAction.deleteMany =>
+  action === DbAction.delete || action === DbAction.deleteMany;
 
 const isUpdateAction = (action: DbAction): boolean =>
   action === DbAction.update || action === DbAction.updateManyAndReturn;
@@ -74,7 +78,7 @@ export const changedPairs = (
     const { result, previous } = options as HookOptions & { action: ManyAction };
     const results = (result ?? []) as HookEntityRow[];
     const previousList = (previous ?? []) as HookEntityRow[];
-    const previousById = keyBy(previousList, 'id');
+    const previousById = keyBy(previousList, (item) => String(item.id));
     pairs =
       results.length > 0
         ? results.map((row) => ({
@@ -106,4 +110,11 @@ export const rowsBeingWritten = ({ action, args }: HookOptions): HookRow[] => {
   };
   const written = action === DbAction.upsert ? [create, update] : castArray(data);
   return written.filter((row): row is HookRow => isPlainObject(row));
+};
+
+export const updateDataBeingWritten = ({ action, args }: HookOptions): HookRow | undefined => {
+  if (!UPDATE_AND_UPSERT_ACTIONS.includes(action)) return undefined;
+  const { data, update } = (args ?? {}) as { data?: unknown; update?: unknown };
+  const updateData = action === DbAction.upsert ? update : data;
+  return isPlainObject(updateData) ? (updateData as HookRow) : undefined;
 };

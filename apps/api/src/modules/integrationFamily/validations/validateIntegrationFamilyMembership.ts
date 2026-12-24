@@ -12,7 +12,8 @@ import {
   sideKeyColumns,
 } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
-import { keyBy, mapValues, uniq } from 'lodash-es';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
@@ -25,8 +26,8 @@ const familySelect: Record<string, true> = {
   id: true,
   key: true,
   ownerModel: true,
-  ...mapValues(
-    keyBy(sideKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel'))),
+  ...recordFromKeys(
+    sideKeyColumns(polymorphicAxis('IntegrationFamily', 'ownerModel')),
     () => true as const,
   ),
 };
@@ -70,7 +71,7 @@ export const validateIntegrationFamilyMembership = async (
 
   const familiesById = await fetchRowsById<IntegrationFamily>(
     'IntegrationFamily',
-    uniq(members.map(({ integrationFamilyId }) => integrationFamilyId)),
+    uniqMap(members, ({ integrationFamilyId }) => integrationFamilyId),
     familySelect,
   );
 

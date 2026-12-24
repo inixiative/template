@@ -5,14 +5,14 @@
  * @uses none
  */
 import { PolymorphismRegistry } from '@template/db/registries/falsePolymorphism';
-import { mapValues } from 'lodash-es';
+import { mapValues, uniq } from 'es-toolkit';
 
 export type OrderedListConfig = Record<string, string[]>;
 export type OrderedListRegistry = Record<string, OrderedListConfig>;
 
-const contactOwnerFields = [
-  ...new Set(Object.values(PolymorphismRegistry.Contact?.axes[0]?.fkMap ?? {}).flat()),
-];
+const contactOwnerFields = uniq(
+  Object.values(PolymorphismRegistry.Contact?.axes[0]?.fkMap ?? {}).flat(),
+);
 
 export const orderedListRegistry: OrderedListRegistry = {
   Contact: {

@@ -21,7 +21,7 @@ export {
 } from './extensions/hookRegistry';
 // Prisma namespace for advanced types (Prisma.UserWhereInput, etc.)
 export { Prisma } from './generated/client/client';
-// Enum schemas (from prisma-zod-generator); object/input schemas live at @template/db/zod/*
+// Enum schemas (from prisma-zod-generator); one file each at @template/db/zod/enums/*
 export * from './generated/zod/enums.gen';
 // Scalar schemas (model schemas without relations)
 export * from './generated/zod/scalarSchemas.gen';
@@ -100,7 +100,7 @@ export {
   redisNamespace,
   redisPublisher,
   redisSubscriber,
-  rollingCacheByNameOrThrow,
+  rollingCacheByName,
   unregisterRollingCache,
   upsertCache,
 } from './redis';
@@ -108,6 +108,11 @@ export {
 export * from './registries';
 // biome-ignore lint/complexity/noBannedTypes: Prisma GetPayload generics require {}
 export type PrismaBaseArgs = {};
+export {
+  fingerprintRawWhereLeaves,
+  isRawWhereLeaf,
+  RawWhereError,
+} from '@inixiative/prisma-raw-where';
 export { equalsSuppliedBind } from './registries/equalsSuppliedBind';
 export {
   BIND_NAME_BY_OWNER_MODEL,
@@ -118,8 +123,9 @@ export {
   isBindableOwnerModel,
   polymorphicBindings,
   polymorphicKeyColumn,
-  polymorphicKeyColumnOrThrow,
   polymorphicKeyColumns,
+  polymorphicOwnerIdentity,
+  requiredPolymorphicKeyColumn,
   rowPolymorphicAxisPointsAt,
 } from './registries/polymorphicAxisPointsAt';
 export { polymorphicSchema } from './registries/polymorphicSchema';
@@ -144,7 +150,6 @@ export {
   type ApplyWriteDataOptions,
   applyWriteDataOverPreviousRow,
 } from './utils/applyWriteDataOverPreviousRow';
-export { carryOwnerKeys } from './utils/carryOwnerKeys';
 // Type-safe delegate helpers (pass-the-delegate pattern)
 export {
   type AnyCrudDelegate,
@@ -166,7 +171,13 @@ export {
   fetchRuleReferenceTargetsDeletedAtForUpdate,
   type RuleReferenceTargetDeletedState,
 } from './utils/fetchRuleReferenceTargetsDeletedAtForUpdate';
-export { hasDeletedAt } from './utils/fieldMetadata';
+export { hasDeletedAt, PERMISSION_RULES_MODELS } from './utils/fieldMetadata';
+export { fuzzyFieldFilter } from './utils/fuzzyFieldFilter';
+export { hasTrigramIndex } from './utils/hasTrigramIndex';
+export {
+  type AncestorOwnerLookup,
+  injectAncestorOwnerKeys,
+} from './utils/injectAncestorOwnerKeys';
 export { isTombstoneOnlyUpdate } from './utils/isTombstoneOnlyUpdate';
 // Prisma error narrowing
 export { isUniqueConstraintError } from './utils/isUniqueConstraintError';
@@ -196,8 +207,12 @@ export {
 } from './utils/polymorphicArmKeys';
 export { relationsOfModel } from './utils/prismaMapRelations';
 export { isCleared, isPrismaNull } from './utils/prismaNull';
+export { relationToOwner } from './utils/relationToOwner';
 export { revive } from './utils/revive';
-export { RULE_REFERENCEABLE_MODELS } from './utils/ruleReferenceable';
+export {
+  isRuleReferenceableModel,
+  RULE_REFERENCEABLE_MODELS,
+} from './utils/ruleReferenceable';
 export { RuleReferenceError } from './utils/ruleReferenceError';
 export {
   type RuleReferenceRow,
@@ -209,6 +224,7 @@ export {
   dynamicRuleReferences,
   ruleReferences,
 } from './utils/ruleReferences';
+export { RuleValidationError } from './utils/ruleValidationError';
 export {
   compiledSourceWhere,
   type SourceQueryScope,
@@ -231,7 +247,6 @@ export {
   type ReferenceScope,
 } from './validations/deadRuleReferences';
 export {
-  type RuleValidation,
   type ValidateRuleForLensOptions,
   validateRuleForLens,
 } from './validations/validateRuleForLens';

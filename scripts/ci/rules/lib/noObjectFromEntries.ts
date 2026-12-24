@@ -3,13 +3,13 @@
  * Detector for the no-object-from-entries CI rule. Run from the repo (or fixture) root:
  *   bun scripts/ci/rules/lib/noObjectFromEntries.ts [--write-baseline]
  *
- * Hand-rolled `Object.fromEntries(...)` calls replace readable `lodash-es` transforms (`keyBy`,
+ * Hand-rolled `Object.fromEntries(...)` calls replace readable `es-toolkit` transforms (`keyBy`,
  * `mapValues`, `zipObject`, `pick`, `pickBy`, `omit`, `omitBy`) with nested tuple-array churn
  * (docs/claude/STYLE.md § Object & Collection Transforms). Fails on any reference to
  * `Object.fromEntries` (calls, aliases, callbacks, destructuring, `globalThis.Object.fromEntries`)
  * in non-test source under `apps/` and `packages/`.
  *
- * Legitimate conversions of Web-API iterables (`URLSearchParams`, `Headers`) where `lodash-es` has
+ * Legitimate conversions of Web-API iterables (`URLSearchParams`, `Headers`) where `es-toolkit` has
  * no equivalent go in `scripts/ci/no-object-from-entries/exempt.txt` as `<file>:<key>\t<reason>`.
  */
 import ts from 'typescript';
@@ -69,7 +69,7 @@ const recordViolation = (
     file,
     line: lineAt(source, node.getStart(sourceFile)),
     key,
-    detail: `${owner} uses \`Object.fromEntries\`; use lodash-es (keyBy, mapValues, zipObject, pick/omit)`,
+    detail: `${owner} uses \`Object.fromEntries\`; use es-toolkit (keyBy, mapValues, zipObject, pick/omit)`,
   });
 };
 
@@ -109,7 +109,7 @@ applyExemptionsAndBaselineThenExit({
   violations,
   usedExemptions,
   failureExplanationLines: [
-    'Hand-rolled Object.fromEntries usage found. Use lodash-es instead (docs/claude/STYLE.md):',
+    'Hand-rolled Object.fromEntries usage found. Use es-toolkit instead (docs/claude/STYLE.md):',
     '  keyBy / mapValues / zipObject / pick / pickBy / omit / omitBy',
     'For genuine Web-API iterables (URLSearchParams, Headers), add `<file>:<key>\\t<reason>` to scripts/ci/no-object-from-entries/exempt.txt.',
   ],

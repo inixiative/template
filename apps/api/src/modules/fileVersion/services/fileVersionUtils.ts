@@ -8,7 +8,7 @@ import { db, hydrate } from '@template/db';
 import type { Artifact, FileVersion } from '@template/db/generated/client/client';
 import { artifactMinimumReadableVersion } from '@template/permissions';
 import type { Permix } from '@template/permissions/client';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { validateArtifactPermissionFromVersion } from '#/modules/artifact/validations/validateArtifactPermissionGrant';
 import { validateFileArtifact } from '#/modules/artifact/validations/validateFileArtifact';
@@ -16,9 +16,9 @@ import { validateFileArtifact } from '#/modules/artifact/validations/validateFil
 export type PublicFileVersion = Omit<FileVersion, 'key'>;
 
 export const omitFileVersionKey = (fileVersion: FileVersion): PublicFileVersion =>
-  omit(fileVersion, 'key');
+  omit(fileVersion, ['key']);
 
-export const fetchArtifactMinimumReadableVersionOrThrow = async (
+export const fetchArtifactMinimumReadableVersion = async (
   permix: Permix,
   artifact: Artifact,
 ): Promise<number> => {
@@ -37,12 +37,12 @@ export const validateFileVersionReadable = async (
   validateArtifactPermissionFromVersion(permix, hydrated, version);
 };
 
-export const fetchReadableFileVersionByIdOrThrow = async (
+export const fetchReadableFileVersionById = async (
   permix: Permix,
   artifact: Artifact,
   fileVersionId: string,
 ): Promise<FileVersion> => {
-  const minimumReadableVersion = await fetchArtifactMinimumReadableVersionOrThrow(permix, artifact);
+  const minimumReadableVersion = await fetchArtifactMinimumReadableVersion(permix, artifact);
   const row = await db.fileVersion.findUnique({ where: { id: fileVersionId } });
   if (!row || row.artifactId !== artifact.id) {
     throw makeError({ status: 404, message: 'File version not found' });

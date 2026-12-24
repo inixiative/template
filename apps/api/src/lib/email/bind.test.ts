@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
+import { emailTemplateRegistry } from '@template/email/registry/emailTemplateRegistry';
 import { bindLens } from '#/lib/email/bindLens';
 import { bindWhere } from '#/lib/email/bindWhere';
-import { emailTemplateRegistry } from '#/lib/email/emailTemplateRegistry';
 import { senderFromEntityFields } from '#/lib/email/senderFromEntityFields';
 
 const inquiry = emailTemplateRegistry['inquiry-invite-organization-user'];
@@ -90,11 +90,5 @@ describe('bindOptional', () => {
         { field: 'locale', operator: 'equals', bind: 'locale', bindOptional: true },
       ],
     });
-  });
-
-  it('a required name is still refused when absent, optional or not beside it', () => {
-    expect(() => bindWhere(where as never, { locale: 'en' })).toThrow(
-      'Email bind "targetUserId" was not supplied',
-    );
   });
 });

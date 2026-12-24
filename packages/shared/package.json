@@ -7,8 +7,8 @@
   "types": "./src/index.ts",
   "scripts": {
     "typecheck": "bun check",
-    "test": "ENVIRONMENT=test NODE_ENV=test bun test --concurrency=1",
-    "test:watch": "ENVIRONMENT=test NODE_ENV=test bun test --concurrency=1 --watch"
+    "test": "ENVIRONMENT=test NODE_ENV=test bun --no-env-file ../../scripts/test/runBunTest.ts --concurrency=1",
+    "test:watch": "ENVIRONMENT=test NODE_ENV=test bun --no-env-file ../../scripts/test/runBunTest.ts --concurrency=1 --watch"
   },
   "exports": {
     ".": "./src/index.ts",
@@ -54,33 +54,29 @@
     "./telemetry/*": "./src/telemetry/*.ts"
   },
   "dependencies": {
-    "@hey-api/client-fetch": "^0.13.1",
-    "@inixiative/field-map": "^0.2.0",
-    "@inixiative/integrations": "^0.7.0",
-    "@inixiative/json-rules": "^4.13.0",
-    "@opentelemetry/api": "^1.9.0",
-    "@opentelemetry/api-logs": "^0.218.0",
-    "@opentelemetry/context-async-hooks": "^2.6.0",
-    "@opentelemetry/core": "^2.6.0",
-    "@opentelemetry/otlp-transformer": "^0.218.0",
-    "@opentelemetry/resources": "^2.6.0",
-    "@opentelemetry/sdk-logs": "^0.218.0",
-    "@opentelemetry/sdk-metrics": "^2.6.0",
-    "@opentelemetry/sdk-trace-base": "^2.6.0",
+    "@inixiative/field-map": "^0.3.0",
+    "@inixiative/integrations": "^0.11.0",
+    "@inixiative/json-rules": "^4.15.5",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/context-async-hooks": "^3.2.0",
+    "@opentelemetry/core": "^3.2.0",
+    "@opentelemetry/otlp-transformer": "^0.303.0",
+    "@opentelemetry/resources": "^3.2.0",
+    "@opentelemetry/sdk-logs": "^3.2.0",
+    "@opentelemetry/sdk-metrics": "^3.2.0",
+    "@opentelemetry/sdk-trace": "^3.2.0",
     "clsx": "^2.1.1",
     "consola": "^3.4.2",
-    "lodash-es": "^4.18.1",
-    "pino": "^10.3.1",
-    "safe-stable-stringify": "^2.5.0",
-    "tailwind-merge": "^3.5.0",
-    "zod": "^4.3.6",
-    "zustand": "^5.0.11"
+    "es-toolkit": "^1.54.0",
+    "pino": "^10.4.0",
+    "safe-stable-stringify": "^3.0.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@hey-api/openapi-ts": "^0.97.3",
-    "@tanstack/react-query": "^5.90.21",
-    "@types/lodash-es": "^4.17.12",
-    "msw": "^2.12.10"
+    "@hey-api/openapi-ts": "^0.99.0",
+    "@tanstack/react-query": "^5.108.9"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.0.0",

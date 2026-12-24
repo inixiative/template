@@ -224,10 +224,10 @@ await logout();
 
 #### installPermissionsForUser(me)
 
-Called by `fetchAndHydrateMe`. Sets the Permix user id; a superadmin gets
-`setSuperadmin(true)` and stops there. Otherwise it applies `permissionEntryForOwnUser`, then
+Called by `fetchAndHydrateMe`. Builds a fresh Permix with the user as its actor and
+`setSuperadmin(isSuperadmin(me))`, applies `permissionEntryForOwnUser`, then
 `permissionEntryForOrganizationRole` per `organizationUsers` row and `permissionEntryForSpaceRole` per
-`spaceUsers` row (role + entitlements, the `/me` response's entries built from each member's Entitlement rows), mirroring the backend setup.
+`spaceUsers` row (role + entitlements, the `/me` response's entries built from each member's Entitlement rows), mirroring the backend setup. The store then takes the new Permix, so nothing of the previous user stays.
 
 #### check(model, record, action)
 

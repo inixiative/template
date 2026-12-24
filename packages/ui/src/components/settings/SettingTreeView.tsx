@@ -18,6 +18,7 @@ import {
   settingResourceKindsOf,
   settingsIn,
 } from '@template/shared/settings';
+import { indexBy } from '@template/shared/utils/indexBy';
 import {
   Button,
   Card,
@@ -39,7 +40,7 @@ import {
 } from '@template/ui/lib/settingContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { lowerFirst, omitBy } from 'lodash-es';
+import { lowerFirst, omit } from 'es-toolkit';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 export type SettingTreeViewProps = (
@@ -106,7 +107,7 @@ export const SettingTreeView = ({
       tree ? assembleResourceSettings(tree, settingsQuery.data?.data ?? [], { kinds, path }) : [],
     [tree, settingsQuery.data?.data, kinds, path],
   );
-  const itemsByKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
+  const itemsByKey = useMemo(() => indexBy(items, (item) => item.key), [items]);
   const pathSegments = useMemo(() => (path ? path.split('.') : []), [path]);
   const root = useMemo(() => {
     const node = tree && settingNodesAlongKey(tree, path ?? '', kinds)?.at(-1);
@@ -192,7 +193,7 @@ export const SettingTreeView = ({
   const handleFieldValidityChange = useCallback((key: string, isValid: boolean) => {
     setInvalidKeys((previous) => {
       if (Boolean(previous[key]) === !isValid) return previous;
-      if (isValid) return omitBy(previous, (_v, k) => k === key);
+      if (isValid) return omit(previous, [key]);
       return { ...previous, [key]: true };
     });
   }, []);
@@ -219,8 +220,8 @@ export const SettingTreeView = ({
     mutationFn: ({ id }: { id: string; key: string }) =>
       queries.delete.mutationFn({ path: { id } }),
     onSuccess: (_data, variables) => {
-      setDrafts((previous) => omitBy(previous, (_v, k) => k === variables.key));
-      setInvalidKeys((previous) => omitBy(previous, (_v, k) => k === variables.key));
+      setDrafts((previous) => omit(previous, [variables.key]));
+      setInvalidKeys((previous) => omit(previous, [variables.key]));
       setResetVersion((version) => version + 1);
       setErrorMessage(null);
       setStatusMessage('Setting reset to default');

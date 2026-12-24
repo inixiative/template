@@ -25,12 +25,13 @@ import { cleanup, render, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 type Handler = (request: Request, url: URL) => Response | Promise<Response>;
+type Routes = Record<string, Handler>;
 type Options = {
   actor: { me: MeReadResponse['data'] };
   path: string;
-  routes: Record<string, Handler>;
+  routes: Routes;
 };
-type Controls = { client: QueryClient };
+type Controls = { client: QueryClient; routes: Routes };
 export type PageRun = (controls: Controls) => Promise<void>;
 const makeStorageRestorer = (storage: Storage) => {
   const items = new Map<string, string>();
@@ -44,7 +45,7 @@ const makeStorageRestorer = (storage: Storage) => {
   };
 };
 
-const interceptRequests = (actor: Options['actor'], routes: Options['routes']) => {
+const interceptRequests = (actor: Options['actor'], routes: Routes) => {
   const errors: unknown[] = [];
   let pending = 0;
   const origin = new URL(import.meta.env.VITE_API_URL || 'http://localhost:8000').origin;
@@ -125,32 +126,32 @@ export const withPage = async (
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await run({ client });
+    await run({ client, routes });
   } catch (error) {
     if (!errors.includes(error)) errors.push(error);
+  }
+  try {
+    cleanup();
+    await client?.cancelQueries();
+    await waitFor(() => {
+      if (pending()) throw new Error('A page request did not settle');
+      if (client?.isMutating()) throw new Error('A page mutation did not settle');
+    });
+  } catch (error) {
+    errors.push(error);
+  }
+  try {
+    client?.clear();
+    useAppStore.setState(previous, true);
+    if (previousRouter) Object.defineProperty(window, '__TSR_ROUTER__', previousRouter);
+    else Reflect.deleteProperty(window, '__TSR_ROUTER__');
+    happyDOM.setURL(url);
+    window.history.replaceState(state, '');
+    restoreLocal();
+    restoreSession();
   } finally {
-    try {
-      cleanup();
-      await client?.cancelQueries();
-      await waitFor(() => {
-        if (pending()) throw new Error('A page request did not settle');
-        if (client?.isMutating()) throw new Error('A page mutation did not settle');
-      });
-    } finally {
-      try {
-        client?.clear();
-        useAppStore.setState(previous, true);
-        if (previousRouter) Object.defineProperty(window, '__TSR_ROUTER__', previousRouter);
-        else Reflect.deleteProperty(window, '__TSR_ROUTER__');
-        happyDOM.setURL(url);
-        window.history.replaceState(state, '');
-        restoreLocal();
-        restoreSession();
-      } finally {
-        spy.mockRestore();
-        active = false;
-      }
-    }
+    spy.mockRestore();
+    active = false;
   }
   if (errors.length === 1) throw errors[0];
   if (errors.length) throw new AggregateError(errors, 'Page scenario failed');

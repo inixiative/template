@@ -9,7 +9,6 @@ import { Icon } from '@iconify/react';
 import { useQuery } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
-import { memberRemoval } from '@template/permissions/rebac/rebacSchemaRules';
 import {
   type OrganizationReadManyUsersResponse,
   type OrganizationUserDeleteData,
@@ -136,7 +135,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
                 permissions,
                 'organizationUser',
                 memberRecord,
-                memberRemoval('organization'),
+                'delete',
               )}
             >
               <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />

@@ -66,10 +66,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   sent.length = 0;
-  await cleanupTouchedTables(db);
-});
-
-afterEach(async () => {
   emailRegistry.unregister(ADAPTER);
   await cleanupTouchedTables(db);
 });
@@ -83,6 +79,14 @@ describe("an organization's email sees only its own link rows", () => {
       `{{#if rule=${atLeastTwo('recipient.customerRelationshipsAsCustomer')}}}REFS2{{else}}REFS1{{/if}}`,
       '{{#each recipient.customerRelationshipsAsCustomer as=r}}{{#each r.segmentMembers as=m}}[{{m.segment.name}}]{{/each}}{{/each}}',
     ].join('|');
+    await saveEmailTemplate({
+      slug: 'link-rows',
+      name: 'link-rows',
+      subject: 'Hi',
+      kind: 'system',
+      mjml: '<mjml><mj-body><mj-section><mj-column><mj-text>Platform</mj-text></mj-column></mj-section></mj-body></mjml>',
+      ownerModel: 'default',
+    });
     await saveEmailTemplate({
       slug: 'link-rows',
       name: 'link-rows',

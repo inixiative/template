@@ -6,7 +6,7 @@
  */
 import type { AuthProvider, Jwks, TwoFactor } from '@template/db/generated/client/client';
 import type { EncryptedModelConfig } from '@template/db/lib/encryption/types';
-import { mapKeys, mapValues, upperFirst } from 'lodash-es';
+import { mapKeys, mapValues, upperFirst } from 'es-toolkit';
 
 export const ENCRYPTED_MODELS = {
   authProvider: {

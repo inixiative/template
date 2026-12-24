@@ -6,7 +6,7 @@
  */
 import { SpanStatusCode } from '@opentelemetry/api';
 import { ExportResultCode, hrTimeToMilliseconds } from '@opentelemetry/core';
-import type { SpanExporter } from '@opentelemetry/sdk-trace-base';
+import type { SpanExporter } from '@opentelemetry/sdk-trace';
 import type { BrowserTelemetry } from '@template/shared/telemetry/browserSchema';
 
 const maxConsecutiveExportFailures = 3;

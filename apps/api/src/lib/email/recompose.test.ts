@@ -83,10 +83,6 @@ describe('recomposeCommunication (DB-backed)', () => {
     await cleanupTouchedTables(db);
   });
 
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
   const savedPin = async () => {
     const { template } = await saveEmailTemplate({
       slug: 'recompose-sent',

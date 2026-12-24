@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'bun:test';
+import type { IndexEntry } from '@inixiative/field-map';
 import {
   ATTRIBUTE_MODELS,
   attributeFieldsByModel,
-  attributeModelViolations,
+  checkAttributeIndexes,
   isAttributeModel,
   validateAttributeModels,
 } from '@template/db/lib/attributes';
 import type { AttributeModelConfig } from '@template/db/lib/attributes/types';
 
 describe('validateAttributeModels (DMMF 5-column contract + required indexes)', () => {
-  it('validates all registered ATTRIBUTE_MODELS against prismaMap and Prisma schema indexes', () => {
-    expect(attributeModelViolations()).toEqual([]);
+  it('validates all registered ATTRIBUTE_MODELS against prismaMap', () => {
     expect(() => validateAttributeModels()).not.toThrow();
   });
 
@@ -23,73 +23,61 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
     });
   });
 
-  it('flags missing or commented-out GIN indexes on valueJson and accepts Postgres opclass syntax', () => {
-    const missingGin = attributeModelViolations({
-      schemaBodyByModel: {
-        Setting: `
-          valueJson Json?
-          @@index([valueJson])
-        `,
-      },
-    });
-    expect(missingGin).toEqual([
-      'Setting.valueJson: missing Postgres GIN index (add @@index([valueJson], type: Gin))',
-    ]);
-    expect(() =>
-      validateAttributeModels({
-        schemaBodyByModel: { Setting: `@@index([valueJson])` },
-      }),
-    ).toThrow(/missing Postgres GIN index/);
-
-    const lineCommentedGin = attributeModelViolations({
-      schemaBodyByModel: {
-        Setting: `
-          // @@index([valueJson], type: Gin)
-          @@index([valueJson])
-        `,
-      },
-    });
-    expect(lineCommentedGin).toEqual([
-      'Setting.valueJson: missing Postgres GIN index (add @@index([valueJson], type: Gin))',
+  const settingIndexes: IndexEntry[] = [
+    { kind: 'index', fields: ['key', 'valueBoolean'] },
+    { kind: 'index', fields: ['key', 'valueText'] },
+    { kind: 'index', fields: ['key', 'valueNumber'] },
+    { kind: 'index', fields: ['key', 'valueDate'] },
+    { kind: 'index', fields: ['valueJson'], type: 'Gin' },
+  ];
+  const violationsWith = (columnName: string, ...replacements: IndexEntry[]) =>
+    checkAttributeIndexes('Setting', ATTRIBUTE_MODELS.setting, [
+      ...settingIndexes.filter(({ fields }) => !fields.includes(columnName)),
+      ...replacements,
     ]);
 
-    const blockCommentedGin = attributeModelViolations({
-      schemaBodyByModel: {
-        Setting: `
-          /* @@index([valueJson], type: Gin) */
-          @@index([valueJson])
-        `,
-      },
-    });
-    expect(blockCommentedGin).toEqual([
-      'Setting.valueJson: missing Postgres GIN index (add @@index([valueJson], type: Gin))',
+  it('names the index each value column is missing', () => {
+    expect(checkAttributeIndexes('Setting', ATTRIBUTE_MODELS.setting, [])).toEqual([
+      'Setting.valueBoolean: missing index (add @@index([key, valueBoolean]))',
+      'Setting.valueText: missing index (add @@index([key, valueText]))',
+      'Setting.valueNumber: missing index (add @@index([key, valueNumber]))',
+      'Setting.valueDate: missing index (add @@index([key, valueDate]))',
+      'Setting.valueJson: missing GIN index (add @@index([valueJson], type: Gin))',
     ]);
-
-    const opclassGin = attributeModelViolations({
-      schemaBodyByModel: {
-        Setting: `
-          @@index([valueJson(ops: JsonbPathOps)], type: Gin)
-        `,
-      },
-    });
-    expect(opclassGin).toEqual([]);
   });
 
-  it('rejects scalar columns buried behind unrelated leading index fields', () => {
-    const buried = attributeModelViolations({
-      indexesByModel: {
-        Setting: [
-          { fields: ['resourceModel', 'createdAt', 'valueBoolean'] },
-          { fields: ['key', 'valueText'] },
-          { fields: ['valueNumber'] },
-          { fields: ['resourceModel', 'valueDate'] },
-          { fields: ['valueJson'] },
-        ],
-      },
-    });
-    expect(buried).toEqual([
-      'Setting.valueBoolean: missing scalar value index (add @@index([key, valueBoolean]))',
-      'Setting.valueDate: missing scalar value index (add @@index([key, valueDate]))',
+  it('accepts a value column indexed alone or right after the locator, and refuses it later in an index', () => {
+    expect(violationsWith('valueDate', { kind: 'index', fields: ['valueDate'] })).toEqual([]);
+    expect(
+      violationsWith('valueDate', { kind: 'index', fields: ['key', 'valueDate', 'createdAt'] }),
+    ).toEqual([]);
+    expect(
+      violationsWith('valueDate', { kind: 'index', fields: ['resourceModel', 'valueDate'] }),
+    ).toEqual(['Setting.valueDate: missing index (add @@index([key, valueDate]))']);
+  });
+
+  it('does not take the fuzzy search index on valueText for its ordinary one', () => {
+    expect(
+      violationsWith('valueText', {
+        kind: 'index',
+        fields: ['valueText'],
+        type: 'Gin',
+        ops: { valueText: 'gin_trgm_ops' },
+      }),
+    ).toEqual(['Setting.valueText: missing index (add @@index([key, valueText]))']);
+  });
+
+  it('needs a GIN index on valueJson, with any operator class', () => {
+    expect(
+      violationsWith('valueJson', {
+        kind: 'index',
+        fields: ['valueJson'],
+        type: 'Gin',
+        ops: { valueJson: 'jsonb_path_ops' },
+      }),
+    ).toEqual([]);
+    expect(violationsWith('valueJson', { kind: 'index', fields: ['valueJson'] })).toEqual([
+      'Setting.valueJson: missing GIN index (add @@index([valueJson], type: Gin))',
     ]);
   });
 
@@ -105,18 +93,19 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
       } as unknown as AttributeModelConfig,
     };
 
-    const violations = attributeModelViolations({ models: broken });
-    expect(violations.some((error) => error.includes('locatorField'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueTypeField'))).toBe(true);
-    expect(violations.some((error) => error.includes('resourceModelField'))).toBe(true);
-    expect(violations.some((error) => error.includes('disabledField'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueBoolean'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueText'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueNumber'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueDate'))).toBe(true);
-    expect(violations.some((error) => error.includes('valueJson'))).toBe(true);
-    expect(() => validateAttributeModels({ models: broken })).toThrow(
-      /Invalid ATTRIBUTE_MODELS configuration/,
-    );
+    const validate = () => validateAttributeModels({ models: broken });
+    expect(validate).toThrow(/^Invalid ATTRIBUTE_MODELS configuration:\n/);
+    for (const field of [
+      'locatorField',
+      'valueTypeField',
+      'resourceModelField',
+      'disabledField',
+      'valueBoolean',
+      'valueText',
+      'valueNumber',
+      'valueDate',
+      'valueJson',
+    ])
+      expect(validate).toThrow(field);
   });
 });

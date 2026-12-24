@@ -30,7 +30,7 @@ import type { buildUserScenario } from '@template/ui/test/organizationFixtures';
 import { jsonResponse, pageBody } from '@template/ui/test/responses';
 import { type PageRun, withPage } from '@template/ui/test/withPage';
 import { waitFor } from '@testing-library/react';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 type ListRequest = { method: 'GET'; path: string; page: number; pageSize: number };
 type ApiRequest = ListRequest | { method: 'POST' | 'DELETE'; path: string; body?: unknown };
@@ -44,8 +44,6 @@ type RenderPageOptions = {
   connectFlows?: IntegrationConnectFlows;
   providerFitsOwner?: ProviderFitsOwner;
   hash?: string;
-  createFor?: IntegrationOwnerModel;
-  deleteId?: string;
   personal?: boolean;
 };
 export const makeIntegrationsPageScenario = ({
@@ -76,7 +74,7 @@ export const makeIntegrationsPageScenario = ({
     ownerModel: IntegrationOwnerModel = 'User',
     integrationFamilyId?: string,
   ) => {
-    const owner = omit(owners[ownerModel], 'path');
+    const owner = omit(owners[ownerModel], ['path']);
     return buildIntegrationSummary({ name, provider, ownerModel, ...owner, integrationFamilyId });
   };
   type Row = MeReadManyIntegrationsResponse['data'][number];
@@ -91,7 +89,7 @@ export const makeIntegrationsPageScenario = ({
     const family = await buildIntegrationFamilySummary({
       key,
       ownerModel,
-      ...omit(owners[ownerModel], 'path'),
+      ...omit(owners[ownerModel], ['path']),
     });
     families[ownerModel] ??= [];
     families[ownerModel].push(family);
@@ -122,7 +120,7 @@ export const makeIntegrationsPageScenario = ({
     return batchExecuteResponse(responses);
   };
 
-  const buildRoutes = ({ createFor, deleteId }: RenderPageOptions) => {
+  const buildRoutes = () => {
     projectIntegrationPaths.clear();
     const routes: Parameters<typeof withPage>[1]['routes'] = {
       'GET /api/v1/setting/info': () => {
@@ -155,21 +153,19 @@ export const makeIntegrationsPageScenario = ({
           projectIntegrationPaths.add(`/api/v1/integration/${row.id}/projectIntegrations`);
         return jsonResponse<MeReadManyIntegrationsResponse>(pageBody(data, { pageSize }));
       };
-      if (createFor === owner)
-        routes[`POST ${path}`] = async (request) => {
-          const body = (await request.json()) as MeCreateIntegrationData['body'];
-          requests.push({ method: 'POST', path, body });
-          const integration = await buildIntegration(
-            body.name,
-            body.provider ?? null,
-            owner,
-            body.integrationFamilyId ?? undefined,
-          );
-          integrationsByOwner[owner] = [...(integrationsByOwner[owner] ?? []), integration];
-          return jsonResponse<MeCreateIntegrationResponse>({ data: integration }, 201);
-        };
+      routes[`POST ${path}`] = async (request) => {
+        const body = (await request.json()) as MeCreateIntegrationData['body'];
+        requests.push({ method: 'POST', path, body });
+        const integration = await buildIntegration(
+          body.name,
+          body.provider ?? null,
+          owner,
+          body.integrationFamilyId ?? undefined,
+        );
+        integrationsByOwner[owner] = [...(integrationsByOwner[owner] ?? []), integration];
+        return jsonResponse<MeCreateIntegrationResponse>({ data: integration }, 201);
+      };
       for (const item of integrationsByOwner[owner] ?? []) {
-        if (item.id !== deleteId) continue;
         const endpoint = `/api/v1/integration/${item.id}`;
         routes[`DELETE ${endpoint}`] = () => {
           requests.push({ method: 'DELETE', path: endpoint });
@@ -193,7 +189,7 @@ export const makeIntegrationsPageScenario = ({
       {
         actor: { me },
         path: `/settings/integrations${search.size ? `?${search}` : ''}${hash}`,
-        routes: buildRoutes(options),
+        routes: buildRoutes(),
       },
       async (controls) => {
         await waitFor(() => expect(listRequests().length).toBeGreaterThan(0));

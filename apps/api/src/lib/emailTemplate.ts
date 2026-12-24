@@ -6,11 +6,18 @@
  */
 import type { CommunicationKind } from '@template/db/generated/client/client';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
+import {
+  type RenderIssuePolicy,
+  renderPolicyFor,
+} from '@template/email/registry/emailTemplateRegistry';
+import type { Sender } from '@template/email/registry/sender';
 import {
   type ComposeTemplateResult,
   composeTemplate,
   fetchTemplateLens,
   fetchTemplateThroughOwnerCascade,
+  isPlatformEmailOwnerModel,
   type OwnerScope,
   ownerScopeOfRow,
   type RenderIssue,
@@ -20,11 +27,9 @@ import {
 } from '@template/email/render';
 import { type EmailLens, narrowVariables } from '@template/email/rules';
 import { LogScope, log } from '@template/shared/logger';
-import { emailLensFor } from '#/lib/email/emailLensFor';
-import { type RenderIssuePolicy, renderPolicyFor } from '#/lib/email/emailTemplateRegistry';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import { fetchReferenceKeysExcludingDegradedSegments } from '#/lib/email/fetchReferenceKeysExcludingDegradedSegments';
 import { renderForRecipient } from '#/lib/email/renderForRecipient';
-import type { Sender } from '#/lib/email/sender';
 
 export const senderToOwnerScope = (sender: Sender): OwnerScope => {
   const { type, ...keys } = sender;
@@ -46,7 +51,6 @@ export type RenderedEmailTemplate = {
 type Rendered = {
   renderedTemplate: RenderedEmailTemplate;
   subjectIssues: RenderIssue[];
-  ownerModel: OwnerScope['ownerModel'];
 };
 
 const renderComposed = (
@@ -80,12 +84,11 @@ const renderComposed = (
       issues,
     },
     subjectIssues,
-    ownerModel: composed.ownerModel,
   };
 };
 
 const describe = (issues: RenderIssue[]): string =>
-  [...new Set(issues.map((issue) => issue.detail))].join('; ');
+  uniqMap(issues, (issue) => issue.detail).join('; ');
 
 export type RenderPolicy = { onIssue: RenderIssuePolicy; substitute?: string };
 
@@ -129,7 +132,6 @@ export const renderEmailTemplateWithFallback = async (
     !rendered.subjectIssues.length && !rendered.renderedTemplate.issues.length;
 
   let primaryKind: CommunicationKind | undefined;
-  let primaryOwner: OwnerScope['ownerModel'] | undefined;
 
   const platformScope: OwnerScope = { locale: scope.locale, ownerModel: 'default' };
 
@@ -154,8 +156,7 @@ export const renderEmailTemplateWithFallback = async (
 
   const substituted = async (reason: string): Promise<RenderedEmailTemplate> => {
     if (policy.substitute) return fallback(reason, policy.substitute, scope, 'substituted');
-    const platformCanDiffer =
-      primaryOwner !== 'default' && primaryOwner !== 'admin' && scope.ownerModel !== 'admin';
+    const platformCanDiffer = !isPlatformEmailOwnerModel(scope.ownerModel);
     if (policy.onIssue === 'platform' && platformCanDiffer)
       return fallback(reason, template, platformScope, 'unbranded');
     throw new EmailRenderError(template, 'render_failed', [reason]);
@@ -165,7 +166,6 @@ export const renderEmailTemplateWithFallback = async (
   try {
     rendered = await render(template);
     primaryKind = rendered.renderedTemplate.kind;
-    primaryOwner = rendered.ownerModel;
   } catch (error) {
     if (
       error instanceof EmailRenderError &&

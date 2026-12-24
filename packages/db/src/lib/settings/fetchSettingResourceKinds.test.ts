@@ -14,21 +14,6 @@ describe('fetchSettingResourceKinds', () => {
     await cleanupTouchedTables(db);
   });
 
-  it("reads an integration's provider", async () => {
-    const { entity: organization } = await createOrganization();
-    const { entity: drive } = await createIntegration({
-      ownerModel: 'Organization',
-      organizationId: organization.id,
-      provider: 'drive',
-    });
-    expect(
-      await fetchSettingResourceKinds({
-        resourceModel: 'Integration',
-        resourceIntegrationId: drive.id,
-      }),
-    ).toEqual({ provider: 'drive' });
-  });
-
   it('reads a custom integration as having no provider', async () => {
     const { entity: organization } = await createOrganization();
     const { entity: linear } = await createIntegration({

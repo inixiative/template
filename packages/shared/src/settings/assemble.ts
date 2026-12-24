@@ -4,6 +4,7 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   type AttributeValueType,
   decodeAttributeColumnValue,
@@ -17,7 +18,7 @@ import type {
   SettingResourceKinds,
   SettingTree,
 } from '@template/shared/settings/types';
-import { isEqual } from 'lodash-es';
+import { indexBy } from '@template/shared/utils/indexBy';
 
 export type RawSettingRow = {
   readonly id: string;
@@ -56,7 +57,7 @@ export const assembleResourceSettings = (
   rawRows: readonly RawSettingRow[],
   options: AssembleResourceSettingsOptions = {},
 ): AssembledSettingItem[] => {
-  const rowByKey = new Map(rawRows.map((row) => [row.key, row]));
+  const rowByKey = indexBy(rawRows, (row) => row.key);
 
   return settingsIn(tree, options.kinds ?? {}, options.path).map((definition) => {
     const row = rowByKey.get(definition.key);
@@ -103,7 +104,7 @@ export const diffSettingDrafts = (
     if (draftValue === undefined) continue;
     const currentNormalized = normalizeForDiff(item.valueType, item.value);
     const draftNormalized = normalizeForDiff(item.valueType, draftValue);
-    if (!isEqual(currentNormalized, draftNormalized)) {
+    if (!isEqualValue(currentNormalized, draftNormalized)) {
       dirty.push({
         key: item.key,
         value: draftNormalized,

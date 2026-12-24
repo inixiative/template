@@ -2,13 +2,6 @@ import { describe, expect, it } from 'bun:test';
 import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
 
 describe('relationsOfModel', () => {
-  it('returns relations for a model', () => {
-    const relations = relationsOfModel('Token');
-
-    expect(relations).toBeArray();
-    expect(relations.length).toBeGreaterThan(0);
-  });
-
   it('includes simple FK relations', () => {
     const relations = relationsOfModel('Session');
 

@@ -4,14 +4,14 @@
  * @partOf feature:email
  * @uses none
  */
-import type { SyncPreflightCheck } from '@template/email/preflight/types';
+import { PREFLIGHT_CODE, type SyncPreflightCheck } from '@template/email/preflight/types';
 
 export const subjectPresent: SyncPreflightCheck = ({ subject }) =>
   subject.trim()
     ? []
     : [
         {
-          code: 'subject.missing',
+          code: PREFLIGHT_CODE.subjectMissing,
           severity: 'error',
           message: 'The email renders with no subject.',
           location: 'subject',

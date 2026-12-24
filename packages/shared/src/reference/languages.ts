@@ -4,6 +4,7 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { indexBy } from '@template/shared/utils/indexBy';
 import { z } from 'zod';
 
 // ISO-639-1 two-letter language codes with English name + endonym (native name).
@@ -199,8 +200,9 @@ export type Language = (typeof LANGUAGES)[number];
 export type LanguageCode = Language['code'];
 
 export const LANGUAGE_CODES = LANGUAGES.map((l) => l.code) as readonly LanguageCode[];
-export const languageByCode: ReadonlyMap<LanguageCode, Language> = new Map(
-  LANGUAGES.map((l) => [l.code, l]),
+export const languageByCode: ReadonlyMap<LanguageCode, Language> = indexBy(
+  LANGUAGES,
+  (l) => l.code,
 );
 
 export const LanguageCodeSchema = z.enum(

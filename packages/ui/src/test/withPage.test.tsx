@@ -78,6 +78,20 @@ test('failure restores globals and a new tenant starts with fresh permissions, h
   );
 });
 
+test('a failed assertion is reported first when a request also never settles', async () => {
+  const actor = await buildOrganizationScenario();
+  const endpoint = new URL('/hanging', import.meta.env.VITE_API_URL || 'http://localhost:8000');
+  const failure = await withPage(
+    <p>Hanging</p>,
+    { actor, path: '/', routes: { 'GET /hanging': () => new Promise<Response>(() => {}) } },
+    async () => {
+      void fetch(endpoint);
+      throw new Error('Failed assertion');
+    },
+  ).catch((error: AggregateError) => error.errors.map(({ message }) => message.split('\n')[0]));
+  expect(failure).toEqual(['Failed assertion', 'A page request did not settle']);
+});
+
 test('a delayed handler failure still fails the scenario after query cancellation', async () => {
   const actor = await buildOrganizationScenario();
   const endpoint = new URL('/delayed', import.meta.env.VITE_API_URL || 'http://localhost:8000');

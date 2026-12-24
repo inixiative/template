@@ -96,28 +96,7 @@ describe('handler: createSpace — approve', () => {
     }
   });
 
-  it('deny does not create a space', async () => {
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.createSpace,
-      status: InquiryStatus.sent,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.admin,
-      content: { name: 'Denied Space', slug: 'denied-space' },
-    });
-
-    await adminFetch(
-      post(`/api/v1/inquiry/${inquiry.id}/resolve`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-        status: 'denied',
-      }),
-    );
-
-    const space = await db.space.findFirst({ where: { slug: 'denied-space' } });
-    expect(space).toBeNull();
-  });
-
-  it('a deny stores nothing the handler did not produce', async () => {
+  it('a deny creates no space and stores nothing the handler did not produce', async () => {
     const { entity: inquiry } = await createInquiry({
       type: InquiryType.createSpace,
       status: InquiryStatus.sent,
@@ -138,5 +117,6 @@ describe('handler: createSpace — approve', () => {
 
     const stored = await db.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } });
     expect(stored.resolution).toEqual({ explanation: 'no' });
+    expect(await db.space.findFirst({ where: { slug: 'forged-space' } })).toBeNull();
   });
 });

@@ -23,7 +23,7 @@ everyone, including the log.
 (issues with path and message), `DivergentDuplicateSlugError`, `EmailRenderError`
 `circular_ref` from `validateNoCycle`, and a bare `Error` for a non-system template
 without an unconditional unsubscribe token. Reach: the whole payload, template and
-inlined component bodies. `assertValidConditions` runs without a lens on both branches
+inlined component bodies. `validateConditions` runs without a lens on both branches
 that save, so the lens check never runs at save.
 
 **Read time** has two sub-channels.
@@ -128,8 +128,8 @@ the failing block, and it walks down to the base owner and then fails.
    relation, anything beneath a Json column — must sit inside an `{{#if}}` branch whose rule
    conjoins a positive presence leaf (`exists` / `notEmpty` / `isDefined: true`) on that path
    or on the nullable prefix that introduced the optionality. Negated leaves, `any` groups and
-   the `{{else}}` branch guard nothing. `tokenGuardedByExistsCheck(path, fallback)` in the authoring surface
-   emits the guarded form — the builder's fallback shortcut. Rules keep the vocabulary gate
+   the `{{else}}` branch guard nothing. `tokenGuardedByPresenceCheck(path, fallback)` in the authoring surface
+   emits the guarded form (`{"all":[exists, notEmpty]}`) — the builder's fallback shortcut. Rules keep the vocabulary gate
    (`validateConditions` with the lens) and the reference gate (`syncRuleReferences`).
 2. **Component ↔ template checks propagate both ways.** A template save judges the components
    it embeds through its own lens (the expanded body is what is validated). A component save

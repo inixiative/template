@@ -2,7 +2,7 @@
  * @atlas
  * @kind service
  * @partOf primitive:authz, primitive:requestContext
- * @uses infrastructure:prisma, infrastructure:redis, feature:users
+ * @uses infrastructure:prisma, infrastructure:redis
  */
 
 import {
@@ -16,8 +16,8 @@ import {
   type WithTargetEntitlements,
 } from '@template/db';
 import type { Token, TokenOwnerModel } from '@template/db/generated/client/client';
+import { fetchRelationsOfUser } from '#/lib/context/fetchUserWithRelations';
 import type { TokenWithRelations } from '#/lib/context/types';
-import { findUserWithRelations } from '#/modules/user/services/find';
 
 export type TokenContext = { token: TokenWithRelations; user: UserWithRelations | null };
 export type TokenSignIn = { context: TokenContext; fetched: boolean };
@@ -69,6 +69,8 @@ export const fetchTokenContext = async (keyHash: string): Promise<TokenSignIn | 
   if (!isTokenOwnerPresent(token)) return null;
 
   const user =
-    token.ownerModel === 'User' && token.userId ? await findUserWithRelations(token.userId) : null;
+    token.ownerModel === 'User' && token.user
+      ? { ...token.user, ...(await fetchRelationsOfUser(token.user.id)) }
+      : null;
   return { context: { token, user }, fetched };
 };

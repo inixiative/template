@@ -31,7 +31,7 @@ import {
 import { upsertCache } from '@template/db/redis/cache/upsertCache';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { recordDuration } from '@template/shared/telemetry';
-import { pick } from 'lodash-es';
+import { isEmptyObject, pick } from 'es-toolkit';
 
 type MakeRollingCache = {
   <
@@ -125,7 +125,7 @@ export const makeRollingCache = ((config: AnyConfig): RegisteredRollingCache => 
       `Rolling cache "${name}" needs ttlSeconds longer than the gap to the next pass plus every attempt of its leaf (${longestRefreshSeconds}s), got ${ttlSeconds}`,
     );
   }
-  if (Object.keys(results).length === 0) {
+  if (isEmptyObject(results)) {
     throw new Error(`Rolling cache "${name}" declares no results`);
   }
 

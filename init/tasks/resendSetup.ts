@@ -6,13 +6,13 @@ import {
   type ResendDomain,
   resendOperations,
 } from '@inixiative/infra';
-import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { fetchSecret } from '../api/fetchSecret';
 import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { markComplete } from '../utils/progressTracking';
 
-const domainNameOfAddressOrThrow = (fromAddress: string): string => {
+const domainNameOfAddress = (fromAddress: string): string => {
   const domainName = fromAddress.split('@')[1];
   if (!domainName) {
     throw new Error(`Could not extract domain from "${fromAddress}"`);
@@ -27,8 +27,8 @@ const syncResendProjectName = async (): Promise<void> => {
   await updateConfigField('resend', 'configProjectName', config.project.name);
 };
 
-export const fetchStoredResendApiKeyOrThrow = async (projectId: string): Promise<string> => {
-  return fetchSecretOrThrow('RESEND_API_KEY', {
+export const fetchStoredResendApiKey = async (projectId: string): Promise<string> => {
+  return fetchSecret('RESEND_API_KEY', {
     projectId,
     environment: 'root',
     path: '/api/',
@@ -67,10 +67,10 @@ export const ensureResendSendingDomain = async (
   fromAddress: string,
   apiKey?: string,
 ): Promise<ResendDomain> => {
-  const resendApiKey = apiKey ?? (await fetchStoredResendApiKeyOrThrow(projectId));
+  const resendApiKey = apiKey ?? (await fetchStoredResendApiKey(projectId));
   const resend = makeBearerClient({ baseUrl: RESEND_API_URL, token: async () => resendApiKey });
   const result = await ensureResendDomain(resend, {
-    name: domainNameOfAddressOrThrow(fromAddress),
+    name: domainNameOfAddress(fromAddress),
   });
 
   await updateConfigField('resend', 'fromAddress', fromAddress);
@@ -147,13 +147,13 @@ export const confirmResendDnsSetup = async (
     throw new Error('No domain ID found. Register the domain first.');
   }
 
-  const resendApiKey = await fetchStoredResendApiKeyOrThrow(infisicalProjectId);
+  const resendApiKey = await fetchStoredResendApiKey(infisicalProjectId);
   const resend = makeBearerClient({ baseUrl: RESEND_API_URL, token: async () => resendApiKey });
 
   // Step 1: Check DNS locally (instant, no API call)
   onProgress?.('Checking DNS records locally...');
   const currentDomain = await resendOperations['domains.read'](resend, { domainId });
-  const domainName = domainNameOfAddressOrThrow(fromAddress);
+  const domainName = domainNameOfAddress(fromAddress);
   const dnsCheck = await checkDnsLocally(currentDomain.records ?? [], domainName);
   const allFoundLocally = dnsCheck.every((r) => r.found);
 
@@ -209,7 +209,7 @@ export const confirmResendDnsSetup = async (
  * Get the current Infisical project ID from config.
  * Throws if Infisical hasn't been set up yet.
  */
-export const fetchInfisicalProjectIdOrThrow = async (): Promise<string> => {
+export const fetchInfisicalProjectId = async (): Promise<string> => {
   const config = await fetchProjectConfig();
   const { projectId } = config.infisical;
   if (!projectId) {

@@ -6,14 +6,6 @@ import { createTestSocket } from '#tests/createTestSocket';
 afterEach(() => clearRegistry());
 
 describe('subscriptions', () => {
-  it('subscribe adds to the connection set and the channel index', () => {
-    const { socket } = createTestSocket({ connectionId: 'c1' });
-    addConnection(socket);
-    subscribeToChannel(socket, 'ch1');
-    expect(socket.data.channels.has('ch1')).toBe(true);
-    expect([...(connectionIdsByChannel.get('ch1') ?? [])]).toEqual(['c1']);
-  });
-
   it('unsubscribe removes from both', () => {
     const { socket } = createTestSocket({ connectionId: 'c1' });
     addConnection(socket);

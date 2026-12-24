@@ -21,7 +21,10 @@ import {
   buildIntegrationFamilySummary,
   buildIntegrationSummary,
 } from '@template/ui/test/integrationFixtures';
-import { buildUserScenario } from '@template/ui/test/organizationFixtures';
+import {
+  buildOrganizationScenario,
+  buildUserScenario,
+} from '@template/ui/test/organizationFixtures';
 import { jsonResponse, pageBody } from '@template/ui/test/responses';
 import { withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -33,23 +36,44 @@ const makeFamilyListHandler = (rows: MeReadManyIntegrationFamiliesResponse['data
   jsonResponse<MeReadManyIntegrationFamiliesResponse>(pageBody(rows, { pageSize: 1000 }));
 
 test('opening the second family with the same key navigates to its own ID', async () => {
-  const actor = await buildUserScenario();
-  const rows = [await family(actor.me.id, 'Work'), await family(actor.me.id, 'Personal')];
-  expect(rows[0]).toMatchObject({ organizationId: null, spaceId: null });
+  const actor = await buildOrganizationScenario();
+  const { organizationId } = actor;
+  const [organization] = actor.me.organizations;
+  const [membership] = actor.me.organizationUsers;
+  const teamFamily = (name: string) =>
+    buildIntegrationFamilySummary({
+      key: 'github',
+      name,
+      ownerModel: 'Organization',
+      organizationId,
+    });
+  const rows = [await teamFamily('Work'), await teamFamily('Contractors')];
   await withPage(
     <IntegrationFamiliesPage />,
-    { actor, path, routes: { 'GET /api/v1/me/integrationFamilies': makeFamilyListHandler(rows) } },
+    {
+      actor,
+      path: `${path}?org=${organizationId}`,
+      routes: {
+        [`GET /api/v1/organization/${organizationId}/integrationFamilies`]:
+          makeFamilyListHandler(rows),
+        [`GET /api/v1/organizationUser/${membership.id}/integrationFamilies`]:
+          makeFamilyListHandler([]),
+      },
+    },
     async () => {
-      await screen.findByText('Personal (GitHub)');
-      const section = within(screen.getByRole('region', { name: 'Your families' }));
+      await screen.findByText('Contractors (GitHub)');
+      const section = within(
+        screen.getByRole('region', { name: `${organization.name}'s families` }),
+      );
       const open = section.getAllByRole('button', { name: 'Open' });
       expect(open).toHaveLength(2);
       const navigate = mock(async () => {});
       useAppStore.getState().navigation.setNavigate(navigate);
       fireEvent.click(open[1]);
-      expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({ to: `${path}/${rows[1].id}` }),
-      );
+      expect(navigate).toHaveBeenCalledWith({
+        to: `${path}/${rows[1].id}`,
+        search: { org: organizationId },
+      });
     },
   );
 });

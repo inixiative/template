@@ -16,7 +16,7 @@ import {
 } from '@template/db/redis/cache/transactionOverlay/cacheOverlay';
 import { redisClient } from '@template/db/redis/client';
 import { log } from '@template/shared/logger';
-import { partition } from 'lodash-es';
+import { partition } from 'es-toolkit';
 import superjson from 'superjson';
 
 export const fetchManyThroughTransactionCacheOverlay = <T>(

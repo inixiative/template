@@ -10,6 +10,7 @@ import {
   createOrganizationUser,
   createUser,
 } from '@template/db/test';
+import { withEnv } from '@template/shared/utils/envOverrides';
 import { adminAuthProviderRouter, authProviderRouter } from '#/modules/authProvider';
 import type { adminAuthProviderReadManyRoute } from '#/modules/authProvider/routes/adminAuthProviderReadMany';
 import type { authProviderReadManyRoute } from '#/modules/authProvider/routes/authProviderReadMany';
@@ -75,36 +76,22 @@ describe('AuthProvider Endpoints', () => {
   });
 
   describe('GET /api/v1/authProvider (public)', () => {
-    it('returns platform providers without auth', async () => {
-      const response = await publicFetch(get('/api/v1/authProvider'));
-      const { data } = await parseSuccessBody<PlatformProviders>(response);
+    it('lists, without auth, the platform providers whose credentials are both set', async () => {
+      const providersWith = async (env: Record<string, string | undefined>) => {
+        const response = await withEnv(
+          { GITHUB_CLIENT_ID: undefined, GITHUB_CLIENT_SECRET: undefined, ...env },
+          () => publicFetch(get('/api/v1/authProvider')),
+        );
+        expect(response.status).toBe(200);
+        return (await parseSuccessBody<PlatformProviders>(response)).data;
+      };
 
-      expect(response.status).toBe(200);
-      expect(Array.isArray(data)).toBe(true);
-    });
-
-    it('returns only enabled platform providers', async () => {
-      const response = await publicFetch(get('/api/v1/authProvider'));
-      const { data } = await parseSuccessBody<PlatformProviders>(response);
-
-      expect(response.status).toBe(200);
-      data.forEach((provider) => {
-        expect(provider.enabled).toBe(true);
-      });
-    });
-
-    it('returns providers with required fields', async () => {
-      const response = await publicFetch(get('/api/v1/authProvider'));
-      const { data } = await parseSuccessBody<PlatformProviders>(response);
-
-      expect(response.status).toBe(200);
-      data.forEach((provider) => {
-        expect(provider).toHaveProperty('type');
-        expect(provider).toHaveProperty('provider');
-        expect(provider).toHaveProperty('name');
-        expect(provider).toHaveProperty('enabled');
-        expect(['oauth', 'saml']).toContain(provider.type);
-      });
+      expect(
+        await providersWith({ GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-key' }),
+      ).toEqual([{ type: 'oauth', provider: 'google', name: 'Google', enabled: true }]);
+      expect(
+        await providersWith({ GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: undefined }),
+      ).toEqual([]);
     });
   });
 
@@ -132,7 +119,7 @@ describe('AuthProvider Endpoints', () => {
     it('filters by organizationId', async () => {
       const { entity: otherOrg } = await createOrganization();
 
-      await createAuthProvider(
+      const { entity: orgProvider } = await createAuthProvider(
         {
           type: AuthProviderType.OAUTH,
           provider: 'org-provider',
@@ -156,7 +143,7 @@ describe('AuthProvider Endpoints', () => {
       const { data } = await parseSuccessBody<AdminAuthProviders>(response);
 
       expect(response.status).toBe(200);
-      expect(data.every((p) => p.organizationId === org.id)).toBe(true);
+      expect(data.map(({ id }) => id)).toEqual([orgProvider.id]);
     });
 
     it('omits encrypted fields', async () => {
@@ -257,7 +244,7 @@ describe('AuthProvider Endpoints', () => {
   });
 
   describe('POST /api/v1/organization/:id/authProviders', () => {
-    it('creates auth provider with encrypted secrets', async () => {
+    it('creates an enabled auth provider with encrypted secrets, and leaves them out of the response', async () => {
       const response = await userFetch(
         post(`/api/v1/organization/${org.id}/authProviders`, {
           type: 'OAUTH',
@@ -278,44 +265,13 @@ describe('AuthProvider Endpoints', () => {
       expect(data.organizationId).toBe(org.id);
       expect(data.type).toBe('OAUTH');
       expect(data.provider).toBe('github');
-
-      const raw = await db.authProvider.findUnique({ where: { id: data.id } });
-      expect(raw?.encryptedSecrets).toBeDefined();
-      expect(typeof raw?.encryptedSecrets).toBe('string');
-    });
-
-    it('sets default enabled to true', async () => {
-      const response = await userFetch(
-        post(`/api/v1/organization/${org.id}/authProviders`, {
-          type: 'SAML',
-          provider: 'okta',
-          name: 'Okta SAML',
-          config: { metadataUrl: 'https://okta.com/metadata' },
-          secrets: { signingCert: 'test-cert' },
-        }),
-      );
-      const { data } = await parseSuccessBody<AuthProvider>(response);
-
-      expect(response.status).toBe(201);
       expect(data.enabled).toBe(true);
-    });
-
-    it('omits encrypted fields in response', async () => {
-      const response = await userFetch(
-        post(`/api/v1/organization/${org.id}/authProviders`, {
-          type: 'OAUTH',
-          provider: 'microsoft',
-          name: 'Microsoft',
-          config: { clientId: 'ms-id' },
-          secrets: { clientSecret: 'ms-secret' },
-        }),
-      );
-      const { data } = await parseSuccessBody<AuthProvider>(response);
-
-      expect(response.status).toBe(201);
       expect(data).not.toHaveProperty('encryptedSecrets');
       expect(data).not.toHaveProperty('encryptedSecretsMetadata');
       expect(data).not.toHaveProperty('encryptedSecretsKeyVersion');
+
+      const raw = await db.authProvider.findUnique({ where: { id: data.id } });
+      expect(typeof raw?.encryptedSecrets).toBe('string');
     });
     it('re-adding a deleted provider revives it with the new body', async () => {
       const body = {
@@ -412,7 +368,6 @@ describe('AuthProvider Endpoints', () => {
       expect(data.name).toBe('Google OAuth Updated');
 
       const raw = await db.authProvider.findUnique({ where: { id: provider.id } });
-      expect(raw?.encryptedSecrets).toBeDefined();
       expect(typeof raw?.encryptedSecrets).toBe('string');
     });
 

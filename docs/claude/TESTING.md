@@ -7,6 +7,7 @@
 - [Running Tests](#running-tests)
   - [Order](#order)
   - [Concurrency](#concurrency)
+  - [Timeout](#timeout)
   - [Real Redis](#real-redis)
   - [Environment Composition](#environment-composition)
 - [Test Structure](#test-structure)
@@ -62,8 +63,16 @@ DB-backed tests must run with `--max-concurrency=1` to prevent cross-file interf
 One API test run per database: `apps/api/tests/globalSetup.ts` takes a Postgres advisory lock (`pg_try_advisory_lock`) on a dedicated connection before it truncates, and holds it until the process exits. A second run against the same slot database fails at once with `another test run is using <database>`.
 
 ```json
-"test": "bun run --cwd ../.. with test api bun test --max-concurrency=1"
+"test": "bun run --cwd ../.. with test api bun --no-env-file scripts/test/runBunTest.ts --max-concurrency=1"
 ```
+
+### Timeout
+
+Each test may run for 30 seconds. Bun ignores `timeout` in `bunfig.toml` (checked on Bun 1.4.4), so the limit is a flag, and one file adds it: `scripts/test/timedBunTestArgs.ts`. Every test script runs `bun --no-env-file scripts/test/runBunTest.ts <bun test args>` instead of `bun test`, and the API shard runner (`scripts/test/runApiSharded.ts`) uses the same flags. A new test script goes through `runBunTest.ts` too.
+
+Every test that takes 5 seconds or more is logged, so slow tests can be tracked over time. The same flags ask Bun for a JUnit report; after the run, `scripts/test/recordSlowTests.ts` prints those tests and appends one line per test to `tmp/test-timings/slow-tests.jsonl`, with the time, branch, commit and the machine's load average. The log is gitignored and kept per worktree.
+
+Why 30 seconds: on 2026-12-21, full checks failed three times on a loaded machine (1–3% of the CPU idle) because Bun's default limit is 5 seconds. Every failure came from a test running past that limit; the later foreign-key and deadlock errors came from cleanup deleting rows under tests that had already timed out. A test that really hangs still fails, after 30 seconds.
 
 ### Real Redis
 
@@ -76,7 +85,7 @@ an interrupted run leaves nothing behind.
 
 ### Environment Composition
 
-Each package's test script uses the `with` script to load environment variables from `.env.test`. When adding a new package with DB-backed tests, follow this pattern and include `--max-concurrency=1`.
+Each package's test script uses the `with` script to load environment variables from `.env.test`. When adding a new package with DB-backed tests, follow this pattern: run the tests through `scripts/test/runBunTest.ts` and include `--max-concurrency=1`.
 
 ---
 
@@ -141,7 +150,7 @@ const { entity: user } = await createUser();
 
 Both have same signature: `(overrides?, context?) => Promise<{ entity, context }>`
 
-When a record carries keys from another owner, pass the matching built parent.
+When a record receives ancestor owner keys from another owner, pass the matching built parent.
 For example, `buildToken({ ownerModel: 'Integration' }, { integration })`
 takes its organization and user keys from that integration. A bare integration
 ID cannot supply those keys. Missing or mismatched parents fail the build.
@@ -556,7 +565,11 @@ The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import
 
 The second UI preload blocks Prisma connections and registers the bundled icons after the DOM exists. Build actors with the in-memory factories in `packages/ui/src/test/organizationFixtures.ts`.
 
-Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user, fails unexpected requests even if the page swallows the error, and restores shared state on exit. Run these scenarios serially.
+Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user, uses the app's own query client, fails unexpected requests even if the page swallows the error, and restores shared state on exit. Run these scenarios serially.
+
+The callback receives `client` and `routes`. Assign to `routes` to change an endpoint partway through, for example to make a list that loaded once start failing.
+
+Test a link from a page inside an organization or space, and assert its whole `navigate` call. On a personal page there is no `org` or `space` to lose, so a link that drops them still passes.
 
 Use `jsonResponse<OperationResponse>(body)` with the generated SDK type for successful JSON responses. For a list, supply the rows the page should receive and its actual page size. Supply `page` and `total` together when the rows represent part of a larger result.
 

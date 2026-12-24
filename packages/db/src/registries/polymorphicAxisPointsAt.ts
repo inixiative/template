@@ -37,6 +37,32 @@ export const polymorphicKeyColumns = (
   ] ?? []),
 ];
 
+/**
+ * Stable `(ownerModel, ownerId)` identity for any false-polymorphic owner row or ref (including
+ * composite arms like `OrganizationUser` / `SpaceUser` and keyless arms like `default` / `admin`).
+ * Throws if a keyed arm is missing any required key column so callers never silently collapse to a
+ * shared fallback key.
+ */
+export const polymorphicOwnerIdentity = (
+  model: ModelName,
+  row: { ownerModel: string } & Record<string, unknown>,
+): { ownerModel: string; ownerId: string } => {
+  const columns = polymorphicKeyColumns(model, 'ownerModel', row.ownerModel);
+  if (columns.length === 0) {
+    return { ownerModel: row.ownerModel, ownerId: row.ownerModel };
+  }
+  const values = columns.map((column) => {
+    const value = row[column];
+    if (typeof value !== 'string' || value.length === 0) {
+      throw new Error(
+        `${model}.ownerModel=${row.ownerModel} requires non-empty ${column} for polymorphicOwnerIdentity`,
+      );
+    }
+    return value;
+  });
+  return { ownerModel: row.ownerModel, ownerId: values.join(':') };
+};
+
 /** Whether `columns` are exactly the key columns an axis uses for a value, in any order. */
 export const isArmColumns = (
   model: ModelName,
@@ -76,7 +102,7 @@ export const polymorphicKeyColumn = (
   );
 };
 
-export const polymorphicKeyColumnOrThrow = (
+export const requiredPolymorphicKeyColumn = (
   model: ModelName,
   axisField: string,
   value: string,

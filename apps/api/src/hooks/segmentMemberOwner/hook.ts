@@ -1,7 +1,10 @@
 import { DbAction, db, HookTiming, registerDbHook } from '@template/db';
 import type { SegmentMember } from '@template/db/generated/client/client';
 import type { ProviderModel } from '@template/db/generated/client/enums';
-import { castArray, chunk } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { indexBy } from '@template/shared/utils/indexBy';
+import { uniqMap } from '@template/shared/utils/uniqMap';
+import { chunk } from 'es-toolkit';
 import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { customerRelationshipProviderFk, segmentOwnerId } from '#/modules/segment/lib/segmentOwner';
@@ -14,7 +17,7 @@ const validateMembersBelongToOwners = async (rows: MemberRow[]): Promise<void> =
   );
   if (!pending.length) return;
 
-  const uniqueSegmentIds = [...new Set(pending.map((row) => row.segmentId))];
+  const uniqueSegmentIds = uniqMap(pending, (row) => row.segmentId);
   const segments = await db.segment.findMany({
     where: { id: { in: uniqueSegmentIds } },
     select: {
@@ -25,7 +28,7 @@ const validateMembersBelongToOwners = async (rows: MemberRow[]): Promise<void> =
       spaceId: true,
     },
   });
-  const segmentsById = new Map(segments.map((segment) => [segment.id, segment]));
+  const segmentsById = indexBy(segments, (segment) => segment.id);
 
   const groups = new Map<
     string,
