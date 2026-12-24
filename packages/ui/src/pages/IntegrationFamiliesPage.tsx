@@ -8,10 +8,21 @@ import { Icon } from '@iconify/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { IntegrationFamilyKey } from '@template/db/generated/client/enums';
 import { integrationFamilyName } from '@template/shared/integrations/integrationFamilyName';
-import { Button, Input, Label, Page, Select, SkeletonStatus } from '@template/ui/components';
-import { useHasTenantMembership, useOwnerIntegrationFamilies } from '@template/ui/hooks';
+import {
+  Button,
+  Input,
+  Label,
+  List,
+  ListRow,
+  Page,
+  Select,
+  Skeleton,
+} from '@template/ui/components';
+import { useHasTenantMembership } from '@template/ui/hooks';
+import { integrationFamilyContextQueries } from '@template/ui/lib/integrationFamilyContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
+import { ownerIntegrationFamiliesQuery } from '@template/ui/lib/ownerIntegrationFamiliesQuery';
 import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -40,7 +51,7 @@ const IntegrationFamilyOwnerSection = ({
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
-  const owned = useOwnerIntegrationFamilies(context, Boolean(ownership?.ownedByMyMembership));
+  const familiesQuery = ownerIntegrationFamiliesQuery(context, ownership);
   const keySelectId = useId();
   const nameInputId = useId();
   const [name, setName] = useState('');
@@ -50,10 +61,13 @@ const IntegrationFamilyOwnerSection = ({
     permissions.check(...permissionCheckTargetForTenantContext(context), 'manage');
 
   const setUp = useMutation({
-    mutationFn: () => owned.create({ body: { key, name: name.trim() } }),
+    mutationFn: () =>
+      integrationFamilyContextQueries(context, ownership).create({
+        body: { key, name: name.trim() },
+      }),
     onSuccess: () => {
       setName('');
-      return queryClient.invalidateQueries({ queryKey: owned.queryKey });
+      return queryClient.invalidateQueries({ queryKey: familiesQuery.queryKey });
     },
   });
 
@@ -63,34 +77,34 @@ const IntegrationFamilyOwnerSection = ({
         <h2 className="text-sm font-semibold">{title}</h2>
         <span className="truncate text-xs text-muted-foreground">{description}</span>
       </div>
-      <SkeletonStatus isLoading={owned.isLoading} />
-      {owned.isError ? (
-        <p role="alert" className="text-xs text-destructive">
-          Integration families could not be loaded.
-        </p>
-      ) : null}
-      {!owned.isLoading && !owned.integrationFamilies.length ? (
-        <p className="text-xs text-muted-foreground">No families set up yet.</p>
-      ) : null}
-      <ul className="divide-y rounded-md border">
-        {owned.integrationFamilies.map((integrationFamily) => (
-          <li key={integrationFamily.id} className="flex items-center justify-between px-4 py-2">
-            <span className="text-sm">{integrationFamilyLabel(integrationFamily)}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                navigateKeepingSearchParams(
-                  `/settings/integrations/families/${integrationFamily.id}`,
-                  'context',
-                )
-              }
-            >
-              Open
-            </Button>
-          </li>
-        ))}
-      </ul>
+      <Skeleton query={familiesQuery} errorMessage="Integration families could not be loaded.">
+        {(integrationFamilies) => (
+          <List
+            items={integrationFamilies ?? []}
+            emptyMessage="No families set up yet."
+            renderItem={(integrationFamily) => (
+              <ListRow
+                key={integrationFamily.id}
+                name={integrationFamilyLabel(integrationFamily)}
+                actions={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      navigateKeepingSearchParams(
+                        `/settings/integrations/families/${integrationFamily.id}`,
+                        'context',
+                      )
+                    }
+                  >
+                    Open
+                  </Button>
+                }
+              />
+            )}
+          />
+        )}
+      </Skeleton>
       {canManage ? (
         <form
           className="flex items-end gap-2"

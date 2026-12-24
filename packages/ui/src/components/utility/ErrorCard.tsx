@@ -10,17 +10,17 @@ import { Card, CardContent, CardHeader, CardTitle } from '@template/ui/component
 import { SkeletonContext } from '@template/ui/components/primitives/SkeletonContext';
 import { describeError } from '@template/ui/lib/describeError';
 
-type ErrorCardProps = { error: unknown; reset?: () => void };
+type ErrorCardProps = { error: unknown; message?: string; reset?: () => void };
 
-export const ErrorCard = ({ error, reset }: ErrorCardProps) => {
-  const { message, detail } = describeError(error);
+export const ErrorCard = ({ error, message, reset }: ErrorCardProps) => {
+  const described = describeError(error, message);
   return (
     <SkeletonContext value={false}>
       <Card role="alert" className="border-destructive/40">
         <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
           <CardTitle className="flex items-center gap-2 text-destructive">
             <Icon icon="lucide:alert-triangle" className="h-5 w-5 shrink-0" aria-hidden />
-            {message}
+            {described.message}
           </CardTitle>
           {reset && (
             <Button variant="outline" size="sm" onClick={() => reset()}>
@@ -28,10 +28,10 @@ export const ErrorCard = ({ error, reset }: ErrorCardProps) => {
             </Button>
           )}
         </CardHeader>
-        {detail && (
+        {described.detail && (
           <CardContent>
             <pre className="text-xs text-muted-foreground whitespace-pre-wrap break-all bg-muted p-4 rounded-md overflow-auto">
-              {detail}
+              {described.detail}
             </pre>
           </CardContent>
         )}

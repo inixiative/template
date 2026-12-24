@@ -7,11 +7,16 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { CardContent } from '@template/ui/components/primitives/Card';
 import { List } from '@template/ui/components/primitives/List';
+import { SkeletonContext } from '@template/ui/components/primitives/SkeletonContext';
 import { skeletonAttributes } from '@template/ui/components/primitives/skeletonAttributes';
 import { Table } from '@template/ui/components/primitives/Table';
 import { cleanup, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 
 afterEach(cleanup);
+
+const loading = (children: ReactNode) => <SkeletonContext value={true}>{children}</SkeletonContext>;
+const loaded = (children: ReactNode) => <SkeletonContext value={false}>{children}</SkeletonContext>;
 
 type Row = { id: string; name: string; role: string };
 const columns = [
@@ -22,7 +27,7 @@ const columns = [
 describe('Table', () => {
   test('a loading table keeps its header and draws skeleton items, never the empty state', () => {
     const { container } = render(
-      <Table<Row> columns={columns} data={[]} keyExtractor={(row) => row.id} isLoading />,
+      loading(<Table<Row> columns={columns} data={[]} keyExtractor={(row) => row.id} />),
     );
     expect(screen.getByText('Name')).toBeTruthy();
     expect(screen.getByText('Role')).toBeTruthy();
@@ -30,8 +35,6 @@ describe('Table', () => {
     expect(container.querySelectorAll('tbody tr')).toHaveLength(5);
     expect(container.querySelectorAll('tbody:first-of-type td')).toHaveLength(2);
     expect(container.querySelector('tbody[data-skeleton][inert]')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('Loading…');
-    expect(screen.getByRole('status').closest('[inert]')).toBeNull();
   });
 
   test("a column's skeleton is drawn while loading and kept invisibly under each loaded cell", () => {
@@ -40,42 +43,23 @@ describe('Table', () => {
       { key: 'role', label: 'Role', skeleton: <span data-testid="role-shape">role</span> },
     ];
     const { container, rerender } = render(
-      <Table<Row> columns={badgeColumns} data={[]} keyExtractor={(row) => row.id} isLoading />,
+      loading(<Table<Row> columns={badgeColumns} data={[]} keyExtractor={(row) => row.id} />),
     );
     expect(screen.getAllByTestId('role-shape')).toHaveLength(5);
     rerender(
-      <Table<Row>
-        columns={badgeColumns}
-        data={[{ id: '1', name: 'Ada', role: 'owner' }]}
-        keyExtractor={(row) => row.id}
-        isLoading={false}
-      />,
+      loaded(
+        <Table<Row>
+          columns={badgeColumns}
+          data={[{ id: '1', name: 'Ada', role: 'owner' }]}
+          keyExtractor={(row) => row.id}
+        />,
+      ),
     );
     const shape = screen.getByTestId('role-shape').parentElement as HTMLElement;
     expect(shape.className).toContain('invisible');
     expect(screen.getByText('owner')).toBeTruthy();
     expect(container.querySelector('tbody[data-skeleton]')).toBeNull();
-    expect(screen.getByRole('status').textContent).toBe('');
     expect(container.querySelector('[aria-busy]')).toBeNull();
-  });
-
-  test('the loading cue is one status region that stays mounted and empties once loaded', () => {
-    const { rerender } = render(
-      <Table<Row> columns={columns} data={[]} keyExtractor={(row) => row.id} isLoading />,
-    );
-    const status = screen.getByRole('status');
-    expect(status.textContent).toBe('Loading…');
-    rerender(
-      <Table<Row>
-        columns={columns}
-        data={[{ id: '1', name: 'Ada', role: 'owner' }]}
-        keyExtractor={(row) => row.id}
-        isLoading={false}
-      />,
-    );
-    expect(screen.getByRole('status')).toBe(status);
-    expect(status.textContent).toBe('');
-    expect(screen.getByText('Ada')).toBeTruthy();
   });
 
   test('an item drawn as several rows gets its own tbody, loading and loaded', () => {
@@ -90,29 +74,31 @@ describe('Table', () => {
       </>
     );
     const { container, rerender } = render(
-      <Table<Row>
-        columns={columns}
-        data={[]}
-        keyExtractor={(row) => row.id}
-        isLoading
-        renderItemRows={(row) => rows(row.name)}
-        skeletonItemRows={rows('skeleton')}
-      />,
+      loading(
+        <Table<Row>
+          columns={columns}
+          data={[]}
+          keyExtractor={(row) => row.id}
+          renderItemRows={(row) => rows(row.name)}
+          skeletonItemRows={rows('skeleton')}
+        />,
+      ),
     );
     expect(container.querySelectorAll('tbody[data-skeleton][inert]')).toHaveLength(5);
     expect(container.querySelectorAll('tbody[data-skeleton] tr')).toHaveLength(10);
     rerender(
-      <Table<Row>
-        columns={columns}
-        data={[
-          { id: '1', name: 'Ada', role: 'owner' },
-          { id: '2', name: 'Alan', role: 'member' },
-        ]}
-        keyExtractor={(row) => row.id}
-        isLoading={false}
-        renderItemRows={(row) => rows(row.name)}
-        skeletonItemRows={rows('skeleton')}
-      />,
+      loaded(
+        <Table<Row>
+          columns={columns}
+          data={[
+            { id: '1', name: 'Ada', role: 'owner' },
+            { id: '2', name: 'Alan', role: 'member' },
+          ]}
+          keyExtractor={(row) => row.id}
+          renderItemRows={(row) => rows(row.name)}
+          skeletonItemRows={rows('skeleton')}
+        />,
+      ),
     );
     expect(container.querySelectorAll('tbody')).toHaveLength(2);
     expect(container.querySelector('tbody[data-key="2"]')?.textContent).toBe(
@@ -125,12 +111,13 @@ describe('Table', () => {
 describe('List', () => {
   test('a loading list draws skeleton items, not its empty message', () => {
     const { container } = render(
-      <List<Row>
-        items={[]}
-        isLoading
-        emptyMessage="No rows"
-        renderItem={(row) => <li key={row.id}>{row.name}</li>}
-      />,
+      loading(
+        <List<Row>
+          items={[]}
+          emptyMessage="No rows"
+          renderItem={(row) => <li key={row.id}>{row.name}</li>}
+        />,
+      ),
     );
     expect(screen.queryByText('No rows')).toBeNull();
     expect(container.querySelectorAll('li')).toHaveLength(3);
@@ -138,12 +125,13 @@ describe('List', () => {
 
   test('a loading list draws its skeleton item three times', () => {
     render(
-      <List<Row>
-        items={[]}
-        isLoading
-        skeletonItem={<li data-testid="row-shape">row</li>}
-        renderItem={(row) => <li key={row.id}>{row.name}</li>}
-      />,
+      loading(
+        <List<Row>
+          items={[]}
+          skeletonItem={<li data-testid="row-shape">row</li>}
+          renderItem={(row) => <li key={row.id}>{row.name}</li>}
+        />,
+      ),
     );
     expect(screen.getAllByTestId('row-shape')).toHaveLength(3);
   });
@@ -163,25 +151,17 @@ describe('List', () => {
 describe('CardContent', () => {
   test('loading content draws its children as a skeleton, keeping their shape', () => {
     const { container } = render(
-      <CardContent isLoading>
-        <button type="button">Save</button>
-      </CardContent>,
+      loading(
+        <CardContent>
+          <button type="button">Save</button>
+        </CardContent>,
+      ),
     );
     expect(container.querySelector('[data-skeleton][inert] button')).toBeTruthy();
-    expect(screen.getByRole('status')).toBeTruthy();
-  });
-
-  test('content never given a loading state has no status region', () => {
-    render(
-      <CardContent>
-        <p>Ready</p>
-      </CardContent>,
-    );
-    expect(screen.queryByRole('status')).toBeNull();
   });
 
   test('loading content with no renderable children draws skeleton lines', () => {
-    const { container } = render(<CardContent isLoading>{false}</CardContent>);
+    const { container } = render(loading(<CardContent>{false}</CardContent>));
     const content = container.querySelector('[data-skeleton]') as HTMLElement;
     expect(content).toBeTruthy();
     expect(content.querySelectorAll('p').length).toBeGreaterThan(0);

@@ -5,8 +5,8 @@
  * @uses primitive:sdk, primitive:authz
  */
 import { Icon } from '@iconify/react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { List, ListRow, SkeletonText, Tabs, tabElementId } from '@template/ui/components';
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { List, ListRow, Skeleton, SkeletonText, Tabs, tabElementId } from '@template/ui/components';
 import { Modal } from '@template/ui/components/layout/Modal';
 import { Page } from '@template/ui/components/layout/Page';
 import {
@@ -63,7 +63,7 @@ const CreateProjectModal = ({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={`New project (${scopeLabel})`}>
+    <Modal open={open} onClose={onClose} isSaving={isPending} title={`New project (${scopeLabel})`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="create-project-name">Project name</Label>
@@ -129,7 +129,7 @@ const ProjectOwnerSection = ({
 
   const queries = useMemo(() => projectContextQueries(context, ownership), [context, ownership]);
   const listQueryKey = queries.readManyQueryKey({ pageSize: 100 });
-  const projectsQuery = useQuery({
+  const projectsQuery = queryOptions({
     queryKey: listQueryKey,
     queryFn: queries.readManyQueryFn,
   });
@@ -171,8 +171,6 @@ const ProjectOwnerSection = ({
     },
   });
 
-  const projects = projectsQuery.data?.data ?? [];
-
   return (
     <section data-testid={`projects-section-${sectionKey}`}>
       <Card>
@@ -197,26 +195,29 @@ const ProjectOwnerSection = ({
           ) : null}
         </CardHeader>
         <CardContent>
-          <List
-            items={projects}
-            isLoading={projectsQuery.isLoading}
-            emptyMessage="No projects yet."
-            skeletonItem={
-              <ListRow
-                name={<SkeletonText width="12rem" />}
-                secondary={<SkeletonText width="16rem" />}
-                actions={<OpenProjectButton />}
-              />
-            }
-            renderItem={(project) => (
-              <ListRow
-                key={project.id}
-                name={project.name}
-                secondary={project.description}
-                actions={<OpenProjectButton onOpen={() => onOpenProject(project)} />}
+          <Skeleton query={projectsQuery}>
+            {(projects) => (
+              <List
+                items={projects?.data ?? []}
+                emptyMessage="No projects yet."
+                skeletonItem={
+                  <ListRow
+                    name={<SkeletonText width="12rem" />}
+                    secondary={<SkeletonText width="16rem" />}
+                    actions={<OpenProjectButton />}
+                  />
+                }
+                renderItem={(project) => (
+                  <ListRow
+                    key={project.id}
+                    name={project.name}
+                    secondary={project.description}
+                    actions={<OpenProjectButton onOpen={() => onOpenProject(project)} />}
+                  />
+                )}
               />
             )}
-          />
+          </Skeleton>
         </CardContent>
       </Card>
 

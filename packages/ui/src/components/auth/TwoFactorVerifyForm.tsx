@@ -24,7 +24,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 
 type TwoFactorVerifyFormProps = {
   methods: TwoFactorMethod[];
-  onVerified: (jwt?: { token: string; expiresAt: string }) => void;
+  onVerified: (jwt?: { token: string; expiresAt: string }) => void | Promise<void>;
   submitLabel?: string;
 };
 
@@ -78,7 +78,7 @@ export const TwoFactorVerifyForm = ({
     },
     onSuccess: (jwt) => {
       setCode('');
-      onVerified(jwt);
+      return onVerified(jwt);
     },
   });
 

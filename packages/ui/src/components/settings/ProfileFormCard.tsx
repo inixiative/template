@@ -13,81 +13,67 @@ import {
   Input,
   Label,
   SlugInput,
-  ThemeSelector,
 } from '@template/ui/components';
+import { useState } from 'react';
+
+type Profile = { name: string; slug: string };
 
 type ProfileFormCardProps = {
-  name: string;
-  onNameChange?: (value: string) => void;
-  slug?: string;
-  onSlugChange?: (value: string) => void;
-  canEditName?: boolean;
-  showSlug?: boolean;
-  onSave?: () => void;
+  profile?: { name: string | null; slug?: string };
+  onSave?: (profile: Profile, options: { onSuccess: () => void }) => void;
   isSaving?: boolean;
   readOnlyMessage?: string;
-  showThemeSelector?: boolean;
-  isLoading?: boolean;
 };
 
 export const ProfileFormCard = ({
-  name,
-  onNameChange,
-  slug = '',
-  onSlugChange,
-  canEditName = true,
-  showSlug = false,
+  profile,
   onSave,
   isSaving = false,
   readOnlyMessage,
-  showThemeSelector = false,
-  isLoading = false,
 }: ProfileFormCardProps) => {
-  return (
-    <div className="max-w-2xl space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Profile Information</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4" isLoading={isLoading}>
-          <div className="space-y-2">
-            <Label htmlFor="name">Name</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => onNameChange?.(e.target.value)}
-              placeholder="Name"
-              disabled={!canEditName}
-            />
-          </div>
+  const [edits, setEdits] = useState<Partial<Profile>>({});
+  const name = edits.name ?? profile?.name ?? '';
+  const slug = edits.slug ?? profile?.slug ?? '';
 
-          {showSlug && (
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Profile Information</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="name">Name</Label>
+          <Input
+            id="name"
+            value={name}
+            onChange={(e) => setEdits({ ...edits, name: e.target.value })}
+            placeholder="Name"
+            disabled={!onSave}
+          />
+        </div>
+
+        {onSave && (
+          <>
             <div className="space-y-2">
               <Label htmlFor="slug">Slug</Label>
-              <SlugInput id="slug" value={slug} onChange={onSlugChange} placeholder="my-slug" />
+              <SlugInput
+                id="slug"
+                value={slug}
+                onChange={(value) => setEdits({ ...edits, slug: value })}
+                placeholder="my-slug"
+              />
             </div>
-          )}
-
-          {onSave && (
-            <Button onClick={onSave} disabled={isSaving}>
+            <Button
+              onClick={() => onSave({ name, slug }, { onSuccess: () => setEdits({}) })}
+              disabled={isSaving}
+            >
               {isSaving ? 'Saving...' : 'Save Changes'}
             </Button>
-          )}
+          </>
+        )}
 
-          {readOnlyMessage && <p className="text-sm text-muted-foreground">{readOnlyMessage}</p>}
-        </CardContent>
-      </Card>
-
-      {showThemeSelector && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Appearance</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ThemeSelector />
-          </CardContent>
-        </Card>
-      )}
-    </div>
+        {readOnlyMessage && <p className="text-sm text-muted-foreground">{readOnlyMessage}</p>}
+      </CardContent>
+    </Card>
   );
 };

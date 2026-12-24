@@ -14,16 +14,19 @@ import type { ReactNode } from 'react';
 
 type SkeletonProps<TQueryFnData, TData, TQueryKey extends QueryKey> = {
   query: UseQueryOptions<TQueryFnData, Error, TData, TQueryKey>;
+  errorMessage?: string;
   children: (data: TData | undefined) => ReactNode;
 };
 
 const SkeletonReader = <TQueryFnData, TData, TQueryKey extends QueryKey>({
   query,
+  errorMessage,
   children,
 }: SkeletonProps<TQueryFnData, TData, TQueryKey>) => {
   const isInsideSkeleton = useIsSkeleton();
   const { data, error, isFetching, isLoadingError, isPending, refetch } = useQuery(query);
-  if (isLoadingError && !isFetching) return <ErrorCard error={error} reset={refetch} />;
+  if (isLoadingError && !isFetching)
+    return <ErrorCard error={error} message={errorMessage} reset={refetch} />;
 
   const isLoading = isPending || isLoadingError;
   return (

@@ -5,9 +5,9 @@
  * @uses primitive:sdk
  */
 import { useQuery } from '@tanstack/react-query';
-import type { SettingCatalog } from '@template/shared/settings';
 import { usePrefetchBatchQueries } from '@template/ui/lib/batch/usePrefetchBatchQueries';
 import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData/registry';
+import { settingCatalogQuery } from '@template/ui/lib/masterData/settingCatalogQuery';
 
 const masterDataQueries = Object.values(MASTER_DATA_QUERIES);
 
@@ -24,10 +24,6 @@ export const useSegmentInfo = () => useQuery(MASTER_DATA_QUERIES.segment);
 
 export const useSettingInfo = () => useQuery(MASTER_DATA_QUERIES.setting);
 
-export const useSettingCatalog = () => {
-  const query = useSettingInfo();
-  const catalog = query.data?.data?.types as SettingCatalog | undefined;
-  return { ...query, catalog };
-};
+export const useSettingCatalog = () => useQuery(settingCatalogQuery);
 
 export const useWebhookSubscriptionInfo = () => useQuery(MASTER_DATA_QUERIES.webhookSubscription);

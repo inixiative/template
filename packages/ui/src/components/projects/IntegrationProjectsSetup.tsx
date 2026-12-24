@@ -4,7 +4,7 @@
  * @partOf feature:integrations, feature:project, primitive:ui
  * @uses primitive:sdk, primitive:ui
  */
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { isProjectCompatibleWithIntegration } from '@template/shared/integrations/projectIntegrationOwner';
 import {
   type ProjectResourceSpec,
@@ -32,6 +32,8 @@ import {
   resolveResourceAssignment,
   SKIP_RESOURCE,
 } from '@template/ui/components/projects/integrationProjectsAssignments';
+import { Skeleton } from '@template/ui/components/utility/Skeleton';
+import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { describeError } from '@template/ui/lib/describeError';
 import {
   type IntegrationSummaryRecord,
@@ -75,23 +77,12 @@ export const IntegrationProjectsSetup = ({
   );
   const specsByKind = useMemo(() => keyBy(specs, (item) => item.kind), [specs]);
 
-  const resourcesQueryOptions = useMemo(
-    () => integrationReadManyIntegrationResourcesQueryOptions(integration.id),
-    [integration.id],
+  const resourcesQuery = integrationReadManyIntegrationResourcesQueryOptions(integration.id);
+  const projectIntegrationsQuery = integrationReadManyProjectIntegrationsQueryOptions(
+    integration.id,
   );
-  const projectIntegrationsQueryOptions = useMemo(
-    () => integrationReadManyProjectIntegrationsQueryOptions(integration.id),
-    [integration.id],
-  );
-
-  const resourcesQuery = useQuery({
-    ...resourcesQueryOptions,
-    enabled: specs.length > 0,
-  });
-  const projectIntegrationsQuery = useQuery({
-    ...projectIntegrationsQueryOptions,
-    enabled: specs.length > 0,
-  });
+  const resources = useLoadedData(resourcesQuery);
+  const projectIntegrations = useLoadedData(projectIntegrationsQuery);
 
   const [assignments, setAssignments] = useState<Record<string, ResourceProjectAssignment>>({});
   const [pending, setPending] = useState(false);
@@ -111,10 +102,10 @@ export const IntegrationProjectsSetup = ({
 
   const mappedResources = useMemo(
     () =>
-      (resourcesQuery.data?.data ?? []).filter(
+      (resources?.data ?? []).filter(
         (resource) => resource.status === 'tracked' && Boolean(specsByKind[resource.kind]),
       ),
-    [resourcesQuery.data, specsByKind],
+    [resources, specsByKind],
   );
 
   const mappedResourceIds = useMemo(
@@ -122,20 +113,18 @@ export const IntegrationProjectsSetup = ({
     [mappedResources],
   );
 
-  const loadedProjectIntegrations = projectIntegrationsQuery.data?.data ?? [];
+  const loadedProjectIntegrations = projectIntegrations?.data ?? [];
   const existingByResourceId = useMemo(
     () => indexExistingAssignments(loadedProjectIntegrations),
     [loadedProjectIntegrations],
   );
 
-  const projectIntegrationsTruncated =
-    (projectIntegrationsQuery.data?.pagination?.totalPages ?? 1) > 1;
-  const resourcesTruncated = (resourcesQuery.data?.pagination?.totalPages ?? 1) > 1;
+  const projectIntegrationsTruncated = (projectIntegrations?.pagination?.totalPages ?? 1) > 1;
+  const resourcesTruncated = (resources?.pagination?.totalPages ?? 1) > 1;
 
   if (specs.length === 0) return null;
 
-  const isLoading = resourcesQuery.isLoading || projectIntegrationsQuery.isLoading;
-  const queryError = resourcesQuery.error ?? projectIntegrationsQuery.error;
+  const isLoaded = Boolean(resources && projectIntegrations);
 
   const setAssignment = (integrationResourceId: string, next: ResourceProjectAssignment) =>
     setAssignments((prev) =>
@@ -186,7 +175,7 @@ export const IntegrationProjectsSetup = ({
     } finally {
       if (mutated) {
         await queryClient.invalidateQueries({
-          queryKey: projectIntegrationsQueryOptions.queryKey,
+          queryKey: projectIntegrationsQuery.queryKey,
         });
       }
       setPending(false);
@@ -201,8 +190,8 @@ export const IntegrationProjectsSetup = ({
     try {
       await onRefreshResources();
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: resourcesQueryOptions.queryKey }),
-        queryClient.invalidateQueries({ queryKey: projectIntegrationsQueryOptions.queryKey }),
+        queryClient.invalidateQueries({ queryKey: resourcesQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: projectIntegrationsQuery.queryKey }),
       ]);
       setAssignments({});
       setNotice('Resources refreshed.');
@@ -211,6 +200,98 @@ export const IntegrationProjectsSetup = ({
     } finally {
       setPending(false);
     }
+  };
+
+  const renderResources = () => {
+    if (!isLoaded)
+      return (
+        <div aria-busy="true" className="space-y-2">
+          <SkeletonText widthIndex={0} />
+          <SkeletonText widthIndex={1} />
+          <SkeletonText widthIndex={2} />
+        </div>
+      );
+    return (
+      <>
+        {(resourcesTruncated || projectIntegrationsTruncated) && (
+          <p className="text-sm text-muted-foreground">
+            Showing the first 100 resources. Unlinked defaults are set to Skip to avoid duplicating
+            projects on later pages.
+          </p>
+        )}
+        {mappedResources.length === 0 && (
+          <p className="text-sm text-muted-foreground">No resources available yet.</p>
+        )}
+        {mappedResources.map((resource) => {
+          const spec = specsByKind[resource.kind];
+          if (!spec) return null;
+          const defaultName = defaultProjectNameFor(resource, spec);
+          const selected = resolveResourceAssignment(
+            assignments,
+            resource.id,
+            existingByResourceId,
+            projectIntegrationsTruncated,
+          );
+          const existingAssignments = existingByResourceId[resource.id] ?? [];
+          const additionalProjectCount = Math.max(0, existingAssignments.length - 1);
+          const selectId = `integration-project-target-${resource.id}`;
+          return (
+            <div key={resource.id} className="flex flex-wrap items-center gap-3">
+              <div className="flex-1 min-w-[200px]">
+                <label htmlFor={selectId} className="block text-sm font-medium">
+                  {resource.name}
+                </label>
+                <Select
+                  id={selectId}
+                  value={selected.projectSelection}
+                  onChange={(projectSelection) =>
+                    setAssignment(resource.id, {
+                      projectSelection,
+                      isIdentity: resolveNextIsIdentity({
+                        integrationResourceId: resource.id,
+                        projectSelection,
+                        assignments,
+                        mappedResources,
+                        mappedResourceIds,
+                        existingByResourceId,
+                        loadedProjectIntegrations,
+                        projectIntegrationsTruncated,
+                      }),
+                    })
+                  }
+                  options={buildProjectSelectOptions({
+                    defaultName,
+                    compatibleProjects,
+                    existingAssignments,
+                  })}
+                />
+                {additionalProjectCount > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Also linked to {additionalProjectCount} other{' '}
+                    {additionalProjectCount === 1 ? 'project' : 'projects'}.
+                  </p>
+                )}
+              </div>
+              {selected.projectSelection !== SKIP_RESOURCE && (
+                <label className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={selected.isIdentity}
+                    onChange={(event) =>
+                      setAssignment(resource.id, {
+                        ...selected,
+                        isIdentity: event.target.checked,
+                      })
+                    }
+                  />
+                  Project identity
+                </label>
+              )}
+            </div>
+          );
+        })}
+      </>
+    );
   };
 
   const singleSpec = specs.length === 1 ? specs[0] : undefined;
@@ -226,97 +307,16 @@ export const IntegrationProjectsSetup = ({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {isLoading && (
-          <div aria-busy="true" className="space-y-2">
-            <SkeletonText widthIndex={0} />
-            <SkeletonText widthIndex={1} />
-            <SkeletonText widthIndex={2} />
-          </div>
-        )}
-        {!isLoading && queryError && (
-          <FormErrorAlert
-            message={describeError(queryError, 'Failed to load integration resources.').message}
-          />
-        )}
-        {!isLoading && !queryError && (resourcesTruncated || projectIntegrationsTruncated) && (
-          <p className="text-sm text-muted-foreground">
-            Showing the first 100 resources. Unlinked defaults are set to Skip to avoid duplicating
-            projects on later pages.
-          </p>
-        )}
-        {!isLoading && !queryError && mappedResources.length === 0 && (
-          <p className="text-sm text-muted-foreground">No resources available yet.</p>
-        )}
-        {!isLoading &&
-          !queryError &&
-          mappedResources.map((resource) => {
-            const spec = specsByKind[resource.kind];
-            if (!spec) return null;
-            const defaultName = defaultProjectNameFor(resource, spec);
-            const selected = resolveResourceAssignment(
-              assignments,
-              resource.id,
-              existingByResourceId,
-              projectIntegrationsTruncated,
-            );
-            const existingAssignments = existingByResourceId[resource.id] ?? [];
-            const additionalProjectCount = Math.max(0, existingAssignments.length - 1);
-            const selectId = `integration-project-target-${resource.id}`;
-            return (
-              <div key={resource.id} className="flex flex-wrap items-center gap-3">
-                <div className="flex-1 min-w-[200px]">
-                  <label htmlFor={selectId} className="block text-sm font-medium">
-                    {resource.name}
-                  </label>
-                  <Select
-                    id={selectId}
-                    value={selected.projectSelection}
-                    onChange={(projectSelection) =>
-                      setAssignment(resource.id, {
-                        projectSelection,
-                        isIdentity: resolveNextIsIdentity({
-                          integrationResourceId: resource.id,
-                          projectSelection,
-                          assignments,
-                          mappedResources,
-                          mappedResourceIds,
-                          existingByResourceId,
-                          loadedProjectIntegrations,
-                          projectIntegrationsTruncated,
-                        }),
-                      })
-                    }
-                    options={buildProjectSelectOptions({
-                      defaultName,
-                      compatibleProjects,
-                      existingAssignments,
-                    })}
-                  />
-                  {additionalProjectCount > 0 && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Also linked to {additionalProjectCount} other{' '}
-                      {additionalProjectCount === 1 ? 'project' : 'projects'}.
-                    </p>
-                  )}
-                </div>
-                {selected.projectSelection !== SKIP_RESOURCE && (
-                  <label className="flex items-center gap-1.5 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={selected.isIdentity}
-                      onChange={(event) =>
-                        setAssignment(resource.id, {
-                          ...selected,
-                          isIdentity: event.target.checked,
-                        })
-                      }
-                    />
-                    Project identity
-                  </label>
-                )}
-              </div>
-            );
-          })}
+        <Skeleton query={resourcesQuery} errorMessage="Failed to load integration resources.">
+          {() => (
+            <Skeleton
+              query={projectIntegrationsQuery}
+              errorMessage="Failed to load integration resources."
+            >
+              {renderResources}
+            </Skeleton>
+          )}
+        </Skeleton>
         {errorMessage && <FormErrorAlert message={errorMessage} />}
         {notice && (
           <p role="status" className="text-sm text-muted-foreground">
@@ -325,7 +325,7 @@ export const IntegrationProjectsSetup = ({
         )}
         <div className="flex gap-2">
           <Button
-            disabled={pending || isLoading || Boolean(queryError) || mappedResources.length === 0}
+            disabled={pending || !isLoaded || mappedResources.length === 0}
             onClick={() => void handleSaveProjects()}
           >
             Save projects

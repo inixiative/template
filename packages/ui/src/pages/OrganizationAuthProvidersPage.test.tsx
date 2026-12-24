@@ -19,7 +19,7 @@ const setup = async () => {
   const rows = [github];
   const listPath = `/api/v1/organization/${actor.organizationId}/authProvider`;
   const providerPath = `/api/v1/authProvider/${github.id}`;
-  const sent: unknown[] = [];
+  const sentBodies: unknown[] = [];
   const withProvidersPage = (run: PageRun) =>
     withPage(
       <OrganizationAuthProvidersPage />,
@@ -32,12 +32,12 @@ const setup = async () => {
               data: { organization: rows, platform: [] },
             }),
           [`POST ${listPath}s`]: async (request) => {
-            sent.push(await request.json());
+            sentBodies.push(await request.json());
             rows.push(google);
             return Response.json({ data: google }, { status: 201 });
           },
           [`PATCH ${providerPath}`]: async (request) => {
-            sent.push(await request.json());
+            sentBodies.push(await request.json());
             github.name = 'Renamed login';
             return Response.json({ data: github });
           },
@@ -49,10 +49,10 @@ const setup = async () => {
       },
       run,
     );
-  return { sent, withProvidersPage };
+  return { sentBodies, withProvidersPage };
 };
 
-const type = (label: string, value: string) =>
+const typeInto = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 test('shows the current organization’s auth providers', async () => {
@@ -64,19 +64,19 @@ test('shows the current organization’s auth providers', async () => {
 });
 
 test('adds a provider and closes the form once it is saved', async () => {
-  const { sent, withProvidersPage } = await setup();
+  const { sentBodies, withProvidersPage } = await setup();
   await withProvidersPage(async () => {
     await screen.findByText('Business login');
     fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
-    type('Provider', 'Google');
-    type('Display Name', 'Google login');
-    type('Client ID', 'client');
+    typeInto('Provider', 'Google');
+    typeInto('Display Name', 'Google login');
+    typeInto('Client ID', 'client');
     expect(screen.getByRole('button', { name: 'Add Provider' })).toHaveProperty('disabled', true);
-    type('Client Secret', 'secret');
+    typeInto('Client Secret', 'secret');
     fireEvent.click(screen.getByRole('button', { name: 'Add Provider' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Google login')).toBeDefined();
-    expect(sent).toEqual([
+    expect(sentBodies).toEqual([
       {
         type: 'OAUTH',
         provider: 'google',
@@ -88,16 +88,34 @@ test('adds a provider and closes the form once it is saved', async () => {
   });
 });
 
+test('a client ID typed before switching to SAML does not block the save', async () => {
+  const { sentBodies, withProvidersPage } = await setup();
+  await withProvidersPage(async () => {
+    await screen.findByText('Business login');
+    fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+    typeInto('Provider', 'Google');
+    typeInto('Display Name', 'Google login');
+    expect(screen.getByRole('button', { name: 'Add Provider' })).toHaveProperty('disabled', true);
+    typeInto('Client ID', 'client');
+    typeInto('Type', 'SAML');
+    fireEvent.click(screen.getByRole('button', { name: 'Add Provider' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sentBodies).toEqual([
+      { type: 'SAML', provider: 'google', name: 'Google login', config: {}, secrets: {} },
+    ]);
+  });
+});
+
 test('renaming a provider sends neither blank credentials nor a blank config', async () => {
-  const { sent, withProvidersPage } = await setup();
+  const { sentBodies, withProvidersPage } = await setup();
   await withProvidersPage(async () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Business login' }));
     expect(screen.getByLabelText<HTMLInputElement>('Display Name').value).toBe('Business login');
-    type('Display Name', 'Renamed login');
+    typeInto('Display Name', 'Renamed login');
     fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Renamed login')).toBeDefined();
-    expect(sent).toEqual([
+    expect(sentBodies).toEqual([
       { type: 'OAUTH', provider: 'github', name: 'Renamed login', secrets: {} },
     ]);
   });

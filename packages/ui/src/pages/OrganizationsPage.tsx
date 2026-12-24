@@ -186,12 +186,13 @@ export const OrganizationsPage = () => {
         </Skeleton>
       </Page>
 
-      <CreateOrganizationModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSubmit={handleCreate}
-        isSaving={createMutation.isPending}
-      />
+      {isCreateModalOpen && (
+        <CreateOrganizationModal
+          onClose={() => setIsCreateModalOpen(false)}
+          onSubmit={handleCreate}
+          isSaving={createMutation.isPending}
+        />
+      )}
     </>
   );
 };

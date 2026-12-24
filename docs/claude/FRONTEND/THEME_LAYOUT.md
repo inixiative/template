@@ -105,7 +105,7 @@ Avatar with initials fallback, name, and email (or "Spoofing"). Actions: Setting
 
 ### Overlays and Panels
 
-- **Modal** - `open` (or `isOpen`), `onClose`, `title?`, `size: 'small' | 'large'`, `dismissOnBackdrop` (default true). Closes on Escape. During an active flow the close button becomes the flow's next-step label (see [FLOWS.md](../FLOWS.md)).
+- **Modal** - `open` (or `isOpen`), `onClose`, `title?`, `size: 'small' | 'large'`, `dismissOnBackdrop` (default true), `isSaving?`. Closes on Escape, and can't be dismissed while `isSaving`. During an active flow the close button becomes the flow's next-step label (see [FLOWS.md](../FLOWS.md)).
 - **ResponsiveDrawer** - `open`, `onClose`, `title?`, `breakpoint` (default `md`). Right-side drawer at or above the breakpoint, `Modal` below it. **Recommended for detail views.**
 - **DetailPanel** - `header?`, `children`, `split?`.
 - **MasterDetailLayout** - `master?`, `detail`.

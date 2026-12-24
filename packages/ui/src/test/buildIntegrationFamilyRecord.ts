@@ -5,7 +5,7 @@
  * @uses primitive:testFactories, primitive:sdk
  */
 import { buildIntegrationFamily } from '@template/db/test';
-import type { OwnerIntegrationFamily } from '@template/ui/hooks/useOwnerIntegrationFamilies';
+import type { OwnerIntegrationFamily } from '@template/ui/lib/ownerIntegrationFamiliesQuery';
 import { noOwnerIds, type RecordOwner } from '@template/ui/test/recordOwner';
 
 export const buildIntegrationFamilyRecord = async (

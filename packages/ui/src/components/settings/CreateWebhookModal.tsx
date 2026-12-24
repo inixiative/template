@@ -23,13 +23,13 @@ const isHttpUrl = (value: string) => {
   }
 };
 
-type CreateWebhookFormProps = {
+type CreateWebhookModalProps = {
   onClose: () => void;
   onSubmit: (data: CreateWebhookFormData) => void;
   isSaving: boolean;
 };
 
-const CreateWebhookForm = ({ onClose, onSubmit, isSaving }: CreateWebhookFormProps) => {
+export const CreateWebhookModal = ({ onClose, onSubmit, isSaving }: CreateWebhookModalProps) => {
   const [url, setUrl] = useState('');
   const [model, setModel] = useState<WebhookModel>(webhookModelValues[0]);
   const trimmedUrl = url.trim();
@@ -42,49 +42,42 @@ const CreateWebhookForm = ({ onClose, onSubmit, isSaving }: CreateWebhookFormPro
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="webhook-url">Endpoint URL</Label>
-        <Input
-          id="webhook-url"
-          type="url"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://example.com/webhooks"
-          autoFocus
-        />
-        <p className="text-xs text-muted-foreground">
-          We send a signed POST request here when the model changes.
-        </p>
-      </div>
+    <Modal isOpen onClose={onClose} isSaving={isSaving} title="Create webhook">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="webhook-url">Endpoint URL</Label>
+          <Input
+            id="webhook-url"
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://example.com/webhooks"
+            autoFocus
+          />
+          <p className="text-xs text-muted-foreground">
+            We send a signed POST request here when the model changes.
+          </p>
+        </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="webhook-model">Model</Label>
-        <Select
-          id="webhook-model"
-          value={model}
-          onChange={setModel}
-          options={webhookModelOptions}
-        />
-      </div>
+        <div className="space-y-2">
+          <Label htmlFor="webhook-model">Model</Label>
+          <Select
+            id="webhook-model"
+            value={model}
+            onChange={setModel}
+            options={webhookModelOptions}
+          />
+        </div>
 
-      <div className="flex justify-end gap-2 pt-4">
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!canSubmit || isSaving}>
-          Create webhook
-        </Button>
-      </div>
-    </form>
+        <div className="flex justify-end gap-2 pt-4">
+          <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!canSubmit || isSaving}>
+            Create webhook
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 };
-
-export const CreateWebhookModal = ({
-  isOpen,
-  ...form
-}: CreateWebhookFormProps & { isOpen: boolean }) => (
-  <Modal isOpen={isOpen} onClose={form.onClose} title="Create webhook">
-    <CreateWebhookForm {...form} />
-  </Modal>
-);

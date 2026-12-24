@@ -4,18 +4,17 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSearch } from '@tanstack/react-router';
-import { meTwoFactor, meTwoFactorQueryKey } from '@template/sdk';
 import { AuthCard } from '@template/ui/components/auth/AuthCard';
 import { AuthPageShell } from '@template/ui/components/auth/AuthPageShell';
 import { TwoFactorVerifyForm } from '@template/ui/components/auth/TwoFactorVerifyForm';
 import { Button } from '@template/ui/components/primitives/Button';
 import { TwoFactorSecurityCard } from '@template/ui/components/settings';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { Skeleton } from '@template/ui/components/utility/Skeleton';
+import { twoFactorQuery } from '@template/ui/lib/auth/twoFactorQuery';
 import { redirectAfterTwoFactor } from '@template/ui/lib/routeRedirect';
 import { useAppStore } from '@template/ui/store';
-import { useState } from 'react';
 
 export const TwoFactorPage = () => {
   const queryClient = useQueryClient();
@@ -25,31 +24,19 @@ export const TwoFactorPage = () => {
   const refreshMe = useAppStore((state) => state.auth.refreshMe);
   const logout = useAppStore((state) => state.auth.logout);
   const search = useSearch({ strict: false }) as { redirectTo?: string; mode?: string };
-  const [isReturning, setIsReturning] = useState(false);
 
   const isEnroll = twoFactorAction === 'enroll';
   const isReverify = !twoFactorAction && search.mode === 'reverify';
-
-  const { data: twoFactorData, isLoading: isLoadingTwoFactor } = useQuery({
-    queryKey: meTwoFactorQueryKey(),
-    queryFn: apiQuery((opts: Parameters<typeof meTwoFactor>[0]) => meTwoFactor(opts)),
-    enabled: !isEnroll,
-  });
 
   const navigateBack = () => {
     redirectAfterTwoFactor(useAppStore.getState, search.redirectTo);
   };
 
   const returnToOrigin = async () => {
-    setIsReturning(true);
-    try {
-      setTwoFactorAction(null);
-      await refreshMe();
-      void queryClient.invalidateQueries();
-      navigateBack();
-    } finally {
-      setIsReturning(false);
-    }
+    setTwoFactorAction(null);
+    await refreshMe();
+    void queryClient.invalidateQueries();
+    navigateBack();
   };
 
   return (
@@ -64,20 +51,23 @@ export const TwoFactorPage = () => {
       {isEnroll ? (
         <TwoFactorSecurityCard onEnrolled={() => void returnToOrigin()} />
       ) : (
-        <AuthCard
-          title="Two-factor verification"
-          description="Confirm your identity with a passkey, authenticator app, or backup code."
-          isLoading={isLoadingTwoFactor || isReturning || !twoFactorData?.data}
-        >
-          <TwoFactorVerifyForm
-            methods={twoFactorData?.data?.methods ?? []}
-            onVerified={(jwt) => {
-              applyUpgradedJwt(jwt, false);
-              void returnToOrigin();
-            }}
-            submitLabel="Verify and continue"
-          />
-        </AuthCard>
+        <Skeleton query={twoFactorQuery}>
+          {(twoFactor) => (
+            <AuthCard
+              title="Two-factor verification"
+              description="Confirm your identity with a passkey, authenticator app, or backup code."
+            >
+              <TwoFactorVerifyForm
+                methods={twoFactor?.data?.methods ?? []}
+                onVerified={(jwt) => {
+                  applyUpgradedJwt(jwt, false);
+                  return returnToOrigin();
+                }}
+                submitLabel="Verify and continue"
+              />
+            </AuthCard>
+          )}
+        </Skeleton>
       )}
 
       <div className="mt-4 flex items-center justify-center gap-2">

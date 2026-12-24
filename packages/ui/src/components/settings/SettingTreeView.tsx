@@ -4,15 +4,23 @@
  * @partOf primitive:ui
  * @uses primitive:sdk, primitive:shared, primitive:authz
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  hashKey,
+  type QueryKey,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 import type { AccessorName, HydratedRecord } from '@template/db';
 import {
   type AssembledSettingItem,
   assembleResourceSettings,
   diffSettingDrafts,
   isSettingLeaf,
+  type RawSettingRow,
   type SettingBranch,
   type SettingResourceKinds,
+  type SettingTree,
   settingChildrenFor,
   settingNodesAlongKey,
   settingResourceKindsOf,
@@ -27,12 +35,15 @@ import {
   CardHeader,
   CardTitle,
   skeletonAttributes,
+  useIsSkeleton,
 } from '@template/ui/components/primitives';
 import { SettingField } from '@template/ui/components/settings/SettingField';
+import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
-import { useSettingCatalog } from '@template/ui/lib/masterData';
+import { settingCatalogQuery } from '@template/ui/lib/masterData';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
+  type ResourceSettingQueries,
   type SettingExplicitTarget,
   type SettingListQueryParams,
   settingContextQueries,
@@ -54,7 +65,15 @@ export type SettingTreeViewProps = (
   hideWhenEmpty?: boolean;
 };
 
-export const SettingTreeView = ({
+type SettingTreeCardProps = Omit<SettingTreeViewProps, 'hideWhenEmpty'> & {
+  queries: ResourceSettingQueries;
+  queryKey: QueryKey;
+  kinds: SettingResourceKinds;
+  tree?: SettingTree;
+  settings?: readonly RawSettingRow[];
+};
+
+const SettingTreeCard = ({
   context,
   ownership,
   target,
@@ -62,50 +81,21 @@ export const SettingTreeView = ({
   title,
   description,
   readOnlyMessage = 'You do not have permission to edit this setting.',
-  hideWhenEmpty = true,
-}: SettingTreeViewProps) => {
+  queries,
+  queryKey,
+  kinds,
+  tree,
+  settings,
+}: SettingTreeCardProps) => {
+  const isSkeleton = useIsSkeleton();
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
   const tenantContext = useAppStore((state) => state.tenant.context);
   const permissions = useAppStore((state) => state.permissions);
-  const { catalog, isLoading: isCatalogLoading } = useSettingCatalog();
-
-  const queries = useMemo(
-    () =>
-      target
-        ? settingQueriesForTarget(target)
-        : settingContextQueries(context as AuthenticatedContext, ownership),
-    [context, ownership, target],
-  );
-
-  const kinds = useMemo<SettingResourceKinds>(
-    () =>
-      settingResourceKindsOf(queries.resourceModel, {
-        provider: target?.integrationProvider,
-        key: target?.integrationFamilyKey,
-      }),
-    [queries.resourceModel, target?.integrationProvider, target?.integrationFamilyKey],
-  );
-
-  const listQueryParams = useMemo(() => (path ? { path } : undefined), [path]);
-  const queryKey = queries.readManyQueryKey(listQueryParams);
-
-  const tree = catalog?.trees[queries.resourceModel];
-  const definedItems = useMemo(
-    () => (tree ? settingsIn(tree, kinds, path) : []),
-    [tree, kinds, path],
-  );
-
-  const settingsQuery = useQuery({
-    queryKey,
-    queryFn: queries.readManyQueryFn,
-    enabled: definedItems.length > 0,
-  });
 
   const items = useMemo(
-    () =>
-      tree ? assembleResourceSettings(tree, settingsQuery.data?.data ?? [], { kinds, path }) : [],
-    [tree, settingsQuery.data?.data, kinds, path],
+    () => (tree ? assembleResourceSettings(tree, settings ?? [], { kinds, path }) : []),
+    [tree, settings, kinds, path],
   );
   const itemsByKey = useMemo(() => indexBy(items, (item) => item.key), [items]);
   const pathSegments = useMemo(() => (path ? path.split('.') : []), [path]);
@@ -231,10 +221,6 @@ export const SettingTreeView = ({
     },
   });
 
-  if (hideWhenEmpty && !isCatalogLoading && items.length === 0) {
-    return null;
-  }
-
   const rootLabel = root && path ? root.__label : undefined;
   const resolvedTitle = title ?? rootLabel ?? 'Settings';
   const anyEditable = items.some(canManageItem);
@@ -296,10 +282,12 @@ export const SettingTreeView = ({
   return (
     <Card data-testid={`resource-settings-${queries.resourceModel}`}>
       <CardHeader>
-        <CardTitle {...skeletonAttributes(isCatalogLoading && !title)}>{resolvedTitle}</CardTitle>
+        <CardTitle {...skeletonAttributes(isSkeleton && !tree && !title)}>
+          {resolvedTitle}
+        </CardTitle>
         {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
-      <CardContent className="space-y-5" isLoading={isCatalogLoading || settingsQuery.isLoading}>
+      <CardContent className="space-y-5">
         {renderSettingsAtPath()}
 
         {errorMessage ? (
@@ -343,5 +331,50 @@ export const SettingTreeView = ({
         ) : null}
       </CardContent>
     </Card>
+  );
+};
+
+export const SettingTreeView = ({ hideWhenEmpty = true, ...props }: SettingTreeViewProps) => {
+  const { context, ownership, target, path } = props;
+  const queries = useMemo(
+    () =>
+      target
+        ? settingQueriesForTarget(target)
+        : settingContextQueries(context as AuthenticatedContext, ownership),
+    [context, ownership, target],
+  );
+  const kinds = useMemo<SettingResourceKinds>(
+    () =>
+      settingResourceKindsOf(queries.resourceModel, {
+        provider: target?.integrationProvider,
+        key: target?.integrationFamilyKey,
+      }),
+    [queries.resourceModel, target?.integrationProvider, target?.integrationFamilyKey],
+  );
+  const queryKey = queries.readManyQueryKey(path ? { path } : undefined);
+  const settingsQuery = queryOptions({ queryKey, queryFn: queries.readManyQueryFn });
+  const card = { ...props, queries, queryKey, kinds };
+
+  return (
+    <Skeleton query={settingCatalogQuery}>
+      {(catalog) => {
+        const tree = catalog?.trees[queries.resourceModel];
+        const hasSettings = Boolean(tree && settingsIn(tree, kinds, path).length);
+        if (catalog && !hasSettings && hideWhenEmpty) return null;
+        if (!hasSettings) return <SettingTreeCard {...card} tree={tree} />;
+        return (
+          <Skeleton query={settingsQuery}>
+            {(settings) => (
+              <SettingTreeCard
+                key={hashKey(queryKey)}
+                {...card}
+                tree={tree}
+                settings={settings?.data}
+              />
+            )}
+          </Skeleton>
+        );
+      }}
+    </Skeleton>
   );
 };

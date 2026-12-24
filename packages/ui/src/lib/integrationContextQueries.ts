@@ -11,19 +11,19 @@ import {
   type MeReadManyIntegrationsData,
   meCreateIntegration,
   meReadManyIntegrations,
-  meReadManyIntegrationsInfiniteQueryKey,
+  meReadManyIntegrationsQueryKey,
   organizationCreateIntegration,
   organizationReadManyIntegrations,
-  organizationReadManyIntegrationsInfiniteQueryKey,
+  organizationReadManyIntegrationsQueryKey,
   organizationUserCreateIntegration,
   organizationUserReadManyIntegrations,
-  organizationUserReadManyIntegrationsInfiniteQueryKey,
+  organizationUserReadManyIntegrationsQueryKey,
   spaceCreateIntegration,
   spaceReadManyIntegrations,
-  spaceReadManyIntegrationsInfiniteQueryKey,
+  spaceReadManyIntegrationsQueryKey,
   spaceUserCreateIntegration,
   spaceUserReadManyIntegrations,
-  spaceUserReadManyIntegrationsInfiniteQueryKey,
+  spaceUserReadManyIntegrationsQueryKey,
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
@@ -60,7 +60,7 @@ export const integrationContextQueries = makeContextQueries<MyMembershipOwnershi
   user: () =>
     ownerQueries(
       'User',
-      (query) => meReadManyIntegrationsInfiniteQueryKey({ query }),
+      (query) => meReadManyIntegrationsQueryKey({ query }),
       (opts) => meReadManyIntegrations({ ...opts, throwOnError: true }),
       (opts) => meCreateIntegration(opts),
     ),
@@ -69,7 +69,7 @@ export const integrationContextQueries = makeContextQueries<MyMembershipOwnershi
       const path = { id: organization.id };
       return ownerQueries(
         'Organization',
-        (query) => organizationReadManyIntegrationsInfiniteQueryKey({ path, query }),
+        (query) => organizationReadManyIntegrationsQueryKey({ path, query }),
         (opts) => organizationReadManyIntegrations({ ...opts, path, throwOnError: true }),
         (opts) => organizationCreateIntegration({ ...opts, path }),
       );
@@ -77,7 +77,7 @@ export const integrationContextQueries = makeContextQueries<MyMembershipOwnershi
     const path = { id: myOrganizationUser(organization.id).id };
     return ownerQueries(
       'OrganizationUser',
-      (query) => organizationUserReadManyIntegrationsInfiniteQueryKey({ path, query }),
+      (query) => organizationUserReadManyIntegrationsQueryKey({ path, query }),
       (opts) => organizationUserReadManyIntegrations({ ...opts, path, throwOnError: true }),
       (opts) => organizationUserCreateIntegration({ ...opts, path }),
     );
@@ -87,7 +87,7 @@ export const integrationContextQueries = makeContextQueries<MyMembershipOwnershi
       const path = { id: space.id };
       return ownerQueries(
         'Space',
-        (query) => spaceReadManyIntegrationsInfiniteQueryKey({ path, query }),
+        (query) => spaceReadManyIntegrationsQueryKey({ path, query }),
         (opts) => spaceReadManyIntegrations({ ...opts, path, throwOnError: true }),
         (opts) => spaceCreateIntegration({ ...opts, path }),
       );
@@ -95,7 +95,7 @@ export const integrationContextQueries = makeContextQueries<MyMembershipOwnershi
     const path = { id: mySpaceUser(space.id).id };
     return ownerQueries(
       'SpaceUser',
-      (query) => spaceUserReadManyIntegrationsInfiniteQueryKey({ path, query }),
+      (query) => spaceUserReadManyIntegrationsQueryKey({ path, query }),
       (opts) => spaceUserReadManyIntegrations({ ...opts, path, throwOnError: true }),
       (opts) => spaceUserCreateIntegration({ ...opts, path }),
     );

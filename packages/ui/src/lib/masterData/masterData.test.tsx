@@ -152,7 +152,7 @@ describe('master data batch prefetch', () => {
     expect(inquiryHook.current.data?.data).toEqual(samplePayloads.inquiry as never);
     expect(segmentHook.current.data?.data).toEqual(samplePayloads.segment as never);
     expect(settingHook.current.data?.data).toEqual(samplePayloads.setting as never);
-    expect(settingCatalogHook.current.catalog).toEqual(samplePayloads.setting.types as never);
+    expect(settingCatalogHook.current.data).toEqual(samplePayloads.setting.types as never);
     expect(webhookHook.current.data?.data).toEqual(samplePayloads.webhookSubscription as never);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });

@@ -4,15 +4,15 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import {
   type OrganizationUpdateData,
   organizationProtected,
   organizationProtectedQueryKey,
   organizationUpdate,
 } from '@template/sdk';
-import { Page } from '@template/ui/components';
-import { ProfileForm } from '@template/ui/components/settings';
+import { Page, Skeleton } from '@template/ui/components';
+import { ProfileFormCard } from '@template/ui/components/settings';
 import { useOptimisticMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
@@ -24,7 +24,7 @@ export const OrganizationProfilePage = () => {
   const organizationId = context.organization!.id;
   const detailQueryKey = organizationProtectedQueryKey({ path: { id: organizationId } });
 
-  const { data, isLoading } = useQuery({
+  const profileQuery = queryOptions({
     queryKey: detailQueryKey,
     queryFn: apiQuery((opts: Parameters<typeof organizationProtected>[0]) =>
       organizationProtected({ ...opts, path: { id: organizationId } }),
@@ -50,15 +50,18 @@ export const OrganizationProfilePage = () => {
   return (
     <Page title="Profile" description="Your organization's name and slug">
       <div className="max-w-2xl space-y-6">
-        <ProfileForm
-          key={organizationId}
-          profile={data?.data}
-          isLoading={isLoading}
-          isSaving={updateMutation.isPending}
-          onSave={(body, options) =>
-            updateMutation.mutate({ path: { id: organizationId }, body }, options)
-          }
-        />
+        <Skeleton query={profileQuery}>
+          {(profile) => (
+            <ProfileFormCard
+              key={organizationId}
+              profile={profile?.data}
+              isSaving={updateMutation.isPending}
+              onSave={(body, options) =>
+                updateMutation.mutate({ path: { id: organizationId }, body }, options)
+              }
+            />
+          )}
+        </Skeleton>
       </div>
     </Page>
   );
