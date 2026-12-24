@@ -6,7 +6,6 @@
  */
 
 import { Icon } from '@iconify/react';
-import { queryOptions } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
 import {
   type MeReadManyOrganizationsResponse,
@@ -26,7 +25,11 @@ import {
   Table,
 } from '@template/ui/components';
 import { CreateOrganizationModal } from '@template/ui/components/organizations/CreateOrganizationModal';
-import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
+import {
+  createOptimisticListTarget,
+  useOptimisticMutation,
+  usePaginatedQuery,
+} from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
@@ -50,7 +53,7 @@ export const OrganizationsPage = () => {
     [spaces],
   );
 
-  const organizationsQuery = queryOptions({
+  const organizationPage = usePaginatedQuery({
     queryKey: meReadManyOrganizationsQueryKey(),
     queryFn: apiQuery((requestOptions: Parameters<typeof meReadManyOrganizations>[0]) =>
       meReadManyOrganizations(requestOptions),
@@ -166,12 +169,13 @@ export const OrganizationsPage = () => {
           </Button>
         }
       >
-        <Skeleton query={organizationsQuery}>
+        <Skeleton query={organizationPage.query}>
           {(organizations) => (
             <Table
               columns={columns}
               data={organizations?.data}
               keyExtractor={(org) => org.id}
+              pagination={organizationPage.pagination}
               onRowClick={(org: Organization) =>
                 navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')
               }

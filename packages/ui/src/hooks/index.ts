@@ -73,6 +73,7 @@ export {
   type UsePaginatedDataOptions,
   usePaginatedData,
 } from './usePaginatedData';
+export { usePaginatedQuery } from './usePaginatedQuery';
 export { useRegisterNavigation } from './useRegisterNavigation';
 export { useScrollState } from './useScrollState';
 export { useSectionHash, useSectionOpen } from './useSectionHash';

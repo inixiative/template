@@ -4,13 +4,13 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { queryOptions } from '@tanstack/react-query';
 import {
   type OrganizationReadManySpacesResponse,
   organizationReadManySpaces,
   organizationReadManySpacesQueryKey,
 } from '@template/sdk';
 import { Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
+import { usePaginatedQuery } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { useAppStore } from '@template/ui/store';
 
@@ -24,7 +24,7 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
   const tenant = useAppStore((state) => state.tenant);
   const authSpaceUsers = useAppStore((state) => state.auth.spaceUsers);
 
-  const spacesQuery = queryOptions({
+  const spacePage = usePaginatedQuery({
     queryKey: organizationReadManySpacesQueryKey({ path: { id: organizationId } }),
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManySpaces>[0]) =>
       organizationReadManySpaces({ ...requestOptions, path: { id: organizationId } }),
@@ -60,12 +60,13 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
       title="Spaces"
       description="Spaces within this organization. Open one to work in its context."
     >
-      <Skeleton query={spacesQuery}>
+      <Skeleton query={spacePage.query}>
         {(spaces) => (
           <Table
             columns={columns}
             data={spaces?.data}
             keyExtractor={(space) => space.id}
+            pagination={spacePage.pagination}
             onRowClick={(space: Space) => tenant.switchToSpaceContext(space.id)}
             emptyMessage="No spaces in this organization yet"
             empty={{

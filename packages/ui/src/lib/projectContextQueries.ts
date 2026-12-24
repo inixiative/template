@@ -14,7 +14,6 @@ import {
   integrationReadManyProjectIntegrations,
   type MeCreateProjectData,
   type MeReadManyIntegrationsResponses,
-  type MeReadManyProjectsData,
   type MeReadManyProjectsResponses,
   meCreateProject,
   meReadManyIntegrations,
@@ -58,7 +57,7 @@ import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
-import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
+import { makeContextQueries, mutation, query } from '@template/ui/lib/makeContextQueries';
 import {
   type MyMembershipOwnership,
   myOrganizationUser,
@@ -66,7 +65,6 @@ import {
 } from '@template/ui/lib/myMembership';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 
-export type ProjectListQuery = NonNullable<MeReadManyProjectsData['query']>;
 export type ProjectRecord = MeReadManyProjectsResponses[200]['data'][number];
 export type ProjectIntegrationRecord =
   ProjectReadManyProjectIntegrationsResponses[200]['data'][number];
@@ -89,13 +87,12 @@ const deleteProject = mutation({
 
 const buildProjectOwnerQueries = (
   ownerModel: ProjectOwnerModel,
-  readManyQueryKey: (query?: ProjectListQuery) => QueryKey,
+  queryKey: QueryKey,
   readMany: (opts: ReadManyProjectsOptions) => ReturnType<typeof meReadManyProjects<true>>,
   create: (opts: CreateProjectOptions) => ReturnType<typeof meCreateProject<true>>,
 ) => ({
   owner: { ownerModel },
-  readManyQueryKey,
-  readManyQueryFn: apiQuery(readMany),
+  readMany: query({ queryKey, queryFn: apiQuery(readMany) }),
   create: mutation({ mutationFn: apiMutation(create) }),
   delete: deleteProject,
 });
@@ -107,7 +104,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
   user: () =>
     buildProjectOwnerQueries(
       'User',
-      (query) => meReadManyProjectsQueryKey({ query }),
+      meReadManyProjectsQueryKey(),
       (opts) => meReadManyProjects({ ...opts, throwOnError: true }),
       (opts) => meCreateProject({ ...opts, throwOnError: true }),
     ),
@@ -116,7 +113,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
       const path = { id: organization.id };
       return buildProjectOwnerQueries(
         'Organization',
-        (query) => organizationReadManyProjectsQueryKey({ path, query }),
+        organizationReadManyProjectsQueryKey({ path }),
         (opts) => organizationReadManyProjects({ ...opts, path, throwOnError: true }),
         (opts) => organizationCreateProject({ ...opts, path, throwOnError: true }),
       );
@@ -124,7 +121,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
     const path = { id: myOrganizationUser(organization.id).id };
     return buildProjectOwnerQueries(
       'OrganizationUser',
-      (query) => organizationUserReadManyProjectsQueryKey({ path, query }),
+      organizationUserReadManyProjectsQueryKey({ path }),
       (opts) => organizationUserReadManyProjects({ ...opts, path, throwOnError: true }),
       (opts) => organizationUserCreateProject({ ...opts, path, throwOnError: true }),
     );
@@ -134,7 +131,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
       const path = { id: space.id };
       return buildProjectOwnerQueries(
         'Space',
-        (query) => spaceReadManyProjectsQueryKey({ path, query }),
+        spaceReadManyProjectsQueryKey({ path }),
         (opts) => spaceReadManyProjects({ ...opts, path, throwOnError: true }),
         (opts) => spaceCreateProject({ ...opts, path, throwOnError: true }),
       );
@@ -142,7 +139,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
     const path = { id: mySpaceUser(space.id).id };
     return buildProjectOwnerQueries(
       'SpaceUser',
-      (query) => spaceUserReadManyProjectsQueryKey({ path, query }),
+      spaceUserReadManyProjectsQueryKey({ path }),
       (opts) => spaceUserReadManyProjects({ ...opts, path, throwOnError: true }),
       (opts) => spaceUserCreateProject({ ...opts, path, throwOnError: true }),
     );

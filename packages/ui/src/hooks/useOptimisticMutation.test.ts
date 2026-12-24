@@ -6,13 +6,14 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { createOptimisticListTarget } from '@template/ui/hooks/useOptimisticMutation';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
 
 type Row = { id: string; name: string; secret?: string };
 
 const queryKey = ['rows'];
 
 describe('createOptimisticListTarget', () => {
-  it('a create appends a placeholder, then reconciles it into the server row', () => {
+  it('a create puts a placeholder first, then reconciles it into the server row', () => {
     const target = createOptimisticListTarget<Row>({ queryKey, operation: 'create' });
     const pending = target.optimisticUpdate(
       { data: [{ id: 'a', name: 'A' }] },
@@ -22,15 +23,15 @@ describe('createOptimisticListTarget', () => {
     );
     expect(pending).toEqual({
       data: [
-        { id: 'a', name: 'A' },
         { id: '__optimistic__', name: 'B' },
+        { id: 'a', name: 'A' },
       ],
     });
 
     expect(target.reconcile?.(pending, { data: { id: 'b', name: 'B' } })).toEqual({
       data: [
-        { id: 'a', name: 'A' },
         { id: 'b', name: 'B' },
+        { id: 'a', name: 'A' },
       ],
     });
   });
@@ -93,8 +94,8 @@ describe('createOptimisticListTarget', () => {
     expect(target.reconcile?.(pending, { data: { id: 'b', name: 'B' } })).toEqual({
       data: {
         own: [
-          { id: 'a', name: 'A' },
           { id: 'b', name: 'B' },
+          { id: 'a', name: 'A' },
         ],
         shared: [{ id: 'z', name: 'Z' }],
       },
@@ -109,37 +110,67 @@ describe('createOptimisticListTarget', () => {
     }
   });
 
+  describe('a numbered page', () => {
+    const page = (number: number, rows: Row[], total: number) =>
+      paginatedBody(rows, { page: number, pageSize: 1, total });
+
+    it('a create goes on page 1 only, and adds to the total', () => {
+      const target = createOptimisticListTarget<Row>({ queryKey, operation: 'create' });
+      const secondPage = page(2, [{ id: 'b', name: 'B' }], 2);
+      expect(
+        target.optimisticUpdate(page(1, [{ id: 'a', name: 'A' }], 2), { body: { name: 'C' } }),
+      ).toEqual(
+        page(
+          1,
+          [
+            { id: '__optimistic__', name: 'C' },
+            { id: 'a', name: 'A' },
+          ],
+          3,
+        ),
+      );
+      expect(target.optimisticUpdate(secondPage, { body: { name: 'C' } })).toEqual(secondPage);
+    });
+
+    it('a delete takes the row off its page and out of the total', () => {
+      const target = createOptimisticListTarget<Row>({ queryKey, operation: 'delete' });
+      expect(
+        target.optimisticUpdate(page(2, [{ id: 'b', name: 'B' }], 2), { path: { id: 'b' } }),
+      ).toEqual(page(2, [], 1));
+    });
+  });
+
   describe('an infinite list', () => {
     const infinite = {
       pageParams: [1, 2],
       pages: [{ data: [{ id: 'a', name: 'A' }] }, { data: [{ id: 'b', name: 'B' }] }],
     };
 
-    it('a create appends to the last page, then reconciles in place', () => {
+    it('a create goes first on the first page, then reconciles in place', () => {
       const target = createOptimisticListTarget<Row>({ queryKey, operation: 'create' });
       const pending = target.optimisticUpdate(infinite, { body: { name: 'C' } });
       expect(pending).toEqual({
         pageParams: [1, 2],
         pages: [
-          { data: [{ id: 'a', name: 'A' }] },
           {
             data: [
-              { id: 'b', name: 'B' },
               { id: '__optimistic__', name: 'C' },
+              { id: 'a', name: 'A' },
             ],
           },
+          { data: [{ id: 'b', name: 'B' }] },
         ],
       });
       expect(target.reconcile?.(pending, { data: { id: 'c', name: 'C' } })).toEqual({
         pageParams: [1, 2],
         pages: [
-          { data: [{ id: 'a', name: 'A' }] },
           {
             data: [
-              { id: 'b', name: 'B' },
               { id: 'c', name: 'C' },
+              { id: 'a', name: 'A' },
             ],
           },
+          { data: [{ id: 'b', name: 'B' }] },
         ],
       });
     });

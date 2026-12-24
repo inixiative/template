@@ -18,6 +18,7 @@ import {
   InquiryTargetControls,
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
+import { usePaginatedQuery } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
@@ -56,15 +57,17 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
   const hasSearchFields = !isEmptyObject(searchFields);
 
-  const inquiriesQuery = inquiryQuery({
-    // searchFields supported server-side for all fields; cast because generated type omits it
-    queryKey: adminInquiryReadManyQueryKey(
-      hasSearchFields
-        ? ({ query: { searchFields } } as Parameters<typeof adminInquiryReadManyQueryKey>[0])
-        : undefined,
-    ),
-    queryFn: apiQuery(adminInquiryReadMany<true>),
-  });
+  const inquiryPage = usePaginatedQuery(
+    inquiryQuery({
+      // searchFields supported server-side for all fields; cast because generated type omits it
+      queryKey: adminInquiryReadManyQueryKey(
+        hasSearchFields
+          ? ({ query: { searchFields } } as Parameters<typeof adminInquiryReadManyQueryKey>[0])
+          : undefined,
+      ),
+      queryFn: apiQuery(adminInquiryReadMany<true>),
+    }),
+  );
 
   const statusDropdown = !filters?.statuses && (
     <select
@@ -92,13 +95,14 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
       }
       actions={statusDropdown}
     >
-      <Skeleton query={inquiriesQuery}>
+      <Skeleton query={inquiryPage.query}>
         {(inquiries) =>
           view === 'all' ? (
             <Table
               columns={adminAllInquiryColumns}
               data={inquiries?.data}
               keyExtractor={(inq) => inq.id}
+              pagination={inquiryPage.pagination}
               emptyMessage="No inquiries"
               empty={{
                 icon: 'lucide:inbox',
@@ -152,6 +156,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
               ]}
               data={inquiries?.data}
               keyExtractor={(inq) => inq.id}
+              pagination={inquiryPage.pagination}
               emptyMessage="No platform inquiries"
               empty={{
                 icon: 'lucide:inbox',

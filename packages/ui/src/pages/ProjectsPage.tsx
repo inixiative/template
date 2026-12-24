@@ -5,7 +5,7 @@
  * @uses primitive:sdk, primitive:authz
  */
 import { Icon } from '@iconify/react';
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { List, ListRow, Skeleton, SkeletonText, TenantOwnerTabs } from '@template/ui/components';
 import { Page } from '@template/ui/components/layout/Page';
 import {
@@ -15,9 +15,10 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Pagination,
 } from '@template/ui/components/primitives';
 import { CreateProjectModal } from '@template/ui/components/projects/CreateProjectModal';
-import { useHasTenantMembership } from '@template/ui/hooks';
+import { useHasTenantMembership, usePaginatedQuery } from '@template/ui/hooks';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
@@ -53,11 +54,7 @@ const ProjectOwnerSection = ({
   const [createError, setCreateError] = useState<string | null>(null);
 
   const queries = useMemo(() => projectContextQueries(context, ownership), [context, ownership]);
-  const listQueryKey = queries.readManyQueryKey({ pageSize: 100 });
-  const projectsQuery = queryOptions({
-    queryKey: listQueryKey,
-    queryFn: queries.readManyQueryFn,
-  });
+  const projectPage = usePaginatedQuery(queries.readMany);
 
   const canCreate = useMemo(() => {
     const ownerModel = queries.owner.ownerModel;
@@ -89,7 +86,7 @@ const ProjectOwnerSection = ({
     onSuccess: () => {
       setCreateError(null);
       setCreateOpen(false);
-      void queryClient.invalidateQueries({ queryKey: listQueryKey });
+      void queryClient.invalidateQueries({ queryKey: queries.readMany.queryKey });
     },
     onError: (err) => {
       setCreateError(err instanceof Error ? err.message : 'Failed to create project');
@@ -119,8 +116,8 @@ const ProjectOwnerSection = ({
             </Button>
           ) : null}
         </CardHeader>
-        <CardContent>
-          <Skeleton query={projectsQuery}>
+        <CardContent className="space-y-4">
+          <Skeleton query={projectPage.query}>
             {(projects) => (
               <List
                 items={projects?.data}
@@ -143,6 +140,7 @@ const ProjectOwnerSection = ({
               />
             )}
           </Skeleton>
+          {projectPage.pagination && <Pagination {...projectPage.pagination} />}
         </CardContent>
       </Card>
 

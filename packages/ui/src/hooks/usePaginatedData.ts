@@ -66,6 +66,12 @@ export const usePaginatedData = (options: UsePaginatedDataOptions): PaginatedDat
   const [page, setPageRaw] = useState(initialState.page ?? 1);
   const [pageSize, setPageSizeRaw] = useState(initialState.pageSize ?? defaultPageSize);
 
+  const [pagedSectionId, setPagedSectionId] = useState(sectionId);
+  if (sectionId !== pagedSectionId) {
+    setPagedSectionId(sectionId);
+    setPageRaw(1);
+  }
+
   const initialOrderBy = initialState.orderBy
     ? parseOrderByStrings(initialState.orderBy)
     : undefined;

@@ -100,10 +100,10 @@ test('creating a token reveals the key once and lists its expiry without ever ca
     async ({ queryClient }) => {
       const checkList = () =>
         waitFor(() => {
-          const cached = queryClient.getQueryData<MeReadManyTokensResponse>(
-            meReadManyTokensQueryKey(),
-          )?.data;
-          expect(cached?.map((row) => row.id).sort()).toEqual(rows.map((row) => row.id).sort());
+          const [[, cached] = []] = queryClient.getQueriesData<MeReadManyTokensResponse>({
+            queryKey: meReadManyTokensQueryKey(),
+          });
+          expect(cached?.data.map(({ id }) => id).sort()).toEqual(rows.map(({ id }) => id).sort());
         });
       const queriesHoldingKey = new Set<string>();
       queryClient.getQueryCache().subscribe(({ query }) => {
