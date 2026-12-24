@@ -1,38 +1,37 @@
-import { describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { ThemeSelector } from '@template/ui/components/primitives/ThemeSelector';
+import { useAppStore } from '@template/ui/store';
 import type { Theme } from '@template/ui/store/types/ui';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
-describe('ThemeSelector', () => {
-  it('should render three theme options', () => {
-    const options: Theme[] = ['light', 'dark', 'system'];
+const ui = () => useAppStore.getState().ui;
+let previous: Theme;
+beforeEach(() => {
+  previous = ui().theme;
+  ui().setTheme('system');
+  render(<ThemeSelector />);
+});
+afterEach(() => {
+  cleanup();
+  ui().setTheme(previous);
+});
 
-    expect(options).toHaveLength(3);
-    expect(options).toContain('light');
-    expect(options).toContain('dark');
-    expect(options).toContain('system');
-  });
+test('the theme group offers light, dark and system with the current choice pressed', () => {
+  const group = within(screen.getByRole('group', { name: 'Theme' }));
+  expect(group.getAllByRole('button')).toHaveLength(3);
+  for (const name of ['Light', 'Dark', 'System'])
+    expect(group.getByRole('button', { name, pressed: name === 'System' })).toBeDefined();
+});
 
-  it('should call onChange with selected theme', () => {
-    const onChange = mock((_theme: Theme) => {});
-    const selectedTheme: Theme = 'dark';
+test('choosing dark updates the app and releases the previous selection', () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
+  expect(ui().theme).toBe('dark');
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Dark');
+});
 
-    onChange(selectedTheme);
-
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith('dark');
-  });
-
-  it('should handle theme value changes', () => {
-    let currentTheme: Theme = 'system';
-    const setTheme = (theme: Theme) => {
-      currentTheme = theme;
-    };
-
-    expect(currentTheme).toBe('system');
-
-    setTheme('light');
-    expect(currentTheme as Theme).toBe('light');
-
-    setTheme('dark');
-    expect(currentTheme as Theme).toBe('dark');
-  });
+test('the selector follows external theme changes and can return to system', () => {
+  act(() => ui().setTheme('light'));
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Light');
+  fireEvent.click(screen.getByRole('button', { name: 'System' }));
+  expect(ui().theme).toBe('system');
 });
