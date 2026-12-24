@@ -10,7 +10,6 @@ import {
   useApplyThemeClassToDocument,
   useDocumentTitleAndDescription,
   useRegisterNavigation,
-  useSetDocumentLanguageFromBrowser,
   useThemePersistence,
 } from '@template/ui/hooks';
 import { useAppStore } from '@template/ui/store';
@@ -21,7 +20,6 @@ const RootComponent = () => {
 
   useRegisterNavigation(navConfig);
   useDocumentTitleAndDescription();
-  useSetDocumentLanguageFromBrowser();
   useThemePersistence();
   useApiWebsocket();
   useApplyThemeClassToDocument(theme);
