@@ -14,6 +14,9 @@ export const WS_CHANNELS = {
     name: () => channelKey({ _id: 'meReadManySegmentMemberships' }),
     me: true,
   },
+  organizationReadManyUsers: {
+    name: (id: string) => channelKey({ _id: 'organizationReadManyUsers', path: { id } }),
+  },
   organizationReadManySegmentMemberships: {
     name: (id: string) =>
       channelKey({ _id: 'organizationReadManySegmentMemberships', path: { id } }),
