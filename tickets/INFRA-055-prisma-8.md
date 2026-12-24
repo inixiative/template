@@ -11,7 +11,19 @@ Prisma 8.0.1 is out. It is a new library, not a version bump: a Prisma 7 app doe
 unchanged. Facts below are from Prisma's own guides and the 8.0.1 package, read 2026-12-23 and 24.
 
 **There is time.** Prisma 7 gets bug and security fixes until **22 June 2028**, and no new features from
-Prisma's team. Aron, 2026-12-24: "we don't have to get to Prisma 8 just yet."
+Prisma's team. Aron, 2026-12-24: "we don't have to get to Prisma 8 just yet." / "We should probably let
+them land a little bit more."
+
+## When we pick this up
+
+1. **Check the latest Prisma version first.** Everything below was read and tested on **8.0.1**, two days
+   after its release. Read the release notes since then, and correct this ticket before planning from it.
+2. **Go through every row of [What Prisma 8 adds](#what-prisma-8-adds)** and note beside it: still true,
+   changed, or better now, and whether we take it, keep ours, or skip it, with the reason.
+3. **Retest the blockers:** JSON filters, list filters, soft delete on included rows, two
+   `@@discriminator` lines, and variants that share a key column.
+
+## 7 to 8
 
 | Prisma 7 | Prisma 8 |
 |---|---|
@@ -39,7 +51,7 @@ Prisma's team. Aron, 2026-12-24: "we don't have to get to Prisma 8 just yet."
 | **Polymorphic models** | `@@discriminator(type)` on a base model, `@@base(Task, "bug")` on each variant. Rows read back as a typed union. | Not a replacement for ours. See [Polymorphism](#polymorphism). |
 | **Annotations** (the tagging) | A typed note on one query, made with `defineAnnotation` and attached with `meta.annotate(…)` or `.annotate(…)`. Middleware reads it. Each one says whether it goes on reads, writes or both. | Could carry the actor, the reason for a write, a trace id, or "include deleted" to our middleware. |
 | **Cache middleware** | Opt a read in with `cacheAnnotation`; a write drops named keys with `invalidateAnnotation` after its commit. Tags work only with a store that indexes them. The built-in store is per process. | Compare with our Redis cache; it needs a store of ours to be shared. |
-| **Hooks that know the outcome** | Middleware sees each statement, ORM call and transaction start and end. `activityFinalized` runs once it is `committed`, `rolled-back` or `unknown`. | Could carry `db.onCommit`. |
+| **Lifecycle hooks** | Middleware sees each statement, ORM call and transaction start and end. `activityFinalized` runs once it is `committed`, `rolled-back` or `unknown`. | Could carry `db.onCommit`. Not a replacement for our mutation hooks. See [Lifecycle hooks](#lifecycle-hooks). |
 | **Row locks** | `forUpdate()`, `forNoKeyUpdate()`, `forShare()`, `forKeyShare()`, with `nowait` or `skipLocked`. Not together with `include()`. | Replaces the raw `FOR UPDATE` in `packages/db/src/client.ts`. |
 | **Nested transactions** | `tx.transaction(…)` is a savepoint: an inner failure undoes only the inner work. | Check against how `db.txn` nests today. |
 | **Mixins** | `model mixin Timestamps { … }`, included in a model with `+Timestamps`. | Could hold the id, timestamp and `deletedAt` fields that repeat across models. |
@@ -58,13 +70,32 @@ Prisma 7's `dbgenerated("…")` becomes one.
 - **Filters inside JSON** (`path`, `string_contains`, `array_contains`): a `Jsonb` field compares only as a
   whole. This hits multi-select attributes and every `json-rules` rule on a Json column.
 - **List filters** (`has`, `hasSome`, `hasEvery`, `isEmpty`). We use them on `componentSlugs`.
-- **Both need raw SQL,** so `toSql` is the likelier path for `json-rules` than a new `toPrisma`.
+- **Why both are missing:** Prisma 8 is a rewrite and these were not rebuilt in time, not rejected. Its
+  release plan (October 2026) puts "JSON filters and list filters" after the stable release, and the pull
+  request for list filters, prisma/orm#29834, had stalled since July. Expect them back.
+- **Until then both need raw SQL,** so `toSql` is the likelier path for `json-rules` than a new `toPrisma`.
 - **Soft delete and lifecycle hooks** will never be in Prisma's core (their ADR 293), nor will `$extends`
   (ADR 289).
 - **A middleware that filters by tenant or `deletedAt` misses included rows.** Prisma's docs warn about
   this. Ours must cover them, so ours has to walk the whole statement.
 - **`P2002` and `P2025` codes.** Errors carry `sqlState` (`23505` for a unique violation).
 - **Nested `upsert`**, and `set` on a relation.
+
+### Lifecycle hooks
+
+Aron, 2026-12-24: "our lifecycle stuff is probably just ahead of Prisma. Maybe not." For writes it is, on
+8.0.1. Prisma is ahead on what it can see.
+
+| | Ours (`registerDbHook`, `db.onCommit`) | Prisma 8 middleware |
+|---|---|---|
+| Registered for | A model and an action, or every model | Every statement, ORM call and transaction; the hook picks out what it wants |
+| Row before and after the write | Both, as `previous` and `result` | The result only. The old row is ours to fetch |
+| Change or refuse a write | Yes, on the model's own fields | Yes, on the SQL tree or its parameters |
+| After commit | `db.onCommit`, dropped on a rollback | `activityFinalized`, which is also told `rolled-back` or `unknown` |
+| Reads and hand-built SQL | Not covered by mutation hooks | Covered |
+
+On Prisma 8 our hooks would sit on top of its middleware. What we would gain is the outcome after a rollback
+and one place that sees every statement.
 
 ### Polymorphism
 
@@ -155,4 +186,5 @@ Answered 2026-12-24, on 8.0.1 and PostgreSQL 18:
 - https://www.prisma.io/docs/orm/middleware/built-in-cache
 - https://www.prisma.io/docs/orm/contract-authoring/advanced-postgresql
 - https://www.prisma.io/blog/prisma-orm-8-closes-330-most-requested-issues
+- Release plan: `planning/decisions.md` and `planning/plan.md` at `196fa9e5` in https://github.com/prisma/orm
 - Design records 173, 258, 259, 261, 269, 271, 289, 293 and 326 in https://github.com/prisma/orm
