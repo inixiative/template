@@ -2,7 +2,7 @@
 
 **Status:** Backlog (Follow-up to `FEAT-026` / `inixiative/template#320`, paired with `FEAT-020` and `@inixiative/json-rules`)  
 **Repos:** `inixiative/json-rules`, `inixiative/template` (then backport to `kingdom`, `tribe`, and align with `zealot`)  
-**Rulings:** `R-2026-11-21-14` (`multiSelect` stored as a deduplicated `string[]` with a Postgres `GIN` index + `array_contains`), `R-2026-11-21-20` (`ATTRIBUTE_MODELS` uniform column contract), `R-2026-12-23-14` (`multiSelect` in its own `valueJsonArray` column).
+**Rulings:** `R-2026-11-21-14` (`multiSelect` stored as a deduplicated `string[]` with a Postgres `GIN` index + `array_contains`), `R-2026-11-21-20` (`ATTRIBUTE_MODELS` uniform column contract), `R-2026-12-23-14` (lists in their own `valueJsonArray` column), `R-2026-12-24-13` (a list holds text, numbers or booleans, by key).
 
 ---
 
@@ -70,7 +70,7 @@ Before writing code, decide where each piece belongs so `json-rules` stays pure 
 ## Acceptance Criteria
 
 1. `@inixiative/json-rules` compiles `contains` on a column tagged as a list to pure Prisma `array_contains` (no `string_contains` `OR` branch) verified against Postgres `GIN` index (`EXPLAIN` / real DB test), with matching in-memory `check()` and `toSql()` behavior.
-2. `packages/db/src/lib/attributes/` supports building `json-rules` `Condition`s (both row-level and relation-level) for any registered `ATTRIBUTE_MODELS` entry across all 6 `AttributeValueType`s (`boolean`, `text`, `number`, `date`, `json`, `multiSelect`).
+2. `packages/db/src/lib/attributes/` supports building `json-rules` `Condition`s (both row-level and relation-level) for any registered `ATTRIBUTE_MODELS` entry across every `AttributeValueType`.
 3. Direct Prisma helpers (`attributeWhere*`) and `json-rules` compilation share one code path (no parallel operator divergence).
 4. A reusable `filterLens` narrowing helper exposes `Setting` (and any `ATTRIBUTE_MODELS` relation) cleanly to paginated `readRoute({ many: true, paginate, filterLens })` endpoints without leaking restricted `readPermission` keys.
-5. `packages/db` and `apps/api` integration tests verify paginated filtering over `Project` / `Organization` / `Admin Setting` using bracket queries + `json-rules` across scalar, range, and `GIN` `multiSelect` settings.
+5. `packages/db` and `apps/api` integration tests verify paginated filtering over `Project` / `Organization` / `Admin Setting` using bracket queries + `json-rules` across scalar, range, and `GIN` list settings.

@@ -7,8 +7,9 @@
 import { isAttributeList } from '@template/shared/attributes/parsing/isAttributeList';
 import type { AttributeColumnName } from '@template/shared/attributes/typing/columns';
 import {
-  ATTRIBUTE_LIST_VALUE_TYPES,
+  ATTRIBUTE_VALUE_TYPES,
   type AttributeValueType,
+  isAttributeListValueType,
 } from '@template/shared/attributes/typing/valueTypes';
 
 const COLUMN_BY_VALUE_TYPE = {
@@ -22,14 +23,6 @@ const COLUMN_BY_VALUE_TYPE = {
   'boolean[]': 'valueJsonArray',
 } as const satisfies Record<AttributeValueType, AttributeColumnName>;
 
-const VALUE_TYPE_BY_COLUMN = {
-  valueBoolean: 'boolean',
-  valueText: 'text',
-  valueNumber: 'number',
-  valueDate: 'date',
-  valueJson: 'json',
-} as const satisfies Record<Exclude<AttributeColumnName, 'valueJsonArray'>, AttributeValueType>;
-
 /** The physical typed column holding values of `valueType`. */
 export const attributeColumnForValueType = (valueType: AttributeValueType): AttributeColumnName =>
   COLUMN_BY_VALUE_TYPE[valueType];
@@ -40,7 +33,8 @@ export const attributeValueTypeForColumn = (
   column: AttributeColumnName,
   value: unknown,
 ): AttributeValueType =>
-  column === 'valueJsonArray'
-    ? (ATTRIBUTE_LIST_VALUE_TYPES.find((valueType) => isAttributeList(valueType, value)) ??
-      'text[]')
-    : VALUE_TYPE_BY_COLUMN[column];
+  ATTRIBUTE_VALUE_TYPES.find(
+    (valueType) =>
+      COLUMN_BY_VALUE_TYPE[valueType] === column &&
+      (!isAttributeListValueType(valueType) || isAttributeList(valueType, value)),
+  ) ?? 'text[]';
