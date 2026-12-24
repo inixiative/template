@@ -69,7 +69,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
 
   const renderProducts = (members?: IntegrationFamilyMember[]) => (
     <IntegrationFamilyProducts
-      familyKey={integrationFamily.key}
+      integrationFamilyKey={integrationFamily.key}
       members={members}
       onAdd={setAddingProvider}
     />

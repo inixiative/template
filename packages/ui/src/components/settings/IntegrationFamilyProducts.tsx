@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { providersInIntegrationFamily } from '@inixiative/integrations/catalog/providersInIntegrationFamily';
+import type { IntegrationFamilyKey } from '@template/db';
 import { Button, skeletonAttributes, useIsSkeleton } from '@template/ui/components/primitives';
 import {
   type IntegrationProvider,
@@ -19,7 +20,7 @@ const isOfferedProvider = (key: string): key is IntegrationProvider => key in in
 export type IntegrationFamilyMember = { provider: string | null };
 
 type IntegrationFamilyProductsProps = {
-  familyKey: Parameters<typeof providersInIntegrationFamily>[0];
+  integrationFamilyKey: IntegrationFamilyKey;
   members?: IntegrationFamilyMember[];
   onAdd: (provider: IntegrationProvider) => void;
 };
@@ -30,13 +31,13 @@ const connectedTitle = (label: string, count?: number) => {
 };
 
 export const IntegrationFamilyProducts = ({
-  familyKey,
+  integrationFamilyKey,
   members,
   onAdd,
 }: IntegrationFamilyProductsProps) => {
   const isSkeleton = useIsSkeleton();
   const integrationsPerProvider = members && countBy(members, (member) => member.provider ?? '');
-  const products = providersInIntegrationFamily(familyKey)
+  const products = providersInIntegrationFamily(integrationFamilyKey)
     .map(({ key }) => key)
     .filter(isOfferedProvider);
 

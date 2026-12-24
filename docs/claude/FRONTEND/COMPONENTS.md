@@ -197,7 +197,7 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 - **`useLoadedData(query)`** gives a title or badge outside the wrapper what the `Skeleton` on the same page loaded. It never fetches. `useLoadedIntegrations` does the same for the integration lists of several owners.
 - **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check.
 
-**Nothing changes shape when data lands.** `Table`, `List` and `CardContent` learn that they are loading from the `Skeleton` around them (`useIsSkeleton`) and draw their skeleton at their loaded size, in the same element. A page draws a loading shape itself only where a section cannot exist without the record it belongs to: it returns `CardSkeleton` in that section's place. "Skeleton" is the one word for this ([NAMING.md](../NAMING.md#components)).
+**Nothing changes shape when data lands.** `Table`, `List` and `CardContent` learn that they are loading from the `Skeleton` around them (`useIsSkeleton`) and draw their skeleton at their loaded size, in the same element. A page draws a skeleton itself only where a section cannot exist without the record it belongs to: it returns `CardSkeleton` in that section's place. "Skeleton" is the one word for this ([NAMING.md](../NAMING.md#components)).
 
 | Component | Inside a loading `Skeleton` |
 |-----------|-------------------|
