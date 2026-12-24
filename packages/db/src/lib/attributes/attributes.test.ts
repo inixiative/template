@@ -77,7 +77,7 @@ const syntheticMultiDef = defineAttributeField({
   description: 'Synthetic multiSelect attribute for Postgres GIN tests.',
 });
 
-describe('Attribute model capability (5-column codec, operators, Postgres GIN indexes)', () => {
+describe('Attribute model capability (6-column codec, operators, Postgres GIN indexes)', () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
   });
@@ -118,19 +118,21 @@ describe('Attribute model capability (5-column codec, operators, Postgres GIN in
       expect(unpackAttributeValue(jsonPacked, 'json')).toEqual(['b', 'a', 'b']);
 
       const multiPacked = packAttributeValue('multiSelect', ['b', 'a', 'b']);
-      expect(multiPacked.valueJson).toEqual(['a', 'b']);
+      expect(multiPacked.valueJson).toBe(Prisma.DbNull);
+      expect(multiPacked.valueJsonArray).toEqual(['a', 'b']);
       expect(unpackAttributeValue(multiPacked, 'multiSelect')).toEqual(['a', 'b']);
+      expect(unpackAttributeValue(multiPacked)).toEqual(['a', 'b']);
 
       const inspectedMulti = validateAttributeWrite(
         'setting',
         {
           resourceModel: 'User',
           key: syntheticMultiDef.key,
-          valueJson: ['security', 'billing', 'security'],
+          valueJsonArray: ['security', 'billing', 'security'],
         },
         { resolveDefinition: () => syntheticMultiDef },
       );
-      expect(inspectedMulti.normalizedValueJson).toEqual(['billing', 'security']);
+      expect(inspectedMulti.normalizedValueJsonArray).toEqual(['billing', 'security']);
     });
 
     it('validates runtime operand types and finite numbers in attributeWhereEquals and attributeWhereIn', () => {

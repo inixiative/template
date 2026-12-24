@@ -2,8 +2,10 @@ import { describe, expect, it } from 'bun:test';
 import { FieldKind, Operator } from '@inixiative/json-rules';
 import {
   ATTRIBUTE_FIELD_KIND_BY_VALUE_TYPE,
+  ATTRIBUTE_VALUE_TYPES,
   AttributeValidationError,
   attributeColumnForValueType,
+  attributeValueTypeForColumn,
   decodeAttributeColumnValue,
   deduplicateMultiSelect,
   encodeAttributeValue,
@@ -26,13 +28,16 @@ const captureValidationError = (fn: () => unknown): AttributeValidationError => 
 };
 
 describe('attribute protocol', () => {
-  it('maps each AttributeValueType to one of the 5 standard typed columns and json-rules FieldKind', () => {
+  it('maps each AttributeValueType to one of the 6 standard typed columns and json-rules FieldKind', () => {
     expect(attributeColumnForValueType('boolean')).toBe('valueBoolean');
     expect(attributeColumnForValueType('text')).toBe('valueText');
     expect(attributeColumnForValueType('number')).toBe('valueNumber');
     expect(attributeColumnForValueType('date')).toBe('valueDate');
     expect(attributeColumnForValueType('json')).toBe('valueJson');
-    expect(attributeColumnForValueType('multiSelect')).toBe('valueJson');
+    expect(attributeColumnForValueType('multiSelect')).toBe('valueJsonArray');
+    for (const valueType of ATTRIBUTE_VALUE_TYPES) {
+      expect(attributeValueTypeForColumn(attributeColumnForValueType(valueType))).toBe(valueType);
+    }
 
     expect(ATTRIBUTE_FIELD_KIND_BY_VALUE_TYPE).toEqual({
       boolean: FieldKind.Boolean,
@@ -64,6 +69,7 @@ describe('attribute protocol', () => {
       valueNumber: null,
       valueDate: null,
       valueJson: null,
+      valueJsonArray: null,
     });
     expect(decodeAttributeColumnValue('boolean', boolCols)).toBe(true);
 
@@ -89,7 +95,8 @@ describe('attribute protocol', () => {
     expect(decodeAttributeColumnValue('json', jsonCols)).toEqual({ enabled: true, startHour: 22 });
 
     const multiCols = encodeAttributeValue('multiSelect', ['security', 'inquiries', 'security']);
-    expect(multiCols.valueJson).toEqual(['inquiries', 'security']);
+    expect(multiCols.valueJson).toBeNull();
+    expect(multiCols.valueJsonArray).toEqual(['inquiries', 'security']);
     expect(decodeAttributeColumnValue('multiSelect', multiCols)).toEqual(['inquiries', 'security']);
   });
 
@@ -131,7 +138,7 @@ describe('attribute protocol', () => {
     expect(
       validateAttributeTypedColumns(
         'multiSelect',
-        { valueJson: ['security', 'inquiries', 'security'] },
+        { valueJsonArray: ['security', 'inquiries', 'security'] },
         topics,
       ),
     ).toEqual(['inquiries', 'security']);

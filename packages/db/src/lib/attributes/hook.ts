@@ -34,18 +34,6 @@ const attributeModelNames: ModelName[] = Object.keys(ATTRIBUTE_MODELS).map((acce
   toModelName(accessor),
 );
 
-const extractScalarWhereValue = (where: Row | undefined, field: string): string | undefined => {
-  const raw = where?.[field];
-  if (typeof raw === 'string') return raw;
-  if (raw && typeof raw === 'object' && typeof (raw as Row).equals === 'string') {
-    return (raw as Row).equals as string;
-  }
-  return undefined;
-};
-
-const arraysEqual = (left: readonly string[], right: readonly string[]): boolean =>
-  left.length === right.length && left.every((item, idx) => item === right[idx]);
-
 export type RegisterAttributeValidationHookOptions = {
   /** Optional definition resolver override (used in unit/DB tests with synthetic definitions). */
   resolveDefinition?: (locator: string) => AttributeFieldDefinition | undefined;
@@ -54,7 +42,7 @@ export type RegisterAttributeValidationHookOptions = {
 /**
  * Registers write-time invariant hooks across every model declared in `ATTRIBUTE_MODELS`:
  * - Enforces at most one populated typed value column (and exact schema match when code-defined)
- * - Deduplicates & canonically sorts `multiSelect` arrays in `valueJson` and normalizes `date` values
+ * - Deduplicates & canonically sorts `multiSelect` arrays in `valueJsonArray` and normalizes `date` values
  * - Skips re-validation on tombstone-only (`{ deletedAt }`) updates so soft-delete cascades & revives never fail
  */
 export const registerAttributeValidationHook = (
@@ -99,23 +87,14 @@ export const registerAttributeValidationHook = (
       heldDefinition ? { resolveDefinition: () => heldDefinition } : validationOptions,
     );
     if (writableData) {
-      if (result.normalizedValueJson !== undefined && writableData.valueJson !== undefined) {
-        writableData.valueJson = result.normalizedValueJson;
+      if (
+        result.normalizedValueJsonArray !== undefined &&
+        writableData.valueJsonArray !== undefined
+      ) {
+        writableData.valueJsonArray = result.normalizedValueJsonArray;
       }
       if (result.normalizedValueDate !== undefined && writableData.valueDate !== undefined) {
         writableData.valueDate = result.normalizedValueDate;
-      }
-    } else if (result.normalizedValueJson !== undefined) {
-      const persisted = mergedRow.valueJson;
-      if (!isStringArray(persisted) || !arraysEqual(persisted, result.normalizedValueJson)) {
-        const config = attributeModelConfig(accessor);
-        throw new AttributeValidationError([
-          {
-            code: 'unsorted_multiselect_value',
-            message: `${model}: multiSelect valueJson must be deduplicated and canonically sorted (expected ${JSON.stringify(result.normalizedValueJson)}; scope where by '${config.locatorField ?? 'key'}' or pass deduplicateMultiSelect)`,
-            path: ['valueJson'],
-          },
-        ]);
       }
     }
   };
@@ -181,26 +160,12 @@ export const registerAttributeValidationHook = (
     attributeModelNames,
     HookTiming.before,
     [DbAction.updateManyAndReturn],
-    async ({ model, args }) => {
-      const updateArgs = args as Row | null;
-      const data = updateArgs?.data as Row | undefined;
+    async ({ args }) => {
+      const data = (args as Row | null)?.data as Row | undefined;
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
       if (isTombstoneOnlyUpdate(data)) return;
-      if (!isStringArray(data.valueJson)) return;
-
-      const config = attributeModelConfig(model);
-      const resolveDef = options.resolveDefinition ?? config.resolveDefinition;
-      const where = updateArgs?.where as Row | undefined;
-      const locator = config.locatorField
-        ? extractScalarWhereValue(where, config.locatorField)
-        : undefined;
-      const definition = locator && resolveDef ? resolveDef(locator) : undefined;
-      const rowValueType = config.valueTypeField
-        ? (data[config.valueTypeField] ?? extractScalarWhereValue(where, config.valueTypeField))
-        : undefined;
-
-      if (definition?.valueType === 'multiSelect' || rowValueType === 'multiSelect') {
-        data.valueJson = deduplicateMultiSelect(data.valueJson);
+      if (isStringArray(data.valueJsonArray)) {
+        data.valueJsonArray = deduplicateMultiSelect(data.valueJsonArray);
       }
     },
   );

@@ -89,6 +89,7 @@ const row = (
   valueNumber: null,
   valueDate: null,
   valueJson: null,
+  valueJsonArray: null,
   ...overrides,
 });
 
@@ -104,7 +105,7 @@ describe('assembleResourceSettings', () => {
         updatedAt: '2026-11-22T00:00:00.000Z',
       }),
       row({ id: 'set-snooze', key: 'advanced.snoozeUntil', valueDate: snoozeIso }),
-      row({ id: 'set-topics', key: 'advanced.topics', valueJson: ['c', 'a'] }),
+      row({ id: 'set-topics', key: 'advanced.topics', valueJsonArray: ['c', 'a'] }),
     ]);
 
     expect(items.map((item) => item.key)).toEqual([

@@ -176,6 +176,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
         valueNumber: null,
         valueDate: null,
         valueJson: null,
+        valueJsonArray: null,
         disabled: false,
       });
       expect('value' in (savedRows[0] as Record<string, unknown>)).toBe(false);

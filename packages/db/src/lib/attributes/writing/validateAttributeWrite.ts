@@ -6,7 +6,6 @@
  */
 import { Prisma } from '@template/db/generated/client/client';
 import { toProtocolColumns } from '@template/db/lib/attributes/parsing/toProtocolColumns';
-import { unpackAttributeValue } from '@template/db/lib/attributes/parsing/unpackAttributeValue';
 import {
   type AttributeModelName,
   attributeModelConfig,
@@ -17,7 +16,7 @@ import {
   ATTRIBUTE_COLUMN_NAMES,
   type AttributeFieldDefinition,
   AttributeValidationError,
-  type AttributeValueType,
+  attributeValueTypeForColumn,
   isAttributeValueType,
   populatedAttributeColumns,
   validateAttributeTypedColumns,
@@ -30,7 +29,7 @@ export type ValidateAttributeWriteOptions = {
 /**
  * Validates an Attribute row write (create or merged update) and throws `AttributeValidationError`
  * on violation:
- * - Enforces the Layer 1 invariant (at most one of the 5 typed columns populated; never Prisma.JsonNull).
+ * - Enforces the Layer 1 invariant (at most one typed column populated; never Prisma.JsonNull).
  * - If `resolveDefinition` is configured on the model (or passed via options), checks the locator,
  *   exact typed column match, `options` and `conditions`, and normalizes `multiSelect`/`date`.
  */
@@ -43,12 +42,15 @@ export const validateAttributeWrite = (
   const resolveDefinition = options?.resolveDefinition ?? config.resolveDefinition;
   const columns = toProtocolColumns(row);
 
-  if (columns.valueJson === Prisma.JsonNull) {
+  const jsonNullColumn = ATTRIBUTE_COLUMN_NAMES.find(
+    (column) => columns[column] === Prisma.JsonNull,
+  );
+  if (jsonNullColumn) {
     throw new AttributeValidationError([
       {
         code: 'invalid_attribute_json_null',
-        message: `${config.model}.valueJson: Prisma.JsonNull is not allowed; use Prisma.DbNull to store SQL NULL`,
-        path: ['valueJson'],
+        message: `${config.model}.${jsonNullColumn}: Prisma.JsonNull is not allowed; use Prisma.DbNull to store SQL NULL`,
+        path: [jsonNullColumn],
       },
     ]);
   }
@@ -91,21 +93,24 @@ export const validateAttributeWrite = (
     ]);
   }
 
+  const populated = populatedAttributeColumns(columns);
   const effectiveValueType =
     definition?.valueType ??
-    (isAttributeValueType(rowValueType) ? (rowValueType as AttributeValueType) : undefined);
+    (isAttributeValueType(rowValueType) ? rowValueType : undefined) ??
+    (populated.length === 1 ? attributeValueTypeForColumn(populated[0]) : undefined);
 
   if (effectiveValueType) {
     const value = validateAttributeTypedColumns(effectiveValueType, columns, definition);
     return {
       value,
       definition,
-      ...(effectiveValueType === 'multiSelect' ? { normalizedValueJson: value as string[] } : {}),
+      ...(effectiveValueType === 'multiSelect'
+        ? { normalizedValueJsonArray: value as string[] }
+        : {}),
       ...(effectiveValueType === 'date' ? { normalizedValueDate: value as Date } : {}),
     };
   }
 
-  const populated = populatedAttributeColumns(columns);
   if (populated.length > 1) {
     throw new AttributeValidationError([
       {
@@ -115,5 +120,5 @@ export const validateAttributeWrite = (
     ]);
   }
 
-  return { value: unpackAttributeValue(row) };
+  return { value: null };
 };

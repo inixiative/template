@@ -5,13 +5,14 @@
  * @uses none
  */
 
-/** Uniform 5-column contract carried by every model registered in ATTRIBUTE_MODELS. */
+/** Uniform 6-column contract carried by every model registered in ATTRIBUTE_MODELS. */
 export const ATTRIBUTE_COLUMN_NAMES = [
   'valueBoolean',
   'valueText',
   'valueNumber',
   'valueDate',
   'valueJson',
+  'valueJsonArray',
 ] as const;
 
 export type AttributeColumnName = (typeof ATTRIBUTE_COLUMN_NAMES)[number];
@@ -23,15 +24,17 @@ export type AttributeTypedColumns = {
   valueNumber: number | null;
   valueDate: Date | string | null;
   valueJson: unknown;
+  valueJsonArray: unknown;
 };
 
-/** Encoded columns produced for writes: at most one column populated, the other four null. */
+/** Encoded columns produced for writes: at most one column populated, the others null. */
 export type AttributeEncodedColumns = {
   valueBoolean: boolean | null;
   valueText: string | null;
   valueNumber: number | null;
   valueDate: Date | null;
   valueJson: unknown;
+  valueJsonArray: string[] | null;
 };
 
 export const EMPTY_ATTRIBUTE_COLUMNS: AttributeEncodedColumns = {
@@ -40,6 +43,7 @@ export const EMPTY_ATTRIBUTE_COLUMNS: AttributeEncodedColumns = {
   valueNumber: null,
   valueDate: null,
   valueJson: null,
+  valueJsonArray: null,
 };
 
 export type AttributeValidationIssue = {

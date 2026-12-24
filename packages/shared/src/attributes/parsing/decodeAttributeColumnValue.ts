@@ -29,6 +29,6 @@ export const decodeAttributeColumnValue = (
     case 'json':
       return row.valueJson ?? null;
     case 'multiSelect':
-      return isStringArray(row.valueJson) ? deduplicateMultiSelect(row.valueJson) : null;
+      return isStringArray(row.valueJsonArray) ? deduplicateMultiSelect(row.valueJsonArray) : null;
   }
 };

@@ -45,12 +45,13 @@ export type PrismaAttributeColumnPayload = {
   valueNumber: number | null;
   valueDate: Date | null;
   valueJson: Prisma.InputJsonValue | typeof Prisma.DbNull;
+  valueJsonArray: string[] | typeof Prisma.DbNull;
 };
 
 export type ValidatedAttributeWrite = {
   value: unknown;
   definition?: AttributeFieldDefinition;
-  normalizedValueJson?: string[];
+  normalizedValueJsonArray?: string[];
   normalizedValueDate?: Date;
 };
 

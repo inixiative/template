@@ -29,6 +29,7 @@ export type RawSettingRow = {
   readonly valueNumber: number | null;
   readonly valueDate: Date | string | null;
   readonly valueJson?: unknown;
+  readonly valueJsonArray?: unknown;
   readonly updatedAt?: Date | string | null;
 };
 

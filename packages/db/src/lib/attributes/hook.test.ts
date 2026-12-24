@@ -68,7 +68,7 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
     ).rejects.toThrow(/Unknown setting key/);
   });
 
-  it('rejects mixed typed columns and Prisma.JsonNull across all 5 standard value columns on create and update', async () => {
+  it('rejects mixed typed columns and Prisma.JsonNull across all 6 standard value columns on create and update', async () => {
     const { entity: user } = await createUser();
     await expect(
       createSetting({
@@ -111,38 +111,53 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
         data: { valueJson: Prisma.JsonNull },
       }),
     ).rejects.toThrow(/Prisma\.JsonNull/);
+
+    await expect(
+      db.setting.update({
+        where: { id: setting.id },
+        data: { valueJsonArray: Prisma.JsonNull },
+      }),
+    ).rejects.toThrow(/valueJsonArray: Prisma\.JsonNull/);
   });
 
-  it('deduplicates and canonically sorts multiSelect arrays on create, update, and scoped updateManyAndReturn', async () => {
+  it('deduplicates and canonically sorts multiSelect arrays on create, update, and updateManyAndReturn', async () => {
     const { entity: user } = await createUser();
     const { entity: created } = await createSetting({
       resourceModel: 'User',
       resourceUserId: user.id,
       key: 'test.topics',
       valueText: null,
-      valueJson: ['security', 'inquiries', 'security', 'billing', 'inquiries'],
+      valueJsonArray: ['security', 'inquiries', 'security', 'billing', 'inquiries'],
     });
-    expect(created.valueJson).toEqual(['billing', 'inquiries', 'security']);
+    expect(created.valueJsonArray).toEqual(['billing', 'inquiries', 'security']);
 
     const updated = await db.setting.update({
       where: { id: created.id },
-      data: { valueJson: ['digest', 'digest', 'billing'] },
+      data: { valueJsonArray: ['digest', 'digest', 'billing'] },
     });
-    expect(updated.valueJson).toEqual(['billing', 'digest']);
+    expect(updated.valueJsonArray).toEqual(['billing', 'digest']);
 
     const bulkScoped = await db.setting.updateManyAndReturn({
       where: { key: 'test.topics', resourceUserId: user.id },
-      data: { valueJson: ['security', 'inquiries', 'security'] },
+      data: { valueJsonArray: ['security', 'inquiries', 'security'] },
     });
     expect(bulkScoped).toHaveLength(1);
-    expect(bulkScoped[0]?.valueJson).toEqual(['inquiries', 'security']);
+    expect(bulkScoped[0]?.valueJsonArray).toEqual(['inquiries', 'security']);
+
+    const bulkById = await db.setting.updateManyAndReturn({
+      where: { id: created.id },
+      data: { valueJsonArray: ['security', 'billing', 'security'] },
+    });
+    expect(bulkById[0]?.valueJsonArray).toEqual(['billing', 'security']);
 
     await expect(
       db.setting.updateManyAndReturn({
         where: { id: created.id },
-        data: { valueJson: ['security', 'billing', 'security'] },
+        data: { valueJsonArray: { topic: 'billing' } },
       }),
-    ).rejects.toThrow(/deduplicated and canonically sorted/);
+    ).rejects.toThrow(/valueJsonArray/);
+    const unchanged = await db.setting.findUniqueOrThrow({ where: { id: created.id } });
+    expect(unchanged.valueJsonArray).toEqual(['billing', 'security']);
   });
 
   it('evaluates Prisma numeric atomic ops (increment) accurately against the conditions on update', async () => {

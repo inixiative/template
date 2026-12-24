@@ -27,7 +27,7 @@ const requireMultiSelectTarget = (
 
 /**
  * Prisma `where` matching a `multiSelect` attribute containing `value` via Postgres `array_contains`
- * (`@>`), utilizing the GIN index on `valueJson`.
+ * (`@>`), utilizing the GIN index on `valueJsonArray`.
  */
 export const attributeWhereMultiSelectContains = (
   model: AttributeModelName | ModelName,
@@ -41,12 +41,12 @@ export const attributeWhereMultiSelectContains = (
     locator,
     options,
   );
-  return { ...locatorFilter, valueJson: { array_contains: [value] } };
+  return { ...locatorFilter, valueJsonArray: { array_contains: [value] } };
 };
 
 /**
  * Prisma `where` matching a `multiSelect` attribute containing ALL of `values` via Postgres
- * `array_contains` (`@>`), utilizing the GIN index on `valueJson`.
+ * `array_contains` (`@>`), utilizing the GIN index on `valueJsonArray`.
  */
 export const attributeWhereMultiSelectContainsAll = (
   model: AttributeModelName | ModelName,
@@ -60,12 +60,12 @@ export const attributeWhereMultiSelectContainsAll = (
     locator,
     options,
   );
-  return { ...locatorFilter, valueJson: { array_contains: deduplicateMultiSelect(values) } };
+  return { ...locatorFilter, valueJsonArray: { array_contains: deduplicateMultiSelect(values) } };
 };
 
 /**
  * Prisma `where` matching a `multiSelect` attribute containing ANY of `values` via Postgres
- * `array_contains` (`@>`), each branch utilizing the GIN index on `valueJson`.
+ * `array_contains` (`@>`), each branch utilizing the GIN index on `valueJsonArray`.
  */
 export const attributeWhereMultiSelectContainsAny = (
   model: AttributeModelName | ModelName,
@@ -85,6 +85,6 @@ export const attributeWhereMultiSelectContainsAny = (
   }
   return {
     ...locatorFilter,
-    OR: unique.map((value) => ({ valueJson: { array_contains: [value] } })),
+    OR: unique.map((value) => ({ valueJsonArray: { array_contains: [value] } })),
   };
 };

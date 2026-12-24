@@ -9,7 +9,7 @@ import {
 } from '@template/db/lib/attributes';
 import type { AttributeModelConfig } from '@template/db/lib/attributes/types';
 
-describe('validateAttributeModels (DMMF 5-column contract + required indexes)', () => {
+describe('validateAttributeModels (DMMF 6-column contract + required indexes)', () => {
   it('validates all registered ATTRIBUTE_MODELS against prismaMap', () => {
     expect(() => validateAttributeModels()).not.toThrow();
   });
@@ -19,7 +19,15 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
     expect(isAttributeModel('Setting')).toBe(true);
     expect(isAttributeModel('User')).toBe(false);
     expect(attributeFieldsByModel()).toEqual({
-      Setting: ['key', 'valueBoolean', 'valueText', 'valueNumber', 'valueDate', 'valueJson'],
+      Setting: [
+        'key',
+        'valueBoolean',
+        'valueText',
+        'valueNumber',
+        'valueDate',
+        'valueJson',
+        'valueJsonArray',
+      ],
     });
   });
 
@@ -28,7 +36,7 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
     { kind: 'index', fields: ['key', 'valueText'] },
     { kind: 'index', fields: ['key', 'valueNumber'] },
     { kind: 'index', fields: ['key', 'valueDate'] },
-    { kind: 'index', fields: ['valueJson'], type: 'Gin' },
+    { kind: 'index', fields: ['valueJsonArray'], type: 'Gin' },
   ];
   const violationsWith = (columnName: string, ...replacements: IndexEntry[]) =>
     checkAttributeIndexes('Setting', ATTRIBUTE_MODELS.setting, [
@@ -42,7 +50,7 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
       'Setting.valueText: missing index (add @@index([key, valueText]))',
       'Setting.valueNumber: missing index (add @@index([key, valueNumber]))',
       'Setting.valueDate: missing index (add @@index([key, valueDate]))',
-      'Setting.valueJson: missing GIN index (add @@index([valueJson], type: Gin))',
+      'Setting.valueJsonArray: missing GIN index (add @@index([valueJsonArray], type: Gin))',
     ]);
   });
 
@@ -67,18 +75,18 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
     ).toEqual(['Setting.valueText: missing index (add @@index([key, valueText]))']);
   });
 
-  it('needs a GIN index on valueJson, with any operator class', () => {
+  it('needs a GIN index on valueJsonArray, with any operator class', () => {
     expect(
-      violationsWith('valueJson', {
+      violationsWith('valueJsonArray', {
         kind: 'index',
-        fields: ['valueJson'],
+        fields: ['valueJsonArray'],
         type: 'Gin',
-        ops: { valueJson: 'jsonb_path_ops' },
+        ops: { valueJsonArray: 'jsonb_path_ops' },
       }),
     ).toEqual([]);
-    expect(violationsWith('valueJson', { kind: 'index', fields: ['valueJson'] })).toEqual([
-      'Setting.valueJson: missing GIN index (add @@index([valueJson], type: Gin))',
-    ]);
+    expect(violationsWith('valueJsonArray', { kind: 'index', fields: ['valueJsonArray'] })).toEqual(
+      ['Setting.valueJsonArray: missing GIN index (add @@index([valueJsonArray], type: Gin))'],
+    );
   });
 
   it('reports every missing typed column, invalid locator/resource/disabled/valueType field, and missing index on a non-attribute model', () => {
@@ -105,6 +113,7 @@ describe('validateAttributeModels (DMMF 5-column contract + required indexes)', 
       'valueNumber',
       'valueDate',
       'valueJson',
+      'valueJsonArray',
     ])
       expect(validate).toThrow(field);
   });

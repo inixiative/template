@@ -12,8 +12,8 @@ import { SETTING_RESOURCE_MODELS, SETTING_TREES, settingAt } from '@template/sha
 import { lowerFirst, mapKeys, mapValues, upperFirst } from 'es-toolkit';
 
 /**
- * Registry of Prisma models opting into the 5-column Attribute capability
- * (`valueBoolean`, `valueText`, `valueNumber`, `valueDate`, `valueJson`),
+ * Registry of Prisma models opting into the 6-column Attribute capability
+ * (`valueBoolean`, `valueText`, `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`),
  * mirroring `ENCRYPTED_MODELS` in `packages/db/src/lib/encryption/registry.ts`.
  */
 export const ATTRIBUTE_MODELS = {

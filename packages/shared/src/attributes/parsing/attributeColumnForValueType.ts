@@ -13,7 +13,7 @@ const COLUMN_BY_VALUE_TYPE: Record<AttributeValueType, AttributeColumnName> = {
   number: 'valueNumber',
   date: 'valueDate',
   json: 'valueJson',
-  multiSelect: 'valueJson',
+  multiSelect: 'valueJsonArray',
 };
 
 /** The physical typed column holding values of `valueType`. */
