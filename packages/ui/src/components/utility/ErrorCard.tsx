@@ -31,7 +31,7 @@ export const ErrorCard = ({ error, message, reset }: ErrorCardProps) => {
           </CardTitle>
           {guidanceMessage && <CardDescription>{guidanceMessage}</CardDescription>}
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           {action && (
             <Button type="button" size="sm" onClick={action.onClick}>
               {action.label}

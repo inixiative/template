@@ -193,6 +193,33 @@ describe('CustomerRelationshipSelect', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('shows a failed list, not a crash, when a row cannot be read', async () => {
+    const unreadable = {
+      id: Bun.randomUUIDv7(),
+      customerSpace: { name: 'Shop', organization: null },
+    };
+    answerList = () => jsonResponse<object>(paginatedBody([unreadable], { pageSize: 20 }));
+    renderSelect({ party: 'customer', value: '', onChange: () => {} });
+    await openPopover();
+    await waitFor(() => screen.getByRole('alert'));
+    screen.getByText('Could not load customers');
+  });
+
+  it('keeps selected customers removable when the list fails', async () => {
+    const onChange = mock((_value: string[]) => {});
+    answerList = () => jsonResponse<object>({ message: 'Server unavailable' }, 500);
+    renderSelect({
+      party: 'customer',
+      multiple: true,
+      value: [ada.id, globex.id],
+      onChange,
+    });
+    await openPopover();
+    await waitFor(() => screen.getByRole('alert'));
+    fireEvent.click(screen.getByRole('option', { name: 'Globex' }));
+    expect(onChange).toHaveBeenCalledWith([ada.id]);
+  });
+
   it('labels selected values outside the list with one batch, and reads none while searching', async () => {
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20, total: 3 }));
     renderSelect({
@@ -283,7 +310,6 @@ describe('CustomerRelationshipSelect', () => {
   });
 
   it('never calls a customer unavailable because its label failed to load', async () => {
-    answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
     answerRead = (row) => (row === ada ? found(row) : failedWith(429, 'RATE_LIMITED'));
     renderSelect({
       party: 'customer',

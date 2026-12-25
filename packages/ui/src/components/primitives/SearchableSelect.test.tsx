@@ -114,6 +114,86 @@ describe('SearchableSelect', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('grace'));
   });
 
+  test('names and lists selected values the options do not hold, outside the wrapped list', async () => {
+    const onChange = mock((_values: string[]) => {});
+    render(
+      <SearchableSelect
+        multiple
+        aria-label="Person"
+        options={undefined}
+        selectedOptions={people.slice(0, 1)}
+        value={['ada']}
+        onChange={onChange}
+        wrapList={(list) => <div data-testid="wrapped">{list}</div>}
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toBe('Ada Lovelace');
+    const search = await openPopover();
+    const ada = screen.getByRole('option', { name: 'Ada Lovelace' });
+    expect(screen.getByTestId('wrapped').contains(ada)).toBe(false);
+    expect(screen.getByTestId('wrapped').contains(search)).toBe(false);
+    expect(screen.queryByText('No results found.')).toBeNull();
+
+    fireEvent.click(ada);
+    expect(onChange).toHaveBeenCalledWith([]);
+  });
+
+  test('returns focus to the search box when a control in the wrapped list is used', async () => {
+    const Retry = () => {
+      const [hasFailed, setHasFailed] = useState(true);
+      return (
+        <SearchableSelect
+          aria-label="Person"
+          options={hasFailed ? undefined : people}
+          value=""
+          onChange={() => {}}
+          wrapList={(list) =>
+            hasFailed ? (
+              <button type="button" onClick={() => setHasFailed(false)}>
+                Try again
+              </button>
+            ) : (
+              list
+            )
+          }
+        />
+      );
+    };
+    render(<Retry />);
+    const search = await openPopover();
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => screen.getByRole('option', { name: 'Ada Lovelace' }));
+    expect(document.activeElement).toBe(search);
+  });
+
+  test('clears the search at once when it closes', async () => {
+    const onSearch = mock((_query: string) => {});
+    render(<Harness onSearch={onSearch} />);
+    fireEvent.change(await openPopover(), { target: { value: 'gra' } });
+    await waitFor(() => expect(onSearch).toHaveBeenLastCalledWith('gra'));
+
+    fireEvent.keyDown(screen.getByPlaceholderText('Search…'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByPlaceholderText('Search…')).toBeNull());
+    expect(onSearch).toHaveBeenLastCalledWith('');
+  });
+
+  test('leaves Enter to an input method that is composing', async () => {
+    const onKeyDown = mock((_event: unknown) => {});
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: records what reaches the page
+      <div onKeyDown={onKeyDown}>
+        <Harness options={[]} />
+      </div>,
+    );
+    const search = await openPopover();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(onKeyDown).not.toHaveBeenCalled();
+    fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+  });
+
   test('shows the status under the options, and in place of the empty text', async () => {
     const page = (options: typeof people) => (
       <SearchableSelect

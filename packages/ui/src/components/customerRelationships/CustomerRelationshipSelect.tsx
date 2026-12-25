@@ -17,7 +17,10 @@ import {
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useCustomerRelationshipOptionsById } from '@template/ui/hooks/useCustomerRelationshipOptionsById';
 import { useLoadedData } from '@template/ui/hooks/useLoadedData';
-import { customerRelationshipContextQueries } from '@template/ui/lib/customerRelationshipContextQueries';
+import {
+  type CustomerRelationshipPage,
+  customerRelationshipContextQueries,
+} from '@template/ui/lib/customerRelationshipContextQueries';
 import { useAppStore } from '@template/ui/store';
 import { compact, difference, sortBy } from 'es-toolkit';
 import { useState } from 'react';
@@ -27,7 +30,22 @@ type CustomerRelationshipSelectProps = SearchableSelectValueProps &
     party: CustomerRelationshipParty;
   };
 
-const groupOrder = [undefined, 'People', 'Organizations', 'Spaces'];
+const groupOrder = ['People', 'Organizations', 'Spaces'];
+
+const customerRelationshipList = (
+  page: CustomerRelationshipPage,
+  party: CustomerRelationshipParty,
+) => {
+  const options = compact(page.data.map((row) => customerRelationshipOption(row, party)));
+  const { total } = page.pagination;
+  const hasMore = total > page.data.length;
+  return {
+    options: sortBy(options, [({ group }) => groupOrder.indexOf(group ?? '')]),
+    statusText: hasMore
+      ? `Showing ${options.length} of ${total}. Search to find others.`
+      : undefined,
+  };
+};
 
 export const CustomerRelationshipSelect = ({
   party,
@@ -36,39 +54,31 @@ export const CustomerRelationshipSelect = ({
 }: CustomerRelationshipSelectProps) => {
   const context = useAppStore((state) => state.tenant.context);
   const [search, setSearch] = useState('');
-  const listQuery = customerRelationshipContextQueries(context, { search: search || undefined })[
-    `${party}s`
-  ];
+  const listQuery = {
+    ...customerRelationshipContextQueries(context, { search: search || undefined })[`${party}s`],
+    select: (page: CustomerRelationshipPage) => customerRelationshipList(page, party),
+  };
   const list = useLoadedData(listQuery);
-  const listed = compact((list?.data ?? []).map((row) => customerRelationshipOption(row, party)));
 
-  const listedIds = listed.map(({ value }) => value);
-  const unlistedIds = search ? [] : difference(compact(castArray(props.value)), listedIds);
+  const listedIds = (list?.options ?? []).map(({ value }) => value);
+  const unlistedIds = difference(compact(castArray(props.value)), listedIds);
   const unlisted = useCustomerRelationshipOptionsById(party, unlistedIds);
-
-  const hasMore = list && list.pagination.total > list.data.length;
 
   return (
     <SearchableSelect
       {...props}
-      options={
-        list && sortBy([...listed, ...unlisted.options], [({ group }) => groupOrder.indexOf(group)])
-      }
+      options={list?.options}
       selectedOptions={unlisted.options}
+      statusText={list?.statusText}
       onSearch={setSearch}
-      wrapList={(options) => (
+      wrapList={(rows) => (
         <Skeleton query={listQuery} errorMessage={`Could not load ${party}s`}>
-          {() => options}
+          {() => rows}
         </Skeleton>
       )}
       placeholder={unlisted.isLoading ? 'Loading…' : placeholder}
       searchPlaceholder="Search by name or email…"
       emptyText={`No ${party}s found.`}
-      statusText={
-        hasMore
-          ? `Showing ${listed.length} of ${list.pagination.total}. Search to find others.`
-          : undefined
-      }
     />
   );
 };
