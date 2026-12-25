@@ -5,7 +5,7 @@
 **Priority**: Medium
 **Created**: 2026-06-12
 **Updated**: 2026-06-12
-**Repo**: `@inixiative/prisma-map` (the feature lives in the lib; tracked here because template/Zealot/Tribe all consume it)
+**Repo**: `@inixiative/prisma-map` (the feature lives in the lib; tracked here because template and Tribe both consume it)
 
 ---
 

@@ -12,7 +12,7 @@
 ## Overview
 
 Reviewing a PR on GitHub today is a flat file list in folder order. On a repo with gloss sidecars and
-real test coverage, the files a reviewer should read are a minority of the diff. Zealot PR #3006 is
+real test coverage, the files a reviewer should read are a minority of the diff. One large PR is
 typical: 332 files, of which 102 are `.gloss/` sidecars, 49 are tests, 55 are JSON fixtures and
 126 are source.
 

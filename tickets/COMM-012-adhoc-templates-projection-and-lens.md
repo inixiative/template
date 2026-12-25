@@ -99,13 +99,13 @@ Two things adhoc needs that system does not:
 ## Forms — the palette and the shell (Aron, on top of #97)
 
 Headless pieces land in #97: projection/lens/surface, regions, the MJML nesting table, the rule
-surface route, `useEmailRuleSurface`, `useEmailVariableScope`. The forms are a port of Zealot's
-admin-dashboard components onto those hooks, plus two API surfaces template lacks.
+surface route, `useEmailRuleSurface`, `useEmailVariableScope`. The forms are UI components
+on top of those hooks, plus two API surfaces template lacks.
 
 **Palette** — what the editor can insert, and where each list comes from:
 
 - **Components** from the library: the slugs at the author's tier plus what cascades from above.
-  Needs EmailComponent list/CRUD routes (Zealot #1653) and EmailTemplate read/save routes
+  Needs EmailComponent list/CRUD routes and EmailTemplate read/save routes
   (hydrate on read, decompose on save, authoring errors → 422).
 - **Slots**: a slot with a default when authoring a component; an override when filling a ref.
 - **MJML objects**: section, column, text, button, image, … — constrained by `canNestMjml` so the
@@ -117,8 +117,7 @@ admin-dashboard components onto those hooks, plus two API surfaces template lack
 **Panes** — editor surface, preview, data, MJML source. The data pane is where the unknown bag
 becomes concrete: the author supplies a sample payload; the preview renders against it; the same
 fixture drives the beneath-Json warnings so the author sees which data paths the sample does not
-satisfy. Needs a preview route (compose + interpolate against the fixture → HTML + warnings; Zealot
-has one).
+satisfy. Needs a preview route (compose + interpolate against the fixture → HTML + warnings).
 
 **Shell** — platform-level authoring lands in `apps/superadmin`, matching the admin routes, in the
 rail (palette) / editor / inspector layout. Regions drive the
@@ -131,5 +130,5 @@ remove-override, revert-to-default.
 ## Related
 
 COMM-009 (slots), COMM-010 (governance + each-loops: the lens-on-row and builder-surface rulings),
-COMM-011 (multi-lens, parked). Zealot's `ruleContext`/`slotLenses` columns and `buildEmailRuleLens`
-are the same shape split across two columns; template keeps one `lens` column.
+COMM-011 (multi-lens, parked). The row keeps one `lens` column rather than splitting
+the same shape across two.

@@ -1,6 +1,6 @@
 # COMM-008: User email-change → re-sync the login-email Contact
 
-**Status**: 📋 Proposed — gap found in ZLT-3008 review
+**Status**: 📋 Proposed — gap found in the COMM-003 review
 **Priority**: Low
 
 ---

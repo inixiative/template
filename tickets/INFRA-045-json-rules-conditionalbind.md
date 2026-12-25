@@ -53,7 +53,7 @@ A leaf whose subject is a binding rather than a field, named `conditionalBind` (
 ## What it retires
 
 In the template: the three email scope declarations in #218 collapse into one, and the `exists`-guard
-helper goes. In Zealot: any lens that today picks between static variants by caller kind.
+helper goes. In any app: a lens that picks between static variants by caller kind.
 
 ## Definition of done
 

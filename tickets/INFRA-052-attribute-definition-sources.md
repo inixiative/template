@@ -1,7 +1,7 @@
 # INFRA-052: Attribute definitions from one fetch (code registry or table)
 
 **Status:** Design approved (Aron, 2026-11-26: "i approve your proposal"), revised after the four-pass plan review the same day. Not started; built after template#338 merges.
-**Repos:** `inixiative/template`, then Kingdom. Zealot's custom fields are the table case it must fit.
+**Repos:** `inixiative/template`, then Kingdom. Table-backed custom fields (`FEAT-020`) are the case it must fit.
 **Related:** `FEAT-020` (custom fields), `INFRA-051` (attribute filtering through json-rules), template#338 (setting trees).
 
 ## Problem
@@ -13,7 +13,7 @@
 | `resolveDefinition(locator)`, sync | code only | `encodeAttributeColumns` via `resolveAttributeTarget` (the live Setting write path: `upsertResourceSettings`, then `buildAttributeUpsertData`), the decoders, the `operators/` builders, and the hook's `updateManyAndReturn` before-hook and fallback |
 | `fetchDefinitionForRow(row)`, async | anything | the write hook only |
 
-- **Tables can't reach the read paths.** A table-backed definition (Zealot's custom fields) can validate writes, but nothing sync can query it.
+- **Tables can't reach the read paths.** A table-backed definition (custom fields) can validate writes, but nothing sync can query it.
 - **The Setting write validates twice.** `resolveDefinition` takes the first tree holding the key across every model (`registry.ts`), and the hook checks again against the row's own tree. "One meaning per key" (`settingAt.test.ts`) keeps the two in agreement today, but that is one rule held in two places.
 
 ## Design
@@ -35,10 +35,10 @@ export type AttributeModelConfig<A extends AccessorName = AccessorName> = {
 - **Setting:** `fetchSettingDefinitionsByRow` replaces `fetchSettingDefinitionForRow`.
   - It groups rows by resource and reads each resource's kinds once, through `fetchCachedRecordWithTargetEntitlements` (already cleared by `cacheKeysByModel.Integration`), not one `findUniqueOrThrow` per row.
   - A missing integration is a 422, not a 500.
-- **Table (custom fields):** `fetchCustomFieldDefinitionsByRow` follows Zealot's `enrichmentValueTypesForMaps` (`apps/api/src/modules/enrichments/services/resolveEnrichmentValueColumns.ts`).
+- **Table (custom fields):** `fetchCustomFieldDefinitionsByRow` reads the definitions in one query.
   - One `findMany` over the deduplicated locators, scoped by the row's owner.
   - A definition from another owner counts as missing.
-  - Name the locator (`integrationMapUuid`), the join to the definition and the `valueType` mapping when it is built.
+  - Name the locator, the join to the definition and the `valueType` mapping when it is built.
 - **Through the scoped `db`.** A definition written in the same transaction is visible. Caching, if any, is `fetchThroughCache`, with the definition model in `cacheKeysByModel`.
 
 ### Policy the plan review asked to fix

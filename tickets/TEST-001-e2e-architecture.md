@@ -10,7 +10,7 @@
 
 ## Overview
 
-Define the E2E testing architecture. Based on a review of an E2E infrastructure PR in a production monorepo (Zealot PR #587 — Playwright, 77 tests, 19 files, 3-stage CI pipeline), this captures what worked, what didn't, and the target design.
+Define the E2E testing architecture. Based on a review of a Playwright setup (77 tests, 19 files, 3-stage CI pipeline), this captures what worked, what didn't, and the target design.
 
 The core lesson: **use what already exists** (factories, `es-toolkit`, framework assertions) and avoid abstraction layers that reimplement them with weaker types.
 
@@ -52,7 +52,7 @@ packages/e2e/
 │   └── helpers/               # UI interaction helpers (file upload, date picker, select, toast)
 └── tests/
     ├── admin/
-    └── advocate/
+    └── portal/
 ```
 
 No `seed/` directory. The ORM factory layer IS the seed layer.
@@ -67,16 +67,16 @@ export const pages = {
   admin: {
     dashboard: '/',
     login: '/login',
-    missionEdit: (uuid: string) => `/missions/${uuid}/edit`,
-    community: '/community/members',
-    rewards: '/rewards',
+    projectEdit: (uuid: string) => `/projects/${uuid}/edit`,
+    members: '/members',
+    settings: '/settings',
   },
   portal: {
     home: '/',
-    missions: '/missions',
-    mission: (id: string) => `/missions/${id}`,
+    projects: '/projects',
+    project: (id: string) => `/projects/${id}`,
     profile: '/profile',
-    rewards: '/rewards',
+    settings: '/settings',
   },
 } as const;
 ```
@@ -89,13 +89,13 @@ Use factories directly. No wrapper layer.
 
 ```ts
 // Factories auto-resolve the dependency chain:
-const { entity: mission } = await createMission({ preset: 'live' });
-// ^ org, config, missionType all created automatically
+const { entity: project } = await createProject({ preset: 'live' });
+// ^ org, config, projectType all created automatically
 
 // Only call multiple factories when you need handles to intermediate entities:
 const { entity: org, context } = await createOrg();
 const { entity: user } = await createUser({ email }, context);
-const { entity: mission } = await createMission({ preset: 'live' }, context);
+const { entity: project } = await createProject({ preset: 'live' }, context);
 ```
 
 ### Assertions
@@ -105,7 +105,7 @@ Use framework built-ins. No custom wrappers.
 ```ts
 // DB verification after user action
 const record = await db.submission.findFirst({
-  where: { missionId: mission.id, userId: user.id },
+  where: { projectId: project.id, userId: user.id },
 });
 expect(record).toBeTruthy();
 expect(record!.status).toBe('pending');
@@ -166,4 +166,4 @@ expect(record!.status).toBe('pending');
 
 ---
 
-_Architecture-first ticket. Lessons extracted from Zealot Monorepo PR #587 review._
+_Architecture-first ticket._
