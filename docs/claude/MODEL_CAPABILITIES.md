@@ -73,6 +73,9 @@ Generated from `prismaMap` and the live registries above via `bun run with test 
 | ArtifactPlacement | hard-on-tombstone, regen-on-revive | yes | - | Artifact (containerArtifactId) | - | - | - | immutable-override | - | - | - | - | yes |
 | AuditLog | - | - | subjectModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | AuthProvider | soft | yes | - | - | - | yes | - | sensitive | - | - | - | - | yes |
+| BillingAccount | soft, skip-revive | yes | ownerModel | - | - | - | - | internal, noop, immutable-override | yes | - | yes | - | yes |
+| BillingResource | soft | yes | resourceModel | BillingAccount (billingAccountId) | - | - | - | immutable-override | yes | - | yes | - | yes |
+| BillingWebhookEvent | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | CommunicationComponentVersion | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | CommunicationLog | - | - | senderModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | Contact | soft | - | ownerModel | - | - | - | yes | noop, immutable-override | yes | - | - | - | yes |
