@@ -42,6 +42,7 @@ export const searchToPrismaWhere = ({
   const wheres = [
     ...searchTextToPrismaWheres({
       search,
+      filterLens,
       searchablePaths: context.searchablePaths,
       model,
     }),

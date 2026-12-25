@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@inixiative/field-map": "^0.4.1",
-    "@inixiative/json-rules": "^4.16.1",
+    "@inixiative/json-rules": "^4.16.4",
     "@template/shared": "workspace:*",
     "es-toolkit": "^1.54.0"
   },
