@@ -169,7 +169,7 @@ Re-fetches `/me` and re-hydrates (after a membership or profile change).
 
 Unified auth entry points (`AuthMethod`: email, oauth, saml; see
 [AUTH.md](AUTH.md)). Email sign-in hydrates `/me` immediately; OAuth hydrates on the
-callback route. `signUp` returns a `SignUpResult` and hydrates only when it is
+callback route. Both return a `SignInResult` and hydrate only when it is
 `'authenticated'`.
 
 #### setStrategy(strategy)

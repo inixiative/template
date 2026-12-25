@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { db, redisClient, redisNamespace } from '@template/db';
 import { cleanupTouchedTables, createEmailTemplate, createUser } from '@template/db/test';
 import type { SendEmailOptions } from '@template/email/client/types';
+import { log } from '@template/shared/logger';
 import { appEventHandlers } from '#/appEvents/handlers';
 import type { UserPasswordResetRequestedPayload } from '#/appEvents/handlers/user/userPasswordResetRequested';
 import type { UserVerificationRequestedPayload } from '#/appEvents/handlers/user/userVerificationRequested';
@@ -144,7 +145,7 @@ test('an account created already verified gets the welcome email at once', async
   expect(sent[0].to).toBe(email);
 });
 
-test('requesting a password reset delivers the reset link and masks it in the recorded event', async () => {
+test('requesting a password reset delivers the reset link and masks it in every recorded event and log line', async () => {
   await createEmailTemplate({
     slug: 'password-reset',
     subject: 'Reset your password',
@@ -154,9 +155,12 @@ test('requesting a password reset delivers the reset link and masks it in the re
   const { entity: user } = await createUser({ email: `reset-${Bun.randomUUIDv7()}@example.com` });
 
   const resetPasswordPageUrl = new URL('/resetPassword', process.env.WEB_URL).toString();
+  const info = spyOn(log, 'info');
   await auth.api.requestPasswordReset({
     body: { email: user.email, redirectTo: resetPasswordPageUrl },
   });
+  const logged = [...info.mock.calls];
+  info.mockRestore();
 
   expect(passwordResetRequestedHandler).toHaveBeenCalledTimes(1);
   const event = passwordResetRequestedHandler.mock.calls[0][0];
@@ -175,6 +179,14 @@ test('requesting a password reset delivers the reset link and masks it in the re
   expect(sent).toHaveLength(1);
   expect(sent[0].to).toBe(user.email);
   expect(sent[0].html).toContain(token);
+  const outcome = await db.appEvent.findFirstOrThrow({
+    where: { name: 'communication.outcomeRecorded' },
+  });
+  expect(outcome.data).toMatchObject({
+    communicationLog: { status: 'sent', evaluatedMjml: '[MASKED]', variables: '[MASKED]' },
+  });
+  expect(logged.map(([message]) => message)).toContain('appEvent communication.outcomeRecorded');
+  expect(JSON.stringify([await db.appEvent.findMany(), logged])).not.toContain(token);
 
   const lifetimeSeconds = await redisClient().ttl(
     `${redisNamespace.session}:verification:reset-password:${token}`,

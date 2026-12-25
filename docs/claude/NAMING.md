@@ -79,7 +79,7 @@ business logic is `services`; `handlers` are jobs and frontend event handlers. Z
 
 | Word | Means | Registry or function |
 |------|-------|----------------------|
-| sensitive | The value never leaves the system | `SENSITIVE_FIELDS` (passwords, key hashes, every encrypted column) |
+| sensitive | The value never leaves the system | `SENSITIVE_FIELDS` (passwords, key hashes, the text of a sent email, every encrypted column) |
 | mask | Hide a value but keep that it changed (audit, logs) | `maskSensitiveFields`, `MASKED_VALUE` |
 | omit | Drop a field from what goes out | `omitRegisteredFields`, `omitSensitiveFieldsFromLens` |
 | redact | Erase a person, and nothing else | `redactUser`, `meRedact` |
