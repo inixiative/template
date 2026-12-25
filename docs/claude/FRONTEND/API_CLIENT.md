@@ -199,8 +199,8 @@ const paginatedWebhooks = usePaginatedData(webhookContextQueries(context).readMa
 
 - `pagination` is undefined while the whole list is in view at 20 rows a page, so a short list shows no controls. They stay when the user picks a larger page, so the choice can be undone.
 - The current rows stay until the next page arrives. They are never carried over to another list, such as the next organization's or another search.
-- A list opened for the first time starts on page 1, and a page that no longer exists (its last row was removed) becomes the last one that does.
-- The page is kept in `history.state`, so returning to a list opens the page it was left on. It is not in the URL unless asked: one page can hold several lists.
+- When the list changes on the same screen, by a filter or another owner, it starts on page 1, and a page that no longer exists (its last row was removed) becomes the last one that does.
+- The page is kept in `history.state`, so leaving the screen and going back opens the page it was left on. It is not in the URL unless asked: one page can hold several lists.
 - Optimistic targets and invalidation keep using the list's own `queryKey`, without a page.
 
 Search, filters and sorting go into the same query. `config` says which fields the search covers:

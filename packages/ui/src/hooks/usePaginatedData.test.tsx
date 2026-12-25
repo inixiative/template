@@ -96,13 +96,9 @@ const buildScenario = async (memberCount: number, otherMemberCount = 40) => {
   };
   const SwitchingPage = () => {
     const [organizationId, setOrganizationId] = useState(actor.organizationId);
-    const switchOrganization = () =>
-      setOrganizationId(
-        organizationId === otherOrganizationId ? actor.organizationId : otherOrganizationId,
-      );
     return (
       <>
-        <button type="button" onClick={switchOrganization}>
+        <button type="button" onClick={() => setOrganizationId(otherOrganizationId)}>
           Switch
         </button>
         <OrganizationUsersPage organizationId={organizationId} />
@@ -205,20 +201,6 @@ it("another organization's list opens on its own first page, without the last on
     expect(screen.queryByText('Member 41.')).toBeNull();
     await screen.findByText('Member 1.');
     expect(screen.getByText('Showing 1–20 of 40')).toBeTruthy();
-  });
-});
-
-it('returning to a list opens the page it was left on', async () => {
-  const { switchingPage, run } = await buildScenario(41);
-  await run(switchingPage, async () => {
-    await screen.findByText('Member 1.');
-    goTo('Page 3');
-    await screen.findByText('Showing 41–41 of 41');
-    await waitFor(() => expect(JSON.stringify(window.history.state)).toContain('"page":3'));
-    goTo('Switch');
-    await screen.findByText('Showing 1–20 of 40');
-    goTo('Switch');
-    await screen.findByText('Showing 41–41 of 41');
   });
 });
 

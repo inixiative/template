@@ -54,7 +54,7 @@ export const usePaginatedData = <TListPage extends ListPage>(
   const [pagedListHash, setPagedListHash] = useState(listHash);
   if (listHash !== pagedListHash) {
     setPagedListHash(listHash);
-    setPage(initialListPageState(stateKey, false).page ?? 1);
+    setPage(1);
   }
 
   const initialOrderBy = initialState.orderBy
