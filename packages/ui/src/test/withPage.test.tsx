@@ -6,7 +6,9 @@
  */
 import { expect, test } from 'bun:test';
 import { organizationUserDelete } from '@template/sdk';
+import { Toaster } from '@template/ui/components/utility/Toaster';
 import { apiMutation } from '@template/ui/lib/apiMutation';
+import { toast } from '@template/ui/lib/toast';
 import { useAppStore } from '@template/ui/store';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
@@ -140,4 +142,16 @@ test('a delayed handler failure still fails the scenario after query cancellatio
       },
     ),
   ).rejects.toThrow('Delayed handler failed');
+});
+
+test('a toast raised in one scenario does not show in the next', async () => {
+  const options = { actor: await buildActor(), path: '/', routes: {} };
+  await withPage(<p>First</p>, options, async () => {
+    toast.error('Raised first');
+  });
+  await withPage(<Toaster />, options, async () => {
+    toast.error('Raised second');
+    await screen.findByText('Raised second');
+    expect(screen.queryByText('Raised first')).toBeNull();
+  });
 });

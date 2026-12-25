@@ -20,7 +20,7 @@ Aron, 2026-12-24:
 ## What exists today
 
 - `packages/ui` depends on `tailwindcss-animate`, but no stylesheet loads it. `DropdownMenu` is the only component using its classes (`animate-in`, `fade-in-0`, `zoom-in-95`), and they produce no CSS, so the menu opens and closes without animating.
-- `Modal` and `ResponsiveDrawer` return `null` when closed, so they cannot animate closed.
+- `Modal` waits for a closing animation before it unmounts, and `ResponsiveDrawer` is a `Modal`. A dialog with fields is mounted only while it is open (`{isModalOpen && <CreateTokenModal … />}`), so it still disappears at once.
 - No component uses drag and drop.
 - The API side of reordering is done. The `orderedList` hook keeps positions dense, so moving a row is one update to its `position`. Only `Contact` is registered.
 
@@ -33,7 +33,7 @@ These cost nothing while the skeleton and dialog work is being written, and are 
 | Skeleton wrapper | The same element stays on the page from loading to loaded; the state is an attribute on it | A fade can be added in CSS. A swapped element is gone before it can fade |
 | Skeleton wrapper | A background refetch does not bring back the skeleton or the error card once there is data | Live updates would remove a row while it is being dragged |
 | Saves | A failed save leaves the content in place | A dragged row moves at once, and has to go back if the save fails |
-| `Modal`, `ResponsiveDrawer` | Ariakit's `unmountOnHide`, not an early `return null` | Ariakit waits for the closing animation, then unmounts |
+| `Modal`, `ResponsiveDrawer` (done) | Ariakit's `unmountOnHide`, not an early `return null` | Ariakit waits for the closing animation, then unmounts |
 
 ## Part 1: animation
 
@@ -43,6 +43,7 @@ These cost nothing while the skeleton and dialog work is being written, and are 
 - [ ] Shared durations and easings in `theme.css`
 - [ ] `motion-safe:` on every enter and leave class, so people who ask for reduced motion get none
 - [ ] `DropdownMenu`, `Modal`, `ResponsiveDrawer` and the select popovers use them
+- [ ] Dialogs with fields take `isOpen` and keep their fields in a child of `Modal`, so they can animate closed and still open empty
 - [ ] A section in `docs/claude/FRONTEND.md`
 
 **Why `tw-animate-css`:** it is the Tailwind 4 version of what we have, with the same class names, and it is only CSS. In a scratch build with Tailwind 4.3.5 it made the dropdown's classes work for about 0.5 KB gzipped. `tailwindcss-animate` also still works, but its last release was in August 2023.
