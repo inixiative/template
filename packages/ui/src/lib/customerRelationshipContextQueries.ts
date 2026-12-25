@@ -22,9 +22,14 @@ type CompleteCustomerRelationship = CustomerRelationshipReadResponse['data'];
 export type CustomerRelationshipRow = Partial<CompleteCustomerRelationship> &
   Pick<CompleteCustomerRelationship, 'id'>;
 
+export type CustomerRelationshipPage = {
+  data: CustomerRelationshipRow[];
+  pagination: PaginateResponse;
+};
+
 type CustomerRelationshipLists = Record<
   'customers' | 'providers',
-  QuerySlot<{ data: CustomerRelationshipRow[]; pagination: PaginateResponse }>
+  QuerySlot<CustomerRelationshipPage>
 >;
 
 export const customerRelationshipContextQueries = makeContextQueries<{
