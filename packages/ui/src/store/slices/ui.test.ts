@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { createTestStore } from '@template/ui/test';
+import { createElement } from 'react';
 
 describe('ui slice', () => {
   let store: ReturnType<typeof createTestStore>;
@@ -43,6 +44,29 @@ describe('ui slice', () => {
       const { ui } = store.getState();
       expect(ui.theme).toBe('dark');
       expect(ui.appName).toBe('Renamed');
+    });
+  });
+
+  describe('confirm', () => {
+    it('waits for the answer and then puts the question away', async () => {
+      const { confirm, answerConfirmation } = store.getState().ui;
+      const question = createElement('p', null, 'Delete it?');
+      const answer = confirm(question);
+      expect(store.getState().ui.confirmation?.question).toBe(question);
+
+      answerConfirmation(true);
+      expect(await answer).toBe(true);
+      expect(store.getState().ui.confirmation).toBeNull();
+    });
+
+    it('answers no to a question that another one replaces', async () => {
+      const { confirm, answerConfirmation } = store.getState().ui;
+      const first = confirm(createElement('p', null, 'First?'));
+      const second = confirm(createElement('p', null, 'Second?'));
+      expect(await first).toBe(false);
+
+      answerConfirmation(true);
+      expect(await second).toBe(true);
     });
   });
 });

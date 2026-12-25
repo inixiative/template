@@ -190,11 +190,12 @@ const RootComponent = () => {
   useApplyThemeClassToDocument(theme);
 
   return (
-    <ConfirmationProvider>
+    <>
       <Toaster />
+      <ConfirmationModal />
       <FlowBanner />
       <Outlet />
-    </ConfirmationProvider>
+    </>
   );
 };
 ```

@@ -4,34 +4,27 @@
  * @partOf primitive:ui
  * @uses none
  */
-import {
-  ConfirmationContext,
-  type PendingConfirmation,
-} from '@template/ui/components/confirmation/ConfirmationContext';
-import { type ReactElement, useCallback, useContext, useEffect, useRef } from 'react';
+import { useAppStore } from '@template/ui/store';
+import type { PendingConfirmation } from '@template/ui/store/types/ui';
+import { type ReactElement, useCallback, useEffect, useRef } from 'react';
 
 export const useConfirmation = () => {
-  const setPendingConfirmation = useContext(ConfirmationContext);
   const ownConfirmationRef = useRef<PendingConfirmation | null>(null);
 
   // why: a confirmation must not outlive the page that asked, or "Delete" still works after going back.
   useEffect(
     () => () => {
-      const ownConfirmation = ownConfirmationRef.current;
-      if (!ownConfirmation) return;
-      setPendingConfirmation((current) => (current === ownConfirmation ? null : current));
+      const { confirmation, answerConfirmation } = useAppStore.getState().ui;
+      if (confirmation && confirmation === ownConfirmationRef.current) answerConfirmation(false);
     },
-    [setPendingConfirmation],
+    [],
   );
 
-  const confirm = useCallback(
-    (confirmation: ReactElement) =>
-      new Promise<boolean>((answer) => {
-        ownConfirmationRef.current = { confirmation, askedAt: performance.now(), answer };
-        setPendingConfirmation(ownConfirmationRef.current);
-      }),
-    [setPendingConfirmation],
-  );
+  const confirm = useCallback((question: ReactElement) => {
+    const answer = useAppStore.getState().ui.confirm(question);
+    ownConfirmationRef.current = useAppStore.getState().ui.confirmation;
+    return answer;
+  }, []);
 
   return { confirm };
 };

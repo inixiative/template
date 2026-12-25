@@ -39,7 +39,7 @@ Components are organized by **domain** (not technical type):
 ```
 packages/ui/src/components/
 ├── auth/              # Login/SignUp/ForgotPassword/ResetPassword forms, AuthPageShell, AuthCard, NewPasswordFields, AuthNoticeCard
-├── confirmation/      # Confirmation, ConfirmationProvider
+├── confirmation/      # Confirmation, ConfirmationModal
 ├── customerRelationships/ # CustomerRelationshipSelect
 ├── flows/             # FlowBanner (see FLOWS.md)
 ├── inquiries/         # InquirySourceControls, InquiryTargetControls
@@ -128,8 +128,8 @@ An action that is hard to undo asks first. Give its `Button` a `Confirmation`: t
 - **Anything else**, such as a menu item: `const { confirm } = useConfirmation();` then `if (await confirm(<Confirmation … />)) …`.
 - **Say what happens**, not "Are you sure?": the title names the thing, the description says what stops working or goes with it, and `confirmLabel` names the action.
 - Focus starts on the phrase, or on Cancel when there is none. Escape, Cancel and the close button mean no; a click outside does nothing, so a double-click on Delete doesn't close the confirmation it just opened. A confirmation goes away with the page that asked, and counts as no.
-- **Another kind of confirmation** is another component: `confirmation` takes any element. It answers with `useContext(ConfirmationAnswerContext)(true)` or `(false)`. A dialog that collects information is a form in a `Modal`, not a confirmation.
-- `ConfirmationProvider` is mounted once in each app's `__root.tsx`. In a test, `withPage` mounts it and `answerConfirmation('Delete token')` (`packages/ui/src/test/answerConfirmation.ts`) answers.
+- **Another kind of confirmation** is another component: `confirmation` takes any element. It answers with `ui.answerConfirmation(true)` or `(false)` from the store. A dialog that collects information is a form in a `Modal`, not a confirmation.
+- The open confirmation lives in the store (`ui.confirmation`, see [ZUSTAND.md](../ZUSTAND.md#5-uislice)). `ConfirmationModal`, mounted once in each app's `__root.tsx`, shows it. In a test, `withPage` mounts it and `answerConfirmation('Delete token')` (`packages/ui/src/test/answerConfirmation.ts`) answers.
 
 ### Input & Label
 

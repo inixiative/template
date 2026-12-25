@@ -6,7 +6,7 @@
  */
 import { afterEach, expect, mock, test } from 'bun:test';
 import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
-import { ConfirmationProvider } from '@template/ui/components/confirmation/ConfirmationProvider';
+import { ConfirmationModal } from '@template/ui/components/confirmation/ConfirmationModal';
 import { Button } from '@template/ui/components/primitives/Button';
 import { useConfirmation } from '@template/ui/hooks/useConfirmation';
 import { answerConfirmation } from '@template/ui/test/answerConfirmation';
@@ -34,11 +34,12 @@ const waitForNoConfirmation = () =>
 test('a button with a confirmation acts once, and only after a yes', async () => {
   const onDelete = mock(() => {});
   render(
-    <ConfirmationProvider>
+    <>
+      <ConfirmationModal />
       <Button onClick={onDelete} confirmation={confirmation}>
         Delete
       </Button>
-    </ConfirmationProvider>,
+    </>,
   );
 
   clickDelete();
@@ -62,11 +63,12 @@ for (const [name, sayNo] of Object.entries({
   test(`${name} means no, and the button can be asked again`, async () => {
     const onDelete = mock(() => {});
     render(
-      <ConfirmationProvider>
+      <>
+        <ConfirmationModal />
         <Button onClick={onDelete} confirmation={confirmation}>
           Delete
         </Button>
-      </ConfirmationProvider>,
+      </>,
     );
 
     clickDelete();
@@ -82,9 +84,10 @@ for (const [name, sayNo] of Object.entries({
 
 test('a stray click outside does not answer', async () => {
   render(
-    <ConfirmationProvider>
+    <>
+      <ConfirmationModal />
       <Button confirmation={confirmation}>Delete</Button>
-    </ConfirmationProvider>,
+    </>,
   );
   clickDelete();
   await screen.findByRole('alertdialog');
@@ -96,14 +99,15 @@ test('neither the click nor the answer reaches the row the button sits in', asyn
   const onOpenRow = mock(() => {});
   const onDelete = mock(() => {});
   render(
-    <ConfirmationProvider>
+    <>
+      <ConfirmationModal />
       {/* biome-ignore lint/a11y: stands in for a clickable table row */}
       <div onClick={onOpenRow}>
         <Button onClick={onDelete} confirmation={confirmation}>
           Delete
         </Button>
       </div>
-    </ConfirmationProvider>,
+    </>,
   );
   clickDelete();
   await answerConfirmation('Delete token');
@@ -114,14 +118,15 @@ test('neither the click nor the answer reaches the row the button sits in', asyn
 test('a form asks once its fields are valid, and is sent once after a yes', async () => {
   const onSubmit = mock((event: FormEvent) => event.preventDefault());
   render(
-    <ConfirmationProvider>
+    <>
+      <ConfirmationModal />
       <form onSubmit={onSubmit}>
         <input aria-label="Name" required />
         <Button type="submit" confirmation={confirmation}>
           Send
         </Button>
       </form>
-    </ConfirmationProvider>,
+    </>,
   );
   const clickSend = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
@@ -143,7 +148,8 @@ test('a form asks once its fields are valid, and is sent once after a yes', asyn
 test('a phrase has to be typed before the answer can be yes', async () => {
   const onDelete = mock(() => {});
   render(
-    <ConfirmationProvider>
+    <>
+      <ConfirmationModal />
       <Button
         onClick={onDelete}
         confirmation={
@@ -157,7 +163,7 @@ test('a phrase has to be typed before the answer can be yes', async () => {
       >
         Delete
       </Button>
-    </ConfirmationProvider>,
+    </>,
   );
 
   clickDelete();
@@ -191,9 +197,10 @@ test('a confirmation that replaces another starts with nothing typed', async () 
     );
   };
   render(
-    <ConfirmationProvider>
+    <>
+      <ConfirmationModal />
       <AsksAgain />
-    </ConfirmationProvider>,
+    </>,
   );
   const deleteButton = screen.getByRole('button', { name: 'Delete' });
   const phraseField = () => screen.getByLabelText<HTMLInputElement>('Type Acme to confirm');
@@ -220,12 +227,13 @@ test('a confirmation goes away with what asked it, and counts as no', async () =
   const LeavablePage = () => {
     const [hasLeft, setHasLeft] = useState(false);
     return (
-      <ConfirmationProvider>
+      <>
+        <ConfirmationModal />
         {!hasLeft && <Asker onAnswer={onAnswer} />}
         <button type="button" onClick={() => setHasLeft(true)}>
           Leave
         </button>
-      </ConfirmationProvider>
+      </>
     );
   };
   render(<LeavablePage />);

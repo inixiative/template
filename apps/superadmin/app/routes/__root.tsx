@@ -6,7 +6,7 @@
  */
 import { createRootRoute, Outlet } from '@tanstack/react-router';
 import {
-  ConfirmationProvider,
+  ConfirmationModal,
   FlowBanner,
   RootNotFound,
   RouteError,
@@ -32,11 +32,12 @@ const RootComponent = () => {
   useApplyThemeClassToDocument(theme);
 
   return (
-    <ConfirmationProvider>
+    <>
       <Toaster />
+      <ConfirmationModal />
       <FlowBanner />
       <Outlet />
-    </ConfirmationProvider>
+    </>
   );
 };
 
