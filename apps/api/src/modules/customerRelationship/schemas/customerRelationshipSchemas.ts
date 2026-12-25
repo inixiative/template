@@ -44,6 +44,7 @@ export const customerRelationshipAsProviderSchema = CustomerRelationshipScalarSc
 export const customerListFilterLens: LensNarrowing = {
   parent: lensFor('CustomerRelationship'),
   root: {
+    picks: ['customerModel', 'acceptedKinds', 'createdAt', 'updatedAt'],
     relations: {
       customerUser: { picks: ['name', 'email'] },
       customerOrganization: { picks: ['name'] },
@@ -55,6 +56,7 @@ export const customerListFilterLens: LensNarrowing = {
 export const providerListFilterLens: LensNarrowing = {
   parent: lensFor('CustomerRelationship'),
   root: {
+    picks: ['providerModel', 'acceptedKinds', 'createdAt', 'updatedAt'],
     relations: {
       providerUser: { picks: ['name', 'email'] },
       providerOrganization: { picks: ['name'] },
@@ -62,21 +64,6 @@ export const providerListFilterLens: LensNarrowing = {
     },
   },
 };
-
-// why: without these, a search for "ada" also matches every id that contains it
-export const customerListSearchPaths = [
-  'customerUser.name',
-  'customerUser.email',
-  'customerOrganization.name',
-  'customerSpace.name',
-];
-
-export const providerListSearchPaths = [
-  'providerUser.name',
-  'providerUser.email',
-  'providerOrganization.name',
-  'providerSpace.name',
-];
 
 // Combined tags for CustomerRelationship routes (alphabetized)
 export const customerRelationshipTags = [

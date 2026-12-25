@@ -93,22 +93,19 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('wraps a to-many relation path in `some`', () => {
+    it('leaves a to-many relation out, while searchFields still reaches it', () => {
       const result = searchToPrismaWhere({
         filterLens: {
           parent: lensFor('User'),
           root: { picks: ['name'], relations: { tokens: { picks: ['name'] } } },
         },
         search: 'prod',
+        searchFields: { tokens: { some: { name: 'ci' } } },
       });
       expect(result).toEqual({
         AND: [
-          {
-            OR: [
-              { name: { contains: 'prod', mode: 'insensitive' } },
-              { tokens: { some: { name: { contains: 'prod', mode: 'insensitive' } } } },
-            ],
-          },
+          { OR: [{ name: { contains: 'prod', mode: 'insensitive' } }] },
+          { tokens: { some: { name: { contains: 'ci' } } } },
         ],
       });
     });
@@ -599,67 +596,6 @@ describe('searchToPrismaWhere', () => {
         searchFields: { deletedAt: { not: null } },
       });
       expect(result).toEqual({ AND: [{ deletedAt: { not: null } }] });
-    });
-  });
-  describe('searchPaths — restricting which fields the search text looks in', () => {
-    const WITH_TO_MANY = {
-      parent: lensFor('User'),
-      root: { picks: ['name', 'email'], relations: { tokens: { picks: ['name'] } } },
-    };
-
-    it('searches only the given paths, in caller order', () => {
-      const result = searchToPrismaWhere({
-        filterLens: WITH_TO_MANY,
-        search: 'greg',
-        searchPaths: ['name', 'email'],
-      });
-      expect(result).toEqual({
-        AND: [
-          {
-            OR: [
-              { name: { contains: 'greg', mode: 'insensitive' } },
-              { email: { contains: 'greg', mode: 'insensitive' } },
-            ],
-          },
-        ],
-      });
-    });
-
-    it('leaves an advanced search every searchable path, relations included', () => {
-      const result = searchToPrismaWhere({
-        filterLens: WITH_TO_MANY,
-        search: 'greg',
-        searchPaths: ['name'],
-        searchFields: { tokens: { some: { name: 'tok-a' } } },
-      });
-      expect(result).toEqual({
-        AND: [
-          { OR: [{ name: { contains: 'greg', mode: 'insensitive' } }] },
-          { tokens: { some: { name: { contains: 'tok-a' } } } },
-        ],
-      });
-    });
-
-    it('an empty searchPaths disables simple search entirely', () => {
-      expect(
-        searchToPrismaWhere({ filterLens: WITH_TO_MANY, search: 'greg', searchPaths: [] }),
-      ).toEqual({});
-    });
-
-    it.each([
-      ['with', 'greg'],
-      ['without', undefined],
-    ])('throws 500 (route-author bug, not a client 400) on a path outside the lens, %s search text', (_, search) => {
-      expect(() =>
-        searchToPrismaWhere({ filterLens: WITH_TO_MANY, search, searchPaths: ['nope'] }),
-      ).toThrow(
-        expect.objectContaining({
-          status: 500,
-          message: expect.stringContaining(
-            "searchPaths entry 'nope' is not a searchable path of the User lens",
-          ),
-        }),
-      );
     });
   });
 

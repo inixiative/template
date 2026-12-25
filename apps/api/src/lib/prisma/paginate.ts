@@ -71,7 +71,6 @@ type PaginateOptions<
   OmitOpt extends FindManyOmit<T> | undefined = FindManyOmit<T> | undefined,
 > = {
   orNullFields?: string[];
-  searchPaths?: string[];
   bindings?: Record<string, RuleValue>;
   where?: FindManyWhere<T>;
   orderBy?: FindManyOrderBy<T>;
@@ -133,7 +132,6 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
   const {
     orderBy: callerOrderByOption,
     orNullFields,
-    searchPaths,
     bindings,
     ...findManyOptions
   } = (options ?? {}) as PaginateOptions<T>;
@@ -170,7 +168,6 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
         filterLens,
         search,
         searchFields,
-        searchPaths,
         allowAnyField: superadmin,
         orNullFields,
       }),

@@ -505,11 +505,9 @@ List endpoints support search via query parameters. Define a `filterLens` on the
 GET /api/v1/organizations?search=acme
 ```
 
-**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the simple search to a subset:
-```typescript
-const { data, pagination } = await paginate(c, db.user, { searchPaths: ['name', 'email'] });
-```
-`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables simple search. Explicit `searchFields` still reach every searchable path.
+The lens is the only place that says what a list can search. Plain `search` looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row, which does not scale past tens of thousands of rows. `searchFields` still reaches them.
+
+To keep ids out of plain search, leave them out of the lens's `picks`.
 
 **Advanced search** — bracket notation per field:
 ```

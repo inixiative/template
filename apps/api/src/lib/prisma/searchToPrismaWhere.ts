@@ -18,7 +18,6 @@ type SearchToPrismaWhereOptions = {
   filterLens: LensNarrowing;
   search?: string;
   searchFields?: BracketQueryRecord;
-  searchPaths?: string[];
   // Superadmin: any schema field may be filtered (coercion + op validation still apply).
   allowAnyField?: boolean;
   orNullFields?: string[];
@@ -28,7 +27,6 @@ export const searchToPrismaWhere = ({
   filterLens,
   search,
   searchFields = {},
-  searchPaths,
   allowAnyField = false,
   orNullFields = [],
 }: SearchToPrismaWhereOptions): PrismaWhere => {
@@ -44,7 +42,6 @@ export const searchToPrismaWhere = ({
   const wheres = [
     ...searchTextToPrismaWheres({
       search,
-      searchPaths,
       searchablePaths: context.searchablePaths,
       model,
     }),

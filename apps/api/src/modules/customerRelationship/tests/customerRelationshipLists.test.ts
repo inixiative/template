@@ -172,7 +172,7 @@ describe('customers and providers of a user, an organization and a space', () =>
           expect(await fetchIds(`${path}?search=${globexRow.id}`)).toEqual([]);
         });
 
-        it('filters by party model and by one party', async () => {
+        it('filters by party model and by party name', async () => {
           const path = `${readerPaths[model]}/${list}`;
           await createCustomerRelationshipWith(ada);
           const globexRow = await createCustomerRelationshipWith(globex);
@@ -181,7 +181,9 @@ describe('customers and providers of a user, an organization and a space', () =>
             globexRow.id,
           ]);
           expect(
-            await fetchIds(`${path}?searchFields[${listedSide}OrganizationId]=${globex.id}`),
+            await fetchIds(
+              `${path}?searchFields[${listedSide}Organization][name]=Globex Corporation`,
+            ),
           ).toEqual([globexRow.id]);
         });
 

@@ -746,9 +746,8 @@ A function named "something to Prisma something" (`bracketOperatorsToPrismaOpera
 
 | Step | Job |
 |---|---|
-| `searchTextToPrismaWheres` | One where per word: the word must appear in one of the lens's searchable fields. `searchPaths` narrows which. |
+| `searchTextToPrismaWheres` | One where per word: the word must appear in one of the lens's searchable fields. To-many relations are skipped. |
 | `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
-| `nestPrismaOperatorsUnderPath` | Puts those operators at `organization.name`, crossing a to-many relation with `some`. |
 
 `advancedSearch/`:
 

@@ -8,7 +8,6 @@ import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { includeProvider } from '#/modules/customerRelationship/queries/customerRelationshipIncludes';
-import { providerListSearchPaths } from '#/modules/customerRelationship/schemas/customerRelationshipSchemas';
 import { organizationReadManyProvidersRoute } from '#/modules/organization/routes/organizationReadManyProviders';
 
 export const organizationReadManyProvidersController = makeController(
@@ -20,7 +19,6 @@ export const organizationReadManyProvidersController = makeController(
     const { data, pagination } = await paginate(c, db.customerRelationship, {
       where: { customerOrganizationId: organization.id },
       include: includeProvider,
-      searchPaths: providerListSearchPaths,
     });
 
     return respond.ok(data, { pagination });
