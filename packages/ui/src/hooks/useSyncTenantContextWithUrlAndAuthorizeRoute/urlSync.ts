@@ -12,6 +12,14 @@ import { type SearchInput, toUrlSearchParams } from '@template/ui/lib/searchPara
 import type { TenantContext } from '@template/ui/store/types/tenant';
 import { isEmptyObject } from 'es-toolkit';
 
+export const isContextNamedInSearchParams = (
+  context: TenantContext,
+  { organizationId, spaceId }: RoutingSearchParams,
+): boolean => {
+  if (context.type === 'space') return context.space?.id === spaceId;
+  return context.type === 'organization' && context.organization?.id === organizationId;
+};
+
 export type BuildSearchParamUpdatesInput = {
   searchParams: RoutingSearchParams;
   context: TenantContext;

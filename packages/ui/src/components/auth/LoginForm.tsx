@@ -7,13 +7,14 @@
 import { Icon } from '@iconify/react';
 import { useSearch } from '@tanstack/react-router';
 import { AuthCard } from '@template/ui/components/auth/AuthCard';
+import { EmailVerificationCard } from '@template/ui/components/auth/EmailVerificationCard';
 import { Button } from '@template/ui/components/primitives/Button';
 import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAlert';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
 import { useAuthProviders } from '@template/ui/hooks';
 import { type DescribedError, describeError } from '@template/ui/lib/describeError';
-import { redirectAfterLogin } from '@template/ui/lib/routeRedirect';
+import { redirectAfterLogin, VERIFICATION_LINK } from '@template/ui/lib/routeRedirect';
 import { toast } from '@template/ui/lib/toast';
 import { useAppStore } from '@template/ui/store';
 import { useState } from 'react';
@@ -32,10 +33,21 @@ export type LoginFormProps = {
 export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormProps) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const search = useSearch({ strict: false }) as { redirectTo?: string; error?: string };
-  const [error, setError] = useState<DescribedError | undefined>(() =>
-    search.error ? describeError(search.error, 'Log in failed. Please try again.') : undefined,
-  );
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string>();
+  const search = useSearch({ strict: false }) as {
+    redirectTo?: string;
+    error?: string;
+    from?: string;
+  };
+  const isFromVerificationLink = search.from === VERIFICATION_LINK;
+  const [error, setError] = useState<DescribedError | undefined>(() => {
+    if (!search.error) return undefined;
+    if (isFromVerificationLink)
+      return {
+        message: 'This verification link is invalid or has expired. Log in to get a new one.',
+      };
+    return describeError(search.error, 'Log in failed. Please try again.');
+  });
   const [isLoading, setIsLoading] = useState(false);
 
   const signIn = useAppStore((state) => state.auth.signIn);
@@ -47,8 +59,9 @@ export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormPro
     setIsLoading(true);
 
     try {
-      await signIn({ type: 'email', email, password });
-      redirectAfterLogin(useAppStore.getState, search.redirectTo);
+      const result = await signIn({ type: 'email', email, password });
+      if (result.status === 'verification-pending') setUnverifiedEmail(result.email);
+      else redirectAfterLogin(useAppStore.getState, search.redirectTo);
     } catch (err) {
       const described = describeError(err, 'Log in failed. Please try again.');
       setError(described);
@@ -87,6 +100,16 @@ export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormPro
       )
     : error;
 
+  if (unverifiedEmail) {
+    return (
+      <EmailVerificationCard
+        email={unverifiedEmail}
+        description={`Verify ${unverifiedEmail} before you log in. Open the link in your inbox, or ask for a new one. Each link works for one hour.`}
+        onLoginClick={() => setUnverifiedEmail(undefined)}
+      />
+    );
+  }
+
   return (
     <AuthCard
       title="Log In"
@@ -97,6 +120,11 @@ export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormPro
       <div className="space-y-4">
         {displayError && (
           <FormErrorAlert message={displayError.message} detail={displayError.detail} />
+        )}
+        {isFromVerificationLink && !displayError && (
+          <p role="status" className="text-sm">
+            Your email is verified. Log in to continue.
+          </p>
         )}
 
         {showProviders && (

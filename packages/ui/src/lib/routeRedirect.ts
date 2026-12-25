@@ -17,6 +17,7 @@ import type { AppStore } from '@template/ui/store/types';
 export const TWO_FACTOR_PATH = '/twoFactor';
 export const FORGOT_PASSWORD_PATH = '/forgotPassword';
 export const RESET_PASSWORD_PATH = '/resetPassword';
+export const VERIFICATION_LINK = 'verificationLink';
 export const PRESERVED_REDIRECT_PARAMS = ['org', 'space', 'spoof', 'flow'] as const;
 
 const NON_RETURN_AUTH_PATHS = [
@@ -70,7 +71,10 @@ export const emailVerificationCallbackURL = (): string => {
       window.location.origin,
     ).pathname;
   }
-  return new URL(buildPathWithSearch('/login', search), window.location.origin).href;
+  return new URL(
+    buildPathWithSearch('/login', { ...search, from: VERIFICATION_LINK }),
+    window.location.origin,
+  ).href;
 };
 
 export const redirectPreservingContext = (context: BeforeLoadContext, to: string): never => {
