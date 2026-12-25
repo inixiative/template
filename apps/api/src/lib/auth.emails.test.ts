@@ -1,6 +1,11 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { db, redisClient, redisNamespace } from '@template/db';
-import { cleanupTouchedTables, createEmailTemplate, createUser } from '@template/db/test';
+import {
+  cleanupTouchedTables,
+  createAccount,
+  createEmailTemplate,
+  createUser,
+} from '@template/db/test';
 import type { SendEmailOptions } from '@template/email/client/types';
 import { log } from '@template/shared/logger';
 import { appEventHandlers } from '#/appEvents/handlers';
@@ -62,6 +67,33 @@ const createWelcomeTemplate = () =>
     mjml: '<mjml><mj-body><mj-section><mj-column><mj-text>Welcome aboard</mj-text></mj-column></mj-section></mj-body></mjml>',
   });
 
+const createPasswordResetTemplate = () =>
+  createEmailTemplate({
+    slug: 'password-reset',
+    subject: 'Reset your password',
+    kind: 'system',
+    mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.passwordResetUrl}}">Reset</a></mj-text></mj-column></mj-section></mj-body></mjml>',
+  });
+
+const createAccountSetupTemplate = () =>
+  createEmailTemplate({
+    slug: 'account-setup',
+    subject: 'Finish setting up your account',
+    kind: 'system',
+    mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.passwordResetUrl}}">Choose a password</a></mj-text></mj-column></mj-section></mj-body></mjml>',
+  });
+
+const lastPasswordLink = () => {
+  const data = passwordResetRequestedHandler.mock.lastCall![0]
+    .data as UserPasswordResetRequestedPayload;
+  return new URL(data.passwordResetUrl);
+};
+
+const lastPasswordToken = () => lastPasswordLink().pathname.split('/').at(-1)!;
+
+const signInStatus = async (email: string, password: string) =>
+  (await auth.api.signInEmail({ body: { email, password }, asResponse: true })).status;
+
 test('signup delivers a verification email through app events and keeps the account unverified', async () => {
   await createVerificationTemplate();
   await createWelcomeTemplate();
@@ -120,6 +152,7 @@ test('only an unverified account queues mail on a public verification request', 
   expect(await requestVerificationEmail()).toEqual({ status: true });
   expect(sent).toHaveLength(0);
   const { entity: user } = await createUser({ email, emailVerified: false });
+  await createAccount({}, { user });
   expect(await requestVerificationEmail()).toEqual({ status: true });
   expect(sent).toHaveLength(1);
   const data = verificationRequestedHandler.mock.calls[0][0]
@@ -146,13 +179,9 @@ test('an account created already verified gets the welcome email at once', async
 });
 
 test('requesting a password reset delivers the reset link and masks it in every recorded event and log line', async () => {
-  await createEmailTemplate({
-    slug: 'password-reset',
-    subject: 'Reset your password',
-    kind: 'system',
-    mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.passwordResetUrl}}">Reset</a></mj-text></mj-column></mj-section></mj-body></mjml>',
-  });
+  await createPasswordResetTemplate();
   const { entity: user } = await createUser({ email: `reset-${Bun.randomUUIDv7()}@example.com` });
+  await createAccount({}, { user });
 
   const resetPasswordPageUrl = new URL('/resetPassword', process.env.WEB_URL).toString();
   const info = spyOn(log, 'info');
@@ -174,7 +203,11 @@ test('requesting a password reset delivers the reset link and masks it in every 
   expect(landing.status).toBe(302);
   expect(landing.headers.get('location')).toBe(`${resetPasswordPageUrl}?token=${token}`);
   const recordedEvent = await db.appEvent.findUniqueOrThrow({ where: { id: event.id } });
-  expect(recordedEvent.data).toEqual({ userId: user.id, passwordResetUrl: '[MASKED]' });
+  expect(recordedEvent.data).toEqual({
+    userId: user.id,
+    hasLogin: true,
+    passwordResetUrl: '[MASKED]',
+  });
   expect(JSON.stringify(recordedEvent.data)).not.toContain(token);
   expect(sent).toHaveLength(1);
   expect(sent[0].to).toBe(user.email);
@@ -196,20 +229,11 @@ test('requesting a password reset delivers the reset link and masks it in every 
 
   const newPassword = 'synthetic-reset-password';
   await auth.api.resetPassword({ body: { token, newPassword } });
-  const signIn = await auth.api.signInEmail({
-    body: { email: user.email, password: newPassword },
-    asResponse: true,
-  });
-  expect(signIn.status).toBe(200);
+  expect(await signInStatus(user.email, newPassword)).toBe(200);
 });
 
 test('resetting replaces the password of an account that already has one', async () => {
-  await createEmailTemplate({
-    slug: 'password-reset',
-    subject: 'Reset your password',
-    kind: 'system',
-    mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.passwordResetUrl}}">Reset</a></mj-text></mj-column></mj-section></mj-body></mjml>',
-  });
+  await createPasswordResetTemplate();
   await createVerificationTemplate();
   const email = `existing-password-${Bun.randomUUIDv7()}@example.com`;
   const oldPassword = 'synthetic-original-password';
@@ -219,22 +243,11 @@ test('resetting replaces the password of an account that already has one', async
   await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
 
   await auth.api.requestPasswordReset({ body: { email } });
-  const data = passwordResetRequestedHandler.mock.calls[0][0]
-    .data as UserPasswordResetRequestedPayload;
-  const token = new URL(data.passwordResetUrl).pathname.split('/').at(-1)!;
   const newPassword = 'synthetic-replacement-password';
-  await auth.api.resetPassword({ body: { token, newPassword } });
+  await auth.api.resetPassword({ body: { token: lastPasswordToken(), newPassword } });
 
-  const withNew = await auth.api.signInEmail({
-    body: { email, password: newPassword },
-    asResponse: true,
-  });
-  expect(withNew.status).toBe(200);
-  const withOld = await auth.api.signInEmail({
-    body: { email, password: oldPassword },
-    asResponse: true,
-  });
-  expect(withOld.status).toBe(401);
+  expect(await signInStatus(email, newPassword)).toBe(200);
+  expect(await signInStatus(email, oldPassword)).toBe(401);
   expect(await db.account.count({ where: { userId: user.id, providerId: 'credential' } })).toBe(1);
 });
 
@@ -245,4 +258,116 @@ test('requesting a reset for an unknown address sends nothing', async () => {
 
   expect(passwordResetRequestedHandler).not.toHaveBeenCalled();
   expect(sent).toHaveLength(0);
+});
+
+test('an invited person who signs up gets a link to choose a password, and it logs them in', async () => {
+  await createAccountSetupTemplate();
+  await createWelcomeTemplate();
+  const email = `invited-${Bun.randomUUIDv7()}@example.com`;
+  const { entity: user } = await createUser({ email, name: null, emailVerified: false });
+  const typedPassword = 'synthetic-typed-at-sign-up';
+
+  const signUp = await auth.api.signUpEmail({
+    body: { name: 'Typed Name', email, password: typedPassword },
+  });
+
+  expect(signUp.token).toBeNull();
+  expect(signUp.user.id).not.toBe(user.id);
+  expect(sent.map(({ to, subject }) => ({ to, subject }))).toEqual([
+    { to: email, subject: 'Finish setting up your account' },
+  ]);
+  expect(await db.account.count({ where: { userId: user.id } })).toBe(0);
+  expect(await signInStatus(email, typedPassword)).toBe(401);
+  expect(lastPasswordLink().searchParams.get('callbackURL')).toBe(
+    new URL('/resetPassword', process.env.WEB_URL).href,
+  );
+
+  const chosenPassword = 'synthetic-chosen-from-the-inbox';
+  await auth.api.resetPassword({
+    body: { token: lastPasswordToken(), newPassword: chosenPassword },
+  });
+
+  expect(await signInStatus(email, chosenPassword)).toBe(200);
+  expect(await signInStatus(email, typedPassword)).toBe(401);
+  expect(sent.map(({ subject }) => subject)).toEqual(['Finish setting up your account', 'Welcome']);
+  expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
+    emailVerified: true,
+    name: null,
+  });
+});
+
+test('asking again for the verification email sends an invited person the same link', async () => {
+  await createAccountSetupTemplate();
+  const email = `invited-resend-${Bun.randomUUIDv7()}@example.com`;
+  await createUser({ email, emailVerified: false });
+
+  expect(await auth.api.sendVerificationEmail({ body: { email } })).toEqual({ status: true });
+
+  expect(verificationRequestedHandler).not.toHaveBeenCalled();
+  expect(sent.map(({ subject }) => subject)).toEqual(['Finish setting up your account']);
+  expect(lastPasswordLink().pathname).toMatch(/^\/api\/auth\/reset-password\/[^/]+$/);
+});
+
+test.each([
+  { login: 'a password', providerId: 'credential', emailVerified: true },
+  { login: 'a password and an unverified email', providerId: 'credential', emailVerified: false },
+  { login: 'Google', providerId: 'google', emailVerified: true },
+])('signing up again with an email that has $login changes nothing and sends nothing', async ({
+  providerId,
+  emailVerified,
+}) => {
+  const email = `taken-${Bun.randomUUIDv7()}@example.com`;
+  const { entity: user } = await createUser({ email, emailVerified });
+  const { entity: account } = await createAccount({ providerId }, { user });
+  const typedPassword = 'synthetic-typed-by-a-stranger';
+
+  await auth.api.signUpEmail({ body: { name: 'Stranger', email, password: typedPassword } });
+
+  expect(sent).toHaveLength(0);
+  expect(await db.account.findMany({ where: { userId: user.id } })).toEqual([account]);
+  expect(await signInStatus(email, typedPassword)).toBe(401);
+});
+
+test('the sign-up answer never tells whether an email is known', async () => {
+  await createAccountSetupTemplate();
+  await createVerificationTemplate();
+  const { entity: member } = await createUser({
+    email: `member-${Bun.randomUUIDv7()}@example.com`,
+  });
+  await createAccount({}, { user: member });
+  const { entity: invited } = await createUser({
+    email: `invited-${Bun.randomUUIDv7()}@example.com`,
+    emailVerified: false,
+  });
+  const unknownEmail = `unknown-${Bun.randomUUIDv7()}@example.com`;
+
+  const answers = await Promise.all(
+    [member.email, invited.email, unknownEmail].map(async (email) => {
+      const { token, user } = await auth.api.signUpEmail({
+        body: { name: 'Someone', email, password: 'synthetic-same-answer' },
+      });
+      return { token, fields: Object.keys(user).sort(), emailVerified: user.emailVerified };
+    }),
+  );
+
+  expect(answers[0]).toEqual(answers[2]);
+  expect(answers[1]).toEqual(answers[2]);
+});
+
+test('a reset link proves the inbox, so an unverified account is verified by it once', async () => {
+  await createPasswordResetTemplate();
+  await createVerificationTemplate();
+  await createWelcomeTemplate();
+  const email = `unverified-reset-${Bun.randomUUIDv7()}@example.com`;
+  await auth.api.signUpEmail({
+    body: { name: 'Unverified', email, password: 'synthetic-original-password' },
+  });
+
+  for (const newPassword of ['synthetic-second-password', 'synthetic-third-password']) {
+    await auth.api.requestPasswordReset({ body: { email } });
+    await auth.api.resetPassword({ body: { token: lastPasswordToken(), newPassword } });
+    expect(await signInStatus(email, newPassword)).toBe(200);
+  }
+
+  expect(sent.filter(({ subject }) => subject === 'Welcome')).toHaveLength(1);
 });

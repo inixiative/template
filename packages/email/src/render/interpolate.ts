@@ -12,7 +12,7 @@ import {
 } from '@template/email/render/evaluateTemplate';
 import type { SystemTokenName } from '@template/email/render/systemTokens';
 import { type EmailLens, narrowVariables } from '@template/email/rules/emailLens';
-import { escape as escapeHtml } from 'es-toolkit';
+import { escape as escapeHtml, upperFirst } from 'es-toolkit';
 
 export type Variables = Partial<Record<ScopeRoot, Record<string, unknown>>>;
 
@@ -25,6 +25,8 @@ export type InterpolateOptions = {
 
 const SYSTEM_TOKEN_PATTERN = /\{\{system\.([a-zA-Z0-9_-]+)\}\}/g;
 
+const platformName = () => upperFirst(process.env.PROJECT_NAME ?? 'Template');
+
 const DATE_FORMAT = { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' } as const;
 
 const SYSTEM_TOKEN_RESOLVERS: Record<SystemTokenName, (now: Date, locale?: string) => string> = {
@@ -36,14 +38,14 @@ const SYSTEM_TOKEN_RESOLVERS: Record<SystemTokenName, (now: Date, locale?: strin
     }
   },
   year: (now) => String(now.getUTCFullYear()),
-  platformName: () => process.env.PROJECT_NAME ?? 'Template',
+  platformName,
   webUrl: () => process.env.WEB_URL ?? '',
 };
 
 const reservedSystemValues = (now: Date): Record<SystemTokenName, unknown> => ({
   now,
   year: now.getUTCFullYear(),
-  platformName: process.env.PROJECT_NAME ?? 'Template',
+  platformName: platformName(),
   webUrl: process.env.WEB_URL ?? '',
 });
 

@@ -3,6 +3,7 @@ import { interpolate } from '@template/email/render/interpolate';
 import { EACH_MAX_DEPTH, EACH_MAX_ELEMENTS } from '@template/email/render/limits';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
 import { defaultEmailLens, emailLens } from '@template/email/rules/emailLens';
+import { withEnv } from '@template/shared/utils';
 
 describe('interpolate', () => {
   describe('variable substitution', () => {
@@ -172,18 +173,18 @@ describe('interpolate', () => {
       }
     });
 
-    it('resolves the platform name and web URL, which belong to the platform, not the sender', () => {
-      const result = interpolate(
-        '{{system.platformName}} {{system.webUrl}}',
-        {
-          sender: { platformName: 'NOT_THIS' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
+    it('resolves the platform name, capitalized, and web URL, which belong to the platform, not the sender', async () => {
+      const result = await withEnv(
+        { PROJECT_NAME: 'kingdom', WEB_URL: 'https://web.example.test' },
+        () =>
+          interpolate(
+            '{{system.platformName}} {{system.webUrl}}',
+            { sender: { platformName: 'NOT_THIS' } },
+            undefined,
+            { lens: defaultEmailLens },
+          ),
       );
-      expect(result).toBe(
-        `${process.env.PROJECT_NAME ?? 'Template'} ${process.env.WEB_URL ?? ''}`.trim(),
-      );
+      expect(result).toBe('Kingdom https://web.example.test');
     });
 
     it('is not overridable by a caller-supplied system bucket', () => {

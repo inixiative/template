@@ -82,12 +82,13 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     resetPasswordTokenExpiresIn: 60 * 60,
+    onExistingUserSignUp: /* a user with no login gets the account setup link */,
     sendResetPassword: async ({ user, url }) =>
-      emitAppEvent('user.passwordResetRequested', { userId: user.id, passwordResetUrl: url }),
-    onPasswordReset: async ({ user }) => rotateUserJwts(user.id),
+      emitAppEvent('user.passwordResetRequested', { userId: user.id, hasLogin: …, passwordResetUrl: url }),
+    onPasswordReset: /* rotateUserJwts, and verify the email if it was not verified */,
   },
   emailVerification: {
-    sendVerificationEmail: async ({ user, url }) =>
+    sendVerificationEmail: /* the account setup link for a user with no login, otherwise */
       emitAppEvent('user.verificationRequested', { userId: user.id, verificationUrl: url }),
     afterEmailVerification: async (user) => emitAppEvent('user.emailVerified', { userId: user.id }),
   },
@@ -122,10 +123,15 @@ The plugin list lives in `apps/api/src/lib/auth/authPlugins.ts`. Its order matte
 - **Why the signing keys use the template field encryption:** one scheme for secrets at rest, rotated by the existing `rotateEncryptionKeys` job, instead of a second scheme keyed off `BETTER_AUTH_SECRET`.
 - **Why 30 days and no refresh token:** revocation is the control, not short expiry. A refresh token would be a second long-lived credential to store, rotate and revoke; incrementing `User.jwtVersion` already ends every JWT a user holds.
 - **Email verification is required** for email/password sign-up; the verification email goes out through the `user.verificationRequested` app event. Verifying does not sign the user in; they sign in afterwards.
-- **Password reset** goes out through the `user.passwordResetRequested` app event (`password-reset` template). The link is BetterAuth's own `url`, `<API>/api/auth/reset-password/<token>?callbackURL=<reset page URL>`: the requesting app passes its reset page URL (its own origin + `/resetPassword`, BetterAuth's `redirectTo`, checked against `trustedOrigins`), and BetterAuth redirects the click to `<reset page URL>?token=<token>`, or `?error=INVALID_TOKEN` when the token is used or expired. That page posts the token and the new password to `/api/auth/reset-password`. So each app's users land back on the app they asked from. The token is valid one hour and single use and lives in Redis (`secondaryStorage`). `passwordResetUrl` is in `SENSITIVE_FIELD_NAMES`, so the recorded app event stores `[MASKED]`; the `CommunicationLog` row (`variables`, `evaluatedMjml`) and the email jobs' data still hold the link in plaintext, as they do the verification link. An unknown address sends nothing.
+- **Password reset** goes out through the `user.passwordResetRequested` app event (`password-reset` template, or `account-setup` for a user with no login yet). The link is BetterAuth's own `url`, `<API>/api/auth/reset-password/<token>?callbackURL=<reset page URL>`: the requesting app passes its reset page URL (its own origin + `/resetPassword`, BetterAuth's `redirectTo`, checked against `trustedOrigins`), and BetterAuth redirects the click to `<reset page URL>?token=<token>`, or `?error=INVALID_TOKEN` when the token is used or expired. That page posts the token and the new password to `/api/auth/reset-password`. So each app's users land back on the app they asked from. The token is valid one hour and single use and lives in Redis (`secondaryStorage`). `passwordResetUrl` is in `SENSITIVE_FIELD_NAMES`, so the recorded app event stores `[MASKED]`; the `CommunicationLog` row (`variables`, `evaluatedMjml`) and the email jobs' data still hold the link in plaintext, as they do the verification link. An unknown address sends nothing.
+- **An invited person who signs up** already has a `User` (`findUserOrCreateGuest` made it) and no login, meaning no `Account` row (`fetchUserHasLogin`). BetterAuth treats the email as taken and creates nothing, so:
+  - *Email and password:* `onExistingUserSignUp` sends the account setup link (`sendAccountSetupLink`): a password reset link in the `account-setup` email. Asking for the verification email again sends the same link. **The password typed at sign-up is never saved**, because anyone can type an invited person's email, and the invitation is already waiting on that user. The link always points at `WEB_URL`; nothing in it comes from the request.
+  - *Google:* BetterAuth never links a provider to a user whose email is unverified (`account_not_linked`), and we keep that rule. The login page tells the person to choose a password from their inbox first (`/forgotPassword`); that verifies the email, and Google links on the next try.
+  - Someone who already has a login gets nothing, and the sign-up page answers the same in every case.
+- **A reset link proves the inbox**, so using one also verifies the email (`markUserEmailVerified`). Without that, an invited person would choose a password and still be refused at login.
 - **Reset pages (web, admin and superadmin):** `/forgotPassword` asks for the address and always gives the same "check your email" answer, so it never reveals whether an account exists. `/resetPassword?token=…` sets the new password, then sends the user to `/login`; `?error=INVALID_TOKEN` or no token shows the invalid-link notice with a way to ask for a new one. Every app's login form links to `/forgotPassword`. Superadmin resets and does two-factor like the other apps.
 - **BetterAuth's writes run our hooks.** The adapter gets `dbAcceptingCreateManyAndUpdateMany` ([HOOKS.md](HOOKS.md#libraries-that-call-createmany-or-updatemany)), so its `updateMany` on the credential `Account` during a password reset runs our hooks instead of being blocked.
-- **Welcome email** (`welcome` template) is sent only by `user.emailVerified`, once the address is known to be real: BetterAuth's `afterEmailVerification` for email/password sign-ups and guests who later verify, and `databaseHooks.user.create.after` for accounts created already verified (Google). `user.created` fires only for guests (`findOrCreateGuest`) and sends no email. `/change-email` is disabled; enabling it needs its own event, because BetterAuth calls `afterEmailVerification` again on an email change.
+- **Welcome email** (`welcome` template) is sent only by `user.emailVerified`, once the address is known to be real: BetterAuth's `afterEmailVerification` for email/password sign-ups, `markUserEmailVerified` for invited people (guests) and anyone whose reset link verifies them, and `databaseHooks.user.create.after` for accounts created already verified (Google). `user.created` fires only for guests (`findUserOrCreateGuest`) and sends no email. `/change-email` is disabled; enabling it needs its own event, because BetterAuth calls `afterEmailVerification` again on an email change.
 
 ### jwtHandoffPlugin
 

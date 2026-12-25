@@ -10,9 +10,12 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emitAppEvent } from '#/appEvents/emit';
 import { authPlugins } from '#/lib/auth/authPlugins';
+import { fetchUserHasLogin } from '#/lib/auth/queries/fetchUserHasLogin';
 import { incrementSecondaryStorageKey } from '#/lib/auth/queries/incrementSecondaryStorageKey';
+import { sendAccountSetupLink } from '#/lib/auth/sendAccountSetupLink';
 import { clientIpHeader } from '#/lib/clientAddress';
 import { allowedCorsOrigins } from '#/middleware/corsMiddleware';
+import { markUserEmailVerified } from '#/modules/user/services/markUserEmailVerified';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
 
 const trustedClientIpHeader = clientIpHeader();
@@ -31,14 +34,26 @@ export const auth = betterAuth({
     minPasswordLength: passwordLength.min,
     maxPasswordLength: passwordLength.max,
     resetPasswordTokenExpiresIn: 60 * 60,
-    sendResetPassword: async ({ user, url }) => {
-      await emitAppEvent('user.passwordResetRequested', { userId: user.id, passwordResetUrl: url });
+    // why: anyone can type an invited person's email, so the typed password is dropped and the inbox owner chooses one.
+    onExistingUserSignUp: async ({ user }) => {
+      if (!(await fetchUserHasLogin(user.id))) await sendAccountSetupLink(user.email);
     },
-    onPasswordReset: async ({ user }) => rotateUserJwts(user.id),
+    sendResetPassword: async ({ user, url }) => {
+      await emitAppEvent('user.passwordResetRequested', {
+        userId: user.id,
+        hasLogin: await fetchUserHasLogin(user.id),
+        passwordResetUrl: url,
+      });
+    },
+    onPasswordReset: async ({ user }) => {
+      await rotateUserJwts(user.id);
+      if (!user.emailVerified) await markUserEmailVerified(user.id);
+    },
   },
 
   emailVerification: {
-    sendVerificationEmail: async ({ user, url }: { user: { id: string }; url: string }) => {
+    sendVerificationEmail: async ({ user, url }) => {
+      if (!(await fetchUserHasLogin(user.id))) return sendAccountSetupLink(user.email);
       await emitAppEvent('user.verificationRequested', { userId: user.id, verificationUrl: url });
     },
     afterEmailVerification: async (user) => {

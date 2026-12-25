@@ -8,13 +8,14 @@ import { makeAppEvent } from '#/appEvents/makeAppEvent';
 
 export type UserPasswordResetRequestedPayload = {
   userId: string;
+  hasLogin: boolean;
   passwordResetUrl: string;
 };
 
 export const userPasswordResetRequested = makeAppEvent<UserPasswordResetRequestedPayload>({
   email: (data) => [
     {
-      template: 'password-reset',
+      template: data.hasLogin ? 'password-reset' : 'account-setup',
       data: { userId: data.userId, passwordResetUrl: data.passwordResetUrl },
     },
   ],

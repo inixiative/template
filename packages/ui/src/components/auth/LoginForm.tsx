@@ -46,6 +46,11 @@ export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormPro
       return {
         message: 'This verification link is invalid or has expired. Log in to request a new one.',
       };
+    if (search.error === 'account_not_linked')
+      return {
+        message:
+          'You can’t log in that way yet. Choose “Forgot password?” and we’ll email you a link to set a password. After that, both ways work.',
+      };
     return describeError(search.error, 'Log in failed. Please try again.');
   });
   const [isLoading, setIsLoading] = useState(false);

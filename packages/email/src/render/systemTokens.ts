@@ -25,7 +25,7 @@ export const SYSTEM_TOKENS = [
   { name: 'now', kind: 'DateTime' },
   /** The current year — a copyright line, mostly. */
   { name: 'year', kind: 'Int' },
-  /** The platform's name (`PROJECT_NAME`). */
+  /** The platform's name (`PROJECT_NAME`, starting with a capital letter). */
   { name: 'platformName', kind: 'String' },
   /** The web app's base URL (`WEB_URL`), for links. */
   { name: 'webUrl', kind: 'String' },
