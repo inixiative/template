@@ -1,6 +1,6 @@
 /**
  * @atlas
- * @kind types
+ * @kind type
  * @partOf primitive:ui
  * @uses none
  */

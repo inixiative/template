@@ -20,6 +20,7 @@ import {
 import {
   ActionButtonsSkeleton,
   Button,
+  Confirmation,
   Page,
   Skeleton,
   SkeletonText,
@@ -139,6 +140,14 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
               size="sm"
               aria-label="Remove member"
               onClick={() => deleteMutation.mutate({ path: { id: member.id } })}
+              confirmation={
+                <Confirmation
+                  title={`Remove ${orgUser.name ?? orgUser.email}?`}
+                  description="They lose access to this organization and its spaces."
+                  confirmLabel="Remove member"
+                  variant="destructive"
+                />
+              }
               show={canActOnRecordIfPresent(
                 permissions,
                 'organizationUser',
