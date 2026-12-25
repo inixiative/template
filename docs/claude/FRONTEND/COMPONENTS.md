@@ -196,17 +196,17 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 | is refreshing, or a refresh failed | the loaded content stays; a failure shows a toast |
 | loaded, and the children crash | the same `ErrorCard`, in the same space |
 
-- **What can always render stays outside.** Titles, buttons, search fields and unsaved text go around the `Skeleton`, not in it, so they work while the data loads and survive a failure: `Card` and `CardHeader` outside, `Skeleton` inside `CardContent`. The exception is a section that cannot exist without its record, such as a project's settings; it goes in whole, and its card headers stay readable.
+- **What can always render stays outside.** Titles, buttons, search fields and unsaved text go around the `Skeleton`, not in it, so they work while the data loads and survive a failure: `Card` and `CardHeader` outside, `Skeleton` inside `CardContent`; a select's search box outside, `Skeleton` around its options ([`wrapList`](#select-and-searchableselect)). The exception is a section that cannot exist without its record, such as a project's settings; it goes in whole, and its card headers stay readable.
 - **`undefined` means loading, `[]` means empty.** Pass the data on as it comes (`data={tokens?.data}`). `?? []` tells `Table` and `List` that there are no rows, so they draw the wrong shape.
 - **One `Skeleton` per part of the page.** Two parts that need the same read each take their own: they share one request, and recover together.
 - **Nest `Skeleton`s when one part of the page needs several reads.** That part stays a skeleton until all of them land, and every read starts at once. If an inner read fails first, its "Try again" works once the outer one has landed.
 - **Never hand it a disabled read on its own.** It would be a skeleton forever. The one allowed case is a nested read held back until the outer `Skeleton` has loaded, as the settings card does.
 - **Text that must stay readable while it loads** goes in a `label`, `th`, `dt`, `legend` or `CardHeader`, as the provider names on `IntegrationsPage` do in a `dt`. Everything else in a skeleton is blank.
 - **`useLoadedData(query)`** gives a title or badge outside the wrapper what the `Skeleton` on the same page loaded. It never fetches. `useLoadedIntegrations` does the same for the integration lists of several owners.
-- **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check, a select whose search box has to keep working while results load.
+- **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check.
 - **Saving is not its job.** While a save runs the reader keeps seeing what they typed, so the button that saves shows it.
 
-**The error says what to do.** `describeGuidance` (`lib/describeGuidance.ts`) puts the API's `guidance` ([ERRORS.md](../ERRORS.md)) into words, and both `ErrorCard` and the error toast use it: a sign-in that ended gets a "Login" button, a missing permission says to contact an administrator, and a step that needs two-factor gets "Verify 2FA".
+**The error says what to do.** `describeGuidance` (`lib/describeGuidance.ts`) puts the API's `guidance` ([ERRORS.md](../ERRORS.md)) into words, and both `ErrorCard` and the error toast use it: a sign-in that ended gets a "Login" button, a missing permission says to contact an administrator, and a step that needs two-factor gets "Verify 2FA". `ErrorCard` sizes itself to the space it is given: below 28rem, as in a select's popover, it has a smaller title and its buttons go under the text.
 
 **Nothing changes shape when data lands.** A page draws a skeleton itself only where a section cannot render without its data: `CardContentSkeleton` for the body of a card, `CardSkeleton` for a whole one. "Skeleton" is the one word for this ([NAMING.md](../NAMING.md#components)).
 
@@ -258,32 +258,37 @@ Ariakit menu: `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` (`ali
 
 `Select` takes `options`, `value`, `onChange(value)`. `placeholder` shows a disabled first option while nothing is chosen.
 
-`SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API, in a hook ([Loading states](#loading-states)), and pass the results back as `options`. The selected label stays visible after the results change. From the first keystroke until the results arrive the popover shows `loadingText` instead of options, because Enter picks the first option and must never pick one from the previous search.
+`SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API and pass the results back as `options`. The selected label stays visible after the results change.
 
-`statusText` is one line under the options, or in place of `emptyText` when there are none: how many more match than are shown, or why the list could not be loaded.
+`options` is `undefined` while they load, and the list draws skeleton rows. It does the same from the first keystroke until that search is requested: typing highlights the first option for Enter, which must never be one from the previous search. Enter does nothing while no option is highlighted. Clearing the search, or closing the popover, asks for the unsearched list at once.
+
+`wrapList` receives the list, without the search box, and returns it wrapped: put the `Skeleton` that reads the options there. The read starts when the popover opens.
+
+`selectedOptions` names selected values, such as a saved one before the popover has been opened. With `multiple`, those that `options` does not hold are listed above it, outside `wrapList`, so they can be deselected while it loads or after it fails.
+
+`statusText` is one line under the options, or in place of `emptyText` when there are none, such as how many more match than are shown.
 
 An option may carry an `icon` (text, such as an emoji, drawn before the label) and a `group`; options are listed under their group's heading, in the order the groups first appear. With `multiple`, `value` is an array and `onChange` receives the array.
 
 ```typescript
-export const useContactOptions = () => {
-  const [search, setSearch] = useState('');
-  const { data, isFetching } = useQuery({
-    queryKey: adminContactReadManyQueryKey({ query: { search } }),
-    queryFn: apiQuery(adminContactReadMany),
-  });
-  const contacts = data?.data ?? [];
-  return {
-    options: contacts.map(({ id, valueKey }) => ({ value: id, label: valueKey ?? id })),
-    onSearch: setSearch,
-    isLoading: isFetching,
-  };
+const [search, setSearch] = useState('');
+const contactsQuery = {
+  queryKey: adminContactReadManyQueryKey({ query: { search } }),
+  queryFn: apiQuery(adminContactReadMany<true>),
 };
+const contacts = useLoadedData(contactsQuery);
 
 <SearchableSelect
-  {...useContactOptions()}
   aria-label="Recipient"
+  options={contacts?.data.map(({ id, valueKey }) => ({ value: id, label: valueKey ?? id }))}
   value={contactId}
   onChange={setContactId}
+  onSearch={setSearch}
+  wrapList={(list) => (
+    <Skeleton query={contactsQuery} errorMessage="Contacts could not be loaded.">
+      {() => list}
+    </Skeleton>
+  )}
   placeholder="Choose a person"
 />
 ```
@@ -303,8 +308,8 @@ export const useContactOptions = () => {
 
 - `party="customer"` lists who the context provides for (`/customers`); `party="provider"` lists whose customer it is (`/providers`). With `multiple`, `value` is an array.
 - People, organizations and spaces are listed under their own headings. A person shows name and email, a space its own name and its organization's; all of them are searchable.
-- One page of results is shown, with a line saying how many match in total. There is no paging: searching is how the rest are found.
-- A selected value outside the list is read by id (`GET /customerRelationship/:id`, several in one batch) for its label, because [the lists do not search ids](../API_ROUTES.md#search--filtering). Until the list first answers, every selected value is read this way alongside it, so a saved value gets its label one round trip sooner. Nothing is read by id during a search.
+- The list is read when the select is opened, in a `Skeleton` that leaves the search box outside. One page of results is shown, with a line saying how many match in total. There is no paging: searching is how the rest are found.
+- A selected value outside the list is read by id (`GET /customerRelationship/:id`, several in one batch) for its label, because [the lists do not search ids](../API_ROUTES.md#search--filtering). Until the list has been read, every selected value is read this way, so a saved value has its label before anyone opens the select. With `multiple` these are listed first, above the results. Nothing is read by id, or listed there, during a search.
 - A selected value always stays in `value` until someone deselects it. One that was deleted or is not readable shows as "Unavailable customer"; one whose read failed for another reason shows as "Could not load customer". A refused read is an answer, so it is not sent again; a failed one is.
 - Deleting a customer keeps its relationships, so `/customers` still returns them, without a customer. The select does not offer those.
 
