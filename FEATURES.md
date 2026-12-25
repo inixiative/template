@@ -472,7 +472,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 ## Customer Management
 
 - ✅ `CustomerRelationship` models a customer/provider pair, with User, Organization and Space branches on both axes. Segments operate on these relationships.
-- ✅ Both sides are listed for the signed-in user, an organization and a space: `/customers` (who they provide for) and `/providers` (whose customer they are), under `/me`, `/organization/:id` and `/space/:id`. Search covers names and emails.
+- ✅ Both sides are listed for the signed-in user, an organization and a space: `/customers` (who they provide for) and `/providers` (whose customer they are), under `/me`, `/organization/:id` and `/space/:id`. Search covers names and emails, and a space's organization. `GET /customerRelationship/:id` reads one relationship with both parties, for whoever may read either of them.
+- ✅ `CustomerRelationshipSelect` finds a customer or provider in any form, one or several at a time ([COMPONENTS.md](docs/claude/FRONTEND/COMPONENTS.md#customerrelationshipselect)).
 - 🟡 Relationship-management UI remains work in progress.
 
 ---

@@ -41,6 +41,11 @@ export const customerRelationshipAsProviderSchema = CustomerRelationshipScalarSc
   ...customerSchema,
 });
 
+export const customerRelationshipReadResponseSchema = CustomerRelationshipScalarSchema.extend({
+  ...customerSchema,
+  ...providerSchema,
+});
+
 export const customerListFilterLens: LensNarrowing = {
   parent: lensFor('CustomerRelationship'),
   root: {
@@ -48,7 +53,10 @@ export const customerListFilterLens: LensNarrowing = {
     relations: {
       customerUser: { picks: ['name', 'email'] },
       customerOrganization: { picks: ['name'] },
-      customerSpace: { picks: ['name'] },
+      customerSpace: {
+        picks: ['name'],
+        relations: { organization: { picks: ['name'] } },
+      },
     },
   },
 };
@@ -60,7 +68,10 @@ export const providerListFilterLens: LensNarrowing = {
     relations: {
       providerUser: { picks: ['name', 'email'] },
       providerOrganization: { picks: ['name'] },
-      providerSpace: { picks: ['name'] },
+      providerSpace: {
+        picks: ['name'],
+        relations: { organization: { picks: ['name'] } },
+      },
     },
   },
 };

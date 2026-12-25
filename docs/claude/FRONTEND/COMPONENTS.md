@@ -16,6 +16,7 @@
   - [Loading states](#loading-states)
   - [DropdownMenu](#dropdownmenu)
   - [Select and SearchableSelect](#select-and-searchableselect)
+  - [CustomerRelationshipSelect](#customerrelationshipselect)
   - [RuleBuilder](#rulebuilder)
   - [Others](#others)
 - [Settings](#settings)
@@ -37,6 +38,7 @@ Components are organized by **domain** (not technical type):
 ```
 packages/ui/src/components/
 ├── auth/              # Login/SignUp/ForgotPassword/ResetPassword forms, AuthPageShell, AuthCard, NewPasswordFields, AuthNoticeCard
+├── customerRelationships/ # CustomerRelationshipSelect
 ├── flows/             # FlowBanner (see FLOWS.md)
 ├── inquiries/         # InquirySourceControls, InquiryTargetControls
 ├── layout/            # AppShell, Sidebar, TenantContextSelector, Header, Breadcrumbs, Modal, drawers
@@ -231,7 +233,9 @@ Ariakit menu: `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` (`ali
 
 `Select` takes `options`, `value`, `onChange(value)`. `placeholder` shows a disabled first option while nothing is chosen.
 
-`SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API and pass the results back as `options`. The selected label stays visible after the results change.
+`SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API and pass the results back as `options`. The selected label stays visible after the results change. From the first keystroke until the results arrive the popover shows `loadingText` instead of options, because Enter picks the first option and must never pick one from the previous search.
+
+`statusText` is one line under the options, or in place of `emptyText` when there are none: how many more match than are shown, or why the list could not be loaded.
 
 An option may carry an `icon` (text, such as an emoji, drawn before the label) and a `group`; options are listed under their group's heading, in the order the groups first appear. With `multiple`, `value` is an array and `onChange` receives the array.
 
@@ -252,6 +256,25 @@ const { data, isFetching } = useQuery({
   placeholder="Choose a person"
 />
 ```
+
+### CustomerRelationshipSelect
+
+`CustomerRelationshipSelect` (`components/customerRelationships`) finds an existing customer or provider of the current context (you, your organization or your space). Its value is the `CustomerRelationship` id, the id segments work with.
+
+```tsx
+<CustomerRelationshipSelect
+  aria-label="Customer"
+  side="customer"
+  value={customerRelationshipId}
+  onChange={setCustomerRelationshipId}
+/>
+```
+
+- `side="customer"` lists who the context provides for (`/customers`); `side="provider"` lists whose customer it is (`/providers`). With `multiple`, `value` is an array.
+- People, organizations and spaces are listed under their own headings. A person shows name and email, a space its own name and its organization's; all of them are searchable.
+- One page of results is shown, with a line saying how many match in total. There is no paging: searching is how the rest are found.
+- A saved value outside the results is read by id (`GET /customerRelationship/:id`, several in one batch) for its label. One that is deleted or not readable stays in `value` and shows as "Unavailable customer", so it can be seen and unticked.
+- `id` is left out of the list lenses because simple search matches part of any string a lens exposes, ids included. That is why saved values have their own read.
 
 ### RuleBuilder
 
