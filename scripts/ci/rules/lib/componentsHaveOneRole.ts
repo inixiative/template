@@ -5,8 +5,9 @@
  *
  * A front-end component's `@kind` has `component` and exactly one of `componentPrimitive`,
  * `componentSection` and `componentShell` (docs/claude/FRONTEND/COMPONENTS.md, Component roles).
- * A page's is `page` alone. A `.tsx` in a `components` folder is a component and one in
- * packages/ui/src/pages is a page, whatever its header says; elsewhere the header decides.
+ * A page's is `page` alone. The folder decides first: a `.tsx` in `components` or `typeComponents`
+ * is a component, and one in packages/ui/src/pages or an app's `routes` is a page. Elsewhere the
+ * header decides.
  *
  * Out of scope: tests.
  */
@@ -21,8 +22,8 @@ import {
 } from './ciRuleRunner';
 
 const FRONT_END = /^(packages\/ui\/src|apps\/[^/]+\/app)\//;
-const COMPONENT_FILE = /\/components\/.*\.tsx$/;
-const PAGE_FILE = /^packages\/ui\/src\/pages\/.*\.tsx$/;
+const COMPONENT_FILE = /\/(components|typeComponents)\/.*\.tsx$/;
+const PAGE_FILE = /^(packages\/ui\/src\/pages|apps\/[^/]+\/app\/routes)\/.*\.tsx$/;
 const ROLES = new Set(['componentPrimitive', 'componentSection', 'componentShell']);
 
 const violations: Violation[] = [];
@@ -31,13 +32,13 @@ for (const file of listFiles(['apps', 'packages/ui/src'], /\.tsx?$/)) {
   if (!FRONT_END.test(file) || isTestFile(file)) continue;
   const source = fetchSource(file);
   const kinds = parseAtlasBlock(source, COMMENT_STYLES.c)?.kind ?? [];
-  const found = kinds.length > 0 ? `\`${kinds.join(', ')}\`` : 'no `@kind`';
+  const found = kinds.join(', ') || 'none';
   const report = (expected: string) =>
     violations.push({
       file,
       line: lineAt(source, source.indexOf('@kind')),
-      key: kinds.join(','),
-      detail: `${expected}, found ${found}`,
+      key: found,
+      detail: `${expected}, found \`${found}\``,
     });
 
   if (PAGE_FILE.test(file) || kinds.includes('page')) {

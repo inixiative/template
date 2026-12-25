@@ -199,7 +199,8 @@ bunx atlas stamp --overwrite       # resync derivable axes to current rules
 - **Additive (default):** fills only what's absent; never modifies an existing
   tag; **never** touches `@uses`.
 - **Overwrite:** resyncs the derivable axes (`@kind`/`@partOf`) to the rules;
-  still never overwrites curated `@uses`.
+  still never overwrites curated `@uses`. It also drops component roles picked by
+  hand: only `components/primitives/` has a rule for its role, so review the diff.
 
 Stamp fills the derivable `@kind`/`@partOf` from `.atlas/config.ts`; you curate
 `@uses` by hand. If a capture resolves to no concept, stamp leaves the file

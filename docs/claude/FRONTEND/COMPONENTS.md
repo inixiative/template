@@ -69,10 +69,10 @@ Every component has exactly one of three roles, in the `@kind` line of its `@atl
 | Role | What it is | Examples |
 |------|------------|----------|
 | `componentPrimitive` | A building block. Its caller passes in what it shows, and it names no model, permission or signed-in person. It may use the UI package's own plumbing: confirmations, toasts, the active flow's next step, error guidance | `Button`, `Table`, `Modal`, `Page`, `Skeleton`, `RuleBuilder` |
-| `componentSection` | A part of a page that knows this app: a model, a feature, a permission, who is signed in | `ProjectDetailsCard`, `LoginForm`, `CreateTokenModal`, `ThemeSelector` |
+| `componentSection` | A part of a page that knows this app: a model, a feature, a permission, who is signed in, the app's name or its stored theme | `ProjectDetailsCard`, `LoginForm`, `CreateTokenModal`, `ThemeSelector` |
 | `componentShell` | The frame around the pages, drawn by a root or layout route, and what stands in for a page that cannot be shown (not found, access denied) | `AppShell`, `Sidebar`, `UserMenu`, `Toaster`, `ErrorBoundary`, `Unauthorized` |
 
-Ask in this order: is it drawn around the pages, or in place of one? Then it is the shell. Does it know anything about this app, such as a model, a feature, the stored theme or who is signed in? Then it is a section. Otherwise it is a primitive. The name and the look don't decide: a bare `Card` is a primitive, and a card that shows a project is a section. A page is not a component: a file in `pages/` or a route file is `@kind page` alone.
+Ask in this order: is it drawn around the pages, or in place of one? Then it is the shell. Does it know anything about this app? Then it is a section. Otherwise it is a primitive. The name and the look don't decide: a bare `Card` is a primitive, and a card that shows a project is a section. A page is not a component: a file in `pages/` or a route file is `@kind page` alone.
 
 The role says how far a change reaches and what the component may rely on. A change to a primitive can show on every page, a section's change stays in its part of a page, and the shell must keep working when a page fails. To list them: `bunx atlas query --kind componentPrimitive`.
 

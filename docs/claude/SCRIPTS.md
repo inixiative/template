@@ -326,8 +326,8 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 - Write payloads (`data`, `create`, `update`, `set`) and negated tombstone checks (`NOT: { deletedAt: null }`) are never flagged; cascade/scope internals that deliberately opt out go in `scripts/ci/no-manual-deleted-at-null/exempt.txt` as `<file>:<key>\t<reason>`
 
 **components-have-one-role.sh:**
-- Fails when a component in `packages/ui/src` or `apps/*/app` does not have `component` and exactly one of `componentPrimitive`, `componentSection`, `componentShell` in its `@kind` ([COMPONENTS.md § Component roles](./FRONTEND/COMPONENTS.md#component-roles)). A `.tsx` in a `components` folder is a component even without a header
-- Fails when a page is not `page` alone: a `.tsx` in `packages/ui/src/pages`, or any file tagged `page`. Tests are not scanned
+- Fails when a component in `packages/ui/src` or `apps/*/app` does not have `component` and exactly one of `componentPrimitive`, `componentSection`, `componentShell` in its `@kind` ([COMPONENTS.md § Component roles](./FRONTEND/COMPONENTS.md#component-roles)). A `.tsx` in a `components` or `typeComponents` folder is a component even without a header
+- Fails when a page is not `page` alone: a `.tsx` in `packages/ui/src/pages` or an app's `routes`, or any file tagged `page`. Tests are not scanned
 
 **pages-read-through-skeleton.sh:**
 - Fails when a page or component (`packages/ui/src/{pages,components}`, `apps/*/app`) uses a React Query reading hook (`useQuery`, `useQueries`, `useInfiniteQuery`, or a suspense version); wrap the data in `Skeleton` instead ([COMPONENTS.md § Loading states](./FRONTEND/COMPONENTS.md#loading-states))
