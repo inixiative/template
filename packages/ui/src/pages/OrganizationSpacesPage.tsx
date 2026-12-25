@@ -10,7 +10,7 @@ import {
   organizationReadManySpacesQueryKey,
 } from '@template/sdk';
 import { Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
-import { usePaginatedQuery } from '@template/ui/hooks';
+import { usePaginatedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { useAppStore } from '@template/ui/store';
 
@@ -24,7 +24,7 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
   const tenant = useAppStore((state) => state.tenant);
   const authSpaceUsers = useAppStore((state) => state.auth.spaceUsers);
 
-  const paginatedSpaces = usePaginatedQuery({
+  const paginatedSpaces = usePaginatedData({
     queryKey: organizationReadManySpacesQueryKey({ path: { id: organizationId } }),
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManySpaces>[0]) =>
       organizationReadManySpaces({ ...requestOptions, path: { id: organizationId } }),

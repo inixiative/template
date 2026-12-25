@@ -28,7 +28,7 @@ import { InviteUserModal } from '@template/ui/components/users/InviteUserModal';
 import {
   createOptimisticListTarget,
   useOptimisticMutation,
-  usePaginatedQuery,
+  usePaginatedData,
   useSectionOpen,
 } from '@template/ui/hooks';
 import { useCreateInquiryMutation } from '@template/ui/hooks/inquiry/useCreateInquiryMutation';
@@ -69,7 +69,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
   );
 
   const membersQueryKey = organizationReadManyUsersQueryKey({ path: { id: organizationId } });
-  const paginatedMembers = usePaginatedQuery({
+  const paginatedMembers = usePaginatedData({
     queryKey: membersQueryKey,
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManyUsers>[0]) =>
       organizationReadManyUsers({ ...requestOptions, path: { id: organizationId } }),

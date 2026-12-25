@@ -11,7 +11,6 @@
 - [Data Hooks](#data-hooks)
   - [Architecture](#architecture)
   - [queryCapabilitiesFromOpenApi](#querycapabilitiesfromopenapi)
-  - [usePaginatedQuery — One Page of a List](#usepaginatedquery--one-page-of-a-list)
   - [usePaginatedData — Page-Number Pagination](#usepaginateddata--page-number-pagination)
   - [useInfiniteData — Infinite Scroll](#useinfinitedata--infinite-scroll)
   - [Table and Pagination](#table-and-pagination)
@@ -151,12 +150,10 @@ queryCapabilitiesFromOpenApi(operationId)     → ListQueryCapabilities (searcha
     ↓
 useListSearchFilterAndOrderState(config)          → shared search/filter/sort state + filterQuery
     ↓
-usePaginatedData({ config })    → filters + page/pageSize + scroll restore + URL sync
-useInfiniteData({ config })     → filters + TanStack infinite query + scroll restore
+usePaginatedData(query, { config })    → filters + page/pageSize + scroll restore + URL sync
+useInfiniteData({ config })            → filters + TanStack infinite query + scroll restore
     ↓
 Table / Pagination / any renderer
-
-usePaginatedQuery(query)        → a list query, one page at a time (usePaginatedData underneath)
 ```
 
 Supporting hooks (used internally or standalone):
@@ -184,14 +181,14 @@ queryCapabilitiesFromOpenApi('operationId', {
 });
 ```
 
-### usePaginatedQuery — One Page of a List
+### usePaginatedData — Page-Number Pagination
 
-**Location:** `packages/ui/src/hooks/usePaginatedQuery.ts`
+**Location:** `packages/ui/src/hooks/usePaginatedData.ts`
 
-A list endpoint answers with 10 rows unless asked for more, so a page that reads one without paging hides the 11th row. Pass the list's query through this hook, and give its two results to `Skeleton` and `Table`:
+A list endpoint answers with 10 rows unless asked for more, so a page that reads one without paging hides the 11th row. Pass the list's query through this hook, and give `query` to `Skeleton` and `pagination` to `Table`:
 
 ```typescript
-const paginatedWebhooks = usePaginatedQuery(webhookContextQueries(context).readMany);
+const paginatedWebhooks = usePaginatedData(webhookContextQueries(context).readMany);
 
 <Skeleton query={paginatedWebhooks.query}>
   {(webhooks) => (
@@ -201,34 +198,30 @@ const paginatedWebhooks = usePaginatedQuery(webhookContextQueries(context).readM
 ```
 
 - `pagination` is undefined while the whole list is in view at 20 rows a page, so a short list shows no controls. They stay when the user picks a larger page, so the choice can be undone.
-- The current rows stay until the next page arrives. They are never carried over to another list, such as the next organization's.
+- The current rows stay until the next page arrives. They are never carried over to another list, such as the next organization's or another search.
 - A different list starts on page 1, and a page that no longer exists (its last row was removed) becomes the last one that does.
-- The page is kept in `history.state`, so going back returns to it. It is not in the URL: one page can hold several lists.
+- The page is kept in `history.state`, so going back returns to it. It is not in the URL unless asked: one page can hold several lists.
 - Optimistic targets and invalidation keep using the list's own `queryKey`, without a page.
 
-For a list with search, filters or sorting, use `usePaginatedData`.
-
-### usePaginatedData — Page-Number Pagination
+Search, filters and sorting go into the same query. `config` says which fields the search covers:
 
 ```typescript
-import { usePaginatedData } from '@template/ui/hooks';
+const organizations = usePaginatedData(
+  { queryKey: adminOrganizationReadManyQueryKey(), queryFn: apiQuery(adminOrganizationReadMany) },
+  {
+    config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
+    sectionId: 'orgs',    // scroll restore + section hash
+    shareableUrl: true,   // ?page=3&search=acme in URL
+  },
+);
 
-const data = usePaginatedData({
-  config: queryCapabilitiesFromOpenApi('adminOrganizationReadMany'),
-  sectionId: 'orgs',          // scroll restore + section hash
-  shareableUrl: true,          // ?page=3&search=acme in URL
-});
-
-<Table
-  columns={columns}
-  data={items}
-  keyExtractor={(o) => o.id}
-  pagination={data.paginationProps(total)}
-  {...data.layoutProps}
-/>
+<Input value={organizations.search} onChange={(event) => organizations.setSearch(event.target.value)} />
+<Skeleton query={organizations.query}>
+  {(page) => <Table … pagination={organizations.pagination} {...organizations.layoutProps} />}
+</Skeleton>
 ```
 
-Options: `config`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `query`, `paginationProps(total, pageSizeOptions?)`, `layoutProps`, `sectionId`, `scrollRef`.
+Options: `config?`, `sectionId?`, `shareableUrl?`, `scrollRestore?`, `defaultPageSize?`. Returns: `query`, `pagination`, `search`, `filters`, `orderBy`, `page`, `pageSize`, `setSearch`, `setFilter`, `toggleOrderBy`, `setPage`, `setPageSize`, `reset`, `layoutProps`, `sectionId`, `scrollRef`.
 
 ### useInfiniteData — Infinite Scroll
 
@@ -346,7 +339,7 @@ An IntersectionObserver reports a change only, so a sentinel that stays in view 
 | scroll position | `history.state` per `scroll:{id}` | Back/forward nav |
 | section hash | URL `#hash` | Deep linking |
 
-`history.state` is per history entry. Multiple data views on one page each get independent keys (`data:usersTable`, `scroll:usersTable`, etc.).
+`history.state` is per history entry. Multiple data views on one page each get independent keys: `data:{list}` from the list's own query, `scroll:{sectionId}` from its section.
 
 ## Form Helpers
 
@@ -417,6 +410,6 @@ Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `quer
 - `packages/ui/src/lib/batch/{apiBatchQuery,fetchBatchResults,prefetchBatchQueries,usePrefetchBatchQueries}.ts`
 - `packages/ui/src/lib/masterData/{registry,useMasterData}.ts`
 - `packages/ui/src/hooks/useOptimisticMutation.ts`
-- `packages/ui/src/hooks/{useListSearchFilterAndOrderState,usePaginatedData,usePaginatedQuery,useInfiniteData,useInfiniteDataQuery,useInfiniteScrollTrigger,useScrollState,useSectionHash}.ts`
+- `packages/ui/src/hooks/{useListSearchFilterAndOrderState,usePaginatedData,useInfiniteData,useInfiniteDataQuery,useInfiniteScrollTrigger,useScrollState,useSectionHash}.ts`
 - `packages/ui/src/hooks/{useDebounce,useValidateUniqueness}.ts`
 - `packages/ui/src/components/primitives/{Table,Pagination}.tsx`

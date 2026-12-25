@@ -26,7 +26,7 @@ import {
   createOptimisticListTarget,
   useHasTenantMembership,
   useOptimisticMutation,
-  usePaginatedQuery,
+  usePaginatedData,
   useSectionOpen,
 } from '@template/ui/hooks';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
@@ -59,7 +59,7 @@ const TokenSection = ({
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const tokenQueries = tokenContextQueries(context, ownership);
-  const paginatedTokens = usePaginatedQuery(tokenQueries.readMany);
+  const paginatedTokens = usePaginatedData(tokenQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: tokenQueries.delete.mutationFn,

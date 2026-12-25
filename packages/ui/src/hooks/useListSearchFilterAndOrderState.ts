@@ -26,14 +26,14 @@ export type ListSearchFilterAndOrderState = {
 };
 
 export const useListSearchFilterAndOrderState = (
-  config: ListQueryCapabilities,
+  config?: ListQueryCapabilities,
   onFiltersChange?: () => void,
   initialState?: ListSearchFilterAndOrderInitialState,
 ): ListSearchFilterAndOrderState => {
   const [search, setSearchRaw] = useState(initialState?.search ?? '');
   const [filters, setFilters] = useState<Record<string, FilterState>>({});
   const [orderBy, setOrderByState] = useState<Array<{ field: string; direction: 'asc' | 'desc' }>>(
-    initialState?.orderBy ?? config.defaultOrderBy ?? [],
+    initialState?.orderBy ?? config?.defaultOrderBy ?? [],
   );
 
   const setSearch = (s: string) => {
@@ -67,14 +67,14 @@ export const useListSearchFilterAndOrderState = (
   const reset = () => {
     setSearchRaw('');
     setFilters({});
-    setOrderByState(config.defaultOrderBy ?? []);
+    setOrderByState(config?.defaultOrderBy ?? []);
     onFiltersChange?.();
   };
 
-  const { searchableFields } = config;
+  const searchableFields = config?.searchableFields;
 
   const filterQuery = useMemo(
-    () => buildFilterQuery(search, searchableFields, filters, orderBy),
+    () => buildFilterQuery(search, searchableFields ?? [], filters, orderBy),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [search, searchableFields, filters, orderBy],
   );

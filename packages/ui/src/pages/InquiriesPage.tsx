@@ -13,7 +13,7 @@ import {
   InquiryTargetControls,
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
-import { usePaginatedQuery } from '@template/ui/hooks';
+import { usePaginatedData } from '@template/ui/hooks';
 import {
   receivedInquiryContextQueries,
   sentInquiryContextQueries,
@@ -62,7 +62,7 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
 
   const contextQueries =
     direction === 'sent' ? sentInquiryContextQueries : receivedInquiryContextQueries;
-  const paginatedInquiries = usePaginatedQuery(contextQueries(context, queryParams));
+  const paginatedInquiries = usePaginatedData(contextQueries(context, queryParams));
 
   // Derive page title: registry label for single-type filter, else prop title, else default
   const singleType = filters?.types?.length === 1 ? filters.types[0] : undefined;

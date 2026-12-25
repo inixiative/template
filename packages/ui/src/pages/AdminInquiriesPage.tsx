@@ -18,7 +18,7 @@ import {
   InquiryTargetControls,
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
-import { usePaginatedQuery } from '@template/ui/hooks';
+import { usePaginatedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
@@ -57,7 +57,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
   const hasSearchFields = !isEmptyObject(searchFields);
 
-  const paginatedInquiries = usePaginatedQuery(
+  const paginatedInquiries = usePaginatedData(
     inquiryQuery({
       // searchFields supported server-side for all fields; cast because generated type omits it
       queryKey: adminInquiryReadManyQueryKey(

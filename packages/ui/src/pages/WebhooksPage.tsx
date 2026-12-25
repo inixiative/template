@@ -24,7 +24,7 @@ import { CreateWebhookModal } from '@template/ui/components/settings/CreateWebho
 import {
   createOptimisticListTarget,
   useOptimisticMutation,
-  usePaginatedQuery,
+  usePaginatedData,
 } from '@template/ui/hooks';
 import { webhookContextQueries } from '@template/ui/lib/webhookContextQueries';
 import { useAppStore } from '@template/ui/store';
@@ -40,7 +40,7 @@ export const WebhooksPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const webhookQueries = webhookContextQueries(context);
-  const paginatedWebhooks = usePaginatedQuery(webhookQueries.readMany);
+  const paginatedWebhooks = usePaginatedData(webhookQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: webhookQueries.delete.mutationFn,

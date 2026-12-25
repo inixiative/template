@@ -28,7 +28,7 @@ import { CreateOrganizationModal } from '@template/ui/components/organizations/C
 import {
   createOptimisticListTarget,
   useOptimisticMutation,
-  usePaginatedQuery,
+  usePaginatedData,
 } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
@@ -53,7 +53,7 @@ export const OrganizationsPage = () => {
     [spaces],
   );
 
-  const paginatedOrganizations = usePaginatedQuery({
+  const paginatedOrganizations = usePaginatedData({
     queryKey: meReadManyOrganizationsQueryKey(),
     queryFn: apiQuery((requestOptions: Parameters<typeof meReadManyOrganizations>[0]) =>
       meReadManyOrganizations(requestOptions),

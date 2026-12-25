@@ -18,7 +18,7 @@ import {
   Pagination,
 } from '@template/ui/components/primitives';
 import { CreateProjectModal } from '@template/ui/components/projects/CreateProjectModal';
-import { useHasTenantMembership, usePaginatedQuery } from '@template/ui/hooks';
+import { useHasTenantMembership, usePaginatedData } from '@template/ui/hooks';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
@@ -54,7 +54,7 @@ const ProjectOwnerSection = ({
   const [createError, setCreateError] = useState<string | null>(null);
 
   const queries = useMemo(() => projectContextQueries(context, ownership), [context, ownership]);
-  const paginatedProjects = usePaginatedQuery(queries.readMany);
+  const paginatedProjects = usePaginatedData(queries.readMany);
 
   const canCreate = useMemo(() => {
     const ownerModel = queries.owner.ownerModel;

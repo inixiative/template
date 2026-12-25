@@ -5,7 +5,16 @@
  * @uses primitive:sdk
  */
 import { expect, it } from 'bun:test';
-import type { OrganizationReadManyUsersResponse } from '@template/sdk';
+import {
+  type OrganizationReadManyUsersResponse,
+  organizationReadManyUsers,
+  organizationReadManyUsersQueryKey,
+} from '@template/sdk';
+import { Pagination } from '@template/ui/components/primitives/Pagination';
+import { Skeleton } from '@template/ui/components/utility/Skeleton';
+import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
+import { apiQuery } from '@template/ui/lib/apiQuery';
+import { queryCapabilitiesFromOpenApi } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
@@ -20,12 +29,39 @@ type Answer = Response | Promise<Response>;
 
 const otherOrganizationId = 'other-organization';
 
+const SearchableMembers = ({ organizationId }: { organizationId: string }) => {
+  const { query, pagination, search, setSearch } = usePaginatedData(
+    {
+      queryKey: organizationReadManyUsersQueryKey({ path: { id: organizationId } }),
+      queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManyUsers>[0]) =>
+        organizationReadManyUsers(requestOptions),
+      ),
+    },
+    { config: queryCapabilitiesFromOpenApi('organizationReadManyUsers') },
+  );
+  return (
+    <>
+      <input
+        aria-label="Search members"
+        value={search}
+        onChange={({ target }) => setSearch(target.value)}
+      />
+      <Skeleton query={query}>
+        {(members) => members?.data?.map(({ id, name }) => <p key={id}>{name}</p>)}
+      </Skeleton>
+      {pagination && <Pagination {...pagination} />}
+    </>
+  );
+};
+
 const buildScenario = async (memberCount: number, otherMemberCount = 40) => {
   const actor = await buildActorInOrganization();
   const members = await Promise.all(
     range(1, memberCount + 1).map((number) => actor.buildOrganizationMember(`Member ${number}.`)),
   );
-  const answerPage = (rows: Member[], url: URL) => {
+  const answerPage = (members: Member[], url: URL) => {
+    const search = url.searchParams.get('search') ?? '';
+    const rows = members.filter(({ name }) => name?.includes(search));
     const page = Number(url.searchParams.get('page'));
     const pageSize = Number(url.searchParams.get('pageSize'));
     const data = rows.slice((page - 1) * pageSize, page * pageSize);
@@ -72,6 +108,7 @@ const buildScenario = async (memberCount: number, otherMemberCount = 40) => {
   return {
     switchingPage: <SwitchingPage />,
     membersPage: <OrganizationUsersPage organizationId={actor.organizationId} />,
+    searchableMembers: <SearchableMembers organizationId={actor.organizationId} />,
     run,
   };
 };
@@ -219,5 +256,19 @@ it('showing more rows keeps the choice in reach, and coming back opens the same 
     goTo('Toggle');
     goTo('Toggle');
     await screen.findByText('Showing 21–21 of 21');
+  });
+});
+
+it('a search starts on page 1 of what it finds, without the rows from before it', async () => {
+  const { searchableMembers, run } = await buildScenario(41);
+  await run(searchableMembers, async () => {
+    await screen.findByText('Showing 1–20 of 41');
+    goTo('Page 3');
+    await screen.findByText('Member 41.');
+    fireEvent.change(screen.getByLabelText('Search members'), { target: { value: 'Member 1' } });
+    expect(screen.queryByText('Member 41.')).toBeNull();
+    await screen.findByText('Member 19.');
+    expect(screen.queryByText('Member 2.')).toBeNull();
+    expect(screen.queryByText(/Showing/)).toBeNull();
   });
 });
