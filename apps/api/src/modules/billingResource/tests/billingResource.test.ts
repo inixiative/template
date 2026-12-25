@@ -255,7 +255,12 @@ describe('billing resources', () => {
     it('tells a reader who cannot see the account its status and where it came from, not which account', async () => {
       const account = await createAccount({ isDefault: true, status: BillingAccountStatus.active });
       const resolved = await resolve(memberApp, 'project', project.id);
-      expect(resolved).toMatchObject({ status: account.status, billingAccount: null });
+      expect(resolved).toMatchObject({
+        status: account.status,
+        source: 'ownerDefault',
+        resolvedFromModel: 'Organization',
+        billingAccount: null,
+      });
 
       const { entity: hiddenProject } = await createProject({
         ownerModel: ProjectOwnerModel.User,
