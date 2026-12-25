@@ -11,7 +11,7 @@ import {
   organizationProtectedQueryKey,
   organizationUpdate,
 } from '@template/sdk';
-import { Page, Skeleton } from '@template/ui/components';
+import { Page } from '@template/ui/components';
 import { ProfileFormCard } from '@template/ui/components/settings';
 import { createOptimisticRecordTarget, useOptimisticMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
@@ -41,18 +41,14 @@ export const OrganizationProfilePage = () => {
   return (
     <Page title="Profile" description="Your organization's name and slug">
       <div className="max-w-2xl space-y-6">
-        <Skeleton query={profileQuery}>
-          {(profile) => (
-            <ProfileFormCard
-              key={organizationId}
-              profile={profile?.data}
-              isSaving={updateMutation.isPending}
-              onSave={(body, options) =>
-                updateMutation.mutate({ path: { id: organizationId }, body }, options)
-              }
-            />
-          )}
-        </Skeleton>
+        <ProfileFormCard
+          key={organizationId}
+          query={profileQuery}
+          isSaving={updateMutation.isPending}
+          onSave={(body, options) =>
+            updateMutation.mutate({ path: { id: organizationId }, body }, options)
+          }
+        />
       </div>
     </Page>
   );

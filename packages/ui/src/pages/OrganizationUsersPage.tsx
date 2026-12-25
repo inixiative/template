@@ -198,7 +198,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
           {(members) => (
             <Table
               columns={columns}
-              data={members?.data ?? []}
+              data={members?.data}
               keyExtractor={(user) => user.id}
               emptyMessage="No users in this organization yet"
               empty={{

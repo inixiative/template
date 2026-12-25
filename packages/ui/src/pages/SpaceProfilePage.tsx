@@ -11,7 +11,7 @@ import {
   spaceProtectedQueryKey,
   spaceUpdate,
 } from '@template/sdk';
-import { Page, Skeleton } from '@template/ui/components';
+import { Page } from '@template/ui/components';
 import { ProfileFormCard } from '@template/ui/components/settings';
 import { createOptimisticRecordTarget, useOptimisticMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
@@ -39,18 +39,14 @@ export const SpaceProfilePage = () => {
   return (
     <Page title="Profile" description="Your space's name and slug">
       <div className="max-w-2xl space-y-6">
-        <Skeleton query={profileQuery}>
-          {(profile) => (
-            <ProfileFormCard
-              key={spaceId}
-              profile={profile?.data}
-              isSaving={updateMutation.isPending}
-              onSave={(body, options) =>
-                updateMutation.mutate({ path: { id: spaceId }, body }, options)
-              }
-            />
-          )}
-        </Skeleton>
+        <ProfileFormCard
+          key={spaceId}
+          query={profileQuery}
+          isSaving={updateMutation.isPending}
+          onSave={(body, options) =>
+            updateMutation.mutate({ path: { id: spaceId }, body }, options)
+          }
+        />
       </div>
     </Page>
   );

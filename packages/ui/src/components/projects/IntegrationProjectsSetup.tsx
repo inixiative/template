@@ -12,6 +12,7 @@ import {
 import {
   Button,
   Card,
+  CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
@@ -155,28 +156,30 @@ export const IntegrationProjectsSetup = ({
           project, or skip it.
         </CardDescription>
       </CardHeader>
-      <Skeleton query={resourcesQuery} errorMessage="Failed to load integration resources.">
-        {(resources) => (
-          <Skeleton
-            query={projectIntegrationsQuery}
-            errorMessage="Failed to load integration resources."
-          >
-            {(projectIntegrations) => (
-              <ResourceAssignments
-                integration={integration}
-                projects={projects}
-                specsByKind={specsByKind}
-                resources={resources}
-                projectIntegrations={projectIntegrations}
-                assignments={assignments}
-                onAssignmentsChange={setAssignments}
-                isPending={pending}
-                onSave={(plan) => void handleSaveProjects(plan)}
-              />
-            )}
-          </Skeleton>
-        )}
-      </Skeleton>
+      <CardContent>
+        <Skeleton query={resourcesQuery} errorMessage="Failed to load integration resources.">
+          {(resources) => (
+            <Skeleton
+              query={projectIntegrationsQuery}
+              errorMessage="Failed to load integration resources."
+            >
+              {(projectIntegrations) => (
+                <ResourceAssignments
+                  integration={integration}
+                  projects={projects}
+                  specsByKind={specsByKind}
+                  resources={resources}
+                  projectIntegrations={projectIntegrations}
+                  assignments={assignments}
+                  onAssignmentsChange={setAssignments}
+                  isPending={pending}
+                  onSave={(plan) => void handleSaveProjects(plan)}
+                />
+              )}
+            </Skeleton>
+          )}
+        </Skeleton>
+      </CardContent>
       <CardFooter className="flex-wrap gap-2 empty:hidden">
         {errorMessage && (
           <div className="w-full">

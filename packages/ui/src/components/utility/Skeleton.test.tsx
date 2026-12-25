@@ -6,7 +6,6 @@
  */
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { QueryClientProvider, queryOptions, skipToken } from '@tanstack/react-query';
-import { CardContent } from '@template/ui/components/primitives/Card';
 import { Table } from '@template/ui/components/primitives/Table';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { createAppQueryClient } from '@template/ui/lib/createAppQueryClient';
@@ -36,9 +35,7 @@ const makeRead = (name: string) => {
 type Read = ReturnType<typeof makeRead>;
 
 const Region = ({ read }: { read: Read }) => (
-  <Skeleton query={read.query}>
-    {(rows) => <CardContent>{rows ?? 'loading shape'}</CardContent>}
-  </Skeleton>
+  <Skeleton query={read.query}>{(rows) => <p>{rows ?? 'loading shape'}</p>}</Skeleton>
 );
 
 const renderWithQueries = (page: ReactElement) => {
@@ -62,7 +59,7 @@ test('the same table stays from loading to loaded, and loading is announced once
       {(name) => (
         <Table
           columns={[{ key: 'name', label: 'Name' }]}
-          data={name ? [{ name }] : []}
+          data={name ? [{ name }] : undefined}
           keyExtractor={(row) => row.name}
         />
       )}
@@ -70,7 +67,8 @@ test('the same table stays from loading to loaded, and loading is announced once
   );
   const table = screen.getByRole('table');
   const status = screen.getByRole('status');
-  expect(skeletonCount()).toBe(5);
+  expect(skeletonCount()).toBe(1);
+  expect(screen.getAllByRole('row')).toHaveLength(6);
   expect(status.textContent).toBe('Loading…');
 
   await release();
@@ -164,15 +162,14 @@ test('content inside two regions is a skeleton until both reads land', async () 
     <Skeleton query={outer.query}>
       {(rows) => (
         <>
-          <CardContent>{rows ?? 'loading shape'}</CardContent>
+          <p>{rows ?? 'loading shape'}</p>
           <Region read={inner} />
         </>
       )}
     </Skeleton>,
   );
-  await screen.findByText('inner rows');
-  expect(skeletonCount()).toBe(2);
-  expect(screen.getAllByRole('status')).toHaveLength(1);
+  const innerRows = await screen.findByText('inner rows');
+  expect(innerRows.closest('[data-skeleton][inert]')).toBeTruthy();
 
   await release();
   await screen.findByText('outer rows');
@@ -182,7 +179,7 @@ test('content inside two regions is a skeleton until both reads land', async () 
 test('a read that waits for a pushed snapshot is a skeleton, not an empty state', async () => {
   const query = queryOptions<string>({ queryKey: ['pushed'], queryFn: skipToken });
   const queryClient = renderWithQueries(
-    <Skeleton query={query}>{(rows) => <CardContent>{rows}</CardContent>}</Skeleton>,
+    <Skeleton query={query}>{(rows) => <p>{rows}</p>}</Skeleton>,
   );
   expect(skeletonCount()).toBe(1);
   await act(async () => void queryClient.setQueryData(['pushed'], 'pushed rows'));
@@ -216,4 +213,84 @@ test("a region can say what failed in the user's words, with the server's reason
   );
   await screen.findByText('Members could not be loaded.');
   screen.getByText('members failed');
+});
+
+const shapeBehind = (alert: HTMLElement) =>
+  alert.previousElementSibling as HTMLElement & { inert: boolean };
+
+test('a failed read keeps the space its loading shape took, out of sight and out of reach', async () => {
+  const read = makeRead('members');
+  read.isFailing = true;
+  renderWithQueries(<Region read={read} />);
+  const shape = shapeBehind(await screen.findByRole('alert'));
+  expect(shape.textContent).toBe('loading shape');
+  expect(shape.style.visibility).toBe('hidden');
+  expect(shape.hasAttribute('inert')).toBe(true);
+});
+
+test('a crash keeps that space too, and clears when new data arrives', async () => {
+  const consoleError = spyOn(console, 'error').mockImplementation(() => {});
+  const query = queryOptions<string>({ queryKey: ['members'], queryFn: () => 'broken rows' });
+  const Rows = ({ rows }: { rows?: string }) => {
+    if (rows === 'broken rows') throw new Error('Crashed while drawing');
+    return <p>{rows ?? 'loading shape'}</p>;
+  };
+  const queryClient = renderWithQueries(
+    <Skeleton query={query}>{(rows) => <Rows rows={rows} />}</Skeleton>,
+  );
+  const alert = await screen.findByRole('alert');
+  expect(shapeBehind(alert).textContent).toBe('loading shape');
+
+  await act(async () => void queryClient.setQueryData(['members'], 'good rows'));
+  await screen.findByText('good rows');
+  expect(screen.queryByRole('alert')).toBeNull();
+  consoleError.mockRestore();
+});
+
+test('content that cannot draw its loading shape either still shows the error', async () => {
+  const consoleError = spyOn(console, 'error').mockImplementation(() => {});
+  const Crashing = () => {
+    throw new Error('Crashed while drawing');
+  };
+  renderWithQueries(<Skeleton query={makeRead('members').query}>{() => <Crashing />}</Skeleton>);
+  await screen.findByText('Crashed while drawing');
+  consoleError.mockRestore();
+});
+
+test('whatever is inside a loading region is blank and out of reach', () => {
+  const read = makeRead('members');
+  hold(read);
+  renderWithQueries(
+    <Skeleton query={read.query}>
+      {(rows) => (
+        <section>
+          <p>{rows?.length ?? 0} connected</p>
+          <button type="button">Connect</button>
+        </section>
+      )}
+    </Skeleton>,
+  );
+  expect(screen.getByText('0 connected').closest('[data-skeleton][inert]')).toBeTruthy();
+});
+
+test("the error passes on the API's advice, with the way to act on it", async () => {
+  const failWith = (guidance: string) =>
+    queryOptions<string>({
+      queryKey: [guidance],
+      retry: false,
+      queryFn: () => Promise.reject({ message: 'Not allowed', guidance }),
+    });
+  renderWithQueries(
+    <>
+      <Skeleton query={failWith('requestPermission')}>{(rows) => rows}</Skeleton>
+      <Skeleton query={failWith('reauthenticate')}>{(rows) => rows}</Skeleton>
+    </>,
+  );
+  await screen.findByText('Contact an administrator to request access.');
+  await screen.findByText('Your sign-in has ended. Please log in again.');
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    'Try again',
+    'Login',
+    'Try again',
+  ]);
 });

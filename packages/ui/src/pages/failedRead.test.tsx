@@ -200,7 +200,9 @@ test("a project's integrations: one owner's list may fail, but none is offered b
       },
     },
     async () => {
-      const retry = await screen.findByRole('button', { name: 'Try again' });
+      const [retry] = await screen.findAllByRole('button', { name: 'Try again' });
+      screen.getByRole('heading', { name: 'Connected integrations' });
+      screen.getByRole('heading', { name: 'Connect integration' });
       expect(screen.queryByRole('button', { name: 'Connect Drive' })).toBeNull();
 
       isConnectedListFailing = false;

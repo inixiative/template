@@ -160,7 +160,7 @@ const TokenSection = ({
       {(tokens) => (
         <Table
           columns={columns}
-          data={tokens?.data ?? []}
+          data={tokens?.data}
           keyExtractor={(item) => item.id}
           emptyMessage="No API tokens created yet"
           empty={{

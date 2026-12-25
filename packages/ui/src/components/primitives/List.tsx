@@ -6,15 +6,13 @@
  */
 
 import { ListRow } from '@template/ui/components/primitives/ListRow';
-import { useIsSkeleton } from '@template/ui/components/primitives/SkeletonContext';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
-import { skeletonAttributes } from '@template/ui/components/primitives/skeletonAttributes';
 import { cn } from '@template/ui/lib/utils';
 import type * as React from 'react';
 import { Fragment } from 'react';
 
 export type ListProps<T> = {
-  items: T[];
+  items: T[] | undefined;
   renderItem: (item: T) => React.ReactNode;
   emptyMessage?: string;
   // An item while loading, built from the same row layout renderItem uses; drawn three times.
@@ -29,13 +27,12 @@ export const List = <T,>({
   skeletonItem,
   className,
 }: ListProps<T>) => {
-  const isSkeleton = useIsSkeleton();
-  if (!isSkeleton && items.length === 0)
+  if (items?.length === 0)
     return emptyMessage ? <p className="text-sm text-muted-foreground">{emptyMessage}</p> : null;
 
   return (
-    <ul className={cn('divide-y rounded-md border', className)} {...skeletonAttributes(isSkeleton)}>
-      {isSkeleton
+    <ul className={cn('divide-y rounded-md border', className)}>
+      {!items
         ? Array.from({ length: 3 }, (_, row) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: skeleton rows have no identity
             <Fragment key={row}>

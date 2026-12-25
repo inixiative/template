@@ -113,7 +113,7 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
           {(segments) => (
             <Table
               columns={ownedColumns}
-              data={segments?.data ?? []}
+              data={segments?.data}
               keyExtractor={(segment) => segment.id}
               emptyMessage="No segments yet"
               empty={{
@@ -129,7 +129,7 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
           {(memberships) => (
             <Table
               columns={membershipColumns}
-              data={memberships?.data ?? []}
+              data={memberships?.data}
               keyExtractor={(membership) => membership.id}
               emptyMessage="Not a member of any segment"
               empty={{

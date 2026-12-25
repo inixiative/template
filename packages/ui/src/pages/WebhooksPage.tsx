@@ -122,7 +122,7 @@ export const WebhooksPage = () => {
         {(webhooks) => (
           <Table
             columns={columns}
-            data={webhooks?.data ?? []}
+            data={webhooks?.data}
             keyExtractor={(item) => item.id}
             emptyMessage="No webhooks configured yet"
             empty={{

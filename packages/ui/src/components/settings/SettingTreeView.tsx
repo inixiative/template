@@ -31,14 +31,14 @@ import {
   Button,
   Card,
   CardContent,
+  CardContentSkeleton,
   CardDescription,
   CardHeader,
   CardTitle,
-  skeletonAttributes,
-  useIsSkeleton,
 } from '@template/ui/components/primitives';
 import { SettingField } from '@template/ui/components/settings/SettingField';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
+import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { settingCatalogQueryOptions } from '@template/ui/lib/masterData';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
@@ -65,7 +65,10 @@ export type SettingTreeViewProps = (
   hideWhenEmpty?: boolean;
 };
 
-type SettingTreeCardProps = Omit<SettingTreeViewProps, 'hideWhenEmpty'> & {
+type SettingTreeFieldsProps = Omit<
+  SettingTreeViewProps,
+  'hideWhenEmpty' | 'title' | 'description'
+> & {
   queries: ResourceSettingQueries;
   queryKey: QueryKey;
   kinds: SettingResourceKinds;
@@ -73,21 +76,27 @@ type SettingTreeCardProps = Omit<SettingTreeViewProps, 'hideWhenEmpty'> & {
   settings?: readonly RawSettingRow[];
 };
 
-const SettingTreeCard = ({
+const settingBranchAt = (
+  tree: SettingTree | undefined,
+  path: string | undefined,
+  kinds: SettingResourceKinds,
+): SettingBranch | undefined => {
+  const node = tree && settingNodesAlongKey(tree, path ?? '', kinds)?.at(-1);
+  return node && !isSettingLeaf(node) ? node : undefined;
+};
+
+const SettingTreeFields = ({
   context,
   ownership,
   target,
   path,
-  title,
-  description,
   readOnlyMessage = 'You do not have permission to edit this setting.',
   queries,
   queryKey,
   kinds,
   tree,
   settings,
-}: SettingTreeCardProps) => {
-  const isSkeleton = useIsSkeleton();
+}: SettingTreeFieldsProps) => {
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
   const tenantContext = useAppStore((state) => state.tenant.context);
@@ -99,10 +108,7 @@ const SettingTreeCard = ({
   );
   const itemsByKey = useMemo(() => indexBy(items, (item) => item.key), [items]);
   const pathSegments = useMemo(() => (path ? path.split('.') : []), [path]);
-  const root = useMemo(() => {
-    const node = tree && settingNodesAlongKey(tree, path ?? '', kinds)?.at(-1);
-    return node && !isSettingLeaf(node) ? node : undefined;
-  }, [tree, path, kinds]);
+  const root = useMemo(() => settingBranchAt(tree, path, kinds), [tree, path, kinds]);
 
   const [drafts, setDrafts] = useState<Record<string, unknown>>({});
   const [invalidKeys, setInvalidKeys] = useState<Record<string, boolean>>({});
@@ -221,8 +227,6 @@ const SettingTreeCard = ({
     },
   });
 
-  const rootLabel = root && path ? root.__label : undefined;
-  const resolvedTitle = title ?? rootLabel ?? 'Settings';
   const anyEditable = items.some(canManageItem);
 
   const renderField = (item: AssembledSettingItem) => {
@@ -279,63 +283,62 @@ const SettingTreeCard = ({
     return null;
   };
 
+  if (!tree) return <CardContentSkeleton />;
+
   return (
-    <Card data-testid={`resource-settings-${queries.resourceModel}`}>
-      <CardHeader>
-        <CardTitle {...skeletonAttributes(isSkeleton && !tree && !title)}>
-          {resolvedTitle}
-        </CardTitle>
-        {description ? <CardDescription>{description}</CardDescription> : null}
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {renderSettingsAtPath()}
+    <div className="space-y-5">
+      {renderSettingsAtPath()}
 
-        {errorMessage ? (
-          <p role="alert" className="text-sm text-destructive">
-            {errorMessage}
-          </p>
-        ) : null}
-        {statusMessage ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {statusMessage}
-          </p>
-        ) : null}
+      {errorMessage ? (
+        <p role="alert" className="text-sm text-destructive">
+          {errorMessage}
+        </p>
+      ) : null}
+      {statusMessage ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {statusMessage}
+        </p>
+      ) : null}
 
-        {anyEditable ? (
-          <div className="flex items-center justify-end gap-2 pt-2">
-            {dirtyItems.length > 0 || hasInvalidFields ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={saveMutation.isPending}
-                onClick={() => {
-                  setDrafts({});
-                  setInvalidKeys({});
-                  setResetVersion((version) => version + 1);
-                  setErrorMessage(null);
-                }}
-              >
-                Discard
-              </Button>
-            ) : null}
+      {anyEditable ? (
+        <div className="flex items-center justify-end gap-2 pt-2">
+          {dirtyItems.length > 0 || hasInvalidFields ? (
             <Button
               type="button"
+              variant="ghost"
               size="sm"
-              disabled={dirtyItems.length === 0 || hasInvalidFields || saveMutation.isPending}
-              onClick={() => saveMutation.mutate(dirtyItems)}
+              disabled={saveMutation.isPending}
+              onClick={() => {
+                setDrafts({});
+                setInvalidKeys({});
+                setResetVersion((version) => version + 1);
+                setErrorMessage(null);
+              }}
             >
-              {saveMutation.isPending ? 'Saving…' : 'Save settings'}
+              Discard
             </Button>
-          </div>
-        ) : null}
-      </CardContent>
-    </Card>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            disabled={dirtyItems.length === 0 || hasInvalidFields || saveMutation.isPending}
+            onClick={() => saveMutation.mutate(dirtyItems)}
+          >
+            {saveMutation.isPending ? 'Saving…' : 'Save settings'}
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 };
 
-export const SettingTreeView = ({ hideWhenEmpty = true, ...props }: SettingTreeViewProps) => {
-  const { context, ownership, target, path } = props;
+export const SettingTreeView = ({
+  hideWhenEmpty = true,
+  title,
+  description,
+  ...fields
+}: SettingTreeViewProps) => {
+  const { context, ownership, target, path } = fields;
   const queries = useMemo(
     () =>
       target
@@ -353,28 +356,40 @@ export const SettingTreeView = ({ hideWhenEmpty = true, ...props }: SettingTreeV
   );
   const queryKey = queries.readManyQueryKey(path ? { path } : undefined);
   const settingsQuery = queryOptions({ queryKey, queryFn: queries.readManyQueryFn });
-  const card = { ...props, queries, queryKey, kinds };
+  const catalog = useLoadedData(settingCatalogQueryOptions);
+  const tree = catalog?.trees[queries.resourceModel];
+  const hasSettings = Boolean(tree && settingsIn(tree, kinds, path).length);
+  if (catalog && !hasSettings && hideWhenEmpty) return null;
+
+  const branchLabel = path ? settingBranchAt(tree, path, kinds)?.__label : undefined;
 
   return (
-    <Skeleton query={settingCatalogQueryOptions}>
-      {(catalog) => {
-        const tree = catalog?.trees[queries.resourceModel];
-        const hasSettings = Boolean(tree && settingsIn(tree, kinds, path).length);
-        if (catalog && !hasSettings)
-          return hideWhenEmpty ? null : <SettingTreeCard {...card} tree={tree} />;
-        return (
-          <Skeleton query={{ ...settingsQuery, enabled: hasSettings }}>
-            {(settings) => (
-              <SettingTreeCard
-                key={hashKey(queryKey)}
-                {...card}
-                tree={tree}
-                settings={settings?.data}
-              />
-            )}
-          </Skeleton>
-        );
-      }}
-    </Skeleton>
+    <Card data-testid={`resource-settings-${queries.resourceModel}`}>
+      <CardHeader>
+        <CardTitle>{title ?? branchLabel ?? 'Settings'}</CardTitle>
+        {description ? <CardDescription>{description}</CardDescription> : null}
+      </CardHeader>
+      <CardContent>
+        <Skeleton query={settingCatalogQueryOptions}>
+          {() =>
+            catalog && !hasSettings ? null : (
+              <Skeleton query={{ ...settingsQuery, enabled: hasSettings }}>
+                {(settings) => (
+                  <SettingTreeFields
+                    key={hashKey(queryKey)}
+                    {...fields}
+                    queries={queries}
+                    queryKey={queryKey}
+                    kinds={kinds}
+                    tree={tree}
+                    settings={settings?.data}
+                  />
+                )}
+              </Skeleton>
+            )
+          }
+        </Skeleton>
+      </CardContent>
+    </Card>
   );
 };

@@ -179,7 +179,7 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
         {(inquiries) => (
           <Table
             columns={columns}
-            data={(inquiries?.data ?? []) as Row[]}
+            data={inquiries?.data as Row[] | undefined}
             keyExtractor={(inq) => inq.id}
             emptyMessage={emptyMessage ?? defaultEmptyMessage}
             empty={{

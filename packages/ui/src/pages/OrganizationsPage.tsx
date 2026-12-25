@@ -170,7 +170,7 @@ export const OrganizationsPage = () => {
           {(organizations) => (
             <Table
               columns={columns}
-              data={organizations?.data ?? []}
+              data={organizations?.data}
               keyExtractor={(org) => org.id}
               onRowClick={(org: Organization) =>
                 navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')

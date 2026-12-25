@@ -5,9 +5,7 @@
  * @uses none
  */
 
-import { useIsSkeleton } from '@template/ui/components/primitives/SkeletonContext';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
-import { skeletonAttributes } from '@template/ui/components/primitives/skeletonAttributes';
 import { cn } from '@template/ui/lib/utils';
 import * as React from 'react';
 
@@ -33,7 +31,12 @@ Card.displayName = 'Card';
 
 const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('flex flex-col space-y-1.5 p-6', className)} {...props} />
+    <div
+      ref={ref}
+      data-slot="card-header"
+      className={cn('flex flex-col space-y-1.5 p-6', className)}
+      {...props}
+    />
   ),
 );
 CardHeader.displayName = 'CardHeader';
@@ -70,27 +73,17 @@ const CardContentSkeleton = () => (
 );
 
 const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, children, ...props }, ref) => {
-    const isSkeleton = useIsSkeleton();
-    return (
-      <div
-        ref={ref}
-        className={cn('p-6 pt-0', className)}
-        {...props}
-        {...skeletonAttributes(isSkeleton)}
-      >
-        {React.Children.toArray(children).length > 0
-          ? children
-          : isSkeleton && <CardContentSkeleton />}
-      </div>
-    );
-  },
+  ({ className, ...props }, ref) => (
+    <div ref={ref} className={cn('p-6 pt-0', className)} {...props} />
+  ),
 );
 CardContent.displayName = 'CardContent';
 
 const CardSkeleton = () => (
   <Card>
-    <CardContent className="pt-6" />
+    <CardContent className="pt-6">
+      <CardContentSkeleton />
+    </CardContent>
   </Card>
 );
 

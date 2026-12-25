@@ -80,7 +80,7 @@ const IntegrationFamilyOwnerSection = ({
       <Skeleton query={familiesQuery} errorMessage="Integration families could not be loaded.">
         {(integrationFamilies) => (
           <List
-            items={integrationFamilies ?? []}
+            items={integrationFamilies}
             emptyMessage="No families set up yet."
             renderItem={(integrationFamily) => (
               <ListRow

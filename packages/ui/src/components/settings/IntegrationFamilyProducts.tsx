@@ -7,7 +7,7 @@
 import { Icon } from '@iconify/react';
 import { providersInIntegrationFamily } from '@inixiative/integrations/catalog/providersInIntegrationFamily';
 import type { IntegrationFamilyKey } from '@template/db';
-import { Button, skeletonAttributes, useIsSkeleton } from '@template/ui/components/primitives';
+import { Button } from '@template/ui/components/primitives';
 import {
   type IntegrationProvider,
   integrationProviders,
@@ -35,18 +35,13 @@ export const IntegrationFamilyProducts = ({
   members,
   onAdd,
 }: IntegrationFamilyProductsProps) => {
-  const isSkeleton = useIsSkeleton();
   const integrationsPerProvider = members && countBy(members, (member) => member.provider ?? '');
   const products = providersInIntegrationFamily(integrationFamilyKey)
     .map(({ key }) => key)
     .filter(isOfferedProvider);
 
   return (
-    <ul
-      {...skeletonAttributes(isSkeleton)}
-      aria-label="Products in this family"
-      className="flex flex-wrap items-center gap-4"
-    >
+    <ul aria-label="Products in this family" className="flex flex-wrap items-center gap-4">
       {products.map((provider) => {
         const count = integrationsPerProvider && (integrationsPerProvider[provider] ?? 0);
         const { label, icon } = integrationProviders[provider];

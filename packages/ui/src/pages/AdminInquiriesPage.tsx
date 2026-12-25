@@ -97,7 +97,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
           view === 'all' ? (
             <Table
               columns={adminAllInquiryColumns}
-              data={inquiries?.data ?? []}
+              data={inquiries?.data}
               keyExtractor={(inq) => inq.id}
               emptyMessage="No inquiries"
               empty={{
@@ -150,7 +150,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
                   skeleton: <SkeletonText width="5.5rem" />,
                 },
               ]}
-              data={inquiries?.data ?? []}
+              data={inquiries?.data}
               keyExtractor={(inq) => inq.id}
               emptyMessage="No platform inquiries"
               empty={{

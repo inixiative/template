@@ -327,8 +327,7 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 
 **pages-read-through-skeleton.sh:**
 - Fails when a page or component (`packages/ui/src/{pages,components}`, `apps/*/app`) uses a React Query reading hook (`useQuery`, `useQueries`, `useInfiniteQuery`, or a suspense version); wrap the data in `Skeleton` instead ([COMPONENTS.md § Loading states](./FRONTEND/COMPONENTS.md#loading-states))
-- Fails when one sets `SkeletonContext`, which would tell the parts inside it that they are loaded when they are not
-- Hooks in `packages/ui/src/hooks` and `packages/ui/src/lib` are not scanned, and tests are never flagged; `Skeleton.tsx` is the one component that reads, and only it and `ErrorCard.tsx` set the context
+- Hooks in `packages/ui/src/hooks` and `packages/ui/src/lib` are not scanned, and tests are never flagged; `Skeleton.tsx` is the one component that reads
 
 **ui-tests-serialize-factory-records.sh:**
 - For UI tests importing `@template/db/test`, requires `__serialize()` usage

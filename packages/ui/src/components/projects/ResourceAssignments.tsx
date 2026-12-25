@@ -10,7 +10,7 @@ import type {
 } from '@template/sdk';
 import { isProjectCompatibleWithIntegration } from '@template/shared/integrations/projectIntegrationOwner';
 import type { ProjectResourceSpec } from '@template/shared/integrations/projectResourceSpecs';
-import { Button, CardContent, Select } from '@template/ui/components/primitives';
+import { Button, CardContentSkeleton, Select } from '@template/ui/components/primitives';
 import type { IntegrationProjectsSetupIntegration } from '@template/ui/components/projects/IntegrationProjectsSetup';
 import {
   applyResourceAssignment,
@@ -52,7 +52,7 @@ export const ResourceAssignments = ({
   isPending,
   onSave,
 }: ResourceAssignmentsProps) => {
-  if (!resources || !projectIntegrations) return <CardContent />;
+  if (!resources || !projectIntegrations) return <CardContentSkeleton />;
 
   const projectIntegrationsTruncated = isTruncated(projectIntegrations);
   const loadedProjectIntegrations = projectIntegrations.data;
@@ -78,7 +78,7 @@ export const ResourceAssignments = ({
     );
 
   return (
-    <CardContent className="space-y-3">
+    <div className="space-y-3">
       {(isTruncated(resources) || projectIntegrationsTruncated) && (
         <p className="text-sm text-muted-foreground">
           Showing the first 100 resources. Unlinked defaults are set to Skip to avoid duplicating
@@ -172,6 +172,6 @@ export const ResourceAssignments = ({
       >
         Save projects
       </Button>
-    </CardContent>
+    </div>
   );
 };

@@ -6,7 +6,7 @@
  */
 import { queryOptions } from '@tanstack/react-query';
 import { meRead, meReadQueryKey } from '@template/sdk';
-import { Page, Skeleton } from '@template/ui/components';
+import { Page } from '@template/ui/components';
 import {
   AppearanceCard,
   ChangePasswordCard,
@@ -24,14 +24,7 @@ export const UserProfilePage = () => {
   return (
     <Page title="Profile" description="Your profile, password and sign-in security">
       <div className="max-w-2xl space-y-6">
-        <Skeleton query={profileQuery}>
-          {(profile) => (
-            <ProfileFormCard
-              profile={profile?.data}
-              readOnlyMessage="User profile editing coming soon"
-            />
-          )}
-        </Skeleton>
+        <ProfileFormCard query={profileQuery} readOnlyMessage="User profile editing coming soon" />
         <AppearanceCard />
         <ChangePasswordCard />
         <TwoFactorSecurityCard />

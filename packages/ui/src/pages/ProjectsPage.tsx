@@ -196,7 +196,7 @@ const ProjectOwnerSection = ({
           <Skeleton query={projectsQuery}>
             {(projects) => (
               <List
-                items={projects?.data ?? []}
+                items={projects?.data}
                 emptyMessage="No projects yet."
                 skeletonItem={
                   <ListRow

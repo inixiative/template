@@ -64,7 +64,7 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
         {(spaces) => (
           <Table
             columns={columns}
-            data={spaces?.data ?? []}
+            data={spaces?.data}
             keyExtractor={(space) => space.id}
             onRowClick={(space: Space) => tenant.switchToSpaceContext(space.id)}
             emptyMessage="No spaces in this organization yet"

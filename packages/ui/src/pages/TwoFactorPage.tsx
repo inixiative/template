@@ -48,12 +48,12 @@ export const TwoFactorPage = () => {
       return <ErrorCard error={returnMutation.error} reset={() => returnMutation.mutate()} />;
     if (isEnroll) return <TwoFactorSecurityCard onEnrolled={() => returnMutation.mutate()} />;
     return (
-      <Skeleton query={twoFactorQueryOptions}>
-        {(twoFactor) => (
-          <AuthCard
-            title="Two-factor verification"
-            description="Confirm your identity with a passkey, authenticator app, or backup code."
-          >
+      <AuthCard
+        title="Two-factor verification"
+        description="Confirm your identity with a passkey, authenticator app, or backup code."
+      >
+        <Skeleton query={twoFactorQueryOptions}>
+          {(twoFactor) => (
             <TwoFactorVerifyForm
               methods={twoFactor?.data?.methods ?? []}
               onVerified={(jwt) => {
@@ -62,9 +62,9 @@ export const TwoFactorPage = () => {
               }}
               submitLabel="Verify and continue"
             />
-          </AuthCard>
-        )}
-      </Skeleton>
+          )}
+        </Skeleton>
+      </AuthCard>
     );
   };
 

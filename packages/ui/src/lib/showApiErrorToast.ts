@@ -5,9 +5,8 @@
  * @uses primitive:shared
  */
 import type { ApiErrorBody } from '@template/shared/errors';
-import { isTwoFactorReverifyError } from '@template/ui/lib/auth/twoFactor';
+import { errorGuidanceFor } from '@template/ui/lib/errorGuidanceFor';
 import { formatFieldErrors } from '@template/ui/lib/formatFieldErrors';
-import { navigateToLogin, navigateToTwoFactorReverify } from '@template/ui/lib/routeRedirect';
 import { toast } from '@template/ui/lib/toast';
 import { useAppStore } from '@template/ui/store';
 
@@ -17,13 +16,9 @@ export const doesQueryMetaSkipErrorToast = (meta: unknown) => {
 };
 
 export const showApiErrorToast = (error: unknown) => {
-  if (isTwoFactorReverifyError(error)) {
-    toast.error('Two-factor verification required.', {
-      action: {
-        label: 'Verify 2FA',
-        onClick: () => navigateToTwoFactorReverify(useAppStore.getState),
-      },
-    });
+  const { advice, action } = errorGuidanceFor(error) ?? {};
+  if (advice && action) {
+    toast.error(advice, { action });
     return;
   }
 
@@ -45,11 +40,7 @@ export const showApiErrorToast = (error: unknown) => {
   const handlers = {
     fixInput: () => toast.error(`${message}. Please double check your data.`),
     tryAgain: () => toast.error(`${message}. Please try again.`),
-    reauthenticate: () =>
-      toast.error('Your sign-in has ended. Please log in again.', {
-        action: { label: 'Login', onClick: () => navigateToLogin(useAppStore.getState) },
-      }),
-    requestPermission: () => toast.error(`${message}. Contact an administrator to request access.`),
+    requestPermission: () => toast.error(`${message}. ${advice}`),
     refreshAndRetry: () =>
       toast.error(message, {
         action: { label: 'Refresh', onClick: () => window.location.reload() },

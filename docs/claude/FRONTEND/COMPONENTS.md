@@ -175,35 +175,39 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 
 ### Loading states
 
-**Whatever reads data goes in a `Skeleton`** (`components/utility/Skeleton.tsx`). It takes a query, reads it, and draws its children from the data; loading and failure are its job, never the page's. A CI rule, `pages-read-through-skeleton`, fails a page or component that calls a query hook itself, or that sets `SkeletonContext`.
+**Whatever reads data goes in a `Skeleton`** (`components/utility/Skeleton.tsx`). It takes a query, reads it, and draws its children from the data; loading, failure and crashes are its job, never the page's. A CI rule, `pages-read-through-skeleton`, fails a page or component that calls a query hook itself.
 
 ```typescript
 <Skeleton query={tokensQuery} errorMessage="Tokens could not be loaded.">
-  {(tokens) => <Table columns={columns} data={tokens?.data ?? []} keyExtractor={(token) => token.id} />}
+  {(tokens) => <Table columns={columns} data={tokens?.data} keyExtractor={(token) => token.id} />}
 </Skeleton>
 ```
 
 | The read | What shows |
 |----------|------------|
-| is loading, or waits for a push or for the network | the children, drawn as a skeleton: `data` is `undefined` |
-| failed, with nothing loaded yet | an `ErrorCard` with "Try again", in this region only; `errorMessage` is its title and the server's reason goes below. "Try again" brings the loading shape back, and the card clears by itself when the data arrives |
+| is loading, or waits for a push or for the network | the children, drawn with `undefined`: everything in the wrapper is blank and out of reach |
+| failed, with nothing loaded yet | an `ErrorCard` with "Try again", in the space the loading shape took; `errorMessage` is its title and the server's reason goes below. "Try again" brings the loading shape back, and the card clears by itself when the data arrives |
 | is refreshing, or a refresh failed | the loaded content stays; a failure shows a toast |
-| loaded, and the children crash | the `ErrorCard`, in this region only |
+| loaded, and the children crash | the same `ErrorCard`, in the same space |
 
-- **One `Skeleton` per read, as low as the page allows.** Titles, buttons, search fields and unsaved text live outside it, so they work while the data loads and survive a failure.
-- **Nest `Skeleton`s when one region needs several reads.** The region stays a skeleton until all of them land, and every read starts at once. Loading is announced once at a time: by the outer one, then by an inner one that is still waiting.
+- **What can always render stays outside.** Titles, buttons, search fields and unsaved text go around the `Skeleton`, not in it, so they work while the data loads and survive a failure: `Card` and `CardHeader` outside, `Skeleton` inside `CardContent`. The exception is a section that cannot exist without its record, such as a project's settings; it goes in whole, and its card headers stay readable.
+- **`undefined` means loading, `[]` means empty.** Pass the data on as it comes (`data={tokens?.data}`). `?? []` tells `Table` and `List` that there are no rows, so they draw the wrong shape.
+- **One `Skeleton` per part of the page.** Two parts that need the same read each take their own: they share one request, and recover together.
+- **Nest `Skeleton`s when one region needs several reads.** The region stays a skeleton until all of them land, and every read starts at once. An inner read that fails first shows its error once the outer one has landed.
 - **Never hand it a disabled read on its own.** It would be a skeleton forever. The one allowed case is a nested read held back until the outer `Skeleton` has loaded, as the settings card does.
 - **Text that must stay readable while it loads** goes in a `label`, `th`, `dt` or `legend`, as the provider names on `IntegrationsPage` do. Everything else in a skeleton is blank.
 - **`useLoadedData(query)`** gives a title or badge outside the wrapper what the `Skeleton` on the same page loaded. It never fetches. `useLoadedIntegrations` does the same for the integration lists of several owners.
 - **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check.
+- **Saving is not its job.** While a save runs the reader keeps seeing what they typed, so the button that saves shows it.
 
-**Nothing changes shape when data lands.** `Table`, `List` and `CardContent` learn that they are loading from the `Skeleton` around them (`useIsSkeleton`) and draw their skeleton at their loaded size, in the same element. A page draws a skeleton itself only where a section cannot exist without the record it belongs to: it returns `CardSkeleton` in that section's place. "Skeleton" is the one word for this ([NAMING.md](../NAMING.md#components)).
+**The error says what to do.** `errorGuidanceFor` (`lib/errorGuidanceFor.ts`) reads the API's `guidance` ([ERRORS.md](../ERRORS.md)), and both `ErrorCard` and the error toast use it: a sign-in that ended gets a "Login" button, a missing permission says to contact an administrator, and a step that needs two-factor gets "Verify 2FA".
 
-| Component | Inside a loading `Skeleton` |
+**Nothing changes shape when data lands.** A page draws a skeleton itself only where a section cannot render without its data: `CardContentSkeleton` for the body of a card, `CardSkeleton` for a whole one. "Skeleton" is the one word for this ([NAMING.md](../NAMING.md#components)).
+
+| Component | Given `undefined` |
 |-----------|-------------------|
 | `Table` | its real header and five skeleton items; a column's `skeleton` fills its cells (or `skeletonItemRows` fills each item); never the empty state |
 | `List` | three `skeletonItem`s (default: a one-line row) in the bordered list; never `emptyMessage` |
-| `CardContent` | its children as a skeleton; a body that cannot render without data passes no children and gets skeleton lines; the card's header stays |
 
 **Rows have one height and columns one width.** `SkeletonText` is an empty inline block that the skeleton rules draw as one line, so it is exactly as tall as the text it stands for; in a table cell give it a rem width, since a percentage resolves against nothing in an auto-layout table cell. Every column declares its cell's skeleton once in `skeleton`: `SkeletonText` at the column's usual text width, or the badge or buttons it shows. The table draws it while loading and keeps it invisibly under every loaded cell (`SkeletonSized`), so a column is never narrower than its skeleton and a row whose buttons are hidden is as tall as one that shows them. `ActionButtonsSkeleton` is a row's small icon buttons (`count`); a text button's skeleton is the real button, icon included, so its width matches, and a cell whose buttons depend on the row shows the usual case (`InquirySourceControlsSkeleton`, `InquiryTargetControlsSkeleton`). An item that spans several rows passes `renderItemRows` and `skeletonItemRows` instead of cell renders. A list's rows are `ListRow` (`name`, `badges`, `secondary`, `actions`, `details`), the one row frame both `renderItem` and `skeletonItem` fill, as a `Table` row serves both: real values in one, `SkeletonText` and the real controls in the other. A table item drawn as several rows has one rows component the same way (`AdminAllInquiryRows`).
 
@@ -220,14 +224,11 @@ const columns = [
   skeletonItem={<ListRow name={<SkeletonText width="12rem" />} secondary={<SkeletonText width="16rem" />} actions={<OpenProjectButton />} />}
   renderItem={(project) => <ListRow key={project.id} name={project.name} secondary={project.description} actions={<OpenProjectButton onOpen={() => open(project)} />} />}
 />
-
-<CardContent>{status && <TwoFactorDetails status={status} />}</CardContent>
-<CardTitle {...skeletonAttributes(useIsSkeleton())}>{title}</CardTitle>
 ```
 
-**The skeleton attribute.** `skeletonAttributes(isLoading)` goes on the element that holds the data; the element is the same loading or not, and while loading it gets `inert` and `data-skeleton`, which the rules in [THEME_LAYOUT.md § Skeleton rules](THEME_LAYOUT.md#skeleton-rules) draw. Nothing inside an inert element is read aloud, so `Skeleton` keeps a `SkeletonStatus` beside its children: an sr-only `role="status"` region that reads "Loading…" while loading and is empty otherwise.
+**How it is drawn.** `Skeleton` puts `inert` and `data-skeleton` on its own wrapper, and the rules in [THEME_LAYOUT.md § Skeleton rules](THEME_LAYOUT.md#skeleton-rules) blank what is inside; the wrapper and its content are the same elements loading or loaded. Nothing inside an inert element is read aloud, so `Skeleton` keeps an sr-only `role="status"` beside it that reads "Loading…" while loading and is empty otherwise.
 
-Children of a skeleton `CardContent` are still built, so they must not dereference data that is not there yet; guard them (`{status && …}`).
+The children are built while loading, so they must not dereference data that is not there yet.
 
 Icons: every `lucide:` and `simple-icons:` name the apps use is bundled by `bun run generate:frontend` (`packages/ui/src/lib/icons/bundledIconCollections.gen.ts`, registered in each app's `main.tsx`), so icons render in the first frame instead of after a fetch to the Iconify API.
 

@@ -196,7 +196,7 @@ export const OrganizationAuthProvidersPage = () => {
           {(authProviders) => (
             <Table
               columns={columns}
-              data={authProviders?.data?.organization ?? []}
+              data={authProviders?.data?.organization}
               keyExtractor={(item) => item.id}
               emptyMessage="No custom auth providers configured"
               empty={{
