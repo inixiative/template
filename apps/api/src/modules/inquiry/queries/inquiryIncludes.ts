@@ -6,6 +6,7 @@
  */
 import type { Prisma } from '@template/db';
 import { includeAuditLogResponse } from '#/modules/admin/auditLog/schemas/auditLogResponseSchema';
+import { includeIntegrationFamily } from '#/modules/integration/queries/integrationIncludes';
 
 const includeAuditLogNested = {
   include: includeAuditLogResponse,
@@ -19,7 +20,7 @@ const includeBothSides = {
   sourceUser: true,
   sourceOrganization: true,
   sourceSpace: true,
-  sourceIntegration: true,
+  sourceIntegration: { include: includeIntegrationFamily },
   sourceToken: withoutKeyHash,
   sourceProject: true,
   targetUser: true,
@@ -27,7 +28,7 @@ const includeBothSides = {
   targetSpace: true,
   targetOrganizationUser: true,
   targetSpaceUser: true,
-  targetIntegration: true,
+  targetIntegration: { include: includeIntegrationFamily },
   targetToken: withoutKeyHash,
   targetProject: true,
 } as const satisfies Prisma.InquiryInclude;

@@ -47,7 +47,10 @@ export const integrationUpdateBodySchema = integrationCreateBodySchema
   })
   .partial();
 
-export const integrationReadResponseSchema = IntegrationScalarSchema.extend({
-  targetEntitlements: z.array(EntitlementScalarSchema),
+export const integrationWithFamilySchema = IntegrationScalarSchema.extend({
   integrationFamily: IntegrationFamilyScalarSchema.nullable(),
+});
+
+export const integrationReadResponseSchema = integrationWithFamilySchema.extend({
+  targetEntitlements: z.array(EntitlementScalarSchema),
 });

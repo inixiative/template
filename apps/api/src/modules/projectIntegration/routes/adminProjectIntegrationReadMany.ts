@@ -17,7 +17,12 @@ export const adminProjectIntegrationReadManyRoute = readRoute({
   admin: true,
   filterLens: {
     parent: lensFor('ProjectIntegration'),
-    root: { relations: { project: idLabelledByName, integration: idLabelledByName } },
+    root: {
+      relations: {
+        project: idLabelledByName,
+        integration: { ...idLabelledByName, relations: { integrationFamily: idLabelledByName } },
+      },
+    },
   },
   responseSchema: ProjectIntegrationScalarSchema,
 });
