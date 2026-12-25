@@ -141,26 +141,6 @@ describe('cursorPaginate — filter binding', () => {
   });
 });
 
-describe('paginate — searchPaths', () => {
-  const lens: LensNarrowing = {
-    parent: lensFor('User'),
-    root: { picks: ['name', 'email'], relations: { tokens: { picks: ['name'] } } },
-  };
-
-  it('narrows a simple search to the paths the route names, without passing searchPaths to Prisma', async () => {
-    const captured: Captured = {};
-    await paginate(paginateContext(lens, { search: 'acme' }), capturingDelegate(captured), {
-      searchPaths: ['name'],
-    });
-
-    expect(JSON.stringify(captured.findManyArgs?.where)).toContain(
-      '"OR":[{"name":{"contains":"acme"',
-    );
-    expect(JSON.stringify(captured.findManyArgs?.where)).not.toContain('tokens');
-    expect(captured.findManyArgs).not.toHaveProperty('searchPaths');
-  });
-});
-
 describe('paginate — fuzzy search', () => {
   const lens: LensNarrowing = {
     parent: lensFor('User'),

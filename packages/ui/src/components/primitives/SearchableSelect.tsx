@@ -29,22 +29,25 @@ type MultipleValueProps<TValue extends string> = {
   onChange: (value: TValue[]) => void;
 };
 
-export type SearchableSelectProps<TValue extends string = string> = (
+export type SearchableSelectValueProps<TValue extends string = string> =
   | SingleValueProps<TValue>
-  | MultipleValueProps<TValue>
-) & {
-  options: readonly SearchableSelectOption<TValue>[];
-  onSearch?: (query: string) => void;
-  isLoading?: boolean;
-  placeholder?: string;
-  searchPlaceholder?: string;
-  emptyText?: string;
-  loadingText?: string;
-  disabled?: boolean;
-  className?: string;
-  id?: string;
-  'aria-label'?: string;
-};
+  | MultipleValueProps<TValue>;
+
+export type SearchableSelectProps<TValue extends string = string> =
+  SearchableSelectValueProps<TValue> & {
+    options: readonly SearchableSelectOption<TValue>[];
+    onSearch?: (query: string) => void;
+    isLoading?: boolean;
+    placeholder?: string;
+    searchPlaceholder?: string;
+    emptyText?: string;
+    loadingText?: string;
+    statusText?: string;
+    disabled?: boolean;
+    className?: string;
+    id?: string;
+    'aria-label'?: string;
+  };
 
 const matchesQuery = (option: SearchableSelectOption, query: string) => {
   const needle = query.trim().toLowerCase();
@@ -70,13 +73,19 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
     searchPlaceholder = 'Search…',
     emptyText = 'No results found.',
     loadingText = 'Searching…',
+    statusText,
     disabled,
     className,
     id,
     'aria-label': ariaLabel,
   } = props;
   const [query, setQuery] = useState('');
-  const debouncedSearch = useDebouncedCallback((next: string) => onSearch?.(next));
+  const [requestedQuery, setRequestedQuery] = useState('');
+  const debouncedSearch = useDebouncedCallback((next: string) => {
+    setRequestedQuery(next);
+    onSearch?.(next);
+  });
+  const isSearching = isLoading || Boolean(onSearch && query !== requestedQuery);
   const selection = useSearchableSelection(props);
 
   const updateQuery = (next: string) => {
@@ -98,14 +107,17 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
     </Ariakit.SelectItem>
   );
 
+  const visibleOptions = onSearch
+    ? options
+    : options.filter((option) => matchesQuery(option, query));
+
   const renderOptions = () => {
-    if (isLoading)
+    if (isSearching)
       return <div className="px-2 py-1.5 text-sm text-muted-foreground">{loadingText}</div>;
-    const visibleOptions = onSearch
-      ? options
-      : options.filter((option) => matchesQuery(option, query));
     if (visibleOptions.length === 0)
-      return <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>;
+      return (
+        <div className="px-2 py-1.5 text-sm text-muted-foreground">{statusText ?? emptyText}</div>
+      );
     if (!visibleOptions.some((option) => option.group)) return visibleOptions.map(renderItem);
     return mapGroups(
       visibleOptions,
@@ -164,6 +176,9 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <Ariakit.ComboboxList className="max-h-64 overflow-y-auto p-1">
             {renderOptions()}
           </Ariakit.ComboboxList>
+          {statusText && !isSearching && visibleOptions.length > 0 ? (
+            <div className="border-t px-3 py-2 text-xs text-muted-foreground">{statusText}</div>
+          ) : null}
         </Ariakit.SelectPopover>
       </Ariakit.SelectProvider>
     </Ariakit.ComboboxProvider>

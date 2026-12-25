@@ -113,7 +113,7 @@ can inspect. See [COMMUNICATIONS.md](COMMUNICATIONS.md#the-email-lens).
   every writer emitting an event. `customerRelationship.created`, `user.updated`, `tag.deleted`,
   `tagAttachment.created` and `tagAttachment.deleted` have handlers without production emitters.
 - Field/model-specific trigger narrowing and hydration of only the affected rule paths are pending.
-- The rule editor, provider-side customer lists for User/Organization, and a last-active timestamp
+- The rule editor and a last-active timestamp
   on `CustomerRelationship` (the TODO in `packages/db/prisma/schema/customerRelationship.prisma`) remain separate work.
 - Whether `customerRelationshipLens` should become a general customer lens is an unresolved design question.
 - Feature flags and flag-selected email variants are not implemented.

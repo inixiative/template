@@ -106,7 +106,7 @@
   "dependencies": {
     "@inixiative/api-client": "^0.3.0",
     "@inixiative/infra": "^0.4.1",
-    "@inixiative/json-rules": "^4.16.1",
+    "@inixiative/json-rules": "^4.16.4",
     "@inixiative/vcr": "^0.1.0",
     "es-toolkit": "^1.54.0",
     "ink": "^8.0.0",
