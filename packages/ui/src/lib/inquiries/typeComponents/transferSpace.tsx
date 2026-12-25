@@ -10,6 +10,7 @@ import { Button } from '@template/ui/components/primitives/Button';
 import { Label } from '@template/ui/components/primitives/Label';
 import { SlugInput } from '@template/ui/components/primitives/SlugInput';
 import { useResolveInquiryMutation } from '@template/ui/hooks/inquiry';
+import { describeError } from '@template/ui/lib/describeError';
 import type { InquiryTypeComponents } from '@template/ui/lib/inquiries/typeComponents/types';
 import { useState } from 'react';
 
@@ -51,7 +52,9 @@ const TransferTargetReview = ({
             className="font-mono text-sm"
           />
           {resolveMutation.error && (
-            <p className="text-xs text-destructive">{resolveMutation.error.message}</p>
+            <p className="text-xs text-destructive">
+              {describeError(resolveMutation.error).message}
+            </p>
           )}
         </div>
         <div className="flex justify-end gap-2 pt-4">

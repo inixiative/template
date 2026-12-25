@@ -40,6 +40,21 @@ describe('describeError', () => {
       message: 'The database is away',
     });
     expect(describeError({ status: 500 })).toEqual({ message: 'Request failed' });
-    expect(describeError(42)).toEqual({ message: '42' });
+    expect(describeError(undefined)).toEqual({ message: 'Request failed' });
+  });
+
+  it('says which fields were refused instead of the general message', () => {
+    const error = {
+      message: 'Validation failed',
+      fieldErrors: { name: ['Too short'], '': ['Pick one owner'] },
+    };
+    expect(describeError(error).message).toBe('name: Too short; Pick one owner');
+    expect(describeError(error, 'Sign up failed.')).toEqual({
+      message: 'Sign up failed.',
+      detail: 'name: Too short; Pick one owner',
+    });
+    expect(describeError({ message: 'Validation failed', fieldErrors: {} }).message).toBe(
+      'Validation failed',
+    );
   });
 });

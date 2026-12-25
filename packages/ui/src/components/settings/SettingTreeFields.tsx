@@ -20,6 +20,7 @@ import {
 import { indexBy } from '@template/shared/utils/indexBy';
 import { Button, CardContentSkeleton } from '@template/ui/components/primitives';
 import { SettingField } from '@template/ui/components/settings/SettingField';
+import { describeError } from '@template/ui/lib/describeError';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import type {
   ResourceSettingQueries,
@@ -123,7 +124,7 @@ export const SettingTreeFields = ({
     },
     onError: (err) => {
       setStatusMessage(null);
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to save settings');
+      setErrorMessage(describeError(err).message);
     },
   });
 
@@ -140,7 +141,7 @@ export const SettingTreeFields = ({
     },
     onError: (err) => {
       setStatusMessage(null);
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to reset setting');
+      setErrorMessage(describeError(err).message);
     },
   });
 

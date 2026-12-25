@@ -21,5 +21,5 @@ const FullscreenLayoutRoute = () => {
 export const Route = createFileRoute('/_fullscreen')({
   beforeLoad: (ctx) => redirectToLoginUnlessAuthenticated(ctx),
   component: FullscreenLayoutRoute,
-  errorComponent: ({ error }) => <RouteError error={error} />,
+  errorComponent: RouteError,
 });
