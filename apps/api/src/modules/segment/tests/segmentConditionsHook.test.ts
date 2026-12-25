@@ -9,13 +9,8 @@ import {
   createSegment,
   createSpace,
 } from '@template/db/test';
+import { acmeEmailDomainRule, membersOf } from '#/modules/segment/tests/fixtures';
 import { expectRuleReferenceErrorDeadReferences } from '#tests/utils/deadReferences';
-
-const acmeEmailDomainRule = {
-  field: 'customerUser.email',
-  operator: Operator.endsWith,
-  value: '@acme.test',
-};
 
 describe('segmentConditions hook', () => {
   let space: Space;
@@ -137,11 +132,6 @@ describe('segmentConditions hook', () => {
   });
 
   it('refuses a rule naming a segment that does not exist or belongs to another owner', async () => {
-    const membersOf = (id: string) => ({
-      field: 'segmentMembers',
-      arrayOperator: 'any',
-      condition: { field: 'segment.id', operator: Operator.equals, value: id },
-    });
     const absent = '00000000-0000-7000-8000-00000000dead';
     expect(
       await expectRuleReferenceErrorDeadReferences(
