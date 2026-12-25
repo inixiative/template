@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './confirmation';
+export * from './customerRelationships';
 export * from './flows';
 export * from './inquiries';
 export * from './integrations';

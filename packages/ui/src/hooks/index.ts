@@ -33,6 +33,7 @@ export {
 export { useBreadcrumbs } from './useBreadcrumbs';
 export { useCanActOnInquiry } from './useCanActOnInquiry';
 export { useConfirmation } from './useConfirmation';
+export { useCustomerRelationshipOptions } from './useCustomerRelationshipOptions';
 export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';
 export { type DebouncedCallback, useDebounce, useDebouncedCallback } from './useDebounce';

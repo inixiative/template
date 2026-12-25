@@ -17,6 +17,7 @@
   - [Loading states](#loading-states)
   - [DropdownMenu](#dropdownmenu)
   - [Select and SearchableSelect](#select-and-searchableselect)
+  - [CustomerRelationshipSelect](#customerrelationshipselect)
   - [RuleBuilder](#rulebuilder)
   - [Others](#others)
 - [Settings](#settings)
@@ -39,6 +40,7 @@ Components are organized by **domain** (not technical type):
 packages/ui/src/components/
 ├── auth/              # Login/SignUp/ForgotPassword/ResetPassword forms, AuthPageShell, AuthCard, NewPasswordFields, AuthNoticeCard
 ├── confirmation/      # Confirmation, ConfirmationProvider
+├── customerRelationships/ # CustomerRelationshipSelect
 ├── flows/             # FlowBanner (see FLOWS.md)
 ├── inquiries/         # InquirySourceControls, InquiryTargetControls
 ├── integrations/      # IntegrationOwnerSection and its cards, rows and connect flow
@@ -234,7 +236,7 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 - **Never hand it a disabled read on its own.** It would be a skeleton forever. The one allowed case is a nested read held back until the outer `Skeleton` has loaded, as the settings card does.
 - **Text that must stay readable while it loads** goes in a `label`, `th`, `dt`, `legend` or `CardHeader`, as the provider names on `IntegrationsPage` do in a `dt`. Everything else in a skeleton is blank.
 - **`useLoadedData(query)`** gives a title or badge outside the wrapper what the `Skeleton` on the same page loaded. It never fetches. `useLoadedIntegrations` does the same for the integration lists of several owners.
-- **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check.
+- **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check, a select whose search box has to keep working while results load.
 - **Saving is not its job.** While a save runs the reader keeps seeing what they typed, so the button that saves shows it.
 
 **The error says what to do.** `describeGuidance` (`lib/describeGuidance.ts`) puts the API's `guidance` ([ERRORS.md](../ERRORS.md)) into words, and both `ErrorCard` and the error toast use it: a sign-in that ended gets a "Login" button, a missing permission says to contact an administrator, and a step that needs two-factor gets "Verify 2FA".
@@ -289,27 +291,55 @@ Ariakit menu: `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` (`ali
 
 `Select` takes `options`, `value`, `onChange(value)`. `placeholder` shows a disabled first option while nothing is chosen.
 
-`SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API and pass the results back as `options`. The selected label stays visible after the results change.
+`SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API, in a hook ([Loading states](#loading-states)), and pass the results back as `options`. The selected label stays visible after the results change. From the first keystroke until the results arrive the popover shows `loadingText` instead of options, because Enter picks the first option and must never pick one from the previous search.
+
+`statusText` is one line under the options, or in place of `emptyText` when there are none: how many more match than are shown, or why the list could not be loaded.
 
 An option may carry an `icon` (text, such as an emoji, drawn before the label) and a `group`; options are listed under their group's heading, in the order the groups first appear. With `multiple`, `value` is an array and `onChange` receives the array.
 
 ```typescript
-const [search, setSearch] = useState('');
-const { data, isFetching } = useQuery({
-  queryKey: adminContactReadManyQueryKey({ query: { search } }),
-  queryFn: apiQuery(adminContactReadMany),
-});
+export const useContactOptions = () => {
+  const [search, setSearch] = useState('');
+  const { data, isFetching } = useQuery({
+    queryKey: adminContactReadManyQueryKey({ query: { search } }),
+    queryFn: apiQuery(adminContactReadMany),
+  });
+  const contacts = data?.data ?? [];
+  return {
+    options: contacts.map(({ id, valueKey }) => ({ value: id, label: valueKey ?? id })),
+    onSearch: setSearch,
+    isLoading: isFetching,
+  };
+};
 
 <SearchableSelect
+  {...useContactOptions()}
   aria-label="Recipient"
-  options={(data?.data ?? []).map((contact) => ({ value: contact.id, label: contact.valueKey ?? contact.id }))}
   value={contactId}
   onChange={setContactId}
-  onSearch={setSearch}
-  isLoading={isFetching}
   placeholder="Choose a person"
 />
 ```
+
+### CustomerRelationshipSelect
+
+`CustomerRelationshipSelect` (`components/customerRelationships`) finds an existing customer or provider of the current context (you, your organization or your space). Its value is the `CustomerRelationship` id, the id segments work with.
+
+```tsx
+<CustomerRelationshipSelect
+  aria-label="Customer"
+  party="customer"
+  value={customerRelationshipId}
+  onChange={setCustomerRelationshipId}
+/>
+```
+
+- `party="customer"` lists who the context provides for (`/customers`); `party="provider"` lists whose customer it is (`/providers`). With `multiple`, `value` is an array.
+- People, organizations and spaces are listed under their own headings. A person shows name and email, a space its own name and its organization's; all of them are searchable.
+- One page of results is shown, with a line saying how many match in total. There is no paging: searching is how the rest are found.
+- A selected value outside the list is read by id (`GET /customerRelationship/:id`, several in one batch) for its label, because [the lists do not search ids](../API_ROUTES.md#search--filtering). Until the list first answers, every selected value is read this way alongside it, so a saved value gets its label one round trip sooner. Nothing is read by id during a search.
+- A selected value always stays in `value` until someone deselects it. One that was deleted or is not readable shows as "Unavailable customer"; one whose read failed for another reason shows as "Could not load customer". A refused read is an answer, so it is not sent again; a failed one is.
+- Deleting a customer keeps its relationships, so `/customers` still returns them, without a customer. The select does not offer those.
 
 ### RuleBuilder
 
