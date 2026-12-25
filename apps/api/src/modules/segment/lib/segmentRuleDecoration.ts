@@ -60,7 +60,7 @@ export const segmentRuleDecoration: Decoration = {
       CustomerRelationship: { label: 'Customer' },
       SegmentMember: { label: 'Segments' },
       TagAttachment: { label: 'Tags' },
-      CommunicationLog: { label: 'Messages received' },
+      'User.communicationsReceived': { label: 'Messages received' },
     },
   },
 };

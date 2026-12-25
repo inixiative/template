@@ -34,7 +34,7 @@ import {
 } from '@template/db/test';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
-import type { SegmentLens } from '#/modules/segment/services/fetchSegmentLens';
+import type { SegmentLensSurface } from '#/modules/segment/services/fetchSegmentLens';
 import {
   acmeEmailDomainRule,
   createEmailFromSpace,
@@ -89,9 +89,12 @@ describe('segment lens', () => {
     await cleanupTouchedTables(db);
   });
 
-  const lensAt = async (path: string): Promise<SegmentLens> =>
-    (await parseSuccessBody<SegmentLens>(await ownerFetch(get(`/api/v1${path}/segment/lens`))))
-      .data;
+  const lensAt = async (path: string): Promise<SegmentLensSurface> =>
+    (
+      await parseSuccessBody<SegmentLensSurface>(
+        await ownerFetch(get(`/api/v1${path}/segment/lens`)),
+      )
+    ).data;
 
   const tagOf = async (owned: Space): Promise<Tag> => {
     const { entity: tagCategory } = await createTagCategory(

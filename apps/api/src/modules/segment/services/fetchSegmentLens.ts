@@ -11,7 +11,7 @@ import type { ProviderModel } from '@template/db/generated/client/enums';
 import { resolvedCustomerRelationshipLens } from '#/modules/customerRelationship/lib/resolvedCustomerRelationshipLens';
 import { segmentRuleDecoration } from '#/modules/segment/lib/segmentRuleDecoration';
 
-export type SegmentLens = {
+export type SegmentLensSurface = {
   source: LensBuilderSource;
   sourceValues: SourceValues[];
   decoration: Decoration;
@@ -21,7 +21,7 @@ export type SegmentLens = {
 export const fetchSegmentLens = async (
   ownerModel: ProviderModel,
   ownerId: string,
-): Promise<SegmentLens> => {
+): Promise<SegmentLensSurface> => {
   const lens = resolvedCustomerRelationshipLens(ownerModel, ownerId);
   return {
     source: builderSource(lens),
