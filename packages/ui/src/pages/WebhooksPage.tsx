@@ -15,13 +15,18 @@ import type {
 import {
   ActionButtonsSkeleton,
   Button,
+  Confirmation,
   Page,
   Skeleton,
   SkeletonText,
   Table,
 } from '@template/ui/components';
 import { CreateWebhookModal } from '@template/ui/components/settings/CreateWebhookModal';
-import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
+import {
+  createOptimisticListTarget,
+  useOptimisticMutation,
+  usePaginatedData,
+} from '@template/ui/hooks';
 import { webhookContextQueries } from '@template/ui/lib/webhookContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -36,6 +41,7 @@ export const WebhooksPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const webhookQueries = webhookContextQueries(context);
+  const paginatedWebhooks = usePaginatedData(webhookQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: webhookQueries.delete.mutationFn,
@@ -93,6 +99,14 @@ export const WebhooksPage = () => {
             size="sm"
             aria-label={`Delete ${item.url}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
+            confirmation={
+              <Confirmation
+                title="Delete this webhook?"
+                description={`${item.url} stops receiving events.`}
+                confirmLabel="Delete webhook"
+                variant="destructive"
+              />
+            }
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
           </Button>
@@ -118,12 +132,13 @@ export const WebhooksPage = () => {
         </Button>
       }
     >
-      <Skeleton query={webhookQueries.readMany}>
+      <Skeleton query={paginatedWebhooks.query}>
         {(webhooks) => (
           <Table
             columns={columns}
             data={webhooks?.data}
             keyExtractor={(item) => item.id}
+            pagination={paginatedWebhooks.pagination}
             emptyMessage="No webhooks configured yet"
             empty={{
               icon: 'lucide:webhook',

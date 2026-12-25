@@ -7,6 +7,7 @@
 import { expect, test } from 'bun:test';
 import { buildProjectIntegration } from '@template/db/test';
 import type {
+  BatchExecuteData,
   MeReadManyIntegrationsResponse,
   MeReadManyProjectsResponse,
   OrganizationCreateProjectResponse,
@@ -30,8 +31,11 @@ import {
   type ProjectRecord,
   projectReadQueryOptions,
 } from '@template/ui/lib/projectContextQueries';
+import { IntegrationsPage } from '@template/ui/pages/IntegrationsPage';
 import { ProjectDetailPage } from '@template/ui/pages/ProjectDetailPage';
 import { ProjectsPage } from '@template/ui/pages/ProjectsPage';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
+import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
@@ -305,6 +309,7 @@ for (const role of ['admin', 'owner'] as const) {
         queryClient.setQueryData(listKey, { data: [row] });
         expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(false);
         click('Delete project');
+        await answerConfirmation('Delete project');
         await screen.findByText('Back to list');
         expect(deleted).toBe(true);
         expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
@@ -408,6 +413,7 @@ for (const role of ['member', 'owner'] as const) {
         click('Connect Slack Org');
         await screen.findByRole('button', { name: 'Disconnect Slack Org' });
         click('Disconnect GitHub Space');
+        await answerConfirmation('Disconnect');
         await screen.findByRole('button', { name: 'Connect GitHub Space' });
         expect(writes).toEqual(['connect', 'disconnect']);
       },
@@ -498,6 +504,7 @@ test.each([
       await screen.findByRole('button', { name: 'Connect Linear Mine' });
       const connectTitle = screen.getByText('Connect integration');
       click('Disconnect GitHub Mine');
+      await answerConfirmation('Disconnect');
       const disconnectError = await screen.findByRole('alert');
       expect(disconnectError.textContent).toBe(message);
       expect(
@@ -512,6 +519,90 @@ test.each([
       ).toBeTruthy();
       expect(button('Connect Linear Mine')).toBeTruthy();
       expect(button('Disconnect GitHub Mine')).toBeTruthy();
+    },
+  );
+});
+
+test.each([
+  'integrations',
+  'project',
+] as const)('the integrations page and a project share every integration of their owner, starting from the %s page', async (firstPage) => {
+  const actor = await buildActor();
+  const owner = { ownerModel: 'User', userId: actor.me.id } as const;
+  const project = await buildProjectRecord('My Personal', owner);
+  const integrations = [
+    await buildIntegrationSummaryRecord({
+      name: 'GitHub Mine',
+      provider: 'githubOrganization',
+      ...owner,
+    }),
+    await buildIntegrationSummaryRecord({ name: 'Linear Mine', provider: 'linear', ...owner }),
+  ];
+  const endpoint = `/api/v1/project/${project.id}`;
+  const BothPages = () => {
+    const [openPage, setOpenPage] = useState<'integrations' | 'project'>(firstPage);
+    return (
+      <>
+        <button type="button" onClick={() => setOpenPage('integrations')}>
+          Go to integrations
+        </button>
+        <button type="button" onClick={() => setOpenPage('project')}>
+          Go to project
+        </button>
+        {openPage === 'integrations' ? (
+          <IntegrationsPage />
+        ) : (
+          <ProjectDetailPage projectId={project.id} view="integrations" />
+        )}
+      </>
+    );
+  };
+  const pages = {
+    integrations: async () => {
+      click('Go to integrations');
+      await screen.findByText('GitHub Mine');
+      expect(screen.getByText('Linear Mine')).toBeDefined();
+    },
+    project: async () => {
+      click('Go to project');
+      await screen.findByRole('button', { name: 'Connect GitHub Mine' });
+      expect(button('Connect Linear Mine')).toBeTruthy();
+    },
+  };
+  await withPage(
+    <BothPages />,
+    {
+      actor,
+      path: '/settings/integrations',
+      routes: {
+        [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: project }),
+        [`GET ${endpoint}/projectIntegrations`]: () =>
+          jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
+            paginatedBody([], { pageSize: 1000 }),
+          ),
+        ...settings(endpoint),
+        'GET /api/v1/me/integrations': (_request, url) => {
+          const page = Number(url.searchParams.get('page') ?? 1);
+          return jsonResponse<MeReadManyIntegrationsResponse>(
+            paginatedBody(integrations.slice(page - 1, page), { page, pageSize: 1, total: 2 }),
+          );
+        },
+        'POST /api/v1/batch/execute': async (request) => {
+          const { requests } = (await request.json()) as BatchExecuteData['body'];
+          return batchExecuteResponse(
+            requests.flat().map(() => ({
+              status: 200,
+              body: paginatedBody([], { pageSize: 1000 }),
+            })),
+          );
+        },
+      },
+    },
+    async () => {
+      const secondPage = firstPage === 'project' ? 'integrations' : 'project';
+      await pages[firstPage]();
+      await pages[secondPage]();
+      await pages[firstPage]();
     },
   );
 });

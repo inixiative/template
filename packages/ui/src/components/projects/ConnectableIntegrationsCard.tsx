@@ -5,7 +5,7 @@
  * @uses primitive:sdk, primitive:authz
  */
 import { Icon } from '@iconify/react';
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
   Card,
@@ -152,12 +152,12 @@ export const ConnectableIntegrationsCard = ({
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     {scope.label}
                   </h3>
-                  <Skeleton query={queryOptions(scope)}>
+                  <Skeleton query={scope.query}>
                     {(integrations) => (
                       <List
                         items={
                           projectIntegrations &&
-                          integrations?.data.filter(
+                          integrations?.filter(
                             (integration) =>
                               !projectIntegrations.data.some(
                                 (row) => row.integrationId === integration.id,

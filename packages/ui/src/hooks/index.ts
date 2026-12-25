@@ -32,6 +32,7 @@ export {
 } from './useAuthStrategy';
 export { useBreadcrumbs } from './useBreadcrumbs';
 export { useCanActOnInquiry } from './useCanActOnInquiry';
+export { useConfirmation } from './useConfirmation';
 export { useCustomerRelationshipOptionsById } from './useCustomerRelationshipOptionsById';
 export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';
@@ -69,11 +70,7 @@ export {
   type OrganizationContactsStream,
   useOrganizationContactsStream,
 } from './useOrganizationContactsStream';
-export {
-  type PaginatedData,
-  type UsePaginatedDataOptions,
-  usePaginatedData,
-} from './usePaginatedData';
+export { type UsePaginatedDataOptions, usePaginatedData } from './usePaginatedData';
 export { useRegisterNavigation } from './useRegisterNavigation';
 export { useScrollState } from './useScrollState';
 export { useSectionHash, useSectionOpen } from './useSectionHash';

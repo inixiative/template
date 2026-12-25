@@ -19,7 +19,10 @@ import { InquirySourceControls, InquiryStatusBadge } from '@template/ui/componen
 import { useCanActOnInquiry, useCreateInquiryMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { sentInquiryContextQueries } from '@template/ui/lib/inquiries/contextQueries';
-import { isInquiryClosedOrExpired } from '@template/ui/lib/inquiries/queryKeys';
+import {
+  inquiryFiltersToSearchFields,
+  isInquiryClosedOrExpired,
+} from '@template/ui/lib/inquiries/queryKeys';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useState } from 'react';
@@ -32,6 +35,9 @@ export const SpaceUpdateInquiryPage = () => {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
 
+  const sentQuery = sentInquiryContextQueries(context, {
+    query: { searchFields: inquiryFiltersToSearchFields({ types: ['updateSpace'] }) },
+  });
   const createMutation = useCreateInquiryMutation();
 
   const canRequestUpdate = useCanActOnInquiry(
@@ -83,10 +89,10 @@ export const SpaceUpdateInquiryPage = () => {
       title="Update space"
       description="Request a new name or slug for this space. Changes take effect once a platform admin approves them."
     >
-      <Skeleton query={sentInquiryContextQueries(context)}>
+      <Skeleton query={sentQuery}>
         {(sentInquiries) => {
           const activeInquiry = sentInquiries?.data.find(
-            (inquiry) => inquiry.type === 'updateSpace' && !isInquiryClosedOrExpired(inquiry),
+            (inquiry) => !isInquiryClosedOrExpired(inquiry),
           );
           const activeContent = activeInquiry?.content as UpdateSpaceContent | null | undefined;
           return activeInquiry ? (

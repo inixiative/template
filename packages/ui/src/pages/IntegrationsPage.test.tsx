@@ -9,6 +9,7 @@ import { buildProjectIntegration } from '@template/db/test';
 import { flowReadQueryKeyFor } from '@template/ui/lib/flows/flowReadQueryOptions';
 import { integrationProviderValues } from '@template/ui/lib/integrationProviders';
 import { useAppStore } from '@template/ui/store';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { buildActorInSpace } from '@template/ui/test/buildActorInSpace';
@@ -216,7 +217,10 @@ describe('IntegrationsPage', () => {
 
       await waitFor(() => expect(batchRequests).toHaveLength(1));
       expect(batchRequests[0]).toEqual([
-        { method: 'GET', path: `/api/v1/integration/${slack.id}/projectIntegrations?pageSize=100` },
+        {
+          method: 'GET',
+          path: `/api/v1/integration/${slack.id}/projectIntegrations?pageSize=1000`,
+        },
       ]);
 
       fireEvent.click(github.getByRole('button', { name: 'Show 102' }));
@@ -619,6 +623,7 @@ describe('IntegrationsPage', () => {
       await screen.findByText('Old chat');
 
       fireEvent.click(screen.getByRole('button', { name: 'Delete Old chat' }));
+      await answerConfirmation('Delete integration');
 
       await waitForElementToBeRemoved(() => screen.queryByText('Old chat'));
       await waitFor(() =>

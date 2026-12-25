@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import type { MeTwoFactorResponses } from '@template/sdk';
+import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { Button } from '@template/ui/components/primitives/Button';
 import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
@@ -129,6 +130,14 @@ export const PasskeyListSection = ({
                           : undefined
                       }
                       onClick={() => void onDelete(passkey.id)}
+                      confirmation={
+                        <Confirmation
+                          title={`Remove ${passkey.name}?`}
+                          description="You can no longer use it to sign in."
+                          confirmLabel="Remove passkey"
+                          variant="destructive"
+                        />
+                      }
                     >
                       Remove
                     </Button>

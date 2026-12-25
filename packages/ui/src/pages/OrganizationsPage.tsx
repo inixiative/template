@@ -6,7 +6,6 @@
  */
 
 import { Icon } from '@iconify/react';
-import { queryOptions } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
 import {
   type MeReadManyOrganizationsResponse,
@@ -20,13 +19,18 @@ import {
 import {
   ActionButtonsSkeleton,
   Button,
+  Confirmation,
   Page,
   Skeleton,
   SkeletonText,
   Table,
 } from '@template/ui/components';
 import { CreateOrganizationModal } from '@template/ui/components/organizations/CreateOrganizationModal';
-import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
+import {
+  createOptimisticListTarget,
+  useOptimisticMutation,
+  usePaginatedData,
+} from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
@@ -50,7 +54,7 @@ export const OrganizationsPage = () => {
     [spaces],
   );
 
-  const organizationsQuery = queryOptions({
+  const paginatedOrganizations = usePaginatedData({
     queryKey: meReadManyOrganizationsQueryKey(),
     queryFn: apiQuery((requestOptions: Parameters<typeof meReadManyOrganizations>[0]) =>
       meReadManyOrganizations(requestOptions),
@@ -67,6 +71,9 @@ export const OrganizationsPage = () => {
         operation: 'delete',
       }),
     ],
+    mutationOptions: {
+      onSuccess: () => refreshMe(),
+    },
   });
 
   const createMutation = useOptimisticMutation({
@@ -126,10 +133,16 @@ export const OrganizationsPage = () => {
                 variant="ghost"
                 size="sm"
                 aria-label={`Delete ${org.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  deleteMutation.mutate({ path: { id: org.id } });
-                }}
+                onClick={() => deleteMutation.mutate({ path: { id: org.id } })}
+                confirmation={
+                  <Confirmation
+                    title={`Delete ${org.name}?`}
+                    description="Everyone in it loses access, and its spaces and projects are deleted with it."
+                    confirmLabel="Delete organization"
+                    variant="destructive"
+                    phrase={org.name}
+                  />
+                }
                 show={canActOnRecordIfPresent(
                   permissions,
                   'organization',
@@ -166,12 +179,13 @@ export const OrganizationsPage = () => {
           </Button>
         }
       >
-        <Skeleton query={organizationsQuery}>
+        <Skeleton query={paginatedOrganizations.query}>
           {(organizations) => (
             <Table
               columns={columns}
               data={organizations?.data}
               keyExtractor={(org) => org.id}
+              pagination={paginatedOrganizations.pagination}
               onRowClick={(org: Organization) =>
                 navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')
               }
