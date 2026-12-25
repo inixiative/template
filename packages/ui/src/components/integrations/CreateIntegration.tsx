@@ -48,11 +48,12 @@ export const CreateIntegration = ({
   const navigateKeepingSearchParams = useAppStore(
     (state) => state.navigation.navigateKeepingSearchParams,
   );
+  const integrationQueries = integrationContextQueries(context, ownership);
   const createMutation = useOptimisticMutation({
-    mutationFn: integrationContextQueries(context, ownership).create.mutationFn,
+    mutationFn: integrationQueries.create.mutationFn,
     targets: [
       createOptimisticListTarget<OwnerIntegration>({
-        queryKey: ownerIntegrationsQueryOptions(context, ownership).queryKey,
+        queryKey: ownerIntegrationsQueryOptions(integrationQueries).queryKey,
         operation: 'create',
       }),
     ],

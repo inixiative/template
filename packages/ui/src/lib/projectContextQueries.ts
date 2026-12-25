@@ -16,18 +16,12 @@ import {
   type MeReadManyIntegrationsResponses,
   type MeReadManyProjectsResponses,
   meCreateProject,
-  meReadManyIntegrations,
-  meReadManyIntegrationsQueryKey,
   meReadManyProjects,
   meReadManyProjectsQueryKey,
   organizationCreateProject,
-  organizationReadManyIntegrations,
-  organizationReadManyIntegrationsQueryKey,
   organizationReadManyProjects,
   organizationReadManyProjectsQueryKey,
   organizationUserCreateProject,
-  organizationUserReadManyIntegrations,
-  organizationUserReadManyIntegrationsQueryKey,
   organizationUserReadManyProjects,
   organizationUserReadManyProjectsQueryKey,
   type ProjectCreateProjectIntegrationData,
@@ -43,19 +37,16 @@ import {
   projectReadQueryKey,
   projectUpdate,
   spaceCreateProject,
-  spaceReadManyIntegrations,
-  spaceReadManyIntegrationsQueryKey,
   spaceReadManyProjects,
   spaceReadManyProjectsQueryKey,
   spaceUserCreateProject,
-  spaceUserReadManyIntegrations,
-  spaceUserReadManyIntegrationsQueryKey,
   spaceUserReadManyProjects,
   spaceUserReadManyProjectsQueryKey,
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
+import { integrationOwnerQueries } from '@template/ui/lib/integrationOwnerQueries';
 import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import { makeContextQueries, mutation, query } from '@template/ui/lib/makeContextQueries';
 import {
@@ -63,6 +54,7 @@ import {
   myOrganizationUser,
   mySpaceUser,
 } from '@template/ui/lib/myMembership';
+import { ownerIntegrationsQueryOptions } from '@template/ui/lib/ownerIntegrationsQueryOptions';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 
 export type ProjectRecord = MeReadManyProjectsResponses[200]['data'][number];
@@ -72,7 +64,6 @@ export type IntegrationSummaryRecord = MeReadManyIntegrationsResponses[200]['dat
 
 type ReadManyProjectsOptions = Parameters<typeof meReadManyProjects>[0];
 type CreateProjectOptions = Parameters<typeof meCreateProject>[0];
-type ReadManyIntegrationsOptions = Parameters<typeof meReadManyIntegrations>[0];
 
 type ProjectUpdateVariables = Pick<ProjectUpdateData, 'path' | 'body'>;
 type ProjectCreateIntegrationVariables = Pick<ProjectCreateProjectIntegrationData, 'path' | 'body'>;
@@ -261,12 +252,7 @@ export type ConnectableIntegrationScope = {
   key: string;
   label: string;
   ownerModel: IntegrationOwnerModel;
-  queryKey: QueryKey;
-  queryFn: ReturnType<
-    typeof apiQuery<
-      (opts: ReadManyIntegrationsOptions) => ReturnType<typeof meReadManyIntegrations<true>>
-    >
-  >;
+  query: ReturnType<typeof ownerIntegrationsQueryOptions>;
 };
 
 /**
@@ -283,7 +269,6 @@ export const connectableIntegrationScopesForProject = (
   auth: IntegrationScopeAuth,
 ): ConnectableIntegrationScope[] => {
   const scopes: ConnectableIntegrationScope[] = [];
-  const { query } = everyRow;
   const isOwnMemberProject = Boolean(project.userId && auth.user?.id === project.userId);
   const orgName = project.organizationId
     ? (auth.organizations?.[project.organizationId]?.name ?? 'Organization')
@@ -296,10 +281,7 @@ export const connectableIntegrationScopesForProject = (
         key: 'user',
         label: 'Personal integrations',
         ownerModel: 'User',
-        queryKey: meReadManyIntegrationsQueryKey({ query }),
-        queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-          meReadManyIntegrations({ ...opts, query, throwOnError: true }),
-        ),
+        query: ownerIntegrationsQueryOptions(integrationOwnerQueries.User()),
       });
     }
     return scopes;
@@ -308,29 +290,21 @@ export const connectableIntegrationScopesForProject = (
   if (project.ownerModel === 'SpaceUser' && project.spaceId && isOwnMemberProject) {
     const spaceMember = auth.spaceUsers?.[project.spaceId];
     if (spaceMember) {
-      const path = { id: spaceMember.id };
       scopes.push({
         key: `spaceUser:${spaceMember.id}`,
         label: `Your integrations in ${spaceName}`,
         ownerModel: 'SpaceUser',
-        queryKey: spaceUserReadManyIntegrationsQueryKey({ path, query }),
-        queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-          spaceUserReadManyIntegrations({ ...opts, path, query, throwOnError: true }),
-        ),
+        query: ownerIntegrationsQueryOptions(integrationOwnerQueries.SpaceUser(spaceMember.id)),
       });
     }
   }
 
   if ((project.ownerModel === 'Space' || project.ownerModel === 'SpaceUser') && project.spaceId) {
-    const path = { id: project.spaceId };
     scopes.push({
       key: `space:${project.spaceId}`,
       label: `${spaceName} integrations`,
       ownerModel: 'Space',
-      queryKey: spaceReadManyIntegrationsQueryKey({ path, query }),
-      queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-        spaceReadManyIntegrations({ ...opts, path, query, throwOnError: true }),
-      ),
+      query: ownerIntegrationsQueryOptions(integrationOwnerQueries.Space(project.spaceId)),
     });
   }
 
@@ -341,28 +315,24 @@ export const connectableIntegrationScopesForProject = (
   ) {
     const orgMember = auth.organizationUsers?.[project.organizationId];
     if (orgMember) {
-      const path = { id: orgMember.id };
       scopes.push({
         key: `organizationUser:${orgMember.id}`,
         label: `Your integrations in ${orgName}`,
         ownerModel: 'OrganizationUser',
-        queryKey: organizationUserReadManyIntegrationsQueryKey({ path, query }),
-        queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-          organizationUserReadManyIntegrations({ ...opts, path, query, throwOnError: true }),
+        query: ownerIntegrationsQueryOptions(
+          integrationOwnerQueries.OrganizationUser(orgMember.id),
         ),
       });
     }
   }
 
   if (project.organizationId) {
-    const path = { id: project.organizationId };
     scopes.push({
       key: `organization:${project.organizationId}`,
       label: `${orgName} integrations`,
       ownerModel: 'Organization',
-      queryKey: organizationReadManyIntegrationsQueryKey({ path, query }),
-      queryFn: apiQuery((opts: ReadManyIntegrationsOptions) =>
-        organizationReadManyIntegrations({ ...opts, path, query, throwOnError: true }),
+      query: ownerIntegrationsQueryOptions(
+        integrationOwnerQueries.Organization(project.organizationId),
       ),
     });
   }
