@@ -32,7 +32,7 @@ import {
   createTagCategory,
   createUser,
 } from '@template/db/test';
-import { lensFields, RULE_FIELD_LABELS } from '@template/shared/rules';
+import { lensFields } from '@template/shared/rules';
 import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
@@ -153,13 +153,14 @@ describe('segment lens', () => {
   });
 
   it('every field it shows but an id has a name written for people', () => {
+    const { facets, labels } = segmentRuleDecoration;
     const unnamed = lensFields(customerRelationshipLens)
-      .map(({ path, model, type }) => ({ field: path.split('.').at(-1), model, type }))
-      .filter(({ field }) => field !== 'id')
-      .filter(({ field, model, type }) => {
-        const isBranch = segmentRuleDecoration.facets.some(({ path }) => path === field);
-        return !isBranch && !RULE_FIELD_LABELS[`${model}.${field}`] && !RULE_FIELD_LABELS[type];
-      });
+      .map(({ path, model, type }) => ({ field: path.split('.').at(-1)!, model, type }))
+      .filter(({ field }) => field !== 'id' && !facets.some(({ path }) => path === field))
+      .filter(
+        ({ field, model, type }) =>
+          !labels?.models?.[`${model}.${field}`] && !labels?.models?.[type],
+      );
     expect(unnamed).toEqual([]);
   });
 

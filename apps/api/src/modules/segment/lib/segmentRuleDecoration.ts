@@ -2,10 +2,11 @@
  * @atlas
  * @kind config
  * @partOf feature:segment
- * @uses primitive:shared
+ * @uses feature:customer, primitive:shared
  */
 import type { Decoration, FacetCondition } from '@inixiative/rules-builder';
-import { RULE_FIELD_LABELS } from '@template/shared/rules';
+import { lensFieldLabels } from '@template/shared/rules';
+import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 
 type Quantifier = 'any' | 'none';
 
@@ -51,5 +52,5 @@ export const segmentRuleDecoration: Decoration = {
     { path: 'customerOrganization', label: 'Organization' },
     { path: 'customerSpace', label: 'Space' },
   ],
-  labels: { models: RULE_FIELD_LABELS },
+  labels: { models: lensFieldLabels(customerRelationshipLens) },
 };

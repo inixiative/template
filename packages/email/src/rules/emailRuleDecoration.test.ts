@@ -9,6 +9,7 @@ import {
   emailSurface,
 } from '@template/email/rules/emailLens';
 import { emailRuleDecoration } from '@template/email/rules/emailRuleDecoration';
+import { lensFields } from '@template/shared/rules';
 
 const labelsFor = (input?: EmailLensInput) =>
   emailRuleDecoration(emailSurface(emailLens(input))).facets.map((facet) => facet.label);
@@ -47,6 +48,24 @@ describe('emailRuleDecoration', () => {
     ).toEqual([...PRESETS.slice(0, 2), 'Recipient', 'Data', 'System']);
 
     const source = emailSurface(emailLens(emailOnly));
+    expect(validateDecoration(resolve(source), emailRuleDecoration(source))).toEqual([]);
+  });
+
+  it('every recipient and system field it shows but an id has a name written for people', () => {
+    const source = emailSurface(emailLens());
+    const { facets, labels } = emailRuleDecoration(source);
+    const unnamed = lensFields(resolve(source).lens)
+      .map(({ path, model, type }) => ({ field: path.split('.').at(-1)!, model, type }))
+      .filter(({ field }) => field !== 'id' && !facets.some(({ path }) => path === field))
+      .filter(
+        ({ field, model, type }) =>
+          !labels?.models?.[`${model}.${field}`] && !labels?.models?.[type],
+      );
+    expect(unnamed).toEqual([]);
+  });
+
+  it('names nothing the lens does not show', () => {
+    const source = emailSurface(emailLens({ sender: lensFor('Organization') }));
     expect(validateDecoration(resolve(source), emailRuleDecoration(source))).toEqual([]);
   });
 

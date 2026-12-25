@@ -51,8 +51,8 @@ const jwtHeaders = async (user: User): Promise<Record<string, string>> => ({
 });
 
 describe('deferred create authorization', () => {
-  describe('field-scoped entitlements and tenant rules on create, preview, and lens', () => {
-    it('evaluates a slug-prefix create entitlement on EmailTemplate create, preview, and GET lens', async () => {
+  describe('field-scoped entitlements and tenant rules on create, preview, and readLens', () => {
+    it('evaluates a slug-prefix create entitlement on EmailTemplate create, preview, and GET readLens', async () => {
       const { entity: org } = await createOrganization();
       const { context } = await createOrganizationUser(
         {
@@ -130,7 +130,7 @@ describe('deferred create authorization', () => {
       expect(nonMatchingLens.status).toBe(403);
     });
 
-    it('evaluates a slug-prefix tenantPermissionRules create rule on EmailTemplate create and lens', async () => {
+    it('evaluates a slug-prefix tenantPermissionRules create rule on EmailTemplate create and readLens', async () => {
       const { entity: org } = await createOrganization({
         tenantPermissionRules: {
           'db:EmailTemplate': {
@@ -217,7 +217,7 @@ describe('deferred create authorization', () => {
       expect(spaceLensDenied.status).toBe(403);
     });
 
-    it('applies the Zod default locale ("en") before checking create rules on create, preview, and lens', async () => {
+    it('applies the Zod default locale ("en") before checking create rules on create, preview, and readLens', async () => {
       const { entity: org } = await createOrganization();
       const { context } = await createOrganizationUser(
         {
