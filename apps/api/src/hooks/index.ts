@@ -1,8 +1,8 @@
 import { registerAttributeValidationHook } from '@template/db';
 import { registerArtifactTreeHook } from '#/hooks/artifactTree/hook';
 import { registerAuditLogHook } from '#/hooks/auditLog/hook';
-import { registerBillingAccountCancellationHook } from '#/hooks/billingAccountCancellation/hook';
 import { registerBillingAccountSharingHook } from '#/hooks/billingAccountSharing/hook';
+import { registerBillingAccountStatusHook } from '#/hooks/billingAccountStatus/hook';
 import { registerBillingResourceOwnerHook } from '#/hooks/billingResourceOwner/hook';
 import { registerClearCacheHook } from '#/hooks/cache/hook';
 import { registerContactRulesHook } from '#/hooks/contactRules/hook';
@@ -48,7 +48,7 @@ export const registerHooks = () => {
   registerAttributeValidationHook();
   registerFileVersionNumberHook();
   registerAuditLogHook();
-  registerBillingAccountCancellationHook();
+  registerBillingAccountStatusHook();
   registerBillingAccountSharingHook();
   registerDisallowedBillingResourcesHook();
   registerBillingResourceOwnerHook();

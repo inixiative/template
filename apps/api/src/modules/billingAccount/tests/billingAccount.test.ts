@@ -104,6 +104,14 @@ describe('billing accounts', () => {
     });
   });
 
+  it('lists the default account first, unless the request asks for another order', async () => {
+    const second = await createOrganizationAccount({ name: 'A second card' });
+    const first = await createOrganizationAccount({ name: 'B default card', isDefault: true });
+    const path = organizationAccountsPath();
+    expect(await listedIds(ownerApp, path)).toEqual([first.id, second.id]);
+    expect(await listedIds(ownerApp, `${path}?orderBy=name:asc`)).toEqual([second.id, first.id]);
+  });
+
   it('lets spaces, members and space members hold accounts only while the settings allow it', async () => {
     const { organization, space, member } = scenario;
     const spacePath = `/api/v1/space/${space.id}/billingAccounts`;

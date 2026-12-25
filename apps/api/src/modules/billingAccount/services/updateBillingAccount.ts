@@ -30,8 +30,8 @@ export const updateBillingAccount = (
       billingEmail: billingEmail === undefined ? undefined : normalizeEmail(billingEmail),
     };
     const { externalCustomerId } = current;
-    const customerChanges = customer.name !== undefined || customer.billingEmail !== undefined;
-    if (externalCustomerId && customerChanges)
+    const hasCustomerChanges = customer.name !== undefined || customer.billingEmail !== undefined;
+    if (externalCustomerId && hasCustomerChanges)
       await billingClientForProvider(current.provider).updateCustomer({
         externalCustomerId,
         ...customer,

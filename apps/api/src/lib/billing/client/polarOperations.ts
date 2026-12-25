@@ -10,13 +10,13 @@ import { z } from 'zod';
 // why: Polar's own maximum page size; an account holds a handful of either
 const MAXIMUM_PAGE_SIZE = 100;
 
-const billingAccountInput = z.object({ billingAccountId: z.string() });
-const externalCustomerInput = z.object({ externalCustomerId: z.string() });
+const billingAccountInputSchema = z.object({ billingAccountId: z.string() });
+const externalCustomerInputSchema = z.object({ externalCustomerId: z.string() });
 
-const customerBody = z.object({ id: z.string() });
-const itemsBody = <Item extends z.ZodType>(item: Item) => z.object({ items: z.array(item) });
+const customerBodySchema = z.object({ id: z.string() });
+const itemsBodySchema = <Item extends z.ZodType>(item: Item) => z.object({ items: z.array(item) });
 
-const subscriptionBody = z.object({
+const subscriptionBodySchema = z.object({
   id: z.string(),
   status: z.string(),
   current_period_start: z.string().nullish(),
@@ -25,7 +25,7 @@ const subscriptionBody = z.object({
   ended_at: z.string().nullish(),
 });
 
-const paymentMethodBody = z.object({
+const paymentMethodBodySchema = z.object({
   type: z.string(),
   is_default: z.boolean(),
   method_metadata: z
@@ -38,8 +38,8 @@ const paymentMethodBody = z.object({
     .nullish(),
 });
 
-export type PolarSubscription = z.infer<typeof subscriptionBody>;
-export type PolarPaymentMethod = z.infer<typeof paymentMethodBody>;
+export type PolarSubscription = z.infer<typeof subscriptionBodySchema>;
+export type PolarPaymentMethod = z.infer<typeof paymentMethodBodySchema>;
 
 const readError = (body: unknown) => {
   const { detail } = z.object({ detail: z.unknown() }).parse(body);
@@ -52,13 +52,13 @@ export const polarOperations = defineApiOperations({
     key: 'customers.read',
     idempotent: true,
     response: 'json',
-    input: billingAccountInput,
+    input: billingAccountInputSchema,
     readableStatuses: [404],
     readError,
     toRequest: ({ billingAccountId }) => ({
       path: `/v1/customers/external/${encodeURIComponent(billingAccountId)}`,
     }),
-    parse: ({ status, body }) => (status === 404 ? null : customerBody.parse(body).id),
+    parse: ({ status, body }) => (status === 404 ? null : customerBodySchema.parse(body).id),
   }),
   'customers.create': makeApiOperation({
     key: 'customers.create',
@@ -72,13 +72,13 @@ export const polarOperations = defineApiOperations({
     }),
     readError,
     toRequest: (body) => ({ method: 'POST', path: '/v1/customers/', body }),
-    parse: ({ body }) => customerBody.parse(body).id,
+    parse: ({ body }) => customerBodySchema.parse(body).id,
   }),
   'customers.update': makeApiOperation({
     key: 'customers.update',
     idempotent: true,
     response: 'json',
-    input: externalCustomerInput.extend({ name: z.string() }),
+    input: externalCustomerInputSchema.extend({ name: z.string() }),
     readError,
     toRequest: ({ externalCustomerId, ...body }) => ({
       method: 'PATCH',
@@ -91,7 +91,7 @@ export const polarOperations = defineApiOperations({
     key: 'customers.delete',
     idempotent: true,
     response: 'empty',
-    input: billingAccountInput,
+    input: billingAccountInputSchema,
     readableStatuses: [404],
     readError,
     toRequest: ({ billingAccountId }) => ({
@@ -104,14 +104,14 @@ export const polarOperations = defineApiOperations({
     key: 'members.list',
     idempotent: true,
     response: 'json',
-    input: externalCustomerInput,
+    input: externalCustomerInputSchema,
     readError,
     toRequest: ({ externalCustomerId }) => ({
       path: '/v1/members/',
       query: { customer_id: externalCustomerId },
     }),
     parse: ({ body }) =>
-      itemsBody(z.object({ id: z.string(), role: z.string() })).parse(body).items,
+      itemsBodySchema(z.object({ id: z.string(), role: z.string() })).parse(body).items,
   }),
   'members.update': makeApiOperation({
     key: 'members.update',
@@ -134,25 +134,25 @@ export const polarOperations = defineApiOperations({
     key: 'paymentMethods.list',
     idempotent: true,
     response: 'json',
-    input: externalCustomerInput,
+    input: externalCustomerInputSchema,
     readError,
     toRequest: ({ externalCustomerId }) => ({
       path: `/v1/customers/${encodeURIComponent(externalCustomerId)}/payment-methods`,
       query: { limit: MAXIMUM_PAGE_SIZE },
     }),
-    parse: ({ body }) => itemsBody(paymentMethodBody).parse(body).items,
+    parse: ({ body }) => itemsBodySchema(paymentMethodBodySchema).parse(body).items,
   }),
   'subscriptions.list': makeApiOperation({
     key: 'subscriptions.list',
     idempotent: true,
     response: 'json',
-    input: externalCustomerInput,
+    input: externalCustomerInputSchema,
     readError,
     toRequest: ({ externalCustomerId }) => ({
       path: '/v1/subscriptions/',
       query: { customer_id: externalCustomerId, limit: MAXIMUM_PAGE_SIZE },
     }),
-    parse: ({ body }) => itemsBody(subscriptionBody).parse(body).items,
+    parse: ({ body }) => itemsBodySchema(subscriptionBodySchema).parse(body).items,
   }),
   'subscriptions.revoke': makeApiOperation({
     key: 'subscriptions.revoke',

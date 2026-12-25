@@ -5,7 +5,6 @@
  * @uses infrastructure:billing, infrastructure:prisma
  */
 import { db } from '@template/db';
-import { BillingAccountOwnerModel } from '@template/db/generated/client/enums';
 import type { JobHandler } from '#/jobs/types';
 import { isBillingOwnerAllowed } from '#/modules/billingAccount/services/isBillingOwnerAllowed';
 
@@ -21,13 +20,6 @@ export const deleteDisallowedBillingResources: JobHandler<
   const accounts = await db.billingAccount.findMany({
     where: {
       organizationId: payload.organizationId,
-      ownerModel: {
-        in: [
-          BillingAccountOwnerModel.Space,
-          BillingAccountOwnerModel.OrganizationUser,
-          BillingAccountOwnerModel.SpaceUser,
-        ],
-      },
       ...(payload.spaceId ? { spaceId: payload.spaceId } : {}),
       ...(payload.userId ? { userId: payload.userId } : {}),
     },

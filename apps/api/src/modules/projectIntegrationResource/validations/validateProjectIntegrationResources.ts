@@ -6,6 +6,7 @@
  */
 import { uniqMap } from '@template/shared/utils/uniqMap';
 import { compact, uniq } from 'es-toolkit';
+import { foundRow } from '#/hooks/shared/foundRow';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
@@ -39,28 +40,19 @@ export const validateProjectIntegrationResources = async (
   ]);
 
   for (const row of rows) {
-    if (!projectsById[row.projectId]) {
-      throw makeError({
-        status: 422,
-        message: `Project ${row.projectId} not found`,
-      });
-    }
-    const integrationResource = integrationResourcesById[row.integrationResourceId];
-    if (!integrationResource) {
-      throw makeError({
-        status: 422,
-        message: `IntegrationResource ${row.integrationResourceId} not found`,
-      });
-    }
+    foundRow('Project', projectsById, row.projectId);
+    const integrationResource = foundRow(
+      'IntegrationResource',
+      integrationResourcesById,
+      row.integrationResourceId,
+    );
     if (!row.projectIntegrationId) continue;
 
-    const projectIntegration = projectIntegrationsById[row.projectIntegrationId];
-    if (!projectIntegration) {
-      throw makeError({
-        status: 422,
-        message: `ProjectIntegration ${row.projectIntegrationId} not found`,
-      });
-    }
+    const projectIntegration = foundRow(
+      'ProjectIntegration',
+      projectIntegrationsById,
+      row.projectIntegrationId,
+    );
     if (projectIntegration.projectId !== row.projectId) {
       throw makeError({
         status: 422,

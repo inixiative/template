@@ -4,20 +4,19 @@
  * @partOf feature:tenancy, feature:billing
  * @uses feature:billing, primitive:authz
  */
-import { fetchSubmodelAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
+import { ownerBillingAccountsQuery } from '#/modules/billingAccount/queries/ownerBillingAccountsQuery';
 import { spaceUserReadManyBillingAccountsRoute } from '#/modules/spaceUser/routes/spaceUserReadManyBillingAccounts';
 
 export const spaceUserReadManyBillingAccountsController = makeController(
   spaceUserReadManyBillingAccountsRoute,
   async (c, respond) => {
-    const db = c.get('db');
-    const where = await fetchSubmodelAdmittedRecordsWhere(c);
-    const { data, pagination } = await paginate(c, db.billingAccount, {
-      where,
-      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-    });
+    const { data, pagination } = await paginate(
+      c,
+      c.get('db').billingAccount,
+      await ownerBillingAccountsQuery(c),
+    );
     return respond.ok(data, { pagination });
   },
 );

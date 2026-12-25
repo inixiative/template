@@ -20,22 +20,12 @@ export const syncBillingAccount = async (
   if (!externalCustomerId) return billingAccount;
 
   return withBillingOwnerLock(billingAccount, async () => {
-    const { paymentMethod, ...state } = await billingClientForProvider(
-      provider,
-    ).fetchBillingAccountState({ billingAccountId: id });
+    const data = await billingClientForProvider(provider).fetchBillingAccountState({
+      billingAccountId: id,
+    });
 
     // why: matching no row is how a sync loses to a delete that finished while it waited
-    const [synced] = await db.billingAccount.updateManyAndReturn({
-      where: { id },
-      data: {
-        ...state,
-        paymentMethodType: paymentMethod?.type ?? null,
-        paymentMethodBrand: paymentMethod?.brand ?? null,
-        paymentMethodLast4: paymentMethod?.last4 ?? null,
-        paymentMethodExpMonth: paymentMethod?.expMonth ?? null,
-        paymentMethodExpYear: paymentMethod?.expYear ?? null,
-      },
-    });
+    const [synced] = await db.billingAccount.updateManyAndReturn({ where: { id }, data });
     return synced ?? billingAccount;
   });
 };

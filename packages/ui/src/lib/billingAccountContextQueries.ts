@@ -36,13 +36,13 @@ export type BillingAccountListQuery = NonNullable<MeReadManyBillingAccountsData[
 type ReadManyOptions = Parameters<typeof meReadManyBillingAccounts>[0];
 type CreateOptions = Parameters<typeof meCreateBillingAccount>[0];
 
-type BillingAccountOwner = Pick<
+type BillingOwner = Pick<
   MeReadManyBillingAccountsResponse['data'][number],
   'ownerModel' | 'userId' | 'organizationId' | 'spaceId'
 >;
 
 const ownerQueries = (
-  owner: Pick<BillingAccountOwner, 'ownerModel'> & Partial<BillingAccountOwner>,
+  owner: Pick<BillingOwner, 'ownerModel'> & Partial<BillingOwner>,
   readManyQueryKey: (query?: BillingAccountListQuery) => QueryKey,
   readMany: (opts: ReadManyOptions) => ReturnType<typeof meReadManyBillingAccounts<true>>,
   create: (opts: CreateOptions) => ReturnType<typeof meCreateBillingAccount<true>>,

@@ -19,9 +19,9 @@ import { enqueueJob } from '#/jobs/enqueue';
 // why: nothing else cancels the charge, so ten tries from one minute apart outlast an eight-hour provider outage
 const CANCEL_RETRIES = { attempts: 10, backoff: { type: 'exponential', delay: 60_000 } };
 
-export const registerBillingAccountCancellationHook = () => {
+export const registerBillingAccountStatusHook = () => {
   registerDbHook(
-    'billingAccountCancellation:before',
+    'billingAccountStatus:before',
     'BillingAccount',
     HookTiming.before,
     UPDATE_AND_UPSERT_ACTIONS,
@@ -34,7 +34,7 @@ export const registerBillingAccountCancellationHook = () => {
   );
 
   registerDbHook(
-    'billingAccountCancellation:after',
+    'billingAccountStatus:after',
     'BillingAccount',
     HookTiming.after,
     UPDATE_AND_UPSERT_ACTIONS,

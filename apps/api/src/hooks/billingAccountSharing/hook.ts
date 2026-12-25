@@ -7,7 +7,7 @@
 import { DbAction, db, HookTiming, registerDbHook } from '@template/db';
 import type { BillingAccount, Setting } from '@template/db/generated/client/client';
 import { BillingAccountSharing } from '@template/db/generated/client/enums';
-import { uniqMap } from '@template/shared/utils/uniqMap';
+import { uniq } from 'es-toolkit';
 import {
   ALL_MUTATION_ACTIONS,
   CREATE_ACTIONS,
@@ -66,7 +66,7 @@ export const registerBillingAccountSharingHook = () => {
           resolveIsShared(previous as BillingOwner, sharing),
         ),
       );
-      const [isShared, ...others] = uniqMap(resolved, (value) => value);
+      const [isShared, ...others] = uniq(resolved);
       if (others.length)
         throw new Error('One `sharing` update cannot span accounts that resolve it differently');
       patch.isShared = isShared;

@@ -84,7 +84,11 @@ describe('billing webhooks', () => {
     });
 
     stateAtProvider = () =>
-      activeState({ status: BillingAccountStatus.pastDue, paymentMethod: null });
+      activeState({
+        status: BillingAccountStatus.pastDue,
+        paymentMethodType: null,
+        paymentMethodLast4: null,
+      });
     expect((await deliver(customerChanged)).status).toBe(200);
     expect((await deliver(customerChanged)).status).toBe(200);
     expect(await stored()).toMatchObject({

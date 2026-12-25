@@ -127,7 +127,11 @@ export const activeState = (state: Partial<BillingAccountState> = {}): BillingAc
   currentPeriodStart: null,
   currentPeriodEnd: null,
   cancelAtPeriodEnd: false,
-  paymentMethod: { type: 'card', brand: 'visa', last4: '4242', expMonth: 12, expYear: 2029 },
+  paymentMethodType: 'card',
+  paymentMethodBrand: 'visa',
+  paymentMethodLast4: '4242',
+  paymentMethodExpMonth: 12,
+  paymentMethodExpYear: 2029,
   ...state,
 });
 

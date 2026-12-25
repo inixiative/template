@@ -6,21 +6,17 @@
  */
 import type { BillingAccountStatus, BillingProvider } from '@template/db/generated/client/enums';
 
-export type PaymentMethodSummary = {
-  type: string;
-  brand: string | null;
-  last4: string | null;
-  expMonth: number | null;
-  expYear: number | null;
-};
-
 export type BillingAccountState = {
   externalCustomerId: string | null;
   status: BillingAccountStatus;
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
-  paymentMethod: PaymentMethodSummary | null;
+  paymentMethodType: string | null;
+  paymentMethodBrand: string | null;
+  paymentMethodLast4: string | null;
+  paymentMethodExpMonth: number | null;
+  paymentMethodExpYear: number | null;
 };
 
 export type EnsureCustomerInput = {

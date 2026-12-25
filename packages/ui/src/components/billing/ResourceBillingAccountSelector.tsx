@@ -59,28 +59,28 @@ type ResolveOptions = Parameters<typeof projectResolveBillingAccount<true>>[0];
 const resolveQueries: Record<
   BillableResource['resourceModel'],
   {
-    makeQueryKey: (opts: Pick<ResolveOptions, 'path'>) => QueryKey;
+    resolveQueryKey: (opts: Pick<ResolveOptions, 'path'>) => QueryKey;
     resolve: (opts: ResolveOptions) => ReturnType<typeof projectResolveBillingAccount<true>>;
   }
 > = {
   Space: {
-    makeQueryKey: spaceResolveBillingAccountQueryKey,
+    resolveQueryKey: spaceResolveBillingAccountQueryKey,
     resolve: spaceResolveBillingAccount<true>,
   },
   OrganizationUser: {
-    makeQueryKey: organizationUserResolveBillingAccountQueryKey,
+    resolveQueryKey: organizationUserResolveBillingAccountQueryKey,
     resolve: organizationUserResolveBillingAccount<true>,
   },
   SpaceUser: {
-    makeQueryKey: spaceUserResolveBillingAccountQueryKey,
+    resolveQueryKey: spaceUserResolveBillingAccountQueryKey,
     resolve: spaceUserResolveBillingAccount<true>,
   },
   Project: {
-    makeQueryKey: projectResolveBillingAccountQueryKey,
+    resolveQueryKey: projectResolveBillingAccountQueryKey,
     resolve: projectResolveBillingAccount<true>,
   },
   ProjectIntegration: {
-    makeQueryKey: projectIntegrationResolveBillingAccountQueryKey,
+    resolveQueryKey: projectIntegrationResolveBillingAccountQueryKey,
     resolve: projectIntegrationResolveBillingAccount<true>,
   },
 };
@@ -121,8 +121,8 @@ export const ResourceBillingAccountSelector = ({
   );
 
   const path = { id: record.id };
-  const { makeQueryKey, resolve } = resolveQueries[resourceModel];
-  const queryKey = makeQueryKey({ path });
+  const { resolveQueryKey, resolve } = resolveQueries[resourceModel];
+  const queryKey = resolveQueryKey({ path });
   const { data, isLoading } = useQuery({
     queryKey,
     queryFn: apiQuery((opts: Omit<ResolveOptions, 'path'>) =>

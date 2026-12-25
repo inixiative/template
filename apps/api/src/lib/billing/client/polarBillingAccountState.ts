@@ -7,7 +7,7 @@
 import { BillingAccountStatus } from '@template/db/generated/client/enums';
 import { orderBy } from 'es-toolkit';
 import type { PolarPaymentMethod, PolarSubscription } from '#/lib/billing/client/polarOperations';
-import type { BillingAccountState, PaymentMethodSummary } from '#/lib/billing/types';
+import type { BillingAccountState } from '#/lib/billing/types';
 
 const STATUS_BY_POLAR_STATUS: Record<string, BillingAccountStatus> = {
   incomplete: BillingAccountStatus.incomplete,
@@ -37,20 +37,6 @@ const statusOf = ({ status }: PolarSubscription): BillingAccountStatus => {
 
 const dateOf = (value: string | null | undefined): Date | null => (value ? new Date(value) : null);
 
-const paymentMethodSummaryOf = (
-  paymentMethod: PolarPaymentMethod | undefined,
-): PaymentMethodSummary | null => {
-  if (!paymentMethod) return null;
-  const { type, method_metadata: metadata } = paymentMethod;
-  return {
-    type,
-    brand: metadata?.brand ?? null,
-    last4: metadata?.last4 ?? null,
-    expMonth: metadata?.exp_month ?? null,
-    expYear: metadata?.exp_year ?? null,
-  };
-};
-
 export const polarBillingAccountState = (
   externalCustomerId: string | null,
   subscriptions: readonly PolarSubscription[],
@@ -64,6 +50,7 @@ export const polarBillingAccountState = (
     ],
     ['asc', 'desc'],
   );
+  const paymentMethod = paymentMethods.find(({ is_default: isDefault }) => isDefault);
 
   return {
     externalCustomerId,
@@ -71,8 +58,10 @@ export const polarBillingAccountState = (
     currentPeriodStart: dateOf(primary?.current_period_start),
     currentPeriodEnd: dateOf(primary?.current_period_end),
     cancelAtPeriodEnd: primary?.cancel_at_period_end ?? false,
-    paymentMethod: paymentMethodSummaryOf(
-      paymentMethods.find(({ is_default: isDefault }) => isDefault),
-    ),
+    paymentMethodType: paymentMethod?.type ?? null,
+    paymentMethodBrand: paymentMethod?.method_metadata?.brand ?? null,
+    paymentMethodLast4: paymentMethod?.method_metadata?.last4 ?? null,
+    paymentMethodExpMonth: paymentMethod?.method_metadata?.exp_month ?? null,
+    paymentMethodExpYear: paymentMethod?.method_metadata?.exp_year ?? null,
   };
 };

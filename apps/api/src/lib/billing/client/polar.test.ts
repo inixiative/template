@@ -176,7 +176,11 @@ describe('createPolarBillingClient', () => {
         currentPeriodStart: new Date('2026-12-01T00:00:00Z'),
         currentPeriodEnd: new Date('2027-02-01T00:00:00Z'),
         cancelAtPeriodEnd: false,
-        paymentMethod: { type: 'card', brand: 'visa', last4: '4242', expMonth: 12, expYear: 2029 },
+        paymentMethodType: 'card',
+        paymentMethodBrand: 'visa',
+        paymentMethodLast4: '4242',
+        paymentMethodExpMonth: 12,
+        paymentMethodExpYear: 2029,
       });
     });
 
@@ -201,7 +205,7 @@ describe('createPolarBillingClient', () => {
       expect(await client.fetchBillingAccountState(input)).toMatchObject({
         externalCustomerId: 'customer_1',
         status: BillingAccountStatus.incomplete,
-        paymentMethod: null,
+        paymentMethodType: null,
       });
 
       const { client: withoutCustomer } = clientReplying({
@@ -302,8 +306,7 @@ describe('createPolarBillingClient', () => {
   });
 
   describe('verifyAndParseWebhook', () => {
-    const base64Secret = `whsec_${Buffer.from('polar-test-secret').toString('base64')}`;
-    const rawSecret = 'polar_whs_older_secret';
+    const webhookSecret = `whsec_${Buffer.from('polar-test-secret').toString('base64')}`;
     const signed = (webhook: Webhook, body: unknown, sentAt = new Date()) => {
       const rawBody = JSON.stringify(body);
       return {
@@ -317,27 +320,26 @@ describe('createPolarBillingClient', () => {
     };
     const customerChanged = { type: 'customer.state_changed', data: { id: 'customer_1' } };
 
-    it.each([
-      ['whsec_', base64Secret, new Webhook(base64Secret)],
-      ['older raw', rawSecret, new Webhook(rawSecret, { format: 'raw' })],
-    ])('accepts a delivery signed with a %s secret', (_, webhookSecret, webhook) => {
+    it('names the customer whose state changed', () => {
       const client = createPolarBillingClient({ webhookSecret });
-      expect(client.verifyAndParseWebhook(signed(webhook, customerChanged))).toEqual({
+      expect(
+        client.verifyAndParseWebhook(signed(new Webhook(webhookSecret), customerChanged)),
+      ).toEqual({
         externalCustomerId: 'customer_1',
       });
     });
 
     it('names nobody for an event other than a changed customer', () => {
-      const client = createPolarBillingClient({ webhookSecret: base64Secret });
+      const client = createPolarBillingClient({ webhookSecret });
       const updated = { type: 'subscription.updated', data: { id: 's_1' } };
-      expect(client.verifyAndParseWebhook(signed(new Webhook(base64Secret), updated))).toEqual({
+      expect(client.verifyAndParseWebhook(signed(new Webhook(webhookSecret), updated))).toEqual({
         externalCustomerId: null,
       });
     });
 
     it('refuses a changed body, an old delivery and a missing secret', () => {
-      const client = createPolarBillingClient({ webhookSecret: base64Secret });
-      const webhook = new Webhook(base64Secret);
+      const client = createPolarBillingClient({ webhookSecret });
+      const webhook = new Webhook(webhookSecret);
       const delivery = signed(webhook, customerChanged);
       expect(() =>
         client.verifyAndParseWebhook({ ...delivery, rawBody: `${delivery.rawBody} ` }),

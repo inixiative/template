@@ -24,7 +24,7 @@ Fiat billing: who holds a billing account, which account pays for what, the prov
   - A customer is a Polar **team** whose owner member holds the billing email. Polar allows one individual customer per email, so a team is what lets two accounts share one.
   - Setup is a checkout of the pay-as-you-go product (`POLAR_PAY_AS_YOU_GO_PRODUCT_ID`), which captures a card. The portal opens through a customer session, without a Polar login.
   - Cancelling revokes every subscription that has not ended, then deletes the customer. Deleting the customer alone would drop usage that has not been billed yet.
-  - Webhook signatures are checked with `standardwebhooks`. The Polar endpoint must send `customer.state_changed`, which Polar queues on every subscription change; other events are accepted and ignored.
+  - Webhook signatures are checked with `standardwebhooks`. `POLAR_WEBHOOK_SECRET` must be a `whsec_` secret Polar generated on or after 2026-09-08; Polar signs with older ones differently, so give each environment a new endpoint. The Polar endpoint must send `customer.state_changed`, which Polar queues on every subscription change; other events are accepted and ignored.
   - A `422` from Polar is a `422` here, because it refused something the caller sent. Any other failure is a `502`.
 - `ingestUsageEvents` sends one request and throws when it fails. An idempotency key counts once, so the whole call can be sent again.
 
@@ -40,7 +40,7 @@ A webhook only names the customer whose state may have changed. `syncBillingAcco
   - Deleting an account sets it `canceled` and cancels it at the provider through the `cancelBillingAccount` job. The job is tried ten times over about eight hours, because nothing else would stop the charge if it gave up during a provider outage.
   - Every change of `status`, from a sync or a delete, emits `billingAccount.statusChanged`.
 - **`BillingResource`** assigns an account to a `Space`, `OrganizationUser`, `SpaceUser`, `Project` or `ProjectIntegration`. The account's owner must be the resource's owner or contain it. A resource has at most one, so assigning another account replaces it.
-- Neither row comes back when its owner or resource is restored (`SKIP_REVIVE`): a restored account would restart a charge, and a restored assignment would skip the permission and ownership checks a new one passes.
+- Neither row comes back when its owner or resource is restored (`SKIP_REVIVE`): the account's customer is already deleted at the provider, and a restored assignment would skip the permission and ownership checks a new one passes.
 
 ## Which account pays
 

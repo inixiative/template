@@ -252,7 +252,7 @@ describe('billing resources', () => {
       });
     });
 
-    it('gives a reader who cannot see the account its status and nothing else', async () => {
+    it('tells a reader who cannot see the account its status and where it came from, not which account', async () => {
       const account = await createAccount({ isDefault: true, status: BillingAccountStatus.active });
       const resolved = await resolve(memberApp, 'project', project.id);
       expect(resolved).toMatchObject({ status: account.status, billingAccount: null });
