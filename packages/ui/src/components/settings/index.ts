@@ -8,4 +8,5 @@ export * from './ProfileFormCard';
 export * from './SettingField';
 export * from './SettingsLayout';
 export * from './SettingTreeView';
+export * from './ThemeSelector';
 export * from './TwoFactorSecurityCard';

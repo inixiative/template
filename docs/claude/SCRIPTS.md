@@ -325,6 +325,10 @@ A rule exits 1 for a reported violation and 2 when it crashed (a TypeScript dete
 - Fails on hand-written `deletedAt: null` (or `deletedAt: { equals: null }`) inside query `where` clauses (including nested relation filters, inline `.map(...)` callbacks, `*Where` variables/builders, `andWhere`/`orWhere`, and `db.findForUpdate` filters) in non-test source under `apps/` and `packages/`; rely on `softDeleteScopeExtension` or wrap reads inside `db.withDeleted(...)` with `db.withoutDeleted(...)` ([DATABASE.md](./DATABASE.md#soft-delete-read-scoping))
 - Write payloads (`data`, `create`, `update`, `set`) and negated tombstone checks (`NOT: { deletedAt: null }`) are never flagged; cascade/scope internals that deliberately opt out go in `scripts/ci/no-manual-deleted-at-null/exempt.txt` as `<file>:<key>\t<reason>`
 
+**components-have-one-role.sh:**
+- Fails when the `@kind` of a component in `packages/ui/src` or `apps/*/app` is not `component` and exactly one of `componentPrimitive`, `componentSection`, `componentShell` ([COMPONENTS.md § Component roles](./FRONTEND/COMPONENTS.md#component-roles))
+- A page is `page` alone: a file in `packages/ui/src/pages`, or any file tagged `page`, fails when it has `component` or a role
+
 **pages-read-through-skeleton.sh:**
 - Fails when a page or component (`packages/ui/src/{pages,components}`, `apps/*/app`) uses a React Query reading hook (`useQuery`, `useQueries`, `useInfiniteQuery`, or a suspense version); wrap the data in `Skeleton` instead ([COMPONENTS.md § Loading states](./FRONTEND/COMPONENTS.md#loading-states))
 - Hooks in `packages/ui/src/hooks` and `packages/ui/src/lib` are not scanned, and tests are never flagged; `Skeleton.tsx` is the one component that reads

@@ -1,6 +1,6 @@
 /**
  * @atlas
- * @kind component
+ * @kind component, componentSection
  * @partOf feature:project, primitive:ui
  * @uses primitive:sdk, primitive:authz
  */

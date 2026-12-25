@@ -22,4 +22,3 @@ export * from './SkeletonText';
 export * from './SlugInput';
 export * from './Table';
 export * from './Tabs';
-export * from './ThemeSelector';

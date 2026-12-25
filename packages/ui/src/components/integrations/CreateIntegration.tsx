@@ -1,6 +1,6 @@
 /**
  * @atlas
- * @kind component
+ * @kind component, componentSection
  * @partOf primitive:ui
  * @uses primitive:shared
  */

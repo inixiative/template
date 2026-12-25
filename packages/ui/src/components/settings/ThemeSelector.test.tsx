@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { ThemeSelector } from '@template/ui/components/primitives/ThemeSelector';
+import { ThemeSelector } from '@template/ui/components/settings/ThemeSelector';
 import { useAppStore } from '@template/ui/store';
 import type { Theme } from '@template/ui/store/types/ui';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
