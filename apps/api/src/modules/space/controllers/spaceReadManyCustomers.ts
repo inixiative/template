@@ -2,11 +2,13 @@
  * @atlas
  * @kind controller
  * @partOf feature:tenancy
- * @uses primitive:routeTemplates
+ * @uses primitive:routeTemplates, feature:customer
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
+import { includeCustomer } from '#/modules/customerRelationship/queries/customerRelationshipIncludes';
+import { customerListSearchPaths } from '#/modules/customerRelationship/schemas/customerRelationshipSchemas';
 import { spaceReadManyCustomersRoute } from '#/modules/space/routes/spaceReadManyCustomers';
 
 export const spaceReadManyCustomersController = makeController(
@@ -17,11 +19,8 @@ export const spaceReadManyCustomersController = makeController(
 
     const { data, pagination } = await paginate(c, db.customerRelationship, {
       where: { providerSpaceId: space.id },
-      include: {
-        customerUser: true,
-        customerOrganization: true,
-        customerSpace: { include: { organization: true } },
-      },
+      include: includeCustomer,
+      searchPaths: customerListSearchPaths,
     });
 
     return respond.ok(data, { pagination });
