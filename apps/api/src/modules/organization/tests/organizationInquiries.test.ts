@@ -138,7 +138,7 @@ describe('GET /api/v1/organization/:id/inquiries/sent', () => {
     expect(await idsFor('search=lighthouse')).toEqual([]);
   });
 
-  it('searches the names of the people, organizations and spaces only', async () => {
+  it('finds an inquiry by the name of its target user', async () => {
     const { entity: target } = await createUser({ name: 'Ada Lighthouse' });
     const { entity: invitation } = await createInquiry({
       type: InquiryType.inviteOrganizationUser,

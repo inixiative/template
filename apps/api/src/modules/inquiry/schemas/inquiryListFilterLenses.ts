@@ -8,27 +8,27 @@ import type { LensNarrowing, ModelNarrowing } from '@inixiative/json-rules';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { labelledId, lensFor } from '@template/db/lens';
 
-const searchableParty = labelledId();
+const searchableByName = labelledId();
 // why: every name shown is joined again for each word searched; showing all 14 took seconds.
-const pickableParty: ModelNarrowing = { ...searchableParty, picks: ['id'] };
+const pickableByName: ModelNarrowing = { ...searchableByName, picks: ['id'] };
 const pickableIntegration: ModelNarrowing = {
-  ...pickableParty,
-  relations: { integrationFamily: pickableParty },
+  ...pickableByName,
+  relations: { integrationFamily: pickableByName },
 };
 
 export const inquiryPartyRelations = {
-  sourceUser: searchableParty,
-  sourceOrganization: searchableParty,
-  sourceSpace: searchableParty,
+  sourceUser: searchableByName,
+  sourceOrganization: searchableByName,
+  sourceSpace: searchableByName,
   sourceIntegration: pickableIntegration,
-  sourceToken: pickableParty,
-  sourceProject: pickableParty,
-  targetUser: searchableParty,
-  targetOrganization: searchableParty,
-  targetSpace: searchableParty,
+  sourceToken: pickableByName,
+  sourceProject: pickableByName,
+  targetUser: searchableByName,
+  targetOrganization: searchableByName,
+  targetSpace: searchableByName,
   targetIntegration: pickableIntegration,
-  targetToken: pickableParty,
-  targetProject: pickableParty,
+  targetToken: pickableByName,
+  targetProject: pickableByName,
 } satisfies ModelNarrowing['relations'];
 
 export const inquirySentListFilterLens: LensNarrowing = {
