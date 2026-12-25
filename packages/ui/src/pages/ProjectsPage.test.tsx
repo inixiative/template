@@ -7,6 +7,7 @@
 import { expect, test } from 'bun:test';
 import { buildProjectIntegration } from '@template/db/test';
 import type {
+  MeReadManyIntegrationsResponse,
   MeReadManyProjectsResponse,
   OrganizationCreateProjectResponse,
   OrganizationReadManyIntegrationsResponse,
@@ -458,6 +459,63 @@ test('a rejected personal project edit shows an inline error and keeps the value
   );
 });
 
+test.each([
+  [
+    'gives a reason',
+    () => Response.json({ message: 'Still in use' }, { status: 409 }),
+    'Still in use',
+  ],
+  ['gives none', () => new Response('', { status: 502 }), 'Request failed'],
+])('a refused connect or disconnect that %s shows an error in its own card, and the row stays', async (_case, refuse, message) => {
+  const actor = await buildActor();
+  const owner = { ownerModel: 'User', userId: actor.me.id } as const;
+  const row = await buildProjectRecord('My Personal', owner);
+  const github = await buildIntegrationSummaryRecord({ name: 'GitHub Mine', ...owner });
+  const linear = await buildIntegrationSummaryRecord({ name: 'Linear Mine', ...owner });
+  const { entity } = await buildProjectIntegration({ projectId: row.id, integrationId: github.id });
+  const endpoint = `/api/v1/project/${row.id}`;
+  await withPage(
+    <ProjectDetailPage projectId={row.id} view="integrations" />,
+    {
+      actor,
+      path: `/projects/${row.id}/integrations`,
+      routes: {
+        [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
+        [`GET ${endpoint}/projectIntegrations`]: () =>
+          jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
+            paginatedBody([entity.__serialize()], { pageSize: 100 }),
+          ),
+        'GET /api/v1/me/integrations': () =>
+          jsonResponse<MeReadManyIntegrationsResponse>(
+            paginatedBody([github, linear], { pageSize: 100 }),
+          ),
+        ...settings(`/api/v1/projectIntegration/${entity.id}`),
+        [`POST ${endpoint}/projectIntegrations`]: refuse,
+        [`DELETE /api/v1/projectIntegration/${entity.id}`]: refuse,
+      },
+    },
+    async () => {
+      await screen.findByRole('button', { name: 'Connect Linear Mine' });
+      const connectTitle = screen.getByText('Connect integration');
+      click('Disconnect GitHub Mine');
+      const disconnectError = await screen.findByRole('alert');
+      expect(disconnectError.textContent).toBe(message);
+      expect(
+        connectTitle.compareDocumentPosition(disconnectError) & Node.DOCUMENT_POSITION_PRECEDING,
+      ).toBeTruthy();
+      click('Connect Linear Mine');
+      await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+      const connectError = screen.getAllByRole('alert')[1] as HTMLElement;
+      expect(connectError.textContent).toBe(message);
+      expect(
+        connectTitle.compareDocumentPosition(connectError) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(button('Connect Linear Mine')).toBeTruthy();
+      expect(button('Disconnect GitHub Mine')).toBeTruthy();
+    },
+  );
+});
+
 test('missing projects render an inline not-found message', async () => {
   const actor = await buildActor();
   await withPage(
@@ -471,7 +529,9 @@ test('missing projects render an inline not-found message', async () => {
       },
     },
     async () => {
-      await screen.findByText('Project not found');
+      await screen.findByText(
+        'This project could not be loaded or you do not have permission to view it.',
+      );
     },
   );
 });

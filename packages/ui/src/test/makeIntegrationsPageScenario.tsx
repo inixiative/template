@@ -15,12 +15,12 @@ import type {
   MeReadManyIntegrationsResponse,
   SettingInfoResponse,
 } from '@template/sdk';
+import type {
+  IntegrationConnectFlows,
+  ProviderFitsOwner,
+} from '@template/ui/components/integrations/integrationConnectFlows';
 import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
-import {
-  type IntegrationConnectFlows,
-  IntegrationsPage,
-  type ProviderFitsOwner,
-} from '@template/ui/pages/IntegrationsPage';
+import { IntegrationsPage } from '@template/ui/pages/IntegrationsPage';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import type { buildActor } from '@template/ui/test/buildActor';
 import { buildIntegrationFamilyRecord } from '@template/ui/test/buildIntegrationFamilyRecord';

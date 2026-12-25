@@ -4,52 +4,68 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearch } from '@tanstack/react-router';
-import { meTwoFactor, meTwoFactorQueryKey } from '@template/sdk';
 import { AuthCard } from '@template/ui/components/auth/AuthCard';
 import { AuthPageShell } from '@template/ui/components/auth/AuthPageShell';
 import { TwoFactorVerifyForm } from '@template/ui/components/auth/TwoFactorVerifyForm';
 import { Button } from '@template/ui/components/primitives/Button';
 import { TwoFactorSecurityCard } from '@template/ui/components/settings';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { ErrorCard } from '@template/ui/components/utility/ErrorCard';
+import { Skeleton } from '@template/ui/components/utility/Skeleton';
+import { twoFactorQueryOptions } from '@template/ui/lib/auth/twoFactorQueryOptions';
 import { redirectAfterTwoFactor } from '@template/ui/lib/routeRedirect';
 import { useAppStore } from '@template/ui/store';
 import { useState } from 'react';
 
 export const TwoFactorPage = () => {
   const queryClient = useQueryClient();
-  const twoFactorAction = useAppStore((state) => state.auth.twoFactorAction);
   const applyUpgradedJwt = useAppStore((state) => state.auth.applyUpgradedJwt);
-  const setTwoFactorAction = useAppStore((state) => state.auth.setTwoFactorAction);
   const refreshMe = useAppStore((state) => state.auth.refreshMe);
   const logout = useAppStore((state) => state.auth.logout);
   const search = useSearch({ strict: false }) as { redirectTo?: string; mode?: string };
-  const [isReturning, setIsReturning] = useState(false);
+  // why: refreshing the profile clears the action before the next page is ready
+  const [openedForAction] = useState(() => useAppStore.getState().auth.twoFactorAction);
 
-  const isEnroll = twoFactorAction === 'enroll';
-  const isReverify = !twoFactorAction && search.mode === 'reverify';
-
-  const { data: twoFactorData, isLoading: isLoadingTwoFactor } = useQuery({
-    queryKey: meTwoFactorQueryKey(),
-    queryFn: apiQuery((opts: Parameters<typeof meTwoFactor>[0]) => meTwoFactor(opts)),
-    enabled: !isEnroll,
-  });
+  const isEnroll = openedForAction === 'enroll';
+  const isReverify = !openedForAction && search.mode === 'reverify';
 
   const navigateBack = () => {
     redirectAfterTwoFactor(useAppStore.getState, search.redirectTo);
   };
 
-  const returnToOrigin = async () => {
-    setIsReturning(true);
-    try {
-      setTwoFactorAction(null);
-      await refreshMe();
+  const returnMutation = useMutation({
+    meta: { skipErrorToast: true },
+    mutationFn: refreshMe,
+    onSuccess: () => {
       void queryClient.invalidateQueries();
       navigateBack();
-    } finally {
-      setIsReturning(false);
-    }
+    },
+  });
+
+  const renderTwoFactorStep = () => {
+    if (returnMutation.isError)
+      return <ErrorCard error={returnMutation.error} reset={() => returnMutation.mutate()} />;
+    if (isEnroll) return <TwoFactorSecurityCard onEnrolled={() => returnMutation.mutate()} />;
+    return (
+      <AuthCard
+        title="Two-factor verification"
+        description="Confirm your identity with a passkey, authenticator app, or backup code."
+      >
+        <Skeleton query={twoFactorQueryOptions}>
+          {(twoFactor) => (
+            <TwoFactorVerifyForm
+              methods={twoFactor?.data?.methods ?? []}
+              onVerified={(jwt) => {
+                applyUpgradedJwt(jwt, false);
+                returnMutation.mutate();
+              }}
+              submitLabel="Verify and continue"
+            />
+          )}
+        </Skeleton>
+      </AuthCard>
+    );
   };
 
   return (
@@ -61,24 +77,9 @@ export const TwoFactorPage = () => {
           : 'Verify your identity to continue to your account'
       }
     >
-      {isEnroll ? (
-        <TwoFactorSecurityCard onEnrolled={() => void returnToOrigin()} />
-      ) : (
-        <AuthCard
-          title="Two-factor verification"
-          description="Confirm your identity with a passkey, authenticator app, or backup code."
-          isLoading={isLoadingTwoFactor || isReturning || !twoFactorData?.data}
-        >
-          <TwoFactorVerifyForm
-            methods={twoFactorData?.data?.methods ?? []}
-            onVerified={(jwt) => {
-              applyUpgradedJwt(jwt, false);
-              void returnToOrigin();
-            }}
-            submitLabel="Verify and continue"
-          />
-        </AuthCard>
-      )}
+      <div inert={returnMutation.isPending || returnMutation.isSuccess}>
+        {renderTwoFactorStep()}
+      </div>
 
       <div className="mt-4 flex items-center justify-center gap-2">
         {isReverify && (

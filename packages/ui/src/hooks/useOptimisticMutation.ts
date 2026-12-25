@@ -101,27 +101,25 @@ export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(
 export const OPTIMISTIC_LIST_ITEM_ID = '__optimistic__';
 
 const isWrappedList = (currentData: unknown): currentData is { data: unknown[] } =>
-  currentData !== undefined && !Array.isArray(currentData) && 'data' in (currentData as object);
+  !Array.isArray(currentData) && 'data' in (currentData as object);
 
 const listItemsOf = <TItem>(currentData: unknown): TItem[] =>
-  ((isWrappedList(currentData) ? currentData.data : currentData) as TItem[] | undefined) ?? [];
+  (isWrappedList(currentData) ? currentData.data : currentData) as TItem[];
 
 const writeList = <TItem>(currentData: unknown, updated: TItem[]): unknown =>
   isWrappedList(currentData) ? { ...currentData, data: updated } : updated;
 
 const isInfiniteList = (currentData: unknown): currentData is { pages: unknown[] } =>
-  currentData !== undefined &&
-  !Array.isArray(currentData) &&
-  Array.isArray((currentData as { pages?: unknown }).pages);
+  !Array.isArray(currentData) && Array.isArray((currentData as { pages?: unknown }).pages);
 
 const updateList = <TItem>(
   currentData: unknown,
   update: (list: TItem[], isLastPage: boolean) => TItem[],
   listKey?: string,
 ): unknown => {
+  if (currentData === undefined) return undefined;
   if (listKey) {
-    const cached = currentData as { data: Record<string, TItem[]> } | undefined;
-    if (!cached) return cached;
+    const cached = currentData as { data: Record<string, TItem[]> };
     const list = update(cached.data[listKey], true);
     return { ...cached, data: { ...cached.data, [listKey]: list } };
   }
@@ -192,3 +190,17 @@ export const createOptimisticListTarget = <
     },
   } satisfies OptimisticTarget<TVariables>;
 };
+
+export const createOptimisticRecordTarget = <TVariables = unknown>({
+  queryKey,
+}: {
+  queryKey: QueryKey;
+}) =>
+  ({
+    queryKey,
+    optimisticUpdate: (currentData, variables) => {
+      const cached = currentData as { data: object } | undefined;
+      const { body } = variables as { body?: object };
+      return cached && { ...cached, data: { ...cached.data, ...body } };
+    },
+  }) satisfies OptimisticTarget<TVariables>;

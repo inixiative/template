@@ -167,7 +167,7 @@ Same pattern for secondary, tertiary, quaternary and accent. **Browser support:*
 
 **Location:** `packages/ui/src/components/primitives/ThemeSelector.tsx`
 
-Light / dark / system button group bound to `ui.theme`. Shown by `ProfileFormCard` when `showThemeSelector` is set.
+Light / dark / system button group bound to `ui.theme`. Shown by `AppearanceCard` on the user's profile page.
 
 ### Types
 
@@ -205,7 +205,7 @@ const RootComponent = () => {
 
 ### Skeleton rules
 
-The `[data-skeleton]` rules at the end of `packages/shared/styles/theme.css` draw an element's content while its data loads, at the content's own size: all text goes blank (mixed content too), controls and badges (`data-slot="badge"`) become one bar with their own radius, leaves become bars the size of their content, an empty text element still takes one line, images and icons hide; `label`, `th`, `dt` and `legend` stay readable, controls inside them do not (only labels inside the skeleton count, so a skeleton nested in a label or a button still draws). A native checkbox or radio is drawn with `appearance: none` at its own size (13px unless a size class says otherwise). The pulse stops under `prefers-reduced-motion: reduce`. The rules are unlayered and `!important` so app CSS cannot show through, except the readable-label colour, which sits in `@layer base` so a label's own colour class wins. Each selector family is its own rule, so a browser without `:has()` loses only the leaf bars. Components set the attribute through `skeletonAttributes` ([COMPONENTS.md § Loading states](COMPONENTS.md#loading-states)).
+The `[data-skeleton]` rules at the end of `packages/shared/styles/theme.css` draw what is inside a loading `Skeleton`, at the content's own size: all text goes blank (mixed content too), controls and badges (`data-slot="badge"`) become one bar with their own radius, leaves become bars the size of their content, an empty text element still takes one line, images and icons hide; `label`, `th`, `dt`, `legend` and a card's header (`data-slot="card-header"`) stay readable, controls inside them do not (only labels inside the skeleton count, so a skeleton nested in a label or a button still draws). A native checkbox or radio is drawn with `appearance: none` at its own size (13px unless a size class says otherwise). Only the bars pulse, and they stop under `prefers-reduced-motion: reduce`. The rules are unlayered and `!important` so app CSS cannot show through, except the readable-label colour, which sits in `@layer base` so a label's own colour class wins. Each selector family is its own rule, so a browser without `:has()` loses only the leaf bars. Only the `Skeleton` wrapper sets the attribute, together with `inert` ([COMPONENTS.md § Loading states](COMPONENTS.md#loading-states)).
 
 ### Testing
 
@@ -219,7 +219,7 @@ cd packages/ui && bun test
 
 ## Key Files
 
-- `packages/ui/src/components/layout/` — AppShell, AppIdentity, TenantContextSelector, Sidebar, UserMenu, Header, Breadcrumbs, Page, Modal, ResponsiveDrawer, DetailPanel, MasterDetailLayout, FullscreenLayout
+- `packages/ui/src/components/layout/` — AppShell, AppIdentity, TenantContextSelector, TenantOwnerTabs, Sidebar, UserMenu, Header, Breadcrumbs, Page, Modal, ResponsiveDrawer, DetailPanel, MasterDetailLayout, FullscreenLayout
 - `packages/shared/styles/theme.css`
 - `packages/ui/src/hooks/{useThemePersistence,useApplyThemeClassToDocument,useApplySpaceThemeCssVariables}.ts`
 - `packages/ui/src/types/{SpaceTheme,AppTheme}.ts`

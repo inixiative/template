@@ -6,7 +6,7 @@
  */
 
 import { Icon } from '@iconify/react';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
 import {
   type MeReadManyOrganizationsResponse,
@@ -17,7 +17,14 @@ import {
   organizationCreate,
   organizationDelete,
 } from '@template/sdk';
-import { ActionButtonsSkeleton, Button, Page, SkeletonText, Table } from '@template/ui/components';
+import {
+  ActionButtonsSkeleton,
+  Button,
+  Page,
+  Skeleton,
+  SkeletonText,
+  Table,
+} from '@template/ui/components';
 import { CreateOrganizationModal } from '@template/ui/components/organizations/CreateOrganizationModal';
 import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
@@ -43,13 +50,12 @@ export const OrganizationsPage = () => {
     [spaces],
   );
 
-  const { data, isLoading } = useQuery({
+  const organizationsQuery = queryOptions({
     queryKey: meReadManyOrganizationsQueryKey(),
     queryFn: apiQuery((requestOptions: Parameters<typeof meReadManyOrganizations>[0]) =>
       meReadManyOrganizations(requestOptions),
     ),
   });
-  const organizations = data?.data ?? [];
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: apiMutation((requestOptions: Parameters<typeof organizationDelete>[0]) =>
@@ -160,21 +166,24 @@ export const OrganizationsPage = () => {
           </Button>
         }
       >
-        <Table
-          columns={columns}
-          data={organizations}
-          keyExtractor={(org) => org.id}
-          onRowClick={(org: Organization) =>
-            navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')
-          }
-          emptyMessage="You don't belong to any organizations yet"
-          empty={{
-            icon: 'lucide:building-2',
-            description: 'Create one to share members, spaces and settings with other people.',
-            action: { label: 'Create organization', onClick: () => setIsCreateModalOpen(true) },
-          }}
-          isLoading={isLoading}
-        />
+        <Skeleton query={organizationsQuery}>
+          {(organizations) => (
+            <Table
+              columns={columns}
+              data={organizations?.data}
+              keyExtractor={(org) => org.id}
+              onRowClick={(org: Organization) =>
+                navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')
+              }
+              emptyMessage="You don't belong to any organizations yet"
+              empty={{
+                icon: 'lucide:building-2',
+                description: 'Create one to share members, spaces and settings with other people.',
+                action: { label: 'Create organization', onClick: () => setIsCreateModalOpen(true) },
+              }}
+            />
+          )}
+        </Skeleton>
       </Page>
 
       {isCreateModalOpen && (

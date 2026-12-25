@@ -5,9 +5,7 @@
  * @uses none
  */
 
-import { SkeletonStatus } from '@template/ui/components/primitives/SkeletonStatus';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
-import { skeletonAttributes } from '@template/ui/components/primitives/skeletonAttributes';
 import { cn } from '@template/ui/lib/utils';
 import * as React from 'react';
 
@@ -33,7 +31,12 @@ Card.displayName = 'Card';
 
 const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('flex flex-col space-y-1.5 p-6', className)} {...props} />
+    <div
+      ref={ref}
+      data-slot="card-header"
+      className={cn('flex flex-col space-y-1.5 p-6', className)}
+      {...props}
+    />
   ),
 );
 CardHeader.displayName = 'CardHeader';
@@ -69,25 +72,20 @@ const CardContentSkeleton = () => (
   </div>
 );
 
-const CardContent = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement> & { isLoading?: boolean }
->(({ className, isLoading, children, ...props }, ref) => (
-  <>
-    <SkeletonStatus isLoading={isLoading} />
-    <div
-      ref={ref}
-      className={cn('p-6 pt-0', className)}
-      {...props}
-      {...skeletonAttributes(isLoading)}
-    >
-      {React.Children.toArray(children).length > 0
-        ? children
-        : isLoading && <CardContentSkeleton />}
-    </div>
-  </>
-));
+const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => (
+    <div ref={ref} className={cn('p-6 pt-0', className)} {...props} />
+  ),
+);
 CardContent.displayName = 'CardContent';
+
+const CardSkeleton = () => (
+  <Card>
+    <CardContent className="pt-6">
+      <CardContentSkeleton />
+    </CardContent>
+  </Card>
+);
 
 const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
@@ -103,5 +101,6 @@ export {
   CardDescription,
   CardFooter,
   CardHeader,
+  CardSkeleton,
   CardTitle,
 };

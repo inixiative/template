@@ -33,13 +33,13 @@ describe('describeError', () => {
     });
   });
 
-  it('without a friendly message, shows the raw error with stack or body as detail', () => {
+  it('without a friendly message, shows a crash with its stack and an API error by its message only', () => {
     const error = new Error('boom');
     expect(describeError(error)).toEqual({ message: 'boom', detail: error.stack });
-    expect(describeError({ error: 'Nope' })).toEqual({
-      message: 'Nope',
-      detail: JSON.stringify({ error: 'Nope' }, null, 2),
+    expect(describeError({ error: 'INTERNAL', message: 'The database is away' })).toEqual({
+      message: 'The database is away',
     });
+    expect(describeError({ status: 500 })).toEqual({ message: 'Request failed' });
     expect(describeError(42)).toEqual({ message: '42' });
   });
 });

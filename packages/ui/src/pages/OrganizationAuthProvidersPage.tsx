@@ -6,7 +6,7 @@
  */
 
 import { Icon } from '@iconify/react';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import {
   type AuthProviderDeleteData,
   type AuthProviderUpdateData,
@@ -23,6 +23,7 @@ import {
   Badge,
   Button,
   Page,
+  Skeleton,
   SkeletonText,
   Table,
 } from '@template/ui/components';
@@ -31,6 +32,7 @@ import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { useAppStore } from '@template/ui/store';
+import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useState } from 'react';
 
 type AuthProvider = OrganizationReadAuthProviderResponses[200]['data']['organization'][number];
@@ -38,17 +40,15 @@ type AuthProvider = OrganizationReadAuthProviderResponses[200]['data']['organiza
 export const OrganizationAuthProvidersPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProvider, setEditingProvider] = useState<AuthProvider | null>(null);
-  const organizationId = useAppStore((state) => state.tenant.context.organization?.id);
+  const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
+  const organizationId = context.organization!.id;
 
-  const { data, isLoading } = useQuery({
-    queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId! } }),
+  const authProvidersQuery = queryOptions({
+    queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId } }),
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadAuthProvider>[0]) =>
-      organizationReadAuthProvider({ ...requestOptions, path: { id: organizationId! } }),
+      organizationReadAuthProvider({ ...requestOptions, path: { id: organizationId } }),
     ),
-    enabled: !!organizationId,
   });
-
-  const providers = data?.data?.organization ?? [];
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: apiMutation((requestOptions: Parameters<typeof authProviderDelete>[0]) =>
@@ -56,7 +56,7 @@ export const OrganizationAuthProvidersPage = () => {
     ),
     targets: [
       createOptimisticListTarget<AuthProvider, Omit<AuthProviderDeleteData, 'url'>>({
-        queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId! } }),
+        queryKey: authProvidersQuery.queryKey,
         operation: 'delete',
         listKey: 'organization',
       }),
@@ -70,7 +70,7 @@ export const OrganizationAuthProvidersPage = () => {
     ),
     targets: [
       createOptimisticListTarget<AuthProvider, Omit<OrganizationCreateAuthProviderData, 'url'>>({
-        queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId! } }),
+        queryKey: authProvidersQuery.queryKey,
         operation: 'create',
         listKey: 'organization',
       }),
@@ -83,7 +83,7 @@ export const OrganizationAuthProvidersPage = () => {
     ),
     targets: [
       createOptimisticListTarget<AuthProvider, Omit<AuthProviderUpdateData, 'url'>>({
-        queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId! } }),
+        queryKey: authProvidersQuery.queryKey,
         operation: 'update',
         listKey: 'organization',
       }),
@@ -171,7 +171,7 @@ export const OrganizationAuthProvidersPage = () => {
 
   const handleAdd = (body: Omit<OrganizationCreateAuthProviderData['body'], 'config'>) =>
     createMutation.mutate(
-      { path: { id: organizationId! }, body: { ...body, config: {} } },
+      { path: { id: organizationId }, body: { ...body, config: {} } },
       { onSuccess: closeModal },
     );
 
@@ -192,19 +192,22 @@ export const OrganizationAuthProvidersPage = () => {
           </Button>
         }
       >
-        <Table
-          columns={columns}
-          data={providers}
-          keyExtractor={(item) => item.id}
-          emptyMessage="No custom auth providers configured"
-          empty={{
-            icon: 'lucide:shield-check',
-            description:
-              'Platform email/password authentication is enabled by default. Add SSO or OAuth for your members.',
-            action: { label: 'Add provider', onClick: () => setIsModalOpen(true) },
-          }}
-          isLoading={isLoading}
-        />
+        <Skeleton query={authProvidersQuery}>
+          {(authProviders) => (
+            <Table
+              columns={columns}
+              data={authProviders?.data?.organization}
+              keyExtractor={(item) => item.id}
+              emptyMessage="No custom auth providers configured"
+              empty={{
+                icon: 'lucide:shield-check',
+                description:
+                  'Platform email/password authentication is enabled by default. Add SSO or OAuth for your members.',
+                action: { label: 'Add provider', onClick: () => setIsModalOpen(true) },
+              }}
+            />
+          )}
+        </Skeleton>
       </Page>
 
       {isModalOpen && (

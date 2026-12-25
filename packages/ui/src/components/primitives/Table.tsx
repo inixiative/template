@@ -8,9 +8,7 @@ import { Icon } from '@iconify/react';
 import { EmptyState, type EmptyStateProps } from '@template/ui/components/primitives/EmptyState';
 import { Pagination, type PaginationProps } from '@template/ui/components/primitives/Pagination';
 import { SkeletonSized } from '@template/ui/components/primitives/SkeletonSized';
-import { SkeletonStatus } from '@template/ui/components/primitives/SkeletonStatus';
 import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
-import { skeletonAttributes } from '@template/ui/components/primitives/skeletonAttributes';
 import { useInfiniteScrollTrigger } from '@template/ui/hooks/useInfiniteScrollTrigger';
 import { cn } from '@template/ui/lib/utils';
 import type * as React from 'react';
@@ -33,7 +31,7 @@ const noop = () => {};
 
 export type TableProps<T> = {
   columns: Column<T>[];
-  data: T[];
+  data: T[] | undefined;
   keyExtractor: (item: T) => string;
   onRowClick?: (item: T) => void;
   emptyMessage?: string;
@@ -45,7 +43,6 @@ export type TableProps<T> = {
   scrollRef?: React.RefObject<HTMLDivElement | null>;
   sectionId?: string;
   className?: string;
-  isLoading?: boolean;
   // why: an item spanning several <tr>s; the columns then only head the table, and onRowClick does not apply
   renderItemRows?: (item: T) => React.ReactNode;
   skeletonItemRows?: React.ReactNode;
@@ -69,7 +66,6 @@ export const Table = <T,>({
   scrollRef,
   sectionId,
   className,
-  isLoading,
   renderItemRows,
   skeletonItemRows,
 }: TableProps<T>) => {
@@ -84,7 +80,7 @@ export const Table = <T,>({
   const shouldShow = typeof show === 'function' ? show() : show;
   if (!shouldShow) return null;
 
-  if (!isLoading && data.length === 0 && !infiniteScroll?.isLoading) {
+  if (data?.length === 0 && !infiniteScroll?.isLoading) {
     return (
       <EmptyState
         {...empty}
@@ -103,7 +99,6 @@ export const Table = <T,>({
         className="border rounded-xl overflow-hidden bg-card"
         style={isViewport ? { maxHeight, overflow: 'auto' } : undefined}
       >
-        <SkeletonStatus isLoading={isLoading} />
         <table className="w-full" style={isViewport ? { tableLayout: 'fixed' } : undefined}>
           <thead className={cn('bg-muted/60 border-b', isViewport && 'sticky top-0 z-10')}>
             <tr>
@@ -117,10 +112,10 @@ export const Table = <T,>({
               ))}
             </tr>
           </thead>
-          {isLoading &&
+          {!data &&
             Array.from({ length: skeletonItemCount }, (_, item) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: skeleton items have no identity
-              <tbody key={item} className={itemBodyClassName} {...skeletonAttributes(true)}>
+              <tbody key={item} className={itemBodyClassName}>
                 {skeletonItemRows ?? (
                   <tr>
                     {columns.map((column, cell) => (
@@ -132,43 +127,42 @@ export const Table = <T,>({
                 )}
               </tbody>
             ))}
-          {!isLoading &&
-            data.map((item) => (
-              <tbody
-                key={keyExtractor(item)}
-                data-key={keyExtractor(item)}
-                className={itemBodyClassName}
-              >
-                {renderItemRows ? (
-                  renderItemRows(item)
-                ) : (
-                  <tr
-                    className={cn(
-                      'transition-colors group-hover:bg-muted/40',
-                      onRowClick && 'cursor-pointer',
-                    )}
-                    onClick={onRowClick ? () => onRowClick(item) : undefined}
-                  >
-                    {columns.map((column) => (
-                      <td key={column.key} className="px-4 py-3 text-sm">
-                        <SkeletonSized skeleton={column.skeleton}>
-                          {column.render
-                            ? column.render(item)
-                            : ((item as Record<string, unknown>)[column.key] as React.ReactNode)}
-                        </SkeletonSized>
-                      </td>
-                    ))}
-                  </tr>
-                )}
-              </tbody>
-            ))}
+          {data?.map((item) => (
+            <tbody
+              key={keyExtractor(item)}
+              data-key={keyExtractor(item)}
+              className={itemBodyClassName}
+            >
+              {renderItemRows ? (
+                renderItemRows(item)
+              ) : (
+                <tr
+                  className={cn(
+                    'transition-colors group-hover:bg-muted/40',
+                    onRowClick && 'cursor-pointer',
+                  )}
+                  onClick={onRowClick ? () => onRowClick(item) : undefined}
+                >
+                  {columns.map((column) => (
+                    <td key={column.key} className="px-4 py-3 text-sm">
+                      <SkeletonSized skeleton={column.skeleton}>
+                        {column.render
+                          ? column.render(item)
+                          : ((item as Record<string, unknown>)[column.key] as React.ReactNode)}
+                      </SkeletonSized>
+                    </td>
+                  ))}
+                </tr>
+              )}
+            </tbody>
+          ))}
         </table>
 
         {/* Infinite scroll sentinel + loading indicator */}
         {infiniteScroll && (
           <>
             {infiniteScroll.hasMore && (
-              <div key={data.length} ref={sentinelRef} aria-hidden="true" />
+              <div key={data?.length} ref={sentinelRef} aria-hidden="true" />
             )}
             {infiniteScroll.isLoading && (
               <div className="flex items-center justify-center py-4 text-muted-foreground">

@@ -96,6 +96,19 @@
       }
     },
     {
+      "includes": ["apps/*/app/**/*.tsx", "packages/ui/src/**/*.tsx", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": {
+              "level": "error",
+              "options": { "maxLines": 300 }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "**/tests/mocks/**",
         "project.config.template-internal.ts",
