@@ -6,7 +6,6 @@
  */
 import { ResourceBindingSourceModel } from '@template/db/generated/client/enums';
 import {
-  isHttpsUrl,
   type ResourceBindingTypeDefinition,
   resourceBindingTypeDefinition,
 } from '@template/shared/resourceBinding';
@@ -59,9 +58,6 @@ export const validateResourceBindingTypeAndSource = (
     }
     if (!source.url) {
       throw makeError({ status: 422, message: 'url is required when sourceModel is url' });
-    }
-    if (!isHttpsUrl(source.url)) {
-      throw makeError({ status: 422, message: 'URL must be a valid https URL' });
     }
     return definition;
   }

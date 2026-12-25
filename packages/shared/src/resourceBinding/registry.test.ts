@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  isHttpsUrl,
   isResourceBindingContentTypeAllowed,
   publicResourceBindingTypes,
   RESOURCE_BINDING_TYPES,
@@ -22,13 +21,6 @@ describe('resourceBinding registry', () => {
 
   it('lists public binding types', () => {
     expect(publicResourceBindingTypes).toEqual(['avatar', 'logo', 'banner']);
-  });
-
-  it('validates https URLs without throwing on malformed input', () => {
-    expect(isHttpsUrl('https://cdn.example.com/logo.png')).toBe(true);
-    expect(isHttpsUrl('http://cdn.example.com/logo.png')).toBe(false);
-    expect(isHttpsUrl('javascript:alert(1)')).toBe(false);
-    expect(isHttpsUrl('not a url')).toBe(false);
   });
 
   it('checks normalized content types with parameters and allows any when prefixes are omitted', () => {

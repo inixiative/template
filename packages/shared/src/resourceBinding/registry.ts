@@ -70,9 +70,6 @@ export const publicResourceBindingTypes: readonly ResourceBindingType[] = (
   Object.keys(RESOURCE_BINDING_TYPES) as ResourceBindingType[]
 ).filter((bindingType) => RESOURCE_BINDING_TYPES[bindingType].requiresPublic);
 
-export const isHttpsUrl = (value: string): boolean =>
-  URL.canParse(value) && new URL(value).protocol === 'https:';
-
 export const isResourceBindingContentTypeAllowed = (
   definition: ResourceBindingTypeDefinition,
   contentType: string,

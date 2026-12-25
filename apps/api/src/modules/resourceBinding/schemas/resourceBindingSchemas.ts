@@ -7,12 +7,7 @@
 import type { LensNarrowing } from '@inixiative/json-rules';
 import { ResourceBindingScalarInputSchema } from '@template/db';
 import { lensFor } from '@template/db/lens';
-import { isHttpsUrl } from '@template/shared/resourceBinding';
 import { z } from 'zod';
-
-const httpsUrlSchema = z.string().refine(isHttpsUrl, {
-  message: 'URL must be a valid https URL',
-});
 
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 
@@ -27,7 +22,6 @@ export const resourceBindingCreateBodySchema = ResourceBindingScalarInputSchema.
   spaceId: true,
 }).extend({
   sourceArtifactId: z.string().min(1).nullable().optional(),
-  url: httpsUrlSchema.nullable().optional(),
   targetUserId: z.string().min(1).nullable().optional(),
   targetOrganizationId: z.string().min(1).nullable().optional(),
   targetSpaceId: z.string().min(1).nullable().optional(),

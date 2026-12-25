@@ -581,7 +581,7 @@ describe('ResourceBinding routes and invariants', () => {
         await db.resourceBinding.findFirst({ where: { id: otherOrganizationLogo.id } }),
       ).not.toBeNull();
 
-      // Non-HTTPS URLs rejected
+      // Non-HTTPS and private/internal URLs rejected by PUBLIC_URL_MODELS
       expect(
         (
           await ownerFetch(
@@ -600,6 +600,17 @@ describe('ResourceBinding routes and invariants', () => {
               bindingType: 'avatar',
               sourceModel: 'url',
               url: 'http://cdn.example.com/insecure.png',
+            }),
+          )
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await ownerFetch(
+            post('/api/v1/me/resourceBindings', {
+              bindingType: 'avatar',
+              sourceModel: 'url',
+              url: 'https://10.0.0.1/private-avatar.png',
             }),
           )
         ).status,

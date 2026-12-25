@@ -11,7 +11,7 @@ import {
   isResourceBindingContentTypeAllowed,
   type ResourceBindingTypeDefinition,
 } from '@template/shared/resourceBinding';
-import { uniq } from 'es-toolkit';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { validateNotRootArtifact } from '#/modules/artifact/validations/validateNotRootArtifact';
@@ -27,7 +27,7 @@ export const validateBoundArtifacts = async (checks: BoundArtifactCheck[]): Prom
 
   const artifactsById = await fetchRowsById<Pick<Artifact, 'id' | 'kind' | 'effectiveReadAccess'>>(
     'Artifact',
-    uniq(checks.map((check) => check.artifactId)),
+    uniqMap(checks, (check) => check.artifactId),
     { id: true, kind: true, effectiveReadAccess: true },
   );
 
@@ -74,7 +74,7 @@ export const validateBoundArtifacts = async (checks: BoundArtifactCheck[]): Prom
 
   const latestVersions = await db.fileVersion.findMany({
     where: {
-      artifactId: { in: uniq(contentTypeChecks.map((check) => check.artifactId)) },
+      artifactId: { in: uniqMap(contentTypeChecks, (check) => check.artifactId) },
       status: FileVersionStatus.active,
     },
     orderBy: [{ artifactId: 'asc' }, { version: 'desc' }],

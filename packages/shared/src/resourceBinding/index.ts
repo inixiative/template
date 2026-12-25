@@ -1,5 +1,4 @@
 export {
-  isHttpsUrl,
   isResourceBindingContentTypeAllowed,
   publicResourceBindingTypes,
   RESOURCE_BINDING_TARGET_MODELS,
