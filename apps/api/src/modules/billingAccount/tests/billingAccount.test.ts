@@ -15,9 +15,7 @@ import {
   type BillingScenario,
   billingAppFor,
   createBillingScenario,
-  createMemberBillingSetting,
-  createOrganizationBillingSetting,
-  createSpaceBillingSetting,
+  createBillingSetting,
   installFakeBillingClient,
   organizationOwned,
 } from '#/modules/billingAccount/tests/billingScenario';
@@ -61,7 +59,7 @@ describe('billing accounts', () => {
     (await createBillingAccount({ ...organizationOwned(scenario), ...data })).entity;
 
   describe('the default account', () => {
-    it('is the first account, moves only by promoting another, and is deleted last', async () => {
+    it('is the first account, moves only when another becomes it, and is deleted last', async () => {
       const first = await parseSuccessBody<BillingAccount>(
         await createAccountAt(ownerApp, organizationAccountsPath(), {
           billingEmail: 'Billing@Acme.TEST',
@@ -113,32 +111,47 @@ describe('billing accounts', () => {
     const spaceMemberPath = `/api/v1/spaceUser/${member.spaceUser.id}/billingAccounts`;
 
     expect((await createAccountAt(ownerApp, spacePath)).status).toBe(403);
-    await createOrganizationBillingSetting(organization, 'billing.allowSpaceBilling');
+    await createBillingSetting('Organization', organization, 'allowSpaceBilling');
     expect((await createAccountAt(ownerApp, spacePath)).status).toBe(201);
 
     expect((await createAccountAt(memberApp, memberPath)).status).toBe(403);
-    await createOrganizationBillingSetting(organization, 'billing.allowOrganizationUserBilling');
+    await createBillingSetting('Organization', organization, 'allowOrganizationUserBilling');
     expect((await createAccountAt(memberApp, memberPath)).status).toBe(201);
 
     expect((await createAccountAt(memberApp, spaceMemberPath)).status).toBe(403);
-    await createSpaceBillingSetting(space, 'billing.allowSpaceUserBilling');
+    await createBillingSetting('Space', space, 'allowSpaceUserBilling');
     expect((await createAccountAt(memberApp, spaceMemberPath)).status).toBe(403);
-    await createMemberBillingSetting(member.organizationUser, 'billing.allowSpaceUserBilling');
+    await createBillingSetting(
+      'OrganizationUser',
+      member.organizationUser,
+      'allowSpaceUserBilling',
+    );
     expect((await createAccountAt(memberApp, spaceMemberPath)).status).toBe(201);
   });
 
-  it("keeps a member's own account from the organization's owner", async () => {
-    const { organization, member } = scenario;
-    await createOrganizationBillingSetting(organization, 'billing.allowOrganizationUserBilling');
-    const path = `/api/v1/organizationUser/${member.organizationUser.id}/billingAccounts`;
-    const { data: account } = await parseSuccessBody<BillingAccount>(
-      await createAccountAt(memberApp, path),
+  it("keeps a member's own accounts from the organization's owner", async () => {
+    const { organization, space, member } = scenario;
+    await createBillingSetting('Organization', organization, 'allowOrganizationUserBilling');
+    await createBillingSetting('Space', space, 'allowSpaceUserBilling');
+    await createBillingSetting(
+      'OrganizationUser',
+      member.organizationUser,
+      'allowSpaceUserBilling',
     );
 
-    expect((await ownerApp.request(get(`/api/v1/billingAccount/${account.id}`))).status).toBe(403);
-    expect((await ownerApp.request(del(`/api/v1/billingAccount/${account.id}`))).status).toBe(403);
-    expect(await listedIds(ownerApp, path)).toEqual([]);
-    expect(await listedIds(memberApp, path)).toEqual([account.id]);
+    for (const path of [
+      `/api/v1/organizationUser/${member.organizationUser.id}/billingAccounts`,
+      `/api/v1/spaceUser/${member.spaceUser.id}/billingAccounts`,
+    ]) {
+      const { data: account } = await parseSuccessBody<BillingAccount>(
+        await createAccountAt(memberApp, path),
+      );
+      const accountPath = `/api/v1/billingAccount/${account.id}`;
+      expect((await ownerApp.request(get(accountPath))).status).toBe(403);
+      expect((await ownerApp.request(del(accountPath))).status).toBe(403);
+      expect(await listedIds(ownerApp, path)).toEqual([]);
+      expect(await listedIds(memberApp, path)).toEqual([account.id]);
+    }
   });
 
   describe('sharing with members', () => {
@@ -149,9 +162,10 @@ describe('billing accounts', () => {
       const path = organizationAccountsPath();
       expect(await listedIds(memberApp, path)).toEqual([shared.id]);
 
-      const setting = await createOrganizationBillingSetting(
+      const setting = await createBillingSetting(
+        'Organization',
         scenario.organization,
-        'billing.shareAccountsWithMembers',
+        'shareBillingAccountsWithMembers',
       );
       expect(await listedIds(memberApp, path)).toEqual([inherits.id, shared.id]);
 
@@ -163,6 +177,16 @@ describe('billing accounts', () => {
 
       await db.setting.update({ where: { id: setting.id }, data: { deletedAt: new Date() } });
       expect(await listedIds(memberApp, path)).toEqual([shared.id]);
+    });
+
+    it('lets a member read a shared account but not manage it, and an outsider do neither', async () => {
+      const { id } = await createOrganizationAccount({ sharing: BillingAccountSharing.on });
+      const path = `/api/v1/billingAccount/${id}`;
+      expect((await memberApp.request(get(path))).status).toBe(200);
+      expect((await memberApp.request(patch(path, { name: 'Mine' }))).status).toBe(403);
+
+      const outsiderApp = billingAppFor((await createBillingScenario()).member);
+      expect((await outsiderApp.request(get(path))).status).toBe(403);
     });
 
     it('never shares an account whose owner has no members', async () => {
@@ -265,10 +289,7 @@ describe('billing accounts', () => {
 
     expect((await memberApp.request(del(path))).status).toBe(204);
     expect(fakeBillingClient.callsTo('cancelBillingAccount')).toEqual([
-      {
-        method: 'cancelBillingAccount',
-        input: { billingAccountId: account.id, externalSubscriptionId: 'subscription_1' },
-      },
+      { method: 'cancelBillingAccount', input: { billingAccountId: account.id } },
     ]);
     const deleted = await db.withDeleted(() =>
       db.billingAccount.findUnique({ where: { id: account.id } }),

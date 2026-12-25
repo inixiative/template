@@ -11,7 +11,6 @@ import { billingClientForProvider } from '#/lib/billing';
 export type CancelBillingAccountPayload = {
   billingAccountId: string;
   provider: BillingProvider;
-  externalSubscriptionId: string | null;
 };
 
 export const cancelBillingAccount: JobHandler<CancelBillingAccountPayload> = (

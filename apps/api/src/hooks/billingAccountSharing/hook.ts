@@ -21,9 +21,10 @@ import {
   type BillingOwner,
   billingOwnerWhere,
 } from '#/modules/billingAccount/lib/billingOwnerWhere';
+import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOwnerLock';
 import {
   resolveIsShared,
-  SHARE_ACCOUNTS_KEY,
+  SHARE_BILLING_ACCOUNTS_WITH_MEMBERS,
 } from '#/modules/billingAccount/services/resolveIsShared';
 
 const setIsShared = async (row: HookRow): Promise<void> => {
@@ -80,7 +81,7 @@ export const registerBillingAccountSharingHook = () => {
     async (options) => {
       for (const { result, previous } of changedPairs(options)) {
         const setting = (result ?? previous) as Setting;
-        if (setting.key !== SHARE_ACCOUNTS_KEY) continue;
+        if (setting.key !== SHARE_BILLING_ACCOUNTS_WITH_MEMBERS) continue;
 
         const owner = {
           ownerModel: setting.resourceModel,
@@ -88,10 +89,12 @@ export const registerBillingAccountSharingHook = () => {
           organizationId: setting.resourceOrganizationId,
           spaceId: setting.resourceSpaceId,
         } as BillingOwner;
-        await db.billingAccount.updateManyAndReturn({
-          where: { ...billingOwnerWhere(owner), sharing: BillingAccountSharing.inherit },
-          data: { isShared: await resolveIsShared(owner, BillingAccountSharing.inherit) },
-        });
+        await withBillingOwnerLock(owner, async () =>
+          db.billingAccount.updateManyAndReturn({
+            where: { ...billingOwnerWhere(owner), sharing: BillingAccountSharing.inherit },
+            data: { isShared: await resolveIsShared(owner, BillingAccountSharing.inherit) },
+          }),
+        );
       }
     },
   );

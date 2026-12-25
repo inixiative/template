@@ -1,11 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
 import { BillingAccountStatus } from '@template/db/generated/client/enums';
 import { cleanupTouchedTables, createBillingAccount } from '@template/db/test';
 import { Webhook } from 'standardwebhooks';
+import * as emitModule from '#/appEvents/emit';
+import type { BillingAccountStatusChangedPayload } from '#/appEvents/handlers/billingAccount/billingAccountStatusChanged';
 import type { BillingAccountState } from '#/lib/billing';
-import { parsePolarWebhook } from '#/lib/billing/client/parsePolarWebhook';
+import { verifyAndParsePolarWebhook } from '#/lib/billing/client/verifyAndParsePolarWebhook';
 import { makeError } from '#/lib/errors';
 import {
   activeState,
@@ -29,7 +31,7 @@ describe('billing webhooks', () => {
     stateAtProvider = () => activeState();
     fakeBillingClient = installFakeBillingClient({
       fetchBillingAccountState: async () => stateAtProvider(),
-      parseWebhook: (input) => parsePolarWebhook(secret, input),
+      verifyAndParseWebhook: (input) => verifyAndParsePolarWebhook(secret, input),
     });
     scenario = await createBillingScenario();
     app = billingAppFor(scenario.owner);
@@ -78,23 +80,41 @@ describe('billing webhooks', () => {
     expect((await deliver(customerChanged)).status).toBe(200);
     expect(await stored()).toMatchObject({
       status: BillingAccountStatus.active,
-      externalSubscriptionId: 'subscription_1',
       paymentMethodLast4: '4242',
     });
 
     stateAtProvider = () =>
       activeState({ status: BillingAccountStatus.pastDue, paymentMethod: null });
-    const lateDelivery = {
-      type: 'subscription.active',
-      data: { id: 'subscription_1', customer_id: 'customer_1', status: 'active' },
-    };
-    expect((await deliver(lateDelivery)).status).toBe(200);
-    expect((await deliver(lateDelivery)).status).toBe(200);
+    expect((await deliver(customerChanged)).status).toBe(200);
+    expect((await deliver(customerChanged)).status).toBe(200);
     expect(await stored()).toMatchObject({
       status: BillingAccountStatus.pastDue,
       paymentMethodType: null,
       paymentMethodLast4: null,
     });
+  });
+
+  it('emits one event for each change of status, and none for a repeated delivery', async () => {
+    const emitSpy = spyOn(emitModule, 'emitAppEvent');
+    try {
+      expect((await deliver(customerChanged)).status).toBe(200);
+      expect((await deliver(customerChanged)).status).toBe(200);
+      await db.billingAccount.update({
+        where: { id: account.id },
+        data: { deletedAt: new Date() },
+      });
+
+      const changes = emitSpy.mock.calls
+        .filter(([name]) => name === 'billingAccount.statusChanged')
+        .map(([, payload]) => payload as BillingAccountStatusChangedPayload)
+        .map(({ billingAccount, previousStatus }) => [previousStatus, billingAccount.status]);
+      expect(changes).toEqual([
+        [BillingAccountStatus.incomplete, BillingAccountStatus.active],
+        [BillingAccountStatus.active, BillingAccountStatus.canceled],
+      ]);
+    } finally {
+      emitSpy.mockRestore();
+    }
   });
 
   it('answers with an error the provider retries when its state cannot be read', async () => {

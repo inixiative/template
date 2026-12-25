@@ -32,9 +32,7 @@ import {
   type BillingScenario,
   billingAppFor,
   createBillingScenario,
-  createMemberBillingSetting,
-  createOrganizationBillingSetting,
-  createSpaceBillingSetting,
+  createBillingSetting,
   organizationOwned,
   spaceOwned,
 } from '#/modules/billingAccount/tests/billingScenario';
@@ -96,12 +94,10 @@ describe('billing resources', () => {
 
   const resolve = async (
     app: ReturnType<typeof billingAppFor>,
-    resourceModel: BillableModel,
-    resourceId: string,
+    path: 'project' | 'projectIntegration' | 'organizationUser' | 'spaceUser' | 'space',
+    id: string,
   ) => {
-    const response = await app.request(
-      get(`/api/v1/billingAccount/resolve?resourceModel=${resourceModel}&resourceId=${resourceId}`),
-    );
+    const response = await app.request(get(`/api/v1/${path}/${id}/billingAccount/resolve`));
     expect(response.status).toBe(200);
     return (await parseSuccessBody<Resolved>(response)).data;
   };
@@ -123,6 +119,29 @@ describe('billing resources', () => {
       expect((await assign(memberApp, hidden.id, memberResource())).status).toBe(403);
       await assigned(await assign(memberApp, shared.id, memberResource()));
       expect((await assign(memberApp, shared.id, projectResource())).status).toBe(403);
+    });
+
+    it('lets a member drop a private account assigned to them', async () => {
+      const hidden = await createAccount({ sharing: BillingAccountSharing.off });
+      const { id } = await assigned(await assign(ownerApp, hidden.id, memberResource()));
+      expect((await memberApp.request(del(`/api/v1/billingResource/${id}`))).status).toBe(204);
+    });
+
+    it('stays deleted when its resource comes back, so nobody pays for it unasked', async () => {
+      const account = await createAccount();
+      const { id } = await assigned(
+        await assign(ownerApp, account.id, {
+          resourceModel: BillingResourceResourceModel.ProjectIntegration,
+          resourceProjectIntegrationId: projectIntegration.id,
+        }),
+      );
+      const where = { id: projectIntegration.id };
+      await db.projectIntegration.update({ where, data: { deletedAt: new Date() } });
+      await db.withDeleted(() =>
+        db.projectIntegration.update({ where, data: { deletedAt: null } }),
+      );
+      expect(await db.projectIntegration.findUnique({ where })).not.toBeNull();
+      expect(await db.billingResource.findUnique({ where: { id } })).toBeNull();
     });
 
     it('replaces the account a resource already has', async () => {
@@ -161,7 +180,7 @@ describe('billing resources', () => {
       const app = billingAppFor(scenario.owner, [otherMembership]);
       expect((await assign(app, foreign.id, projectResource())).status).toBe(422);
 
-      await createOrganizationBillingSetting(scenario.organization, 'billing.allowSpaceBilling');
+      await createBillingSetting('Organization', scenario.organization, 'allowSpaceBilling');
       const spaceAccount = await createAccount(spaceOwned(scenario));
       expect((await assign(ownerApp, spaceAccount.id, projectResource())).status).toBe(422);
     });
@@ -186,7 +205,7 @@ describe('billing resources', () => {
 
   describe('resolving who pays', () => {
     it('takes the nearest assigned account, else the owner default', async () => {
-      const nothing = await resolve(ownerApp, 'Project', project.id);
+      const nothing = await resolve(ownerApp, 'project', project.id);
       expect(nothing).toEqual({
         status: null,
         source: null,
@@ -200,14 +219,14 @@ describe('billing resources', () => {
       const forProject = await createAccount({ status: pastDue });
       const forIntegration = await createAccount({ status: active });
 
-      expect(await resolve(ownerApp, 'ProjectIntegration', projectIntegration.id)).toMatchObject({
+      expect(await resolve(ownerApp, 'projectIntegration', projectIntegration.id)).toMatchObject({
         source: 'ownerDefault',
         resolvedFromModel: 'Organization',
         billingAccount: { id: ownerDefault.id },
       });
 
       const onProject = await assigned(await assign(ownerApp, forProject.id, projectResource()));
-      expect(await resolve(ownerApp, 'ProjectIntegration', projectIntegration.id)).toMatchObject({
+      expect(await resolve(ownerApp, 'projectIntegration', projectIntegration.id)).toMatchObject({
         status: pastDue,
         source: 'billingResource',
         resolvedFromModel: 'Project',
@@ -221,33 +240,31 @@ describe('billing resources', () => {
           resourceProjectIntegrationId: projectIntegration.id,
         }),
       );
-      expect(await resolve(ownerApp, 'ProjectIntegration', projectIntegration.id)).toMatchObject({
+      expect(await resolve(ownerApp, 'projectIntegration', projectIntegration.id)).toMatchObject({
         resolvedFromModel: 'ProjectIntegration',
         billingAccount: { id: forIntegration.id },
       });
 
       const removed = await ownerApp.request(del(`/api/v1/billingResource/${onIntegration.id}`));
       expect(removed.status).toBe(204);
-      expect(await resolve(ownerApp, 'ProjectIntegration', projectIntegration.id)).toMatchObject({
+      expect(await resolve(ownerApp, 'projectIntegration', projectIntegration.id)).toMatchObject({
         resolvedFromModel: 'Project',
       });
     });
 
     it('gives a reader who cannot see the account its status and nothing else', async () => {
       const account = await createAccount({ isDefault: true, status: BillingAccountStatus.active });
-      const resolved = await resolve(memberApp, 'Project', project.id);
+      const resolved = await resolve(memberApp, 'project', project.id);
       expect(resolved).toMatchObject({ status: account.status, billingAccount: null });
 
       const { entity: hiddenProject } = await createProject({
         ownerModel: ProjectOwnerModel.User,
         userId: scenario.owner.user.id,
       });
-      for (const resourceId of [hiddenProject.id, account.id]) {
-        const refused = await memberApp.request(
-          get(`/api/v1/billingAccount/resolve?resourceModel=Project&resourceId=${resourceId}`),
-        );
-        expect(refused.status).toBe(403);
-      }
+      const refused = await memberApp.request(
+        get(`/api/v1/project/${hiddenProject.id}/billingAccount/resolve`),
+      );
+      expect(refused.status).toBe(403);
     });
 
     it('walks a space member through their own, their membership, their space and their organization', async () => {
@@ -256,14 +273,14 @@ describe('billing resources', () => {
       const isDefault = true;
       const { id } = member.spaceUser;
       const resolvedFrom = async () =>
-        (await resolve(memberApp, 'SpaceUser', id)).resolvedFromModel;
+        (await resolve(memberApp, 'spaceUser', id)).resolvedFromModel;
 
       await createAccount({ isDefault });
       expect(await resolvedFrom()).toBe('Organization');
 
       await createAccount({ ...spaceOwned(scenario), isDefault });
       expect(await resolvedFrom()).toBe('Organization');
-      await createOrganizationBillingSetting(organization, 'billing.allowSpaceBilling');
+      await createBillingSetting('Organization', organization, 'allowSpaceBilling');
       expect(await resolvedFrom()).toBe('Space');
 
       await createAccount({
@@ -271,7 +288,7 @@ describe('billing resources', () => {
         ...inOrganization,
         isDefault,
       });
-      await createOrganizationBillingSetting(organization, 'billing.allowOrganizationUserBilling');
+      await createBillingSetting('Organization', organization, 'allowOrganizationUserBilling');
       expect(await resolvedFrom()).toBe('OrganizationUser');
 
       await createAccount({
@@ -280,16 +297,21 @@ describe('billing resources', () => {
         spaceId: space.id,
         isDefault,
       });
-      await createSpaceBillingSetting(space, 'billing.allowSpaceUserBilling');
-      await createMemberBillingSetting(member.organizationUser, 'billing.allowSpaceUserBilling');
+      await createBillingSetting('Space', space, 'allowSpaceUserBilling');
+      await createBillingSetting(
+        'OrganizationUser',
+        member.organizationUser,
+        'allowSpaceUserBilling',
+      );
       expect(await resolvedFrom()).toBe('SpaceUser');
     });
   });
 
   it('removes the assignments of an owner the settings stop allowing', async () => {
-    const setting = await createOrganizationBillingSetting(
+    const setting = await createBillingSetting(
+      'Organization',
       scenario.organization,
-      'billing.allowSpaceBilling',
+      'allowSpaceBilling',
     );
     const spaceAccount = await createAccount(spaceOwned(scenario));
     const { entity: spaceProject } = await createProject({
@@ -315,7 +337,7 @@ describe('billing resources', () => {
 
   it("keeps a transferred space's own accounts paying and drops the old organization's", async () => {
     const { organization, space, owner } = scenario;
-    await createOrganizationBillingSetting(organization, 'billing.allowSpaceBilling');
+    await createBillingSetting('Organization', organization, 'allowSpaceBilling');
     const spaceAccount = await createAccount(spaceOwned(scenario));
     const { entity: spaceProject } = await createProject({
       ...spaceOwned(scenario),
@@ -334,7 +356,7 @@ describe('billing resources', () => {
     });
 
     const { entity: newOrganization } = await createOrganization();
-    await createOrganizationBillingSetting(newOrganization, 'billing.allowSpaceBilling');
+    await createBillingSetting('Organization', newOrganization, 'allowSpaceBilling');
     const { entity: newMembership } = await createOrganizationUser({
       organizationId: newOrganization.id,
       userId: owner.user.id,

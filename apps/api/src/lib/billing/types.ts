@@ -16,13 +16,11 @@ export type PaymentMethodSummary = {
 
 export type BillingAccountState = {
   externalCustomerId: string | null;
-  externalSubscriptionId: string | null;
   status: BillingAccountStatus;
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
   paymentMethod: PaymentMethodSummary | null;
-  otherActiveSubscriptionIds: readonly string[];
 };
 
 export type EnsureCustomerInput = {
@@ -47,31 +45,25 @@ export type CreateSetupSessionInput = {
   returnUrl: string;
 };
 
-export type CreateSetupSessionResult = {
-  url: string;
-  externalSessionId: string;
-  expiresAt: Date | null;
-};
-
 export type CreatePortalSessionInput = {
   billingAccountId: string;
   returnUrl: string;
 };
 
-export type CreatePortalSessionResult = {
+/** A provider page to send the person to. */
+export type BillingSession = {
   url: string;
 };
 
 export type CancelBillingAccountInput = {
   billingAccountId: string;
-  externalSubscriptionId: string | null;
 };
 
 export type FetchBillingAccountStateInput = {
   billingAccountId: string;
 };
 
-export type BillingUsageEventInput = {
+export type UsageEvent = {
   idempotencyKey: string;
   billingAccountId: string;
   meterName: string;
@@ -80,24 +72,13 @@ export type BillingUsageEventInput = {
   metadata?: Record<string, string | number | boolean>;
 };
 
-export type RejectedUsageEvent = {
-  idempotencyKey: string;
-  reason: string;
-  retryable: boolean;
-};
-
-export type IngestUsageEventsResult = {
-  accepted: number;
-  rejected: RejectedUsageEvent[];
-};
-
-export type ParseWebhookInput = {
+export type VerifyAndParseWebhookInput = {
   rawBody: string;
   headers: Headers;
 };
 
 /** The customer whose billing state the webhook says has changed, or null when it changes none. */
-export type ParseWebhookResult = {
+export type VerifyAndParseWebhookResult = {
   externalCustomerId: string | null;
 };
 
@@ -105,12 +86,11 @@ export type BillingClient = {
   readonly provider: BillingProvider;
   ensureCustomer: (input: EnsureCustomerInput) => Promise<EnsureCustomerResult>;
   updateCustomer: (input: UpdateCustomerInput) => Promise<void>;
-  createSetupSession: (input: CreateSetupSessionInput) => Promise<CreateSetupSessionResult>;
-  createPortalSession: (input: CreatePortalSessionInput) => Promise<CreatePortalSessionResult>;
+  createSetupSession: (input: CreateSetupSessionInput) => Promise<BillingSession>;
+  createPortalSession: (input: CreatePortalSessionInput) => Promise<BillingSession>;
   cancelBillingAccount: (input: CancelBillingAccountInput) => Promise<void>;
   fetchBillingAccountState: (input: FetchBillingAccountStateInput) => Promise<BillingAccountState>;
-  ingestUsageEvents: (
-    events: readonly BillingUsageEventInput[],
-  ) => Promise<IngestUsageEventsResult>;
-  parseWebhook: (input: ParseWebhookInput) => ParseWebhookResult;
+  /** Records usage. A repeated idempotency key counts once, so a failed call can be sent again. */
+  ingestUsageEvents: (events: readonly UsageEvent[]) => Promise<void>;
+  verifyAndParseWebhook: (input: VerifyAndParseWebhookInput) => VerifyAndParseWebhookResult;
 };

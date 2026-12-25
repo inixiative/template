@@ -12,7 +12,6 @@ import { BILLABLE_MODELS } from '#/modules/billingAccount/lib/billableModels';
 
 export const billingAccountReadResponseSchema = BillingAccountScalarSchema.omit({
   externalCustomerId: true,
-  externalSubscriptionId: true,
 }).strip();
 
 export const billingAccountCreateBodySchema = z.object({
@@ -21,6 +20,8 @@ export const billingAccountCreateBodySchema = z.object({
   isDefault: z.boolean().optional(),
   sharing: z.enum(BillingAccountSharing).optional(),
 });
+
+export type CreateBillingAccountInput = z.infer<typeof billingAccountCreateBodySchema>;
 
 export const billingAccountUpdateBodySchema = billingAccountCreateBodySchema.partial();
 
@@ -31,23 +32,12 @@ export const billingAccountCreateSetupSessionBodySchema = z.object({
   returnUrl: httpUrlSchema,
 });
 
-export const billingAccountCreateSetupSessionResponseSchema = z.object({
-  url: z.url(),
-  externalSessionId: z.string(),
-  expiresAt: z.date().nullable(),
-});
-
 export const billingAccountCreatePortalSessionBodySchema = z.object({
   returnUrl: httpUrlSchema,
 });
 
-export const billingAccountCreatePortalSessionResponseSchema = z.object({
+export const billingSessionResponseSchema = z.object({
   url: z.url(),
-});
-
-export const billingAccountResolveQuerySchema = z.object({
-  resourceModel: z.enum(BILLABLE_MODELS),
-  resourceId: uuidV7Schema,
 });
 
 export const billingAccountResolveResponseSchema = z.object({
@@ -57,3 +47,5 @@ export const billingAccountResolveResponseSchema = z.object({
   billingResourceId: uuidV7Schema.nullable(),
   billingAccount: billingAccountReadResponseSchema.nullable(),
 });
+
+export type ResolvedBillingAccountResponse = z.input<typeof billingAccountResolveResponseSchema>;

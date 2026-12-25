@@ -12,7 +12,7 @@ const ALLOW_SPACE_BILLING = 'billing.allowSpaceBilling';
 const ALLOW_ORGANIZATION_USER_BILLING = 'billing.allowOrganizationUserBilling';
 const ALLOW_SPACE_USER_BILLING = 'billing.allowSpaceUserBilling';
 
-export const BILLING_GOVERNANCE_KEYS: readonly string[] = [
+export const ALLOW_BILLING_SETTING_KEYS: readonly string[] = [
   ALLOW_SPACE_BILLING,
   ALLOW_ORGANIZATION_USER_BILLING,
   ALLOW_SPACE_USER_BILLING,
@@ -40,16 +40,21 @@ export const isBillingOwnerAllowed = async ({
     case BillingAccountOwnerModel.OrganizationUser:
       return (await allowsOrganizationUserBilling()) === true;
     case BillingAccountOwnerModel.SpaceUser: {
-      const [space, organizationUser, spaceUserInSpace, spaceUserInMembership] = await Promise.all([
+      const [
+        spaceBilling,
+        organizationUserBilling,
+        spaceUserBillingOnSpace,
+        spaceUserBillingOnOrganizationUser,
+      ] = await Promise.all([
         allowsSpaceBilling(),
         allowsOrganizationUserBilling(),
         fetchSettingValue('Space', { id: spaceId, organizationId }, ALLOW_SPACE_USER_BILLING),
         fetchSettingValue('OrganizationUser', { organizationId, userId }, ALLOW_SPACE_USER_BILLING),
       ]);
       return (
-        (space === true || organizationUser === true) &&
-        spaceUserInSpace === true &&
-        spaceUserInMembership === true
+        (spaceBilling === true || organizationUserBilling === true) &&
+        spaceUserBillingOnSpace === true &&
+        spaceUserBillingOnOrganizationUser === true
       );
     }
   }

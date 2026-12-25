@@ -38,10 +38,7 @@ export const cacheKeysByModel: CacheKeysByModel = {
 
   BillingAccount: (r) => [cacheKey('billingAccount', r.id)],
 
-  BillingResource: (r) => [
-    cacheKey('billingResource', r.id),
-    cacheKey('billingAccount', r.billingAccountId),
-  ],
+  BillingResource: (r) => [cacheKey('billingResource', r.id)],
 
   Setting: (r) => [
     cacheKey('setting', r.id),

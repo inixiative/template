@@ -6,7 +6,7 @@
  */
 import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
-import { billingClientForProvider, type CreateSetupSessionResult } from '#/lib/billing';
+import { type BillingSession, billingClientForProvider } from '#/lib/billing';
 import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOwnerLock';
 import { validateBillingOwnerAllowed } from '#/modules/billingAccount/validations/validateBillingOwnerAllowed';
 
@@ -27,7 +27,7 @@ const ensureExternalCustomer = (billingAccount: BillingAccount): Promise<void> =
 export const createBillingSetupSession = async (
   billingAccount: BillingAccount,
   { successUrl, returnUrl }: { successUrl: string; returnUrl: string },
-): Promise<CreateSetupSessionResult> => {
+): Promise<BillingSession> => {
   await validateBillingOwnerAllowed(billingAccount);
   await ensureExternalCustomer(billingAccount);
   return billingClientForProvider(billingAccount.provider).createSetupSession({

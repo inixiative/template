@@ -21,4 +21,4 @@ export const billingResourceCreateBodySchema = z.object({
   resourceProjectIntegrationId: uuidV7Schema.optional(),
 });
 
-export type BillingResourceCreateInput = z.infer<typeof billingResourceCreateBodySchema>;
+export type CreateBillingResourceInput = z.infer<typeof billingResourceCreateBodySchema>;

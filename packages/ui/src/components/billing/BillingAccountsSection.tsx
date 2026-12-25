@@ -14,9 +14,12 @@ import {
   CardTitle,
   List,
 } from '@template/ui/components/primitives';
-import { useOwnerBillingAccounts } from '@template/ui/hooks/useOwnerBillingAccounts';
+import {
+  type OwnerBillingAccount,
+  useOwnerBillingAccounts,
+} from '@template/ui/hooks/useOwnerBillingAccounts';
+import { hydrateOwnedRecordForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
-import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissionCheckTargetForTenantContext';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 
@@ -33,13 +36,17 @@ export const BillingAccountsSection = ({
   ownership,
   returnUrl,
   title = 'Billing accounts',
-  description = 'The payment methods that can pay here, and which one pays by default.',
+  description = 'The billing accounts that can pay here, and which one pays by default.',
 }: BillingAccountsSectionProps) => {
+  const auth = useAppStore((state) => state.auth);
   const permissions = useAppStore((state) => state.permissions);
   const owned = useOwnerBillingAccounts(context, Boolean(ownership?.ownedByMyMembership));
-  const canManage =
-    ownership?.ownedByMyMembership ||
-    permissions.check(...permissionCheckTargetForTenantContext(context), 'manage');
+  const holds = (billingAccount: Partial<OwnerBillingAccount>, action: 'create' | 'manage') =>
+    permissions.check(
+      'billingAccount',
+      hydrateOwnedRecordForPermissions(billingAccount, auth, context),
+      action,
+    );
 
   return (
     <Card>
@@ -61,14 +68,14 @@ export const BillingAccountsSection = ({
               <BillingAccountRow
                 key={billingAccount.id}
                 billingAccount={billingAccount}
-                accountsQueryKey={owned.queryKey}
+                billingAccountsQueryKey={owned.queryKey}
                 returnUrl={returnUrl}
-                canManage={canManage}
+                canManage={holds(billingAccount, 'manage')}
               />
             )}
           />
         )}
-        {canManage ? (
+        {holds(owned.owner, 'create') ? (
           <CreateBillingAccountForm create={owned.create} queryKey={owned.queryKey} />
         ) : null}
       </CardContent>

@@ -1,3 +1,4 @@
+import { polymorphicArmKeys } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -10,7 +11,7 @@ import {
   BillingAccountStatus,
   BillingProvider,
   Role,
-  SettingResourceModel,
+  type SettingResourceModel,
 } from '@template/db/generated/client/enums';
 import {
   createOrganization,
@@ -27,6 +28,8 @@ import { inquiryRouter } from '#/modules/inquiry';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { organizationUserRouter } from '#/modules/organizationUser';
+import { projectRouter } from '#/modules/project';
+import { projectIntegrationRouter } from '#/modules/projectIntegration';
 import { spaceRouter } from '#/modules/space';
 import { spaceUserRouter } from '#/modules/spaceUser';
 import { billingWebhooksRouter } from '#/routes/billingWebhooks';
@@ -82,6 +85,8 @@ export const billingAppFor = (
       (app) => app.route('/api/v1/space', spaceRouter),
       (app) => app.route('/api/v1/organizationUser', organizationUserRouter),
       (app) => app.route('/api/v1/spaceUser', spaceUserRouter),
+      (app) => app.route('/api/v1/project', projectRouter),
+      (app) => app.route('/api/v1/projectIntegration', projectIntegrationRouter),
       (app) => app.route('/api/v1/billingAccount', billingAccountRouter),
       (app) => app.route('/api/v1/billingResource', billingResourceRouter),
       (app) => app.route('/api/v1/inquiry', inquiryRouter),
@@ -100,64 +105,29 @@ export const spaceOwned = ({ organization, space }: BillingScenario) => ({
   spaceId: space.id,
 });
 
-const createBooleanSetting = async (
-  resource: Omit<Parameters<typeof createSetting>[0], 'key'>,
+export const createBillingSetting = async (
+  resourceModel: SettingResourceModel,
+  resource: { id: string } & Record<string, unknown>,
   key: string,
-  valueBoolean: boolean,
-) => (await createSetting({ ...resource, key, valueBoolean, valueText: null })).entity;
-
-export const createOrganizationBillingSetting = (
-  organization: Organization,
-  key: string,
-  value = true,
 ) =>
-  createBooleanSetting(
-    {
-      resourceModel: SettingResourceModel.Organization,
-      resourceId: organization.id,
-      resourceOrganizationId: organization.id,
-    },
-    key,
-    value,
-  );
-
-export const createSpaceBillingSetting = (space: Space, key: string, value = true) =>
-  createBooleanSetting(
-    {
-      resourceModel: SettingResourceModel.Space,
-      resourceId: space.id,
-      resourceOrganizationId: space.organizationId,
-      resourceSpaceId: space.id,
-    },
-    key,
-    value,
-  );
-
-export const createMemberBillingSetting = (
-  { id, organizationId, userId }: OrganizationUser,
-  key: string,
-  value = true,
-) =>
-  createBooleanSetting(
-    {
-      resourceModel: SettingResourceModel.OrganizationUser,
-      resourceId: id,
-      resourceOrganizationId: organizationId,
-      resourceUserId: userId,
-    },
-    key,
-    value,
-  );
+  (
+    await createSetting({
+      resourceModel,
+      resourceId: resource.id,
+      ...polymorphicArmKeys('Setting', 'resourceModel', resourceModel, resource),
+      key: `billing.${key}`,
+      valueBoolean: true,
+      valueText: null,
+    })
+  ).entity;
 
 export const activeState = (state: Partial<BillingAccountState> = {}): BillingAccountState => ({
   externalCustomerId: 'customer_1',
-  externalSubscriptionId: 'subscription_1',
   status: BillingAccountStatus.active,
   currentPeriodStart: null,
   currentPeriodEnd: null,
   cancelAtPeriodEnd: false,
   paymentMethod: { type: 'card', brand: 'visa', last4: '4242', expMonth: 12, expYear: 2029 },
-  otherActiveSubscriptionIds: [],
   ...state,
 });
 
@@ -178,16 +148,14 @@ export const installFakeBillingClient = (overrides: Partial<BillingClient> = {})
     updateCustomer: recorded('updateCustomer', () => undefined),
     createSetupSession: recorded('createSetupSession', () => ({
       url: 'https://billing.example.com/setup',
-      externalSessionId: 'session_1',
-      expiresAt: null,
     })),
     createPortalSession: recorded('createPortalSession', () => ({
       url: 'https://billing.example.com/portal',
     })),
     cancelBillingAccount: recorded('cancelBillingAccount', () => undefined),
     fetchBillingAccountState: recorded('fetchBillingAccountState', () => activeState()),
-    ingestUsageEvents: async (events) => ({ accepted: events.length, rejected: [] }),
-    parseWebhook: original.parseWebhook,
+    ingestUsageEvents: recorded('ingestUsageEvents', () => undefined),
+    verifyAndParseWebhook: original.verifyAndParseWebhook,
     ...overrides,
   });
 

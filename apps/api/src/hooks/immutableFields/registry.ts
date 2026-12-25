@@ -62,15 +62,7 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
   },
   BillingResource: {
     ...polymorphismImmutableFields.BillingResource,
-    refuse: [
-      'billingAccountId',
-      'resourceModel',
-      'resourceOrganizationId',
-      'resourceSpaceId',
-      'resourceUserId',
-      'resourceProjectId',
-      'resourceProjectIntegrationId',
-    ],
+    refuse: ['billingAccountId'],
   },
   CommunicationLog: {
     ...polymorphismImmutableFields.CommunicationLog,

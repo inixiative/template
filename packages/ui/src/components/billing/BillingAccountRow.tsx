@@ -26,19 +26,20 @@ const statusesWithoutSubscription: OwnerBillingAccount['status'][] = ['incomplet
 
 export type BillingAccountRowProps = {
   billingAccount: OwnerBillingAccount;
-  accountsQueryKey: QueryKey;
+  billingAccountsQueryKey: QueryKey;
   returnUrl: string;
   canManage: boolean;
 };
 
 export const BillingAccountRow = ({
   billingAccount,
-  accountsQueryKey,
+  billingAccountsQueryKey,
   returnUrl,
   canManage,
 }: BillingAccountRowProps) => {
   const queryClient = useQueryClient();
-  const refreshAccounts = () => queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+  const refreshBillingAccounts = () =>
+    queryClient.invalidateQueries({ queryKey: billingAccountsQueryKey });
   const path = { id: billingAccount.id };
   const hasSharing =
     billingAccount.ownerModel === 'Organization' || billingAccount.ownerModel === 'Space';
@@ -49,13 +50,13 @@ export const BillingAccountRow = ({
     mutationFn: apiMutation((opts: Parameters<typeof billingAccountUpdate>[0]) =>
       billingAccountUpdate({ ...opts, throwOnError: true }),
     ),
-    onSuccess: refreshAccounts,
+    onSuccess: refreshBillingAccounts,
   });
   const deleteMutation = useMutation({
     mutationFn: apiMutation((opts: Parameters<typeof billingAccountDelete>[0]) =>
       billingAccountDelete({ ...opts, throwOnError: true }),
     ),
-    onSuccess: refreshAccounts,
+    onSuccess: refreshBillingAccounts,
   });
   const openBillingPageMutation = useMutation({
     mutationFn: async () => {

@@ -11,21 +11,21 @@ const SANDBOX = 'https://sandbox-api.polar.sh';
 /** A client over canned replies keyed `METHOD /path`; an unlisted request answers 500. */
 const clientReplying = (replies: Record<string, Reply>) => {
   const sent: SentRequest[] = [];
-  const fetchFn = async (url: string | URL | Request, init?: RequestInit) => {
-    const path = String(url).replace(SANDBOX, '');
-    const method = init?.method ?? 'GET';
-    sent.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    const [status, body] = replies[`${method} ${path}`] ?? [500, { detail: 'unlisted' }];
-    return new Response(body === undefined ? null : JSON.stringify(body), {
-      status,
-      headers: { 'content-type': 'application/json' },
-    });
-  };
   const client = createPolarBillingClient({
     apiKey: 'test_key',
     sandbox: true,
     payAsYouGoProductId: 'product_1',
-    fetchFn: fetchFn as unknown as typeof fetch,
+    send: async (request) => {
+      const { method } = request;
+      const path = request.url.replace(SANDBOX, '');
+      const text = await request.text();
+      sent.push({ method, path, body: text ? JSON.parse(text) : undefined });
+      const [status, body] = replies[`${method} ${path}`] ?? [500, { detail: 'unlisted' }];
+      return new Response(body === undefined ? null : JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
   });
   return { client, sent };
 };
@@ -59,8 +59,29 @@ describe('createPolarBillingClient', () => {
 
     it('does not create one when the lookup itself fails', async () => {
       const { client, sent } = clientReplying({ [lookup]: [503, { detail: 'down' }] });
-      await expect(client.ensureCustomer(customer)).rejects.toThrow('ensureCustomer failed (503)');
+      await expect(client.ensureCustomer(customer)).rejects.toThrow(
+        'customers.read failed (503): down',
+      );
       expect(sent).toHaveLength(1);
+    });
+
+    it.each([
+      [422, 422],
+      [401, 502],
+      [429, 502],
+      [500, 502],
+    ])('answers a Polar %i with a %i', async (polarStatus, status) => {
+      const detail = [{ msg: 'value is not a valid email address' }];
+      const { client } = clientReplying({
+        [lookup]: [404, {}],
+        'POST /v1/customers/': [polarStatus, { detail }],
+      });
+      await expect(client.ensureCustomer(customer)).rejects.toMatchObject({ status });
+    });
+
+    it('needs an API key', async () => {
+      const client = createPolarBillingClient({});
+      await expect(client.ensureCustomer(customer)).rejects.toMatchObject({ status: 503 });
     });
   });
 
@@ -83,19 +104,12 @@ describe('createPolarBillingClient', () => {
 
   it('opens checkout and the portal for the account', async () => {
     const { client, sent } = clientReplying({
-      'POST /v1/checkouts/': [
-        201,
-        { id: 'checkout_1', url: 'https://polar.test/pay', expires_at: '2027-01-01T00:00:00Z' },
-      ],
+      'POST /v1/checkouts/': [201, { id: 'checkout_1', url: 'https://polar.test/pay' }],
       'POST /v1/customer-sessions/': [201, { customer_portal_url: 'https://polar.test/portal' }],
     });
     const returnUrl = 'https://app.example.com/billing';
     const setup = await client.createSetupSession({ ...input, successUrl: returnUrl, returnUrl });
-    expect(setup).toEqual({
-      url: 'https://polar.test/pay',
-      externalSessionId: 'checkout_1',
-      expiresAt: new Date('2027-01-01T00:00:00Z'),
-    });
+    expect(setup).toEqual({ url: 'https://polar.test/pay' });
     expect(await client.createPortalSession({ ...input, returnUrl })).toEqual({
       url: 'https://polar.test/portal',
     });
@@ -128,7 +142,7 @@ describe('createPolarBillingClient', () => {
       cancel_at_period_end: false,
     });
 
-    it('takes the most usable subscription, reports the other active ones, and the default card', async () => {
+    it('takes the most usable subscription and the default card', async () => {
       const { client } = clientReplying(
         replies(
           [
@@ -158,13 +172,11 @@ describe('createPolarBillingClient', () => {
       );
       expect(await client.fetchBillingAccountState(input)).toEqual({
         externalCustomerId: 'customer_1',
-        externalSubscriptionId: 'newer',
         status: BillingAccountStatus.active,
         currentPeriodStart: new Date('2026-12-01T00:00:00Z'),
         currentPeriodEnd: new Date('2027-02-01T00:00:00Z'),
         cancelAtPeriodEnd: false,
         paymentMethod: { type: 'card', brand: 'visa', last4: '4242', expMonth: 12, expYear: 2029 },
-        otherActiveSubscriptionIds: ['older'],
       });
     });
 
@@ -212,28 +224,56 @@ describe('createPolarBillingClient', () => {
   });
 
   describe('cancelBillingAccount', () => {
-    const revoke = 'DELETE /v1/subscriptions/subscription_1';
+    const lookup = 'GET /v1/customers/external/account_1';
+    const list = 'GET /v1/subscriptions/?customer_id=customer_1&limit=100';
+    const revoke = (id: string) => `DELETE /v1/subscriptions/${id}`;
     const remove = 'DELETE /v1/customers/external/account_1';
-    const cancel = { ...input, externalSubscriptionId: 'subscription_1' };
+    const subscription = (id: string, endedAt: string | null = null) => ({
+      id,
+      status: 'active',
+      cancel_at_period_end: false,
+      ended_at: endedAt,
+    });
+    const deletions = (sent: SentRequest[]) =>
+      sent
+        .filter(({ method }) => method === 'DELETE')
+        .map(({ method, path }) => `${method} ${path}`);
 
-    it.each<[string, Reply]>([
-      ['revoked now', [200, {}]],
-      ['gone', [404, {}]],
-      ['already canceled', [403, { error: 'AlreadyCanceledSubscription' }]],
-    ])('deletes the customer after a subscription that is %s', async (_, revoked) => {
-      const { client, sent } = clientReplying({ [revoke]: revoked, [remove]: [204] });
-      await client.cancelBillingAccount(cancel);
-      expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([revoke, remove]);
+    it('revokes every subscription that has not ended, then deletes the customer', async () => {
+      const items = [
+        subscription('first'),
+        subscription('ended', '2026-12-01T00:00:00Z'),
+        subscription('second'),
+      ];
+      const { client, sent } = clientReplying({
+        [lookup]: [200, { id: 'customer_1' }],
+        [list]: [200, { items }],
+        [revoke('first')]: [200, {}],
+        [revoke('second')]: [200, {}],
+        [remove]: [204],
+      });
+      await client.cancelBillingAccount(input);
+      expect(deletions(sent)).toEqual([revoke('first'), revoke('second'), remove]);
+    });
+
+    it('has nothing to do once Polar has no such customer', async () => {
+      const { client, sent } = clientReplying({ [lookup]: [404, {}] });
+      await client.cancelBillingAccount(input);
+      expect(sent).toHaveLength(1);
     });
 
     it('keeps the customer when revoking fails, so the job retries with usage still billable', async () => {
-      const { client, sent } = clientReplying({ [revoke]: [403, { error: 'NotPermitted' }] });
-      await expect(client.cancelBillingAccount(cancel)).rejects.toThrow('(403)');
-      expect(sent).toHaveLength(1);
+      const { client, sent } = clientReplying({
+        [lookup]: [200, { id: 'customer_1' }],
+        [list]: [200, { items: [subscription('first')] }],
+        [revoke('first')]: [403, { error: 'NotPermitted' }],
+      });
+      await expect(client.cancelBillingAccount(input)).rejects.toThrow('(403)');
+      expect(deletions(sent)).toEqual([revoke('first')]);
     });
   });
 
-  it('counts inserted and duplicate usage as accepted, and marks a server failure retryable', async () => {
+  it('sends usage in one request, and throws when Polar does not take it', async () => {
     const event = {
       ...input,
       idempotencyKey: 'event_1',
@@ -241,23 +281,27 @@ describe('createPolarBillingClient', () => {
       value: 12.5,
       occurredAt: new Date('2026-12-01T12:00:00Z'),
     };
-    const accepting = clientReplying({
-      'POST /v1/events/ingest': [200, { inserted: 1, duplicates: 1 }],
-    });
-    const events = [event, { ...event, idempotencyKey: 'event_2' }];
-    expect(await accepting.client.ingestUsageEvents(events)).toEqual({ accepted: 2, rejected: [] });
+    const ingest = 'POST /v1/events/ingest';
+    const accepting = clientReplying({ [ingest]: [200, { inserted: 1, duplicates: 1 }] });
+    await accepting.client.ingestUsageEvents([event, { ...event, idempotencyKey: 'event_2' }]);
+    expect(accepting.sent).toHaveLength(1);
     expect(accepting.sent[0].body).toMatchObject({
-      events: [{ external_id: 'event_1', metadata: { value: 12.5 } }, { external_id: 'event_2' }],
+      events: [
+        {
+          external_id: 'event_1',
+          external_customer_id: 'account_1',
+          name: 'computeSeconds',
+          metadata: { value: 12.5 },
+        },
+        { external_id: 'event_2' },
+      ],
     });
 
-    const failing = clientReplying({ 'POST /v1/events/ingest': [503, { detail: 'down' }] });
-    expect(await failing.client.ingestUsageEvents([event])).toMatchObject({
-      accepted: 0,
-      rejected: [{ idempotencyKey: 'event_1', retryable: true }],
-    });
+    const failing = clientReplying({ [ingest]: [503, { detail: 'down' }] });
+    await expect(failing.client.ingestUsageEvents([event])).rejects.toMatchObject({ status: 502 });
   });
 
-  describe('parseWebhook', () => {
+  describe('verifyAndParseWebhook', () => {
     const base64Secret = `whsec_${Buffer.from('polar-test-secret').toString('base64')}`;
     const rawSecret = 'polar_whs_older_secret';
     const signed = (webhook: Webhook, body: unknown, sentAt = new Date()) => {
@@ -278,34 +322,33 @@ describe('createPolarBillingClient', () => {
       ['older raw', rawSecret, new Webhook(rawSecret, { format: 'raw' })],
     ])('accepts a delivery signed with a %s secret', (_, webhookSecret, webhook) => {
       const client = createPolarBillingClient({ webhookSecret });
-      expect(client.parseWebhook(signed(webhook, customerChanged))).toEqual({
+      expect(client.verifyAndParseWebhook(signed(webhook, customerChanged))).toEqual({
         externalCustomerId: 'customer_1',
       });
     });
 
-    it('names the customer of a subscription event, and nobody for other events', () => {
+    it('names nobody for an event other than a changed customer', () => {
       const client = createPolarBillingClient({ webhookSecret: base64Secret });
-      const webhook = new Webhook(base64Secret);
-      const customerOf = (type: string, data: unknown) =>
-        client.parseWebhook(signed(webhook, { type, data })).externalCustomerId;
-      expect(customerOf('subscription.updated', { id: 's_1', customer_id: 'customer_1' })).toBe(
-        'customer_1',
-      );
-      expect(customerOf('order.created', { id: 'order_1', customer_id: 'customer_1' })).toBeNull();
+      const updated = { type: 'subscription.updated', data: { id: 's_1' } };
+      expect(client.verifyAndParseWebhook(signed(new Webhook(base64Secret), updated))).toEqual({
+        externalCustomerId: null,
+      });
     });
 
     it('refuses a changed body, an old delivery and a missing secret', () => {
       const client = createPolarBillingClient({ webhookSecret: base64Secret });
       const webhook = new Webhook(base64Secret);
       const delivery = signed(webhook, customerChanged);
-      expect(() => client.parseWebhook({ ...delivery, rawBody: `${delivery.rawBody} ` })).toThrow(
-        /signature/i,
-      );
+      expect(() =>
+        client.verifyAndParseWebhook({ ...delivery, rawBody: `${delivery.rawBody} ` }),
+      ).toThrow(/signature/i);
       const tenMinutesAgo = new Date(Date.now() - 600_000);
-      expect(() => client.parseWebhook(signed(webhook, customerChanged, tenMinutesAgo))).toThrow(
-        /old/i,
+      expect(() =>
+        client.verifyAndParseWebhook(signed(webhook, customerChanged, tenMinutesAgo)),
+      ).toThrow(/old/i);
+      expect(() => createPolarBillingClient({}).verifyAndParseWebhook(delivery)).toThrow(
+        'not configured',
       );
-      expect(() => createPolarBillingClient({}).parseWebhook(delivery)).toThrow('not configured');
     });
   });
 });

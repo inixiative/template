@@ -75,7 +75,15 @@ describe('POST /api/admin/user/:id/redact', () => {
     const { entity: member } = await createOrganizationUser();
     const { userId, organizationId } = member;
     const { User, OrganizationUser } = BillingAccountOwnerModel;
-    await createBillingAccount({ ownerModel: User, userId });
+    await createBillingAccount({
+      ownerModel: User,
+      userId,
+      paymentMethodType: 'card',
+      paymentMethodBrand: 'visa',
+      paymentMethodLast4: '4242',
+      paymentMethodExpMonth: 12,
+      paymentMethodExpYear: 2029,
+    });
     await createBillingAccount({ ownerModel: User, userId, deletedAt: new Date() });
     await createBillingAccount({ ownerModel: OrganizationUser, userId, organizationId });
 
@@ -87,6 +95,11 @@ describe('POST /api/admin/user/:id/redact', () => {
       expect(account).toMatchObject({
         name: '[DELETED]',
         billingEmail: `deleted-${userId}@deleted.null`,
+        paymentMethodType: null,
+        paymentMethodBrand: null,
+        paymentMethodLast4: null,
+        paymentMethodExpMonth: null,
+        paymentMethodExpYear: null,
       });
       expect(account.deletedAt).not.toBeNull();
     }

@@ -25,7 +25,7 @@ export const allowSpaceUserBilling = {
   description: 'Allow space members to create and use their own billing accounts.',
 } as const;
 
-export const shareAccountsWithMembers = {
+export const shareBillingAccountsWithMembers = {
   valueType: 'boolean',
   defaultValue: false,
   label: 'Share Billing Accounts with Members',

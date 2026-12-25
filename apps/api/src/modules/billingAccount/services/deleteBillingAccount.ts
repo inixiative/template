@@ -13,11 +13,9 @@ import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOw
 export const deleteBillingAccount = (billingAccount: BillingAccount): Promise<BillingAccount> =>
   withBillingOwnerLock(billingAccount, () =>
     db.txn(async () => {
-      const [current] = await db.findForUpdate<BillingAccount>('BillingAccount', {
-        id: billingAccount.id,
+      const current = await db.billingAccount.findUniqueOrThrow({
+        where: { id: billingAccount.id },
       });
-      if (!current) throw makeError({ status: 404, message: 'Billing account not found' });
-
       const sibling =
         current.isDefault &&
         (await db.billingAccount.findFirst({
@@ -27,7 +25,7 @@ export const deleteBillingAccount = (billingAccount: BillingAccount): Promise<Bi
         throw makeError({
           status: 422,
           message:
-            'Cannot delete the default billing account while other accounts exist; promote another default first',
+            'Cannot delete the default billing account while others exist; make another account the default first',
         });
 
       return db.billingAccount.update({

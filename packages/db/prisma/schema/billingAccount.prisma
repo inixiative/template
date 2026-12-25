@@ -26,7 +26,6 @@ model BillingAccount {
 
   provider               BillingProvider
   externalCustomerId     String?         @db.VarChar(191)
-  externalSubscriptionId String?         @db.VarChar(191)
   currentPeriodStart     DateTime?
   currentPeriodEnd       DateTime?
   cancelAtPeriodEnd      Boolean         @default(false)
@@ -36,7 +35,6 @@ model BillingAccount {
   paymentMethodLast4    String?   @db.VarChar(8)
   paymentMethodExpMonth Int?
   paymentMethodExpYear  Int?
-  lastSyncedAt          DateTime?
 
   billingResources   BillingResource[]
   auditLogsAsSubject AuditLog[]        @relation("AuditLogSubjectBillingAccount")

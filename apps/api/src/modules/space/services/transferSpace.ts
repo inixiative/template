@@ -75,7 +75,7 @@ export const transferSpace = async ({
     await clearSpaceRowCaches(spaceId, organizationId);
     const moved = await db.space.update({ where: { id: spaceId }, data: { organizationId, slug } });
     db.onCommit(async () => {
-      await enqueueJob('reconcileBillingGovernance', { organizationId, spaceId });
+      await enqueueJob('deleteDisallowedBillingResources', { organizationId, spaceId });
     });
     await emitAppEvent('space.updated', { space: moved });
     return moved;

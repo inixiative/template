@@ -28,6 +28,7 @@ export const useOwnerBillingAccounts = (
     throwOnError: false,
   });
   return {
+    owner: queries.owner,
     create: queries.create,
     billingAccounts: data ?? [],
     queryKey,

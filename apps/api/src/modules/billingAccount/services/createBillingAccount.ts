@@ -6,7 +6,6 @@
  */
 import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
-import type { BillingAccountSharing } from '@template/db/generated/client/enums';
 import { normalizeEmail } from '@template/shared/utils/normalizeEmail';
 import { defaultBillingClient } from '#/lib/billing';
 import {
@@ -14,14 +13,8 @@ import {
   billingOwnerWhere,
 } from '#/modules/billingAccount/lib/billingOwnerWhere';
 import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOwnerLock';
+import type { CreateBillingAccountInput } from '#/modules/billingAccount/schemas/billingAccountSchemas';
 import { validateBillingOwnerAllowed } from '#/modules/billingAccount/validations/validateBillingOwnerAllowed';
-
-export type CreateBillingAccountInput = {
-  name: string;
-  billingEmail: string;
-  isDefault?: boolean;
-  sharing?: BillingAccountSharing;
-};
 
 export const createBillingAccount = async (
   owner: BillingOwner,

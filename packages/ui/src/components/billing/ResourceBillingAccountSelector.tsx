@@ -4,15 +4,23 @@
  * @partOf feature:billing, primitive:ui
  * @uses primitive:sdk, primitive:authz
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
+import { polymorphicArmKeys } from '@template/db/utils/polymorphicArmKeys';
 import {
-  type BillingAccountResolveResponse,
-  type BillingResourceCreateData,
-  billingAccountResolve,
-  billingAccountResolveQueryKey,
   billingResourceCreate,
   billingResourceDelete,
+  organizationUserResolveBillingAccount,
+  organizationUserResolveBillingAccountQueryKey,
+  type ProjectResolveBillingAccountResponse,
+  projectIntegrationResolveBillingAccount,
+  projectIntegrationResolveBillingAccountQueryKey,
+  projectResolveBillingAccount,
+  projectResolveBillingAccountQueryKey,
+  spaceResolveBillingAccount,
+  spaceResolveBillingAccountQueryKey,
+  spaceUserResolveBillingAccount,
+  spaceUserResolveBillingAccountQueryKey,
 } from '@template/sdk';
 import { BillingAccountStatusBadge } from '@template/ui/components/billing/BillingAccountStatusBadge';
 import {
@@ -33,56 +41,54 @@ import { useAppStore } from '@template/ui/store';
 import { lowerCase } from 'es-toolkit';
 import { useState } from 'react';
 
-type BillingResourceCreateBody = BillingResourceCreateData['body'];
 type MembershipKeys = { organizationId: string; userId: string };
 
-export type BillingAccountResource =
+export type BillableResource =
   | { resourceModel: 'Space'; record: { id: string; organizationId: string } }
   | { resourceModel: 'OrganizationUser'; record: { id: string } & MembershipKeys }
   | { resourceModel: 'SpaceUser'; record: { id: string; spaceId: string } & MembershipKeys }
   | { resourceModel: 'Project' | 'ProjectIntegration'; record: { id: string } };
 
 export type ResourceBillingAccountSelectorProps = {
-  resource: BillingAccountResource;
-  availableAccounts: readonly Pick<OwnerBillingAccount, 'id' | 'name' | 'status'>[];
-  title?: string;
+  resource: BillableResource;
+  availableBillingAccounts: readonly Pick<OwnerBillingAccount, 'id' | 'name' | 'status'>[];
 };
 
-const billingResourceKeysOf = ({
-  resourceModel,
-  record,
-}: BillingAccountResource): Omit<BillingResourceCreateBody, 'billingAccountId'> => {
-  switch (resourceModel) {
-    case 'Space':
-      return {
-        resourceModel,
-        resourceOrganizationId: record.organizationId,
-        resourceSpaceId: record.id,
-      };
-    case 'OrganizationUser':
-      return {
-        resourceModel,
-        resourceOrganizationId: record.organizationId,
-        resourceUserId: record.userId,
-      };
-    case 'SpaceUser':
-      return {
-        resourceModel,
-        resourceOrganizationId: record.organizationId,
-        resourceSpaceId: record.spaceId,
-        resourceUserId: record.userId,
-      };
-    case 'Project':
-      return { resourceModel, resourceProjectId: record.id };
-    case 'ProjectIntegration':
-      return { resourceModel, resourceProjectIntegrationId: record.id };
+type ResolveOptions = Parameters<typeof projectResolveBillingAccount<true>>[0];
+
+const resolveQueries: Record<
+  BillableResource['resourceModel'],
+  {
+    makeQueryKey: (opts: Pick<ResolveOptions, 'path'>) => QueryKey;
+    resolve: (opts: ResolveOptions) => ReturnType<typeof projectResolveBillingAccount<true>>;
   }
+> = {
+  Space: {
+    makeQueryKey: spaceResolveBillingAccountQueryKey,
+    resolve: spaceResolveBillingAccount<true>,
+  },
+  OrganizationUser: {
+    makeQueryKey: organizationUserResolveBillingAccountQueryKey,
+    resolve: organizationUserResolveBillingAccount<true>,
+  },
+  SpaceUser: {
+    makeQueryKey: spaceUserResolveBillingAccountQueryKey,
+    resolve: spaceUserResolveBillingAccount<true>,
+  },
+  Project: {
+    makeQueryKey: projectResolveBillingAccountQueryKey,
+    resolve: projectResolveBillingAccount<true>,
+  },
+  ProjectIntegration: {
+    makeQueryKey: projectIntegrationResolveBillingAccountQueryKey,
+    resolve: projectIntegrationResolveBillingAccount<true>,
+  },
 };
 
 const describePayer = ({
   source,
   resolvedFromModel,
-}: BillingAccountResolveResponse['data']): string => {
+}: ProjectResolveBillingAccountResponse['data']): string => {
   if (!source || !resolvedFromModel) return 'No billing account pays for this yet.';
   if (source === 'billingResource')
     return `Paid by the account assigned to the ${lowerCase(resolvedFromModel)}.`;
@@ -91,14 +97,13 @@ const describePayer = ({
 
 export const ResourceBillingAccountSelector = ({
   resource,
-  availableAccounts,
-  title = 'Billing account',
+  availableBillingAccounts,
 }: ResourceBillingAccountSelectorProps) => {
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
   const context = useAppStore((state) => state.tenant.context);
   const permissions = useAppStore((state) => state.permissions);
-  const [selectedAccountId, setSelectedAccountId] = useState('');
+  const [selectedBillingAccountId, setSelectedBillingAccountId] = useState('');
   const { resourceModel, record } = resource;
 
   const canManage = permissions.check(
@@ -115,12 +120,13 @@ export const ResourceBillingAccountSelector = ({
     'manage',
   );
 
-  const query = { resourceModel, resourceId: record.id };
-  const queryKey = billingAccountResolveQueryKey({ query });
+  const path = { id: record.id };
+  const { makeQueryKey, resolve } = resolveQueries[resourceModel];
+  const queryKey = makeQueryKey({ path });
   const { data, isLoading } = useQuery({
     queryKey,
-    queryFn: apiQuery((opts: Parameters<typeof billingAccountResolve>[0]) =>
-      billingAccountResolve({ ...opts, query, throwOnError: true }),
+    queryFn: apiQuery((opts: Omit<ResolveOptions, 'path'>) =>
+      resolve({ ...opts, path, throwOnError: true }),
     ),
     throwOnError: false,
   });
@@ -132,11 +138,15 @@ export const ResourceBillingAccountSelector = ({
   const assignMutation = useMutation({
     mutationFn: (billingAccountId: string) =>
       apiMutation(billingResourceCreate<true>)({
-        body: { ...billingResourceKeysOf(resource), billingAccountId },
+        body: {
+          billingAccountId,
+          resourceModel,
+          ...polymorphicArmKeys('BillingResource', 'resourceModel', resourceModel, record),
+        },
         throwOnError: true,
       }),
     onSuccess: () => {
-      setSelectedAccountId('');
+      setSelectedBillingAccountId('');
       return refreshResolved();
     },
   });
@@ -150,7 +160,7 @@ export const ResourceBillingAccountSelector = ({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle>Billing account</CardTitle>
         {resolved ? <CardDescription>{describePayer(resolved)}</CardDescription> : null}
       </CardHeader>
       <CardContent className="space-y-3">
@@ -178,23 +188,23 @@ export const ResourceBillingAccountSelector = ({
             ) : null}
           </div>
         ) : null}
-        {canManage && availableAccounts.length ? (
+        {canManage && availableBillingAccounts.length ? (
           <div className="flex flex-wrap items-center gap-2">
             <Select
               aria-label="Select billing account"
               className="h-9 w-auto"
               placeholder="Choose a billing account"
-              options={availableAccounts.map(({ id, name, status }) => ({
+              options={availableBillingAccounts.map(({ id, name, status }) => ({
                 value: id,
                 label: `${name} (${lowerCase(status)})`,
               }))}
-              value={selectedAccountId}
-              onChange={setSelectedAccountId}
+              value={selectedBillingAccountId}
+              onChange={setSelectedBillingAccountId}
             />
             <Button
               size="sm"
-              disabled={!selectedAccountId || isChanging}
-              onClick={() => assignMutation.mutate(selectedAccountId)}
+              disabled={!selectedBillingAccountId || isChanging}
+              onClick={() => assignMutation.mutate(selectedBillingAccountId)}
             >
               Assign account
             </Button>

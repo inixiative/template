@@ -18,8 +18,8 @@ billingWebhooksRouter.post('/:provider', async (c) => {
   if (!billingRegistry.has(providerName))
     throw makeError({ status: 404, message: `Unknown billing provider: ${providerName}` });
 
-  const { provider, parseWebhook } = billingRegistry.get(providerName);
-  const { externalCustomerId } = parseWebhook({
+  const { provider, verifyAndParseWebhook } = billingRegistry.get(providerName);
+  const { externalCustomerId } = verifyAndParseWebhook({
     rawBody: await c.req.text(),
     headers: c.req.raw.headers,
   });

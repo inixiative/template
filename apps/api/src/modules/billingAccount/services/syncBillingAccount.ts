@@ -2,12 +2,10 @@
  * @atlas
  * @kind service
  * @partOf feature:billing
- * @uses infrastructure:prisma, infrastructure:billing, primitive:appEvents
+ * @uses infrastructure:prisma, infrastructure:billing
  */
 import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
-import { log } from '@template/shared/logger';
-import { emitAppEvent } from '#/appEvents/emit';
 import { billingClientForProvider } from '#/lib/billing';
 import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOwnerLock';
 
@@ -18,47 +16,26 @@ import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOw
 export const syncBillingAccount = async (
   billingAccount: BillingAccount,
 ): Promise<BillingAccount> => {
-  if (!billingAccount.externalCustomerId) return billingAccount;
+  const { id, provider, externalCustomerId } = billingAccount;
+  if (!externalCustomerId) return billingAccount;
 
   return withBillingOwnerLock(billingAccount, async () => {
-    const { paymentMethod, otherActiveSubscriptionIds, ...state } = await billingClientForProvider(
-      billingAccount.provider,
-    ).fetchBillingAccountState({ billingAccountId: billingAccount.id });
+    const { paymentMethod, ...state } = await billingClientForProvider(
+      provider,
+    ).fetchBillingAccountState({ billingAccountId: id });
 
-    if (otherActiveSubscriptionIds.length)
-      log.warn(
-        {
-          billingAccountId: billingAccount.id,
-          externalSubscriptionId: state.externalSubscriptionId,
-          otherActiveSubscriptionIds,
-        },
-        'Billing account has more than one active subscription',
-      );
-
-    return db.txn(async () => {
-      const [previous] = await db.findForUpdate<BillingAccount>('BillingAccount', {
-        id: billingAccount.id,
-      });
-      if (!previous) return billingAccount;
-
-      const synced = await db.billingAccount.update({
-        where: { id: previous.id },
-        data: {
-          ...state,
-          paymentMethodType: paymentMethod?.type ?? null,
-          paymentMethodBrand: paymentMethod?.brand ?? null,
-          paymentMethodLast4: paymentMethod?.last4 ?? null,
-          paymentMethodExpMonth: paymentMethod?.expMonth ?? null,
-          paymentMethodExpYear: paymentMethod?.expYear ?? null,
-          lastSyncedAt: new Date(),
-        },
-      });
-      if (synced.status !== previous.status)
-        await emitAppEvent('billingAccount.statusChanged', {
-          billingAccount: synced,
-          previousStatus: previous.status,
-        });
-      return synced;
+    // why: matching no row is how a sync loses to a delete that finished while it waited
+    const [synced] = await db.billingAccount.updateManyAndReturn({
+      where: { id },
+      data: {
+        ...state,
+        paymentMethodType: paymentMethod?.type ?? null,
+        paymentMethodBrand: paymentMethod?.brand ?? null,
+        paymentMethodLast4: paymentMethod?.last4 ?? null,
+        paymentMethodExpMonth: paymentMethod?.expMonth ?? null,
+        paymentMethodExpYear: paymentMethod?.expYear ?? null,
+      },
     });
+    return synced ?? billingAccount;
   });
 };

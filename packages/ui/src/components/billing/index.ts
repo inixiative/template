@@ -1,6 +1,6 @@
 export { BillingAccountsSection, type BillingAccountsSectionProps } from './BillingAccountsSection';
 export {
-  type BillingAccountResource,
+  type BillableResource,
   ResourceBillingAccountSelector,
   type ResourceBillingAccountSelectorProps,
 } from './ResourceBillingAccountSelector';

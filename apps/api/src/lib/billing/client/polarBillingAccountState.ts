@@ -6,26 +6,8 @@
  */
 import { BillingAccountStatus } from '@template/db/generated/client/enums';
 import { orderBy } from 'es-toolkit';
+import type { PolarPaymentMethod, PolarSubscription } from '#/lib/billing/client/polarOperations';
 import type { BillingAccountState, PaymentMethodSummary } from '#/lib/billing/types';
-
-export type PolarSubscription = {
-  id: string;
-  status: string;
-  current_period_start?: string | null;
-  current_period_end?: string | null;
-  cancel_at_period_end?: boolean;
-};
-
-export type PolarPaymentMethod = {
-  type: string;
-  is_default: boolean;
-  method_metadata?: {
-    brand?: string | null;
-    last4?: string | null;
-    exp_month?: number | null;
-    exp_year?: number | null;
-  };
-};
 
 const STATUS_BY_POLAR_STATUS: Record<string, BillingAccountStatus> = {
   incomplete: BillingAccountStatus.incomplete,
@@ -74,7 +56,7 @@ export const polarBillingAccountState = (
   subscriptions: readonly PolarSubscription[],
   paymentMethods: readonly PolarPaymentMethod[],
 ): BillingAccountState => {
-  const [primary, ...others] = orderBy(
+  const [primary] = orderBy(
     subscriptions,
     [
       (subscription) => MOST_USABLE_STATUS_FIRST.indexOf(statusOf(subscription)),
@@ -85,7 +67,6 @@ export const polarBillingAccountState = (
 
   return {
     externalCustomerId,
-    externalSubscriptionId: primary?.id ?? null,
     status: primary ? statusOf(primary) : BillingAccountStatus.incomplete,
     currentPeriodStart: dateOf(primary?.current_period_start),
     currentPeriodEnd: dateOf(primary?.current_period_end),
@@ -93,8 +74,5 @@ export const polarBillingAccountState = (
     paymentMethod: paymentMethodSummaryOf(
       paymentMethods.find(({ is_default: isDefault }) => isDefault),
     ),
-    otherActiveSubscriptionIds: others
-      .filter((subscription) => statusOf(subscription) === BillingAccountStatus.active)
-      .map(({ id }) => id),
   };
 };

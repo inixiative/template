@@ -9,7 +9,7 @@
 
 ## Overview
 
-Fiat billing in `template`: payment accounts, a provider adapter (Polar first), assigning an account to a resource, the settings that decide who may hold accounts, and metered usage. How it works: [docs/claude/BILLING.md](../docs/claude/BILLING.md).
+Fiat billing in `template`: billing accounts, a provider adapter (Polar first), assigning an account to a resource, the settings that decide who may hold accounts, and metered usage. How it works: [docs/claude/BILLING.md](../docs/claude/BILLING.md).
 
 **Out of scope:** feature gating (waits for `FEAT-003`), custom card forms, custom invoice PDFs, and billing on behalf of other sellers.
 
@@ -26,6 +26,6 @@ Fiat billing in `template`: payment accounts, a provider adapter (Polar first), 
 ## Remaining
 
 - [ ] Mount `BillingAccountsSection` and `ResourceBillingAccountSelector` on pages.
-- [ ] Run setup, portal, webhook, usage and cancellation against Polar's sandbox with a real product. The adapter was checked against Polar's source and with canned replies, not end to end.
-- [ ] Erase a redacted person at Polar. Redaction clears our copy of the name and email; Polar keeps its own. Its `DELETE /v1/customers/{id}` accepts `anonymize=true`.
+- [ ] Run setup, portal, webhook, usage and cancellation against Polar's sandbox with a real product. The adapter was checked against Polar's source and with canned replies, not end to end. Include a checkout that is still open when its account is deleted: completing it later could start a subscription on a customer we no longer track.
+- [ ] Erase a redacted person at Polar. Redaction clears our copy of the name, email and card summary; Polar keeps its own. Its `DELETE /v1/customers/{id}` accepts `anonymize=true`.
 - [ ] Send usage. `ingestUsageEvents` exists and nothing calls it yet.

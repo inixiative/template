@@ -4,18 +4,14 @@
  * @partOf feature:api
  * @uses none
  *
- * Requests whose authorization depends on keys, grants, or secondary target resources
- * named in the request body or query (unavailable to pre-validation route middleware).
+ * Mutations whose authorization depends on keys, grants, or secondary target resources
+ * named in the request body (unavailable to pre-validation route middleware).
  * Ordered by module.
  */
 export const bodyScopedRoutes = {
   // artifact
   artifactCreateArtifactPlacement:
     '`createArtifactPlacement` checks `create` at the container or owner the body names.',
-
-  // billingAccount
-  billingAccountResolve:
-    'The controller checks `read` on the record the query names, which is any of seven models.',
 
   // integration
   integrationUpdateManySettings:

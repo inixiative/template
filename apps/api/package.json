@@ -22,6 +22,7 @@
     "@aws-sdk/s3-presigned-post": "^3.1194.0",
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@hono/zod-openapi": "^1.6.4",
+    "@inixiative/api-client": "^0.3.0",
     "@inixiative/field-map": "^0.4.1",
     "@inixiative/integrations": "^0.11.0",
     "@inixiative/json-rules": "^4.16.1",

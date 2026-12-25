@@ -149,7 +149,7 @@ test.each([
           [`${endpoint}/createSetupSession`]: async (request) => {
             expect(await request.json()).toEqual({ successUrl: returnUrl, returnUrl });
             return jsonResponse<BillingAccountCreateSetupSessionResponse>({
-              data: { url, externalSessionId: 'checkout', expiresAt: null },
+              data: { url },
             });
           },
           [`${endpoint}/createPortalSession`]: async (request) => {
@@ -168,8 +168,8 @@ test.each([
   }
 });
 
-test('a viewer reads the shared accounts of an organization without controls', async () => {
-  const actor = await buildActorInOrganization('viewer');
+test('a member reads the shared accounts of an organization without controls', async () => {
+  const actor = await buildActorInOrganization('member');
   const { organizationId } = actor;
   const account = await buildBillingAccountRecord({
     ownerModel: 'Organization',
@@ -194,8 +194,8 @@ test('a viewer reads the shared accounts of an organization without controls', a
   );
 });
 
-test('a viewer adds an account of their own within the organization', async () => {
-  const actor = await buildActorInOrganization('viewer');
+test('a member adds an account of their own within the organization', async () => {
+  const actor = await buildActorInOrganization('member');
   const { organizationId } = actor;
   const [membership] = actor.me.organizationUsers;
   const rows: OwnerBillingAccount[] = [];
@@ -233,6 +233,25 @@ test('a viewer adds an account of their own within the organization', async () =
       fireEvent.click(add);
       const row = await rowOf('My card');
       expect(row.queryByRole('combobox')).toBeNull();
+    },
+  );
+});
+
+test('a viewer cannot add an account of their own', async () => {
+  const actor = await buildActorInOrganization('viewer');
+  const [membership] = actor.me.organizationUsers;
+  await withPage(
+    <Section ownedByMyMembership />,
+    {
+      actor,
+      path: `/billing?org=${actor.organizationId}`,
+      routes: {
+        [`GET /api/v1/organizationUser/${membership.id}/billingAccounts`]: makeListHandler([]),
+      },
+    },
+    async () => {
+      await screen.findByText('No billing accounts yet.');
+      expect(screen.queryByRole('button', { name: 'Add account' })).toBeNull();
     },
   );
 });

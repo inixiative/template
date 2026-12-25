@@ -7,7 +7,7 @@
 import { actionRoute } from '#/lib/routeTemplates';
 import {
   billingAccountCreatePortalSessionBodySchema,
-  billingAccountCreatePortalSessionResponseSchema,
+  billingSessionResponseSchema,
 } from '#/modules/billingAccount/schemas/billingAccountSchemas';
 import { Modules } from '#/modules/modules';
 
@@ -16,5 +16,5 @@ export const billingAccountCreatePortalSessionRoute = actionRoute({
   action: 'createPortalSession',
   permission: 'manage',
   bodySchema: billingAccountCreatePortalSessionBodySchema,
-  responseSchema: billingAccountCreatePortalSessionResponseSchema,
+  responseSchema: billingSessionResponseSchema,
 });

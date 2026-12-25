@@ -10,14 +10,10 @@ import { isProd } from '@template/shared/utils';
 import { createPolarBillingClient } from '#/lib/billing/client/polar';
 import type { BillingClient } from '#/lib/billing/types';
 
-const isSandbox = !isProd;
-
 const polarClient = createPolarBillingClient({
-  apiKey: isSandbox
-    ? (process.env.POLAR_SANDBOX_API_KEY ?? process.env.POLAR_API_KEY)
-    : process.env.POLAR_API_KEY,
+  apiKey: process.env.POLAR_API_KEY,
+  sandbox: !isProd,
   webhookSecret: process.env.POLAR_WEBHOOK_SECRET,
-  sandbox: isSandbox,
   payAsYouGoProductId: process.env.POLAR_PAY_AS_YOU_GO_PRODUCT_ID,
 });
 
@@ -25,9 +21,6 @@ export const billingRegistry = makeAdapterRegistry<BillingClient>();
 billingRegistry.register(BillingProvider.polar, polarClient);
 
 export const defaultBillingClient = resolveAdapterForEnvironment<BillingClient>({
-  prod: polarClient,
-  staging: polarClient,
-  pr: polarClient,
   default: polarClient,
 });
 

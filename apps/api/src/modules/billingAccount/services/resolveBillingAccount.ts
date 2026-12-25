@@ -4,7 +4,13 @@
  * @partOf feature:billing
  * @uses infrastructure:prisma
  */
-import { db, polymorphicArmKeys, polymorphicKeyColumns } from '@template/db';
+import {
+  db,
+  emptySideKeyColumns,
+  polymorphicArmKeys,
+  polymorphicAxis,
+  polymorphicKeyColumns,
+} from '@template/db';
 import type { BillingAccount, BillingResource } from '@template/db/generated/client/client';
 import {
   BillingAccountOwnerModel,
@@ -18,14 +24,13 @@ import {
 } from '#/modules/billingAccount/lib/billingOwnerWhere';
 import { isBillingOwnerAllowed } from '#/modules/billingAccount/services/isBillingOwnerAllowed';
 
-/** A billable model's row; a project integration's carries its project, whose owner pays for it. */
-export type BillableRecord = Record<string, unknown> & { id: string; project?: BillingOwner };
-
 export type ResolvedBillingAccount = {
   billingAccount: BillingAccount;
   billingResource: BillingResource | null;
   resolvedFromModel: BillableModel;
 };
+
+type ResourceRecord = Record<string, unknown> & { id: string };
 
 type ResourceKeys = Omit<
   Pick<BillingResource, Extract<keyof BillingResource, `resource${string}`>>,
@@ -33,11 +38,13 @@ type ResourceKeys = Omit<
 >;
 
 /** The models tried for a record's own project steps, then for its owner, nearest first. */
-const PROJECT_STEPS: Partial<Record<BillableModel, readonly BillableModel[]>> = {
+const PROJECT_STEPS: Partial<
+  Record<BillingResourceResourceModel, readonly BillingResourceResourceModel[]>
+> = {
   Project: ['Project'],
   ProjectIntegration: ['ProjectIntegration', 'Project'],
 };
-const OWNER_STEPS: Record<BillingAccountOwnerModel, readonly BillableModel[]> = {
+const OWNER_STEPS: Record<BillingAccountOwnerModel, readonly BillingAccountOwnerModel[]> = {
   User: ['User'],
   Organization: ['Organization'],
   Space: ['Space', 'Organization'],
@@ -45,13 +52,21 @@ const OWNER_STEPS: Record<BillingAccountOwnerModel, readonly BillableModel[]> = 
   SpaceUser: ['SpaceUser', 'OrganizationUser', 'Space', 'Organization'],
 };
 
-const billingOwnerOf = (model: BillableModel, record: BillableRecord): BillingOwner => {
-  if (model === 'ProjectIntegration') return record.project as BillingOwner;
+const emptyOwnerKeys = emptySideKeyColumns(polymorphicAxis('BillingAccount', 'ownerModel')) as Omit<
+  BillingOwner,
+  'ownerModel'
+>;
+
+/** The owner whose accounts a record falls back to; a project's owner pays for its integrations. */
+const fetchBillingOwner = async (
+  model: BillingResourceResourceModel,
+  record: ResourceRecord,
+): Promise<BillingOwner> => {
   if (model === 'Project') return record as unknown as BillingOwner;
+  if (model === 'ProjectIntegration')
+    return db.project.findUniqueOrThrow({ where: { id: record.projectId as string } });
   return {
-    userId: null,
-    organizationId: null,
-    spaceId: null,
+    ...emptyOwnerKeys,
     ownerModel: model,
     ...polymorphicArmKeys('BillingAccount', 'ownerModel', model, record),
   };
@@ -63,7 +78,7 @@ const isOwnerModel = (model: BillableModel): model is BillingAccountOwnerModel =
 const isResourceModel = (model: BillableModel): model is BillingResourceResourceModel =>
   model in BillingResourceResourceModel;
 
-const fetchAssigned = async (
+const fetchAssignedBillingAccount = async (
   resourceModel: BillingResourceResourceModel,
   resourceKeys: ResourceKeys,
 ): Promise<ResolvedBillingAccount | null> => {
@@ -78,7 +93,9 @@ const fetchAssigned = async (
   return { billingAccount, billingResource, resolvedFromModel: resourceModel };
 };
 
-const fetchOwnerDefault = async (owner: BillingOwner): Promise<ResolvedBillingAccount | null> => {
+const fetchOwnerDefaultBillingAccount = async (
+  owner: BillingOwner,
+): Promise<ResolvedBillingAccount | null> => {
   if (!(await isBillingOwnerAllowed(owner))) return null;
   const billingAccount = await db.billingAccount.findFirst({
     where: { ...billingOwnerWhere(owner), isDefault: true },
@@ -89,10 +106,10 @@ const fetchOwnerDefault = async (owner: BillingOwner): Promise<ResolvedBillingAc
 
 /** The account that pays for a record. At each step an assigned account wins over an owner's default. */
 export const resolveBillingAccount = async (
-  model: BillableModel,
-  record: BillableRecord,
+  model: BillingResourceResourceModel,
+  record: ResourceRecord,
 ): Promise<ResolvedBillingAccount | null> => {
-  const owner = billingOwnerOf(model, record);
+  const owner = await fetchBillingOwner(model, record);
   const resourceKeys = {
     resourceUserId: owner.userId,
     resourceOrganizationId: owner.organizationId,
@@ -103,8 +120,9 @@ export const resolveBillingAccount = async (
 
   for (const step of [...(PROJECT_STEPS[model] ?? []), ...OWNER_STEPS[owner.ownerModel]]) {
     const resolved =
-      (isResourceModel(step) && (await fetchAssigned(step, resourceKeys))) ||
-      (isOwnerModel(step) && (await fetchOwnerDefault({ ...owner, ownerModel: step })));
+      (isResourceModel(step) && (await fetchAssignedBillingAccount(step, resourceKeys))) ||
+      (isOwnerModel(step) &&
+        (await fetchOwnerDefaultBillingAccount({ ...owner, ownerModel: step })));
     if (resolved) return resolved;
   }
   return null;

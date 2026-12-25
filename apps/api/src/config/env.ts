@@ -94,7 +94,6 @@ const baseEnvSchema = z
 
     // Billing (Polar, optional integration)
     POLAR_API_KEY: z.string().optional(),
-    POLAR_SANDBOX_API_KEY: z.string().optional(),
     POLAR_WEBHOOK_SECRET: z.string().optional(),
     POLAR_PAY_AS_YOU_GO_PRODUCT_ID: z.string().optional(),
 

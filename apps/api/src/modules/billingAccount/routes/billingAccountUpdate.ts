@@ -14,6 +14,7 @@ import { Modules } from '#/modules/modules';
 export const billingAccountUpdateRoute = updateRoute({
   model: Modules.billingAccount,
   permission: 'manage',
+  forbid: { batch: true },
   bodySchema: billingAccountUpdateBodySchema,
   responseSchema: billingAccountReadResponseSchema,
 });

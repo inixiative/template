@@ -22,5 +22,5 @@ export const buildBillingAccountRecord = async (
     ...noOwnerIds,
     ...input,
   });
-  return omit(entity.__serialize(), ['externalCustomerId', 'externalSubscriptionId']);
+  return omit(entity.__serialize(), ['externalCustomerId']);
 };

@@ -9,16 +9,15 @@ import { BillingAccountOwnerModel } from '@template/db/generated/client/enums';
 import type { JobHandler } from '#/jobs/types';
 import { isBillingOwnerAllowed } from '#/modules/billingAccount/services/isBillingOwnerAllowed';
 
-export type ReconcileBillingGovernancePayload = {
+export type DeleteDisallowedBillingResourcesPayload = {
   organizationId: string;
   spaceId?: string | null;
   userId?: string | null;
 };
 
-export const reconcileBillingGovernance: JobHandler<ReconcileBillingGovernancePayload> = async (
-  _ctx,
-  payload,
-) => {
+export const deleteDisallowedBillingResources: JobHandler<
+  DeleteDisallowedBillingResourcesPayload
+> = async (_ctx, payload) => {
   const accounts = await db.billingAccount.findMany({
     where: {
       organizationId: payload.organizationId,

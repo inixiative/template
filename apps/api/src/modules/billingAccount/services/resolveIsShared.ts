@@ -11,7 +11,7 @@ import {
 import type { BillingOwner } from '#/modules/billingAccount/lib/billingOwnerWhere';
 import { fetchSettingValue } from '#/modules/setting/services/fetchSettingValue';
 
-export const SHARE_ACCOUNTS_KEY = 'billing.shareAccountsWithMembers';
+export const SHARE_BILLING_ACCOUNTS_WITH_MEMBERS = 'billing.shareBillingAccountsWithMembers';
 
 /** Whether an owner's members may use an account: its own choice, else the owner's setting. */
 export const resolveIsShared = async (
@@ -28,5 +28,5 @@ export const resolveIsShared = async (
     ownerModel === BillingAccountOwnerModel.Space
       ? { id: spaceId, organizationId }
       : { id: organizationId };
-  return (await fetchSettingValue(ownerModel, owner, SHARE_ACCOUNTS_KEY)) === true;
+  return (await fetchSettingValue(ownerModel, owner, SHARE_BILLING_ACCOUNTS_WITH_MEMBERS)) === true;
 };

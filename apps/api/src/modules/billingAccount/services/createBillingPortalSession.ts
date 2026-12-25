@@ -5,13 +5,13 @@
  * @uses infrastructure:billing, primitive:errors
  */
 import type { BillingAccount } from '@template/db/generated/client/client';
-import { billingClientForProvider, type CreatePortalSessionResult } from '#/lib/billing';
+import { type BillingSession, billingClientForProvider } from '#/lib/billing';
 import { makeError } from '#/lib/errors';
 
 export const createBillingPortalSession = async (
   billingAccount: BillingAccount,
   returnUrl: string,
-): Promise<CreatePortalSessionResult> => {
+): Promise<BillingSession> => {
   if (!billingAccount.externalCustomerId)
     throw makeError({
       status: 422,

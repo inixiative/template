@@ -78,7 +78,15 @@ export const redactUser = async (c: Context<AppEnv>, userId: string) => {
     await db.withDeleted(() =>
       db.billingAccount.updateManyAndReturn({
         where: { userId },
-        data: { name: '[DELETED]', billingEmail: `deleted-${userId}@deleted.null` },
+        data: {
+          name: '[DELETED]',
+          billingEmail: `deleted-${userId}@deleted.null`,
+          paymentMethodType: null,
+          paymentMethodBrand: null,
+          paymentMethodLast4: null,
+          paymentMethodExpMonth: null,
+          paymentMethodExpYear: null,
+        },
       }),
     );
 

@@ -6,9 +6,9 @@
  */
 import { expect, test } from 'bun:test';
 import type {
-  BillingAccountResolveResponse,
   BillingResourceCreateData,
   BillingResourceCreateResponse,
+  ProjectResolveBillingAccountResponse,
 } from '@template/sdk';
 import { ResourceBillingAccountSelector } from '@template/ui/components/billing';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
@@ -18,7 +18,7 @@ import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { withPage } from '@template/ui/test/withPage';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
-type Resolved = BillingAccountResolveResponse['data'];
+type Resolved = ProjectResolveBillingAccountResponse['data'];
 
 const billingResourceId = '01950000-0000-7000-8000-000000000099';
 const unpaid: Resolved = {
@@ -46,19 +46,14 @@ test('a project owner assigns an account, then removes it', async () => {
   await withPage(
     <ResourceBillingAccountSelector
       resource={{ resourceModel: 'Project', record: project }}
-      availableAccounts={[account]}
+      availableBillingAccounts={[account]}
     />,
     {
       actor,
       path,
       routes: {
-        'GET /api/v1/billingAccount/resolve': (_, url) => {
-          expect(Object.fromEntries(url.searchParams)).toEqual({
-            resourceModel: 'Project',
-            resourceId: project.id,
-          });
-          return jsonResponse<BillingAccountResolveResponse>({ data: resolved });
-        },
+        [`GET /api/v1/project/${project.id}/billingAccount/resolve`]: () =>
+          jsonResponse<ProjectResolveBillingAccountResponse>({ data: resolved }),
         'POST /api/v1/billingResource': async (request) => {
           const body = (await request.json()) as BillingResourceCreateData['body'];
           expect(body).toEqual({
@@ -122,14 +117,14 @@ test('a viewer sees only that a private account pays', async () => {
   await withPage(
     <ResourceBillingAccountSelector
       resource={{ resourceModel: 'Project', record: project }}
-      availableAccounts={[account]}
+      availableBillingAccounts={[account]}
     />,
     {
       actor,
       path,
       routes: {
-        'GET /api/v1/billingAccount/resolve': () =>
-          jsonResponse<BillingAccountResolveResponse>({
+        [`GET /api/v1/project/${project.id}/billingAccount/resolve`]: () =>
+          jsonResponse<ProjectResolveBillingAccountResponse>({
             data: {
               ...unpaid,
               status: 'pastDue',

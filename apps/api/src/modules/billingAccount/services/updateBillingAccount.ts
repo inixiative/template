@@ -11,7 +11,7 @@ import { billingClientForProvider } from '#/lib/billing';
 import { makeError } from '#/lib/errors';
 import { billingOwnerWhere } from '#/modules/billingAccount/lib/billingOwnerWhere';
 import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOwnerLock';
-import type { CreateBillingAccountInput } from '#/modules/billingAccount/services/createBillingAccount';
+import type { CreateBillingAccountInput } from '#/modules/billingAccount/schemas/billingAccountSchemas';
 
 export const updateBillingAccount = (
   billingAccount: BillingAccount,
@@ -22,7 +22,7 @@ export const updateBillingAccount = (
     if (current.isDefault && input.isDefault === false)
       throw makeError({
         status: 422,
-        message: 'Cannot unset the default billing account directly; promote another account first',
+        message: 'Cannot unset the default billing account; make another account the default first',
       });
 
     const customer = {

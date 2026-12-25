@@ -8,7 +8,7 @@ import {
   allowOrganizationUserBilling,
   allowSpaceBilling,
   allowSpaceUserBilling,
-  shareAccountsWithMembers,
+  shareBillingAccountsWithMembers,
 } from '@template/shared/settings/pieces/billing';
 import { defaultTimezone, displayLocale } from '@template/shared/settings/pieces/localization';
 import type { SettingTrees } from '@template/shared/settings/types';
@@ -27,14 +27,14 @@ export const SETTING_TREES = {
       __label: 'Billing',
       allowSpaceBilling,
       allowOrganizationUserBilling,
-      shareAccountsWithMembers,
+      shareBillingAccountsWithMembers,
     },
   },
   Space: {
     __read: 'read',
     __manage: 'manage',
     general: { __label: 'General', defaultTimezone, displayLocale },
-    billing: { __label: 'Billing', allowSpaceUserBilling, shareAccountsWithMembers },
+    billing: { __label: 'Billing', allowSpaceUserBilling, shareBillingAccountsWithMembers },
   },
   OrganizationUser: {
     __read: 'operate',
