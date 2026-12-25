@@ -58,6 +58,7 @@ export const OrganizationAuthProvidersPage = () => {
       createOptimisticListTarget<AuthProvider, Omit<AuthProviderDeleteData, 'url'>>({
         queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId! } }),
         operation: 'delete',
+        listKey: 'organization',
       }),
     ],
   });
@@ -71,6 +72,7 @@ export const OrganizationAuthProvidersPage = () => {
       createOptimisticListTarget<AuthProvider, Omit<OrganizationCreateAuthProviderData, 'url'>>({
         queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId! } }),
         operation: 'create',
+        listKey: 'organization',
       }),
     ],
   });
@@ -83,6 +85,7 @@ export const OrganizationAuthProvidersPage = () => {
       createOptimisticListTarget<AuthProvider, Omit<AuthProviderUpdateData, 'url'>>({
         queryKey: organizationReadAuthProviderQueryKey({ path: { id: organizationId! } }),
         operation: 'update',
+        listKey: 'organization',
       }),
     ],
   });
@@ -140,6 +143,7 @@ export const OrganizationAuthProvidersPage = () => {
           <Button
             variant="ghost"
             size="sm"
+            aria-label={`Edit ${item.name}`}
             onClick={() => {
               setEditingProvider(item);
               setIsModalOpen(true);
@@ -150,6 +154,7 @@ export const OrganizationAuthProvidersPage = () => {
           <Button
             variant="ghost"
             size="sm"
+            aria-label={`Delete ${item.name}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
@@ -159,22 +164,20 @@ export const OrganizationAuthProvidersPage = () => {
     },
   ];
 
-  const handleAdd = (data: OrganizationCreateAuthProviderData['body']) => {
-    createMutation.mutate({
-      path: { id: organizationId! },
-      body: data,
-    });
-    setIsModalOpen(false);
-  };
-
-  const handleEdit = (data: AuthProviderUpdateData['body']) => {
-    if (!editingProvider) return;
-    updateMutation.mutate({
-      path: { id: editingProvider.id },
-      body: data,
-    });
+  const closeModal = () => {
     setIsModalOpen(false);
     setEditingProvider(null);
+  };
+
+  const handleAdd = (body: Omit<OrganizationCreateAuthProviderData['body'], 'config'>) =>
+    createMutation.mutate(
+      { path: { id: organizationId! }, body: { ...body, config: {} } },
+      { onSuccess: closeModal },
+    );
+
+  const handleEdit = (body: AuthProviderUpdateData['body']) => {
+    if (!editingProvider) return;
+    updateMutation.mutate({ path: { id: editingProvider.id }, body }, { onSuccess: closeModal });
   };
 
   return (
@@ -204,24 +207,14 @@ export const OrganizationAuthProvidersPage = () => {
         />
       </Page>
 
-      <AuthProviderModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingProvider(null);
-        }}
-        onSubmit={editingProvider ? handleEdit : handleAdd}
-        provider={
-          editingProvider
-            ? {
-                id: editingProvider.id,
-                type: editingProvider.type,
-                provider: editingProvider.provider,
-                name: editingProvider.name,
-              }
-            : undefined
-        }
-      />
+      {isModalOpen && (
+        <AuthProviderModal
+          onClose={closeModal}
+          onSubmit={editingProvider ? handleEdit : handleAdd}
+          provider={editingProvider ?? undefined}
+          isSaving={createMutation.isPending || updateMutation.isPending}
+        />
+      )}
     </>
   );
 };

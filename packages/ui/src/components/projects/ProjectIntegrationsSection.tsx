@@ -226,7 +226,6 @@ export const ProjectIntegrationsSection = ({
   }, [scopes, scopeQueries, connectedIntegrationIds]);
 
   const connectMutation = useMutation({
-    throwOnError: false,
     mutationFn: (integrationId: string) =>
       projectCreateProjectIntegrationMutationFn({
         path: { id: project.id },
@@ -245,7 +244,6 @@ export const ProjectIntegrationsSection = ({
   });
 
   const disconnectMutation = useMutation({
-    throwOnError: false,
     mutationFn: (vars: { projectIntegrationId: string; integrationId: string }) =>
       projectIntegrationDeleteMutationFn({ path: { id: vars.projectIntegrationId } }),
     onSuccess: (_data, vars) => {

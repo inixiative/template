@@ -91,7 +91,6 @@ const Work = () => {
     mutationFn: async () => {
       await fetch(new Request('http://localhost:8000/api/v1/work', { method: 'POST' }));
     },
-    throwOnError: false,
   });
   return (
     <Button variant="ghost" onClick={() => mutate()}>

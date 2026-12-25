@@ -24,13 +24,13 @@ const SlugAvailabilityIcon = ({
 
 export const CreateOrganizationModal = memo(
   ({
-    isOpen,
     onClose,
     onSubmit,
+    isSaving,
   }: {
-    isOpen: boolean;
     onClose: () => void;
     onSubmit: (name: string, slug: string) => void;
+    isSaving: boolean;
   }) => {
     const [name, setName] = useState('');
     const [slug, setSlug] = useState('');
@@ -75,14 +75,11 @@ export const CreateOrganizationModal = memo(
 
       if (name.trim() && slug.trim()) {
         onSubmit(name, slug);
-        setName('');
-        setSlug('');
-        setSlugTouched(false);
       }
     };
 
     return (
-      <Modal isOpen={isOpen} onClose={onClose} title="Create Organization">
+      <Modal isOpen onClose={onClose} isSaving={isSaving} title="Create Organization">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="name">Organization Name</Label>
@@ -119,12 +116,12 @@ export const CreateOrganizationModal = memo(
             )}
           </div>
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={!name.trim() || !slug.trim() || !isAvailable || isChecking}
+              disabled={!name.trim() || !slug.trim() || !isAvailable || isChecking || isSaving}
             >
               Create
             </Button>

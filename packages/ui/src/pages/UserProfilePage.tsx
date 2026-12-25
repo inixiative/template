@@ -27,8 +27,7 @@ export const UserProfilePage = () => {
       <div className="max-w-2xl space-y-6">
         <ProfileFormCard
           isLoading={isLoading}
-          name={profile?.name ?? ''}
-          canEditName={false}
+          profile={profile}
           readOnlyMessage="User profile editing coming soon"
           showThemeSelector
         />

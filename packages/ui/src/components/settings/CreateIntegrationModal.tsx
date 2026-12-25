@@ -23,6 +23,7 @@ type CreateIntegrationModalProps = {
   integrationFamilyChoices?: readonly SelectOption[];
   onClose: () => void;
   onSubmit: (data: CreateIntegrationFormData) => void;
+  isSaving: boolean;
 };
 
 const providerCopy = (label: string) => ({
@@ -40,7 +41,13 @@ const customCopy = {
 };
 
 export const CreateIntegrationModal = memo(
-  ({ provider, integrationFamilyChoices = [], onClose, onSubmit }: CreateIntegrationModalProps) => {
+  ({
+    provider,
+    integrationFamilyChoices = [],
+    onClose,
+    onSubmit,
+    isSaving,
+  }: CreateIntegrationModalProps) => {
     const [name, setName] = useState('');
     const [integrationFamilyId, setIntegrationFamilyId] = useState(
       integrationFamilyChoices.length === 1 ? (integrationFamilyChoices[0]?.value ?? '') : '',
@@ -48,11 +55,6 @@ export const CreateIntegrationModal = memo(
     const asksForFamily = integrationFamilyChoices.length > 1;
     const trimmedName = name.trim();
     const copy = provider ? providerCopy(integrationProviders[provider].label) : customCopy;
-
-    const close = () => {
-      setName('');
-      onClose();
-    };
 
     const handleSubmit = (e: React.FormEvent) => {
       e.preventDefault();
@@ -62,11 +64,10 @@ export const CreateIntegrationModal = memo(
         provider,
         ...(integrationFamilyId ? { integrationFamilyId } : {}),
       });
-      close();
     };
 
     return (
-      <Modal isOpen onClose={close} title={copy.title}>
+      <Modal isOpen onClose={onClose} isSaving={isSaving} title={copy.title}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="integration-name">Integration name</Label>
@@ -96,12 +97,12 @@ export const CreateIntegrationModal = memo(
           ) : null}
 
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={!trimmedName || (asksForFamily && !integrationFamilyId)}
+              disabled={!trimmedName || (asksForFamily && !integrationFamilyId) || isSaving}
             >
               {copy.submit}
             </Button>

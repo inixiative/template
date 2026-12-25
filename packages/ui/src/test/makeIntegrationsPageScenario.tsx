@@ -39,6 +39,7 @@ type IntegrationsPageOptions = {
   providerFitsOwner?: ProviderFitsOwner;
   hash?: string;
   personal?: boolean;
+  rejectCreate?: boolean;
 };
 export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof buildActor>>) => {
   const [organization] = me.organizations;
@@ -121,7 +122,7 @@ export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof b
     return batchExecuteResponse(responses);
   };
 
-  const buildRoutes = () => {
+  const buildRoutes = (rejectCreate: boolean) => {
     projectIntegrationPaths.clear();
     const routes: Parameters<typeof withPage>[1]['routes'] = {
       'GET /api/v1/setting/info': () => {
@@ -157,6 +158,7 @@ export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof b
       routes[`POST ${path}`] = async (request) => {
         const body = (await request.json()) as MeCreateIntegrationData['body'];
         requests.push({ method: 'POST', path, body });
+        if (rejectCreate) return Response.json({ message: 'Already taken' }, { status: 409 });
         const integration = await buildIntegrationForOwner(
           body.name,
           body.provider ?? null,
@@ -180,7 +182,13 @@ export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof b
     return routes;
   };
   const withIntegrationsPage = async (run: PageRun, options: IntegrationsPageOptions = {}) => {
-    const { connectFlows, providerFitsOwner, hash = '', personal = false } = options;
+    const {
+      connectFlows,
+      providerFitsOwner,
+      hash = '',
+      personal = false,
+      rejectCreate = false,
+    } = options;
     const search = new URLSearchParams();
     if (!personal && organizationId) search.set('org', organizationId);
     if (!personal && spaceId) search.set('space', spaceId);
@@ -190,7 +198,7 @@ export const makeIntegrationsPageScenario = ({ me }: Awaited<ReturnType<typeof b
       {
         actor: { me },
         path: `/settings/integrations${search.size ? `?${search}` : ''}${hash}`,
-        routes: buildRoutes(),
+        routes: buildRoutes(rejectCreate),
       },
       async (controls) => {
         await waitFor(() => expect(listRequests().length).toBeGreaterThan(0));

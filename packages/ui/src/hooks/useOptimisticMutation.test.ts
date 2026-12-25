@@ -64,6 +64,44 @@ describe('createOptimisticListTarget', () => {
     ).toBeUndefined();
   });
 
+  it('itemId finds a row whose id sits on a nested record', () => {
+    type Member = { id: string; organizationUser: { id: string } };
+    const mallory = { id: 'user', organizationUser: { id: 'membership' } };
+    const target = createOptimisticListTarget<Member>({
+      queryKey,
+      operation: 'delete',
+      itemId: (member) => member.organizationUser.id,
+    });
+
+    expect(target.optimisticUpdate({ data: [mallory] }, { path: { id: 'user' } })).toEqual({
+      data: [mallory],
+    });
+    expect(target.optimisticUpdate({ data: [mallory] }, { path: { id: 'membership' } })).toEqual({
+      data: [],
+    });
+  });
+
+  it('listKey changes the one list it names and leaves the others beside it', () => {
+    const cached = { data: { own: [{ id: 'a', name: 'A' }], shared: [{ id: 'z', name: 'Z' }] } };
+    const target = createOptimisticListTarget<Row>({
+      queryKey,
+      operation: 'create',
+      listKey: 'own',
+    });
+    const pending = target.optimisticUpdate(cached, { body: { name: 'B' } });
+
+    expect(target.reconcile?.(pending, { data: { id: 'b', name: 'B' } })).toEqual({
+      data: {
+        own: [
+          { id: 'a', name: 'A' },
+          { id: 'b', name: 'B' },
+        ],
+        shared: [{ id: 'z', name: 'Z' }],
+      },
+    });
+    expect(target.optimisticUpdate(undefined, { body: { name: 'B' } })).toBeUndefined();
+  });
+
   describe('an infinite list', () => {
     const infinite = {
       pageParams: [1, 2],

@@ -119,6 +119,7 @@ export const OrganizationsPage = () => {
               <Button
                 variant="ghost"
                 size="sm"
+                aria-label={`Delete ${org.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   deleteMutation.mutate({ path: { id: org.id } });
@@ -141,8 +142,10 @@ export const OrganizationsPage = () => {
   );
 
   const handleCreate = (name: string, slug: string) => {
-    createMutation.mutate({ body: { name, slug } });
-    setIsCreateModalOpen(false);
+    createMutation.mutate(
+      { body: { name, slug } },
+      { onSuccess: () => setIsCreateModalOpen(false) },
+    );
   };
 
   return (
@@ -174,11 +177,13 @@ export const OrganizationsPage = () => {
         />
       </Page>
 
-      <CreateOrganizationModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSubmit={handleCreate}
-      />
+      {isCreateModalOpen && (
+        <CreateOrganizationModal
+          onClose={() => setIsCreateModalOpen(false)}
+          onSubmit={handleCreate}
+          isSaving={createMutation.isPending}
+        />
+      )}
     </>
   );
 };

@@ -77,6 +77,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       createOptimisticListTarget<OrganizationUser, Omit<OrganizationUserDeleteData, 'url'>>({
         queryKey: organizationReadManyUsersQueryKey({ path: { id: organizationId } }),
         operation: 'delete',
+        itemId: (member) => member.organizationUser.id,
       }),
     ],
   });
@@ -110,7 +111,8 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       key: 'createdAt',
       label: 'Joined',
       skeleton: <SkeletonText width="5.5rem" />,
-      render: (orgUser: OrganizationUser) => new Date(orgUser.createdAt).toLocaleDateString(),
+      render: (orgUser: OrganizationUser) =>
+        new Date(orgUser.organizationUser.createdAt).toLocaleDateString(),
     },
     {
       key: 'actions',
@@ -203,13 +205,15 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
         />
       </Page>
 
-      <InviteUserModal
-        isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-        onSubmit={handleInvite}
-        title="Invite User to Organization"
-        roles={inviteRoles}
-      />
+      {isInviteModalOpen && (
+        <InviteUserModal
+          onClose={() => setIsInviteModalOpen(false)}
+          onSubmit={handleInvite}
+          isSaving={inviteMutation.isPending}
+          title="Invite User to Organization"
+          roles={inviteRoles}
+        />
+      )}
     </>
   );
 };

@@ -18,6 +18,7 @@ export type ModalProps = {
   isOpen?: boolean;
   onClose: () => void;
   dismissOnBackdrop?: boolean;
+  isSaving?: boolean;
   size?: ModalSize;
   title?: string;
   children: React.ReactNode;
@@ -29,6 +30,7 @@ export const Modal = ({
   isOpen,
   onClose,
   dismissOnBackdrop = true,
+  isSaving = false,
   size = 'small',
   title,
   children,
@@ -50,6 +52,7 @@ export const Modal = ({
       <button
         type="button"
         aria-label="Close modal"
+        disabled={isSaving}
         className="absolute inset-0 bg-black/50"
         onClick={dismissOnBackdrop ? onClose : undefined}
       />
@@ -63,7 +66,7 @@ export const Modal = ({
           className,
         )}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
+          if (e.key === 'Escape' && !isSaving) {
             onClose();
           }
         }}
@@ -73,6 +76,7 @@ export const Modal = ({
           <button
             type="button"
             onClick={closeAndContinue}
+            disabled={isSaving}
             className={cn(
               'p-2 hover:bg-accent rounded-md transition-colors',
               continueLabel && 'text-sm font-medium',

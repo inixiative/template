@@ -492,12 +492,6 @@ const IntegrationOwnerSection = ({
     ],
   });
 
-  const handleCreate = (
-    body: Pick<MeCreateIntegrationData['body'], 'name' | 'provider' | 'integrationFamilyId'>,
-  ) => {
-    createMutation.mutate({ body });
-  };
-
   const handleDelete = (integration: Integration) =>
     deleteMutation.mutate({ path: { id: integration.id } });
 
@@ -541,7 +535,8 @@ const IntegrationOwnerSection = ({
             label: integrationFamilyLabel(integrationFamily),
           }))}
           onClose={close}
-          onSubmit={handleCreate}
+          onSubmit={(body) => createMutation.mutate({ body }, { onSuccess: close })}
+          isSaving={createMutation.isPending}
         />
       );
     }

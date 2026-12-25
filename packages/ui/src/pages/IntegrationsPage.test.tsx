@@ -513,6 +513,28 @@ describe('IntegrationsPage', () => {
     });
   });
 
+  it('a rejected connect keeps the form open with the typed name', async () => {
+    const { withIntegrationsPage, requests } = makeIntegrationsPageScenario(await buildActor());
+    await withIntegrationsPage(
+      async ({ queryClient }) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Connect Slack' }));
+        fireEvent.change(await screen.findByLabelText('Integration name'), {
+          target: { value: 'Taken name' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        await waitFor(() =>
+          expect(requests.some((request) => request.method === 'POST')).toBe(true),
+        );
+        await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+        expect(screen.getByLabelText<HTMLInputElement>('Integration name').value).toBe(
+          'Taken name',
+        );
+        expect(within(providerItem('slack')).queryByTestId('integration-row')).toBeNull();
+      },
+      { rejectCreate: true },
+    );
+  });
+
   it('always shows the Custom card, and Add custom creates an integration without a provider', async () => {
     const { withIntegrationsPage, requests } = makeIntegrationsPageScenario(await buildActor());
     await withIntegrationsPage(async () => {
