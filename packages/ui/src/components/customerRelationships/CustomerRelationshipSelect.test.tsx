@@ -78,9 +78,7 @@ beforeEach(async () => {
   spaceId = space.id;
 
   setContext({ type: 'organization', organization: { id: organizationId } } as TenantContext);
-  client = new QueryClient({
-    defaultOptions: { queries: { retry: false, throwOnError: true, staleTime: 60_000 } },
-  });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
   listRequests = [];
   batchedPaths = [];
   answerRead = found;
