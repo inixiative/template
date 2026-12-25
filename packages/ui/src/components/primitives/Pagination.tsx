@@ -19,8 +19,6 @@ export type PaginationProps = {
   className?: string;
 };
 
-const DEFAULT_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
-
 export function buildPageRange(
   currentPage: number,
   totalPages: number,
@@ -68,16 +66,13 @@ export const Pagination = ({
   onPageChange,
   totalRecords,
   pageSize,
-  pageSizeOptions,
+  pageSizeOptions = [10, 20, 50, 100],
   onPageSizeChange,
   className,
 }: PaginationProps) => {
-  const showPageSizeSelector =
-    pageSizeOptions && pageSizeOptions.length > 0 && onPageSizeChange && pageSize;
+  const showPageSizeSelector = onPageSizeChange && pageSize;
 
   if (totalPages <= 1 && !totalRecords && !showPageSizeSelector) return null;
-
-  const effectiveOptions = pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS;
 
   // "Showing X-Y of Z results"
   const recordRange =
@@ -112,7 +107,7 @@ export const Pagination = ({
               value={String(pageSize)}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
             >
-              {effectiveOptions.map((size) => (
+              {pageSizeOptions.map((size) => (
                 <option key={size} value={String(size)}>
                   {size}
                 </option>

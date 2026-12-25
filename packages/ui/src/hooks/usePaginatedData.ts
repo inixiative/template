@@ -2,14 +2,14 @@
  * @atlas
  * @kind hook
  * @partOf primitive:ui
- * @uses none
+ * @uses primitive:sdk
  */
+import { type QueryKey, queryOptions } from '@tanstack/react-query';
+import type { PaginateResponse } from '@template/sdk';
 import type { PaginationProps } from '@template/ui/components/primitives/Pagination';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
-import {
-  type ListSearchFilterAndOrderState,
-  useListSearchFilterAndOrderState,
-} from '@template/ui/hooks/useListSearchFilterAndOrderState';
+import { useListSearchFilterAndOrderState } from '@template/ui/hooks/useListSearchFilterAndOrderState';
+import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { useScrollState } from '@template/ui/hooks/useScrollState';
 import {
   initialListPageState,
@@ -17,60 +17,51 @@ import {
   writeToHistoryState,
   writeToHistoryStateAndUrl,
 } from '@template/ui/lib/dataStatePersistence';
+import { type ListRequest, listHashOf } from '@template/ui/lib/listHashOf';
+import type { QuerySlot } from '@template/ui/lib/makeContextQueries';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
-import type * as React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-export type PaginatedData = ListSearchFilterAndOrderState & {
-  page: number;
-  pageSize: number;
-  setPage: (p: number) => void;
-  setPageSize: (s: number) => void;
-  reset: () => void;
-  query: Record<string, unknown>;
-  paginationProps: (total: number, pageSizeOptions?: number[]) => PaginationProps;
-  layoutProps: {
-    sectionId: string | undefined;
-    scrollRef: React.RefObject<HTMLDivElement | null>;
-  };
-  sectionId: string | undefined;
-  scrollRef: React.RefObject<HTMLDivElement | null>;
-};
+type ListPage = { data?: unknown[]; pagination?: PaginateResponse };
 
 export type UsePaginatedDataOptions = {
-  config: ListQueryCapabilities;
+  config?: ListQueryCapabilities;
   sectionId?: string;
   shareableUrl?: boolean;
   scrollRestore?: boolean;
   defaultPageSize?: number;
 };
 
-const DEFAULT_PAGE_SIZE = 20;
 const DEBOUNCE_MS = 300;
 
-export const usePaginatedData = (options: UsePaginatedDataOptions): PaginatedData => {
-  const {
+export const usePaginatedData = <TListPage extends ListPage>(
+  { queryKey, queryFn }: QuerySlot<TListPage>,
+  {
     config,
     sectionId,
     shareableUrl = false,
-    scrollRestore,
-    defaultPageSize: defaultPageSizeOption,
-  } = options;
-
-  const defaultPageSize = defaultPageSizeOption ?? DEFAULT_PAGE_SIZE;
-  const shouldRestoreScroll = scrollRestore ?? sectionId != null;
-
-  const stateKey = sectionId ? `data:${sectionId}` : undefined;
+    scrollRestore = sectionId != null,
+    defaultPageSize = 20,
+  }: UsePaginatedDataOptions = {},
+) => {
+  const listHash = listHashOf(queryKey);
+  const stateKey = `data:${listHash}`;
   const initialState = initialListPageState(stateKey, shareableUrl);
 
-  const [page, setPageRaw] = useState(initialState.page ?? 1);
+  const [page, setPage] = useState(initialState.page ?? 1);
   const [pageSize, setPageSizeRaw] = useState(initialState.pageSize ?? defaultPageSize);
+
+  const [pagedListHash, setPagedListHash] = useState(listHash);
+  if (listHash !== pagedListHash) {
+    setPagedListHash(listHash);
+    setPage(1);
+  }
 
   const initialOrderBy = initialState.orderBy
     ? parseOrderByStrings(initialState.orderBy)
     : undefined;
 
-  const dataFilters = useListSearchFilterAndOrderState(config, () => setPageRaw(1), {
+  const dataFilters = useListSearchFilterAndOrderState(config, () => setPage(1), {
     search: initialState.search,
     orderBy: initialOrderBy,
   });
@@ -80,10 +71,9 @@ export const usePaginatedData = (options: UsePaginatedDataOptions): PaginatedDat
     id: sectionId ?? 'default',
     scrollRef,
     ready: true,
-    enabled: shouldRestoreScroll,
+    enabled: scrollRestore,
   });
 
-  // Persist state to history.state (and optionally URL) on changes.
   const currentState = useMemo(
     () => ({
       page,
@@ -94,16 +84,10 @@ export const usePaginatedData = (options: UsePaginatedDataOptions): PaginatedDat
     [page, pageSize, dataFilters.search, dataFilters.orderBy],
   );
 
-  // Debounced write of page/search/sort to history.state (and optionally URL) whenever any persisted
-  // field changes. currentState is the dep so the debounce restarts on every change; stateKey is a dep
-  // so a remounted table with a different sectionId writes to the right slot.
   const writeState = useDebouncedCallback(
-    (key: string | undefined, state: typeof currentState, toUrl: boolean) => {
-      if (toUrl) {
-        writeToHistoryStateAndUrl(key, state);
-      } else if (key) {
-        writeToHistoryState(key, state);
-      }
+    (key: string, state: typeof currentState, toUrl: boolean) => {
+      if (toUrl) return writeToHistoryStateAndUrl(key, state);
+      writeToHistoryState(key, state);
     },
     DEBOUNCE_MS,
   );
@@ -112,33 +96,47 @@ export const usePaginatedData = (options: UsePaginatedDataOptions): PaginatedDat
     writeState(stateKey, currentState, shareableUrl);
   }, [shareableUrl, stateKey, currentState, writeState]);
 
-  const setPage = (p: number) => setPageRaw(p);
-
-  const setPageSize = (s: number) => {
-    setPageSizeRaw(s);
-    setPageRaw(1);
+  const setPageSize = (size: number) => {
+    setPageSizeRaw(size);
+    setPage(1);
   };
 
   const reset = () => {
     dataFilters.reset();
-    setPageRaw(1);
+    setPage(1);
     setPageSizeRaw(defaultPageSize);
   };
 
-  const query = useMemo(
-    () => ({ ...dataFilters.filterQuery, page, pageSize }),
-    [dataFilters.filterQuery, page, pageSize],
-  );
-
-  const paginationProps = (total: number, pageSizeOptions?: number[]): PaginationProps => ({
-    currentPage: page,
-    totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    onPageChange: setPage,
-    totalRecords: total,
-    pageSize,
-    pageSizeOptions: pageSizeOptions ?? [10, 20, 50, 100],
-    onPageSizeChange: setPageSize,
+  const [request] = queryKey as readonly [ListRequest];
+  const pageQueryKey: QueryKey = [
+    { ...request, query: { ...request.query, ...dataFilters.filterQuery, page, pageSize } },
+  ];
+  const query = queryOptions<TListPage, Error, TListPage, QueryKey>({
+    queryKey: pageQueryKey,
+    queryFn,
+    placeholderData: (previousPage, previousQuery) => {
+      if (!previousPage?.data?.length || !previousQuery) return undefined;
+      return listHashOf(previousQuery.queryKey) === listHashOf(pageQueryKey)
+        ? previousPage
+        : undefined;
+    },
   });
+
+  const total = useLoadedData(query)?.pagination?.total;
+  const totalPages = total === undefined ? page : Math.max(1, Math.ceil(total / pageSize));
+  if (page > totalPages) setPage(totalPages);
+
+  const pagination: PaginationProps | undefined =
+    total && total > Math.min(pageSize, defaultPageSize)
+      ? {
+          currentPage: page,
+          totalPages,
+          onPageChange: setPage,
+          totalRecords: total,
+          pageSize,
+          onPageSizeChange: setPageSize,
+        }
+      : undefined;
 
   const layoutProps = useMemo(() => ({ sectionId, scrollRef }), [sectionId]);
 
@@ -150,7 +148,7 @@ export const usePaginatedData = (options: UsePaginatedDataOptions): PaginatedDat
     setPageSize,
     reset,
     query,
-    paginationProps,
+    pagination,
     layoutProps,
     sectionId,
     scrollRef,

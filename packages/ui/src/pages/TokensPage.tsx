@@ -27,6 +27,7 @@ import {
   createOptimisticListTarget,
   useHasTenantMembership,
   useOptimisticMutation,
+  usePaginatedData,
   useSectionOpen,
 } from '@template/ui/hooks';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
@@ -59,6 +60,7 @@ const TokenSection = ({
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const tokenQueries = tokenContextQueries(context, ownership);
+  const paginatedTokens = usePaginatedData(tokenQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: tokenQueries.delete.mutationFn,
@@ -165,12 +167,13 @@ const TokenSection = ({
   );
 
   const table = (
-    <Skeleton query={tokenQueries.readMany}>
+    <Skeleton query={paginatedTokens.query}>
       {(tokens) => (
         <Table
           columns={columns}
           data={tokens?.data}
           keyExtractor={(item) => item.id}
+          pagination={paginatedTokens.pagination}
           emptyMessage="No API tokens created yet"
           empty={{
             icon: 'lucide:key-round',

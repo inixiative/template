@@ -13,6 +13,7 @@ import type {
   SpaceReadManySegmentsResponse,
 } from '@template/sdk';
 import { Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
+import { usePaginatedData } from '@template/ui/hooks';
 import { segmentContextQueries } from '@template/ui/lib/segmentContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -98,6 +99,8 @@ const membershipColumns = [
 export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const segmentQueries = segmentContextQueries(context);
+  const paginatedOwnedSegments = usePaginatedData(segmentQueries.owned);
+  const paginatedMemberships = usePaginatedData(segmentQueries.memberships);
 
   return (
     <Page
@@ -109,12 +112,13 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
       }
     >
       {view === 'owned' ? (
-        <Skeleton query={segmentQueries.owned}>
+        <Skeleton query={paginatedOwnedSegments.query}>
           {(segments) => (
             <Table
               columns={ownedColumns}
               data={segments?.data}
               keyExtractor={(segment) => segment.id}
+              pagination={paginatedOwnedSegments.pagination}
               emptyMessage="No segments yet"
               empty={{
                 icon: 'lucide:filter',
@@ -125,12 +129,13 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
           )}
         </Skeleton>
       ) : (
-        <Skeleton query={segmentQueries.memberships}>
+        <Skeleton query={paginatedMemberships.query}>
           {(memberships) => (
             <Table
               columns={membershipColumns}
               data={memberships?.data}
               keyExtractor={(membership) => membership.id}
+              pagination={paginatedMemberships.pagination}
               emptyMessage="Not a member of any segment"
               empty={{
                 icon: 'lucide:users-round',

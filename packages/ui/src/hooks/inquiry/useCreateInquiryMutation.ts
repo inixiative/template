@@ -4,7 +4,11 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { useOptimisticMutation } from '@template/ui/hooks/useOptimisticMutation';
+import {
+  createOptimisticListTarget,
+  OPTIMISTIC_LIST_ITEM_ID,
+  useOptimisticMutation,
+} from '@template/ui/hooks/useOptimisticMutation';
 import type { InquiryMeta } from '@template/ui/lib/inquiries/queryKeys';
 import { queryKeysToInvalidateWhenSourceMutates } from '@template/ui/lib/inquiries/queryKeys';
 
@@ -18,15 +22,14 @@ export const useCreateInquiryMutation = () => {
   return useOptimisticMutation<unknown, Error, CreateVars>({
     mutationFn: ({ call }) => call(),
     targets: ({ inquiry, optimisticItem }) => {
-      const meta: InquiryMeta = { ...inquiry, id: '__optimistic__', updatedAt: '' };
-      return queryKeysToInvalidateWhenSourceMutates[inquiry.type](meta).map((queryKey) => ({
-        queryKey,
-        optimisticUpdate: (old: unknown) => {
-          const cached = old as { data?: unknown[] } | undefined;
-          if (!cached?.data) return cached;
-          return { ...cached, data: [...cached.data, { id: '__optimistic__', ...optimisticItem }] };
-        },
-      }));
+      const meta: InquiryMeta = { ...inquiry, id: OPTIMISTIC_LIST_ITEM_ID, updatedAt: '' };
+      return queryKeysToInvalidateWhenSourceMutates[inquiry.type](meta).map((queryKey) =>
+        createOptimisticListTarget({
+          queryKey,
+          operation: 'create',
+          optimisticExtras: optimisticItem,
+        }),
+      );
     },
   });
 };

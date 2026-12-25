@@ -18,7 +18,10 @@ import { InquirySourceControls, InquiryStatusBadge } from '@template/ui/componen
 import { useCanActOnInquiry, useCreateInquiryMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { sentInquiryContextQueries } from '@template/ui/lib/inquiries/contextQueries';
-import { isInquiryClosedOrExpired } from '@template/ui/lib/inquiries/queryKeys';
+import {
+  inquiryFiltersToSearchFields,
+  isInquiryClosedOrExpired,
+} from '@template/ui/lib/inquiries/queryKeys';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useState } from 'react';
@@ -30,6 +33,9 @@ export const SpaceTransferInquiryPage = () => {
 
   const [targetOrgSlug, setTargetOrgSlug] = useState('');
 
+  const sentQuery = sentInquiryContextQueries(context, {
+    query: { searchFields: inquiryFiltersToSearchFields({ types: ['transferSpace'] }) },
+  });
   const createMutation = useCreateInquiryMutation();
 
   const canRequestTransfer = useCanActOnInquiry(
@@ -77,10 +83,10 @@ export const SpaceTransferInquiryPage = () => {
       title="Transfer space"
       description="Request to transfer this space to another organization. The target organization must approve the transfer."
     >
-      <Skeleton query={sentInquiryContextQueries(context)}>
+      <Skeleton query={sentQuery}>
         {(sentInquiries) => {
           const activeInquiry = sentInquiries?.data.find(
-            (inquiry) => inquiry.type === 'transferSpace' && !isInquiryClosedOrExpired(inquiry),
+            (inquiry) => !isInquiryClosedOrExpired(inquiry),
           );
           return activeInquiry ? (
             <Card>

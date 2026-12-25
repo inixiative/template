@@ -57,7 +57,7 @@ export const IntegrationOwnerSection = ({
   const { hash } = useLocation();
   const permissions = useAppStore((state) => state.permissions);
   const integrationQueries = integrationContextQueries(context, ownership);
-  const integrationsQuery = ownerIntegrationsQueryOptions(context, ownership);
+  const integrationsQuery = ownerIntegrationsQueryOptions(integrationQueries);
   const integrations = useLoadedData(integrationsQuery) ?? [];
   const canManage =
     ownership?.ownedByMyMembership ||
