@@ -4,7 +4,7 @@
  * @partOf primitive:ui, feature:customer
  * @uses primitive:sdk, primitive:batch
  */
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { type Query, useQueries, useQuery } from '@tanstack/react-query';
 import { customerRelationshipRead } from '@template/sdk';
 import { castArray } from '@template/shared/utils/castArray';
 import {
@@ -31,6 +31,8 @@ type CustomerRelationshipSelectProps = SearchableSelectValueProps &
 
 const inlineErrorQueryOptions = { throwOnError: false, meta: { skipErrorToast: true } };
 
+const shouldReadAgain = ({ state }: Pick<Query, 'state'>) => !isRefusedRead(state.error);
+
 const groupOrder = [undefined, 'People', 'Organizations', 'Spaces'];
 
 export const CustomerRelationshipSelect = ({
@@ -52,6 +54,8 @@ export const CustomerRelationshipSelect = ({
   const unlistedQueries = unlistedIds.map((id) => ({
     ...apiBatchQuery(customerRelationshipRead<true>, { path: { id } }),
     ...inlineErrorQueryOptions,
+    retryOnMount: shouldReadAgain,
+    refetchOnWindowFocus: shouldReadAgain,
   }));
   const unlistedReads = useQueries({ queries: unlistedQueries });
   usePrefetchBatchQueries(unlistedQueries.filter((_query, index) => !unlistedReads[index]?.error));
@@ -68,7 +72,7 @@ export const CustomerRelationshipSelect = ({
     if (list.error) return `Could not load ${side}s. ${describeError(list.error).message}`;
     const total = list.data?.pagination.total ?? 0;
     if (total > listedRows.length)
-      return `Showing ${listedRows.length} of ${total}. Search to find others.`;
+      return `Showing ${listedOptions.length} of ${total}. Search to find others.`;
   };
 
   return (

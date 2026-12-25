@@ -274,7 +274,7 @@ const { data, isFetching } = useQuery({
 - People, organizations and spaces are listed under their own headings. A person shows name and email, a space its own name and its organization's; all of them are searchable.
 - One page of results is shown, with a line saying how many match in total. There is no paging: searching is how the rest are found.
 - A selected value outside the list is read by id (`GET /customerRelationship/:id`, several in one batch) for its label, because [the lists do not search ids](../API_ROUTES.md#search--filtering). Until the list first answers, every selected value is read this way alongside it, so a saved value gets its label one round trip sooner. Nothing is read by id during a search.
-- A selected value always stays in `value` until someone deselects it. One that was deleted or is not readable shows as "Unavailable customer"; one whose read failed for another reason shows as "Could not load customer".
+- A selected value always stays in `value` until someone deselects it. One that was deleted or is not readable shows as "Unavailable customer"; one whose read failed for another reason shows as "Could not load customer". A refused read is an answer, so it is not sent again after a search or on returning to the window; a failed one is.
 - Deleting a customer keeps its relationships, so `/customers` still returns them, without a customer. The select does not offer those.
 
 ### RuleBuilder

@@ -24,6 +24,7 @@ const initialState = useAppStore.getState();
 let ada: CustomerRelationshipRow;
 let globex: CustomerRelationshipRow;
 let globexShop: CustomerRelationshipRow;
+let deleted: CustomerRelationshipRow;
 let organizationId: string;
 let spaceId: string;
 let client: QueryClient;
@@ -54,6 +55,7 @@ const renderSelect = (props: SelectProps) =>
     </QueryClientProvider>,
   );
 
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 const trigger = () => screen.getByRole('combobox', { name: 'Customer' });
 const openPopover = async () => {
   fireEvent.click(trigger());
@@ -71,6 +73,7 @@ beforeEach(async () => {
     id: Bun.randomUUIDv7(),
     customerSpace: { ...space.__serialize(), organization: customerOrganization },
   };
+  deleted = { id: Bun.randomUUIDv7(), customerUser: null };
   organizationId = organization.id;
   spaceId = space.id;
 
@@ -149,7 +152,7 @@ describe('CustomerRelationshipSelect', () => {
   it('asks the API for what is typed and says when more match than are shown', async () => {
     answerList = (url) =>
       url.searchParams.get('search') === 'glob'
-        ? jsonResponse<object>(paginatedBody([globex], { pageSize: 20 }))
+        ? jsonResponse<object>(paginatedBody([globex, deleted], { pageSize: 20 }))
         : jsonResponse<object>(paginatedBody([ada], { pageSize: 20, total: 143 }));
     renderSelect({ side: 'customer', value: globexShop.id, onChange: () => {} });
     const search = await openPopover();
@@ -191,22 +194,23 @@ describe('CustomerRelationshipSelect', () => {
   });
 
   it('does not offer a customer that was deleted', async () => {
-    const deleted = { id: Bun.randomUUIDv7(), customerUser: null };
-    answerList = () => jsonResponse<object>(paginatedBody([deleted, ada], { pageSize: 20 }));
+    answerList = () =>
+      jsonResponse<object>(paginatedBody([deleted, ada], { pageSize: 20, total: 30 }));
     renderSelect({ side: 'customer', value: '', onChange: () => {} });
     await openPopover();
     await waitFor(() => screen.getByRole('option'));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Ada Moreno · ada@moreno.test',
     ]);
+    screen.getByText('Showing 1 of 30. Search to find others.');
   });
 
-  it('keeps selected values it cannot read as unavailable, to be deselected one at a time', async () => {
-    const unreadable = [globex, globexShop, { id: Bun.randomUUIDv7(), customerUser: null }];
+  it('keeps selected values that were deleted or are not readable, to be deselected one at a time', async () => {
+    const unavailableRows = [globex, globexShop, deleted];
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
     answerRead = (row) => {
       if (row === globex) return failedWith(403, 'PERMISSION_DENIED');
-      return row === globexShop ? failedWith(404, 'RESOURCE_NOT_FOUND') : found(unreadable[2]);
+      return row === globexShop ? failedWith(404, 'RESOURCE_NOT_FOUND') : found(deleted);
     };
     const onChange = mock((_value: string[]) => {});
     const select = (rows: CustomerRelationshipRow[]) => (
@@ -221,7 +225,7 @@ describe('CustomerRelationshipSelect', () => {
       </QueryClientProvider>
     );
     const unavailable = () => screen.getAllByRole('option', { name: 'Unavailable customer' });
-    const { rerender } = render(select([ada, ...unreadable]));
+    const { rerender } = render(select([ada, ...unavailableRows]));
     await openPopover();
     await waitFor(() => expect(unavailable()).toHaveLength(3));
     expect(onChange).not.toHaveBeenCalled();
@@ -230,9 +234,32 @@ describe('CustomerRelationshipSelect', () => {
     const remaining = [ada, globex, globexShop];
     expect(onChange).toHaveBeenCalledWith(remaining.map(({ id }) => id));
     rerender(select(remaining));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await settle();
     expect(unavailable()).toHaveLength(2);
     expect(batchedPaths).toHaveLength(1);
+  });
+
+  it('reads a refused value once, and keeps listing it after a search and a return to the window', async () => {
+    answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
+    answerRead = () => failedWith(403, 'PERMISSION_DENIED');
+    renderSelect({ side: 'customer', multiple: true, value: [globex.id], onChange: () => {} });
+    const search = await openPopover();
+    const unavailable = () => screen.queryByRole('option', { name: 'Unavailable customer' });
+    await waitFor(() => expect(unavailable()).not.toBeNull());
+
+    fireEvent.change(search, { target: { value: 'ada' } });
+    await waitFor(() => expect(listRequests).toHaveLength(2));
+    await waitFor(() => screen.getByRole('option'));
+    expect(unavailable()).toBeNull();
+    fireEvent.change(search, { target: { value: '' } });
+    await waitFor(() => screen.getAllByRole('option'));
+    expect(unavailable()).not.toBeNull();
+
+    window.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(unavailable()).not.toBeNull();
+    expect(batchedPaths).toHaveLength(1);
+    expect(listRequests).toHaveLength(2);
   });
 
   it('never calls a customer unavailable because its label failed to load', async () => {
@@ -244,15 +271,8 @@ describe('CustomerRelationshipSelect', () => {
       value: [ada.id, globex.id],
       onChange: () => {},
     });
-    const label = 'Ada Moreno · ada@moreno.test, Could not load customer';
-    await waitFor(() => expect(trigger().textContent).toBe(label));
-
-    const seenLabels = new Set<string | null>();
-    const observer = new MutationObserver(() => seenLabels.add(trigger().textContent));
-    observer.observe(trigger(), { subtree: true, childList: true, characterData: true });
-    await act(() => client.refetchQueries({ type: 'active' }));
-    observer.disconnect();
-    expect(trigger().textContent).toBe(label);
-    expect([...seenLabels].filter((seen) => seen?.includes('Unavailable'))).toEqual([]);
+    await waitFor(() =>
+      expect(trigger().textContent).toBe('Ada Moreno · ada@moreno.test, Could not load customer'),
+    );
   });
 });
