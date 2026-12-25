@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   contactInfoQueryKey,
   inquiryInfoQueryKey,
@@ -11,7 +11,6 @@ import { prefetchBatchQueries, usePrefetchBatchQueries } from '@template/ui/lib/
 import {
   MASTER_DATA_QUERIES,
   MasterDataPrefetcher,
-  settingCatalogQueryOptions,
   useContactInfo,
   useInquiryInfo,
   useSegmentInfo,
@@ -145,16 +144,12 @@ describe('master data batch prefetch', () => {
     const { result: inquiryHook } = renderHook(() => useInquiryInfo(), { wrapper });
     const { result: segmentHook } = renderHook(() => useSegmentInfo(), { wrapper });
     const { result: settingHook } = renderHook(() => useSettingInfo(), { wrapper });
-    const { result: settingCatalogHook } = renderHook(() => useQuery(settingCatalogQueryOptions), {
-      wrapper,
-    });
     const { result: webhookHook } = renderHook(() => useWebhookSubscriptionInfo(), { wrapper });
 
     expect(contactHook.current.data?.data).toEqual(samplePayloads.contact as never);
     expect(inquiryHook.current.data?.data).toEqual(samplePayloads.inquiry as never);
     expect(segmentHook.current.data?.data).toEqual(samplePayloads.segment as never);
-    expect(settingHook.current.data?.data).toEqual(samplePayloads.setting as never);
-    expect(settingCatalogHook.current.data).toEqual(samplePayloads.setting.types as never);
+    expect(settingHook.current.data).toEqual(samplePayloads.setting.types as never);
     expect(webhookHook.current.data?.data).toEqual(samplePayloads.webhookSubscription as never);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });

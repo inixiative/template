@@ -17,6 +17,6 @@ export const useLoadedIntegrations = (scopes: ConnectableIntegrationScope[]) =>
         results.flatMap(({ data }) => data?.data ?? []),
         (integration) => integration.id,
       ),
-      isLoading: results.some(({ isPending }) => isPending),
+      hasLoadedAll: results.every(({ data }) => data !== undefined),
     }),
   });

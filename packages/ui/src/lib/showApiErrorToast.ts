@@ -15,46 +15,26 @@ export const doesQueryMetaSkipErrorToast = (meta: unknown) => {
   return 'skipErrorToast' in meta && meta.skipErrorToast === true;
 };
 
+const contactSupport = {
+  label: 'Contact Support',
+  onClick: () =>
+    useAppStore.getState().navigation.navigateKeepingSearchParams('/support', 'context'),
+};
+
+const messageOf = (error: unknown): string => {
+  const { message, fieldErrors } = (error ?? {}) as Partial<ApiErrorBody>;
+  return (
+    (fieldErrors && formatFieldErrors(fieldErrors)) ||
+    (typeof message === 'string' ? message : 'An error occurred')
+  );
+};
+
 export const showApiErrorToast = (error: unknown) => {
-  const { advice, action } = errorGuidanceFor(error) ?? {};
+  const { advice, action } = errorGuidanceFor(error) ?? { action: contactSupport };
   if (advice && action) {
     toast.error(advice, { action });
     return;
   }
-
-  let message = 'An error occurred';
-  let guidance: ApiErrorBody['guidance'] | undefined;
-
-  if (error && typeof error === 'object') {
-    if ('message' in error && typeof error.message === 'string') message = error.message;
-    if ('guidance' in error && typeof error.guidance === 'string')
-      guidance = error.guidance as ApiErrorBody['guidance'];
-    if ('fieldErrors' in error && error.fieldErrors && typeof error.fieldErrors === 'object') {
-      const details = formatFieldErrors(
-        error.fieldErrors as NonNullable<ApiErrorBody['fieldErrors']>,
-      );
-      if (details) message = details;
-    }
-  }
-
-  const handlers = {
-    fixInput: () => toast.error(`${message}. Please double check your data.`),
-    tryAgain: () => toast.error(`${message}. Please try again.`),
-    requestPermission: () => toast.error(`${message}. ${advice}`),
-    refreshAndRetry: () =>
-      toast.error(message, {
-        action: { label: 'Refresh', onClick: () => window.location.reload() },
-      }),
-  } satisfies Partial<Record<NonNullable<ApiErrorBody['guidance']>, () => void>>;
-
-  const handler = guidance && handlers[guidance as keyof typeof handlers];
-  if (handler) handler();
-  else
-    toast.error(message, {
-      action: {
-        label: 'Contact Support',
-        onClick: () =>
-          useAppStore.getState().navigation.navigateKeepingSearchParams('/support', 'context'),
-      },
-    });
+  const message = messageOf(error);
+  toast.error(advice ? `${message}. ${advice}` : message, { action });
 };

@@ -99,7 +99,14 @@ describe('createOptimisticListTarget', () => {
         shared: [{ id: 'z', name: 'Z' }],
       },
     });
-    expect(target.optimisticUpdate(undefined, { body: { name: 'B' } })).toBeUndefined();
+  });
+
+  it('a list that has not loaded stays that way, so its loading or its error stays on the page', () => {
+    for (const listKey of [undefined, 'own']) {
+      const target = createOptimisticListTarget<Row>({ queryKey, operation: 'create', listKey });
+      expect(target.optimisticUpdate(undefined, { body: { name: 'B' } })).toBeUndefined();
+      expect(target.reconcile?.(undefined, { data: { id: 'b', name: 'B' } })).toBeUndefined();
+    }
   });
 
   describe('an infinite list', () => {

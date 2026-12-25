@@ -34,8 +34,8 @@ const makeRead = (name: string) => {
 };
 type Read = ReturnType<typeof makeRead>;
 
-const Region = ({ read }: { read: Read }) => (
-  <Skeleton query={read.query}>{(rows) => <p>{rows ?? 'loading shape'}</p>}</Skeleton>
+const Part = ({ read }: { read: Read }) => (
+  <Skeleton query={read.query}>{(rows) => <p>{rows ?? 'skeleton'}</p>}</Skeleton>
 );
 
 const renderWithQueries = (page: ReactElement) => {
@@ -81,7 +81,7 @@ test('the same table stays from loading to loaded, and loading is announced once
 
 test('a refresh keeps the loaded content on screen, while it runs and when it fails', async () => {
   const read = makeRead('members');
-  const queryClient = renderWithQueries(<Region read={read} />);
+  const queryClient = renderWithQueries(<Part read={read} />);
   await screen.findByText('members rows');
 
   const release = hold(read);
@@ -96,13 +96,13 @@ test('a refresh keeps the loaded content on screen, while it runs and when it fa
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('a failed read shows its error in its own region, and Try again recovers', async () => {
+test('a failed read shows its error in its own part of the page, and Try again recovers', async () => {
   const broken = makeRead('broken');
   broken.isFailing = true;
   renderWithQueries(
     <>
-      <Region read={broken} />
-      <Region read={makeRead('working')} />
+      <Part read={broken} />
+      <Part read={makeRead('working')} />
     </>,
   );
   await screen.findByText('broken failed');
@@ -111,19 +111,19 @@ test('a failed read shows its error in its own region, and Try again recovers', 
   broken.isFailing = false;
   const release = hold(broken);
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  await screen.findByText('loading shape');
+  await screen.findByText('skeleton');
   await release();
   await screen.findByText('broken rows');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('regions that share a failed read recover together from a live refresh', async () => {
+test('parts that share a failed read recover together from a live refresh', async () => {
   const read = makeRead('shared');
   read.isFailing = true;
   const queryClient = renderWithQueries(
     <>
-      <Region read={read} />
-      <Region read={read} />
+      <Part read={read} />
+      <Part read={read} />
     </>,
   );
   await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
@@ -144,7 +144,7 @@ test('a failed page does not follow to the next page', async () => {
         <button type="button" onClick={() => setIndex(1)}>
           Next
         </button>
-        <Region read={pages[index]} />
+        <Part read={pages[index]} />
       </>
     );
   };
@@ -155,15 +155,15 @@ test('a failed page does not follow to the next page', async () => {
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('content inside two regions is a skeleton until both reads land', async () => {
+test('content inside two Skeletons is a skeleton until both reads land', async () => {
   const [outer, inner] = [makeRead('outer'), makeRead('inner')];
   const release = hold(outer);
   renderWithQueries(
     <Skeleton query={outer.query}>
       {(rows) => (
         <>
-          <p>{rows ?? 'loading shape'}</p>
-          <Region read={inner} />
+          <p>{rows ?? 'skeleton'}</p>
+          <Part read={inner} />
         </>
       )}
     </Skeleton>,
@@ -187,7 +187,7 @@ test('a read that waits for a pushed snapshot is a skeleton, not an empty state'
   expect(skeletonCount()).toBe(0);
 });
 
-test('content that crashes while drawing takes down its own region only', async () => {
+test('content that crashes while drawing takes down its own part of the page only', async () => {
   const consoleError = spyOn(console, 'error').mockImplementation(() => {});
   const Crashing = () => {
     throw new Error('Crashed while drawing');
@@ -203,7 +203,7 @@ test('content that crashes while drawing takes down its own region only', async 
   consoleError.mockRestore();
 });
 
-test("a region can say what failed in the user's words, with the server's reason below", async () => {
+test("a Skeleton can say what failed in the user's words, with the server's reason below", async () => {
   const read = makeRead('members');
   read.isFailing = true;
   renderWithQueries(
@@ -215,17 +215,17 @@ test("a region can say what failed in the user's words, with the server's reason
   screen.getByText('members failed');
 });
 
-const shapeBehind = (alert: HTMLElement) =>
+const skeletonBehind = (alert: HTMLElement) =>
   alert.previousElementSibling as HTMLElement & { inert: boolean };
 
-test('a failed read keeps the space its loading shape took, out of sight and out of reach', async () => {
+test('a failed read keeps the space its skeleton took, out of sight and out of reach', async () => {
   const read = makeRead('members');
   read.isFailing = true;
-  renderWithQueries(<Region read={read} />);
-  const shape = shapeBehind(await screen.findByRole('alert'));
-  expect(shape.textContent).toBe('loading shape');
-  expect(shape.style.visibility).toBe('hidden');
-  expect(shape.hasAttribute('inert')).toBe(true);
+  renderWithQueries(<Part read={read} />);
+  const skeleton = skeletonBehind(await screen.findByRole('alert'));
+  expect(skeleton.textContent).toBe('skeleton');
+  expect(skeleton.style.visibility).toBe('hidden');
+  expect(skeleton.hasAttribute('inert')).toBe(true);
 });
 
 test('a crash keeps that space too, and clears when new data arrives', async () => {
@@ -233,13 +233,13 @@ test('a crash keeps that space too, and clears when new data arrives', async () 
   const query = queryOptions<string>({ queryKey: ['members'], queryFn: () => 'broken rows' });
   const Rows = ({ rows }: { rows?: string }) => {
     if (rows === 'broken rows') throw new Error('Crashed while drawing');
-    return <p>{rows ?? 'loading shape'}</p>;
+    return <p>{rows ?? 'skeleton'}</p>;
   };
   const queryClient = renderWithQueries(
     <Skeleton query={query}>{(rows) => <Rows rows={rows} />}</Skeleton>,
   );
   const alert = await screen.findByRole('alert');
-  expect(shapeBehind(alert).textContent).toBe('loading shape');
+  expect(skeletonBehind(alert).textContent).toBe('skeleton');
 
   await act(async () => void queryClient.setQueryData(['members'], 'good rows'));
   await screen.findByText('good rows');
@@ -247,7 +247,7 @@ test('a crash keeps that space too, and clears when new data arrives', async () 
   consoleError.mockRestore();
 });
 
-test('content that cannot draw its loading shape either still shows the error', async () => {
+test('content that cannot draw its skeleton either still shows the error', async () => {
   const consoleError = spyOn(console, 'error').mockImplementation(() => {});
   const Crashing = () => {
     throw new Error('Crashed while drawing');
@@ -257,7 +257,7 @@ test('content that cannot draw its loading shape either still shows the error', 
   consoleError.mockRestore();
 });
 
-test('whatever is inside a loading region is blank and out of reach', () => {
+test('whatever is inside a loading Skeleton is blank and out of reach', () => {
   const read = makeRead('members');
   hold(read);
   renderWithQueries(
@@ -284,6 +284,7 @@ test("the error passes on the API's advice, with the way to act on it", async ()
     <>
       <Skeleton query={failWith('requestPermission')}>{(rows) => rows}</Skeleton>
       <Skeleton query={failWith('reauthenticate')}>{(rows) => rows}</Skeleton>
+      <Skeleton query={failWith('refreshAndRetry')}>{(rows) => rows}</Skeleton>
     </>,
   );
   await screen.findByText('Contact an administrator to request access.');
@@ -291,6 +292,8 @@ test("the error passes on the API's advice, with the way to act on it", async ()
   expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
     'Try again',
     'Login',
+    'Try again',
+    'Refresh',
     'Try again',
   ]);
 });

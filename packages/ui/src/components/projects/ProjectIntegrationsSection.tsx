@@ -181,7 +181,7 @@ export const ProjectIntegrationsSection = ({
     () => connectableIntegrationScopesForProject(project, auth),
     [project, auth],
   );
-  const { integrationsById, isLoading: isLoadingIntegrations } = useLoadedIntegrations(scopes);
+  const { integrationsById, hasLoadedAll } = useLoadedIntegrations(scopes);
 
   const connectMutation = useMutation({
     mutationFn: (integrationId: string) =>
@@ -298,7 +298,7 @@ export const ProjectIntegrationsSection = ({
                 skeletonItem={connectedIntegrationSkeletonItem}
                 renderItem={(pi) => {
                   const integration = integrationsById[pi.integrationId];
-                  const unlistedName = isLoadingIntegrations ? undefined : pi.integrationId;
+                  const unlistedName = hasLoadedAll ? pi.integrationId : undefined;
                   const displayName = integration?.name ?? unlistedName;
                   const isExpanded = expandedId === pi.id;
                   const piRecordForPermissions = {

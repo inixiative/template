@@ -80,7 +80,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
       {isOwnedByContext ? (
         <Skeleton query={familyMembersQuery}>{renderProducts}</Skeleton>
       ) : (
-        renderProducts()
+        renderProducts([])
       )}
       {addProduct.isError ? (
         <p role="alert" className="text-xs text-destructive">

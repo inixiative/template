@@ -54,7 +54,7 @@ import {
   integrationProviders,
   integrationProviderValues,
 } from '@template/ui/lib/integrationProviders';
-import { settingCatalogQueryOptions } from '@template/ui/lib/masterData/settingCatalogQueryOptions';
+import { useSettingInfo } from '@template/ui/lib/masterData';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
   type OwnerIntegrationFamily,
@@ -425,6 +425,7 @@ const ProviderLists = ({
   onOpenProjectIntegrations,
 }: ProviderListsProps) => {
   const integrations = useLoadedData(integrationsQuery) ?? [];
+  const { data: catalog } = useSettingInfo();
   const { hash } = useLocation();
   const [expandedGroupOverrides, setExpandedGroupOverrides] = useState<Record<string, boolean>>({});
   const integrationsOfProvider = (provider: IntegrationProvider | null) =>
@@ -475,51 +476,44 @@ const ProviderLists = ({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Skeleton
-              query={settingCatalogQueryOptions}
-              errorMessage="Integrations could not be loaded."
-            >
-              {(catalog) => (
-                <div className="space-y-3">
-                  {connectedProviders.map((provider) => {
-                    const groupKey = provider ?? 'custom';
-                    const groupIntegrations = integrationsOfProvider(provider);
-                    const isCollapsible = groupIntegrations.length > 2;
-                    const isGroupExpanded = isProviderExpanded(provider, groupIntegrations.length);
-                    return (
-                      <ConnectedProviderGroup
-                        key={groupKey}
-                        provider={provider}
-                        integrations={groupIntegrations}
-                        linkedProjectsByIntegrationId={linkedProjectsByIntegrationId}
-                        isCollapsible={isCollapsible}
-                        isGroupExpanded={isGroupExpanded}
-                        onToggleGroupExpanded={() =>
-                          setExpandedGroupOverrides((current) => ({
-                            ...current,
-                            [groupKey]: !isGroupExpanded,
-                          }))
-                        }
-                        canConnect={canConnect(provider)}
-                        canManage={canManage}
-                        hasIntegrationSettings={Boolean(
-                          catalog &&
-                            settingsIn(
-                              catalog.trees.Integration,
-                              settingResourceKindsOf('Integration', { provider }),
-                            ).length,
-                        )}
-                        sectionId={sectionIdFor(sectionIdPrefix, provider)}
-                        onDelete={onDelete}
-                        onOpenIntegration={onOpenIntegration}
-                        onOpenFamilySettings={onOpenFamilySettings}
-                        onOpenProjectIntegrations={onOpenProjectIntegrations}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </Skeleton>
+            <div className="space-y-3">
+              {connectedProviders.map((provider) => {
+                const groupKey = provider ?? 'custom';
+                const groupIntegrations = integrationsOfProvider(provider);
+                const isCollapsible = groupIntegrations.length > 2;
+                const isGroupExpanded = isProviderExpanded(provider, groupIntegrations.length);
+                return (
+                  <ConnectedProviderGroup
+                    key={groupKey}
+                    provider={provider}
+                    integrations={groupIntegrations}
+                    linkedProjectsByIntegrationId={linkedProjectsByIntegrationId}
+                    isCollapsible={isCollapsible}
+                    isGroupExpanded={isGroupExpanded}
+                    onToggleGroupExpanded={() =>
+                      setExpandedGroupOverrides((current) => ({
+                        ...current,
+                        [groupKey]: !isGroupExpanded,
+                      }))
+                    }
+                    canConnect={canConnect(provider)}
+                    canManage={canManage}
+                    hasIntegrationSettings={Boolean(
+                      catalog &&
+                        settingsIn(
+                          catalog.trees.Integration,
+                          settingResourceKindsOf('Integration', { provider }),
+                        ).length,
+                    )}
+                    sectionId={sectionIdFor(sectionIdPrefix, provider)}
+                    onDelete={onDelete}
+                    onOpenIntegration={onOpenIntegration}
+                    onOpenFamilySettings={onOpenFamilySettings}
+                    onOpenProjectIntegrations={onOpenProjectIntegrations}
+                  />
+                );
+              })}
+            </div>
           </CardContent>
         </Card>
       ) : null}

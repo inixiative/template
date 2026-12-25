@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 cd "$ROOT_DIR"
 
-# Pages and components read data through `Skeleton`, which shows the loading shape, a failed read and
+# Pages and components read data through `Skeleton`, which shows the skeleton, a failed read and
 # "Try again" in the part of the page that asked. A page that calls a query hook itself has to handle
 # all three by hand, and the case it forgets is an empty table that looks like "no rows".
 #

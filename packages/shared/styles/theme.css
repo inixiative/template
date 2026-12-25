@@ -797,7 +797,7 @@ body {
   animation: var(--animate-pulse);
 }
 
-/* Missing text still takes one line (SkeletonText relies on this). */
+/* Missing text still takes one line. */
 [data-skeleton] :is(p, span, dd, td, li, a, strong, em, small, code, h1, h2, h3, h4, h5, h6):empty::before {
   content: '\a0\a0\a0\a0\a0\a0\a0\a0\a0\a0\a0\a0\a0\a0\a0\a0';
 }

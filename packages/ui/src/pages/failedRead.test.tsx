@@ -18,6 +18,8 @@ import { IntegrationsPage } from '@template/ui/pages/IntegrationsPage';
 import { OrganizationsPage } from '@template/ui/pages/OrganizationsPage';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
 import { ProjectDetailPage } from '@template/ui/pages/ProjectDetailPage';
+import { TokensPage } from '@template/ui/pages/TokensPage';
+import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
@@ -214,7 +216,7 @@ test("a project's integrations: one owner's list may fail, but none is offered b
   );
 });
 
-test('retrying one owner list keeps the names of the integrations already loaded', async () => {
+test('a failed owner list leaves its integrations unnamed, and retrying it keeps the names already loaded', async () => {
   const actor = await buildActorInOrganization('owner');
   const { organizationId } = actor;
   const [{ id: organizationUserId }] = actor.me.organizationUsers;
@@ -230,9 +232,15 @@ test('retrying one owner list keeps the names of the integrations already loaded
     organizationId,
     userId: actor.me.id,
   });
-  const link = (
-    await buildProjectIntegration({ projectId: project.id, integrationId: drive.id })
-  ).entity.__serialize();
+  const slack = await buildIntegrationSummaryRecord({
+    name: 'Slack',
+    provider: 'slack',
+    ownerModel: 'Organization',
+    organizationId,
+  });
+  const linkTo = async (integrationId: string) =>
+    (await buildProjectIntegration({ projectId: project.id, integrationId })).entity.__serialize();
+  const links = [await linkTo(drive.id), await linkTo(slack.id)];
   const { promise: retryHeld, resolve: releaseRetry } = Promise.withResolvers<void>();
   let organizationReads = 0;
   await withPage(
@@ -246,26 +254,91 @@ test('retrying one owner list keeps the names of the integrations already loaded
           jsonResponse<ProjectReadResponse>({ data: project }),
         [`GET /api/v1/project/${project.id}/projectIntegrations`]: () =>
           jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
-            paginatedBody([link], { pageSize: 100 }),
+            paginatedBody(links, { pageSize: 100 }),
           ),
         [`GET /api/v1/organizationUser/${organizationUserId}/integrations`]: () =>
           jsonResponse<MeReadManyIntegrationsResponse>(paginatedBody([drive], { pageSize: 100 })),
         [`GET /api/v1/organization/${organizationId}/integrations`]: async () => {
           organizationReads++;
-          if (organizationReads > 1) await retryHeld;
-          return serverDown();
+          if (organizationReads === 1) return serverDown();
+          await retryHeld;
+          return jsonResponse<MeReadManyIntegrationsResponse>(
+            paginatedBody([slack], { pageSize: 100 }),
+          );
         },
       },
     },
     async () => {
       const retry = await screen.findByRole('button', { name: 'Try again' });
       await screen.findByRole('button', { name: 'Disconnect Drive' });
+      expect(screen.getAllByTestId(/^connected-project-integration-/)).toHaveLength(2);
+      expect(screen.queryByText(slack.id)).toBeNull();
 
       fireEvent.click(retry);
       await waitFor(() => expect(organizationReads).toBe(2));
       screen.getByRole('button', { name: 'Disconnect Drive' });
       releaseRetry();
+      await screen.findByText('Slack', { selector: 'span' });
+    },
+  );
+});
+
+test('a failed settings catalog leaves connected integrations in reach', async () => {
+  const actor = await buildActor();
+  const slack = await buildIntegrationSummaryRecord({
+    name: 'Team Slack',
+    provider: 'slack',
+    ownerModel: 'User',
+    userId: actor.me.id,
+  });
+  await withPage(
+    <IntegrationsPage />,
+    {
+      actor,
+      path: '/settings/integrations',
+      routes: {
+        'GET /api/v1/setting/info': serverDown,
+        'GET /api/v1/me/integrations': () =>
+          jsonResponse<MeReadManyIntegrationsResponse>(paginatedBody([slack], { pageSize: 1000 })),
+        'POST /api/v1/batch/execute': () =>
+          batchExecuteResponse([{ status: 200, body: paginatedBody([], { pageSize: 100 }) }]),
+      },
+    },
+    async ({ queryClient }) => {
+      const remove = await screen.findByRole('button', { name: 'Delete Team Slack' });
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(remove.closest('[inert]')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Settings for Team Slack' })).toBeNull();
+    },
+  );
+});
+
+test('creating a row while its list has failed keeps the error and Try again', async () => {
+  let creates = 0;
+  await withPage(
+    <TokensPage />,
+    {
+      actor: await buildActor(),
+      path: '/settings/tokens',
+      routes: {
+        'GET /api/v1/me/tokens': serverDown,
+        'POST /api/v1/me/tokens': () => {
+          creates++;
+          return serverDown();
+        },
+      },
+    },
+    async ({ queryClient }) => {
       await screen.findByRole('button', { name: 'Try again' });
+      fireEvent.click(screen.getByRole('button', { name: /Create token/ }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText(/Name/), { target: { value: 'CI' } });
+      fireEvent.submit(within(dialog).getByLabelText(/Name/).closest('form') as HTMLFormElement);
+      await waitFor(() => expect(creates).toBe(1));
+      await waitFor(() => expect(queryClient.isMutating() + queryClient.isFetching()).toBe(0));
+      await screen.findByRole('button', { name: 'Try again', hidden: true });
+      expect(screen.queryByRole('table', { hidden: true })?.closest('[inert]')).toBeTruthy();
     },
   );
 });

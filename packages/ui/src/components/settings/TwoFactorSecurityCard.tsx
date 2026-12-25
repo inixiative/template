@@ -41,10 +41,9 @@ import { TotpSettingsSection } from '@template/ui/components/settings/TotpSettin
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { isTwoFactorReverifyError } from '@template/ui/lib/auth/twoFactor';
 import { twoFactorQueryOptions } from '@template/ui/lib/auth/twoFactorQueryOptions';
 import { describeError } from '@template/ui/lib/describeError';
-import { navigateToTwoFactorReverify } from '@template/ui/lib/routeRedirect';
+import { errorGuidanceFor } from '@template/ui/lib/errorGuidanceFor';
 import { useAppStore } from '@template/ui/store';
 import { useState } from 'react';
 
@@ -92,6 +91,7 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
           return described.detail || described.message;
         })()
       : null;
+  const guidanceAction = errorGuidanceFor(actionMutation.error)?.action;
 
   const finishEnrollment = async (
     jwt: { token: string; expiresAt: string } | undefined,
@@ -161,14 +161,9 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
         <FormErrorAlert
           message={errorMessage}
           action={
-            isTwoFactorReverifyError(actionMutation.error) && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => navigateToTwoFactorReverify(useAppStore.getState)}
-              >
-                Verify 2FA
+            guidanceAction && (
+              <Button type="button" size="sm" variant="outline" onClick={guidanceAction.onClick}>
+                {guidanceAction.label}
               </Button>
             )
           }
