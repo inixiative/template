@@ -203,6 +203,22 @@ describe('db:Project access (ReadAccess × OperateAccess)', () => {
     expect(readBy(member, 'OrganizationUser').sort()).toEqual(['private', 'public', 'tenant']);
   });
 
+  it('on a public project, a grant to operate reads its integrations and a grant to read does not', async () => {
+    const project = projectOf('Organization', ReadAccess.public);
+    const listed = async (action: 'read' | 'operate' | 'readIntegrations') => {
+      const resource = 'db:Project' as const;
+      const holder = await principal({
+        entitlements: [
+          { resource, anchor: { resource, id: project.id }, actions: { [action]: true } },
+        ],
+      });
+      return check(holder, 'project', project as HydratedRecord, 'readIntegrations');
+    };
+    expect(await listed('read')).toBe(false);
+    expect(await listed('operate')).toBe(true);
+    expect(await listed('readIntegrations')).toBe(true);
+  });
+
   it('Organization projects support all combinations independently: private, internal read-only, team workspace, member-only, public showcase, and public team workspace', async () => {
     const anon = await principal();
     const outsider = await principal({ userId: uOutsider.id, otherOrganizationRole: Role.owner });
