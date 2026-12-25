@@ -68,6 +68,9 @@ export const OrganizationsPage = () => {
         operation: 'delete',
       }),
     ],
+    mutationOptions: {
+      onSuccess: () => refreshMe(),
+    },
   });
 
   const createMutation = useOptimisticMutation({
