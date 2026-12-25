@@ -55,8 +55,6 @@ describe('segment routes', () => {
   let space: Space;
   let customer: User;
   let customerRelationship: CustomerRelationship;
-  let outsider: User;
-  let outsiderRelationship: CustomerRelationship;
 
   beforeEach(async () => {
     const { entity: ou, context } = await createOrganizationUser({ role: 'admin' });
@@ -67,8 +65,6 @@ describe('segment routes', () => {
 
     customer = (await createUser({ email: `customer-${nextFactorySequenceNumber()}@acme.test` }))
       .entity;
-    outsider = (await createUser({ email: `outsider-${nextFactorySequenceNumber()}@example.test` }))
-      .entity;
     customerRelationship = (
       await createCustomerRelationship({
         customerModel: 'User',
@@ -77,14 +73,16 @@ describe('segment routes', () => {
         providerSpaceId: space.id,
       })
     ).entity;
-    outsiderRelationship = (
-      await createCustomerRelationship({
-        customerModel: 'User',
-        providerModel: 'Space',
-        customerUserId: outsider.id,
-        providerSpaceId: space.id,
-      })
-    ).entity;
+
+    const { entity: outsider } = await createUser({
+      email: `outsider-${nextFactorySequenceNumber()}@example.test`,
+    });
+    await createCustomerRelationship({
+      customerModel: 'User',
+      providerModel: 'Space',
+      customerUserId: outsider.id,
+      providerSpaceId: space.id,
+    });
 
     const mount: MountFn[] = [
       (app) => {
@@ -203,35 +201,6 @@ describe('segment routes', () => {
 
     const denied = await ownerFetch(get(`/api/v1/user/${customer.id}/segmentMemberships`));
     expect(denied.status).toBe(403);
-  });
-
-  it('the owner hand-picks an audience as a static segment over ids, scoped to their own customers', async () => {
-    const elsewhere = (await createSpace({}, { organization: org })).entity;
-    const foreign = (
-      await createCustomerRelationship({
-        customerModel: 'User',
-        providerModel: 'Space',
-        customerUserId: outsider.id,
-        providerSpaceId: elsewhere.id,
-      })
-    ).entity;
-    const response = await ownerFetch(
-      post(`/api/v1/space/${space.id}/segments`, {
-        name: `picked-${nextFactorySequenceNumber()}`,
-        type: 'static',
-        conditions: {
-          field: 'id',
-          operator: Operator.in,
-          value: [outsiderRelationship.id, foreign.id],
-        },
-      }),
-    );
-    expect(response.status).toBe(201);
-    const picked = (await parseSuccessBody<Segment>(response)).data;
-
-    const members = await ownerFetch(get(`/api/v1/segment/${picked.id}/segmentMembers`));
-    const { data } = await parseSuccessBody<SegmentMember[]>(members);
-    expect(data.map((member) => member.customerRelationshipId)).toEqual([outsiderRelationship.id]);
   });
 
   it('reach counts the customers a candidate rule would match, without saving anything', async () => {

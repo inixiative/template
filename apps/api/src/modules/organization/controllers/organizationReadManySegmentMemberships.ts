@@ -22,6 +22,7 @@ export const organizationReadManySegmentMembershipsController = makeController(
         segment: {},
       },
       include: includeSegmentForCustomer,
+      omit: { manualMembership: true },
     });
 
     return respond.ok(data, { pagination });

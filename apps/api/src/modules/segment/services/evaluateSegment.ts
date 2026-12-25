@@ -41,9 +41,10 @@ const segmentWhere = async (segment: Segment): Promise<Record<string, unknown>> 
 
 const EVALUATE_PAGE_SIZE = 2_000;
 
-export const evaluateSegment = async (segment: Segment): Promise<string[]> => {
+export const evaluateSegment = async (segment: Segment, within?: string[]): Promise<string[]> => {
   try {
-    const where = await segmentWhere(segment);
+    const ruleWhere = await segmentWhere(segment);
+    const where = within ? andWhere([ruleWhere, { id: { in: within } }]) : ruleWhere;
     const ids: string[] = [];
     let cursor: string | undefined;
 

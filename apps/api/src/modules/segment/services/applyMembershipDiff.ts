@@ -39,6 +39,9 @@ type DiffScope = {
   signal?: AbortSignal;
 };
 
+// why: reconcile neither counts nor writes a member set by hand
+const ruleDecidedMembersWhere = (segmentId: string) => ({ segmentId, manualMembership: null });
+
 const membershipDiff = (matchingSet: Set<string>, currentIds: Set<string>) => ({
   toAdd: [...matchingSet].filter((id) => !currentIds.has(id)),
   toRemove: [...currentIds].filter((id) => !matchingSet.has(id)),
@@ -53,7 +56,10 @@ const fetchCurrentMemberIds = async (
   for (;;) {
     if (signal?.aborted) return ids;
     const rows = await db.segmentMember.findMany({
-      where: cursor ? { segmentId, customerRelationshipId: { gt: cursor } } : { segmentId },
+      where: {
+        ...ruleDecidedMembersWhere(segmentId),
+        ...(cursor && { customerRelationshipId: { gt: cursor } }),
+      },
       select: { customerRelationshipId: true },
       orderBy: { customerRelationshipId: 'asc' },
       take: CHUNK_SIZE,
@@ -74,7 +80,7 @@ const makeSegmentMemberWrites = (
   ...chunk(toAdd, CHUNK_SIZE).map((batch) => async (): Promise<MembershipDiff> => {
     if (signal?.aborted) return { added: [], removed: [] };
     const revived = await revive(db.segmentMember, {
-      segmentId,
+      ...ruleDecidedMembersWhere(segmentId),
       customerRelationshipId: { in: batch },
     });
     const written = await db.segmentMember.createManyAndReturn({
@@ -89,7 +95,7 @@ const makeSegmentMemberWrites = (
   ...chunk(toRemove, CHUNK_SIZE).map((batch) => async (): Promise<MembershipDiff> => {
     if (signal?.aborted) return { added: [], removed: [] };
     const tombstoned = await db.segmentMember.updateManyAndReturn({
-      where: { segmentId, customerRelationshipId: { in: batch } },
+      where: { ...ruleDecidedMembersWhere(segmentId), customerRelationshipId: { in: batch } },
       data: { deletedAt: new Date() },
     });
     return { added: [], removed: tombstoned.map((member) => member.customerRelationshipId) };
@@ -124,7 +130,7 @@ const fetchScopedCurrentMemberIds = async ({
 }: Pick<DiffScope, 'segmentId' | 'within' | 'signal'>): Promise<Set<string>> => {
   if (!within) return fetchCurrentMemberIds(segmentId, signal);
   const rows = await db.segmentMember.findMany({
-    where: { segmentId, customerRelationshipId: { in: within } },
+    where: { ...ruleDecidedMembersWhere(segmentId), customerRelationshipId: { in: within } },
     select: { customerRelationshipId: true },
   });
   return new Set(rows.map((member) => member.customerRelationshipId));

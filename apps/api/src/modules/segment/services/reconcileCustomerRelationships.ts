@@ -5,6 +5,7 @@
  * @uses infrastructure:prisma
  */
 import { check, narrowRule } from '@inixiative/json-rules';
+import { db } from '@template/db';
 import type { CustomerRelationship, Segment } from '@template/db/generated/client/client';
 import { type ProviderModel, SegmentType } from '@template/db/generated/client/enums';
 import { branchOnRuleHealth } from '@template/shared/rules';
@@ -49,6 +50,28 @@ const recordDecision = (
   if (!matches && index !== -1) row.segmentMembers.splice(index, 1);
 };
 
+const memberKey = (segmentId: string, customerRelationshipId: string): string =>
+  `${segmentId}:${customerRelationshipId}`;
+
+const fetchManualMemberKeys = async (
+  segmentIds: string[],
+  customerRelationshipIds: string[],
+): Promise<Set<string>> => {
+  const members = await db.withDeleted(() =>
+    db.segmentMember.findMany({
+      where: {
+        segmentId: { in: segmentIds },
+        customerRelationshipId: { in: customerRelationshipIds },
+        manualMembership: { not: null },
+      },
+      select: { segmentId: true, customerRelationshipId: true },
+    }),
+  );
+  return new Set(
+    members.map((member) => memberKey(member.segmentId, member.customerRelationshipId)),
+  );
+};
+
 const customerRelationshipIdsByProvider = (
   customerRelationships: CustomerRelationship[],
 ): (ProviderSide & { ids: string[] })[] => {
@@ -72,6 +95,10 @@ const reconcileProviderPage = async (
 ): Promise<MembershipChange[]> => {
   const lens = resolvedCustomerRelationshipLens(ownerModel, ownerId);
   const rows = await hydrateCustomerRelationships(ownerModel, ownerId, ids);
+  const manualMemberKeys = await fetchManualMemberKeys(
+    ordered.map((segment) => segment.id),
+    ids,
+  );
   const changes: MembershipChange[] = [];
   for (const segment of ordered) {
     const rule = branchOnRuleHealth(states.get(segment.id)!.health, {
@@ -81,6 +108,8 @@ const reconcileProviderPage = async (
     if (rule === null) continue;
     const matching: string[] = [];
     for (const row of rows) {
+      // why: the hydrated memberships already hold what was set by hand
+      if (manualMemberKeys.has(memberKey(segment.id, row.id))) continue;
       const matches = check(rule, row) === true;
       recordDecision(row, segment, matches);
       if (matches) matching.push(row.id);

@@ -57,7 +57,11 @@ import {
   segmentMemberCustomerRelationshipIds,
 } from '#/modules/segment/tests/fixtures';
 
-const idsRule = (ids: string[]) => ({ field: 'id', operator: Operator.in, value: ids });
+const namedRule = (...users: User[]) => ({
+  field: 'customerUser.name',
+  operator: Operator.in,
+  value: users.map((user) => user.name),
+});
 
 type SegmentInput = Parameters<typeof createSegment>[0];
 type SegmentDeps = Parameters<typeof createSegment>[1];
@@ -107,8 +111,12 @@ describe('segment reconcile', () => {
     organization = context.organization;
     space = (await createSpace({}, { organization })).entity;
     acme = (await createUser({ email: `acme-${nextFactorySequenceNumber()}@acme.test` })).entity;
-    other = (await createUser({ email: `other-${nextFactorySequenceNumber()}@example.test` }))
-      .entity;
+    other = (
+      await createUser({
+        name: `Other ${nextFactorySequenceNumber()}`,
+        email: `other-${nextFactorySequenceNumber()}@example.test`,
+      })
+    ).entity;
     acmeRelationship = await customerOf(acme);
     otherRelationship = await customerOf(other);
   });
@@ -208,14 +216,17 @@ describe('segment reconcile', () => {
 
   it('a static segment is computed when saved and holds until its conditions change', async () => {
     const picked = (
-      await createUser({ email: `picked-${nextFactorySequenceNumber()}@example.test` })
+      await createUser({
+        name: `Picked ${nextFactorySequenceNumber()}`,
+        email: `picked-${nextFactorySequenceNumber()}@example.test`,
+      })
     ).entity;
     const pickedRelationship = await customerOf(picked);
     const segment = await saveSegment(
       {
         ownerModel: ProviderModel.Space,
         type: SegmentType.static,
-        conditions: { all: [acmeEmailDomainRule, idsRule([pickedRelationship.id])] },
+        conditions: { all: [acmeEmailDomainRule, namedRule(picked)] },
       },
       { space },
     );
@@ -226,7 +237,7 @@ describe('segment reconcile', () => {
     expect(await reconcileCustomerRelationships([pickedRelationship])).toEqual([]);
 
     const repicked = await updateSegment(segment, {
-      conditions: idsRule([pickedRelationship.id, otherRelationship.id]),
+      conditions: namedRule(picked, other),
     });
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual(
       [pickedRelationship.id, otherRelationship.id].sort(),
@@ -239,14 +250,14 @@ describe('segment reconcile', () => {
     );
   });
 
-  it('a hand-picked segment only admits the owner’s own customer relationships', async () => {
+  it('a segment only admits the owner’s own customer relationships', async () => {
     const elsewhere = (await createSpace({}, { organization })).entity;
     const foreignRelationship = await customerOf(other, elsewhere);
     const segment = await saveSegment(
       {
         ownerModel: ProviderModel.Space,
         type: SegmentType.static,
-        conditions: idsRule([otherRelationship.id, foreignRelationship.id]),
+        conditions: namedRule(other),
       },
       { space },
     );

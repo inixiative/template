@@ -4,10 +4,13 @@
 // Soft-deleted: a member that leaves is tombstoned, so the entitlements
 // anchored at it and the rules naming it are degraded rather than left naming
 // a not-deleted row; it is tombstoned and revived with its segment. A member that
-// comes back is revived (the unique holds tombstones too). Rows are
-// written only by the reconcile jobs, which diff the segment's rule against
-// the not-deleted set. The member's customer relationship must
-// belong to the segment's owner as its provider (segmentMemberOwner hook).
+// comes back is revived (the unique holds tombstones too). The member's customer
+// relationship must belong to the segment's owner as its provider
+// (segmentMemberOwner hook).
+//
+// The segment's rule decides membership: the reconcile jobs diff it against the
+// not-deleted rows and write the difference. `manualMembership` is the exception,
+// set by hand on one customer, and reconcile never writes a row that has it.
 
 model SegmentMember {
   id                   String          @id @default(dbgenerated("uuidv7()")) @db.VarChar(36)
@@ -22,6 +25,9 @@ model SegmentMember {
   customerRelationshipId String               @db.VarChar(36)
   customerRelationship   CustomerRelationship @relation(fields: [customerRelationshipId], references: [id], onDelete: Cascade)
 
+  // Null: the segment's rule decides.
+  manualMembership ManualSegmentMembership?
+
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below
   // ==========================================================================
@@ -29,4 +35,9 @@ model SegmentMember {
   @@unique([segmentId, customerRelationshipId], map: "SegmentMember_segment_customerRelationship_key")
   @@index([segmentId])
   @@index([customerRelationshipId])
+}
+
+enum ManualSegmentMembership {
+  included // A member, even when the rule stops matching.
+  excluded // Tombstoned, and never revived when the rule matches.
 }

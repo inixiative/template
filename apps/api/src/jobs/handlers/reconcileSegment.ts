@@ -61,7 +61,7 @@ export const reconcileSegment = makeSupersedingJob<ReconcileSegmentPayload>(
 
     let diff: MembershipDiff;
     try {
-      diff = await reconcile(segment, ctx.signal);
+      diff = await reconcile(segment, { signal: ctx.signal });
     } catch (error) {
       if (error instanceof PartialMembershipDiffError) {
         await publishAndCascadeDependents(segment, error.committed, referencePath);

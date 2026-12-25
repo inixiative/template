@@ -30,10 +30,10 @@ export const segmentNeedsReconcile = (segment: Segment, previous?: Segment): boo
 
 export const reconcileSegment = async (
   segment: Segment,
-  signal?: AbortSignal,
+  { within, signal }: { within?: string[]; signal?: AbortSignal } = {},
 ): Promise<MembershipDiff> => {
   if (!isReconcilable(segment)) return { added: [], removed: [] };
-  const matching = await evaluateSegment(segment);
+  const matching = await evaluateSegment(segment, within);
   if (signal?.aborted) return { added: [], removed: [] };
-  return applyMembershipDiff({ segmentId: segment.id, matching, signal });
+  return applyMembershipDiff({ segmentId: segment.id, matching, within, signal });
 };
