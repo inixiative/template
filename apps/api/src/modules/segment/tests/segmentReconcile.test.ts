@@ -606,20 +606,19 @@ describe('segment reconcile', () => {
     await createSegmentMember({}, { segment, customerRelationship: acmeRelationship });
     await createSegmentMember({}, { segment, customerRelationship: otherRelationship });
 
-    const hookName = 'test:overlappingTombstones';
-    let tombstonesReached = 0;
+    const hookName = 'test:overlappingWrites';
+    let writesReached = 0;
     let isOverlapped = false;
     registerDbHook(
       hookName,
       'SegmentMember',
       HookTiming.before,
-      [DbAction.updateManyAndReturn],
+      [DbAction.createManyAndReturn],
       async () => {
-        tombstonesReached += 1;
-        if (tombstonesReached !== 1) return;
-        for (let attempt = 0; attempt < 250 && tombstonesReached < 2; attempt++)
-          await Bun.sleep(20);
-        isOverlapped = tombstonesReached >= 2;
+        writesReached += 1;
+        if (writesReached !== 1) return;
+        for (let attempt = 0; attempt < 250 && writesReached < 2; attempt++) await Bun.sleep(20);
+        isOverlapped = writesReached >= 2;
       },
     );
 

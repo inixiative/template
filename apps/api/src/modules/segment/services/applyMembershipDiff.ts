@@ -42,8 +42,13 @@ type DiffScope = {
 // why: reconcile neither counts nor writes a member set by hand
 const ruleDecidedMembersWhere = (segmentId: string) => ({ segmentId, manualMembership: null });
 
-const membershipDiff = (matchingSet: Set<string>, ruleDecidedIds: Set<string>) => ({
-  toAdd: [...matchingSet].filter((id) => !ruleDecidedIds.has(id)),
+type MembershipBatch = { toAdd: string[]; toRemove: string[] };
+
+const membershipDiff = (
+  matchingSet: Set<string>,
+  ruleDecidedIds: Set<string>,
+): MembershipBatch => ({
+  toAdd: [...matchingSet].filter((id) => !ruleDecidedIds.has(id)).sort(),
   toRemove: [...ruleDecidedIds].filter((id) => !matchingSet.has(id)),
 });
 
@@ -71,36 +76,33 @@ const fetchRuleDecidedMemberIds = async (
   return ids;
 };
 
-const makeSegmentMemberWrites = (
+const writeMemberships = (
   segmentId: string,
-  toAdd: string[],
-  toRemove: string[],
-  signal?: AbortSignal,
-): Array<() => Promise<MembershipDiff>> => [
-  ...chunk(toAdd, CHUNK_SIZE).map((batch) => async (): Promise<MembershipDiff> => {
-    if (signal?.aborted) return { added: [], removed: [] };
-    const revived = await revive(db.segmentMember, {
-      ...ruleDecidedMembersWhere(segmentId),
-      customerRelationshipId: { in: batch },
-    });
-    const written = await db.segmentMember.createManyAndReturn({
-      data: batch.map((customerRelationshipId) => ({ segmentId, customerRelationshipId })),
+  { toAdd, toRemove }: MembershipBatch,
+): Promise<MembershipDiff> =>
+  db.txn(async () => {
+    const created = await db.segmentMember.createManyAndReturn({
+      data: toAdd.map((customerRelationshipId) => ({ segmentId, customerRelationshipId })),
       skipDuplicates: true,
     });
-    return {
-      added: [...revived, ...written].map((member) => member.customerRelationshipId),
-      removed: [],
-    };
-  }),
-  ...chunk(toRemove, CHUNK_SIZE).map((batch) => async (): Promise<MembershipDiff> => {
-    if (signal?.aborted) return { added: [], removed: [] };
+    // why: every writer of these rows inserts, then locks, then updates, so no two deadlock
+    await db.findForUpdate('SegmentMember', {
+      segmentId,
+      customerRelationshipId: { in: [...toAdd, ...toRemove] },
+    });
+    const revived = await revive(db.segmentMember, {
+      ...ruleDecidedMembersWhere(segmentId),
+      customerRelationshipId: { in: toAdd },
+    });
     const tombstoned = await db.segmentMember.updateManyAndReturn({
-      where: { ...ruleDecidedMembersWhere(segmentId), customerRelationshipId: { in: batch } },
+      where: { ...ruleDecidedMembersWhere(segmentId), customerRelationshipId: { in: toRemove } },
       data: { deletedAt: new Date() },
     });
-    return { added: [], removed: tombstoned.map((member) => member.customerRelationshipId) };
-  }),
-];
+    return {
+      added: [...revived, ...created].map((member) => member.customerRelationshipId),
+      removed: tombstoned.map((member) => member.customerRelationshipId),
+    };
+  });
 
 const warnIfMassEviction = (
   segmentId: string,
@@ -150,7 +152,17 @@ const planMembershipWrites = async (
   if (signal?.aborted) return [];
   const { toAdd, toRemove } = membershipDiff(matchingSet, ruleDecidedIds);
   if (!within) warnIfMassEviction(segmentId, ruleDecidedIds.size, toRemove.length);
-  return makeSegmentMemberWrites(segmentId, toAdd, toRemove, signal);
+  if (!toAdd.length && !toRemove.length) return [];
+  const batches: MembershipBatch[] = within
+    ? [{ toAdd, toRemove }]
+    : [
+        ...chunk(toAdd, CHUNK_SIZE).map((batch) => ({ toAdd: batch, toRemove: [] })),
+        ...chunk(toRemove, CHUNK_SIZE).map((batch) => ({ toAdd: [], toRemove: batch })),
+      ];
+  return batches.map((batch) => async () => {
+    if (signal?.aborted) return { added: [], removed: [] };
+    return writeMemberships(segmentId, batch);
+  });
 };
 
 const applySerial = async (

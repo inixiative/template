@@ -108,11 +108,11 @@ const reconcileProviderPage = async (
     if (rule === null) continue;
     const matching: string[] = [];
     for (const row of rows) {
-      // why: the hydrated memberships already hold what was set by hand
-      if (manualMembershipKeys.has(membershipKey(segment.id, row.id))) continue;
       const matches = check(rule, row) === true;
-      recordDecision(row, segment, matches);
       if (matches) matching.push(row.id);
+      // why: the hydrated memberships already hold what was set by hand
+      if (!manualMembershipKeys.has(membershipKey(segment.id, row.id)))
+        recordDecision(row, segment, matches);
     }
     const diff = await applyMembershipDiff({ segmentId: segment.id, matching, within: ids });
     if (diff.added.length || diff.removed.length) changes.push({ segment, diff });

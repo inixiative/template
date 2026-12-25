@@ -7,6 +7,7 @@
 import { db, type Prisma, revive } from '@template/db';
 import type { Segment, SegmentMember } from '@template/db/generated/client/client';
 import { ManualSegmentMembership } from '@template/db/generated/client/enums';
+import { sortBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import type { ManualSegmentMembershipItem } from '#/modules/segment/schemas/segmentSchemas';
 import type { MembershipDiff } from '#/modules/segment/services/applyMembershipDiff';
@@ -56,10 +57,14 @@ export const updateManualSegmentMemberships = async (
   return db.txn(async () => {
     // why: every row must exist before it is set, or a reconcile running now could add one not set
     await db.segmentMember.createManyAndReturn({
-      data: items
+      data: sortBy(items, ['customerRelationshipId'])
         .filter((item) => item.manualMembership !== null)
         .map((item) => ({ ...item, segmentId, deletedAt: now })),
       skipDuplicates: true,
+    });
+    await db.findForUpdate('SegmentMember', {
+      segmentId,
+      customerRelationshipId: { in: customerRelationshipIdsOf(items) },
     });
     await setManualMembership(membersToIncludeWhere, ManualSegmentMembership.included);
     await setManualMembership(membersToExcludeWhere, ManualSegmentMembership.excluded);

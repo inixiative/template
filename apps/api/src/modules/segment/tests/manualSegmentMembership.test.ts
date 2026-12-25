@@ -26,6 +26,7 @@ import { enqueueJob } from '#/jobs/enqueue';
 import { meRouter } from '#/modules/me';
 import { segmentRouter } from '#/modules/segment';
 import { applyMembershipDiff } from '#/modules/segment/services/applyMembershipDiff';
+import { reconcileCustomerRelationships } from '#/modules/segment/services/reconcileCustomerRelationships';
 import { updateManualSegmentMemberships } from '#/modules/segment/services/updateManualSegmentMemberships';
 import {
   acmeEmailDomainRule,
@@ -236,7 +237,7 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
         hookName,
         'SegmentMember',
         HookTiming.before,
-        [DbAction.updateManyAndReturn],
+        [DbAction.createManyAndReturn],
         async () => {
           if (isSet) return;
           isSet = true;
@@ -255,6 +256,35 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
         manualMembership === included ? [customerRelationship.id] : [],
       );
     }
+  });
+
+  it('a customer handed back while their customer is being reconciled stays where the rule puts them', async () => {
+    const hookName = 'test:handBackMeanwhile';
+    const { entity: base } = await createSegment(
+      { ownerModel: 'Space', conditions: acmeEmailDomainRule },
+      { space },
+    );
+    const segment = await saveSegment({ any: [acmeEmailDomainRule, membersOf(base.id)] });
+    await setByHand(segment, included, matching);
+
+    let isHandedBack = false;
+    registerDbHook(
+      hookName,
+      'SegmentMember',
+      HookTiming.before,
+      [DbAction.createManyAndReturn],
+      async () => {
+        if (isHandedBack) return;
+        isHandedBack = true;
+        await updateManualSegmentMemberships(segment, [
+          { customerRelationshipId: matching.id, manualMembership: null },
+        ]);
+      },
+    );
+    await reconcileCustomerRelationships([matching]).finally(() => unregisterDbHook(hookName));
+
+    expect(isHandedBack).toBe(true);
+    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([matching.id]);
   });
 
   it('a rule cannot name a customer by id', () => {
