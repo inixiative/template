@@ -14,7 +14,11 @@ export const RECONCILE_TRIGGERS: Partial<Record<ModelName, AppEventName[]>> = {
   CustomerRelationship: ['customerRelationship.created'],
   Organization: ['organization.updated', 'organization.deleted'],
   Segment: ['segment.created', 'segment.updated', 'segment.deleted'],
-  SegmentMember: ['segment.membersAdded', 'segment.membersRemoved'],
+  SegmentMember: [
+    'segment.manualMembershipsUpdated',
+    'segment.membersAdded',
+    'segment.membersRemoved',
+  ],
   Space: ['space.updated', 'space.deleted'],
   Tag: ['tag.deleted'],
   TagAttachment: ['tagAttachment.created', 'tagAttachment.deleted'],

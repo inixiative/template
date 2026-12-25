@@ -2,11 +2,11 @@
  * @atlas
  * @kind config
  * @partOf feature:segment
- * @uses feature:customer, primitive:shared
+ * @uses primitive:shared
  */
 import type { Decoration, FacetCondition } from '@inixiative/rules-builder';
 import { lensFieldLabels } from '@template/shared/rules';
-import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
+import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
 
 type Quantifier = 'any' | 'none';
 
@@ -39,7 +39,7 @@ const personOnly = (condition: FacetCondition): FacetCondition => ({
   all: [{ field: 'customerModel', operator: 'equals', value: 'User' }, condition],
 });
 
-/** What the segment editor offers and calls each thing. It changes no rule: `customerRelationshipLens` decides what one may read. */
+/** What the segment editor offers and calls each thing. It changes no rule: `segmentRuleLens` decides what one may read. */
 export const segmentRuleDecoration: Decoration = {
   facets: [
     { label: 'Person has tag', condition: personTagged('any') },
@@ -52,5 +52,5 @@ export const segmentRuleDecoration: Decoration = {
     { path: 'customerOrganization', label: 'Organization' },
     { path: 'customerSpace', label: 'Space' },
   ],
-  labels: { models: lensFieldLabels(customerRelationshipLens) },
+  labels: { models: lensFieldLabels(segmentRuleLens) },
 };

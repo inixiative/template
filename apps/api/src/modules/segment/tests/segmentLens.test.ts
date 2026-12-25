@@ -33,10 +33,10 @@ import {
   createUser,
 } from '@template/db/test';
 import { lensFields } from '@template/shared/rules';
-import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { segmentRuleDecoration } from '#/modules/segment/lib/segmentRuleDecoration';
+import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
 import type { SegmentLensSurface } from '#/modules/segment/services/fetchSegmentLens';
 import {
   acmeEmailDomainRule,
@@ -154,7 +154,7 @@ describe('segment lens', () => {
 
   it('every field it shows but an id has a name written for people', () => {
     const { facets, labels } = segmentRuleDecoration;
-    const unnamed = lensFields(customerRelationshipLens)
+    const unnamed = lensFields(segmentRuleLens)
       .map(({ path, model, type }) => ({ field: path.split('.').at(-1)!, model, type }))
       .filter(({ field }) => field !== 'id' && !facets.some(({ path }) => path === field))
       .filter(
@@ -163,6 +163,14 @@ describe('segment lens', () => {
       );
     expect(unnamed).toEqual([]);
     expect(labels?.models?.CustomerRelationship).toEqual({ label: 'Customer' });
+  });
+
+  it('offers no customer’s id, which a segment rule may not read', async () => {
+    const { source } = await lensAt(`/space/${space.id}`);
+    const { picks, relations } = source.narrowing.root;
+    expect(picks).not.toContain('id');
+    for (const customer of ['customerUser', 'customerOrganization', 'customerSpace'])
+      expect(relations?.[customer]?.picks).not.toContain('id');
   });
 
   it('every preset saves, and finds the customers its name says', async () => {

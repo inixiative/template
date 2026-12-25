@@ -13,8 +13,8 @@ import {
 } from '@template/db';
 import type { ProviderModel } from '@template/db/generated/client/enums';
 import { makeError } from '#/lib/errors';
-import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 import { resolvedCustomerRelationshipLens } from '#/modules/customerRelationship/lib/resolvedCustomerRelationshipLens';
+import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
 
 const PROBE_OWNER_ID = '00000000-0000-7000-8000-000000000000';
 
@@ -28,14 +28,14 @@ export const validateSegmentConditions = (
 ): Condition => {
   let conditions: Condition;
   try {
-    conditions = validateRuleForLens(rawConditions, customerRelationshipLens, {
+    conditions = validateRuleForLens(rawConditions, segmentRuleLens, {
       compileWith: resolvedCustomerRelationshipLens(ownerModel, PROBE_OWNER_ID),
     });
   } catch (error) {
     if (error instanceof RuleValidationError) throw invalidSegmentConditionsError(error.errors);
     throw error;
   }
-  const dynamic = dynamicRuleReferences(customerRelationshipLens, conditions);
+  const dynamic = dynamicRuleReferences(segmentRuleLens, conditions);
   if (dynamic.length)
     throw invalidSegmentConditionsError(
       dynamic.map(
@@ -43,7 +43,7 @@ export const validateSegmentConditions = (
           `${reference.path}: names a ${reference.model} by a value read at evaluation; name it by id`,
       ),
     );
-  const referencesItself = ruleReferences(customerRelationshipLens, conditions).some(
+  const referencesItself = ruleReferences(segmentRuleLens, conditions).some(
     (reference) => reference.model === 'Segment' && reference.id === options.selfId,
   );
   if (referencesItself)
