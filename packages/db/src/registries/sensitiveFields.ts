@@ -9,7 +9,7 @@ import { type FieldRegistry, unionRegistries } from '@template/db/registries/fie
 import { mapValues } from 'es-toolkit';
 
 const SENSITIVE_FIELDS_BASE: FieldRegistry = {
-  Account: ['password'],
+  Account: ['password', 'accessToken', 'refreshToken', 'idToken'],
   Token: ['keyHash'],
   TwoFactor: ['backupCodeHashes'],
   CommunicationLog: ['evaluatedMjml', 'variables'],
