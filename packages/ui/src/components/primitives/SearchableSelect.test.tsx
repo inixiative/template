@@ -138,6 +138,39 @@ describe('SearchableSelect', () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
+  test('puts selected values away as soon as a search is typed', async () => {
+    render(
+      <SearchableSelect
+        multiple
+        aria-label="Person"
+        options={undefined}
+        selectedOptions={people.slice(0, 1)}
+        value={['ada']}
+        onChange={() => {}}
+        onSearch={() => {}}
+      />,
+    );
+    const search = await openPopover();
+    screen.getByRole('option', { name: 'Ada Lovelace' });
+    fireEvent.change(search, { target: { value: 'g' } });
+    await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+  });
+
+  test('names a single selected value without listing it, as it cannot be deselected', async () => {
+    render(
+      <SearchableSelect
+        aria-label="Person"
+        options={undefined}
+        selectedOptions={people.slice(0, 1)}
+        value="ada"
+        onChange={() => {}}
+      />,
+    );
+    await openPopover();
+    expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toBe('Ada Lovelace');
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
   test('returns focus to the search box when a control in the wrapped list is used', async () => {
     const Retry = () => {
       const [hasFailed, setHasFailed] = useState(true);
@@ -149,9 +182,12 @@ describe('SearchableSelect', () => {
           onChange={() => {}}
           wrapList={(list) =>
             hasFailed ? (
-              <button type="button" onClick={() => setHasFailed(false)}>
-                Try again
-              </button>
+              <>
+                <p>Request 42</p>
+                <button type="button" onClick={() => setHasFailed(false)}>
+                  Try again
+                </button>
+              </>
             ) : (
               list
             )
@@ -163,6 +199,8 @@ describe('SearchableSelect', () => {
     const search = await openPopover();
     const retry = screen.getByRole('button', { name: 'Try again' });
     retry.focus();
+    fireEvent.click(screen.getByText('Request 42'));
+    expect(document.activeElement).toBe(retry);
     fireEvent.click(retry);
     await waitFor(() => screen.getByRole('option', { name: 'Ada Lovelace' }));
     expect(document.activeElement).toBe(search);
@@ -180,18 +218,49 @@ describe('SearchableSelect', () => {
   });
 
   test('leaves Enter to an input method that is composing', async () => {
-    const onKeyDown = mock((_event: unknown) => {});
-    render(
-      // biome-ignore lint/a11y/noStaticElementInteractions: records what reaches the page
-      <div onKeyDown={onKeyDown}>
-        <Harness options={[]} />
-      </div>,
-    );
+    const onChange = mock((_value: string) => {});
+    render(<Harness onChange={onChange} />);
     const search = await openPopover();
+    fireEvent.change(search, { target: { value: 'ada' } });
+    await waitFor(() => expect(search.getAttribute('aria-activedescendant')).toBeTruthy());
+
+    const isLeftToTheBrowser = fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+    expect(isLeftToTheBrowser).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+
     fireEvent.keyDown(search, { key: 'Enter' });
-    expect(onKeyDown).not.toHaveBeenCalled();
-    fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
-    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('ada'));
+  });
+
+  test('keeps a selected value highlighted when the options that hold it arrive', async () => {
+    const onChange = mock((_values: string[]) => {});
+    const page = (options: typeof people | undefined) => (
+      <SearchableSelect
+        multiple
+        aria-label="Person"
+        options={options}
+        selectedOptions={people.slice(1, 2)}
+        value={['alan']}
+        onChange={onChange}
+      />
+    );
+    const { rerender } = render(page(undefined));
+    const search = await openPopover();
+    const highlighted = () => document.querySelector('[data-active-item]')?.textContent;
+    await waitFor(() => expect(highlighted()).toBe('Alan Turing'));
+
+    rerender(page(people));
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3));
+    expect(highlighted()).toBe('Alan Turing');
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([]));
+  });
+
+  test('points the search box at the options when there is no selected list', async () => {
+    render(<Harness />);
+    const search = await openPopover();
+    const options = screen.getByRole('listbox', { name: 'Options' });
+    expect(search.getAttribute('aria-controls')).toBe(options.id);
   });
 
   test('shows the status under the options, and in place of the empty text', async () => {

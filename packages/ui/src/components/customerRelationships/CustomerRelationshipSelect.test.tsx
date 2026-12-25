@@ -17,7 +17,7 @@ import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 const initialState = useAppStore.getState();
 
@@ -156,7 +156,12 @@ describe('CustomerRelationshipSelect', () => {
       url.searchParams.get('search') === 'glob'
         ? jsonResponse<object>(paginatedBody([globex, deleted], { pageSize: 20 }))
         : jsonResponse<object>(paginatedBody([ada], { pageSize: 20, total: 143 }));
-    renderSelect({ party: 'customer', value: globexShop.id, onChange: () => {} });
+    renderSelect({
+      party: 'customer',
+      multiple: true,
+      value: [globexShop.id],
+      onChange: () => {},
+    });
     const search = await openPopover();
     await waitFor(() => screen.getByText('Showing 1 of 143. Search to find others.'));
     await waitFor(() => screen.getByRole('option', { name: 'Shop · Globex' }));
@@ -193,18 +198,6 @@ describe('CustomerRelationshipSelect', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('shows a failed list, not a crash, when a row cannot be read', async () => {
-    const unreadable = {
-      id: Bun.randomUUIDv7(),
-      customerSpace: { name: 'Shop', organization: null },
-    };
-    answerList = () => jsonResponse<object>(paginatedBody([unreadable], { pageSize: 20 }));
-    renderSelect({ party: 'customer', value: '', onChange: () => {} });
-    await openPopover();
-    await waitFor(() => screen.getByRole('alert'));
-    screen.getByText('Could not load customers');
-  });
-
   it('keeps selected customers removable when the list fails', async () => {
     const onChange = mock((_value: string[]) => {});
     answerList = () => jsonResponse<object>({ message: 'Server unavailable' }, 500);
@@ -237,6 +230,35 @@ describe('CustomerRelationshipSelect', () => {
     expect(batchedPaths).toEqual([
       [globex, globexShop].map(({ id }) => `/api/v1/customerRelationship/${id}`),
     ]);
+  });
+
+  it('reads nothing by id when a customer picked from the list leaves the results', async () => {
+    const Picker = () => {
+      const [value, setValue] = useState<string[]>([]);
+      return (
+        <CustomerRelationshipSelect
+          aria-label="Customer"
+          party="customer"
+          multiple
+          value={value}
+          onChange={setValue}
+        />
+      );
+    };
+    render(
+      <QueryClientProvider client={client}>
+        <Picker />
+      </QueryClientProvider>,
+    );
+    const search = await openPopover();
+    await waitFor(() => screen.getByRole('option', { name: 'Globex' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Globex' }));
+
+    answerList = () => jsonResponse<object>(paginatedBody([], { pageSize: 20 }));
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    await waitFor(() => screen.getByText('No customers found.'));
+    expect(trigger().textContent).toBe('Globex');
+    expect(batchedPaths).toEqual([]);
   });
 
   it('does not offer a customer that was deleted', async () => {

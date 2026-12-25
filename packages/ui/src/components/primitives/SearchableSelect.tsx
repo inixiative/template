@@ -12,7 +12,15 @@ import { useSearchableSelection } from '@template/ui/hooks/useSearchableSelectio
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import { cn } from '@template/ui/lib/utils';
 import { differenceBy } from 'es-toolkit';
-import { type KeyboardEvent, type ReactNode, startTransition, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  startTransition,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 export type SearchableSelectOption<TValue extends string = string> = SelectOption<TValue> & {
   icon?: string;
@@ -69,7 +77,7 @@ const itemClassName = cn(
 export const SearchableSelect = <TValue extends string>(props: SearchableSelectProps<TValue>) => {
   const {
     options,
-    selectedOptions = [],
+    selectedOptions,
     onSearch,
     wrapList = (list) => list,
     placeholder = 'Select…',
@@ -84,6 +92,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
   const [query, setQuery] = useState('');
   const [requestedQuery, setRequestedQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const itemIdPrefix = useId();
   const requestSearch = (next: string) => {
     setRequestedQuery(next);
     onSearch?.(next);
@@ -103,6 +112,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
   const renderItem = (option: SearchableSelectOption<TValue>) => (
     <Ariakit.SelectItem
       key={option.value}
+      id={`${itemIdPrefix}-${encodeURIComponent(option.value)}`}
       value={option.value}
       disabled={option.disabled}
       render={<Ariakit.ComboboxItem />}
@@ -118,16 +128,23 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
     ? options
     : options?.filter((option) => matchesQuery(option, query));
   const visibleOptions = isSearchPending ? undefined : matchingOptions;
+  const deselectableOptions = props.multiple ? selectedOptions : undefined;
   const unlistedOptions = query
     ? []
-    : differenceBy(selectedOptions, options ?? [], (option) => option.value);
+    : differenceBy(deselectableOptions ?? [], options ?? [], (option) => option.value);
+  const ListArea = deselectableOptions ? Ariakit.ComboboxList : 'div';
 
   // why: any key press stops Ariakit highlighting the first result until the text changes
-  const ignoreEnterWithoutHighlight = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+  const withholdKeyFromList = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return event.stopPropagation();
+    if (event.key !== 'Enter') return;
     if (event.currentTarget.getAttribute('aria-activedescendant')) return;
     event.preventDefault();
     event.stopPropagation();
+  };
+
+  const returnFocusFromControl = ({ target }: MouseEvent<HTMLElement>) => {
+    if ((target as Element).closest('button')) searchRef.current?.focus();
   };
 
   const renderOptions = () => {
@@ -193,12 +210,12 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
             <Ariakit.Combobox
               ref={searchRef}
               autoSelect
-              onKeyDownCapture={ignoreEnterWithoutHighlight}
+              onKeyDownCapture={withholdKeyFromList}
               placeholder={searchPlaceholder}
               className="flex h-9 w-full rounded-sm bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
             />
           </div>
-          <Ariakit.ComboboxList onClick={() => searchRef.current?.focus()}>
+          <ListArea onClick={returnFocusFromControl}>
             {unlistedOptions.length > 0 ? (
               <Ariakit.ComboboxList
                 aria-label="Selected"
@@ -209,7 +226,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
             ) : null}
             {wrapList(
               <>
-                <Ariakit.ComboboxList className="max-h-64 overflow-y-auto p-1">
+                <Ariakit.ComboboxList aria-label="Options" className="max-h-64 overflow-y-auto p-1">
                   {renderOptions()}
                 </Ariakit.ComboboxList>
                 {statusText && visibleOptions?.length ? (
@@ -219,7 +236,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
                 ) : null}
               </>,
             )}
-          </Ariakit.ComboboxList>
+          </ListArea>
         </Ariakit.SelectPopover>
       </Ariakit.SelectProvider>
     </Ariakit.ComboboxProvider>

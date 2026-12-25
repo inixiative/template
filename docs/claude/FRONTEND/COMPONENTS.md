@@ -262,9 +262,9 @@ Ariakit menu: `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` (`ali
 
 `options` is `undefined` while they load, and the list draws skeleton rows. It does the same from the first keystroke until that search is requested: typing highlights the first option for Enter, which must never be one from the previous search. Enter does nothing while no option is highlighted. Clearing the search, or closing the popover, asks for the unsearched list at once.
 
-`wrapList` receives the list, without the search box, and returns it wrapped: put the `Skeleton` that reads the options there. The read starts when the popover opens. Turn the response into options in the query's `select`, so a row that cannot be converted is a failed read and not a crash of the whole select.
+`wrapList` receives the list, without the search box, and returns it wrapped: put the `Skeleton` that reads the options there. The read starts when the popover opens.
 
-`selectedOptions` names selected values, such as a saved one before the popover has been opened. Those that `options` does not hold are listed above it, outside `wrapList`, so they can be deselected while it loads or after it fails.
+`selectedOptions` names selected values, such as a saved one before the popover has been opened. With `multiple`, those that `options` does not hold are listed above it, outside `wrapList`, so they can be deselected while it loads or after it fails.
 
 `statusText` is one line under the options, or in place of `emptyText` when there are none, such as how many more match than are shown.
 
@@ -275,13 +275,12 @@ const [search, setSearch] = useState('');
 const contactsQuery = {
   queryKey: adminContactReadManyQueryKey({ query: { search } }),
   queryFn: apiQuery((opts) => adminContactReadMany({ ...opts, query: { search } })),
-  select: ({ data }) => data.map(({ id, valueKey }) => ({ value: id, label: valueKey ?? id })),
 };
-const contactOptions = useLoadedData(contactsQuery);
+const contacts = useLoadedData(contactsQuery);
 
 <SearchableSelect
   aria-label="Recipient"
-  options={contactOptions}
+  options={contacts?.data.map(({ id, valueKey }) => ({ value: id, label: valueKey ?? id }))}
   value={contactId}
   onChange={setContactId}
   onSearch={setSearch}
@@ -310,7 +309,7 @@ const contactOptions = useLoadedData(contactsQuery);
 - `party="customer"` lists who the context provides for (`/customers`); `party="provider"` lists whose customer it is (`/providers`). With `multiple`, `value` is an array.
 - People, organizations and spaces are listed under their own headings. A person shows name and email, a space its own name and its organization's; all of them are searchable.
 - The list is read when the select is opened, in a `Skeleton` that leaves the search box outside. One page of results is shown, with a line saying how many match in total. There is no paging: searching is how the rest are found.
-- A selected value outside the list is read by id (`GET /customerRelationship/:id`, several in one batch) for its label, because [the lists do not search ids](../API_ROUTES.md#search--filtering). Until the list has been read, every selected value is read this way, so a saved value has its label before anyone opens the select. These are listed first, above the results, and are hidden during a search.
+- A selected value outside the list is read by id (`GET /customerRelationship/:id`, several in one batch) for its label, because [the lists do not search ids](../API_ROUTES.md#search--filtering). Until the list has been read, every selected value is read this way, so a saved value has its label before anyone opens the select. With `multiple` these are listed first, above the results. Nothing is read by id, or listed there, during a search.
 - A selected value always stays in `value` until someone deselects it. One that was deleted or is not readable shows as "Unavailable customer"; one whose read failed for another reason shows as "Could not load customer". A refused read is an answer, so it is not sent again; a failed one is.
 - Deleting a customer keeps its relationships, so `/customers` still returns them, without a customer. The select does not offer those.
 

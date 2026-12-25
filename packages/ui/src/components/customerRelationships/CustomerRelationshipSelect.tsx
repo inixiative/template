@@ -54,14 +54,13 @@ export const CustomerRelationshipSelect = ({
 }: CustomerRelationshipSelectProps) => {
   const context = useAppStore((state) => state.tenant.context);
   const [search, setSearch] = useState('');
-  const listQuery = {
-    ...customerRelationshipContextQueries(context, { search: search || undefined })[`${party}s`],
-    select: (page: CustomerRelationshipPage) => customerRelationshipList(page, party),
-  };
-  const list = useLoadedData(listQuery);
+  const queries = customerRelationshipContextQueries(context, { search: search || undefined });
+  const listQuery = queries[`${party}s`];
+  const page = useLoadedData(listQuery);
+  const list = page && customerRelationshipList(page, party);
 
   const listedIds = (list?.options ?? []).map(({ value }) => value);
-  const unlistedIds = difference(compact(castArray(props.value)), listedIds);
+  const unlistedIds = search ? [] : difference(compact(castArray(props.value)), listedIds);
   const unlisted = useCustomerRelationshipOptionsById(party, unlistedIds);
 
   return (
