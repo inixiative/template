@@ -64,7 +64,7 @@ unless overridden.
 | `ZodError` (request validation included) | 422 with `fieldErrors` (`respond422`) |
 | `ResponseValidationError` | 500 (response failed its own schema) |
 | `Prisma.PrismaClientValidationError` | 400 "Invalid query parameters" |
-| `Prisma P2002` (`isUniqueConstraintError`) | 409 "Resource already exists: …" |
+| `Prisma P2002` (`isUniqueConstraintError`) | 409 "A matching <model> already exists" |
 | `Prisma P2034` (`isWriteConflictError`) | 409 "Write conflict" (deadlock or serialization victim, rolled back whole) |
 | `FindForUpdateLockTimeoutError` (`@template/db`, from upserting `db.findForUpdate` past its `waitMs`) | 409 "Another request is writing this record; please retry" |
 | `LockLostError` (`@template/db`, from `lock.assertHeld()`) | 409 "Lost the lock guarding this write; please retry" |
@@ -82,7 +82,7 @@ surfaces (raw client, extended client, wrapped transaction error). Use them, not
 or an `instanceof` check, wherever code must tell those errors apart.
 
 On the frontend, `showApiErrorToast` (`packages/ui/src/lib/showApiErrorToast.ts`) turns the envelope into a
-toast: `fieldErrors` become the message, and `guidance` picks the action (`fixInput`, `tryAgain`,
+toast: `describeError` gives the message, and `guidance` picks the action (`fixInput`, `tryAgain`,
 `reauthenticate` with a login link, `requestPermission`, `refreshAndRetry`). `createAppQueryClient`
 calls it for every failed query and mutation unless its `meta` sets `skipErrorToast`
 (`doesQueryMetaSkipErrorToast`). Don't toast API errors by hand in a component. No query or mutation
@@ -92,7 +92,12 @@ with "Try again" in the `Skeleton` that asked for it
 `guidance` into words and a button with `describeGuidance` (`packages/ui/src/lib/describeGuidance.ts`). Only a crash outside every
 `Skeleton` replaces the page, with `RouteError` (`packages/ui/src/components/utility/ErrorBoundary.tsx`):
 in the `ErrorBoundary` of the `_authenticated`, `_public` and `_fullscreen` layouts, which keeps the
-layout and clears when the URL changes, or as the `errorComponent` of those routes and the root.
+layout and clears when the URL changes, or as the `errorComponent` of those routes and the root. Its
+"Try again" reruns the routes' `beforeLoad` and `loader`, then draws the page again.
+
+Every error shown in words goes through `describeError` (`packages/ui/src/lib/describeError.ts`), which
+puts `fieldErrors` before the general `message`. An API error is the envelope itself, a plain object, so
+`error instanceof Error` is false for it and must not decide what a form says.
 
 Every branch, and the not-found handler, answers through `respondAppError`, which
 stamps `requestId` and builds the response through the Hono context so headers

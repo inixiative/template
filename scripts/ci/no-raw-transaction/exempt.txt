@@ -1,5 +1,5 @@
 # File, declaration and operation, plus the SQL for tagged queries. Separate the reason with a tab.
-apps/api/src/hooks/ruleReference/edgeConcurrency.test.ts:waitForBlockedLockOn:$queryRaw:SELECT COUNT(*) AS n FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query ILIKE ${pattern}	Observe an actual PostgreSQL lock wait before releasing the writer.
+apps/api/tests/utils/waitForBlockedLockOn.ts:waitForBlockedLockOn:$queryRaw:SELECT COUNT(*) AS n FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query ILIKE ${pattern}	Observe an actual PostgreSQL lock wait before releasing the writer.
 apps/api/src/hooks/ruleReference/ruleReference.test.ts:<module>:$executeRaw:DELETE FROM "Tag" WHERE "id" = ${tag.id}	Exercise the database ON DELETE SET NULL contract for a purged reference target.
 apps/api/src/hooks/ruleReference/sourceLifecycle.test.ts:<module>:$executeRaw:DELETE FROM "Tag" WHERE "id" = ${tag.id}	Exercise restoration after the database has purged a referenced tag.
 apps/api/src/modules/batch/tests/batchOwnerLock.test.ts:<module>:$queryRaw:SELECT txid_current() AS id	Observe the database transaction ID to verify batch isolation.

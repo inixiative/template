@@ -9,9 +9,9 @@ import {
   createSpace,
 } from '@template/db/test';
 import { gate } from '@template/db/test/gate';
-import { waitFor } from '@template/shared/test/waitFor';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
-import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
+import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
+import { waitForBlockedLockOn } from '#tests/utils/waitForBlockedLockOn';
 
 const acmeEmailDomainRule = {
   field: 'customerUser.email',
@@ -26,19 +26,6 @@ const membersOf = (segmentId: string) => ({
 });
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-// The contender's blocked FOR NO KEY UPDATE is observed in pg_stat_activity before the holder
-// mutates, so the contender has provably finished its unlocked reads against the live row; a fixed
-// delay would only guess at that and make the race flaky in both directions.
-const waitForBlockedLockOn = (table: string): Promise<void> => {
-  const pattern = `%"${table}"%FOR NO KEY UPDATE%`;
-  return waitFor(async () => {
-    const rows = await db.$queryRaw<{ n: bigint | number }[]>`
-      SELECT COUNT(*) AS n FROM pg_stat_activity
-      WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query ILIKE ${pattern}`;
-    return Number(rows[0]?.n ?? 0) > 0;
-  }, 10_000);
-};
 
 const settles = (promise: Promise<unknown>, withinMs: number) =>
   Promise.race([
@@ -120,7 +107,7 @@ describe('ruleReference — edges under concurrency and repair', () => {
       db.txn(() =>
         syncRuleReferenceEdges(
           { model: 'Segment', id: segment.id },
-          ruleReferences(customerRelationshipLens, segment.conditions as Condition),
+          ruleReferences(segmentRuleLens, segment.conditions as Condition),
         ),
       );
 

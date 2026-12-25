@@ -19,6 +19,7 @@ export const spaceReadManySegmentMembershipsController = makeController(
     const { data, pagination } = await paginate(c, db.segmentMember, {
       where: { customerRelationship: { customerSpaceId: space.id }, segment: {} },
       include: includeSegmentForCustomer,
+      omit: { manualMembership: true },
     });
 
     return respond.ok(data, { pagination });
