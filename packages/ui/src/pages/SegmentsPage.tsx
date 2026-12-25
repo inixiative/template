@@ -99,8 +99,8 @@ const membershipColumns = [
 export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const segmentQueries = segmentContextQueries(context);
-  const ownedPage = usePaginatedQuery(segmentQueries.owned);
-  const membershipPage = usePaginatedQuery(segmentQueries.memberships);
+  const paginatedOwnedSegments = usePaginatedQuery(segmentQueries.owned);
+  const paginatedMemberships = usePaginatedQuery(segmentQueries.memberships);
 
   return (
     <Page
@@ -112,13 +112,13 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
       }
     >
       {view === 'owned' ? (
-        <Skeleton query={ownedPage.query}>
+        <Skeleton query={paginatedOwnedSegments.query}>
           {(segments) => (
             <Table
               columns={ownedColumns}
               data={segments?.data}
               keyExtractor={(segment) => segment.id}
-              pagination={ownedPage.pagination}
+              pagination={paginatedOwnedSegments.pagination}
               emptyMessage="No segments yet"
               empty={{
                 icon: 'lucide:filter',
@@ -129,13 +129,13 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
           )}
         </Skeleton>
       ) : (
-        <Skeleton query={membershipPage.query}>
+        <Skeleton query={paginatedMemberships.query}>
           {(memberships) => (
             <Table
               columns={membershipColumns}
               data={memberships?.data}
               keyExtractor={(membership) => membership.id}
-              pagination={membershipPage.pagination}
+              pagination={paginatedMemberships.pagination}
               emptyMessage="Not a member of any segment"
               empty={{
                 icon: 'lucide:users-round',

@@ -20,7 +20,7 @@ type Answer = Response | Promise<Response>;
 
 const otherOrganizationId = 'other-organization';
 
-const buildScenario = async (memberCount: number) => {
+const buildScenario = async (memberCount: number, otherMemberCount = 40) => {
   const actor = await buildActorInOrganization();
   const members = await Promise.all(
     range(1, memberCount + 1).map((number) => actor.buildOrganizationMember(`Member ${number}.`)),
@@ -48,7 +48,7 @@ const buildScenario = async (memberCount: number) => {
           [`GET /api/v1/organization/${actor.organizationId}/users`]: (_request, url) =>
             answer(url, () => answerPage(members, url)),
           [`GET /api/v1/organization/${otherOrganizationId}/users`]: (_request, url) =>
-            answerPage(members.slice(0, 40), url),
+            answerPage(members.slice(0, otherMemberCount), url),
           [`DELETE /api/v1/organizationUser/${lastMembership.id}`]: () => {
             members.pop();
             return new Response(null, { status: 204 });
@@ -58,15 +58,32 @@ const buildScenario = async (memberCount: number) => {
       check,
     );
   };
+  const SwitchingPage = () => {
+    const [organizationId, setOrganizationId] = useState(actor.organizationId);
+    return (
+      <>
+        <button type="button" onClick={() => setOrganizationId(otherOrganizationId)}>
+          Switch
+        </button>
+        <OrganizationUsersPage organizationId={organizationId} />
+      </>
+    );
+  };
   return {
+    switchingPage: <SwitchingPage />,
     membersPage: <OrganizationUsersPage organizationId={actor.organizationId} />,
-    actor,
     run,
   };
 };
 const goTo = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const showRowsPerPage = (count: number) =>
+  fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: String(count) } });
+const removeMember = async (number: number) => {
+  const row = await screen.findByRole('row', { name: new RegExp(`Member ${number}\\.`) });
+  fireEvent.click(within(row).getByRole('button', { name: 'Remove member' }));
+};
 
-it('a list that fits on one page shows no paging', async () => {
+it('a list that fits on one page shows no pagination', async () => {
   const { membersPage, run } = await buildScenario(20);
   await run(membersPage, async () => {
     await screen.findByText('Member 20.');
@@ -123,13 +140,13 @@ it('removing the only row of the last page goes back a page and never says the l
   await run(membersPage, async () => {
     await screen.findByText('Member 1.');
     goTo('Last page');
-    const row = await screen.findByRole('row', { name: /Member 41\./ });
+    await screen.findByText('Member 41.');
     let wasEmpty = false;
     const observer = new MutationObserver(() => {
       if (screen.queryByText('No users in this organization yet')) wasEmpty = true;
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    fireEvent.click(within(row).getByRole('button', { name: 'Remove member' }));
+    await removeMember(41);
     await screen.findByText('Member 40.');
     await screen.findByText('Showing 21–40 of 40');
     observer.disconnect();
@@ -138,19 +155,8 @@ it('removing the only row of the last page goes back a page and never says the l
 });
 
 it("another organization's list opens on its own first page, without the last one's rows", async () => {
-  const { actor, run } = await buildScenario(41);
-  const SwitchingPage = () => {
-    const [organizationId, setOrganizationId] = useState(actor.organizationId);
-    return (
-      <>
-        <button type="button" onClick={() => setOrganizationId(otherOrganizationId)}>
-          Switch
-        </button>
-        <OrganizationUsersPage organizationId={organizationId} />
-      </>
-    );
-  };
-  await run(<SwitchingPage />, async () => {
+  const { switchingPage, run } = await buildScenario(41);
+  await run(switchingPage, async () => {
     await screen.findByText('Member 1.');
     goTo('Page 3');
     await screen.findByText('Member 41.');
@@ -158,6 +164,33 @@ it("another organization's list opens on its own first page, without the last on
     expect(screen.queryByText('Member 41.')).toBeNull();
     await screen.findByText('Member 1.');
     expect(screen.getByText('Showing 1–20 of 40')).toBeTruthy();
+  });
+});
+
+it('at 10 rows per page, removing row 21 leaves the first page in reach', async () => {
+  const { membersPage, run } = await buildScenario(21);
+  await run(membersPage, async () => {
+    await screen.findByText('Member 1.');
+    showRowsPerPage(10);
+    await screen.findByText('Showing 1–10 of 21');
+    goTo('Last page');
+    await removeMember(21);
+    await screen.findByText('Showing 11–20 of 20');
+    goTo('Page 1');
+    await screen.findByText('Member 1.');
+  });
+});
+
+it('10 rows per page carries over to a list of 15, whose last rows stay in reach', async () => {
+  const { switchingPage, run } = await buildScenario(41, 15);
+  await run(switchingPage, async () => {
+    await screen.findByText('Member 1.');
+    showRowsPerPage(10);
+    await screen.findByText('Showing 1–10 of 41');
+    goTo('Switch');
+    await screen.findByText('Showing 1–10 of 15');
+    goTo('Page 2');
+    await screen.findByText('Member 15.');
   });
 });
 
@@ -175,11 +208,10 @@ it('showing more rows keeps the choice in reach, and coming back opens the same 
     );
   };
   await run(<ReopeningPage />, async () => {
-    const rowsPerPage = () => screen.getByLabelText('Rows per page') as HTMLSelectElement;
     await screen.findByText('Member 1.');
-    fireEvent.change(rowsPerPage(), { target: { value: '50' } });
+    showRowsPerPage(50);
     await screen.findByText('Member 21.');
-    fireEvent.change(rowsPerPage(), { target: { value: '10' } });
+    showRowsPerPage(10);
     await waitFor(() => expect(screen.queryByText('Member 21.')).toBeNull());
     goTo('Page 3');
     await screen.findByText('Showing 21–21 of 21');

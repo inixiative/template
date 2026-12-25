@@ -62,7 +62,7 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
 
   const contextQueries =
     direction === 'sent' ? sentInquiryContextQueries : receivedInquiryContextQueries;
-  const inquiryPage = usePaginatedQuery(contextQueries(context, queryParams));
+  const paginatedInquiries = usePaginatedQuery(contextQueries(context, queryParams));
 
   // Derive page title: registry label for single-type filter, else prop title, else default
   const singleType = filters?.types?.length === 1 ? filters.types[0] : undefined;
@@ -176,13 +176,13 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
         </>
       }
     >
-      <Skeleton query={inquiryPage.query}>
+      <Skeleton query={paginatedInquiries.query}>
         {(inquiries) => (
           <Table
             columns={columns}
             data={inquiries?.data as Row[] | undefined}
             keyExtractor={(inq) => inq.id}
-            pagination={inquiryPage.pagination}
+            pagination={paginatedInquiries.pagination}
             emptyMessage={emptyMessage ?? defaultEmptyMessage}
             empty={{
               icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',

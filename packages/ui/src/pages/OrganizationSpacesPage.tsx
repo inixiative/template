@@ -24,7 +24,7 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
   const tenant = useAppStore((state) => state.tenant);
   const authSpaceUsers = useAppStore((state) => state.auth.spaceUsers);
 
-  const spacePage = usePaginatedQuery({
+  const paginatedSpaces = usePaginatedQuery({
     queryKey: organizationReadManySpacesQueryKey({ path: { id: organizationId } }),
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManySpaces>[0]) =>
       organizationReadManySpaces({ ...requestOptions, path: { id: organizationId } }),
@@ -60,13 +60,13 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
       title="Spaces"
       description="Spaces within this organization. Open one to work in its context."
     >
-      <Skeleton query={spacePage.query}>
+      <Skeleton query={paginatedSpaces.query}>
         {(spaces) => (
           <Table
             columns={columns}
             data={spaces?.data}
             keyExtractor={(space) => space.id}
-            pagination={spacePage.pagination}
+            pagination={paginatedSpaces.pagination}
             onRowClick={(space: Space) => tenant.switchToSpaceContext(space.id)}
             emptyMessage="No spaces in this organization yet"
             empty={{

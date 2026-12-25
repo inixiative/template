@@ -37,7 +37,7 @@ const resolveTargets = <TVariables>(
   return typeof targets === 'function' ? targets(variables) : targets;
 };
 
-const everyPageOf = (queryKey: QueryKey): QueryFilters => {
+const queriesOfSameList = (queryKey: QueryKey): QueryFilters => {
   const listHash = listHashOf(queryKey);
   return { predicate: (query) => listHashOf(query.queryKey) === listHash };
 };
@@ -62,11 +62,11 @@ export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(
       const snapshots: OptimisticSnapshot[] = [];
 
       for (const target of resolvedTargets) {
-        const pages = everyPageOf(target.queryKey);
-        await queryClient.cancelQueries(pages);
-        snapshots.push(...queryClient.getQueriesData(pages));
-        queryClient.setQueriesData(pages, (page: unknown) =>
-          target.optimisticUpdate(page, variables),
+        const sameListQueries = queriesOfSameList(target.queryKey);
+        await queryClient.cancelQueries(sameListQueries);
+        snapshots.push(...queryClient.getQueriesData(sameListQueries));
+        queryClient.setQueriesData(sameListQueries, (currentData: unknown) =>
+          target.optimisticUpdate(currentData, variables),
         );
       }
 
@@ -77,8 +77,8 @@ export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(
       for (const target of context?.resolvedTargets ?? []) {
         const { reconcile } = target;
         if (!reconcile) continue;
-        queryClient.setQueriesData(everyPageOf(target.queryKey), (page: unknown) =>
-          reconcile(page, response, variables),
+        queryClient.setQueriesData(queriesOfSameList(target.queryKey), (currentData: unknown) =>
+          reconcile(currentData, response, variables),
         );
       }
       return onSuccess?.(response, variables, context, mutationContext);

@@ -40,7 +40,7 @@ export const WebhooksPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const webhookQueries = webhookContextQueries(context);
-  const webhookPage = usePaginatedQuery(webhookQueries.readMany);
+  const paginatedWebhooks = usePaginatedQuery(webhookQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: webhookQueries.delete.mutationFn,
@@ -123,13 +123,13 @@ export const WebhooksPage = () => {
         </Button>
       }
     >
-      <Skeleton query={webhookPage.query}>
+      <Skeleton query={paginatedWebhooks.query}>
         {(webhooks) => (
           <Table
             columns={columns}
             data={webhooks?.data}
             keyExtractor={(item) => item.id}
-            pagination={webhookPage.pagination}
+            pagination={paginatedWebhooks.pagination}
             emptyMessage="No webhooks configured yet"
             empty={{
               icon: 'lucide:webhook',

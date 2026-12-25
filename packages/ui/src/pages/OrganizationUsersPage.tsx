@@ -69,7 +69,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
   );
 
   const membersQueryKey = organizationReadManyUsersQueryKey({ path: { id: organizationId } });
-  const memberPage = usePaginatedQuery({
+  const paginatedMembers = usePaginatedQuery({
     queryKey: membersQueryKey,
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManyUsers>[0]) =>
       organizationReadManyUsers({ ...requestOptions, path: { id: organizationId } }),
@@ -195,13 +195,13 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
           </Button>
         }
       >
-        <Skeleton query={memberPage.query}>
+        <Skeleton query={paginatedMembers.query}>
           {(members) => (
             <Table
               columns={columns}
               data={members?.data}
               keyExtractor={(user) => user.id}
-              pagination={memberPage.pagination}
+              pagination={paginatedMembers.pagination}
               emptyMessage="No users in this organization yet"
               empty={{
                 icon: 'lucide:users',

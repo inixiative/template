@@ -45,7 +45,7 @@ export type UsePaginatedDataOptions = {
   defaultPageSize?: number;
 };
 
-const DEFAULT_PAGE_SIZE = 20;
+export const DEFAULT_PAGE_SIZE = 20;
 const DEBOUNCE_MS = 300;
 
 export const usePaginatedData = (options: UsePaginatedDataOptions): PaginatedData => {

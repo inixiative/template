@@ -17,3 +17,9 @@ it('every page of a list is the same list; another owner or filter is not', () =
   expect(list('a', { search: 'x' })).not.toBe(list('a'));
   expect(list('b')).not.toBe(list('a'));
 });
+
+it('a key that is not a request keeps its own identity', () => {
+  expect(listHashOf([])).not.toBe(listHashOf([null]));
+  expect(listHashOf([1])).not.toBe(listHashOf([2]));
+  expect(listHashOf(['session', 1])).not.toBe(listHashOf(['session', 2]));
+});

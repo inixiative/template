@@ -59,7 +59,7 @@ const TokenSection = ({
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const tokenQueries = tokenContextQueries(context, ownership);
-  const tokenPage = usePaginatedQuery(tokenQueries.readMany);
+  const paginatedTokens = usePaginatedQuery(tokenQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: tokenQueries.delete.mutationFn,
@@ -158,13 +158,13 @@ const TokenSection = ({
   );
 
   const table = (
-    <Skeleton query={tokenPage.query}>
+    <Skeleton query={paginatedTokens.query}>
       {(tokens) => (
         <Table
           columns={columns}
           data={tokens?.data}
           keyExtractor={(item) => item.id}
-          pagination={tokenPage.pagination}
+          pagination={paginatedTokens.pagination}
           emptyMessage="No API tokens created yet"
           empty={{
             icon: 'lucide:key-round',

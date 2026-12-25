@@ -57,7 +57,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
   const hasSearchFields = !isEmptyObject(searchFields);
 
-  const inquiryPage = usePaginatedQuery(
+  const paginatedInquiries = usePaginatedQuery(
     inquiryQuery({
       // searchFields supported server-side for all fields; cast because generated type omits it
       queryKey: adminInquiryReadManyQueryKey(
@@ -95,14 +95,14 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
       }
       actions={statusDropdown}
     >
-      <Skeleton query={inquiryPage.query}>
+      <Skeleton query={paginatedInquiries.query}>
         {(inquiries) =>
           view === 'all' ? (
             <Table
               columns={adminAllInquiryColumns}
               data={inquiries?.data}
               keyExtractor={(inq) => inq.id}
-              pagination={inquiryPage.pagination}
+              pagination={paginatedInquiries.pagination}
               emptyMessage="No inquiries"
               empty={{
                 icon: 'lucide:inbox',
@@ -156,7 +156,7 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
               ]}
               data={inquiries?.data}
               keyExtractor={(inq) => inq.id}
-              pagination={inquiryPage.pagination}
+              pagination={paginatedInquiries.pagination}
               emptyMessage="No platform inquiries"
               empty={{
                 icon: 'lucide:inbox',

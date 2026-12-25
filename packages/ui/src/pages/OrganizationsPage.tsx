@@ -53,7 +53,7 @@ export const OrganizationsPage = () => {
     [spaces],
   );
 
-  const organizationPage = usePaginatedQuery({
+  const paginatedOrganizations = usePaginatedQuery({
     queryKey: meReadManyOrganizationsQueryKey(),
     queryFn: apiQuery((requestOptions: Parameters<typeof meReadManyOrganizations>[0]) =>
       meReadManyOrganizations(requestOptions),
@@ -169,13 +169,13 @@ export const OrganizationsPage = () => {
           </Button>
         }
       >
-        <Skeleton query={organizationPage.query}>
+        <Skeleton query={paginatedOrganizations.query}>
           {(organizations) => (
             <Table
               columns={columns}
               data={organizations?.data}
               keyExtractor={(org) => org.id}
-              pagination={organizationPage.pagination}
+              pagination={paginatedOrganizations.pagination}
               onRowClick={(org: Organization) =>
                 navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')
               }

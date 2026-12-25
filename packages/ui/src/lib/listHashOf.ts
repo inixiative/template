@@ -5,11 +5,13 @@
  * @uses none
  */
 import { hashKey, type QueryKey } from '@tanstack/react-query';
-import { omit } from 'es-toolkit';
+import { isPlainObject, omit } from 'es-toolkit';
 
 type ListRequest = { query?: Record<string, unknown> };
 
-export const listHashOf = ([request, ...rest]: QueryKey): string => {
+export const listHashOf = (queryKey: QueryKey): string => {
+  const [request, ...rest] = queryKey;
+  if (!isPlainObject(request)) return hashKey(queryKey);
   const { query = {}, ...list } = request as ListRequest;
   return hashKey([list, omit(query, ['page', 'pageSize']), ...rest]);
 };

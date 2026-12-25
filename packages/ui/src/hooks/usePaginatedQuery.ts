@@ -7,17 +7,15 @@
 import { type QueryKey, queryOptions } from '@tanstack/react-query';
 import type { PaginateResponse } from '@template/sdk';
 import { useLoadedData } from '@template/ui/hooks/useLoadedData';
-import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
+import { DEFAULT_PAGE_SIZE, usePaginatedData } from '@template/ui/hooks/usePaginatedData';
 import { listHashOf } from '@template/ui/lib/listHashOf';
 import type { QuerySlot } from '@template/ui/lib/makeContextQueries';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 
-type PaginatedList = { data?: unknown[]; pagination?: PaginateResponse };
+type ListPage = { data?: unknown[]; pagination?: PaginateResponse };
 type ListRequest = { query?: Record<string, unknown> };
 
-const PAGE_SIZE = 20;
-
-const PAGING_ONLY: ListQueryCapabilities = {
+const PAGINATION_ONLY: ListQueryCapabilities = {
   searchableFields: [],
   orderableFields: [],
   enumFilters: [],
@@ -25,20 +23,19 @@ const PAGING_ONLY: ListQueryCapabilities = {
   canOrder: false,
 };
 
-export const usePaginatedQuery = <TList extends PaginatedList>({
+export const usePaginatedQuery = <TListPage extends ListPage>({
   queryKey,
   queryFn,
-}: QuerySlot<TList>) => {
+}: QuerySlot<TListPage>) => {
   const [request] = queryKey as readonly [ListRequest];
   const listHash = listHashOf(queryKey);
-  const { page, query, setPage, paginationProps } = usePaginatedData({
-    config: PAGING_ONLY,
+  const { page, pageSize, query, setPage, paginationProps } = usePaginatedData({
+    config: PAGINATION_ONLY,
     sectionId: listHash,
     scrollRestore: false,
-    defaultPageSize: PAGE_SIZE,
   });
 
-  const pageQuery = queryOptions<TList, Error, TList, QueryKey>({
+  const pageQuery = queryOptions<TListPage, Error, TListPage, QueryKey>({
     queryKey: [{ ...request, query: { ...request.query, ...query } }],
     queryFn,
     placeholderData: (previousPage, previousQuery) => {
@@ -53,6 +50,6 @@ export const usePaginatedQuery = <TList extends PaginatedList>({
 
   return {
     query: pageQuery,
-    pagination: total > PAGE_SIZE ? paginationProps(total) : undefined,
+    pagination: total > Math.min(pageSize, DEFAULT_PAGE_SIZE) ? paginationProps(total) : undefined,
   };
 };

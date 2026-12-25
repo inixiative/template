@@ -54,7 +54,7 @@ const ProjectOwnerSection = ({
   const [createError, setCreateError] = useState<string | null>(null);
 
   const queries = useMemo(() => projectContextQueries(context, ownership), [context, ownership]);
-  const projectPage = usePaginatedQuery(queries.readMany);
+  const paginatedProjects = usePaginatedQuery(queries.readMany);
 
   const canCreate = useMemo(() => {
     const ownerModel = queries.owner.ownerModel;
@@ -117,7 +117,7 @@ const ProjectOwnerSection = ({
           ) : null}
         </CardHeader>
         <CardContent className="space-y-4">
-          <Skeleton query={projectPage.query}>
+          <Skeleton query={paginatedProjects.query}>
             {(projects) => (
               <List
                 items={projects?.data}
@@ -140,7 +140,7 @@ const ProjectOwnerSection = ({
               />
             )}
           </Skeleton>
-          {projectPage.pagination && <Pagination {...projectPage.pagination} />}
+          {paginatedProjects.pagination && <Pagination {...paginatedProjects.pagination} />}
         </CardContent>
       </Card>
 
