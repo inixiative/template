@@ -34,7 +34,7 @@ The same compiled rules answer the reverse question too, *"who can read this rec
 
 Added 2026-11-19 (Aron: "this is another type of reflection that we might want to consider"). A note, not a commitment. Full text and open questions: `inixiative/permissions` issue #39.
 
-`createHydrator` takes a resource and a record, with neither the actor nor the action. It loads every to-one of every row it reaches and every list declared `/// @permissions(down: [...])`, wherever that model is hydrated. That is deliberate (the README: "hydration does not know which check comes next"), and it has a cost, seen in Zealot's move to permissions 0.23 (`Conversation.participants` on the list arm):
+`createHydrator` takes a resource and a record, with neither the actor nor the action. It loads every to-one of every row it reaches and every list declared `/// @permissions(down: [...])`, wherever that model is hydrated. That is deliberate (the README: "hydration does not know which check comes next"), and it has a cost. Take a conversation whose rule has a list arm over its participants (`Conversation.participants`):
 
 - A check whose rule never reads the list still loads it. A `manage` check to rename a conversation loads every participant and the rows under each.
 - A list arm that asks "is the actor one of the items" loads the whole list to find one item. Measured locally on 2026-11-19: one query plus two cache reads per participant on every check (102 reads at 50 participants).
@@ -45,7 +45,7 @@ The rules are data, so the library can read from an action's rule what the check
 - **Narrow a list arm by its own condition.** With the actor bound, the arm's `condition` compiles to a filter on the items: the same mapping as "relation walk → nested relation filter" above, applied to one list of one record. Nothing is declared twice. An annotation naming the membership key was rejected: it restates the rule, and it silently changes what the hydrated list means to any other rule.
 - **A generated type for a hydrated record**, from the schema map and its `down` declarations, so a consumer that reads the hydrated record after the check does not hand-write its shape. The generated map holds `down` as literal types; `SchemaMap` widens them before the library sees them.
 
-Why it matters: the cost of every check on that resource, and on records below it, grows with the length of the list. For large lists a consumer has a route that needs nothing from the library: a grant installed from the membership row, for an action only a grant gives (Zealot's `forumGroup.member`).
+Why it matters: the cost of every check on that resource, and on records below it, grows with the length of the list. For large lists a consumer has a route that needs nothing from the library: a grant installed from the membership row, for an action only a grant gives.
 
 **Landed since (permissions #40, 2026-11-20):** `load` is given `down` (the resource's declared lists and the paths under each) and returns the row with them, so a list is part of its parent's row and is read once with it; `loadMany` is gone, and `prismaIncludeOfDown` turns `down` into a Prisma `include`. The per-row reads above no longer happen; a check still loads the list whether or not its rule reads it.
 
@@ -53,7 +53,7 @@ Why it matters: the cost of every check on that resource, and on records below i
 
 A note, not a plan (Aron, 2026-11-20: "I'm not saying we need to build it now, but I think there's nothing really preventing this... it's usually not probably the right way of approaching it, but we should leave the note"). A declared list may cross one list today: each segment of a `down` path is a to-one. What a second list under an item would take:
 
-- **Already there:** the `down` value nests (`{ participants: { forumUser: { memberships: { group: {} } } } }`), and `prismaIncludeOfDown` gives a nested include Prisma accepts. It fans out: items times nested items, counted against the row budget.
+- **Already there:** the `down` value nests (`{ participants: { user: { memberships: { group: {} } } } }`), and `prismaIncludeOfDown` gives a nested include Prisma accepts. It fans out: items times nested items, counted against the row budget.
 - **Needs the map to say which segment is a list and which a to-one** (Aron: "a little bit of schema map awareness"): the declaration reader refuses a list segment today.
 - **Needs the engine:** a list arm met under an item denies by design, so the rule form for "some item of some item", the lens at a list item and schema validation all change with it.
 - **Open:** which item a grant held on a nested item is judged on, and how paths are reported; whether "a list never passes on a stand-in record" still holds at both levels; cache clears that reach back through two lists.

@@ -1,7 +1,7 @@
 # INFRA-051: Attribute `json-rules` Support, Postgres JSONB `array_contains`, and Paginated Lens Filtering
 
 **Status:** Backlog (Follow-up to `FEAT-026` / `inixiative/template#320`, paired with `FEAT-020` and `@inixiative/json-rules`)  
-**Repos:** `inixiative/json-rules`, `inixiative/template` (then backport to `kingdom`, `tribe`, and align with `zealot`)  
+**Repos:** `inixiative/json-rules`, `inixiative/template` (then backport to `kingdom` and `tribe`)  
 **Rulings:** `R-2026-11-21-14` (`multiSelect` stored as a deduplicated `string[]` with a Postgres `GIN` index + `array_contains`), `R-2026-11-21-20` (`ATTRIBUTE_MODELS` uniform column contract), `R-2026-12-23-14` (lists in their own `valueJsonArray` column), `R-2026-12-24-13` (a list holds text, numbers or booleans, by key).
 
 ---
@@ -12,12 +12,12 @@
 
 Most real filtering over `ATTRIBUTE_MODELS` tables (`Setting`, and future custom-field / enrichment value tables under `FEAT-020`) will happen inside **paginated list endpoints** (`readRoute({ many: true, paginate, filterLens })` -> `paginate` / `cursorPaginate`), **Segments**, **Entitlement `where` rules**, and **Admin filter UIs** (`rules-builder`). All of those run through **`@inixiative/json-rules` + `filterLens`**, not direct Prisma calls.
 
-### How Zealot does this today (reference)
+### The lens shape to follow
 
-In `zealot`, paginated routes and segments expose `enrichments` directly through `filterLens` (`zealot/docs/primitives/lens.md` lines 59-75):
+Paginated routes and segments can expose a value table directly through `filterLens`:
 
-- `fanUsersReadManyFilterLens` (`apps/api/src/modules/fanUsers/lib/fanUsersReadManyFilterLens.ts`): picks `enrichments.value` and `enrichments.integrationMap.customFieldDefinitionUuid`.
-- `fanUserRuleRoot` (`apps/api/src/modules/rules/lib/lenses/fanUserRuleRoot.ts`): picks `['value', 'valueNumber', 'valueDate', 'sourceUpdatedAt']`, binds `where: { field: 'brandUuid', operator: 'equals', bind: 'brandUuid' }`, and attaches `sources: { value: { from: 'mapDefaults' } }` for dropdown option vocabularies.
+- A paginated list lens picks the value column and the id of the field definition it belongs to.
+- A rule lens picks the typed value columns (`['value', 'valueNumber', 'valueDate', 'sourceUpdatedAt']`), binds the tenant (`where: { field: 'organizationId', operator: 'equals', bind: 'organizationId' }`), and attaches `sources: { value: { from: 'mapDefaults' } }` for dropdown option vocabularies.
 - Paginated bracket-query filters and segment rules compile through `json-rules` (`toPrisma`) and evaluate in memory through `check()`.
 
 ### Two concrete gaps today
@@ -41,7 +41,7 @@ Before writing code, decide where each piece belongs so `json-rules` stays pure 
 1. **In `@inixiative/json-rules` (engine primitive vs. engine option):**
    - **Settled 2026-12-23 (`R-2026-12-23-13`):** the column says what it holds, `/// @jsonArray(type: String)`, in `@inixiative/field-map`. `@inixiative/json-rules` reads the tag and compiles `contains` to `{ array_contains: [item] }` alone, the same in `check()`, `toPrisma()` and `toSql()`. No `containsAny` / `containsAll` operators: they are an `any` / `all` of `contains`. `Setting.valueJsonArray` carries `/// @jsonArray(typeBy: key)`, since its lists hold text, numbers or booleans by key; `lensFor` gives the map's `jsonTypes`, read off the setting trees, which say which.
    - **Next:** `checkAttributeIndexes` reads the tag and the index's `where` off the map, so a table that keeps every type in one `@json(typeBy: key)` column is told which index it lacks (its key, its lists, its numbers).
-   - Keep `json-rules` agnostic of `ATTRIBUTE_MODELS` / `Setting` (pure JSONB array semantics that benefit every Postgres `Json` array column across `template`, `kingdom`, and `zealot`).
+   - Keep `json-rules` agnostic of `ATTRIBUTE_MODELS` / `Setting` (pure JSONB array semantics that benefit every Postgres `Json` array column across apps).
 
 2. **In `template` (`packages/db/src/lib/attributes/` helper util vs. dual compilation):**
    - **Option A (recommended: single `json-rules` condition helper + thin Prisma wrappers):**
@@ -61,7 +61,7 @@ Before writing code, decide where each piece belongs so `json-rules` stays pure 
      - Register an `attributeModels` adapter/config on the `json-rules` engine or `field-map` so rules can reference virtual attribute paths directly (e.g. `settings['general.defaultTimezone']`) and the compiler desugars them into relation + locator + typed column automatically. Higher leverage for `rules-builder` and AI rule generation, but larger surface area in `json-rules` and `field-map`.
 
 3. **Paginated `filterLens` helper (`attributeLensRelation`):**
-   - Mirror Zealot's `fanUserRuleRoot` narrowing (`picks` on locator + all 6 typed columns `valueBoolean`, `valueText`, `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`, plus optional `where` binding and `sources` for option vocabularies).
+   - Follow the rule lens above (`picks` on locator + all 6 typed columns `valueBoolean`, `valueText`, `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`, plus optional `where` binding and `sources` for option vocabularies).
    - Wire into paginated `readRoute({ filterLens })` endpoints (`GET /api/admin/setting`, `GET /api/v1/organization/{id}/projects`, etc.) so bracket queries can filter and sort parent rows by their `Setting`s (and future `FEAT-020` custom attributes) safely through the lens allowlist.
    - Ensure ReBAC visibility is preserved: a paginated parent query filtering by `settings` must never leak admin-only or owner-only settings (`readPermission: 'manage' | 'own'`) via filter-oracle side channels (tie into `INFRA-026` / `AUTH-013`).
 

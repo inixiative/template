@@ -1,6 +1,6 @@
 # COMM-003: Sender Model + Communication Log
 
-**Status**: 🚧 In progress (ZLT-3008) — user-actor template ownership now IN SCOPE (decided, not deferred)
+**Status**: 🚧 In progress — user-actor template ownership now IN SCOPE (decided, not deferred)
 **Assignee**: TBD
 **Priority**: Medium
 **Created**: 2026-06-20
@@ -13,10 +13,8 @@
 Follows on from [COMM-001](./COMM-001-email-system.md) (the render+send engine). Three pieces:
 
 1. Replace the confusing `ReachContext` with a clean, first-class **`Sender`** model (the actor an email is sent *as*).
-2. Build template **render-error fallback** + a real **DLQ** terminus (template **diverges** from Zealot here — see below).
+2. Build template **render-error fallback** + a real **DLQ** terminus (see below).
 3. Add a durable **`CommunicationLog`** (per-recipient delivery ledger) that doubles as the at-most-once dedup fence — **fixes the duplicate-send gap** (the idempotency keys are inert on the direct enqueue path today; `deliverEmail` has no send-time guard).
-
-> Context: the sender/comms model was previously deliberated in the upstream **Zealot** repo. Template **intentionally diverges** on the points marked below — Zealot and template are allowed to differ.
 
 ## 1. Sender (replaces `ReachContext`)
 
@@ -66,7 +64,7 @@ type RecipientTargets = {
 - **Direct sends are minimized.** `raw` (bare address, no `Contact`) bypasses both gates and the whole control model, so it is allowed **only for `system` kind** (transactional, un-opt-out-able, from a trusted flow). Every non-`system` send must be Contact-based (verifiable + settings-bearing). Explicit `users` resolve to their email `Contact` and still respect ② settings; they skip only ① targeting.
 - Unverified-contact-ownership (settings trust) → **COMM-004**.
 
-## 2. Template resolution + fallback + DLQ  *(diverges from Zealot)*
+## 2. Template resolution + fallback + DLQ
 
 **Two separate ownership chains**, each terminating at the shared `default` floor. A sender walks *its own* chain — the user chain is **not** peeled into the scope chain (this supersedes the earlier "scope-first peel" sketch).
 
@@ -86,7 +84,7 @@ Email + `Token` already comply; the FP models that store `spaceId` only (Contact
 
 Two fallback triggers, both walking the sender's chain:
 - **Not-found** lookup cascade.
-- **Render-error** re-compose — **BUILD** (Zealot cut this; template keeps it). Walks `parentForTemplate` instead of mutating `ownerModel`.
+- **Render-error** re-compose — **BUILD**. Walks `parentForTemplate` instead of mutating `ownerModel`.
 
 **DLQ**: when the `default` floor template errors (or none found at floor) → throw `EmailRenderError` → job fails → **DLQ**. `{{#if}}` `degrade` (drop one broken block) retained.
 
@@ -105,7 +103,7 @@ Per-recipient delivery ledger. **One row per recipient per send** (grouped by `s
 
 **Flow / at-most-once fence:** `planEmailDeliveries` **find-or-creates** the `queued` row on `idempotencyKey`; `deliver` anti-joins (skip if `sent`) → `canDeliver` → `sending` → transmit → `sent`/`failed`. This find-or-create is the real fence (BullMQ `jobId` dedup only holds within the retention window).
 
-## 4. Idempotency keys (aligned with Zealot)
+## 4. Idempotency keys
 
 Anchored on the **event**, hash always last (prefix-comparable):
 - planner: `{eventName}:{template}:{stableHash(event.data)}`
@@ -113,16 +111,17 @@ Anchored on the **event**, hash always last (prefix-comparable):
 
 Intentional resends = distinct events (e.g. `inquiry.resent`), never key mutation.
 
-## Divergences from the upstream Zealot design (deliberate)
+## Decisions and the alternatives they replace
 
-| Decision | Zealot | Template (this ticket) |
+| Decision | Alternative not taken | This ticket |
 |---|---|---|
-| Render-error fallback | cut (fail loud to DLQ) | **build** it (scope cascade) **+** DLQ at floor |
+| Render-error fallback | none (fail loud to DLQ) | **build** it (scope cascade) **+** DLQ at floor |
 | Sender arms | `default/Org/Space` only | **+ `User/OrgUser/SpaceUser`** (first-class users) |
 | Sender name/shape | `ReachContext` DU on `ownerModel` | **`Sender`** DU on `CommunicationLogSenderModel` enum |
 | Template owner levels | Org/Space | **+ user-actor levels** (own templates) |
+| Cascade | one scope-first peel | **two separate chains** (user + org) |
 
-Aligned (no divergence): CommunicationLog shape + **FP template ref**, find-or-create fence, event-anchored idempotency, metadata-only + retention. *(Cascade now diverges too: template uses **two separate chains** (user + org), not Zealot's scope-first peel.)*
+Also decided: CommunicationLog shape + **FP template ref**, find-or-create fence, event-anchored idempotency, metadata-only + retention.
 
 ## Open questions
 1. DLQ mechanism — reuse existing job DLQ, or a dedicated dead-letter for renders?

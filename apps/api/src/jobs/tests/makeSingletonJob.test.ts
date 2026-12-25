@@ -138,11 +138,11 @@ describe('makeSingletonJob', () => {
     const channelKey = ({ sourceId, mode }: ChannelPayload) => `${sourceId}:${mode}`;
     const keyedLock = (payload: ChannelPayload) =>
       `${redisNamespace.lock}:job-singleton:singleton-job:${channelKey(payload)}`;
-    const ADP_FULL = { sourceId: 'adp', mode: 'full' };
-    const ADP_DELTA = { sourceId: 'adp', mode: 'delta' };
+    const ACME_FULL = { sourceId: 'acme', mode: 'full' };
+    const ACME_DELTA = { sourceId: 'acme', mode: 'delta' };
 
     afterEach(async () => {
-      await ctx.queue.redis.del(keyedLock(ADP_FULL), keyedLock(ADP_DELTA));
+      await ctx.queue.redis.del(keyedLock(ACME_FULL), keyedLock(ACME_DELTA));
     });
 
     test('runs two different keys of the same handler at the same time', async () => {
@@ -154,13 +154,13 @@ describe('makeSingletonJob', () => {
           await gate.promise;
         },
         { lockKey: channelKey },
-      )(ctx, ADP_FULL);
+      )(ctx, ACME_FULL);
       await started.promise;
 
       const secondHandler = mock(async () => {});
       await makeSingletonJob<ChannelPayload>(secondHandler, { lockKey: channelKey })(
         singletonContext('second-job'),
-        ADP_DELTA,
+        ACME_DELTA,
       );
 
       expect(secondHandler).toHaveBeenCalledTimes(1);
@@ -177,7 +177,7 @@ describe('makeSingletonJob', () => {
           await gate.promise;
         },
         { lockKey: channelKey },
-      )(ctx, ADP_FULL);
+      )(ctx, ACME_FULL);
       await started.promise;
 
       const ran: string[] = [];
@@ -194,7 +194,7 @@ describe('makeSingletonJob', () => {
         },
         { lockKey: channelKey },
       );
-      await staged(singletonContext('staged-job'), ADP_FULL);
+      await staged(singletonContext('staged-job'), ACME_FULL);
 
       expect(ran).toEqual([]);
       gate.resolve();
@@ -210,11 +210,11 @@ describe('makeSingletonJob', () => {
           await gate.promise;
         },
         { lockKey: channelKey },
-      )(ctx, ADP_FULL);
+      )(ctx, ACME_FULL);
       await started.promise;
 
       expect(await ctx.queue.redis.get(LOCK_KEY)).toBeNull();
-      expect(await ctx.queue.redis.get(keyedLock(ADP_FULL))).toHaveLength(36);
+      expect(await ctx.queue.redis.get(keyedLock(ACME_FULL))).toHaveLength(36);
       gate.resolve();
       await firstRun;
     });

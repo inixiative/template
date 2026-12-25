@@ -20,7 +20,7 @@ The pattern is: keep the API as the only truth, and let `zustand/middleware` `pe
 
 ## Motivation
 
-Downstream (Zealot advocate-portal, the multi-brand identity work) the session/user is spread across ~a dozen individual `localStorage` keys — `userId`, `userEmail`, `userIdSource`, `userUuid`, `brand`, `brandUuid`, `code`, … — read and written by hand in a React Context, disjoint from the store. It should be **one persisted `user`/`session` object off the slice**, and the hydrated copy should never be trusted past the first authoritative read. This ticket makes that the template's blessed shape so consumers stop hand-rolling it.
+Without this pattern, a multi-tenant app's session/user ends up spread across a dozen or so individual `localStorage` keys — `userId`, `userEmail`, `tenantId`, … — read and written by hand in a React Context, disjoint from the store. It should be **one persisted `user`/`session` object off the slice**, and the hydrated copy should never be trusted past the first authoritative read. This ticket makes that the template's blessed shape so consumers stop hand-rolling it.
 
 ## Design
 
@@ -118,15 +118,15 @@ export const useAppStore = create<AppStore>()(
 
 ### Early escape on context mismatch — kills the *other* flicker
 
-The cache-bridge kills the blank→data flicker. It introduces the opposite one: if the persisted snapshot belongs to a **different context** than the current request declares (another brand / tenant / user), painting from it flashes the wrong context's content, and reverify then swaps it — a wrong→right flicker that's worse than a blank→right one, because the user briefly sees plausible-but-wrong data.
+The cache-bridge kills the blank→data flicker. It introduces the opposite one: if the persisted snapshot belongs to a **different context** than the current request declares (another tenant / user), painting from it flashes the wrong context's content, and reverify then swaps it — a wrong→right flicker that's worse than a blank→right one, because the user briefly sees plausible-but-wrong data.
 
-So rehydration is **guarded**. Persist a `contextTag` beside the data (the brand label/uuid the snapshot was resolved *for*). In `merge`, compare it against the context the request can name **synchronously at boot** — URL host / subdomain / query, the sources that don't need a round trip:
+So rehydration is **guarded**. Persist a `contextTag` beside the data (the tenant label/id the snapshot was resolved *for*). In `merge`, compare it against the context the request can name **synchronously at boot** — URL host / subdomain / query, the sources that don't need a round trip:
 
 - **Mismatch** (hint present and disagrees with `contextTag`) → **escape early**: return empty, don't paint. Reverify populates the right context. No wrong-context flash.
 - **No hint** (can't tell synchronously) → paint the cache best-effort; reverify still corrects.
 - **Match** → paint the cache, unverified, as normal.
 
-This is the first-class generalization of the URL-guard the Zealot hub slice already hand-rolls ("only rehydrate if the URL still names it"). In the template it lives in the bridge, not in each slice. `syncContextHint()` is supplied per app/slice — for brand identity it's the same synchronous `BrandSource` resolvers (URL/host/query) used elsewhere, so the boot guard and the runtime resolver share one vocabulary.
+This is the first-class generalization of a hand-rolled URL guard ("only rehydrate if the URL still names it"). It lives in the bridge, not in each slice. `syncContextHint()` is supplied per app/slice — for tenant identity it's the same synchronous resolvers (URL/host/query) used elsewhere, so the boot guard and the runtime resolver share one vocabulary.
 
 ### Reverify — the query owns confirmation
 
@@ -149,7 +149,7 @@ export const useReverifySession = () => {
 ### Reading it — gate risky work on `isVerified`
 
 - **Display** may read `data` immediately (cache is good enough to paint).
-- **Anything with a correctness cost** (a write keyed on the cached identity, a brand-scoped request) waits for `isVerified` — the cached value may be a stale/other-context copy. This is the one rule that keeps the cache from silently becoming truth.
+- **Anything with a correctness cost** (a write keyed on the cached identity, a tenant-scoped request) waits for `isVerified` — the cached value may be a stale/other-context copy. This is the one rule that keeps the cache from silently becoming truth.
 
 ```ts
 export const useSession = () => useAppStore(useShallow((s) => s.session.data));
@@ -159,7 +159,7 @@ export const getSession = () => useAppStore.getState().session.data; // non-Reac
 
 ### Why not just `persist` and trust it
 
-Because the persisted copy is written from whatever the last session saw, and for multi-tenant / multi-brand identity that can be the *wrong* context's snapshot. Trusting it is exactly the drift that hand-rolled `localStorage` already causes. `persist` earns its place only as a bridge; `reverify` is what makes it safe.
+Because the persisted copy is written from whatever the last session saw, and for multi-tenant identity that can be the *wrong* context's snapshot. Trusting it is exactly the drift that hand-rolled `localStorage` already causes. `persist` earns its place only as a bridge; `reverify` is what makes it safe.
 
 ---
 
@@ -211,10 +211,9 @@ Because the persisted copy is written from whatever the last session saw, and fo
 ## Related Tickets
 
 - [FE-002: Editor Slice Pattern](./FE-002-editor-slice-pattern.md) — same slice-composition + selector-hook conventions; editors are in-memory form state, this is persisted session state
-- Zealot ZLT-4114 (FE brand-identity Zustand) is the first downstream consumer — it needs exactly this bridge for the hub brand and the session user
 
 ---
 
 ## Comments
 
-_Origin: Zealot multi-brand identity review (2026-08-17). The advocate-portal session is spread across ~12 hand-rolled `localStorage` keys and a half-migrated brand slice that reads `localStorage` but doesn't own it. Aron: it should just be the user object off `zustand/persist` — "persist, rehydrate, and reverify from API, where the data persisted and hydrated is just purely a bridging stop gap." This ticket makes that the template's canonical pattern. Note: this would be the first `persist` use across the template + Zealot — the correct primitive for durable-but-not-authoritative client state, which nothing here has needed until multi-tenant identity._
+_Origin (2026-08-17): a session spread across hand-rolled `localStorage` keys, beside a tenant slice that reads `localStorage` but doesn't own it, has no single owner. Aron: it should just be the user object off `zustand/persist` — "persist, rehydrate, and reverify from API, where the data persisted and hydrated is just purely a bridging stop gap." This ticket makes that the template's canonical pattern. Note: this would be the first `persist` use in the template — the correct primitive for durable-but-not-authoritative client state, which nothing here has needed until multi-tenant identity._

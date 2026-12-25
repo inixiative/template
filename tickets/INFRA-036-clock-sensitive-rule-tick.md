@@ -34,7 +34,7 @@ reads; a `lastComputedAt` on what the rule computed; one job per unit that looks
   is derived in the same place as the edges and rebuilt on revive with them. Derived enrichment
   maps (FEAT-020) carry it on the map and/or the field definition, folded from their rules on the
   same hook; a synthetic map declares it. One enum and one sweep family cover every materialized
-  rule surface (Zealot: `Groups`, `IntegrationMap`, `CustomFieldDefinition`). Email templates and
+  rule surface. Email templates and
   components evaluate at render and materialize nothing, so they need no tick and no column.
 - **`lastComputedAt` lives on what was computed:** the segment, or the derived enrichment rows.
 - **One job per unit, one unit ahead.** Each unit's cron row (hourly, daily (keep 04:00), weekly,

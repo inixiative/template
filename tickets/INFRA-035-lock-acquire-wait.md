@@ -1,12 +1,12 @@
 # INFRA-035 — `makeLock.acquire` waits
 
-**Status:** done · **Line:** INFRA · **Related:** INFRA-031, INFRA-034, Zealot ZLT-5169 (#2531)
+**Status:** done · **Line:** INFRA · **Related:** INFRA-031, INFRA-034
 
 ## Problem
 
 Every caller that queues behind a lock holder re-implemented the same loop: `while (!(await
 lock.acquire()))` with a deadline, a sleep, and its own timeout error. `acquireFindForUpdateLock`
-carried one; Zealot's per-brand rule-save lock grew a second; the cache single-flight has a cousin.
+carried one; a per-owner rule-save lock needs a second; the cache single-flight has a cousin.
 The queue-behind-the-holder shape is part of what a lock is.
 
 ## Change

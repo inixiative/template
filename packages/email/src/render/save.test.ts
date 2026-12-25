@@ -396,9 +396,7 @@ describe('saveEmailTemplate', () => {
       name: 'Admin Own Footer',
       subject: 'Hello',
       kind: 'system',
-      mjml: mjml(
-        '{{#component:footer}}<mj-text>UserEvidence Footer</mj-text>{{/component:footer}}',
-      ),
+      mjml: mjml('{{#component:footer}}<mj-text>Acme Footer</mj-text>{{/component:footer}}'),
       ownerModel: 'admin',
     });
 

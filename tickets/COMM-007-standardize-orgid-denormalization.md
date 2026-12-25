@@ -1,11 +1,11 @@
 # COMM-007: Standardize orgId denormalization on space-bearing FP models
 
-**Status**: 📋 Proposed — cross-app convention cleanup (decided in ZLT-3008 review)
+**Status**: 📋 Proposed — cross-app convention cleanup (decided in the COMM-003 review)
 **Priority**: Medium
 
 ---
 
-**Decision (ZLT-3008):** every false-polymorphism owner row that carries a `spaceId` must
+**Decision:** every false-polymorphism owner row that carries a `spaceId` must
 **also** carry its parent `organizationId` (and a `*User` composite carries
 `organizationId` + `spaceId` + `userId`). Denormalizing the parent org lets the owner
 cascade walk up by a cheap indexed read with no join — the same reason `Token` and the

@@ -6,9 +6,6 @@
 **Created**: 2026-09-25
 **Updated**: 2026-09-25
 
-> Port of Zealot ZLT-5013 (#2452) and the ZLT-5044 follow-up (#2461). Zealot's model is
-> `IntegrationSourceRecord`; here it is `IntegrationRecord`, keyed on `Integration`.
-
 ---
 
 ## Problem
@@ -16,8 +13,8 @@
 `sendWebhook` disables a subscription (`isActive: false`) once its last five events, across all
 resources, are non-success. When the receiver keeps rejecting ONE record terminally (HTTP 4xx →
 `error`) and that record is written often, its failures fill the window and switch off a
-subscription that is delivering every other record. Zealot hit this when Salesforce rejected one
-foreign-org record.
+subscription that is delivering every other record. One foreign-org record that Salesforce
+rejects is enough.
 
 ## The mechanism
 
@@ -52,13 +49,13 @@ foreign-org record.
   is failing. That is the circuit's job, and poisoning every record during an outage would be
   wrong and cannot be undone.
 - **Ordering by id** — `WebhookEvent.id` is uuidv7, so the boundaries are `id > lastSuccess.id` /
-  `id > firstRejection.id`, which order events within the same millisecond exactly. Zealot has v4
-  ids and `DateTime(3)`, so it compares `createdAt` with `gt` and can put an error and a success
-  from the same millisecond in the wrong order.
+  `id > firstRejection.id`, which order events within the same millisecond exactly. Comparing
+  a millisecond-precision `createdAt` with `gt` can put an error and a success from the same
+  millisecond in the wrong order.
 - **Poison write** — `poisonIntegrationRecord` runs `db.findForUpdate('IntegrationRecord',
   { integrationId, customerRelationshipId }, { upserting: true })` inside `db.txn` (DB-002), then updates or
   creates. A record that is already poisoned keeps its first stamp and reason. No `.upsert(` and no
-  parent-row lock (that was Zealot's workaround before DB-002).
+  parent-row lock, which DB-002 makes unnecessary.
 
 ## Files
 
@@ -82,13 +79,11 @@ stamp; an existing unpoisoned row is stamped.
 
 ## Follow-ups
 
-- **Un-poisoning** — nothing clears `poisonedAt` (Zealot ZLT-5014). A fixed record stays skipped
+- **Un-poisoning** — nothing clears `poisonedAt`. A fixed record stays skipped
   until the row is cleared by hand.
 - **No read-side surface** — the template does not expose `IntegrationRecord` in any route or UI.
-  Zealot shows it on the reference board.
 - **Classification** — confirm or widen the 400/422 set.
 
 ## Related
 
-- Zealot ZLT-5013 (#2452), ZLT-5044 (#2461), ZLT-5014
 - DB-002 (findForUpdate upserting mode)

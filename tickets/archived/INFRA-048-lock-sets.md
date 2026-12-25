@@ -1,16 +1,16 @@
-# INFRA-048 — Lock sets from Zealot ZLT-5949
+# INFRA-048 — Lock sets
 
-**Status:** ✅ Done — template main, 2026-11-05 · **Line:** INFRA · **Related:** INFRA-034, INFRA-035, Zealot ZLT-5949, ZLT-4600
+**Status:** ✅ Done — template main, 2026-11-05 · **Line:** INFRA · **Related:** INFRA-034, INFRA-035
 
 ## Problem
 
 Upserting `findForUpdate` took one `makeLock` lock per identifier, each with its own heartbeat
-timer and its own release. In Zealot a 1000-contact bulk create held about 5000 of them in one
+timer and its own release. A 1000-row bulk create could hold about 5000 of them in one
 transaction: every 3s beat cost 5000 evals, and on a loaded CI runner the beats consumed the event
 loop until the transaction expired. Separately, `verify()` kept a local loss latch, so a lock whose
 key came back to its token after an observed loss still answered false.
 
-## Design (ported from Zealot)
+## Design
 
 - `makeLock({ service, identifiers: [...] })` is one lock over `lock:<service>:<identifier>` per
   identifier, deduplicated and sorted (`lockKeysOf`); an empty list is refused. One identifier is the
@@ -22,7 +22,7 @@ key came back to its token after an observed loss still answered false.
   restarts the acquire from the first key.
 - A key lost while held is dropped from the heartbeat; the rest stay renewed, `onLockLost` fires
   once, and `release()` reports `notHeld`. The log label is the first key plus the count of the rest.
-- `verify()` answers from Redis; only `release()` short-circuits it (Zealot ZLT-4600).
+- `verify()` answers from Redis; only `release()` short-circuits it.
 - `findForUpdate` takes one lock set over the identifiers the transaction does not hold yet
   (`holdLockSetUntilSettled`), joining the ones it already holds; `withLockUntilSettled` joins a key a
   set holds and the reverse.

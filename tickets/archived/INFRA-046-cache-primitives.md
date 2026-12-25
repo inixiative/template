@@ -1,11 +1,10 @@
-# INFRA-046 — Cache primitives from Zealot after INFRA-037
+# INFRA-046 — Cache primitives after INFRA-037
 
-**Status:** ✅ Done — ported from Zealot #2872 (ZLT-5670, merged at `6945e60f6a`), 2026-10-27 · **Line:** INFRA · **Related:** INFRA-037, INFRA-035, INFRA-044
+**Status:** ✅ Done — 2026-10-27 · **Line:** INFRA · **Related:** INFRA-037, INFRA-035, INFRA-044
 
 ## Problem
 
-INFRA-037 ported rolling caches from Zealot #2786. Zealot's AI rules stack (#2872) then changed the
-cache under them:
+INFRA-037 added rolling caches. The cache under them had these faults:
 
 - A value computed before a clear could still land after it: `fetchThroughCache()` wrote unconditionally.
 - N cold readers of a rolling cache sent N refresh enqueues.
@@ -41,7 +40,7 @@ SET deletes the key that SET wrote. Single-flight is a lock, so it moved to
 **Layout.** `packages/db/src/redis/cache/`, one file per behaviour, with `generation/`, `queued/`,
 `queries/` (every Lua script a typed function over `RedisEval`), `telemetry/` and `rollingCache/`.
 
-**Refresh errors are warnings (as Zealot ZLT-4600).** A thrown refresh warns and the heartbeat keeps
+**Refresh errors are warnings.** A thrown refresh warns and the heartbeat keeps
 refreshing; only a token mismatch declares the lock lost.
 
 **Telemetry.** A `cache <accessor>` span per call, `cache.read` by accessor and result,
@@ -53,8 +52,8 @@ tagged by accessor.
 
 ## Left as is
 
-- `spreadSeconds` keeps its default of half the interval. Zealot requires it; the template's default
-  is fine (Aron, 2026-10-27).
-- `unavailable` rule-reference refusals, `pruneConditionClauses` and `foldText` from the same Zealot
-  stack are not cache work. The first needs an own-tenant read; the other two belong in json-rules
+- `spreadSeconds` keeps its default of half the interval rather than being required; the
+  default is fine (Aron, 2026-10-27).
+- `unavailable` rule-reference refusals, and helpers for pruning condition clauses and
+  folding text, are not cache work. The first needs an own-tenant read; the other two belong in json-rules
   (with INFRA-042).
