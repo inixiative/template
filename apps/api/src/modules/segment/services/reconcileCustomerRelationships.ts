@@ -50,10 +50,10 @@ const recordDecision = (
   if (!matches && index !== -1) row.segmentMembers.splice(index, 1);
 };
 
-const memberKey = (segmentId: string, customerRelationshipId: string): string =>
+const membershipKey = (segmentId: string, customerRelationshipId: string): string =>
   `${segmentId}:${customerRelationshipId}`;
 
-const fetchManualMemberKeys = async (
+const fetchManualMembershipKeys = async (
   segmentIds: string[],
   customerRelationshipIds: string[],
 ): Promise<Set<string>> => {
@@ -68,7 +68,7 @@ const fetchManualMemberKeys = async (
     }),
   );
   return new Set(
-    members.map((member) => memberKey(member.segmentId, member.customerRelationshipId)),
+    members.map((member) => membershipKey(member.segmentId, member.customerRelationshipId)),
   );
 };
 
@@ -95,7 +95,7 @@ const reconcileProviderPage = async (
 ): Promise<MembershipChange[]> => {
   const lens = resolvedCustomerRelationshipLens(ownerModel, ownerId);
   const rows = await hydrateCustomerRelationships(ownerModel, ownerId, ids);
-  const manualMemberKeys = await fetchManualMemberKeys(
+  const manualMembershipKeys = await fetchManualMembershipKeys(
     ordered.map((segment) => segment.id),
     ids,
   );
@@ -109,7 +109,7 @@ const reconcileProviderPage = async (
     const matching: string[] = [];
     for (const row of rows) {
       // why: the hydrated memberships already hold what was set by hand
-      if (manualMemberKeys.has(memberKey(segment.id, row.id))) continue;
+      if (manualMembershipKeys.has(membershipKey(segment.id, row.id))) continue;
       const matches = check(rule, row) === true;
       recordDecision(row, segment, matches);
       if (matches) matching.push(row.id);

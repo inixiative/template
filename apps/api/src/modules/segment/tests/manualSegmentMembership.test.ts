@@ -12,6 +12,7 @@ import { ManualSegmentMembership, SegmentType } from '@template/db/generated/cli
 import {
   cleanupTouchedTables,
   createCustomerRelationship,
+  createOrganization,
   createOrganizationUser,
   createSegment,
   createSegmentMember,
@@ -28,6 +29,7 @@ import { applyMembershipDiff } from '#/modules/segment/services/applyMembershipD
 import { updateManualSegmentMemberships } from '#/modules/segment/services/updateManualSegmentMemberships';
 import {
   acmeEmailDomainRule,
+  membersOf,
   segmentMemberCustomerRelationshipIds,
 } from '#/modules/segment/tests/fixtures';
 import { validateSegmentConditions } from '#/modules/segment/validations/validateSegmentConditions';
@@ -35,13 +37,7 @@ import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { get, parseSuccessBody, patch } from '#tests/utils/request';
 
 const { included, excluded } = ManualSegmentMembership;
-const matchesNobody = { any: [] };
-
-const membersOf = (segmentId: string) => ({
-  field: 'segmentMembers',
-  arrayOperator: 'any',
-  condition: { field: 'segment.id', operator: Operator.equals, value: segmentId },
-});
+const matchesNobodyRule = { any: [] };
 
 describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
   let ownerFetch: ReturnType<typeof createTestApp>['fetch'];
@@ -150,7 +146,7 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
   });
 
   it('a customer can be excluded before the rule ever matches them', async () => {
-    const segment = await saveSegment(matchesNobody);
+    const segment = await saveSegment(matchesNobodyRule);
     await setByHand(segment, excluded, matching);
 
     const updated = await db.segment.update({
@@ -229,7 +225,7 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
       { manualMembership: included, customerRelationship: notMatching, planned: [] },
     ]) {
       const { entity: segment } = await createSegment(
-        { ownerModel: 'Space', conditions: matchesNobody },
+        { ownerModel: 'Space', conditions: matchesNobodyRule },
         { space },
       );
       if (manualMembership === included)
@@ -259,16 +255,6 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
         manualMembership === included ? [customerRelationship.id] : [],
       );
     }
-  });
-
-  it('a hand-picked audience is a segment whose rule matches nobody, plus the included', async () => {
-    const segment = await saveSegment(matchesNobody, SegmentType.static);
-    await setByHand(segment, included, matching, notMatching);
-
-    await enqueueJob('reconcileSegment', { segmentId: segment.id });
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual(
-      [matching.id, notMatching.id].sort(),
-    );
   });
 
   it('a rule cannot name a customer by id', () => {
@@ -315,8 +301,34 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
     expect(await listed('/excluded')).toEqual([matching.id]);
   });
 
+  it('the excluded list hides a deleted customer behind a kept relationship, as the member list does', async () => {
+    const { entity: customerOrganization } = await createOrganization();
+    const { entity: customerRelationship } = await createCustomerRelationship({
+      customerModel: 'Organization',
+      providerModel: 'Space',
+      customerOrganizationId: customerOrganization.id,
+      providerSpaceId: space.id,
+    });
+    const segment = await saveSegment(matchesNobodyRule);
+    await setByHand(segment, excluded, customerRelationship);
+    await db.organization.update({
+      where: { id: customerOrganization.id },
+      data: { deletedAt: new Date() },
+    });
+
+    const { data } = await parseSuccessBody<unknown[]>(
+      await ownerFetch(get(`/api/v1/segment/${segment.id}/segmentMembers/excluded`)),
+    );
+    expect(data).toMatchObject([
+      {
+        customerRelationshipId: customerRelationship.id,
+        customerRelationship: { customerOrganization: null },
+      },
+    ]);
+  });
+
   it('a customer cannot see, search or set that they were included by hand', async () => {
-    const segment = await saveSegment(matchesNobody);
+    const segment = await saveSegment(matchesNobodyRule);
     await setByHand(segment, included, matching);
 
     const response = await customerFetch(get('/api/v1/me/segmentMemberships'));
@@ -345,7 +357,7 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
   });
 
   it('refuses another provider’s customer and one customer named twice, writing nothing', async () => {
-    const segment = await saveSegment(matchesNobody);
+    const segment = await saveSegment(matchesNobodyRule);
     const foreign = await customerOf(acme, elsewhere);
 
     expect((await setByHand(segment, included, matching, foreign)).status).toBe(422);

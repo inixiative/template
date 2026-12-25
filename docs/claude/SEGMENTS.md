@@ -52,7 +52,7 @@ membership; changing static to dynamic schedules a fresh reconciliation.
 
 ## Members set by hand
 
-`SegmentMember.manualMembership` puts one customer in or out whatever the rule says:
+`SegmentMember.manualMembership` includes or excludes one customer whatever the rule says:
 
 | `manualMembership` | Row | Meaning |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ membership; changing static to dynamic schedules a fresh reconciliation.
 at once, in a static segment too; under a degraded rule they stay where they were. The whole batch is
 one transaction (`updateManualSegmentMemberships`).
 
-- Reconcile neither counts nor writes a row that has it: every read and write in
+- Reconcile neither counts nor writes a row where it is set: every read and write in
   `applyMembershipDiff` asks for `manualMembership: null`, checked again when the row is written, so a
   choice made while a reconcile runs still stands.
 - `segment.manualMembershipsUpdated` records who set what. Its handler publishes the customers who

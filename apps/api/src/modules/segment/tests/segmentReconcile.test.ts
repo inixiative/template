@@ -57,7 +57,7 @@ import {
   segmentMemberCustomerRelationshipIds,
 } from '#/modules/segment/tests/fixtures';
 
-const namedRule = (...users: User[]) => ({
+const customerUserNameRule = (...users: User[]) => ({
   field: 'customerUser.name',
   operator: Operator.in,
   value: users.map((user) => user.name),
@@ -226,7 +226,7 @@ describe('segment reconcile', () => {
       {
         ownerModel: ProviderModel.Space,
         type: SegmentType.static,
-        conditions: { all: [acmeEmailDomainRule, namedRule(picked)] },
+        conditions: { all: [acmeEmailDomainRule, customerUserNameRule(picked)] },
       },
       { space },
     );
@@ -237,7 +237,7 @@ describe('segment reconcile', () => {
     expect(await reconcileCustomerRelationships([pickedRelationship])).toEqual([]);
 
     const repicked = await updateSegment(segment, {
-      conditions: namedRule(picked, other),
+      conditions: customerUserNameRule(picked, other),
     });
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual(
       [pickedRelationship.id, otherRelationship.id].sort(),
@@ -257,7 +257,7 @@ describe('segment reconcile', () => {
       {
         ownerModel: ProviderModel.Space,
         type: SegmentType.static,
-        conditions: namedRule(other),
+        conditions: customerUserNameRule(other),
       },
       { space },
     );

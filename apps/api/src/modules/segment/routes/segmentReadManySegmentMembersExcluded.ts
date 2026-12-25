@@ -30,5 +30,5 @@ export const segmentReadManySegmentMembersExcludedRoute = readRoute({
   responseSchema: segmentMemberWithCustomerSchema,
   permission: 'read',
   tags: [OpenApiTags.segment, OpenApiTags.segmentMember],
-  description: 'The customers kept out of this segment by hand.',
+  description: 'The customers excluded from this segment by hand.',
 });

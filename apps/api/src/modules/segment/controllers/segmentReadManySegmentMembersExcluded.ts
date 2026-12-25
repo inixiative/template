@@ -4,6 +4,7 @@
  * @partOf feature:segment
  * @uses primitive:routeTemplates
  */
+import { indexBy } from '@template/shared/utils/indexBy';
 import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
@@ -16,14 +17,26 @@ export const segmentReadManySegmentMembersExcludedController = makeController(
     const db = c.get('db');
     const segment = contextResource<'segment'>(c);
 
-    // why: an excluded member is a deleted row, but a deleted customer is not one
-    const { data, pagination } = await db.withDeleted(() =>
+    const { data: segmentMembers, pagination } = await db.withDeleted(() =>
       paginate(c, db.segmentMember, {
         where: { segmentId: segment.id, customerRelationship: { deletedAt: null } },
-        include: { customerRelationship: { include: includeCustomer } },
       }),
     );
+    // why: only the member rows are read deleted; a deleted customer stays hidden
+    const customerRelationships = indexBy(
+      await db.customerRelationship.findMany({
+        where: { id: { in: segmentMembers.map((member) => member.customerRelationshipId) } },
+        include: includeCustomer,
+      }),
+      (customerRelationship) => customerRelationship.id,
+    );
 
-    return respond.ok(data, { pagination });
+    return respond.ok(
+      segmentMembers.flatMap((member) => {
+        const customerRelationship = customerRelationships.get(member.customerRelationshipId);
+        return customerRelationship ? [{ ...member, customerRelationship }] : [];
+      }),
+      { pagination },
+    );
   },
 );

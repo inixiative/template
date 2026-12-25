@@ -42,12 +42,12 @@ type DiffScope = {
 // why: reconcile neither counts nor writes a member set by hand
 const ruleDecidedMembersWhere = (segmentId: string) => ({ segmentId, manualMembership: null });
 
-const membershipDiff = (matchingSet: Set<string>, currentIds: Set<string>) => ({
-  toAdd: [...matchingSet].filter((id) => !currentIds.has(id)),
-  toRemove: [...currentIds].filter((id) => !matchingSet.has(id)),
+const membershipDiff = (matchingSet: Set<string>, ruleDecidedIds: Set<string>) => ({
+  toAdd: [...matchingSet].filter((id) => !ruleDecidedIds.has(id)),
+  toRemove: [...ruleDecidedIds].filter((id) => !matchingSet.has(id)),
 });
 
-const fetchCurrentMemberIds = async (
+const fetchRuleDecidedMemberIds = async (
   segmentId: string,
   signal?: AbortSignal,
 ): Promise<Set<string>> => {
@@ -102,13 +102,17 @@ const makeSegmentMemberWrites = (
   }),
 ];
 
-const warnIfMassEviction = (segmentId: string, currentSize: number, removedCount: number): void => {
+const warnIfMassEviction = (
+  segmentId: string,
+  ruleDecidedCount: number,
+  removedCount: number,
+): void => {
   if (
-    currentSize >= MASS_EVICTION_MIN_MEMBERS &&
-    removedCount / currentSize > MASS_EVICTION_RATIO
+    ruleDecidedCount >= MASS_EVICTION_MIN_MEMBERS &&
+    removedCount / ruleDecidedCount > MASS_EVICTION_RATIO
   ) {
     log.warn(
-      `reconcile evicting ${removedCount} of ${currentSize} members from segment ${segmentId}`,
+      `reconcile evicting ${removedCount} of ${ruleDecidedCount} rule-decided members from segment ${segmentId}`,
     );
   }
 };
@@ -123,12 +127,12 @@ const mergeDiffs = (diffs: MembershipDiff[]): MembershipDiff => {
   return { added, removed };
 };
 
-const fetchScopedCurrentMemberIds = async ({
+const fetchScopedRuleDecidedMemberIds = async ({
   segmentId,
   within,
   signal,
 }: Pick<DiffScope, 'segmentId' | 'within' | 'signal'>): Promise<Set<string>> => {
-  if (!within) return fetchCurrentMemberIds(segmentId, signal);
+  if (!within) return fetchRuleDecidedMemberIds(segmentId, signal);
   const rows = await db.segmentMember.findMany({
     where: { ...ruleDecidedMembersWhere(segmentId), customerRelationshipId: { in: within } },
     select: { customerRelationshipId: true },
@@ -142,10 +146,10 @@ const planMembershipWrites = async (
   within?: string[],
   signal?: AbortSignal,
 ): Promise<Array<() => Promise<MembershipDiff>>> => {
-  const currentIds = await fetchScopedCurrentMemberIds({ segmentId, within, signal });
+  const ruleDecidedIds = await fetchScopedRuleDecidedMemberIds({ segmentId, within, signal });
   if (signal?.aborted) return [];
-  const { toAdd, toRemove } = membershipDiff(matchingSet, currentIds);
-  if (!within) warnIfMassEviction(segmentId, currentIds.size, toRemove.length);
+  const { toAdd, toRemove } = membershipDiff(matchingSet, ruleDecidedIds);
+  if (!within) warnIfMassEviction(segmentId, ruleDecidedIds.size, toRemove.length);
   return makeSegmentMemberWrites(segmentId, toAdd, toRemove, signal);
 };
 

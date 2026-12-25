@@ -25,6 +25,7 @@ import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { segmentRouter } from '#/modules/segment';
 import type { segmentMemberWithCustomerSchema } from '#/modules/segment/schemas/segmentSchemas';
+import { membersOf } from '#/modules/segment/tests/fixtures';
 import { spaceRouter } from '#/modules/space';
 import { userRouter } from '#/modules/user';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
@@ -35,12 +36,6 @@ const acmeEmailDomainRule = {
   operator: Operator.endsWith,
   value: '@acme.test',
 };
-
-const membersOf = (segmentId: string) => ({
-  field: 'segmentMembers',
-  arrayOperator: 'any',
-  condition: { field: 'segment.id', operator: Operator.equals, value: segmentId },
-});
 
 type Membership = SegmentMember & { segment: Segment };
 type SegmentMemberWithCustomer = z.infer<typeof segmentMemberWithCustomerSchema>;

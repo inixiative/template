@@ -1,7 +1,7 @@
 // ============================================================================
 // SEGMENT MEMBER - One customer relationship's membership in one segment
 // ============================================================================
-// Soft-deleted: a member that leaves is tombstoned, so the entitlements
+// Soft-deleted: a removed member is tombstoned, so the entitlements
 // anchored at it and the rules naming it are degraded rather than left naming
 // a not-deleted row; it is tombstoned and revived with its segment. A member that
 // comes back is revived (the unique holds tombstones too). The member's customer
