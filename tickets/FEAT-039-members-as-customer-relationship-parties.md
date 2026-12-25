@@ -42,6 +42,30 @@ The proposal is one inquiry type, `requestCustomerRelationship`:
 - **Who resolves it:** whoever may `manage` the target party. For a member, that is the member themself (the `memberRule` reading), not the organization's admins. This answers "give their membership a customer relation": the relationship is offered to the membership, and that membership accepts.
 - **Approving it:** creates the row, through the inquiry's own approval path.
 
+## What a relationship opens
+
+Why it matters who may create one. As soon as the row exists, whoever made it:
+
+- the provider reads the customer's name and email (`/customers`, `GET /customerRelationship/:id`), and the customer reads the provider's;
+- each side's webhooks hear changes to the other's own record (`docs/claude/HOOKS.md`);
+- the provider may put the customer in segments, and either side may share files through the relationship;
+- messages of the `platform` and `activity` kinds are accepted (`acceptedKinds` default).
+
+## What is left when a party is deleted
+
+Today the two sides differ (checked 2026-12-25):
+
+| Deleted | The relationship | Its segment memberships |
+|---|---|---|
+| the customer | stays; the customer is joined as `null`, its model and id remain on the row | stay |
+| the provider | is soft-deleted with it | are deleted with it |
+
+`CASCADE_EXEMPT` (`apps/api/src/hooks/softDeleteCascade/cascadeExempt.ts`) lists the customer side only. Permanently deleting either party would remove the row, because both sides are `onDelete: Cascade`; no scheduled cleanup does that today.
+
+Aron, 2026-12-25, as a question to discuss and not a ruling:
+
+> "I suspect anything that's getting soft-deleted should also not soft-delete the customer relationship, because you might have things that are keyed onto that. It should just show that the party was soft-deleted, and something like "deleted party" maybe... because for accounting and things like that, you probably need that thing to keep being there."
+
 ## Specimen
 
 ```prisma
@@ -76,7 +100,7 @@ Where that rule lives is the one design point to settle with the specimen: a kin
 
 - **The artifact permission lists.** `ownerArtifactPermissionsQuery` gates customer-relationship shares on `isBindableOwnerModel`, so it skips member parties. It has to use the owner-keys form (`wherePolymorphicSideIsOneOf` / `injectAncestorOwnerKeys`) instead, so a member's list shows shares made through its relationships.
 - **Cache clearing.** `clearSpaceRowCaches` and the membership caches clear the new arms.
-- **Lifecycle.** Removing the member tombstones its relationships (the cascade registry), and a revived member brings them back, as for its other owned rows.
+- **Lifecycle.** Removing the member tombstones its relationships (the cascade registry), and a revived member brings them back, as for its other owned rows. This waits for open question 5: if a deleted party keeps its relationships, a removed member may have to as well.
 - **Segments.** A provider that is a member segments its own customers, so `Segment.ownerModel` follows `ProviderModel` (FEAT-021).
 
 ## Tests
@@ -91,3 +115,7 @@ Where that rule lives is the one design point to settle with the specimen: a kin
 1. Should a member's side be resolved by the member alone? Or should the organization's owners resolve it too, since they reach members' content?
 2. When both sides are the same tenant's own records (a space making its organization a customer), should approval be automatic, or should there be a plain create route as well?
 3. Should a relationship with a member end when the member leaves (recommended), or move to the person's user?
+4. How does a relationship start (Aron, 2026-12-25: "we need to have one fundamental discussion as to how you get a customer relationship")? The first decision is whether a provider may ever add a customer without that customer's yes. After that: does an act of the customer's own (signing up, buying) count as the yes, and what stands for a customer who has no account yet?
+   - **Finding each other is left to the app (Aron, 2026-12-25).** "We don't have any public user lists, really, or space lists or org lists, and so there's no way to really get in contact with them yet." And: "this is a template. We don't really know how people are going to use things, so that's why it's not really built yet. There's not an obvious answer."
+   - What exists: an inquiry can be addressed to a person by email (one with no account becomes a guest user), an organization by slug, and a space by both slugs. So someone you know of can be reached; nobody can be discovered.
+5. Does a relationship outlive both of its parties, and show the missing one as deleted? If so: may anyone still see a deleted party's name, does a permanent delete have to keep the row too, and what does deleting the relationship itself then mean?

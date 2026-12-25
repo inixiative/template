@@ -4,50 +4,39 @@
  * @partOf infrastructure:prisma
  * @uses primitive:shared
  */
-import { fieldAtPath } from '@inixiative/field-map';
-import type { ModelName } from '@template/db';
-import { prismaMap } from '@template/db/generated/prismaMap';
-import { makeError } from '#/lib/errors';
-import { nestPrismaOperatorsUnderPath } from '#/lib/prisma/searchToPrismaWhere/simpleSearch/nestPrismaOperatorsUnderPath';
+import { type LensNarrowing, toManyHop, walkLensPath } from '@inixiative/json-rules';
+import { buildNestedPath } from '#/lib/prisma/pathNotation';
 import { searchWordToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/simpleSearch/searchWordToPrismaOperators';
 import type { PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 
 export const searchTextToPrismaWheres = ({
   search,
-  searchPaths,
+  filterLens,
   searchablePaths,
-  model,
 }: {
   search?: string;
-  searchPaths?: string[];
+  filterLens: LensNarrowing;
   searchablePaths: readonly string[];
-  model: ModelName;
 }): PrismaWhere[] => {
-  const wheres: PrismaWhere[] = [];
+  if (!search?.trim()) return [];
 
-  for (const path of searchPaths ?? []) {
-    if (!searchablePaths.includes(path)) {
-      throw makeError({
-        status: 500,
-        message: `searchToPrismaWhere: searchPaths entry '${path}' is not a searchable path of the ${model} lens.`,
+  const searchedFields = searchablePaths.flatMap((path) => {
+    const { hops } = walkLensPath(filterLens, path);
+    const field = hops.at(-1)?.entry;
+    return field && !toManyHop(hops.slice(0, -1)) ? [{ path, field }] : [];
+  });
+
+  // Split on whitespace so "Phil Smith" matches a row where one field contains "Phil" and another
+  // contains "Smith" — the whole string is rarely in one column. Each word ORs across the fields;
+  // words AND together.
+  return search
+    .trim()
+    .split(/\s+/)
+    .flatMap((word) => {
+      const wordWheres = searchedFields.flatMap(({ path, field }) => {
+        const prismaOperators = searchWordToPrismaOperators(field, word);
+        return prismaOperators ? [buildNestedPath(path, prismaOperators)] : [];
       });
-    }
-  }
-  const searchedPaths = searchPaths ?? searchablePaths;
-
-  if (search?.trim() && searchedPaths.length) {
-    // Split on whitespace so "Phil Smith" matches a row where one field contains "Phil" and another
-    // contains "Smith" — the whole string is rarely in one column. Each word ORs across the fields;
-    // words AND together.
-    for (const word of search.trim().split(/\s+/)) {
-      const wordWheres = searchedPaths.flatMap((path) => {
-        const field = fieldAtPath(prismaMap, model, path);
-        const prismaOperators = field && searchWordToPrismaOperators(field, word);
-        return prismaOperators ? [nestPrismaOperatorsUnderPath(model, path, prismaOperators)] : [];
-      });
-      if (wordWheres.length) wheres.push({ OR: wordWheres });
-    }
-  }
-
-  return wheres;
+      return wordWheres.length ? [{ OR: wordWheres }] : [];
+    });
 };

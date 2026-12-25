@@ -80,9 +80,52 @@ describe('SearchableSelect', () => {
     const search = await openPopover();
     fireEvent.change(search, { target: { value: 'gra' } });
 
-    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
     await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
     expect(onSearch).toHaveBeenLastCalledWith('gra');
+    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+  });
+
+  test('offers nothing to pick until the typed search is requested', async () => {
+    const onChange = mock((_value: string) => {});
+    const Remote = () => {
+      const [search, setSearch] = useState('');
+      return (
+        <Harness
+          options={people.filter(({ label }) => label.toLowerCase().includes(search))}
+          onSearch={setSearch}
+          onChange={onChange}
+        />
+      );
+    };
+    render(<Remote />);
+    const search = await openPopover();
+    fireEvent.change(search, { target: { value: 'gra' } });
+    await waitFor(() => screen.getByText('Searching…'));
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    await waitFor(() => screen.getByText('Grace Hopper'));
+    expect(screen.queryByText('Ada Lovelace')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('shows the status under the options, and in place of the empty text', async () => {
+    const page = (options: typeof people) => (
+      <SearchableSelect
+        aria-label="Person"
+        options={options}
+        value=""
+        onChange={() => {}}
+        statusText="Showing 3 of 143"
+      />
+    );
+    const { rerender } = render(page(people));
+    await openPopover();
+    expect(screen.getByText('Showing 3 of 143')).toBeTruthy();
+    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+
+    rerender(page([]));
+    expect(screen.getByText('Showing 3 of 143')).toBeTruthy();
+    expect(screen.queryByText('No results found.')).toBeNull();
   });
 
   test('keeps the selected label when server results no longer include it', async () => {
