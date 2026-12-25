@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, type Mock, spyOn } from 'bun:test';
 import { db, redisPublisher } from '@template/db';
-import type { User } from '@template/db/generated/client/client';
+import type { OrganizationUser, User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
   createOrganizationUser,
@@ -53,23 +53,29 @@ describe('memberList hook', () => {
     await cleanupTouchedTables(db);
   });
 
-  const expectRefetches = (expected: ReturnType<typeof refetchOf>[]) => {
-    const refetches = publish.mock.calls
+  const publishedRefetches = () =>
+    publish.mock.calls
       .map(([, message]) => JSON.parse(String(message)))
       .filter(({ event }) => event?.action === 'refetch');
+
+  const expectRefetches = (expected: ReturnType<typeof refetchOf>[]) => {
+    const refetches = publishedRefetches();
     expect(refetches).toHaveLength(expected.length);
     expect(refetches).toEqual(expect.arrayContaining(expected));
   };
 
-  const refetchesOf = (membership: Membership) => [
-    organizationRefetch(membership.organizationUser.organizationId),
+  const refetchesOfMembership = (membership: Membership) => [
+    organizationRefetch(membership.organization.id),
     spaceRefetch(membership.spaceUser.spaceId),
   ];
+
+  const joinSpaceHere = ({ organizationId, userId }: OrganizationUser) =>
+    createSpaceUser({ organizationId, spaceId: here.spaceUser.spaceId, userId });
 
   const readOwnOrganization = () =>
     entitlementInputFor(
       'db:Organization',
-      ['db:Organization', here.organizationUser.organizationId, 'organization'],
+      ['db:Organization', here.organization.id, 'organization'],
       ['read'],
     );
 
@@ -79,18 +85,9 @@ describe('memberList hook', () => {
   });
 
   it('a new space member refetches the member list of their space', async () => {
-    const { entity: added, context } = await createOrganizationUser(
-      {},
-      { organization: here.organization },
-    );
+    const { entity: added } = await createOrganizationUser({}, { organization: here.organization });
     publish.mockClear();
-    await db.spaceUser.create({
-      data: {
-        organizationId: added.organizationId,
-        spaceId: here.spaceUser.spaceId,
-        userId: context.user.id,
-      },
-    });
+    await joinSpaceHere(added);
     expectRefetches([spaceRefetch(here.spaceUser.spaceId)]);
   });
 
@@ -99,7 +96,7 @@ describe('memberList hook', () => {
       where: { id: here.organizationUser.id },
       data: { role: 'admin' },
     });
-    expectRefetches([organizationRefetch(here.organizationUser.organizationId)]);
+    expectRefetches([organizationRefetch(here.organization.id)]);
   });
 
   it('a space role change refetches that space only', async () => {
@@ -120,14 +117,14 @@ describe('memberList hook', () => {
       where: { id: here.organizationUser.id },
       data: { deletedAt: new Date() },
     });
-    expectRefetches(refetchesOf(here));
+    expectRefetches(refetchesOfMembership(here));
   });
 
   it("an organization member's new entitlement refetches that organization only", async () => {
     await storeEntitlements({ model: 'OrganizationUser', row: here.organizationUser }, [
       readOwnOrganization(),
     ]);
-    expectRefetches([organizationRefetch(here.organizationUser.organizationId)]);
+    expectRefetches([organizationRefetch(here.organization.id)]);
   });
 
   it("a space member's new entitlement refetches that space only", async () => {
@@ -144,7 +141,7 @@ describe('memberList hook', () => {
 
   it("a user's new name refetches every organization and space they belong to", async () => {
     await db.user.update({ where: { id: user.id }, data: { name: 'New Name' } });
-    expectRefetches([...refetchesOf(here), ...refetchesOf(elsewhere)]);
+    expectRefetches([...refetchesOfMembership(here), ...refetchesOfMembership(elsewhere)]);
   });
 
   it('a user edited while deleted rows are visible refetches nothing they left', async () => {
@@ -156,15 +153,32 @@ describe('memberList hook', () => {
     await db.withDeleted(() =>
       db.user.update({ where: { id: user.id }, data: { name: 'New Name' } }),
     );
-    expectRefetches(refetchesOf(here));
+    expectRefetches(refetchesOfMembership(here));
   });
 
   it('a transferred space refetches its list though every member stays', async () => {
     await transferSpace({
       spaceId: here.spaceUser.spaceId,
-      organizationId: elsewhere.organizationUser.organizationId,
+      organizationId: elsewhere.organization.id,
     });
     expectRefetches([spaceRefetch(here.spaceUser.spaceId)]);
+  });
+
+  it('a transfer that drops a member refetches the space once', async () => {
+    const { entity: dropped } = await createOrganizationUser(
+      {},
+      { organization: here.organization },
+    );
+    await joinSpaceHere(dropped);
+    publish.mockClear();
+    await transferSpace({
+      spaceId: here.spaceUser.spaceId,
+      organizationId: elsewhere.organization.id,
+    });
+    const refetch = spaceRefetch(here.spaceUser.spaceId);
+    expect(publishedRefetches().filter(({ target }) => target === refetch.target)).toEqual([
+      refetch,
+    ]);
   });
 
   it('a sign-in and a save that changes nothing refetch nothing', async () => {
@@ -198,6 +212,6 @@ describe('memberList hook', () => {
     expectRefetches([]);
 
     await db.txn(changeMember);
-    expectRefetches([...refetchesOf(here), ...refetchesOf(elsewhere)]);
+    expectRefetches([...refetchesOfMembership(here), ...refetchesOfMembership(elsewhere)]);
   });
 });

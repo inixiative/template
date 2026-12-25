@@ -63,7 +63,5 @@ export const transferSpace = async ({
     await clearSpaceRowCaches(spaceId, organizationId);
     const moved = await db.space.update({ where: { id: spaceId }, data: { organizationId, slug } });
     await emitAppEvent('space.updated', { space: moved });
-    // why: the move re-keys the staying members by ON UPDATE CASCADE, which the memberList hook never sees.
-    await emitAppEvent('space.membersChanged', { spaceId });
     return moved;
   });

@@ -154,8 +154,8 @@ entitlements, or a member's own user record, in every organization and space the
 writes are spread over many routes and jobs, so a database hook
 (`apps/api/src/hooks/memberList/hook.ts`) emits `organization.membersChanged` or
 `space.membersChanged`, once per list after commit; a sign-in (`NOOP_FIELDS`) emits nothing. A space
-transfer re-keys its members by `ON UPDATE CASCADE`, which no hook sees, so `transferSpace` emits
-`space.membersChanged` itself.
+transfer re-keys its members by `ON UPDATE CASCADE`, which no hook sees, so the hook watches the
+space's own `organizationId` for it.
 A channel marked `me` in `WS_CHANNELS` is subscribed through `/me` and filed under the
 subscriber's user (`meChannel(channel, userId)`), so publishers send it to one user by id.
 

@@ -79,6 +79,13 @@ const collectChangedMemberEntitlements = async (options: HookOptions) => {
   }
 };
 
+// why: a space's organization reaches its members' rows by ON UPDATE CASCADE, which no hook sees.
+const collectTransferredSpaces = async (options: HookOptions) => {
+  for (const { previous, result } of changedPairs(options))
+    if (previous && result && previous.organizationId !== result.organizationId)
+      collectChange({ spaceId: result.id });
+};
+
 const collectChangedUsers = async (options: HookOptions) => {
   for (const row of changedRows(options)) collectChange({ userId: row.id as string });
 };
@@ -104,6 +111,13 @@ export const registerMemberListHook = () => {
     HookTiming.after,
     WRITE_ACTIONS,
     collectChangedMemberEntitlements,
+  );
+  registerDbHook(
+    'memberList:space',
+    'Space',
+    HookTiming.after,
+    UPDATE_AND_UPSERT_ACTIONS,
+    collectTransferredSpaces,
   );
   registerDbHook(
     'memberList:user',
