@@ -12,7 +12,7 @@ import { useConfirmation } from '@template/ui/hooks/useConfirmation';
 import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { clickModalBackdrop } from '@template/ui/test/clickModalBackdrop';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
 afterEach(cleanup);
 
@@ -222,24 +222,56 @@ const Asker = ({ onAnswer }: { onAnswer: (isConfirmed: boolean) => void }) => {
   );
 };
 
+const LeavablePage = ({
+  onAnswer,
+  children,
+}: {
+  onAnswer: (isConfirmed: boolean) => void;
+  children?: ReactNode;
+}) => {
+  const [hasLeft, setHasLeft] = useState(false);
+  return (
+    <>
+      <ConfirmationModal />
+      {!hasLeft && <Asker onAnswer={onAnswer} />}
+      {children}
+      <button type="button" onClick={() => setHasLeft(true)}>
+        Leave
+      </button>
+    </>
+  );
+};
+
 test('a confirmation goes away with what asked it, and counts as no', async () => {
   const onAnswer = mock((_isConfirmed: boolean) => {});
-  const LeavablePage = () => {
-    const [hasLeft, setHasLeft] = useState(false);
-    return (
-      <>
-        <ConfirmationModal />
-        {!hasLeft && <Asker onAnswer={onAnswer} />}
-        <button type="button" onClick={() => setHasLeft(true)}>
-          Leave
-        </button>
-      </>
-    );
-  };
-  render(<LeavablePage />);
+  render(<LeavablePage onAnswer={onAnswer} />);
   clickDelete();
   await screen.findByRole('alertdialog');
   fireEvent.click(screen.getByText('Leave'));
   await waitForNoConfirmation();
   await waitFor(() => expect(onAnswer.mock.calls).toEqual([[false]]));
+});
+
+test('a confirmation stays when something that asked before it leaves', async () => {
+  const onAnswer = mock((_isConfirmed: boolean) => {});
+  const onArchive = mock(() => {});
+  render(
+    <LeavablePage onAnswer={onAnswer}>
+      <Button
+        onClick={onArchive}
+        confirmation={<Confirmation title="Archive?" description="" confirmLabel="Yes" />}
+      >
+        Archive
+      </Button>
+    </LeavablePage>,
+  );
+  clickDelete();
+  await screen.findByRole('alertdialog', { name: 'Delete Old token?' });
+  fireEvent.click(screen.getByText('Archive'));
+  await screen.findByRole('alertdialog', { name: 'Archive?' });
+  expect(onAnswer.mock.calls).toEqual([[false]]);
+
+  fireEvent.click(screen.getByText('Leave'));
+  await answerConfirmation('Yes');
+  await waitFor(() => expect(onArchive).toHaveBeenCalledTimes(1));
 });

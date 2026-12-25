@@ -48,18 +48,18 @@ describe('ui slice', () => {
   });
 
   describe('confirm', () => {
-    it('waits for the answer and then puts the question away', async () => {
+    it('waits for the answer and then puts the confirmation away', async () => {
       const { confirm, answerConfirmation } = store.getState().ui;
-      const question = createElement('p', null, 'Delete it?');
-      const answer = confirm(question);
-      expect(store.getState().ui.confirmation?.question).toBe(question);
+      const confirmation = createElement('p', null, 'Delete it?');
+      const answer = confirm(confirmation);
+      expect(store.getState().ui.pendingConfirmation?.confirmation).toBe(confirmation);
 
       answerConfirmation(true);
       expect(await answer).toBe(true);
-      expect(store.getState().ui.confirmation).toBeNull();
+      expect(store.getState().ui.pendingConfirmation).toBeNull();
     });
 
-    it('answers no to a question that another one replaces', async () => {
+    it('answers no to a confirmation that another one replaces', async () => {
       const { confirm, answerConfirmation } = store.getState().ui;
       const first = confirm(createElement('p', null, 'First?'));
       const second = confirm(createElement('p', null, 'Second?'));

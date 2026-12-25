@@ -14,15 +14,16 @@ export const useConfirmation = () => {
   // why: a confirmation must not outlive the page that asked, or "Delete" still works after going back.
   useEffect(
     () => () => {
-      const { confirmation, answerConfirmation } = useAppStore.getState().ui;
-      if (confirmation && confirmation === ownConfirmationRef.current) answerConfirmation(false);
+      const { pendingConfirmation, answerConfirmation } = useAppStore.getState().ui;
+      if (pendingConfirmation && pendingConfirmation === ownConfirmationRef.current)
+        answerConfirmation(false);
     },
     [],
   );
 
-  const confirm = useCallback((question: ReactElement) => {
-    const answer = useAppStore.getState().ui.confirm(question);
-    ownConfirmationRef.current = useAppStore.getState().ui.confirmation;
+  const confirm = useCallback((confirmation: ReactElement) => {
+    const answer = useAppStore.getState().ui.confirm(confirmation);
+    ownConfirmationRef.current = useAppStore.getState().ui.pendingConfirmation;
     return answer;
   }, []);
 

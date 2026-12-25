@@ -8,6 +8,7 @@ import { useAppStore } from '@template/ui/store';
 import { Fragment } from 'react';
 
 export const ConfirmationModal = () => {
-  const confirmation = useAppStore((state) => state.ui.confirmation);
-  return confirmation && <Fragment key={confirmation.askedAt}>{confirmation.question}</Fragment>;
+  const pendingConfirmation = useAppStore((state) => state.ui.pendingConfirmation);
+  if (!pendingConfirmation) return null;
+  return <Fragment key={pendingConfirmation.askedAt}>{pendingConfirmation.confirmation}</Fragment>;
 };

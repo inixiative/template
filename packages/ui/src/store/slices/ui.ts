@@ -16,26 +16,29 @@ export const createUISlice: StateCreator<AppStore, [], [], UISlice> = (set, get)
     shortName: import.meta.env.VITE_APP_SHORT_NAME || 'Template',
     logo: import.meta.env.VITE_APP_LOGO_URL || '',
     description: import.meta.env.VITE_APP_DESCRIPTION || 'TanStack Router + React Aria + Tailwind',
-    confirmation: null,
+    pendingConfirmation: null,
 
     setTheme: (theme) =>
       set((state) => ({
         ui: { ...state.ui, theme },
       })),
 
-    confirm: (question) => {
+    confirm: (confirmation) => {
       get().ui.answerConfirmation(false);
       return new Promise((answer) =>
         set((state) => ({
-          ui: { ...state.ui, confirmation: { question, askedAt: performance.now(), answer } },
+          ui: {
+            ...state.ui,
+            pendingConfirmation: { confirmation, askedAt: performance.now(), answer },
+          },
         })),
       );
     },
 
     answerConfirmation: (isConfirmed) => {
-      get().ui.confirmation?.answer(isConfirmed);
+      get().ui.pendingConfirmation?.answer(isConfirmed);
       set((state) => ({
-        ui: { ...state.ui, confirmation: null },
+        ui: { ...state.ui, pendingConfirmation: null },
       }));
     },
   },

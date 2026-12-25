@@ -7,7 +7,7 @@
 import type { ReactElement } from 'react';
 
 export type PendingConfirmation = {
-  question: ReactElement;
+  confirmation: ReactElement;
   askedAt: number;
   answer: (isConfirmed: boolean) => void;
 };
@@ -22,9 +22,9 @@ export type UISlice = {
     shortName: string;
     logo: string;
     description: string;
-    confirmation: PendingConfirmation | null;
+    pendingConfirmation: PendingConfirmation | null;
     setTheme: (theme: Theme) => void;
-    confirm: (question: ReactElement) => Promise<boolean>;
+    confirm: (confirmation: ReactElement) => Promise<boolean>;
     answerConfirmation: (isConfirmed: boolean) => void;
   };
 };
