@@ -199,8 +199,8 @@ const paginatedWebhooks = usePaginatedData(webhookContextQueries(context).readMa
 
 - `pagination` is undefined while the whole list is in view at 20 rows a page, so a short list shows no controls. They stay when the user picks a larger page, so the choice can be undone.
 - The current rows stay until the next page arrives. They are never carried over to another list, such as the next organization's or another search.
-- A different list starts on page 1, and a page that no longer exists (its last row was removed) becomes the last one that does.
-- The page is kept in `history.state`, so going back returns to it. It is not in the URL unless asked: one page can hold several lists.
+- A list opened for the first time starts on page 1, and a page that no longer exists (its last row was removed) becomes the last one that does.
+- The page is kept in `history.state`, so returning to a list opens the page it was left on. It is not in the URL unless asked: one page can hold several lists.
 - Optimistic targets and invalidation keep using the list's own `queryKey`, without a page.
 
 Search, filters and sorting go into the same query. `config` says which fields the search covers:
@@ -214,8 +214,9 @@ const organizations = usePaginatedData(
     shareableUrl: true,   // ?page=3&search=acme in URL
   },
 );
+const searchFor = useDebouncedCallback(organizations.setSearch, 300);
 
-<Input value={organizations.search} onChange={(event) => organizations.setSearch(event.target.value)} />
+<Input defaultValue={organizations.search} onChange={(event) => searchFor(event.target.value)} />
 <Skeleton query={organizations.query}>
   {(page) => <Table … pagination={organizations.pagination} {...organizations.layoutProps} />}
 </Skeleton>
@@ -259,7 +260,6 @@ Returns the filter state plus `data`, `pageCount`, `total`, `isLoading`, `isErro
   onPageChange={setPage}
   totalRecords={200}
   pageSize={20}
-  pageSizeOptions={[10, 20, 50, 100]}
   onPageSizeChange={setPageSize}
 />
 ```

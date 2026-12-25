@@ -17,13 +17,12 @@ import {
   writeToHistoryState,
   writeToHistoryStateAndUrl,
 } from '@template/ui/lib/dataStatePersistence';
-import { listHashOf } from '@template/ui/lib/listHashOf';
+import { type ListRequest, listHashOf } from '@template/ui/lib/listHashOf';
 import type { QuerySlot } from '@template/ui/lib/makeContextQueries';
 import type { ListQueryCapabilities } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type ListPage = { data?: unknown[]; pagination?: PaginateResponse };
-type ListRequest = { query?: Record<string, unknown> };
 
 export type UsePaginatedDataOptions = {
   config?: ListQueryCapabilities;
@@ -34,7 +33,6 @@ export type UsePaginatedDataOptions = {
 };
 
 const DEBOUNCE_MS = 300;
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 export const usePaginatedData = <TListPage extends ListPage>(
   { queryKey, queryFn }: QuerySlot<TListPage>,
@@ -56,7 +54,7 @@ export const usePaginatedData = <TListPage extends ListPage>(
   const [pagedListHash, setPagedListHash] = useState(listHash);
   if (listHash !== pagedListHash) {
     setPagedListHash(listHash);
-    setPage(1);
+    setPage(initialListPageState(stateKey, false).page ?? 1);
   }
 
   const initialOrderBy = initialState.orderBy
@@ -76,7 +74,6 @@ export const usePaginatedData = <TListPage extends ListPage>(
     enabled: scrollRestore,
   });
 
-  // Persist state to history.state (and optionally URL) on changes.
   const currentState = useMemo(
     () => ({
       page,
@@ -87,9 +84,6 @@ export const usePaginatedData = <TListPage extends ListPage>(
     [page, pageSize, dataFilters.search, dataFilters.orderBy],
   );
 
-  // Debounced write of page/search/sort to history.state (and optionally URL) whenever any persisted
-  // field changes. currentState is the dep so the debounce restarts on every change; stateKey is a dep
-  // so another list writes to its own slot.
   const writeState = useDebouncedCallback(
     (key: string, state: typeof currentState, toUrl: boolean) => {
       if (toUrl) return writeToHistoryStateAndUrl(key, state);
@@ -140,7 +134,6 @@ export const usePaginatedData = <TListPage extends ListPage>(
           onPageChange: setPage,
           totalRecords: total,
           pageSize,
-          pageSizeOptions: PAGE_SIZE_OPTIONS,
           onPageSizeChange: setPageSize,
         }
       : undefined;
