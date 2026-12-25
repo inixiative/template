@@ -274,7 +274,7 @@ An option may carry an `icon` (text, such as an emoji, drawn before the label) a
 const [search, setSearch] = useState('');
 const contactsQuery = {
   queryKey: adminContactReadManyQueryKey({ query: { search } }),
-  queryFn: apiQuery((opts) => adminContactReadMany({ ...opts, query: { search } })),
+  queryFn: apiQuery(adminContactReadMany<true>),
 };
 const contacts = useLoadedData(contactsQuery);
 
