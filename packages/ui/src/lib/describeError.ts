@@ -28,7 +28,8 @@ export const describeError = (error: unknown, friendly?: string): DescribedError
   const message = rawMessage(error);
   if (friendly) return { message: friendly, detail: message === friendly ? undefined : message };
   return {
-    message: message || 'Request failed',
+    // why: an API error that is plain text is a proxy's error page, not words for a person
+    message: (typeof error !== 'string' && message) || 'Request failed',
     detail: error instanceof Error ? error.stack : undefined,
   };
 };
