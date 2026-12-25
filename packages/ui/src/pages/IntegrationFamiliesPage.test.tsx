@@ -78,6 +78,7 @@ test('opening the second family with the same key navigates to its own ID', asyn
 test('the chosen family appears after creation', async () => {
   const actor = await buildActor();
   const rows: MeReadManyIntegrationFamiliesResponse['data'] = [];
+  let isNameTaken = true;
   await withPage(
     <IntegrationFamiliesPage />,
     {
@@ -87,6 +88,9 @@ test('the chosen family appears after creation', async () => {
         'GET /api/v1/me/integrationFamilies': makeFamilyListHandler(rows),
         'POST /api/v1/me/integrationFamilies': async (request) => {
           expect(await request.json()).toEqual({ key: 'github', name: 'Acme org' });
+          if (isNameTaken) {
+            return Response.json({ message: 'That name is taken' }, { status: 409 });
+          }
           rows.push(await family(actor.me.id, 'Acme org'));
           return jsonResponse<MeCreateIntegrationFamilyResponse>({ data: rows[0] }, 201);
         },
@@ -98,6 +102,9 @@ test('the chosen family appears after creation', async () => {
       const button = screen.getByRole('button', { name: 'Set up family' });
       expect(button.hasAttribute('disabled')).toBe(true);
       fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Acme org' } });
+      fireEvent.click(button);
+      expect((await screen.findByRole('alert')).textContent).toBe('That name is taken');
+      isNameTaken = false;
       fireEvent.click(button);
       await screen.findByText('Acme org (GitHub)');
       expect(rows).toHaveLength(1);

@@ -64,7 +64,7 @@ unless overridden.
 | `ZodError` (request validation included) | 422 with `fieldErrors` (`respond422`) |
 | `ResponseValidationError` | 500 (response failed its own schema) |
 | `Prisma.PrismaClientValidationError` | 400 "Invalid query parameters" |
-| `Prisma P2002` (`isUniqueConstraintError`) | 409 "Resource already exists: …" |
+| `Prisma P2002` (`isUniqueConstraintError`) | 409 "A matching <model> already exists" |
 | `Prisma P2034` (`isWriteConflictError`) | 409 "Write conflict" (deadlock or serialization victim, rolled back whole) |
 | `FindForUpdateLockTimeoutError` (`@template/db`, from upserting `db.findForUpdate` past its `waitMs`) | 409 "Another request is writing this record; please retry" |
 | `LockLostError` (`@template/db`, from `lock.assertHeld()`) | 409 "Lost the lock guarding this write; please retry" |
@@ -92,9 +92,8 @@ with "Try again" in the `Skeleton` that asked for it
 `guidance` into words and a button with `describeGuidance` (`packages/ui/src/lib/describeGuidance.ts`). Only a crash outside every
 `Skeleton` replaces the page, with `RouteError` (`packages/ui/src/components/utility/ErrorBoundary.tsx`):
 in the `ErrorBoundary` of the `_authenticated`, `_public` and `_fullscreen` layouts, which keeps the
-layout and clears when the URL changes, or as the `errorComponent` of those routes and the root. Pass
-`RouteError` itself (`errorComponent: RouteError`), so its "Try again" gets the router's `reset`; it also
-runs the route's `beforeLoad` and `loader` again.
+layout and clears when the URL changes, or as the `errorComponent` of those routes and the root. Its
+"Try again" draws the page again and reruns the routes' `beforeLoad` and `loader`.
 
 Every error shown in words goes through `describeError` (`packages/ui/src/lib/describeError.ts`), which
 puts `fieldErrors` before the general `message`. An API error is the envelope itself, a plain object, so

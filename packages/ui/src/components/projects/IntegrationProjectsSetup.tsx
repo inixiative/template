@@ -113,7 +113,7 @@ export const IntegrationProjectsSetup = ({
       setNotice('Projects saved.');
       onComplete?.();
     } catch (error) {
-      setErrorMessage(describeError(error, 'Failed to save projects.').message);
+      setErrorMessage(describeError(error).message);
     } finally {
       if (mutated) {
         await queryClient.invalidateQueries({
@@ -138,7 +138,7 @@ export const IntegrationProjectsSetup = ({
       setAssignments({});
       setNotice('Resources refreshed.');
     } catch (error) {
-      setErrorMessage(describeError(error, 'Failed to refresh resources.').message);
+      setErrorMessage(describeError(error).message);
     } finally {
       setPending(false);
     }

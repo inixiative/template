@@ -10,9 +10,10 @@ import type { ComponentProps, ReactNode } from 'react';
 
 export const RouteError = ({ reset, ...props }: ComponentProps<typeof ErrorCard>) => {
   const router = useRouter();
-  const handleTryAgain = () => {
+  const handleTryAgain = async () => {
+    // why: redrawing before the routes have reloaded throws the old error again, and nothing clears it.
+    await router.invalidate();
     reset?.();
-    void router.invalidate();
   };
   return (
     <div className="p-8">
