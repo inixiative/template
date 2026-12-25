@@ -178,7 +178,7 @@ export const schemaMap: SchemaMap = {
         ...omit(integrationAdministering, ['delegateFull']),
         operate: { any: ownerAccessOperateBranches() },
         read: { any: ownerAccessReadBranches() },
-        // Linked integrations name people, and anyone at all reads a public project.
+        // why: linked integrations name people, and anyone at all reads a public project.
         readIntegrations: {
           all: [
             'read',
