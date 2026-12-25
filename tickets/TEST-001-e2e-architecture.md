@@ -68,15 +68,15 @@ export const pages = {
     dashboard: '/',
     login: '/login',
     projectEdit: (uuid: string) => `/projects/${uuid}/edit`,
-    community: '/community/members',
-    rewards: '/rewards',
+    members: '/members',
+    settings: '/settings',
   },
   portal: {
     home: '/',
     projects: '/projects',
     project: (id: string) => `/projects/${id}`,
     profile: '/profile',
-    rewards: '/rewards',
+    settings: '/settings',
   },
 } as const;
 ```

@@ -39,7 +39,7 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
 ## Explicitly out of scope (separate follow-ups)
 
 - **Delete local `walkConditionTree` (`packages/email/src/rules/walkConditionTree.ts`):** `@inixiative/json-rules` already owns `src/traverse.ts` (`visitCondition` / `mapCondition`, `VERBS.md` forbids descent elsewhere). Export `visitCondition` from `@inixiative/json-rules`, publish through the release train, then delete `walkConditionTree.ts` in its own small PR.
-- **Dropped-email alerting:** alert rules live in each app's monitoring provider; `template`'s `deliverEmailMessage.ts` already records `suppressed` / `undeliverable` / `failed` with `reasonCode`. Handle as a separate observability call.
+- **Dropped-email alerting:** `template`'s `deliverEmailMessage.ts` already records `suppressed` / `undeliverable` / `failed` with `reasonCode`. Handle the alert as a separate observability call.
 - **AI email authoring:** tracked in [COMM-019](./COMM-019-ai-email-authoring.md) (`template` stays zero-LLM for now).
 - **Scheduled-send digest fill rules:** tracked in [COMM-018](./COMM-018-scheduled-send-digest-fill-rules.md).
 

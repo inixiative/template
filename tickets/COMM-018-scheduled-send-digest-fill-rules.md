@@ -12,9 +12,9 @@ Scheduled digest emails (e.g., weekly activity digests) carry dynamic repeating 
 
 ## Shape to evaluate
 
-- **Scheduled-send list fill rules:** each repeating list slot in a scheduled email declares a fill rule (a `@inixiative/json-rules` condition over the list's model, plus sort/order and a "Use default" fallback) evaluated when occurrences are minted (`mintScheduledOccurrences` / `fillOccurrencePicks`).
+- **Scheduled-send list fill rules:** each repeating list slot in a scheduled email declares a fill rule (a `@inixiative/json-rules` condition over the list's model, plus sort/order and a "Use default" fallback) evaluated when occurrences are minted.
 - **List fill editor:** UI controls on the email editor to edit each list slot's rule, sort order, and default reset.
-- **Preview picks:** before a scheduled send is minted, preview endpoints return read-only sample picks showing what the upcoming send would carry (`previewOccurrencePicks`).
+- **Preview picks:** before a scheduled send is minted, preview endpoints return read-only sample picks showing what the upcoming send would carry.
 - **Source references & delete gating:** declared list sources write `RuleReference` edges so deleting a referenced record is gated or surfaced as a degraded rule, matching segment and email condition references.
 
 ## Open for template

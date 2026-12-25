@@ -54,6 +54,6 @@ tagged by accessor.
 
 - `spreadSeconds` keeps its default of half the interval rather than being required; the
   default is fine (Aron, 2026-10-27).
-- `unavailable` rule-reference refusals, `pruneConditionClauses` and `foldText` are
-  not cache work. The first needs an own-tenant read; the other two belong in json-rules
+- `unavailable` rule-reference refusals, and helpers for pruning condition clauses and
+  folding text, are not cache work. The first needs an own-tenant read; the other two belong in json-rules
   (with INFRA-042).

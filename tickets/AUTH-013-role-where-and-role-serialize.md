@@ -6,7 +6,7 @@
 
 A tenant's inquiry list shows everything on that tenant's channel to anyone who can `manage` it. Seeing is not resolving: `resolve` is a per-type level (`INQUIRY_TYPES`, `packages/permissions/src/rebac/inquiryTypes.ts`), so an admin can be shown a row only an owner may answer. Today the list neither filters those rows out nor marks them.
 
-Aron, 2026-11-16: "We've said that admins can see inquiries for spaces and orgs, right? That's the tenant level. That doesn't mean they can respond to all of them… They'd be able to see them, but it would show that this is above your pay grade, or we could filter it out based on your role." And: "[…] role where […]. Might be something we want to bring over… role where and role serialize." And: "The inquiry permissions right now are this object, and we need to build a reflection of that into the layer based on your role. It's doable, but I don't think it's high priority."
+Aron, 2026-11-16: "We've said that admins can see inquiries for spaces and orgs, right? That's the tenant level. That doesn't mean they can respond to all of them… They'd be able to see them, but it would show that this is above your pay grade, or we could filter it out based on your role." And: "[…] we have role where in place. Might be something we want to bring over… role where and role serialize." And: "The inquiry permissions right now are this object, and we need to build a reflection of that into the layer based on your role. It's doable, but I don't think it's high priority."
 
 ## Direction
 

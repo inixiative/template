@@ -72,9 +72,9 @@ Template does not forbid new `why:` lines, and the gloss setup block in `CLAUDE.
      lets the dagger reattach to the next statement, such as a `.use(...)` call).
    - `fail/section-without-dagger` and `pass/clean`.
    Why: a gloss job can report success on every run while running nothing.
-   `node_modules/.bin/gloss` is a symlink, the CLI's `invokedAsBin()` compared the unresolved path to
-   its own module path, `main()` never ran and the process exited 0. 82 violations reached main behind
-   a green check. Gloss now resolves both sides with `realpathSync` (`src/cli.ts`), but a gate with no
+   `node_modules/.bin/gloss` is a symlink; when the CLI's `invokedAsBin()` compared the unresolved path
+   to its own module path, `main()` never ran, the process exited 0, and violations merged behind a
+   green check. Gloss now resolves both sides with `realpathSync` (`src/cli.ts`), but a gate with no
    negative test can go vacuous again on any version bump. The fail fixtures run on every `check`, so
    "clean" and "ran nothing" can no longer look the same.
 7. **Docs.** The CLAUDE.md gloss block (template's `why:` rule, "never delete a gloss section or a

@@ -102,7 +102,7 @@ Editing a component at a **parent tenancy** is not reachable from template editi
 
 ## Save and read capabilities still to build (2026-07-13)
 
-Template is **ahead** on the decomposer itself (PR #74 built `decompose.ts` + the declarative bindings registry). These two are engine capabilities template's save/read path still lacks — they sit *on top of* decompose and do not redo it.
+The decomposer itself is built (PR #74: `decompose.ts` + the declarative bindings registry). These two are engine capabilities the save/read path still lacks — they sit *on top of* decompose and do not redo it.
 
 ### `saveScopedRow` — `onConflict: 'reject' | 'upsert'` + derive `componentSlugs` at save
 

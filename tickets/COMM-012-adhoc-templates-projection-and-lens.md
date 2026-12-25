@@ -130,5 +130,5 @@ remove-override, revert-to-default.
 ## Related
 
 COMM-009 (slots), COMM-010 (governance + each-loops: the lens-on-row and builder-surface rulings),
-COMM-011 (multi-lens, parked). The row keeps one `lens` column, not the same shape split
-across separate `ruleContext` and `slotLenses` columns.
+COMM-011 (multi-lens, parked). The row keeps one `lens` column rather than splitting
+the same shape across two.

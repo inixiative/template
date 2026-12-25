@@ -60,7 +60,6 @@ Check `deliverEmail` against this: confirm its `sending` claim is row-state only
 ## Not to build
 
 - `settledByJobId` / same-job re-drive / claim-window comparison.
-- `envNumber`.
 - A separate delivery queue and virtual-time priority.
 
 ## Exit criteria

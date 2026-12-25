@@ -289,8 +289,8 @@ wrote.
 
 ## Consumers do not hand-roll the fork
 
-Frozen segments, stale match filters and stale auto-approvals are the same fork, so each goes through
-`branchOnRuleHealth`: no paused-at or stale-at columns and no thaw logic. The reconcile sweep, the
+Where an app has frozen segments, stale filters or stale auto-approvals, they are the same fork, so
+each must go through `branchOnRuleHealth`: no paused-at or stale-at columns and no thaw logic. The reconcile sweep, the
 admin read and the approval path ask the same function. "Names a segment whose own rule is degraded"
 is the same question asked transitively over the segment graph.
 

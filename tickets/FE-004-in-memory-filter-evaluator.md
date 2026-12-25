@@ -18,9 +18,9 @@ The lens is **endpoint-derived, not model-derived**: the same Prisma model has d
 
 ## Motivation
 
-Surfaces that have already loaded a full result set sometimes need a display-only narrowing the server can't make for them — e.g. a single endpoint feeding two surfaces with different display needs (a carousel showing only earned/featured rows vs. a full tab), or a sort/segment toggle that's purely presentational. Today each surface hand-rolls a bespoke `filterX` util that re-encodes row predicates in a different shape than the server's, so the two drift.
+Surfaces that have already loaded a full result set sometimes need a display-only narrowing the server can't make for them — e.g. a single endpoint feeding two surfaces with different display needs (a carousel showing only featured rows vs. a full tab), or a sort/segment toggle that's purely presentational. Today each surface hand-rolls a bespoke `filterX` util that re-encodes row predicates in a different shape than the server's, so the two drift.
 
-> **Motivating case:** a carousel filter util + a client sort on a rewards list. The endpoint is paginated and server-owns visibility/scope/sold-out/order; the carousel still needs a display-only "earned rewards only" narrowing. That narrowing should be a json-rules rule the client runs in memory, not a parallel util.
+> **Motivating case:** a carousel filter util + a client sort on a product list. The endpoint is paginated and server-owns visibility/scope/availability/order; the carousel still needs a display-only "featured only" narrowing. That narrowing should be a json-rules rule the client runs in memory, not a parallel util.
 
 ## Scope decision: rules-builder surface, not a facet bar
 

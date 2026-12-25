@@ -16,7 +16,7 @@ Built piecemeal, this arrives in four layers — an `IntegrationMap`, then `Cust
 
 ## Objectives
 
-- One schema for definitions, sources, maps, and contributions — uuid-keyed, brand-scoped, typed from day one.
+- One schema for definitions, sources, maps, and contributions — uuid-keyed, tenant-scoped, typed from day one.
 - The rules for **what goes in it** written down: EAV is the opt-in to tenant-definable / integration-writable; app-owned facts stay columns.
 - Rules, paginate, and search read it through the lens (one lens per model for every tenant; the tenant rides the bind), never through hand-rolled joins.
 - Materialization (one reconciled value per field, its change as the event) designed in, not read-time-only.
@@ -29,10 +29,10 @@ Built piecemeal, this arrives in four layers — an `IntegrationMap`, then `Cust
 CustomFieldDefinition ──┐                        IntegrationSource ──┐
  (what a field IS)      │ customFieldDefinitionUuid   (who contributes) │ integrationSourceUuid
                         ▼                                               ▼
-                   IntegrationMap  ── one row per (brand, field, source); valueType, aliasKeys
+                   IntegrationMap  ── one row per (tenant, field, source); valueType, aliasKeys
                         │ integrationMapUuid
                         ▼
-                    Enrichment  ── one row per (brand, entity, map): the source's contribution
+                    Enrichment  ── one row per (tenant, entity, map): the source's contribution
                                    value columns: valueText | valueNumber | valueDate | valueJson
                         │ counted, never copied to a table
                         ▼
@@ -54,9 +54,9 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
 ### 2. Identity and provenance ride the same tables — never vendor columns
 
 - A vendor id column (`salesforceOpportunityId`) + `origin { native, salesforce }` was rejected on sight ("we have custom fields for foreign keys in other systems like this… this should be the same in all these models"). The fix: a single nullable `originUuid → IntegrationSource` on every model that tracks where a record came from (null = native), and the external id as an `Enrichment` against a seeded, non-colliding, `isIdentity` system field.
-- `isIdentity` + `resolveIdentityCoordinate`: the dedupe coordinate for an inbound batch is the acting source's identity field + the value sent. Scope follows the collision policy — a source-scoped id (a Salesforce opportunity id) dedupes per map; a global natural key (email) dedupes per definition. `(brand, identityScope, identityValue)` unique on the contribution table makes concurrent first-ever creates collide on the DB instead of racing.
+- `isIdentity` + `resolveIdentityCoordinate`: the dedupe coordinate for an inbound batch is the acting source's identity field + the value sent. Scope follows the collision policy — a source-scoped id (a Salesforce opportunity id) dedupes per map; a global natural key (email) dedupes per definition. `(tenant, identityScope, identityValue)` unique on the contribution table makes concurrent first-ever creates collide on the DB instead of racing.
 - Outbound writeback keys on **our** uuid; the external id is for inbound dedupe only. Internal identity never coalesces with an external id (`salesforceOpportunityId ?? uuid` is the smell).
-- Per-integration configuration (sync direction, credentials, echo suppression) lives on `IntegrationSource`, never on a brand-global config ("which integration?").
+- Per-integration configuration (sync direction, credentials, echo suppression) lives on `IntegrationSource`, never on a tenant-global config ("which integration?").
 - **Template:** `originUuid` on any bridged model; `isIdentity` + identity columns on `Enrichment`; `IntegrationSource.syncDirection` etc. No vendor enums, no `<vendor>Id` columns, ever.
 
 ### 3. One `IntegrationSource` per platform; raw vs elevated is the map's `customFieldDefinitionUuid`
@@ -64,14 +64,14 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
 - The `IntegrationMap` dual-shape bug: the same logical mapping exists twice — an auto-pulled "read map" (cfd null, values written against it) and a UI-wired map (cfd set, zero values) — so mapped CRM fields show "Not set". A read-time bridge between the two shapes is only a stopgap.
 - Hidden "`<Platform> (raw)`" sources + a relink tool don't fix it: they re-create the dual axis as raw-source vs curated-source.
 - Canonical model: ONE source per platform; a raw dump is a map with `customFieldDefinitionUuid = null` **on that source**; elevation = setting the cfd on the map (`ensureMap` stitches `(source, cfd)` → map, idempotently). The sync writes against the canonical map.
-- **Template:** `@@unique([brandUuid, customFieldDefinitionUuid, integrationSourceUuid])` and nothing else creates maps — one `ensureMap`. No `syncType`, `source`/`target`/`object` string columns, no per-vendor integration ids on the map.
+- **Template:** `@@unique([tenantUuid, customFieldDefinitionUuid, integrationSourceUuid])` and nothing else creates maps — one `ensureMap`. No `syncType`, `source`/`target`/`object` string columns, no per-vendor integration ids on the map.
 
 ### 4. Values are typed at the row, declared once — a single text `value` was the original sin
 
 - One text `value` column means every ordered comparison (`> 100`, `after 2025-01-01`) compares lexicographically — silently wrong. The fix splits it into `valueText | valueNumber (DECIMAL 38,10) | valueDate | valueJson`, declared by `IntegrationMap.valueType`, with indexes `(integrationMapUuid, valueNumber)` / `(…, valueDate)`. A split done later has to keep the legacy `value` column as a fallback arm until it is backfilled.
-- Retargeting a comparison to the right column is done by **`differentiateEnrichmentValueTypeArgs(model, args)`** — a registry-driven util in `packages/db` (`registries/enrichmentValueColumns.ts`: `{ pinField, valueField, columns }` per participating model), a DMMF walker over root wheres, relation filters, nested include/select wheres, and orderBy, with a fast no-op for unregistered trees so the **two compilers** that produce every ordered comparison (`paginate`, `conditionsToWhere`) call it unconditionally. Ordered ops only; equality/`in`/`contains`/aggregates untouched (DECIMAL would round 18-digit identifiers).
+- Retargeting a comparison to the right column belongs in **`differentiateEnrichmentValueTypeArgs(model, args)`** (to be built) — a registry-driven util in `packages/db` (`registries/enrichmentValueColumns.ts`: `{ pinField, valueField, columns }` per participating model), a DMMF walker over root wheres, relation filters, nested include/select wheres, and orderBy, with a fast no-op for unregistered trees so the **two compilers** that produce every ordered comparison (`paginate` and the rules compiler) call it unconditionally. Ordered ops only; equality/`in`/`contains`/aggregates untouched (DECIMAL would round 18-digit identifiers).
 - Rejected, argued through, don't re-propose: a rule-AST rewrite that pattern-matched pin vocabularies (silently reverted to lexicographic on unknown shapes); lens-level typed bindings (the type is per-row-group — depends on the sibling FK's row); an always-on Prisma client extension (fights scripts, changes aggregate shapes, "sometimes you want the raw controls"); a throwing guard (the primitive's own fallback arm is an ordered op on `value`).
-- FE parity is a **hydration** question, not a query one: `readEnrichmentValue`/`hydrateUserContext` hand the in-memory evaluator typed JS values (a number, not a numeric string).
+- FE parity is a **hydration** question, not a query one: hydration hands the in-memory evaluator typed JS values (a number, not a numeric string).
 - **json-rules 2.26 moved the typing into the rule.** The 2.26 lens gate checks operator and literal against each column's declared type, so `enrichments any (label = "Employee Count" AND value >= 600)` is now refused at save — `value` is a String column. The post-compile reroute can't rescue it, because the gate runs first. The lens still can't type it either: the column types are fixed, and that this row group fills `valueNumber` is a fact on the field's map, one relation away from anything the rule names (the same reason lens-level typed bindings were rejected above). So **a rule names the typed column itself** — `valueNumber >= 600`, a date rule on `valueDate` — and every emitter writes it that way: the rule builder, the AI prompt (it must teach `valueNumber` / `valueDate`), migrations.
 - **What the gate can't see is an app-level check, owned by the EAV layer.** A `valueDate` clause on a field stored as number passes the lens (both columns exist and are typed) and silently matches nobody, because that column is empty for the field's rows. The check has to read **every** value-column comparison under an `enrichments` selector — nested groups included, not the first `find()` hit — and compare each against the map's `valueType`. It belongs beside the contribution writer, run by every save gate that accepts enrichment rules.
 - **Stamped literals.** The rule builder stamps `coerceType` on every leaf and keeps text-input literals as strings (`'10'` for an Int list, Decimal strings unrounded — `Number()` would round them, day-only dates). 2.26 compiles a stamped literal the way `check()` coerces it, on every rail; an **unstamped** `'5'` on an Int column is refused. Rules written by AI, scripts or hand-edited JSON may not stamp, so either they stamp or the gate's refusal is the expected outcome — never a lenient compile.
@@ -87,8 +87,8 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
 
 ### 6. System fields, ordering, and the seed
 
-- System (default) fields are per-brand rows seeded **upsert-only** with a drift-validation job; a second seed path (such as SQL in the tenant-create route) has to be kept in lockstep by hand — one seed path only.
-- The unbranded `/system` read serves the generic set **by design**; brand edits to a system row's label/required live on the brand's own row. Divergence is not a bug.
+- System (default) fields are per-tenant rows seeded **upsert-only** with a drift-validation job; a second seed path (such as SQL in the tenant-create route) has to be kept in lockstep by hand — one seed path only.
+- The tenantless `/system` read serves the generic set **by design**; tenant edits to a system row's label/required live on the tenant's own row. Divergence is not a bug.
 - Ordering is a `position` column + one atomic reorder endpoint; system and custom rows are **one mixed sequence** (not a "system first, then custom" two-block scheme); the CRM form order follows the persisted positions with no package update.
 - `valueType` (storage) and `displayType` (control) are independent; a system field's `displayType` is immutable; currency is cents + meta; creating a custom field that collides with a live/system field is rejected. A system field's `required`/`showIf` are contract-only — never persisted.
 - **Template:** ship `position`, the reorder endpoint, the upsert-only seed + validation job, and the mixed-sequence rule together, in the first cut.
@@ -101,22 +101,22 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
 
 ### 8. The rules engine reads it through the lens, by name
 
-- **One lens per model for every brand** — the field set is never brand-dependent; the per-brand difference is the bind + the hydrated `sources`. Custom-field rules traverse `enrichments any ( integrationMap.customFieldDefinition.label = "Industry" AND value = … )`, source-scoped by `integrationMap.integrationSource.label = "Salesforce"` — **name → name, no uuid indirection**, so a saved rule survives re-seeding and reads as prose.
-- Tenancy and soft-delete are relation-level `where`s on the narrowing (`enrichments.where`, `integrationMap.where` re-asserting the brand bind and `deletedAt notExists`), consumed by `paginate`/search only when a query traverses the relation (`project_lens_visit_wheres_traversal`). A retired map's enrichment rows survive the soft delete; without the guard they keep feeding vocabularies and matching segments. Soft-delete is intrinsic data state → a static clause; `{ bind }` is only for request-scoped values.
+- **One lens per model for every tenant** — the field set is never tenant-dependent; the per-tenant difference is the bind + the hydrated `sources`. Custom-field rules traverse `enrichments any ( integrationMap.customFieldDefinition.label = "Industry" AND value = … )`, source-scoped by `integrationMap.integrationSource.label = "Salesforce"` — **name → name, no uuid indirection**, so a saved rule survives re-seeding and reads as prose.
+- Tenancy and soft-delete are relation-level `where`s on the narrowing (`enrichments.where`, `integrationMap.where` re-asserting the tenant bind and `deletedAt notExists`), consumed by `paginate`/search only when a query traverses the relation. A retired map's enrichment rows survive the soft delete; without the guard they keep feeding vocabularies and matching segments. Soft-delete is intrinsic data state → a static clause; `{ bind }` is only for request-scoped values.
 - The 3-level option chain (source → field → value) is one composite `groupBy` on the lens `sources` axis, limited to fields whose `ruleUse` is `listed`, by `targetModel`, over the text and list columns. Facets over it: `path: 'enrichments.value'`, `where: [source label =, field label =]`, one card per real linked field, selectors for the field pick, presets with variables for the tunable cards (INFRA-029).
 - A free-form `CustomFieldDefinition.targetModel` fails silently: written as `'contact'` everywhere, one query keyed `'Contacts'` matches zero rows. **Template:** `targetModel` is the Prisma model name, validated against the DMMF.
 - The API always writes uuid FKs. Never design around NULL uuid FKs, never hand-roll a backfill.
 
 ### 9. Table layout: one contribution table with an exclusive arc — not one per entity
 
-- Starting with one enrichment table per entity (int PK, string tenant id, an email as the person key, a column per integration vendor) and adding a clean generic `Enrichment` later (uuid PK, exclusive arc, unique per `(brand, entity, map)`) leaves the same semantics in two homes, with one contribution writer switching on `targetModel`. Once the first table holds live rows, merging the two rarely seems worth it mid-flight, so the split stays.
+- Starting with one enrichment table per entity (int PK, string tenant id, an email as the person key, a column per integration vendor) and adding a clean generic `Enrichment` later (uuid PK, exclusive arc, unique per `(tenant, entity, map)`) leaves the same semantics in two homes, with one contribution writer switching on `targetModel`. Once the first table holds live rows, merging the two rarely seems worth it mid-flight, so the split stays.
 - uuid FKs only, no integer map ids. Merging two records must transfer contributions; orphaned contributions (map/definition gone) become a remediation project.
-- **Template:** ONE `Enrichment` table, uuid PK, one nullable FK per bridged model (exclusive arc, one non-null enforced in the writer), `@@unique([brandUuid, <entityUuid>, integrationMapUuid])` per arc, `@@unique([brandUuid, identityScopeUuid, identityValue])`. Definitions carry `targetModel`; the writer maps it to the arc column in one switch.
+- **Template:** ONE `Enrichment` table, uuid PK, one nullable FK per bridged model (exclusive arc, one non-null enforced in the writer), `@@unique([tenantUuid, <entityUuid>, integrationMapUuid])` per arc, `@@unique([tenantUuid, identityScopeUuid, identityValue])`. Definitions carry `targetModel`; the writer maps it to the arc column in one switch.
 
 ### 10. Everything else that cost a review round
 
 - **Canonical shapes, no projections**: enrichment payloads on webhooks/app events/API responses are the model's canonical JSON; reshaping happens only at an integration boundary (the per-source adapter). AI is either a rule author or an enrichment writer — never an opaque judge.
-- Brand-token auth must reach definition and source reads — an integration mapping its own fields needs them.
+- Tenant-token auth must reach definition and source reads — an integration mapping its own fields needs them.
 - Never `orderBy` a table that can carry a large Json column (the errno-1038 lesson) — which is another reason `fieldConfig` stays small.
 - Audit rides the generic AuditLog rail on the table; no bespoke history tables for enrichment values.
 
@@ -126,26 +126,26 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
 
 Most of these stay hidden until the feature that triggers them ships, and the template will ship them. Each landmine below names the mitigation that must exist in the design **before** the feature that steps on it ships.
 
-1. **Sorting / paginating a list BY a custom field.** `ORDER BY` an enrichment value is a join + filesort with no covering index, and the cursor paginator has nothing stable to cursor on. Mitigation: sorts and cursors run against the **materialized read table** (`(entityUuid, definitionUuid)` → typed value columns, indexed `(brandUuid, definitionUuid, valueNumber|valueDate|valueText, entityUuid)`), never against contributions. Cursor = `(sortValue, entityUuid)` composite. If the materialized store isn't built yet, custom-field sort is simply **not offered** — a slow unindexed sort is a feature regression wearing a feature's clothes.
+1. **Sorting / paginating a list BY a custom field.** `ORDER BY` an enrichment value is a join + filesort with no covering index, and the cursor paginator has nothing stable to cursor on. Mitigation: sorts and cursors run against the **materialized read table** (`(entityUuid, definitionUuid)` → typed value columns, indexed `(tenantUuid, definitionUuid, valueNumber|valueDate|valueText, entityUuid)`), never against contributions. Cursor = `(sortValue, entityUuid)` composite. If the materialized store isn't built yet, custom-field sort is simply **not offered** — a slow unindexed sort is a feature regression wearing a feature's clothes.
 2. **Aggregates across fields** ("contacts per Industry × Region") — EAV's classic weak spot: one self-join per axis on contributions. Mitigation: dashboards and counts read the materialized table (one join per axis on an indexed key), and the values on each axis come from the field value dictionary, never a `DISTINCT` scan during a request. Anything needing more than two axes gets a reporting query on the materialized table, not a clever contributions join.
-3. **Reconcile fan-out.** A nightly all-dynamic-segments sweep is `segments × users`, and a per-user rail that hydrates **every** enrichment per user for `check()` makes it worse — the cost compounds as brands add fields. Mitigations, all three: (a) the **set-based rail is primary** — a segment compiles via `toPrisma` to one query per segment (the DB does the fan-out); per-user `check()` is only for event-driven single-user reconcile; (b) hydration is **batch-first** — one `findMany` + pivot for a page of users, never per-user queries (INFRA-014's runtime contract must say this); (c) reconcile is **incremental** — a materialized-value change event reconciles the affected user against the segments whose conditions reference that field (the lens knows which), with the nightly sweep as backstop, not workhorse.
+3. **Reconcile fan-out.** A nightly all-dynamic-segments sweep is `segments × users`, and a per-user rail that hydrates **every** enrichment per user for `check()` makes it worse — the cost compounds as tenants add fields. Mitigations, all three: (a) the **set-based rail is primary** — a segment compiles via `toPrisma` to one query per segment (the DB does the fan-out); per-user `check()` is only for event-driven single-user reconcile; (b) hydration is **batch-first** — one `findMany` + pivot for a page of users, never per-user queries (INFRA-014's runtime contract must say this); (c) reconcile is **incremental** — a materialized-value change event reconciles the affected user against the segments whose conditions reference that field (the lens knows which), with the nightly sweep as backstop, not workhorse.
 4. **Materialization write amplification.** Once the bridge exists, every contribution write → recompute → event → webhook fan-out. Mitigations: recompute is per-(entity, field) and reads only that field's contributions; a recompute that doesn't move the materialized value emits **nothing** (the no-op drop is what terminates N-way echo loops — it is a correctness feature that happens to be the perf feature); events coalesce per (entity, field) via `onCommit` + superseding jobs; fan-out is always queued, never inline in the write path.
 
 **Postgres specifics** (the template is already on Postgres — be deliberate about what a MySQL design would get implicitly):
 - Blobs: `jsonb` for `fieldConfig` / `valueJson` / `valueMeta` — TOASTed out-of-line, so sorting the definitions table never drags a blob through the sort (the errno-1038 class doesn't exist here); GIN-index `valueJson` only if a consumer queries into it.
-- Soft-delete + uniqueness: **partial unique indexes** (`WHERE "deletedAt" IS NULL`) on the map's `(brandUuid, customFieldDefinitionUuid, integrationSourceUuid)` and the identity coordinate — the deleted+live-pair problem is one line here.
+- Soft-delete + uniqueness: **partial unique indexes** (`WHERE "deletedAt" IS NULL`) on the map's `(tenantUuid, customFieldDefinitionUuid, integrationSourceUuid)` and the identity coordinate — the deleted+live-pair problem is one line here.
 - Collation: Postgres equality is case- and accent-**sensitive** by default; MySQL's `0900_ai_ci` makes label joins and email identity insensitive implicitly. Decide explicitly per column: `citext` (or an ICU nondeterministic collation) for `label`, `fieldKey`, `identityValue`; leave everything else sensitive, field values included, so the dictionary lists `Retail` and `retail` as the two values a rule would match separately. json-rules already gates `mode: 'insensitive'` on the provider.
 
 ---
 
 ## Proposed template schema (sketch — settle the open decisions first)
 
-**Rebase this before building.** The sketch predates `ATTRIBUTE_MODELS`. Values register as an `ATTRIBUTE_MODELS` consumer with its six typed columns (lists in `valueJsonArray`), definitions come from a table through INFRA-052, and the owner is the template's polymorphic one (user, organization or space), not `brandUuid`. FEAT-037 (forms) waits on this.
+**Rebase this before building.** The sketch predates `ATTRIBUTE_MODELS`. Values register as an `ATTRIBUTE_MODELS` consumer with its six typed columns (lists in `valueJsonArray`), definitions come from a table through INFRA-052, and the owner is the template's polymorphic one (user, organization or space), not the single `tenantUuid` column sketched here. FEAT-037 (forms) waits on this.
 
 ```prisma
 model CustomFieldDefinition {
   uuid          String   @id @default(uuid()) @db.VarChar(36)
-  brandUuid     String   @db.VarChar(36)
+  tenantUuid    String   @db.VarChar(36)
   targetModel   String   @db.VarChar(50)          // Prisma model name, DMMF-validated
   fieldKey      String   @db.VarChar(100)
   label         String   @db.VarChar(200)
@@ -159,22 +159,22 @@ model CustomFieldDefinition {
   ruleUse       CustomFieldRuleUse @default(typed) // none | typed | listed
   materialization Json?                           // the policy (precedence + conditions), not a boolean
   createdAt / updatedAt / deletedAt
-  @@unique([brandUuid, targetModel, fieldKey])
-  @@index([brandUuid, targetModel, position])
+  @@unique([tenantUuid, targetModel, fieldKey])
+  @@index([tenantUuid, targetModel, position])
 }
 
-model IntegrationSource {   // one per platform per brand; `profile` and `system` seeded
-  uuid, brandUuid, label, isSystem, isActive, syncDirection, sourceMeta Json?, deletedAt …
-  @@unique([brandUuid, label])
+model IntegrationSource {   // one per platform per tenant; `profile` and `system` seeded
+  uuid, tenantUuid, label, isSystem, isActive, syncDirection, sourceMeta Json?, deletedAt …
+  @@unique([tenantUuid, label])
 }
 
-model IntegrationMap {      // one per (brand, field, source); cfd null = raw dump on that source
-  uuid, brandUuid, customFieldDefinitionUuid?, integrationSourceUuid, aliasKeys Json?, deletedAt …
-  @@unique([brandUuid, customFieldDefinitionUuid, integrationSourceUuid])
+model IntegrationMap {      // one per (tenant, field, source); cfd null = raw dump on that source
+  uuid, tenantUuid, customFieldDefinitionUuid?, integrationSourceUuid, aliasKeys Json?, deletedAt …
+  @@unique([tenantUuid, customFieldDefinitionUuid, integrationSourceUuid])
 }
 
-model Enrichment {          // one contribution per (brand, entity, map)
-  uuid, brandUuid, integrationMapUuid
+model Enrichment {          // one contribution per (tenant, entity, map)
+  uuid, tenantUuid, integrationMapUuid
   valueText String? @db.LongText
   valueNumber Decimal? @db.Decimal(38, 10)
   valueDate DateTime? @db.DateTime(3)
@@ -182,8 +182,8 @@ model Enrichment {          // one contribution per (brand, entity, map)
   valueMeta Json?, sourceUpdatedAt?, ingestedAt?
   identityValue String? @db.VarChar(255), identityScopeUuid String? @db.VarChar(36)
   <model>Uuid String? … one nullable FK per bridged model (exclusive arc)
-  @@unique([brandUuid, <model>Uuid, integrationMapUuid]) per arc
-  @@unique([brandUuid, identityScopeUuid, identityValue])
+  @@unique([tenantUuid, <model>Uuid, integrationMapUuid]) per arc
+  @@unique([tenantUuid, identityScopeUuid, identityValue])
   @@index([integrationMapUuid, valueNumber]) @@index([integrationMapUuid, valueDate])
 }
 ```
@@ -251,7 +251,7 @@ export const customFieldValueCounts = makeRollingCache({
 ## Tasks
 
 ### Schema + primitives
-- [ ] The four models above, rebased on `ATTRIBUTE_MODELS`, uuid-keyed, brand-scoped, typed columns only (no `value` text fallback)
+- [ ] The four models above, rebased on `ATTRIBUTE_MODELS`, uuid-keyed, tenant-scoped, typed columns only (no `value` text fallback)
 - [ ] `originUuid` on the first bridged model (e.g. Contact) — the pattern every later model copies
 - [ ] `enrichmentValueColumns` registry + `differentiateEnrichmentValueTypeArgs`, called unconditionally from `paginate` and the rules compiler — and on json-rules ≥ 2.26, rules name the typed column themselves (the gate refuses an ordered comparison on a text column); decide whether the rules half of `differentiate…` survives once nothing writes `value` comparisons
 - [ ] Typed-column ↔ `valueType` check for every save gate that accepts enrichment rules (every comparison under the selector, nested included) — the lens can't see it
@@ -265,7 +265,7 @@ export const customFieldValueCounts = makeRollingCache({
 - [ ] Tests: a value's count equals the people its rule matches; a write during a recount shows up; steady writes don't stop a recount finishing; switching off `listed` hides values at once; one tenant never sees another's
 
 ### Definitions
-- [ ] System-field registry, per-brand upsert-only seed, drift-validation job — one seed path
+- [ ] System-field registry, per-tenant upsert-only seed, drift-validation job — one seed path
 - [ ] `position` + atomic reorder endpoint, one mixed sequence, JS-side never needed because `fieldConfig` stays small
 - [ ] Create/update validation: collision with live/system field, immutable system `displayType`, `targetModel` ∈ DMMF
 
@@ -275,7 +275,7 @@ export const customFieldValueCounts = makeRollingCache({
 
 ### Lens / rules / search
 - [ ] Build `foldConditionTree` + `rewriteConditionLeaves` (with `LeafScope`) and the rule-surface `trees` / `mapTrees` registry — the only tree walkers rule migrations and validators use
-- [ ] `enrichments` narrowing on the anchor lens: brand bind + soft-delete wheres on the relation, `picks`, 3-level `sources` groupBy
+- [ ] `enrichments` narrowing on the anchor lens: tenant bind + soft-delete wheres on the relation, `picks`, 3-level `sources` groupBy
 - [ ] Facets: per-source container, per-field cards, field selectors, presets with variables (INFRA-029), with no side-channel
 - [ ] Simple search / paginate traverse `enrichments` with the relation wheres (visit-wheres fold)
 
@@ -285,7 +285,7 @@ export const customFieldValueCounts = makeRollingCache({
 - [ ] Set-based reconcile (toPrisma, one query per segment) primary; event-driven incremental reconcile keyed off materialized-value changes + which segments reference the field; nightly sweep as backstop
 - [ ] No-op materialization drop + per-(entity, field) event coalescing (`onCommit` + superseding job); queued fan-out only
 - [ ] Partial unique indexes on soft-deleted uniques; `jsonb` blobs; explicit `citext`/ICU collation on label/key/identity columns
-- [ ] A seeded perf fixture (1 brand × 50 fields × 100k entities × 3 sources) with EXPLAIN assertions on: segment compile, sort-by-field, two-axis aggregate, one field's recount — so regressions fail a test, not production
+- [ ] A seeded perf fixture (1 tenant × 50 fields × 100k entities × 3 sources) with EXPLAIN assertions on: segment compile, sort-by-field, two-axis aggregate, one field's recount — so regressions fail a test, not production
 
 ### Docs
 - [ ] "When to EAV" rule + the anti-patterns list (guard flags, vendor columns, option blobs, dual maps, read-time-as-bridge) in `docs/`
@@ -309,7 +309,7 @@ export const customFieldValueCounts = makeRollingCache({
 - **INFRA-044** — source caches cleared or rebuilt on write; the delta job is its `rebuild`.
 - **INFRA-052** — attribute definitions from a table; goes first.
 - **FEAT-037** — forms; blocked by this ticket.
-- **INFRA-023** — serializable dynamic where + `{ bind }` (brand bind on the enrichment narrowing).
+- **INFRA-023** — serializable dynamic where + `{ bind }` (tenant bind on the enrichment narrowing).
 - **INFRA-028** / **INFRA-029** — prose + preset variables over the enrichment facets.
 - **FEAT-017** — audit lineage (enrichment values ride the generic rail); **FEAT-018** — transitions (materialized-value change as the driver); **FEAT-019** — actor attribution (`IntegrationSource` as actor).
 - **DB-001** — mutation lifecycle transaction identity (the contribution writer runs inside it).
