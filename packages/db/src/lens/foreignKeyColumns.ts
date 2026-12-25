@@ -4,17 +4,14 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { modelOf } from '@inixiative/field-map';
-import { prismaMap } from '@template/db/generated/prismaMap';
 import { dualPolymorphismIdColumns } from '@template/db/registries/dualPolymorphismIds';
 import type { ModelName } from '@template/db/utils/modelNames';
+import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
 import { uniq } from 'es-toolkit';
 
 /** A model's foreign key columns and its dual polymorphism ids. */
-export const foreignKeyColumns = (model: string): string[] =>
+export const foreignKeyColumns = (model: ModelName): string[] =>
   uniq([
-    ...Object.values(modelOf(prismaMap, model)?.fields ?? {}).flatMap((field) =>
-      field.kind === 'object' ? (field.fromFields ?? []) : [],
-    ),
-    ...dualPolymorphismIdColumns(model as ModelName),
+    ...relationsOfModel(model).flatMap(({ foreignKey }) => Object.values(foreignKey ?? {})),
+    ...dualPolymorphismIdColumns(model),
   ]);

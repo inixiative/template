@@ -610,13 +610,15 @@ root: {
 }
 ```
 
-**A related row is filtered by its `id` and named by its label, never by the foreign key.** Only a superadmin can filter a list by a foreign key, and nobody can search or sort by one: `omitSensitiveFieldsAndForeignKeys` hides them from all three and from the SDK's `searchFields` types. The response still carries them. Turn the relation on and declare how a person picks the row; `idLabelledByName` is that declaration for a model with a `name`:
+**A related row is filtered by its `id` and named by its label, never by the foreign key.** Only a superadmin can filter a list by a foreign key, and nobody can search or sort by one: `omitSensitiveFieldsAndForeignKeys` hides them from all three and from the SDK's `searchFields` types. The response still carries them.
+
+The relation costs a join and is worth it. It leaves out a related row that was deleted, where the bare key still matches it, and it gives the picker names to show. Turn the relation on and declare how a person picks the row: `labelledId()` labels it by `name`, and `labelledId('email')` by another column:
 ```typescript
-import { lensFor, idLabelledByName } from '@template/db/lens';
+import { lensFor, labelledId } from '@template/db/lens';
 
 filterLens: {
   parent: lensFor('Integration'),
-  root: { relations: { integrationFamily: idLabelledByName } },  // { picks: ['id', 'name'], sources: { id: { label: 'name' } } }
+  root: { relations: { integrationFamily: labelledId() } },  // { picks: ['id', 'name'], sources: { id: { label: 'name' } } }
 }
 // GET /api/v1/me/integrations?searchFields[integrationFamily][id][equals]=…
 ```

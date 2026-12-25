@@ -5,7 +5,7 @@
  * @uses primitive:authz, infrastructure:prisma
  */
 import { z } from '@hono/zod-openapi';
-import type { LensNarrowing } from '@inixiative/json-rules';
+import type { LensNarrowing, ModelNarrowing } from '@inixiative/json-rules';
 import {
   EntitlementScalarSchema,
   IntegrationFamilyScalarSchema,
@@ -13,12 +13,19 @@ import {
   IntegrationScalarSchema,
 } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
-import { idLabelledByName, lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { entitlementInputsSchema } from '@template/permissions/rebac';
+
+const integrationFamilyRelation = { integrationFamily: labelledId() };
+
+export const labelledIntegration: ModelNarrowing = {
+  ...labelledId(),
+  relations: integrationFamilyRelation,
+};
 
 export const integrationListFilterLens: LensNarrowing = {
   parent: lensFor('Integration'),
-  root: { relations: { integrationFamily: idLabelledByName } },
+  root: { relations: integrationFamilyRelation },
 };
 
 export const INTEGRATION_IMMUTABLE_FIELDS = [

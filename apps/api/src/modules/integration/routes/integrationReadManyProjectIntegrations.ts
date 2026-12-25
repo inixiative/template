@@ -4,7 +4,7 @@
  * @partOf feature:integrations, feature:project
  * @uses primitive:routeTemplates, primitive:authz
  */
-import { idLabelledByName, lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { integrationProjectIntegrationResponseSchema } from '#/modules/integration/schemas/integrationProjectIntegrationSchemas';
 import { Modules } from '#/modules/modules';
@@ -16,7 +16,7 @@ export const integrationReadManyProjectIntegrationsRoute = readRoute({
   paginate: true,
   filterLens: {
     parent: lensFor('ProjectIntegration'),
-    root: { relations: { project: idLabelledByName } },
+    root: { relations: { project: labelledId() } },
   },
   permission: 'read',
   responseSchema: integrationProjectIntegrationResponseSchema,

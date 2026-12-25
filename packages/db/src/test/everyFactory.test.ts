@@ -1,8 +1,9 @@
 import { afterAll, afterEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { faker } from '@faker-js/faker';
-import { fieldOf, relationsOf, uniqueKeysOf } from '@inixiative/field-map';
+import { fieldOf, uniqueKeysOf } from '@inixiative/field-map';
 import { db } from '@template/db/client';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { foreignKeyColumns } from '@template/db/lens';
 import {
   columnDefaultOf,
   discriminatorRequiresValue,
@@ -70,19 +71,10 @@ describe('every factory against the polymorphism registry', () => {
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-const foreignKeysOf = (modelName: ModelName): Set<string> =>
-  new Set(
-    relationsOf(prismaMap, modelName).flatMap(({ foreignKey }) => {
-      if (foreignKey === null) return [];
-      if (typeof foreignKey === 'string') return [foreignKey];
-      return Object.values(foreignKey);
-    }),
-  );
-
 const uniqueKeysWithoutForeignKeysOf = (modelName: ModelName): string[][] => {
-  const foreignKeys = foreignKeysOf(modelName);
+  const foreignKeys = foreignKeyColumns(modelName);
   return uniqueKeysOf(prismaMap, modelName).map((key) =>
-    key.filter((field) => !foreignKeys.has(field)),
+    key.filter((field) => !foreignKeys.includes(field)),
   );
 };
 

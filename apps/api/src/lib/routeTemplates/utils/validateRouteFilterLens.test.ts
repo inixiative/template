@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { z } from '@hono/zod-openapi';
 import type { LensNarrowing, ModelNarrowing } from '@inixiative/json-rules';
-import { idLabelledByName, lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { resolveRouteArgs } from '#/lib/routeTemplates/utils/resolveRouteArgs';
 import { validateRouteFilterLens } from '#/lib/routeTemplates/utils/validateRouteFilterLens';
@@ -22,9 +22,7 @@ describe('validateRouteFilterLens', () => {
     expect(validate()).not.toThrow();
     expect(validate(integrationLens())).not.toThrow();
     expect(
-      validate(
-        integrationLens({ picks: ['id'], relations: { integrationFamily: idLabelledByName } }),
-      ),
+      validate(integrationLens({ picks: ['id'], relations: { integrationFamily: labelledId() } })),
     ).not.toThrow();
   });
 
@@ -58,7 +56,7 @@ describe('validateRouteFilterLens', () => {
   it('passes a layer that hides a column or a relation its parent shows', () => {
     const parent = integrationLens({
       picks: ['name', 'provider'],
-      relations: { integrationFamily: idLabelledByName },
+      relations: { integrationFamily: labelledId() },
     });
     expect(validate({ parent, root: { picks: ['name'] } })).not.toThrow();
     expect(validate({ parent, root: { omits: ['provider', 'integrationFamily'] } })).not.toThrow();

@@ -7,7 +7,7 @@ import {
   Prisma,
   RawWhereError,
 } from '@template/db';
-import { idLabelledByName, lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
@@ -127,7 +127,7 @@ describe('searchToPrismaWhere', () => {
           root: {
             picks: ['id', 'label', 'valueKey', 'organizationId'],
             sources: { valueKey: { label: 'label' } },
-            relations: { organization: idLabelledByName },
+            relations: { organization: labelledId() },
           },
         },
         search: 'acme',

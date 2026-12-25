@@ -1,6 +1,6 @@
 export { dialect } from '@template/db/lens/dialect';
 export { foreignKeyColumns } from '@template/db/lens/foreignKeyColumns';
-export { idLabelledByName } from '@template/db/lens/idLabelledByName';
+export { labelledId } from '@template/db/lens/labelledId';
 export { lensFor } from '@template/db/lens/lensFor';
 export { omitForeignKeys } from '@template/db/lens/omitForeignKeys';
 export { omitSensitiveFieldsAndForeignKeys } from '@template/db/lens/omitSensitiveFieldsAndForeignKeys';

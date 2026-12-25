@@ -4,7 +4,6 @@
  * @partOf primitive:routeTemplates
  * @uses infrastructure:prisma
  */
-import { fieldOf } from '@inixiative/field-map';
 import {
   assertValidNarrowing,
   getLensRoot,
@@ -13,29 +12,28 @@ import {
   type ModelNarrowing,
   projectLens,
 } from '@inixiative/json-rules';
-import { prismaMap } from '@template/db/generated/prismaMap';
+import { type ModelName, relationsOfModel, toModelName } from '@template/db';
 import { foreignKeyColumns } from '@template/db/lens';
 import { isRowIdSource } from '@template/db/utils/ruleReferences';
 import { intersection } from 'es-toolkit';
 import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 
 const foreignKeysPickedByNode = (
-  model: string,
+  model: ModelName,
   { picks = [], relations = {} }: ModelNarrowing,
 ): string[] => [
   ...intersection(picks, foreignKeyColumns(model)).map((column) => `${model}.${column}`),
-  ...Object.entries(relations).flatMap(([relation, node]) => {
-    const related = fieldOf(prismaMap, model, relation);
-    return related ? foreignKeysPickedByNode(related.type, node) : [];
-  }),
+  ...relationsOfModel(model).flatMap(({ field, targetModel }) =>
+    relations[field] ? foreignKeysPickedByNode(targetModel, relations[field]) : [],
+  ),
 ];
 
 const pickedForeignKeys = (lens: Lens | LensNarrowing): string[] => {
   if (!('parent' in lens)) return [];
   return [
-    ...foreignKeysPickedByNode(getLensRoot(lens).model, lens.root ?? {}),
+    ...foreignKeysPickedByNode(toModelName(getLensRoot(lens).model), lens.root ?? {}),
     ...Object.entries(lens.mapDefaults?.prisma?.models ?? {}).flatMap(([model, node]) =>
-      foreignKeysPickedByNode(model, node),
+      foreignKeysPickedByNode(toModelName(model), node),
     ),
     ...pickedForeignKeys(lens.parent),
   ];
@@ -49,7 +47,7 @@ export const validateRouteFilterLens = ({ operationId, filterLens }: ResolvedRou
   const [foreignKey] = pickedForeignKeys(filterLens);
   if (foreignKey)
     throw new Error(
-      `${operationId}: filterLens picks the foreign key ${foreignKey}. Turn on the relation it points through instead, with picks: ['id', 'name'] and sources: { id: { label: 'name' } }`,
+      `${operationId}: filterLens picks the foreign key ${foreignKey}. Turn on the relation it points through instead, with labelledId()`,
     );
 
   const rootModel = getLensRoot(filterLens).model;
@@ -60,7 +58,7 @@ export const validateRouteFilterLens = ({ operationId, filterLens }: ResolvedRou
     );
     if (id)
       throw new Error(
-        `${operationId}: filterLens shows ${path}.${id} without a source. Declare how people pick the row, sources: { ${id}: { label: 'name' } }, or { ${id}: true } when it has no name, or leave ${id} out`,
+        `${operationId}: filterLens shows ${path}.${id} without a source. Declare how people pick the row, with labelledId('<label column>'), or sources: { ${id}: true } when nothing names it, or leave ${id} out`,
       );
   }
 };

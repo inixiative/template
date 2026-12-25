@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { LensNarrowing } from '@inixiative/json-rules';
-import { idLabelledByName, lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { buildSearchFieldsSchema } from '#/lib/routeTemplates/filters/buildSearchFieldsSchema';
 
 // User → organizationUsers (to-many) → role (enum: owner/admin/member/viewer), narrowed to admin/member.
@@ -44,7 +44,7 @@ describe('buildSearchFieldsSchema', () => {
   it('offers a related row, never its foreign key', () => {
     const integrationSchema = buildSearchFieldsSchema({
       parent: lensFor('Integration'),
-      root: { relations: { integrationFamily: idLabelledByName } },
+      root: { relations: { integrationFamily: labelledId() } },
     });
     const accepts = (value: unknown) => integrationSchema?.safeParse(value).success;
     expect(accepts({ integrationFamily: { id: { equals: 'x' } } })).toBe(true);

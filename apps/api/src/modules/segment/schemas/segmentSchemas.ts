@@ -12,7 +12,7 @@ import {
   SegmentScalarInputSchema,
   SegmentScalarSchema,
 } from '@template/db';
-import { idLabelledByName, lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { customerRelationshipAsProviderSchema } from '#/modules/customerRelationship/schemas/customerRelationshipSchemas';
 import { selectSegmentForCustomer } from '#/modules/segment/queries/segmentIncludes';
 
@@ -68,7 +68,7 @@ export const segmentMembershipSchema = SegmentMemberScalarSchema.extend({
 
 export const segmentMembershipListFilterLens: LensNarrowing = {
   parent: lensFor('SegmentMember'),
-  root: { relations: { segment: idLabelledByName } },
+  root: { relations: { segment: labelledId() } },
 };
 
 export const segmentEstimateReachBodySchema = segmentCreateBodySchema.pick({ conditions: true });
