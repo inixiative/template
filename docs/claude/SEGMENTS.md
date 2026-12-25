@@ -68,9 +68,9 @@ one transaction (`updateManualSegmentMemberships`).
 - Reconcile neither counts nor writes a row where it is set: every read and write in
   `applyMembershipDiff` asks for `manualMembership: null`, checked again when the row is written, so a
   choice made while a reconcile runs still stands.
-- Everything that writes several of one segment's member rows inserts the missing ones in customer
-  order, then locks them all with `db.findForUpdate`, then updates. In any other order an edit and a
-  reconcile naming the same customers deadlock.
+- A change by hand and a reconcile both insert the missing rows in customer order, then lock every row
+  they name with `db.findForUpdate`, then update. In any other order the two deadlock when they name
+  the same customers.
 - `segment.manualMembershipsUpdated` records who set what. Its handler publishes the customers who
   moved and reconciles them, which brings the segments built on this one up to date.
 - An excluded customer is a soft-deleted row, so the member list leaves them out;

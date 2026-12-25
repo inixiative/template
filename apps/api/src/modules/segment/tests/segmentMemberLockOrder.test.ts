@@ -19,10 +19,10 @@ import { waitForBlockedLockOn } from '#tests/utils/waitForBlockedLockOn';
 const { included, excluded } = ManualSegmentMembership;
 
 describe('writers of one segment’s members never deadlock', () => {
-  let makeSegment: () => Promise<Segment>;
+  let createSegmentMatchingNobody: () => Promise<Segment>;
   let customerRelationshipIds: string[];
 
-  const includeEveryOther = (segment: Segment, ids: string[]) =>
+  const includeAndExcludeAlternately = (segment: Segment, ids: string[]) =>
     updateManualSegmentMemberships(
       segment,
       ids.map((customerRelationshipId, index) => ({
@@ -34,7 +34,7 @@ describe('writers of one segment’s members never deadlock', () => {
   beforeEach(async () => {
     const { context } = await createOrganizationUser({ role: 'admin' });
     const { entity: space } = await createSpace({}, { organization: context.organization });
-    makeSegment = async () =>
+    createSegmentMatchingNobody = async () =>
       (await createSegment({ ownerModel: 'Space', conditions: { any: [] } }, { space })).entity;
     customerRelationshipIds = [];
     for (let index = 0; index < 10; index += 1) {
@@ -55,23 +55,27 @@ describe('writers of one segment’s members never deadlock', () => {
 
   it('two edits naming the same customers in opposite orders, before and after the rows exist', async () => {
     for (let round = 0; round < 20; round += 1) {
-      const segment = await makeSegment();
+      const segment = await createSegmentMatchingNobody();
       if (round % 2)
         await applyMembershipDiff({ segmentId: segment.id, matching: customerRelationshipIds });
 
       await Promise.all([
-        includeEveryOther(segment, customerRelationshipIds),
-        includeEveryOther(segment, customerRelationshipIds.toReversed()),
+        includeAndExcludeAlternately(segment, customerRelationshipIds),
+        includeAndExcludeAlternately(segment, customerRelationshipIds.toReversed()),
       ]);
       expect(await segmentMemberCustomerRelationshipIds(segment.id)).toHaveLength(5);
     }
   });
 
   it('an edit about to lock its rows while a reconcile adds one and removes the other', async () => {
-    const segment = await makeSegment();
+    const segment = await createSegmentMatchingNobody();
     const segmentId = segment.id;
-    const [removed, added] = customerRelationshipIds as [string, string];
-    for (const matching of [[removed], [removed, added], [removed]])
+    const [removedByReconcile, addedByReconcile] = customerRelationshipIds as [string, string];
+    for (const matching of [
+      [removedByReconcile],
+      [removedByReconcile, addedByReconcile],
+      [removedByReconcile],
+    ])
       await applyMembershipDiff({ segmentId, matching });
 
     const editInserted = gate();
@@ -100,12 +104,12 @@ describe('writers of one segment’s members never deadlock', () => {
       },
     );
     try {
-      const edit = includeEveryOther(segment, [removed, added]);
+      const edit = includeAndExcludeAlternately(segment, [removedByReconcile, addedByReconcile]);
       await editInserted.opened;
       const reconcile = applyMembershipDiff({
         segmentId,
-        matching: [added],
-        within: [removed, added],
+        matching: [addedByReconcile],
+        within: [removedByReconcile, addedByReconcile],
       });
       const settled = Promise.allSettled([edit, reconcile]);
       await waitForBlockedLockOn('SegmentMember').finally(editIsWaiting.open);
@@ -115,6 +119,6 @@ describe('writers of one segment’s members never deadlock', () => {
       unregisterDbHook('test:pauseReconcileBeforeItsRemovals');
     }
 
-    expect(await segmentMemberCustomerRelationshipIds(segmentId)).toEqual([removed]);
+    expect(await segmentMemberCustomerRelationshipIds(segmentId)).toEqual([removedByReconcile]);
   });
 });

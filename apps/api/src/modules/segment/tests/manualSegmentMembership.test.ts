@@ -258,7 +258,7 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
     }
   });
 
-  it('a customer handed back while their customer is being reconciled stays where the rule puts them', async () => {
+  it('a customer handed back during their own reconcile stays where the rule puts them', async () => {
     const hookName = 'test:handBackMeanwhile';
     const { entity: base } = await createSegment(
       { ownerModel: 'Space', conditions: acmeEmailDomainRule },

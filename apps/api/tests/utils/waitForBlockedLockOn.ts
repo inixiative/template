@@ -1,8 +1,7 @@
 import { db } from '@template/db';
 import { waitFor } from '@template/shared/test/waitFor';
 
-// Observed in pg_stat_activity, so the contender has provably reached the lock; a fixed delay would
-// only guess at that and make a race test flaky in both directions.
+// why: sees only a wait on a findForUpdate row lock, proof that a fixed delay cannot give
 export const waitForBlockedLockOn = (table: string): Promise<void> => {
   const pattern = `%"${table}"%FOR NO KEY UPDATE%`;
   return waitFor(async () => {

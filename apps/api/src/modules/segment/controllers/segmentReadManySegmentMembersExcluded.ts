@@ -2,14 +2,16 @@
  * @atlas
  * @kind controller
  * @partOf feature:segment
- * @uses primitive:routeTemplates
+ * @uses primitive:routeTemplates, infrastructure:prisma
  */
-import { indexBy } from '@template/shared/utils/indexBy';
+import { notDeletedIncludes, notDeletedWhere } from '@template/db/extensions/softDeleteScope';
 import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { includeCustomer } from '#/modules/customerRelationship/queries/customerRelationshipIncludes';
 import { segmentReadManySegmentMembersExcludedRoute } from '#/modules/segment/routes/segmentReadManySegmentMembersExcluded';
+
+const includeMemberCustomer = { customerRelationship: { include: includeCustomer } };
 
 export const segmentReadManySegmentMembersExcludedController = makeController(
   segmentReadManySegmentMembersExcludedRoute,
@@ -17,26 +19,20 @@ export const segmentReadManySegmentMembersExcludedController = makeController(
     const db = c.get('db');
     const segment = contextResource<'segment'>(c);
 
-    const { data: segmentMembers, pagination } = await db.withDeleted(() =>
-      paginate(c, db.segmentMember, {
-        where: { segmentId: segment.id, customerRelationship: { deletedAt: null } },
-      }),
-    );
     // why: only the member rows are read deleted; a deleted customer stays hidden
-    const customerRelationships = indexBy(
-      await db.customerRelationship.findMany({
-        where: { id: { in: segmentMembers.map((member) => member.customerRelationshipId) } },
-        include: includeCustomer,
+    const { data, pagination } = await db.withDeleted(() =>
+      paginate(c, db.segmentMember, {
+        where: {
+          segmentId: segment.id,
+          customerRelationship: notDeletedWhere('CustomerRelationship', {}),
+        },
+        include: notDeletedIncludes(
+          'SegmentMember',
+          includeMemberCustomer,
+        ) as typeof includeMemberCustomer,
       }),
-      (customerRelationship) => customerRelationship.id,
     );
 
-    return respond.ok(
-      segmentMembers.flatMap((member) => {
-        const customerRelationship = customerRelationships.get(member.customerRelationshipId);
-        return customerRelationship ? [{ ...member, customerRelationship }] : [];
-      }),
-      { pagination },
-    );
+    return respond.ok(data, { pagination });
   },
 );

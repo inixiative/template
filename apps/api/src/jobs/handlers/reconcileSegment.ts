@@ -16,10 +16,7 @@ import {
 import { filterSegmentsWithoutRuleIssues } from '#/modules/segment/services/attachRuleHealthToSegments';
 import { publishMembershipChanges } from '#/modules/segment/services/publishMembershipChanges';
 import { dynamicSegmentsOf } from '#/modules/segment/services/reconcileCustomerRelationships';
-import {
-  isReconcilable,
-  reconcileSegment as reconcile,
-} from '#/modules/segment/services/reconcileSegment';
+import { reconcileSegment as reconcile } from '#/modules/segment/services/reconcileSegment';
 import {
   segmentIdsReferencingSegment,
   targetSegmentIdsBySegmentId,
@@ -55,7 +52,7 @@ export const reconcileSegment = makeSupersedingJob<ReconcileSegmentPayload>(
   async (ctx, payload) => {
     const { segmentId, referencePath = [] } = payload;
     const segment = await db.segment.findUnique({ where: { id: segmentId } });
-    if (!segment || !isReconcilable(segment)) return;
+    if (!segment) return;
 
     let diff: MembershipDiff;
     try {
