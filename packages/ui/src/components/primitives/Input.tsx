@@ -30,7 +30,6 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         ref={ref}
         disabled={isDisabled}
         placeholder={displayPlaceholder}
-        data-autofocus={props.autoFocus}
         {...props}
       />
     );

@@ -12,6 +12,7 @@ import { currentLocation } from '@template/ui/lib/currentLocation';
 import { navigateToNextFlowStep } from '@template/ui/lib/flows/navigateToNextFlowStep';
 import { nextFlowStepLink } from '@template/ui/lib/flows/nextFlowStepLink';
 import { cn } from '@template/ui/lib/utils';
+import { type RefObject, useRef } from 'react';
 
 export type ModalSize = 'small' | 'large';
 export type ModalPlacement = 'center' | 'right';
@@ -24,6 +25,7 @@ export type ModalProps = {
   isSaving?: boolean;
   size?: ModalSize;
   placement?: ModalPlacement;
+  finalFocus?: RefObject<HTMLElement | null>;
   children: React.ReactNode;
   className?: string;
 };
@@ -46,9 +48,11 @@ export const Modal = ({
   isSaving = false,
   size = 'small',
   placement = 'center',
+  finalFocus,
   children,
   className,
 }: ModalProps) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const flow = useActiveFlow();
   const next = flow && nextFlowStepLink(flow, currentLocation().pathname);
   const continueLabel = next?.label ?? null;
@@ -57,17 +61,26 @@ export const Modal = ({
     if (next) navigateToNextFlowStep(next);
   };
 
+  const focusDialogUnlessFocusIsInside = () => {
+    const dialog = dialogRef.current;
+    if (!dialog?.contains(document.activeElement)) dialog?.focus();
+    return false;
+  };
+
   return (
     <Dialog
+      ref={dialogRef}
       open={isOpen}
       onClose={() => onClose()}
       unmountOnHide
+      autoFocusOnShow={focusDialogUnlessFocusIsInside}
+      finalFocus={finalFocus}
       hideOnEscape={!isSaving}
       hideOnInteractOutside={dismissOnBackdrop && !isSaving}
       getPersistentElements={() => document.querySelectorAll(TOASTER_SELECTOR)}
       backdrop={<div className="bg-black/50" />}
       className={cn(
-        'fixed z-50 flex flex-col overflow-hidden bg-background shadow-lg',
+        'fixed z-50 flex flex-col overflow-hidden bg-background shadow-lg outline-none',
         sizeClasses[size],
         placementClasses[placement],
         className,

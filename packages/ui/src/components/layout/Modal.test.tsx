@@ -7,7 +7,6 @@
 import { expect, test } from 'bun:test';
 import { Modal, type ModalProps } from '@template/ui/components/layout/Modal';
 import { ResponsiveDrawer } from '@template/ui/components/layout/ResponsiveDrawer';
-import { Input } from '@template/ui/components/primitives/Input';
 import { Toaster } from '@template/ui/components/utility/Toaster';
 import { toast } from '@template/ui/lib/toast';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
@@ -54,7 +53,7 @@ const DialogOpener = ({ Dialog }: { Dialog: ComponentType<ModalProps> }) => {
       </button>
       {isOpen && (
         <Dialog isOpen title="New token" onClose={() => setIsOpen(false)}>
-          <Input aria-label="Token name" autoFocus />
+          <textarea aria-label="Token name" autoFocus />
         </Dialog>
       )}
     </>
@@ -76,6 +75,18 @@ for (const [name, Dialog] of Object.entries({ Modal, ResponsiveDrawer })) {
     });
   });
 }
+
+test('a dialog with no field to start on takes focus itself, not its close button', async () => {
+  await renderPage(
+    <Modal isOpen title="New token" onClose={() => {}}>
+      <button type="button">Copy</button>
+    </Modal>,
+    async () => {
+      const dialog = await screen.findByRole('dialog', { name: 'New token' });
+      await waitFor(() => expect(document.activeElement).toBe(dialog));
+    },
+  );
+});
 
 test('a toast can be read and dismissed while a modal is open', async () => {
   await renderPage(<DialogOpener Dialog={Modal} />, async () => {

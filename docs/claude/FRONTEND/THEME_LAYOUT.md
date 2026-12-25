@@ -105,7 +105,7 @@ Avatar with initials fallback, name, and email (or "Spoofing"). Actions: Setting
 
 ### Overlays and Panels
 
-- **Modal** - `isOpen`, `onClose`, `title`, `size: 'small' | 'large'`, `placement: 'center' | 'right'`, `dismissOnBackdrop` (default true), `isSaving?`. Built on Ariakit's `Dialog`: the title names it for screen readers, the keyboard stays inside while it is open, and focus returns to the button that opened it. Focus starts on the `Input` with `autoFocus`, otherwise on the close button. Toasts stay readable and clickable, because a failed save explains itself in one. Closes on Escape, and can't be dismissed while `isSaving`. During an active flow the close button becomes the flow's next-step label (see [FLOWS.md](../FLOWS.md)).
+- **Modal** - `isOpen`, `onClose`, `title`, `size: 'small' | 'large'`, `placement: 'center' | 'right'`, `dismissOnBackdrop` (default true), `isSaving?`. Built on Ariakit's `Dialog`: the title names it for screen readers, the keyboard stays inside while it is open, and focus returns to the button that opened it. Focus starts on the field with `autoFocus`, otherwise on the dialog itself, never on the close button. When one dialog replaces another, pass `finalFocus` (a ref to a control still on the page) to the second one. Toasts stay readable and clickable, because a failed save explains itself in one. Closes on Escape, and can't be dismissed while `isSaving`. During an active flow the close button becomes the flow's next-step label (see [FLOWS.md](../FLOWS.md)).
 - **ResponsiveDrawer** - a `Modal` placed on the right at or above `breakpoint` (default `md`), and centered below it. **Recommended for detail views.**
 - **DetailPanel** - `header?`, `children`, `split?`.
 - **MasterDetailLayout** - `master?`, `detail`.

@@ -4,7 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { Modal } from '@template/ui/components/layout/Modal';
+import { Modal, type ModalProps } from '@template/ui/components/layout/Modal';
 import { Button } from '@template/ui/components/primitives/Button';
 import { CopyButton } from '@template/ui/components/primitives/CopyButton';
 import { Input } from '@template/ui/components/primitives/Input';
@@ -15,10 +15,23 @@ export type SecretRevealModalProps = {
   title: string;
   label: string;
   onDismiss: () => void;
+  finalFocus?: ModalProps['finalFocus'];
 };
 
-export const SecretRevealModal = ({ secret, title, label, onDismiss }: SecretRevealModalProps) => (
-  <Modal isOpen={secret !== null} onClose={onDismiss} dismissOnBackdrop={false} title={title}>
+export const SecretRevealModal = ({
+  secret,
+  title,
+  label,
+  onDismiss,
+  finalFocus,
+}: SecretRevealModalProps) => (
+  <Modal
+    isOpen={secret !== null}
+    onClose={onDismiss}
+    dismissOnBackdrop={false}
+    title={title}
+    finalFocus={finalFocus}
+  >
     <div className="space-y-4">
       <p className="text-sm font-medium text-destructive">This will never be shown again.</p>
       <div className="space-y-2">
@@ -27,6 +40,7 @@ export const SecretRevealModal = ({ secret, title, label, onDismiss }: SecretRev
           <Input
             id="revealed-secret"
             readOnly
+            autoFocus
             value={secret ?? ''}
             className="font-mono text-sm"
             onFocus={(event) => event.currentTarget.select()}
