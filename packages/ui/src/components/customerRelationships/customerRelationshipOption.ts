@@ -8,19 +8,19 @@ import type { SearchableSelectOption } from '@template/ui/components/primitives/
 import type { CustomerRelationshipRow } from '@template/ui/lib/customerRelationshipContextQueries';
 import { compact } from 'es-toolkit';
 
-export type CustomerRelationshipSide = 'customer' | 'provider';
+export type CustomerRelationshipParty = 'customer' | 'provider';
 
 export const customerRelationshipOption = (
   customerRelationship: CustomerRelationshipRow,
-  side: CustomerRelationshipSide,
+  party: CustomerRelationshipParty,
 ): SearchableSelectOption | undefined => {
   const value = customerRelationship.id;
-  const user = customerRelationship[`${side}User`];
+  const user = customerRelationship[`${party}User`];
   if (user) return { value, group: 'People', label: compact([user.name, user.email]).join(' · ') };
 
-  const organization = customerRelationship[`${side}Organization`];
+  const organization = customerRelationship[`${party}Organization`];
   if (organization) return { value, group: 'Organizations', label: organization.name };
 
-  const space = customerRelationship[`${side}Space`];
+  const space = customerRelationship[`${party}Space`];
   if (space) return { value, group: 'Spaces', label: `${space.name} · ${space.organization.name}` };
 };

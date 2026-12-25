@@ -118,7 +118,7 @@ afterEach(() => {
 describe('CustomerRelationshipSelect', () => {
   it('lists people, organizations and spaces in that order and gives back the relationship id', async () => {
     const onChange = mock((_value: string) => {});
-    renderSelect({ side: 'customer', value: '', onChange });
+    renderSelect({ party: 'customer', value: '', onChange });
     await openPopover();
     await waitFor(() => screen.getByText('Ada Moreno · ada@moreno.test'));
 
@@ -131,8 +131,8 @@ describe('CustomerRelationshipSelect', () => {
     expect(onChange).toHaveBeenCalledWith(globex.id);
   });
 
-  it("reads the side it is given, from the current context's own list", async () => {
-    renderSelect({ side: 'customer', value: '', onChange: () => {} });
+  it("reads the party it is given, from the current context's own list", async () => {
+    renderSelect({ party: 'customer', value: '', onChange: () => {} });
     await waitFor(() => expect(listRequests).toHaveLength(1));
     cleanup();
     setContext({
@@ -140,7 +140,7 @@ describe('CustomerRelationshipSelect', () => {
       organization: { id: organizationId },
       space: { id: spaceId },
     } as TenantContext);
-    renderSelect({ side: 'provider', value: '', onChange: () => {} });
+    renderSelect({ party: 'provider', value: '', onChange: () => {} });
     await waitFor(() => expect(listRequests).toHaveLength(2));
 
     expect(listRequests.map(({ pathname }) => pathname)).toEqual([
@@ -154,7 +154,7 @@ describe('CustomerRelationshipSelect', () => {
       url.searchParams.get('search') === 'glob'
         ? jsonResponse<object>(paginatedBody([globex, deleted], { pageSize: 20 }))
         : jsonResponse<object>(paginatedBody([ada], { pageSize: 20, total: 143 }));
-    renderSelect({ side: 'customer', value: globexShop.id, onChange: () => {} });
+    renderSelect({ party: 'customer', value: globexShop.id, onChange: () => {} });
     const search = await openPopover();
     await waitFor(() => screen.getByText('Showing 1 of 143. Search to find others.'));
     await waitFor(() => screen.getByRole('option', { name: 'Shop · Globex' }));
@@ -168,7 +168,7 @@ describe('CustomerRelationshipSelect', () => {
 
   it('says the list could not be loaded instead of saying nobody was found', async () => {
     answerList = () => jsonResponse<object>({ message: 'Server unavailable' }, 500);
-    renderSelect({ side: 'customer', value: '', onChange: () => {} });
+    renderSelect({ party: 'customer', value: '', onChange: () => {} });
     await openPopover();
     await waitFor(() => screen.getByText('Could not load customers. Server unavailable'));
     expect(screen.queryByText('No customers found.')).toBeNull();
@@ -177,7 +177,7 @@ describe('CustomerRelationshipSelect', () => {
   it('labels selected values outside the list with one batch, and reads none while searching', async () => {
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20, total: 3 }));
     renderSelect({
-      side: 'customer',
+      party: 'customer',
       multiple: true,
       value: [globex.id, globexShop.id],
       onChange: () => {},
@@ -196,7 +196,7 @@ describe('CustomerRelationshipSelect', () => {
   it('does not offer a customer that was deleted', async () => {
     answerList = () =>
       jsonResponse<object>(paginatedBody([deleted, ada], { pageSize: 20, total: 30 }));
-    renderSelect({ side: 'customer', value: '', onChange: () => {} });
+    renderSelect({ party: 'customer', value: '', onChange: () => {} });
     await openPopover();
     await waitFor(() => screen.getByRole('option'));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
@@ -217,7 +217,7 @@ describe('CustomerRelationshipSelect', () => {
       <QueryClientProvider client={client}>
         <CustomerRelationshipSelect
           aria-label="Customer"
-          side="customer"
+          party="customer"
           multiple
           value={rows.map(({ id }) => id)}
           onChange={onChange}
@@ -242,7 +242,7 @@ describe('CustomerRelationshipSelect', () => {
   it('reads a refused value once, and keeps listing it after a search, a return to the window and a reconnect', async () => {
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
     answerRead = () => failedWith(403, 'PERMISSION_DENIED');
-    renderSelect({ side: 'customer', multiple: true, value: [globex.id], onChange: () => {} });
+    renderSelect({ party: 'customer', multiple: true, value: [globex.id], onChange: () => {} });
     const search = await openPopover();
     const unavailable = () => screen.queryByRole('option', { name: 'Unavailable customer' });
     await waitFor(() => expect(unavailable()).not.toBeNull());
@@ -267,7 +267,7 @@ describe('CustomerRelationshipSelect', () => {
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
     answerRead = () => failedWith(429, 'RATE_LIMITED');
     renderSelect({
-      side: 'customer',
+      party: 'customer',
       multiple: true,
       value: [ada.id, globex.id],
       onChange: () => {},

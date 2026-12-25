@@ -8,7 +8,7 @@ import { type Query, useQueries, useQuery } from '@tanstack/react-query';
 import { customerRelationshipRead } from '@template/sdk';
 import { castArray } from '@template/shared/utils/castArray';
 import {
-  type CustomerRelationshipSide,
+  type CustomerRelationshipParty,
   customerRelationshipOption,
 } from '@template/ui/components/customerRelationships/customerRelationshipOption';
 import {
@@ -26,7 +26,7 @@ import { useState } from 'react';
 
 type CustomerRelationshipSelectProps = SearchableSelectValueProps &
   Pick<SearchableSelectProps, 'placeholder' | 'disabled' | 'className' | 'id' | 'aria-label'> & {
-    side: CustomerRelationshipSide;
+    party: CustomerRelationshipParty;
   };
 
 const inlineErrorQueryOptions = { throwOnError: false, meta: { skipErrorToast: true } };
@@ -36,18 +36,18 @@ const shouldReadAgain = ({ state }: Pick<Query, 'state'>) => !isRefusedRead(stat
 const groupOrder = [undefined, 'People', 'Organizations', 'Spaces'];
 
 export const CustomerRelationshipSelect = ({
-  side,
-  placeholder = `Choose a ${side}`,
+  party,
+  placeholder = `Choose a ${party}`,
   ...props
 }: CustomerRelationshipSelectProps) => {
   const context = useAppStore((state) => state.tenant.context);
   const [search, setSearch] = useState('');
   const list = useQuery({
-    ...customerRelationshipContextQueries(context, { search: search || undefined })[`${side}s`],
+    ...customerRelationshipContextQueries(context, { search: search || undefined })[`${party}s`],
     ...inlineErrorQueryOptions,
   });
   const listedRows = list.data?.data ?? [];
-  const listedOptions = compact(listedRows.map((row) => customerRelationshipOption(row, side)));
+  const listedOptions = compact(listedRows.map((row) => customerRelationshipOption(row, party)));
 
   const listedIds = listedOptions.map(({ value }) => value);
   const unlistedIds = search ? [] : difference(compact(castArray(props.value)), listedIds);
@@ -59,16 +59,16 @@ export const CustomerRelationshipSelect = ({
   const unlistedReads = useQueries({ queries: unlistedQueries });
   usePrefetchBatchQueries(unlistedQueries.filter((_query, index) => !unlistedReads[index]?.error));
   const unlistedOptions = unlistedReads.flatMap(({ data, error }, index) => {
-    const option = data && customerRelationshipOption(data.data, side);
+    const option = data && customerRelationshipOption(data.data, party);
     if (option) return option;
     if (!data && !error) return [];
     const isUnavailable = data || isRefusedRead(error);
-    const label = isUnavailable ? `Unavailable ${side}` : `Could not load ${side}`;
+    const label = isUnavailable ? `Unavailable ${party}` : `Could not load ${party}`;
     return { value: unlistedIds[index], label };
   });
 
   const statusText = () => {
-    if (list.error) return `Could not load ${side}s. ${describeError(list.error).message}`;
+    if (list.error) return `Could not load ${party}s. ${describeError(list.error).message}`;
     const total = list.data?.pagination.total ?? 0;
     if (total > listedRows.length)
       return `Showing ${listedOptions.length} of ${total}. Search to find others.`;
@@ -85,7 +85,7 @@ export const CustomerRelationshipSelect = ({
       isLoading={list.isLoading}
       placeholder={unlistedReads.some(({ isPending }) => isPending) ? 'Loading…' : placeholder}
       searchPlaceholder="Search by name or email…"
-      emptyText={`No ${side}s found.`}
+      emptyText={`No ${party}s found.`}
       statusText={statusText()}
     />
   );

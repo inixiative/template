@@ -264,13 +264,13 @@ const { data, isFetching } = useQuery({
 ```tsx
 <CustomerRelationshipSelect
   aria-label="Customer"
-  side="customer"
+  party="customer"
   value={customerRelationshipId}
   onChange={setCustomerRelationshipId}
 />
 ```
 
-- `side="customer"` lists who the context provides for (`/customers`); `side="provider"` lists whose customer it is (`/providers`). With `multiple`, `value` is an array.
+- `party="customer"` lists who the context provides for (`/customers`); `party="provider"` lists whose customer it is (`/providers`). With `multiple`, `value` is an array.
 - People, organizations and spaces are listed under their own headings. A person shows name and email, a space its own name and its organization's; all of them are searchable.
 - One page of results is shown, with a line saying how many match in total. There is no paging: searching is how the rest are found.
 - A selected value outside the list is read by id (`GET /customerRelationship/:id`, several in one batch) for its label, because [the lists do not search ids](../API_ROUTES.md#search--filtering). Until the list first answers, every selected value is read this way alongside it, so a saved value gets its label one round trip sooner. Nothing is read by id during a search.
