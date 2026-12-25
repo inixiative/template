@@ -16,7 +16,7 @@ import { validateAttributeValue } from '@template/shared/attributes';
 
 /**
  * Validates `value` against the model's registered definition (or explicit `valueType`/`definition`),
- * canonicalizes `multiSelect` arrays, and returns the 5-column Prisma payload.
+ * canonicalizes lists, and returns the typed Prisma payload.
  */
 export const encodeAttributeColumns = (
   model: AttributeModelName | ModelName,

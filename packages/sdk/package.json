@@ -19,8 +19,8 @@
     "generate:sdk": "OPENAPI_SPEC_PATH=./openapi.gen.json openapi-ts -f openapiTs.config.ts"
   },
   "dependencies": {
-    "@inixiative/field-map": "^0.3.0",
-    "@inixiative/json-rules": "^4.15.5",
+    "@inixiative/field-map": "^0.4.1",
+    "@inixiative/json-rules": "^4.16.1",
     "@template/shared": "workspace:*",
     "es-toolkit": "^1.54.0"
   },

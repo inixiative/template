@@ -21,6 +21,7 @@ import {
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
 import { setToken } from '@template/ui/lib/auth/token';
 import { createAppQueryClient } from '@template/ui/lib/createAppQueryClient';
+import { toast } from '@template/ui/lib/toast';
 import { useAppStore } from '@template/ui/store';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { cleanup, render, waitFor } from '@testing-library/react';
@@ -137,6 +138,7 @@ export const withPage = async (
     errors.add(error);
   }
   try {
+    toast.dismiss();
     queryClient?.clear();
     useAppStore.setState(previous, true);
     if (previousRouter) Object.defineProperty(window, '__TSR_ROUTER__', previousRouter);

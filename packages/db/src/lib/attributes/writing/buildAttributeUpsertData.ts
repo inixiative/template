@@ -17,7 +17,7 @@ export type BuildAttributeUpsertDataOptions = ResolveAttributeTargetOptions & {
 };
 
 /**
- * Validates `locator` and builds the 5-column
+ * Validates `locator` and builds the typed
  * write payload for creating or updating an Attribute row.
  */
 export const buildAttributeUpsertData = (

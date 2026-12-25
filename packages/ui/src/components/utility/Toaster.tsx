@@ -6,6 +6,10 @@
  */
 import { Toaster as SonnerToaster } from 'sonner';
 
-export const Toaster = () => {
-  return <SonnerToaster position="top-right" closeButton richColors />;
-};
+export const TOASTER_SELECTOR = '[data-toaster]';
+
+export const Toaster = () => (
+  <div data-toaster>
+    <SonnerToaster position="top-right" closeButton richColors />
+  </div>
+);

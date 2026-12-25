@@ -32,7 +32,6 @@ import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useMemo, useState } from 'react';
 
 type CreateProjectModalProps = {
-  open: boolean;
   scopeLabel: string;
   isPending: boolean;
   errorMessage: string | null;
@@ -41,7 +40,6 @@ type CreateProjectModalProps = {
 };
 
 const CreateProjectModal = ({
-  open,
   scopeLabel,
   isPending,
   errorMessage,
@@ -63,7 +61,7 @@ const CreateProjectModal = ({
   };
 
   return (
-    <Modal open={open} onClose={onClose} isSaving={isPending} title={`New project (${scopeLabel})`}>
+    <Modal isOpen onClose={onClose} isSaving={isPending} title={`New project (${scopeLabel})`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="create-project-name">Project name</Label>
@@ -223,7 +221,6 @@ const ProjectOwnerSection = ({
 
       {isCreateOpen ? (
         <CreateProjectModal
-          open={isCreateOpen}
           scopeLabel={title}
           isPending={createMutation.isPending}
           errorMessage={createError}

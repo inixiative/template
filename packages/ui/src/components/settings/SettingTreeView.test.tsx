@@ -86,11 +86,18 @@ const fullCatalog: SettingCatalog = {
           description: 'Date-time input',
         },
         topics: {
-          valueType: 'multiSelect',
+          valueType: 'text[]',
           options: ['alerts', 'billing', 'digest'].map((value) => ({ value, label: value })),
           defaultValue: ['alerts'],
           label: 'Topics',
           description: 'Multi-select checkbox pills',
+        },
+        retryDelays: {
+          valueType: 'number[]',
+          options: [2, 10, 30].map((value) => ({ value, label: `${value} seconds` })),
+          defaultValue: [10],
+          label: 'Retry Delays',
+          description: 'Multi-select checkbox pills over numbers',
         },
       },
     },
@@ -310,6 +317,7 @@ describe('SettingTreeView & SettingField', () => {
     fireEvent.click(
       within(screen.getByTestId('setting-field-general.topics')).getByText('billing'),
     );
+    fireEvent.click(screen.getByLabelText('2 seconds'));
 
     // A value failing the leaf's conditions disables Save, with the condition's message
     fireEvent.change(retriesInput, { target: { value: '70' } });
@@ -333,6 +341,7 @@ describe('SettingTreeView & SettingField', () => {
       { key: 'general.featureEnabled', value: true },
       { key: 'general.maxRetries', value: 7 },
       { key: 'general.topics', value: ['alerts', 'billing'] },
+      { key: 'general.retryDelays', value: [2, 10] },
     ]);
   });
 

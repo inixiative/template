@@ -5,9 +5,10 @@
  * @uses primitive:shared
  */
 import {
+  type AttributeListItem,
   AttributeValidationError,
-  deduplicateMultiSelect,
-  isStringArray,
+  canonicalList,
+  isAttributeList,
   parseAttributeDate,
   validateAttributeValue,
 } from '@template/shared/attributes';
@@ -209,28 +210,25 @@ export const SettingField = ({
           />
         );
 
-      case 'multiSelect': {
-        const options = (item.options ?? []).map(({ value, label }) => ({
-          value: String(value),
-          label,
-        }));
-        const selected = isStringArray(value) ? deduplicateMultiSelect(value) : [];
-        const selectedSet = new Set(selected);
+      case 'text[]':
+      case 'number[]':
+      case 'boolean[]': {
+        const selected = isAttributeList(item.valueType, value) ? value : [];
 
-        const toggle = (option: string) => {
-          const next = selectedSet.has(option)
+        const toggle = (option: AttributeListItem) => {
+          const next = selected.includes(option)
             ? selected.filter((entry) => entry !== option)
             : [...selected, option];
-          onChange(deduplicateMultiSelect(next));
+          onChange(canonicalList(next));
         };
 
         return (
           <fieldset className="flex flex-wrap gap-2 border-0 p-0 pt-1" aria-label={item.label}>
-            {options.map(({ value: option, label }) => {
-              const isSelected = selectedSet.has(option);
+            {item.options?.map(({ value: option, label }) => {
+              const isSelected = selected.includes(option);
               return (
                 <label
-                  key={option}
+                  key={String(option)}
                   className={cn(
                     'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                     isSelected

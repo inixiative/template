@@ -32,7 +32,7 @@ const organizationTree: SettingTree = {
   advanced: {
     __label: 'Advanced',
     topics: {
-      valueType: 'multiSelect',
+      valueType: 'text[]',
       options: ['a', 'b', 'c'].map((value) => ({ value, label: value })),
       defaultValue: ['a', 'b'],
       label: 'Topics',
@@ -89,6 +89,7 @@ const row = (
   valueNumber: null,
   valueDate: null,
   valueJson: null,
+  valueJsonArray: null,
   ...overrides,
 });
 
@@ -104,7 +105,7 @@ describe('assembleResourceSettings', () => {
         updatedAt: '2026-11-22T00:00:00.000Z',
       }),
       row({ id: 'set-snooze', key: 'advanced.snoozeUntil', valueDate: snoozeIso }),
-      row({ id: 'set-topics', key: 'advanced.topics', valueJson: ['c', 'a'] }),
+      row({ id: 'set-topics', key: 'advanced.topics', valueJsonArray: ['c', 'a'] }),
     ]);
 
     expect(items.map((item) => item.key)).toEqual([
@@ -162,7 +163,7 @@ describe('assembleResourceSettings', () => {
 });
 
 describe('diffSettingDrafts', () => {
-  it('emits only dirty keys, comparing multiSelect canonically and dates by instant', () => {
+  it('emits only dirty keys, comparing lists canonically and dates by instant', () => {
     const snoozeIso = '2026-12-31T23:59:00.000Z';
     const items = assembleResourceSettings(catalog.trees.Organization, [
       row({ id: 'set-snooze', key: 'advanced.snoozeUntil', valueDate: snoozeIso }),
