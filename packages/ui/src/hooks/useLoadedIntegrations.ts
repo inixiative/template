@@ -11,10 +11,10 @@ import { keyBy } from 'es-toolkit';
 // why: never fetches; each scope's own `Skeleton` loads it, and a scope that failed has no rows here
 export const useLoadedIntegrations = (scopes: ConnectableIntegrationScope[]) =>
   useQueries({
-    queries: scopes.map(({ queryKey, queryFn }) => ({ queryKey, queryFn, enabled: false })),
+    queries: scopes.map(({ query }) => ({ ...query, enabled: false })),
     combine: (results) => ({
       integrationsById: keyBy(
-        results.flatMap(({ data }) => data?.data ?? []),
+        results.flatMap(({ data }) => data ?? []),
         (integration) => integration.id,
       ),
       hasLoadedAll: results.every(({ data }) => data !== undefined),

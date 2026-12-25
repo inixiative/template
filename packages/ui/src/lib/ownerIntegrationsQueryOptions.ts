@@ -6,20 +6,14 @@
  */
 import { queryOptions } from '@tanstack/react-query';
 import type { MeReadManyIntegrationsResponse } from '@template/sdk';
-import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
-import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
-import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
+import type { IntegrationOwnerQueries } from '@template/ui/lib/integrationOwnerQueries';
 import { range } from 'es-toolkit';
 
 export type OwnerIntegration = MeReadManyIntegrationsResponse['data'][number];
 
 const pageSize = 1000;
 
-export const ownerIntegrationsQueryOptions = (
-  context: AuthenticatedContext,
-  ownership?: MyMembershipOwnership,
-) => {
-  const queries = integrationContextQueries(context, ownership);
+export const ownerIntegrationsQueryOptions = (queries: IntegrationOwnerQueries) => {
   const fetchPage = (page: number) => queries.readMany({ query: { pageSize, page } });
   return queryOptions({
     queryKey: queries.readManyQueryKey({ pageSize }),

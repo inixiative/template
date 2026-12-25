@@ -6,6 +6,7 @@
  */
 import type { PaginateResponse } from '@template/sdk';
 import type { StreamRow } from '@template/shared/ws';
+import { withTotal } from '@template/ui/lib/withTotal';
 import type { FoldContext } from '@template/ui/lib/ws/streamFolds';
 
 const MAX_REMOVED_IDS = 500;
@@ -14,21 +15,6 @@ export type ListStreamState<R extends StreamRow = StreamRow> = {
   data: R[];
   pagination?: PaginateResponse;
   __removed?: string[];
-};
-
-const withTotal = (
-  pagination: PaginateResponse | undefined,
-  delta: number,
-): PaginateResponse | undefined => {
-  if (pagination?.total === undefined) return pagination;
-  const total = Math.max(0, pagination.total + delta);
-  return {
-    ...pagination,
-    total,
-    totalPages: pagination.pageSize
-      ? Math.ceil(total / pagination.pageSize)
-      : pagination.totalPages,
-  };
 };
 
 const isBeyondLoadedRows = (state: ListStreamState, id: string): boolean => {

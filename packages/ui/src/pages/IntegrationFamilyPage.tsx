@@ -23,11 +23,9 @@ import {
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { useLoadedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
-import {
-  type IntegrationListQuery,
-  integrationContextQueries,
-} from '@template/ui/lib/integrationContextQueries';
+import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
+import type { IntegrationListQuery } from '@template/ui/lib/integrationOwnerQueries';
 import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';

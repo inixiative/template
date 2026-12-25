@@ -22,7 +22,11 @@ import {
   Table,
 } from '@template/ui/components';
 import { CreateWebhookModal } from '@template/ui/components/settings/CreateWebhookModal';
-import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
+import {
+  createOptimisticListTarget,
+  useOptimisticMutation,
+  usePaginatedData,
+} from '@template/ui/hooks';
 import { webhookContextQueries } from '@template/ui/lib/webhookContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -37,6 +41,7 @@ export const WebhooksPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const webhookQueries = webhookContextQueries(context);
+  const paginatedWebhooks = usePaginatedData(webhookQueries.readMany);
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: webhookQueries.delete.mutationFn,
@@ -127,12 +132,13 @@ export const WebhooksPage = () => {
         </Button>
       }
     >
-      <Skeleton query={webhookQueries.readMany}>
+      <Skeleton query={paginatedWebhooks.query}>
         {(webhooks) => (
           <Table
             columns={columns}
             data={webhooks?.data}
             keyExtractor={(item) => item.id}
+            pagination={paginatedWebhooks.pagination}
             emptyMessage="No webhooks configured yet"
             empty={{
               icon: 'lucide:webhook',
