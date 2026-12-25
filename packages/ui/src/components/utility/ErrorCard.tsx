@@ -22,10 +22,10 @@ export const ErrorCard = ({ error, message, reset }: ErrorCardProps) => {
   const described = describeError(error, message);
   const { message: guidanceMessage, action } = describeGuidance(error) ?? {};
   return (
-    <Card role="alert" className="border-destructive/40">
-      <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
+    <Card role="alert" className="@container border-destructive/40">
+      <CardHeader className="gap-3 space-y-0 p-4 @md:flex-row @md:items-center @md:justify-between @md:gap-4 @md:p-6">
         <div className="space-y-1.5">
-          <CardTitle className="flex items-center gap-2 text-destructive">
+          <CardTitle className="flex items-center gap-2 text-base text-destructive @md:text-2xl @md:leading-none">
             <Icon icon="lucide:alert-triangle" className="h-5 w-5 shrink-0" aria-hidden />
             {described.message}
           </CardTitle>
@@ -45,8 +45,8 @@ export const ErrorCard = ({ error, message, reset }: ErrorCardProps) => {
         </div>
       </CardHeader>
       {described.detail && (
-        <CardContent>
-          <pre className="text-xs text-muted-foreground whitespace-pre-wrap break-all bg-muted p-4 rounded-md overflow-auto">
+        <CardContent className="p-4 pt-0 @md:p-6 @md:pt-0">
+          <pre className="text-xs text-muted-foreground whitespace-pre-wrap break-all bg-muted p-2 rounded-md overflow-auto @md:p-4">
             {described.detail}
           </pre>
         </CardContent>

@@ -100,12 +100,18 @@ describe('SearchableSelect', () => {
     render(<Remote />);
     const search = await openPopover();
     fireEvent.change(search, { target: { value: 'gra' } });
-    await waitFor(() => screen.getByText('Searching…'));
+    await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
     fireEvent.keyDown(search, { key: 'Enter' });
 
     await waitFor(() => screen.getByText('Grace Hopper'));
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
+
+    await waitFor(() =>
+      expect(screen.getByRole('option').hasAttribute('data-active-item')).toBe(true),
+    );
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('grace'));
   });
 
   test('shows the status under the options, and in place of the empty text', async () => {

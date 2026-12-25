@@ -6,11 +6,12 @@
  */
 import * as Ariakit from '@ariakit/react';
 import { mapGroups } from '@template/shared/utils/mapGroups';
+import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import { useSearchableSelection } from '@template/ui/hooks/useSearchableSelection';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import { cn } from '@template/ui/lib/utils';
-import { startTransition, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, startTransition, useState } from 'react';
 
 export type SearchableSelectOption<TValue extends string = string> = SelectOption<TValue> & {
   icon?: string;
@@ -35,13 +36,13 @@ export type SearchableSelectValueProps<TValue extends string = string> =
 
 export type SearchableSelectProps<TValue extends string = string> =
   SearchableSelectValueProps<TValue> & {
-    options: readonly SearchableSelectOption<TValue>[];
+    options: readonly SearchableSelectOption<TValue>[] | undefined;
+    selectedOptions?: readonly SearchableSelectOption<TValue>[];
     onSearch?: (query: string) => void;
-    isLoading?: boolean;
+    wrapList?: (list: ReactNode) => ReactNode;
     placeholder?: string;
     searchPlaceholder?: string;
     emptyText?: string;
-    loadingText?: string;
     statusText?: string;
     disabled?: boolean;
     className?: string;
@@ -68,11 +69,10 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
   const {
     options,
     onSearch,
-    isLoading = false,
+    wrapList = (list) => list,
     placeholder = 'Select…',
     searchPlaceholder = 'Search…',
     emptyText = 'No results found.',
-    loadingText = 'Searching…',
     statusText,
     disabled,
     className,
@@ -85,7 +85,7 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
     setRequestedQuery(next);
     onSearch?.(next);
   });
-  const isSearching = isLoading || Boolean(onSearch && query !== requestedQuery);
+  const isSearchPending = onSearch && query !== requestedQuery;
   const selection = useSearchableSelection(props);
 
   const updateQuery = (next: string) => {
@@ -107,13 +107,25 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
     </Ariakit.SelectItem>
   );
 
-  const visibleOptions = onSearch
+  const matchingOptions = onSearch
     ? options
-    : options.filter((option) => matchesQuery(option, query));
+    : options?.filter((option) => matchesQuery(option, query));
+  const visibleOptions = isSearchPending ? undefined : matchingOptions;
+
+  // why: any key press stops Ariakit highlighting the first result until the text changes
+  const ignoreEnterWithoutOptions = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' || visibleOptions) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   const renderOptions = () => {
-    if (isSearching)
-      return <div className="px-2 py-1.5 text-sm text-muted-foreground">{loadingText}</div>;
+    if (!visibleOptions)
+      return [0, 1, 2].map((widthIndex) => (
+        <div key={widthIndex} className="px-2 py-1.5 text-sm">
+          <SkeletonText widthIndex={widthIndex} />
+        </div>
+      ));
     if (visibleOptions.length === 0)
       return (
         <div className="px-2 py-1.5 text-sm text-muted-foreground">{statusText ?? emptyText}</div>
@@ -169,16 +181,21 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
           <div className="border-b p-1">
             <Ariakit.Combobox
               autoSelect
+              onKeyDownCapture={ignoreEnterWithoutOptions}
               placeholder={searchPlaceholder}
               className="flex h-9 w-full rounded-sm bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
             />
           </div>
-          <Ariakit.ComboboxList className="max-h-64 overflow-y-auto p-1">
-            {renderOptions()}
-          </Ariakit.ComboboxList>
-          {statusText && !isSearching && visibleOptions.length > 0 ? (
-            <div className="border-t px-3 py-2 text-xs text-muted-foreground">{statusText}</div>
-          ) : null}
+          {wrapList(
+            <>
+              <Ariakit.ComboboxList className="max-h-64 overflow-y-auto p-1">
+                {renderOptions()}
+              </Ariakit.ComboboxList>
+              {statusText && visibleOptions?.length ? (
+                <div className="border-t px-3 py-2 text-xs text-muted-foreground">{statusText}</div>
+              ) : null}
+            </>,
+          )}
         </Ariakit.SelectPopover>
       </Ariakit.SelectProvider>
     </Ariakit.ComboboxProvider>

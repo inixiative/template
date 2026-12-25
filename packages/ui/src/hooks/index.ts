@@ -32,7 +32,7 @@ export {
 } from './useAuthStrategy';
 export { useBreadcrumbs } from './useBreadcrumbs';
 export { useCanActOnInquiry } from './useCanActOnInquiry';
-export { useCustomerRelationshipOptions } from './useCustomerRelationshipOptions';
+export { useCustomerRelationshipOptionsById } from './useCustomerRelationshipOptionsById';
 export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';
 export { type DebouncedCallback, useDebounce, useDebouncedCallback } from './useDebounce';

@@ -129,8 +129,11 @@ describe('CustomerRelationshipSelect', () => {
     expect(onChange).toHaveBeenCalledWith(globex.id);
   });
 
-  it("reads the party it is given, from the current context's own list", async () => {
+  it("reads the party it is given, from the current context's own list, once it is opened", async () => {
     renderSelect({ party: 'customer', value: '', onChange: () => {} });
+    await settle();
+    expect(listRequests).toHaveLength(0);
+    await openPopover();
     await waitFor(() => expect(listRequests).toHaveLength(1));
     cleanup();
     setContext({
@@ -139,6 +142,7 @@ describe('CustomerRelationshipSelect', () => {
       space: { id: spaceId },
     } as TenantContext);
     renderSelect({ party: 'provider', value: '', onChange: () => {} });
+    await openPopover();
     await waitFor(() => expect(listRequests).toHaveLength(2));
 
     expect(listRequests.map(({ pathname }) => pathname)).toEqual([
@@ -169,17 +173,24 @@ describe('CustomerRelationshipSelect', () => {
       jsonResponse<object>({ message: 'Authentication required', guidance: 'reauthenticate' }, 401);
     renderSelect({ party: 'customer', value: '', onChange: () => {} });
     await openPopover();
-    await waitFor(() =>
-      screen.getByText('Could not load customers. Your sign-in has ended. Please log in again.'),
-    );
+    await waitFor(() => screen.getByText('Your sign-in has ended. Please log in again.'));
+    screen.getByRole('button', { name: 'Login' });
   });
 
-  it('says the list could not be loaded instead of saying nobody was found', async () => {
+  it('says the list could not be loaded, keeps the search box, and loads it on "Try again"', async () => {
+    const answerFound = answerList;
     answerList = () => jsonResponse<object>({ message: 'Server unavailable' }, 500);
     renderSelect({ party: 'customer', value: '', onChange: () => {} });
-    await openPopover();
-    await waitFor(() => screen.getByText('Could not load customers. Server unavailable'));
+    const search = await openPopover();
+    await waitFor(() => screen.getByText('Could not load customers'));
+    screen.getByText('Server unavailable');
     expect(screen.queryByText('No customers found.')).toBeNull();
+    expect(search.closest('[inert]')).toBeNull();
+
+    answerList = answerFound;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => screen.getByRole('option', { name: 'Globex' }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('labels selected values outside the list with one batch, and reads none while searching', async () => {
@@ -273,7 +284,7 @@ describe('CustomerRelationshipSelect', () => {
 
   it('never calls a customer unavailable because its label failed to load', async () => {
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
-    answerRead = () => failedWith(429, 'RATE_LIMITED');
+    answerRead = (row) => (row === ada ? found(row) : failedWith(429, 'RATE_LIMITED'));
     renderSelect({
       party: 'customer',
       multiple: true,
