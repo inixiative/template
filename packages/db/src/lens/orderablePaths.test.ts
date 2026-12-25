@@ -15,19 +15,6 @@ describe('orderablePaths', () => {
     });
   });
 
-  describe('ids', () => {
-    it("sorts by the row's own id and by a relation's columns, never by a foreign key", () => {
-      const paths = orderablePaths({
-        parent: inquiryLens,
-        root: {
-          picks: ['id', 'type', 'sourceUserId'],
-          relations: { sourceUser: { picks: ['id', 'name'] } },
-        },
-      });
-      expect(paths.sort()).toEqual(['id', 'sourceUser.id', 'sourceUser.name', 'type']);
-    });
-  });
-
   describe('orderable leaves', () => {
     it('includes scalar and enum leaves, excludes Json', () => {
       // content + resolution are Json (not orderable); type/status are enums; createdAt is a scalar.

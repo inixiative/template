@@ -12,12 +12,12 @@ import {
   IntegrationScalarSchema,
 } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
-import { lensFor, pickedByName } from '@template/db/lens';
+import { idLabelledByName, lensFor } from '@template/db/lens';
 import { entitlementInputsSchema } from '@template/permissions/rebac';
 
 export const integrationListFilterLens: LensNarrowing = {
   parent: lensFor('Integration'),
-  root: { relations: { integrationFamily: pickedByName } },
+  root: { relations: { integrationFamily: idLabelledByName } },
 };
 
 export const INTEGRATION_IMMUTABLE_FIELDS = [

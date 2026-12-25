@@ -5,12 +5,14 @@
  * @uses feature:customer
  */
 import { z } from '@hono/zod-openapi';
+import type { LensNarrowing } from '@inixiative/json-rules';
 import {
   RuleReferenceScalarSchema,
   SegmentMemberScalarSchema,
   SegmentScalarInputSchema,
   SegmentScalarSchema,
 } from '@template/db';
+import { idLabelledByName, lensFor } from '@template/db/lens';
 import { customerRelationshipAsProviderSchema } from '#/modules/customerRelationship/schemas/customerRelationshipSchemas';
 import { selectSegmentForCustomer } from '#/modules/segment/queries/segmentIncludes';
 
@@ -63,6 +65,11 @@ export const segmentMemberWithCustomerSchema = SegmentMemberScalarSchema.extend(
 export const segmentMembershipSchema = SegmentMemberScalarSchema.extend({
   segment: SegmentScalarSchema.pick(selectSegmentForCustomer),
 });
+
+export const segmentMembershipListFilterLens: LensNarrowing = {
+  parent: lensFor('SegmentMember'),
+  root: { relations: { segment: idLabelledByName } },
+};
 
 export const segmentEstimateReachBodySchema = segmentCreateBodySchema.pick({ conditions: true });
 

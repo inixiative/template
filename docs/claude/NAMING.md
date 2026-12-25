@@ -119,7 +119,7 @@ polymorphic slots and back-relations are under [Polymorphic Sides](#polymorphic-
 
 The verb rules are in [Terminology](#terminology).
 
-**Simple search** is `?search=phil smith`: each word, in every text field the lens shows on the row and its to-one relations, never in an id. **Advanced search** is `?searchFields[name][contains]=phil`: this operator, on this field. Never "global", "combined", "free-text", "broad" or "specific". See [DATABASE.md § searchToPrismaWhere](DATABASE.md#searchtoprismawhere).
+**Simple search** is `?search=phil smith`: each word, in every text field the lens shows on the row and its to-one relations. **Advanced search** is `?searchFields[name][contains]=phil`: this operator, on this field. Never "global", "combined", "free-text", "broad" or "specific". See [DATABASE.md § searchToPrismaWhere](DATABASE.md#searchtoprismawhere).
 
 ### Variables
 

@@ -5,17 +5,10 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { modelOf } from '@inixiative/field-map';
 import type { Lens, LensNarrowing, NarrowingDefaults } from '@inixiative/json-rules';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { mapValues, pickBy, uniq } from 'es-toolkit';
-
-const foreignKeyColumns = (model: string): string[] =>
-  uniq(
-    Object.values(modelOf(prismaMap, model)?.fields ?? {}).flatMap((field) =>
-      field.kind === 'object' ? (field.fromFields ?? []) : [],
-    ),
-  );
+import { foreignKeyColumns } from '@template/db/lens/foreignKeyColumns';
+import { mapValues, pickBy } from 'es-toolkit';
 
 const foreignKeyDefaults: NarrowingDefaults = {
   models: pickBy(

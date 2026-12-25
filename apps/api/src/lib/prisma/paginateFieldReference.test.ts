@@ -205,20 +205,12 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
   });
 
-  it('returns HTTP 400 for cross-model paths, foreign keys, non-searchable fields, unsupported operators, unknown sibling keys, and malformed [@] tokens', async () => {
+  it('returns HTTP 400 for cross-model paths, non-searchable fields, unsupported operators, unknown sibling keys, and malformed [@] tokens', async () => {
     const crossModelResponse = await fetch(
       get('/fieldReferenceProbe?searchFields[label][equals][@]=organization.name'),
     );
     expect(crossModelResponse.status).toBe(400);
     expect((await parseErrorBody(crossModelResponse)).message).toContain('crosses out of Contact');
-
-    const foreignKeyResponse = await fetch(
-      get('/fieldReferenceProbe?searchFields[id][not][@]=organizationId'),
-    );
-    expect(foreignKeyResponse.status).toBe(400);
-    expect((await parseErrorBody(foreignKeyResponse)).message).toContain(
-      "Field 'organizationId' is not searchable",
-    );
 
     const hiddenFieldResponse = await fetch(
       get('/fieldReferenceProbe?searchFields[label][equals][@]=subtype'),

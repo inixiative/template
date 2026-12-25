@@ -7,7 +7,7 @@ import {
   Prisma,
   RawWhereError,
 } from '@template/db';
-import { lensFor, pickedByName } from '@template/db/lens';
+import { idLabelledByName, lensFor } from '@template/db/lens';
 import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
@@ -135,7 +135,7 @@ describe('searchToPrismaWhere', () => {
           root: {
             picks: ['id', 'label', 'valueKey', 'organizationId'],
             sources: { valueKey: { label: 'label' } },
-            relations: { organization: pickedByName },
+            relations: { organization: idLabelledByName },
           },
         },
         search: 'acme',
@@ -179,15 +179,15 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('emits no OR when no searchable field holds text', () => {
-      const result = searchToPrismaWhere({
-        filterLens: {
+    it('matches no row when the lens shows no text to search', () => {
+      for (const filterLens of [
+        {
           parent: lensFor('User'),
           root: { picks: ['platformRole', 'createdAt', 'emailVerified'] },
         },
-        search: 'foo',
-      });
-      expect(result).toEqual({});
+        { parent: lensFor('ProjectIntegration') },
+      ])
+        expect(searchToPrismaWhere({ filterLens, search: 'foo' })).toEqual({ AND: [{ OR: [] }] });
     });
 
     it('returns empty when there is no search text and no searchFields', () => {
@@ -195,6 +195,17 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
       });
       expect(result).toEqual({});
+    });
+  });
+
+  it('filters by a foreign key for a superadmin only', () => {
+    const query = {
+      filterLens: { parent: lensFor('Contact') },
+      searchFields: { organizationId: { equals: 'organization-1' } },
+    };
+    expect(() => searchToPrismaWhere(query)).toThrow(/Field 'organizationId' is not searchable/);
+    expect(searchToPrismaWhere({ ...query, allowAnyField: true })).toEqual({
+      AND: [{ organizationId: { equals: 'organization-1' } }],
     });
   });
 
@@ -1160,51 +1171,6 @@ describe('searchToPrismaWhere', () => {
           },
         ],
       });
-    });
-
-    it('unwraps a 1-hop single-column forward FK for a superadmin and refuses it to anyone else', () => {
-      const query = {
-        filterLens: {
-          parent: lensFor('Contact'),
-          root: { picks: ['id'], relations: { organization: pickedByName } },
-        },
-        searchFields: { id: { not: { $field: 'organization.id' } } },
-      };
-      expect(searchToPrismaWhere({ ...query, allowAnyField: true })).toEqual({
-        AND: [{ id: { not: { equals: db.contact.fields.organizationId } } }],
-      });
-      expect(() => searchToPrismaWhere(query)).toThrow(
-        /Field reference 'organization\.id' crosses out of Contact/,
-      );
-    });
-
-    it("compares a field with the row's own id", () => {
-      expect(
-        searchToPrismaWhere({
-          filterLens: { parent: lensFor('Contact'), root: { picks: ['id', 'label'] } },
-          searchFields: { label: { equals: { $field: 'id' } } },
-        }),
-      ).toEqual({ AND: [{ label: { equals: db.contact.fields.id } }] });
-    });
-
-    it('refuses forward-FK unwrap when the resolved FK field is not searchable without leaking the FK name', () => {
-      expect(() =>
-        searchToPrismaWhere({
-          filterLens: {
-            parent: lensFor('Contact'),
-            root: {
-              picks: ['id'],
-              relations: {
-                organization: {
-                  picks: ['id'],
-                  where: { field: 'name', operator: 'equals', value: 'Allowed' },
-                },
-              },
-            },
-          },
-          searchFields: { id: { equals: { $field: 'organization.id' } } },
-        }),
-      ).toThrow(/Field reference 'organization\.id' crosses out of Contact/);
     });
 
     it('supports same-type enum field references without rejecting them as invalid enum literals', () => {

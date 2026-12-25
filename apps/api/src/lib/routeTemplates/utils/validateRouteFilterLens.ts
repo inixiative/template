@@ -4,39 +4,52 @@
  * @partOf primitive:routeTemplates
  * @uses infrastructure:prisma
  */
+import { fieldOf } from '@inixiative/field-map';
 import {
+  assertValidNarrowing,
   getLensRoot,
   type Lens,
   type LensNarrowing,
   type ModelNarrowing,
   projectLens,
-  walkLensPath,
 } from '@inixiative/json-rules';
-import { omitForeignKeys } from '@template/db/lens';
+import { prismaMap } from '@template/db/generated/prismaMap';
+import { foreignKeyColumns } from '@template/db/lens';
 import { isRowIdSource } from '@template/db/utils/ruleReferences';
+import { intersection } from 'es-toolkit';
 import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 
-const pathsPickedByNode = ({ picks = [], relations = {} }: ModelNarrowing): string[] => [
-  ...picks,
-  ...Object.entries(relations).flatMap(([relation, node]) =>
-    pathsPickedByNode(node).map((path) => `${relation}.${path}`),
-  ),
+const foreignKeysPickedByNode = (
+  model: string,
+  { picks = [], relations = {} }: ModelNarrowing,
+): string[] => [
+  ...intersection(picks, foreignKeyColumns(model)).map((column) => `${model}.${column}`),
+  ...Object.entries(relations).flatMap(([relation, node]) => {
+    const related = fieldOf(prismaMap, model, relation);
+    return related ? foreignKeysPickedByNode(related.type, node) : [];
+  }),
 ];
 
-const pickedPaths = (lens: Lens | LensNarrowing): string[] =>
-  'parent' in lens ? [...pickedPaths(lens.parent), ...pathsPickedByNode(lens.root ?? {})] : [];
+const pickedForeignKeys = (lens: Lens | LensNarrowing): string[] => {
+  if (!('parent' in lens)) return [];
+  return [
+    ...foreignKeysPickedByNode(getLensRoot(lens).model, lens.root ?? {}),
+    ...Object.entries(lens.mapDefaults?.prisma?.models ?? {}).flatMap(([model, node]) =>
+      foreignKeysPickedByNode(model, node),
+    ),
+    ...pickedForeignKeys(lens.parent),
+  ];
+};
 
-/** Refuses, while the app boots, a list lens that picks a foreign key or shows a related row's id without a source. */
+/** Refuses, while the app boots, a list lens that is invalid, picks a foreign key, or shows a related row's id without a source. */
 export const validateRouteFilterLens = ({ operationId, filterLens }: ResolvedRouteArgs): void => {
   if (!filterLens) return;
+  assertValidNarrowing(filterLens);
 
-  const withoutForeignKeys = omitForeignKeys(filterLens);
-  const foreignKey = pickedPaths(filterLens).find(
-    (path) => walkLensPath(withoutForeignKeys, path).outcome === 'hidden',
-  );
+  const [foreignKey] = pickedForeignKeys(filterLens);
   if (foreignKey)
     throw new Error(
-      `${operationId}: filterLens picks the foreign key '${foreignKey}'. Turn its relation on instead, with picks: ['id', 'name'] and sources: { id: { label: 'name' } }`,
+      `${operationId}: filterLens picks the foreign key ${foreignKey}. Turn its relation on instead, with picks: ['id', 'name'] and sources: { id: { label: 'name' } }`,
     );
 
   const rootModel = getLensRoot(filterLens).model;
@@ -47,7 +60,7 @@ export const validateRouteFilterLens = ({ operationId, filterLens }: ResolvedRou
     );
     if (id)
       throw new Error(
-        `${operationId}: filterLens shows '${path}.${id}' without a source. Declare how people pick the row, sources: { ${id}: { label: 'name' } }, or leave ${id} out`,
+        `${operationId}: filterLens shows ${path}.${id} without a source. Declare how people pick the row, sources: { ${id}: { label: 'name' } }, or { ${id}: true } when it has no name, or leave ${id} out`,
       );
   }
 };

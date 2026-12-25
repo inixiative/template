@@ -6,7 +6,7 @@
  */
 import type { ModelNarrowing } from '@inixiative/json-rules';
 
-export const pickedByName: ModelNarrowing = {
+export const idLabelledByName: ModelNarrowing = {
   picks: ['id', 'name'],
   sources: { id: { label: 'name' } },
 };

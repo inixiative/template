@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { LensNarrowing } from '@inixiative/json-rules';
-import { lensFor } from '@template/db/lens';
+import { idLabelledByName, lensFor } from '@template/db/lens';
 import { buildSearchFieldsSchema } from '#/lib/routeTemplates/filters/buildSearchFieldsSchema';
 
 // User → organizationUsers (to-many) → role (enum: owner/admin/member/viewer), narrowed to admin/member.
@@ -39,6 +39,16 @@ describe('buildSearchFieldsSchema', () => {
   it('enum comes narrowed: accepts narrowed value, rejects out-of-narrowing value', () => {
     ok({ organizationUsers: { some: { role: { equals: 'admin' } } } });
     bad({ organizationUsers: { some: { role: { equals: 'owner' } } } });
+  });
+
+  it('offers a related row, never its foreign key', () => {
+    const integrationSchema = buildSearchFieldsSchema({
+      parent: lensFor('Integration'),
+      root: { relations: { integrationFamily: idLabelledByName } },
+    });
+    const accepts = (value: unknown) => integrationSchema?.safeParse(value).success;
+    expect(accepts({ integrationFamily: { id: { equals: 'x' } } })).toBe(true);
+    expect(accepts({ integrationFamilyId: { equals: 'x' } })).toBe(false);
   });
 
   it('rejects unknown fields (strict)', () => {

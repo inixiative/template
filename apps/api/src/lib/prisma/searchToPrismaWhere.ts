@@ -39,7 +39,11 @@ export const searchToPrismaWhere = ({
     fuzzyFilterCount: { count: 0 },
   };
   const wheres = [
-    ...searchTextToPrismaWheres({ search, searchableLens }),
+    ...searchTextToPrismaWheres({
+      search,
+      filterLens,
+      searchablePaths: context.searchablePaths,
+    }),
     ...bracketQueryToPrismaWheres(searchFields, model, context),
   ];
   return wheres.length ? { AND: wheres } : {};

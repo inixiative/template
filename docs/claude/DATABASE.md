@@ -747,7 +747,7 @@ A function named "something to Prisma something" (`bracketOperatorsToPrismaOpera
 | Step | Job |
 |---|---|
 | `searchTextToPrismaWheres` | One where per word: the word must appear in a text field of the row or of a to-one relation. A value its source labels is skipped; the label is a field of its own. |
-| `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. An id is not searched. |
+| `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
 
 `advancedSearch/`:
 
