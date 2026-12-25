@@ -650,6 +650,7 @@ describe('SettingTreeView & SettingField', () => {
         record: {
           ...pi.__serialize(),
           project: spaceProject.__serialize(),
+          integration: orgIntegration.__serialize(),
         } as unknown as HydratedRecord,
       },
       path: 'general',

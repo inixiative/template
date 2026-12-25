@@ -4,10 +4,10 @@
  * @partOf feature:project
  * @uses primitive:routeTemplates, primitive:authz
  */
-import { ProjectIntegrationScalarSchema } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
+import { projectProjectIntegrationResponseSchema } from '#/modules/project/schemas/projectSchemas';
 
 export const projectReadManyProjectIntegrationsRoute = readRoute({
   model: Modules.project,
@@ -16,5 +16,6 @@ export const projectReadManyProjectIntegrationsRoute = readRoute({
   paginate: true,
   filterLens: { parent: lensFor('ProjectIntegration') },
   permission: 'read',
-  responseSchema: ProjectIntegrationScalarSchema,
+  responseSchema: projectProjectIntegrationResponseSchema,
+  description: 'Lists the integrations linked to a project, each with its name and owner.',
 });

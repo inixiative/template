@@ -55,11 +55,9 @@ export const createIntegration = (
       ...polymorphicKeyColumns('Integration', 'ownerModel', input.ownerModel),
     ];
     const ownersRows = await db.withDeleted(() =>
-      db.findForUpdate<Pick<Integration, 'id' | 'provider' | 'deletedAt' | 'integrationFamilyId'>>(
-        'Integration',
-        pick(input as Record<string, unknown>, ownerColumns),
-        { upserting: true },
-      ),
+      db.findForUpdate<
+        Pick<Integration, 'id' | 'provider' | 'userId' | 'deletedAt' | 'integrationFamilyId'>
+      >('Integration', pick(input as Record<string, unknown>, ownerColumns), { upserting: true }),
     );
     const [existing] = orderBy(
       ownersRows,
@@ -69,15 +67,14 @@ export const createIntegration = (
     if (!existing) return createJoiningItsFamily();
     await validateKeptIntegrationFamily(existing, input);
 
-    const revivedLinks =
-      existing.deletedAt && isIntegrationOnePer(input.provider, 'project')
-        ? await db.withDeleted(() =>
-            db.projectIntegration.findMany({
-              where: { integrationId: existing.id, deletedAt: existing.deletedAt },
-              select: { id: true, projectId: true },
-            }),
-          )
-        : [];
+    const revivedLinks = existing.deletedAt
+      ? await db.withDeleted(() =>
+          db.projectIntegration.findMany({
+            where: { integrationId: existing.id, deletedAt: existing.deletedAt },
+            select: { id: true, projectId: true },
+          }),
+        )
+      : [];
     const takenProjectIds = new Set(
       (
         await fetchOtherOnePerProjectLinks(

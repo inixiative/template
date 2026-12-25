@@ -16,6 +16,20 @@ export const projectReadManyProjectIntegrationsController = makeController(
     const project = contextResource<'project'>(c);
     const { data, pagination } = await paginate(c, db.projectIntegration, {
       where: { projectId: project.id },
+      include: {
+        integration: {
+          select: {
+            id: true,
+            name: true,
+            provider: true,
+            ownerModel: true,
+            userId: true,
+            organizationId: true,
+            spaceId: true,
+            user: { select: { id: true, name: true } },
+          },
+        },
+      },
     });
     return respond.ok(data, { pagination });
   },

@@ -7,7 +7,8 @@
 
 import type { Provider } from '@template/db/generated/client/enums';
 
-export type IntegrationOnePerScope = 'owner' | 'project';
+/** `projectPerUser`: one on a project for each user, and one with no user. */
+export type IntegrationOnePerScope = 'owner' | 'project' | 'projectPerUser';
 
 export const INTEGRATION_ONE_PER: Partial<Record<Provider, readonly IntegrationOnePerScope[]>> = {
   // ==========================================================================

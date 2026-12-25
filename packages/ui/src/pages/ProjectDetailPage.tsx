@@ -14,6 +14,7 @@ import {
   ProjectIntegrationsSection,
   type ProjectIntegrationsSectionProps,
 } from '@template/ui/components/projects/ProjectIntegrationsSection';
+import { ProjectPeopleCard } from '@template/ui/components/projects/ProjectPeopleCard';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useLoadedData } from '@template/ui/hooks';
@@ -59,6 +60,7 @@ const ProjectSettingsView = ({ projectId, project, onDeleted }: ProjectSettingsV
   );
   const canOnProject = (action: 'manage' | 'delete') =>
     Boolean(hydratedProject && permissions.check('project', hydratedProject, action));
+  const organizationId = project?.ownerModel === 'Organization' ? project.organizationId : null;
 
   return (
     <div className="space-y-6">
@@ -68,6 +70,9 @@ const ProjectSettingsView = ({ projectId, project, onDeleted }: ProjectSettingsV
         project={project}
         canManage={canOnProject('manage')}
       />
+      {organizationId && canOnProject('manage') ? (
+        <ProjectPeopleCard projectId={projectId} organizationId={organizationId} />
+      ) : null}
       {project ? (
         <SettingTreeView
           target={{

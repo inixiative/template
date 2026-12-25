@@ -4,7 +4,7 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { Operator } from '@inixiative/json-rules';
+import { type Condition, Operator } from '@inixiative/json-rules';
 import { ContactSource, IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import {
@@ -34,7 +34,7 @@ import {
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
-import type { ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
+import type { ActionRule, ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
 import { omit } from 'es-toolkit';
 
 // Default rows are readable by every authenticated actor (tenants see and override them);
@@ -54,6 +54,23 @@ const emailResourceActions: ResourcePermission['actions'] = {
     ],
   },
   create: actorOperatesOwnerUserOrManagesOwnerTenant,
+};
+
+const isSet = (field: string): Condition => ({ field, operator: Operator.exists });
+
+const actorsIntegrationOnSharedProject: ActionRule = {
+  all: [
+    rowIsThereAnd('project.id', isNull('project.userId'), isSet('integration.userId')),
+    { rel: 'integration', action: 'manage' },
+    { rel: 'project', action: 'operate' },
+  ],
+};
+
+const notAPersonsIntegrationOnSharedProject: ActionRule = {
+  any: [
+    { rule: isSet('project.userId') },
+    rowIsThereAnd('integration.id', isNull('integration.userId')),
+  ],
 };
 
 export const schemaMap: SchemaMap = {
@@ -164,13 +181,28 @@ export const schemaMap: SchemaMap = {
     'db:ProjectIntegration': {
       actions: {
         create: {
-          all: [
-            { rel: 'project', action: 'manage' },
-            { rel: 'integration', action: 'operate' },
+          any: [
+            {
+              all: [
+                { rel: 'project', action: 'manage' },
+                { rel: 'integration', action: 'operate' },
+              ],
+            },
+            actorsIntegrationOnSharedProject,
           ],
         },
-        manage: { rel: 'project', action: 'manage' },
-        operate: { any: ['manage', { rel: 'project', action: 'operate' }] },
+        manage: {
+          any: [
+            actorsIntegrationOnSharedProject,
+            { all: [notAPersonsIntegrationOnSharedProject, { rel: 'project', action: 'manage' }] },
+          ],
+        },
+        operate: {
+          any: [
+            'manage',
+            { all: [notAPersonsIntegrationOnSharedProject, { rel: 'project', action: 'operate' }] },
+          ],
+        },
         read: { any: ['operate', { rel: 'project', action: 'read' }] },
         delete: {
           any: [
@@ -184,7 +216,12 @@ export const schemaMap: SchemaMap = {
       actions: {
         create: {
           all: [
-            { rel: 'project', action: 'manage' },
+            {
+              any: [
+                { rel: 'project', action: 'manage' },
+                { rel: 'projectIntegration', action: 'manage' },
+              ],
+            },
             { rel: 'integrationResource', action: 'operate' },
             {
               rule: {

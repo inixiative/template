@@ -14,7 +14,6 @@ import {
 } from '@template/ui/components/primitives';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import type {
-  IntegrationSummaryRecord,
   ProjectIntegrationRecord,
   ProjectRecord,
 } from '@template/ui/lib/projectContextQueries';
@@ -23,7 +22,6 @@ import type { ReactNode } from 'react';
 type ProjectIntegrationResourcesSlotArgs = {
   project: ProjectRecord;
   projectIntegration: ProjectIntegrationRecord;
-  integration?: IntegrationSummaryRecord;
 };
 
 export type RenderProjectIntegrationResources = (
@@ -31,18 +29,15 @@ export type RenderProjectIntegrationResources = (
 ) => ReactNode;
 
 type ProjectIntegrationDetailsProps = ProjectIntegrationResourcesSlotArgs & {
-  displayName?: string;
   renderResources?: RenderProjectIntegrationResources;
 };
 
 export const ProjectIntegrationDetails = ({
   project,
   projectIntegration,
-  integration,
-  displayName,
   renderResources,
 }: ProjectIntegrationDetailsProps) => {
-  const { id } = projectIntegration;
+  const { id, integration } = projectIntegration;
   const resourcesTestId = `project-integration-resources-${id}`;
   return (
     <div className="mt-4 space-y-4 border-t pt-4" data-testid={`project-integration-details-${id}`}>
@@ -50,20 +45,14 @@ export const ProjectIntegrationDetails = ({
         target={{
           model: 'ProjectIntegration',
           id,
-          record: {
-            ...projectIntegration,
-            project,
-            ...(integration ? { integration } : {}),
-          } as unknown as HydratedRecord,
-          integrationProvider: integration?.provider ?? undefined,
+          record: { ...projectIntegration, project } as unknown as HydratedRecord,
+          integrationProvider: integration.provider ?? undefined,
         }}
-        title={displayName && `${displayName} settings`}
+        title={`${integration.name} settings`}
       />
 
       {renderResources ? (
-        <div data-testid={resourcesTestId}>
-          {renderResources({ project, projectIntegration, integration })}
-        </div>
+        <div data-testid={resourcesTestId}>{renderResources({ project, projectIntegration })}</div>
       ) : (
         <Card data-testid={resourcesTestId}>
           <CardHeader>
