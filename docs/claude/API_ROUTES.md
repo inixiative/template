@@ -505,9 +505,9 @@ List endpoints support search via query parameters. Define a `filterLens` on the
 GET /api/v1/organizations?search=acme
 ```
 
-The lens is the only place that says what a list can search. Plain `search` looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row, which does not scale past tens of thousands of rows. `searchFields` still reaches them.
+The lens is the only place that says what a list can search. Simple search looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row: on a table of about 130,000 rows that took over 30 seconds a search. `searchFields` still reaches them.
 
-To keep ids out of plain search, leave them out of the lens's `picks`.
+To keep ids out of simple search, leave them out of the lens's `picks`. That also takes them out of `searchFields` and `orderBy`.
 
 **Advanced search** — bracket notation per field:
 ```

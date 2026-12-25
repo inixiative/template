@@ -4,31 +4,18 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import {
-  type FieldMapEntry,
-  getLensRoot,
-  type LensNarrowing,
-  projectLens,
-} from '@inixiative/json-rules';
+import { fieldAtPath } from '@inixiative/field-map';
+import { getLensRoot, type LensNarrowing } from '@inixiative/json-rules';
+import { prismaMap } from '@template/db/generated/prismaMap';
 import { crossesToMany } from '@template/db/lens/crossesToMany';
-import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
+import { searchablePaths } from '@template/db/lens/searchablePaths';
 
 const NON_ORDERABLE_TYPES = new Set(['Json', 'Bytes']);
 
-const isOrderableLeaf = (entry: FieldMapEntry): boolean =>
-  (entry.kind === 'scalar' || entry.kind === 'enum') && !NON_ORDERABLE_TYPES.has(entry.type);
-
 export const orderablePaths = (filterLens: LensNarrowing): string[] => {
-  const byPath = projectLens(omitSensitiveFieldsFromLens(filterLens));
-  const rootKey = getLensRoot(filterLens).model;
-
-  const paths: string[] = [];
-  for (const [dottedPath, visit] of Object.entries(byPath)) {
-    const prefix = dottedPath === rootKey ? '' : dottedPath.slice(rootKey.length + 1);
-    if (crossesToMany(rootKey, prefix)) continue;
-    for (const [fieldName, entry] of Object.entries(visit.fields)) {
-      if (isOrderableLeaf(entry)) paths.push(prefix ? `${prefix}.${fieldName}` : fieldName);
-    }
-  }
-  return paths;
+  const { model } = getLensRoot(filterLens);
+  return searchablePaths(filterLens).filter((path) => {
+    const field = fieldAtPath(prismaMap, model, path);
+    return field && !NON_ORDERABLE_TYPES.has(field.type) && !crossesToMany(model, path);
+  });
 };

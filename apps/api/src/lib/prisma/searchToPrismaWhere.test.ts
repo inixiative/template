@@ -12,7 +12,7 @@ import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 describe('searchToPrismaWhere', () => {
-  describe('search text (one word, every searchable field)', () => {
+  describe('simple search', () => {
     it('emits a case-insensitive OR across String fields', () => {
       const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name', 'email'] } },
