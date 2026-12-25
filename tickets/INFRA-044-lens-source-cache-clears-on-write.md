@@ -1,6 +1,6 @@
 # INFRA-044 — A write to a source model clears (or rebuilds) the lens source caches that read it
 
-**Status:** 🆕 Not Started · **Line:** INFRA · **Priority:** Medium · **Related:** Zealot ZLT-6030 (#3025), ZLT-5975, INFRA-042
+**Status:** 🆕 Not Started · **Line:** INFRA · **Priority:** Medium · **Related:** Zealot ZLT-6030 (#3025), ZLT-5975, INFRA-042, FEAT-020
 
 ## Context
 
@@ -33,7 +33,9 @@ Zealot follow-up: ZLT-6047.
 4. **Rebuild instead of clear, where asked.** Some caches are expensive to rebuild on the next read
    (the rolling dictionary). A cache declares `onWrite: 'clear' | 'rebuild'`. `rebuild` enqueues the
    existing refresh job (singleton per key) on commit instead of deleting the key, so a reader never
-   pays the cold miss.
+   pays the cold miss. A write during a refresh must cause exactly one more, and steady writes must not
+   keep restarting it: today the queued mark clears only when a refresh ends, and a new job replaces the
+   running one. First user: the field value dictionary in FEAT-020.
 
 ## Decided (Aron, 2026-10-26)
 

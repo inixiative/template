@@ -4,7 +4,7 @@
 **Assignee**: Aron
 **Priority**: Medium (every multi-tenant app with integrations ends up here; Zealot paid for the map)
 **Created**: 2026-08-27
-**Updated**: 2026-10-02 (json-rules 2.26: rules name the typed column — Zealot ZLT-5178 / #2534)
+**Updated**: 2026-12-24 (the vocabulary table is replaced by a dictionary counted from the data and kept current by a delta job)
 
 ---
 
@@ -16,7 +16,7 @@ Zealot built this four times over eighteen months — `IntegrationMap` (2024, Al
 
 ## Objectives
 
-- One schema for definitions, sources, maps, contributions, and vocabulary — uuid-keyed, brand-scoped, typed from day one.
+- One schema for definitions, sources, maps, and contributions — uuid-keyed, brand-scoped, typed from day one.
 - The rules for **what goes in it** written down: EAV is the opt-in to tenant-definable / integration-writable; app-owned facts stay columns.
 - Rules, paginate, and search read it through the lens (one lens per model for every tenant; the tenant rides the bind), never through hand-rolled joins.
 - Materialization (one reconciled value per field, its change as the event) designed in, not read-time-only.
@@ -34,8 +34,9 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
                         ▼
                     Enrichment  ── one row per (brand, entity, map): the source's contribution
                                    value columns: valueText | valueNumber | valueDate | valueJson
-                        │
-             EnrichmentVocabulary  ── observed + offered values per (brand, field[, source]), `seen`
+                        │ counted, never copied to a table
+                        ▼
+              field value dictionary  ── cached: each listed field's values, and how many people hold each
 ```
 
 `profile` (the value set in our own UI / by an admin) is a **system `IntegrationSource`**, not a special case — a user editing in our app is just another contribution.
@@ -77,11 +78,12 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
 - **Retyping stored rules is a migration, not a service.** Zealot's one-off retyper had no runtime consumer and got moved out of `modules/` into `apps/api/src/scripts/`, built on two primitives: `rewriteConditionLeaves` now tells the rewriter each node's **scope** (the nearest relation or aggregate whose `condition`/`filter` holds it) — `value` is only an enrichment's value when its scope is `enrichments`, and the field that types it is read off that relation (label selector read through nested `all`s) — and the rule-surface registry's `trees` / `mapTrees` (every stored rule column and band, string-encoded JSON stays a string), with validate-after-rewrite and a `findForUpdate` re-read before each write. The template has neither fold helper yet; port both with the rules engine rather than spelling the tree walk out per caller.
 - **Template:** typed columns from day one, no legacy `value`, so no fallback arm; the registry + `differentiate…` util ported as-is. **Decision needed (below):** where the declaration lives — Zealot has both `CustomFieldDefinition.valueType` (string, display) and `IntegrationMap.valueType` (enum, storage) and they can disagree.
 
-### 5. Value sets: options and vocabulary are the same thing — one table, never a blob, never capped
+### 5. Value sets: the menu is counted from the data, never stored beside it
 
-- `fieldConfig.options` (prescriptive, seeded once from the CRM's picklist describe, appended by CSV import, never re-synced, never validated on write) and `BrandEnrichmentVocabulary` (descriptive: observed values with coverage stats and exclusion gates) converged from opposite directions — "the same fucking thing" (ZLT-4324). ADP's `products` field carried a **309 KB options array** (3,083 entries) inside `fieldConfig`: the table became unsortable DB-side (MySQL errno 1038, 256 KB sort buffer — even sorting on another column), and the blob shipped on every definition read. Capping was proposed and rejected: truncation is a syntactic proxy for "what are the valid options".
-- Decided shape: one vocabulary table + a `seen` flag — CRM-offered values written as rows at seed time with `seen: false`, flipped when observed in the data. No prescriptive store.
-- **Template:** `EnrichmentVocabulary` rows from day one; `fieldConfig` never carries an option list; definitions are small rows and may be DB-sorted. Every picker (segments, forms, filters) reads the vocabulary through the lens `sources` axis (INFRA-024), which is the only place a value set is enumerated.
+- One field's synced option list grew to **309 KB (3,083 entries)** inside `fieldConfig`. The definitions table became unsortable DB-side (MySQL errno 1038, 256 KB sort buffer — even sorting on another column), and the blob shipped on every definition read. Capping was proposed and rejected: truncation is a syntactic proxy for "what are the valid options".
+- This ticket first answered that with an `EnrichmentVocabulary` table plus a `seen` flag. Dropped (Aron, 2026-12-24). The table is a second copy of what the contribution rows already say, and every write, merge, approval and delete would have to keep it right. A cached count can lag the rows, and the next recount puts it right.
+- **Two kinds of list, kept apart.** *Closed choices* are written by whoever defines the field and live on the definition as `options`; `validateAttributeValue` refuses anything outside them (`not_an_option`, 422). *Values people hold* are counted. A CRM's picklist is never written into `options`: the next sync carrying a new choice would fail.
+- **Template:** no vocabulary table. See [The field value dictionary](#the-field-value-dictionary).
 
 ### 6. System fields, ordering, and the seed
 
@@ -101,7 +103,7 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
 
 - **One `FanUsers` lens for every brand** — the field set is never brand-dependent; the per-brand difference is the bind + the hydrated `sources`. Custom-field rules traverse `enrichments any ( integrationMap.customFieldDefinition.label = "Industry" AND value = … )`, source-scoped by `integrationMap.integrationSource.label = "Salesforce"` — **name → name, no uuid indirection**, so a saved rule survives re-seeding and reads as prose.
 - Tenancy and soft-delete are relation-level `where`s on the narrowing (`enrichments.where`, `integrationMap.where` re-asserting the brand bind and `deletedAt notExists`), consumed by `paginate`/search only when a query traverses the relation (`project_lens_visit_wheres_traversal`). A retired map's enrichment rows survive the soft delete; without the guard they keep feeding vocabularies and matching segments. Soft-delete is intrinsic data state → a static clause; `{ bind }` is only for request-scoped values.
-- The 3-level vocabulary (source → field → value) is one composite `groupBy` DISTINCT on `enrichments.value` per brand, gated on `isSegmentable`, `targetModel`, enumerable `valueType`. Facets over it: `path: 'enrichments.value'`, `where: [source label =, field label =]`, one card per real linked field (ZLT-3876), selectors for the field pick, presets with variables for the tunable cards (INFRA-029).
+- The 3-level option chain (source → field → value) is one composite `groupBy` on the lens `sources` axis, limited to fields whose `ruleUse` is `listed`, by `targetModel`, over the text and list columns. Facets over it: `path: 'enrichments.value'`, `where: [source label =, field label =]`, one card per real linked field (ZLT-3876), selectors for the field pick, presets with variables for the tunable cards (INFRA-029).
 - Latent bug found in the RFC: `CustomFieldDefinition.targetModel` written as `'fanUser'` everywhere, one query keyed `'FanUsers'` → matched zero rows. **Template:** `targetModel` is the Prisma model name, validated against the DMMF.
 - Legacy rows with NULL uuid FKs are a non-issue by ruling: the new API always writes uuids; a 5-minute backfill cron fills legacy rows. Never design around NULL uuid FKs, never hand-roll a backfill.
 
@@ -125,18 +127,20 @@ CustomFieldDefinition ──┐                        IntegrationSource ──�
 Zealot hasn't hit most of these yet only because it doesn't offer the features that trigger them. The template will. Each landmine below names the mitigation that must exist in the design **before** the feature that steps on it ships.
 
 1. **Sorting / paginating a list BY a custom field.** `ORDER BY` an enrichment value is a join + filesort with no covering index, and the cursor paginator has nothing stable to cursor on. Mitigation: sorts and cursors run against the **materialized read table** (`(entityUuid, definitionUuid)` → typed value columns, indexed `(brandUuid, definitionUuid, valueNumber|valueDate|valueText, entityUuid)`), never against contributions. Cursor = `(sortValue, entityUuid)` composite. If the materialized store isn't built yet, custom-field sort is simply **not offered** — a slow unindexed sort is a feature regression wearing a feature's clothes.
-2. **Aggregates across fields** ("advocates per Industry × Region") — EAV's classic weak spot: one self-join per axis on contributions. Mitigation: dashboards and counts read the materialized table (one join per axis on an indexed key), and axis vocabularies come from `EnrichmentVocabulary`, never a `DISTINCT` scan. Anything needing more than two axes gets a reporting query on the materialized table, not a clever contributions join.
+2. **Aggregates across fields** ("advocates per Industry × Region") — EAV's classic weak spot: one self-join per axis on contributions. Mitigation: dashboards and counts read the materialized table (one join per axis on an indexed key), and the values on each axis come from the field value dictionary, never a `DISTINCT` scan during a request. Anything needing more than two axes gets a reporting query on the materialized table, not a clever contributions join.
 3. **Reconcile fan-out.** A nightly all-dynamic-segments sweep is `segments × users`, and Zealot's per-user rail hydrates **every** enrichment per user for `check()` — the cost compounds as brands add fields. Mitigations, all three: (a) the **set-based rail is primary** — a segment compiles via `toPrisma` to one query per segment (the DB does the fan-out); per-user `check()` is only for event-driven single-user reconcile; (b) hydration is **batch-first** — one `findMany` + pivot for a page of users, never per-user queries (INFRA-014's runtime contract must say this); (c) reconcile is **incremental** — a materialized-value change event reconciles the affected user against the segments whose conditions reference that field (the lens knows which), with the nightly sweep as backstop, not workhorse.
 4. **Materialization write amplification.** Once the bridge exists, every contribution write → recompute → event → webhook fan-out. Mitigations: recompute is per-(entity, field) and reads only that field's contributions; a recompute that doesn't move the materialized value emits **nothing** (the no-op drop is what terminates N-way echo loops — it is a correctness feature that happens to be the perf feature); events coalesce per (entity, field) via `onCommit` + superseding jobs; fan-out is always queued, never inline in the write path.
 
 **Postgres specifics** (the template is already on Postgres — be deliberate about what Zealot inherited implicitly from MySQL):
 - Blobs: `jsonb` for `fieldConfig` / `valueJson` / `valueMeta` — TOASTed out-of-line, so sorting the definitions table never drags a blob through the sort (the errno-1038 class doesn't exist here); GIN-index `valueJson` only if a consumer queries into it.
 - Soft-delete + uniqueness: **partial unique indexes** (`WHERE "deletedAt" IS NULL`) on the map's `(brandUuid, customFieldDefinitionUuid, integrationSourceUuid)` and the identity coordinate — the deleted+live-pair problem the Zealot RFC left open is one line here.
-- Collation: Postgres equality is case- and accent-**sensitive** by default; Zealot's `0900_ai_ci` made label joins and email identity insensitive implicitly. Decide explicitly per column: `citext` (or an ICU nondeterministic collation) for `label`, `fieldKey`, `identityValue`, vocabulary `value`; leave everything else sensitive. json-rules already gates `mode: 'insensitive'` on the provider.
+- Collation: Postgres equality is case- and accent-**sensitive** by default; Zealot's `0900_ai_ci` made label joins and email identity insensitive implicitly. Decide explicitly per column: `citext` (or an ICU nondeterministic collation) for `label`, `fieldKey`, `identityValue`; leave everything else sensitive, field values included, so the dictionary lists `Retail` and `retail` as the two values a rule would match separately. json-rules already gates `mode: 'insensitive'` on the provider.
 
 ---
 
 ## Proposed template schema (sketch — settle the open decisions first)
+
+**Rebase this before building.** The sketch predates `ATTRIBUTE_MODELS`. Values register as an `ATTRIBUTE_MODELS` consumer with its six typed columns (lists in `valueJsonArray`), definitions come from a table through INFRA-052, and the owner is the template's polymorphic one (user, organization or space), not `brandUuid`. FEAT-037 (forms) waits on this.
 
 ```prisma
 model CustomFieldDefinition {
@@ -147,11 +151,12 @@ model CustomFieldDefinition {
   label         String   @db.VarChar(200)
   valueType     EnrichmentValueType               // text | number | date | json  (storage)
   displayType   String?  @db.VarChar(30)          // control; independent of valueType
+  options       Json?                             // closed choices only; never synced, never grown from data
   fieldConfig   Json?                             // small; NEVER an option list
   position      Int
   isSystem      Boolean  @default(false)
   isIdentity    Boolean  @default(false)
-  isSegmentable Boolean  @default(true)
+  ruleUse       CustomFieldRuleUse @default(typed) // none | typed | listed
   materialization Json?                           // the policy (precedence + conditions), not a boolean
   createdAt / updatedAt / deletedAt
   @@unique([brandUuid, targetModel, fieldKey])
@@ -181,26 +186,83 @@ model Enrichment {          // one contribution per (brand, entity, map)
   @@unique([brandUuid, identityScopeUuid, identityValue])
   @@index([integrationMapUuid, valueNumber]) @@index([integrationMapUuid, valueDate])
 }
-
-model EnrichmentVocabulary { // observed + offered values; `seen` flips on first observation
-  uuid, brandUuid, customFieldDefinitionUuid, integrationSourceUuid?, value, seen Boolean, coverage Int, excluded Boolean …
-  @@unique([brandUuid, customFieldDefinitionUuid, integrationSourceUuid, value])
-}
 ```
 
 Plus: `originUuid → IntegrationSource` on every bridged model; `packages/db/src/registries/enrichmentValueColumns.ts` + `differentiateEnrichmentValueTypeArgs`; `ensureMap` / contribution writer / `resolveIdentityCoordinate`; the lens narrowing for `enrichments` with the relation-level wheres and the 3-level `sources`; system-field seed (upsert-only) + validation job; `position` + reorder endpoint.
 
 ---
 
+## The field value dictionary
+
+The menu a rule builder shows for a field: its values, and how many people hold each. Aron's direction (2026-12-24): keep a dictionary, and probably a delta job that updates it as values change, rather than only a scheduled recount. The mechanism below is the proposal for building that.
+
+```ts
+// On the rule's own lens, so the menu and the rule read the same rows.
+const listedValues: SourceSpec = {
+  where: {
+    field: 'integrationMap.customFieldDefinition.ruleUse',
+    operator: Operator.equals,
+    value: 'listed',
+  },
+  groupBy: 'integrationMap.customFieldDefinitionUuid',
+};
+
+// One target per listed field, so a change recounts that field and no other.
+export const customFieldValueCounts = makeRollingCache({
+  name: 'customFieldValueCounts',
+  intervalSeconds: 60 * 60,
+  targets: {
+    model: 'CustomFieldDefinition',
+    args: { where: { ruleUse: 'listed' }, select: { uuid: true } },
+  },
+  results: { counts: ({ uuid }) => cacheKey('customFieldValueCounts', uuid, ['v1']) },
+  compute: async ({ uuid }, { results, write }) =>
+    write(results.counts({ uuid }), await countFieldValues(uuid)),
+});
+```
+
+### What it shows
+
+- **`ruleUse` says how a rule may use a field.** `none`: not at all. `typed`: a rule can test it, but its values are never shown. `listed`: its values are offered. The default is `typed`, because a field can hold phone numbers or notes and nobody should have to remember to hide them.
+- **The count is of distinct people**, once each even when two sources agree, over the rows the rule itself reads. A form answer nobody has approved is in neither. Each item of a list counts on its own.
+- **`ruleUse` is read before the cache on every request**, so switching a field off `listed` hides its values at once instead of at the next recount.
+- **The entry covers the whole tenant.** Someone who may see only some of its people is never served it; they type the value.
+- **An empty cache reads as "computing"**, with the channel that announces the result. A field with no values stores an empty list, so the two never look alike.
+- Dates and numbers take range filters, not menus.
+- No sidebar of live counts that narrow as you filter. That is a different product (FE-004) and isn't needed here.
+
+### Keeping it current: the delta job
+
+- A write to a value queues, on commit, a recount of **that field only**, through the existing `refreshRollingCacheTarget` job. This is `onWrite: 'rebuild'` from INFRA-044, and this cache is its first user.
+- **Recount the field; don't add and subtract.** A recount can run twice, or cover a thousand writes at once, and still be right. A running total drifts the first time a write is missed or repeated.
+- **The scheduled pass stays as the backstop**, for changes the write hook doesn't see as a value change: a person deleted, a form answer approved, a definition edited. With the delta in place it can run less often than hourly.
+- **A write during a recount must cause exactly one more, and steady writes must not keep restarting it.** Today's pieces don't give both. The queued mark clears only when a refresh ends, so a write that skips because of it is missed; queueing on every write replaces the running refresh, so a long import could keep it from ever finishing. Likely shape: clear the mark when the recount starts reading, and delay each queued recount by longer than one takes. Settle it in INFRA-044, in the rolling cache itself.
+- `MAX_ROLLING_CACHE_TARGETS` (10,000) now counts listed fields across every tenant, and going over it throws. Raise it on purpose before that many exist.
+
+### Counting
+
+- **Count in Postgres.** Measured 2026-12-24 on one list field, distinct people: 500,000 people took 8.4 s when the app read the rows and 0.38 s when Postgres counted. At 50,000 it was about 0.3 s against 0.03 s.
+- Prisma's `groupBy` can't count the items of a list, so this probably needs a counted source query in json-rules, in its own PR.
+
+**What was run** (2026-12-24, throwaway database, `Setting` standing in for the value table, one cache entry per tenant): for 10 of 10 values, the count equalled the number of people a matching rule finds; a full refresh for about 100,000 people took 0.73 s. **Not run:** the delta job, one entry per field, and the `ruleUse` check before the cache.
+
+---
+
 ## Tasks
 
 ### Schema + primitives
-- [ ] The five models above, uuid-keyed, brand-scoped, typed columns only (no `value` text fallback)
+- [ ] The four models above, rebased on `ATTRIBUTE_MODELS`, uuid-keyed, brand-scoped, typed columns only (no `value` text fallback)
 - [ ] `originUuid` on the first bridged model (FanUser/Contact equivalent) — the pattern every later model copies
 - [ ] `enrichmentValueColumns` registry + `differentiateEnrichmentValueTypeArgs`, called unconditionally from `paginate` and the rules compiler — and on json-rules ≥ 2.26, rules name the typed column themselves (the gate refuses an ordered comparison on a text column); decide whether the rules half of `differentiate…` survives once nothing writes `value` comparisons
 - [ ] Typed-column ↔ `valueType` check for every save gate that accepts enrichment rules (every comparison under the selector, nested included) — the lens can't see it
 - [ ] `ensureMap` (the only map creator) + contribution writer (typed column by declared type; exclusive-arc switch on `targetModel`) + `resolveIdentityCoordinate`
-- [ ] Vocabulary writer (`seen` flip on observation; seed-time `seen: false` rows from an integration's describe)
+
+### Field value dictionary
+- [ ] `ruleUse` on the definition, default `typed`, read before the cache on every request
+- [ ] Counted source query (distinct people, list items split), counted in Postgres; json-rules PR if the source query has to change
+- [ ] `customFieldValueCounts` rolling cache, one target per listed field, imported by the worker barrel
+- [ ] Delta job: a value write queues that field's recount on commit (INFRA-044 `onWrite: 'rebuild'`)
+- [ ] Tests: a value's count equals the people its rule matches; a write during a recount shows up; steady writes don't stop a recount finishing; switching off `listed` hides values at once; one tenant never sees another's
 
 ### Definitions
 - [ ] System-field registry, per-brand upsert-only seed, drift-validation job — one seed path
@@ -222,8 +284,8 @@ Plus: `originUuid → IntegrationSource` on every bridged model; `packages/db/sr
 - [ ] Batch-first hydration helper (page of entities → one fetch → pivot) — the contract INFRA-014 documents; no per-entity enrichment queries anywhere
 - [ ] Set-based reconcile (toPrisma, one query per segment) primary; event-driven incremental reconcile keyed off materialized-value changes + which segments reference the field; nightly sweep as backstop
 - [ ] No-op materialization drop + per-(entity, field) event coalescing (`onCommit` + superseding job); queued fan-out only
-- [ ] Partial unique indexes on soft-deleted uniques; `jsonb` blobs; explicit `citext`/ICU collation on label/key/identity/vocabulary columns
-- [ ] A seeded perf fixture (1 brand × 50 fields × 100k entities × 3 sources) with EXPLAIN assertions on: segment compile, sort-by-field, two-axis aggregate — so regressions fail a test, not production
+- [ ] Partial unique indexes on soft-deleted uniques; `jsonb` blobs; explicit `citext`/ICU collation on label/key/identity columns
+- [ ] A seeded perf fixture (1 brand × 50 fields × 100k entities × 3 sources) with EXPLAIN assertions on: segment compile, sort-by-field, two-axis aggregate, one field's recount — so regressions fail a test, not production
 
 ### Docs
 - [ ] "When to EAV" rule + the anti-patterns list (guard flags, vendor columns, option blobs, dual maps, read-time-as-bridge) in `docs/`
@@ -234,7 +296,7 @@ Plus: `originUuid → IntegrationSource` on every bridged model; `packages/db/sr
 
 - **Where does `valueType` live?** Zealot declares storage type on the map (`IntegrationMap.valueType`, per source) and a display type on the definition; they can disagree. One declaration on the definition, with the pin traversing `integrationMap.customFieldDefinition` (two hops from the row), vs. keeping it on the map (one hop, per-source override possible). Lean: definition — a field has one type; a source that sends something else is a coercion at the boundary, not a second type.
 - **Materialized store in v1?** Contributions + read-time resolution ships first; the materialized row is what bridging and transitions need (FEAT-018) — **and** what landmines 1–3 above hang on (sort, aggregates, incremental reconcile). Reserve the schema now or add later with a backfill?
-- **Vocabulary per source or per field?** Zealot's is keyed `(brand, gate, sourceLabel, fieldLabel)`; the lens groupBy is `(source label, field label)`. Keep the source axis (the picker needs it) — confirm.
+- **Does the menu need a list per source?** The dictionary counts per field. A rule can also name one source ("Industry, according to Salesforce"), and its menu should then show that source's values. Those would be separate counts: adding sources together counts a person twice when two sources agree. Lean: per field first; add the source when a screen lets someone pick one.
 - **Name**: `CustomFieldDefinition` / `Enrichment` are Zealot's words; `FieldDefinition` / `Contribution` are the RFC's. Pick once; the lens paths (`enrichments.value`) become rule text that outlives the rename.
 
 ---
@@ -243,6 +305,10 @@ Plus: `originUuid → IntegrationSource` on every bridged model; `packages/db/sr
 
 - **INFRA-014** — Source Primitive: hydrating this table into a json-rules `FieldMap` for `check()` (the EAV pivot). Builds on these tables.
 - **INFRA-024** — source → field → value option chain (`sources` axis); the picker this feeds.
+- **INFRA-042** — json-rules validates a rule's value against its source's options; for a listed field those options are the dictionary's values.
+- **INFRA-044** — source caches cleared or rebuilt on write; the delta job is its `rebuild`.
+- **INFRA-052** — attribute definitions from a table; goes first.
+- **FEAT-037** — forms; blocked by this ticket.
 - **INFRA-023** — serializable dynamic where + `{ bind }` (brand bind on the enrichment narrowing).
 - **INFRA-028** / **INFRA-029** — prose + preset variables over the enrichment facets.
 - **FEAT-017** — audit lineage (enrichment values ride the generic rail); **FEAT-018** — transitions (materialized-value change as the driver); **FEAT-019** — actor attribution (`IntegrationSource` as actor).
