@@ -93,7 +93,7 @@ with "Try again" in the `Skeleton` that asked for it
 `Skeleton` replaces the page, with `RouteError` (`packages/ui/src/components/utility/ErrorBoundary.tsx`):
 in the `ErrorBoundary` of the `_authenticated`, `_public` and `_fullscreen` layouts, which keeps the
 layout and clears when the URL changes, or as the `errorComponent` of those routes and the root. Its
-"Try again" draws the page again and reruns the routes' `beforeLoad` and `loader`.
+"Try again" reruns the routes' `beforeLoad` and `loader`, then draws the page again.
 
 Every error shown in words goes through `describeError` (`packages/ui/src/lib/describeError.ts`), which
 puts `fieldErrors` before the general `message`. An API error is the envelope itself, a plain object, so
