@@ -53,7 +53,6 @@ export type AuthSlice = {
       jwt: { token: string; expiresAt: string } | null | undefined,
       clearTwoFactorAction?: boolean,
     ) => void;
-    setTwoFactorAction: (action: TwoFactorAction | null) => void;
     signUp: (method: AuthMethod) => Promise<SignUpResult>;
     setStrategy: (strategy: AuthStrategy) => void;
     setSpoof: (email: string | null) => Promise<void>;

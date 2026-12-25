@@ -6,11 +6,21 @@
  */
 import * as Ariakit from '@ariakit/react';
 import { mapGroups } from '@template/shared/utils/mapGroups';
+import { SkeletonText } from '@template/ui/components/primitives/SkeletonText';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import { useSearchableSelection } from '@template/ui/hooks/useSearchableSelection';
 import type { SelectOption } from '@template/ui/lib/enumOptions';
 import { cn } from '@template/ui/lib/utils';
-import { startTransition, useState } from 'react';
+import { differenceBy } from 'es-toolkit';
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  startTransition,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 export type SearchableSelectOption<TValue extends string = string> = SelectOption<TValue> & {
   icon?: string;
@@ -29,22 +39,25 @@ type MultipleValueProps<TValue extends string> = {
   onChange: (value: TValue[]) => void;
 };
 
-export type SearchableSelectProps<TValue extends string = string> = (
+export type SearchableSelectValueProps<TValue extends string = string> =
   | SingleValueProps<TValue>
-  | MultipleValueProps<TValue>
-) & {
-  options: readonly SearchableSelectOption<TValue>[];
-  onSearch?: (query: string) => void;
-  isLoading?: boolean;
-  placeholder?: string;
-  searchPlaceholder?: string;
-  emptyText?: string;
-  loadingText?: string;
-  disabled?: boolean;
-  className?: string;
-  id?: string;
-  'aria-label'?: string;
-};
+  | MultipleValueProps<TValue>;
+
+export type SearchableSelectProps<TValue extends string = string> =
+  SearchableSelectValueProps<TValue> & {
+    options: readonly SearchableSelectOption<TValue>[] | undefined;
+    selectedOptions?: readonly SearchableSelectOption<TValue>[];
+    onSearch?: (query: string) => void;
+    wrapList?: (list: ReactNode) => ReactNode;
+    placeholder?: string;
+    searchPlaceholder?: string;
+    emptyText?: string;
+    statusText?: string;
+    disabled?: boolean;
+    className?: string;
+    id?: string;
+    'aria-label'?: string;
+  };
 
 const matchesQuery = (option: SearchableSelectOption, query: string) => {
   const needle = query.trim().toLowerCase();
@@ -64,29 +77,42 @@ const itemClassName = cn(
 export const SearchableSelect = <TValue extends string>(props: SearchableSelectProps<TValue>) => {
   const {
     options,
+    selectedOptions,
     onSearch,
-    isLoading = false,
+    wrapList = (list) => list,
     placeholder = 'Select…',
     searchPlaceholder = 'Search…',
     emptyText = 'No results found.',
-    loadingText = 'Searching…',
+    statusText,
     disabled,
     className,
     id,
     'aria-label': ariaLabel,
   } = props;
   const [query, setQuery] = useState('');
-  const debouncedSearch = useDebouncedCallback((next: string) => onSearch?.(next));
+  const [requestedQuery, setRequestedQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const itemIdPrefix = useId();
+  const requestSearch = (next: string) => {
+    setRequestedQuery(next);
+    onSearch?.(next);
+  };
+  const debouncedSearch = useDebouncedCallback(requestSearch);
+  const isSearchPending = onSearch && query !== requestedQuery;
   const selection = useSearchableSelection(props);
 
   const updateQuery = (next: string) => {
     startTransition(() => setQuery(next));
-    if (onSearch) debouncedSearch(next);
+    if (!onSearch) return;
+    if (next) return debouncedSearch(next);
+    debouncedSearch.cancel();
+    requestSearch(next);
   };
 
   const renderItem = (option: SearchableSelectOption<TValue>) => (
     <Ariakit.SelectItem
       key={option.value}
+      id={`${itemIdPrefix}-${encodeURIComponent(option.value)}`}
       value={option.value}
       disabled={option.disabled}
       render={<Ariakit.ComboboxItem />}
@@ -98,14 +124,40 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
     </Ariakit.SelectItem>
   );
 
+  const matchingOptions = onSearch
+    ? options
+    : options?.filter((option) => matchesQuery(option, query));
+  const visibleOptions = isSearchPending ? undefined : matchingOptions;
+  const deselectableOptions = props.multiple ? selectedOptions : undefined;
+  const unlistedOptions = query
+    ? []
+    : differenceBy(deselectableOptions ?? [], options ?? [], (option) => option.value);
+  const ListArea = deselectableOptions ? Ariakit.ComboboxList : 'div';
+
+  // why: any key press stops Ariakit highlighting the first result until the text changes
+  const withholdKeyFromList = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return event.stopPropagation();
+    if (event.key !== 'Enter') return;
+    if (event.currentTarget.getAttribute('aria-activedescendant')) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const returnFocusFromControl = ({ target }: MouseEvent<HTMLElement>) => {
+    if ((target as Element).closest('button')) searchRef.current?.focus();
+  };
+
   const renderOptions = () => {
-    if (isLoading)
-      return <div className="px-2 py-1.5 text-sm text-muted-foreground">{loadingText}</div>;
-    const visibleOptions = onSearch
-      ? options
-      : options.filter((option) => matchesQuery(option, query));
+    if (!visibleOptions)
+      return [0, 1, 2].map((widthIndex) => (
+        <div key={widthIndex} className="px-2 py-1.5 text-sm">
+          <SkeletonText widthIndex={widthIndex} />
+        </div>
+      ));
     if (visibleOptions.length === 0)
-      return <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>;
+      return (
+        <div className="px-2 py-1.5 text-sm text-muted-foreground">{statusText ?? emptyText}</div>
+      );
     if (!visibleOptions.some((option) => option.group)) return visibleOptions.map(renderItem);
     return mapGroups(
       visibleOptions,
@@ -156,14 +208,35 @@ export const SearchableSelect = <TValue extends string>(props: SearchableSelectP
         >
           <div className="border-b p-1">
             <Ariakit.Combobox
+              ref={searchRef}
               autoSelect
+              onKeyDownCapture={withholdKeyFromList}
               placeholder={searchPlaceholder}
               className="flex h-9 w-full rounded-sm bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
             />
           </div>
-          <Ariakit.ComboboxList className="max-h-64 overflow-y-auto p-1">
-            {renderOptions()}
-          </Ariakit.ComboboxList>
+          <ListArea onClick={returnFocusFromControl}>
+            {unlistedOptions.length > 0 ? (
+              <Ariakit.ComboboxList
+                aria-label="Selected"
+                className="max-h-32 overflow-y-auto border-b p-1"
+              >
+                {unlistedOptions.map(renderItem)}
+              </Ariakit.ComboboxList>
+            ) : null}
+            {wrapList(
+              <>
+                <Ariakit.ComboboxList aria-label="Options" className="max-h-64 overflow-y-auto p-1">
+                  {renderOptions()}
+                </Ariakit.ComboboxList>
+                {statusText && visibleOptions?.length ? (
+                  <div className="border-t px-3 py-2 text-xs text-muted-foreground">
+                    {statusText}
+                  </div>
+                ) : null}
+              </>,
+            )}
+          </ListArea>
         </Ariakit.SelectPopover>
       </Ariakit.SelectProvider>
     </Ariakit.ComboboxProvider>

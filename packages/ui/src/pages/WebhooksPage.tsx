@@ -6,14 +6,20 @@
  */
 
 import { Icon } from '@iconify/react';
-import { useQuery } from '@tanstack/react-query';
 import type {
   MeCreateWebhookSubscriptionData,
   MeReadManyWebhookSubscriptionsResponse,
   OrganizationReadManyWebhookSubscriptionsResponse,
   SpaceReadManyWebhookSubscriptionsResponse,
 } from '@template/sdk';
-import { ActionButtonsSkeleton, Button, Page, SkeletonText, Table } from '@template/ui/components';
+import {
+  ActionButtonsSkeleton,
+  Button,
+  Page,
+  Skeleton,
+  SkeletonText,
+  Table,
+} from '@template/ui/components';
 import { CreateWebhookModal } from '@template/ui/components/settings/CreateWebhookModal';
 import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
 import { webhookContextQueries } from '@template/ui/lib/webhookContextQueries';
@@ -30,13 +36,6 @@ export const WebhooksPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const webhookQueries = webhookContextQueries(context);
-
-  const { data, isLoading } = useQuery({
-    queryKey: webhookQueries.readMany.queryKey,
-    queryFn: webhookQueries.readMany.queryFn,
-  });
-
-  const webhooks = data?.data ?? [];
 
   const deleteMutation = useOptimisticMutation({
     mutationFn: webhookQueries.delete.mutationFn,
@@ -119,19 +118,22 @@ export const WebhooksPage = () => {
         </Button>
       }
     >
-      <Table
-        columns={columns}
-        data={webhooks}
-        keyExtractor={(item) => item.id}
-        emptyMessage="No webhooks configured yet"
-        empty={{
-          icon: 'lucide:webhook',
-          description:
-            'Webhooks send an HTTP request to your URL whenever a subscribed model changes.',
-          action: { label: 'Create webhook', onClick: () => setIsModalOpen(true) },
-        }}
-        isLoading={isLoading}
-      />
+      <Skeleton query={webhookQueries.readMany}>
+        {(webhooks) => (
+          <Table
+            columns={columns}
+            data={webhooks?.data}
+            keyExtractor={(item) => item.id}
+            emptyMessage="No webhooks configured yet"
+            empty={{
+              icon: 'lucide:webhook',
+              description:
+                'Webhooks send an HTTP request to your URL whenever a subscribed model changes.',
+              action: { label: 'Create webhook', onClick: () => setIsModalOpen(true) },
+            }}
+          />
+        )}
+      </Skeleton>
       {isModalOpen && (
         <CreateWebhookModal
           onClose={() => setIsModalOpen(false)}

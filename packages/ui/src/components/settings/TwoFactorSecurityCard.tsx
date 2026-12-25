@@ -8,15 +8,14 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   startRegistration,
 } from '@simplewebauthn/browser';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  meTwoFactor,
+  type MeTwoFactorResponse,
   meTwoFactorBackupCodesRegenerate,
   meTwoFactorPasskeyConfirm,
   meTwoFactorPasskeyDelete,
   meTwoFactorPasskeyOptions,
   meTwoFactorPasskeyRename,
-  meTwoFactorQueryKey,
   meTwoFactorTotpConfirm,
   meTwoFactorTotpDisable,
   meTwoFactorTotpStart,
@@ -28,6 +27,7 @@ import { Button } from '@template/ui/components/primitives/Button';
 import {
   Card,
   CardContent,
+  CardContentSkeleton,
   CardDescription,
   CardHeader,
   CardTitle,
@@ -38,11 +38,12 @@ import { Label } from '@template/ui/components/primitives/Label';
 import { BackupCodesSection } from '@template/ui/components/settings/BackupCodesSection';
 import { PasskeyListSection } from '@template/ui/components/settings/PasskeyListSection';
 import { TotpSettingsSection } from '@template/ui/components/settings/TotpSettingsSection';
+import { Skeleton } from '@template/ui/components/utility/Skeleton';
+import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { apiQuery } from '@template/ui/lib/apiQuery';
-import { isTwoFactorReverifyError } from '@template/ui/lib/auth/twoFactor';
+import { twoFactorQueryOptions } from '@template/ui/lib/auth/twoFactorQueryOptions';
 import { describeError } from '@template/ui/lib/describeError';
-import { navigateToTwoFactorReverify } from '@template/ui/lib/routeRedirect';
+import { describeGuidance } from '@template/ui/lib/describeGuidance';
 import { useAppStore } from '@template/ui/store';
 import { useState } from 'react';
 
@@ -61,22 +62,22 @@ const twoFactorStatusKey = (status: { enabled: boolean; required: boolean }) => 
   return 'off';
 };
 
-export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void } = {}) => {
+type TwoFactorSettingsProps = {
+  status: MeTwoFactorResponse['data'];
+  onBackupCodes: (codes: string[]) => void;
+  onEnrolled?: () => void;
+};
+
+const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSettingsProps) => {
   const queryClient = useQueryClient();
   const applyUpgradedJwt = useAppStore((state) => state.auth.applyUpgradedJwt);
-  const { data, isLoading } = useQuery({
-    queryKey: meTwoFactorQueryKey(),
-    queryFn: apiQuery((opts: Parameters<typeof meTwoFactor>[0]) => meTwoFactor(opts)),
-  });
-  const status = data?.data;
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [totpSetup, setTotpSetup] = useState<TotpSetupState | null>(null);
-  const [revealedCodes, setRevealedCodes] = useState<string[] | null>(null);
 
-  const refreshStatus = () => queryClient.invalidateQueries({ queryKey: meTwoFactorQueryKey() });
-  const needsPassword = Boolean(status && !status.enabled && status.hasPassword);
-  const statusBadge = status ? TWO_FACTOR_STATUS_BADGES[twoFactorStatusKey(status)] : null;
+  const refreshStatus = () =>
+    queryClient.invalidateQueries({ queryKey: twoFactorQueryOptions.queryKey });
+  const needsPassword = !status.enabled && status.hasPassword;
 
   const actionMutation = useMutation({
     meta: { skipErrorToast: true },
@@ -90,6 +91,7 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
           return described.detail || described.message;
         })()
       : null;
+  const guidanceAction = describeGuidance(actionMutation.error)?.action;
 
   const finishEnrollment = async (
     jwt: { token: string; expiresAt: string } | undefined,
@@ -98,7 +100,7 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
     applyUpgradedJwt(jwt, !onEnrolled);
     await refreshStatus();
     if (backupCodes?.length) {
-      setRevealedCodes(backupCodes);
+      onBackupCodes(backupCodes);
       return;
     }
     onEnrolled?.();
@@ -154,6 +156,98 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
     });
 
   return (
+    <div className="space-y-4">
+      {errorMessage && (
+        <FormErrorAlert
+          message={errorMessage}
+          action={
+            guidanceAction && (
+              <Button type="button" size="sm" variant="outline" onClick={guidanceAction.onClick}>
+                {guidanceAction.label}
+              </Button>
+            )
+          }
+        />
+      )}
+      {needsPassword && (
+        <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+          <Label htmlFor="two-factor-current-password">
+            Current password (required for initial setup)
+          </Label>
+          <Input
+            id="two-factor-current-password"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            disabled={actionMutation.isPending}
+          />
+        </div>
+      )}
+      <TotpSettingsSection
+        totpEnabled={status.totpEnabled}
+        canDisableTotp={!status.required || status.passkeys.length > 0}
+        totpSetup={totpSetup}
+        isBusy={actionMutation.isPending}
+        onStart={handleStartTotp}
+        onConfirm={handleConfirmTotp}
+        onCancelSetup={() => setTotpSetup(null)}
+        onDisable={() =>
+          actionMutation.mutate(async () => {
+            await apiMutation((opts: Parameters<typeof meTwoFactorTotpDisable>[0]) =>
+              meTwoFactorTotpDisable(opts),
+            )();
+            await refreshStatus();
+          })
+        }
+      />
+      <PasskeyListSection
+        passkeys={status.passkeys}
+        canDeleteLastPasskey={!status.required || status.totpEnabled}
+        isBusy={actionMutation.isPending}
+        onAdd={handleAddPasskey}
+        onRename={(passkeyId, name) =>
+          actionMutation.mutateAsync(async () => {
+            await apiMutation((opts: Parameters<typeof meTwoFactorPasskeyRename>[0]) =>
+              meTwoFactorPasskeyRename({ ...opts, body: { passkeyId, name } }),
+            )();
+            await refreshStatus();
+          })
+        }
+        onDelete={(passkeyId) =>
+          actionMutation.mutateAsync(async () => {
+            await apiMutation((opts: Parameters<typeof meTwoFactorPasskeyDelete>[0]) =>
+              meTwoFactorPasskeyDelete({ ...opts, body: { passkeyId } }),
+            )();
+            await refreshStatus();
+          })
+        }
+      />
+      <BackupCodesSection
+        remaining={status.backupCodesRemaining}
+        enabled={status.enabled}
+        isBusy={actionMutation.isPending}
+        onRegenerate={() =>
+          actionMutation.mutateAsync(async () => {
+            const res = await apiMutation(
+              (opts: Parameters<typeof meTwoFactorBackupCodesRegenerate>[0]) =>
+                meTwoFactorBackupCodesRegenerate({ ...opts, throwOnError: true }),
+            )();
+            if (res.data.backupCodes.length) onBackupCodes(res.data.backupCodes);
+            await refreshStatus();
+          })
+        }
+      />
+    </div>
+  );
+};
+
+export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void } = {}) => {
+  const [revealedCodes, setRevealedCodes] = useState<string[] | null>(null);
+  const status = useLoadedData(twoFactorQueryOptions)?.data;
+  const statusBadge = status && TWO_FACTOR_STATUS_BADGES[twoFactorStatusKey(status)];
+
+  return (
     <>
       <Card>
         <CardHeader>
@@ -167,97 +261,20 @@ export const TwoFactorSecurityCard = ({ onEnrolled }: { onEnrolled?: () => void 
             {statusBadge && <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>}
           </div>
         </CardHeader>
-        <CardContent className="space-y-4" isLoading={isLoading || !status}>
-          {status && (
-            <>
-              {errorMessage && (
-                <FormErrorAlert
-                  message={errorMessage}
-                  action={
-                    isTwoFactorReverifyError(actionMutation.error) && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => navigateToTwoFactorReverify(useAppStore.getState)}
-                      >
-                        Verify 2FA
-                      </Button>
-                    )
-                  }
+        <CardContent>
+          <Skeleton query={twoFactorQueryOptions}>
+            {(twoFactor) =>
+              twoFactor?.data ? (
+                <TwoFactorSettings
+                  status={twoFactor.data}
+                  onBackupCodes={setRevealedCodes}
+                  onEnrolled={onEnrolled}
                 />
-              )}
-              {needsPassword && (
-                <div className="space-y-2 rounded-md border bg-muted/30 p-3">
-                  <Label htmlFor="two-factor-current-password">
-                    Current password (required for initial setup)
-                  </Label>
-                  <Input
-                    id="two-factor-current-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    disabled={actionMutation.isPending}
-                  />
-                </div>
-              )}
-              <TotpSettingsSection
-                totpEnabled={status.totpEnabled}
-                canDisableTotp={!status.required || status.passkeys.length > 0}
-                totpSetup={totpSetup}
-                isBusy={actionMutation.isPending}
-                onStart={handleStartTotp}
-                onConfirm={handleConfirmTotp}
-                onCancelSetup={() => setTotpSetup(null)}
-                onDisable={() =>
-                  actionMutation.mutate(async () => {
-                    await apiMutation((opts: Parameters<typeof meTwoFactorTotpDisable>[0]) =>
-                      meTwoFactorTotpDisable(opts),
-                    )();
-                    await refreshStatus();
-                  })
-                }
-              />
-              <PasskeyListSection
-                passkeys={status.passkeys}
-                canDeleteLastPasskey={!status.required || status.totpEnabled}
-                isBusy={actionMutation.isPending}
-                onAdd={handleAddPasskey}
-                onRename={(passkeyId, name) =>
-                  actionMutation.mutateAsync(async () => {
-                    await apiMutation((opts: Parameters<typeof meTwoFactorPasskeyRename>[0]) =>
-                      meTwoFactorPasskeyRename({ ...opts, body: { passkeyId, name } }),
-                    )();
-                    await refreshStatus();
-                  })
-                }
-                onDelete={(passkeyId) =>
-                  actionMutation.mutateAsync(async () => {
-                    await apiMutation((opts: Parameters<typeof meTwoFactorPasskeyDelete>[0]) =>
-                      meTwoFactorPasskeyDelete({ ...opts, body: { passkeyId } }),
-                    )();
-                    await refreshStatus();
-                  })
-                }
-              />
-              <BackupCodesSection
-                remaining={status.backupCodesRemaining}
-                enabled={status.enabled}
-                isBusy={actionMutation.isPending}
-                onRegenerate={() =>
-                  actionMutation.mutateAsync(async () => {
-                    const res = await apiMutation(
-                      (opts: Parameters<typeof meTwoFactorBackupCodesRegenerate>[0]) =>
-                        meTwoFactorBackupCodesRegenerate({ ...opts, throwOnError: true }),
-                    )();
-                    if (res.data.backupCodes.length) setRevealedCodes(res.data.backupCodes);
-                    await refreshStatus();
-                  })
-                }
-              />
-            </>
-          )}
+              ) : (
+                <CardContentSkeleton />
+              )
+            }
+          </Skeleton>
         </CardContent>
       </Card>
       {revealedCodes && (

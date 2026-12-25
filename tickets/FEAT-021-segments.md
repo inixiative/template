@@ -41,8 +41,7 @@
 
 ## Open
 
-- **Member page.** Setting members by hand is API-only: the segment pages are read-only, and only a Space has a customer list to pick from. The words are settled ([SEGMENTS.md](../docs/claude/SEGMENTS.md#remaining-work)).
-- **Provider-side reads for User / Organization.** `ProviderModel` is grown, but `meReadManyProviders` still filters `providerOrganizationId` as "the provider space's organization" and `spaceReadManyCustomers` is the only provider-side customer list; a user- or organization-as-provider customer list is a CustomerRelationship route, not a segment one.
+- **Member page.** Setting members by hand is API-only: the segment pages are read-only. `CustomerRelationshipSelect` ([COMPONENTS.md](../docs/claude/FRONTEND/COMPONENTS.md#customerrelationshipselect)) finds the customer to add. The words are settled ([SEGMENTS.md](../docs/claude/SEGMENTS.md#remaining-work)).
 - **Field-level trigger narrowing.** FEAT-020 specifies reconcile "keyed off which segments reference a field". The customer-side job re-evaluates every dynamic segment of the customer's providers today; recording the lens paths each segment reads at save time (next to the INFRA-030 edges) and intersecting with the changed columns is the next cut, and it lands with the EAV substrate whose contribution rows are the hot writer.
 - **`segmentIdsReferencingSegment` is still a per-owner tree scan.** Segment now sits on the INFRA-030 edge table (this branch is stacked on it), so the dependents walk in `reconcileSegment` and the dependency sort in the sweep can become an indexed read over `RuleReference.targetSegmentId` instead of rebuilding the map from every sibling's tree.
 - **Builder surface.** `conditions` is authored as JSON through the API today. The rules-builder descriptor over `resolvedCustomerRelationshipLens(owner)` is INFRA-017 / INFRA-024's first real per-surface consumer, as those tickets already say.

@@ -393,7 +393,7 @@ Always specify an explicit `map: "<Model>_<column>_trgm_idx"` so a trigram GIN i
 **Limits, and where to go next**
 
 - **One fuzzy filter per request, of at most 50 characters** (`MAX_FUZZY_FILTERS`, `MAX_FUZZY_TERM_LENGTH`). Each filter scores every row the index cannot rule out: on 200,000 rows one 50-character filter took 10 ms and ten 100-character filters took 3.1 s.
-- **Fuzzy matching is per column.** `search=` stays `contains` across every searchable path. Making it fuzzy would score every searchable column for each term, which is the expensive case above.
+- **Fuzzy matching is per column.** `search=` stays `contains` across the row and its to-one relations. Making it fuzzy would score every searchable column for each term, which is the expensive case above.
 - **The cut-off is Postgres's default** (0.6); nothing sets it. It is strict: swapped letters and short names miss ("Micheal" does not find "Michael"). Tuning it is a ticket: `tickets/DB-008-tune-trigram-thresholds.md`.
 - **Typo-tolerant search across many columns or models** scales as one denormalized search table, not as trigram checks spread over many columns: a row per searchable record with a weighted full-text vector and trigram-indexed key columns (title, name), kept in step on write, searched once and ranked. Past that, a hosted search service (keyword plus semantic).
 - **A small, cached set of values** (a field's distinct values, say) can be fuzzy-matched in application code by edit distance, with no database query at all.
@@ -729,7 +729,7 @@ searchToPrismaWhere({
 
 There are two kinds of search, each with its own folder in `searchToPrismaWhere/`:
 
-- **Simple search** (`?search=phil smith`): look for each word in every searchable field.
+- **Simple search** (`?search=phil smith`): look for each word in every searchable field of the row and its to-one relations.
 - **Advanced search** (`?searchFields[name][contains]=phil`): ask for this operator on this field.
 
 Three words name the pieces:
@@ -746,9 +746,8 @@ A function named "something to Prisma something" (`bracketOperatorsToPrismaOpera
 
 | Step | Job |
 |---|---|
-| `searchTextToPrismaWheres` | One where per word: the word must appear in one of the lens's searchable fields. `searchPaths` narrows which. |
+| `searchTextToPrismaWheres` | One where per word: the word must appear in a searchable field of the row or of a to-one relation. |
 | `searchWordToPrismaOperators` | How one field is searched for a word: `contains`, `has` or `string_contains`. |
-| `nestPrismaOperatorsUnderPath` | Puts those operators at `organization.name`, crossing a to-many relation with `some`. |
 
 `advancedSearch/`:
 
@@ -831,6 +830,7 @@ isValidPathNotation('_private.field');    // false (starts with underscore)
 
 **Use cases:**
 - `orderBy` from query params (`buildNestedPath`)
+- Simple search (`buildNestedPath`)
 - Paths in batch interpolation (`isValidPathNotation`)
 
 **Security limits:**

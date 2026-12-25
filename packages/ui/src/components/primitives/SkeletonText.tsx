@@ -16,7 +16,7 @@ export const SkeletonText = ({
   width?: string;
 }) => (
   <span
-    className="inline-block"
+    className="inline-block rounded-sm bg-muted before:content-['\a0']"
     style={{ width: width ?? skeletonTextWidths[widthIndex % skeletonTextWidths.length] }}
   />
 );

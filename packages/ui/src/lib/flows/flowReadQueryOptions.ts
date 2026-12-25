@@ -30,7 +30,6 @@ export const flowReadQueryOptions = (id: string) => {
     },
     staleTime: 0,
     retry: false,
-    throwOnError: false,
     meta: { skipErrorToast: true },
   };
 };

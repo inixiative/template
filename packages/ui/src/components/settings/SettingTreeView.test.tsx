@@ -345,6 +345,29 @@ describe('SettingTreeView & SettingField', () => {
     ]);
   });
 
+  it('keeps the same card from the catalog loading to the settings loaded', async () => {
+    const { entity: user } = await buildUser();
+    const context: AuthenticatedContext = { type: 'user' };
+    await installRealSession({ user: user.__serialize(), context });
+    renderSettingTreeView({ context, title: 'Your settings' });
+
+    const card = screen.getByTestId('resource-settings-User');
+    expect(card.querySelector('[data-skeleton]')).not.toBeNull();
+    await screen.findByText('Default Timezone');
+    await waitFor(() => expect(card.querySelector('[data-skeleton]')).toBeNull());
+    expect(screen.getByTestId('resource-settings-User')).toBe(card);
+  });
+
+  it('shows nothing, and reads no settings, for a resource that has none', async () => {
+    renderSettingTreeView({
+      target: { model: 'IntegrationFamily', id: 'family-1' },
+    });
+    await waitFor(() =>
+      expect(screen.queryByTestId('resource-settings-IntegrationFamily')).toBeNull(),
+    );
+    expect(requests.map(({ path }) => path)).toEqual(['/api/v1/setting/info']);
+  });
+
   it('calls single DELETE /api/v1/setting/{id} when Reset is clicked on a stored setting', async () => {
     const { entity: user } = await buildUser();
     const { entity: org } = await buildOrganization();

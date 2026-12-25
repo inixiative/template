@@ -1,3 +1,4 @@
+export * from './AppearanceCard';
 export * from './AuthProviderModal';
 export * from './ChangePasswordCard';
 export * from './CreateIntegrationModal';

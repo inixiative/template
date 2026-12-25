@@ -119,7 +119,7 @@ polymorphic slots and back-relations are under [Polymorphic Sides](#polymorphic-
 
 The verb rules are in [Terminology](#terminology).
 
-**Simple search** is `?search=phil smith`: each word, in every searchable field. **Advanced search** is `?searchFields[name][contains]=phil`: this operator, on this field. Never "global", "combined", "free-text", "broad" or "specific". See [DATABASE.md § searchToPrismaWhere](DATABASE.md#searchtoprismawhere).
+**Simple search** is `?search=phil smith`: each word, in every searchable field of the row and its to-one relations. **Advanced search** is `?searchFields[name][contains]=phil`: this operator, on this field. Never "global", "combined", "free-text", "broad" or "specific". See [DATABASE.md § searchToPrismaWhere](DATABASE.md#searchtoprismawhere).
 
 ### Variables
 
@@ -241,7 +241,7 @@ TODO: Document frontend conventions
 | Hook | `use<Name>` | `useAuth.ts` |
 | Context | `<Name>Context` | `AuthContext.tsx` |
 
-**Skeleton** is the one word for what a component draws while its data loads (shadcn's term): `skeletonAttributes`, `data-skeleton`, `SkeletonText`, `SkeletonSized`, `SkeletonStatus`, `Column.skeleton`, `List.skeletonItem`, `Table.skeletonItemRows`, `ActionButtonsSkeleton`. A list row is `ListRow`, for real and skeleton items alike. Never "mask" (field vocabulary: hide a value, keep that it changed) and never "placeholder" (the optimistic placeholder row; an input's `placeholder`). See [COMPONENTS.md § Loading states](FRONTEND/COMPONENTS.md#loading-states).
+**Skeleton** is the one word for what a component draws while its data loads (shadcn's term): `Skeleton` (the wrapper that reads the data), `CardSkeleton`, `CardContentSkeleton`, `data-skeleton`, `SkeletonText`, `SkeletonSized`, `SkeletonStatus`, `Column.skeleton`, `List.skeletonItem`, `Table.skeletonItemRows`, `ActionButtonsSkeleton`. A list row is `ListRow`, for real and skeleton items alike. Never "mask" (field vocabulary: hide a value, keep that it changed) and never "placeholder" (the optimistic placeholder row; an input's `placeholder`). See [COMPONENTS.md § Loading states](FRONTEND/COMPONENTS.md#loading-states).
 
 **Tone** is the one word for a status badge's colour (`Badge` `tone`); a status-to-tone map is `<model>StatusTones` (`inquiryStatusTones`); `variant` is for badges that are not a status. See [COMPONENTS.md § Others](FRONTEND/COMPONENTS.md#others).
 

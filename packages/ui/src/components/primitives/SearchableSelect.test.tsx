@@ -80,9 +80,207 @@ describe('SearchableSelect', () => {
     const search = await openPopover();
     fireEvent.change(search, { target: { value: 'gra' } });
 
-    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
     await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
     expect(onSearch).toHaveBeenLastCalledWith('gra');
+    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+  });
+
+  test('offers nothing to pick until the typed search is requested', async () => {
+    const onChange = mock((_value: string) => {});
+    const Remote = () => {
+      const [search, setSearch] = useState('');
+      return (
+        <Harness
+          options={people.filter(({ label }) => label.toLowerCase().includes(search))}
+          onSearch={setSearch}
+          onChange={onChange}
+        />
+      );
+    };
+    render(<Remote />);
+    const search = await openPopover();
+    fireEvent.change(search, { target: { value: 'gra' } });
+    await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    await waitFor(() => screen.getByText('Grace Hopper'));
+    expect(screen.queryByText('Ada Lovelace')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+
+    await waitFor(() =>
+      expect(screen.getByRole('option').hasAttribute('data-active-item')).toBe(true),
+    );
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('grace'));
+  });
+
+  test('names and lists selected values the options do not hold, outside the wrapped list', async () => {
+    const onChange = mock((_values: string[]) => {});
+    render(
+      <SearchableSelect
+        multiple
+        aria-label="Person"
+        options={undefined}
+        selectedOptions={people.slice(0, 1)}
+        value={['ada']}
+        onChange={onChange}
+        wrapList={(list) => <div data-testid="wrapped">{list}</div>}
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toBe('Ada Lovelace');
+    const search = await openPopover();
+    const ada = screen.getByRole('option', { name: 'Ada Lovelace' });
+    expect(screen.getByTestId('wrapped').contains(ada)).toBe(false);
+    expect(screen.getByTestId('wrapped').contains(search)).toBe(false);
+    expect(screen.queryByText('No results found.')).toBeNull();
+
+    fireEvent.click(ada);
+    expect(onChange).toHaveBeenCalledWith([]);
+  });
+
+  test('puts selected values away as soon as a search is typed', async () => {
+    render(
+      <SearchableSelect
+        multiple
+        aria-label="Person"
+        options={undefined}
+        selectedOptions={people.slice(0, 1)}
+        value={['ada']}
+        onChange={() => {}}
+        onSearch={() => {}}
+      />,
+    );
+    const search = await openPopover();
+    screen.getByRole('option', { name: 'Ada Lovelace' });
+    fireEvent.change(search, { target: { value: 'g' } });
+    await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+  });
+
+  test('names a single selected value without listing it, as it cannot be deselected', async () => {
+    render(
+      <SearchableSelect
+        aria-label="Person"
+        options={undefined}
+        selectedOptions={people.slice(0, 1)}
+        value="ada"
+        onChange={() => {}}
+      />,
+    );
+    await openPopover();
+    expect(screen.getByRole('combobox', { name: 'Person' }).textContent).toBe('Ada Lovelace');
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  test('returns focus to the search box when a control in the wrapped list is used', async () => {
+    const Retry = () => {
+      const [hasFailed, setHasFailed] = useState(true);
+      return (
+        <SearchableSelect
+          aria-label="Person"
+          options={hasFailed ? undefined : people}
+          value=""
+          onChange={() => {}}
+          wrapList={(list) =>
+            hasFailed ? (
+              <>
+                <p>Request 42</p>
+                <button type="button" onClick={() => setHasFailed(false)}>
+                  Try again
+                </button>
+              </>
+            ) : (
+              list
+            )
+          }
+        />
+      );
+    };
+    render(<Retry />);
+    const search = await openPopover();
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(screen.getByText('Request 42'));
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    await waitFor(() => screen.getByRole('option', { name: 'Ada Lovelace' }));
+    expect(document.activeElement).toBe(search);
+  });
+
+  test('clears the search at once when it closes', async () => {
+    const onSearch = mock((_query: string) => {});
+    render(<Harness onSearch={onSearch} />);
+    fireEvent.change(await openPopover(), { target: { value: 'gra' } });
+    await waitFor(() => expect(onSearch).toHaveBeenLastCalledWith('gra'));
+
+    fireEvent.keyDown(screen.getByPlaceholderText('Search…'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByPlaceholderText('Search…')).toBeNull());
+    expect(onSearch).toHaveBeenLastCalledWith('');
+  });
+
+  test('leaves Enter to an input method that is composing', async () => {
+    const onChange = mock((_value: string) => {});
+    render(<Harness onChange={onChange} />);
+    const search = await openPopover();
+    fireEvent.change(search, { target: { value: 'ada' } });
+    await waitFor(() => expect(search.getAttribute('aria-activedescendant')).toBeTruthy());
+
+    const isLeftToTheBrowser = fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+    expect(isLeftToTheBrowser).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('ada'));
+  });
+
+  test('keeps a selected value highlighted when the options that hold it arrive', async () => {
+    const onChange = mock((_values: string[]) => {});
+    const page = (options: typeof people | undefined) => (
+      <SearchableSelect
+        multiple
+        aria-label="Person"
+        options={options}
+        selectedOptions={people.slice(1, 2)}
+        value={['alan']}
+        onChange={onChange}
+      />
+    );
+    const { rerender } = render(page(undefined));
+    const search = await openPopover();
+    const highlighted = () => document.querySelector('[data-active-item]')?.textContent;
+    await waitFor(() => expect(highlighted()).toBe('Alan Turing'));
+
+    rerender(page(people));
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3));
+    expect(highlighted()).toBe('Alan Turing');
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([]));
+  });
+
+  test('points the search box at the options when there is no selected list', async () => {
+    render(<Harness />);
+    const search = await openPopover();
+    const options = screen.getByRole('listbox', { name: 'Options' });
+    expect(search.getAttribute('aria-controls')).toBe(options.id);
+  });
+
+  test('shows the status under the options, and in place of the empty text', async () => {
+    const page = (options: typeof people) => (
+      <SearchableSelect
+        aria-label="Person"
+        options={options}
+        value=""
+        onChange={() => {}}
+        statusText="Showing 3 of 143"
+      />
+    );
+    const { rerender } = render(page(people));
+    await openPopover();
+    expect(screen.getByText('Showing 3 of 143')).toBeTruthy();
+    expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+
+    rerender(page([]));
+    expect(screen.getByText('Showing 3 of 143')).toBeTruthy();
+    expect(screen.queryByText('No results found.')).toBeNull();
   });
 
   test('keeps the selected label when server results no longer include it', async () => {

@@ -505,11 +505,9 @@ List endpoints support search via query parameters. Define a `filterLens` on the
 GET /api/v1/organizations?search=acme
 ```
 
-**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the simple search to a subset:
-```typescript
-const { data, pagination } = await paginate(c, db.user, { searchPaths: ['name', 'email'] });
-```
-`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables simple search. Explicit `searchFields` still reach every searchable path.
+The lens is the only place that says what a list can search. Simple search looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row: on a table of about 130,000 rows that took over 30 seconds a search. `searchFields` still reaches them.
+
+To keep ids out of simple search, leave them out of the lens's `picks`. That also takes them out of `searchFields` and `orderBy`.
 
 **Advanced search** — bracket notation per field:
 ```
@@ -700,7 +698,7 @@ const { data, pagination } = await paginate(c, db.organization, {
 - A field the lens hides and a field that does not exist get the same 400
 - Relations must be turned on by the route's `filterLens` (non-superadmin)
 - Max 10 levels of nesting in the bracket query
-- Routes without a `filterLens` skip search entirely (`paginate` no-ops the search path)
+- A route that paginates must declare a `filterLens`; `paginate` throws a 500 without one
 - `root.where` is AND-merged into the prisma where — server enforces even when the SDK type would allow a value through
 
 ### Bracket Notation Query Parsing

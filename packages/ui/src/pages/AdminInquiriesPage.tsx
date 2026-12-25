@@ -4,14 +4,13 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery } from '@tanstack/react-query';
 import {
   type AdminInquiryReadManyResponses,
   adminInquiryReadMany,
   adminInquiryReadManyQueryKey,
   type InquiryItem,
 } from '@template/sdk';
-import { Badge, Page, SkeletonSized, SkeletonText, Table } from '@template/ui/components';
+import { Badge, Page, Skeleton, SkeletonSized, SkeletonText, Table } from '@template/ui/components';
 import {
   InquirySourceControls,
   InquirySourceControlsSkeleton,
@@ -57,19 +56,15 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
   if (view === 'platform') searchFields.targetModel = { in: ['admin'] };
   const hasSearchFields = !isEmptyObject(searchFields);
 
-  const { data, isLoading } = useQuery(
-    inquiryQuery({
-      // searchFields supported server-side for all fields; cast because generated type omits it
-      queryKey: adminInquiryReadManyQueryKey(
-        hasSearchFields
-          ? ({ query: { searchFields } } as Parameters<typeof adminInquiryReadManyQueryKey>[0])
-          : undefined,
-      ),
-      queryFn: apiQuery(adminInquiryReadMany<true>),
-    }),
-  );
-
-  const inquiries = Array.isArray(data?.data) ? data.data : [];
+  const inquiriesQuery = inquiryQuery({
+    // searchFields supported server-side for all fields; cast because generated type omits it
+    queryKey: adminInquiryReadManyQueryKey(
+      hasSearchFields
+        ? ({ query: { searchFields } } as Parameters<typeof adminInquiryReadManyQueryKey>[0])
+        : undefined,
+    ),
+    queryFn: apiQuery(adminInquiryReadMany<true>),
+  });
 
   const statusDropdown = !filters?.statuses && (
     <select
@@ -97,72 +92,75 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
       }
       actions={statusDropdown}
     >
-      {view === 'all' ? (
-        <Table
-          columns={adminAllInquiryColumns}
-          data={inquiries}
-          keyExtractor={(inq) => inq.id}
-          emptyMessage="No inquiries"
-          empty={{
-            icon: 'lucide:inbox',
-            description: 'Inquiries sent between users, organizations and spaces will appear here.',
-          }}
-          isLoading={isLoading}
-          renderItemRows={(inq) => <AdminAllInquiryRows cells={adminAllInquiryCellsFor(inq)} />}
-          skeletonItemRows={<AdminAllInquiryRows cells={adminAllInquirySkeletonCells} />}
-        />
-      ) : (
-        <Table
-          columns={[
-            {
-              key: 'type',
-              label: 'Type',
-              render: (inq: Inquiry) => INQUIRY_TYPE_LABELS[inq.type],
-              skeleton: <SkeletonText width="10rem" />,
-            },
-            {
-              key: 'status',
-              label: 'Status',
-              render: (inq: Inquiry) => <InquiryStatusBadge inquiry={inq} />,
-              skeleton: <Badge tone="muted">pending</Badge>,
-            },
-            {
-              key: 'source',
-              label: 'Source',
-              render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'source'),
-              skeleton: <SkeletonText width="8rem" />,
-            },
-            {
-              key: 'target',
-              label: 'Target',
-              render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'target'),
-              skeleton: <SkeletonText width="8rem" />,
-            },
-            {
-              key: 'sentAt',
-              label: 'Sent',
-              render: (inq: Inquiry) =>
-                inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—',
-              skeleton: <SkeletonText width="5.5rem" />,
-            },
-            {
-              key: 'expiresAt',
-              label: 'Expires',
-              render: (inq: Inquiry) =>
-                inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—',
-              skeleton: <SkeletonText width="5.5rem" />,
-            },
-          ]}
-          data={inquiries}
-          keyExtractor={(inq) => inq.id}
-          emptyMessage="No platform inquiries"
-          empty={{
-            icon: 'lucide:inbox',
-            description: 'Requests that need platform approval will show up here.',
-          }}
-          isLoading={isLoading}
-        />
-      )}
+      <Skeleton query={inquiriesQuery}>
+        {(inquiries) =>
+          view === 'all' ? (
+            <Table
+              columns={adminAllInquiryColumns}
+              data={inquiries?.data}
+              keyExtractor={(inq) => inq.id}
+              emptyMessage="No inquiries"
+              empty={{
+                icon: 'lucide:inbox',
+                description:
+                  'Inquiries sent between users, organizations and spaces will appear here.',
+              }}
+              renderItemRows={(inq) => <AdminAllInquiryRows cells={adminAllInquiryCellsFor(inq)} />}
+              skeletonItemRows={<AdminAllInquiryRows cells={adminAllInquirySkeletonCells} />}
+            />
+          ) : (
+            <Table
+              columns={[
+                {
+                  key: 'type',
+                  label: 'Type',
+                  render: (inq: Inquiry) => INQUIRY_TYPE_LABELS[inq.type],
+                  skeleton: <SkeletonText width="10rem" />,
+                },
+                {
+                  key: 'status',
+                  label: 'Status',
+                  render: (inq: Inquiry) => <InquiryStatusBadge inquiry={inq} />,
+                  skeleton: <Badge tone="muted">pending</Badge>,
+                },
+                {
+                  key: 'source',
+                  label: 'Source',
+                  render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'source'),
+                  skeleton: <SkeletonText width="8rem" />,
+                },
+                {
+                  key: 'target',
+                  label: 'Target',
+                  render: (inq: Inquiry) => inquiryPartyDisplayName(inq, 'target'),
+                  skeleton: <SkeletonText width="8rem" />,
+                },
+                {
+                  key: 'sentAt',
+                  label: 'Sent',
+                  render: (inq: Inquiry) =>
+                    inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—',
+                  skeleton: <SkeletonText width="5.5rem" />,
+                },
+                {
+                  key: 'expiresAt',
+                  label: 'Expires',
+                  render: (inq: Inquiry) =>
+                    inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—',
+                  skeleton: <SkeletonText width="5.5rem" />,
+                },
+              ]}
+              data={inquiries?.data}
+              keyExtractor={(inq) => inq.id}
+              emptyMessage="No platform inquiries"
+              empty={{
+                icon: 'lucide:inbox',
+                description: 'Requests that need platform approval will show up here.',
+              }}
+            />
+          )
+        }
+      </Skeleton>
     </Page>
   );
 };

@@ -32,6 +32,7 @@ export {
 } from './useAuthStrategy';
 export { useBreadcrumbs } from './useBreadcrumbs';
 export { useCanActOnInquiry } from './useCanActOnInquiry';
+export { useCustomerRelationshipOptionsById } from './useCustomerRelationshipOptionsById';
 export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';
 export { type DebouncedCallback, useDebounce, useDebouncedCallback } from './useDebounce';
@@ -50,13 +51,17 @@ export {
   useInfiniteDataQuery,
 } from './useInfiniteDataQuery';
 export { useInfiniteScrollTrigger } from './useInfiniteScrollTrigger';
+export { type LinkedProjectsSummary, useLinkedProjects } from './useLinkedProjects';
 export {
   type ListSearchFilterAndOrderState,
   useListSearchFilterAndOrderState,
 } from './useListSearchFilterAndOrderState';
+export { useLoadedData } from './useLoadedData';
+export { useLoadedIntegrations } from './useLoadedIntegrations';
 export { useMediaQuery } from './useMediaQuery';
 export {
   createOptimisticListTarget,
+  createOptimisticRecordTarget,
   OPTIMISTIC_LIST_ITEM_ID,
   useOptimisticMutation,
 } from './useOptimisticMutation';
@@ -64,14 +69,6 @@ export {
   type OrganizationContactsStream,
   useOrganizationContactsStream,
 } from './useOrganizationContactsStream';
-export {
-  type OwnerIntegrationFamily,
-  useOwnerIntegrationFamilies,
-} from './useOwnerIntegrationFamilies';
-export {
-  type OwnerIntegration,
-  useOwnerIntegrations,
-} from './useOwnerIntegrations';
 export {
   type PaginatedData,
   type UsePaginatedDataOptions,

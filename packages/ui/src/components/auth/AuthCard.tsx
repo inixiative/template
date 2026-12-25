@@ -17,22 +17,15 @@ export type AuthCardProps = {
   title: string;
   description: ReactNode;
   descriptionRole?: 'status' | 'alert';
-  isLoading?: boolean;
   children?: ReactNode;
 };
 
-export const AuthCard = ({
-  title,
-  description,
-  descriptionRole,
-  isLoading,
-  children,
-}: AuthCardProps) => (
+export const AuthCard = ({ title, description, descriptionRole, children }: AuthCardProps) => (
   <Card className="w-full shadow-lg border-border/50">
     <CardHeader className="pb-4">
       <CardTitle className="text-xl">{title}</CardTitle>
       <CardDescription role={descriptionRole}>{description}</CardDescription>
     </CardHeader>
-    {children && <CardContent isLoading={isLoading}>{children}</CardContent>}
+    {children && <CardContent>{children}</CardContent>}
   </Card>
 );
