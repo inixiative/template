@@ -12,17 +12,17 @@
 
 A thin, 4-table Forms primitive (`Form`, `FormVersion`, `FormField`, `FormSubmission`) that lets a tenant (Organization or Space) publish multiple customized intake forms — applications, nominations, onboarding questionnaires, partner requests — directly on top of two deeper primitives:
 
-- **Questions & answers** live on the shared 5-column typed Attribute capability (`ATTRIBUTE_MODELS` in `packages/db/src/lib/attributes/registry.ts` — `valueBoolean`, `valueText`, `valueNumber`, `valueDate`, `valueJson`, json-rules operators, GIN filtering, and write validation) once [FEAT-020](./FEAT-020-custom-fields-eav.md) lands tenant-defined field definitions and value rows on top of it.
+- **Questions & answers** live on the shared 6-column typed Attribute capability (`ATTRIBUTE_MODELS` in `packages/db/src/lib/attributes/registry.ts` — `valueBoolean`, `valueText`, `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`, json-rules operators, GIN filtering, and write validation) once [FEAT-020](./FEAT-020-custom-fields-eav.md) lands tenant-defined field definitions and value rows on top of it.
 - **Workflow, review queue, and outcome side effects** live on `Inquiry` (standardized `sendInquiry` / `resolveInquiry` / `cancelInquiry` transitions, `<type>.{sent,approved,denied,changesRequested,canceled}` app events, and `FEAT-023` chained typed actions for outcomes like creating a membership).
 
 A form owns no question text, option lists, answer blobs, or approval status of its own.
 
 ## Why blocked by `FEAT-020` (and what `FEAT-020` needs first)
 
-The underlying 5-column Attribute storage and query engine **already exists** in `packages/db/src/lib/attributes/registry.ts` (shipped for `Setting`, `FEAT-026`). However, `FEAT-020` was drafted before `ATTRIBUTE_MODELS` existed and currently specifies a 5-table enrichment platform (`CustomFieldDefinition` + `IntegrationSource` + `IntegrationMap` + `Enrichment` + `EnrichmentVocabulary`).
+The underlying 6-column Attribute storage and query engine **already exists** in `packages/db/src/lib/attributes/registry.ts` (shipped for `Setting`, `FEAT-026`). However, `FEAT-020` was drafted before `ATTRIBUTE_MODELS` existed and currently specifies a 5-table enrichment platform (`CustomFieldDefinition` + `IntegrationSource` + `IntegrationMap` + `Enrichment` + `EnrichmentVocabulary`).
 
 Before building Forms:
-1. **Rebase `FEAT-020` onto `ATTRIBUTE_MODELS`** so tenant-defined custom fields register as an `ATTRIBUTE_MODELS` consumer rather than duplicating the 5-column typed storage, validation, and json-rules operator stack.
+1. **Rebase `FEAT-020` onto `ATTRIBUTE_MODELS`** so tenant-defined custom fields register as an `ATTRIBUTE_MODELS` consumer rather than duplicating the 6-column typed storage, validation, and json-rules operator stack.
 2. **Settle the source/axis fork:** does a `Form` act as its own `IntegrationSource`, or do form submissions write under a system `profile` source (removing the need for `FormField` to carry an `integrationMapId` indirection when there is no external integration mapping)?
 
 Building Forms before tenant-defined custom field definitions + typed value rows exist would still force a dead-end `FormSubmission.answers: Json` blob that cannot prefill across forms, promote onto a contact/member, or query through `json-rules` / `Segment` / `lens`.

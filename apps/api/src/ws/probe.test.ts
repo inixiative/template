@@ -2,7 +2,7 @@
 // real permissions. Route auth IS channel auth, end to end.
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
-import type { User } from '@template/db/generated/client/client';
+import type { Organization, User } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
   InquiryStatus,
@@ -13,6 +13,7 @@ import {
   cleanupTouchedTables,
   createInquiry,
   createOrganization,
+  createSpace,
   createUser,
 } from '@template/db/test';
 import { STREAM_DEFINITIONS, WS_CHANNELS } from '@template/shared/ws';
@@ -25,27 +26,28 @@ describe('ws subscribe probe (real app)', () => {
   let targetUser: User;
   let adminBearer: { authorization: string };
   let inquiryId: string;
+  let organization: Organization;
   let organizationBearer: { authorization: string };
 
   beforeEach(async () => {
     ({ entity: superadmin } = await createUser({ platformRole: PlatformRole.superadmin }));
     adminBearer = { authorization: (await createBearerToken(superadmin)).authorization };
 
-    const { entity: sourceOrganization } = await createOrganization();
+    ({ entity: organization } = await createOrganization());
     ({ entity: targetUser } = await createUser());
     const { entity: inquiry } = await createInquiry({
       type: InquiryType.inviteOrganizationUser,
       status: InquiryStatus.sent,
       sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: sourceOrganization.id,
+      sourceOrganizationId: organization.id,
       targetModel: InquiryResourceModel.User,
       targetUserId: targetUser.id,
-      content: { organizationId: sourceOrganization.id, role: 'member' },
+      content: { organizationId: organization.id, role: 'member' },
     });
     inquiryId = inquiry.id;
     const { rawKey } = await createKeyedToken(
       { ownerModel: 'Organization', role: 'owner' },
-      { organization: sourceOrganization },
+      { organization },
     );
     organizationBearer = { authorization: `Bearer ${rawKey}` };
   });
@@ -62,6 +64,25 @@ describe('ws subscribe probe (real app)', () => {
     expect(await canSubscribe(organizationBearer, WS_CHANNELS.inquiryRead.name(inquiryId))).toBe(
       true,
     );
+  });
+
+  it("an organization's member list is open to those who can read it, and to nobody else", async () => {
+    const memberList = WS_CHANNELS.organizationReadManyUsers;
+    const { entity: otherOrganization } = await createOrganization();
+    expect(await canSubscribe(organizationBearer, memberList.name(organization.id))).toBe(true);
+    expect(await canSubscribe(organizationBearer, memberList.name(otherOrganization.id))).toBe(
+      false,
+    );
+    expect(await canSubscribe({}, memberList.name(organization.id))).toBe(false);
+  });
+
+  it("a space's member list is open to those who can read it, and to nobody else", async () => {
+    const memberList = WS_CHANNELS.spaceReadManySpaceUsers;
+    const { entity: space } = await createSpace({}, { organization });
+    const { entity: otherSpace } = await createSpace();
+    expect(await canSubscribe(organizationBearer, memberList.name(space.id))).toBe(true);
+    expect(await canSubscribe(organizationBearer, memberList.name(otherSpace.id))).toBe(false);
+    expect(await canSubscribe({}, memberList.name(space.id))).toBe(false);
   });
 
   afterEach(async () => {

@@ -24,9 +24,9 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@inixiative/field-map": "^0.3.0",
-    "@inixiative/json-rules": "^4.15.5",
-    "@inixiative/rules-builder": "^0.42.2",
+    "@inixiative/field-map": "^0.4.1",
+    "@inixiative/json-rules": "^4.16.1",
+    "@inixiative/rules-builder": "^0.42.5",
     "@inixiative/vcr": "^0.1.0",
     "@template/db": "workspace:*",
     "@template/shared": "workspace:*",

@@ -14,6 +14,7 @@ import { registerFileVersionNumberHook } from '#/hooks/fileVersionNumber/hook';
 import { registerFullDelegateTakesNoRoleOrEntitlementsHook } from '#/hooks/fullDelegate/hook';
 import { registerImmutableFieldsHook } from '#/hooks/immutableFields/hook';
 import { registerIntegrationFamilyMembershipHook } from '#/hooks/integrationFamilyMembership/hook';
+import { registerMemberListHook } from '#/hooks/memberList/hook';
 import { registerMemberSelfGrantHook } from '#/hooks/memberSelfGrant/hook';
 import { registerOrderedListHook } from '#/hooks/orderedList/hook';
 import { registerOwnerRootArtifactHook } from '#/hooks/ownerRootArtifact/hook';
@@ -47,6 +48,7 @@ export const registerHooks = () => {
   registerEmailTemplateSlugReservationHook();
   registerClearCacheHook();
   registerSocketAccessChangeHook();
+  registerMemberListHook();
   registerContactRulesHook();
   registerCronJobSyncHook();
   registerImmutableFieldsHook();
