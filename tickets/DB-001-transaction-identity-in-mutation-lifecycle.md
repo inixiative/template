@@ -6,7 +6,7 @@
 **Created**: 2026-08-13
 **Updated**: 2026-08-13
 
-> Zealot hit this as ZLT-4028 and ports the same fix. The invariant: nothing downstream of the
+> The invariant: nothing downstream of the
 > caller's call boundary *decides* anything from async-local storage. What it needs from the caller
 > is carried across the boundary explicitly, once, by the db package — not threaded through callers.
 
@@ -21,7 +21,7 @@ callback. That callback runs on a Prisma-internal continuation, and the caller's
 not survive it. `reissueInTxn` then wrapped the write in a **fresh** `db.txn` on the root client,
 which commits immediately. A write issued inside `db.txn` outlives the outer rollback.
 
-This is not theoretical and not Zealot-only. Instrumenting the interceptor on this repo:
+This is not theoretical. Instrumenting the interceptor on this repo:
 
 ```
 TXN-ENTER  storeSet=true sameState=true

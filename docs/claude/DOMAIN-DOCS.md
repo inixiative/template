@@ -43,7 +43,7 @@ Every named thing a doc introduces gets one row, in a table with these four colu
 |---|---|---|---|
 | Exclusive access to a row, or a find-or-create race: "lock the row while I update it", "two workers grabbing the same thing", "avoid a double-apply" | **`db.findForUpdate`** · primitive `packages/db/src/client.ts` — inside `db.txn`; `upserting: true` for create-if-missing on a key no unique holds (an upsert where one does) | DATABASE.md § Row Locks and Create-If-Missing | a caught P2002 / unique violation then re-read; a raw `SELECT … FOR UPDATE` |
 
-A paragraph may introduce the thing; the table is what the Warden matches on. The shape is Grant's `docs/primitives/README.md` in Zealot, adopted for template, Kingdom and Tribe.
+A paragraph may introduce the thing; the table is what the Warden matches on. Template, Kingdom and Tribe share this shape.
 
 ### Problem is the job in plain words
 

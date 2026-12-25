@@ -1,20 +1,20 @@
 # INFRA-038 — WS channels carry a tenant only if a route resolves one outside its path
 
-**Status:** 🆕 Not Started · **Line:** INFRA · **Priority:** Low · **Related:** Zealot ZLT-5670 (84703c9b14, 1d90165b6c)
+**Status:** 🆕 Not Started · **Line:** INFRA · **Priority:** Low
 
 ## Context
 
-Zealot added tenancy to WS channel names: `channelKey({ _id, path, brandUuid })` serializes it as
-`?brandUuid=`, and `WS_CHANNELS` entries declare `isBrandScoped`. The subscribe probe sends
-`x-brand-uuid`, and the controller's auth-probe short-circuit reports the brand the request resolved
-in a response header. It reports it only when a brand user of that brand, or a superadmin, is acting.
-The probe accepts only when that header matches the channel's brand.
+A WS channel name can carry its tenant: `channelKey` serializes it as a query param, and the
+`WS_CHANNELS` entry declares that it is tenant-scoped. The subscribe probe sends the tenant in a
+header, and the controller's auth-probe short-circuit reports the tenant the request resolved in a
+response header. It reports it only when a member of that tenant, or a superadmin, is acting. The
+probe accepts only when that header matches the channel's tenant.
 
-Zealot needs it because its routes pick the tenant from a header (`allowBrandFromRequest`). For a
-non-superadmin, that middleware ignores a foreign brand and does not reject it, so a 2xx probe alone
-would let any brand user watch any brand's channel.
+This is needed when routes pick the tenant from a header. If the middleware ignores a foreign tenant
+for a non-superadmin and does not reject it, a 2xx probe alone would let any member of one tenant
+watch any other tenant's channel.
 
-## Why it was not ported
+## Why the template does not need it yet
 
 The template's tenants (Organization, Space) come from the route path, through
 `resourceContextMiddleware` and the ReBAC check on that resource. A channel's path already names the
@@ -26,7 +26,7 @@ carries.
 ## When to do it
 
 Do it when a route first resolves its tenant outside its path. Examples: a "current organization"
-header, or a `/me/...` read scoped by session state. Port the Zealot shape, named after the tenant:
+header, or a `/me/...` read scoped by session state. Use the shape above, named after the tenant:
 
 - `channelKey`/`parseChannelKey` keep one tenancy query param. A channel must round-trip to itself.
 - A `WS_CHANNELS` entry declares that it is tenant-scoped. The probe requires the tenant exactly when

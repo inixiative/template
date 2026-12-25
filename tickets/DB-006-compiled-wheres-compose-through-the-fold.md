@@ -5,7 +5,6 @@
 **Priority**: High
 **Created**: 2026-10-15
 **Updated**: 2026-10-15
-**Related**: ZLT-5489 / Zealot #2784 (the Zealot fix), ZLT-5486 review
 
 ---
 
