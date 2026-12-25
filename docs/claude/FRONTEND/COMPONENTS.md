@@ -200,7 +200,7 @@ Composed: `Avatar` (frame, `show`), `AvatarImage` (renders nothing when `src` is
 - **A hook may call `useQuery`** when its caller carries on without the data: the login form without sign-in providers, a dialog without its slug check.
 - **Saving is not its job.** While a save runs the reader keeps seeing what they typed, so the button that saves shows it.
 
-**The error says what to do.** `errorAdviceFor` (`lib/errorAdviceFor.ts`) reads the API's `guidance` ([ERRORS.md](../ERRORS.md)), and both `ErrorCard` and the error toast use it: a sign-in that ended gets a "Login" button, a missing permission says to contact an administrator, and a step that needs two-factor gets "Verify 2FA".
+**The error says what to do.** `describeGuidance` (`lib/describeGuidance.ts`) puts the API's `guidance` ([ERRORS.md](../ERRORS.md)) into words, and both `ErrorCard` and the error toast use it: a sign-in that ended gets a "Login" button, a missing permission says to contact an administrator, and a step that needs two-factor gets "Verify 2FA".
 
 **Nothing changes shape when data lands.** A page draws a skeleton itself only where a section cannot render without its data: `CardContentSkeleton` for the body of a card, `CardSkeleton` for a whole one. "Skeleton" is the one word for this ([NAMING.md](../NAMING.md#components)).
 

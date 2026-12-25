@@ -14,13 +14,13 @@ import {
   CardTitle,
 } from '@template/ui/components/primitives/Card';
 import { describeError } from '@template/ui/lib/describeError';
-import { errorAdviceFor } from '@template/ui/lib/errorAdviceFor';
+import { describeGuidance } from '@template/ui/lib/describeGuidance';
 
 type ErrorCardProps = { error: unknown; message?: string; reset?: () => void };
 
 export const ErrorCard = ({ error, message, reset }: ErrorCardProps) => {
   const described = describeError(error, message);
-  const { advice, action } = errorAdviceFor(error) ?? {};
+  const { message: guidance, action } = describeGuidance(error) ?? {};
   return (
     <Card role="alert" className="border-destructive/40">
       <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
@@ -29,7 +29,7 @@ export const ErrorCard = ({ error, message, reset }: ErrorCardProps) => {
             <Icon icon="lucide:alert-triangle" className="h-5 w-5 shrink-0" aria-hidden />
             {described.message}
           </CardTitle>
-          {advice && <CardDescription>{advice}</CardDescription>}
+          {guidance && <CardDescription>{guidance}</CardDescription>}
         </div>
         <div className="flex shrink-0 gap-2">
           {action && (
