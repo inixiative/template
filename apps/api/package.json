@@ -24,7 +24,7 @@
     "@hono/zod-openapi": "^1.6.4",
     "@inixiative/field-map": "^0.4.1",
     "@inixiative/integrations": "^0.11.0",
-    "@inixiative/json-rules": "^4.16.1",
+    "@inixiative/json-rules": "^4.16.4",
     "@inixiative/transitions": "^0.11.1",
     "@sentry/bun": "^11.28.0",
     "@simplewebauthn/server": "^14.2.1",

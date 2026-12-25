@@ -129,8 +129,8 @@ export const buildFilterQuery = (
 ): Record<string, unknown> => {
   const query: Record<string, unknown> = {};
 
-  // Simple search is server-side: the API's `search` param fans the term out across every
-  // searchable field with OR(contains), token by token. The FE just forwards the raw string.
+  // Simple search is server-side: the API's `search` param looks for each word
+  // in the searchable fields of the row and its to-one relations. The FE just forwards the raw string.
   if (search && searchableFields.length > 0) {
     query.search = search;
   }

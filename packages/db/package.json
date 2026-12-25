@@ -46,7 +46,7 @@
   "dependencies": {
     "@inixiative/field-map": "^0.4.1",
     "@inixiative/globals": "^0.1.1",
-    "@inixiative/json-rules": "^4.16.1",
+    "@inixiative/json-rules": "^4.16.4",
     "@inixiative/permissions": "^1.5.1",
     "@inixiative/prisma-ddl": "^0.5.0",
     "@inixiative/prisma-raw-where": "^0.2.2",
