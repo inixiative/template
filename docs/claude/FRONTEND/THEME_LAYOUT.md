@@ -162,7 +162,6 @@ Same pattern for secondary, tertiary, quaternary and accent. **Browser support:*
 - **`useThemePersistence()`** - Loads `localStorage.theme` into `ui.theme` on mount and saves changes back.
 - **`useApplyThemeClassToDocument(theme)`** - `'light'` removes `.dark` from `<html>`, `'dark'` adds it, `'system'` reads `prefers-color-scheme` when the theme changes.
 - **`useApplySpaceThemeCssVariables(spaceTheme)`** - Sets `--space-{key}` CSS properties for each non-empty key; wraps `logo`, `logoDark`, `favicon` in `url()`; clears the previous keys on change or `null`.
-- **`useSetDocumentLanguageFromBrowser()`** - Sets `document.documentElement.lang` from the browser language.
 
 ### ThemeSelector
 
@@ -186,7 +185,6 @@ const RootComponent = () => {
 
   useRegisterNavigation(navConfig);
   useDocumentTitleAndDescription();
-  useSetDocumentLanguageFromBrowser();
   useThemePersistence();
   useApiWebsocket();
   useApplyThemeClassToDocument(theme);
@@ -223,5 +221,5 @@ cd packages/ui && bun test
 
 - `packages/ui/src/components/layout/` — AppShell, AppIdentity, TenantContextSelector, Sidebar, UserMenu, Header, Breadcrumbs, Page, Modal, ResponsiveDrawer, DetailPanel, MasterDetailLayout, FullscreenLayout
 - `packages/shared/styles/theme.css`
-- `packages/ui/src/hooks/{useThemePersistence,useApplyThemeClassToDocument,useApplySpaceThemeCssVariables,useSetDocumentLanguageFromBrowser}.ts`
+- `packages/ui/src/hooks/{useThemePersistence,useApplyThemeClassToDocument,useApplySpaceThemeCssVariables}.ts`
 - `packages/ui/src/types/{SpaceTheme,AppTheme}.ts`

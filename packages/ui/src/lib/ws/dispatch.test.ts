@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { organizationReadManyUsersQueryKey } from '@template/sdk';
 import { type ChannelKeyInput, STREAM_DEFINITIONS, type WSEvent } from '@template/shared/ws';
 import { dataStreamQueryKey } from '@template/ui/lib/ws/dataStreamQueryKey';
 import { dispatchMessage } from '@template/ui/lib/ws/dispatch';
@@ -46,6 +47,15 @@ describe('dispatchMessage', () => {
     expect(qc().getQueryState(a)?.isInvalidated).toBe(true);
     expect(qc().getQueryState(b)?.isInvalidated).toBe(true);
     expect(qc().getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
+  it("a changed member list invalidates that organization's list only", async () => {
+    const listOf = (id: string) => [...organizationReadManyUsersQueryKey({ path: { id } })];
+    await prime(listOf('a'));
+    await prime(listOf('b'));
+    dispatch(refetchEvent({ _id: 'organizationReadManyUsers', path: { id: 'a' } }));
+    expect(qc().getQueryState(listOf('a'))?.isInvalidated).toBe(true);
+    expect(qc().getQueryState(listOf('b'))?.isInvalidated).toBe(false);
   });
 
   it('ignores unknown categories and actions', () => {

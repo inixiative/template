@@ -76,7 +76,6 @@ export {
 export { useRegisterNavigation } from './useRegisterNavigation';
 export { useScrollState } from './useScrollState';
 export { useSectionHash, useSectionOpen } from './useSectionHash';
-export { useSetDocumentLanguageFromBrowser } from './useSetDocumentLanguageFromBrowser';
 export { useSyncTenantContextWithUrlAndAuthorizeRoute } from './useSyncTenantContextWithUrlAndAuthorizeRoute';
 export { useThemePersistence } from './useThemePersistence';
 export { useValidateUniqueness } from './useValidateUniqueness';
