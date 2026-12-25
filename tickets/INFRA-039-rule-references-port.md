@@ -124,7 +124,7 @@ Segment and email callers:
 - **The degraded signal is read from edges, not published.** `ruleReference.stale` had no consumer.
   A reader asks the edges (`ruleReferenceTargets`), and an alert or a job counts those rows.
 - **Lens use left in health.** Segment health still extracts which ids the stored tree
-  references through the static `customerRelationshipLens`. That is a pure walk with no query, and it is
+  references through the static `segmentRuleLens`. That is a pure walk with no query, and it is
   how a reference with no edge is seen. `ruleIssues` also checks the tree's vocabulary against that
   lens. Removing both would mean health cannot see a missing edge.
 - **A save that races a target's delete.** The edge writer still locks the target rows. With no

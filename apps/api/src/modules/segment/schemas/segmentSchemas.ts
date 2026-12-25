@@ -62,13 +62,23 @@ export const segmentMemberWithCustomerSchema = SegmentMemberScalarSchema.extend(
   customerRelationship: customerRelationshipAsProviderSchema,
 });
 
-export const segmentMembershipSchema = SegmentMemberScalarSchema.extend({
+export const manualSegmentMembershipItemSchema = SegmentMemberScalarSchema.pick({
+  customerRelationshipId: true,
+  manualMembership: true,
+});
+
+export type ManualSegmentMembershipItem = z.infer<typeof manualSegmentMembershipItemSchema>;
+
+// why: a customer sees that they are a member, not whether the rule or a person put them there
+export const segmentMembershipSchema = SegmentMemberScalarSchema.omit({
+  manualMembership: true,
+}).extend({
   segment: SegmentScalarSchema.pick(selectSegmentForCustomer),
 });
 
 export const segmentMembershipListFilterLens: LensNarrowing = {
   parent: lensFor('SegmentMember'),
-  root: { relations: { segment: labelledId() } },
+  root: { omits: ['manualMembership'], relations: { segment: labelledId() } },
 };
 
 export const segmentEstimateReachBodySchema = segmentCreateBodySchema.pick({ conditions: true });

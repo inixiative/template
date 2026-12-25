@@ -19,6 +19,7 @@ import {
 } from '@template/ui/components/primitives';
 import { CreateProjectModal } from '@template/ui/components/projects/CreateProjectModal';
 import { useHasTenantMembership, usePaginatedData } from '@template/ui/hooks';
+import { describeError } from '@template/ui/lib/describeError';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
@@ -89,7 +90,7 @@ const ProjectOwnerSection = ({
       void queryClient.invalidateQueries({ queryKey: queries.readMany.queryKey });
     },
     onError: (err) => {
-      setCreateError(err instanceof Error ? err.message : 'Failed to create project');
+      setCreateError(describeError(err).message);
     },
   });
 

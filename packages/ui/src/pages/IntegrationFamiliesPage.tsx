@@ -19,6 +19,7 @@ import {
   Skeleton,
 } from '@template/ui/components';
 import { useHasTenantMembership } from '@template/ui/hooks';
+import { describeError } from '@template/ui/lib/describeError';
 import { integrationFamilyContextQueries } from '@template/ui/lib/integrationFamilyContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
@@ -139,7 +140,7 @@ const IntegrationFamilyOwnerSection = ({
       ) : null}
       {setUp.isError ? (
         <p role="alert" className="text-xs text-destructive">
-          The family could not be set up. Its name must be new among this owner's families.
+          {describeError(setUp.error).message}
         </p>
       ) : null}
     </section>

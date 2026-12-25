@@ -9,6 +9,7 @@ import type { InquiryItem } from '@template/sdk';
 import { Modal } from '@template/ui/components/layout/Modal';
 import { Button } from '@template/ui/components/primitives/Button';
 import { useResolveInquiryMutation } from '@template/ui/hooks/inquiry';
+import { describeError } from '@template/ui/lib/describeError';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import type { InquiryTypeComponents } from '@template/ui/lib/inquiries/typeComponents/types';
 import { useState } from 'react';
@@ -70,7 +71,7 @@ const ReviewPermissions = ({ inquiry, onClose }: { inquiry: InquiryItem; onClose
         ))}
         {resolveMutation.error && (
           <p role="alert" className="text-sm text-destructive">
-            {resolveMutation.error.message}
+            {describeError(resolveMutation.error).message}
           </p>
         )}
         <div className="flex justify-end gap-2">

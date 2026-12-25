@@ -24,7 +24,7 @@ import {
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { createTestApp } from '#tests/createTestApp';
-import { del, get, parseSuccessBody, patch, post } from '#tests/utils/request';
+import { del, get, parseErrorBody, parseSuccessBody, patch, post } from '#tests/utils/request';
 
 describe('IntegrationFamily', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
@@ -122,6 +122,9 @@ describe('IntegrationFamily', () => {
       );
       const unnamed = await fetch(post('/api/v1/me/integrationFamilies', { key: 'github' }));
       expect(duplicate.status).toBe(409);
+      expect((await parseErrorBody(duplicate)).message).toBe(
+        'A matching integration family already exists',
+      );
       expect(elsewhere.status).toBe(201);
       expect(unnamed.status).toBe(422);
 
