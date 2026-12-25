@@ -5,48 +5,17 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import type { ProjectIntegration } from '@template/db/generated/client/client';
-import {
-  type OwnerScopeBoundary,
-  projectIntegrationOwnerViolation,
-} from '@template/shared/integrations/projectIntegrationOwner';
+import { projectIntegrationOwnerViolation } from '@template/shared/integrations/projectIntegrationOwner';
 import { uniqMap } from '@template/shared/utils/uniqMap';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
+import { foundRow } from '#/hooks/shared/foundRow';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
+import { OWNER_BOUNDARY_SELECT, type OwnerBoundaryRow } from '#/hooks/shared/ownerBoundary';
 import { makeError } from '#/lib/errors';
-
-type OwnerBoundaryRow = OwnerScopeBoundary & { id: string };
-
-const OWNER_BOUNDARY_SELECT = {
-  id: true,
-  organizationId: true,
-  spaceId: true,
-  userId: true,
-} as const;
 
 export type ProjectIntegrationCreateRow = Partial<ProjectIntegration> & {
   project?: RelationConnectInput;
   integration?: RelationConnectInput;
-};
-
-const validateProjectIntegrationPair = (
-  projectId: string,
-  integrationId: string,
-  projectsById: Record<string, OwnerBoundaryRow>,
-  integrationsById: Record<string, OwnerBoundaryRow>,
-): void => {
-  const project = projectsById[projectId];
-  if (!project) {
-    throw makeError({ status: 422, message: `Project ${projectId} not found` });
-  }
-  const integration = integrationsById[integrationId];
-  if (!integration) {
-    throw makeError({ status: 422, message: `Integration ${integrationId} not found` });
-  }
-
-  const violation = projectIntegrationOwnerViolation(project, integration);
-  if (violation) {
-    throw makeError({ status: 422, message: violation });
-  }
 };
 
 export const validateProjectIntegrationOwner = async (
@@ -79,6 +48,10 @@ export const validateProjectIntegrationOwner = async (
   ]);
 
   for (const { projectId, integrationId } of pending) {
-    validateProjectIntegrationPair(projectId, integrationId, projectsById, integrationsById);
+    const violation = projectIntegrationOwnerViolation(
+      foundRow('Project', projectsById, projectId),
+      foundRow('Integration', integrationsById, integrationId),
+    );
+    if (violation) throw makeError({ status: 422, message: violation });
   }
 };

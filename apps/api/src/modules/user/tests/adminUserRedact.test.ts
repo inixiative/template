@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { User } from '@template/db/generated/client/client';
-import { ContactOwnerModel, ContactType, PlatformRole } from '@template/db/generated/client/enums';
+import {
+  BillingAccountOwnerModel,
+  ContactOwnerModel,
+  ContactType,
+  PlatformRole,
+} from '@template/db/generated/client/enums';
 import {
   cleanupTouchedTables,
+  createBillingAccount,
   createContact,
   createOrganizationUser,
   createToken,
@@ -63,6 +69,40 @@ describe('POST /api/admin/user/:id/redact', () => {
     );
     expect(deletedOrg).not.toBeNull();
     expect(deletedOrg?.deletedAt).not.toBeNull();
+  });
+
+  it('scrubs every billing account of the user, deleted ones included', async () => {
+    const { entity: member } = await createOrganizationUser();
+    const { userId, organizationId } = member;
+    const { User, OrganizationUser } = BillingAccountOwnerModel;
+    await createBillingAccount({
+      ownerModel: User,
+      userId,
+      paymentMethodType: 'card',
+      paymentMethodBrand: 'visa',
+      paymentMethodLast4: '4242',
+      paymentMethodExpMonth: 12,
+      paymentMethodExpYear: 2029,
+    });
+    await createBillingAccount({ ownerModel: User, userId, deletedAt: new Date() });
+    await createBillingAccount({ ownerModel: OrganizationUser, userId, organizationId });
+
+    await fetch(post(`/api/admin/user/${userId}/redact`, {}));
+
+    const accounts = await db.withDeleted(() => db.billingAccount.findMany({ where: { userId } }));
+    expect(accounts).toHaveLength(3);
+    for (const account of accounts) {
+      expect(account).toMatchObject({
+        name: '[DELETED]',
+        billingEmail: `deleted-${userId}@deleted.null`,
+        paymentMethodType: null,
+        paymentMethodBrand: null,
+        paymentMethodLast4: null,
+        paymentMethodExpMonth: null,
+        paymentMethodExpYear: null,
+      });
+      expect(account.deletedAt).not.toBeNull();
+    }
   });
 
   it('redacts contacts — soft-deletes + scrubs value via registry.redact', async () => {

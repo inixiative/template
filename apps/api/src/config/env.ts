@@ -92,6 +92,11 @@ const baseEnvSchema = z
     JOBS_SLOW_PARK_MAX_MS: z.coerce.number().int().min(1_000).default(60_000),
     EMAIL_SLOW_LANE_MIN_RECIPIENTS: z.coerce.number().int().nonnegative().default(25),
 
+    // Billing (Polar, optional integration)
+    POLAR_API_KEY: z.string().optional(),
+    POLAR_WEBHOOK_SECRET: z.string().optional(),
+    POLAR_PAY_AS_YOU_GO_PRODUCT_ID: z.string().optional(),
+
     // Stripe (optional integration)
     STRIPE_SECRET_KEY: z.string().optional(),
     STRIPE_WEBHOOK_SECRET: z.string().optional(),

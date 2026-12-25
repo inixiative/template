@@ -241,6 +241,8 @@ export const PolymorphismRegistry = {
           IntegrationFamily: ['targetIntegrationFamilyId'],
           EmailTemplate: ['targetEmailTemplateId'],
           EmailComponent: ['targetEmailComponentId'],
+          BillingAccount: ['targetBillingAccountId'],
+          BillingResource: ['targetBillingResourceId'],
         },
       },
     ],
@@ -274,6 +276,8 @@ export const PolymorphismRegistry = {
           Setting: ['sourceSettingId'],
           ProjectIntegration: ['sourceProjectIntegrationId'],
           IntegrationFamily: ['sourceIntegrationFamilyId'],
+          BillingAccount: ['sourceBillingAccountId'],
+          BillingResource: ['sourceBillingResourceId'],
         },
       },
       {
@@ -396,6 +400,38 @@ export const PolymorphismRegistry = {
           FileVersion: ['subjectFileVersionId'],
           TwoFactor: ['subjectTwoFactorId'],
           Passkey: ['subjectPasskeyId'],
+          BillingAccount: ['subjectBillingAccountId'],
+          BillingResource: ['subjectBillingResourceId'],
+        },
+      },
+    ],
+  },
+
+  BillingAccount: {
+    axes: [
+      {
+        field: 'ownerModel',
+        fkMap: {
+          User: ['userId'],
+          OrganizationUser: ['organizationId', 'userId'],
+          Organization: ['organizationId'],
+          Space: ['organizationId', 'spaceId'],
+          SpaceUser: ['organizationId', 'spaceId', 'userId'],
+        },
+      },
+    ],
+  },
+
+  BillingResource: {
+    axes: [
+      {
+        field: 'resourceModel',
+        fkMap: {
+          OrganizationUser: ['resourceOrganizationId', 'resourceUserId'],
+          Space: ['resourceOrganizationId', 'resourceSpaceId'],
+          SpaceUser: ['resourceOrganizationId', 'resourceSpaceId', 'resourceUserId'],
+          Project: ['resourceProjectId'],
+          ProjectIntegration: ['resourceProjectIntegrationId'],
         },
       },
     ],

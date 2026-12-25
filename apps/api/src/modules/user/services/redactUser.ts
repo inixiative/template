@@ -75,6 +75,21 @@ export const redactUser = async (c: Context<AppEnv>, userId: string) => {
     });
     await Promise.all([clearPendingTotpSetup(userId), clearPendingWebAuthnChallenges(userId)]);
 
+    await db.withDeleted(() =>
+      db.billingAccount.updateManyAndReturn({
+        where: { userId },
+        data: {
+          name: '[DELETED]',
+          billingEmail: `deleted-${userId}@deleted.null`,
+          paymentMethodType: null,
+          paymentMethodBrand: null,
+          paymentMethodLast4: null,
+          paymentMethodExpMonth: null,
+          paymentMethodExpYear: null,
+        },
+      }),
+    );
+
     // Members, attachments — soft delete. (AuthProvider is org-scoped.)
     await db.organizationUser.updateManyAndReturn({
       where: { userId },

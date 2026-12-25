@@ -46,6 +46,7 @@ model Organization {
   artifacts                       Artifact[]             @relation("ArtifactOwnerOrganization")
   granteeArtifactPermissions      ArtifactPermission[]   @relation("ArtifactPermissionGranteeOrganization")
   resourceBindings                ResourceBinding[]      @relation("ResourceBindingOrganization")
+  billingAccounts                 BillingAccount[]
 
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Organization_name_trgm_idx")
   @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "Organization_slug_trgm_idx")

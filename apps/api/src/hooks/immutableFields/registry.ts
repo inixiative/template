@@ -56,6 +56,14 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
     exclude: ['projectIntegrationId'],
     refuse: ['projectId', 'integrationResourceId'],
   },
+  BillingAccount: {
+    ...polymorphismImmutableFields.BillingAccount,
+    refuse: ['provider'],
+  },
+  BillingResource: {
+    ...polymorphismImmutableFields.BillingResource,
+    refuse: ['billingAccountId'],
+  },
   CommunicationLog: {
     ...polymorphismImmutableFields.CommunicationLog,
     exclude: ['emailTemplateId', 'emailTemplateAuditLogId'],

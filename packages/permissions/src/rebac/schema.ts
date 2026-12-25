@@ -12,6 +12,8 @@ import {
   artifactPlacementResourcePermission,
   artifactResourcePermission,
 } from '@template/permissions/rebac/artifactResourcePermission';
+import { billingAccountResourcePermission } from '@template/permissions/rebac/billingAccountResourcePermission';
+import { billingResourceResourcePermission } from '@template/permissions/rebac/billingResourceResourcePermission';
 import { inquiryResourcePermission } from '@template/permissions/rebac/inquiryResourcePermission';
 import {
   actorIsAuthenticated,
@@ -208,6 +210,8 @@ export const schemaMap: SchemaMap = {
     'db:Artifact': artifactResourcePermission,
     'db:ArtifactPermission': artifactPermissionResourcePermission,
     'db:ArtifactPlacement': artifactPlacementResourcePermission,
+    'db:BillingAccount': billingAccountResourcePermission,
+    'db:BillingResource': billingResourceResourcePermission,
     'db:CustomerRelationship': {
       actions: partyActions('db:CustomerRelationship', ['customerModel', 'providerModel']),
     },

@@ -7,6 +7,8 @@ export * from './artifactPermissionFactory';
 export * from './artifactPlacementFactory';
 export * from './auditLogFactory';
 export * from './authProviderFactory';
+export * from './billingAccountFactory';
+export * from './billingResourceFactory';
 export * from './communicationComponentVersionFactory';
 export * from './communicationLogFactory';
 export * from './contactFactory';

@@ -33,6 +33,8 @@ export const AUDIT_ENABLED_MODELS: AuditSubjectModel[] = [
   AuditSubjectModel.FileVersion,
   AuditSubjectModel.TwoFactor,
   AuditSubjectModel.Passkey,
+  AuditSubjectModel.BillingAccount,
+  AuditSubjectModel.BillingResource,
   // Account, Session excluded — ephemeral auth state, hard-deleted on redact.
 ];
 

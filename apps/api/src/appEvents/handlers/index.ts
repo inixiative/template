@@ -1,4 +1,9 @@
 import {
+  type BillingAccountAppEventPayloads,
+  billingAccountAppEventHandlers,
+  billingAccountAppEventNames,
+} from '#/appEvents/handlers/billingAccount';
+import {
   type CommunicationAppEventPayloads,
   communicationAppEventHandlers,
   communicationAppEventNames,
@@ -55,7 +60,8 @@ import {
 } from '#/appEvents/handlers/user';
 import type { AppEventHandlerFn } from '#/appEvents/makeAppEvent';
 
-export type AppEventPayloads = CommunicationAppEventPayloads &
+export type AppEventPayloads = BillingAccountAppEventPayloads &
+  CommunicationAppEventPayloads &
   ContactAppEventPayloads &
   CustomerRelationshipAppEventPayloads &
   InquiryAppEventPayloads &
@@ -72,6 +78,7 @@ export type AppEventEmission = {
 }[keyof AppEventPayloads];
 
 export const AppEventName = {
+  ...billingAccountAppEventNames,
   ...communicationAppEventNames,
   ...contactAppEventNames,
   ...customerRelationshipAppEventNames,
@@ -88,6 +95,7 @@ export const AppEventName = {
 export type AppEventName = (typeof AppEventName)[keyof typeof AppEventName];
 
 export const appEventHandlers: Record<AppEventName, AppEventHandlerFn> = {
+  ...billingAccountAppEventHandlers,
   ...communicationAppEventHandlers,
   ...contactAppEventHandlers,
   ...customerRelationshipAppEventHandlers,

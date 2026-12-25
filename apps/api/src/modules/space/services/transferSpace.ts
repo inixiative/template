@@ -8,6 +8,7 @@ import { db } from '@template/db';
 import type { Space } from '@template/db/generated/client/client';
 import { Role } from '@template/db/generated/client/enums';
 import { emitAppEvent } from '#/appEvents/emit';
+import { enqueueJob } from '#/jobs/enqueue';
 import { makeError } from '#/lib/errors';
 import { validateSpaceSlugFree } from '#/modules/inquiry/validations/validateSpaceSlugFree';
 import { clearSpaceRowCaches } from '#/modules/space/services/clearSpaceRowCaches';
@@ -38,6 +39,17 @@ export const transferSpace = async ({
       },
       data: { deletedAt: transferredAt },
     });
+    await db.billingResource.updateManyAndReturn({
+      where: {
+        OR: [
+          { resourceSpaceId: spaceId },
+          { resourceProject: { spaceId } },
+          { resourceProjectIntegration: { project: { spaceId } } },
+        ],
+        billingAccount: { OR: [{ spaceId: null }, { spaceId: { not: spaceId } }] },
+      },
+      data: { deletedAt: transferredAt },
+    });
     await db.spaceUser.updateManyAndReturn({
       where: {
         spaceId,
@@ -62,6 +74,9 @@ export const transferSpace = async ({
 
     await clearSpaceRowCaches(spaceId, organizationId);
     const moved = await db.space.update({ where: { id: spaceId }, data: { organizationId, slug } });
+    db.onCommit(async () => {
+      await enqueueJob('deleteDisallowedBillingResources', { organizationId, spaceId });
+    });
     await emitAppEvent('space.updated', { space: moved });
     return moved;
   });

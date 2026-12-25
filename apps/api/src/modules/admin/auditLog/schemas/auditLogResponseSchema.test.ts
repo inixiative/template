@@ -50,6 +50,8 @@ const baseAuditLog = {
   subjectFileVersionId: null,
   subjectTwoFactorId: null,
   subjectPasskeyId: null,
+  subjectBillingAccountId: null,
+  subjectBillingResourceId: null,
   componentVersions: null,
   actorUser: null,
   actorSpoofUser: null,

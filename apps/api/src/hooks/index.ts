@@ -1,10 +1,14 @@
 import { registerAttributeValidationHook } from '@template/db';
 import { registerArtifactTreeHook } from '#/hooks/artifactTree/hook';
 import { registerAuditLogHook } from '#/hooks/auditLog/hook';
+import { registerBillingAccountSharingHook } from '#/hooks/billingAccountSharing/hook';
+import { registerBillingAccountStatusHook } from '#/hooks/billingAccountStatus/hook';
+import { registerBillingResourceOwnerHook } from '#/hooks/billingResourceOwner/hook';
 import { registerClearCacheHook } from '#/hooks/cache/hook';
 import { registerContactRulesHook } from '#/hooks/contactRules/hook';
 import { registerCronJobSyncHook } from '#/hooks/cronJobSync/hook';
 import { registerDefaultIntegrationFamiliesHook } from '#/hooks/defaultIntegrationFamilies/hook';
+import { registerDisallowedBillingResourcesHook } from '#/hooks/disallowedBillingResources/hook';
 import { registerEmailTemplateSlugReservationHook } from '#/hooks/emailTemplateSlugReservation/hook';
 import { registerEmailVersioningHook } from '#/hooks/emailVersioning/hook';
 import { registerEntitlementChangeRequestsHook } from '#/hooks/entitlementChangeRequests/hook';
@@ -44,6 +48,10 @@ export const registerHooks = () => {
   registerAttributeValidationHook();
   registerFileVersionNumberHook();
   registerAuditLogHook();
+  registerBillingAccountStatusHook();
+  registerBillingAccountSharingHook();
+  registerDisallowedBillingResourcesHook();
+  registerBillingResourceOwnerHook();
   registerEmailVersioningHook();
   registerEmailTemplateSlugReservationHook();
   registerClearCacheHook();

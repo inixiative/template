@@ -1,4 +1,12 @@
+import {
+  type CancelBillingAccountPayload,
+  cancelBillingAccount,
+} from '#/jobs/handlers/cancelBillingAccount';
 import { coordinateRollingCaches } from '#/jobs/handlers/coordinateRollingCaches';
+import {
+  type DeleteDisallowedBillingResourcesPayload,
+  deleteDisallowedBillingResources,
+} from '#/jobs/handlers/deleteDisallowedBillingResources';
 import { type DeliverEmailPayload, deliverEmail } from '#/jobs/handlers/deliverEmail';
 import {
   type HardDeleteRecordsPastRetentionPayload,
@@ -43,6 +51,8 @@ export const JobHandlerName = {
   coordinateRollingCaches: 'coordinateRollingCaches',
   refreshRollingCache: 'refreshRollingCache',
   refreshRollingCacheTarget: 'refreshRollingCacheTarget',
+  cancelBillingAccount: 'cancelBillingAccount',
+  deleteDisallowedBillingResources: 'deleteDisallowedBillingResources',
 } as const;
 
 export type JobHandlerName = (typeof JobHandlerName)[keyof typeof JobHandlerName];
@@ -60,6 +70,8 @@ export type JobPayloads = {
   coordinateRollingCaches: undefined;
   refreshRollingCache: RefreshRollingCachePayload;
   refreshRollingCacheTarget: RefreshRollingCacheTargetPayload;
+  cancelBillingAccount: CancelBillingAccountPayload;
+  deleteDisallowedBillingResources: DeleteDisallowedBillingResourcesPayload;
 };
 
 export type JobHandlers = {
@@ -79,6 +91,8 @@ export const jobHandlers: JobHandlers = {
   coordinateRollingCaches,
   refreshRollingCache,
   refreshRollingCacheTarget,
+  cancelBillingAccount,
+  deleteDisallowedBillingResources,
 };
 
 export const isValidHandlerName = (name: string): name is JobHandlerName => name in jobHandlers;

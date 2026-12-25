@@ -12,9 +12,10 @@ import { makeError } from '#/lib/errors';
 // validates against the graph and then writes into it. `entitlements` is a holder's set of
 // entitlement rows, which must keep holding something when two removals race. `containers` is the
 // owner's artifact placement graph (cross-owner writes acquire each involved owner's lock in sorted order). `email` is the
-// owner's template and component authoring graph (shared inline components and slug/kind invariants). A new owner-wide, cross-row
-// invariant adds a scope here rather than a second lock helper.
-export type OwnerLockScope = 'rules' | 'entitlements' | 'containers' | 'email';
+// owner's template and component authoring graph (shared inline components and slug/kind invariants). `billing` is an owner's
+// billing accounts, of which exactly one is the default. A new owner-wide, cross-row invariant adds a
+// scope here rather than a second lock helper.
+export type OwnerLockScope = 'rules' | 'entitlements' | 'containers' | 'email' | 'billing';
 
 type Owner = { ownerModel: string; ownerId: string };
 

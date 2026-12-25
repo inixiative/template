@@ -22,6 +22,7 @@ model ProjectIntegration {
 
   settings                  Setting[]
   projectIntegrationResources ProjectIntegrationResource[]
+  billingResources          BillingResource[]
   auditLogsAsSubject        AuditLog[] @relation("AuditLogSubjectProjectIntegration")
 
   // ==========================================================================

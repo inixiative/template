@@ -34,6 +34,8 @@ model SpaceUser {
   integrationFamilies IntegrationFamily[]
   projects           Project[]
   settings           Setting[]
+  billingAccounts    BillingAccount[]
+  billingResources   BillingResource[]
   emailTemplates     EmailTemplate[]
   emailComponents    EmailComponent[]
   auditLogsAsSubject AuditLog[]           @relation("AuditLogSubjectSpaceUser")

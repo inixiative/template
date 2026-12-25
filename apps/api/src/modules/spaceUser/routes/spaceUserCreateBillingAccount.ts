@@ -1,0 +1,20 @@
+/**
+ * @atlas
+ * @kind route
+ * @partOf feature:tenancy, feature:billing
+ * @uses primitive:routeTemplates, feature:billing
+ */
+import { createRoute } from '#/lib/routeTemplates';
+import {
+  billingAccountCreateBodySchema,
+  billingAccountReadResponseSchema,
+} from '#/modules/billingAccount/schemas/billingAccountSchemas';
+import { Modules } from '#/modules/modules';
+
+export const spaceUserCreateBillingAccountRoute = createRoute({
+  model: Modules.spaceUser,
+  submodel: Modules.billingAccount,
+  submodelPermission: 'create',
+  bodySchema: billingAccountCreateBodySchema,
+  responseSchema: billingAccountReadResponseSchema,
+});

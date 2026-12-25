@@ -19,6 +19,8 @@ import { artifactPermissionRouter } from '#/modules/artifactPermission';
 import { artifactPlacementRouter } from '#/modules/artifactPlacement';
 import { authProviderRouter } from '#/modules/authProvider';
 import { batchRouter } from '#/modules/batch';
+import { billingAccountRouter } from '#/modules/billingAccount';
+import { billingResourceRouter } from '#/modules/billingResource';
 import { contactRouter } from '#/modules/contact';
 import { customerRelationshipRouter } from '#/modules/customerRelationship';
 import { emailComponentRouter } from '#/modules/emailComponent';
@@ -44,6 +46,7 @@ import { tokenRouter } from '#/modules/token';
 import { userRouter } from '#/modules/user';
 import { webhookSubscriptionRouter } from '#/modules/webhookSubscription';
 import { adminRouter } from '#/routes/admin';
+import { billingWebhooksRouter } from '#/routes/billingWebhooks';
 import { browserTelemetryRouter } from '#/routes/browserTelemetry';
 import { internalRouter } from '#/routes/internal';
 import { unsubscribeRouter } from '#/routes/unsubscribe';
@@ -67,6 +70,7 @@ apiRouter.all('/auth/*', (c) => auth.handler(c.req.raw));
 
 // One-click unsubscribe — public (no JWT or token); authorized by its own signed link.
 apiRouter.route('/unsubscribe', unsubscribeRouter);
+apiRouter.route('/webhooks/billing', billingWebhooksRouter);
 
 // A user presents a JWT, a program an API token; sessions never reach past /auth.
 // 2FA session gating runs before spoofing so c.get('user') is still the real authenticated user.
@@ -110,3 +114,5 @@ apiRouter.route('/v1/integrationResource', integrationResourceRouter);
 apiRouter.route('/v1/projectIntegration', projectIntegrationRouter);
 apiRouter.route('/v1/projectIntegrationResource', projectIntegrationResourceRouter);
 apiRouter.route('/v1/setting', settingRouter);
+apiRouter.route('/v1/billingAccount', billingAccountRouter);
+apiRouter.route('/v1/billingResource', billingResourceRouter);

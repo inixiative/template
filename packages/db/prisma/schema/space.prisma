@@ -55,6 +55,8 @@ model Space {
   artifacts                       Artifact[]             @relation("ArtifactOwnerSpace")
   granteeArtifactPermissions      ArtifactPermission[]   @relation("ArtifactPermissionGranteeSpace")
   resourceBindings                ResourceBinding[]      @relation("ResourceBindingSpace")
+  billingAccounts                 BillingAccount[]
+  billingResources                BillingResource[]
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below
