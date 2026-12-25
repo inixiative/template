@@ -4,20 +4,21 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { Prisma } from '@template/db/generated/client/client';
 import { toProtocolColumns } from '@template/db/lib/attributes/parsing/toProtocolColumns';
-import { unpackAttributeValue } from '@template/db/lib/attributes/parsing/unpackAttributeValue';
 import {
   type AttributeModelName,
   attributeModelConfig,
 } from '@template/db/lib/attributes/registry';
 import type { ValidatedAttributeWrite } from '@template/db/lib/attributes/types';
+import { assertNoJsonNull } from '@template/db/lib/attributes/writing/assertNoJsonNull';
 import type { ModelName } from '@template/db/utils/modelNames';
 import {
   ATTRIBUTE_COLUMN_NAMES,
   type AttributeFieldDefinition,
   AttributeValidationError,
-  type AttributeValueType,
+  attributeColumnForValueType,
+  attributeValueTypeForColumn,
+  isAttributeListValueType,
   isAttributeValueType,
   populatedAttributeColumns,
   validateAttributeTypedColumns,
@@ -30,9 +31,9 @@ export type ValidateAttributeWriteOptions = {
 /**
  * Validates an Attribute row write (create or merged update) and throws `AttributeValidationError`
  * on violation:
- * - Enforces the Layer 1 invariant (at most one of the 5 typed columns populated; never Prisma.JsonNull).
+ * - Enforces the Layer 1 invariant (at most one typed column populated; never Prisma.JsonNull).
  * - If `resolveDefinition` is configured on the model (or passed via options), checks the locator,
- *   exact typed column match, `options` and `conditions`, and normalizes `multiSelect`/`date`.
+ *   exact typed column match, `options` and `conditions`, and normalizes lists and dates.
  */
 export const validateAttributeWrite = (
   model: AttributeModelName | ModelName,
@@ -43,15 +44,7 @@ export const validateAttributeWrite = (
   const resolveDefinition = options?.resolveDefinition ?? config.resolveDefinition;
   const columns = toProtocolColumns(row);
 
-  if (columns.valueJson === Prisma.JsonNull) {
-    throw new AttributeValidationError([
-      {
-        code: 'invalid_attribute_json_null',
-        message: `${config.model}.valueJson: Prisma.JsonNull is not allowed; use Prisma.DbNull to store SQL NULL`,
-        path: ['valueJson'],
-      },
-    ]);
-  }
+  assertNoJsonNull(config.model, row);
 
   let definition: AttributeFieldDefinition | undefined;
   if (config.locatorField) {
@@ -91,21 +84,27 @@ export const validateAttributeWrite = (
     ]);
   }
 
+  const populated = populatedAttributeColumns(columns);
   const effectiveValueType =
     definition?.valueType ??
-    (isAttributeValueType(rowValueType) ? (rowValueType as AttributeValueType) : undefined);
+    (isAttributeValueType(rowValueType) ? rowValueType : undefined) ??
+    (populated.length === 1
+      ? attributeValueTypeForColumn(populated[0], columns[populated[0]])
+      : undefined);
 
   if (effectiveValueType) {
     const value = validateAttributeTypedColumns(effectiveValueType, columns, definition);
+    const isNormalized =
+      isAttributeListValueType(effectiveValueType) || effectiveValueType === 'date';
     return {
       value,
       definition,
-      ...(effectiveValueType === 'multiSelect' ? { normalizedValueJson: value as string[] } : {}),
-      ...(effectiveValueType === 'date' ? { normalizedValueDate: value as Date } : {}),
+      ...(isNormalized
+        ? { normalizedColumn: attributeColumnForValueType(effectiveValueType) }
+        : {}),
     };
   }
 
-  const populated = populatedAttributeColumns(columns);
   if (populated.length > 1) {
     throw new AttributeValidationError([
       {
@@ -115,5 +114,5 @@ export const validateAttributeWrite = (
     ]);
   }
 
-  return { value: unpackAttributeValue(row) };
+  return { value: null };
 };

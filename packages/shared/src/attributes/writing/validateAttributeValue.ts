@@ -5,8 +5,6 @@
  * @uses primitive:rules
  */
 import { check } from '@inixiative/json-rules';
-import { deduplicateMultiSelect } from '@template/shared/attributes/parsing/deduplicateMultiSelect';
-import { isStringArray } from '@template/shared/attributes/parsing/isStringArray';
 import { parseAttributeValue } from '@template/shared/attributes/parsing/parseAttributeValue';
 import { AttributeValidationError } from '@template/shared/attributes/typing/columns';
 import type {
@@ -31,14 +29,12 @@ export const validateAttributeValue = (
 ): unknown => {
   const path = options?.pathPrefix ?? [];
   const prefix = options?.context ? `${options.context}: ` : '';
-  const parsed = parseAttributeValue(
+  const value = parseAttributeValue(
     valueType,
     raw,
     options?.context,
     path.length ? path : undefined,
   );
-  const value =
-    valueType === 'multiSelect' && isStringArray(parsed) ? deduplicateMultiSelect(parsed) : parsed;
 
   const strays = notAnOption(constraints, value);
   if (strays.length > 0)

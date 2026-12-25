@@ -10,16 +10,17 @@ import type { AttributeModelConfig } from '@template/db/lib/attributes/types';
 import type { ModelName } from '@template/db/utils/modelNames';
 import type { AttributeColumnName } from '@template/shared/attributes';
 
-/** Uniform required 5-column Prisma scalar contract for every model in ATTRIBUTE_MODELS. */
+/** Uniform required 6-column Prisma scalar contract for every model in ATTRIBUTE_MODELS. */
 const EXPECTED_ATTRIBUTE_COLUMN_TYPES: Record<AttributeColumnName, string> = {
   valueBoolean: 'Boolean',
   valueText: 'String',
   valueNumber: 'Float',
   valueDate: 'DateTime',
   valueJson: 'Json',
+  valueJsonArray: 'Json',
 };
 
-/** Checks configured optional metadata columns and the uniform 5-column typed contract on `modelName`. */
+/** Checks configured optional metadata columns and the uniform 6-column typed contract on `modelName`. */
 export const checkAttributeColumns = (
   modelName: ModelName,
   config: AttributeModelConfig,

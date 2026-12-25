@@ -5,9 +5,12 @@
  * @uses none
  */
 import type { Condition } from '@inixiative/json-rules';
-import type { AttributeValueType } from '@template/shared/attributes/typing/valueTypes';
+import type {
+  AttributeListItem,
+  AttributeValueType,
+} from '@template/shared/attributes/typing/valueTypes';
 
-export type AttributeOption = { readonly value: string | number; readonly label: string };
+export type AttributeOption = { readonly value: AttributeListItem; readonly label: string };
 
 export type AttributeValueConstraints = {
   readonly options?: readonly AttributeOption[];
