@@ -54,7 +54,7 @@ import {
   integrationProviders,
   integrationProviderValues,
 } from '@template/ui/lib/integrationProviders';
-import { useSettingInfo } from '@template/ui/lib/masterData';
+import { useSettingCatalog } from '@template/ui/lib/masterData';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
   type OwnerIntegrationFamily,
@@ -425,7 +425,7 @@ const ProviderLists = ({
   onOpenProjectIntegrations,
 }: ProviderListsProps) => {
   const integrations = useLoadedData(integrationsQuery) ?? [];
-  const { data: catalog } = useSettingInfo();
+  const { data: catalog } = useSettingCatalog();
   const { hash } = useLocation();
   const [expandedGroupOverrides, setExpandedGroupOverrides] = useState<Record<string, boolean>>({});
   const integrationsOfProvider = (provider: IntegrationProvider | null) =>

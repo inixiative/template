@@ -89,7 +89,7 @@ calls it for every failed query and mutation unless its `meta` sets `skipErrorTo
 throws while rendering: a failed save leaves the page as it was, and a failed read shows an `ErrorCard`
 with "Try again" in the `Skeleton` that asked for it
 ([COMPONENTS.md § Loading states](FRONTEND/COMPONENTS.md#loading-states)). The toast and the card take their
-advice and its button from the same `errorGuidanceFor` (`packages/ui/src/lib/errorGuidanceFor.ts`). Only a crash outside every
+advice and its button from the same `errorAdviceFor` (`packages/ui/src/lib/errorAdviceFor.ts`). Only a crash outside every
 `Skeleton` replaces the page, with `RouteError` (`packages/ui/src/components/utility/ErrorBoundary.tsx`):
 in the `ErrorBoundary` of the `_authenticated`, `_public` and `_fullscreen` layouts, which keeps the
 layout and clears when the URL changes, or as the `errorComponent` of those routes and the root.

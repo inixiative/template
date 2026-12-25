@@ -22,6 +22,6 @@ export const useInquiryInfo = () => useQuery(MASTER_DATA_QUERIES.inquiry);
 
 export const useSegmentInfo = () => useQuery(MASTER_DATA_QUERIES.segment);
 
-export const useSettingInfo = () => useQuery(settingCatalogQueryOptions);
+export const useSettingCatalog = () => useQuery(settingCatalogQueryOptions);
 
 export const useWebhookSubscriptionInfo = () => useQuery(MASTER_DATA_QUERIES.webhookSubscription);

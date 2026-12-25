@@ -23,7 +23,7 @@ const twoFactorReverifyAdvice: ErrorAdvice = {
 };
 
 const adviceByGuidance: Partial<Record<Guidance, ErrorAdvice>> = {
-  fixInput: { advice: 'Please double check your data.' },
+  fixInput: { advice: 'Please check the details and try again.' },
   tryAgain: { advice: 'Please try again.' },
   reauthenticate: {
     advice: 'Your sign-in has ended. Please log in again.',
@@ -33,7 +33,7 @@ const adviceByGuidance: Partial<Record<Guidance, ErrorAdvice>> = {
   refreshAndRetry: { action: { label: 'Refresh', onClick: () => window.location.reload() } },
 };
 
-export const errorGuidanceFor = (error: unknown): ErrorAdvice | undefined => {
+export const errorAdviceFor = (error: unknown): ErrorAdvice | undefined => {
   if (isTwoFactorReverifyError(error)) return twoFactorReverifyAdvice;
   const guidance = (error as Partial<ApiErrorBody> | null | undefined)?.guidance;
   return guidance && adviceByGuidance[guidance];

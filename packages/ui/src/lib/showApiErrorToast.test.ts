@@ -20,7 +20,7 @@ const toastOf = (error: unknown) => {
 test('each error says what happened, what to do about it, and offers the way to do it', () => {
   const message = 'Not saved';
   expect(toastOf({ message, guidance: 'fixInput' })).toEqual([
-    'Not saved. Please double check your data.',
+    'Not saved. Please check the details and try again.',
     undefined,
   ]);
   expect(toastOf({ message, guidance: 'tryAgain' })).toEqual([
@@ -49,6 +49,6 @@ test('each error says what happened, what to do about it, and offers the way to 
 test('field errors replace the message, and an error without one still says something', () => {
   expect(
     toastOf({ message: 'Invalid', guidance: 'fixInput', fieldErrors: { name: ['Required'] } }),
-  ).toEqual(['name: Required. Please double check your data.', undefined]);
+  ).toEqual(['name: Required. Please check the details and try again.', undefined]);
   expect(toastOf(undefined)).toEqual(['An error occurred', 'Contact Support']);
 });

@@ -5,6 +5,6 @@ export {
   useContactInfo,
   useInquiryInfo,
   useSegmentInfo,
-  useSettingInfo,
+  useSettingCatalog,
   useWebhookSubscriptionInfo,
 } from './useMasterData';

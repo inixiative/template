@@ -43,7 +43,7 @@ import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { twoFactorQueryOptions } from '@template/ui/lib/auth/twoFactorQueryOptions';
 import { describeError } from '@template/ui/lib/describeError';
-import { errorGuidanceFor } from '@template/ui/lib/errorGuidanceFor';
+import { errorAdviceFor } from '@template/ui/lib/errorAdviceFor';
 import { useAppStore } from '@template/ui/store';
 import { useState } from 'react';
 
@@ -91,7 +91,7 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
           return described.detail || described.message;
         })()
       : null;
-  const guidanceAction = errorGuidanceFor(actionMutation.error)?.action;
+  const adviceAction = errorAdviceFor(actionMutation.error)?.action;
 
   const finishEnrollment = async (
     jwt: { token: string; expiresAt: string } | undefined,
@@ -161,9 +161,9 @@ const TwoFactorSettings = ({ status, onBackupCodes, onEnrolled }: TwoFactorSetti
         <FormErrorAlert
           message={errorMessage}
           action={
-            guidanceAction && (
-              <Button type="button" size="sm" variant="outline" onClick={guidanceAction.onClick}>
-                {guidanceAction.label}
+            adviceAction && (
+              <Button type="button" size="sm" variant="outline" onClick={adviceAction.onClick}>
+                {adviceAction.label}
               </Button>
             )
           }

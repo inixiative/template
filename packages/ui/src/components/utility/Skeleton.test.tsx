@@ -273,7 +273,7 @@ test('whatever is inside a loading Skeleton is blank and out of reach', () => {
   expect(screen.getByText('0 connected').closest('[data-skeleton][inert]')).toBeTruthy();
 });
 
-test("the error passes on the API's advice, with the way to act on it", async () => {
+test("the error says what the API's guidance means, with the way to act on it", async () => {
   const failWith = (guidance: string) =>
     queryOptions<string>({
       queryKey: [guidance],

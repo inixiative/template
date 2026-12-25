@@ -5,7 +5,7 @@
  * @uses primitive:shared
  */
 import type { ApiErrorBody } from '@template/shared/errors';
-import { errorGuidanceFor } from '@template/ui/lib/errorGuidanceFor';
+import { errorAdviceFor } from '@template/ui/lib/errorAdviceFor';
 import { formatFieldErrors } from '@template/ui/lib/formatFieldErrors';
 import { toast } from '@template/ui/lib/toast';
 import { useAppStore } from '@template/ui/store';
@@ -30,7 +30,7 @@ const messageOf = (error: unknown): string => {
 };
 
 export const showApiErrorToast = (error: unknown) => {
-  const { advice, action } = errorGuidanceFor(error) ?? { action: contactSupport };
+  const { advice, action } = errorAdviceFor(error) ?? { action: contactSupport };
   if (advice && action) {
     toast.error(advice, { action });
     return;

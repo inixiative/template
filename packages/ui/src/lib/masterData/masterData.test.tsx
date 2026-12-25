@@ -14,7 +14,7 @@ import {
   useContactInfo,
   useInquiryInfo,
   useSegmentInfo,
-  useSettingInfo,
+  useSettingCatalog,
   useWebhookSubscriptionInfo,
 } from '@template/ui/lib/masterData';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
@@ -143,7 +143,7 @@ describe('master data batch prefetch', () => {
     const { result: contactHook } = renderHook(() => useContactInfo(), { wrapper });
     const { result: inquiryHook } = renderHook(() => useInquiryInfo(), { wrapper });
     const { result: segmentHook } = renderHook(() => useSegmentInfo(), { wrapper });
-    const { result: settingHook } = renderHook(() => useSettingInfo(), { wrapper });
+    const { result: settingHook } = renderHook(() => useSettingCatalog(), { wrapper });
     const { result: webhookHook } = renderHook(() => useWebhookSubscriptionInfo(), { wrapper });
 
     expect(contactHook.current.data?.data).toEqual(samplePayloads.contact as never);
