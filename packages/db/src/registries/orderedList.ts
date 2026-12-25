@@ -4,19 +4,25 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { PolymorphismRegistry } from '@template/db/registries/falsePolymorphism';
-import { mapValues, uniq } from 'es-toolkit';
+import { polymorphicAxis, sideKeyColumns } from '@template/db/registries/falsePolymorphism';
+import { mapValues } from 'es-toolkit';
 
 export type OrderedListConfig = Record<string, string[]>;
 export type OrderedListRegistry = Record<string, OrderedListConfig>;
 
-const contactOwnerFields = uniq(
-  Object.values(PolymorphismRegistry.Contact?.axes[0]?.fkMap ?? {}).flat(),
-);
+const contactOwnerFields = sideKeyColumns(polymorphicAxis('Contact', 'ownerModel'));
+
+const resourceBindingScopeFields = [
+  ...sideKeyColumns(polymorphicAxis('ResourceBinding', 'ownerModel')),
+  ...sideKeyColumns(polymorphicAxis('ResourceBinding', 'targetModel')),
+];
 
 export const orderedListRegistry: OrderedListRegistry = {
   Contact: {
     position: [...contactOwnerFields, 'type'],
+  },
+  ResourceBinding: {
+    order: [...resourceBindingScopeFields, 'bindingType'],
   },
 };
 

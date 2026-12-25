@@ -1066,11 +1066,12 @@ describe('fetchDeleteImpact — lifecycle parity', () => {
     });
     await createFileVersion({}, { artifact: folderA });
     await createResourceBinding({
+      ownerModel: 'Organization',
+      organizationId: organizationB.id,
       sourceModel: 'Artifact',
       sourceArtifactId: folderA.id,
-      resourceModel: 'Organization',
-      resourceOrganizationId: organizationB.id,
-      bindingType: 'logo',
+      targetModel: null,
+      bindingType: null,
     });
 
     const [impact, reparentedCount] = await Promise.all([

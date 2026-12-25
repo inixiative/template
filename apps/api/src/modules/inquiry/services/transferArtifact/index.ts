@@ -74,33 +74,7 @@ const validateTransferableArtifact = (
   return artifact;
 };
 
-const grantSourceRead = async (artifactId: string, source: Party) => {
-  const bindingType = 'tracking' as const;
-  const resourceKey = requiredPolymorphicKeyColumn(
-    'ResourceBinding',
-    'resourceModel',
-    source.model,
-  );
-  const existingBinding = await db.resourceBinding.findFirst({
-    where: {
-      sourceModel: 'Artifact',
-      sourceArtifactId: artifactId,
-      resourceModel: source.model,
-      bindingType,
-      [resourceKey]: source.id,
-    },
-  });
-  if (!existingBinding) {
-    await db.resourceBinding.create({
-      data: {
-        sourceModel: 'Artifact',
-        sourceArtifactId: artifactId,
-        resourceModel: source.model,
-        bindingType,
-        [resourceKey]: source.id,
-      },
-    });
-  }
+const grantSourceRead = async (artifactId: string, source: Party, owner: OwnedArtifact) => {
   await db.artifactPermission.create({
     data: {
       artifactId,
@@ -109,6 +83,26 @@ const grantSourceRead = async (artifactId: string, source: Party) => {
       [requiredPolymorphicKeyColumn('ArtifactPermission', 'granteeModel', source.model)]: source.id,
     },
   });
+  const existingBinding = await db.resourceBinding.findFirst({
+    where: {
+      ...owner,
+      sourceModel: 'Artifact',
+      sourceArtifactId: artifactId,
+      targetModel: null,
+      bindingType: null,
+    },
+  });
+  if (!existingBinding) {
+    await db.resourceBinding.create({
+      data: {
+        ...owner,
+        sourceModel: 'Artifact',
+        sourceArtifactId: artifactId,
+        targetModel: null,
+        bindingType: null,
+      },
+    });
+  }
 };
 
 export const transferArtifactService: InquiryService<
@@ -199,7 +193,7 @@ export const transferArtifactService: InquiryService<
           containerArtifact: { OR: [sourceOwner, targetOwner] },
         },
       });
-      if (tracked) await grantSourceRead(artifact.id, source);
+      if (tracked) await grantSourceRead(artifact.id, source, sourceOwner);
     });
   },
 };

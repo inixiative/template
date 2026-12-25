@@ -266,6 +266,7 @@ const awaitingClassification = [
   'AuditLog.subjectArtifactId belongs to Artifact',
   'AuditLog.subjectArtifactPermissionId belongs to ArtifactPermission',
   'AuditLog.subjectFileVersionId belongs to FileVersion',
+  'AuditLog.subjectResourceBindingId belongs to ResourceBinding',
   'AuditLog.subjectTwoFactorId belongs to TwoFactor',
   'AuditLog.subjectPasskeyId belongs to Passkey',
   'CommunicationLog.recipientContactId belongs to Contact',

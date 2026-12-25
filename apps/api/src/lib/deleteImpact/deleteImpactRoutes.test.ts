@@ -268,11 +268,12 @@ describe('GET /api/v1/{project,segment,artifact,integration}/{id}/deleteImpact',
     });
     await createArtifactPlacement({ containerArtifactId: folder.id, artifactId: child.id });
     await createResourceBinding({
+      ownerModel: 'Organization',
+      organizationId: context.organization.id,
       sourceModel: 'Artifact',
       sourceArtifactId: folder.id,
-      resourceModel: 'Organization',
-      resourceOrganizationId: context.organization.id,
-      bindingType: 'banner',
+      targetModel: null,
+      bindingType: null,
     });
 
     const ownerApp = createTestApp({

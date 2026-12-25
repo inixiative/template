@@ -206,7 +206,7 @@ export {
   polymorphicArmRelation,
 } from './utils/polymorphicArmKeys';
 export { relationsOfModel } from './utils/prismaMapRelations';
-export { isCleared, isPrismaNull } from './utils/prismaNull';
+export { isCleared, isPrismaNull, toPrismaJsonValue } from './utils/prismaNull';
 export { relationToOwner } from './utils/relationToOwner';
 export { revive } from './utils/revive';
 export {

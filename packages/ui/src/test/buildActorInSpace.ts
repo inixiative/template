@@ -19,7 +19,6 @@ export const buildActorInSpace = async (roles: {
   const { organizationId, me } = await buildActorInOrganization(roles.organization ?? 'viewer');
   const { entity: space } = await buildSpace({
     organizationId,
-    logoUrl: null,
     primaryColor: null,
   });
   me.spaces = [
@@ -28,7 +27,6 @@ export const buildActorInSpace = async (roles: {
       'name',
       'slug',
       'organizationId',
-      'logoUrl',
       'primaryColor',
     ]),
   ];

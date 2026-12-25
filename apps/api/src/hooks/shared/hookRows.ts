@@ -4,9 +4,11 @@
  * @partOf feature:auditLogs, feature:webhooks, primitive:caching
  */
 import {
+  applyWriteDataOverPreviousRow,
   DbAction,
   db,
   type HookOptions,
+  isModelName,
   isNoOpUpdate,
   type ManyAction,
   type ModelName,
@@ -110,6 +112,37 @@ export const rowsBeingWritten = ({ action, args }: HookOptions): HookRow[] => {
   };
   const written = action === DbAction.upsert ? [create, update] : castArray(data);
   return written.filter((row): row is HookRow => isPlainObject(row));
+};
+
+export const rowsAfterWrite = <T = HookRow>({
+  model,
+  action,
+  args,
+  previous,
+}: HookOptions<T>): Partial<T>[] => {
+  const { data, create, update } = (isPlainObject(args) ? args : {}) as Record<string, unknown>;
+  const project = (prev: unknown, write: unknown): Partial<T> =>
+    applyWriteDataOverPreviousRow(
+      isPlainObject(prev) ? (prev as HookRow) : undefined,
+      isPlainObject(write) ? (write as HookRow) : {},
+      { model: isModelName(model) ? model : undefined },
+    ) as Partial<T>;
+
+  switch (action) {
+    case DbAction.create:
+    case DbAction.createManyAndReturn:
+      return castArray(data)
+        .filter((row): row is HookRow => isPlainObject(row))
+        .map((row) => project(undefined, row));
+    case DbAction.update:
+      return [project(previous, data)];
+    case DbAction.updateManyAndReturn:
+      return castArray(previous ?? []).map((row) => project(row, data));
+    case DbAction.upsert:
+      return [previous ? project(previous, update) : project(undefined, create)];
+    default:
+      return [];
+  }
 };
 
 export const updateDataBeingWritten = ({ action, args }: HookOptions): HookRow | undefined => {

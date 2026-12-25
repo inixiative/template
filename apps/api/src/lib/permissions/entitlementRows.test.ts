@@ -77,6 +77,7 @@ const RESOURCES_OUTSIDE_ENTITLEMENTS = new Set([
   'db:ArtifactPermission',
   'db:ArtifactPlacement',
   'db:FileVersion',
+  'db:ResourceBinding',
 ]);
 
 describe('the entitlement table: the source names the anchor, the target holds it (Aron, 2026-11-02)', () => {

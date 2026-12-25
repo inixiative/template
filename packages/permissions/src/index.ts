@@ -39,6 +39,8 @@ export { permissionEntryForOrganizationRole } from './roles/organization';
 export {
   organizationOwnerPermissions,
   permissionsOfUser,
+  type ResourceBindingOwnerPermissionsInput,
+  resourceBindingOwnerPermissions,
   spaceOwnerPermissions,
 } from './roles/permissionsOfUser';
 // Shared role utilities

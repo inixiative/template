@@ -202,7 +202,7 @@ const RootComponent = () => {
 
 ### White-Labeling
 
-`Space` has `primaryColor` and `logoUrl` columns, and `useApplySpaceThemeCssVariables` applies a `SpaceTheme`, but no app calls `useApplySpaceThemeCssVariables` yet. Wiring it means passing the page space's theme in `__root.tsx`; shades 1–4 then come from `color-mix()`. Tracked in `tickets/FEAT-007-white-labeling.md`.
+`Space` has a `primaryColor` column (with logos stored as `logo` `ResourceBinding`s), and `useApplySpaceThemeCssVariables` applies a `SpaceTheme`, but no app calls `useApplySpaceThemeCssVariables` yet. Wiring it means passing the page space's theme in `__root.tsx`; shades 1–4 then come from `color-mix()`. Tracked in `tickets/FEAT-007-white-labeling.md`.
 
 ### Skeleton rules
 

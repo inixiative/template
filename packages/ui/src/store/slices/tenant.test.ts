@@ -96,7 +96,6 @@ describe('tenant slice', () => {
         name: 'Test Space',
         organizationId: 'org-1',
         deletedAt: new Date('2024-01-01T00:00:00.000Z'),
-        logoUrl: 'https://example.com/logo.png',
         primaryColor: '#000000',
       });
       const mockSpace = entity.__serialize() as Space;
@@ -126,7 +125,6 @@ describe('tenant slice', () => {
         name: 'Test Space',
         organizationId: 'org-1',
         deletedAt: new Date('2024-01-01T00:00:00.000Z'),
-        logoUrl: 'https://example.com/logo.png',
         primaryColor: '#000000',
       });
       const mockSpace = spaceEntity.__serialize() as Space;

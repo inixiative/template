@@ -290,7 +290,24 @@ describe('artifact actions', () => {
   it('GET /artifact/:id shows only visible placements/bindings and grants only for managers', async () => {
     const hidden = await orgFolder();
     const shown = await orgFolder();
-    const logo = await orgFolder();
+    const logo = (
+      await createArtifact({
+        kind: 'file',
+        ownerModel: 'Organization',
+        organizationId: organization.id,
+        effectiveReadAccess: 'public',
+      })
+    ).entity;
+    await createFileVersion(
+      {
+        status: 'active',
+        contentType: 'image/png',
+        key: `objects/test-${logo.id}`,
+        size: 64,
+        sha256: 'a'.repeat(64),
+      },
+      { artifact: logo },
+    );
     await createArtifactPlacement({
       artifactId: logo.id,
       containerArtifactId: hidden.id,
@@ -298,6 +315,7 @@ describe('artifact actions', () => {
     await createArtifactPlacement({
       artifactId: logo.id,
       containerArtifactId: shown.id,
+      readAccess: 'public',
     });
     for (const artifact of [logo, shown]) {
       await createArtifactPermission({
@@ -309,10 +327,12 @@ describe('artifact actions', () => {
       });
     }
     await createResourceBinding({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
       sourceModel: 'Artifact',
       sourceArtifactId: logo.id,
-      resourceModel: 'Organization',
-      resourceOrganizationId: organization.id,
+      targetModel: 'Organization',
+      targetOrganizationId: organization.id,
       bindingType: 'logo',
     });
     const { data } = await parseSuccessBody<{
@@ -386,9 +406,14 @@ describe('artifact actions', () => {
       expect(placements[0]!.operateAccess).toBe('private');
 
       const tracking = await db.resourceBinding.findMany({ where: { sourceArtifactId: file.id } });
-      expect(tracking.map((binding) => [binding.bindingType, binding.resourceUserId])).toEqual([
-        ['tracking', stranger.id],
-      ]);
+      expect(
+        tracking.map((binding) => [
+          binding.ownerModel,
+          binding.userId,
+          binding.targetModel,
+          binding.bindingType,
+        ]),
+      ).toEqual([['User', stranger.id, null, null]]);
       const detail = await parseSuccessBody<{ effectiveRole: string | null }>(
         await strangerFetch(get(`/api/v1/artifact/${file.id}`)),
       );

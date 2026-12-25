@@ -23,10 +23,11 @@ import type { Context } from 'hono';
 import { actingUser } from '#/lib/context/actingUser';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
+import type { OwnerRef } from '#/lib/permissions/ownerPermissions';
 import type { AppEnv } from '#/types/appEnv';
 
+export type { OwnerRef };
 export type OwnedArtifact = Pick<Artifact, 'ownerModel' | 'userId' | 'organizationId' | 'spaceId'>;
-export type OwnerRef = Pick<OwnedArtifact, 'ownerModel'> & Partial<OwnedArtifact>;
 
 export const ARTIFACT_OWNER_SELECT = {
   ownerModel: true,
@@ -123,7 +124,8 @@ export const withLockedArtifacts = <T>(
     db.txn(async () => {
       const locked = await lockArtifactsInTxn(artifacts.map((artifact) => artifact.id));
       for (const prelocked of artifacts) {
-        if (!sameArtifactOwner(locked.get(prelocked.id)!, prelocked)) {
+        const current = locked.get(prelocked.id);
+        if (!current || !sameArtifactOwner(current, prelocked)) {
           throw makeError({
             status: 409,
             message: 'Artifact ownership changed while waiting for lock; please retry',

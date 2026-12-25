@@ -10,22 +10,30 @@ import type {
   SpaceUserWithEntitlements,
   StoredEntitlement,
 } from '@template/db';
+import { db } from '@template/db';
 import type {
+  ArtifactOwnerModel,
   IntegrationOwnerModel,
   Role,
   TokenOwnerModel,
 } from '@template/db/generated/client/client';
 import {
+  applyPermissions,
+  createPermissions,
   delegate,
   entitlementEntriesOfHolder,
   organizationOwnerPermissions,
   type Permissions,
+  type Permix,
   permissionsOfUser,
+  type ResourceBindingOwnerPermissionsInput,
+  resourceBindingOwnerPermissions,
   roleToStandardAction,
   schemaMap,
   spaceOwnerPermissions,
 } from '@template/permissions';
 import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
+import { makeError } from '#/lib/errors';
 
 type PermissionsRow = {
   role?: Role | null;
@@ -159,4 +167,66 @@ export const fetchPermissionsOfDelegateOwner = async (
     ? permissionsOfUser(user.id, user.organizationUsers, user.spaceUsers)
     : nobody;
   return permissionsOfDelegateOwner(record, () => userPermissions);
+};
+
+export type OwnerRef = {
+  ownerModel: ArtifactOwnerModel;
+  userId?: string | null;
+  organizationId?: string | null;
+  spaceId?: string | null;
+};
+
+const ownerKey = (value: string | null | undefined, field: string): string => {
+  if (!value) throw makeError({ status: 422, message: `Missing ${field} for binding owner` });
+  return value;
+};
+
+const fetchResourceBindingOwnerInput = async (
+  owner: OwnerRef,
+): Promise<ResourceBindingOwnerPermissionsInput> => {
+  switch (owner.ownerModel) {
+    case 'User':
+      return { ownerModel: 'User', userId: ownerKey(owner.userId, 'userId') };
+    case 'Organization':
+      return {
+        ownerModel: 'Organization',
+        organizationId: ownerKey(owner.organizationId, 'organizationId'),
+      };
+    case 'Space':
+      return { ownerModel: 'Space', spaceId: ownerKey(owner.spaceId, 'spaceId') };
+    case 'OrganizationUser': {
+      const organizationId = ownerKey(owner.organizationId, 'organizationId');
+      const userId = ownerKey(owner.userId, 'userId');
+      const organizationUser = await db.organizationUser.findUnique({
+        where: { organizationId_userId: { organizationId, userId } },
+        select: { id: true },
+      });
+      if (!organizationUser) {
+        throw makeError({ status: 404, message: 'OrganizationUser not found' });
+      }
+      return {
+        ownerModel: 'OrganizationUser',
+        organizationId,
+        organizationUserId: organizationUser.id,
+      };
+    }
+    case 'SpaceUser': {
+      const organizationId = ownerKey(owner.organizationId, 'organizationId');
+      const spaceId = ownerKey(owner.spaceId, 'spaceId');
+      const userId = ownerKey(owner.userId, 'userId');
+      const spaceUser = await db.spaceUser.findUnique({
+        where: { organizationId_spaceId_userId: { organizationId, spaceId, userId } },
+        select: { id: true },
+      });
+      if (!spaceUser) throw makeError({ status: 404, message: 'SpaceUser not found' });
+      return { ownerModel: 'SpaceUser', spaceId, spaceUserId: spaceUser.id };
+    }
+  }
+};
+
+export const fetchResourceBindingOwnerPermix = async (owner: OwnerRef): Promise<Permix> => {
+  const permix = createPermissions();
+  const input = await fetchResourceBindingOwnerInput(owner);
+  await applyPermissions(permix, resourceBindingOwnerPermissions(input));
+  return permix;
 };

@@ -17,6 +17,8 @@ export const filteredListRoutes = {
     'Answers with the artifacts the caller may read (`ownerArtifactsQuery`), not a 403.',
   meReadManyProjects:
     'Answers with the projects the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
+  meReadManyResourceBindings:
+    'Answers with the resource bindings the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
 
   // organization
   organizationReadManyArtifactPlacements:
@@ -25,6 +27,8 @@ export const filteredListRoutes = {
     'Answers with the artifacts the caller may read (`ownerArtifactsQuery`), not a 403.',
   organizationReadManyProjects:
     'Answers with the projects the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
+  organizationReadManyResourceBindings:
+    'Answers with the resource bindings the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
 
   // organizationUser
   organizationUserReadManyArtifactPlacements:
@@ -33,6 +37,8 @@ export const filteredListRoutes = {
     'Answers with the artifacts the caller may read (`ownerArtifactsQuery`), not a 403.',
   organizationUserReadManyProjects:
     'Answers with the projects the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
+  organizationUserReadManyResourceBindings:
+    'Answers with the resource bindings the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
 
   // space
   spaceReadManyArtifactPlacements:
@@ -41,6 +47,8 @@ export const filteredListRoutes = {
     'Answers with the artifacts the caller may read (`ownerArtifactsQuery`), not a 403.',
   spaceReadManyProjects:
     'Answers with the projects the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
+  spaceReadManyResourceBindings:
+    'Answers with the resource bindings the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
 
   // spaceUser
   spaceUserReadManyArtifactPlacements:
@@ -49,6 +57,8 @@ export const filteredListRoutes = {
     'Answers with the artifacts the caller may read (`ownerArtifactsQuery`), not a 403.',
   spaceUserReadManyProjects:
     'Answers with the projects the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
+  spaceUserReadManyResourceBindings:
+    'Answers with the resource bindings the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
 
   // user
   userReadManyArtifactPlacements:
@@ -57,4 +67,6 @@ export const filteredListRoutes = {
     'Answers with the artifacts the caller may read (`ownerArtifactsQuery`), not a 403.',
   userReadManyProjects:
     'Answers with the projects the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
+  userReadManyResourceBindings:
+    'Answers with the resource bindings the caller may read (`fetchSubmodelAdmittedRecordsWhere`), not a 403.',
 } as const satisfies Record<string, string>;

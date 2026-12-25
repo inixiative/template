@@ -3,7 +3,14 @@
  * @kind registry
  * @uses infrastructure:prisma
  */
-import { ATTRIBUTE_MODELS, type ModelName, relationsOfModel, toModelName } from '@template/db';
+import {
+  ATTRIBUTE_MODELS,
+  type ModelName,
+  polymorphismConfigForModel,
+  relationsOfModel,
+  sideKeyColumns,
+  toModelName,
+} from '@template/db';
 import { mapKeys, mapValues, uniq } from 'es-toolkit';
 import { polymorphismImmutableFields } from '#/hooks/falsePolymorphism/toImmutableFields';
 
@@ -70,6 +77,18 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
   },
   FileVersion: {
     refuse: ['version', 'revertedFrom'],
+  },
+  ResourceBinding: {
+    ...polymorphismImmutableFields.ResourceBinding,
+    refuse: uniq([
+      ...(polymorphismImmutableFields.ResourceBinding?.refuse ?? []),
+      ...(polymorphismConfigForModel('ResourceBinding')?.axes.flatMap((axis) => [
+        axis.field,
+        ...sideKeyColumns(axis),
+      ]) ?? []),
+      'url',
+      'bindingType',
+    ]),
   },
   WebhookSubscription: {
     ...polymorphismImmutableFields.WebhookSubscription,

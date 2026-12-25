@@ -44,6 +44,8 @@
     "./inquiry/*": "./src/inquiry/*.ts",
     "./integrations": "./src/integrations/index.ts",
     "./artifact": "./src/artifact/index.ts",
+    "./resourceBinding": "./src/resourceBinding/index.ts",
+    "./resourceBinding/*": "./src/resourceBinding/*.ts",
     "./reference": "./src/reference/index.ts",
     "./reference/*": "./src/reference/*.ts",
     "./settings": "./src/settings/index.ts",

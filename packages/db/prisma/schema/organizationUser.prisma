@@ -32,6 +32,8 @@ model OrganizationUser {
   auditLogsAsSubject AuditLog[]           @relation("AuditLogSubjectOrganizationUser")
   artifacts                  Artifact[]           @relation("ArtifactOwnerOrganizationUser")
   granteeArtifactPermissions ArtifactPermission[] @relation("ArtifactPermissionGranteeOrganizationUser")
+  resourceBindings           ResourceBinding[]    @relation("ResourceBindingOwnerOrganizationUser")
+  targetResourceBindings     ResourceBinding[]    @relation("ResourceBindingTargetOrganizationUser")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

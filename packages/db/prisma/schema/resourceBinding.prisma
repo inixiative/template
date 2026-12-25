@@ -4,32 +4,66 @@ model ResourceBinding {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  // Owner (required, immutable) — 5-way tenancy matching Artifact, Project, and Integration
+  ownerModel     ResourceBindingOwnerModel
+  userId         String?                   @db.VarChar(36)
+  organizationId String?                   @db.VarChar(36)
+  spaceId        String?                   @db.VarChar(36)
+
+  user             User?             @relation("ResourceBindingOwnerUser", fields: [userId], references: [id], onDelete: Cascade)
+  organization     Organization?     @relation("ResourceBindingOwnerOrganization", fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationUser OrganizationUser? @relation("ResourceBindingOwnerOrganizationUser", fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+  space            Space?            @relation("ResourceBindingOwnerSpace", fields: [organizationId, spaceId], references: [organizationId, id], onDelete: Cascade)
+  spaceUser        SpaceUser?        @relation("ResourceBindingOwnerSpaceUser", fields: [organizationId, spaceId, userId], references: [organizationId, spaceId, userId], onDelete: Cascade)
+
+  // Source (required, immutable)
   sourceModel      ResourceBindingSourceModel
   sourceArtifactId String?                    @db.VarChar(36)
   sourceArtifact   Artifact?                  @relation(fields: [sourceArtifactId], references: [id])
   url              String?
 
-  resourceModel                  ResourceBindingResourceModel
-  resourceOrganizationId         String?                      @db.VarChar(36)
-  resourceSpaceId                String?                      @db.VarChar(36)
-  resourceUserId                 String?                      @db.VarChar(36)
-  resourceCustomerRelationshipId String?                      @db.VarChar(36)
+  // Target (nullable, immutable) — null represents a targetless tracking / retention binding without a slot
+  targetModel                  ResourceBindingTargetModel?
+  targetUserId                 String?                     @db.VarChar(36)
+  targetOrganizationId         String?                     @db.VarChar(36)
+  targetSpaceId                String?                     @db.VarChar(36)
+  targetCustomerRelationshipId String?                     @db.VarChar(36)
 
-  resourceOrganization         Organization?         @relation("ResourceBindingOrganization", fields: [resourceOrganizationId], references: [id], onDelete: Cascade)
-  resourceSpace                Space?                @relation("ResourceBindingSpace", fields: [resourceSpaceId], references: [id], onDelete: Cascade)
-  resourceUser                 User?                 @relation("ResourceBindingUser", fields: [resourceUserId], references: [id], onDelete: Cascade)
-  resourceCustomerRelationship CustomerRelationship? @relation("ResourceBindingCustomerRelationship", fields: [resourceCustomerRelationshipId], references: [id], onDelete: Cascade)
+  targetUser                 User?                 @relation("ResourceBindingTargetUser", fields: [targetUserId], references: [id], onDelete: Cascade)
+  targetOrganization         Organization?         @relation("ResourceBindingTargetOrganization", fields: [targetOrganizationId], references: [id], onDelete: Cascade)
+  targetOrganizationUser     OrganizationUser?     @relation("ResourceBindingTargetOrganizationUser", fields: [targetOrganizationId, targetUserId], references: [organizationId, userId], onDelete: Cascade)
+  targetSpace                Space?                @relation("ResourceBindingTargetSpace", fields: [targetOrganizationId, targetSpaceId], references: [organizationId, id], onDelete: Cascade)
+  targetSpaceUser            SpaceUser?            @relation("ResourceBindingTargetSpaceUser", fields: [targetOrganizationId, targetSpaceId, targetUserId], references: [organizationId, spaceId, userId], onDelete: Cascade)
+  targetCustomerRelationship CustomerRelationship? @relation("ResourceBindingTargetCustomerRelationship", fields: [targetCustomerRelationshipId], references: [id], onDelete: Cascade)
 
-  bindingType String
-  order       Int    @default(0)
-  media       Json?
-  conditions  Json?
+  bindingType      String?
+  order            Int              @default(0)
+  mediaSettings    Json?
+  conditions       Json?
+  preserveOnRevoke PreserveOnRevoke @default(inherit)
 
-  @@index([resourceModel, resourceOrganizationId, bindingType])
-  @@index([resourceModel, resourceSpaceId, bindingType])
-  @@index([resourceModel, resourceUserId, bindingType])
-  @@index([resourceModel, resourceCustomerRelationshipId, bindingType])
+  auditLogs AuditLog[]
+
+  // ==========================================================================
+  // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below
+  // ==========================================================================
+
+  @@index([ownerModel, userId])
+  @@index([ownerModel, organizationId])
+  @@index([ownerModel, spaceId])
+  @@index([targetModel, targetOrganizationId, bindingType])
+  @@index([targetModel, targetSpaceId, bindingType])
+  @@index([targetModel, targetUserId, bindingType])
+  @@index([targetModel, targetCustomerRelationshipId, bindingType])
   @@index([sourceArtifactId])
+}
+
+enum ResourceBindingOwnerModel {
+  User
+  OrganizationUser
+  Organization
+  Space
+  SpaceUser
 }
 
 enum ResourceBindingSourceModel {
@@ -37,9 +71,17 @@ enum ResourceBindingSourceModel {
   url
 }
 
-enum ResourceBindingResourceModel {
+enum ResourceBindingTargetModel {
+  User
+  OrganizationUser
   Organization
   Space
-  User
+  SpaceUser
   CustomerRelationship
+}
+
+enum PreserveOnRevoke {
+  inherit
+  preserve
+  none
 }
