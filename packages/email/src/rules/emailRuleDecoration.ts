@@ -2,7 +2,7 @@
  * @atlas
  * @kind utils
  * @partOf feature:email
- * @uses none
+ * @uses primitive:shared
  */
 import {
   type Decoration,
@@ -14,6 +14,7 @@ import {
 } from '@inixiative/rules-builder';
 import { SCOPE_ROOTS } from '@template/email/render/conditionParser';
 import type { EmailSurface } from '@template/email/rules/emailLens';
+import { RULE_FIELD_LABELS } from '@template/shared/rules';
 import { pick, startCase } from 'es-toolkit';
 
 type Quantifier = 'any' | 'none';
@@ -43,8 +44,7 @@ const FACETS: Facet[] = [
 ];
 
 const MODEL_LABELS: NonNullable<DecorationLabels['models']> = {
-  TagAttachment: { label: 'Tags' },
-  SegmentMember: { label: 'Segments' },
+  ...RULE_FIELD_LABELS,
   'User.customerRelationshipsAsCustomer': { label: 'Customer of' },
   'User.organizationUsers': { label: 'Organizations' },
   'User.spaceUsers': { label: 'Spaces' },

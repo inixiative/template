@@ -1,6 +1,7 @@
 export { deleted, notDeleted } from './conditions';
 export { RuleDegradedError, RuleEvaluationError } from './errors';
 export { type LensField, lensFields } from './lensFields';
+export { RULE_FIELD_LABELS } from './ruleFieldLabels';
 export {
   branchOnRuleHealth,
   type RuleHealth,

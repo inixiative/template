@@ -32,8 +32,11 @@ import {
   createTagCategory,
   createUser,
 } from '@template/db/test';
+import { lensFields, RULE_FIELD_LABELS } from '@template/shared/rules';
+import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
+import { segmentRuleDecoration } from '#/modules/segment/lib/segmentRuleDecoration';
 import type { SegmentLensSurface } from '#/modules/segment/services/fetchSegmentLens';
 import {
   acmeEmailDomainRule,
@@ -147,6 +150,17 @@ describe('segment lens', () => {
     const { source, sourceValues, decoration } = await lensAt(`/space/${space.id}`);
     expect(validateDecoration(resolve(source, { sourceValues }), decoration)).toEqual([]);
     expect(JSON.stringify(source)).not.toContain(space.id);
+  });
+
+  it('every field it shows but an id has a name written for people', () => {
+    const unnamed = lensFields(customerRelationshipLens)
+      .map(({ path, model, type }) => ({ field: path.split('.').at(-1), model, type }))
+      .filter(({ field }) => field !== 'id')
+      .filter(({ field, model, type }) => {
+        const isBranch = segmentRuleDecoration.facets.some(({ path }) => path === field);
+        return !isBranch && !RULE_FIELD_LABELS[`${model}.${field}`] && !RULE_FIELD_LABELS[type];
+      });
+    expect(unnamed).toEqual([]);
   });
 
   it('every preset saves, and finds the customers its name says', async () => {

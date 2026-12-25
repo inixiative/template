@@ -6,9 +6,7 @@
  */
 import { type UseRuleBuilderOptions, useRuleBuilder } from '@inixiative/rules-builder';
 import { RuleNode } from '@template/ui/components/rules/RuleNode';
-import { withReadableLabels } from '@template/ui/components/rules/withReadableLabels';
 import { cn } from '@template/ui/lib/utils';
-import { useMemo } from 'react';
 
 export type RuleBuilderProps = UseRuleBuilderOptions & {
   disabled?: boolean;
@@ -16,9 +14,7 @@ export type RuleBuilderProps = UseRuleBuilderOptions & {
 };
 
 export const RuleBuilder = ({ disabled = false, className, ...options }: RuleBuilderProps) => {
-  const { source, decoration } = options;
-  const labelled = useMemo(() => withReadableLabels(source, decoration), [source, decoration]);
-  const { root } = useRuleBuilder({ ...options, decoration: labelled });
+  const { root } = useRuleBuilder(options);
   return (
     <div
       data-slot="rule-builder"

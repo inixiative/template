@@ -424,54 +424,6 @@ describe('RuleBuilder', () => {
     expect(screen.queryByLabelText('Array operator')).toBeNull();
   });
 
-  test('calls a field by its own name in words, unless the decoration names it', () => {
-    const rule: Condition = {
-      all: [
-        { field: 'joinedAt', dateOperator: 'within', value: { ago: { days: 30 } } },
-        {
-          field: 'tasks',
-          arrayOperator: 'any',
-          condition: { all: [{ field: 'completed', operator: 'equals', value: true }] },
-        },
-      ],
-    };
-    render(<RuleBuilder source={source} defaultValue={rule} />);
-    expect(screen.getByText('Joined at')).toBeTruthy();
-    expect(screen.getByLabelText('Array field').textContent).toBe('Tasks');
-    cleanup();
-
-    render(
-      <RuleBuilder
-        source={source}
-        defaultValue={rule}
-        decoration={{
-          facets: [],
-          labels: {
-            models: { 'Member.joinedAt': { label: 'Member since' }, Task: { label: 'To-dos' } },
-          },
-        }}
-      />,
-    );
-    expect(screen.getByText('Member since')).toBeTruthy();
-    expect(screen.getByLabelText('Array field').textContent).toBe('To-dos');
-    cleanup();
-
-    render(
-      <RuleBuilder
-        source={source}
-        defaultValue={rule}
-        decoration={{
-          facets: [],
-          labels: {
-            models: { 'Member.joinedAt': { icon: 'lucide:clock' }, Task: { icon: 'lucide:check' } },
-          },
-        }}
-      />,
-    );
-    expect(screen.getByText('Joined at')).toBeTruthy();
-    expect(screen.getByLabelText('Array field').textContent).toContain('Tasks');
-  });
-
   test('names each value of a preset only when it has more than one', () => {
     const pointsOver: FacetCondition = { field: 'points', operator: 'greaterThan', variable: {} };
     const facets: Facet[] = [
@@ -484,7 +436,12 @@ describe('RuleBuilder', () => {
     render(
       <RuleBuilder
         source={source}
-        decoration={{ facets }}
+        decoration={{
+          facets,
+          labels: {
+            models: { 'Member.points': { label: 'Points' }, 'Member.email': { label: 'Email' } },
+          },
+        }}
         defaultValue={{
           all: [
             { field: 'points', operator: 'greaterThan', value: 5 },

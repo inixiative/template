@@ -92,7 +92,8 @@ the picker offers and calls each thing:
   for it too; the negative person presets also require that the customer is a person. "Emailed" counts every
   email the lens shows: the owner's own and the platform's.
 - **Branches** to the person, organization or space behind the customer, which the picker does not offer by itself.
-- **Labels** for the fields and lists whose own name would not say enough.
+- **Labels** for every field and list, written by hand in `RULE_FIELD_LABELS` (`@template/shared/rules`), which
+  the email rule editor shares. A field added to the lens shows its schema name until it is named there.
 
 A decoration never changes what a rule may read or means.
 
