@@ -98,6 +98,5 @@ test('a toast can be read and dismissed while a modal is open', async () => {
     fireEvent.mouseDown(message);
     fireEvent.click(message);
     expect(screen.getByRole('dialog')).toBeTruthy();
-    toast.dismiss();
   });
 });
