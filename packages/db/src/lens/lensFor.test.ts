@@ -7,7 +7,9 @@ import {
   validateRuleInLens,
 } from '@inixiative/json-rules';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { lensFor } from '@template/db/lens/lensFor';
 import { type SettingTree, settingListItemTypes } from '@template/shared/settings';
+import { SETTING_TREES } from '@template/shared/settings/trees';
 
 const tree: SettingTree = {
   __read: 'read',
@@ -47,5 +49,11 @@ describe('a rule on a list setting', () => {
 
   it('types only the list settings', () => {
     expect(Object.keys(jsonTypes.Setting.valueJsonArray)).toEqual(['topics', 'sizes', 'answers']);
+  });
+
+  it('lensFor knows them from the setting trees', () => {
+    expect(lensFor('Setting').maps.prisma?.jsonTypes).toEqual({
+      Setting: { valueJsonArray: settingListItemTypes(Object.values(SETTING_TREES)) },
+    });
   });
 });
