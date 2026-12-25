@@ -13,6 +13,7 @@ import {
   InquiryTargetControls,
   InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
+import { usePaginatedData } from '@template/ui/hooks';
 import {
   receivedInquiryContextQueries,
   sentInquiryContextQueries,
@@ -61,7 +62,7 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
 
   const contextQueries =
     direction === 'sent' ? sentInquiryContextQueries : receivedInquiryContextQueries;
-  const inquiriesQuery = contextQueries(context, queryParams);
+  const paginatedInquiries = usePaginatedData(contextQueries(context, queryParams));
 
   // Derive page title: registry label for single-type filter, else prop title, else default
   const singleType = filters?.types?.length === 1 ? filters.types[0] : undefined;
@@ -175,12 +176,13 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
         </>
       }
     >
-      <Skeleton query={inquiriesQuery}>
+      <Skeleton query={paginatedInquiries.query}>
         {(inquiries) => (
           <Table
             columns={columns}
             data={inquiries?.data as Row[] | undefined}
             keyExtractor={(inq) => inq.id}
+            pagination={paginatedInquiries.pagination}
             emptyMessage={emptyMessage ?? defaultEmptyMessage}
             empty={{
               icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',

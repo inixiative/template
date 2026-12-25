@@ -2,15 +2,15 @@
  * @atlas
  * @kind hook
  * @partOf primitive:ui
- * @uses none
+ * @uses primitive:sdk
  */
-import type { QueryKey, UseMutationOptions } from '@tanstack/react-query';
+import type { QueryFilters, QueryKey, UseMutationOptions } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { PaginateResponse } from '@template/sdk';
+import { listHashOf } from '@template/ui/lib/listHashOf';
+import { withTotal } from '@template/ui/lib/withTotal';
 
-type OptimisticSnapshot = {
-  queryKey: QueryKey;
-  previousData: unknown;
-};
+type OptimisticSnapshot = [queryKey: QueryKey, previousData: unknown];
 
 export type OptimisticTarget<TVariables> = {
   queryKey: QueryKey;
@@ -37,6 +37,11 @@ const resolveTargets = <TVariables>(
   return typeof targets === 'function' ? targets(variables) : targets;
 };
 
+const queriesOfSameList = (queryKey: QueryKey): QueryFilters => {
+  const listHash = listHashOf(queryKey);
+  return { predicate: (query) => listHashOf(query.queryKey) === listHash };
+};
+
 export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(options: {
   mutationFn: (variables: TVariables) => Promise<TData>;
   targets: OptimisticTargets<TVariables>;
@@ -57,14 +62,12 @@ export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(
       const snapshots: OptimisticSnapshot[] = [];
 
       for (const target of resolvedTargets) {
-        await queryClient.cancelQueries({ queryKey: target.queryKey });
-
-        snapshots.push({
-          queryKey: target.queryKey,
-          previousData: queryClient.getQueryData(target.queryKey),
-        });
-
-        queryClient.setQueryData(target.queryKey, (old) => target.optimisticUpdate(old, variables));
+        const sameListQueries = queriesOfSameList(target.queryKey);
+        await queryClient.cancelQueries(sameListQueries);
+        snapshots.push(...queryClient.getQueriesData(sameListQueries));
+        queryClient.setQueriesData(sameListQueries, (currentData: unknown) =>
+          target.optimisticUpdate(currentData, variables),
+        );
       }
 
       return { snapshots, resolvedTargets };
@@ -74,16 +77,16 @@ export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(
       for (const target of context?.resolvedTargets ?? []) {
         const { reconcile } = target;
         if (!reconcile) continue;
-        queryClient.setQueryData(target.queryKey, (current: unknown) =>
-          reconcile(current, response, variables),
+        queryClient.setQueriesData(queriesOfSameList(target.queryKey), (currentData: unknown) =>
+          reconcile(currentData, response, variables),
         );
       }
       return onSuccess?.(response, variables, context, mutationContext);
     },
 
     onError: (_error, _variables, context) => {
-      for (const snapshot of context?.snapshots ?? []) {
-        queryClient.setQueryData(snapshot.queryKey, snapshot.previousData);
+      for (const [queryKey, previousData] of context?.snapshots ?? []) {
+        queryClient.setQueryData(queryKey, previousData);
       }
     },
 
@@ -100,21 +103,24 @@ export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(
 
 export const OPTIMISTIC_LIST_ITEM_ID = '__optimistic__';
 
-const isWrappedList = (currentData: unknown): currentData is { data: unknown[] } =>
-  !Array.isArray(currentData) && 'data' in (currentData as object);
+type ListUpdate<TItem> = (list: TItem[], isFirstPage: boolean) => TItem[];
+type ListPage<TItem> = { data: TItem[]; pagination?: PaginateResponse };
+type InfiniteList<TItem> = { pages: (TItem[] | ListPage<TItem>)[] };
+type CachedList<TItem> = TItem[] | ListPage<TItem> | InfiniteList<TItem>;
 
-const listItemsOf = <TItem>(currentData: unknown): TItem[] =>
-  (isWrappedList(currentData) ? currentData.data : currentData) as TItem[];
-
-const writeList = <TItem>(currentData: unknown, updated: TItem[]): unknown =>
-  isWrappedList(currentData) ? { ...currentData, data: updated } : updated;
-
-const isInfiniteList = (currentData: unknown): currentData is { pages: unknown[] } =>
-  !Array.isArray(currentData) && Array.isArray((currentData as { pages?: unknown }).pages);
+const updatePage = <TItem>(
+  page: TItem[] | ListPage<TItem>,
+  update: ListUpdate<TItem>,
+  isFirstPage: boolean,
+) => {
+  if (Array.isArray(page)) return update(page, isFirstPage);
+  const data = update(page.data, isFirstPage);
+  return { ...page, data, pagination: withTotal(page.pagination, data.length - page.data.length) };
+};
 
 const updateList = <TItem>(
   currentData: unknown,
-  update: (list: TItem[], isLastPage: boolean) => TItem[],
+  update: ListUpdate<TItem>,
   listKey?: string,
 ): unknown => {
   if (currentData === undefined) return undefined;
@@ -123,15 +129,13 @@ const updateList = <TItem>(
     const list = update(cached.data[listKey], true);
     return { ...cached, data: { ...cached.data, [listKey]: list } };
   }
-  if (!isInfiniteList(currentData))
-    return writeList(currentData, update(listItemsOf<TItem>(currentData), true));
-  const lastPage = currentData.pages.length - 1;
-  return {
-    ...currentData,
-    pages: currentData.pages.map((page, index) =>
-      writeList(page, update(listItemsOf<TItem>(page), index === lastPage)),
-    ),
-  };
+  const list = currentData as CachedList<TItem>;
+  if ('pages' in list) {
+    const pages = list.pages.map((page, index) => updatePage(page, update, index === 0));
+    return { ...list, pages };
+  }
+  const { pagination } = list as Partial<ListPage<TItem>>;
+  return updatePage(list, update, (pagination?.page ?? 1) === 1);
 };
 
 export const createOptimisticListTarget = <
@@ -170,11 +174,11 @@ export const createOptimisticListTarget = <
       const body = vars.body as Record<string, unknown> | undefined;
       const id = path?.id;
 
-      const applyOperation = (list: TItem[], isLastPage: boolean) => {
+      const applyOperation = (list: TItem[], isFirstPage: boolean) => {
         switch (operation) {
           case 'create':
-            return isLastPage
-              ? [...list, { ...body, ...optimisticExtras, id: OPTIMISTIC_LIST_ITEM_ID } as TItem]
+            return isFirstPage
+              ? [{ ...body, ...optimisticExtras, id: OPTIMISTIC_LIST_ITEM_ID } as TItem, ...list]
               : list;
           case 'update':
             return !id

@@ -6,7 +6,6 @@
  */
 
 import { Icon } from '@iconify/react';
-import { queryOptions } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
 import {
@@ -30,6 +29,7 @@ import { InviteUserModal } from '@template/ui/components/users/InviteUserModal';
 import {
   createOptimisticListTarget,
   useOptimisticMutation,
+  usePaginatedData,
   useSectionOpen,
 } from '@template/ui/hooks';
 import { useCreateInquiryMutation } from '@template/ui/hooks/inquiry/useCreateInquiryMutation';
@@ -69,8 +69,9 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     ),
   );
 
-  const membersQuery = queryOptions({
-    queryKey: organizationReadManyUsersQueryKey({ path: { id: organizationId } }),
+  const membersQueryKey = organizationReadManyUsersQueryKey({ path: { id: organizationId } });
+  const paginatedMembers = usePaginatedData({
+    queryKey: membersQueryKey,
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManyUsers>[0]) =>
       organizationReadManyUsers({ ...requestOptions, path: { id: organizationId } }),
     ),
@@ -82,7 +83,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
     ),
     targets: [
       createOptimisticListTarget<OrganizationUser, Omit<OrganizationUserDeleteData, 'url'>>({
-        queryKey: membersQuery.queryKey,
+        queryKey: membersQueryKey,
         operation: 'delete',
         itemId: (member) => member.organizationUser.id,
       }),
@@ -203,12 +204,13 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
           </Button>
         }
       >
-        <Skeleton query={membersQuery}>
+        <Skeleton query={paginatedMembers.query}>
           {(members) => (
             <Table
               columns={columns}
               data={members?.data}
               keyExtractor={(user) => user.id}
+              pagination={paginatedMembers.pagination}
               emptyMessage="No users in this organization yet"
               empty={{
                 icon: 'lucide:users',
