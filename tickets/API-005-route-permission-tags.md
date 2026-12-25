@@ -19,7 +19,7 @@ Why: the check can't be forgotten, a CI rule can require every route to declare 
 ## Objectives
 
 - Every route declares `permission` or `submodelPermission` (or an explicit public/none) in its route template call; the template adds the check. No hand-listed `validatePermission` middleware.
-- A test over the mounted OpenAPI spec (`apps/api/src/routes/openapiSecurity.test.ts`) fails an operation that declares none. It replaces a text-matching CI rule: the spec knows where a route is really mounted, and the declaration is published there as `x-permission` / `x-submodel-permission` / `x-authenticated` / `x-public` / `x-self-authorized`.
+- A test over the mounted OpenAPI spec (`apps/api/src/routes/openapiSecurity.test.ts`) fails an operation that declares none. It is used instead of a text-matching CI rule: the spec knows where a route is really mounted, and the declaration is published there as `x-permission` / `x-submodel-permission` / `x-authenticated` / `x-public` / `x-self-authorized`.
 - Person-only checks live in the rebac schema (`actorIsUser`).
 
 ---
