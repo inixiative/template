@@ -12,12 +12,14 @@ import { useAppStore } from '@template/ui/store';
 import { useState } from 'react';
 
 export type EmailVerificationCardProps = {
+  title: string;
   email: string;
   description: string;
   onLoginClick: () => void;
 };
 
 export const EmailVerificationCard = ({
+  title,
   email,
   description,
   onLoginClick,
@@ -27,7 +29,6 @@ export const EmailVerificationCard = ({
   const [hasRequestedResend, setHasRequestedResend] = useState(false);
 
   const resendVerification = async () => {
-    if (isRequesting) return;
     setIsRequesting(true);
     setError(undefined);
     setHasRequestedResend(false);
@@ -42,7 +43,7 @@ export const EmailVerificationCard = ({
   };
 
   return (
-    <AuthCard title="Check your email" description={description} descriptionRole="status">
+    <AuthCard title={title} description={description} descriptionRole="status">
       <div className="space-y-3">
         {error && <FormErrorAlert message={error.message} detail={error.detail} />}
         {hasRequestedResend && <p role="status">Verification email requested.</p>}

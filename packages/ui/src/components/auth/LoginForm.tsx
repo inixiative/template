@@ -14,7 +14,7 @@ import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
 import { useAuthProviders } from '@template/ui/hooks';
 import { type DescribedError, describeError } from '@template/ui/lib/describeError';
-import { redirectAfterLogin, VERIFICATION_LINK } from '@template/ui/lib/routeRedirect';
+import { FROM_VERIFICATION_LINK, redirectAfterLogin } from '@template/ui/lib/routeRedirect';
 import { toast } from '@template/ui/lib/toast';
 import { useAppStore } from '@template/ui/store';
 import { useState } from 'react';
@@ -33,18 +33,18 @@ export type LoginFormProps = {
 export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormProps) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [unverifiedEmail, setUnverifiedEmail] = useState<string>();
+  const [emailPendingVerification, setEmailPendingVerification] = useState<string>();
   const search = useSearch({ strict: false }) as {
     redirectTo?: string;
     error?: string;
     from?: string;
   };
-  const isFromVerificationLink = search.from === VERIFICATION_LINK;
+  const isFromVerificationLink = search.from === FROM_VERIFICATION_LINK;
   const [error, setError] = useState<DescribedError | undefined>(() => {
     if (!search.error) return undefined;
     if (isFromVerificationLink)
       return {
-        message: 'This verification link is invalid or has expired. Log in to get a new one.',
+        message: 'This verification link is invalid or has expired. Log in to request a new one.',
       };
     return describeError(search.error, 'Log in failed. Please try again.');
   });
@@ -60,8 +60,9 @@ export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormPro
 
     try {
       const result = await signIn({ type: 'email', email, password });
-      if (result.status === 'verification-pending') setUnverifiedEmail(result.email);
-      else redirectAfterLogin(useAppStore.getState, search.redirectTo);
+      if (result.status === 'verification-pending')
+        return setEmailPendingVerification(result.email);
+      redirectAfterLogin(useAppStore.getState, search.redirectTo);
     } catch (err) {
       const described = describeError(err, 'Log in failed. Please try again.');
       setError(described);
@@ -100,12 +101,13 @@ export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormPro
       )
     : error;
 
-  if (unverifiedEmail) {
+  if (emailPendingVerification) {
     return (
       <EmailVerificationCard
-        email={unverifiedEmail}
-        description={`Verify ${unverifiedEmail} before you log in. Open the link in your inbox, or ask for a new one. Each link works for one hour.`}
-        onLoginClick={() => setUnverifiedEmail(undefined)}
+        title="Verify your email"
+        email={emailPendingVerification}
+        description={`Open the link we sent to ${emailPendingVerification}, or request a new one below.`}
+        onLoginClick={() => setEmailPendingVerification(undefined)}
       />
     );
   }
@@ -121,7 +123,7 @@ export const LoginForm = ({ onSignUpClick, onForgotPasswordClick }: LoginFormPro
         {displayError && (
           <FormErrorAlert message={displayError.message} detail={displayError.detail} />
         )}
-        {isFromVerificationLink && !displayError && (
+        {isFromVerificationLink && !search.error && !displayError && (
           <p role="status" className="text-sm">
             Your email is verified. Log in to continue.
           </p>

@@ -97,7 +97,7 @@ Pages are thin; the forms own their state and read the store directly (no prop d
 | `packages/ui/src/pages/TwoFactorPage.tsx` | `/twoFactor`: enrollment and verification (see Two-factor above) |
 | `packages/ui/src/pages/AuthCallbackPage.tsx` | OAuth callback (`/auth/callback` in all three apps), inside `AuthPageShell` while it exchanges the one-time token |
 | `packages/ui/src/components/auth/LoginForm.tsx` | the sign-up link shows only when `onSignUpClick` is set |
-| `packages/ui/src/components/auth/EmailVerificationCard.tsx` | the "Check your email" card `LoginForm` and `SignUpForm` show on `verification-pending`, with a button that asks for a new link |
+| `packages/ui/src/components/auth/EmailVerificationCard.tsx` | the card `LoginForm` ("Verify your email") and `SignUpForm` ("Check your email") show on `verification-pending`, with a button that asks for a new link |
 | `packages/ui/src/components/auth/SignUpForm.tsx` | email and provider sign-up |
 | `packages/ui/src/components/auth/ForgotPasswordForm.tsx` | calls `auth.requestPasswordReset` and always shows the same "check your email" notice, so the page never says whether an account exists |
 | `packages/ui/src/components/auth/ResetPasswordForm.tsx` | calls `auth.resetPassword` (`{ status: 'passwordReset' | 'linkInvalid' }`); a missing token or `INVALID_TOKEN` shows the invalid-link notice with a way to request a new one |

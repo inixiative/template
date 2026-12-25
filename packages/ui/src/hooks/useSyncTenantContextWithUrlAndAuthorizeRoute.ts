@@ -64,9 +64,9 @@ export const useSyncTenantContextWithUrlAndAuthorizeRoute = (): { isAuthorized: 
   // Update URL when context or spoof changes
   useEffect(() => {
     const { tenant: storeTenant, auth: storeAuth } = useAppStore.getState();
-    const hasStoreChangedSinceRender =
+    const hasContextOrSpoofChangedSinceRender =
       storeTenant.context !== tenant.context || storeAuth.spoofUserEmail !== auth.spoofUserEmail;
-    if (hasStoreChangedSinceRender) return;
+    if (hasContextOrSpoofChangedSinceRender) return;
 
     const searchParams = parseRoutingSearchParams(search);
     const updates = buildSearchParamUpdates({

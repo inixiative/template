@@ -35,7 +35,7 @@ export const SignUpForm = ({ onLoginClick }: SignUpFormProps) => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<DescribedError>();
   const [isLoading, setIsLoading] = useState(false);
-  const [verificationEmail, setVerificationEmail] = useState<string>();
+  const [emailPendingVerification, setEmailPendingVerification] = useState<string>();
 
   const search = useSearch({ strict: false }) as { redirectTo?: string };
   const signUp = useAppStore((state) => state.auth.signUp);
@@ -49,8 +49,9 @@ export const SignUpForm = ({ onLoginClick }: SignUpFormProps) => {
     try {
       const result = await signUp({ type: 'email', email, password, name });
       setPassword('');
-      if (result.status === 'verification-pending') setVerificationEmail(result.email);
-      else if (result.status === 'authenticated')
+      if (result.status === 'verification-pending')
+        return setEmailPendingVerification(result.email);
+      if (result.status === 'authenticated')
         redirectAfterLogin(useAppStore.getState, search.redirectTo);
     } catch (err) {
       const described = describeError(err, 'Sign up failed. Please try again.');
@@ -90,11 +91,12 @@ export const SignUpForm = ({ onLoginClick }: SignUpFormProps) => {
       )
     : error;
 
-  if (verificationEmail) {
+  if (emailPendingVerification) {
     return (
       <EmailVerificationCard
-        email={verificationEmail}
-        description={`If ${verificationEmail} needs verification, look for a link in your inbox. If you’ve already verified your address, log in to continue.`}
+        title="Check your email"
+        email={emailPendingVerification}
+        description={`If ${emailPendingVerification} needs verification, look for a link in your inbox. If you’ve already verified your address, log in to continue.`}
         onLoginClick={onLoginClick}
       />
     );

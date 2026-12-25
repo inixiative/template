@@ -37,6 +37,7 @@ import { useAppStore } from '@template/ui/store';
 import { createTestStore } from '@template/ui/test';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 
 const method: EmailAuthMethod = {
   type: 'email',
@@ -259,6 +260,18 @@ test('a 401 from /me on page load signs the user out and sends them to login', a
   expect(fetchStoredTokenAndClearIfExpired()).toBeNull();
 });
 
+const renderFormAt = (path: string, form: ReactNode, client: QueryClient) => {
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => form }),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+};
+
 test('pending signup offers login and lets the user retry a failed verification request', async () => {
   const bodies: unknown[] = [];
   respond = (path, body) => {
@@ -278,16 +291,7 @@ test('pending signup offers login and lets the user retry a failed verification 
     navigation: { ...store.getState().navigation, navigateKeepingSearchParams: navigate },
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const route = createRootRoute({ component: () => <SignUpForm onLoginClick={login} /> });
-  const router = createRouter({
-    routeTree: route,
-    history: createMemoryHistory({ initialEntries: ['/'] }),
-  });
-  const view = render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  const view = renderFormAt('/', <SignUpForm onLoginClick={login} />, client);
   try {
     await waitFor(() => expect(view.getByLabelText('Name')).toBeDefined());
     fireEvent.change(view.getByLabelText('Name'), { target: { value: method.name } });
@@ -322,15 +326,7 @@ const renderLoginFormAt = (path: string) => {
   const client = createAppQueryClient();
   store.getState().connectQueryClientToWebsocket(client);
   useAppStore.setState(store.getState());
-  const router = createRouter({
-    routeTree: createRootRoute({ component: () => <LoginForm onForgotPasswordClick={() => {}} /> }),
-    history: createMemoryHistory({ initialEntries: [path] }),
-  });
-  return render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  return renderFormAt(path, <LoginForm onForgotPasswordClick={() => {}} />, client);
 };
 
 const logIn = async (view: ReturnType<typeof render>) => {
@@ -366,7 +362,7 @@ test('logging in before verifying offers a new verification email', async () => 
 test.each([
   [
     'from=verificationLink&error=TOKEN_EXPIRED',
-    'This verification link is invalid or has expired. Log in to get a new one.',
+    'This verification link is invalid or has expired. Log in to request a new one.',
   ],
   ['error=access_denied', 'Log in failed. Please try again.access_denied'],
 ])('returning to login with %s says what went wrong', async (query, message) => {
@@ -374,6 +370,23 @@ test.each([
   const view = renderLoginFormAt(`/login?${query}`);
 
   expect((await view.findByRole('alert')).textContent).toBe(message);
+  expect(view.queryByRole('status')).toBeNull();
+});
+
+test('logging in from an expired verification link never says the email is verified', async () => {
+  respond = (path) => {
+    if (path === '/api/v1/authProvider')
+      return jsonResponse<AuthProviderReadManyResponse>({ data: [] });
+    return Response.json(
+      { code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' },
+      { status: 403 },
+    );
+  };
+  const view = renderLoginFormAt('/login?from=verificationLink&error=TOKEN_EXPIRED');
+  await logIn(view);
+  await waitFor(() => expect(view.getByText('Verify your email')).toBeDefined());
+
+  fireEvent.click(view.getByRole('button', { name: 'Back to log in' }));
   expect(view.queryByRole('status')).toBeNull();
 });
 
