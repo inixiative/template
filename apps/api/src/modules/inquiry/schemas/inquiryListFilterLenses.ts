@@ -9,21 +9,21 @@ import { InquiryStatus } from '@template/db/generated/client/enums';
 import { labelledId, lensFor } from '@template/db/lens';
 import { labelledIntegration } from '#/modules/integration/schemas/integrationSchemas';
 
-const party = labelledId();
+const labelledParty = labelledId();
 
 export const inquiryPartyRelations = {
-  sourceUser: party,
-  sourceOrganization: party,
-  sourceSpace: party,
+  sourceUser: labelledParty,
+  sourceOrganization: labelledParty,
+  sourceSpace: labelledParty,
   sourceIntegration: labelledIntegration,
-  sourceToken: party,
-  sourceProject: party,
-  targetUser: party,
-  targetOrganization: party,
-  targetSpace: party,
+  sourceToken: labelledParty,
+  sourceProject: labelledParty,
+  targetUser: labelledParty,
+  targetOrganization: labelledParty,
+  targetSpace: labelledParty,
   targetIntegration: labelledIntegration,
-  targetToken: party,
-  targetProject: party,
+  targetToken: labelledParty,
+  targetProject: labelledParty,
 } satisfies ModelNarrowing['relations'];
 
 export const inquirySentListFilterLens: LensNarrowing = {

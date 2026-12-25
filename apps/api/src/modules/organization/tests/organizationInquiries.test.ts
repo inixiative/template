@@ -92,7 +92,7 @@ describe('GET /api/v1/organization/:id/inquiries/sent', () => {
     expect(data.every((i) => i.sourceOrganizationId === org.id)).toBe(true);
   });
 
-  it('finds an inquiry by the integration, its family or the project it is about', async () => {
+  it('finds an inquiry by its target integration, integration family or project', async () => {
     const owner = { ownerModel: 'Organization', organizationId: org.id } as const;
     const { entity: integrationFamily } = await createIntegrationFamily({
       ...owner,

@@ -1,6 +1,6 @@
 /**
  * @atlas
- * @kind config
+ * @kind constructor
  * @partOf infrastructure:prisma
  * @uses none
  */

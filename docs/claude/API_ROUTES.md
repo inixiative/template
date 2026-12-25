@@ -612,7 +612,7 @@ root: {
 
 **A related row is filtered by its `id` and named by its label, never by the foreign key.** Only a superadmin can filter a list by a foreign key, and nobody can search or sort by one: `omitSensitiveFieldsAndForeignKeys` hides them from all three and from the SDK's `searchFields` types. The response still carries them.
 
-The relation costs a join and is worth it. It leaves out a related row that was deleted, where the bare key still matches it, and it gives the picker names to show. Turn the relation on and declare how a person picks the row: `labelledId()` labels it by `name`, and `labelledId('email')` by another column:
+The relation costs a join and is worth it. It leaves out a related row that was deleted, where the foreign key still matches it, and it gives the picker names to show. Turn the relation on and declare how a person picks the row: `labelledId()` labels it by `name`, and `labelledId('email')` by another column:
 ```typescript
 import { lensFor, labelledId } from '@template/db/lens';
 
@@ -623,7 +623,7 @@ filterLens: {
 // GET /api/v1/me/integrations?searchFields[integrationFamily][id][equals]=…
 ```
 
-`validateRouteFilterLens` refuses to boot a route whose lens picks a foreign key, or shows a related row's `id` with no `sources` entry. A model with no `name` declares `sources: { id: true }`.
+`validateRouteFilterLens` refuses to boot a route whose lens picks a foreign key, or shows a related row's `id` with no `sources` entry. A model with no `name` passes its label column, `labelledId('email')`; one that nothing names declares `sources: { id: true }`.
 
 Everything the lens shows can be guessed through the filter, a letter at a time, by whoever may read the list. Show a related column only where that reader may know it.
 
