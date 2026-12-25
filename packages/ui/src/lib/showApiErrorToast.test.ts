@@ -50,5 +50,5 @@ test('field errors replace the message, and an error without one still says some
   expect(
     toastOf({ message: 'Invalid', guidance: 'fixInput', fieldErrors: { name: ['Required'] } }),
   ).toEqual(['name: Required. Please check the details and try again.', undefined]);
-  expect(toastOf(undefined)).toEqual(['An error occurred', 'Contact Support']);
+  expect(toastOf(undefined)).toEqual(['Request failed', 'Contact Support']);
 });

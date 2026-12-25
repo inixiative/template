@@ -23,6 +23,7 @@ import {
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { useLoadedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import { describeError } from '@template/ui/lib/describeError';
 import { integrationContextQueries } from '@template/ui/lib/integrationContextQueries';
 import { integrationFamilyLabel } from '@template/ui/lib/integrationFamilyLabel';
 import type { IntegrationListQuery } from '@template/ui/lib/integrationOwnerQueries';
@@ -82,9 +83,7 @@ const IntegrationFamilyDetails = ({ integrationFamily }: IntegrationFamilyDetail
       )}
       {addProduct.isError ? (
         <p role="alert" className="text-xs text-destructive">
-          {addProduct.error instanceof Error
-            ? addProduct.error.message
-            : 'The product could not be added.'}
+          {describeError(addProduct.error).message}
         </p>
       ) : null}
       {addingProvider ? (

@@ -10,7 +10,7 @@ import type { Segment } from '@template/db/generated/client/client';
 import { type RuleHealth, type RuleIssue, referenceKey, ruleIssues } from '@template/shared/rules';
 import { indexBy } from '@template/shared/utils/indexBy';
 import { groupBy, keyBy, uniq } from 'es-toolkit';
-import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
+import { segmentRuleLens } from '#/modules/segment/lib/segmentRuleLens';
 
 export type SegmentRuleState = { segment: Segment; health: RuleHealth; issues: RuleIssue[] };
 
@@ -22,9 +22,9 @@ const healthOf = (
 ): RuleHealth & {
   existingTargets: Set<string>;
 } => ({
-  lens: customerRelationshipLens,
+  lens: segmentRuleLens,
   rule: segment.conditions as Condition,
-  references: ruleReferences(customerRelationshipLens, segment.conditions as Condition),
+  references: ruleReferences(segmentRuleLens, segment.conditions as Condition),
   existingTargets: new Set(
     ruleReferenceTargets(edges)
       .filter((target) => target.state === 'existing')
