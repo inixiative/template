@@ -4,7 +4,13 @@
  * @uses primitive:ui
  */
 import { createRootRoute, Outlet } from '@tanstack/react-router';
-import { FlowBanner, RootNotFound, RouteError, Toaster } from '@template/ui/components';
+import {
+  ConfirmationProvider,
+  FlowBanner,
+  RootNotFound,
+  RouteError,
+  Toaster,
+} from '@template/ui/components';
 import {
   useApiWebsocket,
   useApplyThemeClassToDocument,
@@ -25,11 +31,11 @@ const RootComponent = () => {
   useApplyThemeClassToDocument(theme);
 
   return (
-    <>
+    <ConfirmationProvider>
       <Toaster />
       <FlowBanner />
       <Outlet />
-    </>
+    </ConfirmationProvider>
   );
 };
 

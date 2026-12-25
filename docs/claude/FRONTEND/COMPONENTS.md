@@ -8,6 +8,7 @@
 - [Standard Conditional Props](#standard-conditional-props)
 - [UI Primitives](#ui-primitives)
   - [Button](#button)
+  - [Confirmations](#confirmations)
   - [Input & Label](#input--label)
   - [Card](#card)
   - [Table](#table)
@@ -37,6 +38,7 @@ Components are organized by **domain** (not technical type):
 ```
 packages/ui/src/components/
 ├── auth/              # Login/SignUp/ForgotPassword/ResetPassword forms, AuthPageShell, AuthCard, NewPasswordFields, AuthNoticeCard
+├── confirmation/      # Confirmation, ConfirmationProvider
 ├── flows/             # FlowBanner (see FLOWS.md)
 ├── inquiries/         # InquirySourceControls, InquiryTargetControls
 ├── integrations/      # IntegrationOwnerSection and its cards, rows and connect flow
@@ -89,12 +91,43 @@ Permission checks that feed these props: [PERMISSIONS.md](../PERMISSIONS.md#fron
 
 ### Button
 
-CVA variants: `default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `sm`, `default`, `lg`, `icon`. Accepts all `<button>` props plus `show` and `disabledText`.
+CVA variants: `default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `sm`, `default`, `lg`, `icon`. Accepts all `<button>` props plus `show`, `disabledText` and `confirmation` (see [Confirmations](#confirmations)).
 
 ```typescript
 <Button variant="destructive">Delete</Button>
 <Button variant="outline" size="sm">Edit</Button>
 ```
+
+### Confirmations
+
+**Location:** `packages/ui/src/components/confirmation/`
+
+An action that is hard to undo asks first. Give its `Button` a `Confirmation`: the click opens it, and `onClick` runs only after a yes.
+
+```typescript
+<Button
+  onClick={() => deleteMutation.mutate({ path: { id: organization.id } })}
+  confirmation={
+    <Confirmation
+      title={`Delete ${organization.name}?`}
+      description="Everyone in it loses access, and its spaces and projects are deleted with it."
+      confirmLabel="Delete organization"
+      variant="destructive"
+      phrase={organization.name}
+    />
+  }
+>
+  Delete
+</Button>
+```
+
+- **`phrase`** is text the person must type before they can say yes. Leave it out and there is nothing to type. Save it for the few things that would hurt most, like deleting an organization.
+- **Forms:** put the confirmation on the submit button. Pressing Enter in a field clicks that button, so it asks too. The fields are checked first, then the confirmation opens, then the form submits.
+- **Anything else**, such as a menu item: `const { confirm } = useConfirmation();` then `if (await confirm(<Confirmation … />)) …`.
+- **Say what happens**, not "Are you sure?": the title names the thing, the description says what stops working or goes with it, and `confirmLabel` names the action.
+- Focus starts on the phrase, or on Cancel when there is none. Escape, Cancel and the close button mean no; a click outside does nothing, so a double-click on Delete doesn't close the confirmation it just opened. A confirmation goes away with the page that asked, and counts as no.
+- **Another kind of confirmation** is another component: `confirmation` takes any element. It answers with `useContext(ConfirmationAnswerContext)(true)` or `(false)`. A dialog that collects information is a form in a `Modal`, not a confirmation.
+- `ConfirmationProvider` is mounted once in each app's `__root.tsx`. In a test, `withPage` mounts it and `answerConfirmation('Delete token')` (`packages/ui/src/test/answerConfirmation.ts`) answers.
 
 ### Input & Label
 

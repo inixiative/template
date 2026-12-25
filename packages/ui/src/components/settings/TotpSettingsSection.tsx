@@ -5,6 +5,7 @@
  * @uses none
  */
 import { TotpEnrollForm, type TotpSetupState } from '@template/ui/components/auth/TotpEnrollForm';
+import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { Button } from '@template/ui/components/primitives/Button';
 
 type TotpSettingsSectionProps = {
@@ -50,6 +51,14 @@ export const TotpSettingsSection = ({
               canDisableTotp ? undefined : 'Add a passkey before removing your authenticator app'
             }
             onClick={onDisable}
+            confirmation={
+              <Confirmation
+                title="Remove your authenticator app?"
+                description="Its codes stop working for signing in."
+                confirmLabel="Remove app"
+                variant="destructive"
+              />
+            }
           >
             Remove
           </Button>

@@ -14,6 +14,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import type { MeReadResponse } from '@template/sdk';
+import { ConfirmationProvider } from '@template/ui/components/confirmation/ConfirmationProvider';
 import {
   parseRoutingSearchParams,
   syncStoreFromSearchParams,
@@ -120,7 +121,9 @@ export const withPage = async (
     await router.load();
     render(
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <ConfirmationProvider>
+          <RouterProvider router={router} />
+        </ConfirmationProvider>
       </QueryClientProvider>,
     );
     await run({ queryClient });

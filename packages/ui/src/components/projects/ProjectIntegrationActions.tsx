@@ -5,6 +5,7 @@
  * @uses none
  */
 import { Icon } from '@iconify/react';
+import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { Button } from '@template/ui/components/primitives';
 
 type ProjectIntegrationActionsProps = {
@@ -49,6 +50,14 @@ export const ProjectIntegrationActions = ({
         disabled={isDisconnecting}
         aria-label={displayName ? `Disconnect ${displayName}` : undefined}
         onClick={onDisconnect}
+        confirmation={
+          <Confirmation
+            title={displayName ? `Disconnect ${displayName}?` : 'Disconnect this integration?'}
+            description="This project stops using it. The integration itself stays."
+            confirmLabel="Disconnect"
+            variant="destructive"
+          />
+        }
       >
         <Icon icon="lucide:unlink" className="mr-1.5 h-4 w-4 text-destructive" />
         Disconnect
