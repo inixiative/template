@@ -26,17 +26,17 @@ export const EmailVerificationCard = ({
 }: EmailVerificationCardProps) => {
   const [error, setError] = useState<DescribedError>();
   const [isRequesting, setIsRequesting] = useState(false);
-  const [hasRequestedResend, setHasRequestedResend] = useState(false);
+  const [hasRequestedNewLink, setHasRequestedNewLink] = useState(false);
 
-  const resendVerification = async () => {
+  const requestNewLink = async () => {
     setIsRequesting(true);
     setError(undefined);
-    setHasRequestedResend(false);
+    setHasRequestedNewLink(false);
     try {
-      await useAppStore.getState().auth.sendVerificationEmail(email);
-      setHasRequestedResend(true);
+      await useAppStore.getState().auth.requestPasswordReset(email);
+      setHasRequestedNewLink(true);
     } catch (err) {
-      setError(describeError(err, 'Could not request a verification email. Please try again.'));
+      setError(describeError(err, 'Could not send a new link. Please try again.'));
     } finally {
       setIsRequesting(false);
     }
@@ -46,7 +46,11 @@ export const EmailVerificationCard = ({
     <AuthCard title={title} description={description} descriptionRole="status">
       <div className="space-y-3">
         {error && <FormErrorAlert message={error.message} detail={error.detail} />}
-        {hasRequestedResend && <p role="status">Verification email requested.</p>}
+        {hasRequestedNewLink && (
+          <p role="status">
+            If {email} has an account, a new link is on its way. Use it to choose your password.
+          </p>
+        )}
         <Button type="button" className="w-full" onClick={onLoginClick}>
           Back to log in
         </Button>
@@ -55,9 +59,9 @@ export const EmailVerificationCard = ({
           variant="outline"
           className="w-full"
           disabled={isRequesting}
-          onClick={resendVerification}
+          onClick={requestNewLink}
         >
-          {isRequesting ? 'Requesting…' : 'Resend verification email'}
+          {isRequesting ? 'Sending…' : 'Send a new link'}
         </Button>
       </div>
     </AuthCard>

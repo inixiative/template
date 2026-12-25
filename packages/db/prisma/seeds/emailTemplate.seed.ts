@@ -103,7 +103,7 @@ export const emailTemplateSeeds: SeedFile<EmailTemplate> = {
         body: [
           '<mj-text mj-class="heading">Finish setting up your account</mj-text>',
           `<mj-text>${greeting}</mj-text>`,
-          '<mj-text>Choose the password for <strong>{{recipient.email}}</strong> with the button below, then log in with it. If you typed a password when you signed up, it was not saved.</mj-text>',
+          '<mj-text>Choose the password for <strong>{{recipient.email}}</strong> with the button below, then log in with it. It replaces any password you typed when you signed up.</mj-text>',
           '<mj-button href="{{data.passwordResetUrl}}">Choose your password</mj-button>',
           ...fallbackLinkMjml('{{data.passwordResetUrl}}'),
           '<mj-divider />',

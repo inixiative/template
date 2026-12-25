@@ -10,6 +10,7 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emitAppEvent } from '#/appEvents/emit';
 import { authPlugins } from '#/lib/auth/authPlugins';
+import { deleteUnverifiedPassword } from '#/lib/auth/deleteUnverifiedPassword';
 import { fetchUserHasLogin } from '#/lib/auth/queries/fetchUserHasLogin';
 import { incrementSecondaryStorageKey } from '#/lib/auth/queries/incrementSecondaryStorageKey';
 import { sendAccountSetupLink } from '#/lib/auth/sendAccountSetupLink';
@@ -34,14 +35,15 @@ export const auth = betterAuth({
     minPasswordLength: passwordLength.min,
     maxPasswordLength: passwordLength.max,
     resetPasswordTokenExpiresIn: 60 * 60,
-    // why: anyone can type an invited person's email, so the typed password is dropped and the inbox owner chooses one.
+    // why: until the email is verified, only the inbox owner may choose the password.
     onExistingUserSignUp: async ({ user }) => {
+      await deleteUnverifiedPassword(user.id);
       if (!(await fetchUserHasLogin(user.id))) await sendAccountSetupLink(user.email);
     },
     sendResetPassword: async ({ user, url }) => {
       await emitAppEvent('user.passwordResetRequested', {
         userId: user.id,
-        hasLogin: await fetchUserHasLogin(user.id),
+        emailVerified: user.emailVerified,
         passwordResetUrl: url,
       });
     },
@@ -53,7 +55,6 @@ export const auth = betterAuth({
 
   emailVerification: {
     sendVerificationEmail: async ({ user, url }) => {
-      if (!(await fetchUserHasLogin(user.id))) return sendAccountSetupLink(user.email);
       await emitAppEvent('user.verificationRequested', { userId: user.id, verificationUrl: url });
     },
     afterEmailVerification: async (user) => {
@@ -149,6 +150,8 @@ export const auth = betterAuth({
     '/get-access-token',
     '/refresh-token',
     '/one-time-token/generate',
+    // why: only the first sign-up sends a verification link; asking again sends the account setup link.
+    '/send-verification-email',
   ],
 
   trustedOrigins: allowedCorsOrigins(),

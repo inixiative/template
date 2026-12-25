@@ -272,7 +272,7 @@ const renderFormAt = (path: string, form: ReactNode, client: QueryClient) => {
   );
 };
 
-test('pending signup offers login and lets the user retry a failed verification request', async () => {
+test('pending signup offers login and lets the user retry a failed request for a new link', async () => {
   const bodies: unknown[] = [];
   respond = (path, body) => {
     if (path === '/api/v1/authProvider')
@@ -280,7 +280,7 @@ test('pending signup offers login and lets the user retry a failed verification 
     bodies.push(JSON.parse(String(body)));
     if (path === '/api/auth/sign-up/email')
       return Response.json({ token: null, user: { emailVerified: false } });
-    if (path !== '/api/auth/send-verification-email') throw new Error(path);
+    if (path !== '/api/auth/request-password-reset') throw new Error(path);
     if (bodies.length === 2) return Response.json({ message: 'Try again later' }, { status: 429 });
     return Response.json({ status: true });
   };
@@ -304,13 +304,18 @@ test('pending signup offers login and lets the user retry a failed verification 
     const callbackURL =
       'https://app.example.test/login?redirectTo=%2Fsettings%2Fprofile&from=verificationLink';
     expect(bodies).toEqual([expect.objectContaining({ callbackURL })]);
-    const resend = view.getByRole('button', { name: 'Resend verification email' });
-    fireEvent.click(resend);
+    const newLink = view.getByRole('button', { name: 'Send a new link' });
+    fireEvent.click(newLink);
     await waitFor(() => expect(view.getByRole('alert')).toBeDefined());
-    fireEvent.click(resend);
-    await waitFor(() => expect(view.getByText('Verification email requested.')).toBeDefined());
+    fireEvent.click(newLink);
+    await waitFor(() => expect(view.getByText(/a new link is on its way/)).toBeDefined());
     expect(view.queryByRole('alert')).toBeNull();
-    expect(bodies.slice(1)).toEqual(Array(2).fill({ email: method.email, callbackURL }));
+    expect(bodies.slice(1)).toEqual(
+      Array(2).fill({
+        email: method.email,
+        redirectTo: 'https://app.example.test/resetPassword',
+      }),
+    );
     expect(view.queryByLabelText('Password')).toBeNull();
     expect(navigate).not.toHaveBeenCalled();
     expect(requests.some((r) => r.path === '/api/v1/me')).toBe(false);
@@ -335,7 +340,7 @@ const logIn = async (view: ReturnType<typeof render>) => {
   fireEvent.click(view.getByRole('button', { name: 'Log In' }));
 };
 
-test('logging in before verifying offers a new verification email', async () => {
+test('logging in before verifying offers a new link', async () => {
   respond = (path) => {
     if (path === '/api/v1/authProvider')
       return jsonResponse<AuthProviderReadManyResponse>({ data: [] });
@@ -344,7 +349,7 @@ test('logging in before verifying offers a new verification email', async () => 
         { code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' },
         { status: 403 },
       );
-    if (path !== '/api/auth/send-verification-email') throw new Error(path);
+    if (path !== '/api/auth/request-password-reset') throw new Error(path);
     return Response.json({ status: true });
   };
   const view = renderLoginFormAt('/login');
@@ -352,8 +357,8 @@ test('logging in before verifying offers a new verification email', async () => 
 
   await waitFor(() => expect(view.getByRole('status').textContent).toContain(method.email));
   expect(view.queryByRole('alert')).toBeNull();
-  fireEvent.click(view.getByRole('button', { name: 'Resend verification email' }));
-  await waitFor(() => expect(view.getByText('Verification email requested.')).toBeDefined());
+  fireEvent.click(view.getByRole('button', { name: 'Send a new link' }));
+  await waitFor(() => expect(view.getByText(/a new link is on its way/)).toBeDefined());
 
   fireEvent.click(view.getByRole('button', { name: 'Back to log in' }));
   expect((view.getByLabelText('Email') as HTMLInputElement).value).toBe(method.email);

@@ -16,7 +16,6 @@ import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
 import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import { clearToken, fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import type { AuthMethod } from '@template/ui/lib/auth/types';
-import { emailVerificationCallbackURL } from '@template/ui/lib/routeRedirect';
 import type { AppStore } from '@template/ui/store/types';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 import { createAuthClient } from 'better-auth/client';
@@ -123,14 +122,6 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         clearAuthenticatedQueries(get().queryClient);
         await fetchAndHydrateMe(set, get);
         syncWsAuth();
-      },
-
-      sendVerificationEmail: async (email) => {
-        const { error } = await client.sendVerificationEmail({
-          email,
-          callbackURL: emailVerificationCallbackURL(),
-        });
-        if (error) throwBetterAuthError(error);
       },
 
       requestPasswordReset: (email: string) => requestPasswordReset(client, email),

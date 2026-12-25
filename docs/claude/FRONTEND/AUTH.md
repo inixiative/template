@@ -122,7 +122,7 @@ export const Route = createFileRoute('/_public/login')({
 - `LoginForm` reads `?error=` (set by the callback page on failure) into its initial error.
 - On success: `navigateKeepingSearchParams(search.redirectTo || '/dashboard', 'context')`.
 - OAuth click stores `redirectTo` in `localStorage.authRedirectTo` before leaving the page.
-- On `verification-pending`, both forms show `EmailVerificationCard`, which offers login and a manual verification request. Duplicate signup can return the same response without sending a message. Both signup and resend set the verification callback to this app’s login page with a safe internal `redirectTo` path and `from=verificationLink`, so `LoginForm` can say that the address is verified, or that the link no longer works. Query parameters and fragments from the original destination stay out of the email.
+- On `verification-pending`, both forms show `EmailVerificationCard`, which offers login and a button that asks for a new link. That link is `requestPasswordReset`: the person chooses their password from the email, which also verifies it. Duplicate signup returns the same response and may send no message. Signup sets the verification callback to this app’s login page with a safe internal `redirectTo` path and `from=verificationLink`, so `LoginForm` can say that the address is verified, or that the link no longer works. Query parameters and fragments from the original destination stay out of the email.
 
 Also exported from `@template/ui/components/auth` but not used by the forms: `AuthDivider`, `SocialAuthButton`. `requestPasswordReset` passes the reset page URL (the current origin + `RESET_PASSWORD_PATH`, BetterAuth's `redirectTo`), so BetterAuth's emailed link returns to the app that asked ([AUTH.md](../AUTH.md)). `SignInCredentials` / `SignUpCredentials` live in `packages/ui/src/types/auth.ts`.
 
@@ -187,7 +187,6 @@ Initialization errors are swallowed; the redirect handles the unauthenticated ca
 | `initialize()` | Once per load: if a token exists, `fetchAndHydrateMe` + websocket auth. A failed hydrate logs out and rethrows. Sets `isInitialized` |
 | `signIn(method)` | Calls `lib/auth/signIn`; for non-OAuth methods hydrates `/me` and authenticates the websocket |
 | `signUp(method)` | Calls `lib/auth/signUp`; hydrates on `authenticated`, clears local auth on `verification-pending`; returns the result |
-| `sendVerificationEmail(email)` | Requests a link through Better Auth. Verified and unknown addresses return success without sending. |
 | `refreshMe()` | Re-hydrate `/me` |
 | `changePassword({ currentPassword, newPassword })` | Calls `lib/auth/changePassword` (`POST /api/v1/me/changePassword` through `makeAuthenticatedApiFetch`, with the current JWT as bearer), stores the new JWT the response carries (`storeJwtHandoff`) and re-authenticates the websocket with it; while spoofing it stores nothing and the superadmin's JWT stays. Every older JWT, including other tabs' and devices', is a 401 from then on ([AUTH.md → Change password](../AUTH.md#change-password)). Throws the API's error on a wrong current password; the stored JWT stays |
 | `setSpoof(email \| null)` | Sets `spoofUserEmail`, re-hydrates `/me` (sent as `x-spoof-user-email`), spoofs/unspoofs the websocket |
