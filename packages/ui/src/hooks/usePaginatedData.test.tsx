@@ -16,6 +16,7 @@ import { usePaginatedData } from '@template/ui/hooks/usePaginatedData';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { queryCapabilitiesFromOpenApi } from '@template/ui/lib/queryCapabilitiesFromOpenApi';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
@@ -118,6 +119,7 @@ const showRowsPerPage = (count: number) =>
 const removeMember = async (number: number) => {
   const row = await screen.findByRole('row', { name: new RegExp(`Member ${number}\\.`) });
   fireEvent.click(within(row).getByRole('button', { name: 'Remove member' }));
+  await answerConfirmation('Remove member');
 };
 
 it('a list that fits on one page shows no pagination', async () => {

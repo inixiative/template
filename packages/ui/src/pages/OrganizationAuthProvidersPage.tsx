@@ -22,6 +22,7 @@ import {
   ActionButtonsSkeleton,
   Badge,
   Button,
+  Confirmation,
   Page,
   Skeleton,
   SkeletonText,
@@ -156,6 +157,14 @@ export const OrganizationAuthProvidersPage = () => {
             size="sm"
             aria-label={`Delete ${item.name}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
+            confirmation={
+              <Confirmation
+                title={`Delete ${item.name}?`}
+                description="Nobody can sign in with it after this."
+                confirmLabel="Delete provider"
+                variant="destructive"
+              />
+            }
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
           </Button>

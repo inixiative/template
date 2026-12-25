@@ -34,6 +34,7 @@ import {
 import { IntegrationsPage } from '@template/ui/pages/IntegrationsPage';
 import { ProjectDetailPage } from '@template/ui/pages/ProjectDetailPage';
 import { ProjectsPage } from '@template/ui/pages/ProjectsPage';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
@@ -308,6 +309,7 @@ for (const role of ['admin', 'owner'] as const) {
         queryClient.setQueryData(listKey, { data: [row] });
         expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(false);
         click('Delete project');
+        await answerConfirmation('Delete project');
         await screen.findByText('Back to list');
         expect(deleted).toBe(true);
         expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
@@ -411,6 +413,7 @@ for (const role of ['member', 'owner'] as const) {
         click('Connect Slack Org');
         await screen.findByRole('button', { name: 'Disconnect Slack Org' });
         click('Disconnect GitHub Space');
+        await answerConfirmation('Disconnect');
         await screen.findByRole('button', { name: 'Connect GitHub Space' });
         expect(writes).toEqual(['connect', 'disconnect']);
       },
@@ -501,6 +504,7 @@ test.each([
       await screen.findByRole('button', { name: 'Connect Linear Mine' });
       const connectTitle = screen.getByText('Connect integration');
       click('Disconnect GitHub Mine');
+      await answerConfirmation('Disconnect');
       const disconnectError = await screen.findByRole('alert');
       expect(disconnectError.textContent).toBe(message);
       expect(

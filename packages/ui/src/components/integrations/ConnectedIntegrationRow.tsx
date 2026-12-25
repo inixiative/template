@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import type { HydratedRecord } from '@template/db';
+import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { LinkedProjects } from '@template/ui/components/integrations/LinkedProjects';
 import { Button, ListRow } from '@template/ui/components/primitives';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
@@ -120,6 +121,14 @@ export const ConnectedIntegrationRow = ({
               size="sm"
               aria-label={`Delete ${name}`}
               onClick={onDelete}
+              confirmation={
+                <Confirmation
+                  title={`Delete ${name}?`}
+                  description="Every project connected to it is disconnected."
+                  confirmLabel="Delete integration"
+                  variant="destructive"
+                />
+              }
             >
               <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
             </Button>

@@ -7,6 +7,7 @@
 import { expect, it } from 'bun:test';
 import type { OrganizationReadManyUsersResponse } from '@template/sdk';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
@@ -45,6 +46,7 @@ it('removes a member by membership ID and drops the row before the server answer
     async () => {
       const row = await screen.findByRole('row', { name: /Mallory Member/ });
       fireEvent.click(within(row).getByRole('button', { name: 'Remove member' }));
+      await answerConfirmation('Remove member');
       await waitFor(() => expect(screen.queryByText('Mallory Member')).toBeNull());
       await waitFor(() => expect(removed).toBe(true));
       resolve(new Response(null, { status: 204 }));

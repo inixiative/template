@@ -15,6 +15,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Confirmation,
   Page,
   Skeleton,
   SkeletonText,
@@ -130,6 +131,14 @@ const TokenSection = ({
             size="sm"
             aria-label={`Delete ${item.name}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
+            confirmation={
+              <Confirmation
+                title={`Delete ${item.name}?`}
+                description="Anything that signs in with this token stops working right away."
+                confirmLabel="Delete token"
+                variant="destructive"
+              />
+            }
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
           </Button>

@@ -15,6 +15,7 @@ import {
   type OrganizationUserReadManyTokensResponse,
 } from '@template/sdk';
 import { TokensPage } from '@template/ui/pages/TokensPage';
+import { answerConfirmation } from '@template/ui/test/answerConfirmation';
 import { baseRecordFields } from '@template/ui/test/baseRecordFields';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
@@ -161,6 +162,7 @@ test('a 204 removes exactly the requested token', async () => {
     },
     async ({ queryClient }) => {
       fireEvent.click(await screen.findByRole('button', { name: 'Delete Old token' }));
+      await answerConfirmation('Delete token');
       await waitFor(() =>
         expect(
           queryClient

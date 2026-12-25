@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import { Button } from '@template/ui/components/primitives/Button';
 
 type BackupCodesSectionProps = {
@@ -35,6 +36,14 @@ export const BackupCodesSection = ({
         variant="outline"
         disabled={isBusy}
         onClick={() => void onRegenerate()}
+        confirmation={
+          <Confirmation
+            title="Replace your backup codes?"
+            description="The codes you saved earlier stop working."
+            confirmLabel="Replace codes"
+            variant="destructive"
+          />
+        }
       >
         Regenerate codes
       </Button>

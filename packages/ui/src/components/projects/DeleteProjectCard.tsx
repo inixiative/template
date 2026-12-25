@@ -5,6 +5,7 @@
  * @uses primitive:sdk
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Confirmation } from '@template/ui/components/confirmation/Confirmation';
 import {
   Button,
   Card,
@@ -46,7 +47,7 @@ export const DeleteProjectCard = ({ project, onDeleted }: DeleteProjectCardProps
       <CardHeader>
         <CardTitle className="text-base text-destructive">Delete project</CardTitle>
         <CardDescription>
-          Soft-deletes this project, its settings, and its integration links.
+          Deletes this project, its settings, and its integration links.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -61,6 +62,14 @@ export const DeleteProjectCard = ({ project, onDeleted }: DeleteProjectCardProps
           size="sm"
           disabled={deleteMutation.isPending}
           onClick={() => deleteMutation.mutate()}
+          confirmation={
+            <Confirmation
+              title={`Delete ${project.name}?`}
+              description="Its settings and integration links are deleted with it."
+              confirmLabel="Delete project"
+              variant="destructive"
+            />
+          }
         >
           {deleteMutation.isPending ? 'Deleting…' : 'Delete project'}
         </Button>

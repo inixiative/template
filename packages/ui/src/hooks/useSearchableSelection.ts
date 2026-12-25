@@ -24,7 +24,8 @@ export const useSearchableSelection = <TValue extends string>(
   const available = new Map<string, SearchableSelectOption<TValue>>();
   for (const option of retained) available.set(option.value, option);
   for (const option of pending?.options ?? []) available.set(option.value, option);
-  for (const option of props.options) available.set(option.value, option);
+  for (const option of [...(props.selectedOptions ?? []), ...(props.options ?? [])])
+    available.set(option.value, option);
 
   const resolve = (selection: string | string[]) =>
     castArray(selection)
