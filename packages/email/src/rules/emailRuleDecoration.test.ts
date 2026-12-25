@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'bun:test';
 import { type Condition, check } from '@inixiative/json-rules';
-import type { FacetCondition } from '@inixiative/rules-builder';
+import { resolve, validateDecoration } from '@inixiative/rules-builder';
 import { lensFor } from '@template/db/lens';
 import {
   type EmailLensInput,
   emailLens,
   emailRuleViolations,
+  emailSurface,
 } from '@template/email/rules/emailLens';
 import { emailRuleDecoration } from '@template/email/rules/emailRuleDecoration';
 
 const labelsFor = (input?: EmailLensInput) =>
-  emailRuleDecoration(emailLens(input)).facets.map((facet) => facet.label);
-
-const picked = (condition: FacetCondition, id: string): Condition =>
-  JSON.parse(JSON.stringify(condition).replaceAll('"variable":{}', `"value":"${id}"`));
+  emailRuleDecoration(emailSurface(emailLens(input))).facets.map((facet) => facet.label);
 
 const PRESETS = [
   'Recipient has tag',
@@ -23,7 +21,7 @@ const PRESETS = [
 ];
 
 describe('emailRuleDecoration', () => {
-  it('offers the recipient presets, then one section per slot present', () => {
+  it('offers the recipient presets, then one branch per slot present', () => {
     expect(labelsFor()).toEqual([...PRESETS, 'Recipient', 'Data', 'System']);
     expect(labelsFor({ sender: lensFor('Organization') })).toEqual([
       ...PRESETS,
@@ -34,12 +32,9 @@ describe('emailRuleDecoration', () => {
     ]);
   });
 
-  it('leaves out a preset over something the template’s own lens hides', () => {
-    expect(labelsFor({ narrowing: { recipient: { picks: ['email'] } } })).toEqual([
-      'Recipient',
-      'Data',
-      'System',
-    ]);
+  it('leaves out what the template’s own lens hides', () => {
+    const emailOnly = { narrowing: { recipient: { picks: ['email'] } } };
+    expect(labelsFor(emailOnly)).toEqual(['Recipient', 'Data', 'System']);
     expect(
       labelsFor({
         narrowing: {
@@ -50,6 +45,9 @@ describe('emailRuleDecoration', () => {
         },
       }),
     ).toEqual([...PRESETS.slice(0, 2), 'Recipient', 'Data', 'System']);
+
+    const source = emailSurface(emailLens(emailOnly));
+    expect(validateDecoration(resolve(source), emailRuleDecoration(source))).toEqual([]);
   });
 
   it('a filled preset is a rule the lens admits, and it means what its name says', () => {
@@ -60,9 +58,11 @@ describe('emailRuleDecoration', () => {
         customerRelationshipsAsCustomer: [{ segmentMembers: [{ segment: { id: segmentId } }] }],
       },
     });
-    const matches = emailRuleDecoration(lens).facets.flatMap(({ condition }) => {
+    const matches = emailRuleDecoration(emailSurface(lens)).facets.flatMap(({ condition }) => {
       if (!condition) return [];
-      const rule = picked(condition, 'chosen');
+      const rule: Condition = JSON.parse(
+        JSON.stringify(condition).replace('"variable":{}', '"value":"chosen"'),
+      );
       expect(emailRuleViolations(lens, rule)).toEqual([]);
       return [
         [

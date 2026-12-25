@@ -51,12 +51,6 @@ const emptyArmInsideAny = (node: unknown, path = '$'): string | null => {
   return null;
 };
 
-const anchoredQuantifierOf = (arrayOperator: unknown) => {
-  if (arrayOperator === 'none' || arrayOperator === 'empty') return 'none';
-  if (arrayOperator === 'any' || arrayOperator === 'notEmpty') return 'any';
-  return null;
-};
-
 /** `{ arrayOperator: 'any' }` with no condition means "has any element" — anchor it so every rail reads it the same way. */
 const anchorBareQuantifiers = (node: unknown): unknown => {
   if (Array.isArray(node)) return node.map(anchorBareQuantifiers);
@@ -65,11 +59,9 @@ const anchorBareQuantifiers = (node: unknown): unknown => {
   for (const key of ['all', 'any', 'if', 'then', 'else', 'condition'] as const) {
     if (out[key] !== undefined) out[key] = anchorBareQuantifiers(out[key]);
   }
-  if (out.arrayOperator && out.condition === undefined) {
-    const quantifier = anchoredQuantifierOf(out.arrayOperator);
-    if (quantifier) return { ...out, arrayOperator: quantifier, condition: { all: [] } };
-  }
-  return out;
+  const isBare =
+    out.condition === undefined && (out.arrayOperator === 'any' || out.arrayOperator === 'none');
+  return isBare ? { ...out, condition: { all: [] } } : out;
 };
 
 export type ValidateRuleForLensOptions = {

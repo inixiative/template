@@ -72,7 +72,7 @@ Paths below are relative to `/api/v1`:
 | Read, update, delete a segment | `/segment/:id` |
 | List members | `/segment/:id/segmentMembers` |
 | List owned segments or memberships | `/me`, `/user/:id`, `/organization/:id`, `/space/:id`, each with `/segments` or `/segmentMemberships` |
-| Draw a rule editor for an owner's segments | `/me/segment/lens`, `/organization/:id/segment/lens`, `/space/:id/segment/lens` |
+| Read the authoring lens for an owner's segments | `/me/segment/lens`, `/organization/:id/segment/lens`, `/space/:id/segment/lens` |
 | Create a segment | `/me/segments`, `/organization/:id/segments`, `/space/:id/segments` |
 | Estimate rule reach without saving | `POST /me/segments/estimateReach`, `/organization/:id/segments/estimateReach`, `/space/:id/segments/estimateReach` |
 
@@ -82,18 +82,19 @@ take the id of a row the owner may name), built with `projectLens` (`lensFields`
 `@template/shared/rules`). `conditions` is tagged `rule`: its grammar is `@inixiative/json-rules` and
 is not restated. Its `guide` says what each key means.
 
-The owner's `segment/lens` is what `RuleBuilder` takes: `{ source, sourceValues, decoration }`, as the email
-template lens route sends it. `source` is what a rule may read, `sourceValues` names the owner's own and the
-platform's tags and the owner's own segments, and `decoration` (`segmentRuleDecoration`) is what the picker offers and calls each thing:
+The owner's `segment/lens` is the authoring lens a rule editor takes: `{ source, sourceValues, decoration }`,
+as the email template lens route sends it. `source` is what a rule may read, `sourceValues` names the owner's
+own and the platform's tags and the owner's own segments, and `decoration` (`segmentRuleDecoration`) is what
+the picker offers and calls each thing:
 
-- **Presets**, a whole condition with one value left to pick: "Person has tag", "Person was emailed in", "Is in
-  segment" and the opposite of each. "None" also holds for an organization, which has no person, so the
-  negative person presets first require that the customer is one.
+- **Presets**, a whole condition with one value left to pick: "Person has tag", "Person was emailed in",
+  "Customer is in segment" and the opposite of each. An organization or a space has no person, so "none" holds
+  for it too; the negative person presets also require that the customer is a person. "Emailed" counts every
+  email the lens shows: the owner's own and the platform's.
 - **Branches** to the person, organization or space behind the customer, which the picker does not offer by itself.
-- **Names** for the fields and lists whose own name would not say enough.
+- **Labels** for the fields and lists whose own name would not say enough.
 
-A decoration never changes what a rule may read or means. It is plain data from the server, so an owner's
-own fields can add facets to it.
+A decoration never changes what a rule may read or means.
 
 Reach accepts `{ conditions }` and returns `{ count }`, using the same rule and reference
 admission checks as saving. Existing route permissions govern each owner context.
@@ -130,7 +131,7 @@ can inspect. See [COMMUNICATIONS.md](COMMUNICATIONS.md#the-email-lens).
   every writer emitting an event. `customerRelationship.created`, `user.updated`, `tag.deleted`,
   `tagAttachment.created` and `tagAttachment.deleted` have handlers without production emitters.
 - Field/model-specific trigger narrowing and hydration of only the affected rule paths are pending.
-- The page with the rule editor and a last-active timestamp
+- The page that shows the rule editor, and a last-active timestamp
   on `CustomerRelationship` (the TODO in `packages/db/prisma/schema/customerRelationship.prisma`) remain separate work.
 - Whether `customerRelationshipLens` should become a general customer lens is an unresolved design question.
 - Feature flags and flag-selected email variants are not implemented.

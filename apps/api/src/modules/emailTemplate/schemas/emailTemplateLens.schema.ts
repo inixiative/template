@@ -7,7 +7,6 @@
 import { z } from '@hono/zod-openapi';
 import { EmailTemplateScalarSchema } from '@template/db';
 import { SLUG_PATTERN } from '@template/email/render/blockTags';
-import { ruleLensSchema } from '#/lib/jsonSchema/ruleLensSchema';
 
 export const emailTemplateLensQuerySchema = z
   .object({
@@ -24,5 +23,3 @@ export const adminEmailTemplateLensQuerySchema = emailTemplateLensQuerySchema
     userId: z.string().optional(),
   })
   .openapi('AdminEmailTemplateLensQuery');
-
-export const emailTemplateLensResponseSchema = ruleLensSchema.openapi('EmailTemplateLens');

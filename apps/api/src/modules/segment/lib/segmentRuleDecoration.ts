@@ -33,7 +33,7 @@ const inSegment = (arrayOperator: Quantifier): FacetCondition => ({
 });
 
 // why: "none" also holds for an organization or a space, which has no person at all
-const isPersonAnd = (condition: FacetCondition): FacetCondition => ({
+const personOnly = (condition: FacetCondition): FacetCondition => ({
   all: [{ field: 'customerModel', operator: 'equals', value: 'User' }, condition],
 });
 
@@ -41,11 +41,11 @@ const isPersonAnd = (condition: FacetCondition): FacetCondition => ({
 export const segmentRuleDecoration: Decoration = {
   facets: [
     { label: 'Person has tag', condition: personTagged('any') },
-    { label: 'Person does not have tag', condition: isPersonAnd(personTagged('none')) },
+    { label: 'Person does not have tag', condition: personOnly(personTagged('none')) },
     { label: 'Person was emailed in', condition: personEmailed('any') },
-    { label: 'Person was not emailed in', condition: isPersonAnd(personEmailed('none')) },
-    { label: 'Is in segment', condition: inSegment('any') },
-    { label: 'Is not in segment', condition: inSegment('none') },
+    { label: 'Person was not emailed in', condition: personOnly(personEmailed('none')) },
+    { label: 'Customer is in segment', condition: inSegment('any') },
+    { label: 'Customer is not in segment', condition: inSegment('none') },
     { path: 'customerUser', label: 'Person' },
     { path: 'customerOrganization', label: 'Organization' },
     { path: 'customerSpace', label: 'Space' },
@@ -53,7 +53,11 @@ export const segmentRuleDecoration: Decoration = {
   labels: {
     models: {
       'CustomerRelationship.createdAt': { label: 'Customer since' },
-      'CustomerRelationship.customerModel': { label: 'Kind of customer' },
+      'CustomerRelationship.customerModel': {
+        label: 'Kind of customer',
+        values: { User: { label: 'Person' } },
+      },
+      CustomerRelationship: { label: 'Customer' },
       SegmentMember: { label: 'Segments' },
       TagAttachment: { label: 'Tags' },
       CommunicationLog: { label: 'Messages received' },

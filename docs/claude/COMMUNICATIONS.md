@@ -357,9 +357,9 @@ other lens. Everything a template does with a path or a rule goes through it:
   `root.relations` turns each slot on and, beneath it, the slot's own shown tree (columns kept per
   path), so the builder gates against the narrowed lens (`composeNarrowed(source)`) and walks loops
   with `lensScopeSurface(lens, { at })`. Fetched options are keyed at the slot's path under `Email`
-  (`emailSurfaceSourceValues`). `emailRuleDecoration` offers the
-  recipient presets this template's lens admits ("Recipient has tag", "Recipient is in segment" and
-  their opposites), then one section per lens present.
+  (`emailSurfaceSourceValues`). `emailRuleDecoration` offers what
+  this template's lens admits: the recipient presets ("Recipient has tag", "Recipient is in segment" and
+  their opposites), then one branch per lens present.
 
 **The lens is the row owner's.** `emailLensOwnerOf(owner)` (`packages/email/src/render/owner.ts`) turns
 an email row's owner reference into the lens owner the scope binds: an `Organization` or a `Space` is

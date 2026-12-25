@@ -54,6 +54,7 @@ import {
 } from '#/modules/segment/services/reconcileCustomerRelationships';
 import {
   acmeEmailDomainRule,
+  createEmailFromSpace,
   segmentMemberCustomerRelationshipIds,
 } from '#/modules/segment/tests/fixtures';
 
@@ -212,18 +213,8 @@ describe('segment reconcile', () => {
       arrayOperator: 'any',
       condition: { field: 'sentAt', dateOperator: 'within', value: { ago: { days: 30 } } },
     };
-    const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-    const emailedOn = (user: User, sentAt: Date) =>
-      createCommunicationLog({
-        kind: CommunicationKind.marketing,
-        senderModel: CommunicationLogSenderModel.Space,
-        recipientUserId: user.id,
-        senderOrganizationId: organization.id,
-        senderSpaceId: space.id,
-        sentAt,
-      });
-    await emailedOn(acme, daysAgo(5));
-    await emailedOn(other, daysAgo(60));
+    await createEmailFromSpace(space, acme, 5);
+    await createEmailFromSpace(space, other, 60);
 
     const segment = await saveSegment(
       {
@@ -235,7 +226,7 @@ describe('segment reconcile', () => {
     );
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
 
-    await emailedOn(other, daysAgo(1));
+    await createEmailFromSpace(space, other, 1);
     await reconcileCustomerRelationships([acmeRelationship, otherRelationship]);
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual(
       [acmeRelationship.id, otherRelationship.id].sort(),

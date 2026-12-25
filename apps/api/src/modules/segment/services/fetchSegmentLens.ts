@@ -4,9 +4,9 @@
  * @partOf feature:segment
  * @uses infrastructure:prisma
  */
-import { type SourceValues, toSourceQueries } from '@inixiative/json-rules';
+import type { SourceValues } from '@inixiative/json-rules';
 import { builderSource, type Decoration, type LensBuilderSource } from '@inixiative/rules-builder';
-import { sourceQueryValues } from '@template/db';
+import { fetchSourceValues } from '@template/db';
 import type { ProviderModel } from '@template/db/generated/client/enums';
 import { resolvedCustomerRelationshipLens } from '#/modules/customerRelationship/lib/resolvedCustomerRelationshipLens';
 import { segmentRuleDecoration } from '#/modules/segment/lib/segmentRuleDecoration';
@@ -17,7 +17,7 @@ export type SegmentLens = {
   decoration: Decoration;
 };
 
-/** What an owner's segment editor is drawn from; its options are the tags and segments that owner may name. */
+/** The authoring lens for an owner's segments, with the tags and segments that owner may name. */
 export const fetchSegmentLens = async (
   ownerModel: ProviderModel,
   ownerId: string,
@@ -25,9 +25,7 @@ export const fetchSegmentLens = async (
   const lens = resolvedCustomerRelationshipLens(ownerModel, ownerId);
   return {
     source: builderSource(lens),
-    sourceValues: await Promise.all(
-      toSourceQueries(lens).map((query) => sourceQueryValues(query, { lens })),
-    ),
+    sourceValues: await fetchSourceValues(lens),
     decoration: segmentRuleDecoration,
   };
 };

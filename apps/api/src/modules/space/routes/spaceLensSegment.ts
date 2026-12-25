@@ -4,16 +4,16 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, feature:segment
  */
+import { lensResponseSchema } from '#/lib/jsonSchema/lensResponseSchema';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
-import { segmentLensResponseSchema } from '#/modules/segment/schemas/segmentLensSchema';
 
 export const spaceLensSegmentRoute = readRoute({
   model: Modules.space,
   submodel: Modules.segment,
   submodelPermission: 'create',
   action: 'lens',
-  responseSchema: segmentLensResponseSchema,
+  responseSchema: lensResponseSchema,
   description:
-    'What the rule editor for a segment of this space is drawn from: the fields a rule may read, the tags and segments it may name, and what each is called.',
+    "The authoring lens for a segment of this space: the fields a rule may read, the tags and segments it may name, and the picker's presets and labels.",
 });

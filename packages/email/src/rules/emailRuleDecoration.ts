@@ -6,14 +6,15 @@
  */
 import {
   type Decoration,
+  type DecorationLabels,
   type Facet,
   type FacetCondition,
   resolve,
   validateDecoration,
 } from '@inixiative/rules-builder';
 import { SCOPE_ROOTS } from '@template/email/render/conditionParser';
-import { type EmailLens, emailSurface } from '@template/email/rules/emailLens';
-import { startCase } from 'es-toolkit';
+import type { EmailSurface } from '@template/email/rules/emailLens';
+import { pick, startCase } from 'es-toolkit';
 
 type Quantifier = 'any' | 'none';
 
@@ -33,25 +34,35 @@ const recipientInSegment = (arrayOperator: Quantifier): FacetCondition => ({
   },
 });
 
-const RECIPIENT_PRESETS: Facet[] = [
+const FACETS: Facet[] = [
   { label: 'Recipient has tag', condition: recipientTagged('any') },
   { label: 'Recipient does not have tag', condition: recipientTagged('none') },
   { label: 'Recipient is in segment', condition: recipientInSegment('any') },
   { label: 'Recipient is not in segment', condition: recipientInSegment('none') },
+  ...SCOPE_ROOTS.map((root) => ({ path: root, label: startCase(root) })),
 ];
 
-/** What the email rule editor offers and calls each thing: the presets this template's lens admits, then one section per slot. */
-export const emailRuleDecoration = (lens: EmailLens): Decoration => {
-  const surface = resolve(emailSurface(lens));
+const MODEL_LABELS: NonNullable<DecorationLabels['models']> = {
+  TagAttachment: { label: 'Tags' },
+  SegmentMember: { label: 'Segments' },
+  'User.customerRelationshipsAsCustomer': { label: 'Customer of' },
+  'User.organizationUsers': { label: 'Organizations' },
+  'User.spaceUsers': { label: 'Spaces' },
+};
+
+/** What the email rule editor offers and calls each thing: the presets and branches this template's lens admits. */
+export const emailRuleDecoration = (source: EmailSurface): Decoration => {
+  const surface = resolve(source);
+  const isAdmitted = (decoration: Decoration) => !validateDecoration(surface, decoration).length;
   return {
-    facets: [
-      ...RECIPIENT_PRESETS.filter(
-        (preset) => !validateDecoration(surface, { facets: [preset] }).length,
+    facets: FACETS.filter((facet) => isAdmitted({ facets: [facet] })),
+    labels: {
+      models: pick(
+        MODEL_LABELS,
+        Object.keys(MODEL_LABELS).filter((key) =>
+          isAdmitted({ facets: [], labels: { models: pick(MODEL_LABELS, [key]) } }),
+        ),
       ),
-      ...SCOPE_ROOTS.filter((root) => lens[root]).map((root) => ({
-        path: root,
-        label: startCase(root),
-      })),
-    ],
+    },
   };
 };

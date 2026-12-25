@@ -435,10 +435,10 @@ describe('RuleBuilder', () => {
         },
       ],
     };
-    const { unmount } = render(<RuleBuilder source={source} defaultValue={rule} />);
+    render(<RuleBuilder source={source} defaultValue={rule} />);
     expect(screen.getByText('Joined at')).toBeTruthy();
     expect(screen.getByLabelText('Array field').textContent).toBe('Tasks');
-    unmount();
+    cleanup();
 
     render(
       <RuleBuilder
@@ -454,6 +454,22 @@ describe('RuleBuilder', () => {
     );
     expect(screen.getByText('Member since')).toBeTruthy();
     expect(screen.getByLabelText('Array field').textContent).toBe('To-dos');
+    cleanup();
+
+    render(
+      <RuleBuilder
+        source={source}
+        defaultValue={rule}
+        decoration={{
+          facets: [],
+          labels: {
+            models: { 'Member.joinedAt': { icon: 'lucide:clock' }, Task: { icon: 'lucide:check' } },
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText('Joined at')).toBeTruthy();
+    expect(screen.getByLabelText('Array field').textContent).toContain('Tasks');
   });
 
   test('names each value of a preset only when it has more than one', () => {

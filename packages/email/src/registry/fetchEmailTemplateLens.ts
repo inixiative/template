@@ -27,9 +27,10 @@ export const fetchEmailTemplateLens = async (
   owner: OwnerScope,
 ): Promise<EmailTemplateLensSurface> => {
   const lens = await fetchStoredLensAndBuildEmailLens(slug, owner);
+  const source = emailSurface(lens);
   return {
-    source: emailSurface(lens),
+    source,
     sourceValues: emailSurfaceSourceValues(await fetchSourceValuesOfEmailLens(lens)),
-    decoration: emailRuleDecoration(lens),
+    decoration: emailRuleDecoration(source),
   };
 };

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { SourceValues } from '@inixiative/json-rules';
+import type { Condition } from '@inixiative/json-rules';
 import {
-  type Decoration,
-  type FacetCondition,
-  type RuleBuilderSource,
+  type Facet,
+  getNode,
+  presetSeed,
   resolve,
+  setNode,
   validateDecoration,
+  variableSlots,
 } from '@inixiative/rules-builder';
 import { db } from '@template/db';
 import type {
@@ -17,14 +19,7 @@ import type {
   User,
 } from '@template/db/generated/client/client';
 import {
-  CommunicationChannel,
-  CommunicationKind,
-  CommunicationLogSenderModel,
-  CommunicationStatus,
-} from '@template/db/generated/client/enums';
-import {
   cleanupTouchedTables,
-  createCommunicationLog,
   createCustomerRelationship,
   createOrganization,
   createOrganizationUser,
@@ -37,19 +32,17 @@ import {
   createTagCategory,
   createUser,
 } from '@template/db/test';
-import { omit } from 'es-toolkit';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
-import { acmeEmailDomainRule } from '#/modules/segment/tests/fixtures';
+import type { SegmentLens } from '#/modules/segment/services/fetchSegmentLens';
+import {
+  acmeEmailDomainRule,
+  createEmailFromSpace,
+  segmentMemberCustomerRelationshipIds,
+} from '#/modules/segment/tests/fixtures';
 import { spaceRouter } from '#/modules/space';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { get, parseSuccessBody, post } from '#tests/utils/request';
-
-type SegmentLens = {
-  source: RuleBuilderSource;
-  sourceValues: SourceValues[];
-  decoration: Decoration;
-};
 
 const mount: MountFn[] = [
   (app) => {
@@ -59,12 +52,14 @@ const mount: MountFn[] = [
   },
 ];
 
-const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-
-const filled = (condition: FacetCondition, picked: string) =>
-  JSON.parse(JSON.stringify(condition), (_key, node) =>
-    node?.variable ? { ...omit(node, ['variable']), value: node.variable.default ?? picked } : node,
-  );
+const pickedInto = (preset: Facet, value: string): Condition =>
+  variableSlots(preset.condition ?? true)
+    .filter(({ variable }) => variable.default === undefined)
+    .reduce<Condition>(
+      (rule, { path }) =>
+        setNode(rule, path, { ...(getNode(rule, path) as object), value } as Condition),
+      presetSeed(preset),
+    );
 
 describe('segment lens', () => {
   let ownerFetch: ReturnType<typeof createTestApp>['fetch'];
@@ -106,7 +101,15 @@ describe('segment lens', () => {
     return (await createTag({ ownerModel: 'Space' }, { space: owned, tagCategory })).entity;
   };
 
-  it('offers the owner’s own tags and segments by name, and nobody else’s', async () => {
+  const save = async (name: string, conditions: Condition): Promise<Segment> => {
+    const response = await ownerFetch(
+      post(`/api/v1/space/${space.id}/segments`, { name, type: 'dynamic', conditions }),
+    );
+    expect([name, response.status]).toEqual([name, 201]);
+    return (await parseSuccessBody<Segment>(response)).data;
+  };
+
+  it('offers the owner’s own tags and segments by name, and not another space’s', async () => {
     const elsewhere = (await createSpace({}, { organization })).entity;
     const mine = await tagOf(space);
     const theirs = await tagOf(elsewhere);
@@ -176,38 +179,18 @@ describe('segment lens', () => {
       { space },
     );
     await createSegmentMember({}, { segment: champions, customerRelationship: vipCustomer });
-    const emailed = (user: User, sentAt: Date) =>
-      createCommunicationLog({
-        channel: CommunicationChannel.email,
-        kind: CommunicationKind.marketing,
-        status: CommunicationStatus.sent,
-        senderModel: CommunicationLogSenderModel.Space,
-        senderOrganizationId: organization.id,
-        senderSpaceId: space.id,
-        recipientUserId: user.id,
-        sentAt,
-      });
-    await emailed(vip, daysAgo(3));
-    await emailed(lapsed, daysAgo(90));
+    await createEmailFromSpace(space, vip, 3);
+    await createEmailFromSpace(space, lapsed, 90);
 
     const { decoration } = await lensAt(`/space/${space.id}`);
     const found: Record<string, string[]> = {};
-    for (const { label = '', condition } of decoration.facets) {
-      if (!condition) continue;
+    for (const facet of decoration.facets) {
+      if (!facet.condition) continue;
+      const { label = '' } = facet;
       const picked = label.includes('segment') ? champions.id : tag.id;
-      const response = await ownerFetch(
-        post(`/api/v1/space/${space.id}/segments`, {
-          name: label,
-          type: 'dynamic',
-          conditions: filled(condition, picked),
-        }),
-      );
-      expect([label, response.status]).toEqual([label, 201]);
-      const segment = (await parseSuccessBody<Segment>(response)).data;
-      const members = await db.segmentMember.findMany({ where: { segmentId: segment.id } });
-      found[label] = members
-        .map(({ customerRelationshipId }) => names[customerRelationshipId])
-        .sort();
+      const segment = await save(label, pickedInto(facet, picked));
+      const ids = await segmentMemberCustomerRelationshipIds(segment.id);
+      found[label] = ids.map((id) => names[id]).sort();
     }
 
     expect(found).toEqual({
@@ -215,8 +198,13 @@ describe('segment lens', () => {
       'Person does not have tag': ['lapsed'],
       'Person was emailed in': ['vip'],
       'Person was not emailed in': ['lapsed'],
-      'Is in segment': ['vip'],
-      'Is not in segment': ['company', 'lapsed'],
+      'Customer is in segment': ['vip'],
+      'Customer is not in segment': ['company', 'lapsed'],
     });
+  });
+
+  it('the rule the picker starts a list on saves, whether it holds values or related rows', async () => {
+    for (const field of ['acceptedKinds', 'segmentMembers'])
+      await save(field, { field, arrayOperator: 'notEmpty' });
   });
 });

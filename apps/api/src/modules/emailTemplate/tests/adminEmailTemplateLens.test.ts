@@ -26,7 +26,7 @@ type LensPayload = {
     mapName: string;
     maps: Record<string, LensFieldMap>;
   };
-  decoration: { facets: { path: string; label: string }[] };
+  decoration: { facets: { path?: string; label: string }[] };
   sourceValues: { model: string; field: string; options: { value: unknown; label?: string }[] }[];
 };
 
@@ -177,10 +177,14 @@ describe('GET /api/admin/emailTemplate/lens', () => {
       kind: 'scalar',
       type: 'Json',
     });
-    expect(data.decoration.facets).toEqual([
-      { path: 'recipient', label: 'Recipient' },
-      { path: 'data', label: 'Data' },
-      { path: 'system', label: 'System' },
+    expect(data.decoration.facets.map((facet) => facet.label)).toEqual([
+      'Recipient has tag',
+      'Recipient does not have tag',
+      'Recipient is in segment',
+      'Recipient is not in segment',
+      'Recipient',
+      'Data',
+      'System',
     ]);
   });
 
