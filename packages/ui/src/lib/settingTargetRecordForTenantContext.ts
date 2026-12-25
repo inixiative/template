@@ -8,7 +8,7 @@ import type { SettingResourceModelName } from '@template/shared/settings';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 import type { TenantContext } from '@template/ui/store/types/tenant';
 
-export const tenantSettingRecord = (
+export const settingTargetRecordForTenantContext = (
   resourceModel: SettingResourceModelName,
   { organization, space }: TenantContext,
   auth: AuthSlice['auth'],

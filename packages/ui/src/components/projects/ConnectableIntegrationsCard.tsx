@@ -20,6 +20,7 @@ import {
 } from '@template/ui/components/primitives';
 import { IntegrationBadges } from '@template/ui/components/projects/IntegrationBadges';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
+import { describeError } from '@template/ui/lib/describeError';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { invalidateProjectIntegrationLists } from '@template/ui/lib/invalidateProjectIntegrationLists';
 import {
@@ -61,12 +62,15 @@ const skeletonItem = (
   />
 );
 
-type ConnectIntegrationCardProps = {
+type ConnectableIntegrationsCardProps = {
   project: ProjectRecord;
   scopes: ConnectableIntegrationScope[];
 };
 
-export const ConnectIntegrationCard = ({ project, scopes }: ConnectIntegrationCardProps) => {
+export const ConnectableIntegrationsCard = ({
+  project,
+  scopes,
+}: ConnectableIntegrationsCardProps) => {
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
   const tenantContext = useAppStore((state) => state.tenant.context);
@@ -128,7 +132,7 @@ export const ConnectIntegrationCard = ({ project, scopes }: ConnectIntegrationCa
       <CardContent className="space-y-3">
         {connectMutation.error ? (
           <p role="alert" className="text-sm text-destructive">
-            {connectMutation.error.message}
+            {describeError(connectMutation.error).message}
           </p>
         ) : null}
         <Skeleton query={projectReadManyProjectIntegrationsQueryOptions(project.id)}>

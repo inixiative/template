@@ -14,7 +14,7 @@ type DescribedGuidance = {
   action?: { label: string; onClick: () => void };
 };
 
-const twoFactorReverifyGuidance: DescribedGuidance = {
+const twoFactorReverifyDescription: DescribedGuidance = {
   message: 'Two-factor verification required.',
   action: {
     label: 'Verify 2FA',
@@ -34,7 +34,7 @@ const descriptionByGuidance: Partial<Record<Guidance, DescribedGuidance>> = {
 };
 
 export const describeGuidance = (error: unknown): DescribedGuidance | undefined => {
-  if (isTwoFactorReverifyError(error)) return twoFactorReverifyGuidance;
+  if (isTwoFactorReverifyError(error)) return twoFactorReverifyDescription;
   const guidance = (error as Partial<ApiErrorBody> | null | undefined)?.guidance;
   return guidance && descriptionByGuidance[guidance];
 };

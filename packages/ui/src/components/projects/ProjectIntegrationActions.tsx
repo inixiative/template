@@ -7,7 +7,7 @@
 import { Icon } from '@iconify/react';
 import { Button } from '@template/ui/components/primitives';
 
-type ConnectedIntegrationActionsProps = {
+type ProjectIntegrationActionsProps = {
   displayName?: string;
   isExpanded?: boolean;
   canDisconnect?: boolean;
@@ -21,14 +21,14 @@ const toggleDetailsAriaLabel = (displayName?: string, isExpanded?: boolean) => {
   return isExpanded ? `Hide ${displayName} configuration` : `Configure ${displayName}`;
 };
 
-export const ConnectedIntegrationActions = ({
+export const ProjectIntegrationActions = ({
   displayName,
   isExpanded = false,
   canDisconnect = true,
   isDisconnecting = false,
   onToggleDetails,
   onDisconnect,
-}: ConnectedIntegrationActionsProps) => (
+}: ProjectIntegrationActionsProps) => (
   <div className="flex items-center gap-2">
     <Button
       type="button"

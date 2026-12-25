@@ -15,14 +15,15 @@ import {
   ListRow,
   SkeletonText,
 } from '@template/ui/components/primitives';
-import { ConnectedIntegrationActions } from '@template/ui/components/projects/ConnectedIntegrationActions';
 import { IntegrationBadges } from '@template/ui/components/projects/IntegrationBadges';
+import { ProjectIntegrationActions } from '@template/ui/components/projects/ProjectIntegrationActions';
 import {
   ProjectIntegrationDetails,
   type RenderProjectIntegrationResources,
 } from '@template/ui/components/projects/ProjectIntegrationDetails';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useLoadedIntegrations } from '@template/ui/hooks/useLoadedIntegrations';
+import { describeError } from '@template/ui/lib/describeError';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { invalidateProjectIntegrationLists } from '@template/ui/lib/invalidateProjectIntegrationLists';
 import {
@@ -36,7 +37,7 @@ import {
 import { useAppStore } from '@template/ui/store';
 import { useState } from 'react';
 
-type ConnectedIntegrationsCardProps = {
+type ConnectedProjectIntegrationsCardProps = {
   project: ProjectRecord;
   scopes: ConnectableIntegrationScope[];
   renderProjectIntegrationResources?: RenderProjectIntegrationResources;
@@ -46,15 +47,15 @@ const skeletonItem = (
   <ListRow
     name={<SkeletonText width="10rem" />}
     badges={<IntegrationBadges provider="provider" ownerModel="organization" />}
-    actions={<ConnectedIntegrationActions />}
+    actions={<ProjectIntegrationActions />}
   />
 );
 
-export const ConnectedIntegrationsCard = ({
+export const ConnectedProjectIntegrationsCard = ({
   project,
   scopes,
   renderProjectIntegrationResources,
-}: ConnectedIntegrationsCardProps) => {
+}: ConnectedProjectIntegrationsCardProps) => {
   const queryClient = useQueryClient();
   const auth = useAppStore((state) => state.auth);
   const tenantContext = useAppStore((state) => state.tenant.context);
@@ -105,7 +106,7 @@ export const ConnectedIntegrationsCard = ({
           />
         }
         actions={
-          <ConnectedIntegrationActions
+          <ProjectIntegrationActions
             displayName={displayName}
             isExpanded={isExpanded}
             canDisconnect={canDisconnect(projectIntegration, integration)}
@@ -141,7 +142,7 @@ export const ConnectedIntegrationsCard = ({
       <CardContent className="space-y-3">
         {disconnectMutation.error ? (
           <p role="alert" className="text-sm text-destructive">
-            {disconnectMutation.error.message}
+            {describeError(disconnectMutation.error).message}
           </p>
         ) : null}
         <Skeleton query={projectReadManyProjectIntegrationsQueryOptions(project.id)}>

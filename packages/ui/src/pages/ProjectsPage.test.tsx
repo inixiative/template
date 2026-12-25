@@ -459,7 +459,14 @@ test('a rejected personal project edit shows an inline error and keeps the value
   );
 });
 
-test('a refused connect or disconnect says why in its own card, and the row stays', async () => {
+test.each([
+  [
+    'gives a reason',
+    () => Response.json({ message: 'Still in use' }, { status: 409 }),
+    'Still in use',
+  ],
+  ['gives none', () => new Response('', { status: 502 }), 'Request failed'],
+])('a refused connect or disconnect that %s shows an error in its own card, and the row stays', async (_case, refuse, message) => {
   const actor = await buildActor();
   const owner = { ownerModel: 'User', userId: actor.me.id } as const;
   const row = await buildProjectRecord('My Personal', owner);
@@ -467,7 +474,6 @@ test('a refused connect or disconnect says why in its own card, and the row stay
   const linear = await buildIntegrationSummaryRecord({ name: 'Linear Mine', ...owner });
   const { entity } = await buildProjectIntegration({ projectId: row.id, integrationId: github.id });
   const endpoint = `/api/v1/project/${row.id}`;
-  const refuse = (message: string) => () => Response.json({ message }, { status: 409 });
   await withPage(
     <ProjectDetailPage projectId={row.id} view="integrations" />,
     {
@@ -484,23 +490,25 @@ test('a refused connect or disconnect says why in its own card, and the row stay
             paginatedBody([github, linear], { pageSize: 100 }),
           ),
         ...settings(`/api/v1/projectIntegration/${entity.id}`),
-        [`POST ${endpoint}/projectIntegrations`]: refuse('Linear is already linked'),
-        [`DELETE /api/v1/projectIntegration/${entity.id}`]: refuse('GitHub is in use'),
+        [`POST ${endpoint}/projectIntegrations`]: refuse,
+        [`DELETE /api/v1/projectIntegration/${entity.id}`]: refuse,
       },
     },
     async () => {
       await screen.findByRole('button', { name: 'Connect Linear Mine' });
-      click('Connect Linear Mine');
-      const connectError = await screen.findByText('Linear is already linked');
-      expect(
-        connectError.compareDocumentPosition(screen.getByText('Connect integration')) &
-          Node.DOCUMENT_POSITION_PRECEDING,
-      ).toBeTruthy();
+      const connectTitle = screen.getByText('Connect integration');
       click('Disconnect GitHub Mine');
-      const disconnectError = await screen.findByText('GitHub is in use');
+      const disconnectError = await screen.findByRole('alert');
+      expect(disconnectError.textContent).toBe(message);
       expect(
-        disconnectError.compareDocumentPosition(screen.getByText('Connect integration')) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
+        connectTitle.compareDocumentPosition(disconnectError) & Node.DOCUMENT_POSITION_PRECEDING,
+      ).toBeTruthy();
+      click('Connect Linear Mine');
+      await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+      const connectError = screen.getAllByRole('alert')[1] as HTMLElement;
+      expect(connectError.textContent).toBe(message);
+      expect(
+        connectTitle.compareDocumentPosition(connectError) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(button('Connect Linear Mine')).toBeTruthy();
       expect(button('Disconnect GitHub Mine')).toBeTruthy();

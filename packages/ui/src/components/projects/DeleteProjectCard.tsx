@@ -13,6 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@template/ui/components/primitives';
+import { describeError } from '@template/ui/lib/describeError';
 import {
   type ProjectRecord,
   projectDeleteMutationFn,
@@ -51,7 +52,7 @@ export const DeleteProjectCard = ({ project, onDeleted }: DeleteProjectCardProps
       <CardContent className="space-y-3">
         {deleteMutation.error ? (
           <p role="alert" className="text-sm text-destructive">
-            {deleteMutation.error.message}
+            {describeError(deleteMutation.error).message}
           </p>
         ) : null}
         <Button

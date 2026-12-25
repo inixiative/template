@@ -4,8 +4,9 @@
  * @partOf feature:project, primitive:ui
  * @uses none
  */
-import { ConnectedIntegrationsCard } from '@template/ui/components/projects/ConnectedIntegrationsCard';
-import { ConnectIntegrationCard } from '@template/ui/components/projects/ConnectIntegrationCard';
+
+import { ConnectableIntegrationsCard } from '@template/ui/components/projects/ConnectableIntegrationsCard';
+import { ConnectedProjectIntegrationsCard } from '@template/ui/components/projects/ConnectedProjectIntegrationsCard';
 import type { RenderProjectIntegrationResources } from '@template/ui/components/projects/ProjectIntegrationDetails';
 import {
   connectableIntegrationScopesForProject,
@@ -31,12 +32,12 @@ export const ProjectIntegrationsSection = ({
 
   return (
     <div className="space-y-6" data-testid="project-integrations-section">
-      <ConnectedIntegrationsCard
+      <ConnectedProjectIntegrationsCard
         project={project}
         scopes={scopes}
         renderProjectIntegrationResources={renderProjectIntegrationResources}
       />
-      <ConnectIntegrationCard project={project} scopes={scopes} />
+      <ConnectableIntegrationsCard project={project} scopes={scopes} />
     </div>
   );
 };

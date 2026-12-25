@@ -16,6 +16,7 @@ import {
   Label,
 } from '@template/ui/components/primitives';
 import { createOptimisticRecordTarget, useOptimisticMutation } from '@template/ui/hooks';
+import { describeError } from '@template/ui/lib/describeError';
 import {
   type ProjectRecord,
   projectListQueryKeysForProject,
@@ -95,7 +96,7 @@ export const ProjectDetailsCard = ({ projectId, project, canManage }: ProjectDet
           </div>
           {updateMutation.error ? (
             <p role="alert" className="text-sm text-destructive">
-              {updateMutation.error.message}
+              {describeError(updateMutation.error).message}
             </p>
           ) : null}
           {updateMutation.isSuccess && !isDirty ? (

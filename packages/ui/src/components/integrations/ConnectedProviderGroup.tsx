@@ -6,9 +6,9 @@
  */
 import { Icon } from '@iconify/react';
 import { ConnectedIntegrationRow } from '@template/ui/components/integrations/ConnectedIntegrationRow';
+import { ConnectProviderButton } from '@template/ui/components/integrations/ConnectProviderButton';
 import { Badge, Button } from '@template/ui/components/primitives';
 import type { LinkedProjectsSummary } from '@template/ui/hooks/useLinkedProjects';
-import { useSectionOpen } from '@template/ui/hooks/useSectionHash';
 import {
   type IntegrationProvider,
   integrationProviderEntry,
@@ -45,9 +45,8 @@ export const ConnectedProviderGroup = ({
   onDelete,
   onOpenIntegration,
 }: ConnectedProviderGroupProps) => {
-  const [, setConnectOpen] = useSectionOpen(connectSectionId);
-  const [openProjectsId, setOpenProjectsId] = useState<string | null>(null);
-  const [openSettingsId, setOpenSettingsId] = useState<string | null>(null);
+  const [openProjectsIntegrationId, setOpenProjectsIntegrationId] = useState<string | null>(null);
+  const [openSettingsIntegrationId, setOpenSettingsIntegrationId] = useState<string | null>(null);
   const { label, icon } = integrationProviderEntry(provider);
 
   return (
@@ -83,16 +82,12 @@ export const ConnectedProviderGroup = ({
               {isExpanded ? 'Hide' : `Show ${integrations.length}`}
             </Button>
           ) : null}
-          <Button
-            type="button"
+          <ConnectProviderButton
+            provider={provider}
+            canConnect={canConnect}
+            connectSectionId={connectSectionId}
             variant="ghost"
-            size="sm"
-            disabled={!canConnect}
-            aria-label={provider ? `Connect ${label}` : 'Add custom'}
-            onClick={() => setConnectOpen(true)}
-          >
-            <Icon icon="lucide:plus" className="h-4 w-4" />
-          </Button>
+          />
         </div>
       </div>
 
@@ -105,13 +100,17 @@ export const ConnectedProviderGroup = ({
               linkedProjects={linkedProjectsByIntegrationId.get(integration.id)}
               hasSettings={hasSettings}
               canManage={canManage}
-              isProjectsOpen={openProjectsId === integration.id}
-              isSettingsOpen={openSettingsId === integration.id}
+              isProjectsOpen={openProjectsIntegrationId === integration.id}
+              isSettingsOpen={openSettingsIntegrationId === integration.id}
               onToggleProjects={() =>
-                setOpenProjectsId((current) => (current === integration.id ? null : integration.id))
+                setOpenProjectsIntegrationId((current) =>
+                  current === integration.id ? null : integration.id,
+                )
               }
               onToggleSettings={() =>
-                setOpenSettingsId((current) => (current === integration.id ? null : integration.id))
+                setOpenSettingsIntegrationId((current) =>
+                  current === integration.id ? null : integration.id,
+                )
               }
               onDelete={() => onDelete(integration)}
               onOpen={onOpenIntegration && (() => onOpenIntegration(integration))}

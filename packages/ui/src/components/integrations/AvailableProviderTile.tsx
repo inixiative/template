@@ -5,8 +5,7 @@
  * @uses none
  */
 import { Icon } from '@iconify/react';
-import { Button } from '@template/ui/components/primitives';
-import { useSectionOpen } from '@template/ui/hooks/useSectionHash';
+import { ConnectProviderButton } from '@template/ui/components/integrations/ConnectProviderButton';
 import {
   type IntegrationProvider,
   integrationProviderEntry,
@@ -23,7 +22,6 @@ export const AvailableProviderTile = ({
   canConnect,
   connectSectionId,
 }: AvailableProviderTileProps) => {
-  const [, setConnectOpen] = useSectionOpen(connectSectionId);
   const { label, icon } = integrationProviderEntry(provider);
 
   return (
@@ -41,16 +39,12 @@ export const AvailableProviderTile = ({
         </dd>
       ) : null}
       <dd className="ml-auto shrink-0">
-        <Button
-          type="button"
+        <ConnectProviderButton
+          provider={provider}
+          canConnect={canConnect}
+          connectSectionId={connectSectionId}
           variant="outline"
-          size="sm"
-          disabled={!canConnect}
-          aria-label={provider ? `Connect ${label}` : 'Add custom'}
-          onClick={() => setConnectOpen(true)}
-        >
-          <Icon icon="lucide:plus" className="h-4 w-4" />
-        </Button>
+        />
       </dd>
     </div>
   );

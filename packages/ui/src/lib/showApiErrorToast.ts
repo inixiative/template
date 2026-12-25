@@ -30,11 +30,13 @@ const messageOf = (error: unknown): string => {
 };
 
 export const showApiErrorToast = (error: unknown) => {
-  const { message: guidance, action } = describeGuidance(error) ?? { action: contactSupport };
-  if (guidance && action) {
-    toast.error(guidance, { action });
+  const { message: guidanceMessage, action } = describeGuidance(error) ?? {
+    action: contactSupport,
+  };
+  if (guidanceMessage && action) {
+    toast.error(guidanceMessage, { action });
     return;
   }
   const message = messageOf(error);
-  toast.error(guidance ? `${message}. ${guidance}` : message, { action });
+  toast.error(guidanceMessage ? `${message}. ${guidanceMessage}` : message, { action });
 };

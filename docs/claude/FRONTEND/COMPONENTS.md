@@ -53,7 +53,7 @@ packages/ui/src/components/
 - ✅ `packages/ui/src/components/settings/CreateTokenModal.tsx`
 - ❌ `components/modals/CreateTokenModal.tsx`
 
-**Size:** a page or component file stays under 300 lines, and Biome fails the check above that. `IntegrationsPage` shows the split: the page holds the title and tabs, `IntegrationOwnerSection` one owner's integrations, and under it `ConnectedIntegrations`, `AvailableIntegrations` and `ConnectIntegration` each hold one thing the reader sees.
+**Size:** a page or component file is 300 lines at most, and Biome fails the check above that. `IntegrationsPage` shows the split: the page holds the title and tabs, `IntegrationOwnerSection` one owner's integrations, and under it `ConnectedIntegrations`, `AvailableIntegrations` and `ConnectIntegration` each hold one thing the reader sees.
 
 Whole pages live in `packages/ui/src/pages/` and are mounted by thin app routes (`component: TokensPage`).
 
