@@ -297,3 +297,26 @@ test("the error says what the API's guidance means, with the way to act on it", 
     'Try again',
   ]);
 });
+
+test('trying again inside a form does not submit the form', async () => {
+  const read = makeRead('choices');
+  read.isFailing = true;
+  let submitCount = 0;
+  renderWithQueries(
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        submitCount++;
+      }}
+    >
+      <Part read={read} />
+    </form>,
+  );
+
+  const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+  read.isFailing = false;
+  fireEvent.click(tryAgain);
+
+  await screen.findByText('choices rows');
+  expect(submitCount).toBe(0);
+});

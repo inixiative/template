@@ -33,12 +33,12 @@ export const ErrorCard = ({ error, message, reset }: ErrorCardProps) => {
         </div>
         <div className="flex shrink-0 gap-2">
           {action && (
-            <Button size="sm" onClick={action.onClick}>
+            <Button type="button" size="sm" onClick={action.onClick}>
               {action.label}
             </Button>
           )}
           {reset && (
-            <Button variant="outline" size="sm" onClick={() => reset()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => reset()}>
               Try again
             </Button>
           )}
