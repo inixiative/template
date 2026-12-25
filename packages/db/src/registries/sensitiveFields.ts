@@ -12,6 +12,7 @@ const SENSITIVE_FIELDS_BASE: FieldRegistry = {
   Account: ['password'],
   Token: ['keyHash'],
   TwoFactor: ['backupCodeHashes'],
+  CommunicationLog: ['evaluatedMjml', 'variables'],
 };
 
 // Value-sensitive columns: plaintext-sensitive plus every encrypted column (registering a model for
