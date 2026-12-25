@@ -4,9 +4,8 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery } from '@tanstack/react-query';
 import type { InquiryItem } from '@template/sdk';
-import { Badge, Page, SkeletonText, Table } from '@template/ui/components';
+import { Badge, Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import {
   InquirySourceControls,
   InquirySourceControlsSkeleton,
@@ -60,15 +59,9 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
   const hasSearchFields = !isEmptyObject(searchFields);
   const queryParams = hasSearchFields ? { query: { searchFields } } : undefined;
 
-  const sentSlot = sentInquiryContextQueries(context, queryParams);
-  const receivedSlot = receivedInquiryContextQueries(context, queryParams);
-
-  const sentQuery = useQuery({ ...sentSlot, enabled: direction === 'sent' });
-  const receivedQuery = useQuery({ ...receivedSlot, enabled: direction === 'received' });
-
-  const activeQuery = direction === 'sent' ? sentQuery : receivedQuery;
-  const data = activeQuery.data;
-  const inquiries = (data?.data ?? []) as Row[];
+  const contextQueries =
+    direction === 'sent' ? sentInquiryContextQueries : receivedInquiryContextQueries;
+  const inquiriesQuery = contextQueries(context, queryParams);
 
   // Derive page title: registry label for single-type filter, else prop title, else default
   const singleType = filters?.types?.length === 1 ? filters.types[0] : undefined;
@@ -182,20 +175,23 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
         </>
       }
     >
-      <Table
-        columns={columns}
-        data={inquiries}
-        keyExtractor={(inq) => inq.id}
-        emptyMessage={emptyMessage ?? defaultEmptyMessage}
-        empty={{
-          icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
-          description:
-            direction === 'sent'
-              ? 'Requests you send will be tracked here until they are resolved.'
-              : 'Requests addressed to you will appear here for review.',
-        }}
-        isLoading={activeQuery.isLoading}
-      />
+      <Skeleton query={inquiriesQuery}>
+        {(inquiries) => (
+          <Table
+            columns={columns}
+            data={inquiries?.data as Row[] | undefined}
+            keyExtractor={(inq) => inq.id}
+            emptyMessage={emptyMessage ?? defaultEmptyMessage}
+            empty={{
+              icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
+              description:
+                direction === 'sent'
+                  ? 'Requests you send will be tracked here until they are resolved.'
+                  : 'Requests addressed to you will appear here for review.',
+            }}
+          />
+        )}
+      </Skeleton>
     </Page>
   );
 };

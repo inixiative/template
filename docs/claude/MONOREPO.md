@@ -138,7 +138,7 @@ ui/src/components/
 ├── primitives/        # Button, Input, Card (shadcn/ui)
 ├── settings/          # Profile/Tokens/Webhooks tabs
 ├── users/             # InviteUserModal
-└── utility/           # ErrorBoundary, NotFound
+└── utility/           # Skeleton, ErrorBoundary, NotFound
 ```
 
 See `docs/claude/FRONTEND.md` for detailed frontend patterns.

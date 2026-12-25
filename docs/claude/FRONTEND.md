@@ -99,3 +99,4 @@ More on the apps: [APPS.md](APPS.md).
 - Gate pages through the nav config's `access` and actions through `permissions.check`; don't hand-roll role checks. Platform `superadmin` bypasses checks in the permissions slice.
 - Protect layouts with `redirectToLoginUnlessAuthenticated` / `redirectAuthenticatedUserAwayFromPublicPage` from `@template/ui/guards`.
 - Put shared UI and pages in `@template/ui`; app routes stay thin.
+- Keep every page and component to 300 lines at most, and aim for 150. Biome's `noExcessiveLinesPerFile` (`biome.json`) fails the check above 300; tests are exempt. Split by what the reader sees: a page is its title, its tabs and the sections it puts together, and a section's cards, rows and forms are files of their own ([COMPONENTS.md](FRONTEND/COMPONENTS.md#package-organization)).

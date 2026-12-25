@@ -4,10 +4,17 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery } from '@tanstack/react-query';
 import { spaceCreateInquiry } from '@template/sdk';
 import type { UpdateSpaceContent } from '@template/shared/inquiry';
-import { Button, Card, CardContent, CardHeader, CardTitle, Page } from '@template/ui/components';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Page,
+  Skeleton,
+} from '@template/ui/components';
 import { InquirySourceControls, InquiryStatusBadge } from '@template/ui/components/inquiries';
 import { useCanActOnInquiry, useCreateInquiryMutation } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
@@ -24,11 +31,6 @@ export const SpaceUpdateInquiryPage = () => {
 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
-
-  const { data, isLoading } = useQuery(sentInquiryContextQueries(context));
-
-  const allInquiries = (data?.data ?? []).filter((inq) => inq.type === 'updateSpace');
-  const activeInquiry = allInquiries.find((inq) => !isInquiryClosedOrExpired(inq));
 
   const createMutation = useCreateInquiryMutation();
 
@@ -76,80 +78,86 @@ export const SpaceUpdateInquiryPage = () => {
     );
   };
 
-  const activeContent = activeInquiry?.content as UpdateSpaceContent | null | undefined;
-
   return (
     <Page
       title="Update space"
       description="Request a new name or slug for this space. Changes take effect once a platform admin approves them."
     >
-      {activeInquiry ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Update request in progress</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground">Status</span>
-              <InquiryStatusBadge inquiry={activeInquiry} />
-            </div>
-            {activeContent?.name && (
-              <div>
-                <p className="text-sm text-muted-foreground">Proposed name</p>
-                <p className="text-sm font-medium">{activeContent.name}</p>
-              </div>
-            )}
-            {activeContent?.slug && (
-              <div>
-                <p className="text-sm text-muted-foreground">Proposed slug</p>
-                <p className="text-sm font-medium">{activeContent.slug}</p>
-              </div>
-            )}
-            <InquirySourceControls inquiry={activeInquiry} />
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>{isLoading ? 'Update request' : 'New update request'}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4" isLoading={isLoading}>
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="update-name">
-                New name
-              </label>
-              <input
-                id="update-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Leave blank to keep current"
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="update-slug">
-                New slug
-              </label>
-              <input
-                id="update-slug"
-                type="text"
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                placeholder="Leave blank to keep current"
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              />
-            </div>
-            <Button
-              show={canRequestUpdate}
-              onClick={handleSubmit}
-              disabled={createMutation.isPending || (!name.trim() && !slug.trim())}
-            >
-              Submit request
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+      <Skeleton query={sentInquiryContextQueries(context)}>
+        {(sentInquiries) => {
+          const activeInquiry = sentInquiries?.data.find(
+            (inquiry) => inquiry.type === 'updateSpace' && !isInquiryClosedOrExpired(inquiry),
+          );
+          const activeContent = activeInquiry?.content as UpdateSpaceContent | null | undefined;
+          return activeInquiry ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Update request in progress</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-muted-foreground">Status</span>
+                  <InquiryStatusBadge inquiry={activeInquiry} />
+                </div>
+                {activeContent?.name && (
+                  <div>
+                    <p className="text-sm text-muted-foreground">Proposed name</p>
+                    <p className="text-sm font-medium">{activeContent.name}</p>
+                  </div>
+                )}
+                {activeContent?.slug && (
+                  <div>
+                    <p className="text-sm text-muted-foreground">Proposed slug</p>
+                    <p className="text-sm font-medium">{activeContent.slug}</p>
+                  </div>
+                )}
+                <InquirySourceControls inquiry={activeInquiry} />
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle>{sentInquiries ? 'New update request' : 'Update request'}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium" htmlFor="update-name">
+                    New name
+                  </label>
+                  <input
+                    id="update-name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Leave blank to keep current"
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium" htmlFor="update-slug">
+                    New slug
+                  </label>
+                  <input
+                    id="update-slug"
+                    type="text"
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    placeholder="Leave blank to keep current"
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  />
+                </div>
+                <Button
+                  show={canRequestUpdate}
+                  onClick={handleSubmit}
+                  disabled={createMutation.isPending || (!name.trim() && !slug.trim())}
+                >
+                  Submit request
+                </Button>
+              </CardContent>
+            </Card>
+          );
+        }}
+      </Skeleton>
     </Page>
   );
 };

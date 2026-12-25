@@ -4,7 +4,6 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery } from '@tanstack/react-query';
 import type {
   MeReadManySegmentMembershipsResponse,
   MeReadManySegmentsResponse,
@@ -13,7 +12,7 @@ import type {
   SpaceReadManySegmentMembershipsResponse,
   SpaceReadManySegmentsResponse,
 } from '@template/sdk';
-import { Page, SkeletonText, Table } from '@template/ui/components';
+import { Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import { segmentContextQueries } from '@template/ui/lib/segmentContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -100,19 +99,6 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const segmentQueries = segmentContextQueries(context);
 
-  const owned = useQuery({
-    queryKey: segmentQueries.owned.queryKey,
-    queryFn: segmentQueries.owned.queryFn,
-    enabled: view === 'owned',
-  });
-  const memberships = useQuery({
-    queryKey: segmentQueries.memberships.queryKey,
-    queryFn: segmentQueries.memberships.queryFn,
-    enabled: view === 'memberships',
-  });
-
-  const isLoading = view === 'owned' ? owned.isLoading : memberships.isLoading;
-
   return (
     <Page
       title={view === 'owned' ? 'Segments you own' : 'Segments you belong to'}
@@ -123,29 +109,37 @@ export const SegmentsPage = ({ view }: { view: 'owned' | 'memberships' }) => {
       }
     >
       {view === 'owned' ? (
-        <Table
-          columns={ownedColumns}
-          data={owned.data?.data ?? []}
-          keyExtractor={(segment) => segment.id}
-          emptyMessage="No segments yet"
-          empty={{
-            icon: 'lucide:filter',
-            description: 'Segments you define will be listed here along with their rule status.',
-          }}
-          isLoading={isLoading}
-        />
+        <Skeleton query={segmentQueries.owned}>
+          {(segments) => (
+            <Table
+              columns={ownedColumns}
+              data={segments?.data}
+              keyExtractor={(segment) => segment.id}
+              emptyMessage="No segments yet"
+              empty={{
+                icon: 'lucide:filter',
+                description:
+                  'Segments you define will be listed here along with their rule status.',
+              }}
+            />
+          )}
+        </Skeleton>
       ) : (
-        <Table
-          columns={membershipColumns}
-          data={memberships.data?.data ?? []}
-          keyExtractor={(membership) => membership.id}
-          emptyMessage="Not a member of any segment"
-          empty={{
-            icon: 'lucide:users-round',
-            description: 'When a provider adds you to one of their segments, it will show up here.',
-          }}
-          isLoading={isLoading}
-        />
+        <Skeleton query={segmentQueries.memberships}>
+          {(memberships) => (
+            <Table
+              columns={membershipColumns}
+              data={memberships?.data}
+              keyExtractor={(membership) => membership.id}
+              emptyMessage="Not a member of any segment"
+              empty={{
+                icon: 'lucide:users-round',
+                description:
+                  'When a provider adds you to one of their segments, it will show up here.',
+              }}
+            />
+          )}
+        </Skeleton>
       )}
     </Page>
   );

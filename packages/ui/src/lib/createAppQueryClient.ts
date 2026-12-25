@@ -32,7 +32,6 @@ export const createAppQueryClient = (): QueryClient => {
       queries: {
         staleTime: 1000 * 60,
         retry: 1,
-        throwOnError: true,
       },
     },
   });

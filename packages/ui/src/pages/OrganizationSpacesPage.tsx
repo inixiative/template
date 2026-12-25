@@ -4,13 +4,13 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import {
   type OrganizationReadManySpacesResponse,
   organizationReadManySpaces,
   organizationReadManySpacesQueryKey,
 } from '@template/sdk';
-import { Page, SkeletonText, Table } from '@template/ui/components';
+import { Page, Skeleton, SkeletonText, Table } from '@template/ui/components';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { useAppStore } from '@template/ui/store';
 
@@ -24,13 +24,12 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
   const tenant = useAppStore((state) => state.tenant);
   const authSpaceUsers = useAppStore((state) => state.auth.spaceUsers);
 
-  const { data, isLoading } = useQuery({
+  const spacesQuery = queryOptions({
     queryKey: organizationReadManySpacesQueryKey({ path: { id: organizationId } }),
     queryFn: apiQuery((requestOptions: Parameters<typeof organizationReadManySpaces>[0]) =>
       organizationReadManySpaces({ ...requestOptions, path: { id: organizationId } }),
     ),
   });
-  const spaces = data?.data ?? [];
 
   const columns = [
     {
@@ -61,18 +60,21 @@ export const OrganizationSpacesPage = ({ organizationId }: OrganizationSpacesPag
       title="Spaces"
       description="Spaces within this organization. Open one to work in its context."
     >
-      <Table
-        columns={columns}
-        data={spaces}
-        keyExtractor={(space) => space.id}
-        onRowClick={(space: Space) => tenant.switchToSpaceContext(space.id)}
-        emptyMessage="No spaces in this organization yet"
-        empty={{
-          icon: 'lucide:layout-grid',
-          description: 'Spaces created in this organization will appear here.',
-        }}
-        isLoading={isLoading}
-      />
+      <Skeleton query={spacesQuery}>
+        {(spaces) => (
+          <Table
+            columns={columns}
+            data={spaces?.data}
+            keyExtractor={(space) => space.id}
+            onRowClick={(space: Space) => tenant.switchToSpaceContext(space.id)}
+            emptyMessage="No spaces in this organization yet"
+            empty={{
+              icon: 'lucide:layout-grid',
+              description: 'Spaces created in this organization will appear here.',
+            }}
+          />
+        )}
+      </Skeleton>
     </Page>
   );
 };
