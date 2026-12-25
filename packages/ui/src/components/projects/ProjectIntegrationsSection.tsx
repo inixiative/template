@@ -8,12 +8,7 @@
 import { ConnectableIntegrationsCard } from '@template/ui/components/projects/ConnectableIntegrationsCard';
 import { ConnectedProjectIntegrationsCard } from '@template/ui/components/projects/ConnectedProjectIntegrationsCard';
 import type { RenderProjectIntegrationResources } from '@template/ui/components/projects/ProjectIntegrationDetails';
-import {
-  connectableIntegrationScopesForProject,
-  type ProjectRecord,
-} from '@template/ui/lib/projectContextQueries';
-import { useAppStore } from '@template/ui/store';
-import { useMemo } from 'react';
+import type { ProjectRecord } from '@template/ui/lib/projectContextQueries';
 
 export type ProjectIntegrationsSectionProps = {
   project: ProjectRecord;
@@ -23,20 +18,12 @@ export type ProjectIntegrationsSectionProps = {
 export const ProjectIntegrationsSection = ({
   project,
   renderProjectIntegrationResources,
-}: ProjectIntegrationsSectionProps) => {
-  const auth = useAppStore((state) => state.auth);
-  const scopes = useMemo(
-    () => connectableIntegrationScopesForProject(project, auth),
-    [project, auth],
-  );
-
-  return (
-    <div className="space-y-6" data-testid="project-integrations-section">
-      <ConnectedProjectIntegrationsCard
-        project={project}
-        renderProjectIntegrationResources={renderProjectIntegrationResources}
-      />
-      <ConnectableIntegrationsCard project={project} scopes={scopes} />
-    </div>
-  );
-};
+}: ProjectIntegrationsSectionProps) => (
+  <div className="space-y-6" data-testid="project-integrations-section">
+    <ConnectedProjectIntegrationsCard
+      project={project}
+      renderProjectIntegrationResources={renderProjectIntegrationResources}
+    />
+    <ConnectableIntegrationsCard project={project} />
+  </div>
+);

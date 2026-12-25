@@ -537,7 +537,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       expect(await link(one, ones, orgProject.id)).toBe(403);
       for (const person of [one, admin])
         expect(await link(person, await integrationOf(person, 'slack'))).toBe(422);
-      expect(await link(admin, await integrationOf(two))).not.toBe(201);
+      expect(await link(admin, await integrationOf(two))).toBe(403);
     });
 
     it('attaches upward from a space too, never out of it', async () => {
@@ -593,6 +593,33 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       expect(await remove(coworkerApp)).toBe(403);
       expect(await remove(ownerApp)).toBe(204);
     });
+  });
+
+  it('a public project keeps the names of whoever linked to it from callers outside its organization', async () => {
+    const { entity: project } = await createProject({
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+      readAccess: 'public',
+    });
+    await createProjectIntegration({}, { project, integration: orgIntegration });
+    const [viewer, stranger] = [
+      await createOrganizationUser({ role: Role.viewer }, { organization }),
+      await createOrganizationUser({ role: Role.owner }),
+    ];
+    const read = async (app: ReturnType<typeof createTestApp>, path = '') =>
+      (await app.fetch(get(`/api/v1/project/${project.id}${path}`))).status;
+    const strangerApp = appFor(stranger.context.user, [stranger.entity]);
+    const signedOutApp = createTestApp({
+      mount: [(app) => app.route('/api/v1/project', projectRouter)],
+    });
+
+    for (const outside of [strangerApp, signedOutApp]) {
+      expect(await read(outside)).toBe(200);
+      expect(await read(outside, '/projectIntegrations')).toBe(403);
+    }
+    expect(await read(appFor(viewer.context.user, [viewer.entity]), '/projectIntegrations')).toBe(
+      200,
+    );
   });
 
   it('reviving a one-per-owner + one-per-project integration keeps links on free projects and leaves taken projects tombstoned', async () => {

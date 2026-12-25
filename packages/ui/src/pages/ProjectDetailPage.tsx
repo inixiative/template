@@ -14,7 +14,7 @@ import {
   ProjectIntegrationsSection,
   type ProjectIntegrationsSectionProps,
 } from '@template/ui/components/projects/ProjectIntegrationsSection';
-import { ProjectPeopleCard } from '@template/ui/components/projects/ProjectPeopleCard';
+import { ProjectMembersCard } from '@template/ui/components/projects/ProjectMembersCard';
 import { SettingTreeView } from '@template/ui/components/settings/SettingTreeView';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { useLoadedData } from '@template/ui/hooks';
@@ -70,8 +70,8 @@ const ProjectSettingsView = ({ projectId, project, onDeleted }: ProjectSettingsV
         project={project}
         canManage={canOnProject('manage')}
       />
-      {organizationId && canOnProject('manage') ? (
-        <ProjectPeopleCard projectId={projectId} organizationId={organizationId} />
+      {organizationId && permissions.check('organization', { id: organizationId }, 'manage') ? (
+        <ProjectMembersCard projectId={projectId} organizationId={organizationId} />
       ) : null}
       {project ? (
         <SettingTreeView

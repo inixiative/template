@@ -4,7 +4,7 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { type Condition, Operator } from '@inixiative/json-rules';
+import { Operator } from '@inixiative/json-rules';
 import { ContactSource, IntegrationResourceStatus } from '@template/db/generated/client/enums';
 import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import {
@@ -29,6 +29,7 @@ import {
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerActions,
+  ownerModelIsOneOf,
   partyActions,
   rowIsThereAnd,
   tokenAdministering,
@@ -56,11 +57,10 @@ const emailResourceActions: ResourcePermission['actions'] = {
   create: actorOperatesOwnerUserOrManagesOwnerTenant,
 };
 
-const isSet = (field: string): Condition => ({ field, operator: Operator.exists });
-
 const actorsIntegrationOnSharedProject: ActionRule = {
   all: [
-    rowIsThereAnd('project.id', isNull('project.userId'), isSet('integration.userId')),
+    ownerModelIsOneOf(['Organization', 'Space'], 'project.'),
+    ownerModelIsOneOf(['User', 'OrganizationUser', 'SpaceUser'], 'integration.'),
     { rel: 'integration', action: 'manage' },
     { rel: 'project', action: 'operate' },
   ],
@@ -68,8 +68,8 @@ const actorsIntegrationOnSharedProject: ActionRule = {
 
 const notAPersonsIntegrationOnSharedProject: ActionRule = {
   any: [
-    { rule: isSet('project.userId') },
-    rowIsThereAnd('integration.id', isNull('integration.userId')),
+    ownerModelIsOneOf(['User', 'OrganizationUser', 'SpaceUser'], 'project.'),
+    ownerModelIsOneOf(['Organization', 'Space'], 'integration.'),
   ],
 };
 
@@ -180,17 +180,7 @@ export const schemaMap: SchemaMap = {
     },
     'db:ProjectIntegration': {
       actions: {
-        create: {
-          any: [
-            {
-              all: [
-                { rel: 'project', action: 'manage' },
-                { rel: 'integration', action: 'operate' },
-              ],
-            },
-            actorsIntegrationOnSharedProject,
-          ],
-        },
+        create: { all: ['manage', { rel: 'integration', action: 'operate' }] },
         manage: {
           any: [
             actorsIntegrationOnSharedProject,

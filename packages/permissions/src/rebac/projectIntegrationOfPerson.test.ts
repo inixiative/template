@@ -129,6 +129,26 @@ describe("a person's integration on a project no person owns", () => {
   });
 });
 
+describe('a delegate of that person', () => {
+  const holding = async (onIntegration: 'operate' | 'manage') => {
+    const integration = membersIntegration('slack');
+    const delegate = createPermissions();
+    await delegate.setup(
+      [
+        { resource: 'db:Project', id: organizationProject.id, actions: { manage: true } },
+        { resource: 'db:Integration', id: integration.id, actions: { [onIntegration]: true } },
+      ],
+      { owner: await actingAs(member.id, Role.owner) },
+    );
+    return linkActions(delegate, organizationProject, integration);
+  };
+
+  it('links only what it may then manage', async () => {
+    expect(await holding('manage')).toEqual(everyAction);
+    expect(await holding('operate')).toEqual(['read', 'delete']);
+  });
+});
+
 describe('every other link keeps the project’s own rules', () => {
   it('a shared integration is managed by an admin and operated by a member', async () => {
     expect(

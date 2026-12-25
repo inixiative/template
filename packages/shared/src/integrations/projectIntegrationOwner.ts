@@ -43,9 +43,6 @@ export const projectIntegrationOwnerViolation = (
   ) {
     return `A shared Project takes its ${integration.provider ?? 'custom'} Integration from its organization or space, not from one person`;
   }
-  if (project.organizationId === null && project.userId !== integration.userId) {
-    return 'Personal Project and Integration must belong to the same user';
-  }
   return null;
 };
 

@@ -11,6 +11,10 @@ import {
   ProjectScalarSchema,
   UserScalarSchema,
 } from '@template/db';
+import {
+  selectIntegrationForProject,
+  selectIntegrationUserForProject,
+} from '#/modules/project/queries/projectIncludes';
 
 export const PROJECT_IMMUTABLE_FIELDS = [
   'ownerModel',
@@ -34,13 +38,7 @@ export const projectReadResponseSchema = ProjectScalarSchema;
 
 // why: whoever reads a project may not read every integration linked to it, so only what names one is sent.
 export const projectProjectIntegrationResponseSchema = ProjectIntegrationScalarSchema.extend({
-  integration: IntegrationScalarSchema.pick({
-    id: true,
-    name: true,
-    provider: true,
-    ownerModel: true,
-    userId: true,
-    organizationId: true,
-    spaceId: true,
-  }).extend({ user: UserScalarSchema.pick({ id: true, name: true }).nullable() }),
+  integration: IntegrationScalarSchema.pick(selectIntegrationForProject).extend({
+    user: UserScalarSchema.pick(selectIntegrationUserForProject).nullable(),
+  }),
 });

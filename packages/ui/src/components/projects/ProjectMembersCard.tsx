@@ -2,10 +2,9 @@
  * @atlas
  * @kind component
  * @partOf feature:project, primitive:ui
- * @uses primitive:sdk, primitive:authz
+ * @uses primitive:sdk
  */
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { HydratedRecord } from '@template/db';
 import {
   type OrganizationReadManyUsersResponse,
   organizationReadManyUsers,
@@ -29,21 +28,19 @@ import { Skeleton } from '@template/ui/components/utility/Skeleton';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { describeError } from '@template/ui/lib/describeError';
-import { useAppStore } from '@template/ui/store';
-import { partition } from 'es-toolkit';
+import { compact, partition } from 'es-toolkit';
 import { useState } from 'react';
 
 type Member = OrganizationReadManyUsersResponse['data'][number];
-type ProjectPeopleCardProps = { projectId: string; organizationId: string };
+type ProjectMembersCardProps = { projectId: string; organizationId: string };
 
 const nameOf = ({ name, email }: Member) => name || email;
 
 const isOrganizationAdmin = ({ organizationUser: { role } }: Member) =>
   role === 'owner' || role === 'admin';
 
-export const ProjectPeopleCard = ({ projectId, organizationId }: ProjectPeopleCardProps) => {
+export const ProjectMembersCard = ({ projectId, organizationId }: ProjectMembersCardProps) => {
   const queryClient = useQueryClient();
-  const permissions = useAppStore((state) => state.permissions);
   const [selectedId, setSelectedId] = useState('');
   const path = { id: organizationId };
   const query = { pageSize: 1000 };
@@ -54,17 +51,10 @@ export const ProjectPeopleCard = ({ projectId, organizationId }: ProjectPeopleCa
     ),
   });
 
-  const grantIdsOf = ({ organizationUser }: Member) =>
+  const projectEntitlementIdsOf = ({ organizationUser }: Member) =>
     organizationUser.targetEntitlements
       .filter(({ sourceProjectId }) => sourceProjectId === projectId)
       .map(({ id }) => id);
-
-  const canChange = ({ organizationUser }: Member) =>
-    permissions.check(
-      'organizationUser',
-      { ...organizationUser, organization: { id: organizationId } } as unknown as HydratedRecord,
-      'changeEntitlements',
-    );
 
   const refreshMembers = () =>
     queryClient.invalidateQueries({ queryKey: organizationReadManyUsersQueryKey({ path }) });
@@ -92,25 +82,24 @@ export const ProjectPeopleCard = ({ projectId, organizationId }: ProjectPeopleCa
     mutationFn: (member: Member) =>
       apiMutation(organizationUserDeleteManyEntitlements<true>)({
         path: { id: member.organizationUser.id },
-        body: grantIdsOf(member),
+        body: projectEntitlementIdsOf(member),
         throwOnError: true,
       }),
     onSuccess: refreshMembers,
   });
   const error = addMutation.error ?? removeMutation.error;
 
-  const renderPerson = (member: Member) => (
+  const renderMember = (member: Member) => (
     <ListRow
       key={member.id}
       name={nameOf(member)}
-      secondary={member.email}
+      secondary={member.name ? member.email : undefined}
       actions={
         <Button
           type="button"
           variant="ghost"
           size="sm"
           aria-label={`Remove ${nameOf(member)} from this project`}
-          show={canChange(member)}
           disabled={removeMutation.isPending}
           onClick={() => removeMutation.mutate(member)}
         >
@@ -123,10 +112,10 @@ export const ProjectPeopleCard = ({ projectId, organizationId }: ProjectPeopleCa
   return (
     <Card>
       <CardHeader>
-        <CardTitle>People on this project</CardTitle>
+        <CardTitle>Members added to this project</CardTitle>
         <CardDescription>
-          Organization owners and admins already have access, so they are not listed. Add a member
-          to let them open this project and work in it.
+          Organization owners and admins already have access, and so does every member when the
+          project is open to the organization. Add a member here to give them access of their own.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -137,27 +126,27 @@ export const ProjectPeopleCard = ({ projectId, organizationId }: ProjectPeopleCa
         ) : null}
         <Skeleton query={membersQuery}>
           {(members) => {
-            const [people, others] = partition(
+            const [addedMembers, otherMembers] = partition(
               members?.data.filter((member) => !isOrganizationAdmin(member)) ?? [],
-              (member) => grantIdsOf(member).length > 0,
+              (member) => projectEntitlementIdsOf(member).length > 0,
             );
             return (
               <div className="space-y-4">
                 <List
-                  items={members && people}
+                  items={members && addedMembers}
                   emptyMessage="No members added yet."
-                  renderItem={renderPerson}
+                  renderItem={renderMember}
                 />
                 <div className="space-y-1.5">
-                  <Label htmlFor="project-people-add">Add a member</Label>
+                  <Label htmlFor="project-member-add">Add a member</Label>
                   <div className="flex gap-2">
                     <SearchableSelect
-                      id="project-people-add"
+                      id="project-member-add"
                       value={selectedId}
                       onChange={setSelectedId}
-                      options={others.filter(canChange).map((member) => ({
+                      options={otherMembers.map((member) => ({
                         value: member.organizationUser.id,
-                        label: `${nameOf(member)} · ${member.email}`,
+                        label: compact([member.name, member.email]).join(' · '),
                       }))}
                       placeholder="Choose a member"
                       searchPlaceholder="Search members…"

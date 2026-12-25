@@ -23,13 +23,14 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 type Member = OrganizationReadManyUsersResponse['data'][number];
 
-const grantOn = async (
+const buildProjectEntitlement = async (
   projectId: string,
-  { userId, organizationId }: Member['organizationUser'],
+  { userId, organizationId }: Pick<Member['organizationUser'], 'userId' | 'organizationId'>,
+  action: 'operate' | 'manage' = 'operate',
 ) => {
   const { entity } = await buildEntitlement({
     resource: 'Project',
-    actions: ['operate'],
+    actions: [action],
     sourceModel: 'Project',
     sourceId: projectId,
     sourceProjectId: projectId,
@@ -53,7 +54,8 @@ const setup = async (role: Member['organizationUser']['role']) => {
   const dana = await actor.buildOrganizationMember('Dana Member');
   const admin = await actor.buildOrganizationMember('Ada Admin');
   admin.organizationUser.role = 'admin';
-  const elsewhere = await grantOn(other.id, dana.organizationUser);
+  const unnamed = { ...(await actor.buildOrganizationMember('Unnamed')), name: null };
+  const elsewhere = await buildProjectEntitlement(other.id, dana.organizationUser);
   dana.organizationUser.targetEntitlements = [elsewhere];
   const entitlements = `/api/v1/organizationUser/${dana.organizationUser.id}/entitlements`;
   const writes: unknown[] = [];
@@ -72,11 +74,11 @@ const setup = async (role: Member['organizationUser']['role']) => {
             jsonResponse<SettingInfoResponse>({ data: { guide: {}, types: { trees: {} } } }),
           [`GET /api/v1/organization/${actor.organizationId}/users`]: () =>
             jsonResponse<OrganizationReadManyUsersResponse>(
-              paginatedBody([dana, admin], { pageSize: 1000 }),
+              paginatedBody([dana, admin, unnamed], { pageSize: 1000 }),
             ),
           [`POST ${entitlements}`]: async (request) => {
             writes.push(await request.json());
-            const added = await grantOn(project.id, dana.organizationUser);
+            const added = await buildProjectEntitlement(project.id, dana.organizationUser);
             dana.organizationUser.targetEntitlements = [elsewhere, added];
             return jsonResponse<OrganizationUserCreateManyEntitlementsResponse>(
               { data: dana.organizationUser.targetEntitlements },
@@ -94,16 +96,17 @@ const setup = async (role: Member['organizationUser']['role']) => {
       },
       run,
     );
-  return { elsewhere, dana, project, withProjectSettings, writes };
+  return { actor, elsewhere, dana, project, unnamed, withProjectSettings, writes };
 };
 
 test('an admin adds a member to one project and removes them, leaving their other access alone', async () => {
-  const { dana, elsewhere, project, withProjectSettings, writes } = await setup('owner');
+  const { dana, elsewhere, project, unnamed, withProjectSettings, writes } = await setup('owner');
   await withProjectSettings(async () => {
     await screen.findByText('No members added yet.');
     fireEvent.click(screen.getByLabelText('Add a member'));
     const option = await screen.findByRole('option', { name: /Dana Member/ });
     expect(screen.queryByRole('option', { name: /Ada Admin/ })).toBeNull();
+    expect(screen.getByRole('option', { name: unnamed.email })).toBeDefined();
     fireEvent.click(option);
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     const remove = await screen.findByRole('button', {
@@ -123,6 +126,16 @@ test('a member does not see who else is on the project', async () => {
   const { withProjectSettings } = await setup('member');
   await withProjectSettings(async () => {
     await screen.findByText('You do not have permission to edit this project.');
-    expect(screen.queryByText('People on this project')).toBeNull();
+    expect(screen.queryByText('Members added to this project')).toBeNull();
+  });
+});
+
+test('a member who manages only this project is not offered members they may not change', async () => {
+  const { actor, project, withProjectSettings } = await setup('member');
+  const [membership] = actor.me.organizationUsers;
+  membership.targetEntitlements = [await buildProjectEntitlement(project.id, membership, 'manage')];
+  await withProjectSettings(async () => {
+    await screen.findByRole('button', { name: 'Save details' });
+    expect(screen.queryByText('Members added to this project')).toBeNull();
   });
 });
