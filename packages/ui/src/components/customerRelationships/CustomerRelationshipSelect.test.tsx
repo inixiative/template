@@ -239,7 +239,7 @@ describe('CustomerRelationshipSelect', () => {
     expect(batchedPaths).toHaveLength(1);
   });
 
-  it('reads a refused value once, and keeps listing it after a search and a return to the window', async () => {
+  it('reads a refused value once, and keeps listing it after a search, a return to the window and a reconnect', async () => {
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
     answerRead = () => failedWith(403, 'PERMISSION_DENIED');
     renderSelect({ side: 'customer', multiple: true, value: [globex.id], onChange: () => {} });
@@ -255,7 +255,8 @@ describe('CustomerRelationshipSelect', () => {
     await waitFor(() => screen.getAllByRole('option'));
     expect(unavailable()).not.toBeNull();
 
-    window.dispatchEvent(new Event('visibilitychange'));
+    for (const event of ['visibilitychange', 'offline', 'online'])
+      window.dispatchEvent(new Event(event));
     await settle();
     expect(unavailable()).not.toBeNull();
     expect(batchedPaths).toHaveLength(1);

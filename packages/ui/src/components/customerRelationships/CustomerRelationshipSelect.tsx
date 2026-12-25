@@ -54,8 +54,7 @@ export const CustomerRelationshipSelect = ({
   const unlistedQueries = unlistedIds.map((id) => ({
     ...apiBatchQuery(customerRelationshipRead<true>, { path: { id } }),
     ...inlineErrorQueryOptions,
-    retryOnMount: shouldReadAgain,
-    refetchOnWindowFocus: shouldReadAgain,
+    enabled: shouldReadAgain,
   }));
   const unlistedReads = useQueries({ queries: unlistedQueries });
   usePrefetchBatchQueries(unlistedQueries.filter((_query, index) => !unlistedReads[index]?.error));
