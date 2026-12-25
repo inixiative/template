@@ -17,6 +17,7 @@ import {
 import {
   applySearchParamUpdates,
   buildSearchParamUpdates,
+  isContextNamedInSearchParams,
 } from '@template/ui/hooks/useSyncTenantContextWithUrlAndAuthorizeRoute/urlSync';
 import { findFirstTenantContextThatCanOpenPath } from '@template/ui/lib/findFirstTenantContextThatCanOpenPath';
 import { findRoute } from '@template/ui/lib/findRoute';
@@ -62,9 +63,10 @@ export const useSyncTenantContextWithUrlAndAuthorizeRoute = (): { isAuthorized: 
 
   // Update URL when context or spoof changes
   useEffect(() => {
-    const spoofChangedSinceRender =
-      useAppStore.getState().auth.spoofUserEmail !== auth.spoofUserEmail;
-    if (spoofChangedSinceRender) return;
+    const { tenant: storeTenant, auth: storeAuth } = useAppStore.getState();
+    const hasContextOrSpoofChangedSinceRender =
+      storeTenant.context !== tenant.context || storeAuth.spoofUserEmail !== auth.spoofUserEmail;
+    if (hasContextOrSpoofChangedSinceRender) return;
 
     const searchParams = parseRoutingSearchParams(search);
     const updates = buildSearchParamUpdates({
@@ -129,21 +131,24 @@ export const useSyncTenantContextWithUrlAndAuthorizeRoute = (): { isAuthorized: 
   // Auto-navigate to dashboard when context changes on same page
   const previousPathname = useRef('');
   const previousContextType = useRef('');
+  const isContextNamedInUrl = isContextNamedInSearchParams(
+    tenant.context,
+    parseRoutingSearchParams(search),
+  );
   useEffect(() => {
     const prevContextType = previousContextType.current;
     previousContextType.current = tenant.context.type;
-
-    if (!previousPathname.current) {
-      previousPathname.current = pathname;
-      return;
-    }
-
-    // Skip redirect when context is being initialized from URL params (public → org/space)
-    if (prevContextType === 'public' || prevContextType === '') return;
-
-    if (pathname === previousPathname.current) navigateKeepingSearchParams('/dashboard', 'context');
+    const isSamePath = pathname === previousPathname.current;
     previousPathname.current = pathname;
-  }, [tenant.context.type, navigateKeepingSearchParams, pathname]);
+
+    if (!isSamePath || prevContextType === tenant.context.type) return;
+    // Skip redirect when context is being initialized from URL params (public → org/space)
+    if (prevContextType === 'public') return;
+    // why: a link that names another context changes the store after the page, not the user's place
+    if (isContextNamedInUrl) return;
+
+    navigateKeepingSearchParams('/dashboard', 'context');
+  }, [tenant.context.type, isContextNamedInUrl, navigateKeepingSearchParams, pathname]);
 
   return { isAuthorized };
 };

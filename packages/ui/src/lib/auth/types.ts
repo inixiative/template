@@ -25,9 +25,7 @@ export type SamlAuthMethod = {
 
 export type AuthMethod = EmailAuthMethod | OAuthAuthMethod | SamlAuthMethod;
 
-export type SignInResult = { status: 'authenticated' } | { status: 'redirecting' };
-
-export type SignUpResult =
+export type SignInResult =
   | { status: 'authenticated' }
   | { status: 'verification-pending'; email: string }
   | { status: 'redirecting' };

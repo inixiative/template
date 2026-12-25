@@ -66,11 +66,9 @@ type AuthMethod =
   | { type: 'saml'; provider: string; email?: string };
 
 signIn(method: AuthMethod): Promise<SignInResult>
-signUp(method: AuthMethod): Promise<SignUpResult>
+signUp(method: AuthMethod): Promise<SignInResult>
 
-type SignInResult = { status: 'authenticated' } | { status: 'redirecting' };
-
-type SignUpResult =
+type SignInResult =
   | { status: 'authenticated' }
   | { status: 'verification-pending'; email: string }
   | { status: 'redirecting' };
@@ -80,7 +78,7 @@ type SignUpResult =
 - **Profile security & 15-minute re-verification:** `UserProfilePage` mounts `TwoFactorSecurityCard` below `ChangePasswordCard` for passkeys (`@simplewebauthn/browser`), TOTP setup/rotation, and backup code regeneration. When a sensitive mutation returns `403 TWO_FACTOR_REVERIFY_REQUIRED`, `showApiErrorToast` (and `TwoFactorSecurityCard`'s inline error banner) offers a **Verify 2FA** action button (same pattern as `reauthenticate`'s Login button) that navigates to `/twoFactor` and returns once verified — keeping `apiMutation` and `createAppQueryClient` completely free of two-factor retry/intercept machinery.
 
 - `signIn` / `signUp` live in `packages/ui/src/lib/auth/{signIn,signUp}.ts`; the store wraps them (`auth.signIn`, `auth.signUp`).
-- `signUp` with email requires `name`. The API requires email verification, so a new account usually returns `verification-pending` and stays logged out.
+- `signUp` with email requires `name`. The API requires email verification, so a new account usually returns `verification-pending` and stays logged out. `signIn` returns the same for an address that is not verified yet.
 - `saml` throws `SAML authentication not yet implemented` (see [AUTH-003](../../../tickets/AUTH-003-saml-sso.md)).
 - OAuth defaults: `callbackURL` = `${origin}/auth/callback`, `errorCallbackURL` = `${origin}/login`.
 
@@ -99,6 +97,7 @@ Pages are thin; the forms own their state and read the store directly (no prop d
 | `packages/ui/src/pages/TwoFactorPage.tsx` | `/twoFactor`: enrollment and verification (see Two-factor above) |
 | `packages/ui/src/pages/AuthCallbackPage.tsx` | OAuth callback (`/auth/callback` in all three apps), inside `AuthPageShell` while it exchanges the one-time token |
 | `packages/ui/src/components/auth/LoginForm.tsx` | the sign-up link shows only when `onSignUpClick` is set |
+| `packages/ui/src/components/auth/EmailVerificationCard.tsx` | the card `LoginForm` ("Verify your email") and `SignUpForm` ("Check your email") show on `verification-pending`, with a button that asks for a new link |
 | `packages/ui/src/components/auth/SignUpForm.tsx` | email and provider sign-up |
 | `packages/ui/src/components/auth/ForgotPasswordForm.tsx` | calls `auth.requestPasswordReset` and always shows the same "check your email" notice, so the page never says whether an account exists |
 | `packages/ui/src/components/auth/ResetPasswordForm.tsx` | calls `auth.resetPassword` (`{ status: 'passwordReset' | 'linkInvalid' }`); a missing token or `INVALID_TOKEN` shows the invalid-link notice with a way to request a new one |
@@ -123,7 +122,7 @@ export const Route = createFileRoute('/_public/login')({
 - `LoginForm` reads `?error=` (set by the callback page on failure) into its initial error.
 - On success: `navigateKeepingSearchParams(search.redirectTo || '/dashboard', 'context')`.
 - OAuth click stores `redirectTo` in `localStorage.authRedirectTo` before leaving the page.
-- On `verification-pending`, `SignUpForm` offers login and a manual verification request. Duplicate signup can return the same response without sending a message. Both signup and resend set the verification callback to this app’s login page with a safe internal `redirectTo` path. Query parameters and fragments from the original destination stay out of the email.
+- On `verification-pending`, both forms show `EmailVerificationCard`, which offers login and a manual verification request. Duplicate signup can return the same response without sending a message. Both signup and resend set the verification callback to this app’s login page with a safe internal `redirectTo` path and `from=verificationLink`, so `LoginForm` can say that the address is verified, or that the link no longer works. Query parameters and fragments from the original destination stay out of the email.
 
 Also exported from `@template/ui/components/auth` but not used by the forms: `AuthDivider`, `SocialAuthButton`. `requestPasswordReset` passes the reset page URL (the current origin + `RESET_PASSWORD_PATH`, BetterAuth's `redirectTo`), so BetterAuth's emailed link returns to the app that asked ([AUTH.md](../AUTH.md)). `SignInCredentials` / `SignUpCredentials` live in `packages/ui/src/types/auth.ts`.
 
