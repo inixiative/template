@@ -50,8 +50,8 @@ export default defineConfig({
     { include: '**/*.config.ts', kind: 'config' },
     { include: ['**/seed.ts', '**/*.seed.ts', '**/seeds/**'], kind: 'seed' },
     { include: '**/components/**/*.tsx', kind: 'component' },
-    { include: 'packages/ui/src/components/primitives/**', kind: 'componentPrimitive' },
-    { include: 'packages/ui/src/pages/**', kind: 'page' },
+    { include: 'packages/ui/src/components/primitives/**/*.tsx', kind: 'componentPrimitive' },
+    { include: 'packages/ui/src/pages/**/*.tsx', kind: 'page' },
     { include: ['**/store/**', '**/*.store.ts'], kind: 'store' },
     // React hooks only (frontend + ui pkg) — NOT apps/api/src/hooks (those are db lifecycle handlers)
     {

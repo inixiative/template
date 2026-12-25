@@ -95,8 +95,8 @@ axis is multi-valued (comma-separated on one line). `@atlas` opens the block.
 `@kind` is a **ROLE, never a layer**. Use the file's role(s) from the vocab —
 `controller`, `route`, `service`, `query`, `schema`, `middleware`, `handler`,
 `client`, `registry`, `component`, `hook`, `page`, `type`, etc. A file can hold
-several roles (`registry, type`). A front-end component adds which kind of component it is
-(`component, componentSection`); the three roles are in
+several roles (`registry, type`). A front-end component adds its component role
+(`component, componentSection`); the three component roles are in
 [COMPONENTS.md § Component roles](FRONTEND/COMPONENTS.md#component-roles). **Never** put `feature`/`primitive`/
 `infrastructure` in `@kind` — those are concept *classes*, expressed via `@partOf`.
 
