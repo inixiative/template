@@ -6,7 +6,7 @@
  */
 import { type Condition, Operator } from '@inixiative/json-rules';
 import { makeKindRules, ruleFieldEqualsPath } from '@inixiative/permissions';
-import { schemaMapWithoutPermissions } from '@template/db/schemaMap';
+import { ActorModel, schemaMapWithoutPermissions } from '@template/db/schemaMap';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
 
@@ -24,6 +24,12 @@ export const isNull = (field: string): Condition => ({
 export const rowIsThereAnd = (rowKey: string, ...conditions: Condition[]): ActionRule => ({
   rule: { all: [{ field: rowKey, operator: Operator.exists }, ...conditions] },
 });
+
+export const actorIsAuthenticated: ActionRule = kind.ruleKindIsOneOf(
+  'actor:Acting',
+  'model',
+  Object.values(ActorModel),
+);
 
 export const actorIsUser: ActionRule = kind.ruleKindIsOneOf('actor:Acting', 'model', ['User']);
 
@@ -109,10 +115,6 @@ export const memberRoleWrite = (tenant: 'organization' | 'space'): ActionRule =>
   all: [{ rel: tenant, action: 'manage' }, roleHeldVia((action) => ({ rel: tenant, action }))],
 });
 
-export const memberRemoval = (tenant: 'organization' | 'space'): ActionRule => ({
-  any: ['leave', memberRoleWrite(tenant)],
-});
-
 export const memberRowActions = (tenant: 'organization' | 'space') => ({
   own: { rel: tenant, action: 'own' },
   manage: { any: ['own', { rel: tenant, action: 'manage' }] },
@@ -121,6 +123,8 @@ export const memberRowActions = (tenant: 'organization' | 'space') => ({
     any: ['operate', 'manage', { rel: 'user', action: 'read' }, { rel: tenant, action: 'read' }],
   },
   leave: { rel: 'user', action: 'manage' },
+  changeEntitlements: memberRoleWrite(tenant),
+  delete: { any: ['leave', memberRoleWrite(tenant)] },
   delegateFull: { all: [actorIsUser, 'operate'] },
 });
 
@@ -285,16 +289,35 @@ export const chainedStandardActions = ({ own, manage, operate, read }: StandardR
   read: { any: ['operate', read] },
 });
 
+export const memberOwnedRead: ActionRule = actorMayPerformActionOnOwner('read', '', notMembers);
+
+// The owner walk for rows a member may own: each arm checks the row's own ownerModel, so a member's
+// row is reached by the member and the tenant's owner, never by the tenant's admins.
+export const memberOwnedActions: ResourcePermission['actions'] = chainedStandardActions({
+  own: actorMayPerformActionOnOwner('own', '', notIntegration),
+  manage: integrationAdministering.manage,
+  operate: actorMayPerformActionOnOwner('operate', '', notMembers),
+  read: memberOwnedRead,
+});
+
+const standardActionsFrom = (ruleFor: (action: string) => ActionRule) =>
+  chainedStandardActions({
+    own: ruleFor('own'),
+    manage: ruleFor('manage'),
+    operate: ruleFor('operate'),
+    read: ruleFor('read'),
+  });
+
 export const ownerActions = (
   rels: readonly string[] = ['user', 'organization', 'space'],
-): ResourcePermission['actions'] => {
-  const fanout = (action: string): ActionRule => ({
-    any: rels.map((rel) => ({ rel, action })),
-  });
-  return chainedStandardActions({
-    own: fanout('own'),
-    manage: fanout('manage'),
-    operate: fanout('operate'),
-    read: fanout('read'),
-  });
-};
+): ResourcePermission['actions'] =>
+  standardActionsFrom((action) => ({ any: rels.map((rel) => ({ rel, action })) }));
+
+/** Whoever may do it to any one party may do it to the record. `axes` names the sides that are equal parties: not every axis is one. */
+export const partyActions = (
+  resource: string,
+  axes: readonly string[],
+): ResourcePermission['actions'] =>
+  standardActionsFrom((action) => ({
+    any: axes.map((axis) => kind.ruleActionThroughEachKind(resource, axis, action)),
+  }));

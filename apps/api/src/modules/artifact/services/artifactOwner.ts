@@ -12,10 +12,13 @@ import {
   polymorphicArmKeys,
   polymorphicAxis,
   polymorphicKeyColumns,
+  polymorphicOwnerIdentity,
   toModelName,
 } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
 import { ArtifactKind, ArtifactOwnerModel } from '@template/db/generated/client/enums';
+import { indexBy } from '@template/shared/utils/indexBy';
+import { uniq } from 'es-toolkit';
 import type { Context } from 'hono';
 import { actingUser } from '#/lib/context/actingUser';
 import { makeError } from '#/lib/errors';
@@ -26,14 +29,15 @@ import type { AppEnv } from '#/types/appEnv';
 export type { OwnerRef };
 export type OwnedArtifact = Pick<Artifact, 'ownerModel' | 'userId' | 'organizationId' | 'spaceId'>;
 
-export const artifactOwner = (
-  artifact: OwnedArtifact,
-): { ownerModel: string; ownerId: string } => ({
-  ownerModel: artifact.ownerModel,
-  ownerId: polymorphicKeyColumns('Artifact', 'ownerModel', artifact.ownerModel)
-    .map((column) => String(artifact[column as keyof OwnedArtifact]))
-    .join(':'),
-});
+export const ARTIFACT_OWNER_SELECT = {
+  ownerModel: true,
+  userId: true,
+  organizationId: true,
+  spaceId: true,
+} as const;
+
+export const artifactOwner = (artifact: OwnedArtifact): { ownerModel: string; ownerId: string } =>
+  polymorphicOwnerIdentity('Artifact', artifact);
 
 export const sameArtifactOwner = (a: OwnedArtifact, b: OwnedArtifact): boolean => {
   const left = artifactOwner(a);
@@ -105,11 +109,11 @@ export const withArtifactOwnersLock = <T>(
 };
 
 const lockArtifactsInTxn = async (ids: string[]): Promise<Map<string, Artifact>> => {
-  const uniqueIds = [...new Set(ids)];
+  const uniqueIds = uniq(ids);
   const rows = await db.findForUpdate<Artifact>('Artifact', { id: { in: uniqueIds } });
   if (rows.length !== uniqueIds.length)
     throw makeError({ status: 404, message: 'Artifact not found' });
-  return new Map(rows.map((row) => [row.id, row]));
+  return indexBy(rows, (row) => row.id);
 };
 
 export const withLockedArtifacts = <T>(
@@ -146,12 +150,20 @@ export const ownerColumns = (artifact: OwnerRef): OwnedArtifact => {
   return { ...emptyOwnerKeys, ownerModel: artifact.ownerModel, ...picked };
 };
 
+export const artifactPseudoRecord = (kind: ArtifactKind, owner: OwnerRef) => ({
+  id: '',
+  kind,
+  effectiveReadAccess: 'private',
+  effectiveOperateAccess: 'private',
+  ...ownerColumns(owner),
+});
+
 export const ownerRootCacheKey = (owner: OwnedArtifact): string => {
   const { ownerModel, ownerId } = artifactOwner(owner);
   return cacheKey('artifact', { root: `${ownerModel}:${ownerId}` });
 };
 
-export const fetchOwnerRootArtifactOrThrow = async (owner: OwnerRef): Promise<Artifact> => {
+export const fetchOwnerRootArtifact = async (owner: OwnerRef): Promise<Artifact> => {
   const columns = ownerColumns(owner);
   const root = await fetchThroughCache(ownerRootCacheKey(columns), () =>
     db.artifact.findFirst({ where: { ...columns, kind: ArtifactKind.root } }),

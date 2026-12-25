@@ -6,8 +6,6 @@
 **Created**: 2026-09-24
 **Updated**: 2026-09-24
 
-> Zealot ports the same design as ZLT-5042. Naming is shared across both repos.
-
 ---
 
 ## Problem
@@ -66,8 +64,8 @@ Each patch is a per-call-site answer to a primitive's gap.
   rollback with the error propagating, one throwing callback does not stop the rest, runs before
   on-commit callbacks, nested `db.txn` registers on the outer.
 - `packages/db/src/test/findForUpdateUpserting.test.ts` — 5 concurrent create-if-missing on one
-  email produce one row and no P2002 (fails with P2002 when the acquire is removed); released after
-  commit and after rollback; waiter timeout throws `FindForUpdateLockTimeoutError`; re-entrant
+  email produce one row and no P2002 (fails with P2002 when the acquire is removed); waiter
+  timeout throws `FindForUpdateLockTimeoutError`; re-entrant
   fence does not deadlock; key is order-independent; validation rejects arrays/`in`/operators/
   null/undefined/empty.
 
@@ -77,7 +75,7 @@ Each patch is a per-call-site answer to a primitive's gap.
   `jobs/outbox/accumulator.ts`) where the upsert is covering a create race rather than expressing
   an idempotent write.
 
-## Zealot-ahead items ported
+## Also landed
 
 - `db.txn(fn, { maxWait })` passes through to Prisma's interactive transaction beside `timeout`
   (nested calls reuse the outer transaction and ignore both). Test: `transactions.test.ts`.
@@ -88,5 +86,4 @@ Each patch is a per-call-site answer to a primitive's gap.
 
 ## Related
 
-- Zealot ZLT-5042
 - DB-001 (transaction identity in mutationLifeCycle)

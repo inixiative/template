@@ -7,7 +7,7 @@
 import { type BatchExecuteResponse, type BatchSubrequest, batchExecute } from '@template/sdk';
 import { batchLimits } from '@template/shared/utils/batchLimits';
 import { apiMutation } from '@template/ui/lib/apiMutation';
-import { chunk } from 'lodash-es';
+import { chunk } from 'es-toolkit';
 
 export type BatchEntryResponse = BatchExecuteResponse['data']['batch'][number][number];
 

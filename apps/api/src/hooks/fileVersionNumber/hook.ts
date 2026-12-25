@@ -5,7 +5,7 @@
  * @uses infrastructure:prisma
  */
 import { db, HookTiming, registerDbHook } from '@template/db';
-import { chunk } from 'lodash-es';
+import { chunk } from 'es-toolkit';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import {
   CREATE_ACTIONS,

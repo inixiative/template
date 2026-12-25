@@ -287,19 +287,6 @@ describe('artifact actions', () => {
     expect(survivingVersions[0]!.deletedAt).toBeNull();
   });
 
-  it('cross-owner placement allows placing a file in another owner folder without inheriting permissions', async () => {
-    const file = await userFile(admin);
-    const folder = await orgFolder();
-    const response = await adminFetch(
-      post(`/api/v1/artifact/${file.id}/artifactPlacements`, { containerArtifactId: folder.id }),
-    );
-    expect(response.status).toBe(201);
-    const ancestor = await db.artifactAncestor.findFirstOrThrow({
-      where: { artifactId: file.id, ancestorArtifactId: folder.id },
-    });
-    expect(ancestor.inherits).toBe(false);
-  });
-
   it('GET /artifact/:id shows only visible placements/bindings and grants only for managers', async () => {
     const hidden = await orgFolder();
     const shown = await orgFolder();

@@ -8,7 +8,7 @@ import { separatedKey } from '@inixiative/field-map';
 import { DbAction, HookTiming, registerDbHook } from '@template/db';
 import type { ResourceBinding } from '@template/db/generated/client/client';
 import { ResourceBindingSourceModel } from '@template/db/generated/client/enums';
-import { castArray, isPlainObject } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 import {
   type BoundArtifactCheck,
   validateBoundArtifacts,
@@ -19,7 +19,12 @@ import {
   validateTargetsNotDeleted,
 } from '#/hooks/resourceBinding/validateTargetAndCardinality';
 import { validateResourceBindingTypeAndSource } from '#/hooks/resourceBinding/validateTypeAndSource';
-import { CREATE_ACTIONS, rowsAfterWrite, WRITE_ACTIONS } from '#/hooks/shared/hookRows';
+import {
+  CREATE_ACTIONS,
+  rowsAfterWrite,
+  updateDataBeingWritten,
+  WRITE_ACTIONS,
+} from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import {
   isResourceBindingTargetMatchingOwner,
@@ -120,11 +125,8 @@ export const registerResourceBindingHook = () => {
         return;
       }
 
-      const args = (isPlainObject(options.args) ? options.args : {}) as Record<string, unknown>;
-      const writeData = (options.action === DbAction.upsert ? args.update : args.data) as
-        | Record<string, unknown>
-        | undefined;
-      if (!writeData || !isPlainObject(writeData) || !('deletedAt' in writeData)) return;
+      const writeData = updateDataBeingWritten(options);
+      if (!writeData || !('deletedAt' in writeData)) return;
 
       const previousRows = castArray(options.previous ?? []) as BindingWrite[];
       const revivingRows = rowsAfterWrite(options).filter(

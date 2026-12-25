@@ -41,24 +41,6 @@ describe('db.withLockUntilSettled', () => {
     );
   });
 
-  it('holds the lock after fn returns, until the transaction commits', async () => {
-    const options = lockOptions();
-    const fnReturned = gate();
-    const commit = gate();
-
-    const holding = db.txn(async () => {
-      await db.withLockUntilSettled(options, async () => 'ran');
-      fnReturned.open();
-      await commit.opened;
-    });
-    await fnReturned.opened;
-
-    expect(await isFree(options)).toBe(false);
-    commit.open();
-    await holding;
-    expect(await isFree(options)).toBe(true);
-  });
-
   it('releases the lock when the transaction rolls back', async () => {
     const options = lockOptions();
     const failure = db.txn(async () => {

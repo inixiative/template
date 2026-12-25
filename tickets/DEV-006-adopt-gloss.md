@@ -20,11 +20,10 @@ lines sit in about 460 files under `apps/` and `packages/`. Kingdom and Tribe ar
 
 Why: source should read as code. Explanation that an agent or a reader needs lives beside the code in
 a mirrored sidecar (`src/foo.ts` → `.gloss/src/foo.ts.md`, one `## symbol` section per declaration),
-dated against the symbol's history so stale notes show as stale. Zealot adopted it in ZLT-4395 for the
-same reason: rulings lived in review threads and agent memory, where the next agent couldn't see them.
+dated against the symbol's history so stale notes show as stale. Without it,
+rulings live in review threads and agent memory, where the next agent can't see them.
 
-This ticket is the template adoption, written from what Zealot's adoption took and what went wrong
-afterwards (ZLT-4530, ZLT-4610, ZLT-4617, ZLT-5945).
+This ticket is the template adoption, written around the known ways a gloss adoption goes wrong.
 
 ## The comment rule template keeps
 
@@ -33,9 +32,8 @@ directives (`biome-ignore`, `@ts-expect-error`, `@atlas` blocks, shebangs, …) 
 `// why:`. Everything else is harvested.
 
 **`// why:` stays, rare and short** (inixiative CLAUDE.md, Aron 2026-10-17): allowed only where the
-code can't make a constraint clear, one line, about 1% of comments; tooling never strips it. This
-differs from Zealot, whose ruling (#2305) forbids new `why:` lines. Template does not adopt that
-ruling. The gloss setup block in `CLAUDE.md` must say template's rule, not Zealot's.
+code can't make a constraint clear, one line, about 1% of comments; tooling never strips it.
+Template does not forbid new `why:` lines, and the gloss setup block in `CLAUDE.md` must say so.
 
 ## Scope
 
@@ -52,16 +50,16 @@ ruling. The gloss setup block in `CLAUDE.md` must say template's rule, not Zealo
 3. **Promote before harvesting.** Before the one-time harvest, read the comments in the security and
    correctness paths (auth middleware, permissions, encryption, webhooks, batch, request validation)
    and turn each load-bearing constraint into a one-line `// why:`. Filing test: if deleting the gloss
-   entry could change what correct behaviour looks like, it belongs in a `// why:`. Why: ZLT-4610's
-   harvest moved three security constraints out of `executeRequest.ts` (protocol-relative paths,
-   traversal checked on the resolved pathname, lowercased header merge), and the review only caught
-   the one file it read; the other 145 harvested files were never checked.
+   entry could change what correct behaviour looks like, it belongs in a `// why:`. Why: a
+   harvest can move security constraints out of a request executor (protocol-relative paths,
+   traversal checked on the resolved pathname, lowercased header merge), and a review of the harvest
+   only catches the files it reads. Across well over a hundred harvested files, most never get checked.
 4. **One-time harvest.** `bunx gloss harvest` across the repo in its own commit, nothing else in it, so
    the diff reviews as "comments moved" and lands in `.git-blame-ignore-revs`. Then `gloss lint` and
    `gloss check` both exit 0.
 5. **Pre-commit.** In `lefthook.yml`, after Biome: `bunx gloss harvest --staged` (`stage_fixed: true`),
    then `gloss lint` and `gloss check` on the staged source files, with a message pointing at
-   `bunx gloss fix <files>`. Why: ZLT-5945. In Zealot, Gloss failed 11% of CI runs and about half was
+   `bunx gloss fix <files>`. Why: checked only in CI, gloss failed 11% of runs and about half was
    inherited from other merges; checking at commit shows the failure in seconds on the branch that
    caused it.
 6. **The gate, in `bun run check`.** Template has no GitHub workflow; its gate is `bun run check`,
@@ -70,13 +68,13 @@ ruling. The gloss setup block in `CLAUDE.md` must say template's rule, not Zealo
    pass/fail layout:
    - `fail/plain-comment`: a narrative comment in a source file → the rule must exit non-zero.
    - `fail/dangling-dagger`: a `// gloss` dagger above a statement whose symbol was deleted, with its
-     orphaned section → must fail (ZLT-4617: #2170 deleted `MAX_REQUEST_BODY_BYTES` and left its
-     dagger, which reattached to a `.use(...)` call).
+     orphaned section → must fail (deleting a constant and leaving its dagger
+     lets the dagger reattach to the next statement, such as a `.use(...)` call).
    - `fail/section-without-dagger` and `pass/clean`.
-   Why: ZLT-4530. Zealot's Gloss job reported success on every run while running nothing:
-   `node_modules/.bin/gloss` is a symlink, the CLI's `invokedAsBin()` compared the unresolved path to
-   its own module path, `main()` never ran and the process exited 0. 82 violations reached main behind
-   a green check. Gloss now resolves both sides with `realpathSync` (`src/cli.ts`), but a gate with no
+   Why: a gloss job can report success on every run while running nothing.
+   `node_modules/.bin/gloss` is a symlink; when the CLI's `invokedAsBin()` compared the unresolved path
+   to its own module path, `main()` never ran, the process exited 0, and violations merged behind a
+   green check. Gloss now resolves both sides with `realpathSync` (`src/cli.ts`), but a gate with no
    negative test can go vacuous again on any version bump. The fail fixtures run on every `check`, so
    "clean" and "ran nothing" can no longer look the same.
 7. **Docs.** The CLAUDE.md gloss block (template's `why:` rule, "never delete a gloss section or a
@@ -94,7 +92,7 @@ ruling. The gloss setup block in `CLAUDE.md` must say template's rule, not Zealo
 
 DEV-005 hides gloss in PR review and lets a reviewer reveal a symbol's section before and after. In
 template it has nothing to read until this lands. Adoption makes `.gloss/` the bulk of many diffs
-(Zealot #3006: 102 of 332 files), which is the problem DEV-005 exists for; `.gitattributes` already
+(102 of 332 files in one large PR), which is the problem DEV-005 exists for; `.gitattributes` already
 folds `.gloss/**` on GitHub in the meantime. The `gloss diff <base>..<head>` primitive DEV-005 needs is
 not part of this ticket. The one-time harvest PR is the exception: review it as moved text, not with
 the reader.
@@ -112,9 +110,6 @@ the reader.
 
 ## Related
 
-- Zealot ZLT-4395 (adoption, Done), ZLT-4530 (vacuous gate), ZLT-4610 (harvest moved security
-  constraints; the CI comment credited the wrong fix), ZLT-4617 (dangling dagger after a deletion),
-  ZLT-5945 (lint gloss at commit; make the check required).
 - json-rules PR #7: an open, stale (August) gloss adoption on the library, "promote load-bearing
   constraints to `// why:`". Same steps; settle it in the same pass.
 - DEV-005 PR reader. FEAT-014 AI developer experience.

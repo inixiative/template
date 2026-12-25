@@ -50,7 +50,6 @@ const IntegrationFamilyOwnerSection = ({
     permissions.check(...permissionCheckTargetForTenantContext(context), 'manage');
 
   const setUp = useMutation({
-    throwOnError: false,
     mutationFn: () => owned.create({ body: { key, name: name.trim() } }),
     onSuccess: () => {
       setName('');

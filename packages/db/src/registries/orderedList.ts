@@ -5,7 +5,7 @@
  * @uses none
  */
 import { polymorphicAxis, sideKeyColumns } from '@template/db/registries/falsePolymorphism';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 export type OrderedListConfig = Record<string, string[]>;
 export type OrderedListRegistry = Record<string, OrderedListConfig>;

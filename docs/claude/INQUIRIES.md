@@ -25,7 +25,7 @@
 - [Response Schemas](#response-schemas)
 - [Permissions (ReBAC)](#permissions-rebac)
 - [Adding a New Service](#adding-a-new-service)
-  - [Status utilities (`validations/validateInquiryStatus.ts`)](#status-utilities-validationsvalidateinquirystatusts)
+  - [Status utilities (`apps/api/src/modules/inquiry/validations/validateInquiryStatus.ts`)](#status-utilities-appsapisrcmodulesinquiryvalidationsvalidateinquirystatusts)
   - [Create route permission pattern](#create-route-permission-pattern)
 - [Frontend](#frontend)
   - [Constants and utilities (`packages/ui/src/lib/inquiries/queryKeys.ts`)](#constants-and-utilities-packagesuisrclibinquiriesquerykeysts)
@@ -34,7 +34,7 @@
   - [UI Components](#ui-components)
     - [`InquirySourceControls`](#inquirysourcecontrols)
     - [`InquiryTargetControls`](#inquirytargetcontrols)
-    - [Per-type UI registry (`packages/ui/src/lib/inquiries/registry.ts`)](#per-type-ui-registry-packagesuisrclibinquiriesregistryts)
+    - [Per-type components (`packages/ui/src/lib/inquiries/inquiryTypeComponentsFor.ts`)](#per-type-components-packagesuisrclibinquiriesinquirytypecomponentsforts)
   - [Pages](#pages)
 
 <!-- toc:end -->
@@ -181,7 +181,7 @@ Each context exposes two list endpoints. Requires `manage` on the parent resourc
 
 **What a list holds.** Each owner's list holds what is addressed to it and to what it holds beneath it: an organization's holds the inquiries on the organization, its integrations, their tokens and its projects. It does not hold a space's or a member's; those are in the space's list and the member's own. The filter is `wherePolymorphicSideIsOneOf('Inquiry', '<side>Model', [{ ownerKeys: owner }])` (`packages/db/src/registries/wherePolymorphicSideIsOneOf.ts`): one flat filter on the side's own columns, because each row carries the owner keys of what it names. The owner is given by the models it is keyed on (`OwnerKeys`) with null for "holds none": `{ Organization: id, Space: null, User: null }` is the organization alone.
 
-**Carried keys.** An inquiry whose side names an Integration, Token or Project also carries that record's owner keys on the same side (`targetTokenId` plus `targetIntegrationId` and `targetOrganizationId`), written by the carried-owner-keys hook ([DATABASE.md](DATABASE.md#carried-owner-keys)). So the row itself says whose it is, for attribution, audit and events. `inquiryCarriedOwnerKeys.test.ts` checks each owner's list holds its own and what it holds beneath it, and nothing a member or space holds. A space's inquiries carry its organization in a composite key, so a transfer re-keys them and the ones addressed to what the space holds.
+**Ancestor owner keys.** An inquiry whose side names an Integration, Token or Project also receives that record's owner keys on the same side (`targetTokenId` plus `targetIntegrationId` and `targetOrganizationId`), injected by the ancestor-owner-keys hook ([DATABASE.md](DATABASE.md#ancestor-owner-keys)). So the row itself says whose it is, for attribution, audit and events. `inquiryAncestorOwnerKeys.test.ts` checks each owner's list holds its own and what it holds beneath it, and nothing a member or space holds. A space's inquiries carry its organization in a composite key, so a transfer re-keys them and the ones addressed to what the space holds.
 
 ### Admin
 
@@ -216,14 +216,14 @@ The type's declared `sources` (`INQUIRY_TYPES` in `packages/permissions/src/reba
 - `targetModel: OrganizationUser` → `targetOrganizationId` + `targetUserId` (the membership must exist)
 - `targetModel: SpaceUser` → `targetSpaceId` + `targetUserId` (the membership must exist; its organization fills `targetOrganizationId`)
 - `targetModel: admin` → no FK, just sets the model
-- `targetModel: Token` → `targetTokenId`; `targetModel: Integration` → `targetIntegrationId` (the row must exist; its owner keys are carried, never taken from the body)
+- `targetModel: Token` → `targetTokenId`; `targetModel: Integration` → `targetIntegrationId` (the row must exist; its ancestor owner keys are injected, never taken from the body)
 - `targetModel: Project` → 422; a request body cannot name it, only a service that holds the party
 
 Slug-based lookups are useful when callers know human-readable identifiers rather than UUIDs.
 
 ## Service Architecture
 
-Every inquiry type maps to a service registered in `services/index.ts`.
+Every inquiry type maps to a service registered in `apps/api/src/modules/inquiry/services/index.ts`.
 
 ```typescript
 type InquiryService<TContent, TResolution, TResolutionInput = TResolution> = {
@@ -318,12 +318,12 @@ No service defines `autoResolve` — no type currently resolves automatically.
 
 ### Asking to change a record's entitlements
 
-`changeEntitlements` is addressed to the record whose entitlements change (a Token or an Integration), never to its owner: whoever administers the record answers it (a person, never a token), and it shows in that record's owner's list through the carried keys. Someone who can read the record asks from their own inbox (`POST /api/v1/me/inquiries` with `targetModel` and `targetTokenId` or `targetIntegrationId`); a stranger is refused, so nobody probes ids or is shown another tenant's token and its owner. One open request per asker and record (`unique: 'targeted'`).
+`changeEntitlements` is addressed to the record whose entitlements change (a Token or an Integration), never to its owner: whoever administers the record answers it (a person, never a token), and it shows in that record's owner's list through the ancestor owner keys. Someone who can read the record asks from their own inbox (`POST /api/v1/me/inquiries` with `targetModel` and `targetTokenId` or `targetIntegrationId`); a stranger is refused, so nobody probes ids or is shown another tenant's token and its owner. One open request per asker and record (`unique: 'targeted'`).
 
 - **The request** is `{ add, remove }`: `add` is entitlement entries in the shape the direct add route takes, `remove` is row ids.
 - **The response** is the approver's own `{ add, remove }`, narrower or wider than asked. An approval with neither is refused (422, in `handleApprove`): to give nothing, deny. A denial needs neither.
-- **Approving is issuing.** `handleApprove` runs the checks the record's own add and remove routes run (`validateTokenWrite` and `validateDelegateRole`, or `validateIntegrationRole`) and then the one writer, `changeEntitlements`, with the approver as writer. An approver who could not grant an added entry directly gets the writer's 403 (a removal needs only administering the record); the resolve transaction rolls back, nothing is written and the inquiry stays open (Aron, 2026-11-16: "The grantor and the person who approves the inquiry need to have access to approve that level… Otherwise, it should error and stay open").
-- **The request is checked when asked.** The service's `validate` runs the writer's own entry check (`entitlementProblem`) on each `add` entry, so a request the writer would refuse (a negated `where`, a malformed anchor) is refused at create and update with 422, not at approval.
+- **Approving is issuing.** Who may approve at all is the `resolve` level, which stands where the record's own routes declare their permission. `handleApprove` then runs the add checks those routes run (`validateTokenWrite` and `validateDelegateRole`, or `validateIntegrationRole`) and the one writer, `changeEntitlements`, with the approver as writer. An approver who could not grant an added entry directly gets the writer's 403 (a removal needs only the `resolve` level); the resolve transaction rolls back, nothing is written and the inquiry stays open (Aron, 2026-11-16: "The grantor and the person who approves the inquiry need to have access to approve that level… Otherwise, it should error and stay open").
+- **The request is checked when asked.** The service's `validate` runs the writer's own entry check (`entitlementProblem`) on each `add` entry, so a request the writer would refuse (a `where` that can hold on a missing value, a malformed anchor) is refused at create and update with 422, not at approval.
 - **A removed row leaves open requests.** When an entitlement row is soft-deleted, every open `changeEntitlements` request to the same holder drops that id from its `remove`, as its own audited update; a request left with nothing to add or remove is canceled (`apps/api/src/hooks/entitlementChangeRequests/hook.ts`). The request being approved is left as it was asked (it is the resolve's `sourceInquiryId`). A deleted holder cancels its open requests through the cascade (see *Data Model*).
 - Member rows also hold entitlements but are not targets yet: an inquiry addressed to a member is the member's to read, and a member does not administer their own row, so nobody who could answer would see it.
 
@@ -347,6 +347,7 @@ No row keyed to the space keeps the old org's membership, so reviving a membersh
 | `createSpace` | Organization `own` | The platform (superadmin) |
 | `updateSpace` | Space `own` (a space owner, or an org owner through `space.own → org.own`) | The platform (superadmin) |
 | `transferSpace` | Space: `own` on the space's organization (`{ rel: 'sourceSpace.organization', action: 'own' }`) | Organization `own` |
+| `changeEntitlements` | User `operate` plus `read` on the target record (`targetToken` when `targetModel = Token`, `targetIntegration` when `targetModel = Integration`) | Token `delete` (user actor) or Integration `manage` (user actor) |
 
 `updateSpace` and `transferSpace` differ intentionally. `updateSpace` asks `own` on the space, which an org owner also holds. `transferSpace` is a rule with a dot-path `rel` to the space's organization, so the check is `own` on the organization itself: a space owner alone cannot transfer it.
 
@@ -362,7 +363,7 @@ Responses that return inquiry records use `InquiryItem`. Cancellation returns 20
 | `send` | The source party's declared `send` level for that type (table above) |
 | `resolve` | The target party's declared `resolve` level for that type; a platform (`admin`) target has no relation, so only a superadmin resolves it |
 
-Reading is by ownership channel because carried keys put the organization on every row beneath it. An organization's managers see what is the organization's, including its own integrations and tokens; a member's own integration is the member's, and a space's inquiries are the space's (Aron, 2026-11-16). Seeing is not resolving: `resolve` stays the per-type level. An inquiry entitlement by a tenant path (`targetOrganization`) admits every kind that carries the key, so a grant kept to the tenant's own channel says so in its `where` (`targetSpaceId` and `targetUserId` equal null); without it the granter must be able to read every kind the path reaches.
+Reading is by ownership channel because ancestor owner keys put the organization on every row beneath it. An organization's managers see what is the organization's, including its own integrations and tokens; a member's own integration is the member's, and a space's inquiries are the space's (Aron, 2026-11-16). Seeing is not resolving: `resolve` stays the per-type level. An inquiry entitlement by a tenant path (`targetOrganization`) admits every kind that carries the key, so a grant kept to the tenant's own channel says so in its `where` (`targetSpaceId` and `targetUserId` equal null); without it the granter must be able to read every kind the path reaches.
 
 `db:Inquiry` is the `inquiryResourcePermission` object built by `inquiryResourcePermissionFromParties(INQUIRY_TYPES)` and imported into the schema: each send and resolve branch is gated on the type and on the party model, then asks the declared action on the relation named for the side and model (`sourceOrganization`, `targetUser`). A level is an action of that model's own resource (a test checks it exists), or a plain rebac rule (`rel`, `any`, `all`, `rule`) used as written, for a case one action cannot say: an invite's role, a dot-path to a related model.
 
@@ -380,11 +381,12 @@ Reading is by ownership channel because carried keys put the organization on eve
 7. Add `validate(inquiry, content: TContent)` for pre-create/pre-update business-rule checks (slug collisions, membership checks, etc.)
 8. Set `defaultExpirationDays` if the inquiry should auto-expire (e.g. `30` for invitations). Drives `computeExpiresAt` on send and changesRequested. Omit for no expiry.
 9. Set `unique: 'targeted'` (one per source+target+type) or `unique: 'untargeted'` (one per source+type regardless of target) if uniqueness should be enforced — automatic
-10. Register in `services/index.ts`
+10. Register in `apps/api/src/modules/inquiry/services/index.ts`
 11. Add the new type to `InquiryType` enum in `packages/db/prisma/schema/inquiry.prisma`
 12. Run `bun run db:generate` in `packages/db/`
+13. Add the type to `INQUIRY_TYPE_LABELS` and `packages/ui/src/lib/inquiries/inquiryTypeComponentsFor.ts` (both fail to compile without it)
 
-### Status utilities (`validations/validateInquiryStatus.ts`)
+### Status utilities (`apps/api/src/modules/inquiry/validations/validateInquiryStatus.ts`)
 
 | Export | Used in | Meaning |
 |--------|---------|---------|
@@ -397,14 +399,18 @@ Reading is by ownership channel because carried keys put the organization on eve
 
 ### Create route permission pattern
 
-Create routes declare a base `permission` on the owner. The inquiry's own rule is checked inside the controller via ReBAC after synthesizing the inquiry partial:
+Create routes declare a base `permission` on the owner. The inquiry's own rule is checked in `createInquiry` on the inquiry's pseudo record via `validatePseudoRecordsPermission`, which injects ancestor owner keys across every axis before hydrating and checking `'send'`:
 
 ```typescript
-const partial = await hydrate('inquiry', { id: '', type, content, ...source, ...target });
-if (!check(permix, 'inquiry', partial, 'send')) throw makeError({ status: 403, ... });
+await validatePseudoRecordsPermission(
+  c,
+  'inquiry',
+  [{ id: '', type: body.type, content, ...source, ...target }],
+  'send',
+);
 ```
 
-This allows per-type permission rules (e.g. `inviteOrganizationUser` with a high role requires `own`, not just `manage`) without redundant middleware.
+This allows per-type permission rules (e.g. `inviteOrganizationUser` with a high role requires `own`, not just `manage`) and ancestor-owner rules (e.g. `targetOrganizationId` on an integration- or token-addressed inquiry) without redundant middleware.
 
 ## Frontend
 
@@ -471,7 +477,7 @@ Fields on the inquiry take precedence over context, including explicit `null` va
 ```
 
 Renders Edit / Send / Cancel buttons for the source side. Buttons are conditionally shown based on `isInquiryClosedOrExpired` and status:
-- **Edit** — visible when not terminal and the type registers a `source.compose` component (opens it)
+- **Edit** — visible when not terminal and the type has a `source.compose` component (opens it)
 - **Send** — visible when status is `draft` or `changesRequested`
 - **Cancel** — visible when not terminal and status is `sent` or `draft`
 
@@ -484,11 +490,11 @@ All buttons are disabled when `useCanActOnInquiry(inquiry, 'send', 'source')` is
 <InquiryTargetControls inquiry={InquiryItem} size? />
 ```
 
-Renders Approve and Decline. A registered review replaces quick approval unless the type allows `canApproveWithoutReview` (an optional transfer slug). Permission requests send the complete selected rows and removal IDs with the version shown in the dialog. To grant nothing, decline. Visible when not terminal and status is `sent` or `changesRequested`. Disabled when `useCanActOnInquiry(inquiry, 'resolve', 'target')` is false.
+Renders Approve and Decline. A type's review replaces quick approval unless the type allows `canApproveWithoutReview` (an optional transfer slug). Permission requests send the complete selected rows and removal IDs with the version shown in the dialog. To grant nothing, decline. Visible when not terminal and status is `sent` or `changesRequested`. Disabled when `useCanActOnInquiry(inquiry, 'resolve', 'target')` is false.
 
-#### Per-type UI registry (`packages/ui/src/lib/inquiries/registry.ts`)
+#### Per-type components (`packages/ui/src/lib/inquiries/inquiryTypeComponentsFor.ts`)
 
-`registerInquiryType(type, { label, source?, target? })` registers a type's components: `source.summary` / `detail` / `compose` and `target.summary` / `detail` / `review`. Registrations live in `lib/inquiries/registrations/<type>.tsx`; list pages and the controls read them through `inquiryTypeComponentsFor(type)`.
+`typeComponents/<type>.tsx` exports a type's `{ label, source?, target? }`: `source.summary` / `detail` / `compose` and `target.summary` / `detail` / `review`. `inquiryTypeComponentsFor.ts` lists every `InquiryType`, so a new type does not compile until it has an entry; `undefined` means the generic rows and buttons. List pages and the controls read them through `inquiryTypeComponentsFor(type)`.
 
 ### Pages
 

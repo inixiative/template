@@ -93,6 +93,8 @@ console.log(data.summary.status); // 'success' | 'partialSuccess' | 'failed'
 console.log(data.batch);           // Array of round results
 ```
 
+A request's own `headers` replace the shared ones, whatever the case of either name. Every request is sent as JSON.
+
 **Response Structure:**
 ```typescript
 {
@@ -247,7 +249,7 @@ Reference values from previous round results using `<<roundIndex.requestIndex.pa
 
 - `roundIndex`: Which round (0-based)
 - `requestIndex`: Which request within that round (0-based)
-- `fieldPath`: Dot-notation path into that request's result (`{ status, body }`), so `body.data.id` reads the response body (`modules/batch/services/interpolation.ts`)
+- `fieldPath`: Dot-notation path into that request's result (`{ status, body }`), so `body.data.id` reads the response body (`apps/api/src/modules/batch/services/interpolation.ts`)
 
 ### Examples
 
@@ -407,7 +409,7 @@ Only relative paths are allowed.
 
 ### Routes That Cannot Batch
 
-A route whose effect a batch transaction cannot roll back (a signed JWT, a password, a 2FA mutation) declares `forbid: { batch: true }` in its route args; `toOpenApi` emits `'x-forbid-batch': true` as an OpenAPI operation extension and `makeForbidMiddleware` also rejects batch sub-requests at runtime. `assertBatchable` (`modules/batch/services/assertBatchable.ts`) scans every request of every round against the app's OpenAPI registry before anything runs, and one match refuses the whole batch with a 400. An interpolated segment (`<<0.0.body.id>>`) is resolved only when its round runs, so it counts as matching any route below it. Today: `POST /api/v1/batch/execute`, `POST /api/v1/me/changePassword`, `POST /api/v1/me/rotateJwts`, `POST /api/v1/me/redact`, all `POST /api/v1/me/twoFactor/*` mutations, `POST /api/admin/user/{id}/resetTwoFactor`, and every Better Auth endpoint (`/api/auth/*`, any method), which signs, revokes and resets credentials outside the registry.
+A route whose effect a batch transaction cannot roll back (a signed JWT, a password, a 2FA mutation) declares `forbid: { batch: true }` in its route args; `toOpenApi` emits `'x-forbid-batch': true` as an OpenAPI operation extension and `makeForbidMiddleware` also rejects batch sub-requests at runtime. `assertBatchable` (`apps/api/src/modules/batch/services/assertBatchable.ts`) scans every request of every round against the app's OpenAPI registry before anything runs, and one match refuses the whole batch with a 400. An interpolated segment (`<<0.0.body.id>>`) is resolved only when its round runs, so it counts as matching any route below it. Today: `POST /api/v1/batch/execute`, `POST /api/v1/me/changePassword`, `POST /api/v1/me/rotateJwts`, `POST /api/v1/me/redact`, all `POST /api/v1/me/twoFactor/*` mutations, `POST /api/admin/user/{id}/resetTwoFactor`, and every Better Auth endpoint (`/api/auth/*`, any method), which signs, revokes and resets credentials outside the registry.
 
 ### Limits
 
@@ -564,20 +566,17 @@ transaction a sibling had open.
 
 ## Testing
 
-Comprehensive test suite covering all strategies and edge cases.
-
-**File:** `apps/api/src/modules/batch/tests/batchExecute.test.ts`
-
-**Coverage:**
-- Basic functionality (5 tests)
-- Strategy behavior (8 tests)
-- Security validations (7 tests)
-- **Total:** 21 tests, 82 expect() calls
+- `apps/api/src/modules/batch/tests/batchExecute.test.ts`: request execution, strategies, security validations and limits
+- `apps/api/src/modules/batch/tests/batchOwnerLock.test.ts`: commit and rollback of the transaction strategies, under the owner lock
+- `apps/api/src/modules/batch/tests/batchTokenReach.test.ts`: a token stays inside its credential in later rounds, and loses what a round took from it
+- `apps/api/src/modules/batch/tests/batchTransactionCache.test.ts`: permission changes read inside one transaction, and none left behind by a rollback
+- `apps/api/src/modules/batch/services/assertBatchable.test.ts`: routes a batch refuses, references in the path included
+- `apps/api/src/modules/batch/services/interpolation.test.ts`: references to earlier rounds in paths, headers and bodies
 
 **Run tests:**
 ```bash
 cd apps/api
-bun test src/modules/batch/tests/batchExecute.test.ts
+bun run test src/modules/batch/tests/batchExecute.test.ts
 ```
 
 ---

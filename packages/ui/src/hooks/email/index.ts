@@ -1,8 +1,8 @@
 export {
-  type EmailRuleSurface,
-  emailRuleSurfaceQueryKey,
-  useEmailRuleSurface,
-} from './useEmailRuleSurface';
+  type EmailTemplateLens,
+  emailLensQueryKey,
+  useEmailLens,
+} from './useEmailLens';
 export {
   type EmailScopeFrame,
   type EmailVariableRow,

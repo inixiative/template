@@ -5,7 +5,6 @@
 **Priority**: Medium
 **Created**: 2026-10-13
 **Updated**: 2026-10-13
-**Related**: ZLT-5618 (Zealot mirror)
 
 ---
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import { check } from '@inixiative/json-rules';
 import {
-  carriedOwnerKeyColumns,
+  ancestorOwnerKeyColumns,
   type ModelName,
   PolymorphismRegistry,
   polymorphicSchema,
   toModelName,
 } from '@template/db';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import { polymorphismRules } from '#/hooks/falsePolymorphism/toRules';
 
 const id = '019a0000-0000-7000-8000-000000000001';
@@ -34,7 +34,7 @@ describe('polymorphicSchema matches the write rule', () => {
         expect({ value, ...verdicts(row) }).toEqual({ value, schema: true, rule: true });
 
         for (const fk of required) {
-          const without = omit(row, fk);
+          const without = omit(row, [fk]);
           expect({ value, fk, ...verdicts(without) }).toEqual({
             value,
             fk,
@@ -42,13 +42,13 @@ describe('polymorphicSchema matches the write rule', () => {
             rule: false,
           });
         }
-        const carried = carriedOwnerKeyColumns(modelName, axis, value);
+        const ancestorKeys = ancestorOwnerKeyColumns(modelName, axis, value);
         for (const fk of columns.filter((column) => !required.includes(column))) {
           expect({ value, fk, ...verdicts({ ...row, [fk]: id }) }).toEqual({
             value,
             fk,
             schema: false,
-            rule: carried.includes(fk),
+            rule: ancestorKeys.includes(fk),
           });
         }
       }

@@ -7,12 +7,12 @@ import {
   RuleReferenceTargetModel,
 } from '@template/db/generated/client/enums';
 import { isRowIdSource } from '@template/db/utils/ruleReferences';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
+import { emailTemplateRegistry } from '@template/email/registry/emailTemplateRegistry';
 import type { EmailOwnerRef } from '@template/email/render';
 import { emailSlotLenses } from '@template/email/rules';
 import type { RuleLens } from '@template/shared/rules';
 import type { RULE_REFERENCE_SURFACES } from '#/hooks/ruleReference/surfaces';
-import { emailLensFor } from '#/lib/email/emailLensFor';
-import { emailTemplateRegistry } from '#/lib/email/emailTemplateRegistry';
 import { entitlementWhereLens } from '#/lib/permissions/entitlementWhereLens';
 import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 

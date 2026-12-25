@@ -32,7 +32,7 @@ import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { tokenContextQueries } from '@template/ui/lib/tokenContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 type Token = OrganizationReadManyTokensResponse['data'][number];
 type CreatedToken = Token & { key: string };
@@ -56,6 +56,7 @@ const TokenSection = ({
     sectionKey === 'member' ? 'create-token-member' : 'create-token',
   );
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
   const tokenQueries = tokenContextQueries(context, ownership);
 
   const { data, isLoading } = useQuery({
@@ -145,13 +146,17 @@ const TokenSection = ({
   const handleCreate = (body: Pick<MeCreateTokenData['body'], 'name' | 'role' | 'expiresAt'>) => {
     createMutation.mutate(
       { body },
-      { onSuccess: (response) => setRevealedKey(response.data?.key ?? null) },
+      {
+        onSuccess: (response) => {
+          setRevealedKey(response.data?.key ?? null);
+          setIsModalOpen(false);
+        },
+      },
     );
-    setIsModalOpen(false);
   };
 
   const createButton = (
-    <Button onClick={() => setIsModalOpen(true)}>
+    <Button ref={createButtonRef} onClick={() => setIsModalOpen(true)}>
       <Icon icon="lucide:plus" className="h-4 w-4 mr-2" />
       Create token
     </Button>
@@ -192,17 +197,20 @@ const TokenSection = ({
         </div>
       )}
 
-      <CreateTokenModal
-        isOpen={isModalOpen && !revealedKey}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreate}
-      />
+      {isModalOpen && !revealedKey && (
+        <CreateTokenModal
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreate}
+          isSaving={createMutation.isPending}
+        />
+      )}
 
       <SecretRevealModal
         secret={revealedKey}
         title="Your new API token"
         label="API token"
         onDismiss={() => setRevealedKey(null)}
+        finalFocus={createButtonRef}
       />
     </>
   );

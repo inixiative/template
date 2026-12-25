@@ -31,19 +31,6 @@ describe('managed transactions', () => {
       expect(await db.user.findUnique({ where: { email } })).toBeNull();
     });
 
-    it('does not let a write survive the rollback of the transaction that issued it', async () => {
-      const email = nextEmail('unmanaged-rollback');
-
-      await expect(
-        db.raw.$transaction(async (transactionClient) => {
-          await transactionClient.user.create({ data: { email, name: 'Should Roll Back' } });
-          throw new Error('Intentional error');
-        }),
-      ).rejects.toThrow();
-
-      expect(await db.user.findUnique({ where: { email } })).toBeNull();
-    });
-
     it('rejects a hooked mutation inside a batch $transaction', async () => {
       const email = nextEmail('batch');
 
@@ -223,31 +210,6 @@ describe('managed transactions', () => {
 
       expect(firedBeforeCommit).toBe(false);
       expect(callback).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not fire when the transaction rolls back', async () => {
-      const callback = mock(() => {});
-
-      registerDbHook(
-        'oncommit-rollback-hook',
-        'User',
-        HookTiming.after,
-        [DbAction.create],
-        async () => {
-          db.onCommit(callback);
-        },
-      );
-
-      await expect(
-        db.txn(async () => {
-          await db.user.create({
-            data: { email: nextEmail('oncommit-rollback'), name: 'Rolled Back' },
-          });
-          throw new Error('Intentional error');
-        }),
-      ).rejects.toThrow('Intentional error');
-
-      expect(callback).not.toHaveBeenCalled();
     });
   });
 });

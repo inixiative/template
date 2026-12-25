@@ -13,9 +13,15 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { buildUser } from '@template/db/test';
-import { contactInfoQueryKey, organizationReadAuthProviderQueryKey } from '@template/sdk';
+import {
+  type AuthProviderReadManyResponse,
+  contactInfoQueryKey,
+  organizationReadAuthProviderQueryKey,
+} from '@template/sdk';
+import { HTTP_ERROR_MAP } from '@template/shared/errors';
 import { SignUpForm } from '@template/ui/components/auth/SignUpForm';
 import { UserMenu } from '@template/ui/components/layout/UserMenu';
+import { createAuthGuards } from '@template/ui/guards/authGuard';
 import {
   clearToken,
   fetchStoredTokenAndClearIfExpired,
@@ -27,6 +33,7 @@ import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData';
 import type { ApiWebsocket } from '@template/ui/lib/ws/createApiWebsocket';
 import { useAppStore } from '@template/ui/store';
 import { createTestStore } from '@template/ui/test';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
 const method: EmailAuthMethod = {
@@ -210,10 +217,51 @@ test('logout drops the JWT locally and calls no server', async () => {
   expect(store.getState().tenant.context).toEqual({ type: 'public' });
 });
 
+test.each([
+  429, 500, 503,
+] as const)('a %i from /me on page load keeps the user signed in, and the next page load retries', async (status) => {
+  const { entity } = await buildUser({ emailVerified: true });
+  const user = entity.__serialize();
+  const { redirectToLoginUnlessAuthenticated } = createAuthGuards(() => store.getState());
+  const { label } = HTTP_ERROR_MAP[status];
+  setToken(token, new Date(Date.now() + 60_000));
+
+  respond = () => Response.json({ error: label }, { status });
+  await expect(redirectToLoginUnlessAuthenticated()).rejects.toEqual({ error: label });
+  expect(fetchStoredTokenAndClearIfExpired()).toBe(token);
+
+  respond = () =>
+    Response.json({
+      data: { ...user, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
+    });
+  await redirectToLoginUnlessAuthenticated();
+  expect(store.getState().auth.user?.id).toBe(user.id);
+});
+
+test('an unreachable API on page load keeps the user signed in', async () => {
+  setToken(token, new Date(Date.now() + 60_000));
+  respond = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  await expect(store.getState().auth.initialize()).rejects.toThrow('Failed to fetch');
+  expect(fetchStoredTokenAndClearIfExpired()).toBe(token);
+});
+
+test('a 401 from /me on page load signs the user out and sends them to login', async () => {
+  const { redirectToLoginUnlessAuthenticated } = createAuthGuards(() => store.getState());
+  setToken(token, new Date(Date.now() + 60_000));
+  respond = () => Response.json({ error: HTTP_ERROR_MAP[401].label }, { status: 401 });
+  await expect(redirectToLoginUnlessAuthenticated()).rejects.toMatchObject({
+    options: { to: '/login' },
+  });
+  expect(fetchStoredTokenAndClearIfExpired()).toBeNull();
+});
+
 test('pending signup offers login and lets the user retry a failed verification request', async () => {
   const bodies: unknown[] = [];
   respond = (path, body) => {
-    if (path === '/api/v1/authProvider') return Response.json({ data: [] });
+    if (path === '/api/v1/authProvider')
+      return jsonResponse<AuthProviderReadManyResponse>({ data: [] });
     bodies.push(JSON.parse(String(body)));
     if (path === '/api/auth/sign-up/email')
       return Response.json({ token: null, user: { emailVerified: false } });
@@ -243,7 +291,7 @@ test('pending signup offers login and lets the user retry a failed verification 
     fireEvent.change(view.getByLabelText('Name'), { target: { value: method.name } });
     fireEvent.change(view.getByLabelText('Email'), { target: { value: method.email } });
     fireEvent.change(view.getByLabelText('Password'), { target: { value: method.password } });
-    fireEvent.submit(view.getByRole('button', { name: 'Create account' }).closest('form')!);
+    fireEvent.click(view.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(view.getByRole('status').textContent).toContain(method.email));
     expect(view.getByText('Check your email')).toBeDefined();
     expect(view.getByRole('status').textContent).toContain('already verified');
@@ -262,6 +310,7 @@ test('pending signup offers login and lets the user retry a failed verification 
     fireEvent.click(view.getByRole('button', { name: 'Back to log in' }));
     expect(login).toHaveBeenCalledTimes(1);
   } finally {
+    view.unmount();
     client.clear();
   }
 });

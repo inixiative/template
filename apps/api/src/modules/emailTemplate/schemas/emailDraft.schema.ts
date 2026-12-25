@@ -1,0 +1,21 @@
+/**
+ * @atlas
+ * @kind schema
+ * @partOf feature:email
+ * @uses none
+ */
+import { z } from '@hono/zod-openapi';
+import { EmailTemplateScalarInputSchema } from '@template/db';
+
+export const emailDraftBodySchema = EmailTemplateScalarInputSchema.pick({
+  slug: true,
+  locale: true,
+  kind: true,
+  mjml: true,
+  subject: true,
+})
+  .partial({ slug: true, kind: true, subject: true })
+  .extend({
+    locale: z.string().default('en'),
+  })
+  .openapi('EmailDraftBody');

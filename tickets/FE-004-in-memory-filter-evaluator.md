@@ -14,13 +14,13 @@ A client-side filter that evaluates the **same rule language** the server uses, 
 
 The lens is **endpoint-derived, not model-derived**: the same Prisma model has different views per endpoint (`InquiryItem` vs `InquiryReceivedItem` vs `InquirySentItem`), so "the Reward lens" is not a real thing on the client — the response component is. `lensFromOperation(operationId)` walks the OpenAPI spec (`operationId → 200 → data envelope → $ref`), so the lens covers every endpoint (only 3 of 61 have importable `schemas.gen` components; the rest exist only inline in the spec) and names itself after the response component. Two endpoints share a filter vocabulary exactly when they share a response shape.
 
-> Superseded sketches: (1) the original `applyFilters`/`matchesOperator` design — a second predicate evaluator with an operator-parity table kept in lockstep with `buildWhereClause`; exactly the drift this ticket exists to kill. (2) `lensFromSchema(schema, { model: 'Reward' })` — caller-named model identity; misrepresents an endpoint-shaped projection as the Prisma model and can't reach the 58 endpoints with no named component.
+> Superseded sketches: (1) the original `applyFilters`/`matchesOperator` design — a second predicate evaluator with an operator-parity table kept in lockstep with `searchToPrismaWhere`; exactly the drift this ticket exists to kill. (2) `lensFromSchema(schema, { model: 'Reward' })` — caller-named model identity; misrepresents an endpoint-shaped projection as the Prisma model and can't reach the 58 endpoints with no named component.
 
 ## Motivation
 
-Surfaces that have already loaded a full result set sometimes need a display-only narrowing the server can't make for them — e.g. a single endpoint feeding two surfaces with different display needs (a carousel showing only earned/featured rows vs. a full tab), or a sort/segment toggle that's purely presentational. Today each surface hand-rolls a bespoke `filterX` util that re-encodes row predicates in a different shape than the server's, so the two drift.
+Surfaces that have already loaded a full result set sometimes need a display-only narrowing the server can't make for them — e.g. a single endpoint feeding two surfaces with different display needs (a carousel showing only featured rows vs. a full tab), or a sort/segment toggle that's purely presentational. Today each surface hand-rolls a bespoke `filterX` util that re-encodes row predicates in a different shape than the server's, so the two drift.
 
-> **Motivating case (Zealot):** `filterRewardsForCarousel` + a client sort on the rewards list (PR userevidence/Zealot-Monorepo#1546). The endpoint is paginated and server-owns visibility/scope/sold-out/order; the carousel still needs a display-only "earned level rewards only" narrowing for tier-status programs. That narrowing should be a json-rules rule the client runs in memory, not a parallel util.
+> **Motivating case:** a carousel filter util + a client sort on a product list. The endpoint is paginated and server-owns visibility/scope/availability/order; the carousel still needs a display-only "featured only" narrowing. That narrowing should be a json-rules rule the client runs in memory, not a parallel util.
 
 ## Scope decision: rules-builder surface, not a facet bar
 

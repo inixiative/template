@@ -8,7 +8,7 @@ import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import { providerAuthenticatesThroughIntegrationFamily } from '@inixiative/integrations/catalog/providerAuthenticatesThroughIntegrationFamily';
 import { db, polymorphicKeyColumns } from '@template/db';
 import type { Integration, IntegrationFamily } from '@template/db/generated/client/client';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { fetchFreeIntegrationFamilyName } from '#/modules/integrationFamily/services/fetchFreeIntegrationFamilyName';
 
@@ -26,7 +26,7 @@ export const findOrCreateIntegrationFamilyIdToJoin = async (
 
   const owner = {
     key,
-    ...pick(integration, [
+    ...pick(integration as Record<string, unknown>, [
       'ownerModel',
       ...polymorphicKeyColumns('IntegrationFamily', 'ownerModel', integration.ownerModel),
     ]),

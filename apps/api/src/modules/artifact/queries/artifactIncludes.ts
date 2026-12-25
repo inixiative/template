@@ -6,6 +6,7 @@
  */
 import type { Prisma } from '@template/db';
 import { FileVersionStatus } from '@template/db/generated/client/enums';
+import { ARTIFACT_OWNER_SELECT } from '#/modules/artifact/services/artifactOwner';
 
 export const includeArtifactDetail = {
   artifactPlacementsAsArtifact: {
@@ -25,14 +26,7 @@ export const includeArtifactDetail = {
           artifactPlacementsAsArtifact: {
             select: {
               id: true,
-              containerArtifact: {
-                select: {
-                  ownerModel: true,
-                  userId: true,
-                  organizationId: true,
-                  spaceId: true,
-                },
-              },
+              containerArtifact: { select: ARTIFACT_OWNER_SELECT },
             },
           },
         },

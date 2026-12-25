@@ -4,9 +4,9 @@
  * @partOf feature:segment
  * @uses infrastructure:prisma
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import type { Segment } from '@template/db/generated/client/client';
 import { SegmentType } from '@template/db/generated/client/enums';
-import { isEqual } from 'lodash-es';
 import {
   applyMembershipDiff,
   type MembershipDiff,
@@ -23,7 +23,7 @@ export const segmentNeedsReconcile = (segment: Segment, previous?: Segment): boo
   if (!isReconcilable(segment)) return false;
   if (!previous) return true;
   return (
-    !isEqual(previous.conditions, segment.conditions) ||
+    !isEqualValue(previous.conditions, segment.conditions) ||
     (segment.type === SegmentType.dynamic && previous.type !== segment.type)
   );
 };

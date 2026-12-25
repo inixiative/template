@@ -12,7 +12,7 @@ import {
 } from '@template/email/render/evaluateTemplate';
 import type { SystemTokenName } from '@template/email/render/systemTokens';
 import { type EmailLens, narrowVariables } from '@template/email/rules/emailLens';
-import { escape as escapeHtml } from 'lodash-es';
+import { escape as escapeHtml } from 'es-toolkit';
 
 export type Variables = Partial<Record<ScopeRoot, Record<string, unknown>>>;
 

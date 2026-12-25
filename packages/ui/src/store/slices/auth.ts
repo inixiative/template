@@ -7,6 +7,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { TwoFactorAction } from '@template/shared/auth/twoFactor';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
+import { isSessionRefusedError } from '@template/ui/lib/auth/isSessionRefusedError';
 import { requestPasswordReset } from '@template/ui/lib/auth/requestPasswordReset';
 import { resetPassword } from '@template/ui/lib/auth/resetPassword';
 import { signIn as signInFn } from '@template/ui/lib/auth/signIn';
@@ -87,17 +88,16 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
       initialize: async () => {
         if (get().auth.isInitialized) return;
 
-        try {
-          if (fetchStoredTokenAndClearIfExpired()) {
+        if (fetchStoredTokenAndClearIfExpired()) {
+          try {
             await fetchAndHydrateMe(set, get);
             syncWsAuth();
+          } catch (error) {
+            if (!isSessionRefusedError(error)) throw error;
+            await get().auth.logout();
           }
-        } catch (error) {
-          await get().auth.logout();
-          throw error;
-        } finally {
-          set((state: AppStore) => ({ auth: { ...state.auth, isInitialized: true } }));
         }
+        set((state: AppStore) => ({ auth: { ...state.auth, isInitialized: true } }));
       },
 
       refreshMe: async () => {

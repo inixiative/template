@@ -4,7 +4,7 @@
  * @partOf feature:inquiry, feature:files
  * @uses infrastructure:prisma
  */
-import { db, polymorphicKeyColumnOrThrow, rowPolymorphicAxisPointsAt } from '@template/db';
+import { db, requiredPolymorphicKeyColumn, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { Artifact } from '@template/db/generated/client/client';
 import { InquiryResourceModel } from '@template/db/generated/client/enums';
 import { isContainerKind } from '@template/shared/artifact';
@@ -16,7 +16,7 @@ import {
 } from '@template/shared/inquiry';
 import { makeError } from '#/lib/errors';
 import {
-  fetchOwnerRootArtifactOrThrow,
+  fetchOwnerRootArtifact,
   type OwnedArtifact,
   ownerColumns,
   sameArtifactOwner,
@@ -54,7 +54,7 @@ const fetchOwnerOf = async ({ model, id }: Party): Promise<OwnedArtifact> => {
   }
   return ownerColumns({
     ownerModel: model,
-    [polymorphicKeyColumnOrThrow('Artifact', 'ownerModel', model)]: id,
+    [requiredPolymorphicKeyColumn('Artifact', 'ownerModel', model)]: id,
   });
 };
 
@@ -80,7 +80,7 @@ const grantSourceRead = async (artifactId: string, source: Party, owner: OwnedAr
       artifactId,
       granteeModel: source.model,
       role: 'viewer',
-      [polymorphicKeyColumnOrThrow('ArtifactPermission', 'granteeModel', source.model)]: source.id,
+      [requiredPolymorphicKeyColumn('ArtifactPermission', 'granteeModel', source.model)]: source.id,
     },
   });
   const existingBinding = await db.resourceBinding.findFirst({
@@ -157,7 +157,7 @@ export const transferArtifactService: InquiryService<
       const tracked = content.keepTracking && allowTracking !== false;
 
       if (content.keepTracking && allowTracking === false) {
-        const sourceRoot = await fetchOwnerRootArtifactOrThrow(sourceOwner);
+        const sourceRoot = await fetchOwnerRootArtifact(sourceOwner);
         await copyArtifactInto(artifact, sourceRoot, { includeHistory: true });
       }
       await db.artifactPermission.updateManyAndReturn({
@@ -173,7 +173,7 @@ export const transferArtifactService: InquiryService<
           effectiveOperateAccess: 'private',
         },
       });
-      const targetRoot = await fetchOwnerRootArtifactOrThrow(targetOwner);
+      const targetRoot = await fetchOwnerRootArtifact(targetOwner);
       const existingAtTargetRoot = await db.artifactPlacement.findFirst({
         where: { artifactId: transferred.id, containerArtifactId: targetRoot.id },
       });

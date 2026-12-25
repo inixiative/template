@@ -4,6 +4,8 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { uniq } from 'es-toolkit';
+
 export type SelectOption<TValue extends string = string> = {
   value: TValue;
   label: string;
@@ -32,7 +34,7 @@ export const enumToSelectOptions = <TValue extends string>(
         .filter(([key]) => !numericKeyPattern.test(key))
         .map(([, value]) => String(value) as TValue);
 
-  return Array.from(new Set(values)).map((value) => ({
+  return uniq(values).map((value) => ({
     value,
     label: labelFormatter(value),
   }));

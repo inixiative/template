@@ -3,7 +3,7 @@ import { validateActionRule, validateSchemaMap } from '@inixiative/permissions';
 import { schemaMap } from '@template/permissions/rebac/schema';
 
 describe('schemaMap', () => {
-  it('every action rule is positive: it passes only on what the record carries', () => {
+  it('every action rule passes only on what the record carries', () => {
     const refused = Object.entries(schemaMap.permissions).flatMap(([resource, permission]) =>
       Object.entries(permission?.actions ?? {})
         .filter(([, rule]) => !validateActionRule(rule).ok)

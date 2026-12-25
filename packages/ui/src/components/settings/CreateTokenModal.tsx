@@ -37,14 +37,14 @@ const expiresAtForExpiry = (expiry: TokenExpiry): string | undefined => {
 };
 
 type CreateTokenModalProps = {
-  isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: CreateTokenFormData) => void;
+  isSaving: boolean;
   title?: string;
 };
 
 export const CreateTokenModal = memo(
-  ({ isOpen, onClose, onSubmit, title = 'Create API Token' }: CreateTokenModalProps) => {
+  ({ onClose, onSubmit, isSaving, title = 'Create API Token' }: CreateTokenModalProps) => {
     const [name, setName] = useState('');
     const [role, setRole] = useState<TokenRole>(tokenRoleValues[0]);
     const [expiry, setExpiry] = useState<TokenExpiry>('never');
@@ -53,15 +53,11 @@ export const CreateTokenModal = memo(
       e.preventDefault();
       if (name.trim()) {
         onSubmit({ name: name.trim(), role, expiresAt: expiresAtForExpiry(expiry) });
-        setName('');
-        setRole(tokenRoleValues[0]);
-        setExpiry('never');
-        onClose();
       }
     };
 
     return (
-      <Modal isOpen={isOpen} onClose={onClose} title={title}>
+      <Modal isOpen onClose={onClose} isSaving={isSaving} title={title}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="token-name">Token Name</Label>
@@ -93,10 +89,10 @@ export const CreateTokenModal = memo(
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!name.trim()}>
+            <Button type="submit" disabled={!name.trim() || isSaving}>
               Create Token
             </Button>
           </div>

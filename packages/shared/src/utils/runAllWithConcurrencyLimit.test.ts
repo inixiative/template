@@ -27,29 +27,7 @@ describe('runAllWithConcurrencyLimit', () => {
     expect(maxRunning).toBe(3);
   });
 
-  it.skip('stress test - verifies concurrency under load', async () => {
-    let running = 0;
-    let maxRunning = 0;
-    const concurrencyLimit = 5;
-
-    const createFn = (id: number) => async () => {
-      running++;
-      maxRunning = Math.max(maxRunning, running);
-      // Random delay 10-50ms
-      await new Promise((r) => setTimeout(r, 10 + Math.random() * 40));
-      running--;
-      return id;
-    };
-
-    const fns = Array.from({ length: 100 }, (_, i) => createFn(i));
-    const results = await runAllWithConcurrencyLimit(fns, concurrencyLimit);
-
-    expect(results.length).toBe(100);
-    expect(maxRunning).toBeLessThanOrEqual(concurrencyLimit);
-    console.log(`Max concurrent: ${maxRunning} (limit: ${concurrencyLimit})`);
-  });
-
-  it('runs all in parallel when concurrency >= length', async () => {
+  it.each([10, undefined])('runs all five in parallel with a limit of %p', async (concurrency) => {
     let running = 0;
     let maxRunning = 0;
 
@@ -62,25 +40,7 @@ describe('runAllWithConcurrencyLimit', () => {
     };
 
     const fns = Array.from({ length: 5 }, createFn);
-    await runAllWithConcurrencyLimit(fns, 10);
-
-    expect(maxRunning).toBe(5); // All 5 should run in parallel
-  });
-
-  it('runs all in parallel when no concurrency specified', async () => {
-    let running = 0;
-    let maxRunning = 0;
-
-    const createFn = () => async () => {
-      running++;
-      maxRunning = Math.max(maxRunning, running);
-      await new Promise((r) => setTimeout(r, 10));
-      running--;
-      return 1;
-    };
-
-    const fns = Array.from({ length: 5 }, createFn);
-    await runAllWithConcurrencyLimit(fns);
+    await runAllWithConcurrencyLimit(fns, concurrency);
 
     expect(maxRunning).toBe(5);
   });

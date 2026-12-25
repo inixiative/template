@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { hasModelColumn } from '@inixiative/field-map';
 import { db } from '@template/db';
-import { InquiryResourceModel, InquiryType } from '@template/db/generated/client/enums';
-import { cleanupTouchedTables, createInquiry, createOrganizationUser } from '@template/db/test';
+import { prismaMap } from '@template/db/generated/prismaMap';
+import { cleanupTouchedTables, createIntegration, createOrganizationUser } from '@template/db/test';
 import {
   clearImmutableFieldsCache,
+  ImmutableFieldsOverrides,
   setImmutableFieldsCache,
 } from '#/hooks/immutableFields/registry';
+import { namesColumnOrPathIntoJsonColumn } from '#tests/utils/namesColumnOrPathIntoJsonColumn';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -95,25 +98,76 @@ describe('immutableFields hook', () => {
 
       expect(result.role).toBe('member');
     });
+  });
 
-    it('can lock nested JSON paths via cache', async () => {
-      const { entity: inquiry } = await createInquiry({
-        type: InquiryType.inviteOrganizationUser,
-        sourceModel: InquiryResourceModel.Organization,
-        sourceOrganizationId: orgId,
-        targetModel: InquiryResourceModel.User,
-        targetUserId: userId,
-        content: { canInvite: true, maxProjects: 5 },
+  it('names a column in every override, and a path only into a Json column on refuseOnceSet', () => {
+    const misnamed = Object.entries(ImmutableFieldsOverrides).flatMap(
+      ([model, { include = [], exclude = [], refuse = [], refuseOnceSet = [] }]) =>
+        [
+          ...[...include, ...exclude, ...refuse].filter(
+            (field) => !hasModelColumn(prismaMap, model, field),
+          ),
+          ...refuseOnceSet.filter((path) => !namesColumnOrPathIntoJsonColumn(model, path)),
+        ].map((entry) => `${model}.${entry}`),
+    );
+
+    expect(misnamed).toEqual([]);
+  });
+
+  describe('refuseOnceSet', () => {
+    const CHANGE_REFUSED = 'Integration.configuration.url cannot change once set';
+
+    it('lets a refuseOnceSet path be set once, and refuses changing or clearing it afterwards', async () => {
+      const { entity: integration } = await createIntegration({
+        ownerModel: 'User',
+        userId,
+        provider: 'archive',
+        configuration: {},
       });
+      const update = (data: Parameters<typeof db.integration.update>[0]['data']) =>
+        db.integration.update({ where: { id: integration.id }, data });
 
-      setImmutableFieldsCache('Inquiry', ['content.canInvite']);
+      const set = await update({ configuration: { url: 'https://archive.example.com/team' } });
+      expect(set.configuration).toEqual({ url: 'https://archive.example.com/team/' });
 
-      const result = await db.inquiry.update({
-        where: { id: inquiry.id },
-        data: { content: { canInvite: false, maxProjects: 100 } },
-      });
+      const renamed = await update({ name: 'Renamed Archive' });
+      expect(renamed.name).toBe('Renamed Archive');
+      expect(renamed.configuration).toEqual({ url: 'https://archive.example.com/team/' });
 
-      expect(result.content).toEqual({ maxProjects: 100 });
+      const same = await update({ configuration: { url: 'https://ARCHIVE.example.com/team//' } });
+      expect(same.configuration).toEqual({ url: 'https://archive.example.com/team/' });
+
+      await expect(
+        update({ configuration: { url: 'https://other.example.com/team' } }),
+      ).rejects.toThrow(CHANGE_REFUSED);
+      await expect(
+        update({ configuration: { url: 'https://archive.example.com/' } }),
+      ).rejects.toThrow(CHANGE_REFUSED);
+      await expect(update({ configuration: {} })).rejects.toThrow(CHANGE_REFUSED);
+
+      await expect(
+        db.integration.upsert({
+          where: { id: integration.id },
+          create: {
+            name: 'Unused',
+            provider: 'archive',
+            ownerModel: integration.ownerModel,
+            userId: integration.userId,
+            configuration: { url: 'https://other.example.com' },
+          },
+          update: { configuration: { url: 'https://other.example.com' } },
+        }),
+      ).rejects.toThrow(CHANGE_REFUSED);
+
+      await expect(
+        db.integration.updateManyAndReturn({
+          where: { id: integration.id },
+          data: { configuration: { url: 'https://other.example.com' } },
+        }),
+      ).rejects.toThrow(CHANGE_REFUSED);
+
+      const stored = await db.integration.findUniqueOrThrow({ where: { id: integration.id } });
+      expect(stored.configuration).toEqual({ url: 'https://archive.example.com/team/' });
     });
   });
 });

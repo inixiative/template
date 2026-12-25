@@ -43,7 +43,7 @@ Every named thing a doc introduces gets one row, in a table with these four colu
 |---|---|---|---|
 | Exclusive access to a row, or a find-or-create race: "lock the row while I update it", "two workers grabbing the same thing", "avoid a double-apply" | **`db.findForUpdate`** · primitive `packages/db/src/client.ts` — inside `db.txn`; `upserting: true` for create-if-missing on a key no unique holds (an upsert where one does) | DATABASE.md § Row Locks and Create-If-Missing | a caught P2002 / unique violation then re-read; a raw `SELECT … FOR UPDATE` |
 
-A paragraph may introduce the thing; the table is what the Warden matches on. The shape is Grant's `docs/primitives/README.md` in Zealot, adopted for template, Kingdom and Tribe.
+A paragraph may introduce the thing; the table is what the Warden matches on. Template, Kingdom and Tribe share this shape.
 
 ### Problem is the job in plain words
 
@@ -206,7 +206,7 @@ Domain docs are read by a model with a fixed budget per region (about 20k tokens
 - **Narrative code walkthroughs in the row.** The row points; part 4 (the doc section itself) explains.
 - **Duplicates of a rule that already exists.** Sharpen the existing row; do not add a second one next to it.
 
-- Good: `| Guard a create or a list under an owner: "may this caller add a contact to this organization" | **validateSubmodelPermission** · primitive `apps/api/src/middleware/validations/validateSubmodelPermission.ts` — an action on the loaded record itself is validatePermission | PERMISSIONS.md § validateSubmodelPermission | a validatePermission('manage') on the parent standing in for the child's rule |`
+- Good: `| Guard a list under an owner: "may this caller list contacts of this organization" | **validateSubmodelPermission** · primitive `apps/api/src/middleware/validations/validateSubmodelPermission.ts` — an action on the loaded record itself is validatePermission; submodel creates defer to validateDeferredCreatePermission in makeController | PERMISSIONS.md § validateSubmodelPermission | a validatePermission('read') on the parent standing in for the child's rule |`
 - Bad: `On 2026-10-26 Aron reminded Claude that collection routes should use the robust validateSubmodelPermission middleware, which makes gating seamless.`
 
 ---

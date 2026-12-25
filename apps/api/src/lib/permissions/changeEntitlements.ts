@@ -4,6 +4,7 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma, mutex
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   db,
   type EntitlementInput,
@@ -22,7 +23,7 @@ import {
   toEntitlementEntry,
   toEntitlementInput,
 } from '@template/permissions';
-import { isEqual, partition, uniq } from 'lodash-es';
+import { partition, uniq } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import { validateEntitlementGrants } from '#/lib/permissions/validateEntitlementGrants';
@@ -46,7 +47,7 @@ type Granted = Pick<
 >;
 
 const sameLens = (left: Granted, right: Granted): boolean =>
-  isEqual(left.lens ?? null, right.lens ?? null);
+  isEqualValue(left.lens ?? null, right.lens ?? null);
 
 // why: no lens is the full surface, so a held row without one covers whatever lens the entry has.
 const covers = (holding: Granted, input: Granted) =>

@@ -5,7 +5,7 @@
  * @uses primitive:authz, infrastructure:prisma
  */
 import { type HydratedRecord, hydrate, includeTargetEntitlements } from '@template/db';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import { contextResource } from '#/lib/context/contextResource';
 import { validateDelegateRole } from '#/lib/permissions/validateDelegateRole';
 import { assertNotSuperadminTokenWithTwoFactor } from '#/lib/twoFactor/assertNotSuperadminTokenWithTwoFactor';
@@ -33,7 +33,7 @@ export const tokenUpdateController = makeController(tokenUpdateRoute, async (c, 
       where: { id: token.id },
       include: includeTargetEntitlements('Token'),
     }),
-    'keyHash',
+    ['keyHash'],
   );
   return respond.ok(updated);
 });

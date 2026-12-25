@@ -27,6 +27,7 @@ export const parseIfBlock = (content: string, openIdx: number): IfBlock | null =
       rule: current.rule,
       ruleError: current.ruleError,
       body: content.slice(current.bodyStart, bodyEnd),
+      bodyStart: current.bodyStart,
     });
 
   let depth = 1;

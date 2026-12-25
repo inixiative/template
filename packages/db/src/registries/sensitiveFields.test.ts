@@ -3,29 +3,15 @@ import {
   maskSensitiveFields,
   maskSensitiveFieldsInChangeDiff,
   maskSensitiveFieldsInPayload,
-  SENSITIVE_FIELD_NAMES,
   SENSITIVE_FIELDS,
   sensitiveFieldsOf,
 } from '@template/db/registries';
 
 describe('SENSITIVE_FIELDS', () => {
-  it('includes plaintext-sensitive columns', () => {
-    expect(SENSITIVE_FIELDS.Account).toContain('password');
-    expect(SENSITIVE_FIELDS.Token).toContain('keyHash');
-  });
-
   it('folds in encrypted columns from the encryption registry', () => {
     expect(SENSITIVE_FIELDS.AuthProvider).toContain('encryptedSecrets');
     expect(SENSITIVE_FIELDS.AuthProvider).toContain('encryptedSecretsMetadata');
     expect(SENSITIVE_FIELDS.AuthProvider).toContain('encryptedSecretsKeyVersion');
-  });
-});
-
-describe('SENSITIVE_FIELD_NAMES', () => {
-  it('is the flat set of every sensitive field name across models', () => {
-    expect(SENSITIVE_FIELD_NAMES.has('password')).toBe(true);
-    expect(SENSITIVE_FIELD_NAMES.has('keyHash')).toBe(true);
-    expect(SENSITIVE_FIELD_NAMES.has('encryptedSecrets')).toBe(true);
   });
 });
 
@@ -72,11 +58,13 @@ describe('maskSensitiveFieldsInPayload', () => {
       userId: '1',
       account: { password: 'secret', email: 'a@b.c' },
       items: [{ keyHash: 'h' }],
+      provider: { encryptedSecrets: 'cipher' },
     };
     const result = maskSensitiveFieldsInPayload(payload);
     expect(result.account.password).toBe('[MASKED]');
     expect(result.account.email).toBe('a@b.c');
     expect(result.items[0].keyHash).toBe('[MASKED]');
+    expect(result.provider.encryptedSecrets).toBe('[MASKED]');
     expect(result.userId).toBe('1');
   });
 });

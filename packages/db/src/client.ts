@@ -7,6 +7,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { columnName, fieldOf, hasColumn, modelOf, tableName } from '@inixiative/field-map';
+import { withRawWhere } from '@inixiative/prisma-raw-where';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type {
   AfterCommitFn,
@@ -62,7 +63,7 @@ import {
   runAllWithConcurrencyLimit,
   throwIfFailures,
 } from '@template/shared/utils';
-import { castArray, keys } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 import { uuidv7 } from 'uuidv7';
 
 const store = new AsyncLocalStorage<Scope>();
@@ -95,16 +96,20 @@ const parsePositiveInt = (raw: string | undefined): number | undefined => {
 
 const createClient = (): Db => {
   const max = parsePositiveInt(process.env.DB_POOL_MAX);
-  const adapter = new PrismaPg({
-    connectionString: process.env.DATABASE_URL,
-    ...(max !== undefined ? { max } : {}),
-  });
-  const prisma = new PrismaClient({ adapter, log: [], transactionOptions: { timeout: 30_000 } });
-  // You would add read replicas here via additional $extends
-  return prisma
-    .$extends(telemetryExtension)
-    .$extends(mutationLifeCycleExtension)
-    .$extends(softDeleteScopeExtension()) as unknown as Db;
+  // You would add read replicas here via additional $extends inside createClient
+  // so app extensions run before withRawWhere lowers rawWhere leaves.
+  return withRawWhere(
+    new PrismaPg({
+      connectionString: process.env.DATABASE_URL,
+      allowExitOnIdle: true,
+      ...(max !== undefined ? { max } : {}),
+    }),
+    (adapter) =>
+      new PrismaClient({ adapter, log: [], transactionOptions: { timeout: 30_000 } })
+        .$extends(telemetryExtension)
+        .$extends(mutationLifeCycleExtension)
+        .$extends(softDeleteScopeExtension()),
+  ) as unknown as Db;
 };
 
 const dbMethods = {
@@ -333,7 +338,7 @@ const dbMethods = {
   ): Promise<T[]> => {
     const openTransaction = store.getStore()?.openTransaction;
     if (!openTransaction) throw new Error('db.findForUpdate() requires db.txn()');
-    const predicates = keys(where);
+    const predicates = Object.keys(where);
     if (!predicates.length) throw new Error('db.findForUpdate() requires at least one predicate');
     const modelName = toModelName(model);
     const meta = modelOf(prismaMap, modelName);

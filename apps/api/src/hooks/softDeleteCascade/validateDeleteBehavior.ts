@@ -2,7 +2,7 @@
  * @atlas
  * @kind service
  * @partOf infrastructure:prisma
- * @uses none
+ * @uses primitive:shared
  */
 import { fieldOf, hasColumn, isScalarField } from '@inixiative/field-map';
 import {
@@ -18,15 +18,15 @@ import {
   SOFT_DELETE_MODELS,
 } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { throwCollectedErrors } from '@template/shared/utils';
 import {
   fieldsRefusedAfterCreate,
   immutableFieldsForModel,
+  pathsRefusedOnceSet,
 } from '#/hooks/immutableFields/registry';
+import { childDeleteAction } from '#/hooks/softDeleteCascade/childDeleteAction';
 import { childRelations } from '#/hooks/softDeleteCascade/childRelations';
-import {
-  CLOSE_ON_PARENT_DELETE,
-  isClosedOnParentDelete,
-} from '#/hooks/softDeleteCascade/closeOnParentDelete';
+import { CLOSE_ON_PARENT_DELETE } from '#/hooks/softDeleteCascade/closeOnParentDelete';
 import { isRevivableModel, reviveGraphCycle } from '#/hooks/softDeleteCascade/reviveGraph';
 
 const optionalForeignKey = (model: string, fromFields: readonly string[]): boolean => {
@@ -151,10 +151,11 @@ export const singletonOnReviveViolations = (
       );
     } else if (
       immutableFieldsForModel(model).includes(rule.singletonField) ||
-      fieldsRefusedAfterCreate(model).includes(rule.singletonField)
+      fieldsRefusedAfterCreate(model).includes(rule.singletonField) ||
+      pathsRefusedOnceSet(model).includes(rule.singletonField)
     ) {
       violations.push(
-        `${model}.${rule.singletonField} in SINGLETON_ON_REVIVE.singletonField is immutable or refused after create and cannot be demoted on revive.`,
+        `${model}.${rule.singletonField} in SINGLETON_ON_REVIVE.singletonField is immutable or refused after create or once set, and cannot be demoted on revive.`,
       );
     }
 
@@ -182,28 +183,20 @@ export const unclassifiedChildViolations = (
 ): string[] =>
   parents.flatMap((parent) =>
     childRelations(parent)
-      .filter(
-        (child) =>
-          !child.hasDeletedAt &&
-          !isHardDeletedOnTombstone(child.model) &&
-          !isClosedOnParentDelete(child.model),
-      )
+      .filter((child) => childDeleteAction(child.model).kind === 'leave')
       .map(
         (child) =>
           `${child.model}.${child.fromFields.join('+')} belongs to ${parent}, which is soft-deleted, but ${child.model} has no deletedAt and is in neither HARD_DELETE_ON_TOMBSTONE nor CLOSE_ON_PARENT_DELETE: tombstoning ${parent} would leave it not-deleted under a deleted parent. Give it deletedAt, list it in one of those, or exempt the relation in CASCADE_EXEMPT.`,
       ),
   );
 
-export const validateDeleteBehavior = () => {
-  const violations = [
-    ...hardDeleteOnTombstoneViolations(),
-    ...skipReviveViolations(),
-    ...closeOnParentDeleteViolations(),
-    ...singletonOnReviveViolations(),
-    ...reviveGraphCycleViolations(),
-  ];
-  if (violations.length)
-    throw new Error(
-      `[softDeleteCascade] delete behavior is inconsistent:\n  ${violations.join('\n  ')}`,
+export const validateDeleteBehavior = () =>
+  throwCollectedErrors('[softDeleteCascade] delete behavior is inconsistent', (errors) => {
+    errors.push(
+      ...hardDeleteOnTombstoneViolations(),
+      ...skipReviveViolations(),
+      ...closeOnParentDeleteViolations(),
+      ...singletonOnReviveViolations(),
+      ...reviveGraphCycleViolations(),
     );
-};
+  });

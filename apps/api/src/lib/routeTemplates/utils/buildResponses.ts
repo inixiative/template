@@ -10,13 +10,13 @@ import {
   cursorPaginateResponseSchema,
   paginateResponseSchema,
 } from '#/lib/routeTemplates/paginationSchemas';
-import type { RouteArgs, ZodResponseSchema } from '#/lib/routeTemplates/types';
+import type { ResolvedRouteArgs, ZodResponseSchema } from '#/lib/routeTemplates/types';
 
-type ResponseDataSchema<T extends RouteArgs> = T['many'] extends true
+type ResponseDataSchema<T extends ResolvedRouteArgs> = T['many'] extends true
   ? z.ZodArray<NonNullable<T['responseSchema']>>
   : NonNullable<T['responseSchema']>;
 
-type ResponseBodySchema<T extends RouteArgs> = T['many'] extends true
+type ResponseBodySchema<T extends ResolvedRouteArgs> = T['many'] extends true
   ? T['paginate'] extends 'cursor'
     ? z.ZodObject<{
         data: ResponseDataSchema<T>;
@@ -36,17 +36,17 @@ type SuccessResponse<Schema extends z.ZodType> = {
 };
 
 type BuiltResponses<
-  T extends RouteArgs,
+  T extends ResolvedRouteArgs,
   S extends 200 | 201,
 > = T['responseSchema'] extends ZodResponseSchema
   ? { [K in S]: SuccessResponse<ResponseBodySchema<T>> } & typeof errorResponses
   : { 204: { description: string } } & typeof errorResponses;
 
-export const buildResponses = <const T extends RouteArgs, const S extends 200 | 201 = 200>(
-  args: T,
+export const buildResponses = <const T extends ResolvedRouteArgs, const S extends 200 | 201 = 200>(
+  routeArgs: T,
   statusCode: S = 200 as S,
 ): BuiltResponses<T, S> => {
-  const { responseSchema, many = false, paginate = false } = args;
+  const { responseSchema, many = false, paginate = false } = routeArgs;
 
   if (responseSchema) {
     const dataSchema = many ? z.array(responseSchema) : responseSchema;

@@ -10,8 +10,10 @@ import {
   isWriteConflictError,
   LockLostError,
   Prisma,
+  RawWhereError,
   RuleReferenceError,
 } from '@template/db';
+import { isEmailContentError } from '@template/email/errors/isEmailContentError';
 import { StoredPermissionRuleRefusedError } from '@template/permissions/rebac/storedPermissionRuleRefusedError';
 import { AttributeValidationError } from '@template/shared/attributes';
 import { log } from '@template/shared/logger';
@@ -43,6 +45,10 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
   }
 
   if (err instanceof Prisma.PrismaClientValidationError) {
+    return respondAppError(c, makeError({ status: 400, message: 'Invalid query parameters' }));
+  }
+
+  if (err instanceof RawWhereError && err.code === 'invalid_value') {
     return respondAppError(c, makeError({ status: 400, message: 'Invalid query parameters' }));
   }
 
@@ -86,6 +92,9 @@ export const errorHandlerMiddleware = async (err: unknown, c: Context<AppEnv>) =
       c,
       makeError({ status: 422, message: err.message, details: err.details }),
     );
+
+  if (isEmailContentError(err))
+    return respondAppError(c, makeError({ status: 422, message: err.message }));
 
   if (err instanceof AttributeValidationError)
     return respondAppError(

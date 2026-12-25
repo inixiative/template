@@ -26,7 +26,7 @@ import {
   ACTOR_ACTING_KEY,
   MANAGED_ACTOR_BRIDGE_KEY_SET,
 } from '@template/permissions/rebac/actorBridgeData';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 type SuppliedPath = { head: string; localPath: string };
 
@@ -101,7 +101,7 @@ export const specializeActorCondition = (
           }
           referencesAnySupplied = true;
           if (isActingModelPath(sourceSupplied)) {
-            return { ...omit(source, 'path'), value: actorModel };
+            return { ...omit(source, ['path']), value: actorModel };
           }
           if (sourceSupplied.head === ownEndpoint) {
             referencesOwn = true;
@@ -125,7 +125,7 @@ export const specializeActorCondition = (
         (node.operator === Operator.equals || node.operator === Operator.notEquals)
       ) {
         const flipped: ConditionNode = {
-          ...omit(rewritten, 'path'),
+          ...omit(rewritten, ['path']),
           field: ownPathFromSource,
           value: actorModel,
         };

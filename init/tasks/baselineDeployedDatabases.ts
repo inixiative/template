@@ -1,8 +1,7 @@
-import { fetchSecretOrThrow } from '../api/fetchSecretOrThrow';
+import { BASELINE_MIGRATION } from '../../packages/db/scripts/migrations';
+import { fetchSecret } from '../api/fetchSecret';
 import { execFileAsync } from '../utils/exec';
 import type { ProjectConfig } from '../utils/fetchProjectConfig';
-
-const BASELINE_MIGRATION = '0_init';
 
 type ExecError = Error & { code?: number; stdout?: string; stderr?: string };
 
@@ -22,24 +21,15 @@ const deployedEnvironments = (config: LaunchConfig): string[] =>
 
 const assertMatchesSchema = async (environment: string, databaseUrl: string) => {
   try {
-    await prisma(
-      [
-        'migrate',
-        'diff',
-        '--from-config-datasource',
-        '--to-schema',
-        'prisma/schema',
-        '--exit-code',
-      ],
-      databaseUrl,
-    );
+    await execFileAsync('bun', ['run', '--cwd', 'packages/db', 'db:verify'], {
+      encoding: 'utf-8',
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+    });
   } catch (error) {
-    if ((error as ExecError).code === 2) {
-      throw new Error(
-        `The ${environment} database differs from prisma/schema. Deploy the current schema there (the pre-launch release pushes it), then launch.`,
-      );
-    }
-    throw error;
+    if ((error as ExecError).code !== 2) throw error;
+    throw new Error(
+      `The ${environment} database differs from prisma/schema or prisma-ddl.config.ts. Deploy the current schema there (the pre-launch release pushes it), then launch.\n${(error as ExecError).stdout ?? ''}`,
+    );
   }
 };
 
@@ -58,7 +48,7 @@ export const baselineDeployedDatabases = async (config: LaunchConfig): Promise<v
   const databases = await Promise.all(
     deployedEnvironments(config).map(async (environment) => ({
       environment,
-      databaseUrl: await fetchSecretOrThrow('DATABASE_URL', {
+      databaseUrl: await fetchSecret('DATABASE_URL', {
         projectId: config.infisical.projectId,
         environment,
         path: '/api',

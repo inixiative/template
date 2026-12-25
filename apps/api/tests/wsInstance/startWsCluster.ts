@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pickBy } from 'es-toolkit';
 import {
   WS_INSTANCE_REPLY,
   type WSInstanceCommand,
@@ -82,6 +83,10 @@ const spawnInstance = async (
     env: {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
+      ...pickBy({ ...process.env } as Record<string, string | undefined>, (_, name) =>
+        name.startsWith('STORAGE_'),
+      ),
+      DATABASE_URL: process.env.DATABASE_URL,
       ENVIRONMENT: 'local',
       NODE_ENV: 'development',
       LOG_LEVEL: 'error',

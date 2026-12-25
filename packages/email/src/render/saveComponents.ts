@@ -12,8 +12,9 @@ import type { OwnerScope } from '@template/email/render/types';
 import { deriveComponentExpectations } from '@template/email/rules/componentExpectations';
 import type { EmailLens } from '@template/email/rules/emailLens';
 import { assertNoDuplicateExposedSlots } from '@template/email/validations/assertNoDuplicateExposedSlots';
-import { assertValidConditions } from '@template/email/validations/validateConditions';
+import { validateConditions } from '@template/email/validations/validateConditions';
 import { validateMjml } from '@template/email/validations/validateMjml';
+import { indexBy } from '@template/shared/utils/indexBy';
 
 const componentValidationDocuments = (mjml: string): string[] => [
   `<mjml><mj-body>${mjml}</mj-body></mjml>`,
@@ -37,20 +38,23 @@ const validateComponentMjml = async (mjml: string): Promise<void> => {
     ]);
   }
 
-  let lastError: unknown;
+  let closest: MjmlValidationError | undefined;
+  let crash: unknown;
   for (const document of componentValidationDocuments(mjml)) {
     try {
       await validateMjml(document);
       return;
     } catch (error) {
-      lastError = error;
+      // why: mjml itself crashes on some elements placed in a parent they do not belong to.
+      if (!(error instanceof MjmlValidationError)) crash = error;
+      else if (!closest || error.issues.length < closest.issues.length) closest = error;
     }
   }
-  throw lastError;
+  throw closest ?? crash;
 };
 
 const depthFirstOrder = (inputs: EmailComponent[]): EmailComponent[] => {
-  const bySlug = new Map(inputs.map((c) => [c.slug, c]));
+  const bySlug = indexBy(inputs, (c) => c.slug);
   const visited = new Set<string>();
   const ordered: EmailComponent[] = [];
 
@@ -68,30 +72,36 @@ const depthFirstOrder = (inputs: EmailComponent[]): EmailComponent[] => {
   return ordered;
 };
 
+export const validateComponentDraftAndDeriveExpectations = async (
+  input: Pick<EmailComponent, 'slug' | 'mjml'>,
+  lens?: EmailLens,
+): Promise<string[]> => {
+  await validateComponentMjml(input.mjml);
+  assertNoDuplicateExposedSlots(parseBlocks(input.mjml), input.slug);
+  validateConditions(input.mjml, { lens });
+  return deriveComponentExpectations(input.mjml);
+};
+
+export const saveValidatedComponents = async (
+  inputs: EmailComponent[],
+  ctx: OwnerScope,
+): Promise<EmailComponent[]> => {
+  const saved: EmailComponent[] = [];
+  for (const input of depthFirstOrder(inputs)) {
+    saved.push(await saveScopedRow('emailComponent', input, ctx));
+  }
+  return saved;
+};
+
 export const saveComponents = async (
   inputs: EmailComponent[],
   ctx: OwnerScope,
   lens?: EmailLens,
 ): Promise<EmailComponent[]> => {
-  const saved: EmailComponent[] = [];
+  const validated: EmailComponent[] = [];
   for (const input of depthFirstOrder(inputs)) {
-    saved.push(await saveComponent(input, ctx, lens));
+    const expectations = await validateComponentDraftAndDeriveExpectations(input, lens);
+    validated.push({ ...input, expectations });
   }
-  return saved;
-};
-
-const saveComponent = async (
-  input: EmailComponent,
-  ctx: OwnerScope,
-  lens: EmailLens | undefined,
-): Promise<EmailComponent> => {
-  await validateComponentMjml(input.mjml);
-  assertNoDuplicateExposedSlots(parseBlocks(input.mjml), input.slug);
-  assertValidConditions(input.mjml, { lens });
-
-  return saveScopedRow(
-    'emailComponent',
-    { ...input, expectations: deriveComponentExpectations(input.mjml) },
-    ctx,
-  );
+  return saveValidatedComponents(validated, ctx);
 };

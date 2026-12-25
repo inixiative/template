@@ -4,9 +4,10 @@
  *   bun scripts/ci/rules/lib/noManualPermissionMiddleware.ts [--write-baseline]
  *
  * Routes declare their authorization on the route template (`permission`, `submodelPermission`,
- * `public`, `selfAuthorized`, `admin`, or `internal`), and `routeAuthorizationMiddleware` installs
- * `validatePermission` / `validateSubmodelPermission`. No other production code under
- * `apps/api/src` may import, re-export, dynamically load, or call either validator directly.
+ * `authenticated`, `public`, `selfAuthorized`, `admin`, or `internal`), and
+ * `routeAuthorizationMiddleware` installs `validatePermission` / `validateSubmodelPermission` /
+ * `validateAuthenticatedMiddleware`. No other production code under `apps/api/src` may import,
+ * re-export, dynamically load, or call them directly.
  */
 import ts from 'typescript';
 import {
@@ -17,7 +18,7 @@ import {
   listFiles,
   type Violation,
 } from './ciRuleRunner';
-import { callNameOf, parseTsxSource, unwrapExpression } from './tsAst';
+import { callNameOf, parseTsxSource, stringLiteralText } from './tsAst';
 
 const ALLOWED_FILES = new Set([
   'apps/api/src/lib/routeTemplates/utils/routeAuthorizationMiddleware.ts',
@@ -25,24 +26,25 @@ const ALLOWED_FILES = new Set([
   'apps/api/src/middleware/validations/validateSubmodelPermission.ts',
 ]);
 
-const FORBIDDEN_IDENTIFIERS = new Set(['validatePermission', 'validateSubmodelPermission']);
+const FORBIDDEN_IDENTIFIERS = new Set([
+  'validateAuthenticatedMiddleware',
+  'validatePermission',
+  'validateSubmodelPermission',
+]);
+
+const anyForbiddenName = [...FORBIDDEN_IDENTIFIERS].join('|');
+const forbiddenNamePattern = new RegExp(anyForbiddenName);
+const forbiddenModulePattern = new RegExp(`(?:^|/)(?:${anyForbiddenName})(?:\\.[cm]?[jt]sx?)?$`);
 
 const isForbiddenModuleSpecifier = (specifier: string): boolean =>
-  /(?:^|\/)validate(?:Submodel)?Permission(?:\.[cm]?[jt]sx?)?$/.test(specifier);
-
-const firstStringArgument = (call: ts.CallExpression): string | null => {
-  const arg = call.arguments[0];
-  if (!arg) return null;
-  const inner = unwrapExpression(arg);
-  return ts.isStringLiteralLike(inner) ? inner.text : null;
-};
+  forbiddenModulePattern.test(specifier);
 
 const violations: Violation[] = [];
 
 for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
   if (isTestFile(file) || ALLOWED_FILES.has(file)) continue;
   const source = fetchSource(file);
-  if (!/validate(?:Submodel)?Permission/.test(source)) continue;
+  if (!forbiddenNamePattern.test(source)) continue;
   const sourceFile = parseTsxSource(file, source);
 
   const visit = (node: ts.Node) => {
@@ -57,7 +59,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
         file,
         line: lineAt(source, node.getStart(sourceFile)),
         key: `import: ${specifier}`,
-        detail: `manual import of ${specifier}; declare permission or submodelPermission on the route template instead`,
+        detail: `manual import of ${specifier}; declare permission, submodelPermission, or authenticated on the route template instead`,
       });
     }
 
@@ -73,31 +75,31 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
         file,
         line: lineAt(source, node.getStart(sourceFile)),
         key: `re-export: ${specifier}`,
-        detail: `manual re-export of ${specifier}; only routeAuthorizationMiddleware may wire permission validators`,
+        detail: `manual re-export of ${specifier}; only routeAuthorizationMiddleware may wire it`,
       });
     }
 
     if (ts.isCallExpression(node)) {
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        const specifier = firstStringArgument(node);
+        const specifier = stringLiteralText(node.arguments[0]);
         if (specifier && isForbiddenModuleSpecifier(specifier)) {
           violations.push({
             file,
             line: lineAt(source, node.getStart(sourceFile)),
             key: `dynamic-import: ${specifier}`,
-            detail: `dynamic import of ${specifier}; declare permission or submodelPermission on the route template instead`,
+            detail: `dynamic import of ${specifier}; declare permission, submodelPermission, or authenticated on the route template instead`,
           });
         }
       } else {
         const calleeName = callNameOf(node);
         if (calleeName === 'require') {
-          const specifier = firstStringArgument(node);
+          const specifier = stringLiteralText(node.arguments[0]);
           if (specifier && isForbiddenModuleSpecifier(specifier)) {
             violations.push({
               file,
               line: lineAt(source, node.getStart(sourceFile)),
               key: `require: ${specifier}`,
-              detail: `require(${specifier}); declare permission or submodelPermission on the route template instead`,
+              detail: `require(${specifier}); declare permission, submodelPermission, or authenticated on the route template instead`,
             });
           }
         } else if (calleeName && FORBIDDEN_IDENTIFIERS.has(calleeName)) {
@@ -105,7 +107,7 @@ for (const file of listFiles(['apps/api/src'], /\.tsx?$/)) {
             file,
             line: lineAt(source, node.getStart(sourceFile)),
             key: `call: ${calleeName}`,
-            detail: `manual call to ${calleeName}(); declare permission or submodelPermission on the route template instead`,
+            detail: `manual call to ${calleeName}(); declare permission, submodelPermission, or authenticated on the route template instead`,
           });
         }
       }
@@ -121,10 +123,10 @@ applyExemptionsAndBaselineThenExit({
   rule: 'no-manual-permission-middleware',
   violations,
   failureExplanationLines: [
-    'Routes must declare `permission` or `submodelPermission` on the route template rather than',
-    'installing `validatePermission` or `validateSubmodelPermission` manually in route middleware or router `.use(...)`.',
+    'Routes must declare `permission`, `submodelPermission`, or `authenticated` on the route template rather than',
+    'installing `validatePermission`, `validateSubmodelPermission`, or `validateAuthenticatedMiddleware` manually in route middleware or router `.use(...)`.',
     'Only `apps/api/src/lib/routeTemplates/utils/routeAuthorizationMiddleware.ts` may wire them.',
   ],
   passMessage:
-    'No manual validatePermission / validateSubmodelPermission usage outside routeAuthorizationMiddleware.',
+    'No manual validatePermission / validateSubmodelPermission / validateAuthenticatedMiddleware usage outside routeAuthorizationMiddleware.',
 });

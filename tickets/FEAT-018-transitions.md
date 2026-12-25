@@ -115,7 +115,7 @@ Resolutions from a design pass. Where these conflict with the inline spec above,
    in one round-trip instead of one blocker per retry. The kernel is pure (only dep:
    `@inixiative/json-rules`) and cannot import `HTTPException`/an app error — the same
    dependency-direction rule that keeps `authorize` injected. A thin consumer `assert` adapter maps
-   `failures` to the app's vocabulary (e.g. zealot: one *aggregated* throw, `403` permission / `409`
+   `failures` to the app's vocabulary (e.g. one *aggregated* throw, `403` permission / `409`
    state) so controllers keep throw-and-let-the-boundary-handle. "Throw all errors" = one aggregated
    throw at the call site, not the kernel reaching for a framework error.
 
@@ -257,18 +257,17 @@ _Source-checked 2026-06-08 against `@inixiative/json-rules@2.5.0` + `@monorepo/p
 - **"action" is overloaded** — permission-action (authz capability: `read`, `own`) vs
   transition-action (state op: `connect`, `forcePair`). They compose (a transition's `permission`
   may name a permission-action), but keep the two registries conceptually distinct in docs.
-- **⚠️ Prerequisite — the per-request context-narrowing cb lives in ZEALOT and is NOT ported.**
+- **⚠️ Prerequisite — the per-request context-narrowing cb is NOT built.**
   The contextual lens form — `filterLens: (c) => LensNarrowing` (Hono ctx → narrowing, e.g. scope
-  to the actor's tenant/role) — exists in zealot, but template only has the **static**
+  to the actor's tenant/role) — is missing; template only has the **static**
   `filterLens: LensNarrowing` (`appEnv.ts`, `prepareMiddleware.ts`, `routeTemplates/types.ts`).
-  **Verified in zealot** (`apps/api/src/middleware/resources/scopeNarrowing.ts`): a
+  The shape: a
   `scopeNarrowing(scope)` middleware where `scope: (c: Context<AppEnv>) => WhereScope | Promise<WhereScope>`
   reads the route's static `filterLens`, then `mergeNarrowingWheres(current, await scope(c))` folds a
   per-request context where-narrowing into it. The narrowing *mechanism* (chains, `root.where`,
-  `omitSensitiveFieldsFromLens`) is in template; the **un-ported pieces are `scopeNarrowing` +
-  `mergeNarrowingWheres` + the `Scope = (c) => WhereScope` route field** (zealot:
-  `apps/api/src/middleware/resources/{scopeNarrowing,mergeNarrowingWheres}.ts`,
-  `apps/api/src/lib/requestTemplates/types.ts`). Port those first for per-actor field/where-scoping
+  `omitSensitiveFieldsFromLens`) is in template; the **missing pieces are `scopeNarrowing` +
+  `mergeNarrowingWheres` + the `Scope = (c) => WhereScope` route field**.
+  Build those first for per-actor field/where-scoping
   of transition predicates.
 
 ## Worked example: validation → transition
@@ -341,16 +340,15 @@ multi-step sagas — anything that must *do*, not *gate*.
   `packages/db/src/registries/sensitiveFields.ts` (`SENSITIVE_FIELDS`).
 - **route helpers (lens-scoped filtering precedent)**: `apps/api/src/lib/routeTemplates/read.ts`,
   `.../filters/{buildSearchFieldsSchema,buildOrderBySchema}.ts`, `.../utils/prepareMiddleware.ts`,
-  `apps/api/src/lib/prisma/buildWhereClause.ts`, `apps/api/src/types/appEnv.ts`, `routeTemplates/types.ts`.
+  `apps/api/src/lib/prisma/searchToPrismaWhere.ts`, `apps/api/src/types/appEnv.ts`, `routeTemplates/types.ts`.
 - **docs**: `docs/claude/CONTEXT.md`, `docs/claude/API_ROUTES.md` (filterLens semantics).
-- **zealot**: source of the un-ported `(c) => LensNarrowing` context cb (not on this machine).
 
 ## Open questions
 
 - ~~First-match vs all-match across an action's paths.~~ **Decided: existential `any`** (see
   Clarifications). Overlap is legal; the authoring validator does *not* enforce path disjointness.
 - Does `available()` report near-miss reasons (for "why can't I")?
-- Per-request context-scope: zealot's dedicated `mergeNarrowingWheres` merge **vs** a second
+- Per-request context-scope: a dedicated `mergeNarrowingWheres` merge **vs** a second
   narrowing layer underneath the lens chain (`{ parent: omitSensitiveFieldsFromLens(lensFor(model)), root: { where } }`).
   Chain form is more uniform with redaction/picks; the merge form may exist because stacking multiple
   `root.where`s needs explicit AND-ing (json-rules narrowing where-semantics — "implication/negate to

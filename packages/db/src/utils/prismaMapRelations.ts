@@ -11,7 +11,7 @@ import {
   toAccessor,
   toModelName,
 } from '@template/db/utils/modelNames';
-import { isString } from 'lodash-es';
+import { isString } from 'es-toolkit';
 
 // field-map shortens a single same-name pair to the column name.
 const foreignKeyColumns = ({ foreignKey, isList }: RelationInfo) => {

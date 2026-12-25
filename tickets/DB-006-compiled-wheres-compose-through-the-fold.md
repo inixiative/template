@@ -5,7 +5,6 @@
 **Priority**: High
 **Created**: 2026-10-15
 **Updated**: 2026-10-15
-**Related**: ZLT-5489 / Zealot #2784 (the Zealot fix), ZLT-5486 review
 
 ---
 
@@ -35,7 +34,7 @@ Every place a compiled where is composed with our own filters goes through json-
 | `packages/db/src/utils/sourceQueryValues.ts` | the compiled source plus the caller's where |
 | `packages/db/src/utils/sourceQueryWhere.ts` | the compiled source plus the re-checked id set |
 
-`buildWhereClause`'s `OR: [{ key: clause }, { key: null }]` is two literal arms of our own, not a
+`searchToPrismaWhere`'s `OR: [{ key: clause }, { key: null }]` is two literal arms of our own, not a
 compiled where, and stays.
 
 ## Tests

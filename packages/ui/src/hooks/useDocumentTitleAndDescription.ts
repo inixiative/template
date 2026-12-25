@@ -6,6 +6,7 @@
  */
 import { useAppStore } from '@template/ui/store';
 import type { ViewedRecords } from '@template/ui/store/types/tenant';
+import { findKey } from 'es-toolkit';
 import { useEffect, useMemo } from 'react';
 
 export const useDocumentTitleAndDescription = (): { title: string; description: string } => {
@@ -34,9 +35,9 @@ export const useDocumentTitleAndDescription = (): { title: string; description: 
         let label = item.label;
 
         if (item.breadcrumbLabel && viewedRecords) {
-          const recordKey = Object.keys(viewedRecords).find((key) =>
+          const recordKey = findKey(viewedRecords, (_record, key) =>
             item.label.toLowerCase().includes(key.toLowerCase()),
-          ) as keyof ViewedRecords | undefined;
+          );
           if (recordKey && viewedRecords[recordKey]) {
             label = item.breadcrumbLabel(viewedRecords[recordKey]);
           }

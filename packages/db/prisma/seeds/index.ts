@@ -26,4 +26,5 @@ const seeds: SeedFile[] = [
   emailTemplateSeeds, // 10. Email templates (references components by slug, not FK)
 ];
 
+export { PRIME_USER_PASSWORD } from './account.seed';
 export { seeds };

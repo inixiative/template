@@ -8,11 +8,8 @@ import { db } from '@template/db';
 import type { Permix } from '@template/permissions/client';
 import { makeError } from '#/lib/errors';
 import { holdsOnRecord } from '#/lib/permissions/holdsOnRecord';
-import {
-  fetchResourceBindingOwnerPermixOrThrow,
-  type OwnerRef,
-} from '#/lib/permissions/ownerPermissions';
-import { validateArtifactPermission } from '#/modules/artifact/validations/validateArtifactPermission';
+import { fetchResourceBindingOwnerPermix, type OwnerRef } from '#/lib/permissions/ownerPermissions';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
 
 export const validateResourceBindingArtifact = async (
   permix: Permix,
@@ -24,9 +21,9 @@ export const validateResourceBindingArtifact = async (
     throw makeError({ status: 404, message: 'Artifact not found' });
   }
 
-  await validateArtifactPermission(permix, artifact, 'read');
+  await validateRecordPermission(permix, 'artifact', artifact, 'read');
 
-  const bindingOwnerPermix = await fetchResourceBindingOwnerPermixOrThrow(owner);
+  const bindingOwnerPermix = await fetchResourceBindingOwnerPermix(owner);
   if (!(await holdsOnRecord(bindingOwnerPermix, 'artifact', artifact, 'read'))) {
     throw makeError({
       status: 422,

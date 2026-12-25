@@ -6,7 +6,7 @@
  */
 import { encryptionEnv } from '@template/db/lib/encryption/envValidation';
 import { type EnvOverrideParser, isTest, wrapEnvWithOverrides } from '@template/shared/utils';
-import { pickBy } from 'lodash-es';
+import { pickBy } from 'es-toolkit';
 import { z } from 'zod';
 
 const { fields: encryptionFields, applyRefinements: applyEncryptionRefinements } = encryptionEnv();

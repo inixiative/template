@@ -368,7 +368,7 @@ if (!(await isComplete('planetscale', 'initProdMigrationTable'))) {
 
 // ✅ Good: Fetch from Infisical (where step 8 stored it)
 if (!(await isComplete('planetscale', 'initProdMigrationTable'))) {
-  const prodConnectionString = await fetchSecretOrThrow('DATABASE_URL', {
+  const prodConnectionString = await fetchSecret('DATABASE_URL', {
     projectId: infisicalProjectId,
     environment: 'prod',
     path: '/api',
@@ -386,7 +386,7 @@ if (!(await isComplete('planetscale', 'configureDB'))) {
 ```
 
 **Rule of thumb:**
-- Secrets → Always fetch from Infisical with `fetchSecretOrThrow()`
+- Secrets → Always fetch from Infisical with `fetchSecret()`
 - Config metadata → Always re-read from config with `fetchProjectConfig()`
 - Never pass connection strings, passwords, or API keys between steps
 
@@ -492,7 +492,7 @@ export const listWorkspaces = async (): Promise<RailwayWorkspace[]> => {
 | `makePlanetScaleServiceClient(infisicalProjectId)` | the `PLANETSCALE_TOKEN_ID` / `PLANETSCALE_TOKEN` service token in Infisical root |
 | Cloudflare, Resend: `makeBearerClient({ baseUrl, token: async () => pasted })` inline | the token the user pasted |
 
-Each recorded client is `makeBearerClient({ baseUrl, token: recordedToken(recorder, source), send: recordedSend(recorder) })` (§17). Secrets go through `fetchSecretOrThrow` and `setSecretAsync` (`init/api/`), which are Infisical's `secrets.read` and `secrets.set`.
+Each recorded client is `makeBearerClient({ baseUrl, token: recordedToken(recorder, source), send: recordedSend(recorder) })` (§17). Secrets go through `fetchSecret` and `setSecretAsync` (`init/api/`), which are Infisical's `secrets.read` and `secrets.set`.
 
 Railway databases (`ensureRailwayDatabase`) deploy Railway's Redis and Postgres templates and name the service; environments are `environments.create` (staging duplicates prod), `environments.rename` and `environments.delete`; `variables.read` answers rendered values. Cloudflare Pages env sync reads Infisical with `secrets.list`, imports included.
 
@@ -691,7 +691,7 @@ const runSetup = async (workspaceId: string) => {
   // Check if token exists in Infisical
   let hasToken = false;
   try {
-    const token = await fetchSecretOrThrow('RAILWAY_WORKSPACE_TOKEN', {
+    const token = await fetchSecret('RAILWAY_WORKSPACE_TOKEN', {
       projectId: infisicalProjectId,
       environment: 'root',
     });
@@ -977,7 +977,7 @@ init/
 │   └── checkPrerequisites.ts# CLI/session check helpers
 ├── api/                       # infra clients, recorders, secret helpers, init-side compositions
 │   ├── infisicalClient.ts
-│   ├── fetchSecretOrThrow.ts
+│   ├── fetchSecret.ts
 │   └── ...
 ├── tasks/tests/               # Bun-native provider resume tests
 ├── tests/fixtures/            # Sanitized provider fixtures

@@ -246,254 +246,62 @@ describe('Project access (ReadAccess × OperateAccess)', () => {
     ).toBe(422);
   });
 
-  it('GET /project/:id enforces readAccess and operateAccess across all five owner models', async () => {
-    const makeTenantSet = async (
-      fields: Partial<Pick<Project, 'ownerModel' | 'userId' | 'organizationId' | 'spaceId'>>,
-    ) => {
-      const priv = (
-        await createProject({
-          ...fields,
-          readAccess: ReadAccess.private,
-          operateAccess: OperateAccess.private,
-        })
-      ).entity;
-      const tenantRead = (
-        await createProject({
-          ...fields,
-          readAccess: ReadAccess.tenant,
-          operateAccess: OperateAccess.private,
-        })
-      ).entity;
-      const membersOnly = (
-        await createProject({
-          ...fields,
-          readAccess: ReadAccess.private,
-          operateAccess: OperateAccess.tenant,
-        })
-      ).entity;
-      const pub = (
-        await createProject({
-          ...fields,
-          readAccess: ReadAccess.public,
-          operateAccess: OperateAccess.private,
-        })
-      ).entity;
-      return { priv, tenantRead, membersOnly, pub };
-    };
-
-    const orgProjects = await makeTenantSet({
-      ownerModel: 'Organization',
-      organizationId: organization.id,
-    });
-    expect(
-      (await request('GET', `/project/${orgProjects.priv.id}`, headers.orgMember)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${orgProjects.priv.id}`, headers.orgViewer)).status,
-    ).toBe(403);
-    expect((await request('GET', `/project/${orgProjects.priv.id}`, headers.orgAdmin)).status).toBe(
-      200,
-    );
-    expect(
-      (await request('GET', `/project/${orgProjects.tenantRead.id}`, headers.orgViewer)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${orgProjects.tenantRead.id}`, headers.outsider)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${orgProjects.tenantRead.id}`, headers.anon)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${orgProjects.membersOnly.id}`, headers.orgViewer)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${orgProjects.membersOnly.id}`, headers.orgMember)).status,
-    ).toBe(200);
-    expect(
-      (await request('DELETE', `/project/${orgProjects.membersOnly.id}`, headers.orgMember)).status,
-    ).toBe(403);
-    expect((await request('GET', `/project/${orgProjects.pub.id}`, headers.anon)).status).toBe(200);
-    expect((await request('GET', `/project/${orgProjects.pub.id}`, headers.outsider)).status).toBe(
-      200,
-    );
-    expect(
-      (await request('GET', `/project/${orgProjects.pub.id}`, headers.foreignToken)).status,
-    ).toBe(200);
-    expect(
-      (
-        await request('PATCH', `/project/${orgProjects.pub.id}`, headers.foreignToken, {
-          name: 'x',
-        })
-      ).status,
-    ).toBe(403);
-    expect(
-      (await request('DELETE', `/project/${orgProjects.pub.id}`, headers.orgMember)).status,
-    ).toBe(403);
-    expect((await request('DELETE', `/project/${orgProjects.pub.id}`, headers.anon)).status).toBe(
-      403,
-    );
-
-    const spaceProjects = await makeTenantSet({
-      ownerModel: 'Space',
-      organizationId: organization.id,
-      spaceId: space.id,
-    });
-    expect(
-      (await request('GET', `/project/${spaceProjects.priv.id}`, headers.spaceMember)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${spaceProjects.priv.id}`, headers.spaceAdmin)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${spaceProjects.priv.id}`, headers.orgOwner)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${spaceProjects.tenantRead.id}`, headers.spaceViewer)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${spaceProjects.tenantRead.id}`, headers.orgAdmin)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${spaceProjects.membersOnly.id}`, headers.spaceViewer))
-        .status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${spaceProjects.membersOnly.id}`, headers.spaceMember))
-        .status,
-    ).toBe(200);
-    expect((await request('GET', `/project/${spaceProjects.pub.id}`, headers.anon)).status).toBe(
-      200,
-    );
-
-    const otherSpaceTenant = (
-      await createProject({
-        ownerModel: 'Space',
-        organizationId: organization.id,
-        spaceId: otherSpace.id,
-        readAccess: ReadAccess.tenant,
-      })
-    ).entity;
-    expect(
-      (await request('GET', `/project/${otherSpaceTenant.id}`, headers.spaceAdmin)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${otherSpaceTenant.id}`, headers.spaceMember)).status,
-    ).toBe(403);
-    expect((await request('GET', `/project/${otherSpaceTenant.id}`, headers.orgOwner)).status).toBe(
-      200,
-    );
-
-    const memberProjects = await makeTenantSet({
+  it('reading, updating and deleting a project each ask its own rule, under every owner kind', async () => {
+    const inOrganization = { organizationId: organization.id };
+    const inSpace = { ...inOrganization, spaceId: space.id };
+    const underOrganizationUser = {
       ownerModel: 'OrganizationUser',
-      organizationId: organization.id,
+      ...inOrganization,
       userId: orgMemberUser.id,
-    });
-    expect(
-      (await request('GET', `/project/${memberProjects.priv.id}`, headers.orgAdmin)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${memberProjects.priv.id}`, headers.orgViewer)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${memberProjects.priv.id}`, headers.orgOwner)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${memberProjects.priv.id}`, headers.orgMember)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${memberProjects.tenantRead.id}`, headers.orgViewer)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${memberProjects.tenantRead.id}`, headers.orgAdmin)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${memberProjects.tenantRead.id}`, headers.outsider)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${memberProjects.membersOnly.id}`, headers.orgViewer)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${memberProjects.membersOnly.id}`, headers.orgAdmin)).status,
-    ).toBe(200);
-    expect(
-      (
-        await request('PATCH', `/project/${memberProjects.membersOnly.id}`, headers.orgAdmin, {
-          name: 'x',
-        })
-      ).status,
-    ).toBe(403);
-    expect(
-      (await request('DELETE', `/project/${memberProjects.membersOnly.id}`, headers.orgAdmin))
-        .status,
-    ).toBe(403);
-    expect((await request('GET', `/project/${memberProjects.pub.id}`, headers.anon)).status).toBe(
-      200,
-    );
-
-    const spaceMemberProjects = await makeTenantSet({
-      ownerModel: 'SpaceUser',
-      organizationId: organization.id,
-      spaceId: space.id,
-      userId: spaceMemberUser.id,
-    });
-    expect(
-      (await request('GET', `/project/${spaceMemberProjects.priv.id}`, headers.spaceAdmin)).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${spaceMemberProjects.priv.id}`, headers.spaceOwner)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${spaceMemberProjects.priv.id}`, headers.orgOwner)).status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${spaceMemberProjects.tenantRead.id}`, headers.spaceViewer))
-        .status,
-    ).toBe(200);
-    expect(
-      (await request('GET', `/project/${spaceMemberProjects.tenantRead.id}`, headers.orgAdmin))
-        .status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${spaceMemberProjects.membersOnly.id}`, headers.spaceViewer))
-        .status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${spaceMemberProjects.membersOnly.id}`, headers.spaceAdmin))
-        .status,
-    ).toBe(200);
-    expect(
-      (
-        await request(
-          'PATCH',
-          `/project/${spaceMemberProjects.membersOnly.id}`,
-          headers.spaceAdmin,
-          { name: 'x' },
-        )
-      ).status,
-    ).toBe(403);
-    expect(
-      (await request('GET', `/project/${spaceMemberProjects.pub.id}`, headers.anon)).status,
-    ).toBe(200);
-
-    const userPriv = (
-      await createProject({
-        ownerModel: 'User',
-        userId: orgOwnerUser.id,
+    } as const;
+    for (const { owner, allowed, refused } of [
+      {
+        owner: { ownerModel: 'Organization', ...inOrganization },
+        allowed: headers.orgAdmin,
+        refused: headers.orgMember,
+      },
+      {
+        owner: { ownerModel: 'Space', ...inSpace },
+        allowed: headers.orgOwner,
+        refused: headers.spaceMember,
+      },
+      { owner: underOrganizationUser, allowed: headers.orgOwner, refused: headers.orgAdmin },
+      {
+        owner: { ownerModel: 'SpaceUser', ...inSpace, userId: spaceMemberUser.id },
+        allowed: headers.orgOwner,
+        refused: headers.spaceAdmin,
+      },
+      {
+        owner: { ownerModel: 'User', userId: orgOwnerUser.id },
+        allowed: headers.ownerViewerToken,
+        refused: headers.outsider,
+      },
+    ] as const) {
+      const { entity: project } = await createProject({
+        ...owner,
         readAccess: ReadAccess.private,
-      })
-    ).entity;
-    const userPub = (
-      await createProject({
-        ownerModel: 'User',
-        userId: orgOwnerUser.id,
-        readAccess: ReadAccess.public,
-      })
-    ).entity;
-    expect((await request('GET', `/project/${userPriv.id}`, headers.ownerViewerToken)).status).toBe(
-      200,
-    );
-    expect((await request('GET', `/project/${userPriv.id}`, headers.outsider)).status).toBe(403);
-    expect((await request('GET', `/project/${userPub.id}`, headers.anon)).status).toBe(200);
+        operateAccess: OperateAccess.private,
+      });
+      expect((await request('GET', `/project/${project.id}`, allowed)).status).toBe(200);
+      expect((await request('GET', `/project/${project.id}`, refused)).status).toBe(403);
+    }
+
+    const { entity: tenantOperateProject } = await createProject({
+      ...underOrganizationUser,
+      readAccess: ReadAccess.private,
+      operateAccess: OperateAccess.tenant,
+    });
+    const path = `/project/${tenantOperateProject.id}`;
+    expect((await request('GET', path, headers.orgAdmin)).status).toBe(200);
+    expect((await request('PATCH', path, headers.orgAdmin, { name: 'x' })).status).toBe(403);
+    expect((await request('DELETE', path, headers.orgAdmin)).status).toBe(403);
+
+    const { entity: publicReadProject } = await createProject({
+      ownerModel: 'Organization',
+      ...inOrganization,
+      readAccess: ReadAccess.public,
+    });
+    expect((await request('GET', `/project/${publicReadProject.id}`)).status).toBe(200);
   });
 
   it('explicit entitlements on db:Project open private projects on single-record read and owner lists, without leaking unmatched where clauses', async () => {

@@ -2,106 +2,214 @@
  * @atlas
  * @kind test
  * @partOf primitive:ui
- * @uses none
+ * @uses primitive:sdk, primitive:testFactories
  */
-import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { buildIntegrationFamily, buildUser } from '@template/db/test';
+import { expect, mock, test } from 'bun:test';
+import type {
+  IntegrationFamilyReadManySettingsResponse,
+  IntegrationFamilyReadResponse,
+  MeCreateIntegrationFamilyResponse,
+  MeCreateIntegrationResponse,
+  MeReadManyIntegrationFamiliesResponse,
+  MeReadManyIntegrationsResponse,
+  SettingInfoResponse,
+} from '@template/sdk';
 import { IntegrationFamiliesPage } from '@template/ui/pages/IntegrationFamiliesPage';
+import { IntegrationFamilyPage } from '@template/ui/pages/IntegrationFamilyPage';
 import { useAppStore } from '@template/ui/store';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { buildActor } from '@template/ui/test/buildActor';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { buildIntegrationFamilyRecord } from '@template/ui/test/buildIntegrationFamilyRecord';
+import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
+import { withPage } from '@template/ui/test/withPage';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
-const initialState = useAppStore.getState();
+const path = '/settings/integrations/families';
+const family = (userId: string, name: string) =>
+  buildIntegrationFamilyRecord({ key: 'github', name, ownerModel: 'User', userId });
+const makeFamilyListHandler = (rows: MeReadManyIntegrationFamiliesResponse['data']) => () =>
+  jsonResponse<MeReadManyIntegrationFamiliesResponse>(paginatedBody(rows, { pageSize: 1000 }));
 
-let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
-let storedFamilies: Record<string, unknown>[];
-let createdFamilies: unknown[];
-let owner: Awaited<ReturnType<typeof buildUser>>['entity'];
-
-const renderPage = () =>
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <IntegrationFamiliesPage />
-    </QueryClientProvider>,
-  );
-
-beforeEach(async () => {
-  owner = (await buildUser()).entity;
-  storedFamilies = [];
-  createdFamilies = [];
-  const intercept = async (input: RequestInfo | URL) => {
-    const request = input as Request;
-    const path = new URL(request.url).pathname;
-    if (path === '/api/v1/me/integrationFamilies' && request.method === 'POST') {
-      const body = (await request.json()) as { key: 'google' | 'github'; name: string };
-      createdFamilies.push(body);
-      const { entity } = await buildIntegrationFamily({
-        ...body,
-        ownerModel: 'User',
-        userId: owner.id,
-      });
-      storedFamilies = [...storedFamilies, entity.__serialize()];
-      return Response.json({ data: entity.__serialize() }, { status: 201 });
-    }
-    if (path === '/api/v1/me/integrationFamilies')
-      return Response.json({
-        data: storedFamilies,
-        pagination: { page: 1, pageSize: 1000, total: storedFamilies.length, totalPages: 1 },
-      });
-    return Response.json({ message: 'Unexpected request' }, { status: 400 });
-  };
-  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(intercept, { preconnect: fetch.preconnect }),
-  );
-  useAppStore.setState((state) => ({
-    auth: { ...state.auth, user: owner.__serialize(), isAuthenticated: true },
-    tenant: { ...state.tenant, context: { type: 'user' } },
-    permissions: { ...state.permissions, check: () => true },
-  }));
-});
-
-afterEach(() => {
-  cleanup();
-  fetchSpy.mockRestore();
-  useAppStore.setState(initialState, true);
-});
-
-describe('IntegrationFamiliesPage', () => {
-  it('lists the owner’s families, several of one key, each opening its page', async () => {
-    const navigateKeepingSearchParams = spyOn(
-      useAppStore.getState().navigation,
-      'navigateKeepingSearchParams',
-    );
-    for (const key of ['github', 'github'] as const)
-      storedFamilies.push(
-        (
-          await buildIntegrationFamily({ key, ownerModel: 'User', userId: owner.id })
-        ).entity.__serialize(),
+test('opening the second family with the same key navigates to its own ID', async () => {
+  const actor = await buildActorInOrganization();
+  const { organizationId } = actor;
+  const [organization] = actor.me.organizations;
+  const [membership] = actor.me.organizationUsers;
+  const teamFamily = (name: string) =>
+    buildIntegrationFamilyRecord({
+      key: 'github',
+      name,
+      ownerModel: 'Organization',
+      organizationId,
+    });
+  const rows = [await teamFamily('Work'), await teamFamily('Contractors')];
+  await withPage(
+    <IntegrationFamiliesPage />,
+    {
+      actor,
+      path: `${path}?org=${organizationId}`,
+      routes: {
+        [`GET /api/v1/organization/${organizationId}/integrationFamilies`]:
+          makeFamilyListHandler(rows),
+        [`GET /api/v1/organizationUser/${membership.id}/integrationFamilies`]:
+          makeFamilyListHandler([]),
+      },
+    },
+    async () => {
+      await screen.findByText('Contractors (GitHub)');
+      const section = within(
+        screen.getByRole('region', { name: `${organization.name}'s families` }),
       );
-    renderPage();
+      const open = section.getAllByRole('button', { name: 'Open' });
+      expect(open).toHaveLength(2);
+      const navigate = mock(async () => {});
+      useAppStore.getState().navigation.setNavigate(navigate);
+      fireEvent.click(open[1]);
+      expect(navigate).toHaveBeenCalledWith({
+        to: `${path}/${rows[1].id}`,
+        search: { org: organizationId },
+      });
+    },
+  );
+});
 
-    const section = within(await screen.findByRole('region', { name: 'Your families' }));
-    await waitFor(() => expect(section.getAllByRole('listitem')).toHaveLength(2));
-    fireEvent.click(section.getAllByRole('button', { name: 'Open' })[1] as HTMLElement);
-    expect(navigateKeepingSearchParams).toHaveBeenCalledWith(
-      `/settings/integrations/families/${(storedFamilies[1] as { id: string }).id}`,
-      'context',
-    );
-  });
+test('the chosen family appears after creation', async () => {
+  const actor = await buildActor();
+  const rows: MeReadManyIntegrationFamiliesResponse['data'] = [];
+  await withPage(
+    <IntegrationFamiliesPage />,
+    {
+      actor,
+      path,
+      routes: {
+        'GET /api/v1/me/integrationFamilies': makeFamilyListHandler(rows),
+        'POST /api/v1/me/integrationFamilies': async (request) => {
+          expect(await request.json()).toEqual({ key: 'github', name: 'Acme org' });
+          rows.push(await family(actor.me.id, 'Acme org'));
+          return jsonResponse<MeCreateIntegrationFamilyResponse>({ data: rows[0] }, 201);
+        },
+      },
+    },
+    async () => {
+      await screen.findByText('No families set up yet.');
+      fireEvent.change(screen.getByLabelText('Family'), { target: { value: 'github' } });
+      const button = screen.getByRole('button', { name: 'Set up family' });
+      expect(button.hasAttribute('disabled')).toBe(true);
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Acme org' } });
+      fireEvent.click(button);
+      await screen.findByText('Acme org (GitHub)');
+      expect(rows).toHaveLength(1);
+    },
+  );
+});
 
-  it('sets up a family of the chosen key', async () => {
-    renderPage();
-    await screen.findByText('No families set up yet.');
+test('a family reads its own settings, counts its products and connects a new product', async () => {
+  const actor = await buildActor();
+  const current = await family(actor.me.id, 'Acme GitHub');
+  const endpoint = `/api/v1/integrationFamily/${current.id}`;
+  const member = (name: string, provider: 'githubUser' | 'githubOrganization') =>
+    buildIntegrationSummaryRecord({
+      name,
+      provider,
+      ownerModel: 'User',
+      userId: actor.me.id,
+      integrationFamilyId: current.id,
+    });
+  const members = [await member('Me', 'githubUser'), await member('Me at work', 'githubUser')];
+  let settingsRead = false;
+  await withPage(
+    <IntegrationFamilyPage integrationFamilyId={current.id} />,
+    {
+      actor,
+      path: `${path}/${current.id}`,
+      routes: {
+        [`GET ${endpoint}`]: () => jsonResponse<IntegrationFamilyReadResponse>({ data: current }),
+        'GET /api/v1/setting/info': () =>
+          jsonResponse<SettingInfoResponse>({
+            data: {
+              guide: {},
+              types: {
+                trees: {
+                  IntegrationFamily: {
+                    __read: 'read',
+                    __manage: 'manage',
+                    general: {
+                      __label: 'General',
+                      syncEnabled: { valueType: 'boolean', label: 'Family sync' },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        [`GET ${endpoint}/settings`]: () => {
+          settingsRead = true;
+          return jsonResponse<IntegrationFamilyReadManySettingsResponse>({ data: [] });
+        },
+        'GET /api/v1/me/integrations': (_, url) => {
+          expect(url.searchParams.get('searchFields[integrationFamilyId][equals]')).toBe(
+            current.id,
+          );
+          return jsonResponse<MeReadManyIntegrationsResponse>(
+            paginatedBody(members, { pageSize: 1000 }),
+          );
+        },
+        'POST /api/v1/me/integrations': async (request) => {
+          expect(await request.json()).toEqual({
+            name: 'Acme',
+            provider: 'githubOrganization',
+            integrationFamilyId: current.id,
+          });
+          const added = await member('Acme', 'githubOrganization');
+          members.push(added);
+          return jsonResponse<MeCreateIntegrationResponse>({ data: added }, 201);
+        },
+      },
+    },
+    async () => {
+      await waitFor(() => {
+        const label = screen.queryByText('Family sync');
+        if (!label || label.closest('[inert]')) throw new Error('Waiting for family settings');
+      });
+      expect(settingsRead).toBe(true);
+      screen.getByText('Acme GitHub');
+      screen.getByText('Family settings');
+      const products = within(screen.getByRole('list', { name: 'Products in this family' }));
+      expect(products.getAllByRole('listitem')).toHaveLength(2);
+      const githubUser = screen.getByTestId('integration-family-product-githubUser');
+      const githubOrganization = screen.getByTestId(
+        'integration-family-product-githubOrganization',
+      );
+      await within(githubUser).findByText('2');
+      expect(githubUser.dataset.active).toBe('true');
+      expect(githubOrganization.dataset.active).toBe('false');
+      expect(githubOrganization.textContent).toBe('');
+      fireEvent.click(screen.getByRole('button', { name: 'Add GitHub organization' }));
+      fireEvent.change(screen.getByLabelText('Integration name'), { target: { value: 'Acme' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      await waitFor(() => expect(githubOrganization.dataset.active).toBe('true'));
+      expect(members).toHaveLength(3);
+    },
+  );
+});
 
-    fireEvent.change(screen.getByLabelText('Family'), { target: { value: 'github' } });
-    expect(screen.getByRole('button', { name: 'Set up family' }).hasAttribute('disabled')).toBe(
-      true,
-    );
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Acme org' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Set up family' }));
-    await waitFor(() => expect(createdFamilies).toEqual([{ key: 'github', name: 'Acme org' }]));
-    expect(await screen.findByText('Acme org (GitHub)')).toBeTruthy();
-  });
+test('a missing family gives a clear message', async () => {
+  const actor = await buildActor();
+  const id = '0195f7a2-0000-7000-8000-00000000f001';
+  await withPage(
+    <IntegrationFamilyPage integrationFamilyId={id} />,
+    {
+      actor,
+      path: `${path}/${id}`,
+      routes: {
+        [`GET /api/v1/integrationFamily/${id}`]: () =>
+          Response.json({ message: 'Not found' }, { status: 404 }),
+      },
+    },
+    async () => {
+      await screen.findByText('Integration family not found');
+    },
+  );
 });

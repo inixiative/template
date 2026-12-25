@@ -89,15 +89,14 @@ The old PLAN.md type-only skeleton has been replaced. The installed package and 
       sample data; hydration spec for bridge-crossing rules); relation drill-down
       (array operators / nested-model field resolution — v1 is anchor-model fields).
 
-### Reference: Zealot PR 1022 (`userevidence/Zealot-Monorepo`)
+### Builder shape for segment conditions
 
-Prior RuleBuilder for segment conditions. Confirms our direction and informs it:
-component hierarchy above; immutable path-based `treeOps`; stable `_groupId`/
+Component hierarchy above; immutable path-based `treeOps`; stable `_groupId`/
 `meta._id` keys + `stripMeta`/`trimEmptyGroups`; a per-source condition **registry**
 of field configs; and a schema hydration that **embeds options directly on
 fields** (replacing an earlier `{ schema, runtime }` split) — which is exactly
-what `exposedSurface` does by inlining narrowed enum `.values`. Don't replicate
-its API-specific serialization (`conditionTree.ts`); our AST is json-rules native.
+what `exposedSurface` does by inlining narrowed enum `.values`. No API-specific
+tree serialization; our AST is json-rules native.
 
 Done so far is committed & pushed to the rules-builder repo (typechecked, 20
 tests). The React layer needs `react` installed + a DOM test harness, ideally
@@ -106,7 +105,7 @@ symlink is in use for dev).
 
 ## Backlog (parked — needs a clearer definition before it becomes a task)
 
-- **`readOnly` render mode.** Zealot `#1633` (ZLT-1470) shipped an `AstConditionNode` — the first read-only renderer of a json-rules condition tree (with `AST_OPERATOR_LABELS` / `AST_ARRAY_OPERATOR_LABELS`) — and Vlad flagged that a *second* consumer should trigger extracting it into `RuleBuilder` as a `readOnly` mode. The email builder's rule display is that second consumer, so a `readOnly` surface on `@inixiative/rules-builder` is directionally right and fits the headless-builder-per-primitive model. **Parked, not yet a task:** what the read-only surface actually *is* — a distinct render path, a prop on the existing shadcn renderer, or a descriptor-tree flag — is not yet pinned. Revisit and define before promoting off the backlog.
+- **`readOnly` render mode.** A read-only renderer of a json-rules condition tree (an `AstConditionNode` with its own operator and array-operator labels) can live in one app until a *second* consumer needs it; then it belongs in `RuleBuilder` as a `readOnly` mode. The email builder's rule display is that second consumer, so a `readOnly` surface on `@inixiative/rules-builder` is directionally right and fits the headless-builder-per-primitive model. **Parked, not yet a task:** what the read-only surface actually *is* — a distinct render path, a prop on the existing shadcn renderer, or a descriptor-tree flag — is not yet pinned. Revisit and define before promoting off the backlog.
 
 ## Use Cases
 

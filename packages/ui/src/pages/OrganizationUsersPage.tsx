@@ -9,7 +9,6 @@ import { Icon } from '@iconify/react';
 import { useQuery } from '@tanstack/react-query';
 import type { HydratedRecord } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
-import { memberRemoval } from '@template/permissions/rebac/rebacSchemaRules';
 import {
   type OrganizationReadManyUsersResponse,
   type OrganizationUserDeleteData,
@@ -78,6 +77,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       createOptimisticListTarget<OrganizationUser, Omit<OrganizationUserDeleteData, 'url'>>({
         queryKey: organizationReadManyUsersQueryKey({ path: { id: organizationId } }),
         operation: 'delete',
+        itemId: (member) => member.organizationUser.id,
       }),
     ],
   });
@@ -111,7 +111,8 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
       key: 'createdAt',
       label: 'Joined',
       skeleton: <SkeletonText width="5.5rem" />,
-      render: (orgUser: OrganizationUser) => new Date(orgUser.createdAt).toLocaleDateString(),
+      render: (orgUser: OrganizationUser) =>
+        new Date(orgUser.organizationUser.createdAt).toLocaleDateString(),
     },
     {
       key: 'actions',
@@ -136,7 +137,7 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
                 permissions,
                 'organizationUser',
                 memberRecord,
-                memberRemoval('organization'),
+                'delete',
               )}
             >
               <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
@@ -204,13 +205,15 @@ export const OrganizationUsersPage = ({ organizationId }: OrganizationUsersPageP
         />
       </Page>
 
-      <InviteUserModal
-        isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-        onSubmit={handleInvite}
-        title="Invite User to Organization"
-        roles={inviteRoles}
-      />
+      {isInviteModalOpen && (
+        <InviteUserModal
+          onClose={() => setIsInviteModalOpen(false)}
+          onSubmit={handleInvite}
+          isSaving={inviteMutation.isPending}
+          title="Invite User to Organization"
+          roles={inviteRoles}
+        />
+      )}
     </>
   );
 };

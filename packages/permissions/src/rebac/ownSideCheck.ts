@@ -9,7 +9,7 @@ import { modelOfResource } from '@template/db/utils/modelNames';
 import { relationsToTenantOnSides } from '@template/db/utils/tenantRowsAbove';
 import { StandardAction } from '@template/permissions/client';
 import type { RelationCheck } from '@template/permissions/rebac/types';
-import { isPlainObject } from 'lodash-es';
+import { isPlainObject } from 'es-toolkit';
 
 const standardActions: readonly string[] = Object.values(StandardAction);
 

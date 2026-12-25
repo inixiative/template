@@ -62,31 +62,6 @@ describe('s3 storage adapter', () => {
     expect(await storage.headObject({ bucket: 'user', key })).toBeNull();
   });
 
-  it('headObject returns null for missing key', async () => {
-    const result = await storage.headObject({ bucket: 'user', key: `${testPrefix}/missing.txt` });
-    expect(result).toBeNull();
-  });
-
-  it('copyObject duplicates bytes; both source and target readable', async () => {
-    const src = `${testPrefix}/src.txt`;
-    const dst = `${testPrefix}/dst.txt`;
-    const content = 'copy me';
-
-    await uploadObject(src, content);
-    await storage.copyObject({
-      sourceBucket: 'user',
-      sourceKey: src,
-      targetBucket: 'user',
-      targetKey: dst,
-    });
-
-    expect((await storage.headObject({ bucket: 'user', key: src }))?.size).toBe(content.length);
-    expect((await storage.headObject({ bucket: 'user', key: dst }))?.size).toBe(content.length);
-
-    await storage.deleteObject({ bucket: 'user', key: src });
-    await storage.deleteObject({ bucket: 'user', key: dst });
-  });
-
   it('tagObject does not throw on existing object', async () => {
     const key = `${testPrefix}/tagged.txt`;
     await uploadObject(key, 'tag me');
@@ -115,18 +90,18 @@ describe('s3 storage adapter', () => {
     expect(resp.status).toBeGreaterThanOrEqual(400);
   });
 
-  it('putObject, fetchObjectBytesOrThrow, fetchObjectSha256OrThrow, and presignGet response headers work end to end', async () => {
+  it('putObject, headObject, fetchObjectBytes, fetchObjectSha256, copyObject and presignGet response headers work end to end', async () => {
     const key = `${testPrefix}/with spaces/hello.txt`;
     const bytes = new TextEncoder().encode('sha-check-payload');
     await storage.putObject({ bucket: 'user', key, body: bytes, contentType: 'text/plain' });
 
-    const fetched = await storage.fetchObjectBytesOrThrow({ bucket: 'user', key, maxBytes: 1024 });
+    const fetched = await storage.fetchObjectBytes({ bucket: 'user', key, maxBytes: 1024 });
     expect(new TextDecoder().decode(fetched)).toBe('sha-check-payload');
-    await expect(
-      storage.fetchObjectBytesOrThrow({ bucket: 'user', key, maxBytes: 4 }),
-    ).rejects.toThrow('Object exceeds the read limit');
+    await expect(storage.fetchObjectBytes({ bucket: 'user', key, maxBytes: 4 })).rejects.toThrow(
+      'Object exceeds the read limit',
+    );
 
-    const sha = await storage.fetchObjectSha256OrThrow({ bucket: 'user', key });
+    const sha = await storage.fetchObjectSha256({ bucket: 'user', key });
     expect(sha).toMatch(/^[a-f0-9]{64}$/);
 
     const copyKey = `${testPrefix}/copied.txt`;
@@ -136,7 +111,8 @@ describe('s3 storage adapter', () => {
       targetBucket: 'user',
       targetKey: copyKey,
     });
-    expect(await storage.fetchObjectSha256OrThrow({ bucket: 'user', key: copyKey })).toBe(sha);
+    expect(await storage.fetchObjectSha256({ bucket: 'user', key: copyKey })).toBe(sha);
+    expect((await storage.headObject({ bucket: 'user', key }))?.size).toBe(bytes.length);
 
     const { url } = await storage.presignGet({
       bucket: 'user',

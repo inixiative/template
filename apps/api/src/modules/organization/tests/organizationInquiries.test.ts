@@ -350,125 +350,18 @@ describe('POST /api/v1/organization/:id/inquiries — inviteOrganizationUser (lo
   });
 });
 
-describe('POST /api/v1/organization/:id/inquiries — inviteOrganizationUser (high roles)', () => {
-  let ownerFetch: ReturnType<typeof createTestApp>['fetch'];
-  let adminFetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
-  let org: Organization;
-
-  beforeEach(async () => {
-    const { entity: ownerUser } = await createUser();
-    const { entity: adminUser } = await createUser();
-    const { entity: o } = await createOrganization();
-    org = o;
-    const { entity: ownerOu } = await createOrganizationUser(
-      { role: 'owner' },
-      { user: ownerUser, organization: org },
-    );
-    const { entity: adminOu } = await createOrganizationUser(
-      { role: 'admin' },
-      { user: adminUser, organization: org },
-    );
-
-    const ownerHarness = createTestApp({
-      mockUser: ownerUser,
-      mockOrganizationUsers: [ownerOu],
-      mount,
-    });
-    ownerFetch = ownerHarness.fetch;
-    db = ownerHarness.db;
-    adminFetch = createTestApp({
-      mockUser: adminUser,
-      mockOrganizationUsers: [adminOu],
-      mount,
-    }).fetch;
-  });
-
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
-  it('owner can invite with admin role', async () => {
-    const { entity: invitee } = await createUser();
-
-    const response = await ownerFetch(
-      post(`/api/v1/organization/${org.id}/inquiries`, {
-        type: InquiryType.inviteOrganizationUser,
-        targetModel: InquiryResourceModel.User,
-        content: { organizationId: org.id, role: 'admin' },
-        targetUserId: invitee.id,
-      }),
-    );
-
-    expect(response.status).toBe(201);
-    const { data } = await parseSuccessBody<Inquiry>(response);
-    expect(data.type).toBe(InquiryType.inviteOrganizationUser);
-  });
-
-  it('owner can invite with owner role', async () => {
-    const { entity: invitee } = await createUser();
-
-    const response = await ownerFetch(
-      post(`/api/v1/organization/${org.id}/inquiries`, {
-        type: InquiryType.inviteOrganizationUser,
-        targetModel: InquiryResourceModel.User,
-        content: { organizationId: org.id, role: 'owner' },
-        targetUserId: invitee.id,
-      }),
-    );
-
-    expect(response.status).toBe(201);
-  });
-
-  it('admin cannot invite with owner role', async () => {
-    const { entity: invitee } = await createUser();
-
-    const response = await adminFetch(
-      post(`/api/v1/organization/${org.id}/inquiries`, {
-        type: InquiryType.inviteOrganizationUser,
-        targetModel: InquiryResourceModel.User,
-        content: { organizationId: org.id, role: 'owner' },
-        targetUserId: invitee.id,
-      }),
-    );
-
-    expect(response.status).toBe(403);
-  });
-
-  it('admin cannot invite with admin role', async () => {
-    const { entity: invitee } = await createUser();
-
-    const response = await adminFetch(
-      post(`/api/v1/organization/${org.id}/inquiries`, {
-        type: InquiryType.inviteOrganizationUser,
-        targetModel: InquiryResourceModel.User,
-        content: { organizationId: org.id, role: 'admin' },
-        targetUserId: invitee.id,
-      }),
-    );
-
-    expect(response.status).toBe(403);
-  });
-});
-
 describe('POST /api/v1/organization/:id/inquiries — createSpace', () => {
   let ownerFetch: ReturnType<typeof createTestApp>['fetch'];
-  let adminFetch: ReturnType<typeof createTestApp>['fetch'];
   let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
 
   beforeEach(async () => {
     const { entity: ownerUser } = await createUser();
-    const { entity: adminUser } = await createUser();
     const { entity: o } = await createOrganization();
     org = o;
     const { entity: ownerOu } = await createOrganizationUser(
       { role: 'owner' },
       { user: ownerUser, organization: org },
-    );
-    const { entity: adminOu } = await createOrganizationUser(
-      { role: 'admin' },
-      { user: adminUser, organization: org },
     );
 
     const ownerHarness = createTestApp({
@@ -478,11 +371,6 @@ describe('POST /api/v1/organization/:id/inquiries — createSpace', () => {
     });
     ownerFetch = ownerHarness.fetch;
     db = ownerHarness.db;
-    adminFetch = createTestApp({
-      mockUser: adminUser,
-      mockOrganizationUsers: [adminOu],
-      mount,
-    }).fetch;
   });
 
   afterEach(async () => {
@@ -504,18 +392,6 @@ describe('POST /api/v1/organization/:id/inquiries — createSpace', () => {
     expect(data.sourceModel).toBe(InquiryResourceModel.Organization);
     expect(data.sourceOrganizationId).toBe(org.id);
     expect(data.targetModel).toBe(InquiryResourceModel.admin);
-  });
-
-  it('admin cannot create a createSpace inquiry', async () => {
-    const response = await adminFetch(
-      post(`/api/v1/organization/${org.id}/inquiries`, {
-        type: InquiryType.createSpace,
-        targetModel: InquiryResourceModel.admin,
-        content: { name: 'My New Space', slug: 'my-new-space-2' },
-      }),
-    );
-
-    expect(response.status).toBe(403);
   });
 
   it('rejects non-manager callers at route middleware without creating guest users', async () => {

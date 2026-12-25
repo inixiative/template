@@ -6,18 +6,16 @@
 **Created**: 2026-08-31
 **Updated**: 2026-09-30
 
-> Zealot hit this as ZLT-4441 / #2116 (write-only edge table + DB hook, reviewed 2026-08-31 with the
-> rulings below) after the ZLT-4331 review proved per-surface tree scanning doesn't scale: a delete
-> guard covered two referencing surfaces and missed two more, and a `none` rule over a deleted target
-> is vacuously true for the whole tenant. This is the template's version — same primitive,
-> Postgres-shaped — with email conditionals as the first surface, and the ruling that email's
-> `componentSlugs` does **not** ride it.
+> Per-surface tree scanning doesn't scale: a delete guard can cover two referencing surfaces and miss
+> two more, and a `none` rule over a deleted target is vacuously true for the whole tenant. So the
+> references a rule makes are stored as edges, with email conditionals as the first surface, and the
+> ruling that email's `componentSlugs` does **not** ride it.
 
 ---
 
 ## Problem
 
-A stored rule (`{{#if rule=…}}` in an email body, `Groups.conditions` in Zealot) can name another
+A stored rule (`{{#if rule=…}}` in an email body, a segment's conditions) can name another
 row: "recipient is tagged X", "members of segment Y". Nothing recorded that edge, so three questions
 were each answered by scanning every rule-bearing column:
 
@@ -47,7 +45,7 @@ immutable. Real relations on both ends, `onDelete: Cascade`. Edge identity is on
 `deletedAt`: append/delete only, a row is never mutated. Tenant scoping is derived through the
 owner, never denormalized onto the edge.
 
-Not a bare `(model, id)` string pair (Zealot #2116's first cut). Typed relations are what the
+Not a bare `(model, id)` string pair. Typed relations are what the
 consumers need: `include` on either end, relation-scoped `deletedAt` joins, and a hard delete on
 either side removing the edge at the DB.
 
@@ -160,18 +158,19 @@ tightened around today's two models.
 
 ### Tests
 
-`apps/api/src/hooks/ruleReference/ruleReference.test.ts` (18, DB-backed — scoper,
+`apps/api/src/hooks/ruleReference/ruleReference.test.ts` (DB-backed — scoper,
 preventHardDelete, rules): typed edges per surface and per referenced model, subject as a surface,
-set-diff keeps survivors, clear, components, refused on missing /
-soft-deleted, a `path` or describing operator saves with no edge, a soft-delete stamps every edge
-naming the target and a restore clears them, a purge nulls the FK and leaves the edge naming the
-row, the client refuses a hard delete, the registry refuses a contradicting FK.
+set-diff keeps survivors, clear, components, a soft-deleted row and a row read from `path` are
+refused, a soft-delete stamps every edge naming the target and a restore clears them, a purge nulls
+the FK and leaves the edge naming the row, the client refuses a hard delete.
+`apps/api/src/lib/email/saveEmailTemplate.test.ts`: a missing row and a describing operator are
+refused. `apps/api/src/hooks/falsePolymorphism/hook.test.ts`: the registry refuses a contradicting FK.
 `packages/shared/src/rules/ruleHealth.test.ts` (8): sound, reference issue, no live set, no
 references, missing binding, supplied binding (null included), lens drift, every issue reported.
-`apps/api/src/modules/segment/tests/segmentRuleHealth.test.ts` (4): a segment's edge written and
-set-diffed, sound rule, a gone segment degrades evaluation and the read says why until restore, a
-membership loop refused at save.
-`packages/email/src/rules/ruleReferences.test.ts` (7) and the reference-liveness cases in
+`apps/api/src/modules/segment/tests/segmentRuleHealth.test.ts`: a gone segment degrades evaluation
+and the read says why until restore, a membership loop refused at save, a resent rule keeps its dead
+reference while a changed rule naming it is refused.
+`packages/email/src/rules/ruleReferences.test.ts` and the reference-liveness cases in
 `evaluateConditions.test.ts` — live set renders, a key outside it is a rule error, an empty set
 fails closed, an omitted set fails closed too (nothing was confirmed). The renderer tests use
 `data.*` paths because rules are now checked against the real lens at evaluation.
@@ -216,7 +215,7 @@ Known limitations, deliberately not papered over:
   **closed** through `onError` (DLQ under `fail`) — safe but noisy. The real fix is deriving one
   from the other; that is INFRA-017/018's authored lens.
 - **A dotted path crossing a to-many** (`recipient.spaceUsers.space.id`) registers its edge but
-  never matches under `check` (lodash `get` does not traverse arrays). `checkRuleAgainstLens`
+  never matches under `check` (`readOwnPath` does not traverse arrays). `checkRuleAgainstLens`
   deliberately accepts the spelling today, so refusing it is a json-rules semantics decision
   (INFRA-019 target sharp edges) — author membership rules as relation nodes; the canonical
   spelling is gated, documented, and what every test uses.
@@ -224,14 +223,14 @@ Known limitations, deliberately not papered over:
   an id named through the opaque payload gets no edge, no gate, no staleness. Inherent to
   opaque payloads; say it in authoring docs.
 
-## Rulings (Aron, 2026-08-31, on Zealot #2116)
+## Rulings (Aron, 2026-08-31)
 
 1. False polymorphism, not a bare pair — typed FKs on both ends, cascade on the referenced side.
 2. `targetModel` is per edge, from the extraction; a constant is the column being decorative.
 3. Edges hard-delete and have no lifecycle. deletedAt-awareness is on the joins and on the
    staleness trigger, never on the edge.
-4. Legacy rows outside the id'd rule system (Zealot's ~10.8k `workflowJSON.autoApproveConfig`)
-   are not backfilled; the one scanner protecting them survives with a KNOWN-BROKEN block on it.
+4. Legacy rows outside the id'd rule system are not backfilled; a scanner protecting them survives
+   with a KNOWN-BROKEN block on it.
 5. Email `componentSlugs` stays as it is. A component reference resolves by **slug through the
    owner cascade** at read time — an org adding an override `header` changes what every template in
    that org resolves without touching either row. An id edge persisted at save would be wrong the
@@ -249,12 +248,11 @@ Known limitations, deliberately not papered over:
    matches stand. What stops is new evaluation.
 10. Every surface evaluates stored rules through one wrapper with two arms, so the fallback is
     declared where the rule is used and cannot be forgotten. It lives in `packages/shared`
-    because it is pure, and both the email package and Zealot's api consume it.
+    because it is pure, and both the email package and an app's api consume it.
 
 ## Ruling (Aron, 2026-09-10) — two failure paths, nothing else
 
-Zealot's `branchOnRuleHealth` (ZLT-4444 / #2252) asked three questions: vocabulary, dynamic, missing. The
-template keeps two:
+Rule health could ask three questions: vocabulary, dynamic, missing. `branchOnRuleHealth` keeps two:
 
 1. **Bindings.** A `{ bind }` leaf carries an optional flag (`bindOptional`, json-rules 2.22.0).
    Without it the binding is required, and an absent required binding fails the rule. An absent
@@ -287,21 +285,18 @@ does not need to, since health reads references off the rule and the live set of
 named row with no edge is never live. A revocation (`Session`, `Token`) has no regenerator and stays
 gone. The contents an email owner's rules live in (`templateRuleContents` / `componentRuleContents`)
 are one answer shared by save and revive, so a revived owner holds exactly the edges its last save
-wrote. Zealot has the same shape (ZLT-5163).
+wrote.
 
-## Zealot follow-through
+## Consumers do not hand-roll the fork
 
-#2116 (registry) and #2142 (backfill) merged 2026-09-08 — the same primitive on MySQL. The
-consumer PRs, #2201 (frozen segments), #2216 (stale match filters) and #2217 (stale
-auto-approval), each hand-roll the fork; the ruling on #2201 is to port all three onto `branchOnRuleHealth`,
-drop the `reconcilePausedAt` / `matchFiltersStaleAt` columns and their thaw logic, and let the
-reconcile sweep, the admin read and the approval path ask the same function. Zealot's degraded
-set gains one reason the template has no use for yet — "names a segment whose own rule is
-degraded" — which is the same question asked transitively over the segment graph.
+Where an app has frozen segments, stale filters or stale auto-approvals, they are the same fork, so
+each must go through `branchOnRuleHealth`: no paused-at or stale-at columns and no thaw logic. The reconcile sweep, the
+admin read and the approval path ask the same function. "Names a segment whose own rule is degraded"
+is the same question asked transitively over the segment graph.
 
 ## Not in scope
 
-Tree composition (a rule evaluating another rule's tree — rejected on ZLT-4331). Depth caps. A
+Tree composition (a rule evaluating another rule's tree — rejected). Depth caps. A
 `referencesX` boolean on the owner. Migrating component references onto the table (ruling 5).
 Transitive degradation — built on FEAT-021 (#105): `segmentRuleStates` closes over the owner's
 edges. Tenancy of a reference — built on #105 as well: the lens narrowing's `where` alone decides
@@ -317,7 +312,7 @@ admit (`admitRuleReferences`). Email passes its owner-scoped lens; the segment g
 - **DB-001** — `db.txn` identity; the hook relies on running inside the caller's transaction.
 - `apps/api/src/hooks/emailVersioning/hook.ts`, `packages/email/src/render/validateNoCycle.ts` —
   the reverse-walk and cycle-check precedents this generalizes.
-- Zealot **ZLT-4441** / #2116, **ZLT-4444**, **ZLT-4331**; inixiative/json-rules#9 and 2.20.0.
+- inixiative/json-rules#9 and 2.20.0.
 
 ## One generator for save and revive (2026-10-06, Aron's #141 review)
 
@@ -328,9 +323,9 @@ revive (no gate; dead targets are stamped, not refused). Both paths restamp kept
 targets once, through `fetchRuleReferenceTargetsDeletedAtForUpdate` (which replaced `lockedLiveReferences` and the private
 `targetStates`, the same locked query written twice).
 
-## Hardening from Zealot ZLT-5169 / #2531 (2026-10-02)
+## Hardening (2026-10-02)
 
-Zealot's review of the same primitive found four holes the template shared; this branch closes them.
+A review found holes in the edge writer and the save path; this branch closes them.
 
 - **Rebuild restamps in place.** `regenerateRuleReferenceEdges` was delete-all + recreate, so an edge
   changed id on every revive. It is now the save path's set-diff plus a restamp of every kept edge
@@ -354,6 +349,4 @@ row it names is refused and writes no edge; a drifted stamp is repaired with the
 tombstoned behind the hooks is stamped in place and a second rebuild changes nothing; the owner lock
 queues, lets other owners through, and 409s past the wait.
 
-Not ported: Zealot's `backfillRuleReferences --execute/--verify` script (mission delete, rotateGroupID
-and the admin hooks are Zealot-only). A template backfill would be a loop over
-each owner's generator in `'rebuild'` mode; filed when a drift is observed.
+Not built: a backfill script. It would be a loop over each owner's generator in `'rebuild'` mode; filed when a drift is observed.

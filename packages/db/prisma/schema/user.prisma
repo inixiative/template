@@ -67,6 +67,10 @@ model User {
   resourceBindings                ResourceBinding[]      @relation("ResourceBindingOwnerUser")
   targetResourceBindings          ResourceBinding[]      @relation("ResourceBindingTargetUser")
 
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_email_trgm_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
+  @@index([displayName(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_displayName_trgm_idx")
+
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below
   // ==========================================================================

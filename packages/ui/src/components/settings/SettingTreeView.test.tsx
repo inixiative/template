@@ -30,7 +30,7 @@ import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissi
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { keyBy } from 'lodash-es';
+import { keyBy } from 'es-toolkit';
 
 const initialState = useAppStore.getState();
 
@@ -86,11 +86,18 @@ const fullCatalog: SettingCatalog = {
           description: 'Date-time input',
         },
         topics: {
-          valueType: 'multiSelect',
+          valueType: 'text[]',
           options: ['alerts', 'billing', 'digest'].map((value) => ({ value, label: value })),
           defaultValue: ['alerts'],
           label: 'Topics',
           description: 'Multi-select checkbox pills',
+        },
+        retryDelays: {
+          valueType: 'number[]',
+          options: [2, 10, 30].map((value) => ({ value, label: `${value} seconds` })),
+          defaultValue: [10],
+          label: 'Retry Delays',
+          description: 'Multi-select checkbox pills over numbers',
         },
       },
     },
@@ -157,13 +164,19 @@ const installRealSession = async (opts: {
     auth: {
       ...state.auth,
       user: opts.user as unknown as typeof state.auth.user,
-      organizations: keyBy(organizations, 'id') as unknown as typeof state.auth.organizations,
+      organizations: keyBy(
+        organizations,
+        (item) => item.id,
+      ) as unknown as typeof state.auth.organizations,
       organizationUsers: keyBy(
         organizationUsers,
-        'organizationId',
+        (item) => item.organizationId,
       ) as unknown as typeof state.auth.organizationUsers,
-      spaces: keyBy(spaces, 'id') as unknown as typeof state.auth.spaces,
-      spaceUsers: keyBy(spaceUsers, 'spaceId') as unknown as typeof state.auth.spaceUsers,
+      spaces: keyBy(spaces, (item) => item.id) as unknown as typeof state.auth.spaces,
+      spaceUsers: keyBy(
+        spaceUsers,
+        (item) => item.spaceId,
+      ) as unknown as typeof state.auth.spaceUsers,
       isAuthenticated: true,
     },
     tenant: { ...state.tenant, context: opts.context },
@@ -304,6 +317,7 @@ describe('SettingTreeView & SettingField', () => {
     fireEvent.click(
       within(screen.getByTestId('setting-field-general.topics')).getByText('billing'),
     );
+    fireEvent.click(screen.getByLabelText('2 seconds'));
 
     // A value failing the leaf's conditions disables Save, with the condition's message
     fireEvent.change(retriesInput, { target: { value: '70' } });
@@ -327,6 +341,7 @@ describe('SettingTreeView & SettingField', () => {
       { key: 'general.featureEnabled', value: true },
       { key: 'general.maxRetries', value: 7 },
       { key: 'general.topics', value: ['alerts', 'billing'] },
+      { key: 'general.retryDelays', value: [2, 10] },
     ]);
   });
 

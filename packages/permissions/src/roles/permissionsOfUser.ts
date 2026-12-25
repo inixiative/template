@@ -17,7 +17,7 @@ import {
 import { permissionEntryForOrganizationRole } from '@template/permissions/roles/organization';
 import { permissionEntryForSpaceRole } from '@template/permissions/roles/space';
 import { permissionEntryForOwnUser } from '@template/permissions/roles/user';
-import { partition } from 'lodash-es';
+import { partition } from 'es-toolkit';
 
 type Member = {
   role: Role;

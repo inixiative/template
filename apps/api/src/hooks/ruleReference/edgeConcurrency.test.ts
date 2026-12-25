@@ -69,10 +69,6 @@ describe('ruleReference — edges under concurrency and repair', () => {
     await cleanupTouchedTables(db);
   });
 
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
   describe('a save racing the delete of the row it names', () => {
     it('waits for the delete to commit and writes the edge stamped, never unstamped against a deleted row', async () => {
       const { entity: target } = await createSegment(

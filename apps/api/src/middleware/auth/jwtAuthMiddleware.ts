@@ -6,11 +6,11 @@
  */
 import type { Context, Next } from 'hono';
 import { errors, type JWTPayload } from 'jose';
-import { userJwtIssuerUrlOrThrow } from '#/lib/auth/userJwt';
+import { userJwtIssuerUrl } from '#/lib/auth/userJwt';
 import { verifyIssuerJwt } from '#/lib/auth/verifyIssuerJwt';
+import { fetchUserWithRelations } from '#/lib/context/fetchUserWithRelations';
 import { setUserContext } from '#/lib/context/setUserContext';
 import { makeError } from '#/lib/errors';
-import { findUserWithRelations } from '#/modules/user/services/find';
 import type { AppEnv } from '#/types/appEnv';
 
 const jwtShape = /^[\w-]+\.[\w-]+\.[\w-]+$/;
@@ -35,9 +35,9 @@ export const jwtAuthMiddleware = async (c: Context<AppEnv>, next: Next) => {
   });
   if (!claims?.sub) throw unauthorized();
 
-  const user = await findUserWithRelations(claims.sub);
+  const user = await fetchUserWithRelations(claims.sub);
   if (!user) throw unauthorized();
-  const isPlatformIssued = claims.iss === userJwtIssuerUrlOrThrow();
+  const isPlatformIssued = claims.iss === userJwtIssuerUrl();
   if (isPlatformIssued && claims.ver !== user.jwtVersion) throw unauthorized();
 
   c.set('authCredentialKind', 'jwt');

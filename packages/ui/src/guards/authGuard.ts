@@ -5,6 +5,7 @@
  * @uses none
  */
 import { redirect } from '@tanstack/react-router';
+import { undefinedIfEmpty } from '@template/shared/utils/undefinedIfEmpty';
 import {
   PRESERVED_REDIRECT_PARAMS,
   safeInternalRedirect,
@@ -52,18 +53,14 @@ const redirectToInternalPath = (
   const hash = parsed.hash ? parsed.hash.slice(1) : undefined;
   throw redirect({
     to: parsed.pathname,
-    search: Object.keys(targetSearch).length > 0 ? targetSearch : undefined,
+    search: undefinedIfEmpty(targetSearch),
     ...(hash ? { hash } : {}),
   });
 };
 
 export const createAuthGuards = (currentAppStore: () => AppStore) => ({
   redirectToLoginUnlessAuthenticated: async (context?: BeforeLoadContext) => {
-    try {
-      await currentAppStore().auth.initialize();
-    } catch {
-      // Ignore initialization errors - redirect handles unauthenticated state
-    }
+    await currentAppStore().auth.initialize();
 
     if (!currentAppStore().auth.isAuthenticated) {
       redirectWithReturnPath('/login', context);
@@ -75,11 +72,7 @@ export const createAuthGuards = (currentAppStore: () => AppStore) => ({
   },
 
   redirectUnlessTwoFactorRequired: async (context?: BeforeLoadContext) => {
-    try {
-      await currentAppStore().auth.initialize();
-    } catch {
-      // Ignore initialization errors - redirect handles unauthenticated state
-    }
+    await currentAppStore().auth.initialize();
 
     if (!currentAppStore().auth.isAuthenticated) {
       redirectWithReturnPath('/login', context);

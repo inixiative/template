@@ -19,4 +19,5 @@ export const toProtocolColumns = (
   valueNumber: unwrapPrismaDbNull(row.valueNumber) as number | null,
   valueDate: unwrapPrismaDbNull(row.valueDate) as Date | string | null,
   valueJson: unwrapPrismaDbNull(row.valueJson),
+  valueJsonArray: unwrapPrismaDbNull(row.valueJsonArray),
 });

@@ -8,56 +8,48 @@ import type { OrganizationCreateAuthProviderData } from '@template/sdk';
 import { Button, Input, Label, Modal } from '@template/ui/components';
 import { memo, useState } from 'react';
 
-type AuthProviderFormData = OrganizationCreateAuthProviderData['body'];
+type AuthProviderFormData = Omit<OrganizationCreateAuthProviderData['body'], 'config'>;
 
 type AuthProviderModalProps = {
-  isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: AuthProviderFormData) => void;
-  provider?: Partial<AuthProviderFormData> & { id?: string };
-  isLoading?: boolean;
+  provider?: Omit<AuthProviderFormData, 'secrets'>;
+  isSaving: boolean;
 };
 
-const submitButtonLabel = (isLoading: boolean, isEditing: boolean) => {
-  if (isLoading) return 'Saving...';
+const submitButtonLabel = (isSaving: boolean, isEditing: boolean) => {
+  if (isSaving) return 'Saving...';
   if (isEditing) return 'Update';
   return 'Add Provider';
 };
 
 export const AuthProviderModal = memo(
-  ({ isOpen, onClose, onSubmit, provider, isLoading = false }: AuthProviderModalProps) => {
+  ({ onClose, onSubmit, provider, isSaving }: AuthProviderModalProps) => {
     const [type, setType] = useState<'EMAIL' | 'OAUTH' | 'SAML'>(provider?.type || 'OAUTH');
     const [providerName, setProviderName] = useState(provider?.provider || '');
     const [displayName, setDisplayName] = useState(provider?.name || '');
     const [clientId, setClientId] = useState('');
     const [clientSecret, setClientSecret] = useState('');
+    const isSettingCredentials = type === 'OAUTH' && Boolean(!provider || clientId || clientSecret);
+    const isMissingCredential = isSettingCredentials && !(clientId && clientSecret);
+    const credentialPlaceholder = provider ? 'Leave blank to keep the current one' : undefined;
 
     const handleSubmit = (e: React.FormEvent) => {
       e.preventDefault();
 
-      const formData: AuthProviderFormData = {
+      onSubmit({
         type,
         provider: providerName.toLowerCase(),
         name: displayName,
-        config: {},
-        secrets: type === 'OAUTH' ? { clientId, clientSecret } : {},
-      };
-
-      onSubmit(formData);
-
-      if (!provider) {
-        setType('OAUTH');
-        setProviderName('');
-        setDisplayName('');
-        setClientId('');
-        setClientSecret('');
-      }
+        secrets: isSettingCredentials ? { clientId, clientSecret } : {},
+      });
     };
 
     return (
       <Modal
-        isOpen={isOpen}
+        isOpen
         onClose={onClose}
+        isSaving={isSaving}
         title={provider ? 'Edit Auth Provider' : 'Add Auth Provider'}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -103,6 +95,7 @@ export const AuthProviderModal = memo(
                 <Label htmlFor="client-id">Client ID</Label>
                 <Input
                   id="client-id"
+                  placeholder={credentialPlaceholder}
                   value={clientId}
                   onChange={(e) => setClientId(e.target.value)}
                 />
@@ -113,6 +106,7 @@ export const AuthProviderModal = memo(
                 <Input
                   id="client-secret"
                   type="password"
+                  placeholder={credentialPlaceholder}
                   value={clientSecret}
                   onChange={(e) => setClientSecret(e.target.value)}
                 />
@@ -121,11 +115,14 @@ export const AuthProviderModal = memo(
           )}
 
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!providerName || !displayName || isLoading}>
-              {submitButtonLabel(isLoading, Boolean(provider))}
+            <Button
+              type="submit"
+              disabled={!providerName || !displayName || isMissingCredential || isSaving}
+            >
+              {submitButtonLabel(isSaving, Boolean(provider))}
             </Button>
           </div>
         </form>

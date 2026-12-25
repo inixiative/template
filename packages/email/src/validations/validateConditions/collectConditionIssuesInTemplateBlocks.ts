@@ -12,9 +12,9 @@ import {
 } from '@template/email/render/conditionParser';
 import { EACH_MAX_DEPTH } from '@template/email/render/limits';
 import type { BindingChain } from '@template/email/rules/resolveBindingPath';
+import { collectEachAttributeIssues } from '@template/email/validations/validateConditions/collectEachAttributeIssues';
+import { collectFieldRootIssues } from '@template/email/validations/validateConditions/collectFieldRootIssues';
 import type { ValidateConditionsOptions } from '@template/email/validations/validateConditions/types';
-import { validateEachAttributes } from '@template/email/validations/validateConditions/validateEachAttributes';
-import { validateFieldRoots } from '@template/email/validations/validateConditions/validateFieldRoots';
 
 type ConditionScope = { at: string; eachDepth: number };
 
@@ -63,7 +63,7 @@ export const collectConditionIssuesInTemplateBlocks = (
             for (const err of result.errors)
               issues.push({ path: `${path}:${err.path}`, message: err.message });
             if (result.errors.length === 0)
-              validateFieldRoots(branch.rule!, options.lens, bindings, path, issues);
+              collectFieldRootIssues(branch.rule!, options.lens, bindings, path, issues);
           }
         }
         return { ...state, at: path };
@@ -85,7 +85,7 @@ export const collectConditionIssuesInTemplateBlocks = (
           });
         }
 
-        validateEachAttributes(block, bindings, path, issues);
+        collectEachAttributeIssues(block, bindings, path, issues);
 
         if (block.filterError !== undefined) {
           issues.push({
@@ -99,7 +99,13 @@ export const collectConditionIssuesInTemplateBlocks = (
           if (result.errors.length === 0) {
             const filterScope: BindingChain = new Map(bindings);
             if (isUsableLoopBindingName(block.as)) filterScope.set(block.as, loop.iterated);
-            validateFieldRoots(block.filter, options.lens, filterScope, `${path}.filter`, issues);
+            collectFieldRootIssues(
+              block.filter,
+              options.lens,
+              filterScope,
+              `${path}.filter`,
+              issues,
+            );
           }
         }
 

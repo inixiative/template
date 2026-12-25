@@ -43,7 +43,7 @@ Metadata and libraries:
 - **libpostal** — statistical parser/normaliser for free text; the canonical-form candidate
 
 Vendors (validation / autocomplete / geocoding):
-- **Google** (Geocoding, Places, Address Validation API) — Zealot's existing client
+- **Google** (Geocoding, Places, Address Validation API)
 - **Loqate**, **Smarty**, **Melissa** — validation-first vendors
 - **HERE**, **Mapbox**, **Geoapify** — geocoding-first
 
@@ -59,9 +59,9 @@ and the first vendor — as a proposal to discuss, not a schema.
 - **Owner is false-polymorphic** (User | Organization | Space) through the registry, like Contact
   and Segment. Roles (billing, shipping, home, business) and a primary per role.
 - **Validation and geocoding are an adapter** (INFRA-009): interface, provider, console/mock,
-  chosen at `init`. Zealot's `integrations/googleGeocode/api.ts` (embedded VCR) is the first
-  provider's client, and `createShippingAddress`'s fallbacks port with it — `postal_town` for a
-  missing locality (UK, ZLT-2463), `administrative_area_level_3` with " City" stripped, non-Latin
+  chosen at `init`. A Google geocoding client (embedded VCR) is the first
+  provider's client, and it carries the normaliser's fallbacks — `postal_town` for a
+  missing locality (UK), `administrative_area_level_3` with " City" stripped, non-Latin
   components skipped for a Latin one, province and street recovered from the raw string. A
   provider failure saves the address unverified; it never fails the write.
 - **Verification state lives on the row** and is cleared by any edit to an address field.
@@ -69,18 +69,18 @@ and the first vendor — as a proposal to discuss, not a schema.
   exposed through the customer lens. Finer than that (postal prefix, radius) is a derived
   enrichment (FEAT-020).
 - **Consumers snapshot, never reference.** A redemption, invoice or shipment keeps its own copy of
-  the address as used; the owner's row moves on without it. Zealot's `DirectRewardRedemption`
-  already does this in flat columns.
+  the address as used; the owner's row moves on without it. Flat
+  columns are enough for the copy.
 - **History is the audit log**, not a table.
 
 ## Geo (Aron, 2026-10-05: "we need geo also for sure — PostGIS")
 
-- **PostGIS is the store.** The template has no Postgres extension yet (no `CREATE EXTENSION`, no
-  `Unsupported` column), so this is the first: `previewFeatures += ["postgresqlExtensions"]`,
-  `extensions = [postgis]` on the datasource, and on `Address` a
-  `location Unsupported("geography(Point, 4326)")?` column with a GiST index written in the
-  migration SQL. `geography`, not `geometry`: distances come back in metres without a projection
-  choice, and every use here is "within N km of", not cartography.
+- **PostGIS is the store.** Add `'postgis'` to `extensions` in `packages/db/prisma-ddl.config.ts`
+  (DATABASE.md, *Managed DDL*), and on `Address` a
+  `location Unsupported("geography(Point, 4326)")?` column with a GiST index declared in
+  `schema.prisma` (`@@index([location], type: Gist)`). `geography`, not `geometry`: distances
+  come back in metres without a projection choice, and every use here is "within N km of", not
+  cartography.
 - **The geocoding adapter writes it.** `validate` returns the point with the verdict; the service
   stores it beside the structured fields and clears it with the verification state on any edit.
   Nothing user-entered reaches `location`.
@@ -94,10 +94,9 @@ and the first vendor — as a proposal to discuss, not a schema.
 - **Timezone falls out of geo.** An owner's primary address point resolves to an IANA zone (Google
   Time Zone API through the same adapter), which is what the app's calendar-period date policy
   needs per owner (see INFRA-036). Worth a line in the survey table: which vendors return it.
-- **Cardi.** Aron recalls Cardi had geocoding and that the original idea was to backport it. Zealot
-  does have a geocoding client (`integrations/googleGeocode/api.ts`, embedded VCR) and the
-  component normaliser (`createShippingAddress`), but no stored geo and no PostGIS. Cardi is not
-  checked out locally and not in the inixiative or userevidence GitHub orgs — find it before the
+- **Cardi.** Aron recalls Cardi had geocoding and that the original idea was to backport it. A
+  geocoding client and a component normaliser alone don't cover stored geo or PostGIS. Cardi is not
+  checked out locally and not in the inixiative GitHub org — find it before the
   survey so whatever it solved is a row in the table.
 
 ## Frontend (Aron, 2026-10-05: "we really need a good frontend to capture all this stuff")
@@ -145,16 +144,16 @@ PostGIS reads cannot go through Prisma, so the raw SQL is written once, typed, i
   SQL is outside the scoper, and are the seam the lens's `distance` fact and the future json-rules
   `within` operator compile against — the SQL rail of that operator *is* `withinRadius`.
 
-## Zealot lessons
+## Lessons
 
-- Free-text `address VARCHAR(100)` + `zipCode VARCHAR(100)` on `FanUsers`, re-geocoded at every
+- A free-text address column plus a free-text postal code column has to be re-geocoded at every
   shipment. Parse once at save, store structured, verify, snapshot at use.
-- `IntegrationMap`'s "`02109` is a postal code, not the number 2109": postal codes are strings end
+- `02109` is a postal code, not the number 2109: postal codes are strings end
   to end.
-- Carrier rejections for a missing city and non-Latin locality names made the geocode fallbacks
+- Carrier rejections for a missing city and non-Latin locality names make the geocode fallbacks
   load-bearing; they are part of the normaliser, not polish.
-- `createShippingAddress` swallowing every error into `null` hid incomplete addresses until the
-  carrier bounced them.
+- A normaliser that swallows every error into `null` hides incomplete addresses until the
+  carrier bounces them.
 
 ## Not in scope
 
@@ -164,5 +163,5 @@ vendor before a consumer asks. Localized display beyond what the provider return
 ## Related
 
 - **Blocks**: FIN-001 (billing address), physical fulfilment.
-- **Rides on**: false-polymorphism registry, INFRA-009, `reference/countries.ts`, PostGIS (first extension; `postgresqlExtensions`).
+- **Rides on**: false-polymorphism registry, INFRA-009, `reference/countries.ts`, PostGIS (`extensions` in `packages/db/prisma-ddl.config.ts`).
 - **Feeds**: FEAT-021 (country/region in the lens), FEAT-020 (anything finer).

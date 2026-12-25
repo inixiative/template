@@ -5,15 +5,15 @@
 **Priority**: Medium
 **Created**: 2026-10-14
 **Updated**: 2026-10-14
-**Related**: DB-003, ZLT-5486 (Zealot mirror)
+**Related**: DB-003
 
 ---
 
 ## Ruling (Aron, 2026-10-14)
 
 DB-003 made soft-delete visibility the endpoint's decision: superadmin endpoints see tombstones and
-every other route is scoped for everyone. Some ordinary routes still have to reach a tombstone. In
-Zealot that's a banned member's page, which has to open so the admin can unban or erase them. Two
+every other route is scoped for everyone. Some ordinary routes still have to reach a tombstone. One
+example is a banned member's page, which has to open so the admin can unban or erase them. Two
 gates, both required:
 
 - The route declares `includeDeleted: true` on its template (any template: read, create, update,

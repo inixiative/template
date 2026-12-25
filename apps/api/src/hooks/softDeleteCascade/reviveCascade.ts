@@ -8,13 +8,13 @@ import { fieldOf } from '@inixiative/field-map';
 import { andWhere, orWhere } from '@inixiative/json-rules';
 import { db, isHardDeletedOnTombstone } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { compact, uniq } from 'lodash-es';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 import {
   childRelations,
   type ParentRelation,
   parentRelations,
 } from '#/hooks/softDeleteCascade/childRelations';
-import { type CascadeRow, fkWhere } from '#/hooks/softDeleteCascade/fkWhere';
+import { type CascadeRow, parentsWhere } from '#/hooks/softDeleteCascade/fkWhere';
 import { REGENERATE_ON_REVIVE } from '#/hooks/softDeleteCascade/regenerateOnRevive';
 import { reviveOrder } from '#/hooks/softDeleteCascade/reviveGraph';
 import { reviveModelRows } from '#/hooks/softDeleteCascade/reviveModelRows';
@@ -78,25 +78,11 @@ const allParentsNotDeletedWhere = (model: string): Record<string, unknown>[] =>
     .filter((parent) => parent.hasDeletedAt)
     .map((parent) => parentNotDeletedWhere(model, parent));
 
-const revivedParentsWhere = (
-  model: string,
-  revivedByModel: Map<string, CascadeRow[]>,
-): Record<string, unknown> | undefined => {
-  const clauses = compact(
-    parentRelations(model).map((parent) => {
-      const parentRows = revivedByModel.get(parent.parentModel);
-      return parentRows?.length ? fkWhere(parent, parentRows) : undefined;
-    }),
-  );
-  return clauses.length ? orWhere(clauses) : undefined;
-};
-
 const regenerateDerivedChildren = async (revivedByModel: Map<string, CascadeRow[]>) => {
   for (const [parentModel, parentRows] of revivedByModel.entries()) {
-    const derivedModels = uniq(
-      childRelations(parentModel)
-        .filter((child) => isHardDeletedOnTombstone(child.model))
-        .map((child) => child.model),
+    const derivedModels = uniqMap(
+      childRelations(parentModel).filter((child) => isHardDeletedOnTombstone(child.model)),
+      (child) => child.model,
     );
     for (const childModel of derivedModels) {
       await REGENERATE_ON_REVIVE[childModel as keyof typeof REGENERATE_ON_REVIVE]?.(
@@ -139,7 +125,7 @@ export const reviveCascade = async (
 
     for (const model of reviveOrder()) {
       if (model === rootModel) continue;
-      const parentsFilter = revivedParentsWhere(model, revivedByModel);
+      const parentsFilter = parentsWhere(model, revivedByModel);
       if (!parentsFilter) continue;
       const reviveWhere = andWhere([
         { deletedAt: priorDeletedAt },

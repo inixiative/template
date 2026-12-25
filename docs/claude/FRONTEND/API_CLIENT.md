@@ -100,7 +100,7 @@ export const sentInquiryContextQueries = makeContextQueries<InquiryQueryParams>(
 const slot = sentInquiryContextQueries(tenant.context, { query });
 ```
 
-A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment}ContextQueries.ts`, `lib/inquiries/contextQueries.ts`.
+A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment}ContextQueries.ts`, `packages/ui/src/lib/inquiries/contextQueries.ts`.
 
 ## Optimistic Mutations
 
@@ -112,7 +112,7 @@ Why: the user sees the change instantly, and one wrapper owns snapshot, rollback
 
 `useOptimisticMutation({ mutationFn, targets, mutationOptions? })` applies each target's `optimisticUpdate` to its query on mutate, rolls back on error, runs the target's `reconcile` with the response on success, and invalidates the target query on settle (unless `invalidateOnSettled: false`). `targets` can be a function of the variables.
 
-For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticExtras?, itemFromResponse? })` builds the target. `operation` is `'create' | 'update' | 'delete'`; the item id comes from `variables.path.id`, the fields from `variables.body`. A create inserts a placeholder row and replaces it with the response item.
+For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticExtras?, itemFromResponse?, itemId?, listKey? })` builds the target. `operation` is `'create' | 'update' | 'delete'`; the item id comes from `variables.path.id`, the fields from `variables.body`. A create inserts a placeholder row and replaces it with the response item. Pass `itemId` to a delete whose route id sits on a nested record (removing a member takes the `organizationUser` id, while the row is the user), and `listKey` when `data` holds several named lists (`{ data: { organization, platform } }`).
 
 ```typescript
 const deleteMutation = useOptimisticMutation({
@@ -122,6 +122,18 @@ const deleteMutation = useOptimisticMutation({
 
 deleteMutation.mutate({ path: { id: org.id } });
 ```
+
+**A rejected save keeps the page and what was typed.** Mutations never throw into rendering: the optimistic change rolls back, `MutationCache` shows the toast, and the form stays as the user left it, ready to correct and send again. So a form clears or closes only in the `onSuccess` it passes to `mutate`, never right after calling it:
+
+```typescript
+createMutation.mutate({ body }, { onSuccess: () => setIsModalOpen(false) });
+```
+
+- A dialog with fields is mounted only while it is open (`{isModalOpen && <CreateTokenModal … />}`), so closing it discards them and nothing clears them by hand.
+- Pass the dialog `isSaving`. It blocks a second submit, and `Modal` can't be dismissed until the save ends; otherwise a late success would close whichever dialog is open by then.
+- An edit form keeps only the fields the user changed and reads the rest from the query (`ProfileFormCard`). Copying the query into state with an effect loses the edit, because the rollback runs the effect again. Its `onSuccess` drops only the edits it sent, so text typed while the save runs stays.
+
+Why: throwing replaced the whole page with an error card, and clearing on submit made a rejected save cost the user everything they had typed.
 
 ## Data Hooks
 
@@ -288,9 +300,11 @@ const sentinelRef = useInfiniteScrollTrigger({
 
 <div>
   {items.map(item => <Card key={item.id} />)}
-  <div ref={sentinelRef} />
+  {hasMore && <div key={items.length} ref={sentinelRef} />}
 </div>
 ```
+
+An IntersectionObserver reports a change only, so a sentinel that stays in view (a short page on a tall screen) would never load the next page. The `key` and the `hasMore` condition give it a new sentinel after each page that added items and when more items appear. `Table` does this itself.
 
 ### State Persistence
 
@@ -362,7 +376,7 @@ Run from `packages/ui` (requires `bunfig.toml` for happy-dom preload):
 cd packages/ui && bun run test
 ```
 
-Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `queryCapabilitiesFromOpenApi.test.ts`, `buildFilterQuery.test.ts`, `dataStatePersistence.test.ts`, `useInfiniteDataQuery.test.ts`, `useInfiniteScrollTrigger.test.ts`, `Pagination.test.ts`, `useOptimisticMutation.test.ts`, `makeAuthenticatedApiFetch.test.ts`, `masterData.test.tsx`, `fetchBatchResults.test.ts`; `prefetchBatchQueries.test.ts`; the SDK's `batchQuery` in `packages/sdk/src/batch/batchQuery.test.ts`; bracket encoding in `@template/shared/bracketQuery`.
+Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `queryCapabilitiesFromOpenApi.test.ts`, `buildFilterQuery.test.ts`, `dataStatePersistence.test.ts`, `useInfiniteDataQuery.test.ts`, `useInfiniteScrollTrigger.test.ts`, `Pagination.test.tsx`, `useOptimisticMutation.test.ts`, `makeAuthenticatedApiFetch.test.ts`, `masterData.test.tsx`, `fetchBatchResults.test.ts`; `prefetchBatchQueries.test.ts`; the SDK's `batchQuery` in `packages/sdk/src/batch/batchQuery.test.ts`; bracket encoding in `@template/shared/bracketQuery`.
 
 ## Key Files
 

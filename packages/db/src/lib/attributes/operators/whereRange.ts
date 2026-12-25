@@ -9,6 +9,7 @@ import { resolveAttributeTarget } from '@template/db/lib/attributes/resolveAttri
 import type { AttributeOperatorOptions, AttributeRange } from '@template/db/lib/attributes/types';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { parseAttributeValue } from '@template/shared/attributes';
+import { isEmptyObject } from 'es-toolkit';
 
 /** Prisma `where` matching a `number` or `date` attribute within a `gt`/`gte`/`lt`/`lte` range. */
 export const attributeWhereRange = (
@@ -36,7 +37,7 @@ export const attributeWhereRange = (
     ) as number | Date;
   }
 
-  if (Object.keys(filter).length === 0) {
+  if (isEmptyObject(filter)) {
     throw new Error(
       `attributeWhereRange(${model}, '${locator}') requires at least one bound (gt/gte/lt/lte)`,
     );

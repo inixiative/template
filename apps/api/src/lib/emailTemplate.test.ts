@@ -10,14 +10,13 @@ import {
   createTagCategory,
 } from '@template/db/test';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
-import { saveEmailTemplate } from '@template/email/render';
 import { renderEmailTemplateWithFallback } from '#/lib/emailTemplate';
 
 const mjml = (content: string) =>
   `<mjml><mj-body><mj-section><mj-column><mj-text>${content}</mj-text></mj-column></mj-section></mj-body></mjml>`;
 
 const save = (slug: string, content: string, subject = 'Hello {{recipient.name}}') =>
-  saveEmailTemplate({
+  createEmailTemplate({
     slug,
     name: slug,
     subject,
@@ -27,7 +26,7 @@ const save = (slug: string, content: string, subject = 'Hello {{recipient.name}}
   });
 
 const saveForOrganization = (organizationId: string, slug: string, content: string) =>
-  saveEmailTemplate({
+  createEmailTemplate({
     slug,
     name: slug,
     subject: 'Hello {{recipient.name}}',
@@ -77,6 +76,37 @@ describe('renderEmailTemplateWithFallback — the registry entry decides what an
       variables,
     );
     expect(rendered.mjml).toContain('from the platform');
+    expect(rendered.issues).toEqual([]);
+  });
+
+  it('the platform fallback also covers a platform template embedding a broken organization-overridden component', async () => {
+    await createEmailComponent({
+      slug: 'shared-banner',
+      mjml: '<mj-text>Default banner</mj-text>',
+      ownerModel: 'default',
+    });
+    await createEmailComponent({
+      slug: 'shared-banner',
+      mjml: '<mj-text>{{data.brokenOrgBanner}}</mj-text>',
+      ownerModel: 'Organization',
+      organizationId: organization.id,
+    });
+    await createEmailTemplate({
+      slug: 'platform-with-banner',
+      name: 'platform-with-banner',
+      subject: 'Hello {{recipient.name}}',
+      kind: 'system',
+      componentSlugs: ['shared-banner'],
+      mjml: mjml('{{#component:shared-banner}}{{/component:shared-banner}}'),
+      ownerModel: 'default',
+    });
+
+    const rendered = await renderEmailTemplateWithFallback(
+      'platform-with-banner',
+      { type: 'Organization', organizationId: organization.id },
+      variables,
+    );
+    expect(rendered.mjml).toContain('Default banner');
     expect(rendered.issues).toEqual([]);
   });
 
@@ -345,6 +375,8 @@ describe("renderEmailTemplateWithFallback — rules evaluate through the owner's
         { organization },
       )
     ).entity;
+    await save('scoped-tag', 'PLATFORM');
+    await save('scoped-segment', 'PLATFORM');
     await saveForOrganization(organization.id, 'scoped-tag', taggedBlock(myTag.id));
     await saveForOrganization(organization.id, 'scoped-segment', inSegmentBlock(segment.id));
     await db.tag.update({ where: { id: goneTag.id }, data: { deletedAt: new Date() } });

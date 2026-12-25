@@ -62,7 +62,7 @@ import { permissionCheckTargetForTenantContext } from '@template/ui/lib/permissi
 import { integrationReadManyProjectIntegrationsQueryOptions } from '@template/ui/lib/projectContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { partition } from 'lodash-es';
+import { partition } from 'es-toolkit';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 type Integration =
@@ -122,7 +122,6 @@ type ConnectedProviderGroupProps = {
   canManage: boolean;
   hasIntegrationSettings: boolean;
   sectionId: string;
-  renderConnect: (close: () => void) => ReactNode;
   onDelete: (integration: Integration) => void;
   onOpenIntegration?: (integration: Integration) => void;
   onOpenFamilySettings: (integrationFamilyId: string) => void;
@@ -141,19 +140,17 @@ const ConnectedProviderGroup = ({
   canManage,
   hasIntegrationSettings,
   sectionId,
-  renderConnect,
   onDelete,
   onOpenIntegration,
   onOpenFamilySettings,
   onOpenProjectIntegrations,
 }: ConnectedProviderGroupProps) => {
-  const [isConnectOpen, setConnectOpen] = useSectionOpen(sectionId);
+  const [, setConnectOpen] = useSectionOpen(sectionId);
   const [openSettingsIntegrationId, setOpenSettingsIntegrationId] = useState<string | null>(null);
   const [openProjectsIntegrationId, setOpenProjectsIntegrationId] = useState<string | null>(null);
 
   const enabled = canConnect && !isError;
   const { label, icon } = providerMeta(provider);
-  const connectPanel = isConnectOpen && enabled && renderConnect(() => setConnectOpen(false));
 
   return (
     <div
@@ -351,8 +348,6 @@ const ConnectedProviderGroup = ({
           })}
         </ul>
       ) : null}
-
-      {connectPanel ? <div className="p-4">{connectPanel}</div> : null}
     </div>
   );
 };
@@ -363,7 +358,6 @@ type AvailableProviderTileProps = {
   isError: boolean;
   canConnect: boolean;
   sectionId: string;
-  renderConnect: (close: () => void) => ReactNode;
 };
 
 const AvailableProviderTile = ({
@@ -372,22 +366,16 @@ const AvailableProviderTile = ({
   isError,
   canConnect,
   sectionId,
-  renderConnect,
 }: AvailableProviderTileProps) => {
-  const [isConnectOpen, setConnectOpen] = useSectionOpen(sectionId);
+  const [, setConnectOpen] = useSectionOpen(sectionId);
   const enabled = canConnect && !isError;
   const { label, icon } = providerMeta(provider);
   const status = enabled ? 'Not connected' : 'Disabled';
-  const connectPanel = isConnectOpen && enabled && renderConnect(() => setConnectOpen(false));
 
   return (
     <div
       data-key={provider ?? 'custom'}
-      className={
-        connectPanel
-          ? 'col-span-full space-y-3 rounded-lg border bg-card/60 p-3.5'
-          : 'rounded-lg border bg-card/40 p-3 transition-colors hover:bg-muted/25'
-      }
+      className="rounded-lg border bg-card/40 p-3 transition-colors hover:bg-muted/25"
     >
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -415,9 +403,18 @@ const AvailableProviderTile = ({
           <Icon icon="lucide:plus" className="h-4 w-4" />
         </Button>
       </div>
-      {connectPanel ? <div className="border-t pt-3">{connectPanel}</div> : null}
     </div>
   );
+};
+
+type OpenConnectFlowProps = {
+  sectionId: string;
+  renderConnect: (close: () => void) => ReactNode;
+};
+
+const OpenConnectFlow = ({ sectionId, renderConnect }: OpenConnectFlowProps) => {
+  const [, setConnectOpen] = useSectionOpen(sectionId);
+  return renderConnect(() => setConnectOpen(false));
 };
 
 type IntegrationOwnerSectionProps = {
@@ -495,12 +492,6 @@ const IntegrationOwnerSection = ({
     ],
   });
 
-  const handleCreate = (
-    body: Pick<MeCreateIntegrationData['body'], 'name' | 'provider' | 'integrationFamilyId'>,
-  ) => {
-    createMutation.mutate({ body });
-  };
-
   const handleDelete = (integration: Integration) =>
     deleteMutation.mutate({ path: { id: integration.id } });
 
@@ -544,7 +535,8 @@ const IntegrationOwnerSection = ({
             label: integrationFamilyLabel(integrationFamily),
           }))}
           onClose={close}
-          onSubmit={handleCreate}
+          onSubmit={(body) => createMutation.mutate({ body }, { onSuccess: close })}
+          isSaving={createMutation.isPending}
         />
       );
     }
@@ -633,6 +625,10 @@ const IntegrationOwnerSection = ({
     connectedProviders.some((provider) => matchesSearch(provider));
   const showProviderSearch = availableProviders.length > 4 || providerSearch !== '';
   const providerSearchId = `${sectionIdPrefix}provider-search`;
+  const openConnectProvider = allProviders.find(
+    (provider) =>
+      hash === sectionIdFor(provider) && (provider ? canConnectProvider(provider) : canManage),
+  );
 
   return (
     <section className="space-y-6" data-testid={`integrations-section-${sectionKey}`}>
@@ -641,6 +637,14 @@ const IntegrationOwnerSection = ({
           {title ? <h2 className="text-sm font-semibold">{title}</h2> : null}
           {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
         </div>
+      ) : null}
+
+      {openConnectProvider !== undefined ? (
+        <OpenConnectFlow
+          key={sectionIdFor(openConnectProvider)}
+          sectionId={sectionIdFor(openConnectProvider)}
+          renderConnect={renderConnect(openConnectProvider)}
+        />
       ) : null}
 
       <SkeletonStatus isLoading={ownerIntegrations.isLoading} />
@@ -683,7 +687,6 @@ const IntegrationOwnerSection = ({
                   canManage={canManage}
                   hasIntegrationSettings={hasIntegrationSettings(provider)}
                   sectionId={sectionIdFor(provider)}
-                  renderConnect={renderConnect(provider)}
                   onDelete={handleDelete}
                   onOpenIntegration={onOpenIntegration}
                   onOpenFamilySettings={onOpenFamilySettings}
@@ -728,7 +731,6 @@ const IntegrationOwnerSection = ({
                     isError={ownerIntegrations.isError}
                     canConnect={provider ? canConnectProvider(provider) : canManage}
                     sectionId={sectionIdFor(provider)}
-                    renderConnect={renderConnect(provider)}
                   />
                 ))}
               </div>

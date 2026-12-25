@@ -7,6 +7,7 @@
 import type { Condition } from '@inixiative/json-rules';
 import { ruleReferences } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
+import { indexBy } from '@template/shared/utils/indexBy';
 import { customerRelationshipLens } from '#/modules/customerRelationship/lib/lenses/customerRelationshipLens';
 
 export type ReferenceMap = Map<string, Set<string>>;
@@ -49,7 +50,7 @@ export const sortByDependency = <T extends { id: string }>(
   segments: T[],
   references: ReferenceMap,
 ): T[] => {
-  const byId = new Map(segments.map((segment) => [segment.id, segment]));
+  const byId = indexBy(segments, (segment) => segment.id);
   const ordered: T[] = [];
   const done = new Set<string>();
   const visiting = new Set<string>();

@@ -5,7 +5,8 @@
  * @uses none
  */
 import type { ModelName } from '@template/db/utils/modelNames';
-import { keyBy, mapValues } from 'lodash-es';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { uniq } from 'es-toolkit';
 
 // ============================================================================
 // POLYMORPHISM REGISTRY - Single source of truth for false polymorphism
@@ -26,7 +27,7 @@ export type PolymorphicAxis = {
   fkMap: Partial<Record<PolymorphicValue, readonly string[]>>; // typeValue → required FK fields
   nullable?: boolean; // when true, null discriminator requires all axis FKs to be null
   dualPolymorphismId?: string; // the plain column holding the one id the set typed FK points at
-  carriesOwnerKeysOf?: readonly ModelName[];
+  injectAncestorOwnerKeys?: true;
 };
 
 export type PolymorphicConfig = {
@@ -64,7 +65,6 @@ export const PolymorphismRegistry = {
           SpaceUser: ['organizationId', 'spaceId', 'userId'],
           Integration: ['integrationId'],
         },
-        carriesOwnerKeysOf: ['Integration'],
       },
     ],
   },
@@ -240,6 +240,8 @@ export const PolymorphismRegistry = {
           Setting: ['targetSettingId'],
           ProjectIntegration: ['targetProjectIntegrationId'],
           IntegrationFamily: ['targetIntegrationFamilyId'],
+          EmailTemplate: ['targetEmailTemplateId'],
+          EmailComponent: ['targetEmailComponentId'],
         },
       },
     ],
@@ -262,6 +264,8 @@ export const PolymorphismRegistry = {
           Contact: ['sourceContactId'],
           Segment: ['sourceSegmentId'],
           SegmentMember: ['sourceSegmentMemberId'],
+          EmailTemplate: ['sourceEmailTemplateId'],
+          EmailComponent: ['sourceEmailComponentId'],
           Inquiry: ['sourceInquiryId'],
           Flow: ['sourceFlowId'],
           AuthProvider: ['sourceAuthProviderId'],
@@ -302,7 +306,7 @@ export const PolymorphismRegistry = {
           Token: ['sourceTokenId'],
           Project: ['sourceProjectId'],
         },
-        carriesOwnerKeysOf: ['Integration', 'Token', 'Project'],
+        injectAncestorOwnerKeys: true,
       },
       {
         field: 'targetModel',
@@ -318,7 +322,7 @@ export const PolymorphismRegistry = {
           Token: ['targetTokenId'],
           Project: ['targetProjectId'],
         },
-        carriesOwnerKeysOf: ['Integration', 'Token', 'Project'],
+        injectAncestorOwnerKeys: true,
       },
     ],
   },
@@ -535,10 +539,9 @@ export const polymorphicAxis = (model: ModelName, axisField: string): Polymorphi
 };
 
 /** Every key column a side uses, across all its values, once each. */
-export const sideKeyColumns = (axis: PolymorphicAxis): string[] => [
-  ...new Set(Object.values(axis.fkMap).flatMap((keys) => [...(keys ?? [])])),
-];
+export const sideKeyColumns = (axis: PolymorphicAxis): string[] =>
+  uniq(Object.values(axis.fkMap).flatMap((keys) => [...(keys ?? [])]));
 
 /** Every key column of a side, null: the base a writer sets one value's keys over. */
 export const emptySideKeyColumns = (axis: PolymorphicAxis): Record<string, null> =>
-  mapValues(keyBy(sideKeyColumns(axis)), () => null);
+  recordFromKeys(sideKeyColumns(axis), () => null);

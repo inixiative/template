@@ -9,6 +9,7 @@ import type { Role } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
 import { roleHierarchy, roleToStandardAction } from '@template/permissions/roles/shared';
+import { uniq } from 'es-toolkit';
 
 export const artifactEffectiveRole = (permix: Permix, hydrated: HydratedRecord): Role | null => {
   // why: public/tenant access is reported on effectiveReadAccess/effectiveOperateAccess, not synthesized as a role.
@@ -39,13 +40,11 @@ export const artifactMinimumReadableVersion = (
   if (check(permix, 'artifact', { ...hydrated, artifactEffectivePermissions: [] }, 'read')) {
     return 1;
   }
-  const candidateVersions = [
-    ...new Set(
-      grants
-        .map((grant) => grant.artifactPermission?.fromVersion)
-        .filter((version): version is number => typeof version === 'number' && version >= 1),
-    ),
-  ].sort((a, b) => a - b);
+  const candidateVersions = uniq(
+    grants
+      .map((grant) => grant.artifactPermission?.fromVersion)
+      .filter((version): version is number => typeof version === 'number' && version >= 1),
+  ).sort((a, b) => a - b);
   for (const candidateVersion of candidateVersions) {
     const allowed = grants.filter(
       (grant) =>

@@ -14,26 +14,48 @@ import {
 } from '@template/permissions/rebac/artifactResourcePermission';
 import { inquiryResourcePermission } from '@template/permissions/rebac/inquiryResourcePermission';
 import {
+  actorIsAuthenticated,
   actorIsUser,
   actorIsUserOrDelegateOfUser,
   actorMayCreateTokenAtOwnerWithRole,
-  actorMayPerformActionOnOwner,
   actorOperatesOwnerUserOrManagesOwnerTenant,
   chainedStandardActions,
   integrationAccess,
   integrationAdministering,
   isNull,
+  memberOwnedActions,
+  memberOwnedRead,
   memberRowActions,
   ownerAccessOperateBranches,
   ownerAccessReadBranches,
   ownerActions,
+  partyActions,
   rowIsThereAnd,
   tokenAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import { resourceBindingResourcePermission } from '@template/permissions/rebac/resourceBindingResourcePermission';
 import { settingResourcePermission } from '@template/permissions/rebac/settingResourcePermission';
-import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
-import { omit } from 'lodash-es';
+import type { ResourcePermission, SchemaMap } from '@template/permissions/rebac/types';
+import { omit } from 'es-toolkit';
+
+// Default rows are readable by every authenticated actor (tenants see and override them);
+// writes on default and all actions on admin match no owner arm, so only a superadmin reaches them.
+const emailResourceActions: ResourcePermission['actions'] = {
+  ...memberOwnedActions,
+  read: {
+    any: [
+      'operate',
+      memberOwnedRead,
+      {
+        all: [
+          actorIsAuthenticated,
+          { rule: { field: 'ownerModel', operator: Operator.equals, value: 'default' } },
+        ],
+      },
+    ],
+  },
+  create: actorOperatesOwnerUserOrManagesOwnerTenant,
+};
 
 export const schemaMap: SchemaMap = {
   ...schemaMapWithoutPermissions,
@@ -89,7 +111,7 @@ export const schemaMap: SchemaMap = {
                   rule: {
                     field: 'source',
                     operator: Operator.in,
-                    value: Object.values(omit(ContactSource, ContactSource.userCreation)),
+                    value: Object.values(omit(ContactSource, [ContactSource.userCreation])),
                   },
                 },
               ],
@@ -110,6 +132,8 @@ export const schemaMap: SchemaMap = {
     'db:Segment': {
       actions: { ...ownerActions(), create: actorOperatesOwnerUserOrManagesOwnerTenant },
     },
+    'db:EmailTemplate': { actions: emailResourceActions },
+    'db:EmailComponent': { actions: emailResourceActions },
     'db:SegmentMember': {
       actions: chainedStandardActions({
         own: { rel: 'segment', action: 'own' },
@@ -120,7 +144,7 @@ export const schemaMap: SchemaMap = {
     },
     'db:Integration': { actions: { ...integrationAdministering, ...integrationAccess } },
     'db:IntegrationFamily': {
-      actions: { ...omit(integrationAdministering, 'delegateFull'), ...integrationAccess },
+      actions: { ...omit(integrationAdministering, ['delegateFull']), ...integrationAccess },
     },
     'db:IntegrationResource': {
       actions: {
@@ -133,7 +157,7 @@ export const schemaMap: SchemaMap = {
     },
     'db:Project': {
       actions: {
-        ...omit(integrationAdministering, 'delegateFull'),
+        ...omit(integrationAdministering, ['delegateFull']),
         operate: { any: ownerAccessOperateBranches() },
         read: { any: ownerAccessReadBranches() },
       },
@@ -185,6 +209,9 @@ export const schemaMap: SchemaMap = {
     'db:Artifact': artifactResourcePermission,
     'db:ArtifactPermission': artifactPermissionResourcePermission,
     'db:ArtifactPlacement': artifactPlacementResourcePermission,
+    'db:CustomerRelationship': {
+      actions: partyActions('db:CustomerRelationship', ['customerModel', 'providerModel']),
+    },
     'db:FileVersion': {
       actions: {
         operate: { rel: 'artifact', action: 'operate' },

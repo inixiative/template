@@ -326,6 +326,9 @@ info "Installing dependencies (bun install --force --ignore-scripts)..."
 (cd "$WORKTREE_DIR" && bun install --force --ignore-scripts 2>&1 | tail -5; exit "${PIPESTATUS[0]}") \
   || die "Error: bun install failed in $WORKTREE_DIR. Fix the issue, then run 'bun install --force' there."
 
+run_step "Syncing config-managed standards and skills" bun ./node_modules/.bin/inixiative-config standards \
+  || GAPS="${GAPS}  - config standards/skills not synced — rerun in the worktree: bun ./node_modules/.bin/inixiative-config standards\n"
+
 WT_REAL="$(cd "$WORKTREE_DIR" && pwd -P)"
 DB_PKG_REAL="$(cd "$WORKTREE_DIR/apps/api/node_modules/@template/db" 2>/dev/null && pwd -P || true)"
 case "$DB_PKG_REAL" in

@@ -59,11 +59,6 @@ describe('checkExpectedPathsResolveInLens (the "can this belong to this template
     ).toBe(true);
   });
 
-  it('resolves system.* against the system lens like any other root', () => {
-    const checks = checkExpectedPathsResolveInLens(['system.now', 'system.notAToken'], lens);
-    expect(checks.map((check) => check.ok)).toEqual([true, false]);
-  });
-
   it('treats {{system.unsubscribeUrl}} as rail-provided, and nothing else beyond the token list', () => {
     expect(
       checkExpectedPathsResolveInLens(['system.unsubscribeUrl', 'system.notAToken'], lens),

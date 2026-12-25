@@ -105,8 +105,8 @@ Avatar with initials fallback, name, and email (or "Spoofing"). Actions: Setting
 
 ### Overlays and Panels
 
-- **Modal** - `open` (or `isOpen`), `onClose`, `title?`, `size: 'small' | 'large'`, `dismissOnBackdrop` (default true). Closes on Escape. During an active flow the close button becomes the flow's next-step label (see [FLOWS.md](../FLOWS.md)).
-- **ResponsiveDrawer** - `open`, `onClose`, `title?`, `breakpoint` (default `md`). Right-side drawer at or above the breakpoint, `Modal` below it. **Recommended for detail views.**
+- **Modal** - `isOpen`, `onClose`, `title`, `size: 'small' | 'large'`, `placement: 'center' | 'right'`, `dismissOnBackdrop` (default true), `isSaving?`. Built on Ariakit's `Dialog`: the title names it for screen readers, the keyboard stays inside while it is open, and focus returns to the button that opened it. Focus starts on the field with `autoFocus`, otherwise on the dialog itself, never on the close button. When one dialog replaces another, pass `finalFocus` (a ref to a control still on the page) to the second one. Toasts stay readable and clickable, because a failed save explains itself in one. Closes on Escape, and can't be dismissed while `isSaving`. During an active flow the close button becomes the flow's next-step label (see [FLOWS.md](../FLOWS.md)).
+- **ResponsiveDrawer** - a `Modal` placed on the right at or above `breakpoint` (default `md`), and centered below it. `className` can set a wider drawer from the breakpoint up, e.g. `md:w-[34rem]`. **Recommended for detail views.**
 - **DetailPanel** - `header?`, `children`, `split?`.
 - **MasterDetailLayout** - `master?`, `detail`.
 - **FullscreenLayout** - Used by the `_fullscreen` route layout; a back button over full-width content.
@@ -162,7 +162,6 @@ Same pattern for secondary, tertiary, quaternary and accent. **Browser support:*
 - **`useThemePersistence()`** - Loads `localStorage.theme` into `ui.theme` on mount and saves changes back.
 - **`useApplyThemeClassToDocument(theme)`** - `'light'` removes `.dark` from `<html>`, `'dark'` adds it, `'system'` reads `prefers-color-scheme` when the theme changes.
 - **`useApplySpaceThemeCssVariables(spaceTheme)`** - Sets `--space-{key}` CSS properties for each non-empty key; wraps `logo`, `logoDark`, `favicon` in `url()`; clears the previous keys on change or `null`.
-- **`useSetDocumentLanguageFromBrowser()`** - Sets `document.documentElement.lang` from the browser language.
 
 ### ThemeSelector
 
@@ -186,7 +185,6 @@ const RootComponent = () => {
 
   useRegisterNavigation(navConfig);
   useDocumentTitleAndDescription();
-  useSetDocumentLanguageFromBrowser();
   useThemePersistence();
   useApiWebsocket();
   useApplyThemeClassToDocument(theme);
@@ -223,5 +221,5 @@ cd packages/ui && bun test
 
 - `packages/ui/src/components/layout/` — AppShell, AppIdentity, TenantContextSelector, Sidebar, UserMenu, Header, Breadcrumbs, Page, Modal, ResponsiveDrawer, DetailPanel, MasterDetailLayout, FullscreenLayout
 - `packages/shared/styles/theme.css`
-- `packages/ui/src/hooks/{useThemePersistence,useApplyThemeClassToDocument,useApplySpaceThemeCssVariables,useSetDocumentLanguageFromBrowser}.ts`
+- `packages/ui/src/hooks/{useThemePersistence,useApplyThemeClassToDocument,useApplySpaceThemeCssVariables}.ts`
 - `packages/ui/src/types/{SpaceTheme,AppTheme}.ts`

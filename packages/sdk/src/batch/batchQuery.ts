@@ -15,7 +15,7 @@ import {
   escapeBatchReferencesInUrlValue,
 } from '@template/shared/batchInterpolation';
 import { bracketQueryString } from '@template/shared/bracketQuery';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 
 export type BatchSubrequest = Pick<
   BatchExecuteData['body']['requests'][number][number],

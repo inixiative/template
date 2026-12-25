@@ -24,7 +24,7 @@ import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { useAppStore } from '@template/ui/store';
-import { countBy } from 'lodash-es';
+import { countBy } from 'es-toolkit';
 import { useMemo, useState } from 'react';
 
 type Organization = NonNullable<MeReadManyOrganizationsResponse>['data'][number];
@@ -39,7 +39,7 @@ export const OrganizationsPage = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   const spaceCountByOrg = useMemo(
-    () => countBy(Object.values(spaces ?? {}), 'organizationId'),
+    () => countBy(Object.values(spaces ?? {}), (item) => item.organizationId),
     [spaces],
   );
 
@@ -119,6 +119,7 @@ export const OrganizationsPage = () => {
               <Button
                 variant="ghost"
                 size="sm"
+                aria-label={`Delete ${org.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   deleteMutation.mutate({ path: { id: org.id } });
@@ -141,8 +142,10 @@ export const OrganizationsPage = () => {
   );
 
   const handleCreate = (name: string, slug: string) => {
-    createMutation.mutate({ body: { name, slug } });
-    setIsCreateModalOpen(false);
+    createMutation.mutate(
+      { body: { name, slug } },
+      { onSuccess: () => setIsCreateModalOpen(false) },
+    );
   };
 
   return (
@@ -174,11 +177,13 @@ export const OrganizationsPage = () => {
         />
       </Page>
 
-      <CreateOrganizationModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSubmit={handleCreate}
-      />
+      {isCreateModalOpen && (
+        <CreateOrganizationModal
+          onClose={() => setIsCreateModalOpen(false)}
+          onSubmit={handleCreate}
+          isSaving={createMutation.isPending}
+        />
+      )}
     </>
   );
 };

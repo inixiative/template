@@ -12,7 +12,7 @@ import {
   lensScopeSurface,
   type RuleBuilderSource,
 } from '@inixiative/rules-builder';
-import { kebabCase } from 'lodash-es';
+import { kebabCase } from 'es-toolkit';
 import { useCallback, useMemo, useState } from 'react';
 
 export type EmailScopeFrame = { eachPath: string; binding: string; loop: LensLoopOption };

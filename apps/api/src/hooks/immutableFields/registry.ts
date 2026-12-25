@@ -11,7 +11,7 @@ import {
   sideKeyColumns,
   toModelName,
 } from '@template/db';
-import { mapKeys, mapValues, values } from 'lodash-es';
+import { mapKeys, mapValues, uniq } from 'es-toolkit';
 import { polymorphismImmutableFields } from '#/hooks/falsePolymorphism/toImmutableFields';
 
 // Fields that should never be modified on any model
@@ -21,6 +21,7 @@ type ImmutableFieldsOverride = {
   exclude?: string[];
   include?: string[];
   refuse?: string[];
+  refuseOnceSet?: string[];
 };
 
 const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOverride>> = {
@@ -49,6 +50,7 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
       'provider',
       'integrationFamilyId',
     ],
+    refuseOnceSet: ['configuration.url'],
   },
   IntegrationFamily: {
     ...polymorphismImmutableFields.IntegrationFamily,
@@ -78,17 +80,15 @@ const baseImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFieldsOve
   },
   ResourceBinding: {
     ...polymorphismImmutableFields.ResourceBinding,
-    refuse: [
-      ...new Set([
-        ...(polymorphismImmutableFields.ResourceBinding?.refuse ?? []),
-        ...(polymorphismConfigForModel('ResourceBinding')?.axes.flatMap((axis) => [
-          axis.field,
-          ...sideKeyColumns(axis),
-        ]) ?? []),
-        'url',
-        'bindingType',
-      ]),
-    ],
+    refuse: uniq([
+      ...(polymorphismImmutableFields.ResourceBinding?.refuse ?? []),
+      ...(polymorphismConfigForModel('ResourceBinding')?.axes.flatMap((axis) => [
+        axis.field,
+        ...sideKeyColumns(axis),
+      ]) ?? []),
+      'url',
+      'bindingType',
+    ]),
   },
   WebhookSubscription: {
     ...polymorphismImmutableFields.WebhookSubscription,
@@ -107,19 +107,17 @@ export const ImmutableFieldsOverrides: Partial<Record<ModelName, ImmutableFields
       const existing = baseImmutableFieldsOverrides[modelName as ModelName];
       return {
         ...existing,
-        refuse: [
-          ...new Set([
-            ...(existing?.refuse ?? []),
-            ...(config.locatorField ? [config.locatorField] : []),
-          ]),
-        ],
+        refuse: uniq([
+          ...(existing?.refuse ?? []),
+          ...(config.locatorField ? [config.locatorField] : []),
+        ]),
       };
     },
   ),
 };
 
 const inferForeignKeyFields = (modelName: ModelName): string[] =>
-  relationsOfModel(modelName).flatMap(({ foreignKey }) => values(foreignKey));
+  relationsOfModel(modelName).flatMap(({ foreignKey }) => Object.values(foreignKey ?? {}));
 
 const immutableFieldsCache = new Map<ModelName, readonly string[]>();
 
@@ -142,10 +140,13 @@ export const immutableFieldsForModel = (model: ModelName): readonly string[] => 
   if (overrides?.exclude?.length) fields = fields.filter((f) => !overrides.exclude!.includes(f));
   if (overrides?.include?.length) fields = [...fields, ...overrides.include];
 
-  const result = [...new Set(fields)];
+  const result = uniq(fields);
   immutableFieldsCache.set(model, result);
   return result;
 };
 
 export const fieldsRefusedAfterCreate = (model: ModelName): readonly string[] =>
   ImmutableFieldsOverrides[model]?.refuse ?? [];
+
+export const pathsRefusedOnceSet = (model: ModelName): readonly string[] =>
+  ImmutableFieldsOverrides[model]?.refuseOnceSet ?? [];

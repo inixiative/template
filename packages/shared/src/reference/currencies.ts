@@ -4,6 +4,7 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { indexBy } from '@template/shared/utils/indexBy';
 import { z } from 'zod';
 
 // ISO-4217 active currency codes with minor-unit decimals + display symbol.
@@ -173,8 +174,9 @@ export type Currency = (typeof CURRENCIES)[number];
 export type CurrencyCode = Currency['code'];
 
 export const CURRENCY_CODES = CURRENCIES.map((c) => c.code) as readonly CurrencyCode[];
-export const currencyByCode: ReadonlyMap<CurrencyCode, Currency> = new Map(
-  CURRENCIES.map((c) => [c.code, c]),
+export const currencyByCode: ReadonlyMap<CurrencyCode, Currency> = indexBy(
+  CURRENCIES,
+  (c) => c.code,
 );
 
 export const CurrencyCodeSchema = z.enum(

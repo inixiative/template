@@ -10,9 +10,9 @@
 
 ## Overview
 
-Define the E2E testing architecture. Based on a review of an E2E infrastructure PR in a production monorepo (Zealot PR #587 — Playwright, 77 tests, 19 files, 3-stage CI pipeline), this captures what worked, what didn't, and the target design.
+Define the E2E testing architecture. Based on a review of a Playwright setup (77 tests, 19 files, 3-stage CI pipeline), this captures what worked, what didn't, and the target design.
 
-The core lesson: **use what already exists** (factories, lodash, framework assertions) and avoid abstraction layers that reimplement them with weaker types.
+The core lesson: **use what already exists** (factories, `es-toolkit`, framework assertions) and avoid abstraction layers that reimplement them with weaker types.
 
 ## What Worked
 
@@ -31,7 +31,7 @@ These patterns added maintenance burden without solving real problems:
 | Pattern | Problem | Replace with |
 |---|---|---|
 | Fluent seed builder (337 lines) | Reimplements factory dependency resolution that already exists. Loses type safety (`Record<string, unknown>` everywhere). Can't create multiple entities of same type. | Direct factory calls — factories auto-resolve dependencies recursively |
-| Custom `deepEqual` (44 lines) | Reimplements lodash's `isEqual`, which is already installed | `lodash/isEqual` or framework `expect().toEqual()` |
+| Custom `deepEqual` (44 lines) | Reimplements deep equality, which is already available | `isEqualValue` from `@inixiative/json-rules` or framework `expect().toEqual()` |
 | Custom `expectRecord` / `expectChange` wrappers | Uses `(db as any)[model]` — throws away all ORM type safety for a marginal syntax improvement | Inline ORM query + `expect()` (2-4 lines) |
 | Fluent scenario builder (488 lines) | 20 chainable methods to construct a plain config object | Object literals or a `Record<string, ScenarioConfig>` lookup |
 | Per-file navigation helpers | One file per `page.goto()` call | Single route registry (see below) |
@@ -52,7 +52,7 @@ packages/e2e/
 │   └── helpers/               # UI interaction helpers (file upload, date picker, select, toast)
 └── tests/
     ├── admin/
-    └── advocate/
+    └── portal/
 ```
 
 No `seed/` directory. The ORM factory layer IS the seed layer.
@@ -67,16 +67,16 @@ export const pages = {
   admin: {
     dashboard: '/',
     login: '/login',
-    missionEdit: (uuid: string) => `/missions/${uuid}/edit`,
-    community: '/community/members',
-    rewards: '/rewards',
+    projectEdit: (uuid: string) => `/projects/${uuid}/edit`,
+    members: '/members',
+    settings: '/settings',
   },
   portal: {
     home: '/',
-    missions: '/missions',
-    mission: (id: string) => `/missions/${id}`,
+    projects: '/projects',
+    project: (id: string) => `/projects/${id}`,
     profile: '/profile',
-    rewards: '/rewards',
+    settings: '/settings',
   },
 } as const;
 ```
@@ -89,13 +89,13 @@ Use factories directly. No wrapper layer.
 
 ```ts
 // Factories auto-resolve the dependency chain:
-const { entity: mission } = await createMission({ preset: 'live' });
-// ^ org, config, missionType all created automatically
+const { entity: project } = await createProject({ preset: 'live' });
+// ^ org, config, projectType all created automatically
 
 // Only call multiple factories when you need handles to intermediate entities:
 const { entity: org, context } = await createOrg();
 const { entity: user } = await createUser({ email }, context);
-const { entity: mission } = await createMission({ preset: 'live' }, context);
+const { entity: project } = await createProject({ preset: 'live' }, context);
 ```
 
 ### Assertions
@@ -105,7 +105,7 @@ Use framework built-ins. No custom wrappers.
 ```ts
 // DB verification after user action
 const record = await db.submission.findFirst({
-  where: { missionId: mission.id, userId: user.id },
+  where: { projectId: project.id, userId: user.id },
 });
 expect(record).toBeTruthy();
 expect(record!.status).toBe('pending');
@@ -145,7 +145,7 @@ expect(record!.status).toBe('pending');
 
 - **No builder wrappers around factories** — factories auto-resolve dependencies
 - **No custom assertion helpers** — use framework `expect()` + inline ORM queries
-- **No reimplementing stdlib** — `deepEqual`, `isEqual`, `debounce` etc. already exist in lodash or the framework
+- **No reimplementing stdlib** — `isEqualValue`, `debounce`, etc. already exist in `@inixiative/json-rules`, `es-toolkit`, `@template/shared/utils`, or the framework
 - **No per-file navigation helpers** — use the route registry
 - **No aliased `expect` imports** — one `expect`, imported from the test framework
 - **No `(db as any)[model]`** — always use typed ORM access
@@ -166,4 +166,4 @@ expect(record!.status).toBe('pending');
 
 ---
 
-_Architecture-first ticket. Lessons extracted from Zealot Monorepo PR #587 review._
+_Architecture-first ticket._

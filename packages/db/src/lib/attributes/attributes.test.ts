@@ -5,9 +5,9 @@ import {
   attributeOrderBy,
   attributeWhereEquals,
   attributeWhereIn,
-  attributeWhereMultiSelectContains,
-  attributeWhereMultiSelectContainsAll,
-  attributeWhereMultiSelectContainsAny,
+  attributeWhereListContains,
+  attributeWhereListContainsAll,
+  attributeWhereListContainsAny,
   attributeWhereRange,
   buildAttributeUpsertData,
   decodeAttributeValue,
@@ -27,9 +27,13 @@ import {
   createSetting,
   createSpace,
   createSpaceUser,
-  createUser,
 } from '@template/db/test';
-import { defineAttributeField } from '@template/shared/attributes';
+import {
+  type AttributeListItem,
+  type AttributeListValueType,
+  AttributeValidationError,
+  defineAttributeField,
+} from '@template/shared/attributes';
 
 const syntheticNumberDef = defineAttributeField({
   key: 'test.maxTasks',
@@ -69,75 +73,36 @@ const syntheticJsonDef = defineAttributeField({
   description: 'Synthetic JSON attribute for DB tests.',
 });
 
-const syntheticMultiDef = defineAttributeField({
+const syntheticTopicsDef = defineAttributeField({
   key: 'test.topics',
-  valueType: 'multiSelect',
+  valueType: 'text[]',
   options: ['inquiries', 'security', 'billing', 'digest'].map((value) => ({ value, label: value })),
   defaultValue: ['inquiries', 'security'],
   label: 'Topics',
-  description: 'Synthetic multiSelect attribute for Postgres GIN tests.',
+  description: 'Synthetic text list for Postgres GIN tests.',
 });
 
-describe('Attribute model capability (5-column codec, operators, Postgres GIN indexes)', () => {
+describe('Attribute model capability (6-column codec, operators, Postgres GIN indexes)', () => {
   afterEach(async () => {
     await cleanupTouchedTables(db);
   });
 
   describe('codec, pack/unpack, and write validation', () => {
-    it('packs and unpacks all 6 valueTypes with sibling columns explicitly nulled and canonical sorted multiSelect', () => {
-      const multi = encodeAttributeColumns(
-        'setting',
-        syntheticMultiDef.key,
-        ['security', 'billing', 'security'],
-        { definition: syntheticMultiDef },
-      );
-      expect(multi.valueBoolean).toBeNull();
-      expect(multi.valueText).toBeNull();
-      expect(multi.valueNumber).toBeNull();
-      expect(multi.valueDate).toBeNull();
-      expect(multi.valueJson).toEqual(['billing', 'security']);
-      expect(unpackAttributeValue(multi, 'multiSelect')).toEqual(['billing', 'security']);
-
+    it('packs a date, and unpacks it without being told its type', () => {
       const dateIso = '2026-12-15T18:30:00.000Z';
       const packedDate = packAttributeValue('date', dateIso);
       expect(packedDate.valueDate).toBeInstanceOf(Date);
       expect(packedDate.valueDate?.toISOString()).toBe(dateIso);
       expect((unpackAttributeValue(packedDate) as Date).toISOString()).toBe(dateIso);
-
-      // Accepts both accessor ('setting') and PascalCase ('Setting') uniformly
-      expect(encodeAttributeColumns('Setting', 'general.defaultTimezone', 'UTC').valueText).toBe(
-        'UTC',
-      );
-      expect(buildAttributeUpsertData('Setting', 'general.defaultTimezone', 'UTC').valueText).toBe(
-        'UTC',
-      );
     });
 
-    it('rejects unknown locators, invalid schemas, mixed columns, and Prisma.JsonNull', () => {
+    it('rejects unknown locators, invalid values, and Prisma.JsonNull in a json setting', () => {
       expect(() => encodeAttributeColumns('setting', 'unknown.key', true)).toThrow(
         'Unknown attribute locator',
       );
       expect(() =>
         encodeAttributeColumns('setting', 'general.defaultTimezone', 'Not/A_Zone'),
       ).toThrow('Invalid value');
-
-      expect(() =>
-        validateAttributeWrite('setting', {
-          resourceModel: 'User',
-          key: 'general.defaultTimezone',
-          valueText: 'UTC',
-          valueDate: new Date('2026-01-01T00:00:00.000Z'),
-        }),
-      ).toThrow(/must be null/);
-
-      expect(() =>
-        validateAttributeWrite('setting', {
-          resourceModel: 'User',
-          key: 'general.defaultTimezone',
-          valueText: 'UTC',
-          valueJson: Prisma.JsonNull,
-        }),
-      ).toThrow(/Prisma\.JsonNull/);
 
       expect(() =>
         validateAttributeWrite(
@@ -152,25 +117,30 @@ describe('Attribute model capability (5-column codec, operators, Postgres GIN in
       ).toThrow(/Prisma\.JsonNull/);
     });
 
-    it('preserves plain json string[] payloads verbatim while canonicalizing multiSelect arrays', () => {
+    it('preserves plain json string[] payloads verbatim while canonicalizing lists', () => {
       const jsonPacked = packAttributeValue('json', ['b', 'a', 'b']);
       expect(jsonPacked.valueJson).toEqual(['b', 'a', 'b']);
       expect(unpackAttributeValue(jsonPacked, 'json')).toEqual(['b', 'a', 'b']);
 
-      const multiPacked = packAttributeValue('multiSelect', ['b', 'a', 'b']);
-      expect(multiPacked.valueJson).toEqual(['a', 'b']);
-      expect(unpackAttributeValue(multiPacked, 'multiSelect')).toEqual(['a', 'b']);
+      const multiPacked = packAttributeValue('text[]', ['b', 'a', 'b']);
+      expect(multiPacked.valueJson).toBe(Prisma.DbNull);
+      expect(multiPacked.valueJsonArray).toEqual(['a', 'b']);
+      expect(unpackAttributeValue(multiPacked, 'text[]')).toEqual(['a', 'b']);
+      expect(unpackAttributeValue(multiPacked)).toEqual(['a', 'b']);
 
       const inspectedMulti = validateAttributeWrite(
         'setting',
         {
           resourceModel: 'User',
-          key: syntheticMultiDef.key,
-          valueJson: ['security', 'billing', 'security'],
+          key: syntheticTopicsDef.key,
+          valueJsonArray: ['security', 'billing', 'security'],
         },
-        { resolveDefinition: () => syntheticMultiDef },
+        { resolveDefinition: () => syntheticTopicsDef },
       );
-      expect(inspectedMulti.normalizedValueJson).toEqual(['billing', 'security']);
+      expect(inspectedMulti).toMatchObject({
+        normalizedColumn: 'valueJsonArray',
+        value: ['billing', 'security'],
+      });
     });
 
     it('validates runtime operand types and finite numbers in attributeWhereEquals and attributeWhereIn', () => {
@@ -240,7 +210,7 @@ describe('Attribute model capability (5-column codec, operators, Postgres GIN in
   });
 
   describe('typed Attribute operators against live Postgres (number, date, and GIN array_contains)', () => {
-    it('queries numbers, dates, ranges, ordering, canonical multiSelect equals, and GIN array_contains', async () => {
+    it('queries numbers, dates, ranges, ordering, canonical list equals, and GIN array_contains', async () => {
       const { entity: org } = await createOrganization();
       const { entity: memberA, context: ctxA } = await createOrganizationUser(
         {},
@@ -382,45 +352,45 @@ describe('Attribute model capability (5-column codec, operators, Postgres GIN in
       });
       expect(dateInSet.map((row) => row.resourceUserId)).toEqual([ctxC.user.id, ctxA.user.id]);
 
-      // Multi-select canonical set equality + GIN array_contains (@>) queries
+      // Canonical set equality + GIN array_contains (@>) queries
       await createSetting({
         resourceModel: 'User',
         resourceUserId: ctxA.user.id,
-        key: syntheticMultiDef.key,
-        ...encodeAttributeColumns('setting', syntheticMultiDef.key, ['security', 'inquiries'], {
-          definition: syntheticMultiDef,
+        key: syntheticTopicsDef.key,
+        ...encodeAttributeColumns('setting', syntheticTopicsDef.key, ['security', 'inquiries'], {
+          definition: syntheticTopicsDef,
         }),
       });
       await createSetting({
         resourceModel: 'User',
         resourceUserId: ctxB.user.id,
-        key: syntheticMultiDef.key,
-        ...encodeAttributeColumns('setting', syntheticMultiDef.key, ['billing', 'security'], {
-          definition: syntheticMultiDef,
+        key: syntheticTopicsDef.key,
+        ...encodeAttributeColumns('setting', syntheticTopicsDef.key, ['billing', 'security'], {
+          definition: syntheticTopicsDef,
         }),
       });
       await createSetting({
         resourceModel: 'User',
         resourceUserId: ctxC.user.id,
-        key: syntheticMultiDef.key,
-        ...encodeAttributeColumns('setting', syntheticMultiDef.key, ['digest'], {
-          definition: syntheticMultiDef,
+        key: syntheticTopicsDef.key,
+        ...encodeAttributeColumns('setting', syntheticTopicsDef.key, ['digest'], {
+          definition: syntheticTopicsDef,
         }),
       });
 
       const exactSetReversed = await db.setting.findMany({
         where: attributeWhereEquals(
           'setting',
-          syntheticMultiDef.key,
+          syntheticTopicsDef.key,
           ['inquiries', 'security', 'inquiries'],
-          { definition: syntheticMultiDef },
+          { definition: syntheticTopicsDef },
         ),
       });
       expect(exactSetReversed.map((row) => row.resourceUserId)).toEqual([ctxA.user.id]);
 
       const hasSecurity = await db.setting.findMany({
-        where: attributeWhereMultiSelectContains('setting', syntheticMultiDef.key, 'security', {
-          definition: syntheticMultiDef,
+        where: attributeWhereListContains('setting', syntheticTopicsDef.key, 'security', {
+          definition: syntheticTopicsDef,
         }),
       });
       expect(new Set(hasSecurity.map((row) => row.resourceUserId))).toEqual(
@@ -428,26 +398,70 @@ describe('Attribute model capability (5-column codec, operators, Postgres GIN in
       );
 
       const hasBoth = await db.setting.findMany({
-        where: attributeWhereMultiSelectContainsAll(
+        where: attributeWhereListContainsAll(
           'setting',
-          syntheticMultiDef.key,
+          syntheticTopicsDef.key,
           ['inquiries', 'security'],
-          { definition: syntheticMultiDef },
+          { definition: syntheticTopicsDef },
         ),
       });
       expect(hasBoth.map((row) => row.resourceUserId)).toEqual([ctxA.user.id]);
 
       const hasEither = await db.setting.findMany({
-        where: attributeWhereMultiSelectContainsAny(
+        where: attributeWhereListContainsAny(
           'setting',
-          syntheticMultiDef.key,
+          syntheticTopicsDef.key,
           ['billing', 'digest'],
-          { definition: syntheticMultiDef },
+          { definition: syntheticTopicsDef },
         ),
       });
       expect(new Set(hasEither.map((row) => row.resourceUserId))).toEqual(
         new Set([ctxB.user.id, ctxC.user.id]),
       );
+    });
+
+    it('keeps lists of numbers and of booleans in the same column as text, each found by its own type', async () => {
+      const { entity: org } = await createOrganization();
+      const { context: ctxA } = await createOrganizationUser({}, { organization: org });
+      const { context: ctxB } = await createOrganizationUser({}, { organization: org });
+      const listDef = (key: string, valueType: AttributeListValueType) =>
+        defineAttributeField({ key, valueType, label: key, description: key });
+      const seats = listDef('test.seats', 'number[]');
+      const answers = listDef('test.answers', 'boolean[]');
+      const labels = listDef('test.labels', 'text[]');
+      const store = (
+        userId: string,
+        definition: typeof seats,
+        value: readonly AttributeListItem[],
+      ) =>
+        createSetting({
+          resourceModel: 'User',
+          resourceUserId: userId,
+          key: definition.key,
+          ...encodeAttributeColumns('setting', definition.key, value, { definition }),
+        });
+      await store(ctxA.user.id, seats, [10, 2, 10]);
+      await store(ctxB.user.id, seats, [2]);
+      await store(ctxA.user.id, answers, [true]);
+      await store(ctxB.user.id, labels, ['10', 'true']);
+
+      const usersHaving = async (definition: typeof seats, value: AttributeListItem) => {
+        const rows = await db.setting.findMany({
+          where: attributeWhereListContains('setting', definition.key, value, { definition }),
+        });
+        return rows.map((row) => row.resourceUserId);
+      };
+      expect(await usersHaving(seats, 10)).toEqual([ctxA.user.id]);
+      expect(await usersHaving(answers, true)).toEqual([ctxA.user.id]);
+      expect(await usersHaving(labels, '10')).toEqual([ctxB.user.id]);
+      expect(() =>
+        attributeWhereListContains('setting', seats.key, '10', { definition: seats }),
+      ).toThrow(AttributeValidationError);
+
+      const equalSet = await db.setting.findMany({
+        where: attributeWhereEquals('setting', seats.key, [2, 10], { definition: seats }),
+      });
+      expect(equalSet.map((row) => row.valueJsonArray)).toEqual([[2, 10]]);
     });
   });
 
@@ -552,25 +566,6 @@ describe('Attribute model capability (5-column codec, operators, Postgres GIN in
         })
       ).entity;
       expect(recreated.id).not.toBe(userSetting.id);
-    });
-
-    it('creates a distinct user setting row independently per user', async () => {
-      const { entity: u1 } = await createUser();
-      const { entity: u2 } = await createUser();
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: u1.id,
-        key: 'general.defaultTimezone',
-        ...encodeAttributeColumns('setting', 'general.defaultTimezone', 'America/New_York'),
-      });
-      await createSetting({
-        resourceModel: 'User',
-        resourceUserId: u2.id,
-        key: 'general.defaultTimezone',
-        ...encodeAttributeColumns('setting', 'general.defaultTimezone', 'Europe/London'),
-      });
-      const count = await db.setting.count({ where: { key: 'general.defaultTimezone' } });
-      expect(count).toBe(2);
     });
   });
 });

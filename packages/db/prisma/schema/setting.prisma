@@ -6,9 +6,9 @@
 // Keys and validation schemas live in code (`@template/shared/settings`), not
 // a Prisma enum or DB table.
 // Registered in `ATTRIBUTE_MODELS` (`packages/db/src/lib/attributes/registry.ts`)
-// with the standard 5 typed value columns (`valueBoolean`, `valueText`,
-// `valueNumber`, `valueDate`, `valueJson`), with `multiSelect` stored as a
-// deduplicated `string[]` in `valueJson` (GIN-indexed for `array_contains`).
+// with the standard 6 typed value columns (`valueBoolean`, `valueText`,
+// `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`), with every list
+// (`text[]`, `number[]`, `boolean[]`) in `valueJsonArray`, whose one GIN index serves them all.
 
 model Setting {
   id                   String          @id @default(dbgenerated("uuidv7()")) @db.VarChar(36)
@@ -46,12 +46,14 @@ model Setting {
   key      String  @db.VarChar(120)
   disabled Boolean @default(false)
 
-  // Standard 5-column Attribute capability contract (multiSelect stores deduplicated string[] in valueJson)
-  valueBoolean Boolean?
-  valueText    String?
-  valueNumber  Float?
-  valueDate    DateTime?
-  valueJson    Json?
+  // Standard 6-column Attribute capability contract (a list is stored deduplicated in valueJsonArray; `key` says what it holds)
+  valueBoolean   Boolean?
+  valueText      String?
+  valueNumber    Float?
+  valueDate      DateTime?
+  valueJson      Json?
+  /// @jsonArray(typeBy: key)
+  valueJsonArray Json?
 
   auditLogsAsSubject AuditLog[] @relation("AuditLogSubjectSetting")
 
@@ -81,7 +83,9 @@ model Setting {
   @@index([resourceIntegrationId])
   @@index([resourceProjectIntegrationId])
   @@index([resourceIntegrationFamilyId])
-  @@index([valueJson], type: Gin)
+  @@index([valueJsonArray], type: Gin)
+  @@index([key(ops: raw("gin_trgm_ops"))], type: Gin, map: "Setting_key_trgm_idx")
+  @@index([valueText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Setting_valueText_trgm_idx")
 }
 
 enum SettingResourceModel {

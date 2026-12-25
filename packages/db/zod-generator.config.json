@@ -1,0 +1,5 @@
+{
+  "dateTimeSplitStrategy": false,
+  "emit": { "objects": false, "crud": false, "results": false },
+  "variants": { "result": { "enabled": false } }
+}

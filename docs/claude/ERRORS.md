@@ -96,7 +96,7 @@ request that failed before `prepareRequestMiddleware` ran (a root-level 404) get
 
 Responses that do not go through the handler, and so are not the envelope:
 better-auth's own `/api/auth/*` answers, the browser-telemetry beacon
-(`routes/browserTelemetry.ts`, bodyless statuses by design), and a failed
+(`apps/api/src/routes/browserTelemetry.ts`, bodyless statuses by design), and a failed
 WebSocket upgrade (426, answered in `index.ts` before the app). Anything else
 that answers an error returns a response itself instead of throwing is a bug:
 throw `makeError`.
@@ -117,7 +117,7 @@ keeps the library's 400.
 ## Status conventions
 
 - Client filter/query input (invalid operator/field, uncoercible value) → **400**
-  (see `apps/api/src/lib/prisma/buildWhereClause.ts`, `coerceValue.ts`, `jsonFilter.ts`).
+  (see `apps/api/src/lib/prisma/searchToPrismaWhere.ts` and the files in `searchToPrismaWhere/`).
 - Submitted data failing a business rule → **422** (`apps/api/src/hooks/rules/hook.ts`).
 - Auth 401 · forbidden 403 · not found 404 · conflict 409.
 - A request-path invariant that's genuinely the server's fault → leave it a raw

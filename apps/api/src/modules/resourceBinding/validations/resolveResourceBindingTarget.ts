@@ -6,7 +6,7 @@
  */
 import { emptySideKeyColumns, polymorphicAxis, polymorphicKeyColumns } from '@template/db';
 import type { ResourceBindingTargetModel } from '@template/db/generated/client/enums';
-import { mapValues } from 'lodash-es';
+import { mapValues } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import type { OwnerRef } from '#/lib/permissions/ownerPermissions';
 

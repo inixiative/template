@@ -6,6 +6,7 @@
  */
 import { db } from '@template/db';
 import type { OperateAccess, ReadAccess } from '@template/db/generated/client/enums';
+import { uniq } from 'es-toolkit';
 import {
   fetchArtifactTreeAround,
   fetchDescendantIds,
@@ -105,7 +106,7 @@ const syncEffectiveAccess = async (
 };
 
 export const syncArtifactAncestors = async (artifactIds: string[]): Promise<void> => {
-  const uniqueIds = [...new Set(artifactIds)];
+  const uniqueIds = uniq(artifactIds);
   if (uniqueIds.length === 0) return;
 
   await db.withoutDeleted(async () => {

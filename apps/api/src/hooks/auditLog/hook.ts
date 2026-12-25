@@ -11,7 +11,8 @@ import {
 } from '@template/db';
 import { AuditAction, type AuditSubjectModel } from '@template/db/generated/client/enums';
 import { auditActorContext, auditActorStore } from '@template/db/lib/auditActorContext';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { isEmptyObject } from 'es-toolkit';
 import {
   type ContextRow,
   fetchRowsCarryingTenantColumns,
@@ -23,7 +24,7 @@ import {
   computeDiff,
   omitNoopFieldsForAudit,
 } from '#/hooks/auditLog/utils';
-import { ALL_MUTATION_ACTIONS, changedPairs } from '#/hooks/shared/hookRows';
+import { ALL_MUTATION_ACTIONS, changedPairs, isDeleteAction } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
 
 const dbActionToAuditAction = (
@@ -43,9 +44,6 @@ const dbActionToAuditAction = (
   if (dbAction === DbAction.deleteMany) return AuditAction.delete;
   return AuditAction.delete;
 };
-
-const isDeleteAction = (action: DbAction): action is DbAction.delete | DbAction.deleteMany =>
-  action === DbAction.delete || action === DbAction.deleteMany;
 
 const buildDeleteContextFkFields = (model: AuditSubjectModel, context: ContextRow) => {
   if (model === 'Organization') return {};
@@ -79,7 +77,7 @@ const buildAuditEntry = (
       ? computeDiff(filteredBefore, filteredAfter)
       : undefined;
 
-  if (action === AuditAction.update && changes && Object.keys(changes).length === 0) return null;
+  if (action === AuditAction.update && changes && isEmptyObject(changes)) return null;
 
   const processedAfter = filteredAfter ? maskSensitiveFields(model, filteredAfter) : undefined;
   const processedBefore = filteredBefore ? maskSensitiveFields(model, filteredBefore) : undefined;

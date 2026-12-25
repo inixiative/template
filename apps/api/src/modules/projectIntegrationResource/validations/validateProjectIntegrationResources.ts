@@ -4,7 +4,8 @@
  * @partOf feature:integrations, feature:project
  * @uses infrastructure:prisma, primitive:errors
  */
-import { compact, uniq } from 'lodash-es';
+import { uniqMap } from '@template/shared/utils/uniqMap';
+import { compact, uniq } from 'es-toolkit';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 
@@ -19,8 +20,8 @@ export const validateProjectIntegrationResources = async (
 ): Promise<void> => {
   if (!rows.length) return;
 
-  const projectIds = uniq(rows.map((row) => row.projectId));
-  const integrationResourceIds = uniq(rows.map((row) => row.integrationResourceId));
+  const projectIds = uniqMap(rows, (row) => row.projectId);
+  const integrationResourceIds = uniqMap(rows, (row) => row.integrationResourceId);
   const projectIntegrationIds = uniq(compact(rows.map((row) => row.projectIntegrationId)));
 
   const [projectsById, integrationResourcesById, projectIntegrationsById] = await Promise.all([

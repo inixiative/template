@@ -1,0 +1,6 @@
+{
+  "name": "fixture",
+  "dependencies": {
+    "helper": "npm:lodash-es@^4.17.21"
+  }
+}

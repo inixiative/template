@@ -9,6 +9,7 @@ import {
   cleanupTouchedTables,
   createCommunicationLog,
   createContact,
+  createEmailTemplate,
   createInquiry,
   createOrganization,
   createOrganizationUser,
@@ -22,6 +23,7 @@ import {
 import type { EmailClient, SendEmailOptions, SendEmailResult } from '@template/email/client/types';
 import { EmailProviderError } from '@template/email/errors/EmailProviderError';
 import { saveEmailTemplate } from '@template/email/render';
+import { omit } from 'es-toolkit';
 import { emailRegistry, emailVerifier } from '#/lib/email';
 import { type DeliverEmailPayload, deliverEmailMessage } from '#/lib/email/deliverEmailMessage';
 
@@ -82,10 +84,6 @@ describe('deliverEmailMessage — claim policy', () => {
     attempts.length = 0;
     outcomes.length = 0;
     waits.length = 0;
-    await cleanupTouchedTables(db);
-  });
-
-  afterEach(async () => {
     emailRegistry.unregister(ADAPTER);
     await cleanupTouchedTables(db);
   });
@@ -244,56 +242,68 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
 
   afterEach(async () => {
     sent.length = 0;
-    await cleanupTouchedTables(db);
-  });
-
-  afterEach(async () => {
     emailRegistry.unregister(RENDER_ADAPTER);
     await cleanupTouchedTables(db);
   });
 
-  const saveTemplate = (slug: string, content: string, owner: Record<string, unknown> = {}) =>
-    saveEmailTemplate({
+  const saveTemplate = (slug: string, content: string, owner: Record<string, unknown> = {}) => {
+    const input = {
       slug,
       name: slug,
       subject: 'Hi',
-      kind: 'system',
+      kind: 'system' as const,
       mjml: documentMjml(`<mj-text>${content}</mj-text>`),
-      ownerModel: 'default',
+      ownerModel: 'default' as const,
       ...owner,
-    });
+    };
+    return content.includes('{{#component:')
+      ? saveEmailTemplate(input)
+      : createEmailTemplate(input);
+  };
 
   const deliver = async (
     template: string,
     recipientId: string,
     sender: DeliverEmailPayload['sender'] = { type: 'platform' },
     data: Record<string, unknown> = {},
-    extra: Pick<DeliverEmailPayload, 'targeting' | 'cc' | 'bcc'> = {},
+    extra: Pick<DeliverEmailPayload, 'targeting' | 'cc' | 'bcc'> & {
+      recipientContactId?: string;
+    } = {},
   ) => {
     const log = (
       await createCommunicationLog({
         senderModel: 'platform',
         address: `${recipientId}@example.com`,
+        ...(extra.recipientContactId && { recipientContactId: extra.recipientContactId }),
       })
     ).entity;
     await deliverEmailMessage(
-      { template, sender, recipientId, data, communicationLogId: log.id, ...extra },
+      {
+        template,
+        sender,
+        recipientId,
+        data,
+        communicationLogId: log.id,
+        ...omit(extra, ['recipientContactId']),
+      },
       { sleep },
     );
     return db.communicationLog.findUniqueOrThrow({ where: { id: log.id } });
   };
 
-  it('renders the recipient as the database holds them when the job runs, not when it was queued', async () => {
-    await saveTemplate('send-time-name', 'Hello {{recipient.name}}');
+  it('renders, addresses and logs the recipient as the database holds them when the job runs, not when it was queued', async () => {
+    await saveTemplate('send-time-recipient', 'Hello {{recipient.name}}');
     const { entity: user } = await createUser({ name: 'Queued Name' });
-    await db.user.update({ where: { id: user.id }, data: { name: 'Current Name' } });
+    const email = `moved-${user.id}@example.com`;
+    await db.user.update({ where: { id: user.id }, data: { name: 'Current Name', email } });
 
-    const row = await deliver('send-time-name', user.id);
+    const row = await deliver('send-time-recipient', user.id);
 
     expect(row.status).toBe(CommunicationStatus.sent);
     expect(sent[0]?.html).toContain('Hello Current Name');
     expect(sent[0]?.html).not.toContain('Queued Name');
-    expect(sent[0]?.to).toBe(user.email);
+    expect(sent[0]?.to).toBe(email);
+    expect(row.address).toBe(email);
   });
 
   it('closes a send whose recipient no longer resolves as not_found, without sending', async () => {
@@ -337,13 +347,12 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
       { user, organization },
     );
     await createSpaceUser({ role: 'owner' }, { user, organization, space, organizationUser });
+    await saveTemplate('org-default-spaces', 'PLATFORM');
     await saveTemplate(
       'org-default-spaces',
       '{{#each recipient.spaceUsers as=m}}[{{m.space.name}}]{{/each}}',
       { ownerModel: 'Organization', organizationId: organization.id },
     );
-
-    await saveTemplate('org-default-spaces', 'PLATFORM');
 
     const row = await deliver('org-default-spaces', user.id, {
       type: 'Organization',
@@ -369,6 +378,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
       { role: 'viewer' },
       { user, organization, space: sibling, organizationUser },
     );
+    await saveTemplate('space-memberships', 'PLATFORM');
     await saveTemplate(
       'space-memberships',
       '{{#each recipient.spaceUsers as=m}}[{{m.space.name}}:{{m.role}}]{{/each}}',
@@ -392,13 +402,12 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     const { entity: space } = await createSpace({ name: 'Default Space' }, { organization });
     const { entity: user } = await createUser();
     await createOrganizationUser({ role: 'member' }, { user, organization });
+    await saveTemplate('space-default-org', 'PLATFORM');
     await saveTemplate(
       'space-default-org',
       '{{#each recipient.organizationUsers as=o}}[{{o.organization.name}}]{{/each}}',
       { ownerModel: 'Organization', organizationId: organization.id, inheritToSpaces: true },
     );
-
-    await saveTemplate('space-default-org', 'PLATFORM');
 
     const row = await deliver('space-default-org', user.id, {
       type: 'Space',
@@ -437,6 +446,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
       { role: 'owner' },
       { user, organization: other, space: foreign, organizationUser: otherUser },
     );
+    await saveTemplate('space-lens-org', 'PLATFORM');
     await saveTemplate(
       'space-lens-org',
       '{{#each recipient.organizationUsers as=o}}[{{o.organization.name}}:{{o.role}}]{{/each}}|{{#each recipient.spaceUsers as=m}}[{{m.space.name}}:{{m.role}}]{{/each}}',
@@ -478,6 +488,10 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     const inviteFrom = async (organizationName: string) => {
       const { entity: organization } = await createOrganization({ name: organizationName });
       const { entity: user } = await createUser();
+      const { entity: contact } = await createContact(
+        { ownerModel: 'User', userId: user.id },
+        { user },
+      );
       const { entity: inquiry } = await createInquiry({
         sourceModel: 'Organization',
         targetModel: 'User',
@@ -485,17 +499,22 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
         sourceOrganizationId: organization.id,
         targetUserId: user.id,
       });
-      return { organization, user, inquiry };
+      return { organization, user, contact, inquiry };
     };
 
     const saveOverride = (organizationId: string) =>
-      saveTemplate(INVITE, 'Join [{{data.sourceOrganization.name}}] as {{data.content.role}}', {
-        ownerModel: 'Organization',
-        organizationId,
-      });
+      saveTemplate(
+        INVITE,
+        'Join [{{data.sourceOrganization.name}}] as {{data.content.role}} {{system.unsubscribeUrl}}',
+        {
+          kind: 'activity',
+          ownerModel: 'Organization',
+          organizationId,
+        },
+      );
 
     it("an organization's override renders its own organization's name, read when the send runs", async () => {
-      const { organization, user, inquiry } = await inviteFrom('Inviting Org');
+      const { organization, user, contact, inquiry } = await inviteFrom('Inviting Org');
       await saveOverride(organization.id);
 
       const row = await deliver(
@@ -503,6 +522,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
         user.id,
         { type: 'Organization', organizationId: organization.id },
         { id: inquiry.id, sourceOrganization: { name: 'Queued Name' } },
+        { recipientContactId: contact.id },
       );
 
       expect(row.status).toBe(CommunicationStatus.sent);
@@ -630,7 +650,7 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
     });
   });
 
-  describe('targeting, copies and the address are read when the send runs', () => {
+  describe('targeting and copies are read when the send runs', () => {
     it('closes a send whose recipient no longer matches the registry targeting as not_found', async () => {
       await saveTemplate('send-time-targeting', 'Hello');
       const { entity: user } = await createUser({ name: 'Was Targeted' });
@@ -657,18 +677,6 @@ describe('deliverEmailMessage — the recipient is read through the lens at send
       });
 
       expect(sent[0]?.cc).toEqual([current]);
-    });
-
-    it("sends to the recipient's current address and records it on the log", async () => {
-      await saveTemplate('send-time-address', 'Hello');
-      const { entity: user } = await createUser();
-      const current = `moved-${user.id}@example.com`;
-      await db.user.update({ where: { id: user.id }, data: { email: current } });
-
-      const row = await deliver('send-time-address', user.id);
-
-      expect(sent[0]?.to).toBe(current);
-      expect(row.address).toBe(current);
     });
   });
 });

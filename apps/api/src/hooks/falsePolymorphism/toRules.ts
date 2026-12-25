@@ -36,8 +36,8 @@ const buildAxisRule = (model: ModelName, axis: PolymorphicAxis): Condition => {
 
   const branches = typeValues.map((typeValue) => {
     const requiredFks = axis.fkMap[typeValue] ?? [];
-    const carriedFks = keysHeldOnAxis(model, axis, typeValue);
-    const forbiddenFks = allFks.filter((fk: string) => !carriedFks.includes(fk));
+    const heldFks = keysHeldOnAxis(model, axis, typeValue);
+    const forbiddenFks = allFks.filter((fk: string) => !heldFks.includes(fk));
 
     const conditions: Condition[] = [
       { field: axis.field, operator: Operator.equals, value: typeValue },

@@ -14,23 +14,26 @@ import {
 import type { Entitlement, Inquiry, Prisma } from '@template/db/generated/client/client';
 import { InquiryType } from '@template/db/generated/client/enums';
 import { auditActorContext } from '@template/db/lib/auditActorContext';
-import { chunk, groupBy, sortBy, uniqBy } from 'lodash-es';
+import { chunk, groupBy, sortBy, uniqBy } from 'es-toolkit';
 import { changedPairs, HOOK_FETCH_CHUNK_SIZE, UPDATE_ACTIONS } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
 import { cancelInquiry } from '#/modules/inquiry/services/cancelInquiry';
-import { holderModels } from '#/modules/inquiry/services/changeEntitlements';
+import {
+  type RequestableHolderModel,
+  requestableHolderModels,
+} from '#/modules/inquiry/services/changeEntitlements';
 import type { ChangeEntitlementsContent } from '#/modules/inquiry/services/changeEntitlements/schema';
 import { inquiryTerminalStatuses } from '#/modules/inquiry/validations/validateInquiryStatus';
 
 type Row = Pick<Entitlement, 'id' | 'targetModel' | 'targetId' | 'deletedAt'>;
-type HolderModel = (typeof holderModels)[number];
 type HeldRow = Omit<Row, 'targetModel' | 'targetId'> & {
-  targetModel: HolderModel;
+  targetModel: RequestableHolderModel;
   targetId: string;
 };
 
 const isHeld = (row: Row): row is HeldRow =>
-  row.targetId != null && holderModels.some((holderModel) => holderModel === row.targetModel);
+  row.targetId != null &&
+  requestableHolderModels.some((holderModel) => holderModel === row.targetModel);
 
 const holderKeyOf = ({ targetModel, targetId }: Pick<Inquiry, 'targetModel' | 'targetId'>) =>
   `${targetModel}:${targetId}`;
@@ -43,7 +46,7 @@ const removedNow = (options: HookOptions): Row[] =>
   );
 
 const fetchOpenChangeRequests = async (
-  holders: Array<{ model: HolderModel; id: string }>,
+  holders: Array<{ model: RequestableHolderModel; id: string }>,
   resolving: string | null,
 ): Promise<Inquiry[]> => {
   const requests: Inquiry[] = [];
@@ -59,7 +62,7 @@ const fetchOpenChangeRequests = async (
       })),
     );
   }
-  return sortBy(requests, 'id');
+  return sortBy(requests, [(item) => item.id]);
 };
 
 /**

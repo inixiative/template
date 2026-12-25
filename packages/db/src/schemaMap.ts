@@ -4,12 +4,12 @@
  * @partOf primitive:authz, infrastructure:prisma
  * @uses none
  */
-import { columnsOf, type FieldMap } from '@inixiative/field-map';
+import { columnsOf, type FieldEntry, type FieldMap } from '@inixiative/field-map';
 import type { SchemaMap } from '@inixiative/permissions';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { PolymorphismRegistry } from '@template/db/registries/falsePolymorphism';
 import { sensitiveFieldsOf } from '@template/db/registries/sensitiveFields';
-import { difference, pick } from 'lodash-es';
+import { difference, pick } from 'es-toolkit';
 
 export const ActorModel = { User: 'User', Token: 'Token' } as const;
 export type ActorModel = (typeof ActorModel)[keyof typeof ActorModel];
@@ -18,7 +18,10 @@ export const columnsARuleReadsOfActor = (model: ActorModel): string[] =>
   difference(columnsOf(prismaMap, model), sensitiveFieldsOf(model));
 
 const actorModel = (model: ActorModel) => ({
-  fields: pick(prismaMap.models[model].fields, columnsARuleReadsOfActor(model)),
+  fields: pick(
+    prismaMap.models[model].fields as Record<string, FieldEntry>,
+    columnsARuleReadsOfActor(model),
+  ),
 });
 
 const actorMap: FieldMap = {

@@ -53,16 +53,7 @@ describe('GET /api/v1/space/:id', () => {
     await cleanupTouchedTables(testDb);
   });
 
-  it('returns the space (public endpoint)', async () => {
-    const response = await fetch(get(`/api/v1/space/${space.id}`));
-    expect(response.status).toBe(200);
-
-    const { data } = await parseSuccessBody<Space>(response);
-    expect(data.id).toBe(space.id);
-    expect(data.name).toBe(space.name);
-  });
-
-  it('omits tenantPermissionRules from the public response', async () => {
+  it('returns the space without its tenantPermissionRules (public endpoint)', async () => {
     await testDb.space.update({
       where: { id: space.id },
       data: { tenantPermissionRules: { 'db:Contact': { read: true } } },
@@ -70,7 +61,10 @@ describe('GET /api/v1/space/:id', () => {
 
     const response = await fetch(get(`/api/v1/space/${space.id}`));
     expect(response.status).toBe(200);
-    const { data } = await parseSuccessBody<Record<string, unknown>>(response);
+
+    const { data } = await parseSuccessBody<Space>(response);
+    expect(data.id).toBe(space.id);
+    expect(data.name).toBe(space.name);
     expect('tenantPermissionRules' in data).toBe(false);
   });
 });

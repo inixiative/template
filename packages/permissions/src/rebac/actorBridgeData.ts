@@ -6,7 +6,7 @@
  */
 import { endpointKey } from '@inixiative/json-rules';
 import { ActorModel, type Permix } from '@template/permissions/client';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 const ACTOR_CLOCK_KEY = endpointKey({ fieldMap: 'actor', model: 'Clock' });
 
@@ -32,7 +32,7 @@ export const defaultClockBridgeData = (
 
 export const omitManagedActorBridgeData = (
   bridgeData?: Record<string, Record<string, unknown>[]>,
-): Record<string, Record<string, unknown>[]> => omit(bridgeData, MANAGED_ACTOR_BRIDGE_KEYS);
+): Record<string, Record<string, unknown>[]> => omit(bridgeData ?? {}, MANAGED_ACTOR_BRIDGE_KEYS);
 
 export const mergeActorBridgeData = (
   permix: Permix,

@@ -5,7 +5,6 @@
 **Priority**: High
 **Created**: 2026-10-10
 **Updated**: 2026-12-11
-**Related**: ZLT-5486 (Zealot mirror)
 
 ---
 
@@ -79,7 +78,7 @@ the extension's implementation and stay as that — they lose every other caller
 - **Drop `platformSuperadmin` from `AuditActor`.** Its sole reader was the extension's bypass.
 - **Docs**: `docs/claude/CONTEXT.md`, `DATABASE.md`, `HOOKS.md`, `API_ROUTES.md`, `PERMISSIONS.md`.
 
-## Rulings from the Zealot mirror (ZLT-5486, 2026-10-13)
+## Further rulings (2026-10-13)
 
 - **Deleted is gone.** An ordinary route is scoped for everyone, superadmin included, so a
   tombstoned record 404s there. A list that must show soft-deleted rows, such as a members table
@@ -90,25 +89,25 @@ the extension's implementation and stay as that — they lose every other caller
   run inside the bypass unchanged.
 - **Batch actions run under `db.withDeleted`** so a find-then-create collides with a tombstone
   instead of duplicating it. They don't necessarily revive it. A read inside one that must stay
-  live uses `db.withoutDeleted` (backported here) rather than a hand-written `deletedAt: null`.
+  live uses `db.withoutDeleted` rather than a hand-written `deletedAt: null`.
 - **Imports never revive.** A sync that meets a removed or banned record skips it. Bringing one
   back is a manual, superadmin act, and the audit log keeps the history.
-- **`SOFT_DELETE_MODELS`** (backported) is the set of models with `deletedAt`, exported for other
+- **`SOFT_DELETE_MODELS`** is the set of models with `deletedAt`, exported for other
   registries to compose from instead of re-filtering `modelNames` inline.
 - The template's extension scopes every write, including one whose `data` sets `deletedAt`, so a
-  tombstoning `updateManyAndReturn` never re-stamps old tombstones. Zealot's extension skips those writes and
-  hand-guards the few that need it. The template is the shape to converge on, not the reverse.
+  tombstoning `updateManyAndReturn` never re-stamps old tombstones. An extension that
+  skips those writes has to hand-guard the few that need it, so keep it scoping all of them.
 
 ## Since (2026-10-15)
 
 - `db.withSoftDeleteScope` is renamed `db.withoutDeleted`, the inverse of `db.withDeleted`: one
-  flag set either way, not a second system (Zealot ZLT-5745).
+  flag set either way, not a second system.
 - `whereWalker`'s folds were part of the engine this ticket moved into `packages/db`; they now
   compose through json-rules' `andWhere` / `orWhere` (DB-006).
 
 ## Follow-ups
 
-- `paginate`'s `skipFieldValidation: superadmin` (searchable-field whitelist) is still keyed on the
+- `paginate`'s `allowAnyField: superadmin` (searchable-field whitelist) is still keyed on the
   actor, though `buildRequest` describes it as an *admin-route* behaviour — candidate for the same
   treatment.
 - `adminUserRouter` (`modules/user`, `adminUserRedact`) is built by `autoRegisterAdminRoutes` and
@@ -119,14 +118,13 @@ the extension's implementation and stay as that — they lose every other caller
 
 ## Tests
 
-- The real `adminRouter` (`routes/admin.test.ts`): a non-superadmin gets 403 for a missing id, a
-  malformed id and a real id — the superadmin check runs before `resourceContextMiddleware` and the
-  param validator; a superadmin resolves the id. The list route's `deleted` switch decides tombstone
-  visibility. Mutation-checked: registering the guard after the routes fails all three 403 cases.
+- The real `adminRouter` (`routes/admin.test.ts`): a non-superadmin gets 403 for a missing id and a
+  malformed id — the superadmin check runs before `resourceContextMiddleware` and the param
+  validator; a superadmin resolves the id. The list route's `deleted` switch decides tombstone
+  visibility. Mutation-checked: registering the guard after the routes fails both 403 cases.
 - Extension in `packages/db`, with no API wiring: scopes every read and write.
 - Superadmin on a normal route → 404 on a soft-deleted resource.
 - Superadmin on a `validateSuperadmin` router → resolves it.
-- Non-superadmin on that router → 403.
 - Extension coverage, DB-backed, with no hand-scoping anywhere: root where, relation filters
   (`some`), nested include and select trees, `_count`, `count`, `groupBy`, conflicting `deletedAt`
   predicates, writes, lock results, `withDeleted` and `withoutDeleted`.

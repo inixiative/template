@@ -4,7 +4,7 @@
  * @partOf feature:integrations
  * @uses primitive:routeTemplates, feature:auth
  */
-import { createRoute, permissionsBodyRefinement } from '#/lib/routeTemplates';
+import { createRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 import {
   tokenCreateBodySchema,
@@ -14,8 +14,7 @@ import {
 export const integrationCreateTokenRoute = createRoute({
   model: Modules.integration,
   submodel: Modules.token,
-  selfAuthorized: 'integrationCreateToken',
-  bodyRefinement: permissionsBodyRefinement,
+  submodelPermission: 'create',
   bodySchema: tokenCreateBodySchema,
   responseSchema: tokenCreateResponseSchema,
 });

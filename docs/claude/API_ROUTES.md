@@ -103,8 +103,9 @@ import { readRoute, createRoute, updateRoute, deleteRoute, actionRoute } from '#
 | `paginate` | boolean | Add pagination query params (requires `many`) |
 | `admin` | boolean | Marks a superadmin-only route (`validateSuperadmin` middleware, `'Admin'` tag, `admin*` operationId) |
 | `internal` | boolean | Marks an internal shared-secret route (`validateInternalSecret` middleware, `internal*` operationId) |
-| `permission` | ActionRule | Declares a record-level permission check (`validatePermission`) |
-| `submodelPermission` | Action | Declares a submodel pseudo-record permission check (`validateSubmodelPermission`, requires `submodel`) |
+| `permission` | Action | Declares a record-level permission check (`validatePermission`), or deferred create authorization in `makeController` for top-level `permission: 'create'` |
+| `submodelPermission` | Action | Declares a submodel pseudo-record permission check (`validateSubmodelPermission`, or deferred create authorization in `makeController` for `submodelPermission: 'create'`; requires `submodel`) |
+| `authenticated` | `true` | Requires an authenticated user JWT or API token (`validateAuthenticatedMiddleware`, emits `x-authenticated: true`) |
 | `public` | `true` | Explicitly marks an intentionally unauthenticated route |
 | `selfAuthorized` | SelfAuthorizedRouteId | Marks a route whose controller/service authorizes itself; must match its `operationId` in `modules/selfAuthorizedRoutes/` |
 | `forbid` | RouteForbid | Forbids specific credential or transport kinds (`tokens`, `jwt`, `spoof`, `batch`) |
@@ -176,8 +177,8 @@ A lens narrowing can declare a `where` in three places, and they assert three di
 
 ### How pagination applies them
 
-- **Root clauses**: compiled in `buildWhereClause` and ANDed into the query unconditionally — superadmin included. Lens narrowing is authorization shape, not a visibility preference.
-- **Non-root clauses**: `applyFilterLensWheresToPrismaWhere` compiles each once, keyed by dotted path, then walks the fully composed where (caller base where + client filters + global search). Wherever the query traverses a relation, the clause folds in with operator-aware semantics: ANDed inside `some`/`none`/`is` and bare to-one nesting; into `every` by implication (an out-of-scope row must never fail it); as a fail-closed `is` sibling on bare `isNot`. A relation the query never touches contributes nothing — the lens where doesn't add joins, it colors the joins the query already makes.
+- **Root clauses**: compiled in `applyFilterLensWheresToPrismaWhere` and ANDed into the query unconditionally — superadmin included. Lens narrowing is authorization shape, not a visibility preference.
+- **Non-root clauses**: `applyFilterLensWheresToPrismaWhere` compiles each once, keyed by dotted path, then walks the fully composed where (caller base where + advanced search + simple search). Wherever the query traverses a relation, the clause folds in with operator-aware semantics: ANDed inside `some`/`none`/`is` and bare to-one nesting; into `every` by implication (an out-of-scope row must never fail it); as a fail-closed `is` sibling on bare `isNot`. A relation the query never touches contributes nothing — the lens where doesn't add joins, it colors the joins the query already makes.
 - **Soft-delete scope** is not paginate's job: the db client's soft-delete extension scopes the final query, its include/select trees and the lens count plans. It is visibility, not authorization, and the endpoint decides it — superadmin endpoints (the admin router) run unscoped; every other route is scoped to not-deleted rows for every caller, superadmin included.
 
 One line: **root where = who's in the list; relation where = what you see when you look sideways from a row; model where = the same, declared once per model instead of once per edge.**
@@ -484,11 +485,11 @@ If you need relation data, pass `include` in the options first. In many cases th
 
 **What paginate() handles automatically:**
 - Reads `page`, `pageSize` from query params
-- Reads `search`, `searchFields` from bracket notation (parsed in prepareRequestMiddleware)
+- Reads `search`, `searchFields` from bracket notation (parsed post-auth via `searchFieldsFromContext`)
 - Reads `filterLens` from route context (set by middleware) — used for picks-based whitelist + server-side where
 - Reads `orderBy` from query and parses it
 - Appends `{ id: desc }` as stable pagination tiebreaker
-- Calls `buildWhereClause` to combine search + filters
+- Calls `searchToPrismaWhere` for the simple search (`search`) and the advanced search (`searchFields`)
 
 **Stable pagination**: `paginate()` automatically appends `{ id: desc }` as a tiebreaker if no `id` ordering is specified. This ensures consistent results across pages when sorting by non-unique fields (e.g., `name`). Since IDs are UUIDv7 (time-sortable), this also provides chronological ordering as a fallback.
 
@@ -499,23 +500,23 @@ If you need relation data, pass `include` in the options first. In many cases th
 
 List endpoints support search via query parameters. Define a `filterLens` on the route and search schemas are auto-injected for the SDK / OpenAPI surface.
 
-**Simple search** — broad term fanned across the lens's searchable fields by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. Non-text fields are skipped.
+**Simple search** — every word looked for across the lens's searchable fields by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. Non-text fields are skipped.
 ```
 GET /api/v1/organizations?search=acme
 ```
 
-**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the global `search` term to a subset:
+**Narrowing the fan-out** — every to-many relation path in the lens becomes a correlated `some` subquery with a leading-wildcard `contains`, evaluated once per candidate row, which does not scale past tens of thousands of rows. Routes whose lens carries such paths pin the simple search to a subset:
 ```typescript
 const { data, pagination } = await paginate(c, db.user, { searchPaths: ['name', 'email'] });
 ```
-`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables free-text search. Explicit `searchFields` filters keep the full lens whitelist.
+`searchPaths` must be a subset of the lens's searchable paths — a stray entry throws 500 on every request, so lens drift fails loudly rather than silently dropping a field from search. An empty array disables simple search. Explicit `searchFields` still reach every searchable path.
 
 **Advanced search** — bracket notation per field:
 ```
 GET /api/v1/organizations?searchFields[name]=acme&searchFields[slug]=corp
 ```
 
-**Prisma operators** — nested brackets:
+**Bracket operators** — nested brackets:
 ```
 # Text operators
 GET /api/v1/users?searchFields[email][contains]=@example.com
@@ -530,7 +531,7 @@ GET /api/v1/orgs?searchFields[members][every][role]=admin
 GET /api/v1/items?searchFields[comments][none][flagged]=true
 ```
 
-**Clause groups via `AND` / `OR`** — every path sharing a prefix merges into one object, so a relation carries one group by default. Two filters on the SAME relation therefore need a combinator with indexed children, or the second silently merges into the first and changes its meaning:
+**Clause groups via `AND` / `OR`** — every path sharing a prefix merges into one object, so a relation carries one group by default. Two filters on the SAME relation therefore need a combinator with numbered groups, or the second silently merges into the first and changes its meaning:
 ```
 # One group: ONE post must be both published AND pinned
 GET /api/v1/users?searchFields[posts][some][status]=published&searchFields[posts][some][pinned][:]=true
@@ -544,13 +545,20 @@ GET /api/v1/users?searchFields[OR][0][posts][some][status]=published&searchField
 # Nested: verified, and either published or pinned
 GET /api/v1/users?searchFields[AND][0][verified][:]=true&searchFields[AND][1][OR][0][posts][some][status]=published&searchFields[AND][1][OR][1][posts][some][pinned][:]=true
 ```
-Indices are required — repeated keys merge, so siblings need them to stay distinct. A combinator names no field, so it does not lengthen the field path a group's leaves resolve against, and the per-field whitelist still applies inside each group. It does count as a level against the max-10 nesting guard. Capped at 25 groups each: every group is its own relation subquery.
+Indices are required — repeated keys merge, so siblings need them to stay distinct. A combinator names no field, so it does not lengthen the field path a group's leaves resolve against, and only searchable fields are allowed inside each group. It does count as a level against the max-10 nesting guard. Capped at 25 groups each: every group can carry its own relation subqueries.
 
 The two combinators differ in one place. `AND` is associative with the enclosing `AND`, so its groups flatten into it. `OR` is not, so it stays one condition whose arms are each group's own leaves AND'd together. Nest them freely on the wire; the typed `searchFields` schema advertises only one level, because each advertised level multiplies the inlined shape across every read route's OpenAPI doc.
 
-**Supported operators:** `contains`, `startsWith`, `endsWith`, `equals`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `some`, `every`, `none`, `is`, `isNot`, plus the `AND` / `OR` combinators above.
+**Supported operators:** `contains`, `startsWith`, `endsWith`, `equals`, `not`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `has`, `hasSome`, `hasEvery`, `isEmpty` (list fields), `some`, `every`, `none`, `is`, `isNot`, plus the `AND` / `OR` combinators above.
 
-**Bare values default to the field's operator** — `searchFields[email]=foo` is shorthand for the field's default op (String → `contains`, others → `equals`). The leaf schema accepts either the bare value or the operator object.
+**`fuzzy` forgives typos.** It works on every searchable String column that has a trigram index (DATABASE.md, *Trigram Search Indexes*), and matches when a word in the value is close to the term. `search=` is not affected.
+```
+GET /api/v1/users?searchFields[name][fuzzy]=Hamiltn   finds Alexander Hamilton
+```
+How close counts is Postgres's default (a `pg_trgm` word similarity of 0.6). It finds a longer word with one letter missing, and usually misses swapped letters and short names: "Micheal" does not find Michael.
+A term has 1 to 50 characters, and a request holds at most one of these filters, because each scores every row the index does not rule out. Anything else is a 400, as is `fuzzy` on a column with no trigram index. A NULL is never close to a term, so it counts as no match under `every`, `none` and `isNot` too, where `contains` leaves it unknown.
+
+**Bare values default to the field's operator** — `searchFields[email]=foo` is shorthand for the field's default op (String → `contains`, scalar/enum lists → `has`, others → `equals`). The leaf schema accepts either the bare value or the operator object.
 
 **JSON fields** filter (not order) via their own operators: `path` (dotted string or array), `string_contains`, `string_starts_with`, `string_ends_with`, `equals`, `not`. The `path` shape is provider-specific (Postgres key array / MySQL JSONPath) — handled by `dialect` (`packages/db/src/lens/dialect.ts`, imported from `@template/db/lens`).
 ```
@@ -563,7 +571,13 @@ GET /api/v1/orgs?searchFields[deletedAt][equals][:]=null   # is-null
 GET /api/v1/users?searchFields[emailVerified][:]=true
 ```
 
-**Typed SDK surface:** the `searchFields` schema is generated from the route's `filterLens` — shared `<Type>Filter` components (`StringFilter`/`IntFilter`/`DateTimeFilter`/`BooleanFilter`) plus a `JsonFilter`, with operators sourced from the server's own `validOperatorsForField` so the schema can never advertise an operator the server rejects. Enum fields inline their lens-narrowed value set. The FE reads this back via `fieldsFromOpenApiOperation` (no `x-*` vendor extensions).
+**Same-model field references via the `[@]` marker** — compares two fields on the same model using Prisma's native `prisma.<model>.fields.<field>` (and `{ not: { equals: fields.<field> } }` for `not`, following Prisma's SQL 3-valued NULL semantics). Supported on `equals`, `not`, `lt`, `lte`, `gt`, `gte` (explicit operator required; no `mode: 'insensitive'`, `in`/`notIn`, pattern operators, lists, or `Json`). Works inside nested relation hops (the referenced field is relative to the hop's model) and unwraps 1-hop single-column forward FKs (`organization.id` → `organizationId`) when the resolved FK field is searchable in the lens; cross-model paths return 400.
+```
+GET /api/v1/contacts?searchFields[updatedAt][gt][@]=createdAt
+GET /api/v1/users?searchFields[tokens][some][expiresAt][gt][@]=createdAt
+```
+
+**Typed SDK surface:** the `searchFields` schema is generated from the route's `filterLens` — shared `<Type>[Nullable|List]Filter` components (`StringFilter`/`StringNullableFilter`/`StringListFilter`/`IntFilter`/`FloatFilter`/`DateTimeFilter`/`BooleanFilter`, etc.) plus `JsonFilter` and `FieldReference`, with operators and nullability sourced from the server's own `fieldFilterCapability` so the schema and runtime stay in lockstep. Enum fields inline their lens-narrowed value set. The FE reads this back via `fieldsFromOpenApiOperation` (no `x-*` vendor extensions).
 
 ### Route declaration (lens narrowing)
 
@@ -618,7 +632,7 @@ filterLens: {
 },
 ```
 
-**Defense in depth — `enumOmits` + `where`:** `enumOmits` hides values from the SDK type surface (consumer types can't even express the omitted enum value). `where` enforces the same filter server-side. **Both are needed**: type narrowing prevents accidental misuse, server `where` enforces under raw API calls. `paginate()` reads `searchFields` from the raw bracket query, not the schema-validated query, so `buildWhereClause` re-checks enum values against the lens: an omitted or unknown value is a 400, never an empty 200 or a Prisma 500.
+**Defense in depth — `enumOmits` + `where`:** `enumOmits` hides values from the SDK type surface (consumer types can't even express the omitted enum value). `where` enforces the same filter server-side. **Both are needed**: type narrowing prevents accidental misuse, server `where` enforces under raw API calls. `paginate()` reads `searchFields` from the raw bracket query, not the schema-validated query, so `searchToPrismaWhere` re-checks enum values against the lens: an omitted or unknown value is a 400, never an empty 200 or a Prisma 500.
 
 ### Per-request scope — bind tokens
 
@@ -640,7 +654,7 @@ const { data, pagination } = await paginate(c, db.inquiry, {
 
 ### Admin routes
 
-Admin routes typically don't restrict picks — superadmin's `skipFieldValidation` bypasses the whitelist at runtime. But `paginate()` still needs a narrowing on context to enter `buildWhereClause`. Declare a bare lens:
+Admin routes typically don't restrict picks — superadmin's `allowAnyField` bypasses the whitelist at runtime. But `paginate()` still needs a narrowing on context to enter `searchToPrismaWhere`. Declare a bare lens:
 
 ```typescript
 readRoute({
@@ -653,7 +667,7 @@ readRoute({
 });
 ```
 
-No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `skipFieldValidation: true` (superadmin), all bracket-query fields pass through.
+No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema; one that does not exist is a 400.
 
 ### Controller — `paginate()` integration
 
@@ -675,17 +689,15 @@ const { data, pagination } = await paginate(c, db.organization, {
 
 ### How it works
 
-1. `prepareRequestMiddleware` middleware parses bracket notation (`?searchFields[name]=value`) into nested objects
-2. `prepareMiddleware` injects an inline middleware that sets `filterLens` on context from the route's static `filterLens`
-3. `paginate()` binds the narrowing's tokens from its `bindings`, reads bracket-query searchFields, calls `buildWhereClause`
-4. `buildWhereClause` validates fields against `searchablePaths(filterLens)` (the columns each shown path keeps), validates enum values against the same lens projection the `searchFields` query schema is built from, translates the lens's wheres via `toPrisma`, AND-merges everything
+1. `prepareMiddleware` injects an inline middleware that sets `filterLens` on context from the route's static `filterLens`
+2. After auth runs, `paginate()` binds the narrowing's tokens from its `bindings`, reads `searchFields` on demand via `searchFieldsFromContext(c)` (`#/lib/context/searchFieldsFromContext`), and calls `searchToPrismaWhere`
+3. `searchToPrismaWhere` looks each field up in the lens (whether the lens shows it, its type, its allowed enum values) and checks operators, nullability and coercion via `fieldFilterCapability`. `applyFilterLensWheresToPrismaWhere` then adds the lens's own wheres
 
 ### Security
 
 - Only paths the lens shows can be searched: columns kept by `picks` / `omits`, through relations the route's `filterLens` turns on
-- **Superadmin bypass:** users with `platformRole: 'superadmin'` skip the whitelist (`skipFieldValidation: true`). Path notation validation still applies.
-- Path notation: camelCase enforced, rejects snake_case, prevents injection
-- Supports Prisma meta-fields (`_count`, `_max`, `_min`, `_avg`, `_sum`)
+- **Superadmin bypass:** users with `platformRole: 'superadmin'` may filter any field in the schema (`allowAnyField: true`), not only the lens's.
+- A field the lens hides and a field that does not exist get the same 400
 - Relations must be turned on by the route's `filterLens` (non-superadmin)
 - Max 10 levels of nesting in the bracket query
 - Routes without a `filterLens` skip search entirely (`paginate` no-ops the search path)
@@ -693,7 +705,7 @@ const { data, pagination } = await paginate(c, db.organization, {
 
 ### Bracket Notation Query Parsing
 
-The API automatically parses bracket notation in query strings into nested objects. Supports arbitrary nesting levels for complex Prisma queries. This happens in `prepareRequestMiddleware` middleware before Zod validation.
+The API parses bracket notation in query strings into nested objects on demand post-auth (so unauthenticated requests return 401 before query syntax validation runs, and malformed `searchFields` keys, markers, or forbidden segments return 400 instead of silently widening results).
 
 **Single level**: `?filters[status]=active&filters[tier]=premium`
 ```typescript
@@ -711,33 +723,19 @@ The API automatically parses bracket notation in query strings into nested objec
 ```
 
 **How it works:**
-1. `prepareRequestMiddleware` calls `parseBracketNotation(url)`
-2. Result stored in context as `c.get('bracketQuery')`
-3. Controllers read from context (e.g., `paginate` reads `bracketQuery.searchFields`)
-4. Zod validates the final query object
+1. Controllers and `paginate()` read `searchFields` post-auth via `searchFieldsFromContext(c)` (`#/lib/context/searchFieldsFromContext`)
+2. `searchFieldsFromContext` calls `parseBracketNotation(c.req.url, 'searchFields')`, scoped to `searchFields` params so unrelated query params never break a route
+3. Malformed bracket keys, invalid `[:]` / `[$]` marker values, raw `$field` or prototype segments, conflicting paths, and non-record roots fail closed with HTTP 400
+4. Downstream utilities like `searchToPrismaWhere` validate operators, nullability, types, and `[@]` field references against the route's `filterLens` and `fieldFilterCapability`
 
-**Implementation:**
-```typescript
-// apps/api/src/lib/utils/parseBracketNotation.ts
-export function parseBracketNotation(url: string): Record<string, any> {
-  const matches = url.matchAll(/([^?&=]+)\[([^\]]+)\]=([^&]*)/g);
-  const result: Record<string, any> = {};
-
-  for (const [, param, key, value] of matches) {
-    if (!result[param]) result[param] = {};
-    result[param][key] = decodeURIComponent(value.replace(/\+/g, ' '));
-  }
-
-  return result;
-}
-```
+**Implementation:** `apps/api/src/lib/utils/parseBracketNotation.ts` and `apps/api/src/lib/context/searchFieldsFromContext.ts`.
 
 **Use cases:**
-- `searchFields[name]=value` for field-specific search
+- `searchFields[name]=value` for an advanced search
 - `filters[status]=active` for complex filtering (future)
 - Any custom bracket notation your API needs
 
-**Note**: This is a generic utility - it parses ALL bracket notation, not just search-related params. Specific handling (like search validation) happens in downstream utilities like `buildWhereClause`.
+**Note**: This is a generic utility - it parses ALL bracket notation, not just search-related params. Specific handling (like search validation) happens in downstream utilities like `searchToPrismaWhere`.
 
 ### Relation Field Security
 
@@ -769,7 +767,7 @@ filterLens: {
 ?searchFields[organizationUsers][some][user][email]=test        // ✗ not kept on organizationUsers.user
 ?searchFields[spaces][some][name]=x                             // ✗ spaces is not turned on
 
-// Superadmin: all valid fields allowed regardless of the lens (skipFieldValidation bypass)
+// Superadmin: all valid fields allowed regardless of the lens (allowAnyField bypass)
 ```
 
 A narrowing layered on another can only narrow: it may hide a relation (`omits`) or restate one its parent turned on to add a `where`, and its wheres may read only what the parent shows. Turn on everything a route crosses in its `filterLens`.
@@ -1031,7 +1029,7 @@ See [BATCH.md](./BATCH.md) for comprehensive batch API documentation.
 Every route declares how it is authorized in its own config (enforced at compile time by `RouteAuthorization` on the five route builders), and the route template installs the check in `prepareMiddleware`:
 
 ```typescript
-// An action (or rule) on the loaded record
+// An action on the loaded record
 readRoute({
   model: 'organizationUser',
   permission: 'read',
@@ -1064,10 +1062,19 @@ readRoute({
   responseSchema,
 });
 
-// Authorizes in its own controller or service, backed by a typed entry in selfAuthorizedRoutes.ts
+// A top-level create: authenticates in middleware, authorizes the pseudo record built from the validated input in makeController
 createRoute({
   model: 'organization',
-  selfAuthorized: 'organizationCreate',
+  permission: 'create',
+  bodySchema,
+  responseSchema,
+});
+
+// Authorizes in its own controller or service, backed by a typed entry in modules/selfAuthorizedRoutes/
+createRoute({
+  model: 'project',
+  submodel: 'projectIntegration',
+  selfAuthorized: 'projectCreateProjectIntegration',
   bodySchema,
   responseSchema,
 });
@@ -1075,31 +1082,32 @@ createRoute({
 
 | Declaration | Who passes |
 |---|---|
-| `permission` | whoever holds the action on the loaded record (`validatePermission`) |
-| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`) |
+| `permission` | whoever holds the action on the loaded record (`validatePermission`), or on the pseudo record(s) built from the validated input in `makeController` for top-level `permission: 'create'` |
+| `submodelPermission` | whoever holds the action on a pseudo record of the submodel under the loaded owner (`validateSubmodelPermission`), or for `submodelPermission: 'create'` on the submodel's pseudo record in `makeController`: the validated input, with the loaded owner's fields written over it |
+| `authenticated: true` | any authenticated user JWT or API token (`validateAuthenticatedMiddleware`) |
 | `public: true` | anyone, with or without a credential |
 | `selfAuthorized` | authorized inside the controller/service; must name a registered key in `modules/selfAuthorizedRoutes/` matching the route's `operationId` |
 | `admin: true` (mounted on the admin router) | a superadmin (`validateSuperadmin` installed by both `adminRouter` and `routeAuthorizationMiddleware`) |
 | `internal: true` (mounted on the internal router) | the internal shared secret (`validateInternalSecret` installed by both `internalRouter` and `routeAuthorizationMiddleware`) |
 
-Every route declares exactly one of these; omitting a declaration, combining two, passing `undefined` / `public: false`, passing `submodelPermission` without `submodel`, or passing a `selfAuthorized` key that does not match the route's `operationId` throws when the route is built. A route never lists `validatePermission` or `validateSubmodelPermission` manually (`scripts/ci/rules/no-manual-permission-middleware.sh` enforces this across `apps/api/src`).
+Every route declares exactly one of these, and `permission` / `submodelPermission` take an action's name: a rule with conditions is named in the permission schema, never written on the route. Omitting a declaration, combining two, passing `undefined` / `public: false` / `authenticated: false`, passing `submodelPermission` without `submodel`, or passing a `selfAuthorized` key that does not match the route's `operationId`, or misdeclaring `requireRecentTwoFactor` (not `true`, combined with `public`/`internal`/`forbid.jwt`, or missing `forbid: { tokens: true }`) throws when the route is built (`validateRoute` → `validateRouteAuthorization` + `validateDeferredCreateRoute` + `validateRouteTwoFactor`). A route never lists `validatePermission`, `validateSubmodelPermission`, or `validateAuthenticatedMiddleware` manually (`scripts/ci/rules/no-manual-permission-middleware.sh` enforces this across `apps/api/src`), and every module controller file must export a `makeController(matchingRoute, handler)` call (enforced statically across `apps/api/src/modules/**/controllers/*.ts` by `scripts/ci/rules/controllers-use-make-controller.sh` and at boot for auto-registered modules by `autoRegisterRoutes` via `CONTROLLER_ROUTE`).
 
-Why: a check a route can forget is a check nothing can count. Each declaration is published in the OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-public`, `x-self-authorized: <category>`, beside `x-forbid-*` and `x-require-recent-two-factor`), and `routes/openapiSecurity.test.ts` reads the spec of the mounted app: every non-admin/non-internal operation must carry exactly one authorization extension, `/api/admin` and `/api/internal` operations must carry none, and every key in `modules/selfAuthorizedRoutes/` must match a mounted operation (stale entries fail too).
+Why: a check a route can forget is a check nothing can count. Each declaration is published in the OpenAPI spec (`x-permission`, `x-submodel-permission`, `x-authenticated`, `x-public`, `x-self-authorized: <category>`, beside `x-forbid-*` and `x-require-recent-two-factor`), and `apps/api/src/routes/openapiSecurity.test.ts` reads the spec of the mounted app: every non-admin/non-internal operation must carry exactly one authorization extension, `/api/admin` and `/api/internal` operations must carry none, and every key in `modules/selfAuthorizedRoutes/` must match a mounted operation (stale entries fail too). The public and the authenticated-only operations are listed in that test by name, so making a route public fails it until the list names the route.
 
-Self-authorized routes are split into one file per category under `modules/selfAuthorizedRoutes/` (ordered by module within each file, with category injected by `registry.ts`): `filteredList`, `granteeCheckedList`, `bodyScoped`, `entitlementWriter`, `transition`, `authenticatedOnly`, and `rootCreate`.
+Self-authorized routes are split into one file per category under `modules/selfAuthorizedRoutes/` (ordered by module within each file, with category injected by `registry.ts`): `filteredList`, `bodyScoped`, and `transition`.
 
 ## Rate Limits and Middleware
 
 Route middleware executes in a fixed order in `prepareMiddleware`:
 
 1. `meResourceMiddleware` (for `model: Modules.me`) — rejects unauthenticated callers (`401`) and binds `c.resource`
-2. `routeConfigSetter` — attaches the OpenAPI route config to context
+2. `routeArgsSetter` — attaches the `ResolvedRouteArgs` block to context (`c.get('routeArgs')`)
 3. `forbid` — credential-kind gates (`tokens`, `jwt`, `spoof`, `batch`), so refused tokens/spoofs cannot exhaust a person's per-user rate-limit buckets
 4. `rateLimits` — ordered route-specific limiters (`authRateLimit`, `credentialChangeRateLimit`, `twoFactorRateLimit`), run ahead of DB loads, permission checks, and recent 2FA checks
 5. `includeDeleted` → `resourceContextMiddleware` → `filterLens` — loads the target record
-6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validatePermission` / `validateSubmodelPermission`
-7. `routeTwoFactorMiddleware` (`requireRecentTwoFactor: true`) — runs `assertRecentTwoFactor` when declared (requires `forbid: { tokens: true }`), and emits `x-require-recent-two-factor: true` in OpenAPI
-8. `middleware` — route-specific post-authorization middleware (such as `batchExecute`'s `validateAuthenticatedMiddleware`)
+6. `routeAuthorizationMiddleware` — runs `validateSuperadmin` / `validateInternalSecret` / `validateAuthenticatedMiddleware` / `validatePermission` / `validateSubmodelPermission` (deferred create routes run `validateAuthenticatedMiddleware` here and `validateDeferredCreatePermission` in `makeController` after validation)
+7. `routeTwoFactorMiddleware` (`requireRecentTwoFactor: true`) — runs `assertRecentTwoFactor` when declared (`validateRouteTwoFactor` enforces `forbid: { tokens: true }` at boot), and emits `x-require-recent-two-factor: true` in OpenAPI (on deferred creates, this runs before `makeController`'s post-validation create check)
+8. `middleware` — route-specific post-authorization middleware (refused at boot on deferred create routes by `validateDeferredCreateRoute`)
 
 ```typescript
 actionRoute({
@@ -1128,7 +1136,7 @@ import { UserScalarSchema } from '@template/db/zod/models';
 ### Inputs from Generated
 
 ```typescript
-import { UserCreateInputObjectZodSchema } from '@template/db/zod/objects/UserCreateInput.schema';
+import { UserScalarInputSchema } from '@template/db';
 ```
 
 ### Colocation Rule
@@ -1198,9 +1206,9 @@ A body field stored in a Prisma `Json` column (inquiry `content`, contact `value
 | `/contact/info` | `ContactRegistry` | per type: `input` and stored `value` JSON Schema, `subtype` rule, `uniqueness`, label and icon |
 | `/segment/info` | `customerRelationshipLens` | every readable field with its kind; `conditions` is tagged `rule` and points at json-rules |
 
-Every info route answers `{ guide, types }`. `types` is what the table lists; `guide` maps each dotted path under it (`types.*.input`, `types.fields[].path`) to what that key means. The guide is generated: each key is described once with `.describe()` on the response schema, built with `infoResponseSchema(types)`, and `descriptionsBySchemaFieldPath(responseSchema)` (`lib/jsonSchema/descriptionsBySchemaFieldPath.ts`) reads those descriptions back through `z.toJSONSchema`. `descriptionsBySchemaFieldPath.test.ts` fails on any key left undescribed.
+Every info route answers `{ guide, types }`. `types` is what the table lists; `guide` maps each dotted path under it (`types.*.input`, `types.fields[].path`) to what that key means. The guide is generated: each key is described once with `.describe()` on the response schema, built with `infoResponseSchema(types)`, and `descriptionsBySchemaFieldPath(responseSchema)` (`apps/api/src/lib/jsonSchema/descriptionsBySchemaFieldPath.ts`) reads those descriptions back through `z.toJSONSchema`. `descriptionsBySchemaFieldPath.test.ts` fails on any key left undescribed.
 
-An info route is a `readRoute({ action: 'info', skipId: true, public: true })` mounted by hand ahead of `autoRegisterRoutes` (see `modules/inquiry/index.ts`). Because it declares `public: true`, it answers without a session. Zod schemas become JSON Schema through `toJsonSchema` (`lib/jsonSchema/toJsonSchema.ts`, zod 4 `z.toJSONSchema`): `input` for what a caller sends, `output` for what is stored. The body field points at its route with `z.unknown().describe('… see GET /api/v1/<module>/info')`; `transformJsonFields` keeps that description on the JSON value it substitutes.
+An info route is a `readRoute({ action: 'info', skipId: true, public: true })` mounted by hand ahead of `autoRegisterRoutes` (see `apps/api/src/modules/inquiry/index.ts`). Because it declares `public: true`, it answers without a session. Zod schemas become JSON Schema through `toJsonSchema` (`apps/api/src/lib/jsonSchema/toJsonSchema.ts`, zod 4 `z.toJSONSchema`): `input` for what a caller sends, `output` for what is stored. The body field points at its route with `z.unknown().describe('… see GET /api/v1/<module>/info')`; `transformJsonFields` keeps that description on the JSON value it substitutes.
 
 ---
 

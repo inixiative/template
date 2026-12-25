@@ -14,3 +14,8 @@ const targetAxis = polymorphismConfigForModel('RuleReference')?.axes.find(
 export const RULE_REFERENCEABLE_MODELS = Object.keys(targetAxis?.fkMap ?? {}).map((model) =>
   toModelName(model),
 );
+
+const RULE_REFERENCEABLE_MODEL_SET: ReadonlySet<string> = new Set(RULE_REFERENCEABLE_MODELS);
+
+export const isRuleReferenceableModel = (model: string): boolean =>
+  RULE_REFERENCEABLE_MODEL_SET.has(model);

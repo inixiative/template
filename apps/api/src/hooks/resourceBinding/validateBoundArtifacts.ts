@@ -11,7 +11,7 @@ import {
   isResourceBindingContentTypeAllowed,
   type ResourceBindingTypeDefinition,
 } from '@template/shared/resourceBinding';
-import { uniq } from 'lodash-es';
+import { uniq } from 'es-toolkit';
 import { fetchRowsById } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { validateNotRootArtifact } from '#/modules/artifact/validations/validateNotRootArtifact';

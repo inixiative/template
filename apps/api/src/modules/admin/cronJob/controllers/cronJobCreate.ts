@@ -4,7 +4,7 @@
  * @partOf feature:cronJob, superadmin
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 import { actingUser } from '#/lib/context/actingUser';
 import { makeController } from '#/lib/utils/makeController';
 import { cronJobCreateRoute } from '#/modules/admin/cronJob/routes/cronJobCreate';
@@ -17,7 +17,7 @@ export const cronJobCreateController = makeController(cronJobCreateRoute, async 
   const cronJob = await db.cronJob.upsert({
     where: { jobId: body.jobId },
     create: { ...body, createdById: user.id },
-    update: omit(body, 'createdById'),
+    update: omit(body, ['createdById']),
   });
 
   return respond.created(cronJob);

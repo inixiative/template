@@ -3,6 +3,7 @@ import type { z } from '@hono/zod-openapi';
 import type { User } from '@template/db/generated/client/client';
 import { Role } from '@template/db/generated/client/enums';
 import { cleanupTouchedTables, createSpaceUser, createUser } from '@template/db/test';
+import { keyBy } from 'es-toolkit';
 import { meRouter } from '#/modules/me';
 import type { meReadManySpacesRoute } from '#/modules/me/routes/meReadManySpaces';
 import { createTestApp } from '#tests/createTestApp';
@@ -31,53 +32,25 @@ describe('GET /me/spaces', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('returns empty array when user has no spaces', async () => {
-    const response = await fetch(get('/api/v1/me/spaces'));
-    const { data, pagination } = await parseSuccessBody<ReadManySpacesResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data).toEqual([]);
-    expect(pagination!.total).toBe(0);
-  });
-
-  it('returns user spaces with member info', async () => {
-    // createSpaceUser auto-creates: User, Organization, OrganizationUser, Space
-    const { entity: _spaceUser, context } = await createSpaceUser({ role: Role.admin }, { user });
-    const space = context.space!;
-    const _org = context.organization!;
-
-    const response = await fetch(get('/api/v1/me/spaces'));
-    const { data } = await parseSuccessBody<ReadManySpacesResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.length).toBeGreaterThanOrEqual(1);
-    const spaceWithMembership = data.find((s) => s.id === space.id);
-    expect(spaceWithMembership).toBeDefined();
-    expect(spaceWithMembership!.spaceUser.role).toBe('admin');
-    expect(spaceWithMembership!.organization.id).toBe(_org.id);
-  });
-
-  it('returns multiple spaces across orgs', async () => {
-    // Two separate SpaceUsers = two separate orgs and spaces
-    await createSpaceUser({ role: Role.owner }, { user });
-    await createSpaceUser({ role: Role.member }, { user });
-
-    const response = await fetch(get('/api/v1/me/spaces'));
-    const { data, pagination } = await parseSuccessBody<ReadManySpacesResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.length).toBeGreaterThanOrEqual(2);
-    expect(pagination!.total).toBeGreaterThanOrEqual(2);
-  });
-
-  it('excludes spaces user is not a member of', async () => {
-    // Create a space for another user
+  it("returns the user's spaces across organizations, each with their member row, and nobody else's", async () => {
+    const { context: first } = await createSpaceUser({ role: Role.admin }, { user });
+    const { context: second } = await createSpaceUser({ role: Role.member }, { user });
     await createSpaceUser({});
 
     const response = await fetch(get('/api/v1/me/spaces'));
-    const { data } = await parseSuccessBody<ReadManySpacesResponse>(response);
+    const { data, pagination } = await parseSuccessBody<ReadManySpacesResponse>(response);
 
     expect(response.status).toBe(200);
-    expect(data.every((s) => s.spaceUser.userId === user.id)).toBe(true);
+    expect(pagination!.total).toBe(2);
+    expect(keyBy(data, (item) => item.id)).toMatchObject({
+      [first.space!.id]: {
+        organization: { id: first.organization!.id },
+        spaceUser: { role: 'admin', userId: user.id },
+      },
+      [second.space!.id]: {
+        organization: { id: second.organization!.id },
+        spaceUser: { role: 'member', userId: user.id },
+      },
+    });
   });
 });

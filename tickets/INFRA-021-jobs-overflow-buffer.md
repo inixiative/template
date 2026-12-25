@@ -414,7 +414,7 @@ confirms the batcher sizing.
 
 ### 14. Relationship to the email pipeline
 
-The email send path (ZLT-3008 / template #62) is the **first consumer**: the Sender resolves N
+The email send path (template #62) is the **first consumer**: the Sender resolves N
 recipients and calls `enqueueJobs` with the per-recipient deliver payloads, each carrying its
 `deliverJobId`. Bulk fan-outs spill and meter; transactional sends pass `bypass`. The communication
 record / delivery status is a *separate* concern (the consumer's durable record), not part of this
@@ -451,7 +451,7 @@ queue layer. This buffer is the generic transport underneath it.
 
 ## Comments
 
-_Emerged from the ZLT-3008 email send-path design (template #62): rather than chunk the
+_Emerged from the email send-path design (template #62): rather than chunk the
 per-recipient fan-out, keep per-recipient jobs and add a generic durable overflow buffer. The
 `makeSingletonJob` → `makeLock` refactor landed alongside. The standalone design doc
 (`docs/design/jobs-overflow-buffer.md`) was folded into the **Design** section above and the

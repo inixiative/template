@@ -29,8 +29,8 @@ import { apiMutation } from '@template/ui/lib/apiMutation';
 import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
 import {
   type MyMembershipOwnership,
-  myOrganizationUserOrThrow,
-  mySpaceUserOrThrow,
+  myOrganizationUser,
+  mySpaceUser,
 } from '@template/ui/lib/myMembership';
 
 export type IntegrationListQuery = NonNullable<MeReadManyIntegrationsData['query']>;
@@ -74,7 +74,7 @@ export const integrationContextQueries = makeContextQueries<MyMembershipOwnershi
         (opts) => organizationCreateIntegration({ ...opts, path }),
       );
     }
-    const path = { id: myOrganizationUserOrThrow(organization.id).id };
+    const path = { id: myOrganizationUser(organization.id).id };
     return ownerQueries(
       'OrganizationUser',
       (query) => organizationUserReadManyIntegrationsInfiniteQueryKey({ path, query }),
@@ -92,7 +92,7 @@ export const integrationContextQueries = makeContextQueries<MyMembershipOwnershi
         (opts) => spaceCreateIntegration({ ...opts, path }),
       );
     }
-    const path = { id: mySpaceUserOrThrow(space.id).id };
+    const path = { id: mySpaceUser(space.id).id };
     return ownerQueries(
       'SpaceUser',
       (query) => spaceUserReadManyIntegrationsInfiniteQueryKey({ path, query }),

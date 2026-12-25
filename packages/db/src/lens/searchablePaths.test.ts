@@ -93,7 +93,7 @@ describe('searchablePaths', () => {
       expect(paths).not.toContain('sourceUser.platformRole');
     });
 
-    it('recurses nested relations (relation paths present alongside root open)', () => {
+    it('recurses declared nested relations only, alongside the open root (no cycle through a back-ref)', () => {
       const paths = searchablePaths({
         parent: inquiryLens,
         root: {
@@ -111,29 +111,13 @@ describe('searchablePaths', () => {
       expect(paths).toContain('sourceUser.organizationUsers.role');
       // sourceUser sub-narrowing has picks → only name picked, not other User fields
       expect(paths).not.toContain('sourceUser.email');
+      expect(
+        paths.some((p) => p.startsWith('sourceUser.organizationUsers.') && p.split('.').length > 3),
+      ).toBe(false);
     });
   });
 
   describe('mixed composition', () => {
-    it('picks at root + relations descent in same narrowing', () => {
-      const paths = searchablePaths({
-        parent: inquiryLens,
-        root: {
-          picks: ['type', 'status'],
-          relations: {
-            sourceUser: { picks: ['name'] },
-            sourceOrganization: { picks: ['slug'] },
-          },
-        },
-      });
-      expect(paths.sort()).toEqual([
-        'sourceOrganization.slug',
-        'sourceUser.name',
-        'status',
-        'type',
-      ]);
-    });
-
     it('multiple relations targeting SAME model — picks stay PATH-SCOPED (no sibling leak)', () => {
       // sourceUser:User picks ['name'] and targetUser:User picks ['email'] both target User.
       // projectLens keeps each visit's picks isolated to its own path, so the
@@ -149,48 +133,6 @@ describe('searchablePaths', () => {
         },
       });
       expect(paths.sort()).toEqual(['sourceUser.name', 'targetUser.email', 'type']);
-    });
-  });
-
-  describe('does not traverse undeclared relations', () => {
-    it('picks declared at root, no relations → just the picked root fields', () => {
-      const paths = searchablePaths({
-        parent: inquiryLens,
-        root: { picks: ['type'] },
-      });
-      expect(paths).toEqual(['type']);
-    });
-
-    it('declared relation does NOT auto-walk into its sub-relations', () => {
-      const paths = searchablePaths({
-        parent: inquiryLens,
-        root: { relations: { sourceUser: { picks: ['name'] } } },
-      });
-      // sourceUser picks: ['name'] → only 'sourceUser.name'. No deeper paths from User's relations.
-      expect(paths).toContain('sourceUser.name');
-      expect(paths.some((p) => p.startsWith('sourceUser.') && p.split('.').length > 2)).toBe(false);
-    });
-
-    it('no cycle: User → orgUsers → user back-ref not enumerated unless declared', () => {
-      const paths = searchablePaths({
-        parent: inquiryLens,
-        root: {
-          relations: {
-            sourceUser: {
-              picks: ['name'],
-              relations: {
-                organizationUsers: { picks: ['role'] },
-              },
-            },
-          },
-        },
-      });
-      expect(paths).toContain('sourceUser.name');
-      expect(paths).toContain('sourceUser.organizationUsers.role');
-      // organizationUsers picks: ['role'] → no descent into .user back-ref or .organization
-      expect(
-        paths.some((p) => p.startsWith('sourceUser.organizationUsers.') && p.split('.').length > 3),
-      ).toBe(false);
     });
   });
 

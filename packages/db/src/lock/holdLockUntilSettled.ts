@@ -11,6 +11,7 @@ import { makeLock } from '@template/db/lock/makeLock';
 import type { AcquireOptions, LockOptions, LockTarget } from '@template/db/lock/types';
 import { log } from '@template/shared/logger';
 import { makeSerializedQueue } from '@template/shared/utils';
+import { uniq } from 'es-toolkit';
 
 export type LockSetUntilSettledOptions = Omit<LockOptions, 'identifier' | 'identifiers' | 'key'> & {
   service: string;
@@ -110,7 +111,7 @@ export const holdLockSetUntilSettled = async (
   identifiers: readonly string[],
   { onTimeout, ...acquireOptions }: LockSetAcquireOptions = {},
 ): Promise<void> => {
-  const keyed = [...new Set(identifiers)]
+  const keyed = uniq(identifiers)
     .sort()
     .map((identifier) => [identifier, lockKeyOf({ service, identifier })] as const);
   if (!keyed.length) return;

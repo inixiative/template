@@ -33,7 +33,7 @@
 - Use `describe`, `it`, `expect` from `bun:test`; build data with the factories in `@template/db/test`
 
 ## API Documentation
-- OpenAPI 3.1 spec served as JSON at `/openapi/docs` (via `app.doc31`)
+- OpenAPI 3.1 spec served as JSON at `/openapi/docs`, built once at server start (`openApiDocumentJson` in `src/app.ts`)
 - Build routes with the route templates in `#/lib/routeTemplates`; the spec and SDK are generated from them
 
 ---
@@ -51,7 +51,7 @@
 
 ### Schemas
 - **Use generated Prisma schemas** - don't define custom schemas
-- Import from `@template/db/zod/objects/<Model>CreateInput.schema` (inputs, one file each) or `@template/db/zod/models` (responses)
+- Import from `@template/db`: `<Model>ScalarInputSchema` (inputs) or `<Model>ScalarSchema` (responses)
 - Only extend/customize when truly necessary (e.g., adding non-DB field like `ownerEmail`)
 
 ### Routes

@@ -10,7 +10,7 @@ import { FileVersionStatus } from '@template/db/generated/client/enums';
 import type { Permix } from '@template/permissions/client';
 import { makeError } from '#/lib/errors';
 import {
-  fetchReadableFileVersionByIdOrThrow,
+  fetchReadableFileVersionById,
   omitFileVersionKey,
   type PublicFileVersion,
   withLockedFileArtifact,
@@ -22,7 +22,7 @@ export const revertFileVersion = async (
   input: { description?: string | null },
 ): Promise<PublicFileVersion> => {
   const created = await withLockedFileArtifact(fileVersion.artifactId, async (locked) => {
-    const target = await fetchReadableFileVersionByIdOrThrow(permix, locked, fileVersion.id);
+    const target = await fetchReadableFileVersionById(permix, locked, fileVersion.id);
     if (target.status !== FileVersionStatus.active) {
       throw makeError({ status: 422, message: 'Only active file versions can be reverted to' });
     }

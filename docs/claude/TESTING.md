@@ -7,6 +7,7 @@
 - [Running Tests](#running-tests)
   - [Order](#order)
   - [Concurrency](#concurrency)
+  - [Timeout](#timeout)
   - [Real Redis](#real-redis)
   - [Environment Composition](#environment-composition)
 - [Test Structure](#test-structure)
@@ -62,8 +63,16 @@ DB-backed tests must run with `--max-concurrency=1` to prevent cross-file interf
 One API test run per database: `apps/api/tests/globalSetup.ts` takes a Postgres advisory lock (`pg_try_advisory_lock`) on a dedicated connection before it truncates, and holds it until the process exits. A second run against the same slot database fails at once with `another test run is using <database>`.
 
 ```json
-"test": "bun run --cwd ../.. with test api bun test --max-concurrency=1"
+"test": "bun run --cwd ../.. with test api bun --no-env-file scripts/test/runBunTest.ts --max-concurrency=1"
 ```
+
+### Timeout
+
+Each test may run for 30 seconds. Bun ignores `timeout` in `bunfig.toml` (checked on Bun 1.4.4), so the limit is a flag, and one file adds it: `scripts/test/timedBunTestArgs.ts`. Every test script runs `bun --no-env-file scripts/test/runBunTest.ts <bun test args>` instead of `bun test`, and the API shard runner (`scripts/test/runApiSharded.ts`) uses the same flags. A new test script goes through `runBunTest.ts` too.
+
+Every test that takes 5 seconds or more is logged, so slow tests can be tracked over time. The same flags ask Bun for a JUnit report; after the run, `scripts/test/recordSlowTests.ts` prints those tests and appends one line per test to `tmp/test-timings/slow-tests.jsonl`, with the time, branch, commit and the machine's load average. The log is gitignored and kept per worktree.
+
+Why 30 seconds: on 2026-12-21, full checks failed three times on a loaded machine (1–3% of the CPU idle) because Bun's default limit is 5 seconds. Every failure came from a test running past that limit; the later foreign-key and deadlock errors came from cleanup deleting rows under tests that had already timed out. A test that really hangs still fails, after 30 seconds.
 
 ### Real Redis
 
@@ -76,7 +85,7 @@ an interrupted run leaves nothing behind.
 
 ### Environment Composition
 
-Each package's test script uses the `with` script to load environment variables from `.env.test`. When adding a new package with DB-backed tests, follow this pattern and include `--max-concurrency=1`.
+Each package's test script uses the `with` script to load environment variables from `.env.test`. When adding a new package with DB-backed tests, follow this pattern: run the tests through `scripts/test/runBunTest.ts` and include `--max-concurrency=1`.
 
 ---
 
@@ -141,7 +150,7 @@ const { entity: user } = await createUser();
 
 Both have same signature: `(overrides?, context?) => Promise<{ entity, context }>`
 
-When a record carries keys from another owner, pass the matching built parent.
+When a record receives ancestor owner keys from another owner, pass the matching built parent.
 For example, `buildToken({ ownerModel: 'Integration' }, { integration })`
 takes its organization and user keys from that integration. A bare integration
 ID cannot supply those keys. Missing or mismatched parents fail the build.
@@ -532,7 +541,7 @@ const { data, pagination } = await json<User[]>(response);
 
 Frontend packages use `@happy-dom/global-registrator` for DOM testing. Each package/app has its own preload:
 
-- `packages/ui/bunfig.toml` → `src/test/setup.ts`
+- `packages/ui/bunfig.toml` → `src/test/setup.ts` then `src/test/preload.ts`
 - `apps/web/bunfig.toml` → `src/test/setup.ts`
 - `apps/admin/bunfig.toml` → `src/test/setup.ts`
 - `apps/superadmin/bunfig.toml` → `src/test/setup.ts`
@@ -551,3 +560,21 @@ bun test packages/ui/src
 ```
 
 The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import `@testing-library/react` or other libs — ES module imports are hoisted and those libs evaluate before the DOM exists.
+
+### SDK-backed UI pages
+
+The second UI preload blocks Prisma connections and registers the bundled icons after the DOM exists. Build the signed-in person with `buildActor`, `buildActorInOrganization` or `buildActorInSpace` from `packages/ui/src/test`; they use the in-memory factories.
+
+Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user and uses the app's own query client with retries off. It fails the test on an unexpected request or a render crash, even if the page hides the error, and restores shared state on exit. Run these scenarios serially.
+
+Test a link from a page inside an organization or space, and assert its whole `navigate` call. On a personal page there is no `org` or `space` to lose, so a link that drops them still passes.
+
+Use `jsonResponse<OperationResponse>(body)` with the generated SDK type for successful JSON responses. For a list, wrap the rows in `paginatedBody` with the page size the page asks for.
+
+```ts
+jsonResponse<OrganizationReadManyUsersResponse>(
+  paginatedBody([member], { page: 2, pageSize: 10, total: 11 }),
+)
+```
+
+Assert the request the UI sends. Leave authorization decisions, filtering and persistence to API tests.

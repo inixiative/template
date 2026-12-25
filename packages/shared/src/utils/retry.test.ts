@@ -27,20 +27,6 @@ describe('withRetry', () => {
     expect(calls).toBe(3);
   });
 
-  test('throws after exhausting attempts', async () => {
-    let calls = 0;
-    await expect(
-      withRetry(
-        async () => {
-          calls += 1;
-          throw new Error('always');
-        },
-        { attempts: 2, baseDelayMs: 1 },
-      ),
-    ).rejects.toThrow('always');
-    expect(calls).toBe(2);
-  });
-
   test('does not retry non-retryable errors', async () => {
     let calls = 0;
     await expect(

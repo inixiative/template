@@ -15,7 +15,8 @@ import {
 } from '@template/email/rules/emailLens';
 import type { BindingChain } from '@template/email/rules/resolveBindingPath';
 import { walkConditionTree } from '@template/email/rules/walkConditionTree';
-import { keyBy, mapValues, omitBy } from 'lodash-es';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { omitBy } from 'es-toolkit';
 
 export type { BindingChain } from '@template/email/rules/resolveBindingPath';
 
@@ -42,8 +43,8 @@ export const loopFrames = (bindings: BindingChain): LoopFrame[] =>
   [...bindings].flatMap(([as, path]) => (path ? [{ as, path }] : []));
 
 export const loopIndices = (scope: Record<string, unknown>, bindings: BindingChain): Indices =>
-  mapValues(
-    keyBy([...bindings].filter(([, path]) => !path).map(([name]) => name)),
+  recordFromKeys(
+    [...bindings].filter(([, path]) => !path).map(([name]) => name),
     (name) => scope[name] as number | undefined,
   );
 

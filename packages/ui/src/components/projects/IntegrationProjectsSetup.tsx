@@ -41,7 +41,7 @@ import {
   type ProjectRecord,
   projectIntegrationResourceDeleteMutationFn,
 } from '@template/ui/lib/projectContextQueries';
-import { keyBy } from 'lodash-es';
+import { keyBy } from 'es-toolkit';
 import { useEffect, useMemo, useState } from 'react';
 
 export type IntegrationProjectsSetupIntegration = Pick<
@@ -73,7 +73,7 @@ export const IntegrationProjectsSetup = ({
     () => projectResourceSpecs ?? projectResourceSpecsFor(integration.provider),
     [projectResourceSpecs, integration.provider],
   );
-  const specsByKind = useMemo(() => keyBy(specs, 'kind'), [specs]);
+  const specsByKind = useMemo(() => keyBy(specs, (item) => item.kind), [specs]);
 
   const resourcesQueryOptions = useMemo(
     () => integrationReadManyIntegrationResourcesQueryOptions(integration.id),

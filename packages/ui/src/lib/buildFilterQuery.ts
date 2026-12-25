@@ -6,24 +6,34 @@
  */
 import {
   type ArrayFieldOperator,
+  type BracketFieldReference,
+  type FieldReferenceOperator,
   isArrayFieldOperator,
+  isBracketFieldReference,
   isCombinator,
+  isFieldReferenceOperator,
+  isValidFieldReferenceToken,
   type ScalarFieldOperator,
   serializeBracketQuery,
 } from '@template/shared/bracketQuery';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { isEmptyObject } from 'es-toolkit';
 
-// Values carry their real type end to end: serializeBracketQuery marks null/boolean with `[:]`
-// and finite numbers with `[$]`, and the server parses both back to the real type — so `null` is
-// a filter (match IS NULL), not the string "null". Absence of a filter is `undefined`.
-export type FilterValue = string | number | boolean | null;
+// Values carry their real type end to end: serializeBracketQuery marks null/boolean with `[:]`,
+// finite numbers with `[$]`, and same-model field references with `[@]`, and the server parses
+// them back to the real type — so `null` is a filter (match IS NULL), not the string "null".
+// Absence of a filter is `undefined`.
+export type ScalarFilterValue = string | number | boolean | null;
+export type FilterValue = ScalarFilterValue | BracketFieldReference;
 
 // One `value` field, mirroring the json-rules engine's `Rule` (the source of truth for this
-// shape): an array for the array operators (`in`/`notIn`), a scalar otherwise. Reads like the
-// rule it becomes — `{ operator: 'equals', value: 'gold' }`, `{ operator: 'in', value: [...] }`.
+// shape): an array for the array operators (`in`/`notIn`/`hasSome`/`hasEvery`), a scalar (or
+// `{ $field }` field reference on `FieldReferenceOperator`) otherwise. Reads like the rule it
+// becomes — `{ operator: 'equals', value: 'gold' }`, `{ operator: 'gt', value: { $field: 'createdAt' } }`.
 export type FilterState =
-  | { operator: ArrayFieldOperator; value: FilterValue[] }
-  | { operator: ScalarFieldOperator; value: FilterValue };
+  | { operator: ArrayFieldOperator; value: ScalarFilterValue[] }
+  | { operator: FieldReferenceOperator; value: FilterValue }
+  | { operator: Exclude<ScalarFieldOperator, FieldReferenceOperator>; value: ScalarFilterValue };
 
 // Prisma's where shape with FilterState leaves: a combinator key (AND/OR) carries an array of
 // nested maps, one clause group per element, serialized as indexed children —
@@ -35,20 +45,24 @@ export type FilterMap = { [field: string]: FilterState | FilterState[] | FilterM
 const isFilterMap = (value: unknown): value is FilterMap =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// A concrete filter value. `null` counts (match IS NULL); `undefined` does not (no filter).
-const isFilterValue = (value: unknown): value is FilterValue =>
+// A concrete literal filter value. `null` counts (match IS NULL); `undefined` does not (no filter).
+const isScalarFilterValue = (value: unknown): value is ScalarFilterValue =>
   value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
-// A leaf clause is an operator plus a `value` shaped to match it: an array for `in`/`notIn`, a
-// scalar for everything else — the same value/operator pairing json-rules' `Rule` enforces. A
-// missing value (`undefined`), a scalar under `in`, or an array under a scalar op all fail here,
-// which is how absence-of-filter and mismatched shapes drop out. `null`/`false`/`0` pass — they
-// are real filters.
+// A leaf clause is an operator plus a `value` shaped to match it: an array of scalars for
+// `in`/`notIn`/`hasSome`/`hasEvery`, a scalar (or `{ $field }` on `FieldReferenceOperator`)
+// otherwise — the same value/operator pairing the server enforces. A missing value (`undefined`),
+// a scalar under `in`, an array under a scalar op, or a field reference on `contains` all fail
+// here, which is how absence-of-filter and mismatched shapes drop out. `null`/`false`/`0` pass —
+// they are real filters.
 const isFilterState = (value: unknown): value is FilterState => {
   if (!isFilterMap(value)) return false;
   const { operator, value: leaf } = value as { operator?: unknown; value?: unknown };
   if (typeof operator !== 'string') return false;
-  return isArrayFieldOperator(operator) ? Array.isArray(leaf) : isFilterValue(leaf);
+  if (isArrayFieldOperator(operator)) return Array.isArray(leaf) && leaf.every(isScalarFilterValue);
+  if (isBracketFieldReference(leaf))
+    return isFieldReferenceOperator(operator) && isValidFieldReferenceToken(leaf.$field);
+  return isScalarFilterValue(leaf);
 };
 
 const mergePath = (
@@ -85,7 +99,7 @@ const addFilters = (nested: Record<string, unknown>, filters: FilterMap): void =
       });
       // A group whose clauses all carried empty values is no filter — drop it, and drop the
       // combinator entirely when no group survives (a childless combinator is a 400 server-side).
-      const live = children.filter((child) => Object.keys(child).length > 0);
+      const live = children.filter((child) => !isEmptyObject(child));
       if (live.length > 0) nested[field] = live;
       continue;
     }
@@ -115,7 +129,7 @@ export const buildFilterQuery = (
 ): Record<string, unknown> => {
   const query: Record<string, unknown> = {};
 
-  // Free-text search is server-side: the API's `search` param fans the term out across every
+  // Simple search is server-side: the API's `search` param fans the term out across every
   // searchable field with OR(contains), token by token. The FE just forwards the raw string.
   if (search && searchableFields.length > 0) {
     query.search = search;
@@ -125,7 +139,7 @@ export const buildFilterQuery = (
 
   addFilters(nested, filters);
 
-  if (Object.keys(nested).length > 0) {
+  if (!isEmptyObject(nested)) {
     const params = serializeBracketQuery({ searchFields: nested });
     for (const key of new Set(params.keys())) {
       const allValues = params.getAll(key);

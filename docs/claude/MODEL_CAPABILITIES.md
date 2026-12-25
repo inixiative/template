@@ -24,10 +24,10 @@ Every cross-cutting behavior in `template` (soft delete, auditing, polymorphism,
 |---|---|---|---|---|
 | Audit logging | [auditEnabledModels.ts](../../packages/db/src/registries/auditEnabledModels.ts) | `AUDIT_ENABLED_MODELS`, `isAuditEnabled` | `ModelName` (PascalCase) | [auditLog/hook.ts](../../apps/api/src/hooks/auditLog/hook.ts), [softDeleteModels.ts](../../packages/db/src/registries/softDeleteModels.ts) |
 | Soft delete | [softDeleteModels.ts](../../packages/db/src/registries/softDeleteModels.ts) | `SOFT_DELETE_MODELS`, `isSoftDeleteModel` | `ModelName` (PascalCase) | [preventHardDelete/hook.ts](../../apps/api/src/hooks/preventHardDelete/hook.ts), [softDeleteCascade/hook.ts](../../apps/api/src/hooks/softDeleteCascade/hook.ts) |
-| Hard delete on parent tombstone | [hardDeleteOnTombstone.ts](../../packages/db/src/registries/hardDeleteOnTombstone.ts) | `HARD_DELETE_ON_TOMBSTONE`, `isHardDeletedOnTombstone` | `ModelName` (PascalCase) | [tombstoneChildren.ts](../../apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts), [reviveCascade.ts](../../apps/api/src/hooks/softDeleteCascade/reviveCascade.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
+| Hard delete on parent tombstone | [hardDeleteOnTombstone.ts](../../packages/db/src/registries/hardDeleteOnTombstone.ts) | `HARD_DELETE_ON_TOMBSTONE`, `isHardDeletedOnTombstone` | `ModelName` (PascalCase) | [childDeleteAction.ts](../../apps/api/src/hooks/softDeleteCascade/childDeleteAction.ts), [reviveCascade.ts](../../apps/api/src/hooks/softDeleteCascade/reviveCascade.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
 | Skip revive on parent revive | [skipRevive.ts](../../packages/db/src/registries/skipRevive.ts) | `SKIP_REVIVE`, `isSkippedOnRevive` | `ModelName` (PascalCase) | [reviveGraph.ts](../../apps/api/src/hooks/softDeleteCascade/reviveGraph.ts) |
 | Demote conditional singleton on parent revive | [singletonOnRevive.ts](../../packages/db/src/registries/singletonOnRevive.ts) | `SINGLETON_ON_REVIVE`, `singletonOnReviveRule` | `ModelName` (PascalCase) | [reviveModelRows.ts](../../apps/api/src/hooks/softDeleteCascade/reviveModelRows.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
-| False & dual polymorphism | [falsePolymorphism.ts](../../packages/db/src/registries/falsePolymorphism.ts) | `PolymorphismRegistry`, `polymorphismConfigForModel`, `polymorphicAxis` | `ModelName` (PascalCase) | [falsePolymorphism/toRules.ts](../../apps/api/src/hooks/falsePolymorphism/toRules.ts), [carriedOwnerKeysHook.ts](../../apps/api/src/hooks/falsePolymorphism/carriedOwnerKeysHook.ts), [polymorphicBodyRefinement.ts](../../apps/api/src/lib/routeTemplates/polymorphicBodyRefinement.ts), [carriedOwnerKeys.ts](../../packages/db/src/registries/carriedOwnerKeys.ts), [dualPolymorphismIds.ts](../../packages/db/src/registries/dualPolymorphismIds.ts) |
+| False & dual polymorphism | [falsePolymorphism.ts](../../packages/db/src/registries/falsePolymorphism.ts) | `PolymorphismRegistry`, `polymorphismConfigForModel`, `polymorphicAxis` | `ModelName` (PascalCase) | [falsePolymorphism/toRules.ts](../../apps/api/src/hooks/falsePolymorphism/toRules.ts), [ancestorOwnerKeysHook.ts](../../apps/api/src/hooks/falsePolymorphism/ancestorOwnerKeysHook.ts), [polymorphicBodyRefinement.ts](../../apps/api/src/lib/routeTemplates/polymorphicBodyRefinement.ts), [ancestorOwnerKeys.ts](../../packages/db/src/registries/ancestorOwnerKeys.ts), [dualPolymorphismIds.ts](../../packages/db/src/registries/dualPolymorphismIds.ts) |
 | Parent edges (tenancy, audit history, cache) | [parentEdges.ts](../../packages/db/src/registries/parentEdges.ts) | `ParentEdgeRegistry`, `parentEdgeOf`, `parentOf`, `childrenOf` | `ModelName` (PascalCase) | [auditLog/hook.ts](../../apps/api/src/hooks/auditLog/hook.ts), [cache/hook.ts](../../apps/api/src/hooks/cache/hook.ts) |
 | Ordered lists (`position`) | [orderedList.ts](../../packages/db/src/registries/orderedList.ts) | `orderedListRegistry`, `orderedListFieldsByModel` | `ModelName` (PascalCase) | [orderedList/hook.ts](../../apps/api/src/hooks/orderedList/hook.ts) |
 | Sensitive fields (audit mask, webhook drop) | [sensitiveFields.ts](../../packages/db/src/registries/sensitiveFields.ts) | `SENSITIVE_FIELDS`, `sensitiveFieldsOf` | `ModelName` (PascalCase) | [auditLog/hook.ts](../../apps/api/src/hooks/auditLog/hook.ts), [webhook/excludedFields.ts](../../packages/db/src/registries/webhook/excludedFields.ts) |
@@ -35,15 +35,17 @@ Every cross-cutting behavior in `template` (soft delete, auditing, polymorphism,
 | No-op fields (skip audit & webhook noise) | [noopFields.ts](../../packages/db/src/registries/noopFields.ts) | `NOOP_FIELDS`, `omitRegisteredFields` | `ModelName` (PascalCase) | [auditLog/hook.ts](../../apps/api/src/hooks/auditLog/hook.ts), [webhook/excludedFields.ts](../../packages/db/src/registries/webhook/excludedFields.ts) |
 | Webhook-enabled models & filters | [webhook/index.ts](../../packages/db/src/registries/webhook/index.ts) | `webhookEnabledModels`, `WEBHOOK_EXCLUDED_FIELDS`, `webhookOwnerAllowedModels`, `webhookRelatedModels` | `ModelName` (PascalCase) | [webhooks/hook.ts](../../apps/api/src/hooks/webhooks/hook.ts) |
 | Column encryption | [encryption/registry.ts](../../packages/db/src/lib/encryption/registry.ts) | `ENCRYPTED_MODELS`, `encryptedFieldsByModel` | camelCase accessor *(legacy; see standard below)* | [encryption/validation.ts](../../packages/db/src/lib/encryption/validation.ts), [sensitiveFields.ts](../../packages/db/src/registries/sensitiveFields.ts) |
-| Typed attributes (5-column + GIN) | [attributes/registry.ts](../../packages/db/src/lib/attributes/registry.ts) | `ATTRIBUTE_MODELS`, `isAttributeModel`, `attributeFieldsByModel` | camelCase accessor *(mirrors encryption)* | [attributes/hook.ts](../../packages/db/src/lib/attributes/hook.ts), [attributes/validation/validateAttributeModels.ts](../../packages/db/src/lib/attributes/validation/validateAttributeModels.ts) |
+| Typed attributes (6-column + GIN) | [attributes/registry.ts](../../packages/db/src/lib/attributes/registry.ts) | `ATTRIBUTE_MODELS`, `isAttributeModel`, `attributeFieldsByModel` | camelCase accessor *(mirrors encryption)* | [attributes/hook.ts](../../packages/db/src/lib/attributes/hook.ts), [attributes/validation/validateAttributeModels.ts](../../packages/db/src/lib/attributes/validation/validateAttributeModels.ts) |
 
 ### API Hook & Permission Registries (`apps/api` & `packages/permissions`)
 
 | Capability | Registry file | Primary exports | Key convention | Enforced / consumed by |
 |---|---|---|---|---|
 | Redis cache keys & invalidation | [cacheKeysByModel.ts](../../apps/api/src/hooks/cache/constants/cacheKeysByModel.ts) | `cacheKeysByModel`, `cacheKeysForRecord` | `ModelName` (PascalCase) | [cache/hook.ts](../../apps/api/src/hooks/cache/hook.ts) |
+| WebSocket re-authorization on access changes | [socketAccessChange/hook.ts](../../apps/api/src/hooks/socketAccessChange/hook.ts) | `affectedUserIdFieldByModel` (file-private) | `ModelName` (PascalCase) | [reauthorizeOpenSubscriptions.ts](../../apps/api/src/ws/reauthorizeOpenSubscriptions.ts) |
 | Immutable field overrides | [immutableFields/registry.ts](../../apps/api/src/hooks/immutableFields/registry.ts) | `ImmutableFieldsOverrides` | `ModelName` (PascalCase) | [immutableFields/hook.ts](../../apps/api/src/hooks/immutableFields/hook.ts) |
-| Close on parent delete | [closeOnParentDelete.ts](../../apps/api/src/hooks/softDeleteCascade/closeOnParentDelete.ts) | `CLOSE_ON_PARENT_DELETE`, `isClosedOnParentDelete` | `ModelName` (PascalCase) | [tombstoneChildren.ts](../../apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts), [reviveGraph.ts](../../apps/api/src/hooks/softDeleteCascade/reviveGraph.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts) |
+| Stored URLs held to the public URL policy | [publicUrl/registry.ts](../../apps/api/src/hooks/publicUrl/registry.ts) | `PUBLIC_URL_MODELS` | `ModelName` (PascalCase) | [publicUrl/hook.ts](../../apps/api/src/hooks/publicUrl/hook.ts) |
+| Close on parent delete | [closeOnParentDelete.ts](../../apps/api/src/hooks/softDeleteCascade/closeOnParentDelete.ts) | `CLOSE_ON_PARENT_DELETE` | `ModelName` (PascalCase) | [childDeleteAction.ts](../../apps/api/src/hooks/softDeleteCascade/childDeleteAction.ts), [tombstoneChildren.ts](../../apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts), [validateDeleteBehavior.ts](../../apps/api/src/hooks/softDeleteCascade/validateDeleteBehavior.ts), [fetchCascadeImpact.ts](../../apps/api/src/lib/deleteImpact/fetchCascadeImpact.ts) |
 | Regenerate on parent revive | [regenerateOnRevive.ts](../../apps/api/src/hooks/softDeleteCascade/regenerateOnRevive.ts) | `REGENERATE_ON_REVIVE` | `ModelName` (PascalCase) | [reviveCascade.ts](../../apps/api/src/hooks/softDeleteCascade/reviveCascade.ts) |
 | Cascade-exempt FK relations | [cascadeExempt.ts](../../apps/api/src/hooks/softDeleteCascade/cascadeExempt.ts) | `CASCADE_EXEMPT` | `ModelName` (PascalCase) | [softDeleteCascade/childRelations.ts](../../apps/api/src/hooks/softDeleteCascade/childRelations.ts) |
 | Write-time json-rules validation | [rules/registry.ts](../../apps/api/src/hooks/rules/registry.ts) | `RulesRegistry`, `ruleForModel` | `ModelName` (PascalCase) | [rules/hook.ts](../../apps/api/src/hooks/rules/hook.ts), [fullDelegateRules.ts](../../apps/api/src/hooks/rules/fullDelegateRules.ts) |
@@ -56,7 +58,7 @@ Every cross-cutting behavior in `template` (soft delete, auditing, polymorphism,
 
 ## Model Capabilities Matrix
 
-Generated from `prismaMap` and the live registries above via `bun docs/scripts/modelCapabilities.ts` (verify with `--check`).
+Generated from `prismaMap` and the live registries above via `bun run with test api bun docs/scripts/modelCapabilities.ts` (verify with `--check`).
 
 <!-- capabilities:start -->
 
@@ -75,9 +77,9 @@ Generated from `prismaMap` and the live registries above via `bun docs/scripts/m
 | CommunicationLog | - | - | senderModel | - | - | - | - | immutable-override | yes | - | - | - | - |
 | Contact | soft | - | ownerModel | - | - | - | yes | noop, immutable-override | yes | - | - | - | yes |
 | CronJob | - | - | - | - | - | - | - | - | - | - | - | - | - |
-| CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | - |
-| EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
-| EmailTemplate | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | - |
+| CustomerRelationship | soft, cascade-exempt | yes | customerModel, providerModel | - | - | - | - | immutable-override | yes | - | yes | yes | yes |
+| EmailComponent | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | yes |
+| EmailTemplate | soft | yes | ownerModel | - | - | - | - | noop, immutable-override | yes | yes | - | - | yes |
 | Entitlement | soft, cascade-exempt | yes | sourceModel, targetModel | axis: targetModel | - | - | - | immutable-override | yes | yes | - | - | - |
 | FileVersion | soft | yes | - | Artifact (artifactId) | - | - | - | internal, immutable-override | - | - | - | - | yes |
 | Flow | hard-on-tombstone | - | - | - | - | - | - | - | - | - | - | - | yes |
@@ -145,6 +147,6 @@ Keep registries flat, explicit, and owned by their capability rather than collap
 5. **Keep this directory current:**
    When adding a new capability registry or Prisma model, add its link to the directory table above and run:
    ```bash
-   bun docs/scripts/modelCapabilities.ts
+   bun run with test api bun docs/scripts/modelCapabilities.ts
    bun scripts/docs/regenToc.ts docs/claude/MODEL_CAPABILITIES.md
    ```

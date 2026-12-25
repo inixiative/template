@@ -34,7 +34,6 @@ export const TotpEnrollForm = ({
 }: TotpEnrollFormProps) => {
   const [code, setCode] = useState('');
   const confirmMutation = useMutation({
-    throwOnError: false,
     meta: { skipErrorToast: true },
     mutationFn: onConfirm,
   });

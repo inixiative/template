@@ -7,7 +7,7 @@
 import { separatedKey } from '@inixiative/field-map';
 import { db, polymorphicArmColumns } from '@template/db';
 import type { ResourceBinding } from '@template/db/generated/client/client';
-import { groupBy, mapValues, uniqBy } from 'lodash-es';
+import { groupBy, mapValues, uniqBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import type { ResourceBindingTargetColumns } from '#/modules/resourceBinding/validations/resolveResourceBindingTarget';
 

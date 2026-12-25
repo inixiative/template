@@ -57,10 +57,6 @@ describe('recomputeEmailDependents handler', () => {
     await cleanupTouchedTables(db);
   });
 
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
   it('degrades every consumer of a deleted component, including one reached only through a component', async () => {
     const { logo, ids } = await seedLogoConsumers();
     await db.emailComponent.update({ where: { id: logo.id }, data: { deletedAt: new Date() } });

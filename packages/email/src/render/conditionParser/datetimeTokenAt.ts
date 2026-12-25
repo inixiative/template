@@ -9,7 +9,7 @@ import { findJsonEnd } from '@template/email/render/conditionParser/findJsonEnd'
 import { DATETIME, TOKEN_PATH_PATTERN } from '@template/email/render/conditionParser/grammar';
 import { nextMarkerAttribute } from '@template/email/render/conditionParser/nextMarkerAttribute';
 import { skipWhitespace } from '@template/email/render/conditionParser/skipWhitespace';
-import { isPlainObject } from 'lodash-es';
+import { isPlainObject } from 'es-toolkit';
 
 export type DatetimeTarget =
   | { kind: 'path'; path: string }
