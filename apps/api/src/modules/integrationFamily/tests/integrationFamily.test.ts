@@ -458,6 +458,30 @@ describe('IntegrationFamily', () => {
       expect(data).not.toHaveProperty('providers');
     });
 
+    it('comes back with its integration from every route that returns one, or null', async () => {
+      const google = await setUpFamily('/api/v1/me/integrationFamilies', 'google');
+      const drive = await connect('/api/v1/me/integrations', { name: 'Drive', provider: 'drive' });
+      const slack = await connect('/api/v1/me/integrations', { name: 'Slack', provider: 'slack' });
+      const familyFrom = async (request: Request) =>
+        (
+          await parseSuccessBody<{ integrationFamily: IntegrationFamily | null }>(
+            await fetch(request),
+          )
+        ).data.integrationFamily;
+      const listed = await parseSuccessBody<
+        (Integration & { integrationFamily: IntegrationFamily | null })[]
+      >(await fetch(get('/api/v1/me/integrations')));
+
+      expect(drive.body).toMatchObject({ integrationFamily: google });
+      expect(await familyFrom(get(`/api/v1/integration/${drive.body?.id}`))).toEqual(google);
+      expect(
+        await familyFrom(patch(`/api/v1/integration/${drive.body?.id}`, { name: 'Our Drive' })),
+      ).toEqual(google);
+      expect(Object.fromEntries(listed.data.map((row) => [row.id, row.integrationFamily]))).toEqual(
+        { [drive.body?.id ?? '']: google, [slack.body?.id ?? '']: null },
+      );
+    });
+
     it("lists a family's members through the owner's integrations route", async () => {
       await setUpFamily('/api/v1/me/integrationFamilies', 'github');
       const githubUser = await connect('/api/v1/me/integrations', {

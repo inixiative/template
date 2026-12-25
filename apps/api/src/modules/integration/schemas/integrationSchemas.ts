@@ -8,6 +8,7 @@ import { z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import {
   EntitlementScalarSchema,
+  IntegrationFamilyScalarSchema,
   IntegrationScalarInputSchema,
   IntegrationScalarSchema,
 } from '@template/db';
@@ -48,4 +49,5 @@ export const integrationUpdateBodySchema = integrationCreateBodySchema
 
 export const integrationReadResponseSchema = IntegrationScalarSchema.extend({
   targetEntitlements: z.array(EntitlementScalarSchema),
+  integrationFamily: IntegrationFamilyScalarSchema.nullable(),
 });

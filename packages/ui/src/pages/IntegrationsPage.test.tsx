@@ -77,12 +77,16 @@ describe('IntegrationsPage', () => {
 
   it("links a family member to its family's settings page, and leaves the rest unlinked", async () => {
     const actor = await buildActorInOrganization();
-    const { withIntegrationsPage, buildIntegrationForOwner, integrationsByOwner } =
-      makeIntegrationsPageScenario(actor);
+    const {
+      withIntegrationsPage,
+      buildIntegrationForOwner,
+      integrationsByOwner,
+      addIntegrationFamily,
+    } = makeIntegrationsPageScenario(actor);
 
-    const integrationFamilyId = '0195f7a2-0000-7000-8000-00000000f001';
+    const google = await addIntegrationFamily('google', 'Organization');
     integrationsByOwner.Organization = [
-      await buildIntegrationForOwner('Drive', 'drive', 'Organization', integrationFamilyId),
+      await buildIntegrationForOwner('Drive', 'drive', 'Organization', google),
       await buildIntegrationForOwner('Team chat', 'slack', 'Organization'),
     ];
     await withIntegrationsPage(async () => {
@@ -92,7 +96,7 @@ describe('IntegrationsPage', () => {
       expect(screen.queryByRole('button', { name: 'Family settings for Team chat' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Family settings for Drive' }));
       expect(navigate).toHaveBeenCalledWith({
-        to: `/settings/integrations/families/${integrationFamilyId}`,
+        to: `/settings/integrations/families/${google.id}`,
         search: { org: actor.organizationId },
       });
     });

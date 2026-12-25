@@ -610,7 +610,7 @@ root: {
 }
 ```
 
-**A related row is filtered by its `id` and named by its label, never by the foreign key.** Only a superadmin can filter or sort a list by a foreign key: `omitSensitiveFieldsAndForeignKeys` hides them from all three and from the SDK's `searchFields` types. The response still carries them. Turn the relation on and declare how a person picks the row; `idLabelledByName` is that declaration for a model with a `name`:
+**A related row is filtered by its `id` and named by its label, never by the foreign key.** Only a superadmin can filter a list by a foreign key, and nobody can search or sort by one: `omitSensitiveFieldsAndForeignKeys` hides them from all three and from the SDK's `searchFields` types. The response still carries them. Turn the relation on and declare how a person picks the row; `idLabelledByName` is that declaration for a model with a `name`:
 ```typescript
 import { lensFor, idLabelledByName } from '@template/db/lens';
 

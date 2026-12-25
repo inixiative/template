@@ -115,7 +115,7 @@ test('a family reads its own settings, counts its products and connects a new pr
       provider,
       ownerModel: 'User',
       userId: actor.me.id,
-      integrationFamilyId: current.id,
+      integrationFamily: current,
     });
   const members = [await member('Me', 'githubUser'), await member('Me at work', 'githubUser')];
   let settingsRead = false;
