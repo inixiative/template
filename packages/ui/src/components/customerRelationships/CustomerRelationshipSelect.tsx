@@ -19,7 +19,7 @@ import {
 import { apiBatchQuery, usePrefetchBatchQueries } from '@template/ui/lib/batch';
 import { customerRelationshipContextQueries } from '@template/ui/lib/customerRelationshipContextQueries';
 import { describeError } from '@template/ui/lib/describeError';
-import { isRefusedError } from '@template/ui/lib/isRefusedError';
+import { isRefusedRead } from '@template/ui/lib/isRefusedRead';
 import { useAppStore } from '@template/ui/store';
 import { compact, difference, sortBy } from 'es-toolkit';
 import { useState } from 'react';
@@ -44,7 +44,8 @@ export const CustomerRelationshipSelect = ({
     ...customerRelationshipContextQueries(context, { search: search || undefined })[`${side}s`],
     ...inlineErrorQueryOptions,
   });
-  const listedOptions = (list.data?.data ?? []).map((row) => customerRelationshipOption(row, side));
+  const listedRows = list.data?.data ?? [];
+  const listedOptions = compact(listedRows.map((row) => customerRelationshipOption(row, side)));
 
   const listedIds = listedOptions.map(({ value }) => value);
   const unlistedIds = search ? [] : difference(compact(castArray(props.value)), listedIds);
@@ -52,28 +53,22 @@ export const CustomerRelationshipSelect = ({
     ...apiBatchQuery(customerRelationshipRead<true>, { path: { id } }),
     ...inlineErrorQueryOptions,
   }));
-  usePrefetchBatchQueries(unlistedQueries);
   const unlistedReads = useQueries({ queries: unlistedQueries });
-  const failedRead = unlistedReads.find(({ error }) => error && !isRefusedError(error));
-  const unlistedOptions = unlistedReads.flatMap(({ data, error, errorUpdatedAt }, index) => {
-    if (data) return customerRelationshipOption(data.data, side);
-    const isRefetchingAfterError = !error && errorUpdatedAt > 0;
-    if (isRefusedError(error) || isRefetchingAfterError)
-      return customerRelationshipOption({ id: unlistedIds[index] }, side);
-    return [];
+  usePrefetchBatchQueries(unlistedQueries.filter((_query, index) => !unlistedReads[index]?.error));
+  const unlistedOptions = unlistedReads.flatMap(({ data, error }, index) => {
+    const option = data && customerRelationshipOption(data.data, side);
+    if (option) return option;
+    if (!data && !error) return [];
+    const isUnavailable = data || isRefusedRead(error);
+    const label = isUnavailable ? `Unavailable ${side}` : `Could not load ${side}`;
+    return { value: unlistedIds[index], label };
   });
 
-  const placeholderText = () => {
-    if (unlistedReads.some(({ isPending }) => isPending)) return 'Loading…';
-    return failedRead ? `Could not load ${side}` : placeholder;
-  };
-
   const statusText = () => {
-    const error = list.error ?? failedRead?.error;
-    if (error) return `Could not load ${side}s. ${describeError(error).message}`;
+    if (list.error) return `Could not load ${side}s. ${describeError(list.error).message}`;
     const total = list.data?.pagination.total ?? 0;
-    if (total > listedOptions.length)
-      return `Showing ${listedOptions.length} of ${total}. Search to find others.`;
+    if (total > listedRows.length)
+      return `Showing ${listedRows.length} of ${total}. Search to find others.`;
   };
 
   return (
@@ -85,7 +80,7 @@ export const CustomerRelationshipSelect = ({
       )}
       onSearch={setSearch}
       isLoading={list.isLoading}
-      placeholder={placeholderText()}
+      placeholder={unlistedReads.some(({ isPending }) => isPending) ? 'Loading…' : placeholder}
       searchPlaceholder="Search by name or email…"
       emptyText={`No ${side}s found.`}
       statusText={statusText()}

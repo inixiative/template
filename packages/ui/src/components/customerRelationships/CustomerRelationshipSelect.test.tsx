@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { buildOrganization, buildSpace, buildUser } from '@template/db/test';
+import type { ErrorLabel } from '@template/shared/errors';
 import { CustomerRelationshipSelect } from '@template/ui/components/customerRelationships/CustomerRelationshipSelect';
 import type { BatchEntryResponse } from '@template/ui/lib/batch/fetchBatchResults';
 import type { CustomerRelationshipRow } from '@template/ui/lib/customerRelationshipContextQueries';
@@ -15,7 +16,7 @@ import type { TenantContext } from '@template/ui/store/types/tenant';
 import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 
 const initialState = useAppStore.getState();
@@ -36,14 +37,10 @@ const found = (row: CustomerRelationshipRow | undefined): BatchEntryResponse => 
   status: 200,
   body: { data: row },
 });
-const refused: BatchEntryResponse = {
-  status: 403,
-  body: { error: 'PERMISSION_DENIED', message: 'Access denied' },
-};
-const rateLimited: BatchEntryResponse = {
-  status: 429,
-  body: { error: 'RATE_LIMITED', message: 'Too many requests' },
-};
+const failedWith = (status: number, error: ErrorLabel): BatchEntryResponse => ({
+  status,
+  body: { error, message: 'Failed' },
+});
 
 const setContext = (context: TenantContext) =>
   useAppStore.setState((state) => ({ tenant: { ...state.tenant, context } }));
@@ -78,7 +75,9 @@ beforeEach(async () => {
   spaceId = space.id;
 
   setContext({ type: 'organization', organization: { id: organizationId } } as TenantContext);
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, throwOnError: true } } });
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, throwOnError: true, staleTime: 60_000 } },
+  });
   listRequests = [];
   batchedPaths = [];
   answerRead = found;
@@ -191,39 +190,69 @@ describe('CustomerRelationshipSelect', () => {
     ]);
   });
 
-  it('keeps refused values as unavailable customers that can be deselected one at a time', async () => {
-    answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
-    answerRead = () => refused;
-    const onChange = mock((_value: string[]) => {});
-    const props = { side: 'customer', multiple: true, onChange } as const;
-    const select = (value: string[]) => (
-      <QueryClientProvider client={client}>
-        <CustomerRelationshipSelect aria-label="Customer" {...props} value={value} />
-      </QueryClientProvider>
-    );
-    const { rerender } = render(select([ada.id, globex.id, globexShop.id]));
+  it('does not offer a customer that was deleted', async () => {
+    const deleted = { id: Bun.randomUUIDv7(), customerUser: null };
+    answerList = () => jsonResponse<object>(paginatedBody([deleted, ada], { pageSize: 20 }));
+    renderSelect({ side: 'customer', value: '', onChange: () => {} });
     await openPopover();
-    await waitFor(() =>
-      expect(screen.getAllByRole('option', { name: 'Unavailable customer' })).toHaveLength(2),
-    );
-    expect(onChange).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getAllByRole('option', { name: 'Unavailable customer' })[1] as Element);
-    expect(onChange).toHaveBeenCalledWith([ada.id, globex.id]);
-
-    rerender(select([ada.id, globex.id]));
-    expect(screen.getAllByRole('option', { name: 'Unavailable customer' })).toHaveLength(1);
-    await waitFor(() => expect(batchedPaths).toHaveLength(2));
-    expect(screen.getAllByRole('option', { name: 'Unavailable customer' })).toHaveLength(1);
+    await waitFor(() => screen.getByRole('option'));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Ada Moreno · ada@moreno.test',
+    ]);
   });
 
-  it('reports a label that failed to load instead of calling the customer unavailable', async () => {
+  it('keeps selected values it cannot read as unavailable, to be deselected one at a time', async () => {
+    const unreadable = [globex, globexShop, { id: Bun.randomUUIDv7(), customerUser: null }];
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
-    answerRead = () => rateLimited;
-    renderSelect({ side: 'customer', value: globex.id, onChange: () => {} });
-    await waitFor(() => expect(trigger().textContent).toBe('Could not load customer'));
+    answerRead = (row) => {
+      if (row === globex) return failedWith(403, 'PERMISSION_DENIED');
+      return row === globexShop ? failedWith(404, 'RESOURCE_NOT_FOUND') : found(unreadable[2]);
+    };
+    const onChange = mock((_value: string[]) => {});
+    const select = (rows: CustomerRelationshipRow[]) => (
+      <QueryClientProvider client={client}>
+        <CustomerRelationshipSelect
+          aria-label="Customer"
+          side="customer"
+          multiple
+          value={rows.map(({ id }) => id)}
+          onChange={onChange}
+        />
+      </QueryClientProvider>
+    );
+    const unavailable = () => screen.getAllByRole('option', { name: 'Unavailable customer' });
+    const { rerender } = render(select([ada, ...unreadable]));
     await openPopover();
-    await waitFor(() => screen.getByText('Could not load customers. Too many requests'));
-    expect(screen.queryByText('Unavailable customer')).toBeNull();
+    await waitFor(() => expect(unavailable()).toHaveLength(3));
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(unavailable()[2] as Element);
+    const remaining = [ada, globex, globexShop];
+    expect(onChange).toHaveBeenCalledWith(remaining.map(({ id }) => id));
+    rerender(select(remaining));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(unavailable()).toHaveLength(2);
+    expect(batchedPaths).toHaveLength(1);
+  });
+
+  it('never calls a customer unavailable because its label failed to load', async () => {
+    answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
+    answerRead = () => failedWith(429, 'RATE_LIMITED');
+    renderSelect({
+      side: 'customer',
+      multiple: true,
+      value: [ada.id, globex.id],
+      onChange: () => {},
+    });
+    const label = 'Ada Moreno · ada@moreno.test, Could not load customer';
+    await waitFor(() => expect(trigger().textContent).toBe(label));
+
+    const seenLabels = new Set<string | null>();
+    const observer = new MutationObserver(() => seenLabels.add(trigger().textContent));
+    observer.observe(trigger(), { subtree: true, childList: true, characterData: true });
+    await act(() => client.refetchQueries({ type: 'active' }));
+    observer.disconnect();
+    expect(trigger().textContent).toBe(label);
+    expect([...seenLabels].filter((seen) => seen?.includes('Unavailable'))).toEqual([]);
   });
 });

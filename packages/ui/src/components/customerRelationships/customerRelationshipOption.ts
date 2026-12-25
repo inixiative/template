@@ -13,7 +13,7 @@ export type CustomerRelationshipSide = 'customer' | 'provider';
 export const customerRelationshipOption = (
   customerRelationship: CustomerRelationshipRow,
   side: CustomerRelationshipSide,
-): SearchableSelectOption => {
+): SearchableSelectOption | undefined => {
   const value = customerRelationship.id;
   const user = customerRelationship[`${side}User`];
   if (user) return { value, group: 'People', label: compact([user.name, user.email]).join(' · ') };
@@ -23,6 +23,4 @@ export const customerRelationshipOption = (
 
   const space = customerRelationship[`${side}Space`];
   if (space) return { value, group: 'Spaces', label: `${space.name} · ${space.organization.name}` };
-
-  return { value, label: `Unavailable ${side}` };
 };

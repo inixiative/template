@@ -6,7 +6,7 @@
  */
 import type { ApiErrorBody } from '@template/shared/errors';
 
-export const isRefusedError = (error: unknown): boolean => {
+export const isRefusedRead = (error: unknown): boolean => {
   const label = (error as Partial<ApiErrorBody> | null)?.error;
   return label === 'PERMISSION_DENIED' || label === 'RESOURCE_NOT_FOUND';
 };
