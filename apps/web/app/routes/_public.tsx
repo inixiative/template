@@ -56,5 +56,5 @@ const PublicLayout = () => {
 
 export const Route = createFileRoute('/_public')({
   component: PublicLayout,
-  errorComponent: ({ error }) => <RouteError error={error} />,
+  errorComponent: RouteError,
 });

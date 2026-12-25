@@ -119,6 +119,7 @@ test('a family reads its own settings, counts its products and connects a new pr
     });
   const members = [await member('Me', 'githubUser'), await member('Me at work', 'githubUser')];
   let settingsRead = false;
+  let isNameTaken = true;
   const { promise: membersHeld, resolve: releaseMembers } = Promise.withResolvers<void>();
   await withPage(
     <IntegrationFamilyPage integrationFamilyId={current.id} />,
@@ -164,6 +165,9 @@ test('a family reads its own settings, counts its products and connects a new pr
             provider: 'githubOrganization',
             integrationFamilyId: current.id,
           });
+          if (isNameTaken) {
+            return Response.json({ message: 'That name is taken' }, { status: 409 });
+          }
           const added = await member('Acme', 'githubOrganization');
           members.push(added);
           return jsonResponse<MeCreateIntegrationResponse>({ data: added }, 201);
@@ -193,6 +197,9 @@ test('a family reads its own settings, counts its products and connects a new pr
       expect(githubOrganization.textContent).toBe('');
       fireEvent.click(screen.getByRole('button', { name: 'Add GitHub organization' }));
       fireEvent.change(screen.getByLabelText('Integration name'), { target: { value: 'Acme' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('That name is taken');
+      isNameTaken = false;
       fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
       await waitFor(() => expect(githubOrganization.dataset.active).toBe('true'));
       expect(members).toHaveLength(3);

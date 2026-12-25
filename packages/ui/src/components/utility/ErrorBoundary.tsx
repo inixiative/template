@@ -4,15 +4,22 @@
  * @partOf primitive:ui
  * @uses none
  */
-import { CatchBoundary, useLocation } from '@tanstack/react-router';
+import { CatchBoundary, useLocation, useRouter } from '@tanstack/react-router';
 import { ErrorCard } from '@template/ui/components/utility/ErrorCard';
 import type { ComponentProps, ReactNode } from 'react';
 
-export const RouteError = (props: ComponentProps<typeof ErrorCard>) => (
-  <div className="p-8">
-    <ErrorCard {...props} />
-  </div>
-);
+export const RouteError = ({ reset, ...props }: ComponentProps<typeof ErrorCard>) => {
+  const router = useRouter();
+  const handleTryAgain = () => {
+    reset?.();
+    void router.invalidate();
+  };
+  return (
+    <div className="p-8">
+      <ErrorCard {...props} reset={handleTryAgain} />
+    </div>
+  );
+};
 
 export const ErrorBoundary = ({ children }: { children: ReactNode }) => {
   const href = useLocation({ select: (location) => location.href });
