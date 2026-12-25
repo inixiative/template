@@ -52,9 +52,7 @@ table) and use it in a rule:
    tell the host what to fetch and how to join; the host does fetch/pivot/embed.
 
 This primitive's job is to **standardize steps 2–3** for custom-field tables (the
-EAV pivot + a typed contract), so hosts don't hand-roll it. (Zealot PR 1022's
-`hydrateUserContext` + `integrationFieldConfig` are the prior, host-specific
-version of this.)
+EAV pivot + a typed contract), so hosts don't hand-roll it.
 
 ## Tasks
 
@@ -74,7 +72,7 @@ version of this.)
 
 ## Performance contract (from FEAT-020's landmines)
 
-The hydration contract this ticket documents must be **batch-first**: a page of anchor rows → ONE fetch of their enrichment rows → in-memory pivot. Zealot's per-user `hydrateUserContext` (one query per user, every field) is the anti-pattern — a nightly reconcile over it is `segments × users × fields`. The adapter's signature should make the per-entity form impossible to reach for (take `entityUuids: string[]`, return the keyed dictionary). Hydrated values must be **typed JS values** (number/Date, never numeric strings) or every ordered `check()` silently compares lexicographically — the FE half of Zealot's ZLT-4062. See FEAT-020 § Performance landmines (3).
+The hydration contract this ticket documents must be **batch-first**: a page of anchor rows → ONE fetch of their enrichment rows → in-memory pivot. A per-user hydrate (one query per user, every field) is the anti-pattern — a nightly reconcile over it is `segments × users × fields`. The adapter's signature should make the per-entity form impossible to reach for (take `entityUuids: string[]`, return the keyed dictionary). Hydrated values must be **typed JS values** (number/Date, never numeric strings) or every ordered `check()` silently compares lexicographically — on the FE as well. See FEAT-020 § Performance landmines (3).
 
 ## Implementation Notes
 

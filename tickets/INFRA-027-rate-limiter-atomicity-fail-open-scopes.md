@@ -5,8 +5,7 @@
 **Priority**: High
 **Created**: 2026-07-03
 
-> Surfaced reviewing Zealot PR #1611 (ZLT-3195, MCP transport) against `apps/api/src/middleware/rateLimit.ts`.
-> Two hardening fixes flow consumer → template — atomic INCR+EXPIRE and fail-open on a limiter outage —
+> Two hardening fixes to `apps/api/src/middleware/rateLimit.ts` — atomic INCR+EXPIRE and fail-open on a limiter outage —
 > plus one new design (hierarchical AND-checked scopes) and one guardrail (keep durable quota out).
 
 ---
@@ -48,7 +47,7 @@ provenance in the audit log. IPv6 compounds it: the key is a full /128, so a rou
 
 ## Decision
 
-- **Atomic INCR + EXPIRE-on-first via one Lua eval.** Port Zealot's `INCR_WITH_EXPIRY` — the TTL is set
+- **Atomic INCR + EXPIRE-on-first via one Lua eval.** `INCR_WITH_EXPIRY`: the TTL is set
   in the same round trip as the counter, only when the key is created:
 
   ```ts
@@ -99,7 +98,7 @@ provenance in the audit log. IPv6 compounds it: the key is a full /128, so a rou
   column on Token is no longer read. Every max resolves through `rateLimitMax(tier, c)` — one stub with code
   defaults, to be fed by subscriptions / feature flags (FEAT-003) when they land. Token's column retires with
   that work.
-- **Shape = Zealot's rule-array middleware** (`rateLimit(rules, { onLimited })`): scope + window + max (number
+- **Shape = a rule-array middleware** (`rateLimit(rules, { onLimited })`): scope + window + max (number
   or per-request fn) + key fn per rule; null key skips the rule; 429 through `makeError` with `Retry-After` and
   `Cache-Control: no-store` (`makeError` grew a `headers` option); fail-open on any Redis error with a warn and
   an `errorReporter` capture.
@@ -130,7 +129,6 @@ provenance in the audit log. IPv6 compounds it: the key is a full /128, so a rou
 
 ## Resources
 
-- Reference impl: Zealot PR #1611 (ZLT-3195) `apps/api/src/middleware/rateLimit.ts` — `INCR_WITH_EXPIRY`, fail-open, `mcpRateLimit`
 - Template file: `apps/api/src/middleware/rateLimit.ts`
 - Tenancy: `packages/db/prisma/schema/organization.prisma`, `space.prisma`, `token.prisma`
 
@@ -138,6 +136,4 @@ provenance in the audit log. IPv6 compounds it: the key is a full /128, so a rou
 
 ## Comments
 
-_Consumer → template. The atomic eval and fail-open ship in Zealot PR #1611 and port straight back.
-The hierarchical AND-check is new design surfaced by the same review — Zealot keys per-token-or-IP too,
-so the org tier lands in the template first. Quota metering is deliberately out of scope here._
+_The hierarchical AND-check is new design: keying per token or IP alone leaves the tenant unbounded. Quota metering is deliberately out of scope here._

@@ -16,7 +16,7 @@ may be hard. These are sketches of the idea, not a design. Talk them through bef
 
 ## Sketches of the record types
 
-1. **Imported history.** Rows migrated from another system (Zealot's legacy Workato sync, a customer's
+1. **Imported history.** Rows migrated from another system (a legacy sync, a customer's
    old CRM), with the original actor and time where the source knows them.
 2. **Reconstructed history.** Changes made by background work that the audit log records only as the
    system actor: segment membership moved by a reconcile, derived values written by a job. The record

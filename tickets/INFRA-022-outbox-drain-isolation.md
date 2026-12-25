@@ -59,5 +59,5 @@ The overflow-buffer drain shipped (INFRA-021) as a `makeSingletonJob` repeatable
 
 ## Comments
 
-_Surfaced by the Zealot ZLT-3008 load test (the template #62 consumer). The `makeLock` consolidation
-flows template → consumer; the starvation fix flows consumer → template (here)._
+_Surfaced by a load test of the email send path (template #62), which showed the starvation this
+ticket fixes._

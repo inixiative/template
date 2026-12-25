@@ -1,19 +1,18 @@
-# INFRA-039: Rule references — port Zealot's declaration table and plain ids, edges that mirror the rule
+# INFRA-039: Rule references — a declaration table and plain ids, edges that mirror the rule
 
 **Status**: 👀 Review
 **Assignee**: Aron
 **Priority**: Medium
 **Created**: 2026-10-23
 **Updated**: 2026-10-26
-**Related**: ZLT-6030, INFRA-030
+**Related**: INFRA-030
 
 ---
 
 ## Overview
 
-INFRA-030 built the edge table. Zealot (ZLT-5978) has since moved past it: one declaration table
-of rule-bearing columns, one generic after-hook, and edges that read on their own. This brings the
-template level with it.
+INFRA-030 built the edge table. This moves it on: one declaration table of rule-bearing columns, one
+generic after-hook, and edges that read on their own.
 
 ## Rulings (Aron, 2026-10-23 / 24)
 

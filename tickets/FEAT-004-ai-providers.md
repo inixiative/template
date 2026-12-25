@@ -10,7 +10,7 @@
 
 ## Overview
 
-Implement unified AI provider interface supporting OpenAI, Anthropic (Claude), and Google Gemini. Copy implementation patterns from Zealot repo with environment-based provider selection.
+Implement unified AI provider interface supporting OpenAI, Anthropic (Claude), and Google Gemini. The provider is selected by environment.
 
 ## Key Components
 
@@ -35,8 +35,6 @@ Implement unified AI provider interface supporting OpenAI, Anthropic (Claude), a
 
 ## Reference
 
-- User note: "Copy from zealot"
-- Source: `~/UserEvidenceZealot/repositories/Zealot-Monorepo`
 - Current: Some stubs exist in codebase
 
 ## Related Tickets
