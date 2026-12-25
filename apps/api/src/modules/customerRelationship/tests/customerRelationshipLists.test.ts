@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { db } from '@template/db';
+import { BINDABLE_OWNER_MODELS, type BindableOwnerModel, db } from '@template/db';
 import type { CustomerRelationship } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -11,19 +11,23 @@ import {
   createUser,
   nextFactorySequenceNumber,
 } from '@template/db/test';
+import type { ModelRow } from '@template/shared/utils/modelRow';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { spaceRouter } from '#/modules/space';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';
 
-type Party = { model: 'User' | 'Organization' | 'Space'; id: string };
+type Party = ModelRow<BindableOwnerModel>;
 type Side = 'customer' | 'provider';
+type PartyRow = { name: string; organization?: object };
 
-const sides = [
-  { list: 'customers', listed: 'customer', reader: 'provider' },
-  { list: 'providers', listed: 'provider', reader: 'customer' },
+const lists = [
+  { list: 'customers', listedSide: 'customer', readerSide: 'provider' },
+  { list: 'providers', listedSide: 'provider', readerSide: 'customer' },
 ] as const;
+
+const tenantPermissionRules = { 'db:Contact': { read: true } };
 
 const mount: MountFn[] = [
   (app) => {
@@ -33,47 +37,52 @@ const mount: MountFn[] = [
   },
 ];
 
-const onSide = (side: Side, { model, id }: Party) => ({
+const partyColumns = (side: Side, { model, id }: Party) => ({
   [`${side}Model`]: model,
   [`${side}${model}Id`]: id,
 });
 
-const relate = async (reader: Side, readerParty: Party, listed: Side, listedParty: Party) =>
+const createCustomerRelationshipBetween = async (parties: Record<Side, Party>) =>
   (
     await createCustomerRelationship({
-      ...onSide(reader, readerParty),
-      ...onSide(listed, listedParty),
+      ...partyColumns('customer', parties.customer),
+      ...partyColumns('provider', parties.provider),
     })
   ).entity;
+
+const idsOf = (rows: Pick<CustomerRelationship, 'id'>[]) => rows.map(({ id }) => id).sort();
 
 describe('customers and providers of a user, an organization and a space', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let outsiderFetch: ReturnType<typeof createTestApp>['fetch'];
-  let readers: Record<Party['model'], Party & { path: string }>;
+  let readerParties: Record<BindableOwnerModel, Party>;
+  let readerPaths: Record<BindableOwnerModel, string>;
   let ada: Party;
   let globex: Party;
   let globexShop: Party;
 
-  const read = async (path: string) => {
+  const fetchRows = async (path: string) => {
     const response = await fetch(get(path));
     expect(response.status).toBe(200);
-    return (await parseSuccessBody<Record<string, unknown>[]>(response)).data;
+    return (
+      await parseSuccessBody<(CustomerRelationship & Record<string, PartyRow | null>)[]>(response)
+    ).data;
   };
-  const readIds = async (path: string) => (await read(path)).map(({ id }) => id).sort();
-  const idsOf = (rows: CustomerRelationship[]) => rows.map(({ id }) => id).sort();
+  const fetchIds = async (path: string) => idsOf(await fetchRows(path));
 
   beforeEach(async () => {
     const { entity: organizationUser, context } = await createOrganizationUser({ role: 'member' });
     const { entity: space } = await createSpace({}, { organization: context.organization });
     const { entity: spaceUser } = await createSpaceUser({ role: 'member' }, { ...context, space });
-    readers = {
-      User: { model: 'User', id: context.user.id, path: '/api/v1/me' },
-      Organization: {
-        model: 'Organization',
-        id: context.organization.id,
-        path: `/api/v1/organization/${context.organization.id}`,
-      },
-      Space: { model: 'Space', id: space.id, path: `/api/v1/space/${space.id}` },
+    readerParties = {
+      User: { model: 'User', id: context.user.id },
+      Organization: { model: 'Organization', id: context.organization.id },
+      Space: { model: 'Space', id: space.id },
+    };
+    readerPaths = {
+      User: '/api/v1/me',
+      Organization: `/api/v1/organization/${context.organization.id}`,
+      Space: `/api/v1/space/${space.id}`,
     };
     fetch = createTestApp({
       mockUser: context.user,
@@ -86,9 +95,16 @@ describe('customers and providers of a user, an organization and a space', () =>
     const { entity: user } = await createUser({
       name: 'Ada Moreno',
       email: `ada-${nextFactorySequenceNumber()}@moreno.test`,
+      tenantPermissionRules,
     });
-    const { entity: organization } = await createOrganization({ name: 'Globex Corporation' });
-    const { entity: shop } = await createSpace({ name: 'Globex Shop' }, { organization });
+    const { entity: organization } = await createOrganization({
+      name: 'Globex Corporation',
+      tenantPermissionRules,
+    });
+    const { entity: shop } = await createSpace(
+      { name: 'Globex Shop', tenantPermissionRules },
+      { organization },
+    );
     ada = { model: 'User', id: user.id };
     globex = { model: 'Organization', id: organization.id };
     globexShop = { model: 'Space', id: shop.id };
@@ -98,67 +114,86 @@ describe('customers and providers of a user, an organization and a space', () =>
     await cleanupTouchedTables(db);
   });
 
-  for (const model of ['User', 'Organization', 'Space'] as const) {
-    for (const { list, listed, reader } of sides) {
-      describe(`${list} of a ${model}`, () => {
-        it('lists every kind, with who they are, and only from this side', async () => {
-          const mine = readers[model];
-          const rows = [
-            await relate(reader, mine, listed, ada),
-            await relate(reader, mine, listed, globex),
-            await relate(reader, mine, listed, globexShop),
-          ];
-          await relate(listed, mine, reader, ada);
-          await relate(reader, globex, listed, ada);
-
-          const data = await read(`${mine.path}/${list}`);
-
-          expect(data.map(({ id }) => id).sort()).toEqual(idsOf(rows));
-          const names = data.flatMap((row) =>
-            [`${listed}User`, `${listed}Organization`, `${listed}Space`]
-              .map((relation) => row[relation] as { name: string } | null)
-              .flatMap((party) => (party ? [party.name] : [])),
+  for (const model of BINDABLE_OWNER_MODELS) {
+    for (const { list, listedSide, readerSide } of lists) {
+      describe(`${model} ${list}`, () => {
+        const createListed = (listedParty: Party) =>
+          createCustomerRelationshipBetween({
+            [readerSide]: readerParties[model],
+            [listedSide]: listedParty,
+          } as Record<Side, Party>);
+        const fetchParties = async () =>
+          (await fetchRows(`${readerPaths[model]}/${list}`)).flatMap((row) =>
+            BINDABLE_OWNER_MODELS.flatMap((partyModel) => row[`${listedSide}${partyModel}`] ?? []),
           );
-          expect(names.sort()).toEqual(['Ada Moreno', 'Globex Corporation', 'Globex Shop']);
+
+        it('lists every party model from this side only', async () => {
+          const listed = [
+            await createListed(ada),
+            await createListed(globex),
+            await createListed(globexShop),
+          ];
+          await createCustomerRelationshipBetween({
+            [listedSide]: readerParties[model],
+            [readerSide]: ada,
+          } as Record<Side, Party>);
+          await createCustomerRelationshipBetween({ customer: ada, provider: globex });
+
+          expect(await fetchIds(`${readerPaths[model]}/${list}`)).toEqual(idsOf(listed));
+          expect((await fetchParties()).map(({ name }) => name).sort()).toEqual([
+            'Ada Moreno',
+            'Globex Corporation',
+            'Globex Shop',
+          ]);
+        });
+
+        it("leaves out the other party's permission rules", async () => {
+          for (const party of [ada, globex, globexShop]) await createListed(party);
+
+          const parties = await fetchParties();
+
+          expect(parties).toHaveLength(3);
+          expect(parties.some(({ organization }) => organization)).toBe(true);
+          expect(JSON.stringify(parties)).not.toContain('tenantPermissionRules');
         });
 
         it('searches names and emails, not ids', async () => {
-          const mine = readers[model];
-          const path = `${mine.path}/${list}`;
-          const adaRow = await relate(reader, mine, listed, ada);
-          const globexRow = await relate(reader, mine, listed, globex);
-          const globexShopRow = await relate(reader, mine, listed, globexShop);
+          const path = `${readerPaths[model]}/${list}`;
+          const adaRow = await createListed(ada);
+          const globexRow = await createListed(globex);
+          const globexShopRow = await createListed(globexShop);
 
-          expect(await readIds(`${path}?search=ada`)).toEqual([adaRow.id]);
-          expect(await readIds(`${path}?search=moreno.test`)).toEqual([adaRow.id]);
-          expect(await readIds(`${path}?search=globex`)).toEqual(idsOf([globexRow, globexShopRow]));
-          expect(await readIds(`${path}?search=${globexRow.id}`)).toEqual([]);
+          expect(await fetchIds(`${path}?search=ada`)).toEqual([adaRow.id]);
+          expect(await fetchIds(`${path}?search=moreno.test`)).toEqual([adaRow.id]);
+          expect(await fetchIds(`${path}?search=globex`)).toEqual(
+            idsOf([globexRow, globexShopRow]),
+          );
+          expect(await fetchIds(`${path}?search=${globexRow.id}`)).toEqual([]);
         });
 
-        it('filters by kind and by one party', async () => {
-          const mine = readers[model];
-          const path = `${mine.path}/${list}`;
-          await relate(reader, mine, listed, ada);
-          const globexRow = await relate(reader, mine, listed, globex);
+        it('filters by party model and by one party', async () => {
+          const path = `${readerPaths[model]}/${list}`;
+          await createListed(ada);
+          const globexRow = await createListed(globex);
 
-          expect(await readIds(`${path}?searchFields[${listed}Model]=Organization`)).toEqual([
+          expect(await fetchIds(`${path}?searchFields[${listedSide}Model]=Organization`)).toEqual([
             globexRow.id,
           ]);
           expect(
-            await readIds(`${path}?searchFields[${listed}OrganizationId]=${globex.id}`),
+            await fetchIds(`${path}?searchFields[${listedSide}OrganizationId]=${globex.id}`),
           ).toEqual([globexRow.id]);
         });
 
         it('refuses a search by a user field the response leaves out', async () => {
           const response = await fetch(
-            get(`${readers[model].path}/${list}?searchFields[${listed}User][jwtVersion]=1`),
+            get(`${readerPaths[model]}/${list}?searchFields[${listedSide}User][jwtVersion]=1`),
           );
           expect(response.status).toBe(400);
         });
 
         if (model !== 'User')
           it('refuses someone who is not in it', async () => {
-            const response = await outsiderFetch(get(`${readers[model].path}/${list}`));
+            const response = await outsiderFetch(get(`${readerPaths[model]}/${list}`));
             expect(response.status).toBe(403);
           });
       });
