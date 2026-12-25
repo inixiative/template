@@ -30,6 +30,8 @@ import {
   ownerAccessReadBranches,
   ownerActions,
   ownerModelIsOneOf,
+  ownerPrivateReadBranches,
+  ownerTenant,
   partyActions,
   rowIsThereAnd,
   tokenAdministering,
@@ -176,6 +178,26 @@ export const schemaMap: SchemaMap = {
         ...omit(integrationAdministering, ['delegateFull']),
         operate: { any: ownerAccessOperateBranches() },
         read: { any: ownerAccessReadBranches() },
+        // Linked integrations name people, and anyone at all reads a public project.
+        readIntegrations: {
+          all: [
+            'read',
+            {
+              any: [
+                {
+                  rule: {
+                    field: 'readAccess',
+                    operator: Operator.in,
+                    value: ['private', 'tenant'],
+                  },
+                },
+                'operate',
+                ...ownerPrivateReadBranches(),
+                ownerTenant('read'),
+              ],
+            },
+          ],
+        },
       },
     },
     'db:ProjectIntegration': {
