@@ -116,22 +116,22 @@ describe('customers and providers of a user, an organization and a space', () =>
 
   for (const model of BINDABLE_OWNER_MODELS) {
     for (const { list, listedSide, readerSide } of lists) {
-      describe(`${model} ${list}`, () => {
-        const createListed = (listedParty: Party) =>
+      describe(`${list} of ${model}`, () => {
+        const createCustomerRelationshipWith = (listedParty: Party) =>
           createCustomerRelationshipBetween({
             [readerSide]: readerParties[model],
             [listedSide]: listedParty,
           } as Record<Side, Party>);
-        const fetchParties = async () =>
+        const fetchPartyRows = async () =>
           (await fetchRows(`${readerPaths[model]}/${list}`)).flatMap((row) =>
             BINDABLE_OWNER_MODELS.flatMap((partyModel) => row[`${listedSide}${partyModel}`] ?? []),
           );
 
         it('lists every party model from this side only', async () => {
           const listed = [
-            await createListed(ada),
-            await createListed(globex),
-            await createListed(globexShop),
+            await createCustomerRelationshipWith(ada),
+            await createCustomerRelationshipWith(globex),
+            await createCustomerRelationshipWith(globexShop),
           ];
           await createCustomerRelationshipBetween({
             [listedSide]: readerParties[model],
@@ -140,7 +140,7 @@ describe('customers and providers of a user, an organization and a space', () =>
           await createCustomerRelationshipBetween({ customer: ada, provider: globex });
 
           expect(await fetchIds(`${readerPaths[model]}/${list}`)).toEqual(idsOf(listed));
-          expect((await fetchParties()).map(({ name }) => name).sort()).toEqual([
+          expect((await fetchPartyRows()).map(({ name }) => name).sort()).toEqual([
             'Ada Moreno',
             'Globex Corporation',
             'Globex Shop',
@@ -148,9 +148,10 @@ describe('customers and providers of a user, an organization and a space', () =>
         });
 
         it("leaves out the other party's permission rules", async () => {
-          for (const party of [ada, globex, globexShop]) await createListed(party);
+          for (const party of [ada, globex, globexShop])
+            await createCustomerRelationshipWith(party);
 
-          const parties = await fetchParties();
+          const parties = await fetchPartyRows();
 
           expect(parties).toHaveLength(3);
           expect(parties.some(({ organization }) => organization)).toBe(true);
@@ -159,9 +160,9 @@ describe('customers and providers of a user, an organization and a space', () =>
 
         it('searches names and emails, not ids', async () => {
           const path = `${readerPaths[model]}/${list}`;
-          const adaRow = await createListed(ada);
-          const globexRow = await createListed(globex);
-          const globexShopRow = await createListed(globexShop);
+          const adaRow = await createCustomerRelationshipWith(ada);
+          const globexRow = await createCustomerRelationshipWith(globex);
+          const globexShopRow = await createCustomerRelationshipWith(globexShop);
 
           expect(await fetchIds(`${path}?search=ada`)).toEqual([adaRow.id]);
           expect(await fetchIds(`${path}?search=moreno.test`)).toEqual([adaRow.id]);
@@ -173,8 +174,8 @@ describe('customers and providers of a user, an organization and a space', () =>
 
         it('filters by party model and by one party', async () => {
           const path = `${readerPaths[model]}/${list}`;
-          await createListed(ada);
-          const globexRow = await createListed(globex);
+          await createCustomerRelationshipWith(ada);
+          const globexRow = await createCustomerRelationshipWith(globex);
 
           expect(await fetchIds(`${path}?searchFields[${listedSide}Model]=Organization`)).toEqual([
             globexRow.id,
