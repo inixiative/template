@@ -11,6 +11,7 @@ import { Modules } from '#/modules/modules';
 export const contactInfoRoute = readRoute({
   model: Modules.contact,
   action: 'info',
+  public: true,
   skipId: true,
   responseSchema: contactInfoResponseSchema,
   description:

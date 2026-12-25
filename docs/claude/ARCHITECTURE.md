@@ -73,7 +73,7 @@ Request
   ├─► tokenAuthMiddleware # API token auth
   ├─► spoofMiddleware    # Superadmin impersonation
   │
-  ├─► Route middleware   # validatePermission, validateSubmodelPermission, etc.
+  ├─► Route middleware   # rate limits, then the route's declared permission check
   ├─► Controller         # Business logic
   │     │
   │     └─► db.model.create/update/delete
@@ -132,7 +132,7 @@ Controller
 
 - **Visibility**: Hooks are TypeScript, debuggable, testable
 - **Flexibility**: Can enqueue jobs, call services, access request context
-- **Control**: Skip hooks when needed (use `db.raw`)
+- **Consistency**: Application writes and test fixtures use the same scoped client and hooks.
 
 ### Why False Polymorphism?
 
@@ -184,6 +184,11 @@ What makes this hold up:
 - **One rule, several targets.** A json-rules condition runs in memory, compiles to a Prisma query or compiles to SQL, so a segment is checked on one row and listed in one query by the same rule. A permission rule runs in memory on the hydrated record.
 - **Live records, no sync.** Rules read your own records as they are. There is no separate authorization store to keep in sync.
 - **Self-describing.** Each rule field's info route says what the rule may read, so a client editor needs no hard-coding.
+- **One lens per surface; everything else is read from it.** A lens says what a rule may read (`picks`, `omits`, `relations`), which rows are in scope (`where`), how a shown field is filled and how a row is named (`sources`: the id is stored, its `label` is shown) and what the caller supplies (`{ bind }`). The save gate, evaluation, the list filter, a picker's options, the builder surface and the rule-reference edges all read that one declaration, so a new surface is a lens, not code per system. When a surface lacks a column or a nameable row, the change is to the lens.
+
+| Problem | Use | Read | Signs you're bypassing it |
+|---|---|---|---|
+| A rule, a filter or a picker needs a column it cannot read, or has to name one specific row: "why not extend the lens, just add fields", "sources are for selecting ids into a rule", "you pick the fields you want and still make them sources", "let them choose a row by name", "I'll compile the rule under a wider lens", "I'll add the id to the picks so the rule can store it" | **`picks` + `sources`** · pattern on a `LensNarrowing` (`@inixiative/json-rules`) — add the column to `picks`, top layer first; to name a row, show `id` and its label and declare the id source, both in the declaration, as `referenced` does in `packages/email/src/rules/emailLens.ts` (`picks: ['id', 'name']`, `sources: { id: { from: 'mapDefaults' } }`, the labelled model source declared once in `mapDefaults`) | ARCHITECTURE.md § Why Behaviour Is Rules, Not Code?; COMMUNICATIONS.md § The email lens; [json-rules LENS.md](https://github.com/inixiative/json-rules/blob/main/docs/LENS.md) § Sources — how a shown field is filled | a second lens built beside the surface's own so a rule can reach a column; an `id` shown with no `sources` entry, or a source on a field the lens hides; a predicate that keeps id sources for some models and drops them for others; a helper that adds picks when the lens is read; a `findMany` beside the lens to list the rows a rule may name or to recover their labels |
 
 Sharing is the clearest case. Without rules you get only the access the system was built to give; with them, four ways to share ad hoc:
 
@@ -195,11 +200,11 @@ Sharing is the clearest case. Without rules you get only the access the system w
 The guardrails are part of the design:
 
 - A record's rule is ORed with the schema's, so it can widen access but never revoke what the schema grants.
-- Permission rules and entitlement `where`s are positive: a rule that could pass on a missing value is refused (422).
+- A permission rule or entitlement `where` that could pass on a missing value is refused (422). Excluding a value takes an `exists` on the same field beside it.
 - The API checks a permission rule with `validateActionRule` before it is saved.
 - Writing a contact's rules takes `manage` on that contact, like any other field.
 
-**Now and next.** Serialization is the first half and it's here: rules are rows, stored per tenant, validated before they're saved, changed without a deploy, and tenants share ad hoc by writing one. The second half is reflection: compiling the same permission rules to a Prisma query and to SQL ([INFRA-026](../../tickets/INFRA-026-compile-permissions-to-query.md), planned for `@inixiative/permissions` 1.0, end of 2026). It's mostly a mapping, not an invention: permission rules are positive, so the things a query can't express (negation, missing values, aggregates) are already refused. With both in place, the rules tenants have already written answer questions the template can't answer today:
+**Now and next.** Serialization is the first half and it's here: rules are rows, stored per tenant, validated before they're saved, changed without a deploy, and tenants share ad hoc by writing one. The second half is reflection: compiling the same permission rules to a Prisma query and to SQL ([INFRA-026](../../tickets/INFRA-026-compile-permissions-to-query.md), planned for `@inixiative/permissions` 1.0, end of 2026). It's mostly a mapping, not an invention: a permission rule never holds on a missing value, so the things a query can't express (unguarded negation, aggregates) are already refused. With both in place, the rules tenants have already written answer questions the template can't answer today:
 
 - **"Which records can I read?" in one query**, paged and sorted, instead of fetching everything and checking each: collections filtered by what you can read ([AUTH-008](../../tickets/AUTH-008-permission-filtered-collections.md)).
 - **"Who can see this?"**, for recipients ([COMM-005](../../tickets/COMM-005-rebac-targeting-to-prisma.md)) and audits.

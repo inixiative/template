@@ -7,7 +7,7 @@ Pure fiat billing infrastructure: payment accounts, provider sync, granular reso
 ### Adapter Layer (`apps/api/src/lib/billing/`)
 
 - `types.ts` defines the provider-agnostic `BillingClient` interface (`ensureCustomer`, `updateCustomer`, `createSetupSession`, `createPortalSession`, `cancelAccount`, `fetchAccountState`, `ingestUsageEvents`, `parseWebhook`) and camelCase status/event types.
-- `index.ts` registers provider clients in `billingRegistry` (`makeAdapterRegistry<BillingClient>()`) so existing accounts and inbound webhooks dispatch by `account.provider`, while `defaultBillingClient` (`resolveAdapterForEnvironmentOrThrow`) selects the default provider for newly created accounts.
+- `billingClients.ts` registers provider clients in `billingRegistry` (`makeAdapterRegistry<BillingClient>()`) so existing accounts and inbound webhooks dispatch by `account.provider`, while `defaultBillingClient` (`resolveAdapterForEnvironment`) selects the default provider for newly created accounts.
 - `client/polar.ts` is the first concrete adapter (Polar.sh Merchant of Record):
   - Creates Polar `type: 'team'` customers with `owner: { email, name, external_id: '<accountId>:owner' }` so multiple `BillingAccount`s can share the same `billingEmail` with zero duplicate-email collisions.
   - Uses `$0` metered pay-as-you-go checkout (`is_payment_setup_required: true`) for one-time card capture and `POST /v1/customer-sessions/` with `external_customer_id` + `external_member_id` for zero-login Customer Portal links.
@@ -23,7 +23,7 @@ Pure fiat billing infrastructure: payment accounts, provider sync, granular reso
 
 ### Governance, Sharing & Resolution
 
-- **Settings (`packages/shared/src/settings/registry.ts`, category `billing`, all default `false`):**
+- **Settings (the `billing` branch of the setting trees in `packages/shared/src/settings/trees.ts`, all default `false`):**
   - `billing.allowSpaceBilling` (`Organization`)
   - `billing.allowOrgUserBilling` (`Organization`)
   - `billing.allowSpaceUserBilling` (`Space`, `OrganizationUser`) — `SpaceUser` billing also requires at least one org-level delegation flag (`billing.allowSpaceBilling` or `billing.allowOrgUserBilling`) so an Organization with both off strictly enforces org-only billing.

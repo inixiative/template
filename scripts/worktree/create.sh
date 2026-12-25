@@ -326,6 +326,9 @@ info "Installing dependencies (bun install --force --ignore-scripts)..."
 (cd "$WORKTREE_DIR" && bun install --force --ignore-scripts 2>&1 | tail -5; exit "${PIPESTATUS[0]}") \
   || die "Error: bun install failed in $WORKTREE_DIR. Fix the issue, then run 'bun install --force' there."
 
+run_step "Syncing config-managed standards and skills" bun ./node_modules/.bin/inixiative-config standards \
+  || GAPS="${GAPS}  - config standards/skills not synced — rerun in the worktree: bun ./node_modules/.bin/inixiative-config standards\n"
+
 WT_REAL="$(cd "$WORKTREE_DIR" && pwd -P)"
 DB_PKG_REAL="$(cd "$WORKTREE_DIR/apps/api/node_modules/@template/db" 2>/dev/null && pwd -P || true)"
 case "$DB_PKG_REAL" in
@@ -347,17 +350,17 @@ else
   run_step "Generating Prisma client, prismaMap, and zod schemas" bun run db:generate || true
 fi
 
-run_step "Generating route trees" bun run generate:routes || true
-run_step "Generating OpenAPI spec, SDK, and MSW handlers" bun run generate:sdk || true
+run_step "Generating route trees and icons" bun run generate:frontend || true
+run_step "Generating OpenAPI spec and SDK" bun run generate:sdk || true
 
-require_artifact apps/web/app/routeTree.gen.ts "bun run generate:routes"
-require_artifact apps/admin/app/routeTree.gen.ts "bun run generate:routes"
-require_artifact apps/superadmin/app/routeTree.gen.ts "bun run generate:routes"
+require_artifact apps/web/app/routeTree.gen.ts "bun run generate:frontend"
+require_artifact apps/admin/app/routeTree.gen.ts "bun run generate:frontend"
+require_artifact apps/superadmin/app/routeTree.gen.ts "bun run generate:frontend"
+require_artifact packages/ui/src/lib/icons/bundledIconCollections.gen.ts "bun run generate:frontend"
 require_artifact packages/db/src/generated/client "bun run db:generate"
 require_artifact packages/db/src/generated/prismaMap.gen.ts "bun run db:generate"
 require_artifact packages/db/src/generated/zod "bun run db:generate"
 require_artifact packages/sdk/src/generated/sdk.gen.ts "bun run generate:sdk"
-require_artifact packages/ui/src/test/mocks/handlers.gen.ts "bun run generate:sdk"
 
 FINISHED=1
 echo

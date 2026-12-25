@@ -175,6 +175,28 @@ const bouncerMenuStatus = (
   );
 };
 
+const monitoringMenuStatus = (config: ProjectConfig): MenuItem['status'] => {
+  if (
+    config.monitoring?.configProjectName === config.project.name &&
+    Object.values(config.monitoring.progress).filter(Boolean).length === 18
+  )
+    return 'completed';
+  if (config.monitoring) return 'incomplete';
+  return 'pending';
+};
+
+const menuStatusIcon = (status: MenuItem['status'] | undefined): string => {
+  if (status === 'completed') return '✓';
+  if (status === 'incomplete') return '⋯';
+  return ' ';
+};
+
+const menuStatusColor = (status: MenuItem['status'] | undefined): string | undefined => {
+  if (status === 'completed') return 'green';
+  if (status === 'incomplete') return 'yellow';
+  return undefined;
+};
+
 const DEFAULT_ITEMS: MenuItem[] = [
   { label: '1. Project Configuration', value: 'project-config', status: 'pending' },
   { label: '2. Infisical Setup', value: 'infisical', status: 'pending' },
@@ -250,13 +272,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onSelectTask }) => {
         {
           label: 'Monitoring (OTel + structured logs)',
           value: 'monitoring',
-          status:
-            cfg.monitoring?.configProjectName === cfg.project.name &&
-            Object.values(cfg.monitoring.progress).filter(Boolean).length === 18
-              ? 'completed'
-              : cfg.monitoring
-                ? 'incomplete'
-                : 'pending',
+          status: monitoringMenuStatus(cfg),
         },
         {
           label: 'Settings',
@@ -371,22 +387,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onSelectTask }) => {
   }) => {
     // Find the item to get its status
     const item = items.find((i) => i.label === label);
-    const statusIcon =
-      item?.status === 'completed' ? '✓' : item?.status === 'incomplete' ? '⋯' : ' ';
+    const statusIcon = menuStatusIcon(item?.status);
     const prefix = isSelected ? '❯ ' : '  ';
 
     return (
-      <Text
-        color={
-          isSelected
-            ? 'cyan'
-            : item?.status === 'completed'
-              ? 'green'
-              : item?.status === 'incomplete'
-                ? 'yellow'
-                : undefined
-        }
-      >
+      <Text color={isSelected ? 'cyan' : menuStatusColor(item?.status)}>
         {prefix}
         {statusIcon} {label}
       </Text>

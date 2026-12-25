@@ -4,13 +4,13 @@
  * @partOf primitive:authz
  * @uses none
  */
-import type { RebacSchema as EngineRebacSchema } from '@inixiative/permissions';
-
 export type {
   ActionRule,
+  AdditionalRules,
+  AdmittedActors,
+  AdmittedRecordsOptions,
   RelationCheck,
   ResourcePermission,
   RuleCheck,
+  SchemaMap,
 } from '@inixiative/permissions';
-
-export type RebacSchema = EngineRebacSchema;

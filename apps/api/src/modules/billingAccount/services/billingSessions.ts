@@ -8,7 +8,7 @@ import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
 import { BillingAccountOwnerModel } from '@template/db/generated/client/enums';
 import {
-  billingClientForProviderOrThrow,
+  billingClientForProvider,
   type CreatePortalSessionResult,
   type CreateSetupSessionResult,
 } from '#/lib/billing';
@@ -25,11 +25,11 @@ const ensureExternalCustomerId = async (account: BillingAccount): Promise<string
 
   return withOwnerLock(ownerLockKeyForBillingAccount(account), 'billing', async () => {
     const current = await db.billingAccount.findFirstOrThrow({
-      where: { id: account.id, deletedAt: null },
+      where: { id: account.id },
     });
     if (current.externalCustomerId) return current.externalCustomerId;
 
-    const client = billingClientForProviderOrThrow(current.provider);
+    const client = billingClientForProvider(current.provider);
     const kind =
       current.ownerModel === BillingAccountOwnerModel.Organization ||
       current.ownerModel === BillingAccountOwnerModel.Space
@@ -64,7 +64,7 @@ export const createBillingSetupSession = async (
   await assertBillingOwnerAllowed(account);
 
   const externalCustomerId = await ensureExternalCustomerId(account);
-  const client = billingClientForProviderOrThrow(account.provider);
+  const client = billingClientForProvider(account.provider);
 
   return client.createSetupSession({
     accountId: account.id,
@@ -87,7 +87,7 @@ export const createBillingPortalSession = async (
       message: 'Complete payment setup before opening the billing portal',
     });
   }
-  const client = billingClientForProviderOrThrow(account.provider);
+  const client = billingClientForProvider(account.provider);
   return client.createPortalSession({
     accountId: account.id,
     externalCustomerId: account.externalCustomerId,
@@ -97,7 +97,7 @@ export const createBillingPortalSession = async (
 
 export const syncBillingAccount = async (account: BillingAccount): Promise<BillingAccount> => {
   if (!account.externalCustomerId) return account;
-  const client = billingClientForProviderOrThrow(account.provider);
+  const client = billingClientForProvider(account.provider);
   const state = await client.fetchAccountState({
     accountId: account.id,
     externalCustomerId: account.externalCustomerId,

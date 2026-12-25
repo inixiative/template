@@ -13,7 +13,7 @@ import type {
   OrganizationReadManyWebhookSubscriptionsResponse,
   SpaceReadManyWebhookSubscriptionsResponse,
 } from '@template/sdk';
-import { Button, Page, Table } from '@template/ui/components';
+import { ActionButtonsSkeleton, Button, Page, SkeletonText, Table } from '@template/ui/components';
 import { CreateWebhookModal } from '@template/ui/components/settings/CreateWebhookModal';
 import { createOptimisticListTarget, useOptimisticMutation } from '@template/ui/hooks';
 import { webhookContextQueries } from '@template/ui/lib/webhookContextQueries';
@@ -62,11 +62,13 @@ export const WebhooksPage = () => {
     {
       key: 'url',
       label: 'URL',
+      skeleton: <SkeletonText width="16rem" />,
       render: (item: WebhookSubscription) => <span className="font-medium">{item.url}</span>,
     },
     {
       key: 'model',
       label: 'Model',
+      skeleton: <SkeletonText width="7rem" />,
       render: (item: WebhookSubscription) => (
         <span className="text-muted-foreground">{item.resourceModel}</span>
       ),
@@ -74,6 +76,7 @@ export const WebhooksPage = () => {
     {
       key: 'createdAt',
       label: 'Created',
+      skeleton: <SkeletonText width="5.5rem" />,
       render: (item: WebhookSubscription) => (
         <span className="text-muted-foreground">
           {new Date(item.createdAt).toLocaleDateString()}
@@ -83,11 +86,13 @@ export const WebhooksPage = () => {
     {
       key: 'actions',
       label: '',
+      skeleton: <ActionButtonsSkeleton />,
       render: (item: WebhookSubscription) => (
         <div className="flex justify-end gap-2">
           <Button
             variant="ghost"
             size="sm"
+            aria-label={`Delete ${item.url}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
@@ -100,8 +105,7 @@ export const WebhooksPage = () => {
   const handleCreate = (
     data: Pick<MeCreateWebhookSubscriptionData['body'], 'resourceModel' | 'url'>,
   ) => {
-    createMutation.mutate({ body: data });
-    setIsModalOpen(false);
+    createMutation.mutate({ body: data }, { onSuccess: () => setIsModalOpen(false) });
   };
 
   return (
@@ -115,27 +119,26 @@ export const WebhooksPage = () => {
         </Button>
       }
     >
-      {isLoading ? (
-        <div className="h-40 animate-pulse rounded-xl bg-muted/50" />
-      ) : (
-        <Table
-          columns={columns}
-          data={webhooks}
-          keyExtractor={(item) => item.id}
-          emptyMessage="No webhooks configured yet"
-          empty={{
-            icon: 'lucide:webhook',
-            description:
-              'Webhooks send an HTTP request to your URL whenever a subscribed model changes.',
-            action: { label: 'Create webhook', onClick: () => setIsModalOpen(true) },
-          }}
+      <Table
+        columns={columns}
+        data={webhooks}
+        keyExtractor={(item) => item.id}
+        emptyMessage="No webhooks configured yet"
+        empty={{
+          icon: 'lucide:webhook',
+          description:
+            'Webhooks send an HTTP request to your URL whenever a subscribed model changes.',
+          action: { label: 'Create webhook', onClick: () => setIsModalOpen(true) },
+        }}
+        isLoading={isLoading}
+      />
+      {isModalOpen && (
+        <CreateWebhookModal
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreate}
+          isSaving={createMutation.isPending}
         />
       )}
-      <CreateWebhookModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreate}
-      />
     </Page>
   );
 };

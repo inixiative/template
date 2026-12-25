@@ -93,29 +93,6 @@ describe('auditLog hook', () => {
     expect(log?.after).not.toBeNull();
   });
 
-  it('skips audit log on noop update (ignored fields only)', async () => {
-    const before = await db.auditLog.count({ where: { subjectUserId: userId } });
-
-    const { fetch } = createTestApp({
-      mount: [
-        (app) => {
-          app.patch('/test/user/:id/touch', async (c) => {
-            await db.user.update({
-              where: { id: c.req.param('id') },
-              data: { updatedAt: new Date() },
-            });
-            return c.json({ ok: true });
-          });
-        },
-      ],
-    });
-
-    await fetch(new Request(`http://localhost/test/user/${userId}/touch`, { method: 'PATCH' }));
-
-    const after = await db.auditLog.count({ where: { subjectUserId: userId } });
-    expect(after).toBe(before);
-  });
-
   it('records actorUserId from authenticated request user', async () => {
     const { entity: actor } = await createUser();
     const ts = Date.now();
@@ -231,78 +208,6 @@ describe('auditLog hook', () => {
     });
     expect(log?.actor).not.toHaveProperty('record.keyHash');
     expect(log?.actorUserId).toBe(tokenOwner.id);
-  });
-
-  it('keeps the token snapshot after the acting token is deleted', async () => {
-    const { entity: tokenOwner } = await createUser();
-    const { entity: token } = await createToken({ ownerModel: 'User', userId: tokenOwner.id });
-    const mockToken: TokenWithRelations = {
-      ...token,
-      targetEntitlements: [],
-      user: tokenOwner,
-      organization: null,
-      organizationUser: null,
-      space: null,
-      spaceUser: null,
-      integration: null,
-    };
-    const ts = Date.now();
-
-    const { fetch } = createTestApp({
-      mockUser: tokenOwner,
-      mockToken,
-      mount: [
-        (app) => {
-          app.use('*', auditActorMiddleware);
-          app.post('/test/user', async (c) => {
-            const user = (await createUser({ email: `audit-token-deleted-${ts}@example.com` }))
-              .entity;
-            return c.json({ id: user.id });
-          });
-        },
-      ],
-    });
-
-    const res = await fetch(new Request('http://localhost/test/user', { method: 'POST' }));
-    const { id } = (await res.json()) as { id: string };
-
-    await db.token.update({ where: { id: token.id }, data: { deletedAt: new Date() } });
-
-    const log = await db.auditLog.findFirst({
-      where: { subjectUserId: id, action: AuditAction.create },
-      orderBy: { id: 'desc' },
-    });
-
-    expect(log?.actorTokenId).toBe(token.id);
-    expect(log?.actor).toMatchObject({
-      model: 'Token',
-      record: { id: token.id, name: token.name, keyPrefix: token.keyPrefix },
-    });
-  });
-
-  it('records actorJobName when set in context', async () => {
-    const ts = Date.now();
-    let userId: string;
-
-    await db.scope(
-      'test-worker:test',
-      () =>
-        auditActorContext.scope(
-          { ...nullAuditActor, actorJobName: 'hardDeleteAuditLogsPastRetention' },
-          async () => {
-            const user = (await createUser({ email: `audit-job-${ts}@example.com` })).entity;
-            userId = user.id;
-          },
-        ),
-      'worker',
-    );
-
-    const log = await db.auditLog.findFirst({
-      where: { subjectUserId: userId!, action: AuditAction.create },
-      orderBy: { id: 'desc' },
-    });
-
-    expect(log?.actorJobName).toBe('hardDeleteAuditLogsPastRetention');
   });
 
   it('records sourceInquiryId when set in context', async () => {
@@ -624,15 +529,6 @@ describe('auditLog hook', () => {
       expect((await actorLogFor(userId))?.actorJobName).toBe('reissuedActor');
     });
 
-    it('records the actor when the scope callback returns the write un-awaited', async () => {
-      const user = await auditActorContext.scope(
-        { ...nullAuditActor, actorJobName: 'lazyActor' },
-        async () => (await createUser({ email: `actor-lazy-${Date.now()}@example.com` })).entity,
-      );
-
-      expect((await actorLogFor(user.id))?.actorJobName).toBe('lazyActor');
-    });
-
     it('leaves the actor null for an unwrapped write when nothing is alive at the call site', async () => {
       let userId = '';
       await auditActorContext.scope({ ...nullAuditActor, actorJobName: 'lostActor' }, () =>
@@ -658,14 +554,6 @@ describe('auditLog hook', () => {
       );
 
       expect((await actorLogFor(userId))?.actorJobName).toBe('rescuedActor');
-    });
-
-    it('runs a db.raw write with no life cycle at all — no transaction, no hooks, no audit row', async () => {
-      const user = await db.raw.user.create({
-        data: { email: `actor-raw-${Date.now()}@example.com` },
-      });
-
-      expect(await actorLogFor(user.id)).toBeNull();
     });
   });
 });

@@ -5,7 +5,7 @@
  * @uses primitive:websockets
  */
 import { refetchQueryEvent, WS_CHANNELS } from '@template/shared/ws';
-import { lowerFirst } from 'lodash-es';
+import { lowerFirst } from 'es-toolkit';
 import type { WSHandoff } from '#/appEvents/types';
 import type { CustomerSide } from '#/modules/customerRelationship/lib/customerRelationshipSides';
 import { meChannel } from '#/ws/meChannel';
@@ -19,7 +19,8 @@ const channelOf = ({ customerModel, customerId }: CustomerSide): WSHandoff => {
       message: { data: refetchQueryEvent({ _id }) },
     };
   }
-  const _id = `${lowerFirst(customerModel)}ReadManySegmentMemberships` as const;
+  const _id =
+    `${lowerFirst(customerModel) as Uncapitalize<typeof customerModel>}ReadManySegmentMemberships` as const;
   return {
     kind: 'channels',
     target: { channels: [WS_CHANNELS[_id].name(customerId)] },

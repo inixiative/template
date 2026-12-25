@@ -6,12 +6,14 @@
  */
 
 import type { OpenAPIHono } from '@hono/zod-openapi';
+import { readOwnPath } from '@inixiative/json-rules';
 import {
   type BatchInterpolationReference,
   type BatchInterpolationToken,
   decodePercentEncodedBatchReferences,
   tokenizeBatchInterpolation,
 } from '@template/shared/batchInterpolation';
+import { mapValues } from 'es-toolkit';
 import { isValidPathNotation } from '#/lib/prisma/pathNotation';
 import { assertBatchable } from '#/modules/batch/services/assertBatchable';
 import type { BatchRequest } from '#/modules/batch/services/strategies/types';
@@ -20,27 +22,6 @@ import type { AppEnv } from '#/types/appEnv';
 type InterpolationContext = {
   results: unknown[][];
   currentRound?: number;
-};
-
-const FORBIDDEN_KEYS = ['__proto__', 'constructor', 'prototype'];
-
-const navigateFieldPath = (value: unknown, path: string): unknown => {
-  const parts = path.split('.');
-  let result = value;
-  for (const part of parts) {
-    if (FORBIDDEN_KEYS.includes(part)) {
-      throw new Error(`Forbidden field access: ${part}`);
-    }
-    if (result === null || result === undefined) {
-      return undefined;
-    }
-    const container: Record<string, unknown> = Object(result);
-    if (!Object.hasOwn(container, part)) {
-      return undefined;
-    }
-    result = container[part];
-  }
-  return result;
 };
 
 const referenceValue = (
@@ -77,7 +58,7 @@ const referenceValue = (
     throw new Error(`Request ${request} in round ${round} has no result in ${raw}`);
   }
 
-  const result = navigateFieldPath(context.results[round][request], fieldPath);
+  const result = readOwnPath(context.results[round][request], fieldPath);
 
   if (result === undefined) {
     throw new Error(
@@ -93,22 +74,31 @@ const referenceString = (
   context: InterpolationContext,
 ): string => String(referenceValue(reference, context));
 
+type TokenEncoders = {
+  encodeText?: (text: string) => string;
+  encodeResolved?: (resolved: string) => string;
+};
+
+const unchanged = (value: string) => value;
+
 const renderTokens = (
   tokens: BatchInterpolationToken[],
   context: InterpolationContext,
-  encodeResolved: (resolved: string) => string = (resolved) => resolved,
+  { encodeText = unchanged, encodeResolved = unchanged }: TokenEncoders = {},
 ): string =>
   tokens
     .map((token) =>
-      token.kind === 'text' ? token.value : encodeResolved(referenceString(token, context)),
+      token.kind === 'text'
+        ? encodeText(token.value)
+        : encodeResolved(referenceString(token, context)),
     )
     .join('');
 
 const interpolateString = (
   value: string,
   context: InterpolationContext,
-  encodeResolved?: (resolved: string) => string,
-): string => renderTokens(tokenizeBatchInterpolation(value), context, encodeResolved);
+  encoders?: TokenEncoders,
+): string => renderTokens(tokenizeBatchInterpolation(value), context, encoders);
 
 const DOT_SEGMENTS = ['.', '..'];
 
@@ -118,16 +108,20 @@ const encodeResolvedPathValue = (resolved: string): string => {
   return encodeURIComponent(resolved);
 };
 
+// why: escaped brackets come back from the tokenizer as raw text, and the URL parser reads a raw backslash before them as '/'.
+const encodeEscapedBracketsInPathText = (text: string): string =>
+  text.replace(/\\*(?:<<|>>)/g, (run) => encodeURIComponent(run));
+
 const interpolatePath = (path: string, context: InterpolationContext): string =>
-  interpolateString(decodePercentEncodedBatchReferences(path), context, encodeResolvedPathValue);
+  interpolateString(decodePercentEncodedBatchReferences(path), context, {
+    encodeText: encodeEscapedBracketsInPathText,
+    encodeResolved: encodeResolvedPathValue,
+  });
 
 const interpolateHeaders = (
   headers: Record<string, string>,
   context: InterpolationContext,
-): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => [key, interpolateString(value, context)]),
-  );
+): Record<string, string> => mapValues(headers, (value) => interpolateString(value, context));
 
 export const interpolateValue = (value: unknown, context: InterpolationContext): unknown => {
   if (typeof value === 'string') {
@@ -143,11 +137,7 @@ export const interpolateValue = (value: unknown, context: InterpolationContext):
   }
 
   if (value !== null && typeof value === 'object') {
-    const result: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value)) {
-      result[key] = interpolateValue(val, context);
-    }
-    return result;
+    return mapValues(value as Record<string, unknown>, (val) => interpolateValue(val, context));
   }
 
   return value;

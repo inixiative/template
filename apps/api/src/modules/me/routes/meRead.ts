@@ -6,8 +6,8 @@
  */
 import { z } from '@hono/zod-openapi';
 import { OrganizationScalarSchema, SpaceScalarSchema } from '@template/db';
+import { TWO_FACTOR_ACTIONS } from '@template/shared/auth/twoFactor';
 import { readRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 import { organizationUserReadResponseSchema } from '#/modules/organizationUser/schemas/organizationUserSchemas';
@@ -19,11 +19,12 @@ const responseSchema = userResponseSchema.extend({
   spaceUsers: z.array(spaceUserReadResponseSchema),
   organizations: z.array(OrganizationScalarSchema),
   spaces: z.array(SpaceScalarSchema),
+  twoFactorAction: z.enum(TWO_FACTOR_ACTIONS).nullable(),
 });
 
 export const meReadRoute = readRoute({
   model: Modules.me,
-  middleware: [validatePermission('read')],
+  permission: 'read',
   skipId: true,
   responseSchema,
   tags: [OpenApiTags.me, OpenApiTags.user],

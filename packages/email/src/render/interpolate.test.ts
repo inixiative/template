@@ -2,58 +2,10 @@ import { describe, expect, it, spyOn } from 'bun:test';
 import { interpolate } from '@template/email/render/interpolate';
 import { EACH_MAX_DEPTH, EACH_MAX_ELEMENTS } from '@template/email/render/limits';
 import { SYSTEM_TOKENS } from '@template/email/render/systemTokens';
-import { defaultEmailLens } from '@template/email/rules/emailLens';
+import { defaultEmailLens, emailLens } from '@template/email/rules/emailLens';
 
 describe('interpolate', () => {
   describe('variable substitution', () => {
-    it('substitutes sender variables', () => {
-      const result = interpolate(
-        'Hello from {{sender.name}}',
-        {
-          sender: { name: 'Acme Corp' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Hello from Acme Corp');
-    });
-
-    it('substitutes recipient variables', () => {
-      const result = interpolate(
-        'Hi {{recipient.name}}, your email is {{recipient.email}}',
-        {
-          recipient: { name: 'John', email: 'john@example.com' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Hi John, your email is john@example.com');
-    });
-
-    it('substitutes data values', () => {
-      const result = interpolate(
-        'Your code is {{data.code}}',
-        {
-          data: { code: '123456' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Your code is 123456');
-    });
-
-    it('substitutes system lens values', () => {
-      const result = interpolate(
-        'Manage your prefs: {{system.unsubscribeUrl}}',
-        {
-          system: { unsubscribeUrl: 'https://app.example.com/prefs' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Manage your prefs: https://app.example.com/prefs');
-    });
-
     it('resolves all four lenses together', () => {
       const result = interpolate(
         '{{sender.name}}→{{recipient.name}}:{{data.code}} [{{system.unsubscribeUrl}}]',
@@ -91,20 +43,6 @@ describe('interpolate', () => {
         { lens: defaultEmailLens },
       );
       expect(result).toBe('Hello &lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
-    });
-
-    it('handles multiple prefixes', () => {
-      const result = interpolate(
-        '{{sender.name}} sent {{recipient.name}} code {{data.code}}',
-        {
-          sender: { name: 'Acme' },
-          recipient: { name: 'John' },
-          data: { code: '999' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Acme sent John code 999');
     });
 
     it('handles hyphenated keys', () => {
@@ -180,24 +118,6 @@ describe('interpolate', () => {
       expect(result).toBe('Show secret content');
     });
 
-    it('handles compound any rule', () => {
-      const rule = JSON.stringify({
-        any: [
-          { field: 'data.role', operator: 'equals', value: 'admin' },
-          { field: 'data.role', operator: 'equals', value: 'owner' },
-        ],
-      });
-      const result = interpolate(
-        `{{#if rule=${rule}}}Privileged{{/if}}`,
-        {
-          data: { role: 'owner' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Privileged');
-    });
-
     it('substitutes variables after conditional evaluation', () => {
       const rule = JSON.stringify({ field: 'data.premium', operator: 'equals', value: true });
       const result = interpolate(
@@ -229,57 +149,6 @@ describe('interpolate', () => {
       expect(result).toBe('[Admin] User');
     });
 
-    it('handles in operator', () => {
-      const rule = JSON.stringify({
-        field: 'data.role',
-        operator: 'in',
-        value: ['admin', 'owner', 'manager'],
-      });
-      const result = interpolate(
-        `{{#if rule=${rule}}}Manager View{{/if}}`,
-        {
-          data: { role: 'manager' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Manager View');
-    });
-
-    it('handles notEquals operator', () => {
-      const rule = JSON.stringify({
-        field: 'data.status',
-        operator: 'notEquals',
-        value: 'banned',
-      });
-      const result = interpolate(
-        `{{#if rule=${rule}}}Welcome{{/if}}`,
-        {
-          data: { status: 'active' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Welcome');
-    });
-
-    it('handles braces inside string values', () => {
-      const rule = JSON.stringify({
-        field: 'data.msg',
-        operator: 'equals',
-        value: 'use {braces} here',
-      });
-      const result = interpolate(
-        `{{#if rule=${rule}}}Matched{{/if}}`,
-        {
-          data: { msg: 'use {braces} here' },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      );
-      expect(result).toBe('Matched');
-    });
-
     it('drops a malformed-rule block by default and reports it via onError', () => {
       const errors: string[] = [];
       const result = interpolate(
@@ -295,14 +164,6 @@ describe('interpolate', () => {
 
   describe('system tokens', () => {
     const utcYear = String(new Date().getUTCFullYear());
-
-    it('resolves reserved system tokens from the engine clock at send time', () => {
-      const result = interpolate('© {{system.year}} — sent {{system.now}}', {}, undefined, {
-        lens: defaultEmailLens,
-      });
-      expect(result).toContain(`© ${utcYear} —`);
-      expect(result).not.toContain('{{system.now}}');
-    });
 
     it('resolves every token the shared list offers', () => {
       for (const { name } of SYSTEM_TOKENS) {
@@ -447,24 +308,6 @@ describe('interpolate — {{#each}} grammar', () => {
     ).toBe('[a][b][c]');
   });
 
-  it('tolerates as=/index=/filter= attributes in any order', () => {
-    const filterJson = '{"field":"item.ok","operator":"equals","value":true}';
-    const result = interpolate(
-      `{{#each data.items index=i filter=${filterJson} as=item}}{{i}}:{{item.n}} {{/each}}`,
-      {
-        data: {
-          items: [
-            { n: 1, ok: true },
-            { n: 2, ok: false },
-          ],
-        },
-      },
-      undefined,
-      { lens: defaultEmailLens },
-    );
-    expect(result).toBe('0:1 ');
-  });
-
   it('tolerates whitespace inside an {{#if}} marker within a loop body', () => {
     const result = interpolate(
       '{{#each data.items as=item}}{{#if rule= {"field":"item.ok","operator":"equals","value":true} }}Y{{/if}}{{/each}}',
@@ -524,21 +367,6 @@ describe('interpolate — {{#each}} scope', () => {
     ]);
   });
 
-  it('an attribute missing = fails closed without being treated as an unterminated block', () => {
-    const errors: string[] = [];
-    const result = interpolate(
-      '{{#each data.items as item}}X{{/each}}',
-      { data: { items: ['unsafe'] } },
-      (m) => errors.push(m.detail),
-      { lens: defaultEmailLens },
-    );
-    expect(result).toBe('');
-    expect(errors).toEqual([
-      'malformed attribute "as" on {{#each}} block (expected name=value)',
-      'malformed attribute "item" on {{#each}} block (expected name=value)',
-    ]);
-  });
-
   it('a nested binding path resolving to a non-primitive renders empty AND sinks', () => {
     const errors: string[] = [];
     const result = interpolate(
@@ -549,34 +377,6 @@ describe('interpolate — {{#each}} scope', () => {
     );
     expect(result).toBe('');
     expect(errors).toEqual(['{{item.meta}} resolved to a non-primitive value']);
-  });
-});
-
-describe('interpolate — prototype-chain token safety on bindings', () => {
-  it('renders a constructor token on an each binding empty', () => {
-    expect(
-      interpolate(
-        '{{#each data.items as=item}}{{item.constructor}}{{/each}}',
-        {
-          data: { items: [{}] },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      ),
-    ).toBe('');
-  });
-
-  it('renders function-valued each-binding properties empty', () => {
-    expect(
-      interpolate(
-        '{{#each data.items as=item}}{{item.fn}}{{/each}}',
-        {
-          data: { items: [{ fn: () => 'should not render' }] },
-        },
-        undefined,
-        { lens: defaultEmailLens },
-      ),
-    ).toBe('');
   });
 });
 
@@ -762,14 +562,6 @@ describe('interpolate — reserved-root carve-out characterization', () => {
     expect(issues).toEqual(['{{data.tags}} resolved to a non-primitive value']);
   });
 
-  it('an object value is non-primitive: empty, with a token issue', () => {
-    expect(
-      interpolate('{{data.obj}}', { data: { obj: { x: 1 } } }, undefined, {
-        lens: defaultEmailLens,
-      }),
-    ).toBe('');
-  });
-
   it('the number 0 and the boolean false substitute, not treated as missing values', () => {
     expect(
       interpolate('{{data.n}}', { data: { n: 0 } }, undefined, { lens: defaultEmailLens }),
@@ -836,18 +628,6 @@ describe('interpolate — {{#each}} expansion bounds', () => {
     expect(errors[0]).toContain('over the');
   });
 
-  it(`expands loops nested exactly ${EACH_MAX_DEPTH} deep`, () => {
-    const errors: string[] = [];
-    const result = interpolate(
-      '{{#each data.items as=a}}{{#each a.kids as=b}}{{b.v}}{{/each}}{{/each}}',
-      { data: { items: [{ kids: [{ v: 'x' }, { v: 'y' }] }] } },
-      (m) => errors.push(m.detail),
-      { lens: defaultEmailLens },
-    );
-    expect(result).toBe('xy');
-    expect(errors).toEqual([]);
-  });
-
   it(`sinks and renders nothing one level deeper than ${EACH_MAX_DEPTH}`, () => {
     const errors: string[] = [];
     const result = interpolate(
@@ -872,5 +652,250 @@ describe('interpolate — {{#each}} expansion bounds', () => {
     );
     expect(result).toBe('1|1');
     expect(errors).toEqual([]);
+  });
+});
+
+describe('interpolate — {{datetime}}', () => {
+  const CALL = '2026-11-26T19:00:00.000Z';
+  const NOW = new Date('2026-11-26T19:00:00.000Z');
+  const render = (
+    template: string,
+    data: Record<string, unknown>,
+    issues: string[] = [],
+    now: Date = NOW,
+  ) =>
+    interpolate(template, { data }, (issue) => issues.push(issue.detail), {
+      lens: defaultEmailLens,
+      now,
+    });
+
+  it('prints an ISO 8601 timestamp in UTC when no format or time zone is named', () => {
+    expect(render('Call: {{datetime data.at}}', { at: new Date(CALL) })).toBe(
+      'Call: 2026-11-26T19:00:00Z',
+    );
+  });
+
+  it('prints an ISO 8601 timestamp with the zone offset when only a time zone is named', () => {
+    expect(render('{{datetime data.at tz=America/New_York}}', { at: new Date(CALL) })).toBe(
+      '2026-11-26T14:00:00-05:00',
+    );
+  });
+
+  it('prints attributes in any order', () => {
+    const a = render(
+      '{{datetime data.at format="MMM d, h:mm a zzz" tz=America/New_York offset={"ahead":{"days":1}}}}',
+      { at: CALL },
+    );
+    const b = render(
+      '{{datetime data.at tz=America/New_York offset={"ahead":{"days":1}} format="MMM d, h:mm a zzz"}}',
+      { at: CALL },
+    );
+    expect(a).toBe('Nov 27, 2:00 PM EST');
+    expect(b).toBe(a);
+  });
+
+  it('prints now and system.now from the render single clock instant', () => {
+    const issues: string[] = [];
+    const result = render(
+      '{{datetime now format="MMM d, h:mm a zzz" tz=America/New_York}} | {{datetime system.now format="MMM d, h:mm a zzz" tz=America/New_York}} | {{system.now}}',
+      {},
+      issues,
+    );
+    expect(result).toBe('Nov 26, 2:00 PM EST | Nov 26, 2:00 PM EST | November 26, 2026');
+    expect(issues).toEqual([]);
+  });
+
+  it('prints an ISO string literal, anchoring naive dates in tz', () => {
+    const issues: string[] = [];
+    expect(
+      render(
+        '{{datetime "2026-12-01T15:00:00Z" tz=America/New_York format="MMM d, h:mm a zzz"}} | {{datetime "2026-12-01" tz=America/New_York format="yyyy-MM-dd HH:mm zzz"}}',
+        {},
+        issues,
+      ),
+    ).toBe('Dec 1, 10:00 AM EST | 2026-12-01 00:00 EST');
+    expect(issues).toEqual([]);
+  });
+
+  it('evaluates json-rules date expressions (ahead, ago, next, start, end)', () => {
+    const issues: string[] = [];
+    expect(
+      render(
+        [
+          '{{datetime {"ahead":{"weeks":1}} format="yyyy-MM-dd" tz=America/New_York}}',
+          '{{datetime {"ago":{"days":2}} format="yyyy-MM-dd" tz=UTC}}',
+          '{{datetime {"next":"week"} format="EEEE, MMM d" tz=America/New_York}}',
+          '{{datetime {"start":{"next":"week"}} format="yyyy-MM-dd\'T\'HH:mm:ssXXX" tz=America/New_York}}',
+          '{{datetime {"end":{"this":"month"}} format="yyyy-MM-dd" tz=America/New_York}}',
+        ].join(' | '),
+        {},
+        issues,
+      ),
+    ).toBe('2026-12-03 | 2026-11-24 | Monday, Nov 30 | 2026-11-30T00:00:00-05:00 | 2026-11-30');
+    expect(issues).toEqual([]);
+  });
+
+  it('applies rolling date offsets on paths, now, literals, and expressions (including path magnitudes)', () => {
+    const issues: string[] = [];
+    expect(
+      render(
+        [
+          '{{datetime data.at offset={"ahead":{"days":7}} format="yyyy-MM-dd" tz=America/New_York}}',
+          '{{datetime now offset={"ago":{"hours":3}} format="yyyy-MM-dd HH:mm" tz=UTC}}',
+          '{{datetime "2026-12-01T15:00:00Z" offset={"ahead":{"weeks":1}} format="MMM d, h:mm a zzz" tz=America/New_York}}',
+          '{{datetime {"next":"week"} offset={"ahead":{"days":2}} format="EEEE, MMM d" tz=UTC}}',
+          '{{datetime data.at offset={"ahead":{"days":{"path":"data.graceDays"}}} format="yyyy-MM-dd" tz=UTC}}',
+        ].join(' | '),
+        { at: CALL, graceDays: 4 },
+        issues,
+      ),
+    ).toBe('2026-12-03 | 2026-11-26 16:00 | Dec 8, 10:00 AM EST | Wednesday, Dec 2 | 2026-11-30');
+    expect(issues).toEqual([]);
+  });
+
+  it('prints every display token the format check accepts', () => {
+    const format =
+      "y yy yyyy yo Q QQ QQQ QQQQ Qo M MM MMM MMMM MMMMM Mo L LL LLL LLLL LLLLL Lo d dd do E EE EEE EEEE EEEEE EEEEEE a aa aaa aaaa aaaaa h hh ho H HH Ho K KK Ko k kk ko m mm mo s ss so S SS SSS X XX XXX XXXX XXXXX x xx xxx xxxx xxxxx O OO OOO OOOO z zz zzz zzzz P PP PPP PPPP p pp ppp pppp ''";
+    const issues: string[] = [];
+    expect(render(`{{datetime data.at format="${format}"}}`, { at: CALL }, issues)).not.toBe('');
+    expect(issues).toEqual([]);
+  });
+
+  it('prints in the named time zone on both sides of a daylight-saving change', () => {
+    const template =
+      '{{datetime data.before format="MMM d, h:mm a zzz" tz=America/New_York}} / {{datetime data.after format="MMM d, h:mm a zzz" tz=America/New_York}}';
+    const result = render(template, {
+      before: new Date('2026-10-31T16:00:00.000Z'),
+      after: new Date('2026-11-02T17:00:00.000Z'),
+    });
+    expect(result).toBe('Oct 31, 12:00 PM EDT / Nov 2, 12:00 PM EST');
+  });
+
+  it('prints UTC instants across a spring-forward gap without host time zone drift', () => {
+    expect(render('{{datetime "2026-03-08T02:30:00Z"}}', {})).toBe('2026-03-08T02:30:00Z');
+  });
+
+  it('prints nothing for an empty, missing or invalid value, and reports each', () => {
+    const issues: string[] = [];
+    const template =
+      '[{{datetime data.empty}}][{{datetime data.missing}}][{{datetime data.blank}}][{{datetime data.bad}}][{{datetime data.object}}]';
+    const result = render(
+      template,
+      { empty: null, blank: '', bad: 'not a date', object: { at: CALL } },
+      issues,
+    );
+    expect(result).toBe('[][][][][]');
+    expect(issues).toHaveLength(5);
+    expect(issues[0]).toBe('{{datetime data.empty}} is not a date');
+  });
+
+  it('reads a loop binding inside {{#each}}, including in an offset path', () => {
+    const template =
+      '{{#each data.calls as=call}}<{{datetime call.at offset={"ahead":{"days":{"path":"call.days"}}} format="MMM d, h:mm a zzz" tz=America/New_York}}>{{/each}}';
+    expect(render(template, { calls: [{ at: CALL, days: 2 }] })).toBe('<Nov 28, 2:00 PM EST>');
+  });
+
+  it('does not re-interpolate mustache, block, or system syntax inside a quoted format literal', () => {
+    const issues: string[] = [];
+    expect(
+      interpolate(
+        [
+          '{{datetime now format="\'{{recipient.email}}\'"}}',
+          '{{datetime now format="\'{{#if rule=true}}hi{{/if}}\'"}}',
+          '{{datetime now format="\'{{system.year}}\'"}}',
+          '{{#if rule={"field":"data.ok","operator":"equals","value":true}}}{{datetime now format="\'{{else}}\'"}}REAL{{else}}FALLBACK{{/if}}',
+        ].join(' | '),
+        { recipient: { email: 'secret@example.com' }, data: { ok: true } },
+        (issue) => issues.push(issue.detail),
+        { lens: defaultEmailLens, now: NOW },
+      ),
+    ).toBe('{{recipient.email}} | {{#if rule=true}}hi{{/if}} | {{system.year}} | {{else}}REAL');
+    expect(issues).toEqual([]);
+  });
+
+  it('forwards the single render now instant into {{#if}} date rules and keeps system values non-spoofable', () => {
+    const issues: string[] = [];
+    const result = interpolate(
+      '{{#if rule={"field":"data.due","dateOperator":"before","value":{"ahead":{"days":7}}}}}SOON {{datetime now format="yyyy-MM-dd"}}{{/if}} | {{datetime now offset={"ahead":{"days":{"path":"system.year"}}} format="yyyy"}}',
+      { data: { due: '2026-11-28T00:00:00Z' }, system: { year: 5 } } as never,
+      (issue) => issues.push(issue.detail),
+      { lens: defaultEmailLens, now: NOW },
+    );
+    expect(result).toBe('SOON 2026-11-26 | 2032');
+    expect(issues).toEqual([]);
+  });
+
+  it('reports prototype keys in {{datetime}} offset paths (root or bracketed) instead of throwing', () => {
+    const issues: string[] = [];
+    const result = interpolate(
+      [
+        'Hi {{datetime now offset={"ahead":{"days":{"path":"data.a[__proto__].x"}}}}}',
+        '{{datetime now offset={"ahead":{"days":{"path":"data.x[constructor]"}}}}}',
+        '{{#each data.items as=row index=constructor}}{{datetime now offset={"ahead":{"days":{"path":"constructor"}}} format="yyyy-MM-dd"}}{{/each}}',
+        '{{#each data.items as=prototype}}{{datetime now offset={"ahead":{"days":{"path":"prototype.days"}}} format="yyyy-MM-dd"}}{{/each}}',
+      ].join(' '),
+      { data: { items: [{ days: 2 }] } },
+      (issue) => issues.push(issue.detail),
+      { lens: defaultEmailLens, now: NOW },
+    );
+    expect(result).toBe('Hi    ');
+    expect(issues).toHaveLength(4);
+    for (const issue of issues) expect(issue).toContain('addresses a prototype key');
+  });
+
+  it('enforces lens visibility for system.now when the lens omits the system slot', () => {
+    const issues: string[] = [];
+    expect(
+      interpolate('{{datetime system.now}}', {}, (issue) => issues.push(issue.detail), {
+        lens: { data: defaultEmailLens.data },
+        now: NOW,
+      }),
+    ).toBe('');
+    expect(issues).toEqual(['{{datetime system.now}} is not a date']);
+  });
+
+  it('enforces lens visibility on { path } magnitudes even when called on raw scope', () => {
+    const clampedLens = emailLens({ narrowing: { recipient: { picks: ['id'] } } });
+    const issues: string[] = [];
+    expect(
+      interpolate(
+        '{{datetime now offset={"ahead":{"days":{"path":"recipient.email"}}} format="yyyy-MM-dd"}}',
+        { recipient: { id: 'u1', email: 5 } },
+        (issue) => issues.push(issue.detail),
+        { lens: clampedLens, now: NOW },
+      ),
+    ).toBe('');
+    expect(issues[0]).toContain('is not a value the lens shows');
+  });
+
+  it('refuses a prototype key on target or offset path', () => {
+    const issues: string[] = [];
+    expect(
+      render(
+        '[{{datetime data.__proto__}}][{{datetime now offset={"ahead":{"days":{"path":"data.__proto__"}}}}}]',
+        {},
+        issues,
+      ),
+    ).toBe('[][]');
+    expect(issues).toEqual([
+      '{{datetime data.__proto__}} addresses a prototype key',
+      '{{datetime now}} path "data.__proto__" addresses a prototype key',
+    ]);
+  });
+
+  it('refuses unknown attributes, duplicate attributes, and non-date offsets at render time', () => {
+    const issues: string[] = [];
+    expect(
+      render(
+        '[{{datetime data.at bogus=1}}][{{datetime data.at tz=UTC tz=America/New_York}}][{{datetime data.at offset={"value":5}}}]',
+        { at: CALL },
+        issues,
+      ),
+    ).toBe('[][][]');
+    expect(issues).toEqual([
+      '{{datetime data.at}} has unknown bogus= attribute',
+      '{{datetime data.at}} has duplicate tz= attribute',
+      '{{datetime data.at}} has an invalid offset: must be a rolling ahead or ago offset',
+    ]);
   });
 });

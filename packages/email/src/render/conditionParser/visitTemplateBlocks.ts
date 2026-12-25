@@ -7,19 +7,25 @@
 
 import { EACH, IF } from '@template/email/render/conditionParser/grammar';
 import { isUsableLoopBindingName } from '@template/email/render/conditionParser/isUsableLoopBindingName';
+import { nextTemplateBlockAt } from '@template/email/render/conditionParser/nextTemplateBlockAt';
 import { parseEachBlock } from '@template/email/render/conditionParser/parseEachBlock';
 import { parseIfBlock } from '@template/email/render/conditionParser/parseIfBlock';
 import type { Branch, EachBlock, IfBlock } from '@template/email/render/conditionParser/types';
 import { type BindingChain, resolveBindingPath } from '@template/email/rules/resolveBindingPath';
 
-export type TemplateBlockScope<S> = { bindings: BindingChain; state: S };
+export type TemplateBlockScope<S> = { bindings: BindingChain; state: S; offset?: number };
 
-export type TemplateBlockPosition = { blockIndex: number; openIdx: number };
+export type TemplateBlockPosition = {
+  blockIndex: number;
+  openIdx: number;
+  from: number;
+  to: number;
+};
 
 export type TemplateLoop = { iterated: string | undefined; bindings: BindingChain };
 
 export type TemplateBlockVisitor<S> = {
-  text?: (text: string, scope: TemplateBlockScope<S>) => void;
+  text?: (text: string, scope: TemplateBlockScope<S>, from: number) => void;
   unterminated?: (
     kind: 'if' | 'each',
     position: TemplateBlockPosition,
@@ -45,30 +51,34 @@ export const visitTemplateBlocks = <S = undefined>(
   visitor: TemplateBlockVisitor<S>,
   scope: TemplateBlockScope<S> = { bindings: new Map(), state: undefined as S },
 ): void => {
+  const offset = scope.offset ?? 0;
   let i = 0;
   let blockIndex = 0;
   while (i < content.length) {
-    const ifIdx = content.indexOf(IF, i);
-    const eachIdx = content.indexOf(EACH, i);
-    if (ifIdx === -1 && eachIdx === -1) break;
-    const kind: 'if' | 'each' = eachIdx === -1 || (ifIdx !== -1 && ifIdx < eachIdx) ? 'if' : 'each';
-    const openIdx = kind === 'if' ? ifIdx : eachIdx;
-    const position: TemplateBlockPosition = { blockIndex, openIdx };
+    const nextBlock = nextTemplateBlockAt(content, i);
+    if (!nextBlock) break;
+    const { kind, openIdx } = nextBlock;
+    const openPosition = { blockIndex, openIdx, from: offset + openIdx, to: offset + openIdx };
     blockIndex++;
 
-    visitor.text?.(content.slice(i, openIdx), scope);
+    visitor.text?.(content.slice(i, openIdx), scope, offset + i);
 
     if (kind === 'if') {
       const block = parseIfBlock(content, openIdx);
       if (!block) {
-        visitor.unterminated?.('if', position, scope);
+        visitor.unterminated?.('if', openPosition, scope);
         i = openIdx + IF.length;
         continue;
       }
+      const position: TemplateBlockPosition = { ...openPosition, to: offset + block.end };
       visitor.ifBlock?.(block, position, scope);
       block.branches.forEach((branch, branchIndex) => {
         const state = visitor.branch?.(branch, branchIndex, position, scope) ?? scope.state;
-        visitTemplateBlocks(branch.body, visitor, { bindings: scope.bindings, state });
+        visitTemplateBlocks(branch.body, visitor, {
+          bindings: scope.bindings,
+          state,
+          offset: offset + branch.bodyStart,
+        });
       });
       i = block.end;
       continue;
@@ -76,18 +86,19 @@ export const visitTemplateBlocks = <S = undefined>(
 
     const block = parseEachBlock(content, openIdx);
     if (!block) {
-      visitor.unterminated?.('each', position, scope);
+      visitor.unterminated?.('each', openPosition, scope);
       i = openIdx + EACH.length;
       continue;
     }
+    const position: TemplateBlockPosition = { ...openPosition, to: offset + block.end };
     const iterated = resolveBindingPath(block.path, scope.bindings);
     const bindings: BindingChain = new Map(scope.bindings);
     if (isUsableLoopBindingName(block.as)) bindings.set(block.as, iterated);
     if (isUsableLoopBindingName(block.index)) bindings.set(block.index, undefined);
     const state = visitor.loop?.(block, { iterated, bindings }, position, scope) ?? scope.state;
-    visitTemplateBlocks(block.body, visitor, { bindings, state });
+    visitTemplateBlocks(block.body, visitor, { bindings, state, offset: offset + block.bodyStart });
     i = block.end;
   }
 
-  visitor.text?.(content.slice(i), scope);
+  visitor.text?.(content.slice(i), scope, offset + i);
 };

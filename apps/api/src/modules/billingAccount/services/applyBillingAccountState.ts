@@ -17,6 +17,17 @@ export type ApplyBillingAccountStateOptions = {
   resolveState?: (current: BillingAccount) => Promise<NormalizedAccountState>;
 };
 
+const paymentMethodColumns = (paymentMethod: NormalizedAccountState['paymentMethod']) => {
+  if (paymentMethod === undefined) return {};
+  return {
+    paymentMethodType: paymentMethod?.type ?? null,
+    paymentMethodBrand: paymentMethod?.brand ?? null,
+    paymentMethodLast4: paymentMethod?.last4 ?? null,
+    paymentMethodExpMonth: paymentMethod?.expMonth ?? null,
+    paymentMethodExpYear: paymentMethod?.expYear ?? null,
+  };
+};
+
 export const applyBillingAccountState = async (
   account: BillingAccount,
   state: NormalizedAccountState,
@@ -26,7 +37,7 @@ export const applyBillingAccountState = async (
 
   return withOwnerLock(lockKey, 'billing', async () => {
     const preRead = await db.billingAccount.findFirst({
-      where: { id: account.id, deletedAt: null },
+      where: { id: account.id },
     });
     if (!preRead) return account;
 
@@ -56,28 +67,9 @@ export const applyBillingAccountState = async (
 
     return db.txn(async () => {
       const current = await db.billingAccount.findFirst({
-        where: { id: account.id, deletedAt: null },
+        where: { id: account.id },
       });
       if (!current) return account;
-
-      const paymentMethodPatch =
-        effectiveState.paymentMethod === undefined
-          ? {}
-          : effectiveState.paymentMethod === null
-            ? {
-                paymentMethodType: null,
-                paymentMethodBrand: null,
-                paymentMethodLast4: null,
-                paymentMethodExpMonth: null,
-                paymentMethodExpYear: null,
-              }
-            : {
-                paymentMethodType: effectiveState.paymentMethod.type,
-                paymentMethodBrand: effectiveState.paymentMethod.brand,
-                paymentMethodLast4: effectiveState.paymentMethod.last4,
-                paymentMethodExpMonth: effectiveState.paymentMethod.expMonth,
-                paymentMethodExpYear: effectiveState.paymentMethod.expYear,
-              };
 
       const updated = await db.billingAccount.update({
         where: { id: current.id },
@@ -88,7 +80,7 @@ export const applyBillingAccountState = async (
           currentPeriodStart: effectiveState.currentPeriodStart,
           currentPeriodEnd: effectiveState.currentPeriodEnd,
           cancelAtPeriodEnd: effectiveState.cancelAtPeriodEnd,
-          ...paymentMethodPatch,
+          ...paymentMethodColumns(effectiveState.paymentMethod),
           lastSyncedAt: new Date(),
         },
       });

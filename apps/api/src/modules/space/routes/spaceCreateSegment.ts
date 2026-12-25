@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:segment
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
 import {
   SEGMENT_CREATE_IMMUTABLE_FIELDS,
@@ -18,6 +17,6 @@ export const spaceCreateSegmentRoute = createRoute({
   submodel: Modules.segment,
   bodySchema: segmentCreateBodySchema,
   responseSchema: segmentReadResponseSchema,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   sanitizeKeys: SEGMENT_CREATE_IMMUTABLE_FIELDS,
 });

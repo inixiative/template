@@ -4,10 +4,16 @@
  * @partOf primitive:requestContext
  * @uses none
  */
-import type { Context } from 'hono';
 
-// The edge proxy appends the peer address on the RIGHT of x-forwarded-for; bump only if another trusted proxy is chained in front.
-const TRUSTED_PROXY_HOPS = 1;
+import { isIP } from 'node:net';
+import type { Context } from 'hono';
+import '#/config/env';
+
+// When set (e.g. x-real-ip on Railway, fly-client-ip on Fly, cf-connecting-ip on Cloudflare),
+// the edge sets a single peer address in this header; never fall back to a forwarded chain.
+export const clientIpHeader = (): string | undefined => process.env.CLIENT_IP_HEADER;
+
+const trustedProxyHops = (): number => process.env.TRUSTED_PROXY_HOPS ?? 1;
 
 // A client owns its whole IPv6 /64, so keying on the /128 lets it rotate identities for free.
 const toBucketAddress = (ip: string): string => {
@@ -33,16 +39,30 @@ const toBucketAddress = (ip: string): string => {
     .join(':');
 };
 
-// x-forwarded-for[0] is client-supplied: trusting it lets any caller mint a fresh identity per request and bypass IP-keyed limits.
-export const trustedClientAddress = (c: Context): string | null => {
-  const forwarded = c.req.header('x-forwarded-for');
-  const hops = forwarded
+const headerHops = (c: Context, name: string): string[] | undefined =>
+  c.req
+    .header(name)
     ?.split(',')
     .map((hop) => hop.trim())
     .filter(Boolean);
 
-  const trusted = hops?.length ? hops[Math.max(0, hops.length - TRUSTED_PROXY_HOPS)] : undefined;
-  return trusted ?? c.req.header('x-real-ip')?.trim() ?? null;
+// x-forwarded-for[0] is client-supplied: trusting it lets any caller mint a fresh identity per request and bypass IP-keyed limits.
+export const trustedClientAddress = (c: Context): string | null => {
+  const header = clientIpHeader();
+  if (header) {
+    const hops = headerHops(c, header);
+    const address = hops?.length === 1 ? hops[0] : undefined;
+    return address && isIP(address) ? address : null;
+  }
+
+  const hops = headerHops(c, 'x-forwarded-for');
+  if (hops?.length) {
+    const trusted =
+      hops.length >= trustedProxyHops() ? hops[hops.length - trustedProxyHops()] : undefined;
+    return trusted && isIP(trusted) ? trusted : null;
+  }
+  const fallback = c.req.header('x-real-ip')?.trim();
+  return fallback && isIP(fallback) ? fallback : null;
 };
 
 export const clientRateLimitBucketAddress = (c: Context): string => {

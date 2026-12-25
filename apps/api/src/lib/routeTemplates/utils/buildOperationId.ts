@@ -4,7 +4,7 @@
  * @partOf primitive:routeTemplates
  * @uses none
  */
-import { camelCase, upperFirst } from 'lodash-es';
+import { camelCase, upperFirst } from 'es-toolkit';
 import pluralize from 'pluralize';
 
 type BuildOperationIdArgs = {
@@ -17,6 +17,12 @@ type BuildOperationIdArgs = {
 };
 
 const pascalCase = (str: string) => upperFirst(camelCase(str));
+
+const stripPathParams = (action: string) =>
+  action
+    .split('/')
+    .filter((segment) => segment && !/^\{[^}]+\}$/.test(segment))
+    .join('/');
 
 export const buildOperationId = ({
   action,
@@ -39,8 +45,9 @@ export const buildOperationId = ({
     parts.push(camelCase(model));
   }
 
-  // Add action (PascalCase)
-  parts.push(pascalCase(action));
+  // Add action (PascalCase), excluding path parameter segments
+  const actionPart = stripPathParams(action);
+  if (actionPart) parts.push(pascalCase(actionPart));
 
   // Add Many if applicable
   if (many) parts.push('Many');

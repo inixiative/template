@@ -8,7 +8,20 @@ import { resolve } from 'node:path';
 import type { OpenAPIHono, RouteConfig } from '@hono/zod-openapi';
 import { log } from '@template/shared/logger';
 import { toOpenApi } from '#/lib/routeTemplates/utils';
+import { CONTROLLER_ROUTE } from '#/lib/utils/makeController';
 import type { AppEnv } from '#/types/appEnv';
+
+const routeFilePrefix = (options?: { admin?: boolean; internal?: boolean }) => {
+  if (options?.admin) return 'admin';
+  if (options?.internal) return 'internal';
+  return '';
+};
+
+const pathSegmentPriority = (segment: string) => {
+  if (segment.startsWith('*')) return 2;
+  if (segment.startsWith('{')) return 1;
+  return 0;
+};
 
 export const autoRegisterRoutes = async (
   router: OpenAPIHono<AppEnv>,
@@ -22,7 +35,7 @@ export const autoRegisterRoutes = async (
     (f) => f.endsWith('.ts') && !f.endsWith('.test.ts'),
   );
 
-  const prefix = options?.admin ? 'admin' : options?.internal ? 'internal' : '';
+  const prefix = routeFilePrefix(options);
   const routeKey = (route: Pick<RouteConfig, 'method' | 'path'>) =>
     `${route.method.toUpperCase()} ${route.path}`;
   const mountedByHand = new Set(
@@ -43,12 +56,17 @@ export const autoRegisterRoutes = async (
     const routeModule = await import(`${routesDir}/${file}`);
     const controllerModule = await import(`${controllersDir}/${file}`);
 
-    const route = routeModule.default || routeModule[`${baseName}Route`];
-    const controller = controllerModule.default || controllerModule[`${baseName}Controller`];
+    const route = routeModule[`${baseName}Route`];
+    const controller = controllerModule[`${baseName}Controller`];
 
     if (!route || !controller) {
       log.warn(`Skipping ${baseName}: route or controller not found`);
       continue;
+    }
+    if ((controller as Record<symbol, unknown>)[CONTROLLER_ROUTE] !== route) {
+      throw new Error(
+        `${baseName}Controller must be built with makeController(${baseName}Route, handler)`,
+      );
     }
     if (mountedByHand.has(routeKey(route))) continue;
 
@@ -61,8 +79,8 @@ export const autoRegisterRoutes = async (
     for (const [index, leftSegment] of leftSegments.entries()) {
       const rightSegment = rightSegments[index];
       if (rightSegment === undefined) break;
-      const leftPriority = leftSegment.startsWith('*') ? 2 : leftSegment.startsWith('{') ? 1 : 0;
-      const rightPriority = rightSegment.startsWith('*') ? 2 : rightSegment.startsWith('{') ? 1 : 0;
+      const leftPriority = pathSegmentPriority(leftSegment);
+      const rightPriority = pathSegmentPriority(rightSegment);
       if (leftPriority !== rightPriority) return leftPriority - rightPriority;
       if (leftPriority === 0 && leftSegment !== rightSegment) {
         return leftSegment.localeCompare(rightSegment);

@@ -15,6 +15,12 @@ import { interpolateBatchableRequest } from '#/modules/batch/services/interpolat
 import { executeRequest } from '#/modules/batch/services/strategies/executeRequest';
 import type { RequestResult, StrategyExecutor } from '#/modules/batch/services/strategies/types';
 
+const batchStatusOf = (failedRequests: number, successfulRequests: number) => {
+  if (failedRequests === 0) return 'success';
+  if (successfulRequests === 0) return 'failed';
+  return 'partialSuccess';
+};
+
 export const failOnRound: StrategyExecutor = async (
   app,
   rounds,
@@ -81,8 +87,7 @@ export const failOnRound: StrategyExecutor = async (
       }
     }
 
-    const status =
-      failedRequests === 0 ? 'success' : successfulRequests === 0 ? 'failed' : 'partialSuccess';
+    const status = batchStatusOf(failedRequests, successfulRequests);
 
     return {
       batch: results,

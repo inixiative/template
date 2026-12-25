@@ -5,52 +5,31 @@
  * @uses none
  * @constructs route
  */
-import { createRoute as honoCreateRoute, type RouteConfig } from '@hono/zod-openapi';
+import { createRoute as honoCreateRoute } from '@hono/zod-openapi';
 import { securityForRoute } from '#/lib/auth/routeSecurity';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteAuthorization } from '#/lib/routeTemplates/types';
 import {
-  buildOperationId,
   buildRequest,
   buildResponses,
   buildRoutePath,
   buildTags,
   prepareMiddleware,
+  resolveRouteArgs,
 } from '#/lib/routeTemplates/utils';
 
-export const createRoute = <const T extends RouteArgs>(args: T) => {
-  const {
-    model,
-    submodel,
-    action,
-    description,
-    skipId,
-    many,
-    middleware = [],
-    admin,
-    internal,
-    tags,
-    ...routeArgs
-  } = args;
+export const createRoute = <const T extends RouteArgs>(args: T & RouteAuthorization) => {
+  const routeArgs = resolveRouteArgs('create', args);
+  const resourceName = routeArgs.submodel || routeArgs.model;
 
-  const resourceName = submodel || model;
-  const routePath = buildRoutePath({ submodel, action, skipId, many, operation: 'create' });
-  const routeTags = buildTags({ model, submodel, tags, admin, internal });
-  const skipResource = !submodel;
-  const skipIdForRequest = skipId || !submodel;
-
-  const route = honoCreateRoute({
+  return honoCreateRoute({
     ...routeArgs,
-    model,
-    submodel,
-    operationId: buildOperationId({ action: 'create', model, submodel, many, admin, internal }),
     method: 'post',
-    path: routePath,
-    tags: routeTags,
-    security: securityForRoute(args),
-    description: description ?? `Creates a new ${resourceName}.`,
-    middleware: prepareMiddleware(args, { skipId: skipResource, route: (): RouteConfig => route }),
-    request: buildRequest({ ...args, skipId: skipIdForRequest }),
-    responses: buildResponses(args, 201),
+    path: buildRoutePath(routeArgs),
+    tags: buildTags(routeArgs),
+    security: securityForRoute(routeArgs),
+    description: routeArgs.description ?? `Creates a new ${resourceName}.`,
+    middleware: prepareMiddleware(routeArgs),
+    request: buildRequest(routeArgs),
+    responses: buildResponses(routeArgs, 201),
   });
-  return route;
 };

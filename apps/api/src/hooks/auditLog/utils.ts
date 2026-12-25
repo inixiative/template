@@ -3,6 +3,7 @@
  * @kind utils
  * @uses infrastructure:prisma
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   maskSensitiveFields,
   NOOP_FIELDS,
@@ -12,7 +13,6 @@ import {
   polymorphicKeyColumns,
 } from '@template/db';
 import type { AuditActor } from '@template/db/lib/auditActorContext';
-import { isEqual } from 'lodash-es';
 
 export const auditActorColumns = (actor: AuditActor | null) => ({
   actorUserId: actor?.actorUserId ?? null,
@@ -79,7 +79,7 @@ export const computeDiff = (
   const diff: Record<string, { before: unknown; after: unknown }> = {};
   const allKeys = new Set([...Object.keys(before), ...Object.keys(after)]);
   for (const key of allKeys) {
-    if (!isEqual(before[key], after[key])) {
+    if (!isEqualValue(before[key], after[key])) {
       diff[key] = { before: before[key], after: after[key] };
     }
   }

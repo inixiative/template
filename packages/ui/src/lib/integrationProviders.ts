@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+import { findProvider } from '@inixiative/integrations/catalog/findProvider';
 import type { MeCreateIntegrationData } from '@template/sdk';
 
 export type IntegrationProvider = NonNullable<MeCreateIntegrationData['body']['provider']>;
@@ -25,9 +26,22 @@ export const integrationProviders: Record<IntegrationProvider, IntegrationProvid
   anthropic: { label: 'Anthropic', icon: 'simple-icons:anthropic', directConnect: true },
   openai: { label: 'OpenAI', icon: 'simple-icons:openai', directConnect: true },
   archive: { label: 'Archive', icon: 'lucide:archive', directConnect: true },
-  github: { label: 'GitHub', icon: 'simple-icons:github', directConnect: true },
+  githubUser: { label: 'GitHub user', icon: 'simple-icons:github', directConnect: true },
+  githubOrganization: {
+    label: 'GitHub organization',
+    icon: 'simple-icons:github',
+    directConnect: true,
+  },
 };
 
 export const integrationProviderValues = Object.keys(integrationProviders) as IntegrationProvider[];
 
 export const customIntegration = { label: 'Custom', icon: 'lucide:puzzle' };
+
+export const integrationProviderLabel = (provider?: string | null): string | null => {
+  if (!provider) return null;
+  if (Object.hasOwn(integrationProviders, provider)) {
+    return integrationProviders[provider as IntegrationProvider].label;
+  }
+  return findProvider(provider as Parameters<typeof findProvider>[0])?.name ?? provider;
+};

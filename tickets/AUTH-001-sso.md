@@ -47,6 +47,7 @@ Implement enterprise Single Sign-On with SAML 2.0 and OpenID Connect support for
 
 ## Admin UI
 
+- Show the existing page again: Settings → Auth Providers (`OrganizationAuthProvidersPage`) works but is hidden from the sidebar (since 2026-12-24). Remove `alias: true` from its item in `apps/{web,admin}/app/config/nav/features/settings.ts`
 - SSO configuration page (per organization)
 - Test SSO connection
 - View SSO audit logs

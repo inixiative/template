@@ -4,8 +4,8 @@
  * from the live Prisma field-map and capability registries.
  *
  * Usage:
- *   bun docs/scripts/modelCapabilities.ts          # write in place
- *   bun docs/scripts/modelCapabilities.ts --check  # exit 1 if out of date
+ *   bun run with test api bun docs/scripts/modelCapabilities.ts          # write in place
+ *   bun run with test api bun docs/scripts/modelCapabilities.ts --check  # exit 1 if out of date
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -30,10 +30,11 @@ import {
   parentEdgeOf,
   polymorphismConfigForModel,
   SENSITIVE_FIELDS,
+  SINGLETON_ON_REVIVE,
   webhookEnabledModels,
 } from '../../packages/db/src/registries';
-import { type ModelName, toAccessor } from '../../packages/db/src/utils/modelNames';
-import { rebacSchema } from '../../packages/permissions/src/rebac/schema';
+import { type ModelName, resourceOfModel } from '../../packages/db/src/utils/modelNames';
+import { schemaMap } from '../../packages/permissions/src/rebac/schema';
 
 export const CAPABILITIES_START = '<!-- capabilities:start -->';
 export const CAPABILITIES_END = '<!-- capabilities:end -->';
@@ -62,6 +63,7 @@ const formatDeleteLifecycle = (model: ModelName): string => {
   if (isSkippedOnRevive(model)) tags.push('skip-revive');
   if (Object.hasOwn(CLOSE_ON_PARENT_DELETE, model)) tags.push('close-on-parent-delete');
   if (Object.hasOwn(REGENERATE_ON_REVIVE, model)) tags.push('regen-on-revive');
+  if (Object.hasOwn(SINGLETON_ON_REVIVE, model)) tags.push('singleton-on-revive');
   if (Object.hasOwn(CASCADE_EXEMPT, model)) tags.push('cascade-exempt');
   return tags.length ? tags.join(', ') : '-';
 };
@@ -76,7 +78,7 @@ export const buildModelCapabilitiesRows = (): ModelCapabilitiesRow[] => {
   const attributes = attributeFieldsByModel();
   const encrypted = encryptedFieldsByModel();
   const webhookSet = new Set<string>(webhookEnabledModels);
-  const rebacResources = rebacSchema.permissions as Record<string, unknown>;
+  const rebacResources = schemaMap.permissions as Record<string, unknown>;
   const models = (Object.keys(prismaMap.models) as ModelName[]).sort();
 
   return models.map((model) => {
@@ -103,7 +105,7 @@ export const buildModelCapabilitiesRows = (): ModelCapabilitiesRow[] => {
       ruleRefSource: isRuleReferenceSourceModel(model),
       cached: Object.hasOwn(cacheKeysByModel, model),
       webhook: webhookSet.has(model),
-      rebac: Object.hasOwn(rebacResources, `db:${toAccessor(model)}`),
+      rebac: Object.hasOwn(rebacResources, resourceOfModel(model)),
     };
   });
 };
@@ -166,7 +168,7 @@ if (import.meta.main) {
   if (checkOnly) {
     if (current !== next) {
       console.error(
-        'docs/claude/MODEL_CAPABILITIES.md is out of date. Run: bun docs/scripts/modelCapabilities.ts',
+        'docs/claude/MODEL_CAPABILITIES.md is out of date. Run: bun run with test api bun docs/scripts/modelCapabilities.ts',
       );
       process.exit(1);
     }

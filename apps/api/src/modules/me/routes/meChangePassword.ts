@@ -8,7 +8,6 @@ import { UserAction } from '@template/permissions/client';
 import { actionRoute } from '#/lib/routeTemplates';
 import { authRateLimit } from '#/middleware/rateLimit/authRateLimit';
 import { credentialChangeRateLimit } from '#/middleware/rateLimit/credentialChangeRateLimit';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   changePasswordBodySchema,
   changePasswordResponseSchema,
@@ -20,16 +19,14 @@ export const meChangePasswordRoute = actionRoute({
   model: Modules.me,
   action: 'changePassword',
   skipId: true,
+  forbid: { tokens: true, batch: true },
   bodySchema: changePasswordBodySchema,
   responseSchema: changePasswordResponseSchema,
-  middleware: [
-    authRateLimit,
-    validatePermission(UserAction.changePassword),
-    credentialChangeRateLimit,
-  ],
+  permission: UserAction.changePassword,
+  rateLimits: [authRateLimit, credentialChangeRateLimit],
+  requireRecentTwoFactor: true,
   description:
     'Changes your password after checking the current one. Every JWT signed for you before stops working; ' +
     'the response carries your new JWT, or nulls when a superadmin is spoofing you.',
   tags: [OpenApiTags.me, OpenApiTags.user],
-  'x-batch': false,
 });

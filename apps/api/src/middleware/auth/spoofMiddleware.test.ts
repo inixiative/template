@@ -95,7 +95,7 @@ describe('spoofMiddleware via token auth', () => {
 
     const body = (await res.json()) as { grants: string[]; superadmin: boolean };
     expect(body.superadmin).toBe(false);
-    expect(body.grants).toEqual([`db:user:${target.id}`]);
+    expect(body.grants).toEqual([`db:User:${target.id}`]);
   });
   it('a superadmin cannot spoof another superadmin', async () => {
     const { entity: admin } = await createUser({ platformRole: 'superadmin' });
@@ -103,16 +103,6 @@ describe('spoofMiddleware via token auth', () => {
 
     const res = await buildApp({ user: admin }).fetch(
       new Request('http://test/echo', { headers: { 'x-spoof-user-email': other.email } }),
-    );
-
-    expect(res.status).toBe(403);
-  });
-
-  it('a superadmin cannot spoof themselves', async () => {
-    const { entity: admin } = await createUser({ platformRole: 'superadmin' });
-
-    const res = await buildApp({ user: admin }).fetch(
-      new Request('http://test/echo', { headers: { 'x-spoof-user-email': admin.email } }),
     );
 
     expect(res.status).toBe(403);

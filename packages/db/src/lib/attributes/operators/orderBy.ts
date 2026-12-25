@@ -11,6 +11,7 @@ import type {
   AttributeSortDirection,
 } from '@template/db/lib/attributes/types';
 import type { ModelName } from '@template/db/utils/modelNames';
+import { isAttributeListValueType } from '@template/shared/attributes';
 
 /** Prisma `orderBy` for a scalar attribute (`boolean`, `text`, `number`, or `date`). */
 export const attributeOrderBy = (
@@ -21,7 +22,7 @@ export const attributeOrderBy = (
 ): Record<string, AttributeSortDirection> => {
   const { valueType, column } = resolveAttributeTarget(model, locator, options);
 
-  if (valueType === 'json' || valueType === 'multiSelect') {
+  if (valueType === 'json' || isAttributeListValueType(valueType)) {
     throw new Error(
       `attributeOrderBy(${model}, '${locator}') is only supported on scalar valueTypes (boolean, text, number, date); got '${valueType}'`,
     );

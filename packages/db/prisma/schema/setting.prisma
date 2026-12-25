@@ -2,13 +2,13 @@
 // SETTING - Lightweight false-polymorphic configuration primitive
 // ============================================================================
 // App-owned configuration dials attached to User, Organization, Space,
-// OrganizationUser, SpaceUser, Project, Integration, or ProjectIntegration.
+// OrganizationUser, SpaceUser, Project, Integration, ProjectIntegration, or IntegrationFamily.
 // Keys and validation schemas live in code (`@template/shared/settings`), not
 // a Prisma enum or DB table.
 // Registered in `ATTRIBUTE_MODELS` (`packages/db/src/lib/attributes/registry.ts`)
-// with the standard 5 typed value columns (`valueBoolean`, `valueText`,
-// `valueNumber`, `valueDate`, `valueJson`), with `multiSelect` stored as a
-// deduplicated `string[]` in `valueJson` (GIN-indexed for `array_contains`).
+// with the standard 6 typed value columns (`valueBoolean`, `valueText`,
+// `valueNumber`, `valueDate`, `valueJson`, `valueJsonArray`), with every list
+// (`text[]`, `number[]`, `boolean[]`) in `valueJsonArray`, whose one GIN index serves them all.
 
 model Setting {
   id                   String          @id @default(dbgenerated("uuidv7()")) @db.VarChar(36)
@@ -30,6 +30,7 @@ model Setting {
   resourceProjectId            String?              @db.VarChar(36)
   resourceIntegrationId        String?              @db.VarChar(36)
   resourceProjectIntegrationId String?              @db.VarChar(36)
+  resourceIntegrationFamilyId  String?              @db.VarChar(36)
 
   resourceUser               User?               @relation(fields: [resourceUserId], references: [id], onDelete: Cascade)
   resourceOrganization       Organization?       @relation(fields: [resourceOrganizationId], references: [id], onDelete: Cascade)
@@ -39,17 +40,20 @@ model Setting {
   resourceProject            Project?            @relation(fields: [resourceProjectId], references: [id], onDelete: Cascade)
   resourceIntegration        Integration?        @relation(fields: [resourceIntegrationId], references: [id], onDelete: Cascade)
   resourceProjectIntegration ProjectIntegration? @relation(fields: [resourceProjectIntegrationId], references: [id], onDelete: Cascade)
+  resourceIntegrationFamily  IntegrationFamily?  @relation(fields: [resourceIntegrationFamilyId], references: [id], onDelete: Cascade)
 
   // Registry key (plain String, NOT a Prisma enum; validated against SETTING_DEFINITIONS)
   key      String  @db.VarChar(120)
   disabled Boolean @default(false)
 
-  // Standard 5-column Attribute capability contract (multiSelect stores deduplicated string[] in valueJson)
-  valueBoolean Boolean?
-  valueText    String?
-  valueNumber  Float?
-  valueDate    DateTime?
-  valueJson    Json?
+  // Standard 6-column Attribute capability contract (a list is stored deduplicated in valueJsonArray; `key` says what it holds)
+  valueBoolean   Boolean?
+  valueText      String?
+  valueNumber    Float?
+  valueDate      DateTime?
+  valueJson      Json?
+  /// @jsonArray(typeBy: key)
+  valueJsonArray Json?
 
   auditLogsAsSubject AuditLog[] @relation("AuditLogSubjectSetting")
 
@@ -65,6 +69,7 @@ model Setting {
   @@unique([resourceProjectId, key], where: raw("\"resourceModel\" = 'Project' AND \"deletedAt\" IS NULL"), map: "Setting_project_key_unique")
   @@unique([resourceIntegrationId, key], where: raw("\"resourceModel\" = 'Integration' AND \"deletedAt\" IS NULL"), map: "Setting_integration_key_unique")
   @@unique([resourceProjectIntegrationId, key], where: raw("\"resourceModel\" = 'ProjectIntegration' AND \"deletedAt\" IS NULL"), map: "Setting_projectintegration_key_unique")
+  @@unique([resourceIntegrationFamilyId, key], where: raw("\"resourceModel\" = 'IntegrationFamily' AND \"deletedAt\" IS NULL"), map: "Setting_integrationfamily_key_unique")
   @@index([resourceModel, resourceId])
   @@index([resourceModel, key])
   @@index([key, valueBoolean])
@@ -77,7 +82,10 @@ model Setting {
   @@index([resourceProjectId])
   @@index([resourceIntegrationId])
   @@index([resourceProjectIntegrationId])
-  @@index([valueJson], type: Gin)
+  @@index([resourceIntegrationFamilyId])
+  @@index([valueJsonArray], type: Gin)
+  @@index([key(ops: raw("gin_trgm_ops"))], type: Gin, map: "Setting_key_trgm_idx")
+  @@index([valueText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Setting_valueText_trgm_idx")
 }
 
 enum SettingResourceModel {
@@ -89,6 +97,7 @@ enum SettingResourceModel {
   Project
   Integration
   ProjectIntegration
+  IntegrationFamily
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific attachable models below

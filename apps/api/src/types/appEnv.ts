@@ -3,7 +3,7 @@
  * @kind type
  * @uses infrastructure:prisma, primitive:authz, feature:auth, feature:tenancy, feature:users
  */
-import type { OpenAPIHono, RouteConfig } from '@hono/zod-openapi';
+import type { OpenAPIHono } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import type {
   AccessorName,
@@ -15,8 +15,7 @@ import type {
 import type { Organization, Space, User } from '@template/db/generated/client/client';
 import type { Permix } from '@template/permissions';
 import type { TokenWithRelations } from '#/lib/context/types';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
-import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
+import type { ResolvedRouteArgs } from '#/lib/routeTemplates/types';
 
 export type AppVars = {
   app: OpenAPIHono<AppEnv>;
@@ -29,13 +28,16 @@ export type AppVars = {
   spaces: Space[] | null;
   token: TokenWithRelations | null;
   spoofedBy: User | null;
+  authCredentialKind: 'jwt' | 'token' | null;
+  jwtIsPlatformIssued: boolean;
+  jwtTwoFactorVerified: boolean;
+  jwtTwoFactorVerifiedAt: number | null;
   permix: Permix;
   requestId: string;
   resource: unknown;
   resourceType: AccessorName | null;
-  routeConfig: (RouteConfig & Pick<RouteArgs, 'model' | 'submodel'>) | null;
+  routeArgs: ResolvedRouteArgs | null;
   filterLens: LensNarrowing | null;
-  bracketQuery: BracketQueryRecord;
 };
 
 export type AppEnv = {

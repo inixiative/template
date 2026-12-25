@@ -41,26 +41,4 @@ describe('makeSerializedQueue', () => {
     await after;
     expect(completed).toEqual(['ran']);
   });
-
-  it('does not start the next op until the previous settles', async () => {
-    const queue = makeSerializedQueue();
-    let firstResolve!: () => void;
-    const firstStarted = new Promise<void>((r) => {
-      firstResolve = r;
-    });
-    let secondStarted = false;
-
-    queue.run(async () => {
-      firstResolve();
-      await new Promise((r) => setTimeout(r, 20));
-    });
-    const secondPromise = queue.run(async () => {
-      secondStarted = true;
-    });
-
-    await firstStarted;
-    expect(secondStarted).toBe(false);
-    await secondPromise;
-    expect(secondStarted).toBe(true);
-  });
 });

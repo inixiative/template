@@ -1,0 +1,11 @@
+{
+  "version": "http",
+  "status": 200,
+  "body": {
+    "data": {
+      "variables": {
+        "REDIS_URL": "redis://MASKED:MASKED@redis.railway.internal:6379"
+      }
+    }
+  }
+}

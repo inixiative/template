@@ -4,6 +4,7 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { executeLaunch, type PreflightCheck, runPreflightChecks } from '../tasks/launch';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import { prompt } from '../utils/prompts';
 
 type ViewState = 'preflight' | 'confirm' | 'launching' | 'complete' | 'blocked';
@@ -50,7 +51,7 @@ export const LaunchView: React.FC<LaunchViewProps> = ({ onComplete, onCancel }) 
       await syncConfig();
       setViewState('complete');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Launch failed');
+      setError(errorMessage(err, 'Launch failed'));
     }
   };
 

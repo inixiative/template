@@ -25,6 +25,8 @@ export type PresignGetInput = {
   bucket: Bucket;
   key: string;
   expiresInSeconds?: number;
+  responseContentDisposition?: string;
+  responseContentType?: string;
 };
 
 export type PresignGetResult = {
@@ -51,6 +53,13 @@ export type CopyObjectInput = {
   targetKey: string;
 };
 
+export type PutObjectInput = {
+  bucket: Bucket;
+  key: string;
+  body: Uint8Array;
+  contentType: string;
+};
+
 export type DeleteObjectInput = {
   bucket: Bucket;
   key: string;
@@ -65,7 +74,10 @@ export type TagObjectInput = {
 export type StorageClient = {
   presignPost: (input: PresignPostInput) => Promise<PresignPostResult>;
   presignGet: (input: PresignGetInput) => Promise<PresignGetResult>;
+  fetchObjectBytes: (input: HeadObjectInput & { maxBytes: number }) => Promise<Uint8Array>;
+  fetchObjectSha256: (input: HeadObjectInput) => Promise<string>;
   headObject: (input: HeadObjectInput) => Promise<HeadObjectResult | null>;
+  putObject: (input: PutObjectInput) => Promise<void>;
   copyObject: (input: CopyObjectInput) => Promise<void>;
   deleteObject: (input: DeleteObjectInput) => Promise<void>;
   tagObject: (input: TagObjectInput) => Promise<void>;

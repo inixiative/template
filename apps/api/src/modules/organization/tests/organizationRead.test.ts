@@ -47,13 +47,19 @@ describe('GET /api/v1/organization/:id', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('returns the organization', async () => {
+  it('returns the organization without its tenantPermissionRules', async () => {
+    await db.organization.update({
+      where: { id: org.id },
+      data: { tenantPermissionRules: { 'db:Contact': { read: true } } },
+    });
+
     const response = await fetch(get(`/api/v1/organization/${org.id}`));
     const { data } = await parseSuccessBody<ReadOrgResponse>(response);
 
     expect(response.status).toBe(200);
     expect(data.id).toBe(org.id);
     expect(data.name).toBe(org.name);
+    expect('tenantPermissionRules' in data).toBe(false);
   });
 
   it('is accessible without being an org member (public)', async () => {

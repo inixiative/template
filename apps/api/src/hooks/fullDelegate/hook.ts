@@ -6,7 +6,7 @@
  */
 import { DbAction, db, HookTiming, registerDbHook, rowPolymorphicAxisPointsAt } from '@template/db';
 import type { EntitlementTargetModel } from '@template/db/generated/client/enums';
-import { castArray, groupBy } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 import { makeError } from '#/lib/errors';
 
 type Row = Record<string, unknown>;
@@ -25,11 +25,8 @@ const targetIdOf = (row: Row): string =>
 
 // A full delegate is its owner whole, so no write of any kind gives it a row of its own.
 const refuseRowsOnFull = async (rows: Row[]) => {
-  const byModel = groupBy(
-    rows.filter((row) => isDelegateModel(row.targetModel)),
-    'targetModel',
-  );
-  for (const [model, group] of Object.entries(byModel)) {
+  const delegateRows = rows.filter((row) => isDelegateModel(row.targetModel));
+  for (const [model, group] of Map.groupBy(delegateRows, (row) => String(row.targetModel))) {
     const full = await db.delegate(model).findFirst({
       where: { id: { in: group.map(targetIdOf) }, full: true },
       select: { id: true },
@@ -81,14 +78,15 @@ export const registerFullDelegateTakesNoRoleOrEntitlementsHook = () => {
         (row) => row.full === true && row.deletedAt == null,
       );
       if (!full.length) return;
-      await db.entitlement.updateManyAndReturn({
-        where: {
-          targetModel: model as EntitlementTargetModel,
-          targetId: { in: full.map((row) => row.id as string) },
-          deletedAt: null,
-        },
-        data: { deletedAt: new Date() },
-      });
+      await db.withoutDeleted(() =>
+        db.entitlement.updateManyAndReturn({
+          where: {
+            targetModel: model as EntitlementTargetModel,
+            targetId: { in: full.map((row) => row.id as string) },
+          },
+          data: { deletedAt: new Date() },
+        }),
+      );
     },
   );
 };

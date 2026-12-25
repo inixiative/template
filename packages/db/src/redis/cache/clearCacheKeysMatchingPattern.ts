@@ -17,7 +17,7 @@ import { clearExact } from '@template/db/redis/cache/queries/clearExact';
 import { validateCacheKeyHasNoUndefined } from '@template/db/redis/cache/validateCacheKeyHasNoUndefined';
 import { redisClient } from '@template/db/redis/client';
 import { log } from '@template/shared/logger';
-import { sum } from 'lodash-es';
+import { sum } from 'es-toolkit';
 
 const clearOne = (redis: ReturnType<typeof redisClient>, key: string): Promise<number> =>
   clearExact(

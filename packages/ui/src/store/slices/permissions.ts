@@ -6,9 +6,8 @@
  */
 
 import { actorFromRecordOmittingSensitiveFields } from '@template/permissions/actorFromRecordOmittingSensitiveFields';
-import { ActorModel, createPermissions, installPermissions } from '@template/permissions/client';
+import { ActorModel, applyPermissions, createPermissions } from '@template/permissions/client';
 import { check as rebacCheck } from '@template/permissions/rebac/check';
-import { rebacSchema } from '@template/permissions/rebac/schema';
 import { permissionsOfUser } from '@template/permissions/roles/permissionsOfUser';
 import { isSuperadmin } from '@template/permissions/roles/shared';
 import type { MeReadResponses } from '@template/sdk';
@@ -29,7 +28,7 @@ export const createPermissionsSlice: StateCreator<AppStore, [], [], PermissionsS
       permix: createPermissions(),
       check: (model, record, action) => {
         const { permix } = get().permissions;
-        return rebacCheck(permix, rebacSchema, model, record, action);
+        return rebacCheck(permix, model, record, action);
       },
       clear: () => {
         set((state) => ({
@@ -40,18 +39,14 @@ export const createPermissionsSlice: StateCreator<AppStore, [], [], PermissionsS
         }));
       },
       installPermissionsForUser: async (me: UserWithRelations) => {
-        const { permix } = get().permissions;
-        await permix.setup([], { replace: true });
+        const permix = createPermissions();
         permix.setActor(actorFromRecordOmittingSensitiveFields(ActorModel.User, me));
-        if (isSuperadmin(me)) {
-          permix.setSuperadmin(true);
-          return;
-        }
-
-        await installPermissions(
+        permix.setSuperadmin(isSuperadmin(me));
+        await applyPermissions(
           permix,
           permissionsOfUser(me.id, me.organizationUsers ?? [], me.spaceUsers ?? []),
         );
+        set((state) => ({ permissions: { ...state.permissions, permix } }));
       },
     },
   };

@@ -1,7 +1,9 @@
+import { ApiError } from '@inixiative/api-client';
+import { vercelOperations } from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { vercelApi } from '../api/vercel';
+import { vercelClient } from '../api/vercelClient';
 import { ActionSpinner } from '../components/ActionSpinner';
 import { type Organization, OrgSelector } from '../components/OrgSelector';
 import { StepProgress } from '../components/StepProgress';
@@ -65,7 +67,7 @@ export const VercelSetupView: React.FC<VercelSetupViewProps> = ({ onComplete, on
   useEffect(() => {
     const init = async () => {
       try {
-        const vercelTeams = await vercelApi.listTeams();
+        const vercelTeams = await vercelOperations['teams.list'](vercelClient, {});
         // Convert Vercel teams to Organization format for OrgSelector
         setTeams(
           vercelTeams.map((team) => ({
@@ -180,19 +182,20 @@ export const VercelSetupView: React.FC<VercelSetupViewProps> = ({ onComplete, on
       setRunning(false);
     } catch (error) {
       // Check if it's a GitHub connection error
-      if (error instanceof Error) {
-        if (error.message === 'GITHUB_NOT_CONNECTED' || error.message === 'GITHUB_NOT_INSTALLED') {
-          setRunning(false);
-          setViewState('github-prompt');
-          await syncConfig();
-          return;
-        }
-        if (error.message === 'GITHUB_LOGIN_CONNECTION_REQUIRED') {
-          setRunning(false);
-          setViewState('github-login-prompt');
-          await syncConfig();
-          return;
-        }
+      const githubNotInstalled =
+        (error instanceof ApiError && error.code === 'github_not_installed') ||
+        (error instanceof Error && error.message === 'GITHUB_NOT_CONNECTED');
+      if (githubNotInstalled) {
+        setRunning(false);
+        setViewState('github-prompt');
+        await syncConfig();
+        return;
+      }
+      if (error instanceof ApiError && error.code === 'github_login_connection_required') {
+        setRunning(false);
+        setViewState('github-login-prompt');
+        await syncConfig();
+        return;
       }
 
       // Other errors - persist and show

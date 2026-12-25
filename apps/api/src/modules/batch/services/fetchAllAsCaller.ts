@@ -4,9 +4,10 @@
  * @partOf primitive:batch
  * @uses primitive:shared
  */
+
 import { fetchAllPages } from '@template/shared/utils';
+import { castArray } from '@template/shared/utils/castArray';
 import type { Context } from 'hono';
-import { castArray } from 'lodash-es';
 import { fetchAsCaller } from '#/modules/batch/services/fetchAsCaller';
 import type { AppEnv } from '#/types/appEnv';
 

@@ -10,7 +10,6 @@ import {
   BillingAccountStatus,
   BillingResourceTargetModel,
 } from '@template/db/generated/client/enums';
-import { polymorphicSchema } from '@template/db/registries/polymorphicSchema';
 import { uuidV7Schema } from '@template/shared/utils';
 import { billingAccountReadResponseSchema } from '#/modules/billingAccount/schemas/billingAccountSchemas';
 
@@ -22,17 +21,6 @@ export const BILLING_RESOURCE_IMMUTABLE_FIELDS = [
 ] as const;
 
 export const billingResourceReadResponseSchema = BillingResourceScalarSchema;
-
-export const billingResourceCreatePolymorphicSchema = polymorphicSchema(
-  'BillingResource',
-  'resourceModel',
-  {
-    extend: {
-      billingAccountId: uuidV7Schema,
-      replaceExisting: z.boolean().optional(),
-    },
-  },
-);
 
 export const billingResourceCreateBodySchema = z.object({
   billingAccountId: uuidV7Schema,

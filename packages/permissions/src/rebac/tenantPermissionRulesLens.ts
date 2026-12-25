@@ -6,14 +6,11 @@
  */
 import type { FieldMap } from '@inixiative/field-map';
 import { createLens, type LensNarrowing, lensVisit } from '@inixiative/json-rules';
-import {
-  type BindableOwnerModel,
-  type ModelName,
-  modelsHeldUnderTenant,
-  toAccessor,
-} from '@template/db';
-import { rebacSchema } from '@template/permissions/rebac/schema';
-import { mapValues, memoize } from 'lodash-es';
+import type { BindableOwnerModel } from '@template/db/registries/polymorphicAxisPointsAt';
+import { type ModelName, resourceOfModel } from '@template/db/utils/modelNames';
+import { modelsHeldUnderTenant } from '@template/db/utils/tenantRowsAbove';
+import { schemaMap } from '@template/permissions/rebac/schema';
+import { mapKeys, mapValues, memoize, pick, pickBy } from 'es-toolkit';
 
 const root = 'TenantPermissionRules';
 
@@ -21,13 +18,16 @@ const root = 'TenantPermissionRules';
 const rebacSchemaAsFieldMap: FieldMap = {
   models: {
     [root]: {
-      fields: mapValues(rebacSchema.permissions, (_, resource) => ({
+      fields: mapValues(schemaMap.permissions, (_, resource) => ({
         kind: 'object' as const,
         type: resource,
       })),
     },
-    ...mapValues(rebacSchema.permissions, (permission) => ({
-      fields: mapValues(permission?.actions, () => ({ kind: 'scalar' as const, type: 'Boolean' })),
+    ...mapValues(schemaMap.permissions, (permission) => ({
+      fields: mapValues(permission?.actions ?? {}, () => ({
+        kind: 'scalar' as const,
+        type: 'Boolean',
+      })),
     })),
   },
 };
@@ -41,18 +41,22 @@ const everyResourceAndAction = createLens({
 
 /**
  * The resources a tenant may extend, each with its narrowing: product records, never `own`, and
- * reading or operating a space. Never the rest of the permission system's own (a member row, a
- * token, an integration, an inquiry, a sign-in provider): an action there is a gate on handing
- * authority on, and a rule on it would open that gate.
+ * reading or operating a space, and reading an inquiry. Never the rest of the permission system's
+ * own (a member row, a token, an integration, a sign-in provider), nor sending or resolving an
+ * inquiry: an action there is a gate on handing authority on, and a rule on it would open that gate.
  */
 const resourcesATenantMayExtend: Partial<
   Record<ModelName, { picks?: string[]; omits?: string[] }>
 > = {
+  Artifact: { omits: ['own', 'delete'] },
   Contact: { omits: ['own'] },
   Segment: { omits: ['own'] },
+  EmailTemplate: { omits: ['own'] },
+  EmailComponent: { omits: ['own'] },
   // why: an organization opens its spaces to read or operate; `manage` is what minting a space's
   // tokens, writing its members' roles and creating its integrations ask
   Space: { picks: ['read', 'operate'] },
+  Inquiry: { picks: ['read'] },
 
   // ========================================================================
   // TEMPLATE ABOVE — Add app-specific product resources below
@@ -63,18 +67,24 @@ const resourcesATenantMayExtend: Partial<
 export const tenantPermissionRulesLens = (tenantModel: BindableOwnerModel): LensNarrowing => ({
   parent: everyResourceAndAction,
   root: {
-    relations: Object.fromEntries(
-      modelsHeldUnderTenant(tenantModel).flatMap((model) => {
-        const narrowing = resourcesATenantMayExtend[model];
-        return narrowing ? [[`db:${toAccessor(model)}`, narrowing]] : [];
-      }),
+    relations: mapKeys(
+      pickBy(
+        pick(resourcesATenantMayExtend, modelsHeldUnderTenant(tenantModel)),
+        (narrowing): narrowing is { picks?: string[]; omits?: string[] } => narrowing !== undefined,
+      ) as Record<string, { picks?: string[]; omits?: string[] }>,
+      (_, model) => resourceOfModel(model),
     ),
   },
 });
 
-/** The actions of a resource a tenant of this kind may extend, as its lens shows them. */
-export const actionsTenantMayExtend = memoize(
-  (tenantModel: BindableOwnerModel, resource: string): string[] =>
+const makeExtendableActionsLookup = memoize((tenantModel: BindableOwnerModel) =>
+  memoize((resource: string): string[] =>
     Object.keys(lensVisit(tenantPermissionRulesLens(tenantModel), resource)?.fields ?? {}),
-  (tenantModel, resource) => `${tenantModel} ${resource}`,
+  ),
 );
+
+/** The actions of a resource a tenant of this kind may extend, as its lens shows them. */
+export const actionsTenantMayExtend = (
+  tenantModel: BindableOwnerModel,
+  resource: string,
+): string[] => makeExtendableActionsLookup(tenantModel)(resource);

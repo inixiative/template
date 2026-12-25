@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { errorMessage } from '../utils/errorMessage';
 
 type AsyncActionState = {
   /** Whether the async action is currently running */
@@ -52,7 +53,7 @@ export const useAsyncAction = (): AsyncActionReturn => {
       setState({ running: false, error: null, actionLabel: null });
       return null;
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Action failed';
+      const message = errorMessage(err, 'Action failed');
       setState({
         running: false,
         error: message,

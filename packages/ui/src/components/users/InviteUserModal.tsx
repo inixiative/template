@@ -8,18 +8,18 @@ import { Button, Input, Label, Modal } from '@template/ui/components';
 import { memo, useState } from 'react';
 
 type InviteUserModalProps = {
-  isOpen: boolean;
   onClose: () => void;
   onSubmit: (email: string, role: string) => void;
+  isSaving: boolean;
   title?: string;
   roles?: string[];
 };
 
 export const InviteUserModal = memo(
   ({
-    isOpen,
     onClose,
     onSubmit,
+    isSaving,
     title = 'Invite User',
     roles = ['member', 'admin', 'owner'],
   }: InviteUserModalProps) => {
@@ -30,14 +30,11 @@ export const InviteUserModal = memo(
       e.preventDefault();
       if (email.trim()) {
         onSubmit(email.trim(), role);
-        setEmail('');
-        setRole(roles[0] ?? 'member');
-        onClose();
       }
     };
 
     return (
-      <Modal isOpen={isOpen} onClose={onClose} title={title}>
+      <Modal isOpen onClose={onClose} isSaving={isSaving} title={title}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="user-email">Email Address</Label>
@@ -71,10 +68,10 @@ export const InviteUserModal = memo(
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!email.trim()}>
+            <Button type="submit" disabled={!email.trim() || isSaving}>
               Send Invitation
             </Button>
           </div>

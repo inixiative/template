@@ -13,9 +13,15 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { buildUser } from '@template/db/test';
+import {
+  type AuthProviderReadManyResponse,
+  contactInfoQueryKey,
+  organizationReadAuthProviderQueryKey,
+} from '@template/sdk';
+import { HTTP_ERROR_MAP } from '@template/shared/errors';
 import { SignUpForm } from '@template/ui/components/auth/SignUpForm';
 import { UserMenu } from '@template/ui/components/layout/UserMenu';
-import { completeOAuthSignIn } from '@template/ui/lib/auth/signIn';
+import { createAuthGuards } from '@template/ui/guards/authGuard';
 import {
   clearToken,
   fetchStoredTokenAndClearIfExpired,
@@ -23,9 +29,11 @@ import {
   storedTokenExpiry,
 } from '@template/ui/lib/auth/token';
 import type { EmailAuthMethod } from '@template/ui/lib/auth/types';
+import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData';
 import type { ApiWebsocket } from '@template/ui/lib/ws/createApiWebsocket';
 import { useAppStore } from '@template/ui/store';
 import { createTestStore } from '@template/ui/test';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
 const method: EmailAuthMethod = {
@@ -36,27 +44,36 @@ const method: EmailAuthMethod = {
 };
 const token = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.c2lnbmF0dXJl';
 const expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
+const requestUrlOf = (input: RequestInfo | URL) => {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+};
+
 let requests: Array<{ path: string; authorization: string | null }>;
-let respond: (path: string) => Response;
+let respond: (path: string, body?: BodyInit | null) => Response;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let store: ReturnType<typeof createTestStore>;
 let authenticate: ReturnType<typeof mock>;
 let socketLogout: ReturnType<typeof mock>;
 const initialState = useAppStore.getState();
+const { happyDOM } = window as unknown as { happyDOM: { setURL: (url: string) => void } };
+let originalURL: string;
 
 beforeEach(() => {
+  originalURL = window.location.href;
+  happyDOM.setURL('https://app.example.test/signup?redirectTo=%2Fsettings%2Fprofile');
   clearToken();
   requests = [];
   respond = () => Response.json({ message: 'Unexpected request' }, { status: 400 });
   const intercept = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const path = new URL(url).pathname;
+    const path = new URL(requestUrlOf(input)).pathname;
     const headers = new Headers(
       init?.headers ??
         (typeof input === 'object' && 'headers' in input ? input.headers : undefined),
     );
     requests.push({ path, authorization: headers.get('authorization') });
-    return respond(path);
+    return respond(path, init?.body);
   };
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(intercept, { preconnect: fetch.preconnect }),
@@ -80,6 +97,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  happyDOM.setURL(originalURL);
   cleanup();
   fetchSpy.mockRestore();
   clearToken();
@@ -161,12 +179,21 @@ test('a malformed tokenless signup remains an error', async () => {
   expect(fetchStoredTokenAndClearIfExpired()).toBeNull();
 });
 
-test('the OAuth callback exchanges its one-time token for the JWT and its expiry', async () => {
-  respond = () => Response.json({ token, expiresAt, user: { id: 'u1' } });
-  await completeOAuthSignIn('one-time');
-  expect(requests.map((r) => r.path)).toEqual(['/api/auth/one-time-token/verify']);
+test('the OAuth callback exchanges its one-time token for the JWT, then hydrates and authenticates', async () => {
+  const { entity } = await buildUser({ emailVerified: true });
+  const user = entity.__serialize();
+  respond = (path) =>
+    path === '/api/v1/me'
+      ? Response.json({
+          data: { ...user, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
+        })
+      : Response.json({ token, expiresAt, user });
+  await store.getState().auth.completeOAuthSignIn('one-time');
+  expect(requests.map((r) => r.path)).toEqual(['/api/auth/one-time-token/verify', '/api/v1/me']);
   expect(fetchStoredTokenAndClearIfExpired()).toBe(token);
   expect(storedTokenExpiry()?.toISOString()).toBe(expiresAt);
+  expect(store.getState().auth.user?.id).toBe(user.id);
+  expect(authenticate).toHaveBeenCalledWith(token);
 });
 
 test('a sign-in answer without a JWT handoff stores nothing', async () => {
@@ -190,11 +217,58 @@ test('logout drops the JWT locally and calls no server', async () => {
   expect(store.getState().tenant.context).toEqual({ type: 'public' });
 });
 
-test('signup form displays verification success without navigating to the dashboard', async () => {
-  respond = (path) =>
-    path === '/api/v1/authProvider'
-      ? Response.json({ data: [] })
-      : Response.json({ token: null, user: { emailVerified: false } });
+test.each([
+  429, 500, 503,
+] as const)('a %i from /me on page load keeps the user signed in, and the next page load retries', async (status) => {
+  const { entity } = await buildUser({ emailVerified: true });
+  const user = entity.__serialize();
+  const { redirectToLoginUnlessAuthenticated } = createAuthGuards(() => store.getState());
+  const { label } = HTTP_ERROR_MAP[status];
+  setToken(token, new Date(Date.now() + 60_000));
+
+  respond = () => Response.json({ error: label }, { status });
+  await expect(redirectToLoginUnlessAuthenticated()).rejects.toEqual({ error: label });
+  expect(fetchStoredTokenAndClearIfExpired()).toBe(token);
+
+  respond = () =>
+    Response.json({
+      data: { ...user, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
+    });
+  await redirectToLoginUnlessAuthenticated();
+  expect(store.getState().auth.user?.id).toBe(user.id);
+});
+
+test('an unreachable API on page load keeps the user signed in', async () => {
+  setToken(token, new Date(Date.now() + 60_000));
+  respond = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  await expect(store.getState().auth.initialize()).rejects.toThrow('Failed to fetch');
+  expect(fetchStoredTokenAndClearIfExpired()).toBe(token);
+});
+
+test('a 401 from /me on page load signs the user out and sends them to login', async () => {
+  const { redirectToLoginUnlessAuthenticated } = createAuthGuards(() => store.getState());
+  setToken(token, new Date(Date.now() + 60_000));
+  respond = () => Response.json({ error: HTTP_ERROR_MAP[401].label }, { status: 401 });
+  await expect(redirectToLoginUnlessAuthenticated()).rejects.toMatchObject({
+    options: { to: '/login' },
+  });
+  expect(fetchStoredTokenAndClearIfExpired()).toBeNull();
+});
+
+test('pending signup offers login and lets the user retry a failed verification request', async () => {
+  const bodies: unknown[] = [];
+  respond = (path, body) => {
+    if (path === '/api/v1/authProvider')
+      return jsonResponse<AuthProviderReadManyResponse>({ data: [] });
+    bodies.push(JSON.parse(String(body)));
+    if (path === '/api/auth/sign-up/email')
+      return Response.json({ token: null, user: { emailVerified: false } });
+    if (path !== '/api/auth/send-verification-email') throw new Error(path);
+    if (bodies.length === 2) return Response.json({ message: 'Try again later' }, { status: 429 });
+    return Response.json({ status: true });
+  };
   const navigate = mock(() => {}),
     login = mock(() => {});
   useAppStore.setState({
@@ -217,15 +291,26 @@ test('signup form displays verification success without navigating to the dashbo
     fireEvent.change(view.getByLabelText('Name'), { target: { value: method.name } });
     fireEvent.change(view.getByLabelText('Email'), { target: { value: method.email } });
     fireEvent.change(view.getByLabelText('Password'), { target: { value: method.password } });
-    fireEvent.submit(view.getByRole('button', { name: 'Create account' }).closest('form')!);
+    fireEvent.click(view.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(view.getByRole('status').textContent).toContain(method.email));
     expect(view.getByText('Check your email')).toBeDefined();
+    expect(view.getByRole('status').textContent).toContain('already verified');
+    const callbackURL = 'https://app.example.test/login?redirectTo=%2Fsettings%2Fprofile';
+    expect(bodies).toEqual([expect.objectContaining({ callbackURL })]);
+    const resend = view.getByRole('button', { name: 'Resend verification email' });
+    fireEvent.click(resend);
+    await waitFor(() => expect(view.getByRole('alert')).toBeDefined());
+    fireEvent.click(resend);
+    await waitFor(() => expect(view.getByText('Verification email requested.')).toBeDefined());
+    expect(view.queryByRole('alert')).toBeNull();
+    expect(bodies.slice(1)).toEqual(Array(2).fill({ email: method.email, callbackURL }));
     expect(view.queryByLabelText('Password')).toBeNull();
     expect(navigate).not.toHaveBeenCalled();
     expect(requests.some((r) => r.path === '/api/v1/me')).toBe(false);
     fireEvent.click(view.getByRole('button', { name: 'Back to log in' }));
     expect(login).toHaveBeenCalledTimes(1);
   } finally {
+    view.unmount();
     client.clear();
   }
 });
@@ -240,4 +325,49 @@ test('the logout menu signs out on this device without a server call', async () 
   await waitFor(() => expect(fetchStoredTokenAndClearIfExpired()).toBeNull());
   expect(socketLogout).toHaveBeenCalledTimes(1);
   expect(requests).toEqual([]);
+});
+
+test('logout and setSpoof clear authenticated queries while keeping master data and public queries', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  store.getState().connectQueryClientToWebsocket(client);
+
+  const privateKey = [{ _id: 'organizationReadProtected', path: { id: 'org-1' } }];
+  const ownerScopedAuthProviderKey = organizationReadAuthProviderQueryKey({
+    path: { id: 'org-1' },
+  });
+  const masterKey = contactInfoQueryKey();
+  const publicMetaKey = ['custom-public'];
+
+  const seedCache = () => {
+    client.setQueryData(privateKey, { secret: true });
+    client.setQueryData(ownerScopedAuthProviderKey, [{ id: 'ap-disabled', enabled: false }]);
+    client
+      .getQueryCache()
+      .build(client, { queryKey: masterKey, meta: MASTER_DATA_QUERIES.contact.meta });
+    client.setQueryData(masterKey, { catalog: true });
+    client.getQueryCache().build(client, { queryKey: publicMetaKey, meta: { public: true } });
+    client.setQueryData(publicMetaKey, { banner: 'ok' });
+  };
+
+  seedCache();
+  await store.getState().auth.logout();
+  expect(client.getQueryData(privateKey)).toBeUndefined();
+  expect(client.getQueryData(ownerScopedAuthProviderKey)).toBeUndefined();
+  expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
+  expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
+
+  const { entity } = await buildUser({ email: 'target@example.test', emailVerified: true });
+  const targetUser = entity.__serialize();
+  setToken(token, new Date(Date.now() + 60_000));
+  respond = () =>
+    Response.json({
+      data: { ...targetUser, organizations: [], organizationUsers: [], spaces: [], spaceUsers: [] },
+    });
+
+  seedCache();
+  await store.getState().auth.setSpoof(targetUser.email);
+  expect(client.getQueryData(privateKey)).toBeUndefined();
+  expect(client.getQueryData(ownerScopedAuthProviderKey)).toBeUndefined();
+  expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
+  expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
 });

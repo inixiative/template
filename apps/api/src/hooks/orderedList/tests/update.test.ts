@@ -3,9 +3,8 @@ import { db } from '@template/db';
 import { ContactType } from '@template/db/generated/client/enums';
 import { createUser } from '@template/db/test';
 import {
-  createEmailContact,
   createPhoneContact,
-  fetchLiveContactPositions,
+  fetchNotDeletedContactPositions,
   phoneContactData,
   positionOfContact,
   positions,
@@ -20,25 +19,11 @@ describe('reorder via direct position update', () => {
     const c = await createPhoneContact(u.id);
     await db.contact.update({ where: { id: c.id }, data: { position: 1 } });
 
-    const rows = await fetchLiveContactPositions(u.id);
+    const rows = await fetchNotDeletedContactPositions(u.id);
     expect(positions(rows)).toEqual([1, 2, 3]);
     expect(positionOfContact(rows, c.id)).toBe(1);
     expect(positionOfContact(rows, a.id)).toBe(2);
     expect(positionOfContact(rows, b.id)).toBe(3);
-  });
-
-  it('1→3: shifts (1,3] down', async () => {
-    const { entity: u } = await createUser();
-    const a = await createPhoneContact(u.id);
-    const b = await createPhoneContact(u.id);
-    const c = await createPhoneContact(u.id);
-    await db.contact.update({ where: { id: a.id }, data: { position: 3 } });
-
-    const rows = await fetchLiveContactPositions(u.id);
-    expect(positions(rows)).toEqual([1, 2, 3]);
-    expect(positionOfContact(rows, b.id)).toBe(1);
-    expect(positionOfContact(rows, c.id)).toBe(2);
-    expect(positionOfContact(rows, a.id)).toBe(3);
   });
 
   it('no-op when target position equals current', async () => {
@@ -47,7 +32,7 @@ describe('reorder via direct position update', () => {
     await createPhoneContact(u.id);
     await db.contact.update({ where: { id: a.id }, data: { position: 1 } });
 
-    const rows = await fetchLiveContactPositions(u.id);
+    const rows = await fetchNotDeletedContactPositions(u.id);
     expect(positions(rows)).toEqual([1, 2]);
     expect(positionOfContact(rows, a.id)).toBe(1);
   });
@@ -60,7 +45,7 @@ describe('reorder via direct position update', () => {
     const d = await createPhoneContact(u.id);
     await db.contact.update({ where: { id: b.id }, data: { position: 4 } });
 
-    const rows = await fetchLiveContactPositions(u.id);
+    const rows = await fetchNotDeletedContactPositions(u.id);
     expect(positions(rows)).toEqual([1, 2, 3, 4]);
     expect(positionOfContact(rows, a.id)).toBe(1);
     expect(positionOfContact(rows, c.id)).toBe(2);
@@ -77,7 +62,7 @@ describe('reorder via direct position update', () => {
     // Sending position=999 or MAX+1 should clamp to 3 (last), not create a gap at 4.
     await db.contact.update({ where: { id: a.id }, data: { position: 999 } });
 
-    const rows = await fetchLiveContactPositions(u.id);
+    const rows = await fetchNotDeletedContactPositions(u.id);
     expect(positions(rows)).toEqual([1, 2, 3]);
     expect(positionOfContact(rows, b.id)).toBe(1);
     expect(positionOfContact(rows, c.id)).toBe(2);
@@ -111,96 +96,25 @@ describe('upsert', () => {
       }),
     );
 
-    const rows = await fetchLiveContactPositions(u.id);
+    const rows = await fetchNotDeletedContactPositions(u.id);
     expect(positionOfContact(rows, b.id)).toBe(2);
   });
 });
 
 describe('bulk position manipulation', () => {
-  it('throws on bulk increment', async () => {
+  it.each([
+    ['increment', { increment: 1 }],
+    ['set', 5],
+  ])('throws on bulk %s', async (_, position) => {
     const { entity: u } = await createUser();
     await createPhoneContact(u.id);
     await createPhoneContact(u.id);
 
-    expect(
+    await expect(
       (async () =>
         db.contact.updateManyAndReturn({
           where: { userId: u.id, type: ContactType.phone },
-          data: { position: { increment: 1 } },
-        }))(),
-    ).rejects.toThrow(/cannot be written via updateManyAndReturn/);
-  });
-
-  it('throws on bulk decrement', async () => {
-    const { entity: u } = await createUser();
-    await createPhoneContact(u.id);
-    await createPhoneContact(u.id);
-
-    expect(
-      (async () =>
-        db.contact.updateManyAndReturn({
-          where: { userId: u.id, type: ContactType.phone },
-          data: { position: { decrement: 1 } },
-        }))(),
-    ).rejects.toThrow(/cannot be written via updateManyAndReturn/);
-  });
-
-  it('throws on bulk set', async () => {
-    const { entity: u } = await createUser();
-    await createPhoneContact(u.id);
-
-    expect(
-      (async () =>
-        db.contact.updateManyAndReturn({
-          where: { userId: u.id, type: ContactType.phone },
-          data: { position: 5 },
-        }))(),
-    ).rejects.toThrow(/cannot be written via updateManyAndReturn/);
-  });
-
-  it('swap via sequential single updates', async () => {
-    const { entity: u } = await createUser();
-    const a = await createPhoneContact(u.id); // 1
-    const b = await createPhoneContact(u.id); // 2
-    const c = await createPhoneContact(u.id); // 3
-
-    await db.contact.update({ where: { id: b.id }, data: { position: 3 } });
-    await db.contact.update({ where: { id: c.id }, data: { position: 2 } });
-
-    const rows = await fetchLiveContactPositions(u.id);
-    expect(positions(rows)).toEqual([1, 2, 3]);
-    expect(positionOfContact(rows, a.id)).toBe(1);
-    expect(positionOfContact(rows, c.id)).toBe(2);
-    expect(positionOfContact(rows, b.id)).toBe(3);
-  });
-});
-
-describe('multi-scope isolation — bulk position write rejected', () => {
-  it('throws even when matched rows span multiple owners', async () => {
-    const { entity: u1 } = await createUser();
-    const { entity: u2 } = await createUser();
-    await createPhoneContact(u1.id);
-    await createPhoneContact(u2.id);
-
-    expect(
-      (async () =>
-        db.contact.updateManyAndReturn({
-          where: { userId: { in: [u1.id, u2.id] }, type: ContactType.phone },
-          data: { position: { increment: 5 } },
-        }))(),
-    ).rejects.toThrow(/cannot be written via updateManyAndReturn/);
-  });
-
-  it('throws even when matched rows span multiple types', async () => {
-    const { entity: u } = await createUser();
-    await createPhoneContact(u.id);
-    await createEmailContact(u.id);
-
-    expect(
-      (async () =>
-        db.contact.updateManyAndReturn({
-          where: { userId: u.id },
-          data: { position: { increment: 5 } },
+          data: { position },
         }))(),
     ).rejects.toThrow(/cannot be written via updateManyAndReturn/);
   });

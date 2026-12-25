@@ -4,8 +4,9 @@
  * @partOf infrastructure:observability
  * @uses none
  */
+
+import { setSecretAsync } from '../api/setSecretAsync';
 import { fetchProjectConfig, writeProjectConfig } from '../utils/fetchProjectConfig';
-import { setSecretAsync } from './infisicalSetup';
 import { type TelemetrySetupInput, telemetrySettings } from './telemetrySettings';
 
 export const setupTelemetry = async (

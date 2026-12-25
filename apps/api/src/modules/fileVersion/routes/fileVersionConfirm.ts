@@ -1,0 +1,24 @@
+/**
+ * @atlas
+ * @kind route
+ * @partOf feature:files
+ * @uses primitive:routeTemplates, primitive:authz
+ */
+import { actionRoute } from '#/lib/routeTemplates';
+import {
+  fileVersionConfirmBodySchema,
+  fileVersionReadResponseSchema,
+} from '#/modules/fileVersion/schemas/fileVersionSchemas';
+import { Modules } from '#/modules/modules';
+
+export const fileVersionConfirmRoute = actionRoute({
+  model: Modules.fileVersion,
+  action: 'confirm',
+  forbid: { batch: true },
+  permission: 'operate',
+  description:
+    'Copies an uploaded object to an immutable key, verifies size and SHA-256, and transitions the FileVersion from pending to active.',
+  bodySchema: fileVersionConfirmBodySchema,
+  bodyRequired: false,
+  responseSchema: fileVersionReadResponseSchema,
+});

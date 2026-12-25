@@ -12,11 +12,28 @@ import {
   withRemoteTrace,
   withSpan,
 } from '@template/shared/telemetry';
-import type { MiddlewareHandler } from 'hono';
+import { maxBy } from 'es-toolkit';
+import type { Context, MiddlewareHandler } from 'hono';
+import { matchedRoutes } from 'hono/route';
+import { METHOD_NAME_ALL } from 'hono/router';
+import { makeRouteMatcher } from '#/lib/http/routeMatcher';
 import type { AppEnv } from '#/types/appEnv';
 
+const isTelemetryExcludedRoute = makeRouteMatcher([
+  ['*', '/health*'],
+  ['*', '/api/telemetry/browser'],
+]);
+
+const handlingRoutePath = (c: Context): string => {
+  const routes = matchedRoutes(c);
+  const route =
+    routes.find(({ method }) => method !== METHOD_NAME_ALL) ??
+    maxBy(routes, ({ path }) => path.length);
+  return route && route.path !== '/*' ? route.path : 'unmatched';
+};
+
 export const telemetryMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (c.req.path.startsWith('/health') || c.req.path === '/api/telemetry/browser') return next();
+  if (isTelemetryExcludedRoute(c.req.method, c.req.path)) return next();
   const method = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'].includes(c.req.method)
     ? c.req.method
     : '_OTHER';
@@ -33,7 +50,7 @@ export const telemetryMiddleware: MiddlewareHandler<AppEnv> = async (c, next) =>
         try {
           await next();
         } finally {
-          const route = c.req.routePath && c.req.routePath !== '*' ? c.req.routePath : 'unmatched';
+          const route = handlingRoutePath(c);
           const attributes = {
             'http.request.method': method,
             'http.route': route,

@@ -4,8 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, feature:contact
  */
-import { createRoute, permissionsBodyRefinement } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
+import { createRoute } from '#/lib/routeTemplates';
 import {
   CONTACT_CREATE_IMMUTABLE_FIELDS,
   contactCreateBodySchema,
@@ -16,9 +15,8 @@ import { Modules } from '#/modules/modules';
 export const spaceCreateContactRoute = createRoute({
   model: Modules.space,
   submodel: Modules.contact,
-  bodyRefinement: permissionsBodyRefinement,
   bodySchema: contactCreateBodySchema,
   responseSchema: contactReadResponseSchema,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   sanitizeKeys: CONTACT_CREATE_IMMUTABLE_FIELDS,
 });

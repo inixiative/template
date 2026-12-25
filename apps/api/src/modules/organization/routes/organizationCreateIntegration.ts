@@ -4,8 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, feature:integrations
  */
-import { createRoute, permissionsBodyRefinement } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
+import { createRoute } from '#/lib/routeTemplates';
 import {
   INTEGRATION_IMMUTABLE_FIELDS,
   integrationCreateBodySchema,
@@ -16,9 +15,8 @@ import { Modules } from '#/modules/modules';
 export const organizationCreateIntegrationRoute = createRoute({
   model: Modules.organization,
   submodel: Modules.integration,
-  bodyRefinement: permissionsBodyRefinement,
   bodySchema: integrationCreateBodySchema,
   responseSchema: integrationReadResponseSchema,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   sanitizeKeys: INTEGRATION_IMMUTABLE_FIELDS,
 });

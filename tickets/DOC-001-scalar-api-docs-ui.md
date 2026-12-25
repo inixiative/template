@@ -10,7 +10,7 @@
 
 ## Overview
 
-Add Scalar as the interactive API documentation UI. The OpenAPI spec is already generated and served at `/openapi/docs` via `@hono/zod-openapi` + `app.doc31()`, but there's no human-friendly viewer. Scalar provides a polished, interactive docs experience with zero config on Hono.
+Add Scalar as the interactive API documentation UI. The OpenAPI spec is already generated and served at `/openapi/docs` via `@hono/zod-openapi`, but there's no human-friendly viewer. Scalar provides a polished, interactive docs experience with zero config on Hono.
 
 ## Objectives
 

@@ -5,16 +5,13 @@
  * @uses primitive:sdk
  */
 import { useQuery } from '@tanstack/react-query';
-import {
-  spaceCreateInquiry,
-  spaceSentManyInquiries,
-  spaceSentManyInquiriesQueryKey,
-} from '@template/sdk';
+import { spaceCreateInquiry } from '@template/sdk';
 import type { UpdateSpaceContent } from '@template/shared/inquiry';
 import { Button, Card, CardContent, CardHeader, CardTitle, Page } from '@template/ui/components';
 import { InquirySourceControls, InquiryStatusBadge } from '@template/ui/components/inquiries';
 import { useCanActOnInquiry, useCreateInquiryMutation } from '@template/ui/hooks';
-import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiMutation } from '@template/ui/lib/apiMutation';
+import { sentInquiryContextQueries } from '@template/ui/lib/inquiries/contextQueries';
 import { isInquiryClosedOrExpired } from '@template/ui/lib/inquiries/queryKeys';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
@@ -28,12 +25,7 @@ export const SpaceUpdateInquiryPage = () => {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
 
-  const { data, isLoading } = useQuery({
-    queryKey: spaceSentManyInquiriesQueryKey({ path: { id: spaceId } }),
-    queryFn: apiQuery((opts: Parameters<typeof spaceSentManyInquiries>[0]) =>
-      spaceSentManyInquiries({ ...opts, path: { id: spaceId } }),
-    ),
-  });
+  const { data, isLoading } = useQuery(sentInquiryContextQueries(context));
 
   const allInquiries = (data?.data ?? []).filter((inq) => inq.type === 'updateSpace');
   const activeInquiry = allInquiries.find((inq) => !isInquiryClosedOrExpired(inq));
@@ -51,31 +43,37 @@ export const SpaceUpdateInquiryPage = () => {
     if (name.trim()) content.name = name.trim();
     if (slug.trim()) content.slug = slug.trim();
 
-    createMutation.mutate({
-      inquiry: {
-        type: 'updateSpace',
-        sourceOrganizationId: organizationId,
-        sourceSpaceId: spaceId,
-        targetOrganizationId: '',
+    createMutation.mutate(
+      {
+        inquiry: {
+          type: 'updateSpace',
+          sourceOrganizationId: organizationId,
+          sourceSpaceId: spaceId,
+          targetOrganizationId: '',
+        },
+        call: () =>
+          apiMutation(spaceCreateInquiry<true>)({
+            path: { id: spaceId },
+            body: {
+              type: 'updateSpace',
+              status: 'sent',
+              content,
+              targetModel: 'admin',
+            },
+          }),
+        optimisticItem: {
+          type: 'updateSpace',
+          status: 'sent',
+          content,
+        },
       },
-      call: () =>
-        spaceCreateInquiry({
-          path: { id: spaceId },
-          body: {
-            type: 'updateSpace',
-            status: 'sent',
-            content,
-            targetModel: 'admin',
-          },
-        }),
-      optimisticItem: {
-        type: 'updateSpace',
-        status: 'sent',
-        content,
+      {
+        onSuccess: () => {
+          setName('');
+          setSlug('');
+        },
       },
-    });
-    setName('');
-    setSlug('');
+    );
   };
 
   const activeContent = activeInquiry?.content as UpdateSpaceContent | null | undefined;
@@ -85,9 +83,7 @@ export const SpaceUpdateInquiryPage = () => {
       title="Update space"
       description="Request a new name or slug for this space. Changes take effect once a platform admin approves them."
     >
-      {isLoading ? (
-        <div className="h-40 animate-pulse rounded-xl bg-muted/50" />
-      ) : activeInquiry ? (
+      {activeInquiry ? (
         <Card>
           <CardHeader>
             <CardTitle>Update request in progress</CardTitle>
@@ -115,9 +111,9 @@ export const SpaceUpdateInquiryPage = () => {
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>New update request</CardTitle>
+            <CardTitle>{isLoading ? 'Update request' : 'New update request'}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4" isLoading={isLoading}>
             <div className="space-y-2">
               <label className="text-sm font-medium" htmlFor="update-name">
                 New name

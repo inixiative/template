@@ -29,6 +29,12 @@ const purged = (edge: RuleReferenceRow): boolean => {
   return !column || edge[column] == null;
 };
 
+const targetStateOf = (edge: RuleReferenceRow): RuleReferenceTarget['state'] => {
+  if (edge.targetDeletedAt != null) return 'deleted';
+  if (purged(edge)) return 'purged';
+  return 'existing';
+};
+
 /**
  * Each edge's target and its state, read from the edge rows alone: a soft delete is the copied
  * `targetDeletedAt`, a purge is a null typed FK beside the `targetId` that still names the row.
@@ -38,5 +44,5 @@ export const ruleReferenceTargets = (edges: RuleReferenceRow[]): RuleReferenceTa
     model: edge.targetModel,
     id: edge.targetId,
     key: referenceKey({ model: edge.targetModel, id: edge.targetId }),
-    state: edge.targetDeletedAt != null ? 'deleted' : purged(edge) ? 'purged' : 'existing',
+    state: targetStateOf(edge),
   }));

@@ -10,6 +10,12 @@ import { queueCacheClear } from '#/hooks/cache/queueCacheClear';
 import { rowsFromArgsData } from '#/hooks/orderedList/utils';
 import { applyOrderedListBatchCreate, applyOrderedListCreate } from '#/lib/prisma/orderedList';
 
+const applyOrderedListCreateForRows = async (model: string, rows: Record<string, unknown>[]) => {
+  if (rows.length > 1) return applyOrderedListBatchCreate(model, rows);
+  if (rows.length === 1) return applyOrderedListCreate(model, rows[0]!);
+  return [];
+};
+
 export const registerOrderedListCreateHook = () => {
   registerDbHook(
     'orderedList:create',
@@ -18,12 +24,7 @@ export const registerOrderedListCreateHook = () => {
     [DbAction.create, DbAction.createManyAndReturn],
     async ({ args, model }) => {
       const rows = rowsFromArgsData(args);
-      const affected =
-        rows.length > 1
-          ? await applyOrderedListBatchCreate(model, rows)
-          : rows.length === 1
-            ? await applyOrderedListCreate(model, rows[0]!)
-            : [];
+      const affected = await applyOrderedListCreateForRows(model, rows);
       await queueCacheClear(model as Prisma.ModelName, affected);
     },
   );

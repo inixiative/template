@@ -21,7 +21,8 @@ import {
   toEntitlementEntry,
   toEntitlementInput,
 } from '@template/permissions';
-import { castArray, keyBy } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { keyBy } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 
 type MemberModel = 'OrganizationUser' | 'SpaceUser';
@@ -30,8 +31,8 @@ type Member = Record<string, unknown> & { id: string; userId: string; deletedAt:
 const MEMBER_MODELS: readonly MemberModel[] = ['OrganizationUser', 'SpaceUser'];
 
 const resourceOf: Record<MemberModel, MemberResource> = {
-  OrganizationUser: 'db:organizationUser',
-  SpaceUser: 'db:spaceUser',
+  OrganizationUser: 'db:OrganizationUser',
+  SpaceUser: 'db:SpaceUser',
 };
 
 const isMemberModel = (model: string): model is MemberModel =>
@@ -60,7 +61,7 @@ const writeSelfGrants = async (model: MemberModel, members: Member[]) => {
 };
 
 const tombstonedRows = ({ result, previous }: HookOptions): Entitlement[] => {
-  const before = keyBy(castArray(previous ?? []) as Entitlement[], 'id');
+  const before = keyBy(castArray(previous ?? []) as Entitlement[], (item) => item.id);
   return (castArray(result ?? []) as Entitlement[]).filter(
     (row) => row.deletedAt != null && before[row.id]?.deletedAt == null,
   );
@@ -74,12 +75,12 @@ const assertSelfGrantsKept = async (rows: Entitlement[]) => {
     const members = (await db.withDeleted(() =>
       db.delegate(model).findMany({ where: { id: { in: removed.map((row) => row.targetId) } } }),
     )) as Member[];
-    const live = keyBy(
+    const notDeleted = keyBy(
       members.filter((member) => member.deletedAt == null),
-      'id',
+      (item) => item.id,
     );
     const dropped = removed.find((row) => {
-      const member = live[row.targetId];
+      const member = notDeleted[row.targetId];
       return member && isMemberSelfGrant(resourceOf[model], member)(toEntitlementEntry(row));
     });
     if (dropped) throw makeError({ status: 422, message: 'a member keeps its self-grant' });

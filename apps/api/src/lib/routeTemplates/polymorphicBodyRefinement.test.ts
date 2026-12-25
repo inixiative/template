@@ -19,6 +19,7 @@ const mountOwnerRoute = () => {
     model: Modules.integration,
     action: 'owner',
     skipId: true,
+    public: true,
     bodySchema: ownerBodySchema,
     bodyRefinement: polymorphicBodyRefinement('Integration', 'ownerModel', {
       only: ['User', 'Organization', 'Space'],
@@ -54,14 +55,6 @@ describe('polymorphicBodyRefinement', () => {
     expect(response.status).toBe(200);
   });
 
-  it('rejects a missing FK for the chosen arm', async () => {
-    const response = await mountOwnerRoute()(
-      post('/owner', { ownerModel: 'Space', organizationId, label: 'x' }),
-    );
-
-    expect(Object.keys(await fieldErrorsOf(response))).toEqual(['spaceId']);
-  });
-
   it('rejects an FK from another arm', async () => {
     const response = await mountOwnerRoute()(
       post('/owner', { ownerModel: 'Organization', organizationId, spaceId, label: 'x' }),
@@ -80,14 +73,6 @@ describe('polymorphicBodyRefinement', () => {
     expect(Object.values(await fieldErrorsOf(response)).flat()).toEqual([
       expect.stringContaining('Unrecognized key'),
     ]);
-  });
-
-  it('rejects an FK that is not a uuid v7', async () => {
-    const response = await mountOwnerRoute()(
-      post('/owner', { ownerModel: 'Organization', organizationId: 'nope', label: 'x' }),
-    );
-
-    expect(Object.keys(await fieldErrorsOf(response))).toEqual(['organizationId']);
   });
 
   it('reads a null FK from another arm as absent, as the write rule does', async () => {

@@ -47,12 +47,12 @@ each word below has one meaning and every name uses it.
 |------|-------|---------|
 | `fetch` | Reads with I/O: database, cache, Redis, HTTP | `fetchCachedRecordWithTargetEntitlements`, `fetchThroughCache` |
 | no verb | A pure in-memory lookup, or a plain value built from inputs | `encryptedColumnNamesForKey`, `sensitiveFieldsOf`, `lensFromFieldTypes` |
-| `…OrThrow` | Throws when nothing is there | `openTransactionForPrismaQueryOrThrow` |
 | `make` | Returns a function, handler or stateful handle | `makeController`, `makeJob`, `makeLock` |
 | `create` | Writes a record, or builds an adapter client | `createInquiry`, `createResendClient` |
 | `register` | Adds something to a registry (a side effect) | `registerFactory`, `registerTestTracker` |
 | `define` | Declares a typed definition and returns it; registers nothing | `defineStream` |
-| `validate` | Throws when the input is wrong; never returns a problem | `validateWhereIsNotEmpty` |
+| `validate` | Throws when the input is wrong; never returns a problem. A function that returns the list of problems is named for the list (`conditionIssues`) | `validateWhereIsNotEmpty` |
+| `inject` | Writes derived columns onto a record in place | `injectAncestorOwnerKeys` |
 | `aToB` | Converts one shape to another | `stripeToUser` |
 | `read` | Route and controller names only | `organizationRead`, `readRoute` |
 | `resolve` | Picks one value from several sources by precedence | |
@@ -72,7 +72,8 @@ business logic is `services`; `handlers` are jobs and frontend event handlers. Z
 - uses a metaphor only its author reads (`settle`, `shadow`, `trip`, `sweep`);
 - says something the code does not do (a clientIp that returns a rate-limit bucket address, now `clientRateLimitBucketAddress`);
 - is a bare verb, a bare noun or a past participle (`collect`, `registry`, `built`);
-- abbreviates a model or concept (Ref for Relationship, `orgId`). `Nav` is accepted.
+- ends in `…OrThrow`: throwing when nothing is there is the normal case, and a function that can come back empty says so in its return type. Names a library defines stay, such as Prisma's `findUniqueOrThrow` (R-2026-12-23-03);
+- abbreviates a model or concept (Ref for Relationship, `orgId`). Accepted: `Nav`, `org` in frontend URL segments (never in identifiers), and `txn` for the db transaction client (`db.txn`) (R-2026-11-28-01).
 
 ### Field vocabulary
 
@@ -84,6 +85,7 @@ business logic is `services`; `handlers` are jobs and frontend event handlers. Z
 | redact | Erase a person, and nothing else | `redactUser`, `meRedact` |
 | internal | Never leaves, for privilege rather than secrecy | `INTERNAL_FIELDS` (`User.platformRole`) |
 | no-op | A change not worth recording or firing | `NOOP_FIELDS` |
+| `deleted` / `notDeleted` | Soft-delete state (`deletedAt != null` vs `deletedAt == null`). Never use `live` for non-deleted rows (R-2026-11-23-04) | `deleted`, `notDeleted` (`@template/shared/rules`), `notDeletedWhere`, `notDeletedIncludes`, `reDensifyNotDeleted` |
 
 A webhook excludes no-op, sensitive and internal fields (`WEBHOOK_EXCLUDED_FIELDS`). Side names for
 polymorphic slots and back-relations are under [Polymorphic Sides](#polymorphic-sides).
@@ -116,6 +118,8 @@ polymorphic slots and back-relations are under [Polymorphic Sides](#polymorphic-
 | Builder of a function or handler | `make<Thing>` | `makeError`, `makeJob`, `makeController` |
 
 The verb rules are in [Terminology](#terminology).
+
+**Simple search** is `?search=phil smith`: each word, in every searchable field. **Advanced search** is `?searchFields[name][contains]=phil`: this operator, on this field. Never "global", "combined", "free-text", "broad" or "specific". See [DATABASE.md § searchToPrismaWhere](DATABASE.md#searchtoprismawhere).
 
 ### Variables
 
@@ -237,6 +241,10 @@ TODO: Document frontend conventions
 | Hook | `use<Name>` | `useAuth.ts` |
 | Context | `<Name>Context` | `AuthContext.tsx` |
 
+**Skeleton** is the one word for what a component draws while its data loads (shadcn's term): `skeletonAttributes`, `data-skeleton`, `SkeletonText`, `SkeletonSized`, `SkeletonStatus`, `Column.skeleton`, `List.skeletonItem`, `Table.skeletonItemRows`, `ActionButtonsSkeleton`. A list row is `ListRow`, for real and skeleton items alike. Never "mask" (field vocabulary: hide a value, keep that it changed) and never "placeholder" (the optimistic placeholder row; an input's `placeholder`). See [COMPONENTS.md § Loading states](FRONTEND/COMPONENTS.md#loading-states).
+
+**Tone** is the one word for a status badge's colour (`Badge` `tone`); a status-to-tone map is `<model>StatusTones` (`inquiryStatusTones`); `variant` is for badges that are not a status. See [COMPONENTS.md § Others](FRONTEND/COMPONENTS.md#others).
+
 ### Styles
 
 TODO: Tailwind conventions
@@ -310,15 +318,15 @@ between them, only where a holder is handed to the library:
 
 | Library entry | Row |
 |---|---|
-| `anchor.resource` (`db:space`) | `sourceModel` (`Space`) and the typed FK `sourceSpaceId` |
+| `anchor.resource` (`db:Space`) | `sourceModel` (`Space`) and the typed FK `sourceSpaceId` |
 | `anchor.id` | `sourceId` |
 | `anchor.path` | `sourcePath` |
-| `resource` (`db:integration`) | `resource` (`Integration`) |
+| `resource` (`db:Integration`) | `resource` (`Integration`) |
 | `actions` (`{ read: true }`) | `actions` (`['read']`) |
 | the holder it is installed on | `targetModel`, `targetId` and the arm's keys: `targetTokenId`, `targetIntegrationId`, or a member's owner chain (`targetOrganizationId`, `targetSpaceId`, `targetUserId`, as `Inquiry`'s) |
 
 Back-relations follow the side rule: `targetEntitlements` on a holder, `sourceEntitlements` on every
-model an entitlement can anchor at. An API response carries the holder's live rows as stored, under
+model an entitlement can anchor at. An API response carries the holder's not-deleted rows as stored, under
 `targetEntitlements`; a create body's `entitlements` is a list of `EntitlementInput` rows. Entries
 never cross the API. The grantor has no name on the row: it is the target's owner.
 

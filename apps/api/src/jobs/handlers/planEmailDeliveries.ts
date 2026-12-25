@@ -16,6 +16,12 @@ import {
 } from '@template/db';
 import { fetchLens } from '@template/db/hydrate';
 import { EmailRenderError } from '@template/email/errors/EmailRenderError';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
+import {
+  emailTemplateRegistry,
+  narrowSlotLensToRowsMatching,
+} from '@template/email/registry/emailTemplateRegistry';
+import type { Sender } from '@template/email/registry/sender';
 import {
   fetchTemplateLens,
   fetchTemplateThroughOwnerCascade,
@@ -28,7 +34,7 @@ import {
   minimumConcurrencyLimitFor,
   runAllWithConcurrencyLimit,
 } from '@template/shared/utils';
-import { pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 import { enqueueJob } from '#/jobs/enqueue';
 import { makeJob } from '#/jobs/makeJob';
 import { JobLane } from '#/jobs/types';
@@ -36,14 +42,8 @@ import { emailRegistry } from '#/lib/email';
 import { bindLens } from '#/lib/email/bindLens';
 import { bindWhere } from '#/lib/email/bindWhere';
 import { emailJobLaneForRecipientCount } from '#/lib/email/emailJobLaneForRecipientCount';
-import { emailLensFor } from '#/lib/email/emailLensFor';
-import {
-  emailTemplateRegistry,
-  narrowSlotLensToRowsMatchingOrThrow,
-} from '#/lib/email/emailTemplateRegistry';
 import { deliverJobId, plannerJobId } from '#/lib/email/idempotency';
 import type { Recipient } from '#/lib/email/recipient';
-import type { Sender } from '#/lib/email/sender';
 import { senderFromEntityFields } from '#/lib/email/senderFromEntityFields';
 import { senderToOwnerScope } from '#/lib/emailTemplate';
 
@@ -99,7 +99,7 @@ export const planEmailDeliveries = makeJob<PlanEmailDeliveriesPayload>(async (_c
   const row = await fetchTemplateThroughOwnerCascade(template, senderToOwnerScope(sender));
   if (!row) throw new EmailRenderError(template, 'template_missing');
   const targeting = bindWhere(entry.recipients.where, entityRow);
-  const lens = narrowSlotLensToRowsMatchingOrThrow(
+  const lens = narrowSlotLensToRowsMatching(
     emailLensFor(template, ownerScopeOfRow(row), await fetchTemplateLens(template, row), sender)
       .recipient,
     targeting,
@@ -121,7 +121,7 @@ export const planEmailDeliveries = makeJob<PlanEmailDeliveriesPayload>(async (_c
   }
 
   const contactRows = await db.contact.findMany({
-    where: { userId: { in: plan.map((p) => p.recipient.id) }, type: 'email', deletedAt: null },
+    where: { userId: { in: plan.map((p) => p.recipient.id) }, type: 'email' },
     orderBy: { position: 'asc' },
     select: { id: true, userId: true },
   });

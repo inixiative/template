@@ -5,8 +5,8 @@
  * @uses none
  */
 
-// why: a grant or canceled billing account revived with its parent would re-grant access or restore external billing nobody decided on
-export const SKIP_REVIVE: readonly string[] = ['Token', 'BillingAccount'];
+// why: a grant or 2FA credential revived with its parent re-grants access nobody decided on, and a canceled billing account would restart a charge; make a new one instead
+export const SKIP_REVIVE: readonly string[] = ['Token', 'TwoFactor', 'Passkey', 'BillingAccount'];
 
 export const SKIP_REVIVE_SET: ReadonlySet<string> = new Set(SKIP_REVIVE);
 

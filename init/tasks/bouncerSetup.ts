@@ -1,7 +1,8 @@
+import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
+import { errorMessage } from '../utils/errorMessage';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { isComplete, markComplete, setError } from '../utils/progressTracking';
-import { setSecretAsync } from './infisicalSetup';
 
 /**
  * Store Bouncer API key in Infisical root environment.
@@ -23,7 +24,7 @@ export const storeBouncerApiKey = async (apiKey: string): Promise<void> => {
       await markComplete('bouncer', 'storeApiKey');
     }
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+    const errorMsg = errorMessage(error);
     await setError('bouncer', errorMsg);
     throw error;
   }

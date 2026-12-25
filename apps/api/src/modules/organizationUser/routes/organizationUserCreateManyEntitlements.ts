@@ -6,15 +6,15 @@
  */
 import { EntitlementScalarSchema } from '@template/db';
 import { entitlementInputSchema } from '@template/permissions/rebac';
-import { createRoute, permissionsBodyRefinement } from '#/lib/routeTemplates';
+import { createRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 
 export const organizationUserCreateManyEntitlementsRoute = createRoute({
   model: Modules.organizationUser,
   submodel: Modules.entitlement,
   many: true,
+  permission: 'changeEntitlements',
   description: 'Grants entitlements to a member; answers with every entitlement it holds.',
-  bodyRefinement: permissionsBodyRefinement,
   bodySchema: entitlementInputSchema,
   responseSchema: EntitlementScalarSchema,
 });

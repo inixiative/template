@@ -61,6 +61,8 @@ The Batch API allows clients to:
 - Security validations (no nested batches, absolute URLs blocked)
 - Configurable timeouts based on request count
 
+Frontend reads batch through `apiBatchQuery` and `usePrefetchBatchQueries`, each read keeping its own React Query cache entry: [API_CLIENT.md § Batched Queries](FRONTEND/API_CLIENT.md#batched-queries-apibatchquery-useprefetchbatchqueries).
+
 ---
 
 ## Basic Usage
@@ -90,6 +92,8 @@ const { data } = await response.json();
 console.log(data.summary.status); // 'success' | 'partialSuccess' | 'failed'
 console.log(data.batch);           // Array of round results
 ```
+
+A request's own `headers` replace the shared ones, whatever the case of either name. Every request is sent as JSON.
 
 **Response Structure:**
 ```typescript
@@ -245,7 +249,7 @@ Reference values from previous round results using `<<roundIndex.requestIndex.pa
 
 - `roundIndex`: Which round (0-based)
 - `requestIndex`: Which request within that round (0-based)
-- `fieldPath`: Dot-notation path into that request's result (`{ status, body }`), so `body.data.id` reads the response body (`modules/batch/services/interpolation.ts`)
+- `fieldPath`: Dot-notation path into that request's result (`{ status, body }`), so `body.data.id` reads the response body (`apps/api/src/modules/batch/services/interpolation.ts`)
 
 ### Examples
 
@@ -300,7 +304,7 @@ Each bracket is escaped on its own: `\<<0.0.id>>` leaves the `>>` unescaped and 
 
 ### References in SDK-built paths
 
-The SDK percent-encodes path and query values, so a reference written into a path param arrives as `%3C%3C0.0.body.data.id%3E%3E`. Before interpolating a path, the server decodes exactly that shape, with any encoded backslashes (`%5C`) directly before its brackets (`decodePercentEncodedBatchReferences`), and no other encoding, so `%2F`, `%20` and the rest keep their meaning. An escaped reference sent through a URL (`encodeURIComponent(escapeBatchInterpolation(text))`) therefore arrives as literal text, while an unescaped value shaped like a reference resolves: a client putting user text into a batched path escapes it first.
+The SDK percent-encodes path and query values, so a reference written into a path param arrives as `%3C%3C0.0.body.data.id%3E%3E`. Before interpolating a path, the server decodes exactly that shape, with any encoded backslashes (`%5C`) directly before its brackets (`decodePercentEncodedBatchReferences`), and no other encoding, so `%2F`, `%20` and the rest keep their meaning. Only that shape is decoded, so every other bracket in a URL stays percent-encoded and reaches the route as written; escaping it would leave a stray backslash. A client putting user text into a batched path escapes only the reference-shaped runs, with `escapeBatchReferencesInUrlValue` (`@template/shared/batchInterpolation`): `encodeURIComponent(escapeBatchReferencesInUrlValue(text))` arrives as exactly `text`, while an unescaped value shaped like a reference resolves. `batchQuery` (`@template/sdk`) does this for every path and query value it builds. After decoding, an escaped bracket run is literal text again; the server percent-encodes it back (with any backslashes directly before it) when it writes the path, so the URL parser never reads that backslash as `/`.
 
 A resolved value is encoded where it lands in the path or query (`encodeURIComponent`), so one reference fills exactly one segment or one query value: an id of `a/b`, `x?y=1` or `y#z` cannot move the request to another route or add a parameter. A value of exactly `.` or `..` is refused, since encoding leaves dots alone and the URL parser would treat it as a dot segment. Headers and the body take the value raw. After interpolation each request runs through `assertBatchable` again (`interpolateBatchableRequest`): the first check reads the path before any reference resolves, and the URL parser also reads `\` as `/` and drops tabs and newlines, so literal text around a reference could otherwise still climb into an unbatchable route. Why: a reference may point at any field of an earlier response, including text another user wrote.
 
@@ -366,7 +370,7 @@ data.batch.forEach((round, roundIndex) => {
 **Exception:** Only returns non-200 for:
 - `400` - Invalid batch request syntax (validation failure)
 - `400` - Nested batch request attempt (security violation)
-- `400` - A request reaches a route marked `'x-batch': false`
+- `400` - A request reaches a route marked `forbid: { batch: true }` (`x-forbid-batch: true` in OpenAPI)
 - `500` - Unexpected server error (not request failures)
 
 ---
@@ -405,7 +409,7 @@ Only relative paths are allowed.
 
 ### Routes That Cannot Batch
 
-A route whose effect a batch transaction cannot roll back (a signed JWT, a password) carries `'x-batch': false` in its route args; it lands in the OpenAPI document as an operation extension. `assertBatchable` (`modules/batch/services/assertBatchable.ts`) scans every request of every round against the app's OpenAPI registry before anything runs, and one match refuses the whole batch with a 400. An interpolated segment (`<<0.0.body.id>>`) is resolved only when its round runs, so it counts as matching any route below it. Today: `POST /api/v1/me/changePassword`, `POST /api/v1/me/rotateJwts`, and every Better Auth endpoint (`/api/auth/*`, any method), which signs, revokes and resets credentials outside the registry.
+A route whose effect a batch transaction cannot roll back (a signed JWT, a password, a 2FA mutation) declares `forbid: { batch: true }` in its route args; `toOpenApi` emits `'x-forbid-batch': true` as an OpenAPI operation extension and `makeForbidMiddleware` also rejects batch sub-requests at runtime. `assertBatchable` (`apps/api/src/modules/batch/services/assertBatchable.ts`) scans every request of every round against the app's OpenAPI registry before anything runs, and one match refuses the whole batch with a 400. An interpolated segment (`<<0.0.body.id>>`) is resolved only when its round runs, so it counts as matching any route below it. Today: `POST /api/v1/batch/execute`, `POST /api/v1/me/changePassword`, `POST /api/v1/me/rotateJwts`, `POST /api/v1/me/redact`, all `POST /api/v1/me/twoFactor/*` mutations, `POST /api/admin/user/{id}/resetTwoFactor`, and every Better Auth endpoint (`/api/auth/*`, any method), which signs, revokes and resets credentials outside the registry.
 
 ### Limits
 
@@ -443,26 +447,17 @@ Transaction strategies apply timeout to entire batch. Non-transaction strategies
 
 ### Pattern: Type-Safe Constants
 
-Batch module uses `keyof typeof` pattern for single source of truth.
+The executor declares `batchExecutionStrategies` and derives `BatchExecutionStrategy` from its keys in `apps/api/src/modules/batch/services/executor.ts`. The API uses the same keys to build the route schema.
 
 **File:** `apps/api/src/modules/batch/constants.ts`
 
 ```typescript
-// Define strategies object
-export const BatchExecutionStrategies = {
-  transactionAll,
-  transactionPerRound,
-  allowFailures,
-  failOnRound,
-} as const;
+export type { BatchExecutionStrategy } from '#/modules/batch/services/executor';
+import { batchExecutionStrategies } from '#/modules/batch/services/executor';
 
-// Derive type from object keys
-export type BatchExecutionStrategy = keyof typeof BatchExecutionStrategies;
-
-// Create Zod enum helper
-export const batchExecutionStrategyEnum = Object.keys(BatchExecutionStrategies) as [
-  keyof typeof BatchExecutionStrategies,
-  ...Array<keyof typeof BatchExecutionStrategies>
+export const batchExecutionStrategyEnum = Object.keys(batchExecutionStrategies) as [
+  keyof typeof batchExecutionStrategies,
+  ...Array<keyof typeof batchExecutionStrategies>,
 ];
 
 // Use in route schema
@@ -571,20 +566,17 @@ transaction a sibling had open.
 
 ## Testing
 
-Comprehensive test suite covering all strategies and edge cases.
-
-**File:** `apps/api/src/modules/batch/tests/batchExecute.test.ts`
-
-**Coverage:**
-- Basic functionality (5 tests)
-- Strategy behavior (8 tests)
-- Security validations (7 tests)
-- **Total:** 21 tests, 82 expect() calls
+- `apps/api/src/modules/batch/tests/batchExecute.test.ts`: request execution, strategies, security validations and limits
+- `apps/api/src/modules/batch/tests/batchOwnerLock.test.ts`: commit and rollback of the transaction strategies, under the owner lock
+- `apps/api/src/modules/batch/tests/batchTokenReach.test.ts`: a token stays inside its credential in later rounds, and loses what a round took from it
+- `apps/api/src/modules/batch/tests/batchTransactionCache.test.ts`: permission changes read inside one transaction, and none left behind by a rollback
+- `apps/api/src/modules/batch/services/assertBatchable.test.ts`: routes a batch refuses, references in the path included
+- `apps/api/src/modules/batch/services/interpolation.test.ts`: references to earlier rounds in paths, headers and bodies
 
 **Run tests:**
 ```bash
 cd apps/api
-bun test src/modules/batch/tests/batchExecute.test.ts
+bun run test src/modules/batch/tests/batchExecute.test.ts
 ```
 
 ---

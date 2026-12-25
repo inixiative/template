@@ -6,6 +6,7 @@
  */
 import { Icon } from '@iconify/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { List, ListRow, SkeletonText, Tabs, tabElementId } from '@template/ui/components';
 import { Modal } from '@template/ui/components/layout/Modal';
 import { Page } from '@template/ui/components/layout/Page';
 import {
@@ -18,6 +19,7 @@ import {
   Input,
   Label,
 } from '@template/ui/components/primitives';
+import { useHasTenantMembership } from '@template/ui/hooks';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import {
@@ -30,7 +32,6 @@ import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
 import { useMemo, useState } from 'react';
 
 type CreateProjectModalProps = {
-  open: boolean;
   scopeLabel: string;
   isPending: boolean;
   errorMessage: string | null;
@@ -39,7 +40,6 @@ type CreateProjectModalProps = {
 };
 
 const CreateProjectModal = ({
-  open,
   scopeLabel,
   isPending,
   errorMessage,
@@ -61,7 +61,7 @@ const CreateProjectModal = ({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={`New project (${scopeLabel})`}>
+    <Modal isOpen onClose={onClose} isSaving={isPending} title={`New project (${scopeLabel})`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="create-project-name">Project name</Label>
@@ -158,7 +158,6 @@ const ProjectOwnerSection = ({
   }, [queries.owner.ownerModel, auth, context, permissions]);
 
   const createMutation = useMutation({
-    throwOnError: false,
     mutationFn: (body: ProjectCreateBody) => queries.create.mutationFn({ body }),
     onSuccess: () => {
       setCreateError(null);
@@ -196,41 +195,31 @@ const ProjectOwnerSection = ({
           ) : null}
         </CardHeader>
         <CardContent>
-          {projectsQuery.isLoading ? (
-            <div className="h-16 animate-pulse rounded-md bg-muted/50" />
-          ) : projects.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No projects yet.</p>
-          ) : (
-            <ul className="divide-y rounded-md border">
-              {projects.map((project) => (
-                <li key={project.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{project.name}</p>
-                    {project.description ? (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {project.description}
-                      </p>
-                    ) : null}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onOpenProject(project)}
-                  >
-                    Open
-                    <Icon icon="lucide:arrow-right" className="ml-1.5 h-4 w-4" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <List
+            items={projects}
+            isLoading={projectsQuery.isLoading}
+            emptyMessage="No projects yet."
+            skeletonItem={
+              <ListRow
+                name={<SkeletonText width="12rem" />}
+                secondary={<SkeletonText width="16rem" />}
+                actions={<OpenProjectButton />}
+              />
+            }
+            renderItem={(project) => (
+              <ListRow
+                key={project.id}
+                name={project.name}
+                secondary={project.description}
+                actions={<OpenProjectButton onOpen={() => onOpenProject(project)} />}
+              />
+            )}
+          />
         </CardContent>
       </Card>
 
       {isCreateOpen ? (
         <CreateProjectModal
-          open={isCreateOpen}
           scopeLabel={title}
           isPending={createMutation.isPending}
           errorMessage={createError}
@@ -242,11 +231,20 @@ const ProjectOwnerSection = ({
   );
 };
 
-const personalContext: AuthenticatedContext = { type: 'user' };
+const memberOwnership: MyMembershipOwnership = { ownedByMyMembership: true };
+
+type TenantTab = 'tenant' | 'member';
 
 export type ProjectsPageProps = {
   onOpenProject?: (project: ProjectRecord) => void;
 };
+
+const OpenProjectButton = ({ onOpen }: { onOpen?: () => void }) => (
+  <Button type="button" variant="outline" size="sm" onClick={onOpen}>
+    Open
+    <Icon icon="lucide:arrow-right" className="ml-1.5 h-4 w-4" />
+  </Button>
+);
 
 export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
@@ -254,13 +252,9 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
     (state) => state.navigation.navigateKeepingSearchParams,
   );
   const tenant = context.space ?? context.organization;
-  const hasMembership = useAppStore((state) =>
-    context.space
-      ? Boolean(state.auth.spaceUsers?.[context.space.id])
-      : context.organization
-        ? Boolean(state.auth.organizationUsers?.[context.organization.id])
-        : false,
-  );
+  const hasMembership = useHasTenantMembership(context);
+  const [selectedTab, setSelectedTab] = useState<TenantTab>('tenant');
+  const activeTab: TenantTab = hasMembership ? selectedTab : 'tenant';
 
   const handleOpenProject = (project: ProjectRecord) => {
     if (onOpenProject) {
@@ -270,47 +264,63 @@ export const ProjectsPage = ({ onOpenProject }: ProjectsPageProps = {}) => {
     navigateKeepingSearchParams(`/projects/${project.id}/settings`, 'context');
   };
 
-  return (
-    <Page
-      title="Projects"
-      description="Manage projects, their settings, and connected integrations"
-    >
-      {tenant ? (
-        <div className="space-y-6">
-          <ProjectOwnerSection
-            context={personalContext}
-            sectionKey="personal"
-            title="Personal"
-            description="Projects owned by your personal account."
-            onOpenProject={handleOpenProject}
-          />
-          {hasMembership ? (
-            <ProjectOwnerSection
-              context={context}
-              ownership={{ ownedByMyMembership: true }}
-              sectionKey="member"
-              title={`Yours in ${tenant.name}`}
-              description={`Projects owned by you within ${tenant.name}.`}
-              onOpenProject={handleOpenProject}
-            />
-          ) : null}
-          <ProjectOwnerSection
-            context={context}
-            sectionKey="tenant"
-            title={`${tenant.name}'s projects`}
-            description={`Projects shared across ${tenant.name}.`}
-            onOpenProject={handleOpenProject}
-          />
-        </div>
-      ) : (
+  const renderOwnerSections = () => {
+    const scopeKey = tenant ? tenant.id : 'user';
+    if (!tenant) {
+      return (
         <ProjectOwnerSection
+          key={`user-${scopeKey}`}
           context={context}
           sectionKey="user"
           title="Personal"
           description="Projects owned by your personal account."
           onOpenProject={handleOpenProject}
         />
-      )}
+      );
+    }
+
+    const isMemberTab = hasMembership && activeTab === 'member';
+    const section = (
+      <ProjectOwnerSection
+        key={`${isMemberTab ? 'member' : 'tenant'}-${scopeKey}`}
+        context={context}
+        ownership={isMemberTab ? memberOwnership : undefined}
+        sectionKey={isMemberTab ? 'member' : 'tenant'}
+        title={isMemberTab ? `Yours in ${tenant.name}` : `${tenant.name}'s projects`}
+        description={
+          isMemberTab
+            ? `Projects owned by you within ${tenant.name}.`
+            : `Projects shared across ${tenant.name}.`
+        }
+        onOpenProject={handleOpenProject}
+      />
+    );
+
+    if (!hasMembership) return section;
+
+    return (
+      <div className="space-y-4">
+        <Tabs
+          tabs={[
+            { id: 'tenant', label: `${tenant.name}'s projects` },
+            { id: 'member', label: `Yours in ${tenant.name}` },
+          ]}
+          activeTab={activeTab}
+          onTabChange={(tabId) => setSelectedTab(tabId as TenantTab)}
+        />
+        <div role="tabpanel" aria-labelledby={tabElementId(activeTab)}>
+          {section}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Page
+      title="Projects"
+      description="Manage projects, their settings, and connected integrations"
+    >
+      {renderOwnerSections()}
     </Page>
   );
 };

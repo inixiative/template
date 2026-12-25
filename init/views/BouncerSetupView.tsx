@@ -7,12 +7,13 @@ import { storeBouncerApiKey } from '../tasks/bouncerSetup';
 import { bouncerProgressItems } from '../tasks/bouncerSteps';
 import { updateConfigField } from '../utils/configHelpers';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import type { ProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, clearProgress, setError } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
+import { SETUP_STATE_PROMPT_COMMANDS, type SetupState } from '../utils/setupStatePromptCommands';
 
 type ViewState = 'status' | 'api-key-input';
-type SetupState = 'new' | 'stale' | 'incomplete' | 'complete';
 
 type BouncerSetupViewProps = {
   onComplete: () => void;
@@ -73,7 +74,7 @@ export const BouncerSetupView: React.FC<BouncerSetupViewProps> = ({ onComplete, 
       await storeBouncerApiKey(key);
       await syncConfig();
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Bouncer setup failed';
+      const message = errorMessage(cause, 'Bouncer setup failed');
       await setError('bouncer', message);
       await syncConfig();
     } finally {
@@ -171,13 +172,7 @@ export const BouncerSetupView: React.FC<BouncerSetupViewProps> = ({ onComplete, 
 
       {viewState === 'status' && !running && (
         <Box marginTop={1}>
-          <Text dimColor>
-            {setupState === 'new' || setupState === 'stale'
-              ? prompt(['enter', 'cancel'])
-              : setupState === 'incomplete'
-                ? prompt(['enter', 'restart', 'cancel'])
-                : prompt(['enter', 'restart'])}
-          </Text>
+          <Text dimColor>{prompt(SETUP_STATE_PROMPT_COMMANDS[setupState])}</Text>
         </Box>
       )}
 

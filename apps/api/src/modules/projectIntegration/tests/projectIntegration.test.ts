@@ -28,7 +28,9 @@ import {
   createSpaceUser,
   createUser,
 } from '@template/db/test';
+import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
 import { inquiryRouter } from '#/modules/inquiry';
+import { organizationRouter } from '#/modules/organization';
 import { projectRouter } from '#/modules/project';
 import {
   adminProjectIntegrationRouter,
@@ -49,6 +51,7 @@ const appFor = (
     mockSpaceUsers: spaceUsers,
     mount: [
       (app) => app.route('/api/v1/project', projectRouter),
+      (app) => app.route('/api/v1/organization', organizationRouter),
       (app) => app.route('/api/v1/projectIntegration', projectIntegrationRouter),
       (app) => app.route('/api/v1/inquiry', inquiryRouter),
       (app) => app.route('/api/admin/projectIntegration', adminProjectIntegrationRouter),
@@ -427,10 +430,10 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
     expect(resolveRes.status).toBe(200);
 
     // Org A integration link is tombstoned; Space integration link survives in Org B!
-    const liveOrgLink = await ownerApp.db.projectIntegration.findFirst({
+    const notDeletedOrgLink = await ownerApp.db.projectIntegration.findFirst({
       where: { id: orgLink.id },
     });
-    expect(liveOrgLink).toBeNull();
+    expect(notDeletedOrgLink).toBeNull();
 
     const tombstonedOrgLink = await ownerApp.db.withDeleted(() =>
       ownerApp.db.projectIntegration.findUnique({ where: { id: orgLink.id } }),
@@ -441,5 +444,107 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       where: { id: spaceLink.id },
     });
     expect(survivingSpaceLink).not.toBeNull();
+  });
+
+  it('a one-per-project provider takes one live link per project: another integration of it is 409, re-linking the same one is not', async () => {
+    INTEGRATION_ONE_PER.linear = ['project'];
+    try {
+      const linearFor = async () =>
+        (
+          await createIntegration({
+            ownerModel: 'Organization',
+            organizationId: organization.id,
+            provider: 'linear',
+          })
+        ).entity;
+      const [first, second] = [await linearFor(), await linearFor()];
+      const link = (integrationId: string) =>
+        ownerApp.fetch(
+          post(`/api/v1/project/${orgProject.id}/projectIntegrations`, { integrationId }),
+        );
+
+      expect((await link(first.id)).status).toBe(201);
+      expect((await link(second.id)).status).toBe(409);
+      expect((await link(first.id)).status).toBe(201);
+    } finally {
+      delete INTEGRATION_ONE_PER.linear;
+    }
+  });
+
+  it('reviving a one-per-owner + one-per-project integration keeps links on free projects and leaves taken projects tombstoned', async () => {
+    INTEGRATION_ONE_PER.linear = ['owner', 'project'];
+    try {
+      const { entity: freeProject } = await createProject({
+        ownerModel: 'Organization',
+        organizationId: organization.id,
+      });
+      const { entity: takenProject } = await createProject({
+        ownerModel: 'Space',
+        organizationId: organization.id,
+        spaceId: space.id,
+      });
+      const { entity: secondTakenProject } = await createProject({
+        ownerModel: 'Space',
+        organizationId: organization.id,
+        spaceId: space.id,
+      });
+      const { entity: orgLinear } = await createIntegration({
+        ownerModel: 'Organization',
+        organizationId: organization.id,
+        provider: 'linear',
+      });
+      const { entity: freeLink } = await createProjectIntegration(
+        {},
+        { project: freeProject, integration: orgLinear },
+      );
+      const { entity: takenLink } = await createProjectIntegration(
+        {},
+        { project: takenProject, integration: orgLinear },
+      );
+      const { entity: secondTakenLink } = await createProjectIntegration(
+        {},
+        { project: secondTakenProject, integration: orgLinear },
+      );
+
+      // Tombstone the integration (cascades all three project links)
+      await ownerApp.db.integration.update({
+        where: { id: orgLinear.id },
+        data: { deletedAt: new Date() },
+      });
+
+      // Another linear integration claims both taken projects while orgLinear is tombstoned
+      const { entity: spaceLinear } = await createIntegration({
+        ownerModel: 'Space',
+        organizationId: organization.id,
+        spaceId: space.id,
+        provider: 'linear',
+      });
+      await createProjectIntegration({}, { project: takenProject, integration: spaceLinear });
+      await createProjectIntegration({}, { project: secondTakenProject, integration: spaceLinear });
+
+      // Re-creating the org-owned linear integration via POST /organization/:id/integrations revives orgLinear
+      const reviveRes = await ownerApp.fetch(
+        post(`/api/v1/organization/${organization.id}/integrations`, {
+          provider: 'linear',
+          name: 'Linear Revived',
+          role: 'admin',
+        }),
+      );
+      expect(reviveRes.status).toBe(201);
+      const { data: revived } = await parseSuccessBody<Integration>(reviveRes);
+      expect(revived.id).toBe(orgLinear.id);
+
+      const liveFreeLink = await ownerApp.db.projectIntegration.findFirst({
+        where: { id: freeLink.id },
+      });
+      expect(liveFreeLink).not.toBeNull();
+
+      const liveTakenLinks = await ownerApp.db.projectIntegration.findMany({
+        where: { id: { in: [takenLink.id, secondTakenLink.id] } },
+      });
+      expect(liveTakenLinks).toEqual([]);
+    } finally {
+      delete INTEGRATION_ONE_PER.linear;
+    }
   });
 });

@@ -7,6 +7,11 @@
 import type { QueryKey } from '@tanstack/react-query';
 import type { IntegrationOwnerModel, ProjectOwnerModel } from '@template/db';
 import {
+  type IntegrationCreateManyProjectIntegrationsData,
+  integrationCreateManyProjectIntegrations,
+  integrationReadManyIntegrationResources,
+  integrationReadManyIntegrationResourcesQueryKey,
+  integrationReadManyProjectIntegrations,
   type MeCreateProjectData,
   type MeReadManyIntegrationsResponses,
   type MeReadManyProjectsData,
@@ -32,6 +37,7 @@ import {
   projectCreateProjectIntegration,
   projectDelete,
   projectIntegrationDelete,
+  projectIntegrationResourceDelete,
   projectRead,
   projectReadManyProjectIntegrations,
   projectReadManyProjectIntegrationsQueryKey,
@@ -50,12 +56,13 @@ import {
 } from '@template/sdk';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import { apiBatchQuery } from '@template/ui/lib/batch/apiBatchQuery';
 import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
 import {
   type MyMembershipOwnership,
-  myOrganizationUserOrThrow,
-  mySpaceUserOrThrow,
+  myOrganizationUser,
+  mySpaceUser,
 } from '@template/ui/lib/myMembership';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 
@@ -114,7 +121,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
         (opts) => organizationCreateProject({ ...opts, path, throwOnError: true }),
       );
     }
-    const path = { id: myOrganizationUserOrThrow(organization.id).id };
+    const path = { id: myOrganizationUser(organization.id).id };
     return buildProjectOwnerQueries(
       'OrganizationUser',
       (query) => organizationUserReadManyProjectsQueryKey({ path, query }),
@@ -132,7 +139,7 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
         (opts) => spaceCreateProject({ ...opts, path, throwOnError: true }),
       );
     }
-    const path = { id: mySpaceUserOrThrow(space.id).id };
+    const path = { id: mySpaceUser(space.id).id };
     return buildProjectOwnerQueries(
       'SpaceUser',
       (query) => spaceUserReadManyProjectsQueryKey({ path, query }),
@@ -179,6 +186,39 @@ export const projectCreateProjectIntegrationMutationFn = apiMutation(
 export const projectIntegrationDeleteMutationFn = apiMutation(
   (opts: Parameters<typeof projectIntegrationDelete>[0]) =>
     projectIntegrationDelete({ ...opts, throwOnError: true }),
+);
+
+export const integrationReadManyIntegrationResourcesQueryOptions = (integrationId: string) => ({
+  queryKey: integrationReadManyIntegrationResourcesQueryKey({
+    path: { id: integrationId },
+    query: { pageSize: 100 },
+  }),
+  queryFn: apiQuery((opts: Parameters<typeof integrationReadManyIntegrationResources>[0]) =>
+    integrationReadManyIntegrationResources({
+      ...opts,
+      path: { id: integrationId },
+      query: { pageSize: 100 },
+      throwOnError: true,
+    }),
+  ),
+});
+
+export const integrationReadManyProjectIntegrationsQueryOptions = (integrationId: string) =>
+  apiBatchQuery(integrationReadManyProjectIntegrations<true>, {
+    path: { id: integrationId },
+    query: { pageSize: 100 },
+  });
+
+export const integrationCreateManyProjectIntegrationsMutationFn = apiMutation(
+  (
+    opts: Pick<IntegrationCreateManyProjectIntegrationsData, 'path' | 'body'> &
+      ClientInjectedOptions,
+  ) => integrationCreateManyProjectIntegrations({ ...opts, throwOnError: true }),
+);
+
+export const projectIntegrationResourceDeleteMutationFn = apiMutation(
+  (opts: Parameters<typeof projectIntegrationResourceDelete>[0]) =>
+    projectIntegrationResourceDelete({ ...opts, throwOnError: true }),
 );
 
 type IntegrationScopeAuth = Pick<

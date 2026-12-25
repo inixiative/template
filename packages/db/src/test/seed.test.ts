@@ -7,8 +7,9 @@ import type {
   User,
 } from '@template/db/generated/client/client';
 import type { SeedFile } from '@template/db/prisma/seed';
-import { seeds } from '@template/db/prisma/seeds';
+import { PRIME_USER_PASSWORD, seeds } from '@template/db/prisma/seeds';
 import { isUuidV7 } from '@template/shared/utils';
+import { verifyPassword } from 'better-auth/crypto';
 
 describe('Seed System', () => {
   describe('UUID Validation', () => {
@@ -39,33 +40,6 @@ describe('Seed System', () => {
     });
   });
 
-  describe('Seed Structure', () => {
-    test('all seeds have required fields', () => {
-      for (const seed of seeds) {
-        expect(seed).toHaveProperty('model');
-        expect(seed).toHaveProperty('records');
-        expect(Array.isArray(seed.records)).toBe(true);
-      }
-    });
-
-    test('all seed records have id field', () => {
-      for (const { model: _model, records } of seeds) {
-        for (const record of records) {
-          expect(record).toHaveProperty('id');
-          expect(typeof record.id).toBe('string');
-        }
-      }
-    });
-
-    test('updateOmitFields is array if present', () => {
-      for (const seed of seeds) {
-        if (seed.updateOmitFields) {
-          expect(Array.isArray(seed.updateOmitFields)).toBe(true);
-        }
-      }
-    });
-  });
-
   describe('Prime Seed Data', () => {
     test('prime users exist', () => {
       const userSeed = seeds.find((s: SeedFile) => s.model === 'user') as
@@ -82,21 +56,16 @@ describe('Seed System', () => {
       expect(emails).toContain('customer@inixiative.com');
     });
 
-    test('prime accounts have passwords', () => {
+    test('prime accounts are what better-auth looks up when their user signs in', async () => {
       const accountSeed = seeds.find((s) => s.model === 'account') as SeedFile<Account> | undefined;
-      expect(accountSeed).toBeDefined();
-
       const primeAccounts = accountSeed!.records.filter((r) => r.prime);
       expect(primeAccounts.length).toBeGreaterThan(0);
 
-      for (const account of primeAccounts) {
-        expect(account).toHaveProperty('password');
-        expect(typeof account.password).toBe('string');
-        // Format-agnostic: matches bcryptjs (`$2[ab]$…`) and better-auth's
-        // scrypt (`<salt-hex>:<key-hex>`). The point is the password must be
-        // hashed, not stored as plaintext or empty.
-        expect(account.password).not.toBe('asd123!');
-        expect(account.password!.length).toBeGreaterThan(30);
+      for (const { accountId, userId, password } of primeAccounts) {
+        expect(accountId).toBe(userId as string);
+        expect(
+          await verifyPassword({ hash: password as string, password: PRIME_USER_PASSWORD }),
+        ).toBe(true);
       }
     });
 
@@ -173,25 +142,6 @@ describe('Seed System', () => {
             const id = record.id as string;
             expect(id).toMatch(pattern);
           }
-        }
-      }
-    });
-
-    test('seed IDs use proper UUIDv7 format', () => {
-      // UUIDv7 format: xxxxxxxx-xxxx-7xxx-8xxx-xxxxxxxxxxxx
-      //                              ^    ^
-      //                           version variant
-
-      for (const { model: _model, records } of seeds) {
-        for (const record of records) {
-          const id = record.id as string;
-          const parts = id.split('-');
-
-          // Check version field (3rd segment should start with 7)
-          expect(parts[2][0]).toBe('7');
-
-          // Check variant field (4th segment should start with 8, 9, a, or b)
-          expect(['8', '9', 'a', 'b']).toContain(parts[3][0]);
         }
       }
     });

@@ -19,8 +19,7 @@ import {
   advancedSearchSchemaForFields,
   simpleSearchSchema,
 } from '#/lib/routeTemplates/searchSchema';
-import type { RouteArgs, ZodSchema } from '#/lib/routeTemplates/types';
-import { hasIdParam } from '#/lib/routeTemplates/utils/hasIdParam';
+import type { ResolvedRouteArgs, ZodSchema } from '#/lib/routeTemplates/types';
 import { sanitizeRequestSchema } from '#/lib/routeTemplates/utils/sanitizeRequestSchema';
 
 // biome-ignore lint/complexity/noBannedTypes: Zod generic requires {}
@@ -44,27 +43,16 @@ type TransformShape<S> = {
     : S[K];
 };
 
-type ExtraSanitizeKey<T extends RouteArgs> = T['sanitizeKeys'] extends readonly (infer K extends
-  string)[]
-  ? K
-  : never;
+type ExtraSanitizeKey<T extends ResolvedRouteArgs> =
+  T['sanitizeKeys'] extends readonly (infer K extends string)[] ? K : never;
 
 type SanitizedBodySchema<T extends ZodSchema, Extra extends string = never> = z.ZodObject<
   TransformShape<Omit<T['shape'], BaseSanitizeKey | Extra>>
 >;
 
-// Need ID when: not skipId AND (has submodel OR not many)
-type NeedsId<T extends RouteArgs> = T['skipId'] extends true
-  ? false
-  : T['submodel'] extends string
-    ? true
-    : T['many'] extends true
-      ? false
-      : true;
-
-type ParamsType<T extends RouteArgs> = T['params'] extends ZodSchema
+type ParamsType<T extends ResolvedRouteArgs> = T['params'] extends ZodSchema
   ? T['params']
-  : NeedsId<T> extends true
+  : T['hasId'] extends true
     ? typeof idParamsSchema
     : ZodAnyObject;
 
@@ -81,7 +69,7 @@ type MergedCursorQuery<Q extends ZodSchema> =
     ? z.ZodObject<Shape & CursorPaginateShape>
     : typeof cursorPaginateRequestSchema;
 
-type QueryType<T extends RouteArgs> = T['paginate'] extends 'cursor'
+type QueryType<T extends ResolvedRouteArgs> = T['paginate'] extends 'cursor'
   ? T['query'] extends ZodSchema
     ? MergedCursorQuery<T['query']>
     : typeof cursorPaginateRequestSchema
@@ -93,11 +81,11 @@ type QueryType<T extends RouteArgs> = T['paginate'] extends 'cursor'
       ? T['query']
       : ZodAnyObject;
 
-type BodyType<T extends RouteArgs> = T['many'] extends true
+type BodyType<T extends ResolvedRouteArgs> = T['many'] extends true
   ? z.ZodArray<SanitizedBodySchema<NonNullable<T['bodySchema']>, ExtraSanitizeKey<T>>>
   : SanitizedBodySchema<NonNullable<T['bodySchema']>, ExtraSanitizeKey<T>>;
 
-type RequestWithBody<T extends RouteArgs> = {
+type RequestWithBody<T extends ResolvedRouteArgs> = {
   params: ParamsType<T>;
   query: QueryType<T>;
   body: {
@@ -106,13 +94,13 @@ type RequestWithBody<T extends RouteArgs> = {
   };
 };
 
-type RequestWithoutBody<T extends RouteArgs> = {
+type RequestWithoutBody<T extends ResolvedRouteArgs> = {
   params: ParamsType<T>;
   query: QueryType<T>;
 };
 
-export const buildRequest = <const T extends RouteArgs>(
-  args: T,
+export const buildRequest = <const T extends ResolvedRouteArgs>(
+  routeArgs: T,
 ): T['bodySchema'] extends ZodSchema ? RequestWithBody<T> : RequestWithoutBody<T> => {
   const {
     params,
@@ -120,28 +108,25 @@ export const buildRequest = <const T extends RouteArgs>(
     bodySchema,
     bodyRequired = true,
     sanitizeKeys = [] as readonly string[],
-    skipId = false,
+    hasId,
     paginate = false,
     many = false,
     admin = false,
     filterLens,
     includeDeleted = false,
-  } = args;
+  } = routeArgs;
 
   // projectLens silently drops unresolved paths, so validate the authored narrowing up front.
   if (filterLens) assertValidNarrowing(filterLens);
 
   const searchableFields = filterLens ? searchablePaths(filterLens) : undefined;
 
-  // Need ID when: not skipId AND (has submodel OR not many)
-  // With submodel + many: getting all submodels for a parent, so need parent ID
-  const needsId = hasIdParam(skipId, args.submodel, many);
-  const paramsSchema = params ?? (needsId ? idParamsSchema : z.object({}));
+  const paramsSchema = params ?? (hasId ? idParamsSchema : z.object({}));
 
   let querySchema = query ?? z.object({});
 
   // Add lookup parameter for routes with id params
-  if (needsId) {
+  if (hasId) {
     querySchema = querySchema.merge(z.object({ lookup: z.string().optional() }));
   }
 
@@ -173,11 +158,8 @@ export const buildRequest = <const T extends RouteArgs>(
   const sanitizedBodySchema = bodySchema
     ? sanitizeRequestSchema(bodySchema, sanitizeKeys)
     : undefined;
-  const finalBodySchema = sanitizedBodySchema
-    ? many
-      ? z.array(sanitizedBodySchema)
-      : sanitizedBodySchema
-    : undefined;
+  const finalBodySchema =
+    sanitizedBodySchema && many ? z.array(sanitizedBodySchema).min(1) : sanitizedBodySchema;
 
   if (finalBodySchema) {
     return {

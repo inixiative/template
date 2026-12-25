@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { FindForUpdateLockTimeoutError, LockLostError, Prisma } from '@template/db';
+import { FindForUpdateLockTimeoutError, LockLostError, Prisma, RawWhereError } from '@template/db';
+import { AttributeValidationError } from '@template/shared/attributes';
 import { HTTPException } from 'hono/http-exception';
 import { makeError } from '#/lib/errors';
 import { createTestApp } from '#tests/createTestApp';
@@ -43,6 +44,29 @@ const { fetch } = createTestApp({
       });
       app.get('/lock-lost', () => {
         throw new LockLostError('lock:cronJobs:schedulers');
+      });
+      app.get('/attribute-invalid', () => {
+        throw new AttributeValidationError([
+          { code: 'invalid_attribute_type', message: 'Expected finite number', path: ['value'] },
+        ]);
+      });
+      app.get('/storage-missing', () => {
+        const error = new Error('The specified key does not exist.');
+        error.name = 'NoSuchKey';
+        throw error;
+      });
+      app.get('/storage-missing-bucket', () => {
+        const error = Object.assign(new Error('The specified bucket does not exist.'), {
+          name: 'NoSuchBucket',
+          $metadata: { httpStatusCode: 404 },
+        });
+        throw error;
+      });
+      app.get('/raw-where-invalid-value', () => {
+        throw new RawWhereError('invalid_value', 'reserved capability format');
+      });
+      app.get('/raw-where-internal', () => {
+        throw new RawWhereError('pattern_mismatch', 'unexpected anchor column');
       });
       app.get('/raw', () => {
         throw new Error('boom');
@@ -135,6 +159,44 @@ describe('errorHandlerMiddleware', () => {
       error: 'CONFLICT',
       message: 'Lost the lock guarding this write; please retry',
     });
+  });
+
+  it('answers an AttributeValidationError as 422 with structured issues', async () => {
+    const response = await fetch(get('/attribute-invalid'));
+
+    expect(response.status).toBe(422);
+    await expectEnvelope(response, {
+      error: 'VALIDATION_ERROR',
+      message: 'Expected finite number',
+      details: [
+        { code: 'invalid_attribute_type', message: 'Expected finite number', path: ['value'] },
+      ],
+    });
+  });
+
+  it('answers an S3 not-found error as 404 and keeps NoSuchBucket as a reported 500', async () => {
+    const response = await fetch(get('/storage-missing'));
+
+    expect(response.status).toBe(404);
+    await expectEnvelope(response, {
+      error: 'RESOURCE_NOT_FOUND',
+      message: 'Stored object not found',
+    });
+
+    const bucketResponse = await fetch(get('/storage-missing-bucket'));
+    expect(bucketResponse.status).toBe(500);
+  });
+
+  it('answers RawWhereError(invalid_value) as 400 and keeps other RawWhereError codes as 500', async () => {
+    const invalidValue = await fetch(get('/raw-where-invalid-value'));
+    expect(invalidValue.status).toBe(400);
+    await expectEnvelope(invalidValue, {
+      error: 'BAD_REQUEST',
+      message: 'Invalid query parameters',
+    });
+
+    const internalError = await fetch(get('/raw-where-internal'));
+    expect(internalError.status).toBe(500);
   });
 
   it('stamps the request id on the generic 500', async () => {

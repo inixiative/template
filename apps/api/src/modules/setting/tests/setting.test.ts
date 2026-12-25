@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { cacheKey, checkCache } from '@template/db';
+import { cacheKey, checkCache, db } from '@template/db';
 import type {
   Integration,
   Organization,
@@ -103,49 +103,47 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
   });
 
   describe('GET /api/v1/setting/info', () => {
-    it('returns minimal starter master-data catalog (general category with defaultTimezone & displayLocale)', async () => {
+    it('serves one tree per resource model as written, leaves carrying their options', async () => {
       const response = await ownerApp.fetch(get('/api/v1/setting/info'));
       expect(response.status).toBe(200);
       const { data } = await parseSuccessBody<{
         guide: Record<string, string>;
-        types: {
-          categories: Record<string, { key: string; order: number }>;
-          definitions: Record<
-            string,
-            {
-              key: string;
-              valueType: string;
-              schema: Record<string, unknown>;
-              defaultValue: unknown;
-              permission: unknown;
-              readPermission: unknown;
-            }
-          >;
-        };
+        types: { trees: Record<string, Record<string, unknown>> };
       }>(response);
 
       expect(Object.keys(data.guide).length).toBeGreaterThan(0);
-      expect(Object.keys(data.types.categories)).toEqual(['general', 'billing']);
-      expect(Object.keys(data.types.definitions).sort()).toEqual([
-        'billing.allowOrgUserBilling',
-        'billing.allowSpaceBilling',
-        'billing.allowSpaceUserBilling',
-        'billing.shareAccountsWithMembers',
-        'general.defaultTimezone',
-        'general.displayLocale',
+      expect(Object.keys(data.types.trees).sort()).toEqual([
+        'Integration',
+        'IntegrationFamily',
+        'Organization',
+        'OrganizationUser',
+        'Project',
+        'ProjectIntegration',
+        'Space',
+        'SpaceUser',
+        'User',
       ]);
-      expect(data.types.definitions['general.defaultTimezone']).toMatchObject({
-        valueType: 'text',
-        defaultValue: 'UTC',
-        permission: 'manage',
-        readPermission: 'read',
+      expect(data.types.trees.Organization).toMatchObject({
+        __read: 'read',
+        __manage: 'manage',
+        general: {
+          __label: 'General',
+          defaultTimezone: { valueType: 'text', defaultValue: 'UTC' },
+          displayLocale: { valueType: 'text', defaultValue: 'en' },
+        },
       });
-      expect(data.types.definitions['general.displayLocale']).toMatchObject({
-        valueType: 'text',
-        defaultValue: 'en',
-        permission: { default: 'manage', OrganizationUser: 'operate', SpaceUser: 'operate' },
-        readPermission: { default: 'read', OrganizationUser: 'operate', SpaceUser: 'operate' },
+      expect(data.types.trees.OrganizationUser).toMatchObject({
+        __read: 'operate',
+        __manage: 'operate',
+        general: { displayLocale: { valueType: 'text' } },
       });
+      const timezone = (
+        data.types.trees.User?.general as Record<
+          string,
+          { options: { value: string; label: string }[] }
+        >
+      ).defaultTimezone;
+      expect(timezone?.options).toContainEqual({ value: 'UTC', label: 'UTC' });
     });
   });
 
@@ -178,6 +176,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
         valueNumber: null,
         valueDate: null,
         valueJson: null,
+        valueJsonArray: null,
         disabled: false,
       });
       expect('value' in (savedRows[0] as Record<string, unknown>)).toBe(false);
@@ -320,7 +319,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
       expect((await parseSuccessBody<Setting[]>(adminList)).data.length).toBeGreaterThanOrEqual(5);
     });
 
-    it('rejects empty batch [], duplicate keys in batch, invalid keys, invalid values, and disallowed resourceModel with 422', async () => {
+    it('rejects empty batch [], duplicate keys in batch, invalid keys, invalid values, and a key the resource tree does not hold with 422', async () => {
       // Empty batch
       expect((await ownerApp.fetch(patch('/api/v1/me/settings', []))).status).toBe(422);
 
@@ -342,16 +341,27 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
           .status,
       ).toBe(422);
 
-      // Invalid timezone
+      const invalidTzRes = await ownerApp.fetch(
+        patch('/api/v1/me/settings', [{ key: 'general.defaultTimezone', value: 'Not/A_Zone' }]),
+      );
+      expect(invalidTzRes.status).toBe(422);
+      expect(JSON.stringify(await invalidTzRes.json())).toContain('not an option: Not/A_Zone');
       expect(
         (
           await ownerApp.fetch(
-            patch('/api/v1/me/settings', [{ key: 'general.defaultTimezone', value: 'Not/A_Zone' }]),
+            patch('/api/v1/me/settings', [
+              { key: 'general.displayLocale', value: 'en' },
+              { key: 'general.defaultTimezone', value: 'Not/A_Zone' },
+            ]),
           )
         ).status,
       ).toBe(422);
+      expect(
+        await db.setting.count({
+          where: { key: 'general.displayLocale', resourceUserId: owner.id },
+        }),
+      ).toBe(0);
 
-      // Disallowed resourceModel (displayLocale is not on Project)
       expect(
         (
           await ownerApp.fetch(
@@ -460,7 +470,7 @@ describe('Setting API (parent-scoped GET, atomic batch PATCH, single DELETE, raw
       ]);
 
       // Admin, owner, viewer can read the OrganizationUser row (so parent read passes -> 200 []),
-      // but per-key db:setting:read filters out private member preferences (zero leak), and
+      // but per-key db:Setting:read filters out private member preferences (zero leak), and
       // single read / PATCH / DELETE all return 403!
       for (const otherApp of [admin.app, ownerApp, viewer.app]) {
         const listRes = await otherApp.fetch(

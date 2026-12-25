@@ -1,0 +1,4 @@
+# Per-violation exemptions for barrel index files that serve as top-level registration entrypoints.
+# One per line: <file>:<key>\t<reason>. An entry that no longer matches fails.
+apps/api/src/hooks/index.ts:const registerHooks	Top-level Prisma hook registration entrypoint
+apps/api/src/routes/index.ts:IfStatement	Top-level HTTP router mounting guard for test routes

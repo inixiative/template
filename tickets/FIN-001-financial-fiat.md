@@ -1,8 +1,9 @@
 # FIN-001: Financial System — Fiat Billing
 
-**Status**: 🚧 In Progress (Template implementation on `feat/billing-fiat`)
+**Status**: 🚧 In Progress ([PR #329](https://github.com/inixiative/template/pull/329))
 **Priority**: High
-**Updated**: 2026-11-22
+**Created**: 2026-02-06
+**Updated**: 2026-12-24
 
 ---
 
@@ -14,7 +15,7 @@ Pure fiat billing foundation in `template` (backported to `kingdom`): payment ac
 
 ## Settled Design Decisions
 
-- **Generic adapter (`apps/api/src/lib/billing/`):** `BillingClient` behind `makeAdapterRegistry` (dispatch existing accounts/webhooks by `account.provider`) + `resolveAdapterForEnvironmentOrThrow` (pick default provider for new accounts).
+- **Generic adapter (`apps/api/src/lib/billing/`):** `BillingClient` behind `makeAdapterRegistry` (dispatch existing accounts/webhooks by `account.provider`) + `resolveAdapterForEnvironment` (pick default provider for new accounts).
 - **Polar.sh first adapter (`client/polar.ts`):** Merchant of Record, verified live against `sandbox-api.polar.sh`:
   - Uses Polar `type: 'team'` customers (`owner: { email, name, external_id: '<accountId>:owner' }`), allowing multiple `BillingAccount`s to share one `billingEmail` without duplicate-email errors.
   - Uses `$0` metered-only product checkout (`is_payment_setup_required: true`) for one-time card capture and `POST /v1/customer-sessions/` (`external_customer_id` + `external_member_id`) for zero-login Customer Portal access.

@@ -6,12 +6,12 @@
  */
 import { bindLens, type LensNarrowing } from '@inixiative/json-rules';
 import { fetchLens } from '@template/db/hydrate';
+import type { Sender } from '@template/email/registry/sender';
 import { senderOrganizationLens } from '#/lib/email/lenses/senderOrganizationLens';
 import { senderOrganizationUserLens } from '#/lib/email/lenses/senderOrganizationUserLens';
 import { senderSpaceLens } from '#/lib/email/lenses/senderSpaceLens';
 import { senderSpaceUserLens } from '#/lib/email/lenses/senderSpaceUserLens';
 import { senderUserLens } from '#/lib/email/lenses/senderUserLens';
-import type { Sender } from '#/lib/email/sender';
 
 const senderRowLens = (sender: Sender): LensNarrowing | null => {
   switch (sender.type) {

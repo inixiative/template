@@ -5,10 +5,13 @@
  * @uses none
  */
 import {
+  BRACKET_FIELD_REFERENCE_SEGMENT,
   BRACKET_NUMBER_SEGMENT,
   BRACKET_SYMBOL_SEGMENT,
+  bracketFieldReferenceToken,
   bracketNumberToken,
   bracketSymbolToken,
+  isBracketFieldReference,
   isBracketNumber,
   isBracketSymbol,
 } from '@template/shared/bracketQuery/symbols';
@@ -20,10 +23,11 @@ export const serializeBracketQuery = (
   const params = new URLSearchParams();
   // Typed leaf encoding, shared by bare values and array items. Numbers are only
   // marked when nested — top-level scalars (page, pageSize) must stay plain params
-  // (hey-api-default-compatible, zod-coerced server-side), not move into the
-  // bracketQuery record.
-  const appendScalar = (key: string, val: unknown) => {
-    if (isBracketSymbol(val)) {
+  // (hey-api-default-compatible, zod-coerced server-side) rather than bracket params.
+  const appendLeaf = (key: string, val: unknown) => {
+    if (isBracketFieldReference(val)) {
+      params.append(`${key}[${BRACKET_FIELD_REFERENCE_SEGMENT}]`, bracketFieldReferenceToken(val));
+    } else if (isBracketSymbol(val)) {
       params.append(`${key}[${BRACKET_SYMBOL_SEGMENT}]`, bracketSymbolToken(val));
     } else if (isBracketNumber(val) && key.includes('[')) {
       params.append(`${key}[${BRACKET_NUMBER_SEGMENT}]`, bracketNumberToken(val));
@@ -36,15 +40,18 @@ export const serializeBracketQuery = (
       // Scalars repeat the key (an `in` list); objects take an index, because the parse merges
       // repeated keys and combinator siblings would collapse into one another without it.
       val.forEach((item, index) => {
-        if (item !== null && typeof item === 'object') append(`${key}[${index}]`, item);
-        else appendScalar(key, item);
+        if (item !== null && typeof item === 'object' && !isBracketFieldReference(item)) {
+          append(`${key}[${index}]`, item);
+        } else {
+          appendLeaf(key, item);
+        }
       });
-    } else if (val !== null && typeof val === 'object') {
+    } else if (val !== null && typeof val === 'object' && !isBracketFieldReference(val)) {
       for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
         append(`${key}[${k}]`, v);
       }
     } else {
-      appendScalar(key, val);
+      appendLeaf(key, val);
     }
   };
   for (const [k, v] of Object.entries(obj)) {

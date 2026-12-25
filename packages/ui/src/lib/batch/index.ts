@@ -1,6 +1,4 @@
-export {
-  type BatchQueryDescriptor,
-  type ExecuteBatchQueriesOptions,
-  type ExecuteBatchQueriesResult,
-  executeBatchQueries,
-} from './executeBatchQueries';
+export { apiBatchQuery } from './apiBatchQuery';
+export { fetchBatchResults } from './fetchBatchResults';
+export { type PrefetchableBatchQuery, prefetchBatchQueries } from './prefetchBatchQueries';
+export { usePrefetchBatchQueries } from './usePrefetchBatchQueries';

@@ -6,7 +6,7 @@
  */
 import type { HydratedRecord } from '@template/db';
 import { hydrate } from '@template/db';
-import { check, rebacSchema } from '@template/permissions/rebac';
+import { check } from '@template/permissions/rebac';
 import type { Context } from 'hono';
 import { paginate } from '#/lib/prisma/paginate';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
@@ -24,19 +24,18 @@ export const fetchOwnerBillingAccounts = async (c: Context<AppEnv>) => {
     isShared: false,
   } as unknown as HydratedRecord);
 
-  const canReadAll = check(permix, rebacSchema, 'billingAccount', hydratedBase, 'read');
+  const canReadAll = check(permix, 'billingAccount', hydratedBase, 'read');
 
   let where: Record<string, unknown> = ownerWhere;
   if (!canReadAll) {
     const candidates = await db.billingAccount.findMany({
-      where: { ...ownerWhere, deletedAt: null },
+      where: { ...ownerWhere },
       select: { id: true, isShared: true },
     });
     const readableIds = candidates
       .filter((candidate) =>
         check(
           permix,
-          rebacSchema,
           'billingAccount',
           { ...hydratedBase, id: candidate.id, isShared: candidate.isShared } as HydratedRecord,
           'read',

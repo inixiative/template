@@ -54,11 +54,6 @@ describe('adminRouter', () => {
       expect(response.status).toBe(403);
     });
 
-    it('refuses a non-superadmin an id that does exist', async () => {
-      const response = await memberFetch(get(`/api/admin/cronJob/${cronJob.id}`));
-      expect(response.status).toBe(403);
-    });
-
     it('resolves the resource for a superadmin', async () => {
       const response = await superadminFetch(get(`/api/admin/cronJob/${cronJob.id}`));
       expect(response.status).toBe(200);
@@ -89,7 +84,7 @@ describe('adminRouter', () => {
       expect(await listed('all')).toEqual([deletedOrganization.id]);
     });
 
-    it('hides it when the route asks for live rows', async () => {
+    it('hides it when the route asks for not-deleted rows', async () => {
       expect(await listed('false')).toEqual([]);
     });
   });

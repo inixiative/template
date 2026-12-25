@@ -20,6 +20,7 @@ import {
 } from '@template/db/test/factoryPolymorphism';
 import type {
   BuildContext,
+  BuildOverrides,
   BuildResult,
   CreateInputOf,
   DependencyConfig,
@@ -30,8 +31,9 @@ import type {
   Serialized,
   WhereUniqueOf,
 } from '@template/db/test/factoryTypes';
-import { carryOwnerKeys } from '@template/db/utils/carryOwnerKeys';
+import { injectAncestorOwnerKeys } from '@template/db/utils/injectAncestorOwnerKeys';
 import { toAccessor } from '@template/db/utils/modelNames';
+import { mapValues } from 'es-toolkit';
 
 const serializeEntity = <T>(obj: T): Serialized<T> => {
   if (obj === null || obj === undefined) {
@@ -47,14 +49,9 @@ const serializeEntity = <T>(obj: T): Serialized<T> => {
   }
 
   if (typeof obj === 'object') {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj)) {
-      // Skip non-enumerable properties like __serialize itself
-      if (Object.prototype.propertyIsEnumerable.call(obj, key)) {
-        result[key] = serializeEntity(value);
-      }
-    }
-    return result as Serialized<T>;
+    return mapValues(obj as Record<string, unknown>, (value) =>
+      serializeEntity(value),
+    ) as Serialized<T>;
   }
 
   return obj as Serialized<T>;
@@ -117,7 +114,7 @@ export const registerFactory = <K extends ModelName>(
     dependencies,
   });
 
-  const generate = async <O extends Partial<CreateInputOf<K>> | undefined>(
+  const generate = async <O extends BuildOverrides<K> | undefined>(
     persist: boolean,
     overrides?: O,
     context?: BuildContext,
@@ -149,6 +146,9 @@ export const registerFactory = <K extends ModelName>(
     Object.assign(merged, withDiscriminatorDefaults(modelName, merged));
     assertDiscriminatorsChosen(modelName, merged);
 
+    // Source and target can share a model while only one overrides the supplied parent.
+    const supplied = persist ? undefined : { ...context };
+    const parentsByColumn = persist ? undefined : new Map<string, Record<string, unknown>>();
     for (const [fieldName, dep] of Object.entries(dependencies)) {
       const relationValue = relationFields[fieldName];
       const registered = factoryRegistry.get(dep.modelName);
@@ -182,7 +182,12 @@ export const registerFactory = <K extends ModelName>(
       }
 
       if (dep.foreignKey && ctx[depAccessor]) {
-        const depEntity = ctx[depAccessor] as Record<string, unknown>;
+        const fromContext = relationValue === undefined ? supplied?.[depAccessor] : undefined;
+        const depEntity = (fromContext ?? ctx[depAccessor]) as Record<string, unknown>;
+
+        if (parentsByColumn && typeof dep.foreignKey !== 'string' && dep.foreignKey.id) {
+          parentsByColumn.set(dep.foreignKey.id, depEntity);
+        }
 
         // Two protections layered here:
         // 1. Scalar overrides win — when a model has two deps that share a
@@ -218,21 +223,32 @@ export const registerFactory = <K extends ModelName>(
       }
     }
 
-    await carryOwnerKeys(modelName, merged);
+    if (!parentsByColumn) await injectAncestorOwnerKeys(modelName, merged);
+    else
+      await injectAncestorOwnerKeys(modelName, merged, (parent, id, column) => {
+        const key = toAccessor(parent);
+        const row = parentsByColumn.get(column) ?? ctx[key];
+        if (!id || !row || row.id !== id || !('ownerModel' in row))
+          throw new Error(
+            `build${modelName}: ${column} requires a matching ${parent} in context.${key}`,
+          );
+        return row;
+      });
 
     assertSelectedForeignKeys(modelName, merged);
     Object.assign(merged, withDualPolymorphismIds(modelName, merged));
 
-    const delegate = db.delegate(modelName);
-    const entity: ModelOf<K> = persist
-      ? upsertWhere
-        ? ((await delegate.upsert({
-            where: upsertWhere,
-            create: merged,
-            update: {},
-          })) as ModelOf<K>)
-        : ((await delegate.create({ data: merged })) as ModelOf<K>)
-      : (merged as ModelOf<K>);
+    const persistEntity = async () => {
+      const delegate = db.delegate(modelName);
+      if (upsertWhere)
+        return (await delegate.upsert({
+          where: upsertWhere,
+          create: merged,
+          update: {},
+        })) as ModelOf<K>;
+      return (await delegate.create({ data: merged })) as ModelOf<K>;
+    };
+    const entity: ModelOf<K> = persist ? await persistEntity() : (merged as ModelOf<K>);
 
     // Add non-enumerable __serialize() method to convert Date fields to ISO strings
     Object.defineProperty(entity, '__serialize', {

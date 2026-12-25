@@ -6,12 +6,14 @@
  */
 import { z } from '@hono/zod-openapi';
 import { Role } from '@template/db/generated/client/enums';
+import { TokenAction } from '@template/permissions/client';
 import { updateRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 import { tokenReadResponseSchema } from '#/modules/token/schemas/tokenSchemas';
 
 export const tokenUpdateRoute = updateRoute({
   model: Modules.token,
+  permission: TokenAction.manage,
   bodySchema: z
     .object({
       name: z.string().min(1).max(100),

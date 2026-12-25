@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, feature:billing
  */
 import { createRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import {
   BILLING_ACCOUNT_IMMUTABLE_FIELDS,
   billingAccountCreateBodySchema,
@@ -18,7 +17,7 @@ export const meCreateBillingAccountRoute = createRoute({
   model: Modules.me,
   submodel: Modules.billingAccount,
   skipId: true,
-  middleware: [validateSubmodelPermission('create')],
+  submodelPermission: 'create',
   bodySchema: billingAccountCreateBodySchema,
   responseSchema: billingAccountReadResponseSchema,
   sanitizeKeys: BILLING_ACCOUNT_IMMUTABLE_FIELDS,

@@ -5,13 +5,14 @@
  * @uses none
  */
 import { PolymorphismRegistry } from '@template/db/registries/falsePolymorphism';
+import { mapValues, uniq } from 'es-toolkit';
 
 export type OrderedListConfig = Record<string, string[]>;
 export type OrderedListRegistry = Record<string, OrderedListConfig>;
 
-const contactOwnerFields = [
-  ...new Set(Object.values(PolymorphismRegistry.Contact?.axes[0]?.fkMap ?? {}).flat()),
-];
+const contactOwnerFields = uniq(
+  Object.values(PolymorphismRegistry.Contact?.axes[0]?.fkMap ?? {}).flat(),
+);
 
 export const orderedListRegistry: OrderedListRegistry = {
   Contact: {
@@ -19,10 +20,5 @@ export const orderedListRegistry: OrderedListRegistry = {
   },
 };
 
-export const orderedListFieldsByModel = (): Record<string, string[]> => {
-  const result: Record<string, string[]> = {};
-  for (const [model, config] of Object.entries(orderedListRegistry)) {
-    result[model] = Object.keys(config);
-  }
-  return result;
-};
+export const orderedListFieldsByModel = (): Record<string, string[]> =>
+  mapValues(orderedListRegistry, (config) => Object.keys(config));

@@ -27,7 +27,7 @@ export const deleteBillingAccountRecord = async (account: BillingAccount): Promi
 
       if (current.isDefault) {
         const siblingCount = await db.billingAccount.count({
-          where: { ...ownerWhere, deletedAt: null, id: { not: current.id } },
+          where: { ...ownerWhere, id: { not: current.id } },
         });
         if (siblingCount > 0) {
           throw makeError({

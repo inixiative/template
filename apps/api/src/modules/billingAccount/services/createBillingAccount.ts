@@ -62,13 +62,13 @@ export const createBillingAccountRecord = async (
   return withOwnerLock(lockKey, 'billing', () =>
     db.txn(async () => {
       const existingCount = await db.billingAccount.count({
-        where: { ...ownerWhere, deletedAt: null },
+        where: { ...ownerWhere },
       });
       const shouldBeDefault = existingCount === 0 || input.isDefault === true;
 
       if (shouldBeDefault && existingCount > 0) {
         await db.billingAccount.updateManyAndReturn({
-          where: { ...ownerWhere, isDefault: true, deletedAt: null },
+          where: { ...ownerWhere, isDefault: true },
           data: { isDefault: false },
         });
       }

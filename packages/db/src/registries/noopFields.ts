@@ -4,14 +4,16 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import { type FieldRegistry, unionRegistries } from '@template/db/registries/fieldRegistry';
 import { orderedListFieldsByModel } from '@template/db/registries/orderedList';
-import { isEqual, omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 const NOOP_FIELDS_BASE: FieldRegistry = {
   _global: ['updatedAt'],
   User: ['lastLoginAt'],
   Token: ['lastUsedAt'],
+  Passkey: ['lastUsedAt', 'counter'],
   BillingAccount: ['lastSyncedAt'],
   // Live "broken refs" projection for the index list — stamped on the written row by the versioning
   // hook and on its ancestors by the recomputeEmailDependents job; not versioned content (the
@@ -19,6 +21,8 @@ const NOOP_FIELDS_BASE: FieldRegistry = {
   // re-triggers the hook.
   EmailTemplate: ['missingComponentSlugs'],
   EmailComponent: ['missingComponentSlugs'],
+  // Materialized from same-owner placements by artifactTree; syncArtifactAncestors clears caches directly.
+  Artifact: ['effectiveReadAccess', 'effectiveOperateAccess'],
 };
 
 // Semantically-meaningless change fields: a mutation touching only these is not worth recording or
@@ -43,7 +47,7 @@ export const isNoOpUpdate = <T extends Record<string, unknown>>(
   registry: FieldRegistry,
 ): boolean => {
   if (!previousData) return false;
-  return isEqual(
+  return isEqualValue(
     omitRegisteredFields(model, currentData, registry),
     omitRegisteredFields(model, previousData, registry),
   );

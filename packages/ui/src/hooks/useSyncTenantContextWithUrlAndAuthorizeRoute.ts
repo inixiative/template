@@ -38,19 +38,22 @@ export const useSyncTenantContextWithUrlAndAuthorizeRoute = (): { isAuthorized: 
   const auth = useAppStore((state) => state.auth);
   const flowId = useAppStore((state) => state.navigation.flowId);
   const flow = useActiveFlow();
-  const urlFlowId = parseRoutingSearchParams(search).flowId;
+  const { flowId: urlFlowId, spoofEmail: urlSpoofEmail } = parseRoutingSearchParams(search);
 
   useEffect(() => {
-    (async () => {
-      const searchParams = parseRoutingSearchParams(search);
-      syncStoreFromSearchParams({ searchParams, tenant: useAppStore.getState().tenant, auth });
-
-      if (searchParams.spoofEmail !== auth.spoofUserEmail) {
-        useAppStore.getState().navigation.setFlowId(null);
-        await auth.setSpoof(searchParams.spoofEmail);
-      }
-    })();
+    syncStoreFromSearchParams({
+      searchParams: parseRoutingSearchParams(search),
+      tenant: useAppStore.getState().tenant,
+      auth,
+    });
   }, [search, auth]);
+
+  useEffect(() => {
+    const store = useAppStore.getState();
+    if (urlSpoofEmail === store.auth.spoofUserEmail) return;
+    store.navigation.setFlowId(null);
+    void store.auth.setSpoof(urlSpoofEmail);
+  }, [urlSpoofEmail]);
 
   useEffect(() => {
     const { navigation } = useAppStore.getState();
@@ -59,6 +62,10 @@ export const useSyncTenantContextWithUrlAndAuthorizeRoute = (): { isAuthorized: 
 
   // Update URL when context or spoof changes
   useEffect(() => {
+    const spoofChangedSinceRender =
+      useAppStore.getState().auth.spoofUserEmail !== auth.spoofUserEmail;
+    if (spoofChangedSinceRender) return;
+
     const searchParams = parseRoutingSearchParams(search);
     const updates = buildSearchParamUpdates({
       searchParams,

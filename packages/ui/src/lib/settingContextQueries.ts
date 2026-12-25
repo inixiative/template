@@ -5,8 +5,11 @@
  * @uses primitive:sdk
  */
 import type { QueryKey } from '@tanstack/react-query';
-import type { HydratedRecord } from '@template/db';
+import type { HydratedRecord, IntegrationFamilyKey } from '@template/db';
 import {
+  integrationFamilyReadManySettings,
+  integrationFamilyReadManySettingsQueryKey,
+  integrationFamilyUpdateManySettings,
   integrationReadManySettings,
   integrationReadManySettingsQueryKey,
   integrationUpdateManySettings,
@@ -38,12 +41,13 @@ import {
 import type { SettingResourceModelName, SettingUpsertDraftItem } from '@template/shared/settings';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import type { IntegrationProvider } from '@template/ui/lib/integrationProviders';
 import type { ClientInjectedOptions } from '@template/ui/lib/makeAuthenticatedApiFetch';
 import { makeContextQueries, mutation } from '@template/ui/lib/makeContextQueries';
 import {
   type MyMembershipOwnership,
-  myOrganizationUserOrThrow,
-  mySpaceUserOrThrow,
+  myOrganizationUser,
+  mySpaceUser,
 } from '@template/ui/lib/myMembership';
 
 export type SettingListQueryParams = NonNullable<MeReadManySettingsData['query']>;
@@ -53,9 +57,11 @@ export type SettingUpdateManyVariables = { body: SettingUpsertDraftItem[] };
 type UpdateManyOptions = SettingUpdateManyVariables & ClientInjectedOptions;
 
 export type SettingExplicitTarget = {
-  model: 'Project' | 'Integration' | 'ProjectIntegration';
+  model: 'Project' | 'Integration' | 'ProjectIntegration' | 'IntegrationFamily';
   id: string;
   record?: HydratedRecord;
+  integrationProvider?: IntegrationProvider;
+  integrationFamilyKey?: IntegrationFamilyKey;
 };
 
 const deleteSetting = mutation({
@@ -107,7 +113,7 @@ export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()
           }),
       );
     }
-    const path = { id: myOrganizationUserOrThrow(organization.id).id };
+    const path = { id: myOrganizationUser(organization.id).id };
     return buildSettingQueries(
       'OrganizationUser',
       (query) => organizationUserReadManySettingsQueryKey({ path, query }),
@@ -137,7 +143,7 @@ export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()
           }),
       );
     }
-    const path = { id: mySpaceUserOrThrow(space.id).id };
+    const path = { id: mySpaceUser(space.id).id };
     return buildSettingQueries(
       'SpaceUser',
       (query) => spaceUserReadManySettingsQueryKey({ path, query }),
@@ -153,7 +159,7 @@ export const settingContextQueries = makeContextQueries<MyMembershipOwnership>()
   },
 });
 
-/** Explicit-target setting queries for Project, Integration, and ProjectIntegration. */
+/** Explicit-target setting queries for Project, Integration, ProjectIntegration, and IntegrationFamily. */
 export const settingQueriesForTarget = (target: SettingExplicitTarget): ResourceSettingQueries => {
   const path = { id: target.id };
   switch (target.model) {
@@ -177,6 +183,19 @@ export const settingQueriesForTarget = (target: SettingExplicitTarget): Resource
         (opts) => integrationReadManySettings({ ...opts, path, throwOnError: true }),
         (opts) =>
           integrationUpdateManySettings({
+            ...opts,
+            path,
+            body: opts.body as UpdateManySdkBody,
+            throwOnError: true,
+          }),
+      );
+    case 'IntegrationFamily':
+      return buildSettingQueries(
+        'IntegrationFamily',
+        (query) => integrationFamilyReadManySettingsQueryKey({ path, query }),
+        (opts) => integrationFamilyReadManySettings({ ...opts, path, throwOnError: true }),
+        (opts) =>
+          integrationFamilyUpdateManySettings({
             ...opts,
             path,
             body: opts.body as UpdateManySdkBody,

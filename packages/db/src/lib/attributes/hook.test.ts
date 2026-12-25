@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { Operator } from '@inixiative/json-rules';
 import { clearHookRegistry, db, encodeAttributeColumns, Prisma, parentOf } from '@template/db';
 import { registerAttributeValidationHook } from '@template/db/lib/attributes';
 import {
@@ -10,32 +11,37 @@ import {
   createUser,
 } from '@template/db/test';
 import { type AttributeFieldDefinition, defineAttributeField } from '@template/shared/attributes';
-import { settingDefinitionForKey } from '@template/shared/settings';
-import { z } from 'zod';
+import { SETTING_TREES, settingAt } from '@template/shared/settings';
 
 const syntheticHookDefs: Record<string, AttributeFieldDefinition> = {
   'test.topics': defineAttributeField({
     key: 'test.topics',
-    valueType: 'multiSelect',
-    schema: z.array(z.enum(['inquiries', 'security', 'billing', 'digest'])),
+    valueType: 'text[]',
+    options: ['inquiries', 'security', 'billing', 'digest'].map((value) => ({
+      value,
+      label: value,
+    })),
     defaultValue: ['inquiries'],
     label: 'Topics',
-    description: 'Synthetic multiSelect definition.',
-    resourceModels: ['User'],
+    description: 'Synthetic text list definition.',
   }),
   'test.maxTasks': defineAttributeField({
     key: 'test.maxTasks',
     valueType: 'number',
-    schema: z.number().int().min(1).max(100),
+    conditions: {
+      all: [
+        { field: 'value', operator: Operator.greaterThanEquals, value: 1, error: 'At least 1' },
+        { field: 'value', operator: Operator.lessThanEquals, value: 100, error: 'At most 100' },
+      ],
+    },
     defaultValue: 10,
     label: 'Max Tasks',
     description: 'Synthetic number definition.',
-    resourceModels: ['OrganizationUser'],
   }),
 };
 
 const resolveTestDefinition = (key: string) =>
-  syntheticHookDefs[key] ?? settingDefinitionForKey(key);
+  syntheticHookDefs[key] ?? settingAt(SETTING_TREES.User, key, 'every');
 
 describe('registerAttributeValidationHook (DB write-time invariant hook)', () => {
   beforeEach(() => {
@@ -48,7 +54,7 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
     await cleanupTouchedTables(db);
   });
 
-  it('rejects unknown setting keys and disallowed resourceModels', async () => {
+  it('rejects unknown setting keys', async () => {
     const { entity: user } = await createUser();
     await expect(
       createSetting({
@@ -60,24 +66,9 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
         valueJson: Prisma.DbNull,
       }),
     ).rejects.toThrow(/Unknown setting key/);
-
-    const { entity: org } = await createOrganization();
-    const { entity: project } = await createProject({
-      ownerModel: 'Organization',
-      organizationId: org.id,
-    });
-    await expect(
-      createSetting({
-        resourceModel: 'Project',
-        resourceProjectId: project.id,
-        key: 'general.displayLocale',
-        valueText: 'en',
-        valueJson: Prisma.DbNull,
-      }),
-    ).rejects.toThrow(/not valid for resourceModel='Project'/);
   });
 
-  it('rejects mixed typed columns and Prisma.JsonNull across all 5 standard value columns on create and update', async () => {
+  it('rejects mixed typed columns and Prisma.JsonNull across all 6 standard value columns on create and update', async () => {
     const { entity: user } = await createUser();
     await expect(
       createSetting({
@@ -120,41 +111,56 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
         data: { valueJson: Prisma.JsonNull },
       }),
     ).rejects.toThrow(/Prisma\.JsonNull/);
+
+    await expect(
+      db.setting.update({
+        where: { id: setting.id },
+        data: { valueJsonArray: Prisma.JsonNull },
+      }),
+    ).rejects.toThrow(/valueJsonArray: Prisma\.JsonNull/);
+
+    await expect(
+      db.setting.updateManyAndReturn({
+        where: { id: setting.id },
+        data: { valueJsonArray: Prisma.JsonNull },
+      }),
+    ).rejects.toThrow(/valueJsonArray: Prisma\.JsonNull/);
   });
 
-  it('deduplicates and canonically sorts multiSelect arrays on create, update, and scoped updateManyAndReturn', async () => {
+  it('deduplicates and canonically sorts lists on create, update, and updateManyAndReturn', async () => {
     const { entity: user } = await createUser();
     const { entity: created } = await createSetting({
       resourceModel: 'User',
       resourceUserId: user.id,
       key: 'test.topics',
       valueText: null,
-      valueJson: ['security', 'inquiries', 'security', 'billing', 'inquiries'],
+      valueJsonArray: ['security', 'inquiries', 'security', 'billing', 'inquiries'],
     });
-    expect(created.valueJson).toEqual(['billing', 'inquiries', 'security']);
+    expect(created.valueJsonArray).toEqual(['billing', 'inquiries', 'security']);
 
     const updated = await db.setting.update({
       where: { id: created.id },
-      data: { valueJson: ['digest', 'digest', 'billing'] },
+      data: { valueJsonArray: ['digest', 'digest', 'billing'] },
     });
-    expect(updated.valueJson).toEqual(['billing', 'digest']);
+    expect(updated.valueJsonArray).toEqual(['billing', 'digest']);
 
-    const bulkScoped = await db.setting.updateManyAndReturn({
-      where: { key: 'test.topics', resourceUserId: user.id },
-      data: { valueJson: ['security', 'inquiries', 'security'] },
+    const bulkById = await db.setting.updateManyAndReturn({
+      where: { id: created.id },
+      data: { valueJsonArray: ['security', 'billing', 'security'] },
     });
-    expect(bulkScoped).toHaveLength(1);
-    expect(bulkScoped[0]?.valueJson).toEqual(['inquiries', 'security']);
+    expect(bulkById[0]?.valueJsonArray).toEqual(['billing', 'security']);
 
     await expect(
       db.setting.updateManyAndReturn({
         where: { id: created.id },
-        data: { valueJson: ['security', 'billing', 'security'] },
+        data: { valueJsonArray: { topic: 'billing' } },
       }),
-    ).rejects.toThrow(/deduplicated and canonically sorted/);
+    ).rejects.toThrow(/valueJsonArray/);
+    const unchanged = await db.setting.findUniqueOrThrow({ where: { id: created.id } });
+    expect(unchanged.valueJsonArray).toEqual(['billing', 'security']);
   });
 
-  it('evaluates Prisma numeric atomic ops (increment) accurately against Zod bounds on update', async () => {
+  it('evaluates Prisma numeric atomic ops (increment) accurately against the conditions on update', async () => {
     const { entity: member, context } = await createOrganizationUser();
     const { entity: setting } = await createSetting({
       resourceModel: 'OrganizationUser',
@@ -235,5 +241,34 @@ describe('registerAttributeValidationHook (DB write-time invariant hook)', () =>
     });
     expect(bulkSoftDeleted).toHaveLength(1);
     expect(bulkSoftDeleted[0]?.deletedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('registerAttributeValidationHook against the setting trees', () => {
+  beforeEach(() => {
+    clearHookRegistry();
+    registerAttributeValidationHook();
+  });
+
+  afterEach(async () => {
+    clearHookRegistry();
+    await cleanupTouchedTables(db);
+  });
+
+  it('refuses a key the resource tree does not hold', async () => {
+    const { entity: org } = await createOrganization();
+    const { entity: project } = await createProject({
+      ownerModel: 'Organization',
+      organizationId: org.id,
+    });
+    await expect(
+      createSetting({
+        resourceModel: 'Project',
+        resourceProjectId: project.id,
+        key: 'general.displayLocale',
+        valueText: 'en',
+        valueJson: Prisma.DbNull,
+      }),
+    ).rejects.toThrow(/not defined on this Project/);
   });
 });

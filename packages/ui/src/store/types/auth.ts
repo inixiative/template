@@ -5,14 +5,21 @@
  * @uses primitive:sdk
  */
 import type { MeReadResponses } from '@template/sdk';
-import type { ChangePasswordInput } from '@template/ui/lib/auth/changePassword';
-import type { AuthMethod, SignUpResult } from '@template/ui/lib/auth/types';
+import type { TwoFactorAction } from '@template/shared/auth/twoFactor';
+import type { ResetPasswordInput, ResetPasswordResult } from '@template/ui/lib/auth/resetPassword';
+import type { AuthMethod, SignInResult, SignUpResult } from '@template/ui/lib/auth/types';
 import type { createAuthClient } from 'better-auth/client';
+import type { oneTimeTokenClient } from 'better-auth/client/plugins';
 
-type BetterAuthClient = ReturnType<typeof createAuthClient>;
+export type BetterAuthClient = ReturnType<
+  typeof createAuthClient<{ plugins: [ReturnType<typeof oneTimeTokenClient>] }>
+>;
 
 type MeData = MeReadResponses[200]['data'];
-type User = Omit<MeData, 'organizations' | 'spaces' | 'organizationUsers' | 'spaceUsers'>;
+type User = Omit<
+  MeData,
+  'organizations' | 'spaces' | 'organizationUsers' | 'spaceUsers' | 'twoFactorAction'
+>;
 type Organization = MeData['organizations'][number];
 type Space = MeData['spaces'][number];
 type OrganizationUser = MeData['organizationUsers'][number];
@@ -31,14 +38,23 @@ export type AuthSlice = {
     strategy: AuthStrategy;
     spoofUserEmail: string | null;
     spoofingUserEmail: string | null;
+    twoFactorAction: TwoFactorAction | null;
     isAuthenticated: boolean;
     isEmbedded: boolean;
     isInitialized: boolean;
     initialize: () => Promise<void>;
     refreshMe: () => Promise<void>;
-    signIn: (method: AuthMethod) => Promise<void>;
+    signIn: (method: AuthMethod) => Promise<SignInResult>;
+    completeOAuthSignIn: (oneTimeToken: string) => Promise<void>;
+    sendVerificationEmail: (email: string) => Promise<void>;
+    requestPasswordReset: (email: string) => Promise<void>;
+    resetPassword: (input: ResetPasswordInput) => Promise<ResetPasswordResult>;
+    applyUpgradedJwt: (
+      jwt: { token: string; expiresAt: string } | null | undefined,
+      clearTwoFactorAction?: boolean,
+    ) => void;
+    setTwoFactorAction: (action: TwoFactorAction | null) => void;
     signUp: (method: AuthMethod) => Promise<SignUpResult>;
-    changePassword: (input: ChangePasswordInput) => Promise<void>;
     setStrategy: (strategy: AuthStrategy) => void;
     setSpoof: (email: string | null) => Promise<void>;
     logout: () => Promise<void>;

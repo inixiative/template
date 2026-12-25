@@ -2,15 +2,13 @@
  * @atlas
  * @kind service
  * @partOf feature:inquiry
- * @uses primitive:authz, infrastructure:prisma, primitive:appEvents
+ * @uses primitive:authz, infrastructure:prisma
  */
 import type { z } from '@hono/zod-openapi';
-import type { HydratedRecord, Prisma } from '@template/db';
-import { hydrate } from '@template/db';
+import type { Prisma } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
-import { check, rebacSchema } from '@template/permissions/rebac';
 import type { ValidatedContext } from '#/lib/context/validatedRequestData';
-import { makeError } from '#/lib/errors';
+import { validatePseudoRecordsPermission } from '#/lib/permissions/validatePseudoRecordsPermission';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import type {
   inquiryCreateBodySchema,
@@ -33,7 +31,6 @@ export const createInquiry = async (
   source: InquirySourceFields,
 ) => {
   const db = c.get('db');
-  const permix = c.get('permix');
   const { targetEmail: _targetEmail, status, ...body } = c.req.valid('json');
 
   const service = inquiryServices[body.type];
@@ -41,15 +38,20 @@ export const createInquiry = async (
   validateInquiryTypeAcceptsSourceAndTargetModels(body.type, source.sourceModel, body.targetModel);
   const target = await resolveInquiryTarget(c);
 
-  const partial = await hydrate('inquiry', {
-    id: '',
-    type: body.type,
-    content,
-    ...source,
-    ...target,
-  } as HydratedRecord);
-  if (!check(permix, rebacSchema, 'inquiry', partial, 'send'))
-    throw makeError({ status: 403, message: 'Access denied' });
+  await validatePseudoRecordsPermission(
+    c,
+    'inquiry',
+    [
+      {
+        id: '',
+        type: body.type,
+        content,
+        ...source,
+        ...target,
+      },
+    ],
+    'send',
+  );
 
   await validateInquiryPreCreate(service, body.type, source, target, content);
 

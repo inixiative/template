@@ -55,6 +55,7 @@ model Token {
   @@index([organizationId])
   @@index([spaceId])
   @@index([integrationId])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Token_name_trgm_idx")
 }
 
 enum TokenOwnerModel {

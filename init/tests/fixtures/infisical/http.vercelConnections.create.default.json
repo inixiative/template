@@ -1,0 +1,10 @@
+{
+  "version": "http",
+  "status": 200,
+  "body": {
+    "appConnection": {
+      "id": "3c2e9a4d-6b1f-4f7e-8d2a-1e5b7c9d0a42",
+      "name": "template-vercel-connection"
+    }
+  }
+}

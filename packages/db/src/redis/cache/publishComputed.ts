@@ -18,7 +18,7 @@ import { incrementCounter } from '@template/shared/telemetry';
 export const publishComputed = async (
   redis: RedisEval,
   key: string,
-  captured: Generation,
+  capturedGeneration: Generation,
   holder: string,
   ttlSeconds: number,
   payload: string,
@@ -32,7 +32,7 @@ export const publishComputed = async (
         writtenKey: cacheWrittenMarkerKeyFor(key),
         lockKey: singleFlightLockKey(key),
       },
-      captured,
+      capturedGeneration,
       holder,
       ttlSeconds,
       payload,

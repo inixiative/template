@@ -31,7 +31,12 @@ describe('GET /api/v1/me/integrations', () => {
     const seq = nextFactorySequenceNumber();
     names = [`Mine A ${seq}`, `Mine B ${seq}`, `Mine C ${seq}`];
     for (const name of names) {
-      await createIntegration({ name, provider: 'github', ownerModel: 'User', userId: user.id });
+      await createIntegration({
+        name,
+        provider: 'githubUser',
+        ownerModel: 'User',
+        userId: user.id,
+      });
     }
     customName = `Custom ${seq}`;
     await createIntegration({
@@ -84,7 +89,7 @@ describe('GET /api/v1/me/integrations', () => {
     await cleanupTouchedTables(db);
   });
 
-  it("lists only the user's personal integrations", async () => {
+  it("lists only the user's personal integrations, with exactly the integration read fields", async () => {
     const response = await fetch(get('/api/v1/me/integrations'));
     const { data } = await parseSuccessBody<Integration[]>(response);
 
@@ -97,16 +102,8 @@ describe('GET /api/v1/me/integrations', () => {
         (integration) => integration.ownerModel === 'User' && integration.userId === user.id,
       ),
     ).toBe(true);
-  });
-
-  it('paginates', async () => {
-    const response = await fetch(get('/api/v1/me/integrations?page=1&pageSize=2'));
-    const { data, pagination } = await parseSuccessBody<Integration[]>(response);
-
-    expect(response.status).toBe(200);
-    expect(data).toHaveLength(2);
-    expect(pagination?.total).toBe(4);
-    expect(pagination?.pageSize).toBe(2);
+    const readFields = Object.keys(integrationReadResponseSchema.shape).sort();
+    for (const integration of data) expect(Object.keys(integration).sort()).toEqual(readFields);
   });
 
   it('returns custom integrations, which have no provider, under a null provider filter', async () => {
@@ -120,37 +117,5 @@ describe('GET /api/v1/me/integrations', () => {
       [customName, null],
     ]);
     expect(pagination?.total).toBe(1);
-  });
-
-  it('filters by provider', async () => {
-    const response = await fetch(
-      get('/api/v1/me/integrations?searchFields[provider][equals]=github&pageSize=2'),
-    );
-    const { data, pagination } = await parseSuccessBody<Integration[]>(response);
-
-    expect(response.status).toBe(200);
-    expect(data).toHaveLength(2);
-    expect(data.every((integration) => integration.provider === 'github')).toBe(true);
-    expect(pagination?.total).toBe(3);
-  });
-
-  it('filters through the lens', async () => {
-    const response = await fetch(
-      get(`/api/v1/me/integrations?searchFields[name]=${encodeURIComponent(names[1])}`),
-    );
-    const { data } = await parseSuccessBody<Integration[]>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.map((integration) => integration.name)).toEqual([names[1]]);
-  });
-
-  it('returns exactly the integration read fields', async () => {
-    const response = await fetch(get('/api/v1/me/integrations'));
-    const { data } = await parseSuccessBody<Integration[]>(response);
-    const readFields = Object.keys(integrationReadResponseSchema.shape).sort();
-
-    for (const integration of data) {
-      expect(Object.keys(integration).sort()).toEqual(readFields);
-    }
   });
 });

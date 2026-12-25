@@ -15,7 +15,9 @@ import {
   polymorphismConfigForModel,
   registerDbHook,
 } from '@template/db';
-import { castArray, groupBy, keyBy, map, uniq } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { keyBy, uniq } from 'es-toolkit';
 import type { HookRow } from '#/hooks/shared/hookRows';
 
 // An edge row that names another row on one false-polymorphic axis and keeps a copy of that row's
@@ -33,21 +35,22 @@ const namedModels = (edge: NamingEdge): string[] =>
       {},
   );
 
-const isLive = (row: HookRow): boolean => row.deletedAt == null;
+const isNotDeleted = (row: HookRow): boolean => row.deletedAt == null;
 
-const deletedAtStamp = (row: HookRow): number => (row.deletedAt as Date | null)?.getTime() ?? 0;
+const deletedAtStamp = (row: HookRow): number | null =>
+  (row.deletedAt as Date | null)?.getTime() ?? null;
 
 const stampEdges = async (edge: NamingEdge, model: string, flipped: HookRow[]) => {
   const columns = polymorphicKeyColumns(edge.model, edge.axis, model);
   if (!columns.length) return;
-  for (const [stamp, rows] of Object.entries(groupBy(flipped, deletedAtStamp))) {
+  for (const [stamp, rows] of Map.groupBy(flipped, deletedAtStamp)) {
     await db.delegate(edge.model).updateManyAndReturn({
       where: {
         [edge.axis]: model,
-        [edge.id]: { in: map(rows, 'id') as string[] },
-        ...Object.fromEntries(columns.map((column) => [column, { not: null }])),
+        [edge.id]: { in: rows.map((row) => row.id as string) },
+        ...recordFromKeys(columns, () => ({ not: null })),
       },
-      data: { [edge.stamp]: stamp === '0' ? null : new Date(Number(stamp)) },
+      data: { [edge.stamp]: stamp === null ? null : new Date(stamp) },
     });
   }
 };
@@ -70,11 +73,13 @@ export const registerRuleReferenceTargetHook = () => {
     HookTiming.after,
     [DbAction.update, DbAction.updateManyAndReturn, DbAction.upsert],
     async ({ model, previous, result }: HookOptions) => {
-      const previousById = keyBy(castArray((previous ?? []) as HookRow[]), 'id');
+      const previousById = keyBy(castArray((previous ?? []) as HookRow[]), (item) =>
+        String(item.id),
+      );
       const flipped = castArray((result ?? []) as HookRow[]).filter((row) => {
         if (typeof row.id !== 'string') return false;
         const prior = previousById[row.id];
-        return prior !== undefined && isLive(prior) !== isLive(row);
+        return prior !== undefined && isNotDeleted(prior) !== isNotDeleted(row);
       });
       if (!flipped.length) return;
       for (const edge of NAMING_EDGES) await stampEdges(edge, model, flipped);

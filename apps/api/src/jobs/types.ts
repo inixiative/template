@@ -12,7 +12,7 @@ import type { JobPayloads } from '#/jobs/handlers';
 export type JobsQueue = Queue & { redis: Redis };
 
 // Handlers `import { log } from '@template/shared/logger'` directly. The
-// worker registers the BullBoard broadcast via async-local-storage before
+// worker registers the job-log broadcast via async-local-storage before
 // invoking the handler, so log calls automatically also flow to job.log()
 // without needing a context wrapper.
 export type WorkerContext = {

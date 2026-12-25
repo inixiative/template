@@ -18,6 +18,7 @@
   - [Types](#types)
   - [Usage in Root Component](#usage-in-root-component)
   - [White-Labeling](#white-labeling)
+  - [Skeleton rules](#skeleton-rules)
   - [Testing](#testing)
 - [Key Files](#key-files)
 
@@ -104,8 +105,8 @@ Avatar with initials fallback, name, and email (or "Spoofing"). Actions: Setting
 
 ### Overlays and Panels
 
-- **Modal** - `open` (or `isOpen`), `onClose`, `title?`, `size: 'small' | 'large'`, `dismissOnBackdrop` (default true). Closes on Escape. During an active flow the close button becomes the flow's next-step label (see [FLOWS.md](../FLOWS.md)).
-- **ResponsiveDrawer** - `open`, `onClose`, `title?`, `breakpoint` (default `md`). Right-side drawer at or above the breakpoint, `Modal` below it. **Recommended for detail views.**
+- **Modal** - `isOpen`, `onClose`, `title`, `size: 'small' | 'large'`, `placement: 'center' | 'right'`, `dismissOnBackdrop` (default true), `isSaving?`. Built on Ariakit's `Dialog`: the title names it for screen readers, the keyboard stays inside while it is open, and focus returns to the button that opened it. Focus starts on the field with `autoFocus`, otherwise on the dialog itself, never on the close button. When one dialog replaces another, pass `finalFocus` (a ref to a control still on the page) to the second one. Toasts stay readable and clickable, because a failed save explains itself in one. Closes on Escape, and can't be dismissed while `isSaving`. During an active flow the close button becomes the flow's next-step label (see [FLOWS.md](../FLOWS.md)).
+- **ResponsiveDrawer** - a `Modal` placed on the right at or above `breakpoint` (default `md`), and centered below it. `className` can set a wider drawer from the breakpoint up, e.g. `md:w-[34rem]`. **Recommended for detail views.**
 - **DetailPanel** - `header?`, `children`, `split?`.
 - **MasterDetailLayout** - `master?`, `detail`.
 - **FullscreenLayout** - Used by the `_fullscreen` route layout; a back button over full-width content.
@@ -161,7 +162,6 @@ Same pattern for secondary, tertiary, quaternary and accent. **Browser support:*
 - **`useThemePersistence()`** - Loads `localStorage.theme` into `ui.theme` on mount and saves changes back.
 - **`useApplyThemeClassToDocument(theme)`** - `'light'` removes `.dark` from `<html>`, `'dark'` adds it, `'system'` reads `prefers-color-scheme` when the theme changes.
 - **`useApplySpaceThemeCssVariables(spaceTheme)`** - Sets `--space-{key}` CSS properties for each non-empty key; wraps `logo`, `logoDark`, `favicon` in `url()`; clears the previous keys on change or `null`.
-- **`useSetDocumentLanguageFromBrowser()`** - Sets `document.documentElement.lang` from the browser language.
 
 ### ThemeSelector
 
@@ -185,7 +185,6 @@ const RootComponent = () => {
 
   useRegisterNavigation(navConfig);
   useDocumentTitleAndDescription();
-  useSetDocumentLanguageFromBrowser();
   useThemePersistence();
   useApiWebsocket();
   useApplyThemeClassToDocument(theme);
@@ -204,6 +203,10 @@ const RootComponent = () => {
 
 `Space` has `primaryColor` and `logoUrl` columns, and `useApplySpaceThemeCssVariables` applies a `SpaceTheme`, but no app calls `useApplySpaceThemeCssVariables` yet. Wiring it means passing the page space's theme in `__root.tsx`; shades 1–4 then come from `color-mix()`. Tracked in `tickets/FEAT-007-white-labeling.md`.
 
+### Skeleton rules
+
+The `[data-skeleton]` rules at the end of `packages/shared/styles/theme.css` draw an element's content while its data loads, at the content's own size: all text goes blank (mixed content too), controls and badges (`data-slot="badge"`) become one bar with their own radius, leaves become bars the size of their content, an empty text element still takes one line, images and icons hide; `label`, `th`, `dt` and `legend` stay readable, controls inside them do not (only labels inside the skeleton count, so a skeleton nested in a label or a button still draws). A native checkbox or radio is drawn with `appearance: none` at its own size (13px unless a size class says otherwise). The pulse stops under `prefers-reduced-motion: reduce`. The rules are unlayered and `!important` so app CSS cannot show through, except the readable-label colour, which sits in `@layer base` so a label's own colour class wins. Each selector family is its own rule, so a browser without `:has()` loses only the leaf bars. Components set the attribute through `skeletonAttributes` ([COMPONENTS.md § Loading states](COMPONENTS.md#loading-states)).
+
 ### Testing
 
 ```bash
@@ -218,5 +221,5 @@ cd packages/ui && bun test
 
 - `packages/ui/src/components/layout/` — AppShell, AppIdentity, TenantContextSelector, Sidebar, UserMenu, Header, Breadcrumbs, Page, Modal, ResponsiveDrawer, DetailPanel, MasterDetailLayout, FullscreenLayout
 - `packages/shared/styles/theme.css`
-- `packages/ui/src/hooks/{useThemePersistence,useApplyThemeClassToDocument,useApplySpaceThemeCssVariables,useSetDocumentLanguageFromBrowser}.ts`
+- `packages/ui/src/hooks/{useThemePersistence,useApplyThemeClassToDocument,useApplySpaceThemeCssVariables}.ts`
 - `packages/ui/src/types/{SpaceTheme,AppTheme}.ts`

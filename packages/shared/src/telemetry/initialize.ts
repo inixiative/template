@@ -4,8 +4,7 @@
  * @partOf infrastructure:observability
  * @uses none
  */
-import { context, metrics, propagation, trace } from '@opentelemetry/api';
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
+import { context, logs, metrics, propagation, SeverityNumber, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
@@ -21,15 +20,16 @@ import {
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
 import {
-  BasicTracerProvider,
   BatchSpanProcessor,
   ParentBasedSampler,
   TraceIdRatioBasedSampler,
-} from '@opentelemetry/sdk-trace-base';
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { stringifyLogValue } from '@template/shared/logger/maskLogValue';
 import { observeLogRecords } from '@template/shared/logger/records';
 import { signalExportOptions, type TelemetryConfig } from '@template/shared/telemetry/config';
 import { createFetchExporter } from '@template/shared/telemetry/fetchExporter';
+import { mapValues } from 'es-toolkit';
 
 let instance: ReturnType<typeof startTelemetry> | undefined;
 const startTelemetry = (config: TelemetryConfig) => {
@@ -45,19 +45,20 @@ const startTelemetry = (config: TelemetryConfig) => {
     metrics: signalExportOptions('metrics', config.endpoint, config.headers),
     logs: signalExportOptions('logs', config.endpoint, config.headers),
   };
-  const tracer = new BasicTracerProvider({
+  const tracer = new TracerProvider({
     resource,
     sampler: new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(config.sampleRatio) }),
     spanLimits: { attributeValueLengthLimit: 4096, attributeCountLimit: 64 },
     spanProcessors: [
-      new BatchSpanProcessor(
-        createFetchExporter({
+      new BatchSpanProcessor({
+        exporter: createFetchExporter({
           ...targets.traces,
           signal: 'traces',
           serialize: JsonTraceSerializer.serializeRequest,
         }),
-        { maxQueueSize: 2048, maxExportBatchSize: 32 },
-      ),
+        maxQueueSize: 2048,
+        maxExportBatchSize: 32,
+      }),
     ],
   });
   const meter = new MeterProvider({
@@ -80,14 +81,15 @@ const startTelemetry = (config: TelemetryConfig) => {
   const logger = new LoggerProvider({
     resource,
     processors: [
-      new BatchLogRecordProcessor(
-        createFetchExporter({
+      new BatchLogRecordProcessor({
+        exporter: createFetchExporter({
           ...targets.logs,
           signal: 'logs',
           serialize: JsonLogsSerializer.serializeRequest,
         }),
-        { maxQueueSize: 2048, maxExportBatchSize: 32 },
-      ),
+        maxQueueSize: 2048,
+        maxExportBatchSize: 32,
+      }),
     ],
   });
   const contextManager = new AsyncLocalStorageContextManager().enable();
@@ -113,13 +115,10 @@ const startTelemetry = (config: TelemetryConfig) => {
       severityText: record.level,
       severityNumber: severity[record.level],
       context: context.active(),
-      attributes: Object.fromEntries(
-        Object.entries(record.fields).map(([key, value]) => [
-          key,
-          typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-            ? value
-            : stringifyLogValue(value),
-        ]),
+      attributes: mapValues(record.fields, (value) =>
+        typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+          ? value
+          : stringifyLogValue(value),
       ),
     }),
   );

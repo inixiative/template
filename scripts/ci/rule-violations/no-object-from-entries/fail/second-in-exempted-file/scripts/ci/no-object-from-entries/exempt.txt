@@ -1,0 +1,1 @@
+packages/ui/src/lib/urlSync.ts:toRecord: Object.fromEntries	Converts URLSearchParams iterable into a plain record

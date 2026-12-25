@@ -148,6 +148,7 @@ describe('FIN-001 BillingAccount, BillingResource, governance settings, sharing,
     const { entity: p } = await createProject({
       ownerModel: 'Organization',
       organizationId: org.id,
+      readAccess: 'tenant',
     });
     orgProject = p;
 

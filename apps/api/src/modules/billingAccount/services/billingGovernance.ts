@@ -30,7 +30,6 @@ const fetchBooleanSetting = async (where: {
     where: {
       ...where,
       disabled: false,
-      deletedAt: null,
     },
     select: { valueBoolean: true },
   });

@@ -9,6 +9,7 @@ import { Icon } from '@iconify/react';
 import { useQuery } from '@tanstack/react-query';
 import type { MeCreateTokenData, OrganizationReadManyTokensResponse } from '@template/sdk';
 import {
+  ActionButtonsSkeleton,
   Button,
   Card,
   CardContent,
@@ -16,12 +17,14 @@ import {
   CardHeader,
   CardTitle,
   Page,
+  SkeletonText,
   Table,
 } from '@template/ui/components';
 import { CreateTokenModal } from '@template/ui/components/settings/CreateTokenModal';
 import { SecretRevealModal } from '@template/ui/components/utility/SecretRevealModal';
 import {
   createOptimisticListTarget,
+  useHasTenantMembership,
   useOptimisticMutation,
   useSectionOpen,
 } from '@template/ui/hooks';
@@ -29,7 +32,7 @@ import type { MyMembershipOwnership } from '@template/ui/lib/myMembership';
 import { tokenContextQueries } from '@template/ui/lib/tokenContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 type Token = OrganizationReadManyTokensResponse['data'][number];
 type CreatedToken = Token & { key: string };
@@ -53,6 +56,7 @@ const TokenSection = ({
     sectionKey === 'member' ? 'create-token-member' : 'create-token',
   );
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
   const tokenQueries = tokenContextQueries(context, ownership);
 
   const { data, isLoading } = useQuery({
@@ -88,11 +92,13 @@ const TokenSection = ({
     {
       key: 'name',
       label: 'Name',
+      skeleton: <SkeletonText width="10rem" />,
       render: (item: Token) => <span className="font-medium">{item.name}</span>,
     },
     {
       key: 'createdAt',
       label: 'Created',
+      skeleton: <SkeletonText width="5.5rem" />,
       render: (item: Token) => (
         <span className="text-muted-foreground">
           {new Date(item.createdAt).toLocaleDateString()}
@@ -102,6 +108,7 @@ const TokenSection = ({
     {
       key: 'lastUsedAt',
       label: 'Last Used',
+      skeleton: <SkeletonText width="5.5rem" />,
       render: (item: Token) => (
         <span className="text-muted-foreground">
           {item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleDateString() : 'Never'}
@@ -109,8 +116,18 @@ const TokenSection = ({
       ),
     },
     {
+      key: 'expiresAt',
+      label: 'Expires',
+      render: (item: Token) => (
+        <span className="text-muted-foreground">
+          {item.expiresAt ? new Date(item.expiresAt).toLocaleDateString() : 'Never'}
+        </span>
+      ),
+    },
+    {
       key: 'actions',
       label: '',
+      skeleton: <ActionButtonsSkeleton />,
       render: (item: Token) => (
         <div className="flex justify-end gap-2">
           <Button
@@ -126,24 +143,26 @@ const TokenSection = ({
     },
   ];
 
-  const handleCreate = (body: Pick<MeCreateTokenData['body'], 'name' | 'role'>) => {
+  const handleCreate = (body: Pick<MeCreateTokenData['body'], 'name' | 'role' | 'expiresAt'>) => {
     createMutation.mutate(
       { body },
-      { onSuccess: (response) => setRevealedKey(response.data?.key ?? null) },
+      {
+        onSuccess: (response) => {
+          setRevealedKey(response.data?.key ?? null);
+          setIsModalOpen(false);
+        },
+      },
     );
-    setIsModalOpen(false);
   };
 
   const createButton = (
-    <Button onClick={() => setIsModalOpen(true)}>
+    <Button ref={createButtonRef} onClick={() => setIsModalOpen(true)}>
       <Icon icon="lucide:plus" className="h-4 w-4 mr-2" />
       Create token
     </Button>
   );
 
-  const table = isLoading ? (
-    <div className="h-40 animate-pulse rounded-xl bg-muted/50" />
-  ) : (
+  const table = (
     <Table
       columns={columns}
       data={tokens}
@@ -154,6 +173,7 @@ const TokenSection = ({
         description: 'Tokens let scripts and integrations call the API on your behalf.',
         action: { label: 'Create token', onClick: () => setIsModalOpen(true) },
       }}
+      isLoading={isLoading}
     />
   );
 
@@ -177,17 +197,20 @@ const TokenSection = ({
         </div>
       )}
 
-      <CreateTokenModal
-        isOpen={isModalOpen && !revealedKey}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreate}
-      />
+      {isModalOpen && !revealedKey && (
+        <CreateTokenModal
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreate}
+          isSaving={createMutation.isPending}
+        />
+      )}
 
       <SecretRevealModal
         secret={revealedKey}
         title="Your new API token"
         label="API token"
         onDismiss={() => setRevealedKey(null)}
+        finalFocus={createButtonRef}
       />
     </>
   );
@@ -196,13 +219,7 @@ const TokenSection = ({
 export const TokensPage = () => {
   const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
   const tenant = context.space ?? context.organization;
-  const hasMembership = useAppStore((state) =>
-    context.space
-      ? Boolean(state.auth.spaceUsers?.[context.space.id])
-      : context.organization
-        ? Boolean(state.auth.organizationUsers?.[context.organization.id])
-        : false,
-  );
+  const hasMembership = useHasTenantMembership(context);
 
   return (
     <Page title="API tokens" description="Create and manage API tokens for programmatic access">

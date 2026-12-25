@@ -1,32 +1,30 @@
 import { describe, expect, it } from 'bun:test';
 import { fieldOf, relationTarget } from '@inixiative/field-map';
 import type { Condition } from '@inixiative/json-rules';
-import type { HydratedRecord } from '@template/db';
+import { type HydratedRecord, resourceOfModel } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   ActorModel,
+  applyPermissions,
   createPermissions,
-  installPermissions,
   type Permix,
 } from '@template/permissions/client';
-import { check } from '@template/permissions/rebac/check';
-import { rebacSchema } from '@template/permissions/rebac/schema';
+import { check, makeCheck } from '@template/permissions/rebac/check';
+import { schemaMap } from '@template/permissions/rebac/schema';
 import {
   settingResourceModelRule,
-  settingResourcePermissionFromDefinitions,
+  settingResourcePermissionFromTrees,
 } from '@template/permissions/rebac/settingResourcePermission';
-import type { ActionRule, RebacSchema } from '@template/permissions/rebac/types';
+import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
 import { permissionsOfUser } from '@template/permissions/roles/permissionsOfUser';
-import { defineSetting, SETTING_DEFINITIONS } from '@template/shared/settings';
-import { lowerFirst } from 'lodash-es';
-import { z } from 'zod';
+import { SETTING_TREES, type SettingTrees } from '@template/shared/settings';
 
 const modelAt = (path: string): string | undefined =>
   relationTarget(prismaMap, 'Setting', path) ?? undefined;
 
 const actionsOf = (model: string) =>
-  Object.keys(rebacSchema.permissions[`db:${lowerFirst(model)}`]?.actions ?? {});
+  Object.keys(schemaMap.permissions[resourceOfModel(model)]?.actions ?? {});
 
 const leaves = (condition: Condition): Condition[] => {
   if (typeof condition !== 'object') return [];
@@ -55,54 +53,53 @@ const isKnown = (name: string) => {
 
 const unknownNames = (rule: ActionRule) => leafNames(rule).filter((name) => !isKnown(name));
 
-const syntheticDefinitions = {
-  ...SETTING_DEFINITIONS,
-  'synthetic.ownOnly': defineSetting({
-    key: 'synthetic.ownOnly',
-    category: 'general',
-    label: 'Owner Only',
-    description: 'Synthetic owner-gated setting with admin-only read.',
-    resourceModels: ['Organization'],
-    valueType: 'boolean',
-    schema: z.boolean(),
-    defaultValue: false,
-    order: 30,
-    permission: 'own',
-    readPermission: 'manage',
-  }),
-  'synthetic.operateSetting': defineSetting({
-    key: 'synthetic.operateSetting',
-    category: 'general',
-    label: 'Operate Setting',
-    description: 'Synthetic operate-gated setting.',
-    resourceModels: ['Organization', 'Space', 'Project', 'Integration', 'ProjectIntegration'],
-    valueType: 'boolean',
-    schema: z.boolean(),
-    defaultValue: false,
-    order: 40,
-    permission: 'operate',
-  }),
+const operateSetting = {
+  valueType: 'boolean',
+  defaultValue: false,
+  label: 'Operate Setting',
+  description: 'Synthetic operate-gated setting.',
+  __manage: 'operate',
+} as const;
+
+const syntheticTrees: SettingTrees = {
+  ...SETTING_TREES,
+  Organization: {
+    ...SETTING_TREES.Organization,
+    synthetic: {
+      ownOnly: {
+        valueType: 'boolean',
+        defaultValue: false,
+        label: 'Owner Only',
+        description: 'Synthetic owner-gated setting with admin-only read.',
+        __read: 'manage',
+        __manage: 'own',
+      },
+      operateSetting,
+    },
+  },
+  Space: { ...SETTING_TREES.Space, synthetic: { operateSetting } },
+  Project: { ...SETTING_TREES.Project, synthetic: { operateSetting } },
+  Integration: { ...SETTING_TREES.Integration, synthetic: { operateSetting } },
+  ProjectIntegration: { ...SETTING_TREES.ProjectIntegration, synthetic: { operateSetting } },
 };
 
-const syntheticRebacSchema: RebacSchema = {
-  ...rebacSchema,
+const syntheticSchemaMap: SchemaMap = {
+  ...schemaMap,
   permissions: {
-    ...rebacSchema.permissions,
-    'db:setting': settingResourcePermissionFromDefinitions(syntheticDefinitions),
+    ...schemaMap.permissions,
+    'db:Setting': settingResourcePermissionFromTrees(syntheticTrees),
   },
 };
 
-describe('settingResourcePermissionFromDefinitions', () => {
-  it('exposes exactly manage and read actions and serves them on db:setting', () => {
-    const compiled = settingResourcePermissionFromDefinitions(SETTING_DEFINITIONS);
+describe('settingResourcePermissionFromTrees', () => {
+  it('exposes exactly manage and read actions and serves them on db:Setting', () => {
+    const compiled = settingResourcePermissionFromTrees(SETTING_TREES);
     expect(Object.keys(compiled.actions).sort()).toEqual(['manage', 'read']);
-    expect(rebacSchema.permissions['db:setting']).toEqual(compiled);
+    expect(schemaMap.permissions['db:Setting']).toEqual(compiled);
   });
 
-  it('names only relations, actions, and fields the schema actually has across starter and synthetic definitions (all 8 resourceModels)', () => {
-    const declared = Object.values(
-      settingResourcePermissionFromDefinitions(syntheticDefinitions).actions,
-    );
+  it('names only relations, actions, and fields the schema actually has across starter and synthetic trees (all 8 resourceModels)', () => {
+    const declared = Object.values(settingResourcePermissionFromTrees(syntheticTrees).actions);
 
     expect(declared.flatMap(unknownNames)).toEqual([]);
     expect(declared.flatMap(leafNames)).toContain('resourceOrganization:own');
@@ -140,7 +137,7 @@ describe('settingResourcePermissionFromDefinitions', () => {
   });
 });
 
-describe('settingResourcePermission & db:projectIntegration through the real check', () => {
+describe('settingResourcePermission & db:ProjectIntegration through the real check', () => {
   const u1 = { id: 'u1' };
   const u2 = { id: 'u2' };
   const organization = { id: 'o1' };
@@ -164,12 +161,16 @@ describe('settingResourcePermission & db:projectIntegration through the real che
   };
   const orgProject = {
     id: 'p1',
+    readAccess: 'tenant',
+    operateAccess: 'tenant',
     ownerModel: 'Organization',
     organizationId: organization.id,
     organization,
   };
   const memberProject = {
     id: 'p2',
+    readAccess: 'private',
+    operateAccess: 'private',
     ownerModel: 'OrganizationUser',
     organizationId: organization.id,
     userId: u1.id,
@@ -195,7 +196,7 @@ describe('settingResourcePermission & db:projectIntegration through the real che
 
   const principal = async (seat: Seat, userId = u1.id) => {
     const permix = createPermissions();
-    await installPermissions(
+    await applyPermissions(
       permix,
       permissionsOfUser(
         userId,
@@ -224,8 +225,8 @@ describe('settingResourcePermission & db:projectIntegration through the real che
     permix: Permix,
     record: object,
     action: 'manage' | 'read',
-    schema: RebacSchema = rebacSchema,
-  ) => check(permix, schema, 'setting', record as HydratedRecord, action);
+    schema: SchemaMap = schemaMap,
+  ) => makeCheck(schema)(permix, 'setting', record as HydratedRecord, action);
 
   it('User settings: only the user reads and manages their own settings', async () => {
     const record = {
@@ -243,7 +244,7 @@ describe('settingResourcePermission & db:projectIntegration through the real che
     expect(can(other, record, 'manage')).toBe(false);
   });
 
-  it('own-gated setting with restricted readPermission: owner manages, admin reads only, member neither', async () => {
+  it('own-gated setting with a manage-only read: owner manages, admin reads only, member neither', async () => {
     const record = {
       key: 'synthetic.ownOnly',
       resourceModel: 'Organization',
@@ -255,17 +256,17 @@ describe('settingResourcePermission & db:projectIntegration through the real che
     const member = await principal({ organization: Role.member }, u1.id);
     const outsider = await principal({ otherOrganization: Role.owner }, u2.id);
 
-    expect(can(owner, record, 'manage', syntheticRebacSchema)).toBe(true);
-    expect(can(owner, record, 'read', syntheticRebacSchema)).toBe(true);
+    expect(can(owner, record, 'manage', syntheticSchemaMap)).toBe(true);
+    expect(can(owner, record, 'read', syntheticSchemaMap)).toBe(true);
 
-    expect(can(admin, record, 'manage', syntheticRebacSchema)).toBe(false);
-    expect(can(admin, record, 'read', syntheticRebacSchema)).toBe(true);
+    expect(can(admin, record, 'manage', syntheticSchemaMap)).toBe(false);
+    expect(can(admin, record, 'read', syntheticSchemaMap)).toBe(true);
 
-    expect(can(member, record, 'manage', syntheticRebacSchema)).toBe(false);
-    expect(can(member, record, 'read', syntheticRebacSchema)).toBe(false);
+    expect(can(member, record, 'manage', syntheticSchemaMap)).toBe(false);
+    expect(can(member, record, 'read', syntheticSchemaMap)).toBe(false);
 
-    expect(can(outsider, record, 'manage', syntheticRebacSchema)).toBe(false);
-    expect(can(outsider, record, 'read', syntheticRebacSchema)).toBe(false);
+    expect(can(outsider, record, 'manage', syntheticSchemaMap)).toBe(false);
+    expect(can(outsider, record, 'read', syntheticSchemaMap)).toBe(false);
   });
 
   it('operate-gated setting across Organization, Integration, and ProjectIntegration: member manages, viewer reads only', async () => {
@@ -295,12 +296,12 @@ describe('settingResourcePermission & db:projectIntegration through the real che
     const outsider = await principal({}, u2.id);
 
     for (const record of records) {
-      expect(can(admin, record, 'manage', syntheticRebacSchema)).toBe(true);
-      expect(can(member, record, 'manage', syntheticRebacSchema)).toBe(true);
-      expect(can(member, record, 'read', syntheticRebacSchema)).toBe(true);
-      expect(can(viewer, record, 'manage', syntheticRebacSchema)).toBe(false);
-      expect(can(viewer, record, 'read', syntheticRebacSchema)).toBe(true);
-      expect(can(outsider, record, 'read', syntheticRebacSchema)).toBe(false);
+      expect(can(admin, record, 'manage', syntheticSchemaMap)).toBe(true);
+      expect(can(member, record, 'manage', syntheticSchemaMap)).toBe(true);
+      expect(can(member, record, 'read', syntheticSchemaMap)).toBe(true);
+      expect(can(viewer, record, 'manage', syntheticSchemaMap)).toBe(false);
+      expect(can(viewer, record, 'read', syntheticSchemaMap)).toBe(true);
+      expect(can(outsider, record, 'read', syntheticSchemaMap)).toBe(false);
     }
   });
 
@@ -397,13 +398,13 @@ describe('settingResourcePermission & db:projectIntegration through the real che
     expect(can(orgAdmin, memberProjectRecord, 'manage')).toBe(false);
   });
 
-  it('db:projectIntegration enforces project:manage + integration:operate on create and project|integration:manage on delete', async () => {
+  it('db:ProjectIntegration enforces project:manage + integration:operate on create and project|integration:manage on delete', async () => {
     const orgAdmin = await principal({ organization: Role.admin }, u2.id);
     const orgMemberUser = await principal({ organization: Role.member }, u1.id);
     const orgViewer = await principal({ organization: Role.viewer }, 'u3');
 
     const checkPI = (permix: Permix, action: string, rec: object = projectIntegration) =>
-      check(permix, rebacSchema, 'projectIntegration', rec as HydratedRecord, action);
+      check(permix, 'projectIntegration', rec as HydratedRecord, action);
 
     expect(checkPI(orgAdmin, 'create')).toBe(true);
     expect(checkPI(orgAdmin, 'manage')).toBe(true);

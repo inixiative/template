@@ -72,13 +72,11 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 const foreignKeysOf = (modelName: ModelName): Set<string> =>
   new Set(
-    relationsOf(prismaMap, modelName).flatMap(({ foreignKey }) =>
-      foreignKey === null
-        ? []
-        : typeof foreignKey === 'string'
-          ? [foreignKey]
-          : Object.values(foreignKey),
-    ),
+    relationsOf(prismaMap, modelName).flatMap(({ foreignKey }) => {
+      if (foreignKey === null) return [];
+      if (typeof foreignKey === 'string') return [foreignKey];
+      return Object.values(foreignKey);
+    }),
   );
 
 const uniqueKeysWithoutForeignKeysOf = (modelName: ModelName): string[][] => {

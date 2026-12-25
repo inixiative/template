@@ -12,7 +12,7 @@
 
 Define the E2E testing architecture. Based on a review of an E2E infrastructure PR in a production monorepo (Zealot PR #587 — Playwright, 77 tests, 19 files, 3-stage CI pipeline), this captures what worked, what didn't, and the target design.
 
-The core lesson: **use what already exists** (factories, lodash, framework assertions) and avoid abstraction layers that reimplement them with weaker types.
+The core lesson: **use what already exists** (factories, `es-toolkit`, framework assertions) and avoid abstraction layers that reimplement them with weaker types.
 
 ## What Worked
 
@@ -31,7 +31,7 @@ These patterns added maintenance burden without solving real problems:
 | Pattern | Problem | Replace with |
 |---|---|---|
 | Fluent seed builder (337 lines) | Reimplements factory dependency resolution that already exists. Loses type safety (`Record<string, unknown>` everywhere). Can't create multiple entities of same type. | Direct factory calls — factories auto-resolve dependencies recursively |
-| Custom `deepEqual` (44 lines) | Reimplements lodash's `isEqual`, which is already installed | `lodash/isEqual` or framework `expect().toEqual()` |
+| Custom `deepEqual` (44 lines) | Reimplements deep equality, which is already available | `isEqualValue` from `@inixiative/json-rules` or framework `expect().toEqual()` |
 | Custom `expectRecord` / `expectChange` wrappers | Uses `(db as any)[model]` — throws away all ORM type safety for a marginal syntax improvement | Inline ORM query + `expect()` (2-4 lines) |
 | Fluent scenario builder (488 lines) | 20 chainable methods to construct a plain config object | Object literals or a `Record<string, ScenarioConfig>` lookup |
 | Per-file navigation helpers | One file per `page.goto()` call | Single route registry (see below) |
@@ -145,7 +145,7 @@ expect(record!.status).toBe('pending');
 
 - **No builder wrappers around factories** — factories auto-resolve dependencies
 - **No custom assertion helpers** — use framework `expect()` + inline ORM queries
-- **No reimplementing stdlib** — `deepEqual`, `isEqual`, `debounce` etc. already exist in lodash or the framework
+- **No reimplementing stdlib** — `isEqualValue`, `debounce`, etc. already exist in `@inixiative/json-rules`, `es-toolkit`, `@template/shared/utils`, or the framework
 - **No per-file navigation helpers** — use the route registry
 - **No aliased `expect` imports** — one `expect`, imported from the test framework
 - **No `(db as any)[model]`** — always use typed ORM access

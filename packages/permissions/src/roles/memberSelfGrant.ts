@@ -4,10 +4,11 @@
  * @partOf primitive:authz
  * @uses none
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import type { EntitlementEntry } from '@template/permissions/client';
-import { isEqual, pick } from 'lodash-es';
+import { pick } from 'es-toolkit';
 
-export type MemberResource = 'db:organizationUser' | 'db:spaceUser';
+export type MemberResource = 'db:OrganizationUser' | 'db:SpaceUser';
 
 export const memberSelfGrant = (
   resource: MemberResource,
@@ -21,7 +22,7 @@ export const memberSelfGrant = (
 export const isMemberSelfGrant =
   (resource: MemberResource, member: { id?: string }) => (entry: EntitlementEntry) =>
     !!member.id &&
-    isEqual(
+    isEqualValue(
       pick(entry, ['resource', 'anchor', 'where', 'actions']),
       memberSelfGrant(resource, { id: member.id }),
     );

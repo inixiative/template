@@ -6,8 +6,9 @@
 
 - [Code Formatting](#code-formatting)
   - [Single-Line Early Exits](#single-line-early-exits)
-  - [Atomic Files](#atomic-files)
+  - [Atomic Files & Layer Placement](#atomic-files--layer-placement)
   - [Minimal Index Files](#minimal-index-files)
+  - [Object & Collection Transforms](#object--collection-transforms)
 - [Naming Conventions](#naming-conventions)
   - [Variable Prefixes](#variable-prefixes)
 - [Imports](#imports)
@@ -23,6 +24,8 @@
 - [Dependencies](#dependencies)
 
 <!-- toc:end -->
+
+Craft principles and falsifiable rejection tests live in [GREAT_PROGRAMMER.md](GREAT_PROGRAMMER.md).
 
 
 ---
@@ -43,13 +46,18 @@ if (!user) throw makeError({ status: 404, message: 'Not found' });
 if (!valid) return null;
 ```
 
-### Atomic Files
+### Atomic Files & Layer Placement
 
-One file, one named export (unless helpers are internal).
+One file, one concept (typically one named export). Do not hide unrelated validators, diff builders, or multi-model logic inside a component, hook, barrel, or endpoint service as "internal helpers":
+
+- **`.tsx` components stay UI-only:** queries, hooks, event wiring, and JSX live in the `.tsx` file. Extract non-trivial pure state derivations, diff/payload builders, and form validators into a sibling `.ts` module so they can be read and tested without React.
+- **Hooks stay lifecycle-only:** hooks register lifecycle callbacks and call shared row/action utilities under `apps/api/src/hooks/shared/`. Put domain validators in dedicated files under `apps/api/src/modules/<model>/validations/`.
+- **Compose services per model:** a multi-model endpoint service orchestrates per-model writers (using re-entrant `db.txn`) instead of writing two or three tables inline in one long service. Check sibling controllers as well as `lib/`/`utils/` before writing a model upsert.
+- **Keep soft-delete scoping in `db`:** never hand-write `deletedAt: null` in query `where` clauses — rely on the default scope or wrap reads inside `db.withDeleted(...)` with `db.withoutDeleted(...)` (enforced by `no-manual-deleted-at-null.sh`).
 
 ### Minimal Index Files
 
-Only at module level and package level - not nested.
+Only at module level and package level - not nested. Barrel `index.ts` files re-export siblings (or mount module routers/registries) and hold no functions, validators, classes, or control flow (enforced by `no-logic-in-barrels.sh`).
 
 ```typescript
 // Good
@@ -60,6 +68,10 @@ packages/db/src/index.ts
 #/hooks/webhooks/constants/index.ts
 ```
 
+### Object & Collection Transforms
+
+Use `es-toolkit` core (`omit`, `pick`, `pickBy`, `omitBy`, `mapValues`, `mapKeys`, `keyBy`, `groupBy`, `countBy`, `zipObject`, `isEmptyObject`, `uniq`, `findKey`) — never `lodash`/`lodash-es`, `es-toolkit/compat`, or direct `isEqual` from `es-toolkit` (enforced by `no-lodash-es-toolkit-compat-or-direct-is-equal.sh`) — plus `@template/shared/utils/castArray`, `@template/shared/utils/setValueAtPath`, and, from `@inixiative/json-rules`, `readOwnPath` and `isEqualValue` (deep equality that handles Prisma `Decimal` and `Buffer`/`Uint8Array`), instead of hand-rolled `Object.fromEntries(...)` (enforced by `no-object-from-entries.sh`), `const next = { ...prev }; delete next[k]`, or `const { k: _unused, ...rest } = obj` tricks. `omit` and `pick` in `es-toolkit` always take an array of keys (`omit(obj, ['k'])`) and treat keys literally (no dotted-path parsing). Take one step where one exists: `Map.groupBy(rows, keyOf)` to loop over groups (it keeps each key's type, where `Object.entries(groupBy(...))` turns keys into strings), `uniq(values)` instead of `[...new Set(values)]`, `isEmptyObject(value)` instead of `Object.keys(value).length === 0`, and these from `@template/shared/utils/*`: `recordFromKeys(keys, valueFor)`, `indexBy(rows, keyOf)` for a `Map` of rows by key, `uniqMap(rows, toValue)`, `mapGroups(rows, keyOf, toResult)` for one result per group, and `undefinedIfEmpty(record)`. Import these, `castArray`, and `setValueAtPath` from their subpaths so browser bundles never pull in Node-only helpers from the `@template/shared/utils` barrel.
+
 ---
 
 ## Naming Conventions
@@ -69,10 +81,10 @@ packages/db/src/index.ts
 | `util` | Not `helper` |
 | `services` | Not `handlers` |
 | `make*` | Factories/curry |
-| `validate*` | Guards |
+| `validate*` | Guards: throw when the input is wrong, never return the problem. One that reports every problem at once collects them with `throwCollectedErrors`, or `throwCollectedErrorsAsync` when it awaits (`packages/shared/src/utils/`) |
 | `get*` | Accessors |
 | `is*` | Boolean checks |
-| `txn` | Not `transaction` |
+| `txn` | The db transaction client, not `transaction` (accepted abbreviations: NAMING.md) |
 
 ### Variable Prefixes
 

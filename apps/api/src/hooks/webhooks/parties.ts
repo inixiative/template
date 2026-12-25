@@ -17,8 +17,9 @@ import {
   wherePolymorphicSideIsOneOf,
 } from '@template/db';
 import type { WebhookModel } from '@template/db/generated/client/client';
+import { mapGroups } from '@template/shared/utils/mapGroups';
 import type { ModelRow } from '@template/shared/utils/modelRow';
-import { groupBy, keyBy, mergeWith } from 'lodash-es';
+import { groupBy, keyBy, mapValues, mergeWith } from 'es-toolkit';
 
 export type WebhookRow = Record<string, unknown> & { id: string };
 export type Party = ModelRow<BindableOwnerModel>;
@@ -60,28 +61,27 @@ export const fetchWebhookPartiesThroughRelation = async (
   const tombstones = rows.flatMap(({ deletedAt }) =>
     deletedAt instanceof Date ? [deletedAt] : [],
   );
-  const relations = await db.delegate(ref.model).findMany({
-    where: {
-      AND: [
-        wherePolymorphicSideIsOneOf(
-          ref.model,
-          ref.axis,
-          rows.map((row) => ({ model: ref.value, id: row.id })),
-        ),
-        { OR: [{ deletedAt: null }, { deletedAt: { in: tombstones } }] },
-      ],
-    },
-  });
-  const rowsById = keyBy(rows, 'id');
-  return Object.fromEntries(
-    Object.entries(groupBy(relations, (relation) => relation[column])).map(
-      ([rowId, rowRelations]) => [
-        rowId,
-        rowRelations
-          .filter((relation) => diedWith(relation, rowsById[rowId]))
-          .flatMap((relation) => counterparties(ref.model as WebhookModel, relation, ref.axis)),
-      ],
-    ),
+  const relations = await db.withDeleted(() =>
+    db.delegate(ref.model).findMany({
+      where: {
+        AND: [
+          wherePolymorphicSideIsOneOf(
+            ref.model,
+            ref.axis,
+            rows.map((row) => ({ model: ref.value, id: row.id })),
+          ),
+          { OR: [{ deletedAt: null }, { deletedAt: { in: tombstones } }] },
+        ],
+      },
+    }),
+  );
+  const rowsById = keyBy(rows, (item) => item.id);
+  return mapValues(
+    groupBy(relations, (relation) => String(relation[column])),
+    (rowRelations, rowId) =>
+      rowRelations
+        .filter((relation) => diedWith(relation, rowsById[rowId]))
+        .flatMap((relation) => counterparties(ref.model as WebhookModel, relation, ref.axis)),
   );
 };
 
@@ -94,22 +94,37 @@ export const fetchWebhookPartiesByRow = async (
 ): Promise<[WebhookModel, Record<string, Party[]>][]> => {
   if (isWebhookModel(model)) {
     return [
-      [model, Object.fromEntries(rows.map((row) => [row.id, webhookPartiesOfRow(model, row)]))],
+      [
+        model,
+        mapValues(
+          keyBy(rows, (item) => item.id),
+          (row) => webhookPartiesOfRow(model, row),
+        ),
+      ],
     ];
   }
   const refs = (webhookRelatedModels[model] ?? []).filter(
-    (ref): ref is FalsePolymorphismRef => isFalsePolymorphismRef(ref) && isWebhookModel(ref.model),
+    (ref): ref is FalsePolymorphismRef & { model: WebhookModel } =>
+      isFalsePolymorphismRef(ref) && isWebhookModel(ref.model),
   );
   if (refs.length === 0 || rows.length === 0) return [];
   return Promise.all(
-    Object.entries(groupBy(refs, 'model')).map(async ([webhookModel, modelRefs]) => {
-      const partyMaps = await Promise.all(
-        modelRefs.map((ref) => fetchWebhookPartiesThroughRelation(ref, rows)),
-      );
-      const merged = mergeWith({}, ...partyMaps, (current: Party[] | undefined, next: Party[]) =>
-        current ? current.concat(next) : next,
-      );
-      return [webhookModel as WebhookModel, merged] as [WebhookModel, Record<string, Party[]>];
-    }),
+    mapGroups(
+      refs,
+      (item) => item.model,
+      async (modelRefs, webhookModel): Promise<[WebhookModel, Record<string, Party[]>]> => {
+        const partyMaps = await Promise.all(
+          modelRefs.map((ref) => fetchWebhookPartiesThroughRelation(ref, rows)),
+        );
+        const merged = partyMaps.reduce<Record<string, Party[]>>(
+          (acc, nextMap) =>
+            mergeWith(acc, nextMap, (current: Party[] | undefined, next: Party[]) =>
+              current ? current.concat(next) : next,
+            ),
+          {},
+        );
+        return [webhookModel, merged];
+      },
+    ),
   );
 };

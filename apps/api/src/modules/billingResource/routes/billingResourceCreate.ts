@@ -2,13 +2,12 @@
  * @atlas
  * @kind route
  * @partOf feature:billing
- * @uses primitive:routeTemplates
+ * @uses primitive:routeTemplates, primitive:authz
  */
-import { createRoute } from '#/lib/routeTemplates';
+import { createRoute, polymorphicBodyRefinement } from '#/lib/routeTemplates';
 import {
   BILLING_RESOURCE_IMMUTABLE_FIELDS,
   billingResourceCreateBodySchema,
-  billingResourceCreatePolymorphicSchema,
   billingResourceReadResponseSchema,
 } from '#/modules/billingResource/schemas/billingResourceSchemas';
 import { Modules } from '#/modules/modules';
@@ -16,19 +15,9 @@ import { Modules } from '#/modules/modules';
 export const billingResourceCreateRoute = createRoute({
   model: Modules.billingResource,
   skipId: true,
+  permission: 'create',
   bodySchema: billingResourceCreateBodySchema,
-  bodyRefinement: (value, ctx) => {
-    const parsed = billingResourceCreatePolymorphicSchema.safeParse(value);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        ctx.addIssue({
-          code: 'custom',
-          path: issue.path,
-          message: issue.message,
-        });
-      }
-    }
-  },
+  bodyRefinement: polymorphicBodyRefinement('BillingResource', 'resourceModel'),
   responseSchema: billingResourceReadResponseSchema,
   sanitizeKeys: BILLING_RESOURCE_IMMUTABLE_FIELDS,
 });

@@ -30,6 +30,7 @@
 - [Contact System](#contact-system)
 - [Customer Management](#customer-management)
 - [Segments](#segments)
+- [Artifacts and Files](#artifacts-and-files)
 - [Frontend Apps](#frontend-apps)
 - [Frontend Architecture](#frontend-architecture)
 - [UI Components](#ui-components)
@@ -124,7 +125,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ### Person JWT (BetterAuth sign-in)
 
-- ✅ **BetterAuth Sign-in** - BetterAuth ^1.6 runs email/password, email verification and OAuth. Its session exists only for the sign-in handshake (10 minutes at most, in Redis); `jwtHandoffPlugin` swaps it for a JWT before the response leaves the API and deletes it
+- ✅ **BetterAuth Sign-in** - BetterAuth ^1.7 runs email/password, email verification and OAuth. Its session exists only for the sign-in handshake (10 minutes at most, in Redis); `jwtHandoffPlugin` swaps it for a JWT before the response leaves the API and deletes it
 - ✅ **Person JWT** - Sign-in answers with `{ token, expiresAt, user }`: an ES256 JWT (`sub` = user, `iss` = `aud` = `API_URL`, 30 days). The SPAs store it in localStorage and send it as `Authorization: Bearer <jwt>`. `jwtAuthMiddleware` verifies it from its signature; no session lookup. Details: [AUTH.md](docs/claude/AUTH.md#user-jwt)
 - ✅ **Email/Password Auth** - Password hashing via BetterAuth. Email verification is required before sign-in
 - ✅ **OAuth Flow → JWT** - The provider redirects to the API, which appends a single-use one-time token to `/auth/callback#ott=…` (fragment, never logged). The callback page exchanges it for the JWT. Neither the JWT nor a session token appears in a URL
@@ -153,7 +154,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 ### User Impersonation
 
 - ✅ **Superadmin Spoofing** - Superadmins send `x-spoof-user-email` header to impersonate any user. Middleware resolves the target user and swaps auth context. Full access to impersonated user's orgs and permissions
-- ✅ **Spoof Response Headers** - API responds with `x-spoofing-user-email` (impersonator) and `x-spoofed-user-email` (target) for auditability. Frontend reads these to show the spoof badge
+- ✅ **Spoof Response Headers** - API responds with `x-spoofing-user-email` (impersonator), `x-spoofed-user-email` and `x-spoofed-user-id` (target) for auditability. Frontend reads these to show the spoof badge
 - ✅ **Spoof Badge UI** - Yellow banner in AppShell when spoofing is active. Shows impersonated user's email and "Clear Spoof" button that removes the header and refreshes
 
 ### Roadmap
@@ -183,7 +184,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Hierarchical Inheritance** - An organization's owners own its spaces. Other organization roles reach a space only through a space member row
 
-- ✅ **Permission Middleware** - validatePermission() and validateSubmodelPermission() enforce checks before controller execution. Routes declare required permissions in OpenAPI definitions
+- ✅ **Declared Route Permissions** - Every route declares `permission`, `submodelPermission`, `authenticated`, `public`, `selfAuthorized` (typed against categorized `modules/selfAuthorizedRoutes/`), `admin`, or `internal` in its route config; the route template runs the check, OpenAPI publishes the declaration (`x-permission`, `x-submodel-permission`, `x-authenticated`, `x-public`, `x-self-authorized`), a test over the mounted spec enforces coverage, and a CI rule forbids installing a permission or authentication check by hand
 
 - ✅ **Superadmin Bypass** - Platform superadmins bypass all permission checks for support scenarios while maintaining audit trails
 
@@ -281,10 +282,9 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Cache Clearing** - `POST /admin/cache/clear` flushes Redis caches (permissions, tokens, user lookups) without server restart. Essential for invalidating stale permission caches after role changes
 - ✅ **Cron Job CRUD** - Full create/read/update/delete for scheduled jobs. Persist schedule, description, and enabled state. Admin can view all registered crons, their last/next run times, and current status
 - ✅ **Manual Cron Triggering** - `POST /admin/cron/:name/trigger` runs any cron immediately regardless of schedule. Critical for one-off executions (key rotation, cache warming) without waiting for next scheduled run
-- ✅ **Job Enqueueing** - `POST /admin/jobs/enqueue` manually enqueues any registered job with custom payload. Useful for reprocessing failed records or triggering background work on demand
+- ✅ **Job Enqueueing** - `POST /api/admin/job` manually enqueues any registered job with custom payload. Useful for reprocessing failed records or triggering background work on demand
 - ✅ **Inquiry Oversight** - Admin routes to read and manage all inquiries across organizations. View status, override state transitions, inspect resolution metadata for support scenarios
 - ✅ **Webhook Oversight** - Read all webhook subscriptions across organizations. Inspect delivery history via WebhookEvent records (status, response code, error body). Retrigger failed deliveries for integration debugging
-- ✅ **BullBoard Dashboard** - Visual job monitoring at `/admin/queues`. Filterable by queue and status. Inspect job payloads, retry failed jobs, view execution times and error stack traces
 - ✅ **Auth Provider Management** - Platform-level auth provider CRUD (Google, Microsoft, GitHub OAuth configs). Providers marked `platformDefault: true` are available to all organizations
 - ✅ **Organization Management** - Read all organizations across platform with user counts, settings, and status. Superadmin routes bypass organization permission checks
 
@@ -308,9 +308,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Cron Jobs** - Scheduled recurring tasks registered at startup. CronJob model persists schedule, last run, next run. Admin endpoints for manual triggering, enabling/disabling schedules. A tick never runs its handler: it enqueues the real run (`enqueueCronRun`), so a scheduled run and a manual trigger collide like any two enqueues
 
-- ✅ **Job Handlers** - Type-safe handlers with full context (db, queue, logger). Registered handlers include email planning/delivery, webhooks, stale-data cleanup, key rotation and segment reconciliation/sweep. Add new handlers by creating file in `handlers/` directory and exporting from index
-
-- ✅ **BullBoard Dashboard** - Visual job monitoring at `/admin/queues`. View job status (active/waiting/delayed/failed), retry failed jobs, inspect payloads, see execution times. Filterable by queue and status
+- ✅ **Job Handlers** - Type-safe handlers with the queue, the job and an abort signal on `ctx`. Registered handlers include email planning/delivery, webhooks, stale-data cleanup, key rotation and segment reconciliation/sweep. Add new handlers by creating file in `handlers/` directory and exporting from index
 
 - ✅ **Graceful Shutdown** - Worker process closes BullMQ connection cleanly on SIGTERM/SIGINT. In-progress jobs finish before shutdown (with timeout). Prevents job corruption
 
@@ -345,11 +343,11 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 ## Real-Time Communication
 
 - ✅ **Authenticated WebSockets** — Bun transport with message-based authentication through the HTTP `/me` route; spoof authority follows the same middleware. Credentials are not sent as a token query parameter.
-- ✅ **WebSocket Data Streams** — open/snapshot/append/close streams keyed to a read route, declared once as typed shared definitions (`defineStream`: route snapshot schema, zod-validated action payloads, a required `shared`/`perRecipient` audience enforced by test). The route's response authorizes the open and is the snapshot; open streams are re-authorized every 45s, and transient failures retry with backoff. App-event handlers emit typed appends (`streamAppendHandoff`) through Redis, serialized per stream; the frontend folds them with exhaustive reducers (`useDataStreamSnapshot`) and side-effect listeners (`useDataStreamMessageListener`) that share one open stream. The only stream, `organizationReadManyContacts`, is scaffolding.
+- ✅ **WebSocket Data Streams** — open/snapshot/append/close streams keyed to a read route, declared once as typed shared definitions (`defineStream`: route snapshot schema, zod-validated action payloads, a required `shared`/`perRecipient` audience enforced by test). The route's response authorizes the open and is the snapshot; open streams and channels are re-authorized every 45s and when access changes, and transient failures retry with backoff. App-event handlers emit typed appends (`streamAppendHandoff`) through Redis, serialized per stream; the frontend folds them with exhaustive reducers (`useDataStreamSnapshot`) and side-effect listeners (`useDataStreamMessageListener`) that share one open stream. The only stream, `organizationReadManyContacts`, is scaffolding.
 - ✅ **Authorized Query Channels** — `WS_CHANNELS` declares channel families; its keys are the `WSChannelFamily` names. Subscribe probes the corresponding HTTP route; unauthorized, unknown or malformed channels are rejected. Effective identity changes drop previous subscriptions.
 - ✅ **Refetch and Recovery** — Mounted live queries subscribe automatically. After reconnect, identity and subscriptions are replayed before recovery invalidation. Hints are not persisted or replayed; delivery is not guaranteed while disconnected.
 - ✅ **Redis Pub/Sub** — Channel and user-targeted messages reach connected clients across API instances, with local-only fallback on Redis failure.
-- ✅ **App Events** — `emitAppEvent` captures actor context and defers through `onCommit` inside a transaction. `makeAppEvent` uses `db.parallel(..., { resolution: 'allSettled' })` to isolate observation, email/WebSocket handoffs and callbacks. Observation directly upserts `AppEvent`; email delivery runs through jobs.
+- ✅ **App Events** — `emitAppEvents` takes a group of events, captures actor context and defers through `onCommit` inside a transaction; `emitAppEvent` is its one-event call. The group is recorded with one `AppEvent` insert, and `db.parallel(..., { resolution: 'allSettled' })` isolates observation, each event's email/WebSocket handoffs and callbacks. Email delivery runs through jobs.
 - 🟣 **Feature Flags** — Not implemented. The existing transport can support flag-query invalidation after evaluation and authority are designed; see FEAT-003.
 
 [APP_EVENTS.md](docs/claude/APP_EVENTS.md) · [WEBSOCKETS.md](docs/claude/WEBSOCKETS.md)
@@ -363,7 +361,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Preferences and Verification** — Communication kind, contact acceptance and cached address deliverability participate in delivery. System messages bypass preference opt-out; other kinds must be accepted by the contact.
 - ✅ **Owner-Scoped Email Lenses** — Separate sender, recipient, data and system lenses govern tokens, rules, loops, picker options and runtime projection. Recipient data can include scoped tags and segment memberships; foreign data is filtered before interpolation.
 - ✅ **Rule References and Degradation** — Save paths maintain `RuleReference` edges; stale or transitively degraded segment references affect rule health. Preflight and render use the same lens vocabulary and reference admission.
-- ✅ **Authoring API** — Template/component save, rule-surface and preflight endpoints exist. The complete visual authoring experience remains work in progress.
+- ✅ **Authoring API** — Template/component save, lens and preflight endpoints exist. The complete visual authoring experience remains work in progress.
 - 🟣 **Variants and Liveness** — `variant`/`live`, tombstone revival and flag-selected template variants are specified in COMM-014 but are not in the current implementation.
 
 [Learn more: COMMUNICATIONS.md](docs/claude/COMMUNICATIONS.md)
@@ -384,10 +382,10 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **CI Version Validation** - Pre-deploy check blocks if key version has gaps, downgrades, or mixed versions across environments. Catches misconfiguration before it reaches production
 - ✅ **Dual-Key Zero-Downtime Rotation** - During rotation window, both current and previous key versions accepted for decryption. No request fails mid-rotation. Old-version records re-encrypted in background
 - ✅ **3 Env Vars Per Keyring** - `ENCRYPTION_KEY_CURRENT`, `ENCRYPTION_KEY_PREVIOUS`, `ENCRYPTION_KEY_VERSION`. Simple, auditable. Rotation = swap current→previous, set new current, bump version
-- ✅ **BullBoard Monitoring** - Rotation jobs visible in BullBoard dashboard. Track progress, execution time, failure reasons
+- ✅ **Rotation Job Logs** - Rotation jobs write their progress to the job's log
 - ✅ **Full Test Suite** - Coverage for encryption service, helpers, CI validation logic, and environment variable parsing
 - ✅ **AuthProvider Secrets Encrypted** - OAuth client secrets encrypted at rest using the field encryption engine. First production use of the system
-- 🟣 **Key Escrow & Lifecycle** (ticket FEAT-013) - Key backup, recovery procedures, admin visibility into key ages and rotation history
+- 🟣 **KMS-wrapped encryption keys** (ticket FEAT-013) - Data keys wrapped by AWS KMS, every version kept, 30-day deletion window, audited rotation
 - 🟣 **Encryption Admin Dashboard** (ticket FEAT-013) - UI for monitoring encrypted field coverage, rotation status, and key health across all models
 
 ### General Security
@@ -461,9 +459,11 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **`ownerActions()` Helper** - Spreadable rebac action block for owner-polymorphic models. Each of `own`/`manage`/`operate`/`read` fans out across the configured owner relations (default: user/organization/space) — only the populated FK resolves, the others' rel returns false. `contact: { actions: ownerActions() }` is the entire schema entry
 
+- ✅ **`partyActions()` Helper** - The same action block for a record between several equal parties (`CustomerRelationship`): whoever may act for any one party may act on the record
+
 - ✅ **Endpoints** - `GET /contact/:id`, `PATCH /contact/:id`, `DELETE /contact/:id`, `GET /admin/contacts`, plus owner-scoped create/list under `POST/GET /me/contacts`, `POST/GET /organization/:id/contacts`, `POST/GET /space/:id/contacts`. Owner FKs are stripped from request bodies via `sanitizeKeys` and re-injected from auth context — clients can't transfer rows across owners
 
-- ✅ **Test Coverage** - `contactCrud.test.ts` covers per-type input normalization, per-owner uniqueness (two users can claim the same handle), `permissionRules` granting cross-user read while writes stay owner-gated, and rejection of permissionRules for non-overridable actions. `contactRules` hook has its own `hook.test.ts` for validation. The orderedList hook is exercised by 45 tests split across `hooks/orderedList/tests/{create,delete,restore,update,invariants}.test.ts` covering single + bulk, soft-delete / restore / hard-delete, multi-scope isolation, density invariants, and the bulk-position-write throw
+- ✅ **Test Coverage** - `contactCrud.test.ts` covers per-owner uniqueness (two users can claim the same handle), `permissionRules` granting cross-user read, and rejection of permissionRules for non-overridable actions. `packages/permissions/src/rebac/check.test.ts` proves a row's rule opens only the action it names, so writes stay owner-gated. `hooks/contactRules/hook.test.ts` covers validation and per-type input normalization. The orderedList hook is exercised by 45 tests split across `hooks/orderedList/tests/{create,delete,restore,update,invariants}.test.ts` covering single + bulk, soft-delete / restore / hard-delete, multi-scope isolation, density invariants, and the bulk-position-write throw
 
 [Learn more: DATABASE.md](docs/claude/DATABASE.md) | [HOOKS.md](docs/claude/HOOKS.md) | [PERMISSIONS.md](docs/claude/PERMISSIONS.md#row-level-overrides)
 
@@ -490,6 +490,20 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ---
 
+## Artifacts and Files
+
+- ✅ **One Node, Many Kinds** — `Artifact` (`root`, `file`, `folder`, fork kinds) with a code catalog of kinds; every owner gets an eager `root` container (`ownerRootArtifact` hook), and an artifact may sit in many containers (`ArtifactPlacement`).
+- ✅ **Access on Placements, Grants on Artifacts** — `ArtifactPlacement.readAccess` (`inherit | private | tenant | public`) and `operateAccess` (`inherit | private | tenant`, root rejects `inherit`, `User` rejects `tenant`) control access per placement and materialize `Artifact.effectiveReadAccess` / `effectiveOperateAccess` across same-owner placements. Explicit grants (`ArtifactPermission`) stay on `Artifact`, reach users, orgs, spaces, members and customers with expiry, and cap roles by membership and token.
+- ✅ **Placements** — containers and objects; same-owner and cross-owner placements (private bookmarks vs public/tenant reshares at root or in folders); deleting a container or removing a last same-owner placement reparents owned items to the owner's `root` via DB hook; loop and depth refusal under the owner's `containers` lock; `GET /artifact/:id` returns the 1-step neighborhood with exact Prisma relation names filtered to what the caller can access.
+- ✅ **Ownership Transfer** — the `transferArtifact` Inquiry, with a tracking pointer or a copy for the sender.
+- ✅ **Deleting and Governance** — deleting a container keeps its contents (marked `exclusive` on `artifactPlacementsAsContainer[].artifact`, deleted through batch); deleting needs `own`; grants are soft-deleted and placements are hard-deleted (`HARD_DELETE_ON_TOMBSTONE`), both audited; org-user content is reachable by org owners, not admins.
+- ✅ **File Storage & Versioning** — S3 presigned POST upload (`POST /v1/artifact/{id}/fileVersions`, optional `description`) with copy-then-verify immutable confirm (`POST /v1/fileVersion/{id}/confirm`), `FileVersion` transitions (`assertTransition`), key-reuse reverts (`POST /v1/fileVersion/{id}/revert`) and immediately active refcounted copies, inline active `fileVersions` on `GET /v1/artifact/{id}`, `artifactMinimumReadableVersion` enforcement across reads/writes/grants/placements, and short-lived presigned GET downloads (`GET /v1/artifact/{id}/download` for latest and `GET /v1/fileVersion/{id}/download` for a specific version) for both private and anonymous `public` callers (`FEAT-029`).
+- 🟡 **Remaining Work** — resource bindings, copy-on-revoke & orphan sweeper (`FEAT-030`), artifact webhooks (`FEAT-031`), file browser UI (`FEAT-032`), Cloudflare CDN public serving (`INFRA-010`).
+
+[Learn more: ARTIFACTS.md](docs/claude/ARTIFACTS.md)
+
+---
+
 ## Frontend Apps
 
 **Route shells exist across all three apps, most pages are placeholders under active development.**
@@ -504,9 +518,9 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ## Frontend Architecture
 
-**Modern React Stack with Type Safety** - React 19 + TypeScript 5.9, TanStack Router v1 for file-based routing, TanStack Query v5 for server state, Zustand for client state. Vite 7 for lightning-fast builds, Tailwind CSS 4 for styling.
+**Modern React Stack with Type Safety** - React 19 + TypeScript 6, TanStack Router v1 for file-based routing, TanStack Query v5 for server state, Zustand for client state. Vite 8 for lightning-fast builds, Tailwind CSS 4 for styling.
 
-- ✅ React 19 + TypeScript 5.9
+- ✅ React 19 + TypeScript 6
 - ✅ **File-Based Routing** - TanStack Router scans `app/routes/` directory and generates type-safe route tree. Routes colocated with page components. Nested layouts via `__root.tsx` and `_authenticated.tsx`. Automatic code splitting per route for optimal bundle sizes
 
 - ✅ **Declarative Navigation System** - Navigation config files organized by context (user/org/space/public) and feature (dashboard/settings/communications). Each nav item declares path, label, icon, and required permissions. Menu items automatically filtered based on user permissions and current context. Config reusable across web/admin/superadmin apps with context-specific overrides
@@ -518,6 +532,8 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - ✅ **Server State Caching** - TanStack Query v5 handles API response caching with smart invalidation. Auto-refetch on window focus, configurable stale times, request deduplication. Optimistic updates with automatic rollback on error maintain UI consistency
 
 - ✅ **API Client Wrappers** - `apiQuery()` for GET requests unwraps nested `data.data` for clean usage. `apiMutation()` for mutations returns full response enabling optimistic update patterns. Both handle auth headers (JWT/token) and spoof headers (`x-spoof-user-email`) automatically
+
+- ✅ **Batched Queries** - `apiBatchQuery()` builds a read's batch path, query key and fallback fetch from one generated SDK function; `usePrefetchBatchQueries()` prefetches a page's reads as one `POST /api/v1/batch/execute`, each keeping its own cache entry, invalidation and fallback. Master-data `/info` catalogs load this way on sign-in. [Learn more: API_CLIENT.md](docs/claude/FRONTEND/API_CLIENT.md#batched-queries-apibatchquery-useprefetchbatchqueries)
 
 - ✅ **Route Guards** - `redirectToLoginUnlessAuthenticated()` redirects unauthenticated users to `/login?redirectTo=currentPath`. `redirectAuthenticatedUserAwayFromPublicPage()` redirects authenticated users away from login/signup. Guards preserve context params across redirects. Execute in route `beforeLoad` for instant feedback before component renders
 
@@ -581,7 +597,6 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **useAuthProviders()** - Fetches available auth providers for current org or platform. Used by login/signup to render correct OAuth buttons, show SSO option, or show password field based on configured providers
 - ✅ **useApplyThemeClassToDocument()** - Reads and sets theme preference (light/dark/system). Syncs with Zustand ui slice, persists across sessions, applies Tailwind `dark:` class to document root. Returns `{ theme, setTheme, isDark }`
-- ✅ **useSetDocumentLanguageFromBrowser()** - Returns current locale string and setter. Backed by Zustand ui slice. Ready for i18n integration — currently returns `en` as default, locale-aware components read from this hook
 - ✅ **useDocumentTitleAndDescription()** - Sets `document.title` and meta description for the current route. Accepts raw strings or template with app name. Called in page components to keep browser tab titles contextual
 - 🟡 **useApplySpaceThemeCssVariables()** - Hook exists but returns mock values; space theming not yet wired to real data
 
@@ -619,7 +634,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Prisma + Zod Generation** - Prisma client and Zod schemas auto-generated from schema. Input schemas for validation, model schemas for responses. Run `db:generate` after schema changes. Never manually write validation schemas
 
-- ✅ **Route Tree Generation** - TanStack Router scans route files and generates type-safe routing tree. Navigation autocompletes paths, params strongly typed. Run `generate:routes` after adding routes
+- ✅ **Route Tree Generation** - TanStack Router scans route files and generates type-safe routing tree. Navigation autocompletes paths, params strongly typed. Run `generate:frontend` after adding routes
 
 ### Linting & Formatting
 
@@ -661,7 +676,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **OpenTelemetry Integration** - OTLP-compatible distributed tracing and metrics ready to use. Auto-instruments HTTP requests (excluding `/health`) and Prisma queries when `OTEL_EXPORTER_OTLP_ENDPOINT` configured. Sends to any OTLP backend (BetterStack, Datadog, Honeycomb, etc.). Skipped in local/test to avoid performance overhead. Dynamic imports ensure zero cost when disabled
 
-- ✅ **Error Reporter Adapter** - `errorReporter` singleton via adapter pattern (`resolveAdapterForEnvironmentOrThrow`). Sentry adapter used in prod/staging/pr when `SENTRY_ENABLED=true` and `SENTRY_DSN` set; console adapter used everywhere else. Error middleware routes all 5xx exceptions through the adapter — swapping providers requires no application code changes (ticket INFRA-009)
+- ✅ **Error Reporter Adapter** - `errorReporter` singleton via adapter pattern (`resolveAdapterForEnvironment`). Sentry adapter used in prod/staging/pr when `SENTRY_ENABLED=true` and `SENTRY_DSN` set; console adapter used everywhere else. Error middleware routes all 5xx exceptions through the adapter — swapping providers requires no application code changes (ticket INFRA-009)
 
 ### Environment & Secrets
 
@@ -681,7 +696,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 - ✅ **Namespace Support** - Redis keys prefixed by use case (`redisNamespace`: bull, cache, cacheWritten, cacheGeneration, cacheQueued, job, ws, otp, session, limit, lock, lane, rollingCache) preventing collisions and enabling selective cache clearing
 
-- ✅ **Transaction Cache Overlay** - `fetchThroughCache()` inside `db.txn` reads through a per-transaction overlay: the transaction reads its own writes, a rollback leaves nothing cached, and at commit each key is one Lua call behind its generation fence. Written keys are cleared before the transaction's locks are released and a failed clear makes `db.txn` throw; read-only keys are published after, and a failure only counts `cache.publish.failed`. [Learn more: REDIS.md](docs/claude/REDIS.md#fetchthroughcache-inside-a-transaction)
+- ✅ **Transaction Cache Overlay** - `fetchThroughCache()` inside `db.txn` reads through a per-transaction overlay: the transaction reads its own writes, a rollback leaves nothing cached, and at commit each group of keys is one Lua call, with every key behind its own generation fence. Written keys are cleared before the transaction's locks are released and a failed clear makes `db.txn` throw; read-only keys are published after, and a failure only counts `cache.publish.failed`. [Learn more: REDIS.md](docs/claude/REDIS.md#fetchthroughcache-inside-a-transaction)
 
 - ✅ **Create-If-Missing Fence and Lock Sets** - `db.findForUpdate(model, where, { upserting: true })` fences a row that does not exist yet with a Redis key lock held until the transaction settles; one field may list values to fence a batch as one lock set (one token, one heartbeat, one release, one Lua call per step). A wait past `waitMs` throws `FindForUpdateLockTimeoutError`, answered 409. `db.withLockUntilSettled` holds any `makeLock` lock the same way and joins a key the transaction already holds. [Learn more: DATABASE.md](docs/claude/DATABASE.md#row-locks-and-create-if-missing)
 
@@ -697,7 +712,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 
 ### Coming Soon
 
-- 🟡 **Adapter Primitives** (ticket INFRA-009) - `resolveAdapterForEnvironmentOrThrow` + `makeAdapterRegistry` in `@template/shared/adapter` are the base primitive. Error reporter adapter shipped. Logger adapter (consola/pino), file storage (S3/local), and payments (Stripe/Square) pending
+- 🟡 **Adapter Primitives** (ticket INFRA-009) - `resolveAdapterForEnvironment` + `makeAdapterRegistry` in `@template/shared/adapter` are the base primitive. Error reporter adapter shipped. Logger adapter (consola/pino), file storage (S3/local), and payments (Stripe/Square) pending
 
 - 🟣 **Product Analytics** (ticket INFRA-010) - User behavior tracking for product decisions. Evaluating OpenPanel, Mixpanel, or internal solution. Track page views, feature usage, funnels, retention
 
@@ -737,7 +752,7 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 - 🟣 File Management (ticket FEAT-009, upload pipeline, storage providers, scanning, metadata)
 - 🟣 Addresses (ticket FEAT-010, normalized model, validation, geocoding, international formatting)
 - 🟣 Notifications (ticket FEAT-012, app-events completion + delivery stack)
-- 🟣 Fiat Payments (ticket FIN-001, provider decision, subscriptions, invoicing, tax)
+- 🟡 Fiat Billing (ticket FIN-001, [PR #329](https://github.com/inixiative/template/pull/329): billing accounts, a provider-agnostic adapter with Polar.sh first, subscriptions, invoicing, tax)
 - 🟣 Web3 Payments + Wallets (ticket FIN-002, wallet connect, on-chain payments, token-gating)
 - 🟡 Rules builder: `@inixiative/rules-builder` 0.28.0 is installed; application-specific editors and remaining INFRA-002 work are separate
 - 🟣 CI/CD baseline hardening (ticket INFRA-003, after platform decisions stabilize)
@@ -776,35 +791,34 @@ Comprehensive SaaS starter template with multi-tenancy, ReBAC permissions, and m
 ## Tech Stack
 
 **Backend:**
-- Bun 1.4.2 (runtime & package manager; `.bun-version`)
-- Hono ^4.12 (web framework)
-- Prisma ^7.4 (ORM)
+- Bun 1.4.4 (runtime & package manager; `.bun-version`)
+- Hono ^5.0 (web framework)
+- Prisma ^7.10 (ORM)
 - PostgreSQL 18 (alpine)
 - Redis 7 (alpine)
-- BetterAuth ^1.6 (authentication)
+- BetterAuth ^1.7 (authentication)
 - Permix ^3.6 (ReBAC authorization)
-- BullMQ ^5.70 (job queue)
-- IORedis ^5.10 (Redis client)
+- BullMQ ^6.9 (job queue)
+- IORedis ^6.2 (Redis client)
 
 **Frontend:**
-- React ^19.2 (with React DOM ^19.2)
+- React ^19.3 (with React DOM ^19.3)
 - TypeScript 6.0.3 (pinned by the shared `@inixiative/config` toolchain)
-- TanStack Router ^1.166 (file-based routing)
-- TanStack Query ^5.90 (server state)
-- Zustand ^5.0 (client state)
-- Vite ^7.3 (build tool)
-- Tailwind CSS ^4.2 (styling)
+- TanStack Router ^1.171 (file-based routing)
+- TanStack Query ^5.108 (server state)
+- Zustand ^5.1 (client state)
+- Vite ^8.4 (build tool)
+- Tailwind CSS ^4.3 (styling)
 - Shadcn UI + React Aria Components (accessible components)
 - Iconify React ^6 (icons)
 
 **Developer Tools:**
-- Turborepo ^2.8 (monorepo orchestration)
+- Turborepo ^2.11 (monorepo orchestration)
 - Bun native test runner (testing)
 - Biome 2.5.2 (linting/formatting)
 - Docker Compose (local services)
 - Infisical (secrets management)
-- OpenAPI-TS ^0.97 + Scalar (API docs)
-- @hey-api/client-fetch ^0.13 (SDK generation)
+- OpenAPI-TS ^0.99 (SDK generation) + Scalar (API docs)
 
 ---
 

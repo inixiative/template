@@ -8,7 +8,7 @@ import { db } from '@template/db';
 import type { BillingProvider } from '@template/db/generated/client/enums';
 import { log } from '@template/shared/logger';
 import type { JobHandler } from '#/jobs/types';
-import { billingClientForProviderOrThrow } from '#/lib/billing';
+import { billingClientForProvider } from '#/lib/billing';
 
 export type CancelBillingAccountPayload = {
   billingAccountId: string;
@@ -22,7 +22,7 @@ export const cancelBillingAccount: JobHandler<CancelBillingAccountPayload> = asy
   _ctx,
   payload,
 ) => {
-  const client = billingClientForProviderOrThrow(payload.provider);
+  const client = billingClientForProvider(payload.provider);
   await client.cancelAccount({
     accountId: payload.billingAccountId,
     externalCustomerId: payload.externalCustomerId,

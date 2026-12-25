@@ -31,7 +31,6 @@ export const reconcileBillingGovernance: JobHandler<ReconcileBillingGovernancePa
       },
       ...(payload.spaceId ? { spaceId: payload.spaceId } : {}),
       ...(payload.userId ? { userId: payload.userId } : {}),
-      deletedAt: null,
     },
     select: {
       id: true,
@@ -51,7 +50,7 @@ export const reconcileBillingGovernance: JobHandler<ReconcileBillingGovernancePa
   if (disallowedIds.length === 0) return;
 
   await db.billingResource.updateManyAndReturn({
-    where: { billingAccountId: { in: disallowedIds }, deletedAt: null },
+    where: { billingAccountId: { in: disallowedIds } },
     data: { deletedAt: new Date() },
   });
 };

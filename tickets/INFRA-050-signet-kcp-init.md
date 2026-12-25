@@ -19,7 +19,7 @@ Under `R-2026-11-21-01`, the stateless provider clients move into `@inixiative/i
 
 - Extract stateless hosting and infrastructure API clients into a standalone MIT package, `@inixiative/infra` (`R-2026-11-21-01`).
 - Start with compute and hosting providers (Railway, Render, Fly.io, Firecracker, plus cloud providers behind the same contract).
-- Move the remaining providers currently implemented in `init/api/` and listed in `init/providers.ts` onto the same package over time: `vercel.ts`, `cloudflare.ts`, `planetscale.ts`, `infisical.ts`, `infisicalRailway.ts`, `infisicalVercel.ts`, `resend.ts`, and `github.ts`.
+- Done for Vercel, Cloudflare, PlanetScale, Infisical, Railway and Resend: `init/` calls `@inixiative/infra` operations and services over clients in `init/api/` (`docs/claude/INIT_SCRIPT_PATTERNS.md` §11). `init/api/github.ts` (the `gh` CLI app-install checks) waits on FEAT-034.
 
 ### Provider executor in `init/tasks/`
 
@@ -33,7 +33,7 @@ Every setup task in `init/tasks/` (`railwaySetup.ts`, `railwayPostgresSetup.ts`,
 | Path | Role today | Change under this ticket |
 |---|---|---|
 | `init/providers.ts` | Declares frontend, database, backend, Redis, and email provider options | Keep as the provider catalog; map each provider id to its `@inixiative/infra` driver and KCP operation family |
-| `init/api/*.ts` | Hand-written API and CLI wrappers (`railway.ts`, `vercel.ts`, `cloudflare.ts`, `planetscale.ts`, `infisical.ts`, `infisicalRailway.ts`, `infisicalVercel.ts`, `resend.ts`, `github.ts`) | Replace with `@inixiative/infra` drivers in direct mode and KCP transport adapters in Signet mode |
+| `init/api/*.ts` | `@inixiative/infra` clients (`infisicalClient`, `railwayClient`, `vercelClient`, PlanetScale, Cloudflare, Resend) with recorded `send`s, plus `github.ts` (`gh` CLI) | Swap each client's `send`/auth for a KCP transport in Signet mode; the operations stay the same |
 | `init/components/TokenInputView.tsx` and `init/views/*SetupView.tsx` | Collect provider tokens and save them to Infisical | Skip token prompts for providers backed by a held Signet; keep direct token entry for standalone runs and uncovered providers |
 | `init/tasks/*Setup.ts` and `init/agent.ts` | Orchestrate provisioning steps and progress flags | Depend on the provider executor interface rather than importing token-coupled API singletons |
 
@@ -47,7 +47,7 @@ Every setup task in `init/tasks/` (`railwaySetup.ts`, `railwayPostgresSetup.ts`,
 
 1. **Signet scoping before a Kingdom Project exists.** KCP filters held Signets by Kingdom Project via `.foundry/kcp.json`, while Signets tied to no project remain usable across repos. On a fresh `template` fork, no Kingdom Project exists yet. Decide whether `init` uses an org-level or account-level Signet with no project restriction, creates the Kingdom Project first as an optional step, or asks Kingdom for a short-lived bootstrap Signet scoped to the new repo.
 2. **Per-provider fallback in mixed stacks.** A user may hold Kingdom Signets for Railway, Vercel, and Cloudflare while using direct tokens for PlanetScale, Resend, or Bouncer. Define how `init` probes KCP for covered providers during `init/views/Prerequisites.tsx`, shows per-provider transport (`KCP` or `Direct`) in `init/views/MainMenu.tsx`, and falls back to `TokenInputView` or view prompts for uncovered providers.
-3. **Cross-provider secret handoff without exposing secrets locally.** Today `init/api/infisicalRailway.ts` (`createRailwayConnection`), `init/api/infisicalVercel.ts`, `init/tasks/planetscaleSetup.ts`, and `init/tasks/railwaySetup.ts` read provider tokens or generated connection URLs on the laptop and push them into Infisical. In Signet / KCP mode, the laptop never holds the Railway or Vercel tokens. Decide how Kingdom performs that handoff server-side (for example, a Kingdom operation that writes generated connection values or Infisical app-connection syncs directly between two held Signets) so secrets never cross the laptop, stdout, argv, or `.env.init`.
+3. **Cross-provider secret handoff without exposing secrets locally.** Today `init/tasks/railwaySetup.ts` (`ensureInfisicalRailwayConnection`), `init/tasks/vercelSetup.ts` (`ensureInfisicalVercelConnection`), and `init/tasks/planetscaleSetup.ts` read provider tokens or generated connection URLs on the laptop and push them into Infisical. In Signet / KCP mode, the laptop never holds the Railway or Vercel tokens. Decide how Kingdom performs that handoff server-side (for example, a Kingdom operation that writes generated connection values or Infisical app-connection syncs directly between two held Signets) so secrets never cross the laptop, stdout, argv, or `.env.init`.
 4. **Zero-dependency KCP detection in `template`.** Standalone `template` must not depend on Kingdom packages in `package.json`. Decide whether `init` shells out to the local `kcp` binary over JSON stdio or loads `@inixiative/kcp` dynamically only when present on the machine.
 
 ## Definition of Done

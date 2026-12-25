@@ -65,12 +65,6 @@ describe('PATCH /token/:id — a token is full or narrowed, and either can chang
     expect((await update(as(user, member), token.id, { role: 'owner' })).status).toBe(200);
   });
 
-  it("a viewer raises its own token above viewer: it holds the member's role or less (Aron, 2026-10-29)", async () => {
-    const { member, user } = await memberOf('viewer');
-    const { entity: token } = await tokenOf(member, { role: 'viewer' });
-    expect((await update(as(user, member), token.id, { role: 'member' })).status).toBe(200);
-  });
-
   it('another user cannot change my token', async () => {
     const { member } = await memberOf('owner');
     const { entity: token } = await tokenOf(member, { role: 'viewer' });

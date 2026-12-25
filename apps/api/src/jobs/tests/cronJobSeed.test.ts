@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { type SeedFile, seedTable } from '@template/db/prisma/seed';
 import { seeds } from '@template/db/prisma/seeds';
-import { cleanupTouchedTables, createCronJob } from '@template/db/test';
+import { createCronJob } from '@template/db/test';
 import { isValidJobId } from '#/jobs/validateJobId';
 import { useRealJobsQueue } from '#tests/utils/realJobsQueue';
 
@@ -15,14 +15,21 @@ const seedFile: SeedFile = { ...cronJobSeeds, records: [systemSeed] };
 describe('cron job seeds sync system rows', () => {
   const jobs = useRealJobsQueue();
 
-  afterEach(async () => {
-    await cleanupTouchedTables(db);
-  });
-
   it('gives every seeded row a jobId BullMQ accepts as a scheduler key', () => {
     expect(cronJobSeeds.records.filter((record) => !isValidJobId(record.jobId as string))).toEqual(
       [],
     );
+  });
+
+  it('does not schedule audit log deletion on a fresh install', async () => {
+    const jobId = 'hardDeleteAuditLogsPastRetention';
+    const records = cronJobSeeds.records.filter((record) => record.jobId === jobId);
+    await seedTable({ ...cronJobSeeds, records });
+
+    expect(await db.cronJob.findUniqueOrThrow({ where: { jobId } })).toMatchObject({
+      enabled: false,
+    });
+    expect(await jobs().schedulerOf(jobId)).toBeNull();
   });
 
   it('renames a system row on re-seed and moves its scheduler', async () => {

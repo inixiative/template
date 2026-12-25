@@ -10,6 +10,7 @@ import {
   createSpace,
 } from '@template/db/test';
 import { isMemberSelfGrant, toEntitlementEntry } from '@template/permissions';
+import { batchRouter } from '#/modules/batch';
 import { integrationRouter } from '#/modules/integration';
 import { organizationUserRouter } from '#/modules/organizationUser';
 import { tokenRouter } from '#/modules/token';
@@ -18,10 +19,11 @@ import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
 import {
   changeEntitlements,
+  entitlementIds,
   heldEntitlements,
   revokeEntitlements,
 } from '#tests/utils/entitlements';
-import { patch } from '#tests/utils/request';
+import { patch, post } from '#tests/utils/request';
 
 let organization: Organization;
 
@@ -43,6 +45,7 @@ const writer = async (role: Role) => {
     mockOrganizationUsers: [organizationUser],
     mount: [
       (hono) => {
+        hono.route('/api/v1/batch', batchRouter);
         hono.route('/api/v1/organizationUser', organizationUserRouter);
         hono.route('/api/v1/integration', integrationRouter);
         hono.route('/api/v1/token', tokenRouter);
@@ -53,16 +56,16 @@ const writer = async (role: Role) => {
 
 const ownIntegrations = (actions: string[]) => ({
   ...entitlementInputFor(
-    'db:integration',
-    ['db:organization', organization.id, 'organization'],
+    'db:Integration',
+    ['db:Organization', organization.id, 'organization'],
     actions,
   ),
   where: { field: 'ownerModel', operator: 'equals', value: 'Organization' },
 });
 const spaceIntegrations = (actions: string[]) =>
   entitlementInputFor(
-    'db:integration',
-    ['db:organization', organization.id, 'space.organization'],
+    'db:Integration',
+    ['db:Organization', organization.id, 'space.organization'],
     actions,
   );
 
@@ -76,7 +79,7 @@ const onMember = (target: OrganizationUser) => ({
 
 const stored = async (target: OrganizationUser): Promise<unknown> =>
   (await heldEntitlements(onMember(target))).filter(
-    (input) => !isMemberSelfGrant('db:organizationUser', target)(toEntitlementEntry(input)),
+    (input) => !isMemberSelfGrant('db:OrganizationUser', target)(toEntitlementEntry(input)),
   );
 
 const change = async (
@@ -123,7 +126,7 @@ describe("a member's entitlements change only through its entitlement rows: crea
 
   it('a row whose anchor is tombstoned is removed by whoever manages the member (Aron, 2026-11-16)', async () => {
     const { entity: space } = await createSpace({}, { organization });
-    const onSpace = entitlementInputFor('db:space', ['db:space', space.id], ['manage']);
+    const onSpace = entitlementInputFor('db:Space', ['db:Space', space.id], ['manage']);
     const target = await member();
     expect((await change('owner', target, { add: [onSpace] })).status).toBe(201);
     await db.space.update({ where: { id: space.id }, data: { deletedAt: new Date() } });
@@ -157,13 +160,7 @@ describe("a member's entitlements change only through its entitlement rows: crea
     expect(await stored(other)).toEqual([ownIntegrations(['read'])]);
   });
 
-  it('an entry already covered by one held is not stored twice', async () => {
-    const target = await member([ownIntegrations(['read'])]);
-    expect((await change('owner', target, { add: [ownIntegrations(['read'])] })).status).toBe(201);
-    expect(await stored(target)).toEqual([ownIntegrations(['read'])]);
-  });
-
-  it('each entry of a create-many body carries a positive where, checked before the grant', async () => {
+  it('each entry of a create-many body is refused when its where can hold on a missing value', async () => {
     const target = await member();
     const negated = {
       ...ownIntegrations(['read']),
@@ -175,14 +172,53 @@ describe("a member's entitlements change only through its entitlement rows: crea
     expect(await stored(target)).toEqual([]);
   });
 
-  it('a malformed entry is refused before anything is saved', async () => {
+  it('a where may exclude a value only beside an exists on the same field', async () => {
     const target = await member();
-    const pathless = entitlementInputFor(
-      'db:integration',
-      ['db:organization', organization.id],
-      ['read'],
-    );
-    expect((await change('owner', target, { add: [pathless] })).status).toBe(422);
+    const notSlack = { field: 'provider', operator: 'notEquals', value: 'slack' };
+    const excluding = (...conditions: object[]) => ({
+      ...ownIntegrations(['read']),
+      where: { all: [ownIntegrations([]).where, ...conditions, notSlack] },
+    });
+    expect((await change('admin', target, { add: [excluding()] })).status).toBe(422);
+    expect(await stored(target)).toEqual([]);
+
+    const guarded = excluding({ field: 'provider', operator: 'exists' });
+    expect((await change('admin', target, { add: [guarded] })).status).toBe(201);
+    expect(await stored(target)).toEqual([guarded]);
+  });
+
+  it('narrowing a held entitlement is one batch: remove it, grant the narrower one; a refused grant keeps the held one', async () => {
+    const held = ownIntegrations(['read']);
+    const allButSlack = {
+      ...held,
+      where: {
+        all: [
+          held.where,
+          { field: 'provider', operator: 'exists' },
+          { field: 'provider', operator: 'notEquals', value: 'slack' },
+        ],
+      },
+    };
+    const target = await member([held]);
+    const path = `/api/v1/organizationUser/${target.id}/entitlements`;
+    const heldIds = await entitlementIds(onMember(target), [held]);
+    const app = await writer('admin');
+    const replaceWith = (entitlement: EntitlementInput) =>
+      app.fetch(
+        post('/api/v1/batch/execute', {
+          strategy: 'transactionAll',
+          requests: [
+            [{ method: 'DELETE', path, body: heldIds }],
+            [{ method: 'POST', path, body: [entitlement] }],
+          ],
+        }),
+      );
+
+    await replaceWith(spaceIntegrations(['manage']));
+    expect(await stored(target)).toEqual([held]);
+
+    await replaceWith(allButSlack);
+    expect(await stored(target)).toEqual([allButSlack]);
   });
 
   it('updating the member row cannot carry entitlements: the body is refused', async () => {

@@ -14,7 +14,7 @@ model Space {
   deletedAt          DateTime?
 
   // The tenant's own additions to the permission schema for the records under it.
-  // Shape: Record<Resource, Record<Action, ActionRule>> ('db:contact' → read → rule). check() ORs each
+  // Shape: Record<Resource, Record<Action, ActionRule>> ('db:Contact' → read → rule). check() ORs each
   // rule with the schema's for that resource and action. Null = schema-only.
   tenantPermissionRules Json?
 
@@ -34,6 +34,7 @@ model Space {
   tokens                          Token[]
   webhookSubscriptions            WebhookSubscription[]
   integrations                    Integration[]
+  integrationFamilies IntegrationFamily[]
   projects                        Project[]
   contacts                        Contact[]
   tagAttachments                  TagAttachment[]
@@ -51,6 +52,9 @@ model Space {
   communicationsSent              CommunicationLog[]     @relation("CommunicationSenderSpace")
   segments                        Segment[]
   settings                        Setting[]
+  artifacts                       Artifact[]             @relation("ArtifactOwnerSpace")
+  granteeArtifactPermissions      ArtifactPermission[]   @relation("ArtifactPermissionGranteeSpace")
+  resourceBindings                ResourceBinding[]      @relation("ResourceBindingSpace")
   billingAccounts                 BillingAccount[]
   billingResources                BillingResource[]
 
@@ -61,4 +65,6 @@ model Space {
   @@unique([organizationId, slug])
   @@unique([organizationId, id])
   @@index([slug])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Space_name_trgm_idx")
+  @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "Space_slug_trgm_idx")
 }

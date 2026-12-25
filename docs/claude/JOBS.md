@@ -15,7 +15,7 @@
   - [1. Define Handler](#1-define-handler)
   - [2. Register in Index](#2-register-in-index)
 - [Handler Patterns](#handler-patterns)
-  - [ctx.log() - Dual-Write Logging](#ctxlog---dual-write-logging)
+  - [Job Logs](#job-logs)
   - [Singleton Job](#singleton-job)
   - [Superseding Job](#superseding-job)
   - [Staged Job (Fan Out and Wait)](#staged-job-fan-out-and-wait)
@@ -43,11 +43,8 @@
   - [CronJob Model](#cronjob-model)
   - [Admin Routes](#admin-routes)
   - [JobType Values](#jobtype-values)
-- [BullBoard](#bullboard)
-  - [Access](#access)
-  - [Configuration](#configuration)
+- [Inspecting Jobs](#inspecting-jobs)
   - [Error Boundaries](#error-boundaries)
-  - [Features](#features)
 
 <!-- toc:end -->
 
@@ -148,7 +145,7 @@ await enqueueJob('sendWebhook', {
 
 ### reconcileSegment / reconcileCustomerRelationshipSegments / reconcileEveryHealthyDynamicSegment
 
-Segment membership. `reconcileSegment` (superseding by segment id) recomputes one segment set-wise via `toPrisma` — static or dynamic, it runs when `segment.created` / `segment.updated` says the rule changed — and fans out to the dynamic segments that reference it. `reconcileCustomerRelationshipSegments` (payload `{ customers: [{ customerModel, customerId }] }`, a plain job enqueued through `enqueueSegmentReconcileForCustomers`, one job for every customer an event names) loads those customers' relationships in one query, hydrates them a page at a time per provider through `fetchLens`, runs `check()` per dynamic segment in dependency order, and applies one membership diff per segment per page; static segments are never on this rail. It is enqueued by the business events on the rows the segment lens reads (`contact.*`, `organization.*`, `space.*`, `user.redacted`, `communication.outcomeRecorded`), never by a DB hook. `reconcileEveryHealthyDynamicSegment` (cron, seeded at 04:00 UTC) enqueues every healthy dynamic segment in dependency order (`fetchHealthyDynamicSegmentsInDependencyOrder`) and is the backstop for writes that bypass a service; a degraded segment never reaches the queue, from `reconcileEveryHealthyDynamicSegment` or from a recomputed segment's dependents fan-out. Both reconcile paths publish the junction diff as four events: `segment.membersAdded` / `segment.membersRemoved` (owner side) and `customerRelationship.segmentsAdded` / `customerRelationship.segmentsRemoved` (member side).
+Segment membership. `reconcileSegment` (superseding by segment id) recomputes one segment set-wise via `toPrisma` — static or dynamic, it runs when `segment.created` / `segment.updated` says the rule changed — and fans out to the dynamic segments that reference it. `reconcileCustomerRelationshipSegments` (payload `{ customers: [{ customerModel, customerId }] }`, a plain job enqueued through `enqueueSegmentReconcileForCustomers`, one job for every customer an event names) loads those customers' relationships in one query, hydrates them a page at a time per provider through `fetchLens`, runs `check()` per dynamic segment in dependency order, and applies one membership diff per segment per page; static segments are never on this rail. It is enqueued by the business events on the rows the segment lens reads (`contact.*`, `organization.*`, `space.*`, `user.redacted`, `communication.outcomeRecorded`), never by a DB hook. `reconcileEveryHealthyDynamicSegment` (cron, seeded at 04:00 UTC) enqueues every healthy dynamic segment in dependency order (`fetchHealthyDynamicSegmentsInDependencyOrder`), in the slow lane so the nightly sweep never crowds out interactive jobs, and is the backstop for writes that bypass a service; a degraded segment never reaches the queue, from `reconcileEveryHealthyDynamicSegment` or from a recomputed segment's dependents fan-out. Overlapping reconciles of one segment report each removed member once: the tombstone is a compare-and-set on `deletedAt: null`, and the diff reports only the rows its own write changed. Both reconcile paths publish the junction diff as four events: `segment.membersAdded` / `segment.membersRemoved` (owner side) and `customerRelationship.segmentsAdded` / `customerRelationship.segmentsRemoved` (member side).
 
 `RECONCILE_TRIGGERS` records coverage of the lens's reached models. The added handlers for
 `customerRelationship.created`, `user.updated`, `tag.deleted`, `tagAttachment.created` and
@@ -192,6 +189,7 @@ See [ENCRYPTION.md](ENCRYPTION.md) for complete key rotation documentation.
 
 ```typescript
 // handlers/myJob.ts
+import { log } from '@template/shared/logger';
 import { makeJob } from '#/jobs/makeJob';
 
 export type MyJobPayload = {
@@ -202,9 +200,9 @@ export type MyJobPayload = {
 export const myJob = makeJob<MyJobPayload>(async (ctx, payload) => {
   const { userId, action } = payload;
 
-  ctx.log(`Processing ${action} for user ${userId}`);
+  log.info(`Processing ${action} for user ${userId}`);
   // Job logic here
-  ctx.log('Completed');
+  log.info('Completed');
 });
 ```
 
@@ -250,27 +248,24 @@ receiver needs ordering or refuses a concurrent write, make the receiving side i
 newest-wins on `updatedAt`) and retry the refusal like any failure. Never serialize deliveries with a
 lock. `sendWebhook` is a plain job.
 
-### ctx.log() - Dual-Write Logging
+### Job Logs
 
-Job handlers have access to `ctx.log()` which writes to **both** stdout AND BullBoard:
+A handler imports `log` from `@template/shared/logger` like any other code. While a handler runs, the worker copies every line it logs to the job's own log in Redis (`processJob.ts`, `addLogBroadcast`), so there is nothing to call on `ctx`:
 
 ```typescript
+import { log } from '@template/shared/logger';
+
 export const myJob = makeJob<MyPayload>(async (ctx, payload) => {
-  ctx.log('Starting processing');  // → stdout + BullBoard job logs
+  log.info('Starting processing');  // → stdout, OTLP and the job's log in Redis
 
   // ... process ...
 
-  ctx.log(`Processed ${count} items`);
-  ctx.log('Completed successfully');
+  log.info(`Processed ${count} items`);
 });
 ```
 
-Benefits:
-- **Console visibility**: Standard stdout for local development and log aggregation
-- **BullBoard history**: Stored with job in Redis, viewable in BullBoard UI
-- **Correlation**: Both outputs share the same scope ID (`[worker][jobName:jobId]`)
-
-**Note**: Use `ctx.log()` in job handlers instead of importing `log` directly from `@template/shared/logger`.
+- **Console and OTLP**: the usual outputs, with the job's name and id on every line
+- **Job history**: stored with the job in Redis (`bull:jobs:<jobId>:logs`), the newest 1,000 lines (`keepLogs` in `apps/api/src/jobs/queue.ts`); see [Inspecting Jobs](#inspecting-jobs)
 
 ### Singleton Job
 
@@ -366,7 +361,7 @@ A job whose only work is recomputing a cached value on a timer is not a new hand
 
 Each leaf attempt runs under `timeoutSeconds` (`settleWithin` from `@template/shared/utils`, with the deadline combined into the refresh signal via `AbortSignal.any`). Past it the leaf emits `rollingCache.leafStuck` (`{ rollingCache, key, target, timeoutSeconds, attempt }`) and throws, so BullMQ retries it and, after the last attempt, counts it done so the branch closes. The hung compute cannot be stopped, but the aborted signal keeps its late result from being written. Entries outlive every attempt of the next pass's leaf (`ttlSeconds`, enforced at registration: the longer of an interval and the longest pass, plus a tick, plus the longest pass again, where a pass is the spread plus every attempt and its backoff; time spent waiting in the queue is not in it), so a read always hits. The template has no platform alert rules: the `rollingCache.leafStuck` app event (recorded as an `AppEvent` row by the observe adapter) is the hook an app wires its alert to.
 
-The schedule lives in the definition: changing the interval is a code change, deleting the definition stops the refreshes, and there is nothing to prune. The worker sees every definition because `jobs/worker.ts` imports `apps/api/src/lib/rollingCaches.ts`; the `rolling-caches-imported-by-worker-barrel` CI rule keeps that barrel complete. Full rebuild only: each interval refreshes every target.
+The schedule lives in the definition: changing the interval is a code change, deleting the definition stops the refreshes, and there is nothing to prune. The worker sees every definition because `apps/api/src/jobs/worker.ts` imports `apps/api/src/lib/rollingCaches.ts`; the `rolling-caches-imported-by-worker-barrel` CI rule keeps that barrel complete. Full rebuild only: each interval refreshes every target.
 
 ---
 
@@ -421,13 +416,13 @@ A producer that knows the work's size sets the lane per enqueue instead — `pla
 
 ### Priority: Fast Work Is Always Picked First
 
-BullMQ moves a job to active from the plain wait list first and from the prioritized set only when the wait list is empty. Slow jobs are added with `priority: SLOW_LANE_PRIORITY` (`2^21 - 1`, one below BullMQ's `PRIORITY_LIMIT`) by `withLanePriority` (`jobs/lanePriority.ts`), which every add site applies. BullMQ scores a prioritized job `priority × 2^32 + counter` in a Redis double; at `PRIORITY_LIMIT` that passes `2^53`, equal-priority jobs collide, and the slow lane loses its FIFO order. The admin enqueue caps `priority` at `SLOW_LANE_PRIORITY` for the same reason. So a fast job never queues behind a slow backlog, and a job given an explicit priority (the admin enqueue accepts one) is served after all unprioritized fast work and, below `SLOW_LANE_PRIORITY`, ahead of all slow work; at `SLOW_LANE_PRIORITY` it waits and counts as slow work. Within one priority BullMQ keeps FIFO order.
+BullMQ moves a job to active from the plain wait list first and from the prioritized set only when the wait list is empty. Slow jobs are added with `priority: SLOW_LANE_PRIORITY` (`2^21 - 1`, one below BullMQ's `PRIORITY_LIMIT`) by `withLanePriority` (`apps/api/src/jobs/lanePriority.ts`), which every add site applies. BullMQ scores a prioritized job `priority × 2^32 + counter` in a Redis double; at `PRIORITY_LIMIT` that passes `2^53`, equal-priority jobs collide, and the slow lane loses its FIFO order. The admin enqueue caps `priority` at `SLOW_LANE_PRIORITY` for the same reason. So a fast job never queues behind a slow backlog, and a job given an explicit priority (the admin enqueue accepts one) is served after all unprioritized fast work and, below `SLOW_LANE_PRIORITY`, ahead of all slow work; at `SLOW_LANE_PRIORITY` it waits and counts as slow work. Within one priority BullMQ keeps FIFO order.
 
 ### Slots: Slow Work Uses at Most Its Share
 
-Priority decides which job starts next, but BullMQ never preempts a running job, so ordering alone would let slow work fill every slot and make a fast job wait for a slow one to finish. Each worker therefore runs slow jobs in at most `JOBS_SLOW_SLOT_FRACTION` of its `JOBS_WORKER_CONCURRENCY` slots (at least one), counted by the worker's own `SlowSlotPool` (`jobs/slowSlotPool.ts`). When a slow job starts on a worker whose slow share is full, `claimSlotOrRequeue` (`jobs/claimSlotOrRequeue.ts`) parks it: it moves to delayed and returns to the slow band at its stored priority when it comes due. `moveToDelayed` skips the attempt count, so parking never uses up retries. The park is uniform between `SLOW_PARK_MIN_MS` (2 s) and a window that widens by 20 ms for each queued slow job, capped at `JOBS_SLOW_PARK_MAX_MS` (60 s), so refused jobs do not come due together and a large send is not refetched and refused every second. Each park counts `jobs.slow.parked`. The other slots stay free for fast work. Fast work is not capped: it may use every slot, including the slow share when no slow work is running.
+Priority decides which job starts next, but BullMQ never preempts a running job, so ordering alone would let slow work fill every slot and make a fast job wait for a slow one to finish. Each worker therefore runs slow jobs in at most `JOBS_SLOW_SLOT_FRACTION` of its `JOBS_WORKER_CONCURRENCY` slots (at least one), counted by the worker's own `SlowSlotPool` (`apps/api/src/jobs/slowSlotPool.ts`). When a slow job starts on a worker whose slow share is full, `claimSlotOrRequeue` (`jobs/claimSlotOrRequeue.ts`) parks it: it moves to delayed and returns to the slow band at its stored priority when it comes due. `moveToDelayed` skips the attempt count, so parking never uses up retries. The park is uniform between `SLOW_PARK_MIN_MS` (2 s) and a window that widens by 20 ms for each queued slow job, capped at `JOBS_SLOW_PARK_MAX_MS` (60 s), so refused jobs do not come due together and a large send is not refetched and refused every second. Each park counts `jobs.slow.parked`. The other slots stay free for fast work. Fast work is not capped: it may use every slot, including the slow share when no slow work is running.
 
-`claimSlotOrRequeue` also keeps a job at its priority when BullMQ does not. Stalled-job recovery and a manual retry (`job.retry()`, `queue.retryJobs()`, the Bull Board retry button) put a job on the plain wait list whatever its priority, ahead of all fast work. A job with a priority can legitimately start only when the plain wait list is empty, so a prioritized job that starts while fast work is waiting is moved back with `job.moveToWait`, which returns it to its priority band. Automatic retries and delayed promotion already keep the priority.
+`claimSlotOrRequeue` also keeps a job at its priority when BullMQ does not. Stalled-job recovery and a manual retry (`job.retry()`, `queue.retryJobs()`) put a job on the plain wait list whatever its priority, ahead of all fast work. A job with a priority can legitimately start only when the plain wait list is empty, so a prioritized job that starts while fast work is waiting is moved back with `job.moveToWait`, which returns it to its priority band. Automatic retries and delayed promotion already keep the priority.
 
 The slot share needs no shared state: every worker applies the same fraction to its own concurrency, so the fleet-wide share follows.
 
@@ -446,7 +441,7 @@ The drain refills fast rows up to the budget's free room, then slow rows up to w
 
 While the slot share has a send parked, nearly all of it sits in BullMQ's `delayed` set at any moment. A count that skipped `delayed` read a queued send as an empty lane: the drain admitted past the slow share and every signal read zero. But `delayed` cannot simply be counted — it also holds scheduled cron repeats, backoff retries and deliberately delayed fast jobs, and BullMQ keeps it as one set ordered by due time with no priority to count by.
 
-So the slow lane keeps its own list of the slow jobs it put there (`jobs/slowLaneSignals.ts`): a Redis sorted set per queue, `job:<queue>:slow:deferred`, of job ids scored by due time. A job goes on it when `claimSlotOrRequeue` parks it (recorded before `moveToDelayed`, so a parked job is never outside the count) or when a slow job is added with a delay (`enqueueOrSpill`, or the drain re-adding a delayed slow row), and comes off when a worker picks it back up — when `claimSlotOrRequeue` gives it a slow slot or sends it back as a line-jumper. Keyed by job id, so parking the same job again moves its score instead of counting it twice. The list is a signal, not part of delivery: a Redis error while writing it is logged and never fails or blocks the job.
+So the slow lane keeps its own list of the slow jobs it put there (`apps/api/src/jobs/slowLaneSignals.ts`): a Redis sorted set per queue, `job:<queue>:slow:deferred`, of job ids scored by due time. A job goes on it when `claimSlotOrRequeue` parks it (recorded before `moveToDelayed`, so a parked job is never outside the count) or when a slow job is added with a delay (`enqueueOrSpill`, or the drain re-adding a delayed slow row), and comes off when a worker picks it back up — when `claimSlotOrRequeue` gives it a slow slot or sends it back as a line-jumper. Keyed by job id, so parking the same job again moves its score instead of counting it twice. The list is a signal, not part of delivery: a Redis error while writing it is logged and never fails or blocks the job.
 
 It cannot go by due time: BullMQ promotes delayed jobs only when a worker fetches, and parked jobs were measured sitting in `delayed` 2–21 s past due, so a count by due-time band undercounts. An entry stays counted until a worker picks the job up; only one nobody picks up within `SLOW_DEFERRED_GRACE_MS` (five minutes) of its due time — a delayed job deleted by hand, say — stops counting, and the drain pass prunes it. The depth probe caps the list at BullMQ's own `delayed` count, because a listed job that was promoted and is waiting to be fetched is in the slow band too.
 
@@ -542,7 +537,7 @@ All `JobOutbox` writes — accumulator flushes AND the drain — run through one
 
 ### Overflow Configuration
 
-Defined in the env schema (`apps/api/src/config/env.ts`), read lazily through `outbox/config.ts`. In tests, `setEnvOverride` values for these knobs are parsed through the same schema fields (an invalid override keeps the parsed default):
+Defined in the env schema (`apps/api/src/config/env.ts`), read lazily through `apps/api/src/jobs/outbox/config.ts`. In tests, `setEnvOverride` values for these knobs are parsed through the same schema fields (an invalid override keeps the parsed default):
 
 | Env var | Default | Description |
 |---------|---------|-------------|
@@ -623,32 +618,30 @@ POST   /api/admin/cronJob/:id/trigger  # Run immediately (optional body { lane }
 
 ---
 
-## BullBoard
+## Inspecting Jobs
 
-Web UI for monitoring and managing BullMQ jobs at `/bullBoard`.
+There is no job dashboard. Everything a dashboard showed is in Redis or behind the superadmin routes, so an operator or an agent with Redis access reads it directly. The queue is named `jobs`, so every key starts `bull:jobs:`.
 
-### Access
+| Question | Key | Type and command |
+|----------|-----|------------------|
+| What is waiting at normal priority | `bull:jobs:wait` | list: `LRANGE … 0 -1` |
+| What is waiting with a priority, every slow-lane job included | `bull:jobs:prioritized` | sorted set: `ZRANGE … 0 -1` |
+| What is running | `bull:jobs:active` | list |
+| What is scheduled for later or backing off | `bull:jobs:delayed` | sorted set |
+| What is parked on its child jobs | `bull:jobs:waiting-children` | sorted set |
+| What failed, and what finished | `bull:jobs:failed`, `bull:jobs:completed` | sorted sets |
+| One job's payload, error and stack | `bull:jobs:<jobId>` | hash: `HGETALL`. `data` and `stacktrace` are JSON strings, `failedReason` the last error, `atm` the attempts made |
+| What a job logged | `bull:jobs:<jobId>:logs` | list: `LRANGE … 0 -1` ([Job Logs](#job-logs)) |
 
-| Environment | Auth | URL |
-|-------------|------|-----|
-| Local | None required | `<API_URL>/bullBoard` |
-| Non-local | Basic auth required | Requires credentials |
+Counts per state are also exported as the `messaging.queue.messages` gauge (`apps/api/src/jobs/worker.ts`).
 
-### Configuration
+A failed job is kept at least 30 days. A completed job is kept for at most 7 days, and only the newest 100 (`defaultJobOptions` in `apps/api/src/jobs/queue.ts`). BullMQ removes old jobs when another job finishes, so a quiet queue keeps them longer.
 
-```env
-BULL_BOARD_USERNAME=admin
-BULL_BOARD_PASSWORD=secret
-```
+No route retries a job in place. To run the work again, `POST /api/admin/job` enqueues a new job with the same handler and payload, and `POST /api/admin/cronJob/:id/trigger` runs a cron row now ([Admin Routes](#admin-routes)). The failed original stays in `bull:jobs:failed` until it expires.
+
+Why there is no dashboard: Bull Board ships no authentication, so it sat outside the middleware chain behind one shared Basic Auth password that recorded nothing about who used it, on a page that can retry and delete jobs.
 
 ### Error Boundaries
-
-**BullBoard:**
-| Scenario | Behavior |
-|----------|----------|
-| Local, no credentials | Enabled without auth |
-| Non-local, no credentials | Disabled (logs warning) |
-| Non-local, with credentials | Enabled with basic auth |
 
 **Job Worker:**
 | Scenario | Behavior |
@@ -658,12 +651,3 @@ BULL_BOARD_PASSWORD=secret
 | Handler parks (`WaitingChildrenError`, slot-gate `DelayedError`/`WaitingError`) | Span ends OK with outcome `waiting`; not logged as a failure; BullMQ moves the job |
 | Test environment | Worker skipped entirely |
 | Graceful shutdown | Waits for active jobs, closes connections |
-
-### Features
-
-- View all queues and jobs
-- Monitor job status (waiting, active, completed, failed)
-- Inspect job data and errors
-- Retry failed jobs
-- Clean completed/failed jobs
-- Pause/resume queues

@@ -24,13 +24,16 @@ model OrganizationUser {
   spaceUsers         SpaceUser[]
   tokens             Token[]
   integrations       Integration[]
+  integrationFamilies IntegrationFamily[]
   projects           Project[]
   settings           Setting[]
   billingAccounts    BillingAccount[]
   billingResources   BillingResource[]
   emailTemplates     EmailTemplate[]
   emailComponents    EmailComponent[]
-  auditLogsAsSubject AuditLog[]       @relation("AuditLogSubjectOrganizationUser")
+  auditLogsAsSubject AuditLog[]           @relation("AuditLogSubjectOrganizationUser")
+  artifacts                  Artifact[]           @relation("ArtifactOwnerOrganizationUser")
+  granteeArtifactPermissions ArtifactPermission[] @relation("ArtifactPermissionGranteeOrganizationUser")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

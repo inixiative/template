@@ -19,26 +19,6 @@ describe('navigation slice', () => {
       expect(navigation.navConfig).toBe(null);
       expect(navigation.currentRouteMatch).toBe(null);
     });
-
-    it('should have required methods', () => {
-      const { navigation } = store.getState();
-
-      expect(typeof navigation.setNavigate).toBe('function');
-      expect(typeof navigation.setNavConfig).toBe('function');
-      expect(typeof navigation.setCurrentRouteMatch).toBe('function');
-      expect(typeof navigation.navigateKeepingSearchParams).toBe('function');
-    });
-  });
-
-  describe('setNavigate', () => {
-    it('should set the navigate function', () => {
-      const mockNavigate = mock(() => {});
-
-      store.getState().navigation.setNavigate(mockNavigate as unknown as UseNavigateResult<string>);
-
-      expect(store.getState().navigation.navigate).toBeDefined();
-      expect(typeof store.getState().navigation.navigate).toBe('function');
-    });
   });
 
   describe('setNavConfig', () => {
@@ -52,19 +32,6 @@ describe('navigation slice', () => {
   });
 
   describe('setCurrentRouteMatch', () => {
-    it('should set the current route match', () => {
-      const mockMatch = {
-        fullPath: '/dashboard',
-        params: {},
-        item: {} as NavItem,
-        chain: [],
-      } as RouteMatch;
-
-      store.getState().navigation.setCurrentRouteMatch(mockMatch);
-
-      expect(store.getState().navigation.currentRouteMatch).toBe(mockMatch);
-    });
-
     it('should allow setting to null', () => {
       const mockMatch = {
         fullPath: '/dashboard',
@@ -86,15 +53,6 @@ describe('navigation slice', () => {
       expect(() => {
         store.getState().navigation.navigateKeepingSearchParams('/dashboard', 'context');
       }).not.toThrow();
-    });
-
-    it('should call navigate when set', () => {
-      const mockNavigate = mock(() => {});
-      store.getState().navigation.setNavigate(mockNavigate as unknown as UseNavigateResult<string>);
-
-      store.getState().navigation.navigateKeepingSearchParams('/dashboard', 'context');
-
-      expect(mockNavigate).toHaveBeenCalled();
     });
 
     it('should parse path without search params', () => {

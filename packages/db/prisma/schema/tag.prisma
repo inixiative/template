@@ -46,6 +46,7 @@ model Tag {
   @@unique([tagCategoryId, name], where: raw("\"ownerModel\" = 'platform'"))
   @@index([tagCategoryId])
   @@index([ownerModel])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Tag_name_trgm_idx")
 }
 
 enum TagOwnerModel {

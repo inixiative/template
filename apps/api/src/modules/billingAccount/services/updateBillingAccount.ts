@@ -7,7 +7,7 @@
 import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
 import type { BillingAccountSharing } from '@template/db/generated/client/enums';
-import { billingClientForProviderOrThrow } from '#/lib/billing';
+import { billingClientForProvider } from '#/lib/billing';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import { ownerLockKeyForBillingAccount } from '#/modules/billingAccount/services/billingGovernance';
@@ -41,12 +41,12 @@ export const updateBillingAccountRecord = async (
 
   return withOwnerLock(lockKey, 'billing', async () => {
     const preRead = await db.billingAccount.findFirstOrThrow({
-      where: { id: account.id, deletedAt: null },
+      where: { id: account.id },
     });
     assertCanUpdateDefault(preRead, input.isDefault);
 
     if (preRead.externalCustomerId && (input.name !== undefined || normalizedEmail !== undefined)) {
-      const client = billingClientForProviderOrThrow(preRead.provider);
+      const client = billingClientForProvider(preRead.provider);
       await client.updateCustomer({
         accountId: preRead.id,
         externalCustomerId: preRead.externalCustomerId,
@@ -57,13 +57,13 @@ export const updateBillingAccountRecord = async (
 
     return db.txn(async () => {
       const current = await db.billingAccount.findFirstOrThrow({
-        where: { id: account.id, deletedAt: null },
+        where: { id: account.id },
       });
       assertCanUpdateDefault(current, input.isDefault);
 
       if (input.isDefault === true && !current.isDefault) {
         await db.billingAccount.updateManyAndReturn({
-          where: { ...ownerWhere, isDefault: true, deletedAt: null, id: { not: current.id } },
+          where: { ...ownerWhere, isDefault: true, id: { not: current.id } },
           data: { isDefault: false },
         });
       }

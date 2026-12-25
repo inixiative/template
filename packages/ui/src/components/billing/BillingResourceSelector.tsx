@@ -125,48 +125,9 @@ export const BillingResourceSelector = ({
 
   const bindMutation = useMutation({
     mutationFn: async (billingAccountId: string) => {
-      const body =
-        target.resourceModel === 'Space'
-          ? {
-              billingAccountId,
-              replaceExisting: true,
-              resourceModel: 'Space' as const,
-              resourceOrganizationId: target.resourceOrganizationId,
-              resourceSpaceId: target.resourceSpaceId,
-            }
-          : target.resourceModel === 'OrganizationUser'
-            ? {
-                billingAccountId,
-                replaceExisting: true,
-                resourceModel: 'OrganizationUser' as const,
-                resourceOrganizationId: target.resourceOrganizationId,
-                resourceUserId: target.resourceUserId,
-              }
-            : target.resourceModel === 'SpaceUser'
-              ? {
-                  billingAccountId,
-                  replaceExisting: true,
-                  resourceModel: 'SpaceUser' as const,
-                  resourceOrganizationId: target.resourceOrganizationId,
-                  resourceSpaceId: target.resourceSpaceId,
-                  resourceUserId: target.resourceUserId,
-                }
-              : target.resourceModel === 'Project'
-                ? {
-                    billingAccountId,
-                    replaceExisting: true,
-                    resourceModel: 'Project' as const,
-                    resourceProjectId: target.resourceProjectId,
-                  }
-                : {
-                    billingAccountId,
-                    replaceExisting: true,
-                    resourceModel: 'ProjectIntegration' as const,
-                    resourceProjectIntegrationId: target.resourceProjectIntegrationId,
-                  };
-
+      const { id: _id, ...resource } = target;
       await billingResourceCreate({
-        body,
+        body: { ...resource, billingAccountId, replaceExisting: true },
         throwOnError: true,
       });
     },
@@ -200,6 +161,14 @@ export const BillingResourceSelector = ({
       ? resolved.billingResourceId
       : null;
 
+  const assignmentDescription = () => {
+    if (resolveQuery.isLoading) return 'Loading billing assignment…';
+    if (resolveQuery.isError) return 'Failed to load billing assignment.';
+    if (!resolved?.resolved) return 'No active billing account resolved.';
+    if (resolved.source === 'binding') return `Billed via explicit override (${resolved.boundAt})`;
+    return `Billed via default (${resolved.boundAt})`;
+  };
+
   const accountOptions = useMemo(
     () => [
       { value: '', label: 'Choose billing account…' },
@@ -215,15 +184,7 @@ export const BillingResourceSelector = ({
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          {resolveQuery.isLoading
-            ? 'Loading billing assignment…'
-            : resolveQuery.isError
-              ? 'Failed to load billing assignment.'
-              : resolved?.resolved
-                ? `Billed via ${resolved.source === 'binding' ? `explicit override (${resolved.boundAt})` : `default (${resolved.boundAt})`}`
-                : 'No active billing account resolved.'}
-        </CardDescription>
+        <CardDescription>{assignmentDescription()}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {errorMessage && <p className="text-sm text-destructive">{errorMessage}</p>}

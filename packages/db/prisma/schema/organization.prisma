@@ -10,7 +10,7 @@ model Organization {
   deletedAt          DateTime?
 
   // The tenant's own additions to the permission schema for the records under it.
-  // Shape: Record<Resource, Record<Action, ActionRule>> ('db:contact' → read → rule). check() ORs each
+  // Shape: Record<Resource, Record<Action, ActionRule>> ('db:Contact' → read → rule). check() ORs each
   // rule with the schema's for that resource and action. Null = schema-only.
   tenantPermissionRules Json?
 
@@ -23,6 +23,7 @@ model Organization {
   tokens                          Token[]
   webhookSubscriptions            WebhookSubscription[]
   integrations                    Integration[]
+  integrationFamilies IntegrationFamily[]
   projects                        Project[]
   contacts                        Contact[]
   tagAttachments                  TagAttachment[]
@@ -42,7 +43,13 @@ model Organization {
   communicationsSent              CommunicationLog[]     @relation("CommunicationSenderOrganization")
   segments                        Segment[]
   settings                        Setting[]
+  artifacts                       Artifact[]             @relation("ArtifactOwnerOrganization")
+  granteeArtifactPermissions      ArtifactPermission[]   @relation("ArtifactPermissionGranteeOrganization")
+  resourceBindings                ResourceBinding[]      @relation("ResourceBindingOrganization")
   billingAccounts                 BillingAccount[]
+
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Organization_name_trgm_idx")
+  @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "Organization_slug_trgm_idx")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

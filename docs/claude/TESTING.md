@@ -7,6 +7,7 @@
 - [Running Tests](#running-tests)
   - [Order](#order)
   - [Concurrency](#concurrency)
+  - [Timeout](#timeout)
   - [Real Redis](#real-redis)
   - [Environment Composition](#environment-composition)
 - [Test Structure](#test-structure)
@@ -62,8 +63,16 @@ DB-backed tests must run with `--max-concurrency=1` to prevent cross-file interf
 One API test run per database: `apps/api/tests/globalSetup.ts` takes a Postgres advisory lock (`pg_try_advisory_lock`) on a dedicated connection before it truncates, and holds it until the process exits. A second run against the same slot database fails at once with `another test run is using <database>`.
 
 ```json
-"test": "bun run --cwd ../.. with test api bun test --max-concurrency=1"
+"test": "bun run --cwd ../.. with test api bun --no-env-file scripts/test/runBunTest.ts --max-concurrency=1"
 ```
+
+### Timeout
+
+Each test may run for 30 seconds. Bun ignores `timeout` in `bunfig.toml` (checked on Bun 1.4.4), so the limit is a flag, and one file adds it: `scripts/test/timedBunTestArgs.ts`. Every test script runs `bun --no-env-file scripts/test/runBunTest.ts <bun test args>` instead of `bun test`, and the API shard runner (`scripts/test/runApiSharded.ts`) uses the same flags. A new test script goes through `runBunTest.ts` too.
+
+Every test that takes 5 seconds or more is logged, so slow tests can be tracked over time. The same flags ask Bun for a JUnit report; after the run, `scripts/test/recordSlowTests.ts` prints those tests and appends one line per test to `tmp/test-timings/slow-tests.jsonl`, with the time, branch, commit and the machine's load average. The log is gitignored and kept per worktree.
+
+Why 30 seconds: on 2026-12-21, full checks failed three times on a loaded machine (1–3% of the CPU idle) because Bun's default limit is 5 seconds. Every failure came from a test running past that limit; the later foreign-key and deadlock errors came from cleanup deleting rows under tests that had already timed out. A test that really hangs still fails, after 30 seconds.
 
 ### Real Redis
 
@@ -76,7 +85,7 @@ an interrupted run leaves nothing behind.
 
 ### Environment Composition
 
-Each package's test script uses the `with` script to load environment variables from `.env.test`. When adding a new package with DB-backed tests, follow this pattern and include `--max-concurrency=1`.
+Each package's test script uses the `with` script to load environment variables from `.env.test`. When adding a new package with DB-backed tests, follow this pattern: run the tests through `scripts/test/runBunTest.ts` and include `--max-concurrency=1`.
 
 ---
 
@@ -132,7 +141,7 @@ Why: the dependency inference depends on it. A factory infers a dependency from 
 ```typescript
 import { buildUser, createUser } from '@template/db/test';
 
-// build - in-memory only, no database write (fast, for unit tests)
+// build - in-memory only, no database reads or writes
 const { entity: user } = await buildUser();
 
 // create - persists to database (for integration tests)
@@ -140,6 +149,19 @@ const { entity: user } = await createUser();
 ```
 
 Both have same signature: `(overrides?, context?) => Promise<{ entity, context }>`
+
+When a record receives ancestor owner keys from another owner, pass the matching built parent.
+For example, `buildToken({ ownerModel: 'Integration' }, { integration })`
+takes its organization and user keys from that integration. A bare integration
+ID cannot supply those keys. Missing or mismatched parents fail the build.
+For two different parents of the same kind, pass the built rows directly on
+their relations, such as `sourceIntegration` and `targetIntegration` on an
+inquiry. A direct parent applies to its own relation. Persisted factories
+still resolve the authoritative row, including tombstones.
+
+To reject even a caught database read, run the in-memory tests in a separate
+process from `packages/db` with
+`bun test --preload ./src/test/forbidDatabase.ts src/test/buildWithoutDatabase.test.ts src/test/factory.test.ts src/test/dependencyInference.test.ts`.
 
 ### Serialization for API/UI-Shaped Assertions
 
@@ -313,7 +335,7 @@ foreignKey: 'webhookSubscriptionId'
 
 Every API test runs with every production hook ([Hooks in tests](#hooks-in-tests)), so a row a test writes passes the same hooks and rules (`apps/api/src/hooks/rules/registry.ts`) as a row production writes:
 
-- **Members:** every `OrganizationUser` and `SpaceUser` holds its self-grant as an `Entitlement` row, which the `memberSelfGrant` hook writes after create. Expect it among a member's rows: `toEntitlementInput(memberSelfGrant('db:organizationUser', member))` beside `heldEntitlements`.
+- **Members:** every `OrganizationUser` and `SpaceUser` holds its self-grant as an `Entitlement` row, which the `memberSelfGrant` hook writes after create. Expect it among a member's rows: `toEntitlementInput(memberSelfGrant('db:OrganizationUser', member))` beside `heldEntitlements`.
 - **Integrations and tokens:** a delegate that is not `full` may have no role and no entitlement rows; it is not refused and holds nothing. `createIntegration` defaults to `role: 'viewer'`; a test that wants an integration with entitlements only passes `role: null` with its entitlements. A `full` delegate keeps no role, and writing `full` tombstones its rows (`fullDelegate`).
 - **Users:** every user gets an email contact, first in its email list (`userEmailContact`).
 - **Soft-delete models:** `delete` and `deleteMany` are refused (`preventHardDelete`). Remove a row the way production does, with `deletedAt`.
@@ -362,7 +384,8 @@ afterEach(async () => {
 
 - **The tracker is always on.** `packages/db/src/client.ts` calls `registerTestTracker()` when the client loads; in a test environment it records every table a create/update/upsert/delete touches (outside test it's a no-op). Never call `registerTestTracker()` in a test file: `scripts/lint/check-test-tracker-registration.sh` fails it.
 - **`cleanupTouchedTables(db)` empties those tables** and resets the set (`packages/db/src/test/testTracker.ts`). It bypasses the soft-delete scope, so soft-deleted rows go too.
-- **Cleanup is per test.** Seed in `beforeEach` and clean in `afterEach`, so no test sees another test's rows and the order they run in does not matter. A `beforeAll` seed would be deleted by the first test's cleanup.
+- **Cleanup is per test by default.** Seed in `beforeEach` and clean in `afterEach`, so no test sees another test's rows and the order they run in does not matter. A `beforeAll` seed would be deleted by the first test's cleanup.
+- **A file may keep its rows until it ends.** Call `keepRowsUntilEndOfFile()` (`@template/db/test/keepRowsUntilEndOfFile`) at the top of the file, before any other `afterAll`: every `cleanupTouchedTables(db)` in that file, the suite's and the file's own, does nothing, and one cleanup runs when the file ends. Use it when every test builds on the same expensive setup: build that once and share it. Why: in Kingdom's conversation admission tests, building one paired Foundry for the file instead of one per test took the file from 30 s to 21 s. Later tests see earlier tests' rows, so a test that expects an empty table, counts or lists everything under the shared rows, or changes them (revokes, disables, deletes) builds its own. Only rows are kept: a file that flushes Redis per test loses the shared setup's tokens and cached state. An `afterAll` registered before the call that throws skips the end-of-file cleanup, and later files then keep their rows too.
 - **The API suite also cleans after every test on its own** (`apps/api/tests/globalSetup.ts`), so a test that writes rows through a shared fixture is covered even when its file has no cleanup.
 - **Never delete rows by hand** (`delete`/`deleteMany`/`TRUNCATE`/`DELETE FROM`) in an after hook: `scripts/lint/check-test-hand-cleanup.sh` fails it. A hand delete either duplicates the cleanup or hides a write the tracker missed; fix the blind spot instead. Ruling: [DB-004](../../tickets/DB-004-test-tracker-always-on.md).
 
@@ -450,22 +473,26 @@ export const createModel = modelFactory.create;
 
 ## VCR (external services)
 
-Tests never call a live provider. A client that talks to an external service wraps each call in `VCR` from `@template/shared/vcr`:
+Tests never call a live provider. External service clients use `@inixiative/vcr` directly (`createVcrRecorder`, `createVcrFetch`, `createScrubber`, `fetchCliVersion`, `fetchHttpVersion`, `assertCassettesFresh`):
 
 ```typescript
-readonly vcr = new VCR(FIXTURES_DIR, { service: 'resend', version: () => '…', sanitizers });
+import { createVcrRecorder } from '@inixiative/vcr';
+
+readonly vcr = createVcrRecorder(FIXTURES_DIR, { service: 'resend', version: () => '…', sanitizers });
 
 send(options) {
+  if (process.env.NODE_ENV !== 'test') return this.__send(options);
   return this.vcr.capture('send', () => this.__send(options));
 }
 ```
 
-- Outside tests `capture` calls straight through.
-- In tests the test queues a cassette per call (`client.vcr.queue('send', 'accepted')`); `capture` replays it, or records a sanitized one when the file is missing or its `version` differs from the service's current version.
+- Outside tests (`NODE_ENV !== 'test'`), clients call straight through without touching cassettes (`init/api/github.ts` uses `captureInTest` in `init/api/capture.ts`; init's `@inixiative/infra` clients use `recordedSend`).
+- In tests, queue a cassette per call (`client.vcr.queue('send', 'accepted')`), clear with `clearQueues()`, and assert exhaustion with `isQueueEmpty()`. Mode resolves via `VCR_MODE` (`replay` by default — fails closed on missing cassettes without hitting the network; `auto` records missing cassettes; `record` re-records live and holds back structural drift to `*.pending.json`).
 - A recorded `status >= 400` replays as a thrown error.
-- Sanitizers mask keys before a cassette is written; commit only sanitized cassettes.
+- Per-method sanitizers (`{ keys, transform, isArray, binaryExtension }`) and `@inixiative/vcr`'s built-in scrubber redact secrets, headers, URL credentials, and emails before writing, and `assertScrubbed` gates every cassette write.
+- For HTTP clients that take a `fetch` implementation, pass a `VcrRecorder` to `createVcrFetch` for request-matched HTTP record/replay. An `@inixiative/api-client` client takes it as its `send`: init's `recordedSend(recorder)` (`init/api/recordedSend.ts`) is `createVcrFetch(recorder, 'http')` in tests, so each request replays the next `http.<operation key>.<case>.json` cassette (`docs/claude/INIT_SCRIPT_PATTERNS.md` §17).
 
-Used by `packages/email` (Resend, Bouncer) and the `init/api/*` clients (all but `cloudflare` and `resend`).
+Used by `packages/email` (Resend, Bouncer), `init/api/github.ts`, and init's Infisical, Railway, Vercel and PlanetScale clients.
 
 ## Test App
 
@@ -514,7 +541,7 @@ const { data, pagination } = await json<User[]>(response);
 
 Frontend packages use `@happy-dom/global-registrator` for DOM testing. Each package/app has its own preload:
 
-- `packages/ui/bunfig.toml` → `src/test/setup.ts`
+- `packages/ui/bunfig.toml` → `src/test/setup.ts` then `src/test/preload.ts`
 - `apps/web/bunfig.toml` → `src/test/setup.ts`
 - `apps/admin/bunfig.toml` → `src/test/setup.ts`
 - `apps/superadmin/bunfig.toml` → `src/test/setup.ts`
@@ -533,3 +560,21 @@ bun test packages/ui/src
 ```
 
 The `setup.ts` file must ONLY call `GlobalRegistrator.register()`. Do not import `@testing-library/react` or other libs — ES module imports are hoisted and those libs evaluate before the DOM exists.
+
+### SDK-backed UI pages
+
+The second UI preload blocks Prisma connections and registers the bundled icons after the DOM exists. Build the signed-in person with `buildActor`, `buildActorInOrganization` or `buildActorInSpace` from `packages/ui/src/test`; they use the in-memory factories.
+
+Use `withPage` when a test needs the router, hydrated permissions or SDK requests. Pass the actor, URL and expected HTTP handlers. The helper supplies the current user and uses the app's own query client with retries off. It fails the test on an unexpected request or a render crash, even if the page hides the error, and restores shared state on exit. Run these scenarios serially.
+
+Test a link from a page inside an organization or space, and assert its whole `navigate` call. On a personal page there is no `org` or `space` to lose, so a link that drops them still passes.
+
+Use `jsonResponse<OperationResponse>(body)` with the generated SDK type for successful JSON responses. For a list, wrap the rows in `paginatedBody` with the page size the page asks for.
+
+```ts
+jsonResponse<OrganizationReadManyUsersResponse>(
+  paginatedBody([member], { page: 2, pageSize: 10, total: 11 }),
+)
+```
+
+Assert the request the UI sends. Leave authorization decisions, filtering and persistence to API tests.

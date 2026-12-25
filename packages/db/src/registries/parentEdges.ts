@@ -17,10 +17,16 @@ import type { ModelRow } from '@template/shared/utils/modelRow';
 export type ParentEdge = { axis: string } | { parent: ModelName; foreignKey: string };
 
 export const ParentEdgeRegistry = {
+  ArtifactEffectivePermission: { parent: 'Artifact', foreignKey: 'artifactId' },
+  ArtifactPermission: { parent: 'Artifact', foreignKey: 'artifactId' },
+  ArtifactPlacement: { parent: 'Artifact', foreignKey: 'containerArtifactId' },
+  FileVersion: { parent: 'Artifact', foreignKey: 'artifactId' },
   BillingResource: { parent: 'BillingAccount', foreignKey: 'billingAccountId' },
   Entitlement: { axis: 'targetModel' },
   ProjectIntegration: { parent: 'Project', foreignKey: 'projectId' },
   Setting: { axis: 'resourceModel' },
+  TwoFactor: { parent: 'User', foreignKey: 'userId' },
+  Passkey: { parent: 'User', foreignKey: 'userId' },
 } as const satisfies Partial<Record<ModelName, ParentEdge>>;
 
 const parentEdges: Partial<Record<ModelName, ParentEdge>> = ParentEdgeRegistry;

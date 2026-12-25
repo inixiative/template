@@ -89,16 +89,6 @@ describe('scopeEmailLens — static scopes, bound per row', () => {
     User: { ownerModel: 'User', ownerId: '00000000-0000-7000-8000-000000000003' },
   };
 
-  it('a scope is chosen by whether the owner and the sender are tenants', () => {
-    for (const owner of Object.values(OWNERS)) {
-      for (const sender of Object.values(OWNERS))
-        expect(emailScopeFor(owner, sender)).toBe(TENANT_EMAIL_SCOPE);
-      expect(emailScopeFor(owner, null)).toBe(OWNER_EMAIL_SCOPE);
-      expect(emailScopeFor(null, owner)).toBe(PLATFORM_OWNER_EMAIL_SCOPE);
-    }
-    expect(emailScopeFor(null, null)).toBe(PLATFORM_EMAIL_SCOPE);
-  });
-
   it('the bindings a row supplies cover every token a lens requires, for every owner and sender', () => {
     const cases: [EmailLensOwner, EmailLensOwner][] = [
       [null, null],

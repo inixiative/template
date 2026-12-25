@@ -6,17 +6,20 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import type { InquiryItem } from '@template/sdk';
-import { Page, Table } from '@template/ui/components';
+import { Badge, Page, SkeletonText, Table } from '@template/ui/components';
 import {
   InquirySourceControls,
+  InquirySourceControlsSkeleton,
   InquiryStatusBadge,
   InquiryTargetControls,
+  InquiryTargetControlsSkeleton,
 } from '@template/ui/components/inquiries';
 import {
   receivedInquiryContextQueries,
   sentInquiryContextQueries,
 } from '@template/ui/lib/inquiries/contextQueries';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
+import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryTypeComponentsFor';
 import {
   INQUIRY_TYPE_LABELS,
   type InquiryFilters,
@@ -24,8 +27,8 @@ import {
   inquiryFiltersToSearchFields,
   narrowInquiryFiltersWithinPageBounds,
 } from '@template/ui/lib/inquiries/queryKeys';
-import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/registry';
 import { useAppStore } from '@template/ui/store';
+import { isEmptyObject } from 'es-toolkit';
 import { useMemo, useState } from 'react';
 
 type Row = InquiryItem;
@@ -51,11 +54,10 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
   // hideExpired drives includeExpired in the merged filters → translates to expiresAt[gte]=now server-side
   const merged = narrowInquiryFiltersWithinPageBounds(filters, {
     statuses: statusFilter ? [statusFilter] : undefined,
-    includeExpired:
-      filters?.includeExpired !== undefined ? undefined : hideExpired ? false : undefined,
+    includeExpired: filters?.includeExpired === undefined && hideExpired ? false : undefined,
   });
   const searchFields = inquiryFiltersToSearchFields(merged, expiredCutoff);
-  const hasSearchFields = Object.keys(searchFields).length > 0;
+  const hasSearchFields = !isEmptyObject(searchFields);
   const queryParams = hasSearchFields ? { query: { searchFields } } : undefined;
 
   const sentSlot = sentInquiryContextQueries(context, queryParams);
@@ -90,6 +92,7 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
         }
         return inquiryPartyDisplayName(inq, direction === 'sent' ? 'target' : 'source');
       },
+      skeleton: <SkeletonText width="12rem" />,
     },
     // Type column only shown when not filtered to a single type
     ...(singleType
@@ -99,26 +102,36 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
             key: 'type',
             label: 'Type',
             render: (inq: Row) => INQUIRY_TYPE_LABELS[inq.type] ?? inq.type,
+            skeleton: <SkeletonText width="10rem" />,
           },
         ]),
     {
       key: 'status',
       label: 'Status',
       render: (inq: Row) => <InquiryStatusBadge inquiry={inq} />,
+      skeleton: <Badge tone="muted">pending</Badge>,
     },
     {
       key: 'sentAt',
       label: 'Sent',
       render: (inq: Row) => (inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—'),
+      skeleton: <SkeletonText width="5.5rem" />,
     },
     {
       key: 'expiresAt',
       label: 'Expires',
       render: (inq: Row) => (inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—'),
+      skeleton: <SkeletonText width="5.5rem" />,
     },
     {
       key: 'actions',
       label: '',
+      skeleton:
+        direction === 'sent' ? (
+          <InquirySourceControlsSkeleton />
+        ) : (
+          <InquiryTargetControlsSkeleton />
+        ),
       render: (inq: Row) =>
         direction === 'sent' ? (
           <InquirySourceControls inquiry={inq as InquiryItem} />
@@ -169,23 +182,20 @@ export const InquiriesPage = ({ direction, filters, title, emptyMessage }: Inqui
         </>
       }
     >
-      {activeQuery.isLoading ? (
-        <div className="h-40 animate-pulse rounded-xl bg-muted/50" />
-      ) : (
-        <Table
-          columns={columns}
-          data={inquiries}
-          keyExtractor={(inq) => inq.id}
-          emptyMessage={emptyMessage ?? defaultEmptyMessage}
-          empty={{
-            icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
-            description:
-              direction === 'sent'
-                ? 'Requests you send will be tracked here until they are resolved.'
-                : 'Requests addressed to you will appear here for review.',
-          }}
-        />
-      )}
+      <Table
+        columns={columns}
+        data={inquiries}
+        keyExtractor={(inq) => inq.id}
+        emptyMessage={emptyMessage ?? defaultEmptyMessage}
+        empty={{
+          icon: direction === 'sent' ? 'lucide:send' : 'lucide:inbox',
+          description:
+            direction === 'sent'
+              ? 'Requests you send will be tracked here until they are resolved.'
+              : 'Requests addressed to you will appear here for review.',
+        }}
+        isLoading={activeQuery.isLoading}
+      />
     </Page>
   );
 };

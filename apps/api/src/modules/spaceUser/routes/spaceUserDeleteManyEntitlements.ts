@@ -11,5 +11,6 @@ export const spaceUserDeleteManyEntitlementsRoute = deleteRoute({
   model: Modules.spaceUser,
   submodel: Modules.entitlement,
   many: true,
+  permission: 'changeEntitlements',
   description: "Removes a space member's entitlements by id.",
 });

@@ -1,0 +1,23 @@
+{
+  "version": "http",
+  "status": 200,
+  "body": {
+    "data": {
+      "environment": {
+        "unmergedChangesCount": 0,
+        "config": {
+          "buckets": {
+            "bucket-system-123": {
+              "region": "sjc",
+              "isCreated": true
+            },
+            "bucket-user-123": {
+              "region": "sjc",
+              "isCreated": true
+            }
+          }
+        }
+      }
+    }
+  }
+}

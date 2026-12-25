@@ -68,6 +68,7 @@ unless overridden.
 | `Prisma P2034` (`isWriteConflictError`) | 409 "Write conflict" (deadlock or serialization victim, rolled back whole) |
 | `FindForUpdateLockTimeoutError` (`@template/db`, from upserting `db.findForUpdate` past its `waitMs`) | 409 "Another request is writing this record; please retry" |
 | `LockLostError` (`@template/db`, from `lock.assertHeld()`) | 409 "Lost the lock guarding this write; please retry" |
+| `StoredPermissionRuleRefusedError` (`@template/permissions`, a stored permission rule, a record's own or a tenant's, that the library would refuse) | 409 saying an owner sets the rules again; the reason is logged |
 | `Prisma P2025` | 404 "Resource not found" |
 | `AppError` | its body |
 | plain `HTTPException` | `toAppError`: same status and message (status name when empty), label and guidance from `HTTP_ERROR_MAP` (by class, 400/500, for an unmapped status), its response headers kept, body always JSON |
@@ -95,7 +96,7 @@ request that failed before `prepareRequestMiddleware` ran (a root-level 404) get
 
 Responses that do not go through the handler, and so are not the envelope:
 better-auth's own `/api/auth/*` answers, the browser-telemetry beacon
-(`routes/browserTelemetry.ts`, bodyless statuses by design), and a failed
+(`apps/api/src/routes/browserTelemetry.ts`, bodyless statuses by design), and a failed
 WebSocket upgrade (426, answered in `index.ts` before the app). Anything else
 that answers an error returns a response itself instead of throwing is a bug:
 throw `makeError`.
@@ -116,7 +117,7 @@ keeps the library's 400.
 ## Status conventions
 
 - Client filter/query input (invalid operator/field, uncoercible value) → **400**
-  (see `apps/api/src/lib/prisma/buildWhereClause.ts`, `coerceValue.ts`, `jsonFilter.ts`).
+  (see `apps/api/src/lib/prisma/searchToPrismaWhere.ts` and the files in `searchToPrismaWhere/`).
 - Submitted data failing a business rule → **422** (`apps/api/src/hooks/rules/hook.ts`).
 - Auth 401 · forbidden 403 · not found 404 · conflict 409.
 - A request-path invariant that's genuinely the server's fault → leave it a raw

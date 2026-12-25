@@ -5,6 +5,8 @@
  * @uses none
  */
 import type { ModelName } from '@template/db/utils/modelNames';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { uniq } from 'es-toolkit';
 
 // ============================================================================
 // POLYMORPHISM REGISTRY - Single source of truth for false polymorphism
@@ -15,7 +17,7 @@ import type { ModelName } from '@template/db/utils/modelNames';
 // - Immutable fields (type fields are immutable)
 
 // Special non-model values for ownership
-type SpecialOwner = 'default' | 'admin' | 'platform';
+type SpecialOwner = 'default' | 'admin' | 'platform' | 'url';
 
 // Valid type values in polymorphic fields (strongly typed)
 export type PolymorphicValue = ModelName | SpecialOwner;
@@ -24,7 +26,7 @@ export type PolymorphicAxis = {
   field: string; // e.g., 'customerModel', 'ownerModel'
   fkMap: Partial<Record<PolymorphicValue, readonly string[]>>; // typeValue → required FK fields
   dualPolymorphismId?: string; // the plain column holding the one id the set typed FK points at
-  carriesOwnerKeysOf?: readonly ModelName[];
+  injectAncestorOwnerKeys?: true;
 };
 
 export type PolymorphicConfig = {
@@ -62,7 +64,6 @@ export const PolymorphismRegistry = {
           SpaceUser: ['organizationId', 'spaceId', 'userId'],
           Integration: ['integrationId'],
         },
-        carriesOwnerKeysOf: ['Integration'],
       },
     ],
   },
@@ -81,6 +82,21 @@ export const PolymorphismRegistry = {
   },
 
   Integration: {
+    axes: [
+      {
+        field: 'ownerModel',
+        fkMap: {
+          User: ['userId'],
+          OrganizationUser: ['organizationId', 'userId'],
+          Organization: ['organizationId'],
+          Space: ['organizationId', 'spaceId'],
+          SpaceUser: ['organizationId', 'spaceId', 'userId'],
+        },
+      },
+    ],
+  },
+
+  IntegrationFamily: {
     axes: [
       {
         field: 'ownerModel',
@@ -222,6 +238,9 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['targetProjectIntegrationResourceId'],
           Setting: ['targetSettingId'],
           ProjectIntegration: ['targetProjectIntegrationId'],
+          IntegrationFamily: ['targetIntegrationFamilyId'],
+          EmailTemplate: ['targetEmailTemplateId'],
+          EmailComponent: ['targetEmailComponentId'],
           BillingAccount: ['targetBillingAccountId'],
           BillingResource: ['targetBillingResourceId'],
         },
@@ -246,6 +265,8 @@ export const PolymorphismRegistry = {
           Contact: ['sourceContactId'],
           Segment: ['sourceSegmentId'],
           SegmentMember: ['sourceSegmentMemberId'],
+          EmailTemplate: ['sourceEmailTemplateId'],
+          EmailComponent: ['sourceEmailComponentId'],
           Inquiry: ['sourceInquiryId'],
           Flow: ['sourceFlowId'],
           AuthProvider: ['sourceAuthProviderId'],
@@ -254,6 +275,7 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['sourceProjectIntegrationResourceId'],
           Setting: ['sourceSettingId'],
           ProjectIntegration: ['sourceProjectIntegrationId'],
+          IntegrationFamily: ['sourceIntegrationFamilyId'],
           BillingAccount: ['sourceBillingAccountId'],
           BillingResource: ['sourceBillingResourceId'],
         },
@@ -287,7 +309,7 @@ export const PolymorphismRegistry = {
           Token: ['sourceTokenId'],
           Project: ['sourceProjectId'],
         },
-        carriesOwnerKeysOf: ['Integration', 'Token', 'Project'],
+        injectAncestorOwnerKeys: true,
       },
       {
         field: 'targetModel',
@@ -303,7 +325,7 @@ export const PolymorphismRegistry = {
           Token: ['targetTokenId'],
           Project: ['targetProjectId'],
         },
-        carriesOwnerKeysOf: ['Integration', 'Token', 'Project'],
+        injectAncestorOwnerKeys: true,
       },
     ],
   },
@@ -371,6 +393,13 @@ export const PolymorphismRegistry = {
           ProjectIntegrationResource: ['subjectProjectIntegrationResourceId'],
           Setting: ['subjectSettingId'],
           ProjectIntegration: ['subjectProjectIntegrationId'],
+          IntegrationFamily: ['subjectIntegrationFamilyId'],
+          Artifact: ['subjectArtifactId'],
+          ArtifactPlacement: ['subjectArtifactPlacementId'],
+          ArtifactPermission: ['subjectArtifactPermissionId'],
+          FileVersion: ['subjectFileVersionId'],
+          TwoFactor: ['subjectTwoFactorId'],
+          Passkey: ['subjectPasskeyId'],
           BillingAccount: ['subjectBillingAccountId'],
           BillingResource: ['subjectBillingResourceId'],
         },
@@ -422,6 +451,7 @@ export const PolymorphismRegistry = {
           Project: ['resourceProjectId'],
           Integration: ['resourceIntegrationId'],
           ProjectIntegration: ['resourceProjectIntegrationId'],
+          IntegrationFamily: ['resourceIntegrationFamilyId'],
         },
       },
     ],
@@ -435,6 +465,52 @@ export const PolymorphismRegistry = {
           User: ['userId'],
           Organization: ['organizationId'],
           Space: ['spaceId'],
+        },
+      },
+    ],
+  },
+
+  Artifact: {
+    axes: [
+      {
+        field: 'ownerModel',
+        fkMap: {
+          User: ['userId'],
+          OrganizationUser: ['organizationId', 'userId'],
+          Organization: ['organizationId'],
+          Space: ['organizationId', 'spaceId'],
+          SpaceUser: ['organizationId', 'spaceId', 'userId'],
+        },
+      },
+    ],
+  },
+
+  ArtifactPermission: {
+    axes: [
+      {
+        field: 'granteeModel',
+        fkMap: {
+          User: ['granteeUserId'],
+          Organization: ['granteeOrganizationId'],
+          Space: ['granteeSpaceId'],
+          OrganizationUser: ['granteeOrganizationId', 'granteeUserId'],
+          SpaceUser: ['granteeOrganizationId', 'granteeSpaceId', 'granteeUserId'],
+          CustomerRelationship: ['granteeCustomerRelationshipId'],
+        },
+      },
+    ],
+  },
+
+  ResourceBinding: {
+    axes: [
+      { field: 'sourceModel', fkMap: { Artifact: ['sourceArtifactId'], url: [] } },
+      {
+        field: 'resourceModel',
+        fkMap: {
+          Organization: ['resourceOrganizationId'],
+          Space: ['resourceSpaceId'],
+          User: ['resourceUserId'],
+          CustomerRelationship: ['resourceCustomerRelationshipId'],
         },
       },
     ],
@@ -484,10 +560,9 @@ export const polymorphicAxis = (model: ModelName, axisField: string): Polymorphi
 };
 
 /** Every key column a side uses, across all its values, once each. */
-export const sideKeyColumns = (axis: PolymorphicAxis): string[] => [
-  ...new Set(Object.values(axis.fkMap).flatMap((keys) => [...(keys ?? [])])),
-];
+export const sideKeyColumns = (axis: PolymorphicAxis): string[] =>
+  uniq(Object.values(axis.fkMap).flatMap((keys) => [...(keys ?? [])]));
 
 /** Every key column of a side, null: the base a writer sets one value's keys over. */
 export const emptySideKeyColumns = (axis: PolymorphicAxis): Record<string, null> =>
-  Object.fromEntries(sideKeyColumns(axis).map((column) => [column, null]));
+  recordFromKeys(sideKeyColumns(axis), () => null);

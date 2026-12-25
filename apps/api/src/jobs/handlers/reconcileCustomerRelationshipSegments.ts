@@ -5,6 +5,7 @@
  * @uses feature:segment, primitive:appEvents
  */
 import { db, wherePolymorphicSideIsOneOf } from '@template/db';
+import { indexBy } from '@template/shared/utils/indexBy';
 import { makeJob } from '#/jobs/makeJob';
 import type { CustomerSide } from '#/modules/customerRelationship/lib/customerRelationshipSides';
 import {
@@ -24,14 +25,15 @@ const fetchCustomerRelationshipsOfCustomers = (customers: CustomerSide[]) =>
     ),
   });
 
-const changesOnLiveSegments = async (changes: MembershipChange[]): Promise<MembershipChange[]> => {
-  const live = new Map(
-    (
-      await db.segment.findMany({ where: { id: { in: changes.map(({ segment }) => segment.id) } } })
-    ).map((segment) => [segment.id, segment]),
+const fetchChangesOnNotDeletedSegments = async (
+  changes: MembershipChange[],
+): Promise<MembershipChange[]> => {
+  const notDeleted = indexBy(
+    await db.segment.findMany({ where: { id: { in: changes.map(({ segment }) => segment.id) } } }),
+    (segment) => segment.id,
   );
   return changes.flatMap(({ segment, diff }) => {
-    const current = live.get(segment.id);
+    const current = notDeleted.get(segment.id);
     return current ? [{ segment: current, diff }] : [];
   });
 };
@@ -43,5 +45,5 @@ export const reconcileCustomerRelationshipSegments =
       await fetchCustomerRelationshipsOfCustomers(customers),
     );
     if (!changes.length) return;
-    await publishMembershipChanges(await changesOnLiveSegments(changes));
+    await publishMembershipChanges(await fetchChangesOnNotDeletedSegments(changes));
   });

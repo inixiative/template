@@ -21,6 +21,12 @@ describe('tenantRowsAbove', () => {
     expect(tenantRowsAbove({ organizationId: 'organization', user })).toEqual([]);
     expect(tenantRowsAbove({ spaceId: 'space', user })).toEqual([]);
   });
+
+  it('returns empty for member-owned and integration-owned records', () => {
+    expect(tenantRowsAbove({ ownerModel: 'OrganizationUser', organization, user })).toEqual([]);
+    expect(tenantRowsAbove({ ownerModel: 'SpaceUser', space, organization, user })).toEqual([]);
+    expect(tenantRowsAbove({ ownerModel: 'Integration', organization, user })).toEqual([]);
+  });
 });
 
 describe('modelsHeldUnderTenant', () => {

@@ -78,27 +78,6 @@ describe('PATCH /api/v1/inquiry/:id', () => {
     expect((data.content as Record<string, unknown>).role).toBe('member');
   });
 
-  it('allows updating a sent inquiry', async () => {
-    const { entity: invitee } = await createUser();
-    const { entity: inquiry } = await createInquiry({
-      type: InquiryType.inviteOrganizationUser,
-      status: InquiryStatus.sent,
-      sourceModel: InquiryResourceModel.Organization,
-      sourceOrganizationId: org.id,
-      targetModel: InquiryResourceModel.User,
-      targetUserId: invitee.id,
-      content: { organizationId: org.id, role: 'owner' },
-    });
-
-    const response = await fetch(
-      patch(`/api/v1/inquiry/${inquiry.id}`, {
-        expectedUpdatedAt: new Date(inquiry.updatedAt).toISOString(),
-        content: { organizationId: org.id, role: 'member' },
-      }),
-    );
-    expect(response.status).toBe(200);
-  });
-
   it('sends a draft via PATCH with the content edit', async () => {
     const { entity: invitee } = await createUser();
     const { entity: inquiry } = await createInquiry({

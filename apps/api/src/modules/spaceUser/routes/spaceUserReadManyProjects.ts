@@ -6,7 +6,6 @@
  */
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
 import { projectReadResponseSchema } from '#/modules/project/schemas/projectSchemas';
 
@@ -14,8 +13,8 @@ export const spaceUserReadManyProjectsRoute = readRoute({
   model: Modules.spaceUser,
   submodel: Modules.project,
   many: true,
+  selfAuthorized: 'spaceUserReadManyProjects',
   paginate: true,
   filterLens: { parent: lensFor('Project') },
   responseSchema: projectReadResponseSchema,
-  middleware: [validateSubmodelPermission('read')],
 });

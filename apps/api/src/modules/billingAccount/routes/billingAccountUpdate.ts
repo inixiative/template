@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { updateRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   BILLING_ACCOUNT_IMMUTABLE_FIELDS,
   billingAccountReadResponseSchema,
@@ -15,7 +14,7 @@ import { Modules } from '#/modules/modules';
 
 export const billingAccountUpdateRoute = updateRoute({
   model: Modules.billingAccount,
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
   bodySchema: billingAccountUpdateBodySchema,
   sanitizeKeys: BILLING_ACCOUNT_IMMUTABLE_FIELDS,
   responseSchema: billingAccountReadResponseSchema,

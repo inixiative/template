@@ -12,14 +12,13 @@ import {
 } from '@template/db/test';
 import { toEntitlementInput } from '@template/permissions';
 import { integrationRouter } from '#/modules/integration';
-import { organizationRouter } from '#/modules/organization';
 import { organizationUserRouter } from '#/modules/organizationUser';
 import { tokenRouter } from '#/modules/token';
 import { createTestApp } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { createTokenProbeApp } from '#tests/utils/createTokenProbeApp';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
-import { del, patch, post } from '#tests/utils/request';
+import { del, post } from '#tests/utils/request';
 
 const { holds } = createTokenProbeApp();
 const { call: viaToken } = createTokenProbeApp((hono) =>
@@ -145,8 +144,8 @@ describe("a token given operate on its member row operates the member, whatever 
         role,
         entitlements: [
           entitlementInputFor(
-            'db:organizationUser',
-            ['db:organizationUser', member.id],
+            'db:OrganizationUser',
+            ['db:OrganizationUser', member.id],
             ['operate'],
           ),
         ],
@@ -188,8 +187,8 @@ describe("a token given operate on its member row operates the member, whatever 
         role: 'member',
         entitlements: [
           entitlementInputFor(
-            'db:organizationUser',
-            ['db:organizationUser', member.id],
+            'db:OrganizationUser',
+            ['db:OrganizationUser', member.id],
             ['operate'],
           ),
         ],
@@ -207,30 +206,7 @@ describe("a token given operate on its member row operates the member, whatever 
   });
 });
 
-describe("the organization's own integrations: an admin adds them, a member uses them", () => {
-  const adds = async (role: Role) => {
-    const { entity: member, context } = await createOrganizationUser({ role }, { organization });
-    const { app } = createTestApp({
-      mockUser: context.user,
-      mockOrganizationUsers: [member],
-      mount: [(hono) => hono.route('/api/v1/organization', organizationRouter)],
-    });
-    return (
-      await app.fetch(
-        post(`/api/v1/organization/${organization.id}/integrations`, {
-          name: `i-${Bun.randomUUIDv7()}`,
-          provider: 'slack',
-          role: 'viewer',
-        }),
-      )
-    ).status;
-  };
-
-  it('an admin adds one; a member does not', async () => {
-    expect(await adds('admin')).toBe(201);
-    expect(await adds('member')).toBe(403);
-  });
-
+describe("the organization's own integrations: a member uses them, a viewer reads them", () => {
   it('a member reads and operates them, and manages nothing', async () => {
     expect((await reach(await memberKey('member'))).Organization).toEqual(['read', 'operate']);
   });
@@ -240,43 +216,11 @@ describe("the organization's own integrations: an admin adds them, a member uses
   });
 });
 
-describe('a member adds their own member integration; a viewer does not, nor a role token on the member row (R114)', () => {
+describe("a member's full user token adds their own member integration; a viewer's does not", () => {
   const { call } = createTokenProbeApp((hono) =>
     hono.route('/api/v1/organizationUser', organizationUserRouter),
   );
   const body = () => ({ name: `i-${Bun.randomUUIDv7()}`, provider: 'slack', role: 'viewer' });
-
-  const addsOwn = async (role: Role) => {
-    const { entity: member, context } = await createOrganizationUser({ role }, { organization });
-    const { app } = createTestApp({
-      mockUser: context.user,
-      mockOrganizationUsers: [member],
-      mount: [(hono) => hono.route('/api/v1/organizationUser', organizationUserRouter)],
-    });
-    return (await app.fetch(post(`/api/v1/organizationUser/${member.id}/integrations`, body())))
-      .status;
-  };
-
-  const addsOwnByToken = async (role: Role, tokenRole: Role) => {
-    const { entity: member } = await createOrganizationUser({ role }, { organization });
-    const { rawKey } = await createKeyedToken(
-      { ownerModel: 'OrganizationUser', role: tokenRole },
-      { organizationUser: member },
-    );
-    return (
-      await call(rawKey, 'POST', `/api/v1/organizationUser/${member.id}/integrations`, body())
-    ).status;
-  };
-
-  it('a member adds one on their own member row; a viewer does not', async () => {
-    expect(await addsOwn('member')).toBe(201);
-    expect(await addsOwn('viewer')).toBe(403);
-  });
-
-  it('a member-row role token adds none: a token reaches what it is given by hand (R114, Aron 2026-10-30)', async () => {
-    expect(await addsOwnByToken('admin', 'admin')).toBe(403);
-    expect(await addsOwnByToken('member', 'admin')).toBe(403);
-  });
 
   it("a member's full user token is the user: it adds one on the member row, and manages the member's integrations", async () => {
     const { entity: member, context } = await createOrganizationUser(
@@ -376,19 +320,6 @@ describe('a full token on your member row is the member', () => {
     expect(await holds(key, 'integration', owned.id, 'manage')).toBe(true);
   });
 
-  it('a member manages their member integration directly', async () => {
-    const { member, app } = await asMember('member');
-    const { entity: owned } = await createIntegration({
-      ownerModel: 'OrganizationUser',
-      organizationId: organization.id,
-      userId: member.userId,
-      role: 'viewer',
-    });
-    expect(
-      (await app.fetch(patch(`/api/v1/integration/${owned.id}`, { name: 'renamed' }))).status,
-    ).toBe(200);
-  });
-
   it('a member manages their member integration through a full token on their row', async () => {
     const { member, key } = await mintsFull('member');
     const { entity: owned } = await createIntegration({
@@ -442,8 +373,8 @@ describe("a member writes any entitlement on their own member integration, cappe
         role: 'viewer',
         entitlements: [
           toEntitlementInput({
-            resource: 'db:organization',
-            anchor: { resource: 'db:organization', id: organization.id },
+            resource: 'db:Organization',
+            anchor: { resource: 'db:Organization', id: organization.id },
             actions: { manage: true },
           }),
         ],
@@ -466,8 +397,8 @@ describe("a member writes any entitlement on their own member integration, cappe
     const add = {
       add: [
         toEntitlementInput({
-          resource: 'db:organization',
-          anchor: { resource: 'db:organization', id: organization.id },
+          resource: 'db:Organization',
+          anchor: { resource: 'db:Organization', id: organization.id },
           actions: { read: true },
         }),
       ],

@@ -1,17 +1,18 @@
 import { resolveMx, resolveTxt } from 'node:dns/promises';
 import {
-  fetchResendDomain,
-  type ResendDnsRecord,
+  ensureResendDomain,
+  makeBearerClient,
+  RESEND_API_URL,
   type ResendDomain,
-  upsertDomain,
-  verifyDomain,
-} from '../api/resend';
+  resendOperations,
+} from '@inixiative/infra';
+import { fetchSecret } from '../api/fetchSecret';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { updateConfigField } from '../utils/configHelpers';
 import { fetchProjectConfig } from '../utils/fetchProjectConfig';
 import { markComplete } from '../utils/progressTracking';
-import { fetchSecretOrThrow, setSecretAsync } from './infisicalSetup';
 
-const domainNameOfAddressOrThrow = (fromAddress: string): string => {
+const domainNameOfAddress = (fromAddress: string): string => {
   const domainName = fromAddress.split('@')[1];
   if (!domainName) {
     throw new Error(`Could not extract domain from "${fromAddress}"`);
@@ -19,13 +20,15 @@ const domainNameOfAddressOrThrow = (fromAddress: string): string => {
   return domainName;
 };
 
+type ResendDnsRecord = ResendDomain['records'][number];
+
 const syncResendProjectName = async (): Promise<void> => {
   const config = await fetchProjectConfig();
   await updateConfigField('resend', 'configProjectName', config.project.name);
 };
 
-export const fetchStoredResendApiKeyOrThrow = async (projectId: string): Promise<string> => {
-  return fetchSecretOrThrow('RESEND_API_KEY', {
+export const fetchStoredResendApiKey = async (projectId: string): Promise<string> => {
+  return fetchSecret('RESEND_API_KEY', {
     projectId,
     environment: 'root',
     path: '/api/',
@@ -59,15 +62,16 @@ export const storeResendFromAddress = async (
 /**
  * Ensure the sending domain exists in Resend and capture its DNS records.
  */
-export const ensureResendDomain = async (
+export const ensureResendSendingDomain = async (
   projectId: string,
   fromAddress: string,
   apiKey?: string,
 ): Promise<ResendDomain> => {
-  const result = await upsertDomain(
-    apiKey ?? (await fetchStoredResendApiKeyOrThrow(projectId)),
-    domainNameOfAddressOrThrow(fromAddress),
-  );
+  const resendApiKey = apiKey ?? (await fetchStoredResendApiKey(projectId));
+  const resend = makeBearerClient({ baseUrl: RESEND_API_URL, token: async () => resendApiKey });
+  const result = await ensureResendDomain(resend, {
+    name: domainNameOfAddress(fromAddress),
+  });
 
   await updateConfigField('resend', 'fromAddress', fromAddress);
   await updateConfigField('resend', 'domainId', result.id);
@@ -143,16 +147,13 @@ export const confirmResendDnsSetup = async (
     throw new Error('No domain ID found. Register the domain first.');
   }
 
-  const apiKey = await fetchSecretOrThrow('RESEND_API_KEY', {
-    projectId: infisicalProjectId,
-    environment: 'root',
-    path: '/api/',
-  });
+  const resendApiKey = await fetchStoredResendApiKey(infisicalProjectId);
+  const resend = makeBearerClient({ baseUrl: RESEND_API_URL, token: async () => resendApiKey });
 
   // Step 1: Check DNS locally (instant, no API call)
   onProgress?.('Checking DNS records locally...');
-  const currentDomain = await fetchResendDomain(apiKey, domainId);
-  const domainName = domainNameOfAddressOrThrow(fromAddress);
+  const currentDomain = await resendOperations['domains.read'](resend, { domainId });
+  const domainName = domainNameOfAddress(fromAddress);
   const dnsCheck = await checkDnsLocally(currentDomain.records ?? [], domainName);
   const allFoundLocally = dnsCheck.every((r) => r.found);
 
@@ -182,10 +183,10 @@ export const confirmResendDnsSetup = async (
   } else {
     // Not yet verified on Resend — trigger verification and poll
     onProgress?.('Triggering Resend verification...');
-    await verifyDomain(apiKey, domainId);
+    await resendOperations['domains.verify'](resend, { domainId });
     // Wait for Resend to process the check
     await new Promise((resolve) => setTimeout(resolve, 3000));
-    domain = await fetchResendDomain(apiKey, domainId);
+    domain = await resendOperations['domains.read'](resend, { domainId });
   }
 
   const failedRecords = (domain.records ?? [])
@@ -208,7 +209,7 @@ export const confirmResendDnsSetup = async (
  * Get the current Infisical project ID from config.
  * Throws if Infisical hasn't been set up yet.
  */
-export const fetchInfisicalProjectIdOrThrow = async (): Promise<string> => {
+export const fetchInfisicalProjectId = async (): Promise<string> => {
   const config = await fetchProjectConfig();
   const { projectId } = config.infisical;
   if (!projectId) {

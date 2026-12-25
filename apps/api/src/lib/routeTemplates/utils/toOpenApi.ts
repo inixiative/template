@@ -5,12 +5,28 @@
  * @uses none
  */
 import type { RouteConfig } from '@hono/zod-openapi';
-import { omit } from 'lodash-es';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import { omit } from 'es-toolkit';
+import type { ResolvedRouteArgs, RouteForbid } from '#/lib/routeTemplates/types';
+import {
+  AUTHORIZATION_KEYS,
+  AUTHORIZATION_OPENAPI_EXTENSIONS,
+  type AuthorizationKey,
+} from '#/lib/routeTemplates/utils/routeAuthorization';
+import { selfAuthorizedRoutes } from '#/modules/selfAuthorizedRoutes';
 
-type BuilderOnlyKey = Exclude<keyof RouteArgs, keyof RouteConfig>;
+type BuilderOnlyKey = Exclude<keyof ResolvedRouteArgs, keyof RouteConfig>;
+type ForbidKey = keyof RouteForbid;
 
-// why: exhaustive against RouteArgs so newly added builder options cannot leak into OpenAPI
+const FORBID_OPENAPI_EXTENSIONS = {
+  tokens: 'x-forbid-tokens',
+  jwt: 'x-forbid-jwt',
+  spoof: 'x-forbid-spoof',
+  batch: 'x-forbid-batch',
+} satisfies Record<ForbidKey, `x-forbid-${string}`>;
+
+const FORBID_KEYS = Object.keys(FORBID_OPENAPI_EXTENSIONS) as readonly ForbidKey[];
+
+// why: exhaustive against ResolvedRouteArgs so newly added builder options cannot leak into OpenAPI
 const BUILDER_ONLY_MAP = {
   model: true,
   submodel: true,
@@ -24,16 +40,60 @@ const BUILDER_ONLY_MAP = {
   queryRefinement: true,
   paramsRefinement: true,
   sanitizeKeys: true,
-  skipId: true,
   many: true,
   paginate: true,
   admin: true,
   internal: true,
   filterLens: true,
   includeDeleted: true,
+  forbid: true,
+  rateLimits: true,
+  requireRecentTwoFactor: true,
+  permission: true,
+  submodelPermission: true,
+  authenticated: true,
+  public: true,
+  selfAuthorized: true,
+  operation: true,
+  hasId: true,
 } satisfies Record<BuilderOnlyKey, true>;
 
 const BUILDER_ONLY_KEYS = Object.keys(BUILDER_ONLY_MAP) as readonly BuilderOnlyKey[];
 
-export const toOpenApi = <T extends RouteConfig>(route: T): Omit<T, BuilderOnlyKey> =>
-  omit(route, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>;
+export const toOpenApi = <
+  T extends RouteConfig &
+    Pick<ResolvedRouteArgs, 'forbid' | 'requireRecentTwoFactor' | AuthorizationKey>,
+>(
+  route: T,
+): Omit<T, BuilderOnlyKey> => {
+  const extensions: Record<string, unknown> = {};
+  for (const key of FORBID_KEYS) {
+    if (route.forbid?.[key]) extensions[FORBID_OPENAPI_EXTENSIONS[key]] = true;
+  }
+  if (route.requireRecentTwoFactor === true) {
+    extensions['x-require-recent-two-factor'] = true;
+  }
+  for (const key of AUTHORIZATION_KEYS) {
+    const value = route[key];
+    if (value === undefined) continue;
+    if (key === 'public') {
+      if (value === true) extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.public] = true;
+      continue;
+    }
+    if (key === 'selfAuthorized') {
+      if (
+        route.selfAuthorized !== undefined &&
+        Object.hasOwn(selfAuthorizedRoutes, route.selfAuthorized)
+      ) {
+        extensions[AUTHORIZATION_OPENAPI_EXTENSIONS.selfAuthorized] =
+          selfAuthorizedRoutes[route.selfAuthorized].category;
+      }
+      continue;
+    }
+    extensions[AUTHORIZATION_OPENAPI_EXTENSIONS[key]] = value;
+  }
+  return {
+    ...(omit(route as Record<string, unknown>, BUILDER_ONLY_KEYS) as Omit<T, BuilderOnlyKey>),
+    ...extensions,
+  };
+};

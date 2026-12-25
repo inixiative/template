@@ -4,23 +4,115 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import type { AttributeModelName } from '@template/db/lib/attributes/registry';
-import type { AttributeWriteInspectionOk } from '@template/db/lib/attributes/types';
+import { toProtocolColumns } from '@template/db/lib/attributes/parsing/toProtocolColumns';
 import {
-  type AttributeWriteInspectionOptions,
-  attributeWriteInspection,
-} from '@template/db/lib/attributes/writing/attributeWriteInspection';
+  type AttributeModelName,
+  attributeModelConfig,
+} from '@template/db/lib/attributes/registry';
+import type { ValidatedAttributeWrite } from '@template/db/lib/attributes/types';
+import { assertNoJsonNull } from '@template/db/lib/attributes/writing/assertNoJsonNull';
 import type { ModelName } from '@template/db/utils/modelNames';
+import {
+  ATTRIBUTE_COLUMN_NAMES,
+  type AttributeFieldDefinition,
+  AttributeValidationError,
+  attributeColumnForValueType,
+  attributeValueTypeForColumn,
+  isAttributeListValueType,
+  isAttributeValueType,
+  populatedAttributeColumns,
+  validateAttributeTypedColumns,
+} from '@template/shared/attributes';
 
-/** Validates an Attribute row write and throws an Error listing all issues on failure. */
+export type ValidateAttributeWriteOptions = {
+  resolveDefinition?: (locator: string) => AttributeFieldDefinition | undefined;
+};
+
+/**
+ * Validates an Attribute row write (create or merged update) and throws `AttributeValidationError`
+ * on violation:
+ * - Enforces the Layer 1 invariant (at most one typed column populated; never Prisma.JsonNull).
+ * - If `resolveDefinition` is configured on the model (or passed via options), checks the locator,
+ *   exact typed column match, `options` and `conditions`, and normalizes lists and dates.
+ */
 export const validateAttributeWrite = (
   model: AttributeModelName | ModelName,
   row: Record<string, unknown>,
-  options?: AttributeWriteInspectionOptions,
-): AttributeWriteInspectionOk => {
-  const result = attributeWriteInspection(model, row, options);
-  if (!result.ok) {
-    throw new Error(result.errors.join('; '));
+  options?: ValidateAttributeWriteOptions,
+): ValidatedAttributeWrite => {
+  const config = attributeModelConfig(model);
+  const resolveDefinition = options?.resolveDefinition ?? config.resolveDefinition;
+  const columns = toProtocolColumns(row);
+
+  assertNoJsonNull(config.model, row);
+
+  let definition: AttributeFieldDefinition | undefined;
+  if (config.locatorField) {
+    const locator = row[config.locatorField];
+    if (typeof locator !== 'string' || !locator) {
+      throw new AttributeValidationError([
+        {
+          code: 'invalid_attribute_locator',
+          message: `${config.model}.${config.locatorField} must be a non-empty string`,
+          path: [config.locatorField],
+        },
+      ]);
+    }
+
+    if (resolveDefinition) {
+      definition = resolveDefinition(locator);
+      if (!definition) {
+        throw new AttributeValidationError([
+          {
+            code: 'unknown_attribute_locator',
+            message: `Unknown ${config.model} ${config.locatorField} '${locator}'`,
+            path: [config.locatorField],
+          },
+        ]);
+      }
+    }
   }
-  return result;
+
+  const rowValueType = config.valueTypeField ? row[config.valueTypeField] : undefined;
+  if (config.valueTypeField && rowValueType !== undefined && !isAttributeValueType(rowValueType)) {
+    throw new AttributeValidationError([
+      {
+        code: 'invalid_attribute_value_type',
+        message: `${config.model}.${config.valueTypeField} must be a valid AttributeValueType (got '${String(rowValueType)}')`,
+        path: [config.valueTypeField],
+      },
+    ]);
+  }
+
+  const populated = populatedAttributeColumns(columns);
+  const effectiveValueType =
+    definition?.valueType ??
+    (isAttributeValueType(rowValueType) ? rowValueType : undefined) ??
+    (populated.length === 1
+      ? attributeValueTypeForColumn(populated[0], columns[populated[0]])
+      : undefined);
+
+  if (effectiveValueType) {
+    const value = validateAttributeTypedColumns(effectiveValueType, columns, definition);
+    const isNormalized =
+      isAttributeListValueType(effectiveValueType) || effectiveValueType === 'date';
+    return {
+      value,
+      definition,
+      ...(isNormalized
+        ? { normalizedColumn: attributeColumnForValueType(effectiveValueType) }
+        : {}),
+    };
+  }
+
+  if (populated.length > 1) {
+    throw new AttributeValidationError([
+      {
+        code: 'multiple_attribute_columns',
+        message: `${config.model}: at most one typed attribute column (${ATTRIBUTE_COLUMN_NAMES.join(', ')}) may be populated; found ${populated.join(', ')}`,
+      },
+    ]);
+  }
+
+  return { value: null };
 };

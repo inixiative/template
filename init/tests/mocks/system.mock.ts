@@ -41,6 +41,12 @@ const withCliPath = (options?: unknown) => {
   };
 };
 
+const execCallbackOf = (optsOrCallback: unknown, maybeCallback: unknown) => {
+  if (typeof optsOrCallback === 'function') return optsOrCallback;
+  if (typeof maybeCallback === 'function') return maybeCallback;
+  return undefined;
+};
+
 export const createMockSystem = () => {
   const execStubs: Array<{
     matcher: CommandMatcher;
@@ -52,12 +58,7 @@ export const createMockSystem = () => {
   }> = [];
 
   const mockExec = mock((command: string, optsOrCallback?: unknown, maybeCallback?: unknown) => {
-    const callback =
-      typeof optsOrCallback === 'function'
-        ? optsOrCallback
-        : typeof maybeCallback === 'function'
-          ? maybeCallback
-          : undefined;
+    const callback = execCallbackOf(optsOrCallback, maybeCallback);
     const options = typeof optsOrCallback === 'function' ? undefined : optsOrCallback;
     const stub = execStubs.find(({ matcher }) => matchesCommand(matcher, command));
 
@@ -108,17 +109,6 @@ export const createMockSystem = () => {
               if (error) reject(error);
               else resolve({ stdout, stderr });
             });
-          }),
-        execFileWithInput: (file: string, args: string[], _input: string, options?: unknown) =>
-          new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-            mockExec(
-              [file, ...args].join(' '),
-              options,
-              (error: Error | null, stdout: string, stderr: string) => {
-                if (error) reject(error);
-                else resolve({ stdout, stderr });
-              },
-            );
           }),
         // Routed through mockExec as a joined command string so existing
         // substring/regex stubs keep matching execFile-based call sites.

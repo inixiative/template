@@ -13,6 +13,8 @@ import {
 import {
   closeOnParentDeleteViolations,
   hardDeleteOnTombstoneViolations,
+  reviveGraphCycleViolations,
+  singletonOnReviveViolations,
   skipReviveViolations,
   unclassifiedChildViolations,
 } from '#/hooks/softDeleteCascade/validateDeleteBehavior';
@@ -42,24 +44,17 @@ describe('hardDeleteOnTombstone — rows that cannot outlive their parent', () =
     expect(await tokenStamp(token.id)).not.toBeNull();
   });
 
-  it('hard-deletes a tombstoned user’s webhook subscriptions', async () => {
+  it('hard-deletes a tombstoned user’s webhook subscriptions and flows', async () => {
     const { entity: user, context } = await createUser();
     const { entity: subscription } = await createWebhookSubscription(
       { resourceModel: 'CustomerRelationship', ownerModel: 'User' },
       context,
     );
-
-    await tombstoneUser(user.id);
-
-    expect(await db.webhookSubscription.findUnique({ where: { id: subscription.id } })).toBeNull();
-  });
-
-  it('hard-deletes a tombstoned user’s flows', async () => {
-    const { entity: user } = await createUser();
     const { entity: flow } = await createFlow({}, { user });
 
     await tombstoneUser(user.id);
 
+    expect(await db.webhookSubscription.findUnique({ where: { id: subscription.id } })).toBeNull();
     expect(await db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
   });
 
@@ -168,6 +163,66 @@ describe('CLOSE_ON_PARENT_DELETE validation', () => {
   });
 });
 
+describe('SINGLETON_ON_REVIVE and revive-graph validation', () => {
+  it('finds SINGLETON_ON_REVIVE consistent with the schema and the revive graph acyclic', () => {
+    expect(singletonOnReviveViolations()).toEqual([]);
+    expect(reviveGraphCycleViolations()).toEqual([]);
+  });
+
+  it('refuses unknown models and non-revivable models, and accepts enum singletonFields', () => {
+    const rule = {
+      scopeFields: ['organizationId'],
+      singletonField: 'role',
+      singletonValue: 'owner',
+      demotedValue: 'member',
+    };
+    expect(singletonOnReviveViolations({ NotAModel: rule }).join('\n')).toContain(
+      'is not a model in the schema',
+    );
+    expect(singletonOnReviveViolations({ AuditLog: rule }).join('\n')).toContain(
+      'has no deletedAt column',
+    );
+    expect(singletonOnReviveViolations({ Token: rule }).join('\n')).toContain('is never revived');
+    expect(singletonOnReviveViolations({ Inquiry: rule }).join('\n')).toContain('is never revived');
+    expect(singletonOnReviveViolations({ OrganizationUser: rule })).toEqual([]);
+  });
+
+  it('refuses invalid scopeFields, invalid or immutable singletonField, and identical singletonValue and demotedValue', () => {
+    expect(
+      singletonOnReviveViolations({
+        ProjectIntegrationResource: {
+          scopeFields: [],
+          singletonField: 'isIdentity',
+          singletonValue: true,
+          demotedValue: false,
+        },
+      }).join('\n'),
+    ).toContain('no scopeFields');
+
+    expect(
+      singletonOnReviveViolations({
+        ProjectIntegrationResource: {
+          scopeFields: ['projectIntegrationId'],
+          singletonField: 'projectId',
+          singletonValue: 'a',
+          demotedValue: 'b',
+        },
+      }).join('\n'),
+    ).toContain('immutable or refused after create');
+
+    const violations = singletonOnReviveViolations({
+      ProjectIntegrationResource: {
+        scopeFields: ['notAField'],
+        singletonField: 'alsoNotAField',
+        singletonValue: true,
+        demotedValue: true,
+      },
+    }).join('\n');
+    expect(violations).toContain('not a column field');
+    expect(violations).toContain('identical singletonValue and demotedValue');
+  });
+});
+
 // why: history and log rows Aron has not yet classified (2026-11-19); the list only shrinks.
 const awaitingClassification = [
   'AuditLog.actorSpoofUserId belongs to User',
@@ -207,6 +262,12 @@ const awaitingClassification = [
   'AuditLog.subjectProjectIntegrationResourceId belongs to ProjectIntegrationResource',
   'AuditLog.subjectSettingId belongs to Setting',
   'AuditLog.subjectProjectIntegrationId belongs to ProjectIntegration',
+  'AuditLog.subjectIntegrationFamilyId belongs to IntegrationFamily',
+  'AuditLog.subjectArtifactId belongs to Artifact',
+  'AuditLog.subjectArtifactPermissionId belongs to ArtifactPermission',
+  'AuditLog.subjectFileVersionId belongs to FileVersion',
+  'AuditLog.subjectTwoFactorId belongs to TwoFactor',
+  'AuditLog.subjectPasskeyId belongs to Passkey',
   'AuditLog.subjectBillingAccountId belongs to BillingAccount',
   'BillingWebhookEvent.billingAccountId belongs to BillingAccount',
   'AuditLog.subjectBillingResourceId belongs to BillingResource',
@@ -216,7 +277,7 @@ const awaitingClassification = [
 const unclassifiedRelation = (violation: string) => violation.split(', which is soft-deleted')[0];
 
 describe('every child of a soft-deleted parent is classified', () => {
-  it('finds no child the cascade would leave live under a tombstoned parent beyond those awaiting classification', () => {
+  it('finds no child the cascade would leave not-deleted under a tombstoned parent beyond those awaiting classification', () => {
     expect(unclassifiedChildViolations().map(unclassifiedRelation)).toEqual(awaitingClassification);
   });
 

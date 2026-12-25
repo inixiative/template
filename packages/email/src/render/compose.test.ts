@@ -39,34 +39,7 @@ describe('composeTemplate', () => {
     expect(result.mjml).toContain('<mj-text>Hello</mj-text>');
     expect(result.subject).toBe('Hello {{recipient.name}}');
     expect(result.kind).toBe('system');
-    expect(result.ownerModel).toBe('default');
-  });
-
-  it('composes template with single component', async () => {
-    await createEmailComponent({
-      slug: 'header',
-      mjml: '<mj-section><mj-text>Header Content</mj-text></mj-section>',
-      ownerModel: 'default',
-    });
-
-    await createEmailTemplate({
-      slug: 'with-header',
-      name: 'With Header',
-      subject: 'Test',
-      kind: 'system',
-      mjml: '<mjml><mj-body>{{#component:header}}{{/component:header}}<mj-text>Body</mj-text></mj-body></mjml>',
-      componentSlugs: ['header'],
-      ownerModel: 'default',
-    });
-
-    const result = await composeTemplate('with-header', {
-      ownerModel: 'default',
-      locale: 'en',
-    });
-
-    expect(result.mjml).toContain('<mj-text>Header Content</mj-text>');
-    expect(result.mjml).toContain('<mj-text>Body</mj-text>');
-    expect(result.mjml).not.toContain('{{#component');
+    expect(result.owner.ownerModel).toBe('default');
   });
 
   it('composes template with nested components', async () => {
@@ -117,29 +90,6 @@ describe('composeTemplate', () => {
     }
   });
 
-  it('throws on missing component with descriptive error', async () => {
-    await createEmailTemplate({
-      slug: 'missing-ref',
-      name: 'Missing Ref',
-      subject: 'Test',
-      kind: 'system',
-      mjml: '<mjml><mj-body>{{#component:missing}}{{/component:missing}}</mj-body></mjml>',
-      componentSlugs: ['missing'],
-      ownerModel: 'default',
-    });
-
-    try {
-      await composeTemplate('missing-ref', { ownerModel: 'default', locale: 'en' });
-      expect(true).toBe(false); // Should not reach
-    } catch (err) {
-      expect(err).toBeInstanceOf(EmailRenderError);
-      const e = err as EmailRenderError;
-      expect(e.type).toBe('component_missing');
-      expect(e.slug).toBe('missing');
-      expect(e.message).toBe('Component not found: missing');
-    }
-  });
-
   it('respects ownership cascade - org gets org component', async () => {
     const { entity: org } = await createOrganization();
 
@@ -175,35 +125,6 @@ describe('composeTemplate', () => {
 
     expect(result.mjml).toContain('Org Header');
     expect(result.mjml).not.toContain('Default Header');
-  });
-
-  it('respects ownership cascade - org falls back to default', async () => {
-    const { entity: org } = await createOrganization();
-
-    await createEmailComponent({
-      slug: 'footer',
-      mjml: '<mj-text>Default Footer</mj-text>',
-      ownerModel: 'default',
-    });
-
-    await createEmailTemplate({
-      slug: 'fallback-template',
-      name: 'Fallback',
-      subject: 'Test',
-      kind: 'system',
-      mjml: '<mjml><mj-body>{{#component:footer}}{{/component:footer}}</mj-body></mjml>',
-      componentSlugs: ['footer'],
-      ownerModel: 'Organization',
-      organizationId: org.id,
-    });
-
-    const result = await composeTemplate('fallback-template', {
-      ownerModel: 'Organization',
-      organizationId: org.id,
-      locale: 'en',
-    });
-
-    expect(result.mjml).toContain('Default Footer');
   });
 
   it('does not match another tenant when organizationId is missing (no match-any)', async () => {

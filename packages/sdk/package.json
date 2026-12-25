@@ -5,6 +5,7 @@
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./openapi.gen.json": "./openapi.gen.json",
@@ -14,17 +15,18 @@
   },
   "scripts": {
     "typecheck": "bun check",
-    "test": "bun test src/lenses/",
+    "test": "bun --no-env-file ../../scripts/test/runBunTest.ts src/lenses/ src/batch/",
     "generate:sdk": "OPENAPI_SPEC_PATH=./openapi.gen.json openapi-ts -f openapiTs.config.ts"
   },
   "dependencies": {
-    "@hey-api/client-fetch": "^0.13.1",
-    "@inixiative/field-map": "^0.1.2",
-    "@inixiative/json-rules": "^4.6.0"
+    "@inixiative/field-map": "^0.4.1",
+    "@inixiative/json-rules": "^4.16.1",
+    "@template/shared": "workspace:*",
+    "es-toolkit": "^1.54.0"
   },
   "devDependencies": {
-    "@hey-api/openapi-ts": "^0.97.3",
-    "@tanstack/react-query": "^5.90.21"
+    "@hey-api/openapi-ts": "^0.99.0",
+    "@tanstack/react-query": "^5.108.9"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.0.0"

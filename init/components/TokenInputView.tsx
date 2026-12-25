@@ -2,7 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import type React from 'react';
 import { useCallback, useState } from 'react';
-import { setSecretAsync } from '../tasks/infisicalSetup';
+import { setSecretAsync } from '../api/setSecretAsync';
 import { prompt } from '../utils/prompts';
 import { ActionSpinner } from './ActionSpinner';
 import { useAsyncAction } from './useAsyncAction';

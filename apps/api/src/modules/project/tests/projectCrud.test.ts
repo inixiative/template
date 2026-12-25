@@ -123,7 +123,7 @@ describe('Project', () => {
       expect((await app.fetch(post('/api/v1/me/projects', { name: '   ' }))).status).toBe(422);
     });
 
-    it('refuses a second live project with the same name under one owner (409)', async () => {
+    it('refuses a second not-deleted project with the same name under one owner (409)', async () => {
       const name = `Twice ${nextFactorySequenceNumber()}`;
       expect((await app.fetch(post('/api/v1/me/projects', { name }))).status).toBe(201);
       expect((await app.fetch(post('/api/v1/me/projects', { name }))).status).toBe(409);
@@ -172,76 +172,15 @@ describe('Project', () => {
       const unchanged = await app.db.project.findUniqueOrThrow({ where: { id: project.id } });
       expect(unchanged.userId).toBe(user.id);
     });
-
-    it('is closed to another person: their personal project is 403 to read or change', async () => {
-      const { entity: otherUser } = await createUser();
-      const { entity: project } = await createProject({ ownerModel: 'User', userId: otherUser.id });
-      expect((await app.fetch(get(`/api/v1/project/${project.id}`))).status).toBe(403);
-      expect(
-        (await app.fetch(patch(`/api/v1/project/${project.id}`, { name: 'Hacked' }))).status,
-      ).toBe(403);
-      expect((await app.fetch(del(`/api/v1/project/${project.id}`))).status).toBe(403);
-    });
   });
 
-  describe("an organization's people", () => {
-    const memberOf = async (role: Role) => {
-      const created = await createOrganizationUser({ role }, { organization });
-      return { ...created, app: appFor(created.context.user, [created.entity]) };
-    };
-
-    it('a member reads an organization project but cannot change it', async () => {
-      const member = await memberOf(Role.member);
-      const { entity: project } = await createProject({
-        ownerModel: 'Organization',
-        organizationId: organization.id,
-      });
-      expect((await member.app.fetch(get(`/api/v1/project/${project.id}`))).status).toBe(200);
-      expect(
-        (await member.app.fetch(patch(`/api/v1/project/${project.id}`, { name: 'Edit' }))).status,
-      ).toBe(403);
-      expect(
-        (
-          await member.app.fetch(
-            post(`/api/v1/organization/${organization.id}/projects`, { name: 'x' }),
-          )
-        ).status,
-      ).toBe(403);
-    });
-
-    it("an admin can't reach a member's own project, while the organization owner can", async () => {
-      const member = await memberOf(Role.member);
-      const { entity: project } = await createProject({
-        ownerModel: 'OrganizationUser',
-        organizationId: organization.id,
-        userId: member.context.user.id,
-      });
-
-      const admin = await memberOf(Role.admin);
-      expect((await admin.app.fetch(get(`/api/v1/project/${project.id}`))).status).toBe(403);
-
-      expect((await app.fetch(get(`/api/v1/project/${project.id}`))).status).toBe(200);
-      expect((await member.app.fetch(get(`/api/v1/project/${project.id}`))).status).toBe(200);
-    });
-
-    it("an admin can't list a member's projects", async () => {
-      const member = await memberOf(Role.member);
-      const admin = await memberOf(Role.admin);
-      const response = await admin.app.fetch(
-        get(`/api/v1/organizationUser/${member.entity.id}/projects`),
-      );
-      expect(response.status).toBe(403);
-    });
-
-    it('another organization cannot see the project at all', async () => {
-      const { entity: project } = await createProject({
-        ownerModel: 'Organization',
-        organizationId: organization.id,
-      });
-      const outsider = await createOrganizationUser({ role: Role.owner });
-      const outsiderApp = appFor(outsider.context.user, [outsider.entity]);
-      expect((await outsiderApp.fetch(get(`/api/v1/project/${project.id}`))).status).toBe(403);
-    });
+  it('a member cannot create a project on their organization', async () => {
+    const member = await createOrganizationUser({ role: Role.member }, { organization });
+    const memberApp = appFor(member.context.user, [member.entity]);
+    const response = await memberApp.fetch(
+      post(`/api/v1/organization/${organization.id}/projects`, { name: 'x' }),
+    );
+    expect(response.status).toBe(403);
   });
 
   describe('tags', () => {

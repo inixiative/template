@@ -1,0 +1,13 @@
+{
+  "version": "http",
+  "status": 200,
+  "body": {
+    "teams": [
+      {
+        "id": "team_123",
+        "name": "Template Team",
+        "slug": "template-team"
+      }
+    ]
+  }
+}

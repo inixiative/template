@@ -5,16 +5,16 @@
  * @uses none
  * @constructs route
  */
-import { createRoute, type RouteConfig, z } from '@hono/zod-openapi';
+import { createRoute, z } from '@hono/zod-openapi';
 import { securityForRoute } from '#/lib/auth/routeSecurity';
 import { errorResponses } from '#/lib/routeTemplates/errorResponses';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteAuthorization } from '#/lib/routeTemplates/types';
 import {
-  buildOperationId,
   buildRequest,
   buildRoutePath,
   buildTags,
   prepareMiddleware,
+  resolveRouteArgs,
 } from '#/lib/routeTemplates/utils';
 
 /** The ids a delete-many removes, as the request body. */
@@ -25,55 +25,26 @@ const deleteManyBody = {
   required: true,
 } as const;
 
-export const deleteRoute = <const T extends RouteArgs>(args: T) => {
-  const {
-    model,
-    submodel,
-    action,
-    description,
-    skipId = false,
-    many = false,
-    middleware = [],
-    admin = false,
-    internal = false,
-    tags,
-    ...routeArgs
-  } = args;
+export const deleteRoute = <const T extends RouteArgs>(args: T & RouteAuthorization) => {
+  const routeArgs = resolveRouteArgs('delete', args);
+  const resourceName = routeArgs.submodel || routeArgs.model;
+  const request = buildRequest(routeArgs);
 
-  const resourceName = submodel || model;
-  const routePath = many
-    ? buildRoutePath({ submodel, action, skipId, many, operation: 'delete' })
-    : skipId
-      ? action
-        ? `/${action}`
-        : '/'
-      : action
-        ? `/{id}/${action}`
-        : '/{id}';
-  const routeTags = buildTags({ model, submodel, tags, admin, internal });
-  const request = buildRequest(args);
-
-  const route = createRoute({
+  return createRoute({
     ...routeArgs,
-    model,
-    submodel,
-    operationId: buildOperationId({
-      action: action ?? 'delete',
-      model,
-      submodel,
-      many,
-      admin,
-      internal,
-    }),
     method: 'delete',
-    path: routePath,
-    tags: routeTags,
-    security: securityForRoute(args),
+    path: buildRoutePath(routeArgs),
+    tags: buildTags(routeArgs),
+    security: securityForRoute(routeArgs),
     description:
-      description ??
-      (many ? `Deletes ${resourceName} rows by id.` : `Deletes an existing ${resourceName}.`),
-    middleware: prepareMiddleware(args, { skipId: skipId, route: (): RouteConfig => route }),
-    request: (many ? { ...request, body: deleteManyBody } : request) as T['many'] extends true
+      routeArgs.description ??
+      (routeArgs.many
+        ? `Deletes ${resourceName} rows by id.`
+        : `Deletes an existing ${resourceName}.`),
+    middleware: prepareMiddleware(routeArgs),
+    request: (routeArgs.many
+      ? { ...request, body: deleteManyBody }
+      : request) as T['many'] extends true
       ? typeof request & { body: typeof deleteManyBody }
       : typeof request,
     responses: {
@@ -81,5 +52,4 @@ export const deleteRoute = <const T extends RouteArgs>(args: T) => {
       ...errorResponses,
     },
   });
-  return route;
 };

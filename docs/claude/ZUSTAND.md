@@ -67,8 +67,8 @@ Composable state slices with Zustand for consistent state management across all 
 admin, and superadmin all import the same `useAppStore` — there is no per-app
 store composition.
 
-The store composes **6 slices**: Client, Auth, Navigation, Permissions, Tenant,
-UI.
+The store composes **six slices** in order. It starts with QueryClientAndWebsocket,
+then adds Auth, Navigation, Permissions, Tenant and UI.
 
 ```typescript
 // packages/ui/src/store/index.ts
@@ -134,7 +134,7 @@ const theme = useAppStore((state) => state.ui.theme);
 
 ```typescript
 {
-  client: BetterAuthClient;                         // createAuthClient({ baseURL: VITE_API_URL })
+  client: BetterAuthClient;                         // the one BetterAuth client, created by the slice
   user: User | null;                                // /me minus memberships
   organizations: Record<string, Organization> | null; // keyed by id
   spaces: Record<string, Space> | null;             // keyed by id
@@ -224,14 +224,14 @@ await logout();
 
 #### installPermissionsForUser(me)
 
-Called by `fetchAndHydrateMe`. Sets the Permix user id; a superadmin gets
-`setSuperadmin(true)` and stops there. Otherwise it applies `permissionEntryForOwnUser`, then
+Called by `fetchAndHydrateMe`. Builds a fresh Permix with the user as its actor and
+`setSuperadmin(isSuperadmin(me))`, applies `permissionEntryForOwnUser`, then
 `permissionEntryForOrganizationRole` per `organizationUsers` row and `permissionEntryForSpaceRole` per
-`spaceUsers` row (role + entitlements, the `/me` response's entries built from each member's Entitlement rows), mirroring the backend setup.
+`spaceUsers` row (role + entitlements, the `/me` response's entries built from each member's Entitlement rows), mirroring the backend setup. The store then takes the new Permix, so nothing of the previous user stays.
 
 #### check(model, record, action)
 
-ReBAC check (`rebac/check` over `rebacSchema`) against the hydrated record:
+ReBAC check (`rebac/check` over `schemaMap`) against the hydrated record:
 
 ```typescript
 const canManage = permissions.check('organization', org, 'manage');
@@ -646,7 +646,7 @@ const logout = () => {
 ```
 packages/ui/src/store/
 ├── slices/
-│   ├── client.ts       # QueryClientAndWebsocketSlice (QueryClient + websocket)
+│   ├── queryClientAndWebsocket.ts # QueryClientAndWebsocketSlice (QueryClient + websocket)
 │   ├── auth.ts         # AuthSlice
 │   ├── navigation.ts   # NavigationSlice
 │   ├── permissions.ts  # PermissionsSlice

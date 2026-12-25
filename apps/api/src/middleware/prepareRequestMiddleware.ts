@@ -9,17 +9,12 @@ import { createPermissions } from '@template/permissions';
 import { withLogContext, withLogScope } from '@template/shared/logger';
 import type { Context, Next } from 'hono';
 import { installPermissionsFromRequestContext } from '#/lib/context/installPermissionsFromRequestContext';
-import { parseBracketNotation } from '#/lib/utils/parseBracketNotation';
-import type { batchContextById as getBatchContextFn } from '#/modules/batch/services/batchRegistry';
+import { batchContextById } from '#/modules/batch/services/batchRegistry';
 import type { AppEnv } from '#/types/appEnv';
 
 export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) => {
   const batchId = c.req.header('x-batch-id');
-  let batchContext: ReturnType<typeof getBatchContextFn>;
-  if (batchId) {
-    const { batchContextById } = await import('#/modules/batch/services/batchRegistry');
-    batchContext = batchContextById(batchId);
-  }
+  const batchContext = batchId ? batchContextById(batchId) : undefined;
 
   const requestId = batchContext?.baseContext.get('requestId') ?? Bun.randomUUIDv7();
 
@@ -47,6 +42,10 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
       c.set(key, value ? structuredClone(value) : null);
     }
 
+    c.set('authCredentialKind', batchContext.baseContext.get('authCredentialKind'));
+    c.set('jwtIsPlatformIssued', batchContext.baseContext.get('jwtIsPlatformIssued'));
+    c.set('jwtTwoFactorVerified', batchContext.baseContext.get('jwtTwoFactorVerified'));
+    c.set('jwtTwoFactorVerifiedAt', batchContext.baseContext.get('jwtTwoFactorVerifiedAt'));
     if (c.get('user') || c.get('token')) await installPermissionsFromRequestContext(c);
   } else {
     c.set('user', null);
@@ -56,14 +55,15 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
     c.set('spaces', null);
     c.set('token', null);
     c.set('spoofedBy', null);
+    c.set('authCredentialKind', null);
+    c.set('jwtIsPlatformIssued', false);
+    c.set('jwtTwoFactorVerified', false);
+    c.set('jwtTwoFactorVerifiedAt', null);
   }
 
   c.set('resource', null);
   c.set('resourceType', null);
   c.set('filterLens', null);
-
-  const bracketQuery = parseBracketNotation(c.req.url);
-  c.set('bracketQuery', bracketQuery);
 
   c.header('request-id', requestId);
 

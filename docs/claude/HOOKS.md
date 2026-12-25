@@ -23,6 +23,8 @@
   - [How It Works](#how-it-works)
   - [Tenancy (AUTH-006 stopgap)](#tenancy-auth-006-stopgap)
   - [Webhook Payload](#webhook-payload)
+  - [Calling a Public URL](#calling-a-public-url)
+  - [Storing a Public URL](#storing-a-public-url)
   - [Retries](#retries)
   - [Circuit Breaker](#circuit-breaker)
   - [Poisoned Records](#poisoned-records)
@@ -54,8 +56,10 @@
 - [Immutable Fields](#immutable-fields)
   - [**Global fields are always immutable**](#global-fields-are-always-immutable)
   - [**FK fields are automatically immutable**](#fk-fields-are-automatically-immutable)
+  - [Refused once set](#refused-once-set)
   - [Why Strip Instead of Throw?](#why-strip-instead-of-throw)
 - [Supported Operations](#supported-operations)
+  - [Libraries that call createMany or updateMany](#libraries-that-call-createmany-or-updatemany)
 - [Limitations](#limitations)
   - [Rules: Nested Updates Skip Validation](#rules-nested-updates-skip-validation)
   - [Rules: updateManyAndReturn Validates After](#rules-updatemanyandreturn-validates-after)
@@ -109,7 +113,7 @@ registerDbHook(
 
 ### Run order
 
-Global (`'*'`) hooks wrap model hooks. Before a write, global hooks run first, then model hooks: `immutableFields` strips or refuses the fields an update may not change before any model hook validates the write, so a validator (`rules:update`, `contactRules:update`) only ever sees fields that will be written, and the outcome never depends on which validators read a stripped field. After a write, model hooks run first, then global hooks: `emailVersioning` (global) reads the audit row `auditLog` (model) has just written. Within each group, hooks run in registration order (`registerHooks()` in `apps/api/src/hooks/index.ts`). The rule is `orderHooks` in `packages/db/src/extensions/hookRegistry.ts`.
+Global (`'*'`) hooks wrap model hooks. Before a write, global hooks run first, then model hooks: `immutableFields` strips the fields an update may not change, and refuses its `refuse` fields, before any model hook validates the write, so a validator (`rules:update`, `contactRules:update`) only ever sees fields that will be written, and the outcome never depends on which validators read a stripped field. Its `refuseOnceSet` paths are checked after the write, on the stored rows ([Refused once set](#refused-once-set)). After a write, model hooks run first, then global hooks: `emailVersioning` (global) reads the audit row `auditLog` (model) has just written. Within each group, hooks run in registration order (`registerHooks()` in `apps/api/src/hooks/index.ts`). The rule is `orderHooks` in `packages/db/src/extensions/hookRegistry.ts`.
 
 ---
 
@@ -119,23 +123,30 @@ Registered in `apps/api/src/hooks/index.ts` via `registerHooks()` from both API 
 
 | Hook | Purpose |
 |------|---------|
-| `attributes` | Enforces the 5-column Attribute write invariant, definition schema, and canonical sorted `multiSelect` deduplication on every model in `ATTRIBUTE_MODELS` (`registerAttributeValidationHook`, `packages/db/src/lib/attributes/hook.ts`; skips tombstone-only `{ deletedAt }` updates; see [SETTINGS.md](SETTINGS.md)) |
+| `artifactTree` | Keeps `ArtifactAncestor`, `ArtifactEffectivePermission`, and materialized `Artifact.effectiveReadAccess` / `Artifact.effectiveOperateAccess` in sync across `ArtifactPlacement`, `ArtifactPermission`, and `Artifact` (revive) mutations, reparents orphaned owned artifacts to their owner's `root` container when their last same-owner placement is deleted (`reparentOrphanedArtifacts`), forces `inherits = false` across owners, and evicts affected `Artifact` cache keys ([ARTIFACTS.md](ARTIFACTS.md)) |
+| `attributes` | Enforces the 6-column Attribute write invariant, definition schema, and canonical sorted list deduplication on every model in `ATTRIBUTE_MODELS` (`registerAttributeValidationHook`, `packages/db/src/lib/attributes/hook.ts`; skips tombstone-only `{ deletedAt }` updates; see [SETTINGS.md](SETTINGS.md)) |
 | `auditLog` | Immutable audit trail of all mutations on enabled models |
 | `cache` | Marks the keys a mutation invalidates in the transaction's cache overlay; cleared at commit |
 | `contactRules` | Per-type Contact validation + canonicalization (registry-driven) |
+| `emailTemplateSlugReservation` | Keeps `admin` email template slugs disjoint from `default` and tenant tiers across writes (`apps/api/src/hooks/emailTemplateSlugReservation/hook.ts`), batching `db.findForUpdate` over sorted slugs |
 | `entitlementLens` | On `Entitlement` (`create`, `createManyAndReturn`, `upsert`'s create): a `lens` must be a valid json-rules narrowing over the resource's base lens that never hides `id` (422 otherwise), whoever writes it ([PERMISSIONS.md](PERMISSIONS.md#lenses-keep-id-paths-merge-by-id)) |
-| `fullDelegate` | On `Token` and `Integration`: a row written `full` gets `role: null` before the write, and its live entitlement rows are tombstoned after it. On `Entitlement`, a create whose target is a `full` delegate is refused (422 `full takes no entitlements`), whoever writes it |
-| `immutableFields` | Strips immutable fields (FKs, `id`, `createdAt`) from updates |
-| `memberSelfGrant` | After an `OrganizationUser` or `SpaceUser` is created (`create`, `createManyAndReturn`, an `upsert` that creates), writes its self-grant as an `Entitlement` row, tombstoned with the member's own `deletedAt` when the member is created tombstoned. `memberSelfGrant:kept` refuses (422) tombstoning a live member's self-grant; only the member's own tombstone takes it ([PERMISSIONS.md](PERMISSIONS.md#the-member-self-grant)) |
+| `fullDelegate` | On `Token` and `Integration`: a row written `full` gets `role: null` before the write, and its not-deleted entitlement rows are tombstoned after it. On `Entitlement`, a create whose target is a `full` delegate is refused (422 `full takes no entitlements`), whoever writes it |
+| `immutableFields` | Strips immutable fields (FKs, `id`, `createdAt`) from updates, and refuses (422) an update that names a `refuse` field or changes a `refuseOnceSet` path that holds a value |
+| `memberSelfGrant` | After an `OrganizationUser` or `SpaceUser` is created (`create`, `createManyAndReturn`, an `upsert` that creates), writes its self-grant as an `Entitlement` row, tombstoned with the member's own `deletedAt` when the member is created tombstoned. `memberSelfGrant:kept` refuses (422) tombstoning a not-deleted member's self-grant; only the member's own tombstone takes it ([PERMISSIONS.md](PERMISSIONS.md#the-member-self-grant)) |
 | `orderedList` | Dense `[1..N]` position columns + soft-delete sentinels + bulk re-densify (registry-driven) |
+| `ownerRootArtifact` | Eagerly provisions an `ArtifactKind.root` container whenever a `User`, `Organization`, `Space`, `OrganizationUser`, or `SpaceUser` is created (not soft-deleted) or revived ([ARTIFACTS.md](ARTIFACTS.md)) |
 | `preventHardDelete` | Blocks `delete` / `deleteMany` on models that should only be soft-deleted |
+| `defaultIntegrationFamilies` | Creates one family of each `DEFAULT_INTEGRATION_FAMILIES` key for every new integration owner (`User`, `Organization`, `OrganizationUser`, `Space`, `SpaceUser`) (`apps/api/src/hooks/defaultIntegrationFamilies/hook.ts`) |
+| `publicUrl` | Holds every path in `PUBLIC_URL_MODELS` to `validatePublicUrl` on write, stored as the entry's `urlSchema` parses it ([Storing a Public URL](#storing-a-public-url)) |
+| `integrationFamilyMembership` | Refuses an `Integration` create or upsert whose family (`integrationFamilyId` or a nested `integrationFamily: { connect }`) is missing, has another owner (owner model and every `polymorphicKeyColumns` key must match), or is not the family the catalog names for the integration's provider (`apps/api/src/hooks/integrationFamilyMembership/hook.ts`) |
 | `projectIntegrationOwner` | Enforces tenant-boundary ownership (same organization, same user for personal, same space for space-scoped integrations) on `ProjectIntegration` creates and upserts (`apps/api/src/hooks/projectIntegrationOwner/hook.ts`) |
+| `projectIntegrationResource` | Cross-table consistency check on `ProjectIntegrationResource` writes delegating to `validateProjectIntegrationResources` (verifies `Project`, `IntegrationResource`, and optional `ProjectIntegration` belong to the same `Project` and `Integration` under the default deletion scope; immutability and `isIdentity` rules live in `immutableFields` and `rules`) (`apps/api/src/hooks/projectIntegrationResource/hook.ts`) |
 | `ruleReference` | Keeps `RuleReference` edges in step with each rule-bearing column (`RULE_REFERENCE_SURFACES`, `apps/api/src/hooks/ruleReference/surfaces.ts`: email templates and components, segment `conditions`, `Entitlement.where` read through `entitlementWhereLens`, which names the entitled record by id) |
 | `ruleReference:target` | Copies a named row's `deletedAt` onto the edges that name it, for every edge in `NAMING_EDGES` (`targetHook.ts`): `RuleReference.targetDeletedAt` and `Entitlement.sourceDeletedAt`. A purged row is left to the null FK |
 | `rules` | Declarative validation via `@inixiative/json-rules` (registry-driven) |
-| `segmentConditions` | Segment `conditions` required, validated by `validateSegmentConditions` (against `customerRelationshipLens`, compiled with `resolvedCustomerRelationshipLens(ownerModel, …)`) + normalized on write; refuses self-reference, path-read references, and references to segments the owner does not have live |
+| `segmentConditions` | Segment `conditions` required, validated by `validateSegmentConditions` (against `customerRelationshipLens`, compiled with `resolvedCustomerRelationshipLens(ownerModel, …)`) + normalized on write; refuses self-reference, path-read references, and references to segments the owner does not hold as not-deleted rows |
 | `segmentMemberOwner` | A SegmentMember's customer relationship must belong to the segment's owner as its provider |
-| `softDeleteCascade` | Cascades `deletedAt` to owned children (shared timestamp = the revive group; revive matches it exactly). Each delete behavior has its own registry, keyed by the child model: `HARD_DELETE_ON_TOMBSTONE` (`@template/db` registries) hard-deletes ephemeral rows that must not survive a revive — `Session`, `WebhookSubscription`, `WebhookEvent`, `RuleReference`, `Flow`; `REGENERATE_ON_REVIVE` rebuilds the derived ones (`RuleReference`) when the parent is revived; `SKIP_REVIVE` (`@template/db` registries: `Token`) tombstones a row with its parent and never revives it (a grant has to be issued again), and the cascade never reaches its children (a token's entitlement rows stay dead); `CLOSE_ON_PARENT_DELETE` closes a child instead of burying it: its open rows get the close written and nothing is tombstoned, so every row stays as the record (an `Inquiry` whose party is tombstoned is canceled unless already decided), and every parent of such a model must be soft-delete; `CASCADE_EXEMPT` lists the reference relations that never cascade (every `Entitlement` source, every `RuleReference` target); `validateDeleteBehavior` refuses an inconsistent registry at boot; `unclassifiedChildViolations` names a child of a soft-delete parent with none of these behaviours, which the cascade would leave live under a dead parent ([DATABASE.md](DATABASE.md#soft-delete-cascade-every-child-is-classified)) |
+| `softDeleteCascade` | Cascades `deletedAt` to owned children (`tombstoneChildren` in `apps/api/src/hooks/softDeleteCascade/tombstoneChildren.ts`; shared `deletedAt` timestamp = the revive group; revive matches it exactly). Revivals execute as a topological parents-before-children cascade (`reviveOrder` in `reviveGraph.ts`, `reviveCascade` in `reviveCascade.ts`) so multi-parent diamonds (e.g. `Integration` → `{ProjectIntegration, IntegrationResource}` → `ProjectIntegrationResource`, or `Organization` → `{OrganizationUser, Space}` → `SpaceUser`) revive every reachable parent before its join rows, require all applicable soft-deletable parents of each reviving child to be not-deleted (`parentRelations`), and defer post-revive repair hooks (`runAfterReviveCascade`, e.g. `ownerRootArtifact`) until soft-deletable descendants finish reviving. Each delete/revive behavior has its own registry, keyed by the child model: `HARD_DELETE_ON_TOMBSTONE` (`@template/db` registries) hard-deletes ephemeral or derived rows that must not survive a revive — `Session`, `WebhookSubscription`, `WebhookEvent`, `RuleReference`, `Flow`, `ArtifactPlacement`, `ArtifactAncestor`, `ArtifactEffectivePermission`; `REGENERATE_ON_REVIVE` rebuilds the derived ones (`RuleReference`, `ArtifactPlacement` placed fresh at root) when the parent is revived; `SINGLETON_ON_REVIVE` (`@template/db` registries, e.g. `ProjectIntegrationResource.isIdentity`; enforced by `reviveModelRows.ts`) locks candidate singleton scopes and demotes colliding conditional singletons on cascaded revive instead of failing with a unique constraint error while preserving non-colliding rows; `SKIP_REVIVE` (`@template/db` registries: `Token`, `TwoFactor`, `Passkey`) tombstones a row with its parent and never revives it (a grant has to be issued again), and the cascade never reaches its children (a token's entitlement rows stay dead); `CLOSE_ON_PARENT_DELETE` closes a child instead of burying it: its open rows get the close written and nothing is tombstoned, so every row stays as the record (an `Inquiry` whose party is tombstoned is canceled unless already decided), and every parent of such a model must be soft-delete; `CASCADE_EXEMPT` lists the reference relations that never cascade (every `Entitlement` source, every `RuleReference` target, `ResourceBinding.sourceArtifact`, `CustomerRelationship.customer*`); `validateDeleteBehavior` refuses an inconsistent registry or revivable-graph cycle at boot; `unclassifiedChildViolations` names a child of a soft-delete parent with none of these behaviours, which the cascade would leave not-deleted under a deleted parent ([DATABASE.md](DATABASE.md#soft-delete-cascade-every-child-is-classified)) |
 | `tagOwnerCategory` | A created Tag's ownerModel + FK must match its TagCategory's owner. A tag never moves: `tagCategoryId` is refused on update (422) and the owner fields are stripped |
 | `webhooks` | Webhook delivery on mutations (post-commit) |
 
@@ -221,13 +232,12 @@ auditActorContext.scope(
     ipAddress: c.req.header('x-forwarded-for'),
     userAgent: c.req.header('user-agent'),
     sourceInquiryId: inquiry?.id,
-    bypassSoftDeleteScope: false, // flipped by db.withDeleted()
   },
   () => next(),
 );
 ```
 
-The same store carries the soft-delete bypass flag, so anything that bridges this context across a boundary (e.g. into a transaction) carries them too.
+The store carries the actor and the callback's deleted-row visibility separately. Copying the actor into an event preserves identity only. Hooks inherit the scope captured when the transaction opened. Use `db.withDeleted` around the specific query that needs deleted rows, such as the webhook lookup for relationships deleted in the same cascade.
 
 ---
 
@@ -247,13 +257,13 @@ export const webhookEnabledModels: WebhookModel[] = [
 ### How It Works
 
 1. A mutation runs the `webhookDelivery` hook (after the write; jobs are scheduled with `db.onCommit`). It acts when the model is webhook-enabled, or when `webhookRelatedModels` lists it as a party of one
-2. The hook determines each changed row's parties from the model's false-polymorphism axes. A CustomerRelationship's parties are its customer and its provider. A related row (a User, Organization or Space) takes the counterparty of every live CustomerRelationship it sits on, on either axis
+2. The hook determines each changed row's parties from the model's false-polymorphism axes. A CustomerRelationship's parties are its customer and its provider. A related row (a User, Organization or Space) takes the counterparty of every not-deleted CustomerRelationship it sits on, on either axis
 3. It loads only the active subscriptions owned by those parties, and enqueues one `sendWebhook` job per (subscription, changed row), skipping the write's origin integration and no-op updates
 4. The job signs the payload with RSA-SHA256 and delivers it
 
 ### Tenancy (AUTH-006 stopgap)
 
-A subscription receives a CustomerRelationship change when its owner (User, Organization or Space) is one of its two parties. It receives a party's own change when its owner is that party's counterparty on a live CustomerRelationship: a provider hears its customers, a customer hears its providers. The changed party does not hear its own change, and nothing travels past one CustomerRelationship. A row that sits on several CustomerRelationships, or on both axes, reaches each subscription once. A soft delete (`deletedAt` set) is delivered as `delete`. When a party is soft-deleted, its counterparties still hear it through CustomerRelationships the cascade tombstoned with the same `deletedAt`; CustomerRelationships deleted earlier stay silent. An organization does not yet hear about the CustomerRelationships of its spaces (no inheritance), and `sendWebhook` does not re-check the relationship at delivery time. Both are part of `tickets/AUTH-006-webhook-tenant-isolation.md`.
+A subscription receives a CustomerRelationship change when its owner (User, Organization or Space) is one of its two parties. It receives a party's own change when its owner is that party's counterparty on a not-deleted CustomerRelationship: a provider hears its customers, a customer hears its providers. The changed party does not hear its own change, and nothing travels past one CustomerRelationship. A row that sits on several CustomerRelationships, or on both axes, reaches each subscription once. A soft delete (`deletedAt` set) is delivered as `delete`. When a party is soft-deleted, its counterparties still hear it through CustomerRelationships the cascade tombstoned with the same `deletedAt`; CustomerRelationships deleted earlier stay silent. An organization does not yet hear about the CustomerRelationships of its spaces (no inheritance), and `sendWebhook` does not re-check the relationship at delivery time. Both are part of `tickets/AUTH-006-webhook-tenant-isolation.md`.
 
 ### Webhook Payload
 
@@ -269,6 +279,69 @@ A subscription receives a CustomerRelationship change when its owner (User, Orga
 ```
 
 Headers: `Content-Type: application/json`, `X-Webhook-Signature: <base64>`
+
+### Calling a Public URL
+
+Call a URL the platform did not choose (a webhook subscription's, an integration's
+`configuration.url`) with `publicUrlFetch` (`apps/api/src/lib/publicUrl/publicUrlFetch.ts`), never a
+bare `fetch`. It is `fetch` with the check in front: it takes what `fetch` takes, so it is also
+what a client that accepts a `fetch` is given:
+
+```ts
+await publicUrlFetch(subscription.url, { method: 'POST', body });
+```
+
+It applies the public URL policy (`validatePublicUrl`: https, no localhost, `.internal`, `.local`
+or literal private address), resolves the hostname, refuses it when any address is private
+(`isPrivateAddress`), and sends the request to the address it checked, with the hostname kept for
+the `Host` header and the TLS certificate. Why the same call resolves and sends: a check followed
+by a separate `fetch` resolves the name twice, and a receiver who controls its DNS can answer the
+check with a public address and the request with an internal one. Redirects are never followed,
+because the next hop has not been checked: one is an error, or the 3xx response itself when the
+caller passes `redirect: 'manual'`. Local development checks nothing
+(`isPublicUrlPolicyEnforced`), so a local receiver works.
+
+A refusal throws before anything is sent; `sendWebhook` records it like any other failure to reach
+the receiver.
+
+### Storing a Public URL
+
+A model that stores such a URL lists its path in `PUBLIC_URL_MODELS`
+(`apps/api/src/hooks/publicUrl/registry.ts`), and the `publicUrl` hook holds every listed path to
+the policy (`validatePublicUrl` alone, no DNS) on every write, so a URL that could never be called
+is refused with a 422 when it is stored. A new stored URL is one registry entry: no hook of its own
+and no check in its route schema.
+
+List only a URL the platform did not choose and that must be public. A URL that may be local, or
+one the platform builds itself, is left out of the registry and nothing checks it; the hook never
+branches on which row it is. An entry holds its path on every row of the model
+(`Integration.configuration.url` is every provider's), so a value that may be local is stored at a
+path the registry does not list.
+
+```ts
+export const PUBLIC_URL_MODELS: Partial<Record<ModelName, PublicUrlEntry[]>> = {
+  Integration: [
+    { path: 'configuration.url', label: 'Integration URL', urlSchema: integrationBaseUrlSchema },
+  ],
+  WebhookSubscription: [{ path: 'url', label: 'Webhook URL' }],
+};
+```
+
+- `path` is a column, or a dotted path into a JSON column.
+- `label` starts the refusal message (`Webhook URL must use https`).
+- `urlSchema` (optional) parses the value before the policy reads it, and the parsed value is what
+  is stored (422 when it does not parse). The integration URL is stored as `integrationBaseUrlSchema`
+  (`@inixiative/integrations`) writes it, one spelling with a trailing slash, because paths are
+  joined onto it. Without one the value only has to be a string.
+
+That the integration URL cannot move once set is `refuseOnceSet`
+([Refused once set](#refused-once-set)), not this hook.
+
+`validateIntegrationConfiguration` (`apps/api/src/modules/integration/validations/`) answers another
+question on the API's create and update: is the submitted configuration complete for its provider.
+It is not held on every write, because a configuration may be stored before it is complete (an
+integration whose URL the platform fills in once it exists), and the hook is what holds whatever
+any writer stores at the path.
 
 ### Retries
 
@@ -575,7 +648,7 @@ The hook fires for `create`, `createManyAndReturn`, `upsert`, `update`, and `upd
 3. Parses `value` through `inputSchema` → `parseInput` → `valueSchema`.
 4. Sets `valueKey = def.toValueKey(canonical)` so the per-owner unique constraint resolves.
 
-A deleted contact is a tombstone, and the unique key still covers it, so the create routes (`me`, `organization`, `space` → `reviveOrCreateContact`, `apps/api/src/modules/contact/services/`) revive the owner's tombstone with the same `type` and `valueKey` (`revive`, `packages/db/src/utils/revive.ts`) and write the new body onto it instead of answering 409. `organizationCreateAuthProvider` does the same on `(organizationId, provider, type)`.
+A deleted contact is a tombstone, and the unique key still covers it, so the create routes (`me`, `organization`, `space` → `addContact`, `apps/api/src/modules/contact/services/addContact.ts`) lock the owner's row on the same `type` and `valueKey` (not-deleted or deleted, `db.findForUpdate` inside `db.withDeleted`) and upsert onto it: a tombstone is revived and starts fresh (verification, overrides and opt-ins reset), a not-deleted contact takes the new body, and a key never seen gets a new row. `organizationCreateAuthProvider` upserts the same way on `(organizationId, provider, type)`, locking first because the secrets' encryption needs the row's id.
 
 The `position` column is managed by the separate `orderedList` hook (see below) — Contact is registered against it, so position assignment, shifts, soft-delete sentinels, and bulk re-densification all happen automatically.
 
@@ -661,7 +734,7 @@ Nested updates log a warning (can't fetch previous for each nested record withou
 
 ## Ordered List
 
-Registry-driven hook that maintains dense `[1..N]` position columns for any model that opts in. Lives at `apps/api/src/hooks/orderedList/`, with the SQL primitives in `apps/api/src/lib/prisma/orderedList.ts`. Those primitives (`nextSortOrderRaw`, `insertAtRaw`, `compactAfterRemove`, `reDensifyLive`) are raw SQL that bypass the mutation lifecycle, so they are the hook's internals: to append, create the row with no position; to move it, update its position. Don't compute `MAX(position) + 1` at the call site.
+Registry-driven hook that maintains dense `[1..N]` position columns for any model that opts in. Lives at `apps/api/src/hooks/orderedList/`, with the SQL primitives in `apps/api/src/lib/prisma/orderedList.ts`. Those primitives (`nextSortOrderRaw`, `insertAtRaw`, `compactAfterRemove`, `reDensifyNotDeleted`) are raw SQL that bypass the mutation lifecycle, so they are the hook's internals: to append, create the row with no position; to move it, update its position. Don't compute `MAX(position) + 1` at the call site.
 
 ### Registry
 
@@ -685,20 +758,20 @@ The key is the Prisma model name. The value maps each ordered field to its scope
 | Action | Behavior |
 |---|---|
 | `create` (single) | If `position` is null → append (MAX+1, `nextSortOrderRaw`). If provided → clamp to `[1, MAX+1]` and shift siblings up (`insertAtRaw`) |
-| `createManyAndReturn` | Per scope, one SELECT MAX + one CTE `UPDATE … FROM (VALUES …)` shifts existing rows; new rows are inserted at pre-computed positions |
-| `update` | Soft-delete → sets `position` to the next distinct negative, compacts siblings. Restore → appends to live tail. Explicit position change → shifts only siblings using a predicate that excludes the target row, then Prisma writes the new position |
+| `createManyAndReturn` | One SELECT MAX (grouped per 500 scopes when multi-scope) + one CTE `UPDATE … FROM (VALUES …)` per non-empty scope that needs shifts; new rows are inserted at pre-computed positions |
+| `update` | Soft-delete → sets `position` to the next distinct negative, compacts siblings. Restore → appends to not-deleted tail. Explicit position change → shifts only siblings using a predicate that excludes the target row, then Prisma writes the new position |
 | `updateManyAndReturn` (BEFORE) | **Throws** if `data` writes any ordered field — bulk position arithmetic can't be reconciled with `[1..N]` semantics. Use single `update()` per row or chunk at the app layer |
-| `updateManyAndReturn` (AFTER) | If `deletedAt` changed, filters `previousRows` by actual state transition (only rows that were live get new negatives; only rows that were deleted get appended back). One `reDensifyLive` + one `bulkAssignNegatives` per scope on soft-delete; one `bulkAssignAppend` per scope on restore |
+| `updateManyAndReturn` (AFTER) | If `deletedAt` changed, filters `previousRows` by actual state transition (only rows that were not deleted get new negatives; only rows that were deleted get appended back). One `reDensifyNotDeleted` + one `bulkAssignNegatives` per scope on soft-delete; one `bulkAssignAppend` per scope on restore |
 | `upsert` | Routes to create or update branch based on `previous` |
-| `delete` / `deleteMany` | AFTER-hook re-densifies live survivors per scope via `ROW_NUMBER() OVER (ORDER BY position ASC, id ASC)` — single statement |
+| `delete` / `deleteMany` | AFTER-hook re-densifies not-deleted survivors per scope via `ROW_NUMBER() OVER (ORDER BY position ASC, id ASC)` — single statement |
 
 ### Soft-deleted rows
 
-Soft-deleted items keep a row but get a distinct **negative** position outside the live range, so the live `position > 0 AND deletedAt IS NULL` scope stays dense. Multiple deletes stack as `-1, -2, -3, …`. Restore takes the row back to `MAX(live) + 1`.
+Soft-deleted items keep a row but get a distinct **negative** position outside the not-deleted range, so the not-deleted `position > 0 AND deletedAt IS NULL` scope stays dense. Multiple deletes stack as `-1, -2, -3, …`. Restore takes the row back to `MAX(notDeleted) + 1`.
 
 ### Bulk-friendly by construction
 
-Every bulk hook is O(scopes), not O(rows). Importing a 1000-row CSV of Contacts triggers two queries per (owner, type) scope regardless of batch size. Same for bulk soft-delete, bulk restore, and `deleteMany`.
+Every bulk hook scales with scopes, not rows. Multi-scope `createManyAndReturn` reads all scope `MAX` values in one grouped query per 500 scopes and skips `UPDATE`s for empty or append-only scopes. Bulk soft-delete, bulk restore, and `deleteMany` run per scope regardless of batch size.
 
 ### Cache invalidation
 
@@ -753,11 +826,13 @@ export const ImmutableFieldsOverrides = {
 
 **Important:** When a new inquiry handler needs to update a FK field (e.g. moving a resource between owners), add an `exclude` override here. The silent-strip behavior would otherwise make the `handleApprove` update a no-op with a 200 response, with no error.
 
-Supports dot notation for JSON paths: `'payload.canInvite'` on a `CronJob` locks one key of the JSON column.
-
 `Entitlement` rows are immutable: an update naming `resource`, `actions`, `where`, `lens`, `sourcePath` or either axis is a 422; only `deletedAt` and `sourceDeletedAt` move.
 
 `immutableFieldsForModel(model)` (`apps/api/src/hooks/immutableFields/registry.ts`) is the one list the hook strips: the global fields, the inferred FKs and the overrides, cached per model. Read it there rather than listing a model's fixed columns again. Every false-polymorphic axis field is added to it from `PolymorphismRegistry` (`polymorphismImmutableFields`, `apps/api/src/hooks/falsePolymorphism/toImmutableFields.ts`). On a model with dual polymorphism ids, the axis's FK columns and the materialized ones are also `refuse`d: an update that names one of them is a 422 "`<Model>.<field>` cannot change after create" instead of a silent strip (`fieldsRefusedAfterCreate`).
+
+### Refused once set
+
+A `refuseOnceSet` path may be written while it holds nothing; from then on an update that leaves it with another value, or none, is a 422 "`<Model>.<path>` cannot change once set" (`pathsRefusedOnceSet`). It is for a value that arrives after create and must then stay: `Integration` lists `configuration.url`, because the integration's stored credentials are sent to that URL, so moving it would hand them to a new destination (a different destination is a new integration). The path is a column or a key inside a JSON column. The check runs after the write, in the same transaction, and compares the stored row with the previous row, so it judges what was stored, after every hook that rewrites the value, and not how the update spelled it; its error rolls the write back. The other lists take columns only.
 
 ### Why Strip Instead of Throw?
 
@@ -768,7 +843,7 @@ Immutable fields are **silently stripped** rather than throwing errors because:
 3. **API stability** - Adding immutable fields doesn't break existing clients
 4. **Idempotency** - Sending the same value back is harmless, not an error
 
-If you need strict validation (throw on attempt to change), add the field to the override's `refuse` list (a 422), or use the Rules Registry for a conditional rule.
+If you need strict validation (throw on attempt to change), add the field to the override's `refuse` list (a 422); for a value that arrives after create and must then stay, add its path to `refuseOnceSet`; or use the Rules Registry for a conditional rule.
 
 ---
 
@@ -789,6 +864,14 @@ The mutation lifecycle wraps these Prisma operations:
 | `deleteMany` | ✅ | Fetches `previous[]` automatically |
 
 `createMany`/`updateMany` are disabled because they don't return records, breaking hooks that need `result` (webhooks, cache invalidation).
+
+### Libraries that call createMany or updateMany
+
+Our code calls the `AndReturn` variants (`no-direct-bulk-writes.sh`). A library that writes through a db we hand it, such as BetterAuth's Prisma adapter, calls `createMany`/`updateMany` itself, so it gets `dbAcceptingCreateManyAndUpdateMany` (`packages/db/src/dbAcceptingCreateManyAndUpdateMany.ts`) instead of `db`:
+
+- `createMany` runs as `createManyAndReturn` and `updateMany` as `updateManyAndReturn`, in the open transaction like any `db` write, so every hook runs and sees the rows; the caller gets `{ count }`.
+- Every other operation passes through unchanged, and the plain `db` still blocks both.
+- Each write reads its rows back, and `updateMany` also reads the rows before it. Hand it to libraries whose bulk writes touch a few rows (auth), not to a bulk importer.
 
 ---
 
@@ -827,6 +910,8 @@ await db.txn(async () => {
 
 For `updateManyAndReturn`, rules run **after** the mutation (in the same transaction) because we can't merge `previous` with update data for each record efficiently. If validation fails, the transaction rolls back.
 
+A hook that refuses after the write (`rules:updateManyAndReturn`, `immutableFields:refuseOnceSet`) undoes it only by its error leaving the transaction. Code that catches a write's error inside a `db.txn` and carries on commits the refused write; let the error leave the transaction.
+
 ### Immutable Fields: Strips Unless Refused
 
-By design, immutable field violations are silently fixed, not rejected. Only a field on the model's `refuse` list is rejected (422); to reject another, add it to `refuse` or use a rule.
+By design, immutable field violations are silently fixed, not refused. Only a field on the model's `refuse` list, or a `refuseOnceSet` path that holds a value and the write changes, is refused (422); to refuse another, add it to one of the lists or use a rule.

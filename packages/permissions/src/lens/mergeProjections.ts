@@ -4,9 +4,16 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { type Lens, type LensNarrowing, lensVisit, type Row } from '@inixiative/json-rules';
+import {
+  isEqualValue,
+  type Lens,
+  type LensNarrowing,
+  lensVisit,
+  type Row,
+} from '@inixiative/json-rules';
 import { modelHasId } from '@template/permissions/lens/modelHasId';
-import { cloneDeep, isEqual, isPlainObject, uniq } from 'lodash-es';
+import { uniqMap } from '@template/shared/utils/uniqMap';
+import { cloneDeep, isPlainObject, uniq } from 'es-toolkit';
 
 export type LensProjection<PathKey extends string = string> = {
   path: PathKey;
@@ -122,7 +129,7 @@ const mergeObject = (source: Row, parts: Part[], relationPath: string, label: st
       );
       continue;
     }
-    if (holders.some(({ row }) => !isEqual(row[key], first.row[key])))
+    if (holders.some(({ row }) => !isEqualValue(row[key], first.row[key])))
       throw new Error(`${label}.${key}: projections of one source disagree on its value`);
     merged[key] = cloneDeep(first.row[key]);
   }
@@ -134,7 +141,8 @@ export const mergeProjections = <PathKey extends string>(
   projections: readonly LensProjection<PathKey>[],
 ): MergedProjections<PathKey> => ({
   rows: mergeList(sourceRows, [...projections], '', 'root'),
-  attribution: uniq(
-    projections.filter((projection) => projection.rows.length > 0).map(({ path }) => path),
+  attribution: uniqMap(
+    projections.filter((projection) => projection.rows.length > 0),
+    ({ path }) => path,
   ),
 });

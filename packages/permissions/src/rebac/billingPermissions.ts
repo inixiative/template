@@ -11,7 +11,7 @@ import {
   integrationAdministering,
 } from '@template/permissions/rebac/rebacSchemaRules';
 import type { ActionRule, ResourcePermission } from '@template/permissions/rebac/types';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 const resourceModelEquals = (model: BillingResourceTargetModel): ActionRule => ({
   rule: { field: 'resourceModel', operator: Operator.equals, value: model },

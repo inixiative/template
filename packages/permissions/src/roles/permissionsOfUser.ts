@@ -17,7 +17,7 @@ import {
 import { permissionEntryForOrganizationRole } from '@template/permissions/roles/organization';
 import { permissionEntryForSpaceRole } from '@template/permissions/roles/space';
 import { permissionEntryForOwnUser } from '@template/permissions/roles/user';
-import { partition } from 'lodash-es';
+import { partition } from 'es-toolkit';
 
 type Member = {
   role: Role;
@@ -73,11 +73,11 @@ export const permissionsOfUser = (
   ...members.flatMap((member) =>
     memberPermissions(
       member,
-      'db:organizationUser',
+      'db:OrganizationUser',
       organizationOwnerPermissions(member.organizationId),
     ),
   ),
   ...spaceMembers.flatMap((member) =>
-    memberPermissions(member, 'db:spaceUser', spaceOwnerPermissions(member.spaceId)),
+    memberPermissions(member, 'db:SpaceUser', spaceOwnerPermissions(member.spaceId)),
   ),
 ];

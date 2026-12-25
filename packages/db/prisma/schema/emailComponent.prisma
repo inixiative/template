@@ -35,6 +35,8 @@ model EmailComponent {
   user                 User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
   auditLogs            AuditLog[]
   sourceRuleReferences RuleReference[]   @relation("RuleReferenceSource")
+  sourceEntitlements   Entitlement[]     @relation("EntitlementSource")
+  targetRuleReferences RuleReference[]   @relation("RuleReferenceTarget")
 
   communicationComponentVersions CommunicationComponentVersion[]
 
@@ -45,8 +47,8 @@ model EmailComponent {
   // (keyed on ownerModel) so '(foo,en,default)' and '(foo,en,admin)' coexist
   // while duplicates within either are blocked. Org/Space partials add the
   // tenant FK to allow per-tenant duplicates of the same slug/locale.
-  // The predicates are on tier only, never on deletedAt: a natural key holds exactly one row, live
-  // or tombstoned. Delete tombstones that row and re-saving the key revives it in place with the
+  // The predicates are on tier only, never on deletedAt: a natural key holds exactly one row,
+  // not-deleted or tombstoned. Delete tombstones that row and re-saving the key revives it in place with the
   // same id (saveScopedRow), so a second tombstone for a key cannot exist.
   @@unique([slug, locale, ownerModel], where: raw("\"ownerModel\" = ANY (ARRAY['default'::\"EmailOwnerModel\", 'admin'::\"EmailOwnerModel\"])"), map: "EmailComponent_slug_locale_platform_key")
   @@unique([slug, locale, organizationId], where: raw("\"ownerModel\" = 'Organization'"), map: "EmailComponent_slug_locale_organization_key")
@@ -60,6 +62,7 @@ model EmailComponent {
   // Reverse-lookup: "which components reference this slug?" — used by
   // the save-side cycle validator and future editor "find usages".
   @@index([componentSlugs(ops: ArrayOps)], type: Gin)
+  @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "EmailComponent_slug_trgm_idx")
 }
 
 enum EmailOwnerModel {

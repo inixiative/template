@@ -16,16 +16,17 @@ import {
   type AttributeModelName,
   attributeModelConfig,
 } from '@template/db/lib/attributes/registry';
-import { attributeWriteInspection } from '@template/db/lib/attributes/writing/attributeWriteInspection';
+import { assertNoJsonNull } from '@template/db/lib/attributes/writing/assertNoJsonNull';
+import { validateAttributeWrite } from '@template/db/lib/attributes/writing/validateAttributeWrite';
 import { applyWriteDataOverPreviousRow } from '@template/db/utils/applyWriteDataOverPreviousRow';
 import { isTombstoneOnlyUpdate } from '@template/db/utils/isTombstoneOnlyUpdate';
 import { type ModelName, toAccessor, toModelName } from '@template/db/utils/modelNames';
 import {
   type AttributeFieldDefinition,
-  deduplicateMultiSelect,
-  isStringArray,
+  AttributeValidationError,
+  canonicalList,
 } from '@template/shared/attributes';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 
 type Row = Record<string, unknown>;
 
@@ -33,21 +34,7 @@ const attributeModelNames: ModelName[] = Object.keys(ATTRIBUTE_MODELS).map((acce
   toModelName(accessor),
 );
 
-const extractScalarWhereValue = (where: Row | undefined, field: string): string | undefined => {
-  const raw = where?.[field];
-  if (typeof raw === 'string') return raw;
-  if (raw && typeof raw === 'object' && typeof (raw as Row).equals === 'string') {
-    return (raw as Row).equals as string;
-  }
-  return undefined;
-};
-
-const arraysEqual = (left: readonly string[], right: readonly string[]): boolean =>
-  left.length === right.length && left.every((item, idx) => item === right[idx]);
-
 export type RegisterAttributeValidationHookOptions = {
-  /** Optional custom error factory (e.g. API `makeError({ status: 422, message })`). */
-  makeValidationError?: (message: string) => Error;
   /** Optional definition resolver override (used in unit/DB tests with synthetic definitions). */
   resolveDefinition?: (locator: string) => AttributeFieldDefinition | undefined;
 };
@@ -55,7 +42,7 @@ export type RegisterAttributeValidationHookOptions = {
 /**
  * Registers write-time invariant hooks across every model declared in `ATTRIBUTE_MODELS`:
  * - Enforces at most one populated typed value column (and exact schema match when code-defined)
- * - Deduplicates & canonically sorts `multiSelect` arrays in `valueJson` and normalizes `date` values
+ * - Deduplicates & canonically sorts lists in `valueJsonArray` and normalizes `date` values
  * - Skips re-validation on tombstone-only (`{ deletedAt }`) updates so soft-delete cascades & revives never fail
  */
 export const registerAttributeValidationHook = (
@@ -63,48 +50,63 @@ export const registerAttributeValidationHook = (
 ): void => {
   if (attributeModelNames.length === 0) return;
 
-  const toError = options.makeValidationError ?? ((message: string) => new Error(message));
-  const inspectionOptions = options.resolveDefinition
+  const validationOptions = options.resolveDefinition
     ? { resolveDefinition: options.resolveDefinition }
     : undefined;
 
-  const validateAndNormalizeRow = (model: ModelName, mergedRow: Row, writableData?: Row): void => {
-    const accessor = toAccessor(model) as AttributeModelName;
-    const result = attributeWriteInspection(accessor, mergedRow, inspectionOptions);
-    if (!result.ok) {
-      throw toError(result.errors.join('; '));
-    }
-    if (writableData) {
-      if (result.normalizedValueJson !== undefined && writableData.valueJson !== undefined) {
-        writableData.valueJson = result.normalizedValueJson;
-      }
-      if (result.normalizedValueDate !== undefined && writableData.valueDate !== undefined) {
-        writableData.valueDate = result.normalizedValueDate;
-      }
-    } else if (result.normalizedValueJson !== undefined) {
-      const persisted = mergedRow.valueJson;
-      if (!isStringArray(persisted) || !arraysEqual(persisted, result.normalizedValueJson)) {
-        const config = attributeModelConfig(accessor);
-        throw toError(
-          `${model}: multiSelect valueJson must be deduplicated and canonically sorted (expected ${JSON.stringify(result.normalizedValueJson)}; scope where by '${config.locatorField ?? 'key'}' or pass deduplicateMultiSelect)`,
-        );
-      }
-    }
+  const definitionHeldByRowResource = async (
+    model: ModelName,
+    row: Row,
+  ): Promise<AttributeFieldDefinition | undefined> => {
+    const config = attributeModelConfig(toAccessor(model) as AttributeModelName);
+    if (options.resolveDefinition || !config.fetchDefinitionForRow || !config.locatorField) return;
+    const locator = row[config.locatorField];
+    if (typeof locator !== 'string' || !locator) return;
+    const definition = await config.fetchDefinitionForRow(row);
+    if (definition) return definition;
+    const resourceModel = config.resourceModelField ? row[config.resourceModelField] : undefined;
+    throw new AttributeValidationError([
+      {
+        code: 'attribute_locator_not_held_by_resource',
+        message: `${model} ${config.locatorField} '${locator}' is not defined on this ${String(resourceModel ?? 'resource')}`,
+        path: [config.locatorField],
+      },
+    ]);
   };
 
-  const processCreateData = (data: unknown, model: ModelName): void => {
+  const validateAndNormalizeRow = async (
+    model: ModelName,
+    mergedRow: Row,
+    writableData?: Row,
+  ): Promise<void> => {
+    const accessor = toAccessor(model) as AttributeModelName;
+    const heldDefinition = await definitionHeldByRowResource(model, mergedRow);
+    const { value, normalizedColumn } = validateAttributeWrite(
+      accessor,
+      mergedRow,
+      heldDefinition ? { resolveDefinition: () => heldDefinition } : validationOptions,
+    );
+    if (normalizedColumn && writableData?.[normalizedColumn] !== undefined)
+      writableData[normalizedColumn] = value;
+  };
+
+  const processCreateData = async (data: unknown, model: ModelName): Promise<void> => {
     if (!data || typeof data !== 'object') return;
     for (const row of castArray(data) as Row[]) {
-      validateAndNormalizeRow(model, row, row);
+      await validateAndNormalizeRow(model, row, row);
     }
   };
 
-  const processUpdateData = (data: unknown, model: ModelName, previous?: Row): void => {
+  const processUpdateData = async (
+    data: unknown,
+    model: ModelName,
+    previous?: Row,
+  ): Promise<void> => {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return;
     const writable = data as Row;
     if (isTombstoneOnlyUpdate(writable)) return;
     const merged = applyWriteDataOverPreviousRow(previous, writable, { model });
-    validateAndNormalizeRow(model, merged, writable);
+    await validateAndNormalizeRow(model, merged, writable);
   };
 
   registerDbHook(
@@ -113,7 +115,7 @@ export const registerAttributeValidationHook = (
     HookTiming.before,
     [DbAction.create, DbAction.createManyAndReturn],
     async ({ model, args }) => {
-      processCreateData((args as Row | null)?.data, model);
+      await processCreateData((args as Row | null)?.data, model);
     },
   );
 
@@ -124,7 +126,7 @@ export const registerAttributeValidationHook = (
     [DbAction.update],
     async (hookOptions: HookOptions) => {
       const { model, args, previous } = hookOptions as HookOptions & { action: SingleAction };
-      processUpdateData((args as Row | null)?.data, model, previous as Row | undefined);
+      await processUpdateData((args as Row | null)?.data, model, previous as Row | undefined);
     },
   );
 
@@ -137,9 +139,9 @@ export const registerAttributeValidationHook = (
       const { model, args, previous } = hookOptions as HookOptions & { action: SingleAction };
       const upsertArgs = args as Row | null;
       if (previous) {
-        processUpdateData(upsertArgs?.update, model, previous as Row);
+        await processUpdateData(upsertArgs?.update, model, previous as Row);
       } else {
-        processCreateData(upsertArgs?.create, model);
+        await processCreateData(upsertArgs?.create, model);
       }
     },
   );
@@ -150,25 +152,12 @@ export const registerAttributeValidationHook = (
     HookTiming.before,
     [DbAction.updateManyAndReturn],
     async ({ model, args }) => {
-      const updateArgs = args as Row | null;
-      const data = updateArgs?.data as Row | undefined;
+      const data = (args as Row | null)?.data as Row | undefined;
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
       if (isTombstoneOnlyUpdate(data)) return;
-      if (!isStringArray(data.valueJson)) return;
-
-      const config = attributeModelConfig(model);
-      const resolveDef = options.resolveDefinition ?? config.resolveDefinition;
-      const where = updateArgs?.where as Row | undefined;
-      const locator = config.locatorField
-        ? extractScalarWhereValue(where, config.locatorField)
-        : undefined;
-      const definition = locator && resolveDef ? resolveDef(locator) : undefined;
-      const rowValueType = config.valueTypeField
-        ? (data[config.valueTypeField] ?? extractScalarWhereValue(where, config.valueTypeField))
-        : undefined;
-
-      if (definition?.valueType === 'multiSelect' || rowValueType === 'multiSelect') {
-        data.valueJson = deduplicateMultiSelect(data.valueJson);
+      assertNoJsonNull(toAccessor(model), data);
+      if (Array.isArray(data.valueJsonArray)) {
+        data.valueJsonArray = canonicalList(data.valueJsonArray);
       }
     },
   );
@@ -182,7 +171,7 @@ export const registerAttributeValidationHook = (
       const data = (args as Row | null)?.data;
       if (isTombstoneOnlyUpdate(data)) return;
       for (const record of castArray(result ?? []) as Row[]) {
-        validateAndNormalizeRow(model, record);
+        await validateAndNormalizeRow(model, record);
       }
     },
   );

@@ -32,7 +32,7 @@ export const integrationCreateBodySchema = IntegrationScalarInputSchema.omit({
 });
 
 export const integrationUpdateBodySchema = integrationCreateBodySchema
-  .omit({ entitlements: true })
+  .omit({ entitlements: true, integrationFamilyId: true })
   .extend({
     role: z.nativeEnum(Role).nullable(),
     full: z.boolean(),

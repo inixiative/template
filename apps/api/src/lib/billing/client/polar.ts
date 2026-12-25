@@ -6,7 +6,7 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { BillingAccountStatus, BillingProvider } from '@template/db/generated/client/enums';
-import { chunk } from 'lodash-es';
+import { chunk } from 'es-toolkit';
 import type {
   BillingClient,
   BillingUsageEventInput,
@@ -228,9 +228,9 @@ export const createPolarBillingClient = (config: PolarBillingConfig): BillingCli
 
     const text = await response.text();
     const isJson = response.headers.get('content-type')?.includes('json') ?? false;
-    const parsed = text.length === 0 ? null : isJson ? JSON.parse(text) : text;
+    if (!text) return { status: response.status, data: null as T };
 
-    return { status: response.status, data: parsed as T };
+    return { status: response.status, data: (isJson ? JSON.parse(text) : text) as T };
   };
 
   const throwProviderError = (action: string, status: number, data: unknown): never => {

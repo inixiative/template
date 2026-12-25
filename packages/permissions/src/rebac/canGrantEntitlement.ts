@@ -4,19 +4,21 @@
  * @partOf primitive:authz
  * @uses none
  */
-import { createCanGrantEntitlement, type EntitlementEntry } from '@inixiative/permissions';
-import type { HydratedRecord } from '@template/db';
-import { schemaMap } from '@template/db/schemaMap';
-import type { Permix } from '@template/permissions/client';
-import { rebacSchema } from '@template/permissions/rebac/schema';
-import { tenantPermissionRulesAbove } from '@template/permissions/rebac/tenantPermissionRules';
+import {
+  type EntitlementEntry,
+  makeCanGrantEntitlement,
+  type PermixLike,
+} from '@inixiative/permissions';
+import { schemaMap } from '@template/permissions/rebac/schema';
+import { additionalRulesForHydratedRecord } from '@template/permissions/rebac/storedPermissionRules';
 
-const canGrant = createCanGrantEntitlement(schemaMap, {
-  additionalRules: tenantPermissionRulesAbove,
-});
+const rebacCanGrantEntitlement = makeCanGrantEntitlement(schemaMap);
 
 export const canGrantEntitlement = (
-  permix: Permix,
+  permix: PermixLike,
   entry: EntitlementEntry,
-  placed: HydratedRecord,
-): boolean => canGrant(permix, rebacSchema, entry, placed);
+  pseudoRecord: Record<string, unknown>,
+): boolean => {
+  const additionalRules = additionalRulesForHydratedRecord(schemaMap, entry.resource, pseudoRecord);
+  return rebacCanGrantEntitlement(permix, entry, pseudoRecord, additionalRules);
+};

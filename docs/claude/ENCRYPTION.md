@@ -60,7 +60,7 @@ encryption/
 - **Auto-discovery** — iterates registry automatically
 - **Type-safe** — `encryptField<M, K>()` generics
 - **Idempotent** — version precondition prevents races
-- **Observable** — BullBoard monitoring
+- **Observable** — progress in the job's log
 
 ---
 
@@ -109,6 +109,15 @@ export const ENCRYPTED_MODELS = {
       },
     },
   } satisfies EncryptedModelConfig<'jwks'>,
+  twoFactor: {
+    model: 'twoFactor',
+    keys: {
+      totpSecret: {
+        envPrefix: 'TWO_FACTOR_SECRET',
+        buildAAD: (r: Pick<TwoFactor, 'id' | 'userId'>) => `twoFactor:${r.id}:${r.userId}`,
+      },
+    },
+  } satisfies EncryptedModelConfig<'twoFactor'>,
 } as const;
 ```
 
@@ -212,7 +221,7 @@ const decrypted = await decryptField(
 3. **Job processes in parallel**:
    - Uses `runAllWithConcurrencyLimit()` with db concurrency limits
    - Idempotent updates (version in where clause)
-   - Logs progress to BullBoard
+   - Logs progress to the job's log
 
 4. **Verify completion**:
    ```sql
@@ -307,7 +316,7 @@ Env schema validates:
 
 ### Validation Rules
 
-For each model → key in the registry it compares the env version with the versions in the database and returns `{ valid, errors }` (it doesn't throw):
+For each model → key in the registry it compares the env version with the versions in the database and throws one error listing every problem it finds:
 
 - Missing `{PREFIX}_ENCRYPTION_VERSION` / `_KEY_CURRENT`, or a non-integer version
 - Version > 1 without `_KEY_PREVIOUS`; current and previous keys identical
@@ -318,7 +327,7 @@ For each model → key in the registry it compares the env version with the vers
 
 ### Wiring It (not built)
 
-The intended shape is a pre-deploy step that runs `validateEncryptionVersions` against the target database and fails the deploy when `valid` is false — part of the deploy pipeline that doesn't exist yet ([CICD.md](CICD.md)).
+The intended shape is a pre-deploy step that runs `validateEncryptionVersions` against the target database and fails the deploy when it throws — part of the deploy pipeline that doesn't exist yet ([CICD.md](CICD.md)).
 
 ---
 
@@ -443,7 +452,7 @@ const results = await runAllWithConcurrencyLimit(allRotations, minimumConcurrenc
 
 4. ✅ Run `validateEncryptionVersions` against the target database by hand (no pipeline runs it yet)
 
-5. ✅ Deploy and monitor BullBoard for job completion
+5. ✅ Deploy and watch the rotation job's log for completion
 
 6. ✅ Verify rotation: All records should be on new version
 

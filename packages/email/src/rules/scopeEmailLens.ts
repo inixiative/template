@@ -27,12 +27,11 @@ export type EmailLensOwner = {
 
 type Owner = NonNullable<EmailLensOwner>;
 
-const senderOrganizationId = (sender: Owner): string | null | undefined =>
-  sender.ownerModel === 'Organization'
-    ? sender.ownerId
-    : sender.ownerModel === 'Space'
-      ? sender.organizationId
-      : null;
+const senderOrganizationId = (sender: Owner): string | null | undefined => {
+  if (sender.ownerModel === 'Organization') return sender.ownerId;
+  if (sender.ownerModel === 'Space') return sender.organizationId;
+  return null;
+};
 
 export const emailLensBindings = (
   owner: EmailLensOwner,
@@ -49,14 +48,10 @@ export const emailLensBindings = (
 export const emailScopeFor = (
   owner: EmailLensOwner,
   sender: EmailLensOwner,
-): NarrowingDefaults['models'] =>
-  owner
-    ? sender
-      ? TENANT_EMAIL_SCOPE
-      : OWNER_EMAIL_SCOPE
-    : sender
-      ? PLATFORM_OWNER_EMAIL_SCOPE
-      : PLATFORM_EMAIL_SCOPE;
+): NarrowingDefaults['models'] => {
+  if (owner) return sender ? TENANT_EMAIL_SCOPE : OWNER_EMAIL_SCOPE;
+  return sender ? PLATFORM_OWNER_EMAIL_SCOPE : PLATFORM_EMAIL_SCOPE;
+};
 
 export const scopeEmailLens = (
   input: EmailLensInput,

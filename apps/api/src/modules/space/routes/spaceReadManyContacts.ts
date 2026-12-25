@@ -7,7 +7,6 @@
 import { ContactScalarSchema } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { contactPicks } from '#/modules/contact/schemas/contactPicks';
 import { Modules } from '#/modules/modules';
 
@@ -21,5 +20,5 @@ export const spaceReadManyContactsRoute = readRoute({
     root: { picks: contactPicks },
   },
   responseSchema: ContactScalarSchema,
-  middleware: [validateSubmodelPermission('read')],
+  submodelPermission: 'read',
 });

@@ -19,5 +19,6 @@ export const spaceCreateInquiryRoute = createRoute({
   bodySchema: inquiryCreateBodySchema,
   responseSchema: inquiryResponseSchema,
   sanitizeKeys: inquiryCreateServerOwnedKeys,
+  permission: 'manage',
   tags: [OpenApiTags.space, OpenApiTags.inquiry],
 });

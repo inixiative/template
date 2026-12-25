@@ -1,12 +1,27 @@
 export {
+  type ActorGrant,
+  type ActorRequirement,
+  type EntitlementCandidate,
   entitlementProblem,
-  placeEntitlement,
-  placeUnder,
+  pseudoRecordsBelowAnchor,
+  pseudoRecordsOfEntitlement,
+  relationDelegationResources,
+  resourceDelegationActions,
   validateActionRule,
 } from '@inixiative/permissions';
-export { schemaMap } from '@template/db/schemaMap';
+export { admittedActors, makeAdmittedActors } from './admittedActors';
+export {
+  type AdmittedRecordsCallOptions,
+  admittedRecords,
+  makeAdmittedRecords,
+} from './admittedRecords';
 export { canGrantEntitlement } from './canGrantEntitlement';
-export { check } from './check';
+export { check, makeCheck } from './check';
 export { entitlementInputSchema, entitlementInputsSchema } from './entitlementInputSchema';
-export { rebacSchema } from './schema';
-export type { ActionRule } from './types';
+export { schemaMap } from './schema';
+export type {
+  ActionRule,
+  AdditionalRules,
+  AdmittedActors,
+  AdmittedRecordsOptions,
+} from './types';

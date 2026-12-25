@@ -8,7 +8,7 @@ import { z } from '@hono/zod-openapi';
 import { BillingAccountScalarSchema } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
 import { BillingAccountSharing, BillingProvider } from '@template/db/generated/client/enums';
-import { omit } from 'lodash-es';
+import { omit } from 'es-toolkit';
 
 export const BILLING_ACCOUNT_IMMUTABLE_FIELDS = [
   'id',

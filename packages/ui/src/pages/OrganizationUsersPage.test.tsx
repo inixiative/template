@@ -2,141 +2,91 @@
  * @atlas
  * @kind test
  * @partOf primitive:ui
- * @uses none
+ * @uses primitive:sdk
  */
-import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRouter,
-  RouterProvider,
-} from '@tanstack/react-router';
-import type { Role } from '@template/db/generated/client/enums';
-import { buildUser } from '@template/db/test';
+import { expect, it } from 'bun:test';
+import type { OrganizationReadManyUsersResponse } from '@template/sdk';
 import { OrganizationUsersPage } from '@template/ui/pages/OrganizationUsersPage';
-import { useAppStore } from '@template/ui/store';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
+import { type PageRun, withPage } from '@template/ui/test/withPage';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
-const initialState = useAppStore.getState();
-const organizationId = '01a17900-0000-7000-8000-000000000001';
-const memberRowId = '01a17900-0000-7000-8000-000000000002';
-
-let deleted: string[];
-let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
-let client: QueryClient;
-
-const signInAs = async (role: Role) => {
-  const { entity } = await buildUser();
-  const me = {
-    ...entity.__serialize(),
-    organizationUsers: [{ id: 'mine', organizationId, userId: entity.id, role }],
-    organizations: [],
-    spaceUsers: [],
-    spaces: [],
-  } as unknown as Parameters<
-    ReturnType<typeof useAppStore.getState>['permissions']['installPermissionsForUser']
-  >[0];
-  useAppStore.getState().permissions.clear();
-  await useAppStore.getState().permissions.installPermissionsForUser(me);
+type Member = OrganizationReadManyUsersResponse['data'][number];
+const setup = async (role: Member['organizationUser']['role'] = 'owner') => {
+  const actor = await buildActorInOrganization(role);
+  const mallory = await actor.buildOrganizationMember('Mallory Member');
+  const rows = [mallory];
+  const withOrganizationUsersPage = (run: PageRun, remove?: () => Response | Promise<Response>) =>
+    withPage(
+      <OrganizationUsersPage organizationId={actor.organizationId} />,
+      {
+        actor,
+        path: `/users/members?org=${actor.organizationId}`,
+        routes: {
+          ...(remove && {
+            [`DELETE /api/v1/organizationUser/${mallory.organizationUser.id}`]: remove,
+          }),
+          [`GET /api/v1/organization/${actor.organizationId}/users`]: () =>
+            jsonResponse<OrganizationReadManyUsersResponse>(paginatedBody(rows, { pageSize: 10 })),
+        },
+      },
+      run,
+    );
+  return { mallory, withOrganizationUsersPage };
 };
 
-beforeEach(async () => {
-  deleted = [];
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { entity: member } = await buildUser({ name: 'Mallory Member' });
-  const intercept = async (input: RequestInfo | URL) => {
-    const request = input as Request;
-    const path = new URL(request.url).pathname;
-    if (request.method === 'GET' && path === `/api/v1/organization/${organizationId}/users`)
-      return Response.json({
-        data: [
-          {
-            ...member.__serialize(),
-            organizationUser: {
-              id: memberRowId,
-              organizationId,
-              userId: member.id,
-              role: 'member',
-            },
-          },
-        ],
-        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
-      });
-    if (request.method === 'DELETE' && path.startsWith('/api/v1/organizationUser/')) {
-      deleted.push(path.split('/').pop() as string);
-      return new Response(null, { status: 204 });
-    }
-    return Response.json({ message: 'Unexpected request' }, { status: 400 });
-  };
-  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(intercept, { preconnect: fetch.preconnect }),
+it('removes a member by membership ID and drops the row before the server answers', async () => {
+  const { withOrganizationUsersPage } = await setup();
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  let removed = false;
+  await withOrganizationUsersPage(
+    async () => {
+      const row = await screen.findByRole('row', { name: /Mallory Member/ });
+      fireEvent.click(within(row).getByRole('button', { name: 'Remove member' }));
+      await waitFor(() => expect(screen.queryByText('Mallory Member')).toBeNull());
+      await waitFor(() => expect(removed).toBe(true));
+      resolve(new Response(null, { status: 204 }));
+    },
+    () => {
+      removed = true;
+      return promise;
+    },
   );
 });
 
-afterEach(() => {
-  cleanup();
-  fetchSpy.mockRestore();
-  useAppStore.setState(initialState);
-  client.clear();
-});
-
-const renderPage = () =>
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider
-        router={createRouter({
-          routeTree: createRootRoute({
-            component: () => <OrganizationUsersPage organizationId={organizationId} />,
-          }),
-          history: createMemoryHistory({ initialEntries: ['/users/members'] }),
-        })}
-      />
-    </QueryClientProvider>,
-  );
-
-describe('OrganizationUsersPage: removing a member', () => {
-  it('an owner of the organization removes the member row', async () => {
-    await signInAs('owner');
-    renderPage();
-    await screen.findByText('Mallory Member');
-    fireEvent.click(screen.getByLabelText('Remove member'));
-    await waitFor(() => expect(deleted).toEqual([memberRowId]));
-  });
-
-  it('a viewer is not offered removal', async () => {
-    await signInAs('viewer');
-    renderPage();
-    await screen.findByText('Mallory Member');
-    expect(screen.queryByLabelText('Remove member')).toBeNull();
+it('shows when a member joined the organization, not when their account was made', async () => {
+  const { mallory, withOrganizationUsersPage } = await setup();
+  mallory.createdAt = '2024-04-10T12:00:00.000Z';
+  mallory.organizationUser.createdAt = '2026-04-10T12:00:00.000Z';
+  await withOrganizationUsersPage(async () => {
+    const row = await screen.findByRole('row', { name: /Mallory Member/ });
+    expect(row.textContent).toContain('2026');
+    expect(row.textContent).not.toContain('2024');
   });
 });
 
-describe('OrganizationUsersPage: inviting a member', () => {
-  const offeredRoles = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: /Invite member/ }));
-    const select = (await screen.findByLabelText('Role')) as HTMLSelectElement;
-    return Array.from(select.options).map((option) => option.value);
-  };
-
-  it('an owner invites with every role', async () => {
-    await signInAs('owner');
-    renderPage();
-    await screen.findByText('Mallory Member');
-    expect(await offeredRoles()).toEqual(['owner', 'admin', 'member', 'viewer']);
+for (const [role, expected] of [
+  ['owner', ['owner', 'admin', 'member', 'viewer']],
+  ['admin', ['member', 'viewer']],
+  ['member', []],
+  ['viewer', []],
+] as const) {
+  it(`uses the hydrated ${role} permissions to offer member actions`, async () => {
+    const { withOrganizationUsersPage } = await setup(role);
+    await withOrganizationUsersPage(async () => {
+      await screen.findByText('Mallory Member');
+      if (role === 'viewer') expect(screen.queryByLabelText('Remove member')).toBeNull();
+      const button = screen.queryByRole('button', { name: /Invite member/ });
+      if (!expected.length) {
+        expect(button).toBeNull();
+        return;
+      }
+      if (!button) throw new Error('Missing invitation action');
+      fireEvent.click(button);
+      const select = (await screen.findByLabelText('Role')) as HTMLSelectElement;
+      expect(Array.from(select.options, (option) => option.value)).toEqual([...expected]);
+    });
   });
-
-  it('an admin invites with the low roles only', async () => {
-    await signInAs('admin');
-    renderPage();
-    await screen.findByText('Mallory Member');
-    expect(await offeredRoles()).toEqual(['member', 'viewer']);
-  });
-
-  it('a member is not offered the invite', async () => {
-    await signInAs('member');
-    renderPage();
-    await screen.findByText('Mallory Member');
-    expect(screen.queryByRole('button', { name: /Invite member/ })).toBeNull();
-  });
-});
+}

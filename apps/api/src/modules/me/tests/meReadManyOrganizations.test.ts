@@ -36,61 +36,21 @@ describe('GET /me/organizations', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('returns empty array when user has no organizations', async () => {
-    const response = await fetch(get('/api/v1/me/organizations'));
-    const { data, pagination } = await parseSuccessBody<ReadManyOrgsResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data).toEqual([]);
-    expect(pagination!.total).toBe(0);
-  });
-
-  it('returns user organizations with member info', async () => {
-    const { entity: org } = await createOrganization();
-    await createOrganizationUser(
-      { role: Role.admin },
-      {
-        user,
-        organization: org,
-      },
-    );
-
-    const response = await fetch(get('/api/v1/me/organizations'));
-    const { data } = await parseSuccessBody<ReadManyOrgsResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.length).toBeGreaterThanOrEqual(1);
-    const orgWithMembership = data.find((m) => m.id === org.id);
-    expect(orgWithMembership).toBeDefined();
-    expect(orgWithMembership!.organizationUser.role).toBe('admin');
-    expect(orgWithMembership!.name).toBe(org.name);
-  });
-
-  it('returns multiple organizations', async () => {
+  it('returns every organization of the user, each with their member row', async () => {
     const { entity: org1 } = await createOrganization({ name: 'Org One' });
     const { entity: org2 } = await createOrganization({ name: 'Org Two' });
-
-    await createOrganizationUser({ role: Role.owner }, { user, organization: org1 });
+    await createOrganizationUser({ role: Role.admin }, { user, organization: org1 });
     await createOrganizationUser({ role: Role.member }, { user, organization: org2 });
 
     const response = await fetch(get('/api/v1/me/organizations'));
     const { data, pagination } = await parseSuccessBody<ReadManyOrgsResponse>(response);
 
     expect(response.status).toBe(200);
-    expect(data.length).toBeGreaterThanOrEqual(2);
-    expect(pagination!.total).toBeGreaterThanOrEqual(2);
-  });
-
-  it('hides a soft-deleted organization (injected live scope — no hand-written deletedAt in the controller)', async () => {
-    const { entity: org } = await createOrganization({ name: 'Soft Deleted Org' });
-    await createOrganizationUser({ role: Role.member }, { user, organization: org });
-    await db.organization.update({ where: { id: org.id }, data: { deletedAt: new Date() } });
-
-    const response = await fetch(get('/api/v1/me/organizations'));
-    const { data } = await parseSuccessBody<ReadManyOrgsResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.find((m) => m.id === org.id)).toBeUndefined();
+    expect(pagination!.total).toBe(2);
+    expect(data.map(({ name, organizationUser }) => [name, organizationUser.role]).sort()).toEqual([
+      ['Org One', 'admin'],
+      ['Org Two', 'member'],
+    ]);
   });
 
   it('hides a soft-deleted member row from the relation include', async () => {

@@ -7,7 +7,7 @@
 import { z } from '@hono/zod-openapi';
 import type { LensNarrowing } from '@inixiative/json-rules';
 import { orderablePaths } from '@template/db/lens';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 
 // orderBy scoped to the lens's orderable fields: an enum of `<field>:asc|desc`
 // (single or array). orderablePaths already excludes to-many + Json/Bytes.

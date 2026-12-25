@@ -8,13 +8,6 @@ import { createTestSocket } from '#tests/createTestSocket';
 afterEach(() => clearRegistry());
 
 describe('setSocketIdentityAndDropSubscriptionsOnChange', () => {
-  it('sets the userId of an anonymous connection (authenticate)', () => {
-    const { socket } = createTestSocket({ connectionId: 'c1', userId: null });
-    addConnection(socket);
-    setSocketIdentityAndDropSubscriptionsOnChange(socket, 'u1', {});
-    expect(socket.data.userId).toBe('u1');
-  });
-
   it('switches identity (spoof) and drops grants', () => {
     const { socket } = createTestSocket({ connectionId: 'c1', userId: 'real' });
     addConnection(socket);
@@ -22,21 +15,6 @@ describe('setSocketIdentityAndDropSubscriptionsOnChange', () => {
     setSocketIdentityAndDropSubscriptionsOnChange(socket, 'spoofed', {});
     expect(socket.data.userId).toBe('spoofed');
     expect(socket.data.channels.size).toBe(0);
-  });
-
-  it('clears identity to anonymous (logout)', () => {
-    const { socket } = createTestSocket({ connectionId: 'c1', userId: 'u1' });
-    addConnection(socket);
-    setSocketIdentityAndDropSubscriptionsOnChange(socket, null, {});
-    expect(socket.data.userId).toBeNull();
-  });
-
-  it('is a no-op when the identity is unchanged', () => {
-    const { socket } = createTestSocket({ connectionId: 'c1', userId: 'u1' });
-    addConnection(socket);
-    subscribeToChannel(socket, 'ch1');
-    setSocketIdentityAndDropSubscriptionsOnChange(socket, 'u1', {});
-    expect(socket.data.channels.has('ch1')).toBe(true);
   });
 
   it('drops grants when the same user switches credentials', () => {

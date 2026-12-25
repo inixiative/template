@@ -68,6 +68,13 @@ type Screen =
   | { kind: 'redis' }
   | { kind: 'email' };
 
+const frontendAppKeyOf = (screen: Screen): 'web' | 'admin' | 'superadmin' | null => {
+  if (screen.kind === 'app-web') return 'web';
+  if (screen.kind === 'app-admin') return 'admin';
+  if (screen.kind === 'app-superadmin') return 'superadmin';
+  return null;
+};
+
 const formatLabel = <T extends string>(opt: ProviderOption<T>) => {
   const tag = opt.implemented ? '' : ' (coming soon)';
   return opt.note ? `${opt.label}${tag} — ${opt.note}` : `${opt.label}${tag}`;
@@ -262,14 +269,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onComplete, onCancel
 
   // Frontend app toggles — web/admin/superadmin can each be turned off
   // independently. Disabled apps are skipped by Vercel/CF Pages setup.
-  const appKey =
-    screen.kind === 'app-web'
-      ? 'web'
-      : screen.kind === 'app-admin'
-        ? 'admin'
-        : screen.kind === 'app-superadmin'
-          ? 'superadmin'
-          : null;
+  const appKey = frontendAppKeyOf(screen);
   if (appKey) {
     return (
       <Box flexDirection="column" padding={1}>

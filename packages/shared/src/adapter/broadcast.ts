@@ -5,11 +5,13 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { throwIfFailures } from '@template/shared/utils/throwIfFailures';
+
 export type BroadcastRegistry<A> = {
   register: (name: string, adapter: A) => void;
   unregister: (name: string) => void;
   get: (name: string) => A;
-  resolveOrThrow: (name: string | undefined, fallback: string) => A;
+  resolve: (name: string | undefined, fallback: string) => A;
   broadcast: <R>(fn: (adapter: A) => Promise<R>) => Promise<R[]>;
   has: (name: string) => boolean;
   names: () => string[];
@@ -29,7 +31,7 @@ export const makeBroadcastRegistry = <A>(): BroadcastRegistry<A> => {
       if (!adapter) throw new Error(`Adapter not found: ${name}`);
       return adapter;
     },
-    resolveOrThrow: (name, fallback) => {
+    resolve: (name, fallback) => {
       const adapter = name !== undefined ? map.get(name) : undefined;
       if (adapter) return adapter;
       const defaultAdapter = map.get(fallback);
@@ -44,10 +46,7 @@ export const makeBroadcastRegistry = <A>(): BroadcastRegistry<A> => {
         if (result.status === 'fulfilled') values.push(result.value);
         else errors.push(result.reason);
       }
-      if (errors.length === 1)
-        throw errors[0] instanceof Error ? errors[0] : new Error(String(errors[0]));
-      if (errors.length > 1)
-        throw new AggregateError(errors, `${errors.length} broadcast adapter failures`);
+      throwIfFailures('broadcast adapter failed', errors);
       return values;
     },
     has: (name) => map.has(name),

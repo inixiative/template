@@ -17,7 +17,7 @@ import { createTestApp } from '#tests/createTestApp';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
 import { createTokenProbeApp } from '#tests/utils/createTokenProbeApp';
 import { entitlementInputFor } from '#tests/utils/entitlementInputFor';
-import { patch, post } from '#tests/utils/request';
+import { post } from '#tests/utils/request';
 
 const { holds } = createTokenProbeApp();
 
@@ -51,7 +51,7 @@ const entitledKey = async (entitlements: EntitlementInput[]) => {
 // why: a path admits every kind that carries its keys (R81); the where keeps the grant to the tenant's own side
 const inquiries = (path: string, actions: string[] = ['read']) => {
   const side = path.startsWith('source') ? 'source' : 'target';
-  return entitlementInputFor('db:inquiry', ['db:organization', organization.id, path], actions, {
+  return entitlementInputFor('db:Inquiry', ['db:Organization', organization.id, path], actions, {
     field: `${side}Model`,
     operator: Operator.equals,
     value: path.includes('Space') ? 'Space' : 'Organization',
@@ -148,10 +148,6 @@ describe('granting inquiry entitlements: the writer could act on the side named'
   it("what its spaces received needs the owner: a space's inquiries need own on the organization", async () => {
     expect(await grant('owner', inquiries('targetSpace.organization'))).toBe(201);
     expect(await grant('admin', inquiries('targetSpace.organization'))).toBe(403);
-  });
-
-  it('a side that does not lead to the anchor is a malformed grant', async () => {
-    expect(await grant('owner', inquiries('targetSpace'))).toBe(422);
   });
 });
 

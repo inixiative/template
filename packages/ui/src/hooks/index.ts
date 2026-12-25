@@ -1,9 +1,9 @@
 export {
-  type EmailRuleSurface,
   type EmailScopeFrame,
+  type EmailTemplateLens,
   type EmailVariableRow,
-  emailRuleSurfaceQueryKey,
-  useEmailRuleSurface,
+  emailLensQueryKey,
+  useEmailLens,
   useEmailVariableScope,
 } from './email';
 export { type StartedFlow, useActiveFlow, useStartFlow } from './flow';
@@ -36,6 +36,7 @@ export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';
 export { type DebouncedCallback, useDebounce, useDebouncedCallback } from './useDebounce';
 export { useDocumentTitleAndDescription } from './useDocumentTitleAndDescription';
+export { useHasTenantMembership } from './useHasTenantMembership';
 export {
   type InfiniteDataResult,
   type UseInfiniteDataOptions,
@@ -54,11 +55,23 @@ export {
   useListSearchFilterAndOrderState,
 } from './useListSearchFilterAndOrderState';
 export { useMediaQuery } from './useMediaQuery';
-export { createOptimisticListTarget, useOptimisticMutation } from './useOptimisticMutation';
+export {
+  createOptimisticListTarget,
+  OPTIMISTIC_LIST_ITEM_ID,
+  useOptimisticMutation,
+} from './useOptimisticMutation';
 export {
   type OrganizationContactsStream,
   useOrganizationContactsStream,
 } from './useOrganizationContactsStream';
+export {
+  type OwnerIntegrationFamily,
+  useOwnerIntegrationFamilies,
+} from './useOwnerIntegrationFamilies';
+export {
+  type OwnerIntegration,
+  useOwnerIntegrations,
+} from './useOwnerIntegrations';
 export {
   type PaginatedData,
   type UsePaginatedDataOptions,
@@ -67,7 +80,6 @@ export {
 export { useRegisterNavigation } from './useRegisterNavigation';
 export { useScrollState } from './useScrollState';
 export { useSectionHash, useSectionOpen } from './useSectionHash';
-export { useSetDocumentLanguageFromBrowser } from './useSetDocumentLanguageFromBrowser';
 export { useSyncTenantContextWithUrlAndAuthorizeRoute } from './useSyncTenantContextWithUrlAndAuthorizeRoute';
 export { useThemePersistence } from './useThemePersistence';
 export { useValidateUniqueness } from './useValidateUniqueness';

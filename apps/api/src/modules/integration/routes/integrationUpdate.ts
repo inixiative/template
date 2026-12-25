@@ -4,8 +4,7 @@
  * @partOf feature:integrations
  * @uses primitive:routeTemplates, primitive:authz
  */
-import { permissionsBodyRefinement, updateRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
+import { updateRoute } from '#/lib/routeTemplates';
 import {
   INTEGRATION_IMMUTABLE_FIELDS,
   integrationReadResponseSchema,
@@ -15,8 +14,7 @@ import { Modules } from '#/modules/modules';
 
 export const integrationUpdateRoute = updateRoute({
   model: Modules.integration,
-  middleware: [validatePermission('manage')],
-  bodyRefinement: permissionsBodyRefinement,
+  permission: 'manage',
   bodySchema: integrationUpdateBodySchema,
   sanitizeKeys: INTEGRATION_IMMUTABLE_FIELDS,
   responseSchema: integrationReadResponseSchema,

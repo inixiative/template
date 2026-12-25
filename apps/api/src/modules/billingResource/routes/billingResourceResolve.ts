@@ -14,6 +14,7 @@ import { Modules } from '#/modules/modules';
 export const billingResourceResolveRoute = readRoute({
   model: Modules.billingResource,
   action: 'resolve',
+  selfAuthorized: 'billingResourceResolve',
   skipId: true,
   query: billingResourceResolveQuerySchema,
   responseSchema: billingResourceResolveResponseSchema,

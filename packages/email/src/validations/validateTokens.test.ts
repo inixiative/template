@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import type { FieldMap } from '@inixiative/field-map';
 import { createLens } from '@inixiative/json-rules';
-import { tokenGuardedByExistsCheck } from '@template/email/render/tokenGuardedByExistsCheck';
+import { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';
 import { type EmailLens, OPAQUE_SLOT, systemFieldsSlotLens } from '@template/email/rules/emailLens';
-import { validateTokens } from '@template/email/validations/validateTokens';
+import { tokenIssues } from '@template/email/validations/validateTokens';
 
 const map: FieldMap = {
   models: {
@@ -32,10 +32,9 @@ const lens: EmailLens = {
   system: systemFieldsSlotLens(),
 };
 
-const messages = (content: string) =>
-  validateTokens(content, { lens }).map((issue) => issue.message);
+const messages = (content: string) => tokenIssues(content, { lens }).map((issue) => issue.message);
 
-describe('validateTokens — what the lens can decide is decided at save', () => {
+describe('tokenIssues — what the lens can decide is decided at save', () => {
   it('accepts a required path and a system token', () => {
     expect(messages('Hi {{recipient.name}} from {{sender.name}} on {{system.now}}')).toEqual([]);
   });
@@ -55,7 +54,7 @@ describe('validateTokens — what the lens can decide is decided at save', () =>
 
   it('refuses an optional path that is not guarded, and accepts the guarded form', () => {
     expect(messages('{{recipient.phone}}')[0]).toContain('may be empty');
-    expect(messages(tokenGuardedByExistsCheck('recipient.phone', 'no phone'))).toEqual([]);
+    expect(messages(tokenGuardedByPresenceCheck('recipient.phone', 'no phone'))).toEqual([]);
     expect(messages('{{recipient.account.plan}}')[0]).toContain('may be empty');
     expect(
       messages(
@@ -92,7 +91,7 @@ describe('validateTokens — what the lens can decide is decided at save', () =>
 
   it('data is Json: every path beneath it is optional and needs a guard', () => {
     expect(messages('{{data.code}}')[0]).toContain('may be empty');
-    expect(messages(tokenGuardedByExistsCheck('data.code'))).toEqual([]);
+    expect(messages(tokenGuardedByPresenceCheck('data.code'))).toEqual([]);
   });
 
   it('lists are iterated, not addressed; loop bindings resolve through the lens', () => {
@@ -107,13 +106,13 @@ describe('validateTokens — what the lens can decide is decided at save', () =>
 
   it('without a lens only the grammar is decided', () => {
     expect(
-      validateTokens('{{recipient.anything}} {{Nope}}').map((issue) => issue.message)[0],
+      tokenIssues('{{recipient.anything}} {{Nope}}').map((issue) => issue.message)[0],
     ).toContain('is not a token or block');
-    expect(validateTokens('{{recipient.anything}}')).toEqual([]);
+    expect(tokenIssues('{{recipient.anything}}')).toEqual([]);
   });
 });
 
-describe('validateTokens — guards the review found gameable', () => {
+describe('tokenIssues — guards the review found gameable', () => {
   it('a guard on the Json root does not cover a path beneath it', () => {
     expect(
       messages('{{#if rule={"field":"data","operator":"exists"}}}{{data.anything}}{{/if}}')[0],
@@ -126,9 +125,114 @@ describe('validateTokens — guards the review found gameable', () => {
 
   it('a subject cannot iterate', () => {
     expect(
-      validateTokens('{{#each recipient.tags as=t}}{{t}}{{/each}}', { lens, isSubject: true }).map(
+      tokenIssues('{{#each recipient.tags as=t}}{{t}}{{/each}}', { lens, isSubject: true }).map(
         (issue) => issue.message,
       )[0],
     ).toContain('not allowed in the subject');
+  });
+});
+
+describe('tokenIssues — {{datetime}}', () => {
+  it('accepts now, system.now, ISO string literals, date expressions, and rolling offsets', () => {
+    expect(
+      messages(
+        [
+          '{{datetime now format="MMM d, yyyy" tz=America/New_York}}',
+          '{{datetime system.now format="MMM d, yyyy" tz=America/New_York}}',
+          '{{datetime "2026-12-01T15:00:00Z" tz=America/New_York format="MMM d"}}',
+          '{{datetime {"ahead":{"weeks":1}} format="MMMM d" tz=America/New_York}}',
+          '{{datetime {"next":"week"} format="EEEE, MMM d"}}',
+          '{{datetime {"start":{"next":"week"}} offset={"ahead":{"days":2}}}}',
+          '{{datetime now offset={"ago":{"hours":3}} format="HH:mm"}}',
+        ].join(' '),
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses unquoted non-token words, protected tokens, and empty formats', () => {
+    for (const format of ['MMM d on h:mm a', 'foo', 'DD', '']) {
+      expect(messages(`{{datetime data.at format="${format}"}}`)).toContain(
+        `{{datetime}} has an invalid format: ${format}`,
+      );
+    }
+  });
+
+  it('refuses invalid date literals, date expressions, offsets, and bindings', () => {
+    expect(messages('{{datetime "not-a-date"}}')).toEqual([
+      '{{datetime}} has an invalid date literal: not-a-date',
+    ]);
+    expect(messages('{{datetime {"value":123}}}')).toEqual([
+      '{{datetime}} has an invalid date expression',
+    ]);
+    expect(messages('{{datetime {"ahead":{"days":-1}}}}')[0]).toContain(
+      'has an invalid date expression',
+    );
+    expect(messages('{{datetime now offset={"next":"week"}}}')[0]).toContain(
+      'has an invalid offset',
+    );
+    expect(messages('{{datetime now offset={"value":5}}}')).toEqual([
+      '{{datetime}} has an invalid offset: must be a rolling ahead or ago offset',
+    ]);
+    expect(messages('{{datetime {"ahead":{"days":{"bind":"n"}}}}}')).toContain(
+      '{{datetime}} does not support bindings',
+    );
+  });
+
+  it('checks { path } magnitudes inside date expressions and offsets against the lens', () => {
+    expect(messages('{{datetime {"ahead":{"days":{"path":"recipient.missing"}}}}}')[0]).toContain(
+      'is not provided',
+    );
+    expect(
+      messages('{{datetime now offset={"ahead":{"days":{"path":"data.days"}}}}}')[0],
+    ).toContain('may be empty');
+    expect(
+      messages(
+        '{{#if rule={"field":"data.days","operator":"exists"}}}{{datetime now offset={"ahead":{"days":{"path":"data.days"}}}}}{{/if}}',
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses loop index bindings as datetime targets and refuses prototype keys at save', () => {
+    expect(messages('{{#each recipient.contacts as=c index=i}}{{datetime i}}{{/each}}')).toEqual([
+      'names a loop index, which is a number, not a date',
+    ]);
+    expect(
+      messages(
+        '{{#each recipient.contacts as=c index=i}}{{datetime now offset={"ahead":{"days":{"path":"i"}}}}}{{/each}}',
+      ),
+    ).toEqual([]);
+    expect(tokenIssues('{{datetime data.__proto__}}').map((issue) => issue.message)).toEqual([
+      'addresses a prototype key',
+    ]);
+  });
+
+  it('refuses missing targets, unknown or duplicate attributes, and unterminated tokens', () => {
+    expect(messages('{{datetime }}')).toEqual(['{{datetime}} is missing a target']);
+    expect(messages('{{datetime now bogus=1}}')).toEqual([
+      '{{datetime}} has unknown bogus= attribute',
+    ]);
+    expect(messages('{{datetime now tz=UTC tz=America/New_York}}')).toEqual([
+      '{{datetime}} has duplicate tz= attribute',
+    ]);
+    expect(messages('{{datetime now format="yyyy"')[0]).toContain(
+      'is not a token or block the engine understands',
+    );
+  });
+
+  it('ignores mustache syntax inside a quoted format literal', () => {
+    expect(messages('{{datetime now format="\'{{notAToken}}\'"}}')).toEqual([]);
+  });
+
+  it('reports every problem with one token', () => {
+    expect(messages('{{datetime nope.at format="hello" tz=Mars/Olympus}}')).toEqual([
+      '{{datetime}} has an invalid format: hello',
+      '{{datetime}} has an unknown time zone: Mars/Olympus',
+      expect.stringContaining('names no scope root'),
+    ]);
+  });
+
+  it('checks the path the way a plain token is checked', () => {
+    expect(messages('{{datetime recipient.missing}}')[0]).toContain('is not provided');
+    expect(messages('{{datetime nope.at}}')[0]).toContain('names no scope root');
   });
 });

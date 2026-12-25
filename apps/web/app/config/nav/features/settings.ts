@@ -5,7 +5,7 @@
  * @uses none
  */
 import type { NavItem } from '@template/ui/components';
-import { permissionCheckTargetForTenantContext } from '@template/ui/lib';
+import { ownsContextOrganization, permissionCheckTargetForTenantContext } from '@template/ui/lib';
 
 export const settingsItem: NavItem = {
   label: 'Settings',
@@ -18,6 +18,13 @@ export const settingsItem: NavItem = {
       label: 'Profile',
       path: '/profile',
       icon: 'lucide:user',
+      access: (permissions, context) =>
+        permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+    },
+    {
+      label: 'Settings',
+      path: '/settings',
+      icon: 'lucide:sliders-horizontal',
       access: (permissions, context) =>
         permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
     },
@@ -41,14 +48,31 @@ export const settingsItem: NavItem = {
       icon: 'lucide:plug',
       access: (permissions, context) =>
         permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+      items: [
+        {
+          label: 'Families',
+          path: '/families',
+          icon: 'lucide:network',
+          access: (permissions, context) =>
+            permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+          items: [
+            {
+              label: 'Integration family',
+              path: '/:id',
+              alias: true,
+              access: (permissions, context) =>
+                permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
+            },
+          ],
+        },
+      ],
     },
     {
       label: 'Auth Providers',
       path: '/authProviders',
       icon: 'lucide:shield-check',
-      access: (permissions, context) =>
-        !!context.organization &&
-        permissions.check(...permissionCheckTargetForTenantContext(context), 'own'),
+      alias: true,
+      access: ownsContextOrganization,
     },
     {
       label: 'Update',
@@ -63,15 +87,7 @@ export const settingsItem: NavItem = {
       path: '/transfer',
       icon: 'lucide:arrow-right-left',
       access: (permissions, context) =>
-        !!context.space &&
-        !!context.organization &&
-        permissions.check(
-          ...permissionCheckTargetForTenantContext({
-            type: 'organization',
-            organization: context.organization,
-          }),
-          'own',
-        ),
+        !!context.space && ownsContextOrganization(permissions, context),
     },
   ],
 };

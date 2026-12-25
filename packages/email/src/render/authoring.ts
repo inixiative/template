@@ -32,6 +32,7 @@ export {
   serializeNodesToMjml,
 } from '@template/email/render/decompose';
 export { canNestMjml, MJML_CHILD_TAGS } from '@template/email/render/mjmlNesting';
+export { mjmlPreviewText } from '@template/email/render/mjmlPreviewText';
 export type { ComponentNode, Node, SlotNode, TextNode } from '@template/email/render/nodes';
 export { parseBlocks } from '@template/email/render/parseBlocks';
 export {
@@ -47,4 +48,4 @@ export {
   type SystemToken,
   type SystemTokenName,
 } from '@template/email/render/systemTokens';
-export { tokenGuardedByExistsCheck } from '@template/email/render/tokenGuardedByExistsCheck';
+export { tokenGuardedByPresenceCheck } from '@template/email/render/tokenGuardedByPresenceCheck';

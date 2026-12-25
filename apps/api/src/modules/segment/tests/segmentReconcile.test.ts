@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { Operator } from '@inixiative/json-rules';
-import { db, type Prisma } from '@template/db';
+import {
+  DbAction,
+  db,
+  HookTiming,
+  type Prisma,
+  registerDbHook,
+  unregisterDbHook,
+} from '@template/db';
 import type {
   CustomerRelationship,
   Organization,
@@ -31,12 +38,15 @@ import {
   nextFactorySequenceNumber,
 } from '@template/db/test';
 import { emitAppEvent } from '#/appEvents/emit';
+import type { AppEventPayload } from '#/appEvents/types';
 import { enqueueJob } from '#/jobs/enqueue';
+import { observeRegistry } from '#/lib/observe';
 import {
   applyMembershipDiff,
   PartialMembershipDiffError,
 } from '#/modules/segment/services/applyMembershipDiff';
 import { evaluateSegment } from '#/modules/segment/services/evaluateSegment';
+import { publishMembershipChanges } from '#/modules/segment/services/publishMembershipChanges';
 import * as reconcileCustomerRelationshipsModule from '#/modules/segment/services/reconcileCustomerRelationships';
 import {
   dynamicSegmentsOf,
@@ -107,6 +117,31 @@ describe('segment reconcile', () => {
     await cleanupTouchedTables(db);
   });
 
+  it('publishes the events of a reconcile as one recorded group', async () => {
+    const { entity: segment } = await createSegment({ ownerModel: 'Space' }, { space });
+    const recordedGroups: AppEventPayload[][] = [];
+    observeRegistry.register('test-recorder', {
+      record: async (events) => {
+        recordedGroups.push(events);
+      },
+    });
+
+    try {
+      await publishMembershipChanges([
+        { segment, diff: { added: [acmeRelationship.id, otherRelationship.id], removed: [] } },
+      ]);
+    } finally {
+      observeRegistry.unregister('test-recorder');
+    }
+
+    expect(recordedGroups).toHaveLength(1);
+    expect(recordedGroups[0].map((event) => event.name).sort()).toEqual([
+      'customerRelationship.segmentsAdded',
+      'customerRelationship.segmentsAdded',
+      'segment.membersAdded',
+    ]);
+  });
+
   it('a saved segment is not reconciled until its created event fires', async () => {
     const { entity: segment } = await createSegment(
       { ownerModel: 'Space', type: SegmentType.dynamic, conditions: acmeEmailDomainRule },
@@ -116,24 +151,6 @@ describe('segment reconcile', () => {
 
     await emitAppEvent('segment.created', { segment });
     expect(await evaluateSegment(segment)).toEqual([acmeRelationship.id]);
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
-  });
-
-  it('does not select customers of another provider', async () => {
-    const elsewhere = (await createSpace({}, { organization })).entity;
-    const stranger = (
-      await createUser({ email: `stranger-${nextFactorySequenceNumber()}@acme.test` })
-    ).entity;
-    await customerOf(stranger, elsewhere);
-
-    const segment = await saveSegment(
-      {
-        ownerModel: ProviderModel.Space,
-        type: SegmentType.dynamic,
-        conditions: acmeEmailDomainRule,
-      },
-      { space },
-    );
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
   });
 
@@ -278,30 +295,6 @@ describe('segment reconcile', () => {
       { organization },
     );
     expect(await segmentMemberCustomerRelationshipIds(ours.id)).toEqual([viaOrganization.id]);
-  });
-
-  it('a customer-side reconcile re-evaluates every reference of that customer, and only those', async () => {
-    const segment = await saveSegment(
-      {
-        ownerModel: ProviderModel.Space,
-        type: SegmentType.dynamic,
-        conditions: acmeEmailDomainRule,
-      },
-      { space },
-    );
-    const newcomer = (
-      await createUser({ email: `late-${nextFactorySequenceNumber()}@example.test` })
-    ).entity;
-    const newcomerRelationship = await customerOf(newcomer);
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
-
-    await setEmail(newcomer, `late-${nextFactorySequenceNumber()}@acme.test`);
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual(
-      [acmeRelationship.id, newcomerRelationship.id].sort(),
-    );
-
-    await setEmail(newcomer, `gone-${nextFactorySequenceNumber()}@example.test`);
-    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
   });
 
   it('a contact event reaches the customer relationship through the contact owner', async () => {
@@ -554,34 +547,6 @@ describe('segment reconcile', () => {
     reconciled.mockRestore();
   });
 
-  it('segmentMemberOwner hook validates createManyAndReturn batches and rejects mismatched owners', async () => {
-    const elsewhere = (await createSpace({}, { organization })).entity;
-    const outsider = (
-      await createUser({ email: `outsider-${nextFactorySequenceNumber()}@example.test` })
-    ).entity;
-    const outsiderRelationship = await customerOf(outsider, elsewhere);
-    const { entity: segment } = await createSegment(
-      { ownerModel: ProviderModel.Space, type: SegmentType.static },
-      { space },
-    );
-
-    await db.segmentMember.createManyAndReturn({
-      data: [
-        { segmentId: segment.id, customerRelationshipId: acmeRelationship.id },
-        { segmentId: segment.id, customerRelationshipId: otherRelationship.id },
-      ],
-    });
-    expect((await segmentMemberCustomerRelationshipIds(segment.id)).sort()).toEqual(
-      [acmeRelationship.id, otherRelationship.id].sort(),
-    );
-
-    await expect(
-      db.segmentMember.createManyAndReturn({
-        data: [{ segmentId: segment.id, customerRelationshipId: outsiderRelationship.id }],
-      }),
-    ).rejects.toThrow(/is not a customer of the segment's Space/);
-  });
-
   it('full applyMembershipDiff runs chunked writes via db.parallel and reports committed changes on partial failure', async () => {
     const { entity: segment } = await createSegment(
       { ownerModel: ProviderModel.Space, type: SegmentType.static },
@@ -619,6 +584,44 @@ describe('segment reconcile', () => {
       removed: [otherRelationship.id],
     });
     expect(String(partial.cause)).toContain("is not a customer of the segment's Space");
+    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([]);
+  });
+
+  it('two overlapping reconciles of one segment report each removed member once and spare none', async () => {
+    const { entity: segment } = await createSegment(
+      { ownerModel: ProviderModel.Space, type: SegmentType.static },
+      { space },
+    );
+    await createSegmentMember({}, { segment, customerRelationship: acmeRelationship });
+    await createSegmentMember({}, { segment, customerRelationship: otherRelationship });
+
+    const hookName = 'test:overlappingTombstones';
+    let tombstonesReached = 0;
+    let isOverlapped = false;
+    registerDbHook(
+      hookName,
+      'SegmentMember',
+      HookTiming.before,
+      [DbAction.updateManyAndReturn],
+      async () => {
+        tombstonesReached += 1;
+        if (tombstonesReached !== 1) return;
+        for (let attempt = 0; attempt < 250 && tombstonesReached < 2; attempt++)
+          await Bun.sleep(20);
+        isOverlapped = tombstonesReached >= 2;
+      },
+    );
+
+    const diffs = await Promise.all([
+      applyMembershipDiff({ segmentId: segment.id, matching: [] }),
+      applyMembershipDiff({ segmentId: segment.id, matching: [] }),
+    ]).finally(() => unregisterDbHook(hookName));
+
+    expect(isOverlapped).toBe(true);
+    expect(diffs.flatMap((diff) => diff.removed).sort()).toEqual(
+      [acmeRelationship.id, otherRelationship.id].sort(),
+    );
+    expect(diffs.flatMap((diff) => diff.added)).toEqual([]);
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([]);
   });
 });

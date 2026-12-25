@@ -10,13 +10,11 @@ describe('lensFromOperation', () => {
     expect(fields.status.kind).toBe('enum');
   });
 
-  it('two endpoints sharing a response component share the lens vocabulary', () => {
+  it('sent and received inquiries share the InquiryItem lens across endpoints', () => {
     const received = lensFromOperation('meReceivedManyInquiries');
-    const alsoReceived = lensFromOperation('organizationReceivedManyInquiries');
-    expect(alsoReceived.model).toBe(received.model);
-    const sent = lensFromOperation('meSentManyInquiries');
-    expect(sent.model).toBe('InquiryItem');
-    expect(sent.model).not.toBe(received.model);
+    expect(lensFromOperation('organizationReceivedManyInquiries').model).toBe(received.model);
+    expect(lensFromOperation('meSentManyInquiries').model).toBe(received.model);
+    expect(lensFromOperation('meReadManyOrganizations').model).not.toBe(received.model);
   });
 
   it('unwraps a single-resource read (non-array data envelope)', () => {

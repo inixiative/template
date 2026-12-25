@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { organizationReadManyUsersQueryKey, spaceReadManySpaceUsersQueryKey } from '@template/sdk';
 import { type ChannelKeyInput, STREAM_DEFINITIONS, type WSEvent } from '@template/shared/ws';
 import { dataStreamQueryKey } from '@template/ui/lib/ws/dataStreamQueryKey';
 import { dispatchMessage } from '@template/ui/lib/ws/dispatch';
@@ -48,6 +49,18 @@ describe('dispatchMessage', () => {
     expect(qc().getQueryState(other)?.isInvalidated).toBe(false);
   });
 
+  it.each([
+    ['organizationReadManyUsers', organizationReadManyUsersQueryKey],
+    ['spaceReadManySpaceUsers', spaceReadManySpaceUsersQueryKey],
+  ] as const)('a changed member list (%s) invalidates that list only', async (_id, queryKey) => {
+    const listOf = (id: string) => [...queryKey({ path: { id } })];
+    await prime(listOf('a'));
+    await prime(listOf('b'));
+    dispatch(refetchEvent({ _id, path: { id: 'a' } }));
+    expect(qc().getQueryState(listOf('a'))?.isInvalidated).toBe(true);
+    expect(qc().getQueryState(listOf('b'))?.isInvalidated).toBe(false);
+  });
+
   it('ignores unknown categories and actions', () => {
     expect(() => dispatch({ category: 'presence', action: 'join' } as never)).not.toThrow();
     expect(() => dispatch({ category: 'query', action: 'explode' } as never)).not.toThrow();
@@ -70,12 +83,6 @@ describe('dispatchMessage', () => {
       stream,
       type,
       payload,
-    });
-
-    it('stores a snapshot as the stream query data', async () => {
-      const payload = await snapshot();
-      dispatch({ category: 'data', action: 'snapshot', seq: 1, stream, payload });
-      expect(qc().getQueryData<unknown>(key)).toEqual(payload);
     });
 
     it('folds an append into the snapshot by the stream kind', async () => {

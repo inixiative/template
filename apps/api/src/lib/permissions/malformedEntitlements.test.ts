@@ -36,13 +36,13 @@ afterEach(async () => {
 });
 
 const broken = () =>
-  entitlementInputFor('db:integration', ['db:organization', organization.id], ['read']);
+  entitlementInputFor('db:Integration', ['db:Organization', organization.id], ['read']);
 const organizationReadEntitlement = () =>
-  entitlementInputFor('db:organization', ['db:organization', organization.id], ['read']);
+  entitlementInputFor('db:Organization', ['db:Organization', organization.id], ['read']);
 const manageItsIntegrations = (): EntitlementInput => ({
   ...entitlementInputFor(
-    'db:integration',
-    ['db:organization', organization.id, 'organization'],
+    'db:Integration',
+    ['db:Organization', organization.id, 'organization'],
     ['manage'],
   ),
   where: { field: 'ownerModel', operator: 'equals', value: 'Organization' },
@@ -172,6 +172,8 @@ describe('the API refuses a malformed entitlement; a broken row stored by hand i
       }),
     );
     expect(response.status).toBe(422);
+    const stored = await db.integration.findMany({ where: { organizationId: organization.id } });
+    expect(stored.map(({ id }) => id)).toEqual([integration.id]);
   });
 
   it('adding to an integration that stores a broken entry adds the good one beside it; rows are never rewritten', async () => {

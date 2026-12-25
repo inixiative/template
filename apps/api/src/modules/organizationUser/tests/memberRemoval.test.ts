@@ -35,7 +35,7 @@ const asOwner = () =>
   }).fetch;
 
 const rowOf = (id: string) =>
-  db.organizationUser.findFirst({ where: { id, deletedAt: { not: null } } });
+  db.withDeleted(() => db.organizationUser.findUnique({ where: { id } }));
 
 beforeEach(async () => {
   const { entity: member, context } = await createOrganizationUser({ role: 'owner' });
@@ -65,9 +65,9 @@ describe('removing a member tombstones the row, and what it held goes with it', 
 
     const tombstoned = await rowOf(member.id);
     expect(tombstoned?.deletedAt).toBeInstanceOf(Date);
-    const gone = await db.integration.findFirst({
-      where: { id: integration.id, deletedAt: { not: null } },
-    });
+    const gone = await db.withDeleted(() =>
+      db.integration.findUnique({ where: { id: integration.id } }),
+    );
     expect(gone?.deletedAt?.getTime()).toBe(tombstoned!.deletedAt!.getTime());
     expect(await db.token.findFirst({ where: { id: token.id } })).toBeNull();
   });
@@ -85,15 +85,15 @@ describe('removing a member tombstones the row, and what it held goes with it', 
 
     expect((await asOwner()(del(`/api/v1/spaceUser/${spaceMember.id}`))).status).toBe(204);
 
-    const tombstoned = await db.spaceUser.findFirst({
-      where: { id: spaceMember.id, deletedAt: { not: null } },
-    });
+    const tombstoned = await db.withDeleted(() =>
+      db.spaceUser.findUnique({ where: { id: spaceMember.id } }),
+    );
     expect(tombstoned?.deletedAt).toBeInstanceOf(Date);
   });
 });
 
 describe('inviting a removed member back revives their row', () => {
-  it('the same row comes back live with the role of the new invite, and its integrations with it', async () => {
+  it('the same row comes back not deleted with the role of the new invite, and its integrations with it', async () => {
     const { entity: member, context } = await createOrganizationUser(
       { role: 'admin' },
       { organization },
@@ -126,10 +126,12 @@ describe('inviting a removed member back revives their row', () => {
     );
     expect(response.status).toBe(200);
 
-    const live = await db.organizationUser.findMany({
+    const notDeleted = await db.organizationUser.findMany({
       where: { organizationId: organization.id, userId: context.user.id },
     });
-    expect(live.map(({ id, role }) => ({ id, role }))).toEqual([{ id: member.id, role: 'member' }]);
+    expect(notDeleted.map(({ id, role }) => ({ id, role }))).toEqual([
+      { id: member.id, role: 'member' },
+    ]);
     expect(
       (await db.integration.findUnique({ where: { id: integration.id } }))?.deletedAt,
     ).toBeNull();

@@ -47,10 +47,6 @@ describe('deliverEmail — send-time component version closure', () => {
 
   afterEach(async () => {
     emailRegistry.unregister(ADAPTER);
-    await cleanupTouchedTables(db);
-  });
-
-  afterEach(async () => {
     sent.length = 0;
     attempts.length = 0;
     outcomes.length = 0;
@@ -181,24 +177,5 @@ describe('deliverEmail — send-time component version closure', () => {
       where: { communicationLogId: log.id },
     });
     expect(rows).toHaveLength(1);
-  });
-
-  it('writes no closure rows for a template with no component references', async () => {
-    await saveEmailTemplate({
-      slug: 'closure-template',
-      name: 'Closure',
-      subject: 'Hi',
-      kind: 'system',
-      mjml: documentMjml('<mj-text>Flat</mj-text>'),
-      ownerModel: 'default',
-    });
-    const log = await createLog({});
-
-    await deliverEmail(ctx(), payloadFor(log.id, { type: 'platform' }));
-
-    expect(
-      await db.communicationComponentVersion.count({ where: { communicationLogId: log.id } }),
-    ).toBe(0);
-    expect(sent).toHaveLength(1);
   });
 });

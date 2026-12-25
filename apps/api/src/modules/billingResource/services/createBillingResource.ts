@@ -8,7 +8,7 @@ import { db, type HydratedRecord, hydrate } from '@template/db';
 import type { BillingAccount, BillingResource } from '@template/db/generated/client/client';
 import type { BillingResourceTargetModel } from '@template/db/generated/client/enums';
 import { polymorphicAxis } from '@template/db/registries/falsePolymorphism';
-import { check, rebacSchema } from '@template/permissions/rebac';
+import { check } from '@template/permissions/rebac';
 import type { Context } from 'hono';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
@@ -47,17 +47,7 @@ export const createBillingResourceRecord = async (
   input: CreateBillingResourceInput,
 ): Promise<BillingResource> => {
   const targetWhere = targetWhereFromInput(input);
-  const pseudo = await hydrate('billingResource', {
-    id: '',
-    billingAccountId: input.billingAccountId,
-    ...targetWhere,
-  } as unknown as HydratedRecord);
-
   const permix = c.get('permix');
-  if (!check(permix, rebacSchema, 'billingResource', pseudo, 'create')) {
-    throw makeError({ status: 403, message: 'Access denied' });
-  }
-
   const lockId = Object.values(targetWhere).join(':');
   return withOwnerLock({ ownerModel: 'BillingResource', ownerId: lockId }, 'billing', () =>
     db.txn(async () => {
@@ -70,14 +60,14 @@ export const createBillingResourceRecord = async (
 
       if (input.replaceExisting !== false) {
         const existing = await db.billingResource.findFirst({
-          where: { ...targetWhere, deletedAt: null },
+          where: { ...targetWhere },
         });
         if (existing) {
           const hydratedExisting = await hydrate(
             'billingResource',
             existing as unknown as HydratedRecord,
           );
-          if (!check(permix, rebacSchema, 'billingResource', hydratedExisting, 'delete')) {
+          if (!check(permix, 'billingResource', hydratedExisting, 'delete')) {
             throw makeError({ status: 403, message: 'Access denied' });
           }
           await db.billingResource.update({

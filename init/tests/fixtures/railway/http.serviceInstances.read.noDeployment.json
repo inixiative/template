@@ -1,0 +1,21 @@
+{
+  "version": "http",
+  "status": 200,
+  "body": {
+    "data": {
+      "serviceInstance": {
+        "latestDeployment": null,
+        "domains": {
+          "serviceDomains": [
+            {
+              "domain": "template-prod-api.up.railway.app"
+            }
+          ]
+        },
+        "source": {
+          "repo": "inixiative/template"
+        }
+      }
+    }
+  }
+}

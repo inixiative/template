@@ -14,12 +14,20 @@ import {
 } from '@template/ui/components/primitives/DropdownMenu';
 import { cn } from '@template/ui/lib/utils';
 import { useAppStore } from '@template/ui/store';
+import type { TenantContext } from '@template/ui/store/types/tenant';
 import { useState } from 'react';
 
 export type TenantContextSelectorProps = {
   onManageOrganizations?: () => void;
   locked?: boolean;
   className?: string;
+};
+
+const tenantContextLabel = (current: TenantContext) => {
+  if (current.type === 'organization') return current.organization?.name ?? 'Organization';
+  if (current.type === 'space') return current.space?.name ?? 'Space';
+  if (current.type === 'user') return 'Personal';
+  return 'Public';
 };
 
 export const TenantContextSelector = ({
@@ -45,14 +53,7 @@ export const TenantContextSelector = ({
   );
 
   // Generate label from context
-  const currentLabel =
-    current.type === 'organization'
-      ? (current.organization?.name ?? 'Organization')
-      : current.type === 'space'
-        ? (current.space?.name ?? 'Space')
-        : current.type === 'user'
-          ? 'Personal'
-          : 'Public';
+  const currentLabel = tenantContextLabel(current);
 
   const toggleOrg = (orgId: string) => {
     setExpandedOrgId(expandedOrgId === orgId ? null : orgId);

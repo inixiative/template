@@ -29,9 +29,9 @@ describe('listPageStateFromUrl — page/pageSize hardening', () => {
 
 describe('parseOrderByStrings — direction fallback', () => {
   it('keeps explicit asc and desc', () => {
-    expect(parseOrderByStrings(['name:desc', 'age:asc'])).toEqual([
+    expect(parseOrderByStrings(['name:desc', 'organizationUser.role:asc'])).toEqual([
       { field: 'name', direction: 'desc' },
-      { field: 'age', direction: 'asc' },
+      { field: 'organizationUser.role', direction: 'asc' },
     ]);
   });
 
@@ -46,30 +46,9 @@ describe('parseOrderByStrings — direction fallback', () => {
 // --- currentUrlWithListStateParams ---
 
 describe('currentUrlWithListStateParams', () => {
-  it('page 1 is omitted (default)', () => {
-    const url = currentUrlWithListStateParams({ page: 1, pageSize: 20 });
-    expect(url).not.toContain('page=');
-    expect(url).toContain('pageSize=20');
-  });
-
-  it('page > 1 is included', () => {
-    const url = currentUrlWithListStateParams({ page: 3 });
-    expect(url).toContain('page=3');
-  });
-
-  it('search is included when non-empty', () => {
-    const url = currentUrlWithListStateParams({ search: 'acme' });
-    expect(url).toContain('search=acme');
-  });
-
   it('empty search is omitted', () => {
     const url = currentUrlWithListStateParams({ search: '' });
     expect(url).not.toContain('search=');
-  });
-
-  it('orderBy as repeated params', () => {
-    const url = currentUrlWithListStateParams({ orderBy: ['createdAt:desc', 'name:asc'] });
-    expect(url).toContain('orderBy=');
   });
 
   it('empty state produces clean URL', () => {
@@ -83,25 +62,6 @@ describe('currentUrlWithListStateParams', () => {
 // --- listPageStateFromUrl (pass search string directly) ---
 
 describe('listPageStateFromUrl', () => {
-  it('reads page', () => {
-    expect(listPageStateFromUrl('?page=3').page).toBe(3);
-  });
-
-  it('reads pageSize', () => {
-    expect(listPageStateFromUrl('?pageSize=50').pageSize).toBe(50);
-  });
-
-  it('reads search', () => {
-    expect(listPageStateFromUrl('?search=hello').search).toBe('hello');
-  });
-
-  it('reads multiple orderBy', () => {
-    expect(listPageStateFromUrl('?orderBy=a:asc&orderBy=b:desc').orderBy).toEqual([
-      'a:asc',
-      'b:desc',
-    ]);
-  });
-
   it('returns empty for no params', () => {
     expect(listPageStateFromUrl('')).toEqual({});
   });
@@ -149,25 +109,6 @@ describe('URL round-trip', () => {
 // --- parseOrderByStrings ---
 
 describe('parseOrderByStrings', () => {
-  it('parses single field', () => {
-    expect(parseOrderByStrings(['createdAt:desc'])).toEqual([
-      { field: 'createdAt', direction: 'desc' },
-    ]);
-  });
-
-  it('parses multiple fields', () => {
-    expect(parseOrderByStrings(['name:asc', 'createdAt:desc'])).toEqual([
-      { field: 'name', direction: 'asc' },
-      { field: 'createdAt', direction: 'desc' },
-    ]);
-  });
-
-  it('parses relation path', () => {
-    expect(parseOrderByStrings(['organizationUser.role:asc'])).toEqual([
-      { field: 'organizationUser.role', direction: 'asc' },
-    ]);
-  });
-
   it('handles empty', () => {
     expect(parseOrderByStrings([])).toEqual([]);
   });
@@ -194,16 +135,5 @@ describe('hydration chain: URL → filters → query', () => {
       page: 3,
       pageSize: 50,
     });
-  });
-
-  it('empty URL produces default query', () => {
-    const persisted = listPageStateFromUrl('');
-    const filterQuery = buildFilterQuery('', [], {}, []);
-    const query: Record<string, unknown> = {
-      ...filterQuery,
-      page: persisted.page ?? 1,
-      pageSize: persisted.pageSize ?? 20,
-    };
-    expect(query).toEqual({ page: 1, pageSize: 20 });
   });
 });

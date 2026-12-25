@@ -11,6 +11,7 @@ import { Modules } from '#/modules/modules';
 export const billingAccountInfoRoute = readRoute({
   model: Modules.billingAccount,
   action: 'info',
+  public: true,
   skipId: true,
   responseSchema: billingAccountInfoResponseSchema,
   description: 'Returns default billing provider and provider capabilities.',

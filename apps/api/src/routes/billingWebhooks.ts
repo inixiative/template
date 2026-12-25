@@ -13,7 +13,7 @@ import {
   BillingWebhookEventStatus,
 } from '@template/db/generated/client/enums';
 import { bodyLimit } from 'hono/body-limit';
-import { billingClientForProviderOrThrow, billingRegistry } from '#/lib/billing';
+import { billingClientForProvider, billingRegistry } from '#/lib/billing';
 import { makeError } from '#/lib/errors';
 import { rateLimit } from '#/middleware/rateLimit/rateLimit';
 import { globalRateLimitKey, ipRateLimitKey } from '#/middleware/rateLimit/rateLimitKeys';
@@ -102,7 +102,7 @@ billingWebhooksRouter.post('/:provider', async (c) => {
     throw makeError({ status: 404, message: `Unknown billing provider: ${providerParam}` });
   }
   const provider = providerParam as BillingProvider;
-  const client = billingClientForProviderOrThrow(provider);
+  const client = billingClientForProvider(provider);
   const rawBody = await c.req.text();
 
   const normalized = await client.parseWebhook({
@@ -134,7 +134,6 @@ billingWebhooksRouter.post('/:provider', async (c) => {
     const account = await db.billingAccount.findFirst({
       where: {
         provider,
-        deletedAt: null,
         OR: [
           ...(normalized.accountId ? [{ id: normalized.accountId }] : []),
           { externalCustomerId: normalized.externalCustomerId },

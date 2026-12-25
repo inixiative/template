@@ -4,30 +4,47 @@
  * @partOf primitive:ui
  * @uses none
  */
-import {
-  type ChangePasswordInput,
-  changePassword as changePasswordFn,
-} from '@template/ui/lib/auth/changePassword';
+import type { QueryClient } from '@tanstack/react-query';
+import type { TwoFactorAction } from '@template/shared/auth/twoFactor';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
+import { isSessionRefusedError } from '@template/ui/lib/auth/isSessionRefusedError';
+import { requestPasswordReset } from '@template/ui/lib/auth/requestPasswordReset';
+import { resetPassword } from '@template/ui/lib/auth/resetPassword';
 import { signIn as signInFn } from '@template/ui/lib/auth/signIn';
+import { signInWithOneTimeToken } from '@template/ui/lib/auth/signInWithOneTimeToken';
 import { signUp as signUpFn } from '@template/ui/lib/auth/signUp';
 import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
+import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import { clearToken, fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import type { AuthMethod } from '@template/ui/lib/auth/types';
+import { emailVerificationCallbackURL } from '@template/ui/lib/routeRedirect';
 import type { AppStore } from '@template/ui/store/types';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 import { createAuthClient } from 'better-auth/client';
+import { oneTimeTokenClient } from 'better-auth/client/plugins';
 import type { StateCreator } from 'zustand';
 
-export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, get) => {
-  const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-  const client = createAuthClient({ baseURL });
+const clearAuthenticatedQueries = (queryClient: QueryClient | null): void => {
+  queryClient?.removeQueries({ predicate: (query) => query.meta?.public !== true });
+};
 
-  // After any auth change, sync the websocket identity. The server re-validates
-  // the token; the socket queues the send if it isn't open yet.
+export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, get) => {
+  const client = createAuthClient({
+    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    plugins: [oneTimeTokenClient()],
+    fetchOptions: { customFetchImpl: (input, init) => fetch(input, init) },
+  });
+
   const syncWsAuth = () => {
+    if (get().auth.twoFactorAction) return;
     const token = fetchStoredTokenAndClearIfExpired();
-    if (token) get().websocket.authenticate(token);
+    if (!token) return;
+    const spoofUserEmail = get().auth.spoofUserEmail;
+    if (spoofUserEmail) {
+      get().websocket.spoof(token, spoofUserEmail);
+    } else {
+      get().websocket.authenticate(token);
+    }
   };
 
   const clearLocalAuth = () => {
@@ -43,11 +60,13 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         spaceUsers: null,
         spoofUserEmail: null,
         spoofingUserEmail: null,
+        twoFactorAction: null,
         isAuthenticated: false,
       },
     }));
     get().permissions.clear();
     get().tenant.switchToPublicContext();
+    clearAuthenticatedQueries(get().queryClient);
   };
 
   return {
@@ -61,6 +80,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
       strategy: { type: 'login' },
       spoofUserEmail: null,
       spoofingUserEmail: null,
+      twoFactorAction: null,
       isAuthenticated: false,
       isEmbedded: false,
       isInitialized: false,
@@ -68,47 +88,79 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
       initialize: async () => {
         if (get().auth.isInitialized) return;
 
-        try {
-          if (fetchStoredTokenAndClearIfExpired()) {
+        if (fetchStoredTokenAndClearIfExpired()) {
+          try {
             await fetchAndHydrateMe(set, get);
             syncWsAuth();
+          } catch (error) {
+            if (!isSessionRefusedError(error)) throw error;
+            await get().auth.logout();
           }
-        } catch (error) {
-          await get().auth.logout();
-          throw error;
-        } finally {
-          set((state: AppStore) => ({ auth: { ...state.auth, isInitialized: true } }));
         }
+        set((state: AppStore) => ({ auth: { ...state.auth, isInitialized: true } }));
       },
 
       refreshMe: async () => {
-        await fetchAndHydrateMe(set, get);
+        const previousUserId = get().auth.user?.id ?? null;
+        const user = await fetchAndHydrateMe(set, get);
+        if (previousUserId && previousUserId !== user.id) {
+          clearAuthenticatedQueries(get().queryClient);
+        }
         syncWsAuth();
       },
 
       signIn: async (method: AuthMethod) => {
-        await signInFn(method);
-        if (method.type !== 'oauth') {
-          await fetchAndHydrateMe(set, get);
-          syncWsAuth();
-        }
-      },
-
-      signUp: async (method: AuthMethod) => {
-        const result = await signUpFn(method);
-        if (result.status === 'verification-pending') clearLocalAuth();
+        const result = await signInFn(client, method);
         if (result.status === 'authenticated') {
+          clearAuthenticatedQueries(get().queryClient);
           await fetchAndHydrateMe(set, get);
           syncWsAuth();
         }
         return result;
       },
 
-      changePassword: async (input: ChangePasswordInput) => {
-        const handoff = await changePasswordFn(input);
-        if (get().auth.spoofUserEmail || !handoff.token) return;
-        storeJwtHandoff(handoff);
+      completeOAuthSignIn: async (oneTimeToken: string) => {
+        await signInWithOneTimeToken(client, oneTimeToken);
+        clearAuthenticatedQueries(get().queryClient);
+        await fetchAndHydrateMe(set, get);
         syncWsAuth();
+      },
+
+      sendVerificationEmail: async (email) => {
+        const { error } = await client.sendVerificationEmail({
+          email,
+          callbackURL: emailVerificationCallbackURL(),
+        });
+        if (error) throwBetterAuthError(error);
+      },
+
+      requestPasswordReset: (email: string) => requestPasswordReset(client, email),
+
+      resetPassword: (input) => resetPassword(client, input),
+
+      applyUpgradedJwt: (jwt, clearTwoFactorAction = true) => {
+        if (!jwt) return;
+        storeJwtHandoff(jwt);
+        if (clearTwoFactorAction) {
+          set((state: AppStore) => ({ auth: { ...state.auth, twoFactorAction: null } }));
+        }
+        syncWsAuth();
+      },
+
+      setTwoFactorAction: (action: TwoFactorAction | null) => {
+        set((state: AppStore) => ({ auth: { ...state.auth, twoFactorAction: action } }));
+        if (action === null) syncWsAuth();
+      },
+
+      signUp: async (method: AuthMethod) => {
+        const result = await signUpFn(client, method);
+        if (result.status === 'verification-pending') clearLocalAuth();
+        if (result.status === 'authenticated') {
+          clearAuthenticatedQueries(get().queryClient);
+          await fetchAndHydrateMe(set, get);
+          syncWsAuth();
+        }
+        return result;
       },
 
       setStrategy: (strategy) =>
@@ -121,6 +173,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         })),
 
       setSpoof: async (email: string | null) => {
+        clearAuthenticatedQueries(get().queryClient);
         set((state: AppStore) => ({ auth: { ...state.auth, spoofUserEmail: email } }));
         await fetchAndHydrateMe(set, get);
         const token = fetchStoredTokenAndClearIfExpired();

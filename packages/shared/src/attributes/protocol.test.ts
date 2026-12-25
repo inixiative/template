@@ -1,27 +1,51 @@
 import { describe, expect, it } from 'bun:test';
-import { FieldKind } from '@inixiative/json-rules';
+import { FieldKind, Operator } from '@inixiative/json-rules';
 import {
   ATTRIBUTE_FIELD_KIND_BY_VALUE_TYPE,
+  ATTRIBUTE_LIST_VALUE_TYPES,
+  ATTRIBUTE_VALUE_TYPES,
+  AttributeValidationError,
   attributeColumnForValueType,
-  attributeTypedColumnIssues,
+  attributeValueTypeForColumn,
+  canonicalList,
   decodeAttributeColumnValue,
-  deduplicateMultiSelect,
   encodeAttributeValue,
-  isStringArray,
+  isAttributeList,
   parseAttributeValue,
   populatedAttributeColumns,
   validateAttributeTypedColumns,
+  validateAttributeValue,
 } from '@template/shared/attributes';
-import { z } from 'zod';
+import { difference } from 'es-toolkit';
+
+const captureValidationError = (fn: () => unknown): AttributeValidationError => {
+  let caught: unknown;
+  try {
+    fn();
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeInstanceOf(AttributeValidationError);
+  return caught as AttributeValidationError;
+};
 
 describe('attribute protocol', () => {
-  it('maps each AttributeValueType to one of the 5 standard typed columns and json-rules FieldKind', () => {
+  it('maps each AttributeValueType to one of the 6 standard typed columns and json-rules FieldKind', () => {
     expect(attributeColumnForValueType('boolean')).toBe('valueBoolean');
     expect(attributeColumnForValueType('text')).toBe('valueText');
     expect(attributeColumnForValueType('number')).toBe('valueNumber');
     expect(attributeColumnForValueType('date')).toBe('valueDate');
     expect(attributeColumnForValueType('json')).toBe('valueJson');
-    expect(attributeColumnForValueType('multiSelect')).toBe('valueJson');
+    for (const valueType of ATTRIBUTE_LIST_VALUE_TYPES) {
+      expect(attributeColumnForValueType(valueType)).toBe('valueJsonArray');
+    }
+    for (const valueType of difference(ATTRIBUTE_VALUE_TYPES, ATTRIBUTE_LIST_VALUE_TYPES)) {
+      const column = attributeColumnForValueType(valueType);
+      expect(attributeValueTypeForColumn(column, 'any')).toBe(valueType);
+    }
+    expect(attributeValueTypeForColumn('valueJsonArray', ['a'])).toBe('text[]');
+    expect(attributeValueTypeForColumn('valueJsonArray', [1, 2.5])).toBe('number[]');
+    expect(attributeValueTypeForColumn('valueJsonArray', [true])).toBe('boolean[]');
 
     expect(ATTRIBUTE_FIELD_KIND_BY_VALUE_TYPE).toEqual({
       boolean: FieldKind.Boolean,
@@ -29,26 +53,36 @@ describe('attribute protocol', () => {
       number: FieldKind.Float,
       date: FieldKind.DateTime,
       json: FieldKind.Json,
-      multiSelect: FieldKind.Json,
+      'text[]': FieldKind.Json,
+      'number[]': FieldKind.Json,
+      'boolean[]': FieldKind.Json,
     });
 
-    expect(parseAttributeValue('number', 42)).toEqual({ ok: true, value: 42 });
-    expect(parseAttributeValue('number', Number.NaN).ok).toBe(false);
-    expect(parseAttributeValue('multiSelect', ['b', 'a', 'b'])).toEqual({
-      ok: true,
-      value: ['a', 'b'],
-    });
+    expect(parseAttributeValue('number', 42)).toBe(42);
+    expect(() => parseAttributeValue('number', Number.NaN)).toThrow(AttributeValidationError);
+    expect(parseAttributeValue('text[]', ['b', 'a', 'b'])).toEqual(['a', 'b']);
+    expect(parseAttributeValue('number[]', [10, 2, 10])).toEqual([2, 10]);
+    expect(parseAttributeValue('boolean[]', [true, false, true])).toEqual([false, true]);
   });
 
-  it('deduplicates and canonically sorts multiSelect arrays for set-equality stability', () => {
-    expect(deduplicateMultiSelect(['b', 'a', 'b', 'c', 'a'])).toEqual(['a', 'b', 'c']);
-    expect(deduplicateMultiSelect(['c', 'a'])).toEqual(deduplicateMultiSelect(['a', 'c']));
-    expect(deduplicateMultiSelect([])).toEqual([]);
-    expect(isStringArray(['a', 'b'])).toBe(true);
-    expect(isStringArray(['a', 1])).toBe(false);
+  it('deduplicates and canonically sorts a list for set-equality stability', () => {
+    expect(canonicalList(['c', 'a', 'c'])).toEqual(canonicalList(['a', 'c']));
+    expect(canonicalList([])).toEqual([]);
   });
 
-  it('encodes and decodes all 6 valueTypes with all 4 sibling columns cleared to null', () => {
+  it('tells a list of one type from another, and from a mixed one', () => {
+    expect(isAttributeList('text[]', ['a', 'b'])).toBe(true);
+    expect(isAttributeList('number[]', ['1'])).toBe(false);
+    expect(isAttributeList('number[]', [Number.NaN])).toBe(false);
+    for (const valueType of ATTRIBUTE_LIST_VALUE_TYPES) {
+      expect(isAttributeList(valueType, [])).toBe(true);
+      expect(isAttributeList(valueType, ['a', 1, true])).toBe(false);
+      expect(isAttributeList(valueType, [null])).toBe(false);
+      expect(isAttributeList(valueType, 'a')).toBe(false);
+    }
+  });
+
+  it('encodes and decodes every valueType with all sibling columns cleared to null', () => {
     const boolCols = encodeAttributeValue('boolean', true);
     expect(boolCols).toEqual({
       valueBoolean: true,
@@ -56,6 +90,7 @@ describe('attribute protocol', () => {
       valueNumber: null,
       valueDate: null,
       valueJson: null,
+      valueJsonArray: null,
     });
     expect(decodeAttributeColumnValue('boolean', boolCols)).toBe(true);
 
@@ -80,92 +115,85 @@ describe('attribute protocol', () => {
     expect(jsonCols.valueJson).toEqual({ enabled: true, startHour: 22 });
     expect(decodeAttributeColumnValue('json', jsonCols)).toEqual({ enabled: true, startHour: 22 });
 
-    const multiCols = encodeAttributeValue('multiSelect', ['security', 'inquiries', 'security']);
-    expect(multiCols.valueJson).toEqual(['inquiries', 'security']);
-    expect(decodeAttributeColumnValue('multiSelect', multiCols)).toEqual(['inquiries', 'security']);
+    const listCols = encodeAttributeValue('text[]', ['security', 'inquiries', 'security']);
+    expect(listCols.valueJson).toBeNull();
+    expect(listCols.valueJsonArray).toEqual(['inquiries', 'security']);
+    expect(decodeAttributeColumnValue('text[]', listCols)).toEqual(['inquiries', 'security']);
+    expect(decodeAttributeColumnValue('number[]', listCols)).toBeNull();
   });
 
   it('rejects wrong JS types in encodeAttributeValue', () => {
-    expect(() => encodeAttributeValue('boolean', 'true')).toThrow();
-    expect(() => encodeAttributeValue('text', 123)).toThrow();
-    expect(() => encodeAttributeValue('number', Number.NaN)).toThrow();
-    expect(() => encodeAttributeValue('number', Number.POSITIVE_INFINITY)).toThrow();
-    expect(() => encodeAttributeValue('date', 'not-a-date')).toThrow();
-    expect(() => encodeAttributeValue('date', new Date('invalid'))).toThrow();
-    expect(() => encodeAttributeValue('json', null)).toThrow();
-    expect(() => encodeAttributeValue('multiSelect', ['ok', 42])).toThrow();
+    expect(() => encodeAttributeValue('boolean', 'true')).toThrow(AttributeValidationError);
+    expect(() => encodeAttributeValue('text', 123)).toThrow(AttributeValidationError);
+    expect(() => encodeAttributeValue('number', Number.NaN)).toThrow(AttributeValidationError);
+    expect(() => encodeAttributeValue('number', Number.POSITIVE_INFINITY)).toThrow(
+      AttributeValidationError,
+    );
+    expect(() => encodeAttributeValue('date', 'not-a-date')).toThrow(AttributeValidationError);
+    expect(() => encodeAttributeValue('date', new Date('invalid'))).toThrow(
+      AttributeValidationError,
+    );
+    expect(() => encodeAttributeValue('json', null)).toThrow(AttributeValidationError);
+    expect(() => encodeAttributeValue('text[]', ['ok', 42])).toThrow(AttributeValidationError);
+    expect(() => encodeAttributeValue('number[]', ['42'])).toThrow(AttributeValidationError);
   });
 
   it('collects every issue when multiple columns are populated or the target column is missing', () => {
-    const missingAndWrong = attributeTypedColumnIssues('boolean', {
-      valueText: 'oops',
-      valueNumber: 5,
-      valueDate: new Date('2026-01-01T00:00:00.000Z'),
-    });
-    expect(missingAndWrong.ok).toBe(false);
-    if (!missingAndWrong.ok) {
-      expect(missingAndWrong.issues.map((i) => i.code)).toEqual([
-        'unexpected_attribute_column',
-        'unexpected_attribute_column',
-        'unexpected_attribute_column',
-        'missing_attribute_value',
-      ]);
-    }
+    const err = captureValidationError(() =>
+      validateAttributeTypedColumns('boolean', {
+        valueText: 'oops',
+        valueNumber: 5,
+        valueDate: new Date('2026-01-01T00:00:00.000Z'),
+      }),
+    );
+    expect(err.issues.map((i) => i.code)).toEqual([
+      'unexpected_attribute_column',
+      'unexpected_attribute_column',
+      'unexpected_attribute_column',
+      'missing_attribute_value',
+    ]);
   });
 
-  it('validates against an optional Zod schema (including z.iso.datetime) and canonicalizes multiSelect', () => {
-    const topicSchema = z.array(z.enum(['inquiries', 'security', 'billing']));
-    const valid = attributeTypedColumnIssues(
-      'multiSelect',
-      { valueJson: ['security', 'inquiries', 'security'] },
-      topicSchema,
-    );
-    expect(valid.ok).toBe(true);
-    if (valid.ok) {
-      expect(valid.value).toEqual(['inquiries', 'security']);
-      expect(valid.columns.valueJson).toEqual(['inquiries', 'security']);
-    }
+  it('checks the type, AND options when there are options, AND conditions when there are conditions', () => {
+    const topics = {
+      options: ['inquiries', 'security', 'billing'].map((value) => ({ value, label: value })),
+    };
+    expect(
+      validateAttributeTypedColumns(
+        'text[]',
+        { valueJsonArray: ['security', 'inquiries', 'security'] },
+        topics,
+      ),
+    ).toEqual(['inquiries', 'security']);
+    expect(
+      captureValidationError(() => validateAttributeValue('text[]', ['unknown-topic'], topics))
+        .issues[0]?.code,
+    ).toBe('not_an_option');
 
-    const invalid = attributeTypedColumnIssues(
-      'multiSelect',
-      { valueJson: ['unknown-topic'] },
-      topicSchema,
+    const atMostHundred = {
+      conditions: {
+        field: 'value',
+        operator: Operator.lessThanEquals,
+        value: 100,
+        error: 'At most 100',
+      },
+    } as const;
+    const tooMany = captureValidationError(() =>
+      validateAttributeTypedColumns('number', { valueNumber: 500 }, atMostHundred),
     );
-    expect(invalid.ok).toBe(false);
-    if (!invalid.ok) {
-      expect(invalid.issues[0]?.code).toBe('schema_validation_failed');
-    }
-
-    const isoDate = attributeTypedColumnIssues(
-      'date',
-      { valueDate: '2026-12-01T12:00:00.000Z' },
-      z.iso.datetime(),
-    );
-    expect(isoDate.ok).toBe(true);
-    if (isoDate.ok) {
-      expect(isoDate.columns.valueDate).toBeInstanceOf(Date);
-      expect(isoDate.columns.valueDate?.toISOString()).toBe('2026-12-01T12:00:00.000Z');
-    }
-
-    const dateObjWithIsoSchema = attributeTypedColumnIssues(
-      'date',
-      { valueDate: new Date('2026-12-01T12:00:00.000Z') },
-      z.iso.datetime(),
-    );
-    expect(dateObjWithIsoSchema.ok).toBe(true);
-
-    const nonIsoString = attributeTypedColumnIssues(
-      'date',
-      { valueDate: 'Dec 1, 2026' },
-      z.iso.datetime(),
-    );
-    expect(nonIsoString.ok).toBe(false);
+    expect(tooMany.issues[0]).toMatchObject({ code: 'condition_failed' });
+    expect(tooMany.issues[0]?.message).toContain('At most 100');
+    expect(validateAttributeTypedColumns('number', { valueNumber: 25 }, atMostHundred)).toBe(25);
 
     expect(() =>
-      validateAttributeTypedColumns('number', { valueNumber: 500 }, z.number().max(100)),
-    ).toThrow();
-    expect(validateAttributeTypedColumns('number', { valueNumber: 25 }, z.number().max(100))).toBe(
-      25,
-    );
+      validateAttributeValue('text', 'en', {
+        options: [{ value: 'en', label: 'English' }],
+        ...atMostHundred,
+      }),
+    ).toThrow(AttributeValidationError);
+
+    const isoDate = validateAttributeValue('date', '2026-12-01T12:00:00.000Z');
+    expect(isoDate).toBeInstanceOf(Date);
+    expect((isoDate as Date).toISOString()).toBe('2026-12-01T12:00:00.000Z');
   });
 });

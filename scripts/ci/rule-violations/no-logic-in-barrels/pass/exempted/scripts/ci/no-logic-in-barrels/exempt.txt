@@ -1,0 +1,1 @@
+apps/api/src/hooks/index.ts:const registerHooks	Top-level Prisma hook registration entrypoint

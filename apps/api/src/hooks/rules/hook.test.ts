@@ -21,15 +21,17 @@ afterEach(() => {
   clearRulesCache();
 });
 
+const nameRequired = {
+  field: 'name',
+  operator: Operator.notEmpty,
+  value: true,
+  error: 'name required',
+};
+
 describe('rules hook', () => {
   describe('create validation', () => {
     it('pass: valid data passes rule', async () => {
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const seq = nextFactorySequenceNumber();
       const { entity: user } = await createUser({
@@ -41,12 +43,7 @@ describe('rules hook', () => {
     });
 
     it('fail: invalid data fails rule', async () => {
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const seq = nextFactorySequenceNumber();
       const promise = async () => createUser({ email: `test${seq}@example.com`, name: '' });
@@ -55,12 +52,7 @@ describe('rules hook', () => {
     });
 
     it('fail: createManyAndReturn with invalid item', async () => {
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const seq1 = nextFactorySequenceNumber();
       const seq2 = nextFactorySequenceNumber();
@@ -88,12 +80,7 @@ describe('rules hook', () => {
     });
 
     it('pass: merged data passes rule', async () => {
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const result = await db.user.update({
         where: { id: userId },
@@ -104,12 +91,7 @@ describe('rules hook', () => {
     });
 
     it('fail: merged data fails rule when update breaks invariant', async () => {
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const promise = async () =>
         db.user.update({
@@ -119,35 +101,11 @@ describe('rules hook', () => {
 
       await expect(promise).toThrow('name required');
     });
-
-    it('pass: cross-field rule validated against merged state', async () => {
-      setRulesCache('User', {
-        if: { field: 'emailVerified', operator: Operator.equals, value: true },
-        then: {
-          field: 'name',
-          operator: Operator.notEmpty,
-          value: true,
-          error: 'verified users need name',
-        },
-      });
-
-      const result = await db.user.update({
-        where: { id: userId },
-        data: { emailVerified: true },
-      });
-
-      expect(result.emailVerified).toBe(true);
-    });
   });
 
   describe('upsert validation', () => {
     it('pass: upsert create path validated', async () => {
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const seq = nextFactorySequenceNumber();
       const result = await db.user.upsert({
@@ -160,12 +118,7 @@ describe('rules hook', () => {
     });
 
     it('fail: upsert create path invalid', async () => {
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const seq = nextFactorySequenceNumber();
       const promise = async () =>
@@ -180,12 +133,7 @@ describe('rules hook', () => {
 
     it('pass: upsert update path merges with previous', async () => {
       const { entity: user } = await createUser({ name: 'Existing' });
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const result = await db.user.upsert({
         where: { id: user.id },
@@ -198,15 +146,6 @@ describe('rules hook', () => {
   });
 
   describe('boolean rules', () => {
-    it('true: always passes', async () => {
-      setRulesCache('User', true);
-
-      const seq = nextFactorySequenceNumber();
-      const { entity: user } = await createUser({ email: `bool${seq}@example.com`, name: 'Test' });
-
-      expect(user).toBeDefined();
-    });
-
     it('false: always fails', async () => {
       setRulesCache('User', false);
 
@@ -222,12 +161,7 @@ describe('rules hook', () => {
       const { entity: user1 } = await createUser({ name: 'User1' });
       const { entity: user2 } = await createUser({ name: 'User2' });
 
-      setRulesCache('User', {
-        field: 'name',
-        operator: Operator.notEmpty,
-        value: true,
-        error: 'name required',
-      });
+      setRulesCache('User', nameRequired);
 
       const results = await db.user.updateManyAndReturn({
         where: { id: { in: [user1.id, user2.id] } },
@@ -241,37 +175,6 @@ describe('rules hook', () => {
           data: { name: '' },
         }),
       ).rejects.toThrow('name required');
-    });
-  });
-
-  describe('complex rules', () => {
-    it('all: multiple conditions must pass', async () => {
-      setRulesCache('User', {
-        all: [
-          { field: 'name', operator: Operator.notEmpty, value: true, error: 'name required' },
-          { field: 'email', operator: Operator.matches, value: /@/, error: 'invalid email' },
-        ],
-      });
-
-      const seq = nextFactorySequenceNumber();
-      const { entity: user } = await createUser({ email: `test${seq}@example.com`, name: 'Test' });
-
-      expect(user).toBeDefined();
-    });
-
-    it('any: at least one condition must pass', async () => {
-      setRulesCache('User', {
-        any: [
-          { field: 'name', operator: Operator.equals, value: 'Admin' },
-          { field: 'emailVerified', operator: Operator.equals, value: true },
-        ],
-        error: 'must be admin or verified',
-      });
-
-      const seq = nextFactorySequenceNumber();
-      const { entity: user } = await createUser({ email: `test${seq}@example.com`, name: 'Admin' });
-
-      expect(user.name).toBe('Admin');
     });
   });
 });

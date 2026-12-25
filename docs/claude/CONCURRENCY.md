@@ -164,7 +164,7 @@ try {
 
 Use when multiple processes can race for the same resource (multiple golem instances both wanting to own the same bot session, multiple workers wanting to run a singleton cron, etc.).
 
-**Inside a transaction, release at the end of the transaction, not the critical section.** A lock that guards a check-then-write must stay held until that write commits, or the next holder checks against state from before it. `db.withLockUntilSettled(lockOptions, fn)` holds a `makeLock` lock until the open transaction settles, joins a key the transaction already holds (including one an upserting `findForUpdate` took) instead of waiting on itself, and runs the transaction's own holders of the key one at a time (the lock + serialized-queue pair above, scoped to the transaction). A holder whose turn comes after the transaction settled throws instead of running. `withOwnerLock` switches to it whenever it runs inside a transaction, which is how a `transactionAll` batch's sub-requests keep the owner lock until the batch commits. Its scopes are one per owner-wide invariant: `rules` (an owner's rule graph) and `entitlements` (a holder's set of entitlement rows, held by `changeEntitlements` so two writers on one target can't race: each reads the rows the other committed before it checks and writes). See [DATABASE.md](./DATABASE.md#redis-locks-held-until-the-transaction-ends).
+**Inside a transaction, release at the end of the transaction, not the critical section.** A lock that guards a check-then-write must stay held until that write commits, or the next holder checks against state from before it. `db.withLockUntilSettled(lockOptions, fn)` holds a `makeLock` lock until the open transaction settles, joins a key the transaction already holds (including one an upserting `findForUpdate` took) instead of waiting on itself, and runs the transaction's own holders of the key one at a time (the lock + serialized-queue pair above, scoped to the transaction). A holder whose turn comes after the transaction settled throws instead of running. `withOwnerLock` switches to it whenever it runs inside a transaction, which is how a `transactionAll` batch's sub-requests keep the owner lock until the batch commits. Its scopes are one per owner-wide invariant: `rules` (an owner's rule graph), `entitlements` (a holder's set of entitlement rows, held by `changeEntitlements` so two writers on one target can't race: each reads the rows the other committed before it checks and writes), `containers` (an owner's artifact placement graph), and `email` (an owner's template and component authoring graph). See [DATABASE.md](./DATABASE.md#redis-locks-held-until-the-transaction-ends).
 
 ---
 
@@ -206,7 +206,7 @@ Use it for "only the most recent enqueue for this key should finish". Jobs that 
 `@template/shared/utils/startHeartbeat`. A self-managing timer that runs `beat` every `intervalMs`, scheduling the next tick only *after* the previous settles — a slow async beat never overlaps itself. Returns `stop()`; no trailing beat fires after stop. Rejections route to `onError` instead of becoming unhandled. In-process.
 
 ```ts
-import { heartbeat } from '@template/shared/utils';
+import { startHeartbeat } from '@template/shared/utils';
 
 const stop = startHeartbeat(async () => {
   await refreshLease();
@@ -221,7 +221,9 @@ This is the primitive under both `makeLock` (lease renewal) and `watchLane` (usu
 
 ## Row Locks (`db.findForUpdate`)
 
-The one way to lock rows. `db.findForUpdate(model, where, { upserting?, changesKey? })` runs `SELECT * ... FOR NO KEY UPDATE` inside `db.txn()`; `upserting: true` also fences a row that does not exist yet. Full contract: [DATABASE.md § Row Locks and Create-If-Missing](./DATABASE.md#row-locks-and-create-if-missing).
+The one way to lock rows. `db.findForUpdate(model, where, { upserting?, changesKey? })` runs `SELECT * ... ORDER BY "id" ASC FOR NO KEY UPDATE` inside `db.txn()`; `upserting: true` also fences a row that does not exist yet. Full contract: [DATABASE.md § Row Locks and Create-If-Missing](./DATABASE.md#row-locks-and-create-if-missing).
+
+**Lock order.** Every `findForUpdate` statement locks its matched rows in deterministic primary-key (`"id" ASC`) order, so concurrent multi-row calls (`{ id: { in: [...] } }` or a non-unique predicate like `{ projectId }`) cannot deadlock against each other within one statement. Ordering across separate `findForUpdate` calls or across tables remains the caller's responsibility.
 
 **What the lock holds off.** `FOR NO KEY UPDATE` is the lock a plain `UPDATE` takes. Every other locker, updater and deleter of the row waits. An insert of a row that *references* the locked row does not wait: its foreign-key check takes `KEY SHARE`, which this lock allows. That is deliberate. Under `FOR UPDATE` such an insert waited, so a transaction that inserted children while another walked a chain of locked parents could deadlock, and unrelated creates queued behind any held parent. A transaction that counts or reads a parent's children and relies on none appearing must have every writer of those children take the same lock first; the lock alone no longer keeps them out.
 

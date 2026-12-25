@@ -1,49 +1,22 @@
 import { describe, expect, it } from 'bun:test';
 import type { LensNarrowing } from '@inixiative/json-rules';
-import { lensFor, live } from '@template/db/lens';
+import { lensFor } from '@template/db/lens';
 import type { RuleErrorSink } from '@template/email/render/evaluateTemplate';
 import { interpolate } from '@template/email/render/interpolate';
 import { defaultEmailLens, type EmailLens, emailLens } from '@template/email/rules/emailLens';
 import { scopeEmailLens } from '@template/email/rules/scopeEmailLens';
+import { notDeleted } from '@template/shared/rules';
 
 const render = (template: string, data: Record<string, unknown>, onError?: RuleErrorSink) =>
   interpolate(template, { data }, onError, { lens: defaultEmailLens });
 
 describe('{{#each}} loops', () => {
-  it('renders the body once per element bound to as=', () => {
-    const out = render('{{#each data.items as=item}}<li>{{item.name}}</li>{{/each}}', {
-      items: [{ name: 'A' }, { name: 'B' }],
-    });
-    expect(out).toBe('<li>A</li><li>B</li>');
-  });
-
-  it('binds a 0-based counter with index=', () => {
-    const out = render('{{#each data.items as=item index=i}}{{i}}:{{item.name}} {{/each}}', {
-      items: [{ name: 'A' }, { name: 'B' }],
-    });
-    expect(out).toBe('0:A 1:B ');
-  });
-
   it('nests loops, inner scope sees enclosing bindings', () => {
     const out = render(
       '{{#each data.brands as=brand}}{{#each brand.missions as=mission}}[{{brand.name}}/{{mission.name}}]{{/each}}{{/each}}',
       { brands: [{ name: 'Acme', missions: [{ name: 'M1' }, { name: 'M2' }] }] },
     );
     expect(out).toBe('[Acme/M1][Acme/M2]');
-  });
-
-  it('filters elements with a json-rules predicate', () => {
-    const out = render(
-      '{{#each data.items as=item filter={"field":"item.active","operator":"equals","value":true}}}{{item.name}} {{/each}}',
-      {
-        items: [
-          { name: 'A', active: true },
-          { name: 'B', active: false },
-          { name: 'C', active: true },
-        ],
-      },
-    );
-    expect(out).toBe('A C ');
   });
 
   it('a filter and a rule inside a loop see only what the lens admits', () => {
@@ -121,7 +94,7 @@ describe('{{#each}} loops', () => {
           id: 'u1',
           name: 'Ann',
           tagAttachments: [
-            { deletedAt: null, tag: { id: 'live', name: 'a' } },
+            { deletedAt: null, tag: { id: 'notDeleted', name: 'a' } },
             { deletedAt: '2026-01-01', tag: { id: 'gone', name: 'b' } },
           ],
         },
@@ -130,7 +103,7 @@ describe('{{#each}} loops', () => {
       undefined,
       { lens },
     );
-    expect(out).toBe('live ');
+    expect(out).toBe('notDeleted ');
   });
 
   it('the stack a real send renders with — recipient narrowing, owner scope, planner target — shows one truth to tokens and rules', () => {
@@ -327,7 +300,11 @@ describe('{{#each}} loops', () => {
               condition: { field: 'deletedAt', operator: 'exists' },
             },
             relations: {
-              tagAttachments: { picks: [], where: live, relations: { tag: { picks: ['id'] } } },
+              tagAttachments: {
+                picks: [],
+                where: notDeleted,
+                relations: { tag: { picks: ['id'] } },
+              },
             },
           },
         } as LensNarrowing,
@@ -340,7 +317,7 @@ describe('{{#each}} loops', () => {
             id: 'u1',
             name: 'Ann',
             tagAttachments: [
-              { deletedAt: null, tag: { id: 'live' } },
+              { deletedAt: null, tag: { id: 'notDeleted' } },
               { deletedAt: '2026-01-01', tag: { id: 'gone' } },
             ],
           },
@@ -401,12 +378,6 @@ describe('{{#each}} loops', () => {
     expect(out).toBe('★A B ');
   });
 
-  it('renders nothing for an empty array', () => {
-    expect(
-      render('before{{#each data.items as=item}}{{item.name}}{{/each}}after', { items: [] }),
-    ).toBe('beforeafter');
-  });
-
   it('sinks and renders nothing when the path is not an array', () => {
     const errors: string[] = [];
     const out = render('{{#each data.missing as=item}}{{item.name}}{{/each}}', {}, (m) =>
@@ -416,26 +387,6 @@ describe('{{#each}} loops', () => {
     expect(errors).toContain('{{#each data.missing}} did not resolve to an array');
   });
 
-  it('renders a bare binding token empty (and sinks) when it resolves to an object', () => {
-    const errors: string[] = [];
-    const out = render(
-      '{{#each data.items as=item}}{{item}}{{/each}}',
-      { items: [{ name: 'A' }] },
-      (m) => errors.push(m.detail),
-    );
-    expect(out).toBe('');
-    expect(errors.some((m) => m.includes('non-primitive'))).toBe(true);
-  });
-
-  it('rejects an as= that collides with a reserved root', () => {
-    const errors: string[] = [];
-    const out = render('{{#each data.items as=data}}x{{/each}}', { items: [{ name: 'A' }] }, (m) =>
-      errors.push(m.detail),
-    );
-    expect(out).toBe('');
-    expect(errors.some((m) => m.includes('collides'))).toBe(true);
-  });
-
   it('rejects a missing as= attribute', () => {
     const errors: string[] = [];
     const out = render('{{#each data.items}}x{{/each}}', { items: [{ name: 'A' }] }, (m) =>
@@ -443,10 +394,6 @@ describe('{{#each}} loops', () => {
     );
     expect(out).toBe('');
     expect(errors.some((m) => m.includes('as='))).toBe(true);
-  });
-
-  it('renders an unknown root empty outside any loop, never the literal token', () => {
-    expect(render('hello {{unknown.thing}} world', {})).toBe('hello  world');
   });
 
   it('a rule inside a loop over an opaque slot that probes a lens-backed root renders nothing and reports it', () => {

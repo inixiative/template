@@ -18,7 +18,7 @@ return 1
 export const publishIfCurrent = async (
   redis: RedisEval,
   keys: { key: string; generationKey: string; writtenKey: string; lockKey: string },
-  captured: string,
+  capturedGeneration: string,
   holder: string,
   ttlSeconds: number,
   payload: string,
@@ -31,7 +31,7 @@ export const publishIfCurrent = async (
       keys.generationKey,
       keys.writtenKey,
       keys.lockKey,
-      captured,
+      capturedGeneration,
       String(ttlSeconds),
       payload,
       String(Date.now()),

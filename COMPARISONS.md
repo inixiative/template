@@ -229,7 +229,7 @@ The database layer is the deepest engineering in the template. The transaction m
 ## 4. Background Jobs & Cron
 
 ### What the template provides
-BullMQ with three job constructor patterns: `makeJob()` for standard concurrent operations, `makeSingletonJob()` with Redis distributed locks (5-minute TTL, 2-minute heartbeat), `makeSupersedingJob()` where newer jobs cancel older ones by dedupeKey via polling + AbortController. Automatic retries with exponential backoff (3 attempts, 5s base). CronJob database model with schedule persistence, last/next run tracking, and manual triggering via admin endpoints. BullBoard dashboard. Graceful shutdown with 30-second timeout. Post-transaction job queue ensuring jobs fire only after successful commit.
+BullMQ with three job constructor patterns: `makeJob()` for standard concurrent operations, `makeSingletonJob()` with Redis distributed locks (5-minute TTL, 2-minute heartbeat), `makeSupersedingJob()` where newer jobs cancel older ones by dedupeKey via polling + AbortController. Automatic retries with exponential backoff (3 attempts, 5s base). CronJob database model with schedule persistence, last/next run tracking, and manual triggering via admin endpoints. Graceful shutdown with 30-second timeout. Post-transaction job queue ensuring jobs fire only after successful commit.
 
 ### Comparison
 
@@ -241,7 +241,7 @@ BullMQ with three job constructor patterns: `makeJob()` for standard concurrent 
 | Exponential backoff | Yes | Yes | Yes | Yes (per-step) | Yes | Yes (per-activity) |
 | DB-persisted cron schedules | **Yes** (CronJob model) | Redis only | Managed | Managed | PostgreSQL | Managed |
 | Manual cron trigger | **Yes** (admin API) | Manual job add | SDK/API/UI | Send event | `add_job()` | Start workflow |
-| Dashboard | BullBoard | BullBoard | Managed UI | Managed UI | None | Managed UI |
+| Dashboard | None (Redis and superadmin routes) | BullBoard | Managed UI | Managed UI | None | Managed UI |
 | Transaction-aware enqueue | **Yes** (post-tx queue) | N/A (external service) | N/A (external service) | N/A (external service) | **Native** (SQL in tx) | No |
 | Graceful shutdown | Yes (30s timeout) | `worker.close()` | Managed | Managed | `runner.stop()` | Managed |
 
@@ -473,7 +473,7 @@ For enterprise customers requiring database-level isolation, a hybrid approach w
 ## 13. Developer Experience
 
 ### What the template provides
-Turborepo + Bun monorepo with 4 apps + 5 packages. Biome for linting/formatting (10-25x faster than ESLint+Prettier). Bun test runner with 93 test files. Test factories with Faker, auto-inferred relationships, and smart cleanup (only truncates modified tables). OpenAPI SDK auto-generation from route definitions. Prisma + Zod auto-generation from schema. Route tree generation. MSW handler auto-generation from SDK. Custom CI lint rules with their own pass/fail test fixtures. `<100ms` hot reload. Path aliases. React/Ink TUI init script with 13 setup tasks and prerequisite validation.
+Turborepo + Bun monorepo with 4 apps + 5 packages. Biome for linting/formatting (10-25x faster than ESLint+Prettier). Bun test runner with 93 test files. Test factories with Faker, auto-inferred relationships, and smart cleanup (only truncates modified tables). OpenAPI SDK auto-generation from route definitions. Prisma + Zod auto-generation from schema. Route tree generation. Custom CI lint rules with their own pass/fail test fixtures. `<100ms` hot reload. Path aliases. React/Ink TUI init script with 13 setup tasks and prerequisite validation.
 
 ### Comparison
 
@@ -487,10 +487,9 @@ Turborepo + Bun monorepo with 4 apps + 5 packages. Biome for linting/formatting 
 | CI lint rules with pass/fail fixtures | **Yes** | No | Boundary rules | No | No |
 | Guided infrastructure setup (TUI) | **Yes** (13-task React/Ink app) | CLI wizard | `nx init` | `create-next-app` | README instructions |
 | Code generation pipeline (schema → types → spec → SDK) | **Yes** | Partial (tRPC) | Custom | Manual | No |
-| MSW handler generation from API spec | **Yes** | No | No | No | No |
 
 ### Honest assessment
-The DX tooling is comprehensive. The code generation pipeline (Prisma schema → Zod schemas → OpenAPI spec → TypeScript SDK → MSW mock handlers) creates a single source of truth that cascades changes automatically. The test infrastructure — factories with dependency inference, smart table tracking, serialized factories for UI tests — is more sophisticated than what most Series A companies have. The CI lint rules with their own test fixtures (checking that rules correctly detect violations) is an unusually disciplined approach.
+The DX tooling is comprehensive. The code generation pipeline (Prisma schema → Zod schemas → OpenAPI spec → TypeScript SDK) creates a single source of truth that cascades changes automatically. The test infrastructure — factories with dependency inference, smart table tracking, serialized factories for UI tests — is more sophisticated than what most Series A companies have. The CI lint rules with their own test fixtures (checking that rules correctly detect violations) is an unusually disciplined approach.
 
 The init script is more than a rename tool — it's a 13-task TUI application that validates prerequisites, sets up Infisical secrets, provisions databases, configures hosting, and generates documentation. This is what makes the template usable from day one rather than requiring a week of setup.
 
@@ -540,7 +539,7 @@ OpenTelemetry instrumentation is the right 2025 approach — instrument once, ch
 | Graceful shutdown with handler registry | **Yes** (30s timeout) | Manual | `onModuleDestroy` | Manual | `process.on('SIGTERM', ...)` |
 
 ### Honest assessment
-The middleware stack is one of the template's strongest practical features. The defined execution order prevents the class of bugs where auth runs after resource loading, or rate limiting runs before the token is resolved. Batch context isolation (deep cloning mutable state per sub-request while sharing immutable app metadata) is essential for the batch API but invisible to most users. The validation middleware factories mean route definitions read like declarations: `validatePermission('manage')`, `validateSubmodelPermission('create')`, `validateSuperadmin`.
+The middleware stack is one of the template's strongest practical features. The defined execution order prevents the class of bugs where auth runs after resource loading, or rate limiting runs before the token is resolved. Batch context isolation (deep cloning mutable state per sub-request while sharing immutable app metadata) is essential for the batch API but invisible to most users. The validation middleware factories mean route definitions read like declarations: `validatePermission('manage')`, `validateSubmodelPermission('read')`, `validateSuperadmin`.
 
 ---
 
@@ -571,7 +570,7 @@ These are the "invisible infrastructure" pieces that separate a maintained codeb
 ## 17. Frontend Architecture
 
 ### What the template provides
-React 19 + Vite 7 + TanStack Router (file-based, type-safe) + TanStack Query v5 + Zustand (6 slices) + shadcn. Three frontend apps sharing components from `packages/ui`. Declarative navigation with permission-based rendering. Context-aware routing with URL sync. Route guards. 20+ custom hooks. 13 shared pages. Optimistic mutations with rollback. WebSocket-driven cache invalidation (`useEventRefetch`). Per-space CSS theming for white-labeling. Error guidance categories in global toast system. Auto-generated API SDK + MSW mock handlers.
+React 19 + Vite 8 + TanStack Router (file-based, type-safe) + TanStack Query v5 + Zustand (6 slices) + shadcn. Three frontend apps sharing components from `packages/ui`. Declarative navigation with permission-based rendering. Context-aware routing with URL sync. Route guards. 20+ custom hooks. 13 shared pages. Optimistic mutations with rollback. WebSocket-driven cache invalidation (`useEventRefetch`). Per-space CSS theming for white-labeling. Error guidance categories in global toast system. Auto-generated API SDK.
 
 ### In progress (not yet production-grade)
 - **Form components** — React Hook Form + Zod is wired, but the primitive set (Checkbox, Radio, Switch, DatePicker, FormField/FormError/FormLabel) is still being filled in
@@ -595,7 +594,6 @@ Treat the comparison table below as covering the architectural shape, not featur
 | Per-tenant theming (CSS vars) | **Yes** (`useApplySpaceThemeCssVariables`) | No | No | No |
 | Shared pages across apps | **Yes** (13 pages in packages/ui) | N/A (single app) | N/A | No |
 | Error guidance in toasts | **Yes** (6 guidance categories) | No | No | No |
-| Auto-generated mock handlers | **Yes** (MSW from OpenAPI) | No | No | No |
 | Multiple admin frontends | **Yes** (web + admin + superadmin) | No | No | Rare |
 
 ### The six Zustand slices

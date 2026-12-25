@@ -4,12 +4,12 @@
  * @partOf feature:email
  * @uses infrastructure:prisma
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import { db } from '@template/db';
 import { fetchComponentsThroughOwnerCascade } from '@template/email/render/fetchComponentsThroughOwnerCascade';
 import { fetchMissingComponentSlugs } from '@template/email/render/fetchMissingComponentSlugs';
 import { ownerScopeOfRow } from '@template/email/render/owner';
 import type { EmailModel } from '@template/email/render/types';
-import { isEqual } from 'lodash-es';
 
 export const recomputeAndStoreMissingComponentSlugs = (
   model: EmailModel,
@@ -17,16 +17,20 @@ export const recomputeAndStoreMissingComponentSlugs = (
 ): Promise<boolean> =>
   db.txn(async () => {
     const fetchRowAndMissingComponentSlugs = async () => {
-      const where = { id, deletedAt: null };
-      const row =
+      const row = await db.withoutDeleted(async () =>
         model === 'EmailTemplate'
-          ? await db.emailTemplate.findFirst({ where })
-          : await db.emailComponent.findFirst({ where });
+          ? await db.emailTemplate.findFirst({ where: { id } })
+          : await db.emailComponent.findFirst({ where: { id } }),
+      );
       if (!row) return { row, computed: [], unchanged: true };
       const computed = await fetchMissingComponentSlugs(row.mjml, (slugs) =>
         fetchComponentsThroughOwnerCascade(slugs, ownerScopeOfRow(row)),
       );
-      return { row, computed, unchanged: isEqual([...row.missingComponentSlugs].sort(), computed) };
+      return {
+        row,
+        computed,
+        unchanged: isEqualValue([...row.missingComponentSlugs].sort(), computed),
+      };
     };
     const beforeLock = await fetchRowAndMissingComponentSlugs();
     if (beforeLock.unchanged) return false;

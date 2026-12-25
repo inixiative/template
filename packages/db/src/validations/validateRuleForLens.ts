@@ -12,9 +12,8 @@ import {
   validateRule,
   validateRuleInLens,
 } from '@inixiative/json-rules';
+import { RuleValidationError } from '@template/db/utils/ruleValidationError';
 import type { RuleLens } from '@template/shared/rules';
-
-export type RuleValidation = { valid: boolean; errors: string[]; normalized: unknown };
 
 type Node = Record<string, unknown>;
 
@@ -52,6 +51,12 @@ const emptyArmInsideAny = (node: unknown, path = '$'): string | null => {
   return null;
 };
 
+const anchoredQuantifierOf = (arrayOperator: unknown) => {
+  if (arrayOperator === 'none' || arrayOperator === 'empty') return 'none';
+  if (arrayOperator === 'any' || arrayOperator === 'notEmpty') return 'any';
+  return null;
+};
+
 /** `{ arrayOperator: 'any' }` with no condition means "has any element" — anchor it so every rail reads it the same way. */
 const anchorBareQuantifiers = (node: unknown): unknown => {
   if (Array.isArray(node)) return node.map(anchorBareQuantifiers);
@@ -61,12 +66,7 @@ const anchorBareQuantifiers = (node: unknown): unknown => {
     if (out[key] !== undefined) out[key] = anchorBareQuantifiers(out[key]);
   }
   if (out.arrayOperator && out.condition === undefined) {
-    const quantifier =
-      out.arrayOperator === 'none' || out.arrayOperator === 'empty'
-        ? 'none'
-        : out.arrayOperator === 'any' || out.arrayOperator === 'notEmpty'
-          ? 'any'
-          : null;
+    const quantifier = anchoredQuantifierOf(out.arrayOperator);
     if (quantifier) return { ...out, arrayOperator: quantifier, condition: { all: [] } };
   }
   return out;
@@ -78,35 +78,38 @@ export type ValidateRuleForLensOptions = {
   target?: RuleTarget;
 };
 
-/** Grammar, vocabulary, open arms, and (optionally) a compile probe — the lens-driven validation every rule owner shares. */
+/** Grammar, vocabulary, open arms, and (optionally) a compile probe — the lens-driven validation every rule owner shares. Returns the normalized rule. */
 export const validateRuleForLens = (
   raw: unknown,
   lens: RuleLens,
   { compileWith, target = RuleTarget.toPrisma }: ValidateRuleForLensOptions = {},
-): RuleValidation => {
+): Condition => {
   const normalized = anchorBareQuantifiers(raw);
-  const invalid = (errors: string[]): RuleValidation => ({ valid: false, errors, normalized });
 
   const structural = validateRule(normalized, { target });
   if (!structural.ok)
-    return invalid(structural.errors.map((error) => `${error.path}: ${error.message}`));
+    throw new RuleValidationError(
+      structural.errors.map((error) => `${error.path}: ${error.message}`),
+    );
 
   const rule = normalized as Condition;
   const vocabulary = validateRuleInLens(rule, lens);
   if (!vocabulary.ok)
-    return invalid(vocabulary.errors.map((error) => `${error.path}: ${error.message}`));
+    throw new RuleValidationError(
+      vocabulary.errors.map((error) => `${error.path}: ${error.message}`),
+    );
 
   const openArm = emptyArmInsideAny(rule);
-  if (openArm) return invalid([openArm]);
+  if (openArm) throw new RuleValidationError([openArm]);
 
   if (compileWith) {
     try {
       toPrisma(rule, { lens: compileWith });
     } catch (error) {
-      return invalid([
+      throw new RuleValidationError([
         error instanceof Error ? error.message : 'rule is not evaluable under the lens',
       ]);
     }
   }
-  return { valid: true, errors: [], normalized: rule };
+  return rule;
 };

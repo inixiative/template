@@ -29,6 +29,7 @@ kanban
     COMM-001-email-system
     FEAT-008-permissions-builder
     API-004-route-exposure-tags
+    AUTH-015-list-access-down-a-tree
   In Progress
     INFRA-027-rate-limiter-atomicity-fail-open-scopes
     INFRA-029-preset-facet-knobs
@@ -41,6 +42,8 @@ kanban
     INFRA-030-reference-registry
     FEAT-021-segments
   Done
+    AUTH-005-websocket-permission-change-interruption
+    FEAT-027-status-changes-as-transitions
     DB-006-compiled-wheres-compose-through-the-fold
     DB-003-endpoint-decides-soft-delete-visibility
     INFRA-031-jobs-lane-and-lock-port-from-zealot
@@ -55,6 +58,9 @@ kanban
 
 **Product:**
 - [BRAND-002: Email Template Governance — Business Plan](./BRAND-002-email-template-governance-business-plan.md) ⭐ - Stopgap SaaS launch plan (lens-gated template builder + API); sequences INFRA-002, INFRA-011, FEAT-009, COMM-001 + net-new billing/themes/builder
+
+**Permissions / lifecycle:**
+- [AUTH-015: List access down a tree](./AUTH-015-list-access-down-a-tree.md) - List what someone can reach through nested folders or groups: start where they hold access and walk down
 
 **Infrastructure:**
 - [INFRA-002: Rules Builder](./INFRA-002-rules-builder.md) ⭐ - Visual rules builder (rules-builder repo)
@@ -106,6 +112,9 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 - [FEAT-021: Segments](./FEAT-021-segments.md) - Zealot's Groups ported onto CustomerRelationship, stacked on INFRA-030: owner = `ProviderModel`, every segment is a rule (static = computed at save, dynamic = continuous, hand-picked = `id in [...]`), lens-driven validation + set/entity reconcile jobs through `branchOnRuleHealth` (degraded, not paused; `ruleIssues` on the owner's reads), Segment → Segment edges, business-event triggers handled by jobs, four membership events (owner + member side), read-many pair on me/user/organization/space, nested Owned/Memberships pages in all three contexts
 
 ### ✅ Done
+
+- [AUTH-005: WebSocket Permission Changes](./AUTH-005-websocket-permission-change-interruption.md) - An access change re-authorizes the affected open subscriptions at once; PR #390, GitHub #126
+- [FEAT-027: Status and Role Changes as Transitions](./FEAT-027-status-changes-as-transitions.md) - Integration resource status, re-registration and member role through `@inixiative/transitions` 0.9.0; one revive pattern (upsert)
 - [DB-006: A rule that matches nobody matches nobody wherever it is composed](./DB-006-compiled-wheres-compose-through-the-fold.md) - compiled wheres compose through json-rules' `andWhere` / `orWhere`; a segment whose rule matched nobody had admitted every customer (Zealot ZLT-5489)
 - [DB-003: The endpoint decides soft-delete visibility](./DB-003-endpoint-decides-soft-delete-visibility.md) - Declared superadmin endpoints (the admin router) run unscoped; every other endpoint is live-scoped for every actor, superadmin included (ZLT-5486)
 - [INFRA-031: Jobs lane + lock port from Zealot](./archived/INFRA-031-jobs-lane-and-lock-port-from-zealot.md) - makeLock refresh hardening (#104), slow lane as lowest priority + per-worker slot share + per-lane depth budget (matches Zealot #2438), row-state delivery claim
@@ -117,12 +126,12 @@ See [Backlog Board](./kanban-backlog.md) for future enhancements (localization, 
 
 ## Quick Stats
 
-- **Total Tickets**: 21
+- **Total Tickets**: 23
 - **Todo**: 14
 - **In Progress**: 6
 - **Review**: 2
 - **Blocked**: 2 (waiting on rules builder)
-- **Done**: 3
+- **Done**: 5
 
 ## Dependency Map
 
@@ -144,4 +153,4 @@ FEAT-021 (Segments, PR #105)
 
 ---
 
-_Last Updated: 2026-10-10_
+_Last Updated: 2026-12-22_

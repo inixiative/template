@@ -7,7 +7,7 @@
 import type { MeCreateWebhookSubscriptionData } from '@template/sdk';
 import { Button, Input, Label, Modal, Select } from '@template/ui/components';
 import { enumToSelectOptions } from '@template/ui/lib/enumOptions';
-import { memo, useState } from 'react';
+import { useState } from 'react';
 
 type CreateWebhookFormData = Pick<MeCreateWebhookSubscriptionData['body'], 'resourceModel' | 'url'>;
 type WebhookModel = CreateWebhookFormData['resourceModel'];
@@ -24,12 +24,12 @@ const isHttpUrl = (value: string) => {
 };
 
 type CreateWebhookModalProps = {
-  isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: CreateWebhookFormData) => void;
+  isSaving: boolean;
 };
 
-export const CreateWebhookModal = memo(({ isOpen, onClose, onSubmit }: CreateWebhookModalProps) => {
+export const CreateWebhookModal = ({ onClose, onSubmit, isSaving }: CreateWebhookModalProps) => {
   const [url, setUrl] = useState('');
   const [model, setModel] = useState<WebhookModel>(webhookModelValues[0]);
   const trimmedUrl = url.trim();
@@ -39,13 +39,10 @@ export const CreateWebhookModal = memo(({ isOpen, onClose, onSubmit }: CreateWeb
     e.preventDefault();
     if (!canSubmit) return;
     onSubmit({ url: trimmedUrl, resourceModel: model });
-    setUrl('');
-    setModel(webhookModelValues[0]);
-    onClose();
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Create webhook">
+    <Modal isOpen onClose={onClose} isSaving={isSaving} title="Create webhook">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="webhook-url">Endpoint URL</Label>
@@ -73,14 +70,14 @@ export const CreateWebhookModal = memo(({ isOpen, onClose, onSubmit }: CreateWeb
         </div>
 
         <div className="flex justify-end gap-2 pt-4">
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!canSubmit}>
+          <Button type="submit" disabled={!canSubmit || isSaving}>
             Create webhook
           </Button>
         </div>
       </form>
     </Modal>
   );
-});
+};

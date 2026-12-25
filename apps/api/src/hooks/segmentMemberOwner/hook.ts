@@ -1,13 +1,15 @@
 import { DbAction, db, HookTiming, registerDbHook } from '@template/db';
 import type { SegmentMember } from '@template/db/generated/client/client';
 import type { ProviderModel } from '@template/db/generated/client/enums';
-import { castArray, chunk } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { indexBy } from '@template/shared/utils/indexBy';
+import { uniqMap } from '@template/shared/utils/uniqMap';
+import { chunk } from 'es-toolkit';
+import { HOOK_FETCH_CHUNK_SIZE } from '#/hooks/shared/hookRows';
 import { makeError } from '#/lib/errors';
 import { customerRelationshipProviderFk, segmentOwnerId } from '#/modules/segment/lib/segmentOwner';
 
 type MemberRow = Partial<SegmentMember>;
-
-const VALIDATION_CHUNK_SIZE = 2_000;
 
 const validateMembersBelongToOwners = async (rows: MemberRow[]): Promise<void> => {
   const pending = rows.filter((row): row is { segmentId: string; customerRelationshipId: string } =>
@@ -15,7 +17,7 @@ const validateMembersBelongToOwners = async (rows: MemberRow[]): Promise<void> =
   );
   if (!pending.length) return;
 
-  const uniqueSegmentIds = [...new Set(pending.map((row) => row.segmentId))];
+  const uniqueSegmentIds = uniqMap(pending, (row) => row.segmentId);
   const segments = await db.segment.findMany({
     where: { id: { in: uniqueSegmentIds } },
     select: {
@@ -26,7 +28,7 @@ const validateMembersBelongToOwners = async (rows: MemberRow[]): Promise<void> =
       spaceId: true,
     },
   });
-  const segmentsById = new Map(segments.map((segment) => [segment.id, segment]));
+  const segmentsById = indexBy(segments, (segment) => segment.id);
 
   const groups = new Map<
     string,
@@ -55,7 +57,7 @@ const validateMembersBelongToOwners = async (rows: MemberRow[]): Promise<void> =
     const matchedIds = new Set<string>();
     const fk = customerRelationshipProviderFk(group.ownerModel);
 
-    for (const batch of chunk(uniqueCustomerRelationshipIds, VALIDATION_CHUNK_SIZE)) {
+    for (const batch of chunk(uniqueCustomerRelationshipIds, HOOK_FETCH_CHUNK_SIZE)) {
       const matched = await db.customerRelationship.findMany({
         where: {
           id: { in: batch },

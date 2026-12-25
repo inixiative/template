@@ -6,8 +6,8 @@
  */
 
 import { auditActorContext } from '@template/db/lib/auditActorContext';
+import { pick } from 'es-toolkit';
 import type { Context, Next } from 'hono';
-import { pick } from 'lodash-es';
 import { trustedClientAddress } from '#/lib/clientAddress';
 import { actingUser } from '#/lib/context/actingUser';
 import type { AppEnv } from '#/types/appEnv';
@@ -29,7 +29,6 @@ export const auditActorMiddleware = async (c: Context<AppEnv>, next: Next) => {
     userAgent: c.req.header('user-agent') ?? null,
     sourceInquiryId: null,
     integrationId: token?.integrationId ?? null,
-    bypassSoftDeleteScope: false,
   };
 
   return auditActorContext.scope(actor, () => next());

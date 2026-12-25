@@ -6,15 +6,35 @@
  */
 import type { ModelTypeMap, Prisma } from '@template/db';
 import { cacheKey } from '@template/db';
+import { tenantPermissionRulesCacheKey } from '#/lib/prisma/admittedRecords/fetchTenantPermissionRulesRows';
+import { ownerRootCacheKey } from '#/modules/artifact/services/artifactOwner';
 
 type CacheKeysByModel = { [M in Prisma.ModelName]?: (r: ModelTypeMap[M]) => string[] };
 
 export const cacheKeysByModel: CacheKeysByModel = {
-  User: (r) => [cacheKey('user', r.id), cacheKey('user', { email: r.email })],
+  User: (r) => [
+    cacheKey('user', r.id),
+    cacheKey('user', { email: r.email }),
+    ...(r.tenantPermissionRules != null ? [tenantPermissionRulesCacheKey('User')] : []),
+  ],
 
   Token: (r) => [cacheKey('token', { keyHash: r.keyHash }), cacheKey('token', r.id)],
 
   Integration: (r) => [cacheKey('integration', r.id)],
+  IntegrationFamily: (r) => [cacheKey('integrationFamily', r.id)],
+
+  IntegrationResource: (r) => [cacheKey('integrationResource', r.id)],
+
+  Project: (r) => [cacheKey('project', r.id)],
+
+  ProjectIntegration: (r) => [cacheKey('projectIntegration', r.id)],
+
+  ProjectIntegrationResource: (r) => [cacheKey('projectIntegrationResource', r.id)],
+
+  Artifact: (r) => [
+    cacheKey('artifact', r.id),
+    ...(r.kind === 'root' ? [ownerRootCacheKey(r)] : []),
+  ],
 
   BillingAccount: (r) => [cacheKey('billingAccount', r.id)],
 
@@ -28,7 +48,11 @@ export const cacheKeysByModel: CacheKeysByModel = {
     cacheKey('setting', { resourceModel: r.resourceModel, resourceId: r.resourceId }),
   ],
 
-  Organization: (r) => [cacheKey('organization', r.id), cacheKey('organization', { slug: r.slug })],
+  Organization: (r) => [
+    cacheKey('organization', r.id),
+    cacheKey('organization', { slug: r.slug }),
+    ...(r.tenantPermissionRules != null ? [tenantPermissionRulesCacheKey('Organization')] : []),
+  ],
 
   OrganizationUser: (r) => [
     cacheKey('organizationUser', r.id),
@@ -41,6 +65,7 @@ export const cacheKeysByModel: CacheKeysByModel = {
     cacheKey('space', { organizationId: r.organizationId, id: r.id }),
     cacheKey('space', { organizationId: r.organizationId, slug: r.slug }),
     cacheKey('organization', r.organizationId, ['spaces']),
+    ...(r.tenantPermissionRules != null ? [tenantPermissionRulesCacheKey('Space')] : []),
   ],
 
   SpaceUser: (r) => [

@@ -19,5 +19,6 @@ export const organizationCreateInquiryRoute = createRoute({
   bodySchema: inquiryCreateBodySchema,
   responseSchema: inquiryResponseSchema,
   sanitizeKeys: inquiryCreateServerOwnedKeys,
+  permission: 'manage',
   tags: [OpenApiTags.organization, OpenApiTags.inquiry],
 });

@@ -5,9 +5,9 @@
  * @uses infrastructure:prisma, primitive:appEvents
  */
 import type { User } from '@template/db/generated/client/client';
+import { normalizeEmail } from '@template/shared/utils';
 import type { Context } from 'hono';
 import { emitAppEvent } from '#/appEvents/emit';
-import { normalizeEmail } from '#/modules/user/utils/normalizeEmail';
 import type { AppEnv } from '#/types/appEnv';
 
 type GuestParams = {

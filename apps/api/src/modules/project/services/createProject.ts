@@ -1,0 +1,33 @@
+/**
+ * @atlas
+ * @kind service
+ * @partOf feature:project
+ * @uses infrastructure:prisma, primitive:authz, primitive:errors
+ */
+import { db, type Prisma } from '@template/db';
+import type { Project } from '@template/db/generated/client/client';
+import type { ProjectOwnerModel } from '@template/db/generated/client/enums';
+import type { Permix } from '@template/permissions/client';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
+
+export type ProjectOwnerFields = {
+  ownerModel: ProjectOwnerModel;
+  userId: string | null;
+  organizationId: string | null;
+  spaceId: string | null;
+};
+
+export type CreateProjectInput = Omit<
+  Prisma.ProjectUncheckedCreateInput,
+  keyof ProjectOwnerFields | 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'
+>;
+
+export const createProject = async (
+  permix: Permix,
+  owner: ProjectOwnerFields,
+  input: CreateProjectInput,
+): Promise<Project> => {
+  const data = { ...input, ...owner };
+  await validateRecordPermission(permix, 'project', { id: '', ...data }, 'create');
+  return db.project.create({ data });
+};

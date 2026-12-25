@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { z } from '@hono/zod-openapi';
-import { db, type HydratedRecord, hydrate } from '@template/db';
+import { db, type HydratedRecord, hydrate, resourceOfModel } from '@template/db';
 import type { Organization, Role, Space, User } from '@template/db/generated/client/client';
+import { AuthProviderType, FlowKey, WebhookModel } from '@template/db/generated/client/enums';
 import {
   cleanupTouchedTables,
   createContact,
@@ -10,12 +11,13 @@ import {
   createSpace,
   createSpaceUser,
   createUser,
+  nextFactorySequenceNumber,
 } from '@template/db/test';
 import { toEntitlementInput } from '@template/permissions';
 import { createPermissions } from '@template/permissions/client';
-import { check, placeUnder, rebacSchema, schemaMap } from '@template/permissions/rebac';
+import { check, pseudoRecordsBelowAnchor, schemaMap } from '@template/permissions/rebac';
 import { app } from '#/app';
-import { readRoute } from '#/lib/routeTemplates';
+import { resolveRouteArgs } from '#/lib/routeTemplates/utils/resolveRouteArgs';
 import { AUTH_PROBE_HEADER, AUTH_PROBE_SECRET } from '#/lib/utils/authProbe';
 import { validateSubmodelPermission } from '#/middleware/validations/validateSubmodelPermission';
 import { Modules } from '#/modules/modules';
@@ -37,15 +39,47 @@ const bearer = (rawKey: string): Headers => ({ authorization: `Bearer ${rawKey}`
 const userToken = async (user: User, role: Role): Promise<Headers> =>
   bearer((await createKeyedToken({ ownerModel: 'User', role }, { user })).rawKey);
 
-const gate = async (headers: Headers, method: 'GET' | 'POST', path: string) => {
+const validPostBody = (path: string): Record<string, unknown> => {
+  const seq = nextFactorySequenceNumber();
+  if (path.endsWith('/contacts'))
+    return { type: 'linkedin', value: { url: `https://linkedin.com/in/user-${seq}` } };
+  if (path.endsWith('/integrations')) return { name: `Integration ${seq}` };
+  if (path.endsWith('/webhookSubscriptions'))
+    return { resourceModel: WebhookModel.CustomerRelationship, url: `https://example.com/${seq}` };
+  if (path.endsWith('/segments/estimateReach'))
+    return { conditions: { field: 'status', operator: 'equals', value: 'active' } };
+  if (path.endsWith('/segments'))
+    return {
+      name: `Segment ${seq}`,
+      conditions: { field: 'status', operator: 'equals', value: 'active' },
+    };
+  if (path.endsWith('/authProviders'))
+    return {
+      type: AuthProviderType.OAUTH,
+      provider: `google-${seq}`,
+      name: `Google ${seq}`,
+      config: {},
+      secrets: {},
+    };
+  if (path.endsWith('/flows')) return { flowKey: Object.values(FlowKey)[0], bindings: {} };
+  throw new Error(`No valid POST body fixture configured for ${path}`);
+};
+
+const gate = async (
+  headers: Headers,
+  method: 'GET' | 'POST',
+  path: string,
+  body?: Record<string, unknown>,
+) => {
   const response = await app.request(`/api/v1${path}`, {
     method,
     headers: { ...headers, 'content-type': 'application/json' },
-    body: method === 'POST' ? JSON.stringify({}) : undefined,
+    body: method === 'POST' ? JSON.stringify(body ?? validPostBody(path)) : undefined,
   });
   if (response.status === 403) return 'denied';
   if (response.status === 401) return 'unauthenticated';
-  if (response.ok || response.status === 400 || response.status === 422) return 'passes';
+  if (response.ok || response.status === 400 || response.status === 409 || response.status === 422)
+    return 'passes';
   return `unexpected ${response.status}`;
 };
 
@@ -281,15 +315,63 @@ describe('submodel actions act on the submodel, under the owner (R38)', () => {
   describe('attempts to get around it', () => {
     it("a body naming another owner changes nothing: the check is on the route's owner", async () => {
       const { entity: other } = await createOrganization();
-      const post = (headers: Headers) =>
+      const postWithBody = (headers: Headers, body: Record<string, unknown>) =>
         app.request(`/api/v1/organization/${organization.id}/contacts`, {
           method: 'POST',
           headers: { ...headers, 'content-type': 'application/json' },
-          body: JSON.stringify({ ownerModel: 'Organization', organizationId: other.id }),
+          body: JSON.stringify(body),
         });
-      expect((await post(org.admin)).status).toBe(422);
       const { context } = await createOrganizationUser({ role: 'owner' }, { organization: other });
-      expect((await post(await jwt(context.user))).status).toBe(403);
+      const otherOwner = await jwt(context.user);
+
+      const validContact = {
+        type: 'linkedin',
+        value: { url: `https://linkedin.com/in/contact-${nextFactorySequenceNumber()}` },
+      };
+      expect(
+        (
+          await postWithBody(org.admin, {
+            ...validContact,
+            ownerModel: 'Organization',
+            organizationId: other.id,
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await postWithBody(otherOwner, {
+            ...validContact,
+            ownerModel: 'Organization',
+            organizationId: other.id,
+          })
+        ).status,
+      ).toBe(422);
+
+      const created = await postWithBody(org.admin, validContact);
+      expect(created.status).toBe(201);
+      expect(
+        ((await created.json()) as { data: { organizationId: string } }).data.organizationId,
+      ).toBe(organization.id);
+      expect((await postWithBody(otherOwner, validContact)).status).toBe(403);
+    });
+
+    it('rejects malformed bodies with 422 for authenticated callers and 401 for anonymous callers before body parsing', async () => {
+      const anonymous = await app.request(`/api/v1/organization/${organization.id}/contacts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(anonymous.status).toBe(401);
+
+      const outsiderMalformed = await app.request(
+        `/api/v1/organization/${organization.id}/contacts`,
+        {
+          method: 'POST',
+          headers: { ...outsider, 'content-type': 'application/json' },
+          body: JSON.stringify({}),
+        },
+      );
+      expect(outsiderMalformed.status).toBe(422);
     });
 
     it('a WS subscribe probe answers as the route does', async () => {
@@ -310,8 +392,8 @@ describe('submodel actions act on the submodel, under the owner (R38)', () => {
           role: 'viewer',
           entitlements: [
             toEntitlementInput({
-              resource: 'db:organization',
-              anchor: { resource: 'db:organization', id: other.id },
+              resource: 'db:Organization',
+              anchor: { resource: 'db:Organization', id: other.id },
               actions: { manage: true },
             }),
           ],
@@ -329,8 +411,8 @@ describe('submodel actions act on the submodel, under the owner (R38)', () => {
     it("an entitlement stored on one member and anchored at the user's other organization opens nothing there", async () => {
       const { entity: other } = await createOrganization();
       const contactsHere = toEntitlementInput({
-        resource: 'db:contact',
-        anchor: { resource: 'db:organization', id: organization.id, path: 'organization' },
+        resource: 'db:Contact',
+        anchor: { resource: 'db:Organization', id: organization.id, path: 'organization' },
         actions: { create: true },
       });
       const { context } = await createOrganizationUser(
@@ -353,8 +435,8 @@ describe('submodel actions act on the submodel, under the owner (R38)', () => {
           role: 'viewer',
           entitlements: [
             toEntitlementInput({
-              resource: 'db:contact',
-              anchor: { resource: 'db:organization', id: other.id, path: 'organization' },
+              resource: 'db:Contact',
+              anchor: { resource: 'db:Organization', id: other.id, path: 'organization' },
               actions: { create: true },
             }),
           ],
@@ -374,32 +456,30 @@ describe('submodel actions act on the submodel, under the owner (R38)', () => {
         { organization },
       );
       const permix = createPermissions();
-      await permix.setup({ resource: 'db:contact', id: contact.id, actions: { create: true } });
-      const [placed] = placeUnder(
+      await permix.setup({ resource: 'db:Contact', id: contact.id, actions: { create: true } });
+      const [pseudoRecord] = pseudoRecordsBelowAnchor(
         schemaMap,
-        'db:contact',
+        'db:Contact',
         'organization',
-        'db:organization',
+        'db:Organization',
         organization,
         { field: 'ownerModel', operator: 'equals', value: 'Organization' },
       );
-      const pseudo = await hydrate('contact', { id: '', ...placed } as HydratedRecord);
+      const pseudo = await hydrate('contact', { id: '', ...pseudoRecord } as HydratedRecord);
       expect(pseudo.id).toBe('');
-      expect(check(permix, rebacSchema, 'contact', pseudo, 'create')).toBe(false);
-      expect(check(permix, rebacSchema, 'contact', { ...pseudo, id: contact.id }, 'create')).toBe(
-        true,
-      );
+      expect(check(permix, 'contact', pseudo, 'create')).toBe(false);
+      expect(check(permix, 'contact', { ...pseudo, id: contact.id }, 'create')).toBe(true);
     });
   });
 });
 
-describe("placeUnder places a child under its owner along the owner's relation", () => {
+describe("pseudoRecordsBelowAnchor places a child under its owner along the owner's relation", () => {
   const under = (child: string, owner: string, record: Record<string, unknown>, kind?: string) =>
-    placeUnder(
+    pseudoRecordsBelowAnchor(
       schemaMap,
-      `db:${child}`,
+      resourceOfModel(child),
       owner,
-      `db:${owner}`,
+      resourceOfModel(owner),
       record,
       kind ? { field: 'ownerModel', operator: 'equals', value: kind } : undefined,
     );
@@ -439,12 +519,16 @@ describe("placeUnder places a child under its owner along the owner's relation",
 
 describe('validateSubmodelPermission on a route with no submodel is a configuration error', () => {
   it('throws on the request', async () => {
-    const route = readRoute({ model: Modules.organization, responseSchema: z.object({}) });
+    const routeArgs = resolveRouteArgs('read', {
+      model: Modules.organization,
+      public: true,
+      responseSchema: z.object({}),
+    });
     const context = {
-      get: (key: string) => (key === 'routeConfig' ? route : undefined),
+      get: (key: string) => (key === 'routeArgs' ? routeArgs : undefined),
     } as unknown as Parameters<ReturnType<typeof validateSubmodelPermission>>[0];
     await expect(validateSubmodelPermission('read')(context, async () => {})).rejects.toThrow(
-      'placeSubmodel needs a route with a model submodel',
+      'pseudoRecordOfSubmodel needs a route with a model submodel',
     );
   });
 });

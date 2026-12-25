@@ -4,7 +4,7 @@
  * @partOf primitive:routeTemplates
  * @uses primitive:shared
  */
-import { serializeBracketQuery } from '@template/shared/bracketQuery';
+import { bracketQueryString } from '@template/shared/bracketQuery';
 
 export const apiPath = async (
   operationId: string,
@@ -14,6 +14,6 @@ export const apiPath = async (
   const { resolveOperation } = await import('#/lib/openapi/resolveOperation');
   const operation = await resolveOperation(operationId, pathParams);
   if (!operation) throw new Error(`apiPath: cannot resolve "${operationId}"`);
-  const search = serializeBracketQuery(query ?? {}).toString();
+  const search = bracketQueryString(query ?? {});
   return search ? `${operation.path}?${search}` : operation.path;
 };

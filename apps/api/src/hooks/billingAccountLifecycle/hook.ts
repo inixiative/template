@@ -12,7 +12,7 @@ import {
   BillingAccountStatus,
   SettingResourceModel,
 } from '@template/db/generated/client/enums';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 import { emitAppEvent } from '#/appEvents/emit';
 import { rowsBeingWritten } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
@@ -56,7 +56,6 @@ const syncInheritedSharingForSetting = async (setting: Setting) => {
         ownerModel: BillingAccountOwnerModel.Organization,
         organizationId: setting.resourceOrganizationId,
         sharing: BillingAccountSharing.inherit,
-        deletedAt: null,
       },
       data: { isShared: isEffective },
     });
@@ -71,7 +70,6 @@ const syncInheritedSharingForSetting = async (setting: Setting) => {
         organizationId: setting.resourceOrganizationId,
         spaceId: setting.resourceSpaceId,
         sharing: BillingAccountSharing.inherit,
-        deletedAt: null,
       },
       data: { isShared: isEffective },
     });

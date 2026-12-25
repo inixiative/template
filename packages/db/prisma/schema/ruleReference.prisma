@@ -58,6 +58,9 @@ model RuleReference {
   targetProjectIntegrationResourceId String? @db.VarChar(36)
   targetSettingId             String?                  @db.VarChar(36)
   targetProjectIntegrationId  String?                  @db.VarChar(36)
+  targetIntegrationFamilyId   String?                  @db.VarChar(36)
+  targetEmailTemplateId       String?                  @db.VarChar(36)
+  targetEmailComponentId      String?                  @db.VarChar(36)
   targetBillingAccountId      String?                  @db.VarChar(36)
   targetBillingResourceId     String?                  @db.VarChar(36)
 
@@ -92,6 +95,9 @@ model RuleReference {
   targetProjectIntegrationResource ProjectIntegrationResource? @relation("RuleReferenceTarget", fields: [targetProjectIntegrationResourceId], references: [id])
   targetSetting             Setting?             @relation("RuleReferenceTarget", fields: [targetSettingId], references: [id])
   targetProjectIntegration  ProjectIntegration?  @relation("RuleReferenceTarget", fields: [targetProjectIntegrationId], references: [id])
+  targetIntegrationFamily   IntegrationFamily?   @relation("RuleReferenceTarget", fields: [targetIntegrationFamilyId], references: [id])
+  targetEmailTemplate       EmailTemplate?       @relation("RuleReferenceTarget", fields: [targetEmailTemplateId], references: [id])
+  targetEmailComponent      EmailComponent?      @relation("RuleReferenceTarget", fields: [targetEmailComponentId], references: [id])
   targetBillingAccount      BillingAccount?      @relation("RuleReferenceTarget", fields: [targetBillingAccountId], references: [id])
   targetBillingResource     BillingResource?     @relation("RuleReferenceTarget", fields: [targetBillingResourceId], references: [id])
 
@@ -123,6 +129,9 @@ model RuleReference {
   @@index([targetProjectIntegrationResourceId])
   @@index([targetSettingId])
   @@index([targetProjectIntegrationId])
+  @@index([targetIntegrationFamilyId])
+  @@index([targetEmailTemplateId])
+  @@index([targetEmailComponentId])
   @@index([targetBillingAccountId])
   @@index([targetBillingResourceId])
 }
@@ -159,6 +168,9 @@ enum RuleReferenceTargetModel {
   ProjectIntegrationResource
   Setting
   ProjectIntegration
+  IntegrationFamily
+  EmailTemplate
+  EmailComponent
   BillingAccount
   BillingResource
 

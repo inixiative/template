@@ -20,9 +20,10 @@ model ProjectIntegration {
   project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   integration Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
 
-  settings           Setting[]
-  billingResources   BillingResource[]
-  auditLogsAsSubject AuditLog[] @relation("AuditLogSubjectProjectIntegration")
+  settings                  Setting[]
+  projectIntegrationResources ProjectIntegrationResource[]
+  billingResources          BillingResource[]
+  auditLogsAsSubject        AuditLog[] @relation("AuditLogSubjectProjectIntegration")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

@@ -6,7 +6,12 @@
  */
 import type { Prisma } from '@template/db/generated/client/client';
 import type { AccessorName, ModelName } from '@template/db/utils/modelNames';
-import type { AttributeFieldDefinition, AttributeValueType } from '@template/shared/attributes';
+import type {
+  AttributeColumnName,
+  AttributeFieldDefinition,
+  AttributeListItem,
+  AttributeValueType,
+} from '@template/shared/attributes';
 
 export type AttributeModelConfig<A extends AccessorName = AccessorName> = {
   readonly model: A;
@@ -20,10 +25,9 @@ export type AttributeModelConfig<A extends AccessorName = AccessorName> = {
   readonly disabledField?: string;
   /** Optional code-first definition lookup keyed by `locatorField` value. */
   readonly resolveDefinition?: (locator: string) => AttributeFieldDefinition | undefined;
-  /** Optional listing of definitions applicable to a given `resourceModel`. */
-  readonly definitionsForResourceModel?: (
-    resourceModel: string,
-  ) => readonly AttributeFieldDefinition[];
+  readonly fetchDefinitionForRow?: (
+    row: Record<string, unknown>,
+  ) => Promise<AttributeFieldDefinition | undefined>;
 };
 
 export type AttributeRange<T extends number | Date | string = number | Date | string> = {
@@ -46,16 +50,14 @@ export type PrismaAttributeColumnPayload = {
   valueNumber: number | null;
   valueDate: Date | null;
   valueJson: Prisma.InputJsonValue | typeof Prisma.DbNull;
+  valueJsonArray: AttributeListItem[] | typeof Prisma.DbNull;
 };
 
-export type AttributeWriteInspectionOk = {
-  ok: true;
+export type ValidatedAttributeWrite = {
   value: unknown;
   definition?: AttributeFieldDefinition;
-  normalizedValueJson?: string[];
-  normalizedValueDate?: Date;
+  /** The column to store `value` in, for a type that is stored normalized. */
+  normalizedColumn?: AttributeColumnName;
 };
-
-export type AttributeWriteInspection = AttributeWriteInspectionOk | { ok: false; errors: string[] };
 
 export type AttributeModelInput = AccessorName | ModelName;

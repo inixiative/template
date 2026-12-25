@@ -5,8 +5,7 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { ContactScalarSchema } from '@template/db';
-import { permissionsBodyRefinement, updateRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
+import { updateRoute } from '#/lib/routeTemplates';
 import {
   CONTACT_UPDATE_IMMUTABLE_FIELDS,
   contactUpdateBodySchema,
@@ -15,8 +14,7 @@ import { Modules } from '#/modules/modules';
 
 export const contactUpdateRoute = updateRoute({
   model: Modules.contact,
-  middleware: [validatePermission('manage')],
-  bodyRefinement: permissionsBodyRefinement,
+  permission: 'manage',
   bodySchema: contactUpdateBodySchema,
   sanitizeKeys: CONTACT_UPDATE_IMMUTABLE_FIELDS,
   responseSchema: ContactScalarSchema,

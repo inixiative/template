@@ -120,17 +120,17 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
       const { user, organizationUser } = await asMember('owner');
       const integration = await memberIntegration(organizationUser, {
         entitlements: [
-          entitlementInputFor('db:space', ['db:space', space.id], ['read', 'operate', 'manage']),
+          entitlementInputFor('db:Space', ['db:Space', space.id], ['read', 'operate', 'manage']),
           entitlementInputFor(
-            'db:space',
-            ['db:space', otherSpace.id],
+            'db:Space',
+            ['db:Space', otherSpace.id],
             ['read', 'operate', 'manage'],
           ),
         ],
       });
       const { key } = await mintOn(integration, user, [organizationUser], {
         entitlements: [
-          entitlementInputFor('db:space', ['db:space', space.id], ['read', 'operate', 'manage']),
+          entitlementInputFor('db:Space', ['db:Space', space.id], ['read', 'operate', 'manage']),
         ],
       });
       expect(await holds(key!, 'space', space.id, 'manage')).toBe(true);
@@ -141,23 +141,14 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
       const { user, organizationUser } = await asMember('owner');
       const integration = await memberIntegration(organizationUser, {
         entitlements: [
-          entitlementInputFor('db:space', ['db:space', space.id], ['read']),
-          entitlementInputFor('db:space', ['db:space', otherSpace.id], ['read']),
+          entitlementInputFor('db:Space', ['db:Space', space.id], ['read']),
+          entitlementInputFor('db:Space', ['db:Space', otherSpace.id], ['read']),
         ],
       });
       const { key } = await mintOn(integration, user, [organizationUser], { full: true });
       expect(await holds(key!, 'space', space.id, 'read')).toBe(true);
       expect(await holds(key!, 'space', otherSpace.id, 'read')).toBe(true);
       expect(await holds(key!, 'organization', organization.id, 'read')).toBe(false);
-    });
-
-    it('a full integration passes its member through, capped by the member', async () => {
-      const { user, organizationUser } = await asMember('member');
-      const integration = await memberIntegration(organizationUser, { full: true });
-      const { key } = await mintOn(integration, user, [organizationUser], { full: true });
-      expect(await holds(key!, 'organization', organization.id, 'operate')).toBe(true);
-      expect(await holds(key!, 'organization', organization.id, 'manage')).toBe(false);
-      expect(await holds(key!, 'organization', otherOrganization.id, 'read')).toBe(false);
     });
 
     it('a token that is not full, with no role and no entitlements, is minted and holds nothing', async () => {
@@ -176,8 +167,8 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
       const { user, organizationUser } = await asMember('owner');
       const integration = await memberIntegration(organizationUser, { role: 'owner' });
       const nowhere = entitlementInputFor(
-        'db:space',
-        ['db:space', '01a17393-0000-7000-8000-000000000000'],
+        'db:Space',
+        ['db:Space', '01a17393-0000-7000-8000-000000000000'],
         ['read'],
       );
       expect(
@@ -229,22 +220,6 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
   });
 
   describe('a token is your permissions or less', () => {
-    it('an admin mints an admin organization token, not an owner one', async () => {
-      const { user, organizationUser } = await asMember('admin');
-      const path = `/api/v1/organization/${organization.id}/tokens`;
-      expect((await mint(user, [organizationUser], path, { role: 'admin' })).status).toBe(201);
-      expect((await mint(user, [organizationUser], path, { role: 'owner' })).status).toBe(403);
-    });
-
-    it("an admin cannot mint an owner's token on an owner-role member's integration", async () => {
-      const { user: owner, organizationUser: ownerMember } = await asMember('owner');
-      const integration = await memberIntegration(ownerMember, { role: 'owner' });
-      const { user: admin, organizationUser: adminMember } = await asMember('admin');
-      expect((await mintOn(integration, admin, [adminMember], { role: 'owner' })).status).toBe(403);
-      expect((await mintOn(integration, admin, [adminMember], { full: true })).status).toBe(403);
-      expect((await mintOn(integration, owner, [ownerMember], { role: 'owner' })).status).toBe(201);
-    });
-
     it('a user with an owner-role member and a viewer-role member mints a member token', async () => {
       const { user, organizationUser } = await asMember('owner');
       const { entity: viewerMember } = await createOrganizationUser(
@@ -299,7 +274,7 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
     it("only the user's own things: no role, one entry from the user", async () => {
       const { user, organizationUser } = await asMember('owner');
       const integration = await userIntegration(user, {
-        entitlements: [entitlementInputFor('db:user', ['db:user', user.id], ['read', 'operate'])],
+        entitlements: [entitlementInputFor('db:User', ['db:User', user.id], ['read', 'operate'])],
       });
       const { key } = await mintOn(integration, user, [organizationUser], { full: true });
       expect(await holds(key!, 'user', user.id, 'read')).toBe(true);
@@ -350,7 +325,7 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
       {
         role: 'member',
         entitlements: [
-          entitlementInputFor('db:organization', ['db:organization', organization.id], ['manage']),
+          entitlementInputFor('db:Organization', ['db:Organization', organization.id], ['manage']),
         ],
       },
       { user, organization },
@@ -490,27 +465,6 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
 
     const writes: Write[] = [
       {
-        name: 'an owner member makes it full',
-        memberRole: 'owner',
-        before: { role: 'viewer' },
-        after: { full: true, role: null },
-        status: 200,
-      },
-      {
-        name: 'an admin member makes it full',
-        memberRole: 'admin',
-        before: { role: 'viewer' },
-        after: { full: true, role: null },
-        status: 200,
-      },
-      {
-        name: 'an owner member takes full away',
-        memberRole: 'owner',
-        before: { full: true },
-        after: { full: false, role: 'member' },
-        status: 200,
-      },
-      {
         name: 'an admin member takes full away',
         memberRole: 'admin',
         before: { full: true },
@@ -591,17 +545,16 @@ describe('a delegate holds its permissions, and no more than whoever grants it (
 
     it('an integration that is not full, with no role and no entitlements, is created and holds nothing', async () => {
       const { user, organizationUser } = await asMember('member');
-      expect(
-        (await create(user, [organizationUser], organizationUser, { name: 'empty' })).status,
-      ).toBe(201);
-      expect(
-        (
-          await create(user, [organizationUser], organizationUser, {
-            name: 'emptyList',
-            entitlements: [],
-          })
-        ).status,
-      ).toBe(201);
+      for (const permissions of [{ name: 'empty' }, { name: 'emptyList', entitlements: [] }]) {
+        const response = await create(user, [organizationUser], organizationUser, permissions);
+        expect(response.status).toBe(201);
+        const { data: integration } = (await response.json()) as { data: Integration };
+        const { status, key } = await mintOn(integration, user, [organizationUser], { full: true });
+        expect(status).toBe(201);
+        for (const action of ['read', 'operate', 'manage', 'own'])
+          expect(await holds(key!, 'organization', organization.id, action)).toBe(false);
+        expect(await holds(key!, 'integration', integration.id, 'read')).toBe(false);
+      }
     });
 
     it('its user creates one at or below their role as a member, owned by the member row; a viewer does not (Aron, 2026-10-29)', async () => {

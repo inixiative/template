@@ -28,7 +28,8 @@ describe('/me is the user behind the request: a user or a User token, nobody els
     const { authorization } = await createUserJwt(user);
     const response = await request('/me', { authorization });
     expect(response.status).toBe(200);
-    expect(((await response.json()) as { data: { id: string } }).data.id).toBe(user.id);
+    const { data } = (await response.json()) as { data: { id: string; email: string } };
+    expect(data).toMatchObject({ id: user.id, email: user.email });
   });
 
   it('a User token reads /me as its user', async () => {

@@ -8,6 +8,7 @@ import { Operator } from '@inixiative/json-rules';
 import type { InquiryResourceModel, InquiryType } from '@template/db/generated/client/enums';
 import {
   actorIsUser,
+  kindRules,
   privilegedRoles,
   unprivilegedRoles,
 } from '@template/permissions/rebac/rebacSchemaRules';
@@ -49,7 +50,7 @@ const role = (operator: Operator, value: string[]): ActionRule => ({
 });
 
 // Who may stand on each side of each inquiry type, and the level each needs to send (source) or
-// resolve (target). `db:inquiry` is built from this, and the API validates parties against it.
+// resolve (target). `db:Inquiry` is built from this, and the API validates parties against it.
 export const INQUIRY_TYPES = {
   inviteOrganizationUser: {
     sources: [
@@ -83,13 +84,25 @@ export const INQUIRY_TYPES = {
     sources: [{ model: 'Space', send: 'own' }],
     targets: [{ model: 'admin' }],
   },
+  transferArtifact: {
+    sources: [
+      { model: 'User', send: 'manage' },
+      { model: 'Organization', send: 'manage' },
+      { model: 'Space', send: 'manage' },
+    ],
+    targets: [
+      { model: 'User', resolve: 'manage' },
+      { model: 'Organization', resolve: 'manage' },
+      { model: 'Space', resolve: 'manage' },
+    ],
+  },
   transferSpace: {
     sources: [{ model: 'Space', send: { rel: 'sourceSpace.organization', action: 'own' } }],
     targets: [{ model: 'Organization', resolve: 'own' }],
   },
   // Addressed to the record whose entitlements change. Only someone who can read that record asks,
-  // so a stranger cannot probe ids or have its owner shown to them. Whoever administers it may answer (a token
-  // has no manage; delete is its administering action); the handler then runs the direct routes'
+  // so a stranger cannot probe ids or have its owner shown to them. Whoever administers it may answer (for a
+  // token that is delete, which its own user holds too); the handler then runs the direct routes'
   // own checks, so an approver who could not grant it gets the refusal and the inquiry stays open. A person
   // answers, never a token: a token may approve one day, for now it neither approves nor denies.
   changeEntitlements: {
@@ -99,12 +112,10 @@ export const INQUIRY_TYPES = {
         send: {
           all: [
             { rel: 'sourceUser', action: 'operate' },
-            {
-              any: [
-                { rel: 'targetToken', action: 'read' },
-                { rel: 'targetIntegration', action: 'read' },
-              ],
-            },
+            kindRules.ruleActionThroughEachKind('db:Inquiry', 'targetModel', 'read', [
+              'Token',
+              'Integration',
+            ]),
           ],
         },
       },

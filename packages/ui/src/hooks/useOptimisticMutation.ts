@@ -98,7 +98,7 @@ export const useOptimisticMutation = <TData, TError = Error, TVariables = void>(
   });
 };
 
-const OPTIMISTIC_ID = '__optimistic__';
+export const OPTIMISTIC_LIST_ITEM_ID = '__optimistic__';
 
 const isWrappedList = (currentData: unknown): currentData is { data: unknown[] } =>
   currentData !== undefined && !Array.isArray(currentData) && 'data' in (currentData as object);
@@ -117,7 +117,14 @@ const isInfiniteList = (currentData: unknown): currentData is { pages: unknown[]
 const updateList = <TItem>(
   currentData: unknown,
   update: (list: TItem[], isLastPage: boolean) => TItem[],
+  listKey?: string,
 ): unknown => {
+  if (listKey) {
+    const cached = currentData as { data: Record<string, TItem[]> } | undefined;
+    if (!cached) return cached;
+    const list = update(cached.data[listKey], true);
+    return { ...cached, data: { ...cached.data, [listKey]: list } };
+  }
   if (!isInfiniteList(currentData))
     return writeList(currentData, update(listItemsOf<TItem>(currentData), true));
   const lastPage = currentData.pages.length - 1;
@@ -138,8 +145,10 @@ export const createOptimisticListTarget = <
   operation: OptimisticListOperation;
   optimisticExtras?: Partial<TItem>;
   itemFromResponse?: (response: TResponse) => TItem;
+  itemId?: (item: TItem) => string;
+  listKey?: string;
 }) => {
-  const { operation, optimisticExtras, queryKey } = options;
+  const { itemId = (item) => item.id, listKey, operation, optimisticExtras, queryKey } = options;
   const itemFromResponse =
     options.itemFromResponse ?? ((response: TResponse) => (response as { data: TItem }).data);
 
@@ -149,11 +158,12 @@ export const createOptimisticListTarget = <
       operation === 'create'
         ? (currentData: unknown, response: unknown) => {
             const created = itemFromResponse(response as TResponse);
-            return updateList<TItem>(currentData, (list) =>
-              list.flatMap((item) =>
-                item.id !== OPTIMISTIC_ID ? [item] : created ? [created] : [],
-              ),
-            );
+            const replacePlaceholder = (list: TItem[]) =>
+              list.flatMap((item) => {
+                if (item.id !== OPTIMISTIC_LIST_ITEM_ID) return [item];
+                return created ? [created] : [];
+              });
+            return updateList<TItem>(currentData, replacePlaceholder, listKey);
           }
         : undefined,
     optimisticUpdate: (currentData, variables) => {
@@ -162,20 +172,23 @@ export const createOptimisticListTarget = <
       const body = vars.body as Record<string, unknown> | undefined;
       const id = path?.id;
 
-      return updateList<TItem>(currentData, (list, isLastPage) => {
+      const applyOperation = (list: TItem[], isLastPage: boolean) => {
         switch (operation) {
           case 'create':
             return isLastPage
-              ? [...list, { ...body, ...optimisticExtras, id: OPTIMISTIC_ID } as TItem]
+              ? [...list, { ...body, ...optimisticExtras, id: OPTIMISTIC_LIST_ITEM_ID } as TItem]
               : list;
           case 'update':
-            return !id ? list : list.map((item) => (item.id === id ? { ...item, ...body } : item));
+            return !id
+              ? list
+              : list.map((item) => (itemId(item) === id ? { ...item, ...body } : item));
           case 'delete':
-            return !id ? list : list.filter((item) => item.id !== id);
+            return !id ? list : list.filter((item) => itemId(item) !== id);
           default:
             return list;
         }
-      });
+      };
+      return updateList<TItem>(currentData, applyOperation, listKey);
     },
   } satisfies OptimisticTarget<TVariables>;
 };

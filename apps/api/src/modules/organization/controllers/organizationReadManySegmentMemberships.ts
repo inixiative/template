@@ -19,7 +19,7 @@ export const organizationReadManySegmentMembershipsController = makeController(
     const { data, pagination } = await paginate(c, db.segmentMember, {
       where: {
         customerRelationship: { customerOrganizationId: organization.id },
-        segment: { deletedAt: null },
+        segment: {},
       },
       include: includeSegmentForCustomer,
     });

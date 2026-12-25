@@ -71,7 +71,7 @@ Tenancy comes from `CustomerRelationship`. Zealot's brand-based filter (`eligibl
 - Enforce recipient isolation before enqueueing, and define the delivery-time behavior when the relationship or subscription ownership changes while work is queued.
 - Preserve integration-origin suppression, inactive-subscription handling, poisoned-record isolation, and no-op suppression.
 
-This ticket concerns recipient authority and payload scoping. Existing transaction and post-commit semantics remain the intended contract. WebSocket permission-change interruption is tracked separately in AUTH-005 and remains an accepted deferred follow-up.
+This ticket concerns recipient authority and payload scoping. Existing transaction and post-commit semantics remain the intended contract. WebSocket permission-change interruption is tracked separately in AUTH-005.
 
 ## Definition of Done
 

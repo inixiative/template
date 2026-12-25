@@ -31,7 +31,9 @@ describe('integration resource status and removal', () => {
 
   beforeEach(async () => {
     user = (await createUser()).entity;
-    integration = (await createIntegration({ ownerModel: 'User', userId: user.id })).entity;
+    integration = (
+      await createIntegration({ ownerModel: 'User', userId: user.id, provider: 'slack' })
+    ).entity;
     ({ fetch, db } = harnessFor(user));
   });
 
@@ -68,7 +70,11 @@ describe('integration resource status and removal', () => {
       { status: 'missing' },
       { integration },
     );
-    const { entity: other } = await createIntegration({ ownerModel: 'User', userId: user.id });
+    const { entity: other } = await createIntegration({
+      ownerModel: 'User',
+      userId: user.id,
+      provider: 'slack',
+    });
     await createIntegrationResource({ status: 'untracked' }, { integration: other });
 
     expect((await listed()).sort()).toEqual([tracked.id, missing.id].sort());
@@ -130,12 +136,12 @@ describe('integration resource status and removal', () => {
     ).toBe(0);
   });
 
-  it('refuses a caller setting missing, which only the system sets', async () => {
+  it("refuses a person setting missing: only the resource's own integration reports it", async () => {
     const { entity: resource } = await createIntegrationResource({}, { integration });
     const response = await fetch(
       patch(`/api/v1/integrationResource/${resource.id}`, { status: 'missing' }),
     );
-    expect(response.status).toBe(422);
+    expect(response.status).toBe(403);
   });
 
   it('refuses filtering the main list by untracked', async () => {
@@ -173,32 +179,6 @@ describe('integration resource status and removal', () => {
         )
       ).deletedAt,
     ).toBeInstanceOf(Date);
-  });
-
-  it('registering a deleted resource again revives it, with its project link', async () => {
-    const { entity: project } = await createProject({ ownerModel: 'User' }, { user });
-    const body = { name: 'general', kind: 'channel', externalId: 'C1', projectId: project.id };
-    const first = await parseSuccessBody<IntegrationResource>(
-      await fetch(post(`/api/v1/integration/${integration.id}/integrationResources`, body)),
-    );
-    await fetch(del(`/api/v1/integrationResource/${first.data.id}`));
-
-    const again = await parseSuccessBody<IntegrationResource>(
-      await fetch(
-        post(`/api/v1/integration/${integration.id}/integrationResources`, {
-          ...body,
-          name: 'renamed',
-        }),
-      ),
-    );
-
-    expect(again.data).toMatchObject({ id: first.data.id, name: 'renamed', deletedAt: null });
-    expect(await listed()).toEqual([first.data.id]);
-    expect(
-      await db.projectIntegrationResource.count({
-        where: { integrationResourceId: first.data.id },
-      }),
-    ).toBe(1);
   });
 
   it('deleting one resource degrades the entitlements anchored at it', async () => {

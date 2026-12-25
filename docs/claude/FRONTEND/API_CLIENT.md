@@ -21,7 +21,7 @@
 - [Form Helpers](#form-helpers)
   - [useDebounce](#usedebounce)
   - [useValidateUniqueness](#usevalidateuniqueness)
-  - [Batch Query Transport & Master-Data Preloading (`executeBatchQueries`, `MasterDataPreloader`)](#batch-query-transport--master-data-preloading-executebatchqueries-masterdatapreloader)
+  - [Batched Queries (`apiBatchQuery`, `usePrefetchBatchQueries`)](#batched-queries-apibatchquery-useprefetchbatchqueries)
 - [Testing](#testing)
 - [Key Files](#key-files)
 
@@ -100,7 +100,7 @@ export const sentInquiryContextQueries = makeContextQueries<InquiryQueryParams>(
 const slot = sentInquiryContextQueries(tenant.context, { query });
 ```
 
-A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment}ContextQueries.ts`, `lib/inquiries/contextQueries.ts`.
+A context with no entry throws. Existing maps: `lib/{token,webhook,integration,segment}ContextQueries.ts`, `packages/ui/src/lib/inquiries/contextQueries.ts`.
 
 ## Optimistic Mutations
 
@@ -112,7 +112,7 @@ Why: the user sees the change instantly, and one wrapper owns snapshot, rollback
 
 `useOptimisticMutation({ mutationFn, targets, mutationOptions? })` applies each target's `optimisticUpdate` to its query on mutate, rolls back on error, runs the target's `reconcile` with the response on success, and invalidates the target query on settle (unless `invalidateOnSettled: false`). `targets` can be a function of the variables.
 
-For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticExtras?, itemFromResponse? })` builds the target. `operation` is `'create' | 'update' | 'delete'`; the item id comes from `variables.path.id`, the fields from `variables.body`. A create inserts a placeholder row and replaces it with the response item.
+For list queries, `createOptimisticListTarget({ queryKey, operation, optimisticExtras?, itemFromResponse?, itemId?, listKey? })` builds the target. `operation` is `'create' | 'update' | 'delete'`; the item id comes from `variables.path.id`, the fields from `variables.body`. A create inserts a placeholder row and replaces it with the response item. Pass `itemId` to a delete whose route id sits on a nested record (removing a member takes the `organizationUser` id, while the row is the user), and `listKey` when `data` holds several named lists (`{ data: { organization, platform } }`).
 
 ```typescript
 const deleteMutation = useOptimisticMutation({
@@ -122,6 +122,18 @@ const deleteMutation = useOptimisticMutation({
 
 deleteMutation.mutate({ path: { id: org.id } });
 ```
+
+**A rejected save keeps the page and what was typed.** Mutations never throw into rendering: the optimistic change rolls back, `MutationCache` shows the toast, and the form stays as the user left it, ready to correct and send again. So a form clears or closes only in the `onSuccess` it passes to `mutate`, never right after calling it:
+
+```typescript
+createMutation.mutate({ body }, { onSuccess: () => setIsModalOpen(false) });
+```
+
+- A dialog with fields is mounted only while it is open (`{isModalOpen && <CreateTokenModal … />}`), so closing it discards them and nothing clears them by hand.
+- Pass the dialog `isSaving`. It blocks a second submit, and `Modal` can't be dismissed until the save ends; otherwise a late success would close whichever dialog is open by then.
+- An edit form keeps only the fields the user changed and reads the rest from the query (`ProfileFormCard`). Copying the query into state with an effect loses the edit, because the rollback runs the effect again. Its `onSuccess` drops only the edits it sent, so text typed while the save runs stays.
+
+Why: throwing replaced the whole page with an error card, and clearing on submit made a rejected save cost the user everything they had typed.
 
 ## Data Hooks
 
@@ -288,9 +300,11 @@ const sentinelRef = useInfiniteScrollTrigger({
 
 <div>
   {items.map(item => <Card key={item.id} />)}
-  <div ref={sentinelRef} />
+  {hasMore && <div key={items.length} ref={sentinelRef} />}
 </div>
 ```
+
+An IntersectionObserver reports a change only, so a sentinel that stays in view (a short page on a tall screen) would never load the next page. The `key` and the `hasMore` condition give it a new sentinel after each page that added items and when more items appear. `Table` does this itself.
 
 ### State Persistence
 
@@ -332,15 +346,27 @@ const { isAvailable, isChecking } = useValidateUniqueness('organization', 'slug'
 
 `CreateOrganizationModal` combines both: it derives the slug from the name until edited, debounces it, and shows checking / available / taken.
 
-### Batch Query Transport & Master-Data Preloading (`executeBatchQueries`, `MasterDataPreloader`)
+### Batched Queries (`apiBatchQuery`, `usePrefetchBatchQueries`)
 
-**Location:** `packages/ui/src/lib/batch/executeBatchQueries.ts` and `packages/ui/src/lib/masterData/` (`registry.ts`, `preloadMasterData.ts`, `useMasterData.ts`)
+**Location:** `packages/sdk/src/batch/` (`batchQuery`: builds a batched request from an SDK function, sends nothing), `packages/ui/src/lib/batch/` (`apiBatchQuery`, `fetchBatchResults`, `prefetchBatchQueries`, `usePrefetchBatchQueries`: sending the batch and filling the cache), `packages/ui/src/lib/masterData/` (the first user).
 
-`executeBatchQueries(queryClient, entries, options)` is the shared React Query batch transport over `POST /api/v1/batch/execute` (`strategy: 'allowFailures'`). Each entry keeps its own SDK `queryKey` and fallback `apiQuery` fetch function; successful sub-responses (`{ data: object | array }`) are seeded directly into their individual React Query cache keys while failed entries stay unseeded for normal hook fallback (reusable for master-data preloading and summary/dashboard batching boundaries).
+A page that needs several reads at once prefetches them as one `POST /api/v1/batch/execute` (`strategy: 'allowFailures'`), and each read still owns its own React Query cache entry, invalidation and fallback fetch (R-2026-11-18-10). The batch only prefetches: React Query does the rest.
 
-Static-per-deploy `/api/v1/<model>/info` catalogs declared in `MASTER_DATA_ENTRIES` (`contact`, `inquiry`, `segment`, `webhookSubscription`, with a `TEMPLATE ABOVE` extension marker) use `executeBatchQueries` via `preloadMasterData` once on authenticated mount with infinite `staleTime` and `gcTime`. Each reader hook (`useContactInfo`, `useInquiryInfo`, `useSegmentInfo`, `useWebhookSubscriptionInfo`) awaits an in-flight preload before falling back to its individual `GET /api/v1/<model>/info` endpoint on cache miss, partial failure, or anonymous access.
+```ts
+const integrations = apiBatchQuery(meReadManyIntegrations, { query: { pageSize: 1000 } });
 
-Mount `<MasterDataPreloader />` as a sibling before `<Outlet />` inside authenticated layouts (`apps/{web,admin,superadmin}/app/routes/_authenticated.tsx`).
+usePrefetchBatchQueries([integrations, signets, pools]);
+
+const { data } = useQuery(integrations);
+```
+
+- **`apiBatchQuery(sdkFunction, options)`** returns `{ path, queryKey, queryFn }`: the path and key from the SDK's `batchQuery`, and `queryFn: apiQuery(sdkFunction)`, so the batched path, the key and the fallback fetch all come from one SDK function. Put `meta`, `staleTime` and `gcTime` beside it on the same object; the batch and `useQuery` both read them from there.
+- **`batchQuery(sdkFunction, options)`** (SDK) runs the SDK function against a recording client, so the path (path parameters, `bracketQueryString` query) is built as a real call builds it, and returns `{ path, headers?, queryKey }`. Every string in the path and query is passed through `escapeBatchReferencesInUrlValue` first, so user text shaped like `<<0.0.body.data.id>>` reaches the route as that text and never as a reference to another answer, and any other `<<` or `>>` reaches it unchanged (BATCH.md § References in SDK-built paths). Request headers ride along on the batch entry, built with hey-api's `mergeHeaders` as a real call builds them and escaped with `escapeBatchInterpolation`, since the server reads header values raw. The key is the SDK function's own generated `<operationId>QueryKey(options)` (the spec's `operationId` for the recorded URL), so it is always the key a `useQuery` over the same function and options would use. It throws for a non-GET function before any request, and for an operation with no generated query key.
+- **`prefetchBatchQueries(queryClient, queries)`** runs `prefetchQuery` for every query, with its own `meta`, `staleTime` and `gcTime`, and React Query decides which of them fetch: a fresh entry does not, one already fetching shares that fetch, and nothing runs while the browser is offline. The queries whose fetch React Query actually starts join one batch, sent on the next timer tick, so fetches resumed together (back online) share it too; only the queries passed in can join. A second prefetch of a query already in flight waits on that fetch. Each entry is answered by what the batch said for it: a 2xx `{ data: object | array }` seeds the cache, a 4xx becomes that query's error (it is the route's own answer, the same one a lone request would get; the client's `retry` then retries it on its own exactly as it would a lone query), and a missing entry, a 5xx or a failed batch falls back to the query's own `queryFn`. A fetch React Query has cancelled (a clear, a logout, an invalidate) stops there and sends nothing. A hook that mounts while the batch is in flight joins that fetch through React Query's own dedupe; after the batch settles, every later run of that query (a refetch, an invalidate, a retry) uses its own `queryFn`. Never throws. A query with no `staleTime` of its own takes the client's default; one with `staleTime: 0` is refreshed by the batch every time the batch runs.
+- **`fetchBatchResults(requests)`** sends `POST /api/v1/batch/execute` through `apiMutation`, so the batch carries the same JWT and spoof header as every other request and the API applies them to each inner request. Past `batchLimits.requestsPerRound` (`@template/shared/utils`, the limit the route enforces) it sends one batch per 50 in parallel; a batch that fails leaves only its own entries unanswered.
+- **`usePrefetchBatchQueries(queries)`** calls `prefetchBatchQueries` during render, as React Query's `usePrefetchQuery` does, so the fetches have started before any child renders and a layout above `<Outlet />` answers its readers with one batch. It runs once per mount, and again when the set of query keys or the spoofed user changes.
+
+Master data is the first user: `MASTER_DATA_QUERIES` in `registry.ts` holds the static-per-deploy `/api/v1/<model>/info` catalogs (`contact`, `inquiry`, `segment`, `setting`, `webhookSubscription`, with a `TEMPLATE ABOVE` extension marker), each marked `meta: { public: true }` so logout and spoof keep them. `<MasterDataPrefetcher />` (mounted before `<Outlet />` in `apps/{web,admin,superadmin}/app/routes/_authenticated.tsx`) prefetches them, each entry carrying infinite `staleTime` and `gcTime`, and each reader hook (`useContactInfo`, `useInquiryInfo`, `useSegmentInfo`, `useSettingInfo`, `useWebhookSubscriptionInfo`) is `useQuery` over its entry.
 
 ## Testing
 
@@ -350,14 +376,15 @@ Run from `packages/ui` (requires `bunfig.toml` for happy-dom preload):
 cd packages/ui && bun run test
 ```
 
-Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `queryCapabilitiesFromOpenApi.test.ts`, `buildFilterQuery.test.ts`, `dataStatePersistence.test.ts`, `useInfiniteDataQuery.test.ts`, `useInfiniteScrollTrigger.test.ts`, `Pagination.test.ts`, `useOptimisticMutation.test.ts`, `makeAuthenticatedApiFetch.test.ts`, `masterData.test.tsx`; bracket encoding in `@template/shared/bracketQuery`.
+Or via root: `bun run test:fe`. Data hook coverage lives next to the code: `queryCapabilitiesFromOpenApi.test.ts`, `buildFilterQuery.test.ts`, `dataStatePersistence.test.ts`, `useInfiniteDataQuery.test.ts`, `useInfiniteScrollTrigger.test.ts`, `Pagination.test.tsx`, `useOptimisticMutation.test.ts`, `makeAuthenticatedApiFetch.test.ts`, `masterData.test.tsx`, `fetchBatchResults.test.ts`; `prefetchBatchQueries.test.ts`; the SDK's `batchQuery` in `packages/sdk/src/batch/batchQuery.test.ts`; bracket encoding in `@template/shared/bracketQuery`.
 
 ## Key Files
 
 - `packages/sdk/src/` — generated client
 - `packages/ui/src/lib/{apiQuery,apiMutation,makeAuthenticatedApiFetch,makeContextQueries,queryCapabilitiesFromOpenApi}.ts`
-- `packages/ui/src/lib/batch/executeBatchQueries.ts`
-- `packages/ui/src/lib/masterData/{registry,preloadMasterData,useMasterData}.ts`
+- `packages/sdk/src/batch/batchQuery.ts`
+- `packages/ui/src/lib/batch/{apiBatchQuery,fetchBatchResults,prefetchBatchQueries,usePrefetchBatchQueries}.ts`
+- `packages/ui/src/lib/masterData/{registry,useMasterData}.ts`
 - `packages/ui/src/hooks/useOptimisticMutation.ts`
 - `packages/ui/src/hooks/{useListSearchFilterAndOrderState,usePaginatedData,useInfiniteData,useInfiniteDataQuery,useInfiniteScrollTrigger,useScrollState,useSectionHash}.ts`
 - `packages/ui/src/hooks/{useDebounce,useValidateUniqueness}.ts`

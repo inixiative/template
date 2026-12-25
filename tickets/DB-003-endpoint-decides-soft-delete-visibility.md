@@ -4,7 +4,7 @@
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-10-10
-**Updated**: 2026-10-15
+**Updated**: 2026-12-11
 **Related**: ZLT-5486 (Zealot mirror)
 
 ---
@@ -16,7 +16,15 @@ run fully unlocked: they read and write tombstones, and they are specific on pur
 fewer guards and less tenancy. Every other endpoint is soft-delete scoped for everyone, including a
 superadmin calling it.
 
-## Today: three actor-keyed bypasses
+## Deleted-row visibility (2026-12-11)
+
+Only `db.withDeleted` can expand visibility. A filter on `deletedAt` can narrow results within that
+scope. Previously a single mention, even `undefined` or one branch of an `OR`, could expose deleted
+rows to an ordinary read or write. The scope now covers those filters, lock results and the relations
+returned by creates. Restore and webhook queries explicitly include the deleted rows they need.
+Admin history uses the scope already established by the admin router.
+
+## Before DB-003
 
 A superadmin calling any route sees tombstones, because each layer asks "is the caller a superadmin?":
 
@@ -100,7 +108,7 @@ the extension's implementation and stay as that — they lose every other caller
 
 ## Follow-ups
 
-- `paginate`'s `skipFieldValidation: superadmin` (searchable-field whitelist) is still keyed on the
+- `paginate`'s `allowAnyField: superadmin` (searchable-field whitelist) is still keyed on the
   actor, though `buildRequest` describes it as an *admin-route* behaviour — candidate for the same
   treatment.
 - `adminUserRouter` (`modules/user`, `adminUserRedact`) is built by `autoRegisterAdminRoutes` and
@@ -111,14 +119,13 @@ the extension's implementation and stay as that — they lose every other caller
 
 ## Tests
 
-- The real `adminRouter` (`routes/admin.test.ts`): a non-superadmin gets 403 for a missing id, a
-  malformed id and a real id — the superadmin check runs before `resourceContextMiddleware` and the
-  param validator; a superadmin resolves the id. The list route's `deleted` switch decides tombstone
-  visibility. Mutation-checked: registering the guard after the routes fails all three 403 cases.
+- The real `adminRouter` (`routes/admin.test.ts`): a non-superadmin gets 403 for a missing id and a
+  malformed id — the superadmin check runs before `resourceContextMiddleware` and the param
+  validator; a superadmin resolves the id. The list route's `deleted` switch decides tombstone
+  visibility. Mutation-checked: registering the guard after the routes fails both 403 cases.
 - Extension in `packages/db`, with no API wiring: scopes every read and write.
 - Superadmin on a normal route → 404 on a soft-deleted resource.
 - Superadmin on a `validateSuperadmin` router → resolves it.
-- Non-superadmin on that router → 403.
 - Extension coverage, DB-backed, with no hand-scoping anywhere: root where, relation filters
-  (`some`), nested include and select trees, `_count`, `count`, `groupBy`, explicit `deletedAt`
-  opt-out at root and include level, writes, `withDeleted`.
+  (`some`), nested include and select trees, `_count`, `count`, `groupBy`, conflicting `deletedAt`
+  predicates, writes, lock results, `withDeleted` and `withoutDeleted`.

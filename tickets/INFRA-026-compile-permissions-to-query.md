@@ -1,22 +1,22 @@
 # INFRA-026: compile the permission algebra to a query (row-level authorization)
 
-**Status**: 🆕 Not Started — direction set, mechanism not chosen. Target: `@inixiative/permissions` 1.0.
+**Status**: ✅ Shipped in `@inixiative/permissions@1.0.0` (`makeRebacAdmittedRecords` + `makeRebacAdmittedActors` + declarative `AdditionalRules<R>`) and adopted in `template` (`packages/permissions/src/rebac/{admittedRecords,admittedActors}.ts`, `apps/api/src/lib/prisma/admittedRecordsWhere.ts`, deleting `accessibleArtifactWhere.ts`, `fetchSubmodelAccessWhere.ts`, `permixIdsWithAction`, `filterAccessibleArtifactPlacements`, and `shapeAccessibleArtifacts`). Follow-ups tracked separately: `AUTH-008` (converting owner-gated list routes to reflection-filtered collections), `COMM-005` (`admittedActors` recipient fan-out), and selective hydration (`inixiative/permissions#39`).
 **Assignee**: Aron
 **Priority**: Medium (ambitious; the payoff is query-level authz that scales)
 **Created**: 2026-07-02
-**Updated**: 2026-11-20
+**Updated**: 2026-12-15
 
 `@inixiative/permissions` today only **evaluates** — `check(permix, schema, subject, action)` walks a hydrated object graph for one record and returns allow/deny. To answer *"which records can this actor `<action>`?"* you must fetch candidates and `check()` each. This ticket is to **compile** the permission algebra to a query predicate — a Prisma/SQL `WHERE` that selects exactly the authorized rows — so authorization becomes indexable, paginatable, and one round-trip, the same way json-rules compiles a rule to `toPrisma`/`toSql`. This is the authorization analogue of "author once, run three ways," and it's what makes authz scale (no fetch-all-then-filter).
 
 ## Why it compiles
 
-The permission algebra is positive: a rule can only widen, and the things Prisma and SQL can't express cleanly are already refused in permission rules. A permission `{ rule }` and an entitlement `where` must be positive json-rules (`validateRule(..., { positive: true })`): no negation, no `isEmpty` or `notExists`, no `if`/`then`/`else`, no array or aggregate rules. So most of the algebra maps straight onto a query. It won't be perfect (bridges and per-row rules below), but for the most part a rule compiles to Prisma and to SQL, the two targets json-rules already has.
+The permission algebra only adds: a rule can only widen, and the things Prisma and SQL can't express cleanly are already refused in permission rules. A permission `{ rule }` and an entitlement `where` never hold on a missing value (`validateActionRule`, `entitlementProblem`): no negation but a literal exclusion beside its own `exists`, no `isEmpty` or `notExists`, no `if`/`then`/`else`, no array or aggregate rules. So most of the algebra maps straight onto a query. It won't be perfect (bridges and per-row rules below), but for the most part a rule compiles to Prisma and to SQL, the two targets json-rules already has.
 
 ## Compilability, part by part
 
 - **`{ rule }` (a condition)** → json-rules `toPrisma` / `toSql`. Reuse it; don't re-implement it.
 - **`__actor` inside a condition** → the actor is known when the query is built, so its fields become constants before compiling.
-- **`any` / `all`** → `OR` / `AND` of the compiled parts. Clean, because the algebra has no negation.
+- **`any` / `all`** → `OR` / `AND` of the compiled parts. Clean, because an exclusion carries its own `exists`.
 - **`true` / `false` / `null`** → `TRUE` / `FALSE`.
 - **string delegation** → recurse into the schema's rule for that action. Needs a compile-time cycle guard: a visited set on `resource:action`.
 - **role grants (the permix table)** → a grant on the whole resource is `TRUE`; grants on records are `id IN (...)`.
@@ -67,7 +67,7 @@ Why it has not been needed: permissions walk up, so "some member of some team of
 3. **Bridges** — accept the cross-map degradation (prefetch far ids / `check()`-fallback), since a bridged grant can't be one query. Where exactly does the compiler signal "this hop is not compilable" (like `toSql`'s `sql: null` + `error`)?
 4. **Per-record `permissionRules` overrides** — the row-level additive grants: do they compile (an `OR` with the row's stored rule) or stay eval-only? They're the one part that's data-dependent per row.
 5. **Cycle handling at compile time** vs. the eval's object-identity WeakMap.
-6. **Negation in schema rules.** Tentative ruling (Aron, 2026-10-31): schema rules may negate (e.g. "not your own login contact"); stored rules must be positive. "If we end up needing to make this a harder rule for the condition to Prisma chain, maybe we'll do it there." Decide when compiling: does a negated schema condition compile cleanly, or must schemas go positive too?
+6. **Negation in schema rules.** Settled in permissions 1.5.0: every rule, schema or stored, may exclude literal values beside an `exists` on the same field, and nothing else ([what a rule may exclude](../docs/claude/PERMISSIONS.md#what-a-rule-may-exclude)).
 
 ## Not in scope
 
@@ -97,3 +97,33 @@ What that does to each part:
 - **Caching the compiled predicate** now depends on the tenant rows: a write to `tenantPermissionRules` has to clear it.
 
 Possible routes, none chosen: compile per tenant and `OR` the branches where the tenant set is small and known; fall back to `check()` per row for a tenant that has stored rules (as bridges do); or materialise a tenant's rules into rows the query can join.
+
+## A typed error for a refused stored rule
+
+Added 2026-11-22 (Aron: "Yes, please add it to the permissions ticket"). A note for permissions 1.0.
+
+Since 0.26 a row's `permissionRules` or an `additionalRules` entry the gate refuses throws on every check that reaches it, as a plain `Error`. An app that wants to tell the caller how to fix it cannot catch it by class.
+
+Template works around it by checking stored rules itself before the library reads them (`rulesStoredBesideTheSchema`, with `validateActionRule` and `issuesForRuleReadsOutsideLens`) and throwing its own `StoredPermissionRuleRefusedError`, which the API answers as 409. So every stored rule is validated twice.
+
+What the library should give: a typed error (as `PathLimitError` is) carrying the resource, the action, whether the rule came from the row or from `additionalRules`, and the issues. Then the app catches by class and drops its own pre-check.
+
+Why it matters: a stored rule goes bad after a schema change (a renamed column a tenant's rule reads), and the people who hit it are not the ones who can fix it. The message is the only help they get.
+
+## Two reflections (`toCondition`), access visibility, inheritance, and entitlements
+
+Added 2026-11-25 (Aron: "I think the plan was to make a two-condition adapter. But also, there are two reflections. Give me everyone who can touch this row." / "It's just not trivial now that we have access, artifacts, permissions, and entitlements, right? It's really non-trivial. Especially with inheritance and things like that"). A note, not a build commitment.
+
+Both directions target a `toCondition` adapter emitting a plain `json-rules` `Condition` (handed to `json-rules`'s existing Prisma `where` or in-memory evaluator rather than building a second query compiler):
+
+- **Row reflection (`toCondition` over `row`):** bind `actor` + `action` as constants, leave `row` free → `Condition` on `db:Model` (*"give me every row this actor can touch"*). Eliminates hand-rolled SQL reflection across visibility-aware lists (`accessibleArtifactWhere`, `ownerArtifactPlacementsQuery`, `ownerArtifactPermissionsQuery` in `#72`; `fetchSubmodelAccessWhere` in `#341`).
+- **Actor reflection (`toCondition` over `actor`):** bind `row` + `action` as constants, leave `actor` free → `Condition` on actor models (`db:User`, `db:Token`, etc.) (*"give me everyone who can touch this row"*). Powers WebSocket fan-out audiences, notification/email recipients (`COMM-005`), and access UIs.
+
+Hard complications added since the original ticket (access visibility, artifacts, inheritance, and entitlements):
+
+1. **Asymmetry on stored `Entitlement.where` JSON:** For **row reflection**, the actor's memberships, held `Entitlement` rows (and each row's stored `where` JSON), and tenants are a known finite set at query-build time and can be partially evaluated into constants. For **actor reflection**, arbitrary stored `Entitlement.where` JSON across all holders in Postgres cannot be inverted inside one SQL query — it requires pre-filtering candidate entitlements by anchor/resource and checking their stored `where` in memory, or materializing.
+2. **Recursive inheritance & cycle boundaries:** Folder/tree inheritance (`Artifact` placements + `ArtifactAncestor` / `ArtifactEffectivePermission` in `#72`) and re-delegated `Signet` chains cannot be naively unrolled into unbounded SQL joins. The compiler needs a clean way to recognize or plug in materialized closure tables and bounded depths rather than expanding infinite recursion.
+3. **Live backing chains on entitlements:** An entitlement only grants access while every grantor up its delegation chain still backs the action. Naively compiling grantor checks nests recursive subqueries inside every entitlement `OR` branch unless pre-verified for the actor's finite held entitlements (row reflection) or bounded.
+4. **Record-level `access` + polymorphic fan-out & Postgres query plans:** Models like `Project` (`readAccess` / `operateAccess`, `#341`) and `Artifact` / `ArtifactPlacement` (5-way `ownerModel` × 6-way `granteeModel` × `CustomerRelationship` + placement access, `#72`) combined with entitlements and `tenantPermissionRules` can explode into huge nested `OR`/`EXISTS` trees that Postgres plans poorly unless `toCondition` aggressively folds known constants into `IN (...)` sets and prunes dead branches before calling `json-rules`.
+
+**Recommended staging when picked up:** build **row reflection** (`toCondition` over `row`) first — it is dramatically more tractable because the actor side is finite and already loaded, and it removes 90% of the hand-rolled SQL reflection in apps. Treat **actor reflection** as phase two with explicit pre-filtering + in-memory evaluation for stored `Entitlement.where` JSON.

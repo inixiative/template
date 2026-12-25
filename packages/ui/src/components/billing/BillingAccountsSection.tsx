@@ -301,14 +301,16 @@ export const BillingAccountsSection = ({
           <p className="text-sm text-destructive">Failed to load billing accounts.</p>
         )}
 
-        {accountsQuery.isLoading ? (
+        {accountsQuery.isLoading && (
           <p className="text-sm text-muted-foreground">Loading billing accounts…</p>
-        ) : accounts.length === 0 ? (
+        )}
+        {!accountsQuery.isLoading && accounts.length === 0 && (
           <EmptyState
             title="No billing accounts"
             description="Add a billing account to configure payment methods and billing portal access."
           />
-        ) : (
+        )}
+        {accounts.length > 0 && (
           <div className="space-y-3">
             {accounts.map((account) => (
               <div

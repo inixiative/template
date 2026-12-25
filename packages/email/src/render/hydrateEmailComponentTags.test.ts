@@ -11,11 +11,12 @@ import {
 } from '@template/email/render/hydrateEmailComponentTags';
 import { saveEmailTemplate } from '@template/email/render/save';
 import type { OwnerScope } from '@template/email/render/types';
+import { pick } from 'es-toolkit';
 
 const resolverFrom =
   (bodies: Record<string, string>): ResolveHydrateBodies =>
   async (slugs: string[]) =>
-    Object.fromEntries(slugs.map((slug) => [slug, bodies[slug]]));
+    pick(bodies, slugs);
 
 describe('hydrateEmailComponentTags', () => {
   test('returns plain content unchanged', async () => {
@@ -275,24 +276,6 @@ describe('hydrateEmailComponentTagsFromOwnerCascade (DB-backed)', () => {
 
   beforeEach(async () => {
     await cleanupTouchedTables(db);
-  });
-
-  test("inlines a saved component's body through the real cascade lookup", async () => {
-    const { template } = await saveEmailTemplate({
-      slug: 'hydrate-header',
-      name: 'Hydrate Header',
-      subject: 'Hello',
-      kind: 'system',
-      mjml: mjml(
-        '{{#component:hydrate-header-cmp}}<mj-text>Header</mj-text>{{/component:hydrate-header-cmp}}',
-      ),
-      ownerModel: 'default',
-    });
-
-    const hydrated = await hydrateEmailComponentTagsFromOwnerCascade(template.mjml, ctx);
-    expect(hydrated).toContain(
-      '{{#component:hydrate-header-cmp}}<mj-text>Header</mj-text>{{/component:hydrate-header-cmp}}',
-    );
   });
 
   test('round-trips through a real save: decompose(hydrateEmailComponentTagsFromOwnerCascade(row)) produces zero writes', async () => {

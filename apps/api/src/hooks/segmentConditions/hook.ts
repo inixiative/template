@@ -1,4 +1,3 @@
-import type { Condition } from '@inixiative/json-rules';
 import {
   DbAction,
   db,
@@ -10,9 +9,8 @@ import {
   type SingleAction,
 } from '@template/db';
 import type { Segment } from '@template/db/generated/client/client';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 import { makeError } from '#/lib/errors';
-import { invalidSegmentConditionsError } from '#/modules/segment/lib/invalidSegmentConditionsError';
 import { validateSegmentConditions } from '#/modules/segment/validations/validateSegmentConditions';
 import { validateSegmentReferences } from '#/modules/segment/validations/validateSegmentReferences';
 
@@ -24,12 +22,11 @@ const validateRow = async (row: SegmentRow, previous?: Segment): Promise<void> =
     throw makeError({ status: 422, message: 'a segment requires conditions' });
 
   const owner = previous ?? (row as Segment);
-  const result = validateSegmentConditions(row.conditions, owner.ownerModel, {
+  const conditions = validateSegmentConditions(row.conditions, owner.ownerModel, {
     selfId: previous?.id,
   });
-  if (!result.valid) throw invalidSegmentConditionsError(result.errors);
-  row.conditions = result.normalized;
-  await validateSegmentReferences(owner, result.normalized as Condition, previous);
+  row.conditions = conditions;
+  await validateSegmentReferences(owner, conditions, previous);
 };
 
 export const registerSegmentConditionsHook = () => {

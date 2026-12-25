@@ -4,33 +4,37 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma
  */
-import { createRebacCheck } from '@inixiative/permissions';
+import { makeRebacCheck } from '@inixiative/permissions';
 import type { AccessorName, HydratedRecord } from '@template/db';
-import { schemaMap } from '@template/db/schemaMap';
+import { resourceOfModel } from '@template/db/utils/modelNames';
 import type { Permix } from '@template/permissions/client';
-import { tenantPermissionRulesAbove } from '@template/permissions/rebac/tenantPermissionRules';
-import type { ActionRule, RebacSchema } from '@template/permissions/rebac/types';
+import { mergeActorBridgeData } from '@template/permissions/rebac/actorBridgeData';
+import { schemaMap } from '@template/permissions/rebac/schema';
+import { additionalRulesForHydratedRecord } from '@template/permissions/rebac/storedPermissionRules';
+import type { ActionRule, SchemaMap } from '@template/permissions/rebac/types';
 
-const rebacCheck = createRebacCheck(schemaMap, { additionalRules: tenantPermissionRulesAbove });
-
-const rowsOfActor = (permix: Permix): Record<string, Record<string, unknown>[]> => {
-  const actor = permix.getActor();
-  return actor
-    ? { 'actor:Acting': [{ model: actor.model }], [`actor:${actor.model}`]: [actor.record] }
-    : {};
+export const makeCheck = (schemaMapOfTheCheck: SchemaMap) => {
+  const rebacCheck = makeRebacCheck(schemaMapOfTheCheck);
+  return (
+    permix: Permix,
+    model: AccessorName,
+    record: HydratedRecord,
+    actionOrRule: ActionRule,
+    bridgeData?: Record<string, Record<string, unknown>[]>,
+  ): boolean => {
+    const resource = resourceOfModel(model);
+    const additionalRules = additionalRulesForHydratedRecord(schemaMapOfTheCheck, resource, record);
+    return rebacCheck(
+      permix,
+      {
+        resource,
+        record,
+        bridgeData: mergeActorBridgeData(permix, bridgeData),
+        ...(additionalRules ? { additionalRules } : {}),
+      },
+      actionOrRule,
+    );
+  };
 };
 
-export const check = (
-  permix: Permix,
-  schema: RebacSchema,
-  model: AccessorName,
-  record: HydratedRecord,
-  actionOrRule: ActionRule,
-  data?: Record<string, HydratedRecord[]>,
-): boolean =>
-  rebacCheck(
-    permix,
-    schema,
-    { resource: `db:${model}`, record, data: { ...data, ...rowsOfActor(permix) } },
-    actionOrRule,
-  );
+export const check = makeCheck(schemaMap);

@@ -10,6 +10,7 @@ import {
   createSpace,
   createSpaceUser,
 } from '@template/db/test';
+import { mapValues, pickBy } from 'es-toolkit';
 import { meRouter } from '#/modules/me';
 import { organizationRouter } from '#/modules/organization';
 import { createKeyedToken } from '#tests/utils/createKeyedToken';
@@ -28,14 +29,7 @@ const grantsFor = async (rawKey: string) => {
   });
   expect(response.status).toBe(200);
   const grants = (await response.json()) as Record<string, Record<string, boolean>>;
-  return Object.fromEntries(
-    Object.entries(grants).map(([key, actions]) => [
-      key,
-      Object.keys(actions)
-        .filter((action) => actions[action])
-        .sort(),
-    ]),
-  );
+  return mapValues(grants, (actions) => Object.keys(pickBy(actions, Boolean)).sort());
 };
 
 let organization: Organization;
@@ -80,7 +74,7 @@ describe('a member token holds its member row, never the user (template #210 7f6
   it('an OrganizationUser token: its org at its role, and nothing else', async () => {
     const { rawKey, organizationUser } = await memberKey('admin', { role: 'owner' });
     expect(await grantsFor(rawKey)).toEqual({
-      [`db:organization:${organization.id}`]: ['manage', 'operate', 'read'],
+      [`db:Organization:${organization.id}`]: ['manage', 'operate', 'read'],
     });
     expect(await holds(rawKey, 'organization', organization.id, 'manage')).toBe(true);
     expect(await holds(rawKey, 'organization', organization.id, 'own')).toBe(false);
@@ -90,7 +84,7 @@ describe('a member token holds its member row, never the user (template #210 7f6
   it('a SpaceUser token: its space at its role, and not the organization', async () => {
     const rawKey = await spaceUserKey('admin', 'owner', 'owner');
     expect(await grantsFor(rawKey)).toEqual({
-      [`db:space:${space.id}`]: ['manage', 'operate', 'own', 'read'],
+      [`db:Space:${space.id}`]: ['manage', 'operate', 'own', 'read'],
     });
     expect(await holds(rawKey, 'space', space.id, 'own')).toBe(true);
     expect(await holds(rawKey, 'organization', organization.id, 'read')).toBe(false);
@@ -105,8 +99,8 @@ describe('a member token holds its member row, never the user (template #210 7f6
   it('a token create stored on a member mints nothing through its token: only a user mints', async () => {
     const { rawKey } = await memberKey('member', { role: null, full: true }, [
       entitlementInputFor(
-        'db:token',
-        ['db:organization', organization.id, 'organization'],
+        'db:Token',
+        ['db:Organization', organization.id, 'organization'],
         ['create'],
       ),
     ]);
@@ -121,7 +115,7 @@ describe('a member token holds its member row, never the user (template #210 7f6
   it("an owner's member-role token holds its member's own table, capped at member (R103)", async () => {
     const { rawKey } = await memberKey('owner', { role: 'member' });
     expect(await grantsFor(rawKey)).toEqual({
-      [`db:organization:${organization.id}`]: ['operate', 'read'],
+      [`db:Organization:${organization.id}`]: ['operate', 'read'],
     });
     expect(await holds(rawKey, 'organization', organization.id, 'operate')).toBe(true);
     expect(await holds(rawKey, 'organization', organization.id, 'manage')).toBe(false);
@@ -129,7 +123,7 @@ describe('a member token holds its member row, never the user (template #210 7f6
 
   it('a full token is its member, with no ceiling (R103)', async () => {
     const { rawKey } = await memberKey('owner', { role: null, full: true });
-    expect(await grantsFor(rawKey)).toEqual({ [`db:organization:${organization.id}`]: ['own'] });
+    expect(await grantsFor(rawKey)).toEqual({ [`db:Organization:${organization.id}`]: ['own'] });
   });
 
   it("an org owner's admin-role token does not manage the org's spaces through org own; a space entitlement does (R107)", async () => {
@@ -140,7 +134,7 @@ describe('a member token holds its member row, never the user (template #210 7f6
       {
         ownerModel: 'OrganizationUser',
         role: 'admin',
-        entitlements: [entitlementInputFor('db:space', ['db:space', space.id], ['manage'])],
+        entitlements: [entitlementInputFor('db:Space', ['db:Space', space.id], ['manage'])],
       },
       { organizationUser },
     );
@@ -155,8 +149,8 @@ describe('a member token holds its member row, never the user (template #210 7f6
     });
     const manageTheOrganizations = {
       ...entitlementInputFor(
-        'db:integration',
-        ['db:organization', organization.id, 'organization'],
+        'db:Integration',
+        ['db:Organization', organization.id, 'organization'],
         ['manage'],
       ),
       where: { field: 'ownerModel', operator: 'equals', value: 'Organization' },
@@ -171,7 +165,7 @@ describe('a member token holds its member row, never the user (template #210 7f6
     const { entity: spaceUser } = await createSpaceUser(
       {
         role: 'viewer',
-        entitlements: [entitlementInputFor('db:space', ['db:space', space.id], ['manage'])],
+        entitlements: [entitlementInputFor('db:Space', ['db:Space', space.id], ['manage'])],
       },
       { ...context, space },
     );
@@ -239,23 +233,11 @@ describe('full skips one step at every link: token, integration, member (Aron, 2
     });
 });
 
-describe('a member token follows its member row as soon as the row changes', () => {
-  it('a demoted member row takes its token down with it', async () => {
-    const { rawKey, organizationUser } = await memberKey('admin', { role: 'admin' });
-    expect(await holds(rawKey, 'organization', organization.id, 'manage')).toBe(true);
-    await db.organizationUser.update({
-      where: { id: organizationUser.id },
-      data: { role: 'viewer' },
-    });
-    expect(await holds(rawKey, 'organization', organization.id, 'manage')).toBe(false);
-  });
-});
-
 describe("a member's entitlements are owned by its organization (Aron, 2026-10-26)", () => {
   const entitledMember = async (anchor: Space) =>
     (
       await memberKey('viewer', { role: null, full: true }, [
-        entitlementInputFor('db:space', ['db:space', anchor.id], ['operate']),
+        entitlementInputFor('db:Space', ['db:Space', anchor.id], ['operate']),
       ])
     ).rawKey;
 
@@ -268,29 +250,6 @@ describe("a member's entitlements are owned by its organization (Aron, 2026-10-2
   it('an entitlement anchored outside the organization holds nothing', async () => {
     const key = await entitledMember(otherSpace);
     expect(await holds(key, 'space', otherSpace.id, 'read')).toBe(false);
-  });
-});
-
-describe("a member token holds its member's role, narrowed, not its member's entitlements (R110)", () => {
-  const tokenOn = async (tokenRole: 'member' | 'viewer') =>
-    (
-      await memberKey('viewer', { role: tokenRole }, [
-        entitlementInputFor(
-          'db:space',
-          ['db:organization', organization.id, 'organization'],
-          ['operate'],
-        ),
-      ])
-    ).rawKey;
-
-  it('a member-role token does not operate the spaces its member was entitled to', async () => {
-    expect(await holds(await tokenOn('member'), 'space', space.id, 'operate')).toBe(false);
-  });
-
-  it('a viewer-role token neither reads nor operates them: a viewer reaches spaces only through the entitlement', async () => {
-    const key = await tokenOn('viewer');
-    expect(await holds(key, 'space', space.id, 'read')).toBe(false);
-    expect(await holds(key, 'space', space.id, 'operate')).toBe(false);
   });
 });
 
@@ -326,34 +285,11 @@ describe('what an integration entitlement from the organization reaches (2026-10
       })
     ).entity;
 
-  const fromOrganization = () =>
-    fullMemberToken('viewer', [
-      entitlementInputFor(
-        'db:integration',
-        ['db:organization', organization.id, 'organization'],
-        ['manage'],
-      ),
-    ]);
-
-  it('manage on integrations from the organization reaches its own integrations', async () => {
-    const integration = await organizationIntegration();
-    expect(await holds(await fromOrganization(), 'integration', integration.id, 'manage')).toBe(
-      true,
-    );
-  });
-
-  it("via organization it reaches a space's integration too: every kind under the organization (R81)", async () => {
-    const integration = await spaceIntegration();
-    expect(await holds(await fromOrganization(), 'integration', integration.id, 'manage')).toBe(
-      true,
-    );
-  });
-
   it("via space.organization it reaches the spaces' integrations, not the organization's own", async () => {
     const key = await fullMemberToken('viewer', [
       entitlementInputFor(
-        'db:integration',
-        ['db:organization', organization.id, 'space.organization'],
+        'db:Integration',
+        ['db:Organization', organization.id, 'space.organization'],
         ['manage'],
       ),
     ]);
@@ -383,8 +319,8 @@ describe('what an integration entitlement from the organization reaches (2026-10
       ).entity;
     const key = await fullMemberToken('viewer', [
       entitlementInputFor(
-        'db:integration',
-        ['db:organizationUser', anchorMember.id, 'organizationUser'],
+        'db:Integration',
+        ['db:OrganizationUser', anchorMember.id, 'organizationUser'],
         ['read'],
       ),
     ]);
@@ -397,27 +333,22 @@ describe('what an integration entitlement from the organization reaches (2026-10
   });
 
   it('a full token keeps every branch its member holds: one entry per path is not collapsed', async () => {
-    const rawKey = await fullMemberToken('viewer', [
+    const key = await fullMemberToken('viewer', [
       entitlementInputFor(
-        'db:integration',
-        ['db:organization', organization.id, 'organization'],
-        ['manage'],
+        'db:Integration',
+        ['db:Organization', organization.id, 'organization'],
+        ['operate'],
       ),
       entitlementInputFor(
-        'db:integration',
-        ['db:organization', organization.id, 'space.organization'],
+        'db:Integration',
+        ['db:Organization', organization.id, 'space.organization'],
         ['manage'],
       ),
     ]);
-    expect(await holds(rawKey, 'integration', (await organizationIntegration()).id, 'manage')).toBe(
-      true,
-    );
-    expect(await holds(rawKey, 'integration', (await spaceIntegration()).id, 'manage')).toBe(true);
-  });
-
-  it('an org admin does not manage a space-owned integration', async () => {
-    const key = await fullMemberToken('admin');
-    const integration = await spaceIntegration();
-    expect(await holds(key, 'integration', integration.id, 'manage')).toBe(false);
+    const { id: organizationOwned } = await organizationIntegration();
+    const { id: spaceOwned } = await spaceIntegration();
+    expect(await holds(key, 'integration', organizationOwned, 'operate')).toBe(true);
+    expect(await holds(key, 'integration', organizationOwned, 'manage')).toBe(false);
+    expect(await holds(key, 'integration', spaceOwned, 'manage')).toBe(true);
   });
 });

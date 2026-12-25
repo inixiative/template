@@ -4,8 +4,10 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { Prisma } from '@template/db/generated/client/client';
-import { lowerFirst, upperFirst } from 'lodash-es';
+import { endpointKey, parseEndpointKey } from '@inixiative/json-rules';
+import { Prisma as PrismaBrowser } from '@template/db/generated/client/browser';
+import type { Prisma } from '@template/db/generated/client/client';
+import { identity, keyBy, lowerFirst, upperFirst } from 'es-toolkit';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -23,9 +25,9 @@ export type ModelNameFromAccessor<A extends AccessorName> = Extract<ModelName, C
 // PascalCase (ModelName) utilities
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const ModelNames = Prisma.ModelName;
+export const ModelNames = PrismaBrowser.ModelName;
 
-export const modelNames = Object.values(Prisma.ModelName);
+export const modelNames = Object.values(PrismaBrowser.ModelName);
 
 const modelNameSet = new Set<string>(modelNames);
 
@@ -43,8 +45,9 @@ export const toModelName = (model: string): ModelName => {
 
 type AccessorTypeMap = { [K in ModelName as Uncapitalize<K>]: Uncapitalize<K> };
 
-export const AccessorNames: AccessorTypeMap = Object.fromEntries(
-  modelNames.map((name) => [lowerFirst(name), lowerFirst(name)]),
+export const AccessorNames: AccessorTypeMap = keyBy(
+  modelNames.map(lowerFirst),
+  identity,
 ) as AccessorTypeMap;
 
 export const accessorNames = Object.values(AccessorNames);
@@ -58,3 +61,16 @@ export const toAccessor = (model: string): AccessorName => {
   if (!isAccessorName(accessor)) throw new Error(`Unknown model '${model}'`);
   return accessor;
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Permission resource names (`db:Model`)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const resourceOfModel = (model: string): string =>
+  endpointKey({ fieldMap: 'db', model: toModelName(model) });
+
+export const modelOfResource = (resource: string): ModelName =>
+  toModelName(parseEndpointKey(resource, 'db').modelName);
+
+export const accessorOfResource = (resource: string): AccessorName =>
+  toAccessor(modelOfResource(resource));

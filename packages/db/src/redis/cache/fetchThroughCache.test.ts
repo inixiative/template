@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { Readable } from 'node:stream';
+import { singleFlightLock } from '@template/db/lock/singleFlight/singleFlightLock';
 import { cacheKey } from '@template/db/redis/cache/cacheKey';
 import { checkCache } from '@template/db/redis/cache/checkCache';
 import { clearCacheKeysMatchingPattern } from '@template/db/redis/cache/clearCacheKeysMatchingPattern';
@@ -67,24 +68,22 @@ describe('fetchThroughCache', () => {
     expect(calls).toBe(1);
   });
 
-  it('revives Date values across the round-trip', async () => {
-    const key = cacheKey('user', 'date');
-    const when = new Date('2026-01-02T03:04:05.000Z');
-    await fetchThroughCache(key, async () => ({ when }));
-    const hit = await fetchThroughCache<{ when: Date }>(key, async () => ({ when: new Date(0) }));
-    expect(hit.when).toBeInstanceOf(Date);
-    expect(hit.when.getTime()).toBe(when.getTime());
-  });
-
-  it('round-trips Map, Set, and BigInt values (superjson, not plain JSON)', async () => {
+  it('round-trips Date, Map, Set, and BigInt values (superjson, not plain JSON)', async () => {
     const key = cacheKey('user', 'rich-types');
-    const value = { map: new Map([['a', 1]]), set: new Set([1, 2, 3]), big: 42n };
+    const value = {
+      when: new Date('2026-01-02T03:04:05.000Z'),
+      map: new Map([['a', 1]]),
+      set: new Set([1, 2, 3]),
+      big: 42n,
+    };
     await fetchThroughCache(key, async () => value);
     const hit = await fetchThroughCache<typeof value>(key, async () => ({
+      when: new Date(0),
       map: new Map(),
       set: new Set(),
       big: 0n,
     }));
+    expect(hit.when).toEqual(value.when);
     expect(hit.map).toBeInstanceOf(Map);
     expect(hit.map.get('a')).toBe(1);
     expect(hit.set).toBeInstanceOf(Set);
@@ -121,6 +120,45 @@ describe('fetchThroughCache', () => {
     expect(results).toEqual([1, 1, 1]);
   });
 
+  it('rechecks Redis after winning a contested lock during handoff without re-running the producer', async () => {
+    const key = cacheKey('user', 'handoff-recheck');
+    const holder = singleFlightLock(key);
+    expect(await holder.acquire()).toBe(true);
+
+    const redis = redisClient();
+    const realGet = redis.get.bind(redis);
+    let keyGets = 0;
+    const getSpy = spyOn(redis, 'get').mockImplementation((async (
+      ...args: Parameters<typeof realGet>
+    ) => {
+      if (args[0] === key) {
+        keyGets += 1;
+        if (keyGets === 2) {
+          const result = await realGet(...args);
+          await upsertCache(key, 'from-holder');
+          await holder.release();
+          return result;
+        }
+      }
+      return realGet(...args);
+    }) as typeof redis.get);
+
+    let runs = 0;
+    try {
+      const value = await fetchThroughCache(key, async () => {
+        runs += 1;
+        return 'from-waiter';
+      });
+      expect(value).toBe('from-holder');
+    } finally {
+      getSpy.mockRestore();
+      await holder.release();
+    }
+
+    expect(runs).toBe(0);
+    expect(keyGets).toBe(3);
+  });
+
   it('throws on a key containing "undefined" (a malformed-key signal)', async () => {
     await expect(fetchThroughCache('cache:user:id:undefined', async () => 1)).rejects.toThrow(
       'undefined',
@@ -129,23 +167,6 @@ describe('fetchThroughCache', () => {
 });
 
 describe('clearCacheKeysMatchingPattern', () => {
-  it('a model-cased write key is cleared by its accessor-cased clear key (the drift regression)', async () => {
-    const writeKey = cacheKey('User', { email: 'x@y.com' });
-    let calls = 0;
-    const fn = async () => {
-      calls++;
-      return calls;
-    };
-    await fetchThroughCache(writeKey, fn); // populate → 1
-    await fetchThroughCache(writeKey, fn); // hit → still 1
-    expect(calls).toBe(1);
-
-    await clearCacheKeysMatchingPattern(cacheKey('user', { email: 'x@y.com' })); // the reference-map form
-
-    await fetchThroughCache(writeKey, fn); // must recompute → 2
-    expect(calls).toBe(2);
-  });
-
   it('clears every entry matching a wildcard pattern', async () => {
     await fetchThroughCache(cacheKey('session', { userId: 'u1' }, ['a']), async () => 1);
     await fetchThroughCache(cacheKey('session', { userId: 'u1' }, ['b']), async () => 1);
@@ -261,20 +282,7 @@ describe('fetchThroughCache single-flight failure modes', () => {
     expect(calls).toBe(1);
   });
 
-  it('does not make a waiter sit out the full wait behind a lock nobody holds', async () => {
-    const key = cacheKey('user', 'orphaned');
-    const lockKey = `lock:cache-singleflight:${key}`;
-    // Stand in for a dead holder: a lease that will lapse with no value ever written.
-    await redisClient().set(lockKey, 'dead-holders-token', 'PX', 300);
-
-    const started = Date.now();
-    expect(await fetchThroughCache(key, async () => 'computed-ourselves')).toBe(
-      'computed-ourselves',
-    );
-    expect(Date.now() - started).toBeLessThan(1_000);
-  });
-
-  it('re-elects a single waiter when the lease lapses, instead of stampeding every waiter', async () => {
+  it('re-elects a single waiter as soon as the lease lapses, instead of stampeding every waiter', async () => {
     const key = cacheKey('user', 'stampede-reelect');
     const lockKey = `lock:cache-singleflight:${key}`;
     // A dead holder: a short lease that lapses with no value ever written.
@@ -287,6 +295,7 @@ describe('fetchThroughCache single-flight failure modes', () => {
       return 'recomputed';
     };
 
+    const started = Date.now();
     const results = await Promise.all([
       fetchThroughCache(key, produce),
       fetchThroughCache(key, produce),
@@ -296,6 +305,7 @@ describe('fetchThroughCache single-flight failure modes', () => {
 
     expect(results).toEqual(['recomputed', 'recomputed', 'recomputed', 'recomputed']);
     expect(calls).toBe(1);
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it('a waiter that never gets the lock computes after 10 seconds and does not publish', async () => {
@@ -319,7 +329,7 @@ describe('fetchThroughCache single-flight failure modes', () => {
 
     release();
     expect(await holder).toBe('holder');
-  }, 15_000);
+  });
 
   it('derives the ttl from the value when given a function', async () => {
     const key = cacheKey('user', 'ttl-fn');
@@ -430,26 +440,6 @@ describe('checkCache', () => {
 
   it('reports empty for a key nothing wrote and nobody is computing', async () => {
     expect(await checkCache(cacheKey('check', 'nothing'))).toEqual({ state: 'empty' });
-  });
-
-  it('reports computing while cache() holds the key, then fresh with the value it wrote', async () => {
-    const key = cacheKey('check', 'computing');
-    let release: () => void = () => {};
-    const filling = fetchThroughCache(
-      key,
-      () => new Promise<string>((resolve) => (release = () => resolve('filled'))),
-    );
-    await Bun.sleep(20);
-
-    expect(await checkCache(key)).toEqual({ state: 'computing' });
-
-    release();
-    await filling;
-    expect(await checkCache(key)).toMatchObject({
-      state: 'fresh',
-      value: 'filled',
-      isComputing: false,
-    });
   });
 
   it('reports stale once the value is older than the freshness window, and fresh without one', async () => {

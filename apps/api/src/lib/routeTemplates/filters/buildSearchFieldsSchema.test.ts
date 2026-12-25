@@ -20,7 +20,7 @@ describe('buildSearchFieldsSchema', () => {
   const ok = (v: unknown) => expect(schema.safeParse(v).success).toBe(true);
   const bad = (v: unknown) => expect(schema.safeParse(v).success).toBe(false);
 
-  it('String: allows contains, rejects gt (operators from validOperatorsForField)', () => {
+  it('String: allows contains, rejects gt (operators from fieldFilterCapability)', () => {
     ok({ name: { contains: 'a' } });
     bad({ name: { gt: 'a' } });
   });
@@ -68,7 +68,7 @@ describe('buildSearchFieldsSchema', () => {
   });
 
   it('does NOT advertise a nested combinator — the schema is a bounded unroll, the wire is not', () => {
-    // buildWhereClause accepts a combinator at any node; only the advertised (typed) surface is
+    // searchToPrismaWhere accepts a combinator at any node; only the advertised (typed) surface is
     // narrowed, because a recursive schema cannot be serialized into the OpenAPI doc.
     bad({ AND: [{ AND: [{ name: { contains: 'a' } }] }] });
     bad({ AND: [{ OR: [{ name: { contains: 'a' } }] }] });
@@ -105,13 +105,61 @@ describe('buildSearchFieldsSchema — null + boolean values', () => {
   const schema = buildSearchFieldsSchema(lens);
   if (!schema) throw new Error('expected a schema');
 
-  it('allows null on equals/not (is-null / is-set)', () => {
+  it('allows null on nullable fields (equals/not/bare/in)', () => {
+    expect(schema.safeParse({ name: null }).success).toBe(true);
     expect(schema.safeParse({ name: { equals: null } }).success).toBe(true);
     expect(schema.safeParse({ name: { not: null } }).success).toBe(true);
+    expect(schema.safeParse({ name: { in: ['a', null] } }).success).toBe(true);
   });
 
   it('Boolean field takes a boolean value, rejects the string form', () => {
     expect(schema.safeParse({ emailVerified: { equals: true } }).success).toBe(true);
     expect(schema.safeParse({ emailVerified: { equals: 'true' } }).success).toBe(false);
+  });
+});
+
+describe('buildSearchFieldsSchema — field references ({ $field })', () => {
+  const schema = buildSearchFieldsSchema(userLens);
+  if (!schema) throw new Error('expected a schema');
+
+  it('accepts { $field } on equals, not, lt, lte, gt, gte for scalar and enum fields', () => {
+    expect(schema.safeParse({ name: { equals: { $field: 'email' } } }).success).toBe(true);
+    expect(schema.safeParse({ name: { not: { $field: 'email' } } }).success).toBe(true);
+    expect(schema.safeParse({ createdAt: { gt: { $field: 'updatedAt' } } }).success).toBe(true);
+    expect(
+      schema.safeParse({
+        organizationUsers: { some: { role: { equals: { $field: 'role' } } } },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects { $field } on contains, in, bare leaves, and malformed or forbidden tokens', () => {
+    expect(schema.safeParse({ name: { contains: { $field: 'email' } } }).success).toBe(false);
+    expect(schema.safeParse({ name: { in: [{ $field: 'email' }] } }).success).toBe(false);
+    expect(schema.safeParse({ name: { $field: 'email' } }).success).toBe(false);
+    expect(schema.safeParse({ name: { equals: { $field: '' } } }).success).toBe(false);
+    expect(schema.safeParse({ name: { equals: { $field: 'bad value' } } }).success).toBe(false);
+    expect(schema.safeParse({ name: { equals: { $field: '__proto__' } } }).success).toBe(false);
+    expect(schema.safeParse({ name: { equals: { $field: 'email', extra: 1 } } }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects { $field } on scalar list and enum list fields', () => {
+    const scalarListSchema = buildSearchFieldsSchema({
+      parent: lensFor('Entitlement'),
+      root: { picks: ['actions'] },
+    });
+    expect(
+      scalarListSchema?.safeParse({ actions: { equals: { $field: 'actions' } } }).success,
+    ).toBe(false);
+
+    const enumListSchema = buildSearchFieldsSchema({
+      parent: lensFor('Contact'),
+      root: { picks: ['acceptedKinds'] },
+    });
+    expect(
+      enumListSchema?.safeParse({ acceptedKinds: { equals: { $field: 'acceptedKinds' } } }).success,
+    ).toBe(false);
   });
 });

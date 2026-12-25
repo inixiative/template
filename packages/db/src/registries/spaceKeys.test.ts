@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { PolymorphismRegistry } from '@template/db/registries/falsePolymorphism';
+import { isArmColumns } from '@template/db/registries/polymorphicAxisPointsAt';
 import { toModelName } from '@template/db/utils/modelNames';
 import { relationsOfModel } from '@template/db/utils/prismaMapRelations';
 
 const SPACE_PARENTS = ['Space', 'SpaceUser'] as const;
-
-const keyFields = (foreignKey: unknown): string[] =>
-  typeof foreignKey === 'string' ? [foreignKey] : Object.values(foreignKey ?? {});
 
 describe('a row keyed to a space carries its organization through a composite key', () => {
   it('every Space or SpaceUser owner that holds an organization column has a relation on all its keys', () => {
@@ -19,15 +17,14 @@ describe('a row keyed to a space carries its organization through a composite ke
           const organizationField = relations.find(
             ({ targetModel, foreignKey }) =>
               targetModel === 'Organization' &&
-              keyFields(foreignKey).length === 1 &&
-              fields.includes(keyFields(foreignKey)[0]!),
+              Object.values(foreignKey ?? {}).length === 1 &&
+              fields.includes(Object.values(foreignKey ?? {})[0]!),
           );
           if (!organizationField) return [];
           const covered = relations.some(
             ({ targetModel, foreignKey }) =>
               targetModel === parent &&
-              keyFields(foreignKey).length === fields.length &&
-              fields.every((field) => keyFields(foreignKey).includes(field)),
+              isArmColumns(model, axis.field, parent, Object.values(foreignKey ?? {})),
           );
           return covered ? [] : [`${model}.${axis.field}=${parent} (${fields.join(', ')})`];
         }),

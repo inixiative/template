@@ -12,15 +12,15 @@ import {
   listLensBindings,
   type RuleValue,
 } from '@inixiative/json-rules';
-import type { AnyDelegate, Args, Result } from '@template/db';
+import { type AnyDelegate, type Args, fingerprintRawWhereLeaves, type Result } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import { stableHash } from '@template/shared/utils';
 import { isSuperadmin } from '#/lib/context/isSuperadmin';
+import { searchFieldsFromContext } from '#/lib/context/searchFieldsFromContext';
 import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
 import { makeError } from '#/lib/errors';
 import { applyFilterLensWheresToPrismaWhere } from '#/lib/prisma/applyFilterLensWheresToPrismaWhere';
 import { buildOrderBy } from '#/lib/prisma/buildOrderBy';
-import { buildWhereClause } from '#/lib/prisma/buildWhereClause';
 import {
   assertChainMatches,
   assertFilterMatches,
@@ -30,7 +30,8 @@ import {
   hydrateCursorValues,
   type SortKey,
 } from '#/lib/prisma/keysetCursor';
-import type { BracketQueryRecord, BracketQueryValue } from '#/lib/utils/parseBracketNotation';
+import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
+import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
 const DEFAULT_CURSOR_PAGE_SIZE = 100;
 
@@ -121,11 +122,8 @@ type PaginatedResult<T> = {
   pagination: PaginationResult;
 };
 
-const isBracketQueryRecord = (value: BracketQueryValue | undefined): value is BracketQueryRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 // Everything up to the terminal findMany is shared by offset and cursor mode: lens binding
-// resolution, search composition, authorization narrowing and live scope. Only the tail differs.
+// resolution, search composition, authorization narrowing and not-deleted scope. Only the tail differs.
 const composeScopedFindMany = async <T extends AnyDelegate>(
   c: ValidatedContext<'query', PaginationQuery>,
   options?: PaginateOptions<T>,
@@ -140,10 +138,7 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
     ...findManyOptions
   } = (options ?? {}) as PaginateOptions<T>;
 
-  const bracketQuery = c.get('bracketQuery');
-  const searchFields = isBracketQueryRecord(bracketQuery.searchFields)
-    ? bracketQuery.searchFields
-    : query.searchFields;
+  const searchFields = searchFieldsFromContext(c);
 
   const declaredLens = c.get('filterLens');
   if (!declaredLens) {
@@ -165,19 +160,21 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
 
   const model = getLensRoot(filterLens).model;
   const baseWhere = (findManyOptions.where ?? {}) as Record<string, unknown>;
-  const searchWhere = buildWhereClause({
-    filterLens,
-    search,
-    searchFields,
-    searchPaths,
-    skipFieldValidation: superadmin,
-    orNullFields,
-  });
 
   // Lens relation wheres are authorization scope — they apply on superadmin endpoints too.
   const composed = await applyFilterLensWheresToPrismaWhere(
     filterLens,
-    andWhere([baseWhere, searchWhere as Record<string, unknown>]),
+    andWhere([
+      baseWhere,
+      searchToPrismaWhere({
+        filterLens,
+        search,
+        searchFields,
+        searchPaths,
+        allowAnyField: superadmin,
+        orNullFields,
+      }),
+    ]),
   );
   const where = composed as FindManyWhere<T>;
 
@@ -255,11 +252,14 @@ export const withTotalOrder = (model: string, chain: SortKey[]): SortKey[] => {
   return chain.some(([key]) => key === primaryKey) ? chain : [...chain, [primaryKey, 'asc']];
 };
 
+const orderByAsList = (orderBy: unknown): unknown[] => {
+  if (Array.isArray(orderBy)) return orderBy;
+  if (orderBy) return [orderBy];
+  return [];
+};
+
 const normalizeChain = (orderBy: unknown): SortKey[] => {
-  const entries = (Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : []) as Record<
-    string,
-    unknown
-  >[];
+  const entries = orderByAsList(orderBy) as Record<string, unknown>[];
   const chain: SortKey[] = [];
   for (const entry of entries) {
     const key = Object.keys(entry)[0];
@@ -299,10 +299,10 @@ export const cursorPaginate = async <
     options as PaginateOptions<T> | undefined,
   );
   const chain = withTotalOrder(model, normalizeChain(callerOrderByOption));
-  // The token binds to the composed filter — lens narrowing, search, live scope and the caller's
+  // The token binds to the composed filter — lens narrowing, search, not-deleted scope and the caller's
   // where all included — so "same query?" is answered by the system that owns the query, not by
   // the request params.
-  const filterHash = stableHash({ model, where });
+  const filterHash = stableHash(fingerprintRawWhereLeaves({ model, where }));
 
   let scopedWhere = where as Record<string, unknown>;
   if (cursor) {

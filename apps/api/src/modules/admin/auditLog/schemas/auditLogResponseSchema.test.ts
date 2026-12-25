@@ -43,6 +43,13 @@ const baseAuditLog = {
   subjectProjectIntegrationResourceId: null,
   subjectSettingId: null,
   subjectProjectIntegrationId: null,
+  subjectIntegrationFamilyId: null,
+  subjectArtifactId: null,
+  subjectArtifactPlacementId: null,
+  subjectArtifactPermissionId: null,
+  subjectFileVersionId: null,
+  subjectTwoFactorId: null,
+  subjectPasskeyId: null,
   subjectBillingAccountId: null,
   subjectBillingResourceId: null,
   componentVersions: null,
@@ -55,7 +62,7 @@ const baseAuditLog = {
 
 describe('auditLogResponseSchema', () => {
   describe('actorToken', () => {
-    it('strips keyHash from actorToken', () => {
+    it('strips keyHash from actorToken and keeps the other token fields', () => {
       const payload = {
         ...baseAuditLog,
         actorToken: {
@@ -82,34 +89,6 @@ describe('auditLogResponseSchema', () => {
 
       const result = auditLogResponseSchema.parse(payload);
       expect(result.actorToken).not.toHaveProperty('keyHash');
-    });
-
-    it('preserves all other token fields', () => {
-      const payload = {
-        ...baseAuditLog,
-        actorToken: {
-          id: 'tok-1',
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          deletedAt: null,
-          name: 'My Token',
-          keyHash: 'super-secret-hash',
-          keyPrefix: 'tok_',
-          ownerModel: 'User' as const,
-          userId: 'user-1',
-          organizationId: null,
-          spaceId: null,
-          integrationId: null,
-          role: 'member' as const,
-          full: false,
-          rateLimitPerSecond: null,
-          expiresAt: null,
-          lastUsedAt: null,
-          isActive: true,
-        },
-      };
-
-      const result = auditLogResponseSchema.parse(payload);
       expect(result.actorToken).toMatchObject({
         id: 'tok-1',
         name: 'My Token',

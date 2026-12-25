@@ -148,7 +148,7 @@ const buildWalkChain = async (target: BillingResolveTarget): Promise<WalkNode[] 
   switch (target.targetModel) {
     case 'User': {
       const user = await db.user.findFirst({
-        where: { id: target.id, deletedAt: null },
+        where: { id: target.id },
         select: { id: true },
       });
       return user
@@ -158,7 +158,7 @@ const buildWalkChain = async (target: BillingResolveTarget): Promise<WalkNode[] 
 
     case 'Organization': {
       const org = await db.organization.findFirst({
-        where: { id: target.id, deletedAt: null },
+        where: { id: target.id },
         select: { id: true },
       });
       return org
@@ -171,7 +171,7 @@ const buildWalkChain = async (target: BillingResolveTarget): Promise<WalkNode[] 
 
     case 'Space': {
       const space = await db.space.findFirst({
-        where: { id: target.id, deletedAt: null },
+        where: { id: target.id },
         select: { id: true, organizationId: true },
       });
       return space
@@ -185,7 +185,7 @@ const buildWalkChain = async (target: BillingResolveTarget): Promise<WalkNode[] 
 
     case 'OrganizationUser': {
       const member = await db.organizationUser.findFirst({
-        where: { id: target.id, deletedAt: null },
+        where: { id: target.id },
         select: { organizationId: true, userId: true },
       });
       return member
@@ -199,7 +199,7 @@ const buildWalkChain = async (target: BillingResolveTarget): Promise<WalkNode[] 
 
     case 'SpaceUser': {
       const member = await db.spaceUser.findFirst({
-        where: { id: target.id, deletedAt: null },
+        where: { id: target.id },
         select: { organizationId: true, spaceId: true, userId: true },
       });
       return member
@@ -214,7 +214,7 @@ const buildWalkChain = async (target: BillingResolveTarget): Promise<WalkNode[] 
 
     case 'Project': {
       const project = await db.project.findFirst({
-        where: { id: target.id, deletedAt: null },
+        where: { id: target.id },
         select: { id: true, ownerModel: true, userId: true, organizationId: true, spaceId: true },
       });
       if (!project) return null;
@@ -238,7 +238,7 @@ const buildWalkChain = async (target: BillingResolveTarget): Promise<WalkNode[] 
 
     case 'ProjectIntegration': {
       const pi = await db.projectIntegration.findFirst({
-        where: { id: target.id, deletedAt: null },
+        where: { id: target.id },
         select: {
           id: true,
           project: {
@@ -291,7 +291,7 @@ export const resolveBillingAccount = async (
   for (const node of chain) {
     if (node.kind === 'resource') {
       const binding = await db.billingResource.findFirst({
-        where: { ...node.where, deletedAt: null },
+        where: { ...node.where },
         include: { billingAccount: true },
       });
       if (binding && !binding.billingAccount.deletedAt) {
@@ -315,7 +315,6 @@ export const resolveBillingAccount = async (
       where: {
         ...ownerWhereForBillingAccount(node.owner),
         isDefault: true,
-        deletedAt: null,
       },
     });
     if (account) {

@@ -9,8 +9,10 @@ import {
   InquiryScalarSchema,
   IntegrationScalarSchema,
   OrganizationScalarSchema,
+  OrganizationUserScalarSchema,
   ProjectScalarSchema,
   SpaceScalarSchema,
+  SpaceUserScalarSchema,
   TokenScalarSchema,
 } from '@template/db';
 import { auditLogResponseSchema } from '#/modules/admin/auditLog/schemas/auditLogResponseSchema';
@@ -28,6 +30,8 @@ const bothSides = {
   targetUser: userResponseSchema.nullable(),
   targetOrganization: OrganizationScalarSchema.nullable(),
   targetSpace: SpaceScalarSchema.nullable(),
+  targetOrganizationUser: OrganizationUserScalarSchema.nullable(),
+  targetSpaceUser: SpaceUserScalarSchema.nullable(),
   targetIntegration: IntegrationScalarSchema.nullable(),
   targetToken: tokenPartySchema,
   targetProject: ProjectScalarSchema.nullable(),

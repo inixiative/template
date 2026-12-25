@@ -22,6 +22,10 @@ export const BIND_NAME_BY_OWNER_MODEL = {
 
 export type BindableOwnerModel = keyof typeof BIND_NAME_BY_OWNER_MODEL;
 
+export const BINDABLE_OWNER_MODELS = Object.keys(
+  BIND_NAME_BY_OWNER_MODEL,
+) as readonly BindableOwnerModel[];
+
 /** Every key column a false-polymorphic axis uses for a value; empty when the value carries no key (platform, admin). */
 export const polymorphicKeyColumns = (
   model: ModelName,
@@ -32,6 +36,32 @@ export const polymorphicKeyColumns = (
     value
   ] ?? []),
 ];
+
+/**
+ * Stable `(ownerModel, ownerId)` identity for any false-polymorphic owner row or ref (including
+ * composite arms like `OrganizationUser` / `SpaceUser` and keyless arms like `default` / `admin`).
+ * Throws if a keyed arm is missing any required key column so callers never silently collapse to a
+ * shared fallback key.
+ */
+export const polymorphicOwnerIdentity = (
+  model: ModelName,
+  row: { ownerModel: string } & Record<string, unknown>,
+): { ownerModel: string; ownerId: string } => {
+  const columns = polymorphicKeyColumns(model, 'ownerModel', row.ownerModel);
+  if (columns.length === 0) {
+    return { ownerModel: row.ownerModel, ownerId: row.ownerModel };
+  }
+  const values = columns.map((column) => {
+    const value = row[column];
+    if (typeof value !== 'string' || value.length === 0) {
+      throw new Error(
+        `${model}.ownerModel=${row.ownerModel} requires non-empty ${column} for polymorphicOwnerIdentity`,
+      );
+    }
+    return value;
+  });
+  return { ownerModel: row.ownerModel, ownerId: values.join(':') };
+};
 
 /** Whether `columns` are exactly the key columns an axis uses for a value, in any order. */
 export const isArmColumns = (
@@ -72,7 +102,7 @@ export const polymorphicKeyColumn = (
   );
 };
 
-export const polymorphicKeyColumnOrThrow = (
+export const requiredPolymorphicKeyColumn = (
   model: ModelName,
   axisField: string,
   value: string,

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { db } from '@template/db';
 import { cleanupTouchedTables, createUser } from '@template/db/test';
+import { sortBy } from 'es-toolkit';
 
 afterEach(async () => {
   await cleanupTouchedTables(db);
@@ -29,5 +30,27 @@ describe('userEmailContact hook', () => {
     await db.user.update({ where: { id: user.id }, data: { name: 'touched' } });
     const contacts = await db.contact.findMany({ where: { userId: user.id, type: 'email' } });
     expect(contacts).toHaveLength(1);
+  });
+
+  it('creates normalized email contacts in batch for createManyAndReturn', async () => {
+    const users = await db.user.createManyAndReturn({
+      data: [
+        { email: 'Batch-One@Example.COM', name: 'Batch One' },
+        { email: 'Batch-Two@Example.COM', name: 'Batch Two' },
+        { email: 'Batch-Three@Example.COM', name: 'Batch Three' },
+      ],
+    });
+    const contacts = await db.contact.findMany({
+      where: { userId: { in: users.map((user) => user.id) }, type: 'email' },
+      orderBy: { userId: 'asc' },
+    });
+    expect(contacts).toMatchObject(
+      sortBy(users, [(item) => item.id]).map((user) => ({
+        userId: user.id,
+        valueKey: user.email.toLowerCase(),
+        position: 1,
+        source: 'userCreation',
+      })),
+    );
   });
 });

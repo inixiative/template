@@ -10,7 +10,8 @@ import {
   type BillingAccountOwnerModel,
   BillingResourceTargetModel,
 } from '@template/db/generated/client/enums';
-import { castArray, chunk } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { chunk } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { assertBillingOwnerAllowed } from '#/modules/billingAccount/services/billingGovernance';
 
@@ -63,7 +64,7 @@ const fetchAccountsMap = async (ids: string[]): Promise<Map<string, AccountBound
   const byId = new Map<string, AccountBoundary>();
   for (const batch of chunk(ids, VALIDATION_CHUNK_SIZE)) {
     const rows = await db.billingAccount.findMany({
-      where: { id: { in: batch }, deletedAt: null },
+      where: { id: { in: batch } },
       select: { id: true, ownerModel: true, organizationId: true, spaceId: true, userId: true },
     });
     for (const row of rows) byId.set(row.id, row);
@@ -78,7 +79,6 @@ const resolveTargetBoundary = async (row: LinkRow): Promise<OwnerBoundary> => {
         where: {
           id: row.resourceSpaceId ?? '',
           organizationId: row.resourceOrganizationId ?? '',
-          deletedAt: null,
         },
         select: { id: true, organizationId: true },
       });
@@ -90,7 +90,6 @@ const resolveTargetBoundary = async (row: LinkRow): Promise<OwnerBoundary> => {
         where: {
           organizationId: row.resourceOrganizationId ?? '',
           userId: row.resourceUserId ?? '',
-          deletedAt: null,
         },
         select: { organizationId: true, userId: true },
       });
@@ -103,7 +102,6 @@ const resolveTargetBoundary = async (row: LinkRow): Promise<OwnerBoundary> => {
           organizationId: row.resourceOrganizationId ?? '',
           spaceId: row.resourceSpaceId ?? '',
           userId: row.resourceUserId ?? '',
-          deletedAt: null,
         },
         select: { organizationId: true, spaceId: true, userId: true },
       });
@@ -116,7 +114,7 @@ const resolveTargetBoundary = async (row: LinkRow): Promise<OwnerBoundary> => {
 
     case BillingResourceTargetModel.Project:
       return db.project.findFirstOrThrow({
-        where: { id: row.resourceProjectId ?? '', deletedAt: null },
+        where: { id: row.resourceProjectId ?? '' },
         select: { organizationId: true, spaceId: true, userId: true },
       });
 
@@ -124,9 +122,6 @@ const resolveTargetBoundary = async (row: LinkRow): Promise<OwnerBoundary> => {
       const pi = await db.projectIntegration.findFirstOrThrow({
         where: {
           id: row.resourceProjectIntegrationId ?? '',
-          deletedAt: null,
-          project: { deletedAt: null },
-          integration: { deletedAt: null },
         },
         select: {
           project: {

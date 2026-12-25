@@ -13,12 +13,11 @@ import {
 } from '@template/db/generated/client/enums';
 import {
   ActorModel,
+  applyPermissions,
   createPermissions,
-  installPermissions,
   type Permix,
 } from '@template/permissions/client';
 import { check } from '@template/permissions/rebac/check';
-import { rebacSchema } from '@template/permissions/rebac/schema';
 import { permissionsOfUser } from '@template/permissions/roles/permissionsOfUser';
 
 const makePermix = async (args: {
@@ -52,12 +51,12 @@ const makePermix = async (args: {
           },
         ]
       : [];
-  await installPermissions(permix, permissionsOfUser(args.userId, orgMembers, spaceMembers));
+  await applyPermissions(permix, permissionsOfUser(args.userId, orgMembers, spaceMembers));
   permix.setActor({ model: ActorModel.User, record: { id: args.userId } });
   return permix;
 };
 
-describe('db:billingAccount & db:billingResource ReBAC rules', () => {
+describe('db:BillingAccount & db:BillingResource ReBAC rules', () => {
   const orgId = '01950000-0000-7000-8000-000000000001';
   const spaceId = '01950000-0000-7000-8000-000000000002';
   const adminUserId = '01950000-0000-7000-8000-000000000010';
@@ -84,17 +83,15 @@ describe('db:billingAccount & db:billingResource ReBAC rules', () => {
     const privateAccount = makeOrgAccount(false);
     const sharedAccount = makeOrgAccount(true);
 
-    expect(check(adminPermix, rebacSchema, 'billingAccount', privateAccount, 'manage')).toBe(true);
-    expect(check(memberPermix, rebacSchema, 'billingAccount', privateAccount, 'read')).toBe(false);
-    expect(check(memberPermix, rebacSchema, 'billingAccount', privateAccount, 'operate')).toBe(
-      false,
-    );
+    expect(check(adminPermix, 'billingAccount', privateAccount, 'manage')).toBe(true);
+    expect(check(memberPermix, 'billingAccount', privateAccount, 'read')).toBe(false);
+    expect(check(memberPermix, 'billingAccount', privateAccount, 'operate')).toBe(false);
 
-    expect(check(memberPermix, rebacSchema, 'billingAccount', sharedAccount, 'read')).toBe(true);
-    expect(check(memberPermix, rebacSchema, 'billingAccount', sharedAccount, 'operate')).toBe(true);
-    expect(check(memberPermix, rebacSchema, 'billingAccount', sharedAccount, 'manage')).toBe(false);
+    expect(check(memberPermix, 'billingAccount', sharedAccount, 'read')).toBe(true);
+    expect(check(memberPermix, 'billingAccount', sharedAccount, 'operate')).toBe(true);
+    expect(check(memberPermix, 'billingAccount', sharedAccount, 'manage')).toBe(false);
 
-    expect(check(outsiderPermix, rebacSchema, 'billingAccount', sharedAccount, 'read')).toBe(false);
+    expect(check(outsiderPermix, 'billingAccount', sharedAccount, 'read')).toBe(false);
   });
 
   it('restricts User, OrganizationUser, and SpaceUser billing accounts strictly to the owning user', async () => {
@@ -149,17 +146,13 @@ describe('db:billingAccount & db:billingResource ReBAC rules', () => {
       },
     } as unknown as HydratedRecord;
 
-    expect(check(memberPermix, rebacSchema, 'billingAccount', orgUserAccount, 'manage')).toBe(true);
-    expect(check(memberPermix, rebacSchema, 'billingAccount', orgUserAccount, 'delete')).toBe(true);
-    expect(check(adminPermix, rebacSchema, 'billingAccount', orgUserAccount, 'read')).toBe(false);
-    expect(check(adminPermix, rebacSchema, 'billingAccount', orgUserAccount, 'delete')).toBe(false);
-    expect(check(memberPermix, rebacSchema, 'billingAccount', spaceUserAccount, 'manage')).toBe(
-      true,
-    );
-    expect(check(adminPermix, rebacSchema, 'billingAccount', spaceUserAccount, 'read')).toBe(false);
-    expect(check(adminPermix, rebacSchema, 'billingAccount', spaceUserAccount, 'delete')).toBe(
-      false,
-    );
+    expect(check(memberPermix, 'billingAccount', orgUserAccount, 'manage')).toBe(true);
+    expect(check(memberPermix, 'billingAccount', orgUserAccount, 'delete')).toBe(true);
+    expect(check(adminPermix, 'billingAccount', orgUserAccount, 'read')).toBe(false);
+    expect(check(adminPermix, 'billingAccount', orgUserAccount, 'delete')).toBe(false);
+    expect(check(memberPermix, 'billingAccount', spaceUserAccount, 'manage')).toBe(true);
+    expect(check(adminPermix, 'billingAccount', spaceUserAccount, 'read')).toBe(false);
+    expect(check(adminPermix, 'billingAccount', spaceUserAccount, 'delete')).toBe(false);
   });
 
   it('requires operate on billingAccount and manage on target resource to bind a BillingResource', async () => {
@@ -185,14 +178,8 @@ describe('db:billingAccount & db:billingResource ReBAC rules', () => {
       billingAccount: makeOrgAccount(false),
     } as unknown as HydratedRecord;
 
-    expect(check(memberPermix, rebacSchema, 'billingResource', bindingToOwnMember, 'create')).toBe(
-      true,
-    );
-    expect(check(memberPermix, rebacSchema, 'billingResource', bindingPrivate, 'create')).toBe(
-      false,
-    );
-    expect(check(memberPermix, rebacSchema, 'billingResource', bindingPrivate, 'delete')).toBe(
-      true,
-    );
+    expect(check(memberPermix, 'billingResource', bindingToOwnMember, 'create')).toBe(true);
+    expect(check(memberPermix, 'billingResource', bindingPrivate, 'create')).toBe(false);
+    expect(check(memberPermix, 'billingResource', bindingPrivate, 'delete')).toBe(true);
   });
 });

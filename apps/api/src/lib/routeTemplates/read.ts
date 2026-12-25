@@ -5,72 +5,40 @@
  * @uses none
  * @constructs route
  */
-import { createRoute, type RouteConfig } from '@hono/zod-openapi';
+import { createRoute } from '@hono/zod-openapi';
 import pluralize from 'pluralize';
 import { securityForRoute } from '#/lib/auth/routeSecurity';
-import type { RouteArgs } from '#/lib/routeTemplates/types';
+import type { RouteArgs, RouteAuthorization } from '#/lib/routeTemplates/types';
 import {
-  buildOperationId,
   buildRequest,
   buildResponses,
   buildRoutePath,
   buildTags,
-  hasIdParam,
   prepareMiddleware,
+  resolveRouteArgs,
 } from '#/lib/routeTemplates/utils';
 
-export const readRoute = <const T extends RouteArgs>(args: T) => {
-  const {
-    model,
-    submodel,
-    action,
-    responseSchema,
-    description,
-    skipId = false,
-    middleware: _middleware,
-    many = false,
-    admin = false,
-    internal = false,
-    tags,
-    filterLens: _filterLens,
-  } = args;
+export const readRoute = <const T extends RouteArgs>(args: T & RouteAuthorization) => {
+  if (!args.responseSchema) throw new Error('responseSchema is required for read routes');
 
-  if (!responseSchema) throw new Error('responseSchema is required for read routes');
+  const routeArgs = resolveRouteArgs('read', args);
+  const singularResourceName = routeArgs.submodel || routeArgs.model;
+  const resourceName = routeArgs.many ? pluralize(singularResourceName) : singularResourceName;
+  const parentContext = routeArgs.submodel ? ` for a ${routeArgs.model}` : '';
 
-  const resourceName = submodel
-    ? many
-      ? pluralize(submodel)
-      : submodel
-    : many
-      ? pluralize(model)
-      : model;
-  const parentContext = submodel ? ` for a ${model}` : '';
-  const routePath = buildRoutePath({ submodel, action, skipId, many });
-  const routeTags = buildTags({ model, submodel, tags, admin, internal });
-  const skipResource = !hasIdParam(skipId, submodel, many);
-
-  const route = createRoute({
-    ...args,
-    operationId: buildOperationId({
-      action: action || 'read',
-      model,
-      submodel,
-      many,
-      admin,
-      internal,
-    }),
+  return createRoute({
+    ...routeArgs,
     method: 'get',
-    path: routePath,
-    tags: routeTags,
-    security: securityForRoute(args),
+    path: buildRoutePath(routeArgs),
+    tags: buildTags(routeArgs),
+    security: securityForRoute(routeArgs),
     description:
-      description ??
-      (many
+      routeArgs.description ??
+      (routeArgs.many
         ? `Retrieves a list of ${resourceName}${parentContext}.`
         : `Retrieves an existing ${resourceName}${parentContext}.`),
-    middleware: prepareMiddleware(args, { skipId: skipResource, route: (): RouteConfig => route }),
-    request: buildRequest(args),
-    responses: buildResponses(args, 200),
+    middleware: prepareMiddleware(routeArgs),
+    request: buildRequest(routeArgs),
+    responses: buildResponses(routeArgs, 200),
   });
-  return route;
 };

@@ -11,6 +11,7 @@ import {
   createToken,
   createUser,
 } from '@template/db/test';
+import { keyBy } from 'es-toolkit';
 import { meRouter } from '#/modules/me';
 import type { meReadManyTokensRoute } from '#/modules/me/routes/meReadManyTokens';
 import { createTestApp } from '#tests/createTestApp';
@@ -43,49 +44,7 @@ describe('GET /me/tokens', () => {
     await cleanupTouchedTables(db);
   });
 
-  it('returns empty array when user has no tokens', async () => {
-    const response = await fetch(get('/api/v1/me/tokens'));
-    const { data, pagination } = await parseSuccessBody<ReadManyTokensResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data).toEqual([]);
-    expect(pagination!.total).toBe(0);
-  });
-
-  it('returns user-owned tokens', async () => {
-    await createToken(
-      {
-        name: 'User Token',
-        ownerModel: TokenOwnerModel.User,
-      },
-      { user },
-    );
-
-    const response = await fetch(get('/api/v1/me/tokens'));
-    const { data } = await parseSuccessBody<ReadManyTokensResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.length).toBeGreaterThanOrEqual(1);
-    expect(data.some((t) => t.name === 'User Token')).toBe(true);
-  });
-
-  it('excludes org-owned tokens', async () => {
-    await createToken(
-      {
-        name: 'Org Token',
-        ownerModel: TokenOwnerModel.Organization,
-      },
-      { organization: org },
-    );
-
-    const response = await fetch(get('/api/v1/me/tokens'));
-    const { data } = await parseSuccessBody<ReadManyTokensResponse>(response);
-
-    expect(response.status).toBe(200);
-    expect(data.some((t) => t.name === 'Org Token')).toBe(false);
-  });
-
-  it("returns the user's membership tokens, each carrying the org and space it belongs to", async () => {
+  it("lists the user's own and membership tokens with their org and space, never the organization's, and no keyHash", async () => {
     const { entity: organizationUser } = await createOrganizationUser(
       { role: 'member' },
       { user, organization: org },
@@ -104,12 +63,21 @@ describe('GET /me/tokens', () => {
       { name: 'Space Membership Token', ownerModel: TokenOwnerModel.SpaceUser },
       { spaceUser, space, organization: org },
     );
+    await createToken(
+      { name: 'Org Token', ownerModel: TokenOwnerModel.Organization },
+      { organization: org },
+    );
 
     const response = await fetch(get('/api/v1/me/tokens'));
     const { data } = await parseSuccessBody<ReadManyTokensResponse>(response);
 
     expect(response.status).toBe(200);
-    const byName = Object.fromEntries(data.map((t) => [t.name, t]));
+    const byName = keyBy(data, (item) => item.name);
+    expect(Object.keys(byName).sort()).toEqual([
+      'Membership Token',
+      'Space Membership Token',
+      'User Token',
+    ]);
     expect(byName['Membership Token']).toMatchObject({
       ownerModel: 'OrganizationUser',
       organization: { id: org.id },
@@ -124,16 +92,9 @@ describe('GET /me/tokens', () => {
       spaceUser: { id: spaceUser.id },
     });
     expect(byName['User Token']).toMatchObject({ organization: null, space: null });
-  });
-
-  it('omits keyHash from response', async () => {
-    await createToken({ name: 'User Token', ownerModel: TokenOwnerModel.User }, { user });
-
-    const response = await fetch(get('/api/v1/me/tokens'));
-    const { data } = await parseSuccessBody<ReadManyTokensResponse>(response);
-
-    expect(data).toHaveLength(1);
-    expect((data[0] as Record<string, unknown>).keyHash).toBeUndefined();
-    expect(data[0].keyPrefix).toBeDefined();
+    for (const token of data) {
+      expect(token).not.toHaveProperty('keyHash');
+      expect(token.keyPrefix).toBeDefined();
+    }
   });
 });

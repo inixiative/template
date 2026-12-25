@@ -27,11 +27,11 @@
 
 ## What this is for
 
-Foundry's Wardens read our docs. At each moment of a coding agent's work (the user's message, the agent's plan or action) a Warden holding one region of the docs answers two questions: *is this about my domain?* and *is there something that already exists for it?* When the answer is yes it points: "look over here: `makeLock`, `packages/db/src/lock/makeLock.ts`, CONCURRENCY.md § Distributed Lock".
+Chorus Wardens read our docs. At each moment of a coding agent's work (the user's message, the agent's plan or action) a Warden holding one region of the docs answers two questions: *is this about my domain?* and *is there something that already exists for it?* When the answer is yes it points: "look over here: `makeLock`, `packages/db/src/lock/makeLock.ts`, CONCURRENCY.md § Distributed Lock".
 
 The pointer fails in a specific way when docs are written only for people who already know the names. The agent says "two jobs keep writing the same row"; the doc says `db.findForUpdate`. The Warden finds the area but not the thing. Aron (2026-10-15): "We should have broad language in the docs and good examples of function class names, function names, and systems, in whatever format the agent needs them, in order to make this task tenable."
 
-This doc is the language guidance for writing **domain knowledge**: the parts of `docs/claude/*` that name a primitive, pattern, rule or system and say when to use it. The conventions for doc structure (TOC, stubs, alignment review) stay in [DOCUMENTATION.md](DOCUMENTATION.md); this doc is about the words. The region builder (`.foundry/regions/`) follows these rules when it assembles Warden knowledge from the docs and the code catalog; a doc written this way needs no translation.
+This doc is the language guidance for writing **domain knowledge**: the parts of `docs/claude/*` that name a primitive, pattern, rule or system and say when to use it. The conventions for doc structure (TOC, stubs, alignment review) stay in [DOCUMENTATION.md](DOCUMENTATION.md); this doc is about the words. Chorus builds Warden regions from the docs and the code catalog.
 
 ---
 
@@ -206,11 +206,11 @@ Domain docs are read by a model with a fixed budget per region (about 20k tokens
 - **Narrative code walkthroughs in the row.** The row points; part 4 (the doc section itself) explains.
 - **Duplicates of a rule that already exists.** Sharpen the existing row; do not add a second one next to it.
 
-- Good: `| Guard a create or a list under an owner: "may this caller add a contact to this organization" | **validateSubmodelPermission** · primitive `apps/api/src/middleware/validations/validateSubmodelPermission.ts` — an action on the loaded record itself is validatePermission | PERMISSIONS.md § validateSubmodelPermission | a validatePermission('manage') on the parent standing in for the child's rule |`
+- Good: `| Guard a list under an owner: "may this caller list contacts of this organization" | **validateSubmodelPermission** · primitive `apps/api/src/middleware/validations/validateSubmodelPermission.ts` — an action on the loaded record itself is validatePermission; submodel creates defer to validateDeferredCreatePermission in makeController | PERMISSIONS.md § validateSubmodelPermission | a validatePermission('read') on the parent standing in for the child's rule |`
 - Bad: `On 2026-10-26 Aron reminded Claude that collection routes should use the robust validateSubmodelPermission middleware, which makes gating seamless.`
 
 ---
 
 ## How the region builder uses this
 
-The Warden knowledge in `.foundry/regions/<region>/knowledge.md` is generated, never hand-edited. The builder reads `docs/claude/**`, the agent entrypoint (`CLAUDE.md`), `FEATURES.md` and the code catalog, cuts them into concept regions under the size ceiling, and renders each region as: what it covers, the domain, *Migrations in progress*, *Under construction*, then part 3 (every member as a Problem | Use | Read | Signs row, sibling tables per job with *Said as*, errors two-sided) and part 4 (the doc sections verbatim). A doc that follows this guide flows through unchanged: its rows become the Warden's rows, its phrasings become what the Warden matches on, its Read cells become the pointers it quotes. A doc that does not is the gap the Warden misses by.
+The Warden knowledge (each region's `knowledge.md`, kept in the project's Chorus store, never in this repository) is generated, never hand-edited. The builder reads `docs/claude/**`, the agent entrypoint (`CLAUDE.md`), `FEATURES.md` and the code catalog, cuts them into concept regions under the size ceiling, and renders each region as: what it covers, the domain, *Migrations in progress*, *Under construction*, then part 3 (every member as a Problem | Use | Read | Signs row, sibling tables per job with *Said as*, errors two-sided) and part 4 (the doc sections verbatim). A doc that follows this guide flows through unchanged: its rows become the Warden's rows, its phrasings become what the Warden matches on, its Read cells become the pointers it quotes. A doc that does not is the gap the Warden misses by.

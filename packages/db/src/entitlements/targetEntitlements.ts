@@ -18,10 +18,16 @@ export const entitlementTargetModelOf = (accessor: string): EntitlementTargetMod
   toModelName(accessor) as EntitlementTargetModel;
 
 // why: a member arm keys on the owner chain, so an OrganizationUser's relation also reaches its SpaceUser rows.
-/** A target's live rows, in the order they were granted. */
-export const includeTargetEntitlements = <M extends EntitlementTargetModel>(targetModel: M) => ({
+export const includeTargetEntitlements = <M extends EntitlementTargetModel>(
+  targetModel: M,
+  entitlementWhere?: Prisma.EntitlementWhereInput,
+) => ({
   targetEntitlements: {
-    where: { deletedAt: null, targetModel },
+    where: {
+      deletedAt: null,
+      targetModel,
+      ...(entitlementWhere ? { AND: [entitlementWhere] } : {}),
+    },
     orderBy: [{ createdAt: Prisma.SortOrder.asc }, { id: Prisma.SortOrder.asc }],
   },
 });

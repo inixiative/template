@@ -6,6 +6,12 @@ import ts from 'typescript';
 
 type Violation = { file: string; line: number };
 
+const calledNameOf = (callee: ts.LeftHandSideExpression) => {
+  if (ts.isIdentifier(callee)) return callee.text;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return undefined;
+};
+
 export const findTrackerRegistrations = (
   file: string,
   text: string = readFileSync(file, 'utf8'),
@@ -17,12 +23,7 @@ export const findTrackerRegistrations = (
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
-      const name = ts.isIdentifier(callee)
-        ? callee.text
-        : ts.isPropertyAccessExpression(callee)
-          ? callee.name.text
-          : undefined;
-      if (name === 'registerTestTracker') {
+      if (calledNameOf(callee) === 'registerTestTracker') {
         violations.push({
           file,
           line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,

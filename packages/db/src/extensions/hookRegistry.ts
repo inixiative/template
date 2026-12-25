@@ -9,7 +9,7 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { BridgedContext } from '@template/db/clientTypes';
 import type { ModelName } from '@template/db/utils/modelNames';
 import { LogScope, log } from '@template/shared/logger';
-import { castArray } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
 
 export enum DbAction {
   create = 'create',
@@ -160,8 +160,7 @@ export const runInBridgedContext = <TResult>(
   const enter = (index: number): TResult => {
     if (index === bridgedContext.length) return fn();
     const [store, value] = bridgedContext[index]!;
-    // A store the caller had not entered must stay unentered, not entered with undefined.
-    return value === undefined ? enter(index + 1) : store.run(value, () => enter(index + 1));
+    return store.run(value, () => enter(index + 1));
   };
   return enter(0);
 };

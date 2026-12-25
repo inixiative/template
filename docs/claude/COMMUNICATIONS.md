@@ -26,16 +26,14 @@
   - [Save Pipeline](#save-pipeline)
   - [MJML Validation](#mjml-validation)
   - [Send Pipeline](#send-pipeline)
-    - [Registry (`apps/api/src/lib/email/emailTemplateRegistry.ts`)](#registry-appsapisrclibemailemailtemplateregistryts)
-    - [Sender (`apps/api/src/lib/email/sender.ts`)](#sender-appsapisrclibemailsenderts)
+    - [Registry (`packages/email/src/registry/emailTemplateRegistry.ts`)](#registry-packagesemailsrcregistryemailtemplateregistryts)
+    - [Sender (`packages/email/src/registry/sender.ts`)](#sender-packagesemailsrcregistrysenderts)
     - [Planner (`planEmailDeliveries`)](#planner-planemaildeliveries)
     - [Deliver (`deliverEmail`) — per recipient](#deliver-deliveremail--per-recipient)
     - [Render issues — behaviour lives in the registry entry](#render-issues--behaviour-lives-in-the-registry-entry)
   - [Template Versioning & Recompose](#template-versioning--recompose)
   - [Rule References (the rows a rule names)](#rule-references-the-rows-a-rule-names)
-- [Messaging (non-email channels)](#messaging-non-email-channels)
-  - [Provider Registry](#provider-registry)
-  - [Jobs](#jobs)
+- [Delivery Gate and Outcome Logging (`apps/api/src/lib/messaging`)](#delivery-gate-and-outcome-logging-appsapisrclibmessaging)
 - [Notifications](#notifications)
   - [Planned: Novu](#planned-novu)
 - [SMS](#sms)
@@ -52,7 +50,6 @@
 
 Communication channels:
 - Email (transactional, marketing) - **partially implemented**
-- Messaging — direct per-`ContactType` channels (SMS, push, chat) on a pluggable adapter lane - **seam built, no adapters wired**
 - In-app notifications (future)
 - Webhooks (existing)
 
@@ -74,8 +71,9 @@ Located in `packages/email` (`@template/email`).
 | Save pipeline | Done | Template + component persistence |
 | Compose pipeline | Done | Fetch + expand components |
 | Conditional rules | Done | `{{#if rule={...}}}` with json-rules |
-| Render issues | Done | Save refuses what the lens can decide; render records typed issues; the registry entry says `fail` (default), `degrade`, or names a `substitute` |
+| Render issues | Done | Save checks the lens. Rendering records typed issues. The registry defaults to `platform` and also supports `fail` and `degrade`. An optional `substitute` selects another template |
 | **Sending jobs** | Done | `planEmailDeliveries` BullMQ job (resolve → verify → compose → interpolate → render → send) |
+| Seeded system emails | Done | `email-verification`, `password-reset`, `inquiry-invite-organization-user`, `welcome`, sharing the `system-styles` / `system-header` / `system-footer` components (`packages/db/prisma/seeds/email*.seed.ts`); `system-styles` holds the shared `mj-attributes` and `mj-class` styles (card, heading, note, fallback-link, and the header and footer's header-section, platform-name, footer-section, fine-print), so an app re-brands every email by editing `system-styles` alone |
 | **Authoring layer** | Planned | Narrowed-lens rule builder + field selector (COMM-001 / INFRA-002 / INFRA-017) |
 | **Data hydration** | TODO | Pipe `{sender,recipient,data}` in; the lens is its schema |
 | **Preference management** | TODO | Unsubscribe, categories |
@@ -87,7 +85,7 @@ packages/email/src/
 ├── client/               # Email providers (adapter): resend.ts, console.ts, types.ts
 │   └── verification/     # Address verification (bouncer, noop)
 ├── errors/               # EmailRenderError, MjmlValidationError, DivergentDuplicateSlugError, ...
-├── preflight/            # runPreflight + checks (alt text, preheader, unsubscribe link, ...)
+├── preflight/            # runPreflight + checks (alt text, preview text, unsubscribe link, ...)
 ├── render/               # Template pipeline
 │   ├── parseBlocks.ts    # MJML → text/component/slot node tree
 │   ├── decompose.ts      # Component extraction: strip inline bodies, collect refs + component writes
@@ -301,6 +299,24 @@ Three prefixes for variable substitution:
 | `recipient` | Recipient user | `{{recipient.email}}` |
 | `data` | Explicit from send call | `{{data.code}}` |
 
+`{{datetime <target> [offset={...}] [format="<format>"] [tz=<TimeZone>]}}` evaluates and prints a
+date and time through `@inixiative/json-rules` (`evaluateValue`, `validateValue`, `formatDate`,
+`validateDateFormat`). The target may be any token path or loop binding (`data.at`, `call.at`),
+`now` / `system.now` (the render's single clock instant), a quoted ISO 8601 date literal
+(`"2026-12-01T15:00:00Z"`), or a `json-rules` `DateExpr` (`{"ahead":{"weeks":1}}`,
+`{"next":"week"}`, `{"start":{"next":"week"}}`, `{"end":{"this":"month"}}`). Attributes are
+optional and may appear in any order: `offset` takes a `RollingExpr` (`{"ahead":{"days":7}}`,
+`{"ago":{"hours":2}}`, including `{ "path": "..." }` magnitudes), `format` takes a
+[date-fns format](https://date-fns.org/docs/format) (`format="MMM d, h:mm a zzz"` prints
+`Nov 26, 2:00 PM EST`; defaults to ISO 8601 `2026-11-26T19:00:00Z` / `2026-11-26T14:00:00-05:00`),
+and `tz` takes a canonical IANA time zone id (`isTimezoneId`; defaults to `UTC`). Literal words
+inside `format` go in single quotes (`'at'`). Save and render share the same validator
+(`datetimeTokenProblems`): invalid formats, unknown time zones, malformed or non-date expressions,
+non-rolling offsets, duplicate/unknown attributes, and `{ bind }` references are refused on save and
+reported to `onError` (rendering empty) at render time — never silently falling back to UTC. Every
+target path and `{ path }` inside a `DateExpr` or `offset` is checked against the lens and collected
+as a hydration path; `datetime` is a reserved binding name.
+
 ```typescript
 import { interpolate } from '@template/email/render';
 
@@ -337,7 +353,7 @@ other lens. Everything a template does with a path or a rule goes through it:
   dependent re-validation check the *composed* template, so a cascade-resolved component is judged
   against the embedding template's lens.
 - **The builder** — `emailSurface` composes the four exposed surfaces under a presentation root
-  `Email` for the rule surface route: the maps each slot's projection shows, plus a narrowing whose
+  `Email` for the lens route: the maps each slot's projection shows, plus a narrowing whose
   `root.relations` turns each slot on and, beneath it, the slot's own shown tree (columns kept per
   path), so the builder gates against the narrowed lens (`composeNarrowed(source)`) and walks loops
   with `lensScopeSurface(lens, { at })`. Fetched options are keyed at the slot's path under `Email`
@@ -346,7 +362,7 @@ other lens. Everything a template does with a path or a rule goes through it:
 **The lens is the row owner's.** `emailLensOwnerOf(owner)` (`packages/email/src/render/owner.ts`) turns
 an email row's owner reference into the lens owner the scope binds: an `Organization` or a `Space` is
 itself, and a `User`, `OrganizationUser` or `SpaceUser` owner is its user; platform rows (`default`,
-`admin`) have none. `emailLensFor(slug, owner)` (`apps/api/src/lib/email/emailLensFor.ts`)
+`admin`) have none. `emailLensFor(slug, owner)` (`packages/email/src/registry/emailLensFor.ts`)
 builds the slug's declared lens (the registry entry's sender and data lenses, the User recipient
 over `DEFAULT_RECIPIENT_NARROWING`, a sender slot from the actual sender when no entry declares
 one; every prisma slot foreign-key-free and without sensitive fields) and narrows it by the slots stored on the
@@ -372,12 +388,9 @@ unrestricted. Nothing outside that organization ever shows. The clamp bounds; th
 shows inside it. By default (`defaultRecipientNarrowing`) a sender sees its own level only: an
 Organization its organization memberships, a Space its own space's memberships, a User none, a
 platform or admin both. A stored recipient lens that turns on `organizationUsers` or `spaceUsers`
-widens it, still within the organization. Targeting follows the same bound: a `messageUser` rule
-from an Organization- or Space-level sender reaches only people holding a membership the recipient
-lens shows (`restrictRuleToSenderMembers`), so a space reaches its own members by default and its organization's
-when its lens widens. Registry sends target the entity's own recipient (an invite's target need not
-be a member yet). Without a sender (save, preview, rule surface) the template owner stands in. The owner
-is decided per site: save takes it from the input, the rule surface and preflight from the body
+widens it, still within the organization. Registry sends target the entity's own recipient (an invite's target need not
+be a member yet). Without a sender (save, preview, lens) the template owner stands in. The owner
+is decided per site: save takes it from the input, the lens and preflight routes from the query/body
 (default: platform), and evaluation from `composeTemplate`'s `owner` — the row that won the cascade,
 so an Organization row rendered for a Space sender sees the organization's tags. No inheritance up
 the tree for now. The picker gets real options for Tag and Segment (`fetchSourceValuesOfEmailLens`, the lens's
@@ -401,12 +414,73 @@ A route's `filterLens` is a different role: it controls accepted filters and sor
 `responseSchema` controls the response. Do not use this projection step to reshape an already
 paginated response; its `where` clauses can remove rows from the page.
 
+### Authoring routes
+
+Organizations, spaces and users author their own emails; the platform tiers (`default`, `admin`)
+stay superadmin-only for writes. `db:EmailTemplate` and `db:EmailComponent` take
+`memberOwnedActions` (with `default` rows readable by every authenticated actor via
+`actorIsAuthenticated` so list and read agree, matching tenant inheritance): a member's `OrganizationUser` / `SpaceUser` row is
+reached by the member and the tenant's owner, never its admins or viewers, and a space's rows by
+the space, not through the organization. Create is `actorOperatesOwnerUserOrManagesOwnerTenant`, as
+Segment. Inline component writes decomposed during template or nested component save are checked against
+`db:EmailComponent` (`create` / `manage`) so narrow single-row entitlements (e.g. a token with `manage` on one template) or split `tenantPermissionRules` cannot bypass `db:EmailComponent` rules to overwrite shared owner-tier components.
+
+**Kind is the platform's call.** A `system` email skips opt-outs and the unsubscribe link, so an
+override keeps the kind of the row it overrides (a tenant's `password-reset` stays `system`), and a
+new email may not start as `system` unless the platform starts it: a `default` or `admin` row
+(`PLATFORM_EMAIL_OWNER_MODELS`) may be created as `system` (`resolveEmailTemplateKindAtOwner`,
+in the save path; R-2026-12-01-01).
+
+| Route | What it does |
+|---|---|
+| `GET /v1/emailTemplate/info` | Public static grammar: kinds, owner tiers, slug pattern, registered slugs, scope roots, built-in + rail-provided system tokens, default recipient fields, markup syntax/limits, and preflight codes (`PREFLIGHT_CODE_SPECS`), with `guide` pointing to the authenticated `lens` routes |
+| `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
+| `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
+| `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner (validated via `polymorphicBodyRefinement`). |
+| `GET …/emailTemplate/lens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/lens` accepts any polymorphic owner. |
+| `GET /admin/emailTemplate` | Superadmin: lists email templates across all owners (filterable via `searchFields`, e.g. `searchFields[ownerModel][equals]=default`) |
+| `POST /admin/emailTemplate` | Superadmin: create at any polymorphic owner (`ownerModel` + owner FKs validated via `polymorphicBodyRefinement`, default `'default'`), through the same save path |
+| `GET /emailTemplate/{id}` (`read`) | Read a single row with `mjml` hydrated in its owner scope (includes `default` rows for authenticated users) |
+| `PATCH /emailTemplate/{id}` (`manage`) | Edit; the merged draft goes through the save path and returns hydrated `mjml`. Components it carries are decomposed and written with it. |
+| `GET /emailTemplate/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ overrideTemplateCount }` across the inverse owner cascade |
+| `DELETE /emailTemplate/{id}` (`manage`) | Tombstone the row (`204 No Content`); the slug falls back to the tier above, so delete is "reset to default" |
+| `GET /{organization,space}/{id}/emailComponents`, `GET /me/emailComponents` | The owner's components and every component inherited down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
+| `POST …/emailComponents` | Create a component at the owner (`409` on not-deleted duplicate; revives tombstoned natural key in place); supports nested `{{#component:slug}}…` writes with `db:EmailComponent` permission checks |
+| `GET /admin/emailComponent`, `POST /admin/emailComponent` | Superadmin component list across all owners (filterable via `searchFields`) and polymorphic create (`polymorphicBodyRefinement`) |
+| `GET /emailComponent/{id}` (`read`) | Read a single component with nested components hydrated |
+| `PATCH /emailComponent/{id}` (`manage`) | Edit a component (including nested inline components and `inheritToSpaces`); validates cycles and every effective dependent template (owned or inherited) in the editing owner's scope |
+| `GET /emailComponent/{id}/deleteImpact` (`manage`) | Pre-delete impact: `{ fallbackTemplateCount, degradedTemplateCount }` across inverse-cascade and inherited templates, verifying fallback health |
+| `DELETE /emailComponent/{id}` (`manage`) | Tombstone the component (`204 No Content`) |
+
+**Every template save goes through `saveEmailTemplateAtOwner`** (backed by the no-write `validateEmailTemplateSave` validator), running `assertEmailTemplatePreflightPasses`
+before acquiring `withOwnerLock(owner, 'email')` + `db.txn`: a draft with a preflight error is
+refused (422) before any lock is held or row is written. All template and component API reads and
+save responses return hydrated `mjml` (`hydrateEmailRows`, batched per `(owner, locale)` owner scope — list endpoints hydrate inherited rows in the reading owner's scope, while single-row reads hydrate in the row's own scope),
+while Postgres stores decomposed `mjml` so `decompose(hydrated)` round-trips with zero spurious writes. Preview and the save gate share one
+service (`emailTemplatePreview`), one render per call (R-2026-12-01-02). Any non-system email
+without an unsubscribe link is an error in preflight; `system` and untyped drafts get a warning,
+and save also enforces the unconditional `{{system.unsubscribeUrl}}` on every non-system email
+(`TokenValidationError`, HTTP 422). Email content errors (`isEmailContentError`) map to 422 in
+the error handler.
+
+**Located findings.** `runPreflight` checks the expanded email (scanning MJML tags once per pass);
+given the `draft` (the body and subject as the author wrote them) it maps each finding back onto
+that draft (`locatePreflightFindings`): a token or rule reading an unresolved field gets the range
+of every place it is read in the body (through loop bindings too), or the subject as its target
+when only the subject reads it; a button with no link (`buttonsHaveLinks`) or image with missing
+`src`/`alt` (`imagesHaveSources`, `imagesHaveAlt`) gets its tag's range when the same tag is in the
+source, otherwise the finding stays email-level. Locating never adds or drops a finding.
+
+**Fallback guard.** `tokenGuardedByPresenceCheck(path, fallback)` writes
+`{{#if rule={"all":[exists, notEmpty]}}}{{path}}{{else}}fallback{{/if}}`, so an empty string falls
+back as well as a missing value. The token validator's "may be empty" hint names the same rule.
+
 **Deferred (documented, not built):**
 
 - **Template variants and liveness** — `variant`, `live`, tombstone revival and flag-selected
   variants remain the proposal in [COMM-014](../../tickets/COMM-014-template-variants-and-untombstone.md).
-  The current schema has neither column and `saveScopedRow` only finds live rows before
-  update-or-create; it does not revive a deleted natural key.
+  The current schema has neither column. `saveScopedRow` revives a deleted natural key in place
+  (same id) when it is saved again.
 
 - **Subtenancy brand lock** — an `Organization`-level `spaceEmailPolicy:
   free | locked` (+ locked/required component slugs). On `locked`, the cascade
@@ -433,6 +507,12 @@ Two separate ownership chains, selected by the sender's tier — a user-actor wa
 | admin | admin → default |
 | default | default only |
 
+A Space can inherit a template that resolves a component differently from its Organization even
+when the Space owns no email rows. An Organization template or component with
+`inheritToSpaces: false` can hide a default that the Space still uses. Delete previews check real
+Spaces under those Organizations in the same locale, alongside owners with their own components.
+Each affected template counts once, with a degraded result taking precedence over a healthy fallback.
+
 This cascade happens automatically during compose - `composeTemplate` and `composeComponent` handle lookup based on the ownership context.
 
 ---
@@ -445,7 +525,7 @@ The render pipeline has two phases:
 ┌─────────────────────────────────────────────────────────────┐
 │  PHASE 1: Compose (once per template)                       │
 │  composeTemplate(slug, ctx) → { id, mjml, subject, kind }   │
-│     └── expandComponentTagsFromOwnerCascade(mjml, componentSlugs, ctx)                    │
+│     └── fetchComponentResolutionOfTemplate(mjml, ctx)       │
 │         └── fetchComponentsThroughOwnerCascade → fetch components → replace refs │
 └─────────────────────────────────────────────────────────────┘
                               ↓
@@ -536,12 +616,12 @@ const { template, components } = await saveEmailTemplate(
 
 Pipeline steps:
 1. Validate MJML syntax (`validateMjml`) and conditional rules in `mjml` and `subject`
-   (`assertValidConditions`): fail fast instead of shipping a render-time time-bomb
+   (`validateConditions`): fail fast instead of shipping a render-time time-bomb
 2. Look up every referenced slug through the owner's cascade (`fetchComponentsThroughOwnerCascade`)
 3. Extract components (`decomposeNodes`): inline bodies that differ from the cascade become component writes
 4. Refuse component reference cycles (`validateNoCycle`)
 5. Save components + template in one transaction (`db.txn`), then expand the saved template and
-   validate conditions and tokens on the composed MJML (`assertValidTokens`); a non-system template
+   validate conditions and tokens on the composed MJML (`validateTokens`); a non-system template
    must carry an unconditional `{{system.unsubscribeUrl}}`. With `lensFor`, every template that uses
    a saved component is re-validated (`validateDependents`). Component MJML is a fragment, so it is
    not run through the full-document MJML validator.
@@ -552,7 +632,7 @@ Pipeline steps:
 
 ```typescript
 import { validateMjml } from '@template/email/validations/validateMjml';
-import { MjmlValidationError } from '@template/email/validations/MjmlValidationError';
+import { MjmlValidationError } from '@template/email/errors/MjmlValidationError';
 // Both are also re-exported from the package root: '@template/email'
 
 try {
@@ -578,7 +658,7 @@ emitAppEvent(name, data) → email bridge → planEmailDeliveries (planner) → 
 
 `PlanEmailDeliveriesPayload` is `{ eventName, template, data }` — no caller-supplied recipients.
 
-#### Registry (`apps/api/src/lib/email/emailTemplateRegistry.ts`)
+#### Registry (`packages/email/src/registry/emailTemplateRegistry.ts`)
 
 Each template slug maps to an `EmailEntry` describing how to resolve its data + recipients
 from the event — all as **lenses** (`@inixiative/json-rules`), resolved in the worker:
@@ -586,7 +666,7 @@ from the event — all as **lenses** (`@inixiative/json-rules`), resolved in the
 ```typescript
 type EmailEntry = {
   entity: LensNarrowing;         // the record the email is about, with bound where
-  sender: SenderSpec;            // identity the email is sent AS, read off the entity
+  sender: Sender;                // identity the email is sent AS, read off the entity
   recipients: RecipientTarget;   // { where } — the target only; the shape is the template's recipient lens
   cc?:  RecipientTarget;         // addresses only
   bcc?: RecipientTarget;
@@ -595,7 +675,7 @@ type EmailEntry = {
 };
 ```
 
-#### Sender (`apps/api/src/lib/email/sender.ts`)
+#### Sender (`packages/email/src/registry/sender.ts`)
 
 The identity an email is sent *as* — a discriminated union keyed on `CommunicationLogSenderModel`
 (`platform | admin | User | Organization | Space | OrganizationUser | SpaceUser`).
@@ -613,7 +693,7 @@ chain (user or org) down to the `default` floor, carrying the user id for interp
 1. Resolve the entity lens; bail if missing or no email adapter is registered.
 2. Resolve the template row for the sender's scope and build the owner-scoped email lens from that
    row; fetch recipients in one batch through its **recipient lens** with the entry's targeting
-   `where` (`narrowSlotLensToRowsMatchingOrThrow`), pruned to what the lens picks plus what its `where`s read. The
+   `where` (`narrowSlotLensToRowsMatching`), pruned to what the lens picks plus what its `where`s read. The
    delivery job carries the recipient's id, the bound targeting `where` and the cc / bcc rules — no
    addresses: `deliverEmail` re-reads the recipient through the lens at send time with the
    targeting re-checked (`not_found` once it no longer matches), resolves cc / bcc through the same
@@ -629,7 +709,7 @@ chain (user or org) down to the `default` floor, carrying the user id for interp
 
 #### Deliver (`deliverEmail`) — per recipient
 
-The body lives in `lib/email/deliverEmailMessage.ts`; `deliverEmail` is its job wrapper. **The claim reads
+The body lives in `apps/api/src/lib/email/deliverEmailMessage.ts`; `deliverEmail` is its job wrapper. **The claim reads
 the row and nothing else: only a `queued` row is open.** `sending`, `sent`, `failed`, `suppressed` and
 `undeliverable` are all closed — a retry, a duplicate job, or a re-dispatch never resends. A crash between
 claim and the recorded outcome leaves `sending` for a person to resolve (an explicit resend with a staleness bound), never
@@ -640,8 +720,7 @@ for the claim to reopen.
    The recipient is loaded through the lens of the row that won the cascade (`composed.owner`) and
    the sender (`recipientVariables`), and a model-lens data slot is re-read the same way from the
    payload's `data.id`; a recipient or data entity that no longer resolves → `failed` with
-   `reasonCode: not_found`, no send. Rendering is `renderForRecipient` (see
-   [Messaging](#messaging-non-email-channels)). Rules evaluate through that lens; a referenced
+   `reasonCode: not_found`, no send. Rendering is `renderForRecipient` (`apps/api/src/lib/email/renderForRecipient.ts`). Rules evaluate through that lens; a referenced
    segment whose own rule is degraded leaves the live set first (`fetchReferenceKeysExcludingDegradedSegments`).
    A content error (`isEmailContentError`: render, parse, MJML, token, condition) → `failed` with
    `reasonCode: render_failed`, no retry. Any other error before the claim (database, verifier) throws with
@@ -676,14 +755,15 @@ Idempotency keys are event-anchored, hash-last: planner `{event}:{template}:{has
 #### Render issues — behaviour lives in the registry entry
 
 `renderEmailTemplateWithFallback` renders subject and body, collecting `RenderIssue`s. What happens next is
-declared on the template's code registry entry (`apps/api/src/lib/email/emailTemplateRegistry.ts`,
+declared on the template's code registry entry (`packages/email/src/registry/emailTemplateRegistry.ts`,
 `render: { onIssue, substitute }`), never on the row:
 
 - **subject issue** — always fatal for that render (a truncated subject is never sent).
-- **`onIssue: 'platform'`** (default) — a branded (tenant-tier) render with any issue, or one
-  that cannot be composed, is re-rendered from the platform tier's own row of the same slug:
-  unbranded but stable, so the mail still goes out. It must render clean or the send fails. A
-  render that already resolved at the platform tier has nowhere to go and fails.
+- **`onIssue: 'platform'`** (default) — a tenant-scoped render with any issue, or one that cannot
+  be composed (including a platform template embedding a broken tenant-overridden component), is
+  re-rendered at the platform scope (`default`) for the same slug: unbranded but stable, so the
+  mail still goes out. It must render clean or the send fails. A send whose own scope is already
+  platform (`default` or `admin`) has nowhere to fall back to and fails.
 - **`onIssue: 'fail'`** — opt-in for a template that would rather wait and be fixed: any body
   issue throws `EmailRenderError('render_failed')` → the CommunicationLog is marked `failed` →
   BullMQ retries → DLQ.
@@ -768,7 +848,7 @@ edges are persisted so that "who references X" is an index and a stale rule is n
   source — or an operator that describes the row without naming it (`contains`, `between`) — is
   `dynamic`: no save can check which rows it names, so save refuses it (`dynamicRuleReferences`;
   email throws `RuleReferenceError`, a segment's conditions fail validation). When save is handed a lens (the api
-  always is), its condition gate (`assertValidConditions`) refuses any rule path the lens does not
+  always is), its condition gate (`validateConditions`) refuses any rule path the lens does not
   resolve — an FK spelling or typo path is a 422, never a silently unregistered rule; `branchOnRuleHealth`
   asks the same question at render through `ruleVocabularyIssues`. With no lens there is nothing
   to decide and only extraction runs.
@@ -822,62 +902,9 @@ edges are persisted so that "who references X" is an index and a stale rule is n
 
 ---
 
-## Messaging (non-email channels)
+## Delivery Gate and Outcome Logging (`apps/api/src/lib/messaging`)
 
-A separate lane from email for direct, per-`ContactType` channels (SMS, push, chat). Where email is a
-template/cascade/versioning system, messaging is a thin dispatch primitive: render `{{recipient.*}}` /
-`{{data.*}}` / `{{sender.*}}` into a payload and hand it to a pluggable per-channel sender. Located in
-`apps/api/src/lib/messaging` (jobs in `apps/api/src/jobs/handlers`).
-
-### Provider Registry
-
-`messageProviderRegistry` (`apps/api/src/lib/messaging/providers.ts`) is a `makeBroadcastRegistry` keyed
-by `ContactType`; `messageProviderAdapterForContactType(type)` returns its channel sender or `undefined`. A
-`MessageProviderAdapter` is `(contact, content, kind, options) => Promise<void>` — the per-channel send.
-
-```typescript
-type MessageContent = {
-  text?: string;       // may contain {{recipient.*}}, {{data.*}}, {{sender.*}}
-  html?: string;       // same — interpolated before dispatch
-  mediaUrls?: string[];
-  data?: Record<string, unknown>;
-};
-
-type MessageDispatchOptions = { replyTo?: { chatMessageId: string } };
-```
-
-### Jobs
-
-Two BullMQ handlers (`messageUser`, `messageContact`), shaped like the email jobs but with no template
-cascade, no `CommunicationLog`, and no fan-out planner:
-
-- **`messageUser`** — `{ rule, kind, content, sender? }` (sender defaults to platform). It builds the
-  sender's email lens (`emailLensFor(undefined, senderToOwnerScope(sender), undefined, sender)`), and
-  `fetchUsersMatchingRuleWithContacts(rule, lens.recipient)` compiles the `@inixiative/json-rules` `Condition` through its
-  recipient lens to a Prisma query at job time. Each resolved user is rendered through the same
-  primitive email uses, then dispatched to every `canDeliver(kind, contact)` contact via that
-  contact's registered adapter. A missing adapter for a `ContactType` throws. Not registered in
-  `jobHandlers` until an adapter exists.
-- **`messageContact`** — `{ contactId, kind, content, replyTo? }`. Loads one `Contact`, gates on
-  `canDeliver`, and dispatches (no interpolation — `content` is pre-rendered).
-
-**Both lanes render with one primitive** (`apps/api/src/lib/email/renderForRecipient.ts`):
-`recipientVariables(lens, { recipientId, sender, data })` loads the recipient through the recipient
-lens when the send runs (the fetched rows a re-check needs, with the sender-scoped memberships),
-and a data slot that is a model lens through the data lens by `data.id` (the queued payload is
-never rendered, so an owner's clamp on the data entity re-checks against the row as it is),
-and `renderForRecipient(text, variables, lens)` interpolates: tokens and loops read the viewer
-projection (scope-root tokens through json-rules `readLensValue`), rules judge the re-check rows.
-`deliverEmail` and `messageUser` both call it, so the same recipient and content render the same in
-either lane.
-
-`canDeliver(kind, contact, customerRelationship?)` (`apps/api/src/lib/messaging/canDeliver.ts`) is the shared
-gate for both lanes: `system` always delivers; otherwise the kind must be in `contact.acceptedKinds`
-(and, when given, `customerRelationship.acceptedKinds`).
-
-> **Status:** the lane is built and unit-tested but **not yet registered** in `jobHandlers`
-> (`apps/api/src/jobs/handlers/index.ts`) and has no adapters or callers wired — it is the seam SMS/push
-> plug into, not a live channel yet.
+`canDeliver(kind, contact, customerRelationship?)` (`apps/api/src/lib/messaging/canDeliver.ts`) is the shared delivery gate: `system` always delivers; otherwise the kind must be in `contact.acceptedKinds` (and, when given, `customerRelationship.acceptedKinds`). `recordCommunicationOutcome` (`apps/api/src/lib/messaging/recordCommunicationOutcome.ts`) writes delivery outcomes to `CommunicationLog`.
 
 ---
 
@@ -904,8 +931,7 @@ await notify(user.id, 'inquiry.received', {
 ---
 ## SMS
 
-A future channel on the [Messaging](#messaging-non-email-channels) lane: register a Twilio
-`MessageProviderAdapter` under the `sms` `ContactType`. No SMS adapter is wired today.
+Not implemented today.
 
 ---
 

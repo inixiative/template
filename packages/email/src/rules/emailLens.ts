@@ -7,6 +7,7 @@
 import type { ScalarType } from '@inixiative/field-map';
 import {
   assertValidNarrowing,
+  type CheckOptions,
   type Condition,
   check,
   createLens,
@@ -34,7 +35,7 @@ import {
 } from '@template/db';
 import type { ProviderModel } from '@template/db/generated/client/enums';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { lensFor, live, omitForeignKeys } from '@template/db/lens';
+import { lensFor, omitForeignKeys } from '@template/db/lens';
 import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
 import {
   RESERVED_SCOPE_ROOTS,
@@ -47,7 +48,9 @@ import type { EmailLensOwner } from '@template/email/rules/scopeEmailLens';
 import { walkConditionTree } from '@template/email/rules/walkConditionTree';
 import { type LensPathWalk, walkLensPath } from '@template/email/rules/walkLensPath';
 import type { RuleLens, RuleReference, RuleVocabulary } from '@template/shared/rules';
-import { startCase } from 'lodash-es';
+import { notDeleted } from '@template/shared/rules';
+import { recordFromKeys } from '@template/shared/utils/recordFromKeys';
+import { keyBy, mapValues, omit, pick, pickBy, startCase } from 'es-toolkit';
 
 export const OPAQUE_SLOT = 'opaque';
 export const EMAIL_MAP_NAME = 'email';
@@ -81,7 +84,7 @@ const referenced: ModelNarrowing = {
 export const DEFAULT_RECIPIENT_NARROWING: ModelNarrowing = {
   picks: ['id', 'name', 'email'],
   relations: {
-    tagAttachments: { picks: [], where: live, relations: { tag: referenced } },
+    tagAttachments: { picks: [], where: notDeleted, relations: { tag: referenced } },
     spaceUsers: { picks: ['role'], relations: { space: referenced } },
     organizationUsers: { picks: ['role'], relations: { organization: referenced } },
     customerRelationshipsAsCustomer: {
@@ -93,13 +96,7 @@ export const DEFAULT_RECIPIENT_NARROWING: ModelNarrowing = {
 
 const viewOf = ({ picks, relations }: ModelNarrowing): ModelNarrowing => ({
   ...(picks ? { picks } : {}),
-  ...(relations
-    ? {
-        relations: Object.fromEntries(
-          Object.entries(relations).map(([name, child]) => [name, viewOf(child)]),
-        ),
-      }
-    : {}),
+  ...(relations ? { relations: mapValues(relations, viewOf) } : {}),
 });
 
 const DEFAULT_RECIPIENT_VIEW = viewOf(DEFAULT_RECIPIENT_NARROWING);
@@ -108,7 +105,7 @@ const withMemberships = (memberships: {
   organizationUsers?: ModelNarrowing;
   spaceUsers?: ModelNarrowing;
 }): ModelNarrowing => {
-  const { organizationUsers: _o, spaceUsers: _s, ...relations } = DEFAULT_RECIPIENT_VIEW.relations!;
+  const relations = omit(DEFAULT_RECIPIENT_VIEW.relations!, ['organizationUsers', 'spaceUsers']);
   return { ...DEFAULT_RECIPIENT_VIEW, relations: { ...relations, ...memberships } };
 };
 
@@ -128,12 +125,9 @@ const RECIPIENT_NARROWING_BY_SENDER: Record<ProviderModel, ModelNarrowing> = {
 export const defaultRecipientNarrowing = (sender: EmailLensOwner): ModelNarrowing | undefined =>
   sender ? RECIPIENT_NARROWING_BY_SENDER[sender.ownerModel] : undefined;
 
-const referenceableSources = Object.fromEntries(
-  RULE_REFERENCEABLE_MODELS.map((model) => [
-    model,
-    { sources: { id: 'name' in prismaMap.models[model].fields ? { label: 'name' } : true } },
-  ]),
-);
+const referenceableSources = recordFromKeys(RULE_REFERENCEABLE_MODELS, (model) => ({
+  sources: { id: 'name' in prismaMap.models[model].fields ? { label: 'name' } : true },
+}));
 
 const scalarPicks = (fields: LensModelEntry['fields']): ModelNarrowing => ({
   picks: Object.entries(fields)
@@ -154,11 +148,8 @@ const exactly = (shown: RuleLens, node: ModelNarrowing, path = ''): ModelNarrowi
     ...(hidden.length ? { omits: [...(node.omits ?? []), ...hidden] } : {}),
     ...(node.relations
       ? {
-          relations: Object.fromEntries(
-            Object.entries(node.relations).map(([name, child]) => [
-              name,
-              exactly(shown, child, path ? `${path}.${name}` : name),
-            ]),
+          relations: mapValues(node.relations, (child, name) =>
+            exactly(shown, child, path ? `${path}.${name}` : name),
           ),
         }
       : {}),
@@ -211,12 +202,7 @@ export const lensFromFieldTypes = (
       [EMAIL_MAP_NAME]: {
         models: {
           [model]: {
-            fields: Object.fromEntries(
-              Object.entries(fields).map(([name, type]) => [
-                name,
-                { kind: 'scalar' as const, type },
-              ]),
-            ),
+            fields: mapValues(fields, (type) => ({ kind: 'scalar' as const, type })),
           },
         },
       },
@@ -242,8 +228,11 @@ const relation = (model: string, relationName: string, isList: boolean): FieldMa
 });
 
 const SYSTEM_FIELDS: Record<string, ScalarType> = {
-  ...Object.fromEntries(SYSTEM_TOKENS.map(({ name, kind }) => [name, kind])),
-  ...Object.fromEntries(RAIL_PROVIDED_SYSTEM_FIELDS.map((name) => [name, 'String'])),
+  ...mapValues(
+    keyBy(SYSTEM_TOKENS, (item) => item.name),
+    (item) => item.kind,
+  ),
+  ...recordFromKeys(RAIL_PROVIDED_SYSTEM_FIELDS, () => 'String' as const),
 };
 
 export const systemFieldsSlotLens = (): Lens =>
@@ -476,12 +465,13 @@ export const evaluateScopedRule = (
   lens: EmailLens,
   scoped: Condition,
   narrowed: Record<string, unknown>,
+  options?: CheckOptions,
 ): boolean | string => {
-  if (!isLeaf(scoped)) return check(applyEmailLens(lens, scoped), narrowed);
+  if (!isLeaf(scoped)) return check(applyEmailLens(lens, scoped), narrowed, options);
   const slice = sliceOf(lens, scoped);
-  if (!slice || slice.slot === OPAQUE_SLOT || !slice.rest) return check(scoped, narrowed);
+  if (!slice || slice.slot === OPAQUE_SLOT || !slice.rest) return check(scoped, narrowed, options);
   const row = (narrowed[slice.root] ?? {}) as Record<string, unknown>;
-  return check(narrowRule({ ...scoped, field: slice.rest } as Condition, slice.slot), row);
+  return check(narrowRule({ ...scoped, field: slice.rest } as Condition, slice.slot), row, options);
 };
 
 export const emailSlotLenses = (lens: EmailLens): [ScopeRoot, RuleLens][] =>
@@ -511,7 +501,10 @@ export const narrowEmailLens = (
   narrow: (root: ScopeRoot, slot: RuleLens) => RuleLens,
 ): EmailLens => ({
   ...lens,
-  ...Object.fromEntries(emailSlotLenses(lens).map(([root, slot]) => [root, narrow(root, slot)])),
+  ...mapValues(
+    keyBy(emailSlotLenses(lens), ([root]) => root),
+    ([root, slot]) => narrow(root, slot),
+  ),
 });
 
 export type EmailSurface = Lens & { narrowing: Omit<LensNarrowing, 'parent'> };
@@ -585,7 +578,8 @@ const isNarrowing = (value: unknown): value is ModelNarrowing =>
 
 export const parseSlotLenses = (raw: unknown): EmailSlotLenses => {
   if (!isNarrowing(raw)) return {};
-  const doc = raw as Record<string, unknown>;
-  const slots = (['recipient', 'sender', 'data'] as const).filter((root) => isNarrowing(doc[root]));
-  return Object.fromEntries(slots.map((root) => [root, doc[root]]));
+  return pickBy(
+    pick(raw as Record<string, unknown>, ['recipient', 'sender', 'data']),
+    isNarrowing,
+  ) as EmailSlotLenses;
 };

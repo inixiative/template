@@ -5,7 +5,6 @@
  * @uses primitive:routeTemplates, primitive:authz
  */
 import { actionRoute } from '#/lib/routeTemplates';
-import { validatePermission } from '#/middleware/validations/validatePermission';
 import {
   billingAccountSetupSessionBodySchema,
   billingAccountSetupSessionResponseSchema,
@@ -15,7 +14,7 @@ import { Modules } from '#/modules/modules';
 export const billingAccountSetupSessionRoute = actionRoute({
   model: Modules.billingAccount,
   action: 'setupSession',
-  middleware: [validatePermission('manage')],
+  permission: 'manage',
   bodySchema: billingAccountSetupSessionBodySchema,
   responseSchema: billingAccountSetupSessionResponseSchema,
 });

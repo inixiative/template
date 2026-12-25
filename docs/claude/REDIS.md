@@ -143,7 +143,9 @@ secondaryStorage: {
 
 Fixed windows, one atomic Lua `INCR` + first-hit `PEXPIRE` per rule (`incrementFixedWindows`).
 A `rateLimit(rules)` middleware ANDs its rules — every bucket must be under its max — and 429s
-with `Retry-After`. Redis down = fail open (warn + report, request allowed).
+with `Retry-After`. Redis down = fail open (warn + report, request allowed). A system probe (the
+server's own re-check of a request already admitted, `isSystemProbe`) is never limited: a limited
+re-check would be a check that never ran.
 
 ```typescript
 // `${redisNamespace.limit}:${scope}:${windowMs}:${identity}`
@@ -167,8 +169,19 @@ The identity a rule keys on is one of the functions in `apps/api/src/middleware/
 `userRateLimitKey` (the JWT's user, or the token's `userId`, so a user and every token owned by or through
 them share one bucket and minting tokens buys nothing), `principalRateLimitKey` (`userRateLimitKey`, else the IP),
 `organizationRateLimitKey` / `spaceRateLimitKey` (the token's organization or space) and `ipRateLimitKey` (the trusted
-`x-forwarded-for` hop bucketed to /64, `clientRateLimitBucketAddress`). A new limit picks one of these; it does not build its own key. Maxes resolve through `rateLimitMax(tier, c)`,
+client IP bucketed to /64, `clientRateLimitBucketAddress`). A new limit picks one of these; it does not build its own key. Maxes resolve through `rateLimitMax(tier, c)`,
 the seam for subscriptions / feature flags (INFRA-027) — never a column on Token, Organization or Space.
+
+When `CLIENT_IP_HEADER` is set (for example `x-real-ip` on Railway, `fly-client-ip` on Fly.io,
+or `cf-connecting-ip` behind Cloudflare), the API limiter, audit log and Better Auth read that
+single-IP header alone and never fall back to `x-forwarded-for`. Missing or invalid addresses
+retain the shared `unknown` bucket. When `CLIENT_IP_HEADER` is unset (Render, AWS ALB, Nginx),
+`trustedClientAddress` reads the `TRUSTED_PROXY_HOPS`-th entry from the right (default `1`) of
+`x-forwarded-for` (failing closed if the chain is shorter than `TRUSTED_PROXY_HOPS`, and falling
+back to a valid `x-real-ip` only when `x-forwarded-for` is absent). Note that Better Auth's
+built-in IP tracking only accepts a single-value `x-forwarded-for` header when `CLIENT_IP_HEADER`
+is unset; set `CLIENT_IP_HEADER` on edges that provide a dedicated single-IP header, and keep
+public traffic behind that edge.
 
 ### Job Coordination (`job:*`, `lock:*`)
 
@@ -269,7 +282,7 @@ const user = await fetchThroughCache(
 ```
 
 Behavior:
-- A cached value is always the live view: `fn` runs inside `db.withoutDeleted`, so a caller inside
+- A cached value is always the not-deleted view: `fn` runs inside `db.withoutDeleted`, so a caller inside
   `db.withDeleted` (every superadmin route, any `?includeDeleted=true` request) reads and writes the
   shared key like any other caller, and nothing tombstone-inclusive is cached under it. A read that
   needs deleted rows goes to `db` directly, not through `fetchThroughCache()`. Rolling caches are read normally
@@ -298,10 +311,20 @@ tag is the accessor, never the key, so cardinality stays bounded.
 Each outermost `db.txn` holds a cache overlay (`db.cacheOverlay()`), and `fetchThroughCache()` inside the
 transaction reads through it:
 
-- A value the transaction computed is returned from the overlay. Otherwise the shared cache is read,
-  and a miss computes `fn` on the transaction's client and keeps the value in the overlay with the
-  key's generation, read before `fn` runs. Each reader gets its own copy, as from Redis. Nothing reaches Redis before commit, so a rollback leaves
-  nothing behind.
+- The first read of each key fixes its value for the transaction until a local write marks that key.
+  Single and batch reads share the same overlay. Each reader gets a fresh copy, including after a
+  shared cache change or expiry. Keys first read at different times can reflect different versions.
+- On a hit, Redis already has the value. The overlay keeps the serialized payload so later reads
+  can reuse it locally. Writing it back could extend its lifetime or overwrite a newer value.
+  `commitEntries` requires both a generation and a positive TTL to publish, so either field
+  below is enough to prevent a write.
+  - `generation: null` means the transaction has no newly computed result to publish.
+  - `ttlSeconds: 0` means there is no new Redis lifetime to assign. If the key has ten seconds
+    left in Redis, its countdown continues. The local copy lasts until the transaction ends or
+    a local write marks the key.
+- On a miss, the transaction runs `fn` on its own client to produce the missing value. It records
+  the key's generation before running `fn` so it can check at commit whether another writer
+  invalidated the result. A rollback discards the local copy without publishing it.
 - The clear-cache hook marks the keys a write invalidates (`queueCacheClear`, which calls
   `markCacheWritten`). A mark also drops any value the overlay holds for that key. A marked key skips the
   shared cache and recomputes, so the transaction reads its own writes. `markCacheWritten` throws
@@ -315,11 +338,14 @@ transaction reads through it:
 - There is no single-flight lock inside a transaction. A cache function only reads; one that writes
   would mark its own key and wait on itself.
 
-When the transaction commits, each key it touched runs one Lua call (`publishKey`). A marked key is
+When the transaction commits, its keys go to Redis in Lua calls that take many keys each
+(`packages/db/src/redis/cache/queries/publishAtCommit.ts`, sent by `publishKeys`). A marked key is
 cleared (value, write time, new generation), and a value the transaction computed is published only
 if the key's generation is still the one read before the compute. An exact clear in between, from any
 process, moves the generation, wins and leaves a miss. A key the transaction neither wrote nor computed a
-publishable value for sends nothing. A rollback sends nothing. The calls run in two groups:
+publishable value for sends nothing. A rollback sends nothing. There is one call per group of keys,
+and the script answers for each key, so the `cache.publish.skipped` counter and the large-write
+metering stay per key. A Redis error fails the whole group. The two groups:
 
 - Marked keys, before the transaction releases its held locks and before its
   `db.onCommit` batches, so a waiter on one of those locks never reads the value the write replaced.
@@ -327,10 +353,11 @@ publishable value for sends nothing. A rollback sends nothing. The calls run in 
   so `db.txn` throws it after its `db.onCommit` batches have run. A write that committed then reports
   an error, so a caller that retries on error must be idempotent.
 - Keys the transaction only read, after the held locks are released, so a large batch
-  does not hold them for one call per key, and before the `db.onCommit` batches. The generation check
+  does not hold them, and before the `db.onCommit` batches. The generation check
   makes the late publish safe against a write that commits in between and clears the key exactly,
   which is how the clear-cache hook clears. A failure leaves Redis as it was and only costs the
-  warm-up, so it logs the error with the key, counts `cache.publish.failed` and does not throw.
+  warm-up, so it logs the error for each key in the call, counts `cache.publish.failed` for each and
+  does not throw.
 
 The full commit order is in [DATABASE.md § What Runs at Commit](./DATABASE.md#what-runs-at-commit).
 
@@ -492,7 +519,7 @@ const check = await fetchRollingCacheAndQueueRefreshWhenMissing(spaceStats, 'tot
   the next interval.
 - **A written value is never null or undefined**: `fetchThroughCache()` keeps null for only a minute and reads
   undefined as a miss. Write an empty value of the shape instead.
-- `rollingCacheByNameOrThrow(name)` throws for a name nothing registered; tests that define their own cache
+- `rollingCacheByName(name)` throws for a name nothing registered; tests that define their own cache
   remove it with `unregisterRollingCache`.
 
 Scheduling (root, branch and leaf jobs) is in [JOBS.md](JOBS.md#rolling-caches-root-branch-leaf).

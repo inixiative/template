@@ -60,6 +60,8 @@ model Segment {
   @@unique([spaceId, name], where: { spaceId: { not: null } })
   @@index([ownerModel])
   @@index([type])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Segment_name_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "Segment_description_trgm_idx")
 }
 
 enum SegmentType {

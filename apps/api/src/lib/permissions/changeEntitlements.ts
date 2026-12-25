@@ -4,6 +4,7 @@
  * @partOf primitive:authz
  * @uses infrastructure:prisma, mutex
  */
+import { isEqualValue } from '@inixiative/json-rules';
 import {
   db,
   type EntitlementInput,
@@ -22,7 +23,7 @@ import {
   toEntitlementEntry,
   toEntitlementInput,
 } from '@template/permissions';
-import { isEqual, partition, uniq } from 'lodash-es';
+import { partition, uniq } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
 import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import { validateEntitlementGrants } from '#/lib/permissions/validateEntitlementGrants';
@@ -31,7 +32,7 @@ export type EntitlementChanges = { add?: EntitlementInput[]; remove?: string[] }
 
 type Holder = Record<string, unknown> & { id: string; targetEntitlements: Entitlement[] };
 
-const liveRows = async (target: EntitlementTarget): Promise<Holder> => {
+const fetchNotDeletedRows = async (target: EntitlementTarget): Promise<Holder> => {
   const holder = (await db.delegate(target.model).findUnique({
     where: { id: target.id },
     include: includeTargetEntitlements(target.model),
@@ -46,7 +47,7 @@ type Granted = Pick<
 >;
 
 const sameLens = (left: Granted, right: Granted): boolean =>
-  isEqual(left.lens ?? null, right.lens ?? null);
+  isEqualValue(left.lens ?? null, right.lens ?? null);
 
 // why: no lens is the full surface, so a held row without one covers whatever lens the entry has.
 const covers = (holding: Granted, input: Granted) =>
@@ -85,7 +86,7 @@ export const changeEntitlements = (
 ): Promise<Entitlement[]> =>
   db.txn(() =>
     withOwnerLock({ ownerModel: target.model, ownerId: target.id }, 'entitlements', async () => {
-      const holder = await liveRows(target);
+      const holder = await fetchNotDeletedRows(target);
       const removedIds = uniq(remove);
       if (
         holder.targetEntitlements.filter((row) => removedIds.includes(row.id)).length !==
@@ -118,10 +119,12 @@ export const changeEntitlements = (
       const added = uncovered(kept, written);
 
       if (removed.length)
-        await db.entitlement.updateManyAndReturn({
-          where: { id: { in: tombstonedIds }, deletedAt: null },
-          data: { deletedAt: new Date() },
-        });
+        await db.withoutDeleted(() =>
+          db.entitlement.updateManyAndReturn({
+            where: { id: { in: tombstonedIds } },
+            data: { deletedAt: new Date() },
+          }),
+        );
       if (added.length)
         await db.entitlement.createManyAndReturn({
           data: toEntitlementCreateData(
@@ -131,6 +134,6 @@ export const changeEntitlements = (
           ),
         });
 
-      return (await liveRows(target)).targetEntitlements;
+      return (await fetchNotDeletedRows(target)).targetEntitlements;
     }),
   );

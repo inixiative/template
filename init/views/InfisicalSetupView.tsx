@@ -1,20 +1,22 @@
+import { infisicalOperations } from '@inixiative/infra';
 import { Box, Text, useInput } from 'ink';
 import Spinner from 'ink-spinner';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { infisicalApi } from '../api/infisical';
+import { infisicalClient } from '../api/infisicalClient';
 import { type Organization, OrgSelector } from '../components/OrgSelector';
 import { StepProgress } from '../components/StepProgress';
 import { setupInfisical } from '../tasks/infisicalSetup';
 import { infisicalProgressSummaries } from '../tasks/infisicalSteps';
 import { updateConfigField } from '../utils/configHelpers';
 import { useConfig } from '../utils/configState';
+import { errorMessage } from '../utils/errorMessage';
 import type { ProjectConfig } from '../utils/fetchProjectConfig';
 import { clearError, clearProgress } from '../utils/progressTracking';
 import { prompt } from '../utils/prompts';
+import { SETUP_STATE_PROMPT_COMMANDS, type SetupState } from '../utils/setupStatePromptCommands';
 
 type ViewState = 'status' | 'org-select';
-type SetupState = 'new' | 'stale' | 'incomplete' | 'complete';
 
 type InfisicalSetupViewProps = {
   onComplete: () => void;
@@ -59,7 +61,7 @@ export const InfisicalSetupView: React.FC<InfisicalSetupViewProps> = ({ onComple
   // Load organizations
   useEffect(() => {
     const init = async () => {
-      const orgs = await infisicalApi.listOrganizations();
+      const orgs = await infisicalOperations['organizations.list'](infisicalClient, {});
       setOrganizations(orgs);
       setOrgsLoaded(true);
     };
@@ -159,7 +161,7 @@ export const InfisicalSetupView: React.FC<InfisicalSetupViewProps> = ({ onComple
       await syncConfig();
       setRunning(false);
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Setup failed';
+      const errorMsg = errorMessage(err, 'Setup failed');
       console.error('Setup error:', errorMsg);
 
       // Error is already persisted by setupInfisical, just refresh
@@ -253,13 +255,7 @@ export const InfisicalSetupView: React.FC<InfisicalSetupViewProps> = ({ onComple
       {/* Actions */}
       {!running && orgsLoaded && (
         <Box marginTop={1}>
-          <Text dimColor>
-            {setupState === 'new' || setupState === 'stale'
-              ? prompt(['enter', 'cancel'])
-              : setupState === 'incomplete'
-                ? prompt(['enter', 'restart', 'cancel'])
-                : prompt(['enter', 'restart'])}
-          </Text>
+          <Text dimColor>{prompt(SETUP_STATE_PROMPT_COMMANDS[setupState])}</Text>
         </Box>
       )}
     </Box>

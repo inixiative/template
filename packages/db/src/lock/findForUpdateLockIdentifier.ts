@@ -5,6 +5,7 @@
  * @uses none
  */
 import { createHash } from 'node:crypto';
+import { uniqMap } from '@template/shared/utils/uniqMap';
 
 type UpsertingValue = string | number | bigint | boolean | Date;
 
@@ -28,7 +29,11 @@ export const findForUpdateLockIdentifier = (
   model: string,
   where: Record<string, unknown>,
 ): string => {
-  const entries = Object.entries(where).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const entries = Object.entries(where).sort(([a], [b]) => {
+    if (a < b) return -1;
+    if (a > b) return 1;
+    return 0;
+  });
   if (!entries.length)
     throw new Error('db.findForUpdate() upserting mode requires at least one field');
   const serialized = entries.map(([key, value]) => {
@@ -68,9 +73,7 @@ export const findForUpdateLockIdentifiers = (
   const [[field, { in: values }]] = listed as [[string, { in: unknown }]];
   if (!Array.isArray(values))
     throw new Error(`db.findForUpdate(): the 'in' for '${field}' must be an array`);
-  return [
-    ...new Set(
-      values.map((value) => findForUpdateLockIdentifier(model, { ...where, [field]: value })),
-    ),
-  ];
+  return uniqMap(values, (value) =>
+    findForUpdateLockIdentifier(model, { ...where, [field]: value }),
+  );
 };

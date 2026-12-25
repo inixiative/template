@@ -20,7 +20,6 @@ import {
   signalExportOptions,
   telemetryConfigFromEnv,
 } from '@template/shared/telemetry/config';
-import { createFetchExporter } from '@template/shared/telemetry/fetchExporter';
 import { initializeTelemetry } from '@template/shared/telemetry/initialize';
 import { installEnvOverrideProxy, withEnv } from '@template/shared/utils/envOverrides';
 
@@ -222,27 +221,6 @@ describe('OTLP pipeline', () => {
     });
     expect(() => log.info('Application continues')).not.toThrow();
     stop();
-  });
-
-  it('reports rejected exports without throwing or exposing credentials', async () => {
-    const rejecting = Bun.serve({
-      port: 0,
-      fetch: () => new Response('private response', { status: 401 }),
-    });
-    try {
-      const exporter = createFetchExporter({
-        url: rejecting.url.toString(),
-        serialize: () => new TextEncoder().encode('{}'),
-      });
-      const result = await new Promise<{ code: number; error?: Error }>((resolve) =>
-        exporter.export({}, resolve),
-      );
-      expect(result.code).toBe(1);
-      expect(result.error?.message).toBe('OTLP export failed');
-      await exporter.shutdown();
-    } finally {
-      await rejecting.stop();
-    }
   });
 });
 

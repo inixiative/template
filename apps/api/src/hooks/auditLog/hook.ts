@@ -11,7 +11,8 @@ import {
 } from '@template/db';
 import { AuditAction, type AuditSubjectModel } from '@template/db/generated/client/enums';
 import { auditActorContext, auditActorStore } from '@template/db/lib/auditActorContext';
-import { castArray, keyBy } from 'lodash-es';
+import { castArray } from '@template/shared/utils/castArray';
+import { isEmptyObject } from 'es-toolkit';
 import {
   type ContextRow,
   fetchRowsCarryingTenantColumns,
@@ -23,6 +24,7 @@ import {
   computeDiff,
   omitNoopFieldsForAudit,
 } from '#/hooks/auditLog/utils';
+import { ALL_MUTATION_ACTIONS, changedPairs, isDeleteAction } from '#/hooks/shared/hookRows';
 import { isSoftDeleteTransition } from '#/hooks/shared/softDeleteTransition';
 
 const dbActionToAuditAction = (
@@ -42,9 +44,6 @@ const dbActionToAuditAction = (
   if (dbAction === DbAction.deleteMany) return AuditAction.delete;
   return AuditAction.delete;
 };
-
-const isDeleteAction = (action: DbAction): action is DbAction.delete | DbAction.deleteMany =>
-  action === DbAction.delete || action === DbAction.deleteMany;
 
 const buildDeleteContextFkFields = (model: AuditSubjectModel, context: ContextRow) => {
   if (model === 'Organization') return {};
@@ -78,7 +77,7 @@ const buildAuditEntry = (
       ? computeDiff(filteredBefore, filteredAfter)
       : undefined;
 
-  if (action === AuditAction.update && changes && Object.keys(changes).length === 0) return null;
+  if (action === AuditAction.update && changes && isEmptyObject(changes)) return null;
 
   const processedAfter = filteredAfter ? maskSensitiveFields(model, filteredAfter) : undefined;
   const processedBefore = filteredBefore ? maskSensitiveFields(model, filteredBefore) : undefined;
@@ -120,13 +119,20 @@ const buildEntries = async (model: AuditSubjectModel, options: HookOptions) => {
     return entries;
   }
 
-  const { result, previous } = options;
-  const records = castArray(result ?? []) as (Record<string, unknown> & { id: string })[];
-  const previousById = keyBy(castArray(previous ?? []) as Record<string, unknown>[], 'id');
-  const contexts = await fetchRowsCarryingTenantColumns(model, records);
+  const pairs = changedPairs(options).filter(
+    (
+      pair,
+    ): pair is {
+      result: Record<string, unknown> & { id: string };
+      previous?: Record<string, unknown>;
+    } => Boolean(pair.result),
+  );
+  const contexts = await fetchRowsCarryingTenantColumns(
+    model,
+    pairs.map(({ result }) => result),
+  );
 
-  records.forEach((record, index) => {
-    const prev = previousById[record.id];
+  pairs.forEach(({ result: record, previous: prev }, index) => {
     const context = contexts[index]!;
     const entry = buildAuditEntry(
       model,
@@ -142,21 +148,11 @@ const buildEntries = async (model: AuditSubjectModel, options: HookOptions) => {
 };
 
 export const registerAuditLogHook = () => {
-  const actions = [
-    DbAction.create,
-    DbAction.update,
-    DbAction.delete,
-    DbAction.upsert,
-    DbAction.createManyAndReturn,
-    DbAction.updateManyAndReturn,
-    DbAction.deleteMany,
-  ];
-
   registerDbHook(
     'auditLog',
     AUDIT_ENABLED_MODELS,
     HookTiming.after,
-    actions,
+    ALL_MUTATION_ACTIONS,
     async (options: HookOptions) => {
       const entries = await buildEntries(options.model as AuditSubjectModel, options);
       if (entries.length === 0) return;

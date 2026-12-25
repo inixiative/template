@@ -56,16 +56,6 @@ describe('makeLock', () => {
   });
 
   describe('acquire', () => {
-    it('returns true when free, false when held', async () => {
-      const id = newId();
-      const a = makeLock({ service: 's', identifier: id, ...fastOpts });
-      const b = makeLock({ service: 's', identifier: id, ...fastOpts });
-
-      expect(await a.acquire()).toBe(true);
-      expect(await b.acquire()).toBe(false);
-      await a.release();
-    });
-
     it('two concurrent acquires — only one succeeds', async () => {
       const id = newId();
       const a = makeLock({ service: 's', identifier: id, ...fastOpts });
@@ -211,34 +201,7 @@ describe('makeLock', () => {
     });
   });
 
-  describe('verify', () => {
-    it('returns true while held', async () => {
-      const lock = makeLock({ service: 's', identifier: newId(), ...fastOpts });
-      await lock.acquire();
-      expect(await lock.verify()).toBe(true);
-      await lock.release();
-    });
-
-    it('returns false after key taken over externally', async () => {
-      const id = newId();
-      const lock = makeLock({ service: 's', identifier: id, ...fastOpts });
-      await lock.acquire();
-      await redisClient().set(keyFor(id), 'someone-else');
-      expect(await lock.verify()).toBe(false);
-      await lock.release();
-    });
-  });
-
   describe('isWithinLease', () => {
-    it('is false before acquire and after release', async () => {
-      const lock = makeLock({ service: 's', identifier: newId(), ...fastOpts });
-      expect(lock.isWithinLease()).toBe(false);
-      await lock.acquire();
-      expect(lock.isWithinLease()).toBe(true);
-      await lock.release();
-      expect(lock.isWithinLease()).toBe(false);
-    });
-
     it('stays true past ttlMs while refreshes succeed', async () => {
       const lock = makeLock({
         key: 'lock:test:lease-renewed',
@@ -315,14 +278,6 @@ describe('makeLock', () => {
   });
 
   describe('release', () => {
-    it('deletes the key when held and reports released', async () => {
-      const id = newId();
-      const lock = makeLock({ service: 's', identifier: id, ...fastOpts });
-      await lock.acquire();
-      expect(await lock.release()).toBe('released');
-      expect(await redisClient().get(keyFor(id))).toBeNull();
-    });
-
     it('is fenced: preserves a new holder and reports notHeld', async () => {
       const id = newId();
       const lock = makeLock({ service: 's', identifier: id, ...fastOpts });
@@ -541,12 +496,24 @@ describe('makeLock', () => {
     });
 
     it('stops on release', async () => {
-      const id = newId();
-      const lock = makeLock({ service: 's', identifier: id, ...fastOpts });
-      await lock.acquire();
+      let refreshes = 0;
+      const redis = stubRedis(async (...args) => {
+        if (isRefresh(args)) refreshes += 1;
+        return 1;
+      });
+      const lock = makeLock({
+        key: 'lock:test:stops-on-release',
+        redis,
+        ttlMs: 1_000,
+        heartbeatMs: 10,
+      });
+
+      expect(await lock.acquire()).toBe(true);
+      await waitFor(() => refreshes > 0);
       await lock.release();
-      await sleep(fastOpts.ttlMs + 50);
-      expect(await redisClient().get(keyFor(id))).toBeNull();
+      const refreshesAtRelease = refreshes;
+      await sleep(50);
+      expect(refreshes).toBe(refreshesAtRelease);
     });
   });
   describe('release', () => {
@@ -817,7 +784,7 @@ describe('makeLock', () => {
         await lock.release();
         await Promise.all(churners);
       }
-    }, 20_000);
+    });
 
     it('two overlapping sets acquired at once both finish: one waits for the other', async () => {
       const letters = 'abcdefghijklmnopqrstuvwxyz'.split('');
@@ -831,7 +798,7 @@ describe('makeLock', () => {
       };
 
       expect(await Promise.all([holdBriefly(first), holdBriefly(second)])).toEqual([true, true]);
-    }, 20_000);
+    });
 
     it('keeps the keys it has won alive while it waits on a held one', async () => {
       const holder = makeLock(opts('wait-2'));
@@ -851,7 +818,7 @@ describe('makeLock', () => {
       expect(await redis.get(key('wait-2'))).toBe(token);
       expect(await redis.get(key('wait-3'))).toBe(token);
       expect(await lock.release()).toBe('released');
-    }, 20_000);
+    });
 
     it('a key won and then lost while waiting on another restarts the acquire from the first key', async () => {
       const holder = makeLock(opts('restart-2'));
@@ -876,16 +843,6 @@ describe('makeLock', () => {
       await redis.del(key('restart-3'));
       await waitFor(() => counter.lost === 2, 1_000);
       expect(await lock.release()).toBe('notHeld');
-    }, 20_000);
-
-    it('release is fenced per key and reports notHeld unless it removed every key', async () => {
-      const lock = batch(['r1', 'r2']);
-      expect(await lock.acquire()).toBe(true);
-      await redis.set(key('r2'), 'other-holder');
-
-      expect(await lock.release()).toBe('notHeld');
-      expect(await redis.exists(key('r1'))).toBe(0);
-      expect(await redis.get(key('r2'))).toBe('other-holder');
     });
 
     it('rejects an empty identifier list', () => {

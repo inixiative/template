@@ -56,7 +56,6 @@ const railwayProgressGroups: readonly RailwayProgressGroup[] = [
     actions: [
       'ensureProdRedisService',
       'captureProdRedisVolume',
-      'renameProdRedisService',
       'renameProdRedisVolume',
       'storeProdRedisUrl',
     ],
@@ -69,7 +68,6 @@ const railwayProgressGroups: readonly RailwayProgressGroup[] = [
     actions: [
       'ensureStagingRedisService',
       'captureStagingRedisVolume',
-      'renameStagingRedisService',
       'renameStagingRedisVolume',
       'storeStagingRedisUrl',
     ],
