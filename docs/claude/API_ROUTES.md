@@ -509,7 +509,7 @@ The lens is the only place that says what a list can search, and simple search r
 
 Simple search looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row: on a table of about 130,000 rows that took over 30 seconds a search. `searchFields` still reaches them, and still takes an `id`, as `orderBy` does.
 
-Every related name in the lens is joined again for each word, and Postgres spends time choosing the order of the joins even on a small table: with 14 related names on the inquiry lists, a three-word search took over 2 seconds to plan, and with 6 it took 0.15. Where a lens has many relations, let people search the few they would type and only pick the rest: `{ ...labelledId(), picks: ['id'] }` keeps the label for the picker and leaves it out of the search.
+Every related name in the lens is joined again for each word, and Postgres spends time choosing the order of the joins even on a small table: with 14 related names on the inquiry lists, a three-word search took over 2 seconds to plan, and with 6 it took 0.15. Where a lens has many relations, let people search the few they would type and only pick the rest: `{ ...labelledId(), picks: ['id'] }` keeps the label for the picker and leaves it out of both `search` and `searchFields`.
 
 **Advanced search** — bracket notation per field:
 ```
