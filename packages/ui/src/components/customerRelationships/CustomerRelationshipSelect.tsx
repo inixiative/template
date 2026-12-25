@@ -19,6 +19,7 @@ import {
 import { apiBatchQuery, usePrefetchBatchQueries } from '@template/ui/lib/batch';
 import { customerRelationshipContextQueries } from '@template/ui/lib/customerRelationshipContextQueries';
 import { describeError } from '@template/ui/lib/describeError';
+import { isRefusedError } from '@template/ui/lib/isRefusedError';
 import { useAppStore } from '@template/ui/store';
 import { compact, difference, sortBy } from 'es-toolkit';
 import { useState } from 'react';
@@ -28,7 +29,7 @@ type CustomerRelationshipSelectProps = SearchableSelectValueProps &
     side: CustomerRelationshipSide;
   };
 
-const inlineErrors = { throwOnError: false, meta: { skipErrorToast: true } } as const;
+const inlineErrorQueryOptions = { throwOnError: false, meta: { skipErrorToast: true } };
 
 const groupOrder = [undefined, 'People', 'Organizations', 'Spaces'];
 
@@ -39,43 +40,52 @@ export const CustomerRelationshipSelect = ({
 }: CustomerRelationshipSelectProps) => {
   const context = useAppStore((state) => state.tenant.context);
   const [search, setSearch] = useState('');
-  const { data, error, isLoading } = useQuery({
+  const list = useQuery({
     ...customerRelationshipContextQueries(context, { search: search || undefined })[`${side}s`],
-    ...inlineErrors,
+    ...inlineErrorQueryOptions,
   });
-  const listed = (data?.data ?? []).map((row) => customerRelationshipOption(row, side));
+  const listedOptions = (list.data?.data ?? []).map((row) => customerRelationshipOption(row, side));
 
-  const unlistedIds = difference(
-    compact(castArray(props.value)),
-    listed.map(({ value }) => value),
-  );
+  const listedIds = listedOptions.map(({ value }) => value);
+  const unlistedIds = search ? [] : difference(compact(castArray(props.value)), listedIds);
   const unlistedQueries = unlistedIds.map((id) => ({
     ...apiBatchQuery(customerRelationshipRead<true>, { path: { id } }),
-    ...inlineErrors,
+    ...inlineErrorQueryOptions,
   }));
   usePrefetchBatchQueries(unlistedQueries);
   const unlistedReads = useQueries({ queries: unlistedQueries });
-  const unlisted = unlistedReads.flatMap((read, index) => {
-    if (read.isPending) return [];
-    return customerRelationshipOption(read.data?.data ?? { id: unlistedIds[index] }, side);
+  const failedRead = unlistedReads.find(({ error }) => error && !isRefusedError(error));
+  const unlistedOptions = unlistedReads.flatMap(({ data, error, errorUpdatedAt }, index) => {
+    if (data) return customerRelationshipOption(data.data, side);
+    const isRefetchingAfterError = !error && errorUpdatedAt > 0;
+    if (isRefusedError(error) || isRefetchingAfterError)
+      return customerRelationshipOption({ id: unlistedIds[index] }, side);
+    return [];
   });
 
-  const total = data?.pagination.total ?? 0;
+  const placeholderText = () => {
+    if (unlistedReads.some(({ isPending }) => isPending)) return 'Loading…';
+    return failedRead ? `Could not load ${side}` : placeholder;
+  };
+
   const statusText = () => {
+    const error = list.error ?? failedRead?.error;
     if (error) return `Could not load ${side}s. ${describeError(error).message}`;
-    if (total > listed.length)
-      return `Showing ${listed.length} of ${total}. Search to find others.`;
+    const total = list.data?.pagination.total ?? 0;
+    if (total > listedOptions.length)
+      return `Showing ${listedOptions.length} of ${total}. Search to find others.`;
   };
 
   return (
     <SearchableSelect
       {...props}
-      options={sortBy(search ? listed : [...listed, ...unlisted], [
-        ({ group }) => groupOrder.indexOf(group),
-      ])}
+      options={sortBy(
+        [...listedOptions, ...unlistedOptions],
+        [({ group }) => groupOrder.indexOf(group)],
+      )}
       onSearch={setSearch}
-      isLoading={isLoading}
-      placeholder={unlistedReads.some((read) => read.isPending) ? 'Loading…' : placeholder}
+      isLoading={list.isLoading}
+      placeholder={placeholderText()}
       searchPlaceholder="Search by name or email…"
       emptyText={`No ${side}s found.`}
       statusText={statusText()}

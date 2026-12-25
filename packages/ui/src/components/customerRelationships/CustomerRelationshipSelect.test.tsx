@@ -6,13 +6,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  buildCustomerRelationship,
-  buildOrganization,
-  buildSpace,
-  buildUser,
-} from '@template/db/test';
+import { buildOrganization, buildSpace, buildUser } from '@template/db/test';
 import { CustomerRelationshipSelect } from '@template/ui/components/customerRelationships/CustomerRelationshipSelect';
+import type { BatchEntryResponse } from '@template/ui/lib/batch/fetchBatchResults';
 import type { CustomerRelationshipRow } from '@template/ui/lib/customerRelationshipContextQueries';
 import { useAppStore } from '@template/ui/store';
 import type { TenantContext } from '@template/ui/store/types/tenant';
@@ -20,7 +16,7 @@ import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { type ComponentProps, useState } from 'react';
+import type { ComponentProps } from 'react';
 
 const initialState = useAppStore.getState();
 
@@ -34,16 +30,19 @@ let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let listRequests: URL[];
 let batchedPaths: string[][];
 let answerList: (url: URL) => Response;
-let readableRows: CustomerRelationshipRow[];
+let answerRead: (row: CustomerRelationshipRow | undefined) => BatchEntryResponse;
 
-const answerRead = (path: string) => {
-  const row = readableRows.find(({ id }) => path === `/api/v1/customerRelationship/${id}`);
-  if (row) return { status: 200, headers: {}, body: { data: row } };
-  return {
-    status: 403,
-    headers: {},
-    body: { error: 'PERMISSION_DENIED', message: 'Access denied' },
-  };
+const found = (row: CustomerRelationshipRow | undefined): BatchEntryResponse => ({
+  status: 200,
+  body: { data: row },
+});
+const refused: BatchEntryResponse = {
+  status: 403,
+  body: { error: 'PERMISSION_DENIED', message: 'Access denied' },
+};
+const rateLimited: BatchEntryResponse = {
+  status: 429,
+  body: { error: 'RATE_LIMITED', message: 'Too many requests' },
 };
 
 const setContext = (context: TenantContext) =>
@@ -65,44 +64,24 @@ const openPopover = async () => {
 };
 
 beforeEach(async () => {
-  const { entity: provider } = await buildOrganization({ name: 'Provider' });
   const { entity: user } = await buildUser({ name: 'Ada Moreno', email: 'ada@moreno.test' });
   const { entity: organization } = await buildOrganization({ name: 'Globex' });
   const { entity: space } = await buildSpace({ name: 'Shop' }, { organization });
-  const rowOf = async (
-    customer: Pick<
-      CustomerRelationshipRow,
-      'customerModel' | 'customerUserId' | 'customerOrganizationId' | 'customerSpaceId'
-    >,
-    party: object,
-  ): Promise<CustomerRelationshipRow> => {
-    const { entity } = await buildCustomerRelationship({
-      ...customer,
-      providerModel: 'Organization',
-      providerOrganizationId: provider.id,
-    });
-    return { ...entity.__serialize(), ...party };
+  const customerOrganization = organization.__serialize();
+  ada = { id: Bun.randomUUIDv7(), customerUser: user.__serialize() };
+  globex = { id: Bun.randomUUIDv7(), customerOrganization };
+  globexShop = {
+    id: Bun.randomUUIDv7(),
+    customerSpace: { ...space.__serialize(), organization: customerOrganization },
   };
-  ada = await rowOf(
-    { customerModel: 'User', customerUserId: user.id },
-    { customerUser: user.__serialize() },
-  );
-  globex = await rowOf(
-    { customerModel: 'Organization', customerOrganizationId: organization.id },
-    { customerOrganization: organization.__serialize() },
-  );
-  globexShop = await rowOf(
-    { customerModel: 'Space', customerSpaceId: space.id },
-    { customerSpace: { ...space.__serialize(), organization: organization.__serialize() } },
-  );
-  organizationId = provider.id;
+  organizationId = organization.id;
   spaceId = space.id;
 
   setContext({ type: 'organization', organization: { id: organizationId } } as TenantContext);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, throwOnError: true } } });
   listRequests = [];
   batchedPaths = [];
-  readableRows = [ada, globex, globexShop];
+  answerRead = found;
   answerList = () =>
     jsonResponse<object>(paginatedBody([globexShop, ada, globex], { pageSize: 20 }));
 
@@ -113,7 +92,11 @@ beforeEach(async () => {
       const { requests } = (await request.json()) as { requests: { path: string }[][] };
       const paths = (requests[0] ?? []).map(({ path }) => path);
       batchedPaths.push(paths);
-      return batchExecuteResponse(paths.map(answerRead));
+      return batchExecuteResponse(
+        paths.map((path) =>
+          answerRead([ada, globex, globexShop].find(({ id }) => path.endsWith(`/${id}`))),
+        ),
+      );
     }
     listRequests.push(url);
     return answerList(url);
@@ -146,7 +129,7 @@ describe('CustomerRelationshipSelect', () => {
     expect(onChange).toHaveBeenCalledWith(globex.id);
   });
 
-  it("reads the side it is given, from the signed-in context's own list", async () => {
+  it("reads the side it is given, from the current context's own list", async () => {
     renderSelect({ side: 'customer', value: '', onChange: () => {} });
     await waitFor(() => expect(listRequests).toHaveLength(1));
     cleanup();
@@ -169,14 +152,16 @@ describe('CustomerRelationshipSelect', () => {
       url.searchParams.get('search') === 'glob'
         ? jsonResponse<object>(paginatedBody([globex], { pageSize: 20 }))
         : jsonResponse<object>(paginatedBody([ada], { pageSize: 20, total: 143 }));
-    renderSelect({ side: 'customer', value: '', onChange: () => {} });
+    renderSelect({ side: 'customer', value: globexShop.id, onChange: () => {} });
     const search = await openPopover();
     await waitFor(() => screen.getByText('Showing 1 of 143. Search to find others.'));
+    await waitFor(() => screen.getByRole('option', { name: 'Shop · Globex' }));
 
     fireEvent.change(search, { target: { value: 'glob' } });
-    await waitFor(() => screen.getByText('Globex'));
-    expect(screen.queryByText('Ada Moreno · ada@moreno.test')).toBeNull();
+    await waitFor(() => screen.getByRole('option', { name: 'Globex' }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Globex']);
     expect(screen.queryByText(/^Showing/)).toBeNull();
+    expect(trigger().textContent).toBe('Shop · Globex');
   });
 
   it('says the list could not be loaded instead of saying nobody was found', async () => {
@@ -187,7 +172,7 @@ describe('CustomerRelationshipSelect', () => {
     expect(screen.queryByText('No customers found.')).toBeNull();
   });
 
-  it('labels saved values outside the list with one batch', async () => {
+  it('labels selected values outside the list with one batch, and reads none while searching', async () => {
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20, total: 3 }));
     renderSelect({
       side: 'customer',
@@ -196,45 +181,49 @@ describe('CustomerRelationshipSelect', () => {
       onChange: () => {},
     });
     await waitFor(() => expect(trigger().textContent).toBe('Globex, Shop · Globex'));
+
+    answerList = () => jsonResponse<object>(paginatedBody([], { pageSize: 20 }));
+    fireEvent.change(await openPopover(), { target: { value: 'zzz' } });
+    await waitFor(() => screen.getByText('No customers found.'));
+    expect(trigger().textContent).toBe('Globex, Shop · Globex');
     expect(batchedPaths).toEqual([
       [globex, globexShop].map(({ id }) => `/api/v1/customerRelationship/${id}`),
     ]);
   });
 
-  it('keeps a saved value it cannot read, shown as unavailable, until it is unticked', async () => {
-    readableRows = [ada];
+  it('keeps refused values as unavailable customers that can be deselected one at a time', async () => {
     answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
+    answerRead = () => refused;
     const onChange = mock((_value: string[]) => {});
-    const Harness = () => {
-      const [value, setValue] = useState([ada.id, globex.id]);
-      return (
-        <CustomerRelationshipSelect
-          aria-label="Customer"
-          side="customer"
-          multiple
-          value={value}
-          onChange={(next) => {
-            onChange(next);
-            setValue(next);
-          }}
-        />
-      );
-    };
-    render(
+    const props = { side: 'customer', multiple: true, onChange } as const;
+    const select = (value: string[]) => (
       <QueryClientProvider client={client}>
-        <Harness />
-      </QueryClientProvider>,
+        <CustomerRelationshipSelect aria-label="Customer" {...props} value={value} />
+      </QueryClientProvider>
     );
+    const { rerender } = render(select([ada.id, globex.id, globexShop.id]));
+    await openPopover();
     await waitFor(() =>
-      expect(trigger().textContent).toBe('Ada Moreno · ada@moreno.test, Unavailable customer'),
+      expect(screen.getAllByRole('option', { name: 'Unavailable customer' })).toHaveLength(2),
     );
     expect(onChange).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getAllByRole('option', { name: 'Unavailable customer' })[1] as Element);
+    expect(onChange).toHaveBeenCalledWith([ada.id, globex.id]);
+
+    rerender(select([ada.id, globex.id]));
+    expect(screen.getAllByRole('option', { name: 'Unavailable customer' })).toHaveLength(1);
+    await waitFor(() => expect(batchedPaths).toHaveLength(2));
+    expect(screen.getAllByRole('option', { name: 'Unavailable customer' })).toHaveLength(1);
+  });
+
+  it('reports a label that failed to load instead of calling the customer unavailable', async () => {
+    answerList = () => jsonResponse<object>(paginatedBody([ada], { pageSize: 20 }));
+    answerRead = () => rateLimited;
+    renderSelect({ side: 'customer', value: globex.id, onChange: () => {} });
+    await waitFor(() => expect(trigger().textContent).toBe('Could not load customer'));
     await openPopover();
-    fireEvent.click(
-      await waitFor(() => screen.getByRole('option', { name: 'Unavailable customer' })),
-    );
-    expect(onChange).toHaveBeenCalledWith([ada.id]);
-    await waitFor(() => expect(trigger().textContent).toBe('Ada Moreno · ada@moreno.test'));
+    await waitFor(() => screen.getByText('Could not load customers. Too many requests'));
+    expect(screen.queryByText('Unavailable customer')).toBeNull();
   });
 });

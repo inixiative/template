@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { BINDABLE_OWNER_MODELS, type BindableOwnerModel, db } from '@template/db';
-import type { CustomerRelationship, Organization } from '@template/db/generated/client/client';
+import type { CustomerRelationship } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
   createCustomerRelationship,
@@ -58,7 +58,6 @@ describe('customers and providers of a user, an organization and a space', () =>
   let readerParties: Record<BindableOwnerModel, Party>;
   let readerPaths: Record<BindableOwnerModel, string>;
   let ada: Party;
-  let globexOrganization: Organization;
   let globex: Party;
   let globexShop: Party;
 
@@ -107,7 +106,6 @@ describe('customers and providers of a user, an organization and a space', () =>
       { organization },
     );
     ada = { model: 'User', id: user.id };
-    globexOrganization = organization;
     globex = { model: 'Organization', id: organization.id };
     globexShop = { model: 'Space', id: shop.id };
   });
@@ -160,7 +158,7 @@ describe('customers and providers of a user, an organization and a space', () =>
           expect(JSON.stringify(parties)).not.toContain('tenantPermissionRules');
         });
 
-        it('searches names and emails, not ids', async () => {
+        it("searches names, emails and a space's organization, not ids", async () => {
           const path = `${readerPaths[model]}/${list}`;
           const adaRow = await createCustomerRelationshipWith(ada);
           const globexRow = await createCustomerRelationshipWith(globex);
@@ -171,22 +169,10 @@ describe('customers and providers of a user, an organization and a space', () =>
           expect(await fetchIds(`${path}?search=globex`)).toEqual(
             idsOf([globexRow, globexShopRow]),
           );
-          expect(await fetchIds(`${path}?search=${globexRow.id}`)).toEqual([]);
-        });
-
-        it("finds a space by its organization's name", async () => {
-          const { entity: storefront } = await createSpace(
-            { name: 'Storefront' },
-            { organization: globexOrganization },
+          expect(await fetchIds(`${path}?search=corporation`)).toEqual(
+            idsOf([globexRow, globexShopRow]),
           );
-          const storefrontRow = await createCustomerRelationshipWith({
-            model: 'Space',
-            id: storefront.id,
-          });
-
-          expect(await fetchIds(`${readerPaths[model]}/${list}?search=globex store`)).toEqual([
-            storefrontRow.id,
-          ]);
+          expect(await fetchIds(`${path}?search=${globexRow.id}`)).toEqual([]);
         });
 
         it('filters by party model and by party name', async () => {

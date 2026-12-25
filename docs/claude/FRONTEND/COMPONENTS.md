@@ -273,8 +273,7 @@ const { data, isFetching } = useQuery({
 - `side="customer"` lists who the context provides for (`/customers`); `side="provider"` lists whose customer it is (`/providers`). With `multiple`, `value` is an array.
 - People, organizations and spaces are listed under their own headings. A person shows name and email, a space its own name and its organization's; all of them are searchable.
 - One page of results is shown, with a line saying how many match in total. There is no paging: searching is how the rest are found.
-- A saved value outside the results is read by id (`GET /customerRelationship/:id`, several in one batch) for its label. One that is deleted or not readable stays in `value` and shows as "Unavailable customer", so it can be seen and unticked.
-- `id` is left out of the list lenses because simple search matches part of any string a lens exposes, ids included. That is why saved values have their own read.
+- A selected value outside the list is read by id (`GET /customerRelationship/:id`, several in one batch) for its label, because [the lists do not search ids](../API_ROUTES.md#search--filtering). One that is deleted or not readable stays in `value` and shows as "Unavailable customer", so it can be seen and deselected. A read that fails for any other reason is reported as a failure, never as an unavailable customer.
 
 ### RuleBuilder
 

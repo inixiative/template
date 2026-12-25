@@ -5,14 +5,14 @@
  * @uses infrastructure:prisma, feature:customer, feature:inquiry, feature:segment, feature:webhooks
  */
 import { type AccessorName, Prisma } from '@template/db';
-import { includeComplete } from '#/modules/customerRelationship/queries/customerRelationshipIncludes';
+import { includeCustomerRelationshipParties } from '#/modules/customerRelationship/queries/customerRelationshipIncludes';
 import { includeInquiryResponse } from '#/modules/inquiry/queries/inquiryIncludes';
 import { includeSegmentRuleReferences } from '#/modules/segment/queries/segmentIncludes';
 
 // Custom args for specific models (inclusions, selects, etc.)
 // Other models use default findMany with no extra args
 export const resourceContextArgs: Partial<Record<AccessorName, object>> = {
-  customerRelationship: { include: includeComplete },
+  customerRelationship: { include: includeCustomerRelationshipParties },
   inquiry: { include: includeInquiryResponse },
   segment: { include: includeSegmentRuleReferences },
   webhookSubscription: {
@@ -24,7 +24,7 @@ export const resourceContextArgs: Partial<Record<AccessorName, object>> = {
 
 export type ResourcePayloadMap = {
   customerRelationship: Prisma.CustomerRelationshipGetPayload<{
-    include: typeof includeComplete;
+    include: typeof includeCustomerRelationshipParties;
   }>;
   inquiry: Prisma.InquiryGetPayload<{ include: typeof includeInquiryResponse }>;
   segment: Prisma.SegmentGetPayload<{ include: typeof includeSegmentRuleReferences }>;

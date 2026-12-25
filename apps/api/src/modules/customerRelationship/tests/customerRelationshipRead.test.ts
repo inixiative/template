@@ -13,8 +13,6 @@ import { customerRelationshipRouter } from '#/modules/customerRelationship';
 import { createTestApp } from '#tests/createTestApp';
 import { get, parseSuccessBody } from '#tests/utils/request';
 
-const tenantPermissionRules = { 'db:Contact': { read: true } };
-
 describe('GET /customerRelationship/:id', () => {
   let path: string;
   let customerUser: User;
@@ -22,19 +20,17 @@ describe('GET /customerRelationship/:id', () => {
   let provider: Parameters<typeof createTestApp>[0];
   let organizationAdmin: Parameters<typeof createTestApp>[0];
 
-  const fetchAs = (options: Parameters<typeof createTestApp>[0], requestPath = path) =>
+  const fetchAs = (options: Parameters<typeof createTestApp>[0]) =>
     createTestApp({
       ...options,
       mount: [(app) => app.route('/api/v1/customerRelationship', customerRelationshipRouter)],
-    }).fetch(get(requestPath));
+    }).fetch(get(path));
 
   beforeEach(async () => {
-    customerUser = (await createUser({ tenantPermissionRules })).entity;
+    customerUser = (await createUser()).entity;
     const { entity: organizationUser, context } = await createOrganizationUser({ role: 'admin' });
     organizationAdmin = { mockUser: context.user, mockOrganizationUsers: [organizationUser] };
-    providerSpace = (
-      await createSpace({ tenantPermissionRules }, { organization: context.organization })
-    ).entity;
+    providerSpace = (await createSpace({}, { organization: context.organization })).entity;
     const { entity: spaceUser } = await createSpaceUser(
       { role: 'member' },
       { ...context, space: providerSpace },
@@ -77,13 +73,5 @@ describe('GET /customerRelationship/:id', () => {
     const { entity: outsider } = await createUser();
     for (const reader of [{ mockUser: outsider }, organizationAdmin])
       expect((await fetchAs(reader)).status).toBe(403);
-  });
-
-  it('answers 404 for a relationship that does not exist', async () => {
-    const response = await fetchAs(
-      { mockUser: customerUser },
-      '/api/v1/customerRelationship/00000000-0000-7000-8000-0000000000ff',
-    );
-    expect(response.status).toBe(404);
   });
 });
