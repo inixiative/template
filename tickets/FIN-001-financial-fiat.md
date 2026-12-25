@@ -26,6 +26,6 @@ Fiat billing in `template`: billing accounts, a provider adapter (Polar first), 
 ## Remaining
 
 - [ ] Mount `BillingAccountsSection` and `ResourceBillingAccountSelector` on pages.
-- [ ] Run setup, portal, webhook, usage and cancellation against Polar's sandbox with a real product. The adapter was checked against Polar's source and with canned replies, not end to end. Include a checkout that is still open when its account is deleted: completing it later could start a subscription on a customer we no longer track.
+- [ ] Run setup, portal, webhook, usage and cancellation against Polar's sandbox with a real product. The adapter was checked against Polar's source and with canned replies, not end to end. Include a checkout that is still open when its account is deleted: completing it later could start a subscription on a customer we no longer track. Also check that the last usage bill still completes: cancelling revokes the subscriptions and then deletes the customer straight away.
 - [ ] Erase a redacted person at Polar. Redaction clears our copy of the name, email and card summary; Polar keeps its own. Its `DELETE /v1/customers/{id}` accepts `anonymize=true`.
 - [ ] Send usage. `ingestUsageEvents` exists and nothing calls it yet.
