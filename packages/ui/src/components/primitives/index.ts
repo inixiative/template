@@ -5,6 +5,7 @@ export * from './Breadcrumb';
 export * from './Button';
 export * from './Card';
 export * from './CopyButton';
+export * from './Dialog';
 export * from './DropdownMenu';
 export * from './EmptyState';
 export * from './FormErrorAlert';

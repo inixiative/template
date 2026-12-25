@@ -32,6 +32,7 @@ export {
 } from './useAuthStrategy';
 export { useBreadcrumbs } from './useBreadcrumbs';
 export { useCanActOnInquiry } from './useCanActOnInquiry';
+export { useConfirmation } from './useConfirmation';
 export { useCustomerRelationshipOptionsById } from './useCustomerRelationshipOptionsById';
 export { useDataStreamMessageListener } from './useDataStreamMessageListener';
 export { useDataStreamSnapshot } from './useDataStreamSnapshot';

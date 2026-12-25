@@ -360,6 +360,7 @@ queryClient?.invalidateQueries({ queryKey: ['organizations'] });
   shortName: string;     // VITE_APP_SHORT_NAME
   logo: string;          // VITE_APP_LOGO_URL (optional)
   description: string;   // VITE_APP_DESCRIPTION
+  pendingConfirmation: PendingConfirmation | null;  // the confirmation on screen, if any
 }
 ```
 
@@ -368,6 +369,8 @@ queryClient?.invalidateQueries({ queryKey: ['organizations'] });
 | Action | Effect |
 |---|---|
 | `setTheme(theme)` | Sets the preference (used by `ThemeSelector`) |
+| `confirm(confirmation)` | Shows a [confirmation](FRONTEND/COMPONENTS.md#confirmations) and resolves to the answer. One already open is answered no. Components call it through `useConfirmation()`, which also answers no when the component leaves the page |
+| `answerConfirmation(isConfirmed)` | Answers the open confirmation and closes it |
 
 `useThemePersistence` (in each `__root.tsx`) loads `theme` from `localStorage` on mount and
 writes it back on change.
@@ -532,6 +535,8 @@ export type AppStore = QueryClientAndWebsocketSlice & AuthSlice & NavigationSlic
 ```
 
 **DON'T:** Create app-specific slices or per-app stores — the store is composed once in `@template/ui/store` and shared by all apps
+
+**DON'T:** Hold shared state in a React context provider. Put it on a slice, the way the open confirmation is `ui.pendingConfirmation`.
 
 ### 2. Selectors
 
