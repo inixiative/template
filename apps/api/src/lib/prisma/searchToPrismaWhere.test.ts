@@ -131,21 +131,21 @@ describe('searchToPrismaWhere', () => {
     it('searches what a person sees: a label, never an id, a foreign key or a labelled value', () => {
       const result = searchToPrismaWhere({
         filterLens: {
-          parent: lensFor('Integration'),
+          parent: lensFor('Contact'),
           root: {
-            picks: ['id', 'name', 'provider', 'integrationFamilyId'],
-            sources: { provider: { label: 'name' } },
-            relations: { integrationFamily: pickedByName },
+            picks: ['id', 'label', 'valueKey', 'organizationId'],
+            sources: { valueKey: { label: 'label' } },
+            relations: { organization: pickedByName },
           },
         },
-        search: 'drive',
+        search: 'acme',
       });
       expect(result).toEqual({
         AND: [
           {
             OR: [
-              { name: { contains: 'drive', mode: 'insensitive' } },
-              { integrationFamily: { name: { contains: 'drive', mode: 'insensitive' } } },
+              { label: { contains: 'acme', mode: 'insensitive' } },
+              { organization: { name: { contains: 'acme', mode: 'insensitive' } } },
             ],
           },
         ],
@@ -155,17 +155,17 @@ describe('searchToPrismaWhere', () => {
     it('reads a source with no label, and a label only where the lens shows it', () => {
       const result = searchToPrismaWhere({
         filterLens: {
-          parent: lensFor('Integration'),
+          parent: lensFor('Contact'),
           root: {
-            picks: ['provider'],
-            sources: { provider: true },
-            relations: { integrationFamily: { picks: ['id'], sources: { id: { label: 'name' } } } },
+            picks: ['valueKey'],
+            sources: { valueKey: true },
+            relations: { organization: { picks: ['id'], sources: { id: { label: 'name' } } } },
           },
         },
-        search: 'drive',
+        search: 'acme',
       });
       expect(result).toEqual({
-        AND: [{ OR: [{ provider: { contains: 'drive', mode: 'insensitive' } }] }],
+        AND: [{ OR: [{ valueKey: { contains: 'acme', mode: 'insensitive' } }] }],
       });
     });
 
