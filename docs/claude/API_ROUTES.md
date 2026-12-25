@@ -698,7 +698,7 @@ const { data, pagination } = await paginate(c, db.organization, {
 - A field the lens hides and a field that does not exist get the same 400
 - Relations must be turned on by the route's `filterLens` (non-superadmin)
 - Max 10 levels of nesting in the bracket query
-- Routes without a `filterLens` skip search entirely (`paginate` no-ops the search path)
+- A route that paginates must declare a `filterLens`; `paginate` throws a 500 without one
 - `root.where` is AND-merged into the prisma where — server enforces even when the SDK type would allow a value through
 
 ### Bracket Notation Query Parsing

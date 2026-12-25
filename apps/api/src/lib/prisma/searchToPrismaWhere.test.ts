@@ -110,6 +110,24 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
+    it('leaves out a to-many relation behind a to-one', () => {
+      const result = searchToPrismaWhere({
+        filterLens: {
+          parent: lensFor('Inquiry'),
+          root: {
+            picks: [],
+            relations: {
+              sourceUser: { picks: ['name'], relations: { tokens: { picks: ['name'] } } },
+            },
+          },
+        },
+        search: 'aron',
+      });
+      expect(result).toEqual({
+        AND: [{ OR: [{ sourceUser: { name: { contains: 'aron', mode: 'insensitive' } } }] }],
+      });
+    });
+
     it('escapes LIKE metacharacters in a search word', () => {
       const result = searchToPrismaWhere({
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },

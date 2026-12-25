@@ -34,7 +34,6 @@ The data hooks (`usePaginatedData`, `useInfiniteData`, `useListSearchFilterAndOr
 
 ### Backend (`apps/api`)
 
-- `searchable()` (`lib/prisma/searchable.ts`) was deleted on 2026-11-17 because nothing called it; the sections below that build on it need a field-path validator written again when this ticket is taken
 - `searchToPrismaWhere()` in `lib/prisma/searchToPrismaWhere.ts` accepts `searchFields` (validated) or `filters` (admin, direct Prisma)
 - Shared operators in `@template/shared/bracketQuery`: scalar (`contains`, `equals`, `lt`, `lte`, `gt`, `gte`, `startsWith`, `endsWith`, `not`), array (`in`, `notIn`), relation (`some`, `every`, `none`, `is`, `isNot`)
 
@@ -184,10 +183,10 @@ export type ListQueryCapabilities = {
 
 The helpers should make the `search` vs `searchFields` distinction explicit:
 
-- `search` (combined mode): one search box, API ORs `contains` across the `searchableFields` of the row and its to-one relations
-- `searchFields[field][operator]=value` (field mode): per-field targeted filtering
+- `search` (simple search): one search box, API ORs `contains` across the `searchableFields` of the row and its to-one relations
+- `searchFields[field][operator]=value` (advanced search): per-field targeted filtering
 
-`FieldMetadata.isSearchable` indicates the field is in the `searchableFields` whitelist. In `combined` mode, the searchable fields of the row and its to-one relations take part in the top-level `search` param automatically. In `field` mode, each field gets its own `searchFields[field][contains]` entry.
+`FieldMetadata.isSearchable` indicates the field is in the `searchableFields` whitelist. Simple search looks in the searchable fields of the row and its to-one relations. In advanced search, each field gets its own `searchFields[field][contains]` entry.
 
 Admin mode uses `filters[...]` which bypasses the whitelist entirely — every field in the response schema is filterable.
 

@@ -829,7 +829,8 @@ isValidPathNotation('_private.field');    // false (starts with underscore)
 ```
 
 **Use cases:**
-- `orderBy` from query params and simple search (`buildNestedPath`)
+- `orderBy` from query params (`buildNestedPath`)
+- Simple search (`buildNestedPath`)
 - Paths in batch interpolation (`isValidPathNotation`)
 
 **Security limits:**
