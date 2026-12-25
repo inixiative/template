@@ -52,7 +52,7 @@ const plannedMembershipDiff = (
   toRemove: [...ruleDecidedIds].filter((id) => !matchingSet.has(id)),
 });
 
-const fetchRuleDecidedMemberIds = async (
+const fetchRuleDecidedCustomerRelationshipIds = async (
   segmentId: string,
   signal?: AbortSignal,
 ): Promise<Set<string>> => {
@@ -121,16 +121,6 @@ const warnIfMassEviction = (
   }
 };
 
-const mergeDiffs = (diffs: MembershipDiff[]): MembershipDiff => {
-  const added: string[] = [];
-  const removed: string[] = [];
-  for (const diff of diffs) {
-    added.push(...diff.added);
-    removed.push(...diff.removed);
-  }
-  return { added, removed };
-};
-
 const applyWithin = async (
   segmentId: string,
   matchingSet: Set<string>,
@@ -153,7 +143,7 @@ const applyToWholeSegment = async (
   matchingSet: Set<string>,
   signal?: AbortSignal,
 ): Promise<MembershipDiff> => {
-  const ruleDecidedIds = await fetchRuleDecidedMemberIds(segmentId, signal);
+  const ruleDecidedIds = await fetchRuleDecidedCustomerRelationshipIds(segmentId, signal);
   if (signal?.aborted) return { added: [], removed: [] };
   const { toAdd, toRemove } = plannedMembershipDiff(matchingSet, ruleDecidedIds);
   warnIfMassEviction(segmentId, ruleDecidedIds.size, toRemove.length);
@@ -173,13 +163,15 @@ const applyToWholeSegment = async (
     },
   );
 
-  const committed = mergeDiffs(
-    settled
-      .filter(
-        (result): result is PromiseFulfilledResult<MembershipDiff> => result.status === 'fulfilled',
-      )
-      .map((result) => result.value),
-  );
+  const written = settled
+    .filter(
+      (result): result is PromiseFulfilledResult<MembershipDiff> => result.status === 'fulfilled',
+    )
+    .map((result) => result.value);
+  const committed: MembershipDiff = {
+    added: written.flatMap((diff) => diff.added),
+    removed: written.flatMap((diff) => diff.removed),
+  };
   const rejections = settled
     .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
     .map((result) => result.reason);
