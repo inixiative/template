@@ -104,7 +104,7 @@ export const validateRuleForLens = (
 
   if (compileWith) {
     try {
-      toPrisma(rule, { lens: compileWith });
+      toPrisma(rule, { lens: compileWith, now: new Date() });
     } catch (error) {
       throw new RuleValidationError([
         error instanceof Error ? error.message : 'rule is not evaluable under the lens',

@@ -206,6 +206,42 @@ describe('segment reconcile', () => {
     expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
   });
 
+  it('a rule on a date counted back from today saves, and follows a customer as they change', async () => {
+    const emailedInLast30Days = {
+      field: 'customerUser.communicationsReceived',
+      arrayOperator: 'any',
+      condition: { field: 'sentAt', dateOperator: 'within', value: { ago: { days: 30 } } },
+    };
+    const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const emailedOn = (user: User, sentAt: Date) =>
+      createCommunicationLog({
+        kind: CommunicationKind.marketing,
+        senderModel: CommunicationLogSenderModel.Space,
+        recipientUserId: user.id,
+        senderOrganizationId: organization.id,
+        senderSpaceId: space.id,
+        sentAt,
+      });
+    await emailedOn(acme, daysAgo(5));
+    await emailedOn(other, daysAgo(60));
+
+    const segment = await saveSegment(
+      {
+        ownerModel: ProviderModel.Space,
+        type: SegmentType.dynamic,
+        conditions: emailedInLast30Days,
+      },
+      { space },
+    );
+    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual([acmeRelationship.id]);
+
+    await emailedOn(other, daysAgo(1));
+    await reconcileCustomerRelationships([acmeRelationship, otherRelationship]);
+    expect(await segmentMemberCustomerRelationshipIds(segment.id)).toEqual(
+      [acmeRelationship.id, otherRelationship.id].sort(),
+    );
+  });
+
   it('a static segment is computed when saved and holds until its conditions change', async () => {
     const picked = (
       await createUser({ email: `picked-${nextFactorySequenceNumber()}@example.test` })

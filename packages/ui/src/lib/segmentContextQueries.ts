@@ -5,14 +5,20 @@
  * @uses primitive:sdk
  */
 import {
+  meLensSegment,
+  meLensSegmentQueryKey,
   meReadManySegmentMemberships,
   meReadManySegmentMembershipsQueryKey,
   meReadManySegments,
   meReadManySegmentsQueryKey,
+  organizationLensSegment,
+  organizationLensSegmentQueryKey,
   organizationReadManySegmentMemberships,
   organizationReadManySegmentMembershipsQueryKey,
   organizationReadManySegments,
   organizationReadManySegmentsQueryKey,
+  spaceLensSegment,
+  spaceLensSegmentQueryKey,
   spaceReadManySegmentMemberships,
   spaceReadManySegmentMembershipsQueryKey,
   spaceReadManySegments,
@@ -35,6 +41,10 @@ export const segmentContextQueries = makeContextQueries()({
         meReadManySegmentMemberships(opts),
       ),
     }),
+    lens: query({
+      queryKey: meLensSegmentQueryKey(),
+      queryFn: apiQuery((opts: Parameters<typeof meLensSegment>[0]) => meLensSegment(opts)),
+    }),
   }),
   organization: ({ organization }) => ({
     owned: query({
@@ -49,6 +59,12 @@ export const segmentContextQueries = makeContextQueries()({
         organizationReadManySegmentMemberships({ ...opts, path: { id: organization.id } }),
       ),
     }),
+    lens: query({
+      queryKey: organizationLensSegmentQueryKey({ path: { id: organization.id } }),
+      queryFn: apiQuery((opts: Parameters<typeof organizationLensSegment>[0]) =>
+        organizationLensSegment({ ...opts, path: { id: organization.id } }),
+      ),
+    }),
   }),
   space: ({ space }) => ({
     owned: query({
@@ -61,6 +77,12 @@ export const segmentContextQueries = makeContextQueries()({
       queryKey: spaceReadManySegmentMembershipsQueryKey({ path: { id: space.id } }),
       queryFn: apiQuery((opts: Parameters<typeof spaceReadManySegmentMemberships>[0]) =>
         spaceReadManySegmentMemberships({ ...opts, path: { id: space.id } }),
+      ),
+    }),
+    lens: query({
+      queryKey: spaceLensSegmentQueryKey({ path: { id: space.id } }),
+      queryFn: apiQuery((opts: Parameters<typeof spaceLensSegment>[0]) =>
+        spaceLensSegment({ ...opts, path: { id: space.id } }),
       ),
     }),
   }),

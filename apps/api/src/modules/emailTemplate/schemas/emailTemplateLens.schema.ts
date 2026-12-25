@@ -7,6 +7,7 @@
 import { z } from '@hono/zod-openapi';
 import { EmailTemplateScalarSchema } from '@template/db';
 import { SLUG_PATTERN } from '@template/email/render/blockTags';
+import { ruleLensSchema } from '#/lib/jsonSchema/ruleLensSchema';
 
 export const emailTemplateLensQuerySchema = z
   .object({
@@ -24,12 +25,4 @@ export const adminEmailTemplateLensQuerySchema = emailTemplateLensQuerySchema
   })
   .openapi('AdminEmailTemplateLensQuery');
 
-export const emailTemplateLensResponseSchema = z
-  .object({
-    source: z
-      .object({ maps: z.record(z.string(), z.unknown()), mapName: z.string(), model: z.string() })
-      .passthrough(),
-    sourceValues: z.array(z.unknown()),
-    decoration: z.object({ facets: z.array(z.object({ path: z.string(), label: z.string() })) }),
-  })
-  .openapi('EmailTemplateLens');
+export const emailTemplateLensResponseSchema = ruleLensSchema.openapi('EmailTemplateLens');

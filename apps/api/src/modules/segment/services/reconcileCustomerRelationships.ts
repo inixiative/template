@@ -73,6 +73,7 @@ const reconcileProviderPage = async (
   const lens = resolvedCustomerRelationshipLens(ownerModel, ownerId);
   const rows = await hydrateCustomerRelationships(ownerModel, ownerId, ids);
   const changes: MembershipChange[] = [];
+  const now = new Date();
   for (const segment of ordered) {
     const rule = branchOnRuleHealth(states.get(segment.id)!.health, {
       degraded: () => null,
@@ -81,7 +82,7 @@ const reconcileProviderPage = async (
     if (rule === null) continue;
     const matching: string[] = [];
     for (const row of rows) {
-      const matches = check(rule, row) === true;
+      const matches = check(rule, row, { now }) === true;
       recordDecision(row, segment, matches);
       if (matches) matching.push(row.id);
     }

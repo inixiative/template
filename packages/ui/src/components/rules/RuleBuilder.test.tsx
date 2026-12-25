@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import type { Condition } from '@inixiative/json-rules';
-import type { RuleBuilderSource } from '@inixiative/rules-builder';
+import type { Facet, FacetCondition, RuleBuilderSource } from '@inixiative/rules-builder';
 import { RuleBuilder } from '@template/ui/components/rules/RuleBuilder';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
@@ -422,5 +422,70 @@ describe('RuleBuilder', () => {
 
     expect(screen.getByText('Completed tasks')).toBeTruthy();
     expect(screen.queryByLabelText('Array operator')).toBeNull();
+  });
+
+  test('calls a field by its own name in words, unless the decoration names it', () => {
+    const rule: Condition = {
+      all: [
+        { field: 'joinedAt', dateOperator: 'within', value: { ago: { days: 30 } } },
+        {
+          field: 'tasks',
+          arrayOperator: 'any',
+          condition: { all: [{ field: 'completed', operator: 'equals', value: true }] },
+        },
+      ],
+    };
+    const { unmount } = render(<RuleBuilder source={source} defaultValue={rule} />);
+    expect(screen.getByText('Joined at')).toBeTruthy();
+    expect(screen.getByLabelText('Array field').textContent).toBe('Tasks');
+    unmount();
+
+    render(
+      <RuleBuilder
+        source={source}
+        defaultValue={rule}
+        decoration={{
+          facets: [],
+          labels: {
+            models: { 'Member.joinedAt': { label: 'Member since' }, Task: { label: 'To-dos' } },
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText('Member since')).toBeTruthy();
+    expect(screen.getByLabelText('Array field').textContent).toBe('To-dos');
+  });
+
+  test('names each value of a preset only when it has more than one', () => {
+    const pointsOver: FacetCondition = { field: 'points', operator: 'greaterThan', variable: {} };
+    const facets: Facet[] = [
+      { label: 'Has points over', condition: pointsOver },
+      {
+        label: 'Is a regular',
+        condition: { all: [pointsOver, { field: 'email', operator: 'endsWith', variable: {} }] },
+      },
+    ];
+    render(
+      <RuleBuilder
+        source={source}
+        decoration={{ facets }}
+        defaultValue={{
+          all: [
+            { field: 'points', operator: 'greaterThan', value: 5 },
+            {
+              all: [
+                { field: 'points', operator: 'greaterThan', value: 9 },
+                { field: 'email', operator: 'endsWith', value: '@acme.com' },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText('Has points over')).toHaveProperty('value', '5');
+    expect(screen.getAllByText('Points')).toHaveLength(1);
+    expect(screen.getByLabelText('Points')).toHaveProperty('value', '9');
+    expect(screen.getByLabelText('Email')).toHaveProperty('value', '@acme.com');
   });
 });
