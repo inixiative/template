@@ -24,6 +24,19 @@ describe('searchablePaths', () => {
     });
   });
 
+  describe('foreign keys', () => {
+    it('omits a foreign key and keeps the row ids', () => {
+      const paths = searchablePaths({
+        parent: inquiryLens,
+        root: {
+          picks: ['id', 'type', 'sourceUserId'],
+          relations: { sourceUser: { picks: ['id', 'name'] } },
+        },
+      });
+      expect(paths.sort()).toEqual(['id', 'sourceUser.id', 'sourceUser.name', 'type']);
+    });
+  });
+
   describe('picks at root', () => {
     it('returns picked scalar/enum fields', () => {
       const paths = searchablePaths({

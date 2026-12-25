@@ -35,8 +35,7 @@ import {
 } from '@template/db';
 import type { ProviderModel } from '@template/db/generated/client/enums';
 import { prismaMap } from '@template/db/generated/prismaMap';
-import { lensFor, omitForeignKeys } from '@template/db/lens';
-import { omitSensitiveFieldsFromLens } from '@template/db/lens/omitSensitiveFieldsFromLens';
+import { lensFor, omitSensitiveFieldsAndForeignKeys } from '@template/db/lens';
 import {
   RESERVED_SCOPE_ROOTS,
   SCOPE_ROOTS,
@@ -186,7 +185,7 @@ const slot = (
   const prisma = getLensRoot(lens).mapName === 'prisma';
   const declared = firstLayer(lens, models, surface);
   assertValidNarrowing(declared);
-  const shown = prisma ? omitSensitiveFieldsFromLens(omitForeignKeys(declared)) : declared;
+  const shown = prisma ? omitSensitiveFieldsAndForeignKeys(declared) : declared;
   if (!view) return shown;
   const viewed: LensNarrowing = { parent: shown, root: exactly(shown, view) };
   assertValidNarrowing(viewed);

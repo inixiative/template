@@ -14,7 +14,7 @@ import { get, parseErrorBody, parseSuccessBody } from '#tests/utils/request';
 const filterLens = {
   parent: lensFor('Contact'),
   root: {
-    picks: ['id', 'label', 'valueKey', 'organizationId', 'createdAt', 'updatedAt'],
+    picks: ['id', 'label', 'valueKey', 'createdAt', 'updatedAt'],
     relations: {
       organization: { picks: ['createdAt', 'updatedAt', 'name'] },
     },
@@ -149,7 +149,7 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     expect(notBody.data.map((row) => row.id)).not.toContain(nullLabel.id);
   });
 
-  it('filters ordered DateTime comparison and 1-hop forward-FK unwrap on Postgres', async () => {
+  it('filters ordered DateTime comparison on Postgres', async () => {
     await db.contact.update({
       where: { id: matching.id },
       data: { updatedAt: new Date(matching.createdAt.getTime() + 60_000) },
@@ -161,15 +161,6 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     expect(greaterThanResponse.status).toBe(200);
     const greaterThanBody = await parseSuccessBody<{ id: string }[]>(greaterThanResponse);
     expect(greaterThanBody.data.map((row) => row.id)).toContain(matching.id);
-
-    const foreignKeyResponse = await fetch(
-      get('/fieldReferenceProbe?searchFields[id][not][@]=organization.id'),
-    );
-    expect(foreignKeyResponse.status).toBe(200);
-    const foreignKeyBody = await parseSuccessBody<{ id: string }[]>(foreignKeyResponse);
-    expect(foreignKeyBody.data.map((row) => row.id).sort()).toEqual(
-      [matching.id, differing.id, nullLabel.id].sort(),
-    );
   });
 
   it('filters inside a nested relation hop (organization.updatedAt >= organization.createdAt)', async () => {
@@ -183,7 +174,7 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
 
   it('cursorPaginate binds filterHash cleanly to field references and rejects cursor replay on a different target field', async () => {
     const page1Response = await fetch(
-      get('/fieldReferenceCursorProbe?pageSize=1&searchFields[id][not][@]=organizationId'),
+      get('/fieldReferenceCursorProbe?pageSize=1&searchFields[id][not][@]=valueKey'),
     );
     expect(page1Response.status).toBe(200);
     const page1 = await parseSuccessBody<{ id: string }[]>(page1Response);
@@ -193,7 +184,7 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
 
     const page2Response = await fetch(
       get(
-        `/fieldReferenceCursorProbe?pageSize=2&cursor=${encodeURIComponent(nextCursor)}&searchFields[id][not][@]=organizationId`,
+        `/fieldReferenceCursorProbe?pageSize=2&cursor=${encodeURIComponent(nextCursor)}&searchFields[id][not][@]=valueKey`,
       ),
     );
     expect(page2Response.status).toBe(200);
@@ -214,12 +205,20 @@ describe('paginate & cursorPaginate — same-model field references ([@])', () =
     );
   });
 
-  it('returns HTTP 400 for cross-model paths, non-searchable fields, unsupported operators, unknown sibling keys, and malformed [@] tokens', async () => {
+  it('returns HTTP 400 for cross-model paths, foreign keys, non-searchable fields, unsupported operators, unknown sibling keys, and malformed [@] tokens', async () => {
     const crossModelResponse = await fetch(
       get('/fieldReferenceProbe?searchFields[label][equals][@]=organization.name'),
     );
     expect(crossModelResponse.status).toBe(400);
     expect((await parseErrorBody(crossModelResponse)).message).toContain('crosses out of Contact');
+
+    const foreignKeyResponse = await fetch(
+      get('/fieldReferenceProbe?searchFields[id][not][@]=organizationId'),
+    );
+    expect(foreignKeyResponse.status).toBe(400);
+    expect((await parseErrorBody(foreignKeyResponse)).message).toContain(
+      "Field 'organizationId' is not searchable",
+    );
 
     const hiddenFieldResponse = await fetch(
       get('/fieldReferenceProbe?searchFields[label][equals][@]=subtype'),

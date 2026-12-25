@@ -505,9 +505,11 @@ List endpoints support search via query parameters. Define a `filterLens` on the
 GET /api/v1/organizations?search=acme
 ```
 
-The lens is the only place that says what a list can search. Simple search looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row: on a table of about 130,000 rows that took over 30 seconds a search. `searchFields` still reaches them.
+The lens is the only place that says what a list can search, and simple search reads what a person sees: it skips every `id`, and skips a value whose `sources` entry has a `label`, because the label is a field of its own. Showing a family by name is what makes `?search=google` find its integrations. A source with no label (`sources: { type: true }`) is searched by its value.
 
-To keep ids out of simple search, leave them out of the lens's `picks`. That also takes them out of `searchFields` and `orderBy`.
+Simple search looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row: on a table of about 130,000 rows that took over 30 seconds a search. `searchFields` still reaches them.
+
+An `id` stays in `searchFields` and `orderBy`.
 
 **Advanced search** — bracket notation per field:
 ```
@@ -569,7 +571,7 @@ GET /api/v1/orgs?searchFields[deletedAt][equals][:]=null   # is-null
 GET /api/v1/users?searchFields[emailVerified][:]=true
 ```
 
-**Same-model field references via the `[@]` marker** — compares two fields on the same model using Prisma's native `prisma.<model>.fields.<field>` (and `{ not: { equals: fields.<field> } }` for `not`, following Prisma's SQL 3-valued NULL semantics). Supported on `equals`, `not`, `lt`, `lte`, `gt`, `gte` (explicit operator required; no `mode: 'insensitive'`, `in`/`notIn`, pattern operators, lists, or `Json`). Works inside nested relation hops (the referenced field is relative to the hop's model) and unwraps 1-hop single-column forward FKs (`organization.id` → `organizationId`) when the resolved FK field is searchable in the lens; cross-model paths return 400.
+**Same-model field references via the `[@]` marker** — compares two fields on the same model using Prisma's native `prisma.<model>.fields.<field>` (and `{ not: { equals: fields.<field> } }` for `not`, following Prisma's SQL 3-valued NULL semantics). Supported on `equals`, `not`, `lt`, `lte`, `gt`, `gte` (explicit operator required; no `mode: 'insensitive'`, `in`/`notIn`, pattern operators, lists, or `Json`). Works inside nested relation hops (the referenced field is relative to the hop's model) and unwraps 1-hop single-column forward FKs (`organization.id` → `organizationId`) for a superadmin; no lens shows a foreign key, so for anyone else that path returns 400, as every cross-model path does.
 ```
 GET /api/v1/contacts?searchFields[updatedAt][gt][@]=createdAt
 GET /api/v1/users?searchFields[tokens][some][expiresAt][gt][@]=createdAt
@@ -609,6 +611,21 @@ root: {
   relations: { organizationUsers: { picks: ['role'], relations: { user: { picks: ['name'] } } } },
 }
 ```
+
+**A related row is filtered by its `id` and named by its label, never by the foreign key.** No list shows a foreign key: `omitSensitiveFieldsAndForeignKeys` hides them from the search, the filter, the sort and the SDK types. Turn the relation on and declare how a person picks the row. `pickedByName` is that declaration for a model with a `name`:
+```typescript
+import { lensFor, pickedByName } from '@template/db/lens';
+
+filterLens: {
+  parent: lensFor('Integration'),
+  root: { relations: { integrationFamily: pickedByName } },  // { picks: ['id', 'name'], sources: { id: { label: 'name' } } }
+}
+// GET /api/v1/me/integrations?searchFields[integrationFamily][id][equals]=…
+```
+
+`validateRouteFilterLens` refuses to boot a route whose lens picks a foreign key, or shows a related row's `id` with no `sources` entry. A model with no `name` declares `sources: { id: true }`.
+
+Everything the lens shows can be guessed through the filter, a letter at a time, by whoever may read the list. Show a related column only where that reader may know it.
 
 **Server-enforced filtering — `root.where`:**
 
@@ -665,7 +682,7 @@ readRoute({
 });
 ```
 
-No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema; one that does not exist is a 400.
+No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema, foreign keys included; one that does not exist is a 400.
 
 ### Controller — `paginate()` integration
 

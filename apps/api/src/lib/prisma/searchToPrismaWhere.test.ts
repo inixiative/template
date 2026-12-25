@@ -7,7 +7,7 @@ import {
   Prisma,
   RawWhereError,
 } from '@template/db';
-import { lensFor } from '@template/db/lens';
+import { lensFor, pickedByName } from '@template/db/lens';
 import { searchToPrismaWhere } from '#/lib/prisma/searchToPrismaWhere';
 import type { BracketQueryRecord } from '#/lib/utils/parseBracketNotation';
 
@@ -125,6 +125,47 @@ describe('searchToPrismaWhere', () => {
       });
       expect(result).toEqual({
         AND: [{ OR: [{ sourceUser: { name: { contains: 'aron', mode: 'insensitive' } } }] }],
+      });
+    });
+
+    it('searches what a person sees: a label, never an id, a foreign key or a labelled value', () => {
+      const result = searchToPrismaWhere({
+        filterLens: {
+          parent: lensFor('Integration'),
+          root: {
+            picks: ['id', 'name', 'provider', 'integrationFamilyId'],
+            sources: { provider: { label: 'name' } },
+            relations: { integrationFamily: pickedByName },
+          },
+        },
+        search: 'drive',
+      });
+      expect(result).toEqual({
+        AND: [
+          {
+            OR: [
+              { name: { contains: 'drive', mode: 'insensitive' } },
+              { integrationFamily: { name: { contains: 'drive', mode: 'insensitive' } } },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('reads a source with no label, and a label only where the lens shows it', () => {
+      const result = searchToPrismaWhere({
+        filterLens: {
+          parent: lensFor('Integration'),
+          root: {
+            picks: ['provider'],
+            sources: { provider: true },
+            relations: { integrationFamily: { picks: ['id'], sources: { id: { label: 'name' } } } },
+          },
+        },
+        search: 'drive',
+      });
+      expect(result).toEqual({
+        AND: [{ OR: [{ provider: { contains: 'drive', mode: 'insensitive' } }] }],
       });
     });
 
@@ -1121,17 +1162,29 @@ describe('searchToPrismaWhere', () => {
       });
     });
 
-    it('unwraps 1-hop single-column forward FK when the resolved FK field is searchable', () => {
-      const result = searchToPrismaWhere({
+    it('unwraps a 1-hop single-column forward FK for a superadmin and refuses it to anyone else', () => {
+      const query = {
         filterLens: {
           parent: lensFor('Contact'),
-          root: { picks: ['id', 'organizationId'] },
+          root: { picks: ['id'], relations: { organization: pickedByName } },
         },
         searchFields: { id: { not: { $field: 'organization.id' } } },
-      });
-      expect(result).toEqual({
+      };
+      expect(searchToPrismaWhere({ ...query, allowAnyField: true })).toEqual({
         AND: [{ id: { not: { equals: db.contact.fields.organizationId } } }],
       });
+      expect(() => searchToPrismaWhere(query)).toThrow(
+        /Field reference 'organization\.id' crosses out of Contact/,
+      );
+    });
+
+    it("compares a field with the row's own id", () => {
+      expect(
+        searchToPrismaWhere({
+          filterLens: { parent: lensFor('Contact'), root: { picks: ['id', 'label'] } },
+          searchFields: { label: { equals: { $field: 'id' } } },
+        }),
+      ).toEqual({ AND: [{ label: { equals: db.contact.fields.id } }] });
     });
 
     it('refuses forward-FK unwrap when the resolved FK field is not searchable without leaking the FK name', () => {

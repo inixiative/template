@@ -150,7 +150,7 @@ test('a family reads its own settings, counts its products and connects a new pr
           return jsonResponse<IntegrationFamilyReadManySettingsResponse>({ data: [] });
         },
         'GET /api/v1/me/integrations': async (_, url) => {
-          expect(url.searchParams.get('searchFields[integrationFamilyId][equals]')).toBe(
+          expect(url.searchParams.get('searchFields[integrationFamily][id][equals]')).toBe(
             current.id,
           );
           await membersHeld;

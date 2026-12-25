@@ -6,7 +6,7 @@
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
-import { inquiryPicks } from '#/modules/inquiry/schemas/inquiryPicks';
+import { inquiryPartyRelations, inquiryPicks } from '#/modules/inquiry/schemas/inquiryPicks';
 import { inquiryResponseSchema } from '#/modules/inquiry/schemas/inquiryResponseSchemas';
 import { Modules } from '#/modules/modules';
 
@@ -22,6 +22,7 @@ export const meReadManyInquiriesReceivedRoute = readRoute({
     parent: lensFor('Inquiry'),
     root: {
       picks: inquiryPicks,
+      relations: inquiryPartyRelations,
       enumOmits: { status: [InquiryStatus.draft, InquiryStatus.canceled] },
     },
   },

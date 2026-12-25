@@ -467,7 +467,7 @@ describe('IntegrationFamily', () => {
       await connect('/api/v1/me/integrations', { name: 'Slack', provider: 'slack' });
       const response = await fetch(
         get(
-          `/api/v1/me/integrations?searchFields[integrationFamilyId][equals]=${githubUser.body?.integrationFamilyId}`,
+          `/api/v1/me/integrations?searchFields[integrationFamily][id][equals]=${githubUser.body?.integrationFamilyId}`,
         ),
       );
       const { data } = await parseSuccessBody<Integration[]>(response);
