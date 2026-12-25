@@ -162,6 +162,7 @@ describe('segment lens', () => {
           !labels?.models?.[`${model}.${field}`] && !labels?.models?.[type],
       );
     expect(unnamed).toEqual([]);
+    expect(labels?.models?.CustomerRelationship).toEqual({ label: 'Customer' });
   });
 
   it('every preset saves, and finds the customers its name says', async () => {
