@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { isEqualValue, Operator } from '@inixiative/json-rules';
-import { validateAttributeValue } from '@template/shared/attributes';
+import { isAttributeListValueType, validateAttributeValue } from '@template/shared/attributes';
 import {
   SETTING_RESOURCE_MODELS,
   SETTING_TREES,
@@ -158,6 +158,17 @@ describe('SETTING_TREES', () => {
       if (setting.defaultValue !== null)
         expect(() =>
           validateAttributeValue(setting.valueType, setting.defaultValue, setting),
+        ).not.toThrow();
+  });
+
+  it('offers only options its own type accepts', () => {
+    for (const { setting } of everySettingOfModel)
+      for (const { value } of setting.options ?? [])
+        expect(() =>
+          validateAttributeValue(
+            setting.valueType,
+            isAttributeListValueType(setting.valueType) ? [value] : value,
+          ),
         ).not.toThrow();
   });
 

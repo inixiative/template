@@ -12,7 +12,7 @@ import {
 } from '@template/shared/attributes/typing/columns';
 import type { AttributeValueType } from '@template/shared/attributes/typing/valueTypes';
 
-/** Encodes a runtime value into the 5 typed Attribute columns, clearing sibling columns to null. */
+/** Encodes a runtime value into the typed Attribute columns, clearing sibling columns to null. */
 export const encodeAttributeValue = (
   valueType: AttributeValueType,
   value: unknown,

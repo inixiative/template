@@ -4,18 +4,37 @@
  * @partOf primitive:shared
  * @uses none
  */
+import { isAttributeList } from '@template/shared/attributes/parsing/isAttributeList';
 import type { AttributeColumnName } from '@template/shared/attributes/typing/columns';
-import type { AttributeValueType } from '@template/shared/attributes/typing/valueTypes';
+import {
+  ATTRIBUTE_VALUE_TYPES,
+  type AttributeValueType,
+  isAttributeListValueType,
+} from '@template/shared/attributes/typing/valueTypes';
 
-const COLUMN_BY_VALUE_TYPE: Record<AttributeValueType, AttributeColumnName> = {
+const COLUMN_BY_VALUE_TYPE = {
   boolean: 'valueBoolean',
   text: 'valueText',
   number: 'valueNumber',
   date: 'valueDate',
   json: 'valueJson',
-  multiSelect: 'valueJson',
-};
+  'text[]': 'valueJsonArray',
+  'number[]': 'valueJsonArray',
+  'boolean[]': 'valueJsonArray',
+} as const satisfies Record<AttributeValueType, AttributeColumnName>;
 
 /** The physical typed column holding values of `valueType`. */
 export const attributeColumnForValueType = (valueType: AttributeValueType): AttributeColumnName =>
   COLUMN_BY_VALUE_TYPE[valueType];
+
+/** The `valueType` of a value read from a typed column with no definition to say: a list's is told
+ *  by its items, and one that mixes them reads as `text[]`, which refuses it. */
+export const attributeValueTypeForColumn = (
+  column: AttributeColumnName,
+  value: unknown,
+): AttributeValueType =>
+  ATTRIBUTE_VALUE_TYPES.find(
+    (valueType) =>
+      COLUMN_BY_VALUE_TYPE[valueType] === column &&
+      (!isAttributeListValueType(valueType) || isAttributeList(valueType, value)),
+  ) ?? 'text[]';

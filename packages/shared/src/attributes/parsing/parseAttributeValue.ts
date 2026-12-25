@@ -4,8 +4,8 @@
  * @partOf primitive:shared
  * @uses none
  */
-import { deduplicateMultiSelect } from '@template/shared/attributes/parsing/deduplicateMultiSelect';
-import { isStringArray } from '@template/shared/attributes/parsing/isStringArray';
+import { canonicalList } from '@template/shared/attributes/parsing/canonicalList';
+import { isAttributeList } from '@template/shared/attributes/parsing/isAttributeList';
 import { parseAttributeDate } from '@template/shared/attributes/parsing/parseAttributeDate';
 import { AttributeValidationError } from '@template/shared/attributes/typing/columns';
 import type { AttributeValueType } from '@template/shared/attributes/typing/valueTypes';
@@ -16,7 +16,7 @@ const invalidTypeError = (message: string, context?: string, path?: string[]) =>
   ]);
 
 /**
- * Canonical value parser for all 6 AttributeValueTypes. Throws `AttributeValidationError` on
+ * Canonical value parser for every AttributeValueType. Throws `AttributeValidationError` on
  * invalid input. Reused by `encodeAttributeValue`, `validateAttributeValue`, and DB query operators.
  */
 export const parseAttributeValue = (
@@ -59,10 +59,12 @@ export const parseAttributeValue = (
         context,
         path,
       );
-    case 'multiSelect':
-      if (isStringArray(raw)) return deduplicateMultiSelect(raw);
+    case 'text[]':
+    case 'number[]':
+    case 'boolean[]':
+      if (isAttributeList(valueType, raw)) return canonicalList(raw);
       throw invalidTypeError(
-        `Expected string[] for attribute valueType 'multiSelect'`,
+        `Expected a list for attribute valueType '${valueType}', each item of that type`,
         context,
         path,
       );

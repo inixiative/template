@@ -7,9 +7,10 @@
 import { isEqualValue } from '@inixiative/json-rules';
 import {
   type AttributeValueType,
+  canonicalList,
   decodeAttributeColumnValue,
-  deduplicateMultiSelect,
-  isStringArray,
+  isAttributeList,
+  isAttributeListValueType,
   parseAttributeDate,
 } from '@template/shared/attributes';
 import { settingsIn } from '@template/shared/settings/settingsIn';
@@ -29,6 +30,7 @@ export type RawSettingRow = {
   readonly valueNumber: number | null;
   readonly valueDate: Date | string | null;
   readonly valueJson?: unknown;
+  readonly valueJsonArray?: unknown;
   readonly updatedAt?: Date | string | null;
 };
 
@@ -80,8 +82,8 @@ export const assembleResourceSettings = (
 
 const normalizeForDiff = (valueType: AttributeValueType, value: unknown): unknown => {
   if (value === null || value === undefined) return null;
-  if (valueType === 'multiSelect' && isStringArray(value)) {
-    return deduplicateMultiSelect(value);
+  if (isAttributeListValueType(valueType) && isAttributeList(valueType, value)) {
+    return canonicalList(value);
   }
   if (valueType === 'date') {
     return parseAttributeDate(value)?.toISOString() ?? value;
