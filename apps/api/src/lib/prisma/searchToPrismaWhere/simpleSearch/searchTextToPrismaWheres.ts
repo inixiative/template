@@ -9,15 +9,6 @@ import { buildNestedPath } from '#/lib/prisma/pathNotation';
 import { searchWordToPrismaOperators } from '#/lib/prisma/searchToPrismaWhere/simpleSearch/searchWordToPrismaOperators';
 import type { PrismaWhere } from '#/lib/prisma/searchToPrismaWhere/types';
 
-const hasSourceLabel = (filterLens: LensNarrowing, path: string): boolean => {
-  const segments = path.split('.');
-  const relationPath = segments.slice(0, -1).join('.');
-  return Object.hasOwn(
-    lensVisit(filterLens, relationPath)?.sourceLabels ?? {},
-    segments.at(-1) as string,
-  );
-};
-
 export const searchTextToPrismaWheres = ({
   search,
   filterLens,
@@ -31,9 +22,10 @@ export const searchTextToPrismaWheres = ({
 
   const searchedFields = searchablePaths.flatMap((path) => {
     const { hops } = walkLensPath(filterLens, path);
-    const field = hops.at(-1)?.entry;
-    if (!field || toManyHop(hops.slice(0, -1)) || hasSourceLabel(filterLens, path)) return [];
-    return [{ path, field }];
+    const lastHop = hops.at(-1);
+    if (!lastHop || toManyHop(hops.slice(0, -1))) return [];
+    const { sourceLabels } = lensVisit(filterLens, lastHop.relPath.join('.')) ?? {};
+    return sourceLabels?.[lastHop.field] ? [] : [{ path, field: lastHop.entry }];
   });
 
   // Split on whitespace so "Phil Smith" matches a row where one field contains "Phil" and another

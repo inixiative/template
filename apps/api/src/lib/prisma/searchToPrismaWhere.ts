@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import { getLensRoot, type LensNarrowing, lensVisit } from '@inixiative/json-rules';
+import { andWhere, getLensRoot, type LensNarrowing, lensVisit } from '@inixiative/json-rules';
 import { toModelName } from '@template/db';
 import { omitSensitiveFieldsAndForeignKeys, searchablePaths } from '@template/db/lens';
 import { memoize } from 'es-toolkit';
@@ -38,13 +38,12 @@ export const searchToPrismaWhere = ({
     orNullFields,
     fuzzyFilterCount: { count: 0 },
   };
-  const wheres = [
+  return andWhere([
     ...searchTextToPrismaWheres({
       search,
       filterLens,
       searchablePaths: context.searchablePaths,
     }),
     ...bracketQueryToPrismaWheres(searchFields, model, context),
-  ];
-  return wheres.length ? { AND: wheres } : {};
+  ]);
 };

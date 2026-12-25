@@ -186,7 +186,7 @@ The helpers should make the `search` vs `searchFields` distinction explicit:
 - `search` (simple search): one search box, API ORs `contains` across the `searchableFields` of the row and its to-one relations
 - `searchFields[field][operator]=value` (advanced search): per-field targeted filtering
 
-`FieldMetadata.isSearchable` indicates the field is in the `searchableFields` whitelist. Simple search looks in the searchable fields of the row and its to-one relations. In advanced search, each field gets its own `searchFields[field][contains]` entry.
+`FieldMetadata.isSearchable` indicates the field is in the `searchableFields` whitelist. Simple search looks in the text fields of the row and its to-one relations, never in an id. In advanced search, each field gets its own `searchFields[field][contains]` entry.
 
 Admin mode uses `filters[...]` which bypasses the whitelist entirely — every field in the response schema is filterable.
 

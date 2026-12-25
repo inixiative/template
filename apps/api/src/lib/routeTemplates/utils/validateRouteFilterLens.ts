@@ -49,7 +49,7 @@ export const validateRouteFilterLens = ({ operationId, filterLens }: ResolvedRou
   const [foreignKey] = pickedForeignKeys(filterLens);
   if (foreignKey)
     throw new Error(
-      `${operationId}: filterLens picks the foreign key ${foreignKey}. Turn its relation on instead, with picks: ['id', 'name'] and sources: { id: { label: 'name' } }`,
+      `${operationId}: filterLens picks the foreign key ${foreignKey}. Turn on the relation it points through instead, with picks: ['id', 'name'] and sources: { id: { label: 'name' } }`,
     );
 
   const rootModel = getLensRoot(filterLens).model;

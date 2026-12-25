@@ -10,7 +10,7 @@ import { dualPolymorphismIdColumns } from '@template/db/registries/dualPolymorph
 import type { ModelName } from '@template/db/utils/modelNames';
 import { uniq } from 'es-toolkit';
 
-/** Every column of a model that holds another row's id, the dual polymorphism ids included. */
+/** A model's foreign key columns and its dual polymorphism ids. */
 export const foreignKeyColumns = (model: string): string[] =>
   uniq([
     ...Object.values(modelOf(prismaMap, model)?.fields ?? {}).flatMap((field) =>

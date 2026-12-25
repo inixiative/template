@@ -19,13 +19,9 @@ describe('searchToPrismaWhere', () => {
         search: 'aron',
       });
       expect(result).toEqual({
-        AND: [
-          {
-            OR: [
-              { email: { contains: 'aron', mode: 'insensitive' } },
-              { name: { contains: 'aron', mode: 'insensitive' } },
-            ],
-          },
+        OR: [
+          { email: { contains: 'aron', mode: 'insensitive' } },
+          { name: { contains: 'aron', mode: 'insensitive' } },
         ],
       });
     });
@@ -82,13 +78,9 @@ describe('searchToPrismaWhere', () => {
         search: 'aron',
       });
       expect(result).toEqual({
-        AND: [
-          {
-            OR: [
-              { sourceUser: { email: { contains: 'aron', mode: 'insensitive' } } },
-              { sourceUser: { name: { contains: 'aron', mode: 'insensitive' } } },
-            ],
-          },
+        OR: [
+          { sourceUser: { email: { contains: 'aron', mode: 'insensitive' } } },
+          { sourceUser: { name: { contains: 'aron', mode: 'insensitive' } } },
         ],
       });
     });
@@ -124,7 +116,7 @@ describe('searchToPrismaWhere', () => {
         search: 'aron',
       });
       expect(result).toEqual({
-        AND: [{ OR: [{ sourceUser: { name: { contains: 'aron', mode: 'insensitive' } } }] }],
+        OR: [{ sourceUser: { name: { contains: 'aron', mode: 'insensitive' } } }],
       });
     });
 
@@ -141,13 +133,9 @@ describe('searchToPrismaWhere', () => {
         search: 'acme',
       });
       expect(result).toEqual({
-        AND: [
-          {
-            OR: [
-              { label: { contains: 'acme', mode: 'insensitive' } },
-              { organization: { name: { contains: 'acme', mode: 'insensitive' } } },
-            ],
-          },
+        OR: [
+          { label: { contains: 'acme', mode: 'insensitive' } },
+          { organization: { name: { contains: 'acme', mode: 'insensitive' } } },
         ],
       });
     });
@@ -164,9 +152,7 @@ describe('searchToPrismaWhere', () => {
         },
         search: 'acme',
       });
-      expect(result).toEqual({
-        AND: [{ OR: [{ valueKey: { contains: 'acme', mode: 'insensitive' } }] }],
-      });
+      expect(result).toEqual({ OR: [{ valueKey: { contains: 'acme', mode: 'insensitive' } }] });
     });
 
     it('escapes LIKE metacharacters in a search word', () => {
@@ -174,9 +160,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         search: '50%_',
       });
-      expect(result).toEqual({
-        AND: [{ OR: [{ name: { contains: '50\\%\\_', mode: 'insensitive' } }] }],
-      });
+      expect(result).toEqual({ OR: [{ name: { contains: '50\\%\\_', mode: 'insensitive' } }] });
     });
 
     it('matches no row when the lens shows no text to search', () => {
@@ -187,7 +171,7 @@ describe('searchToPrismaWhere', () => {
         },
         { parent: lensFor('ProjectIntegration') },
       ])
-        expect(searchToPrismaWhere({ filterLens, search: 'foo' })).toEqual({ AND: [{ OR: [] }] });
+        expect(searchToPrismaWhere({ filterLens, search: 'foo' })).toEqual({ OR: [] });
     });
 
     it('returns empty when there is no search text and no searchFields', () => {
@@ -205,7 +189,7 @@ describe('searchToPrismaWhere', () => {
     };
     expect(() => searchToPrismaWhere(query)).toThrow(/Field 'organizationId' is not searchable/);
     expect(searchToPrismaWhere({ ...query, allowAnyField: true })).toEqual({
-      AND: [{ organizationId: { equals: 'organization-1' } }],
+      organizationId: { equals: 'organization-1' },
     });
   });
 
@@ -215,9 +199,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: 'aron' },
       });
-      expect(result).toEqual({
-        AND: [{ name: { contains: 'aron' } }],
-      });
+      expect(result).toEqual({ name: { contains: 'aron' } });
     });
 
     it('enum → equals (no contains, no mode)', () => {
@@ -225,9 +207,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
         searchFields: { platformRole: 'superadmin' },
       });
-      expect(result).toEqual({
-        AND: [{ platformRole: { equals: 'superadmin' } }],
-      });
+      expect(result).toEqual({ platformRole: { equals: 'superadmin' } });
     });
 
     it.each([
@@ -239,7 +219,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor(model), root: { picks: [field] } },
         searchFields: { [field]: value },
       });
-      expect(result).toEqual({ AND: [{ [field]: { equals: coerced } }] });
+      expect(result).toEqual({ [field]: { equals: coerced } });
     });
 
     it('Json bare value throws — requires an operator', () => {
@@ -264,8 +244,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
         searchFields: { content: null },
       });
-      const inner = (where as { AND: Array<{ content: { equals: unknown } }> }).AND[0].content;
-      expect(inner.equals).toBe(Prisma.AnyNull);
+      expect((where as { content: { equals: unknown } }).content.equals).toBe(Prisma.AnyNull);
     });
 
     it.each([
@@ -276,7 +255,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
         searchFields: { content: value },
       });
-      expect(where).toEqual({ AND: [{ content: { equals: value } }] });
+      expect(where).toEqual({ content: { equals: value } });
     });
 
     it('Json equals operator preserves a boolean value', () => {
@@ -284,7 +263,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('Inquiry'), root: { picks: ['content'] } },
         searchFields: { content: { equals: true } },
       });
-      expect(where).toEqual({ AND: [{ content: { equals: true } }] });
+      expect(where).toEqual({ content: { equals: true } });
     });
   });
 
@@ -312,12 +291,10 @@ describe('searchToPrismaWhere', () => {
           filterLens: lens,
           searchFields: { name: { equals: '50%', mode: 'insensitive' } },
         }),
-      ).toEqual({ AND: [{ name: { equals: '50\\%', mode: 'insensitive' } }] });
+      ).toEqual({ name: { equals: '50\\%', mode: 'insensitive' } });
       expect(
         searchToPrismaWhere({ filterLens: lens, searchFields: { name: { equals: '50%' } } }),
-      ).toEqual({
-        AND: [{ name: { equals: '50%' } }],
-      });
+      ).toEqual({ name: { equals: '50%' } });
     });
 
     it('escapes a bare String value, which defaults to contains', () => {
@@ -325,7 +302,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: '50%' },
       });
-      expect(result).toEqual({ AND: [{ name: { contains: '50\\%' } }] });
+      expect(result).toEqual({ name: { contains: '50\\%' } });
     });
 
     it("doesn't add mode when caller explicitly passes mode", () => {
@@ -333,9 +310,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { name: { contains: 'A', mode: 'default' } },
       });
-      expect(result).toEqual({
-        AND: [{ name: { contains: 'A', mode: 'default' } }],
-      });
+      expect(result).toEqual({ name: { contains: 'A', mode: 'default' } });
     });
 
     it('coerces Int operator values', () => {
@@ -343,7 +318,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('CronJob'), root: { picks: ['maxAttempts'] } },
         searchFields: { maxAttempts: { gte: '5', lt: '10' } },
       });
-      expect(result).toEqual({ AND: [{ maxAttempts: { gte: 5, lt: 10 } }] });
+      expect(result).toEqual({ maxAttempts: { gte: 5, lt: 10 } });
     });
 
     it('coerces DateTime operator values (ISO string and ms-timestamp)', () => {
@@ -351,8 +326,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['createdAt'] } },
         searchFields: { createdAt: { gte: '2026-01-01T00:00:00Z', lt: '1735689600000' } },
       });
-      const prismaOperators = (result as { AND: Array<{ createdAt: { gte: Date; lt: Date } }> })
-        .AND[0].createdAt;
+      const prismaOperators = (result as { createdAt: { gte: Date; lt: Date } }).createdAt;
       expect(prismaOperators.gte).toBeInstanceOf(Date);
       expect(prismaOperators.gte.toISOString()).toBe('2026-01-01T00:00:00.000Z');
       expect(prismaOperators.lt.getTime()).toBe(1735689600000);
@@ -363,9 +337,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['platformRole'] } },
         searchFields: { platformRole: { in: 'superadmin' } },
       });
-      expect(result).toEqual({
-        AND: [{ platformRole: { in: ['superadmin'] } }],
-      });
+      expect(result).toEqual({ platformRole: { in: ['superadmin'] } });
     });
 
     it('pulls a NULL member out of `in` on a nullable field and ORs it back (Prisma rejects NULL inside in)', () => {
@@ -374,7 +346,7 @@ describe('searchToPrismaWhere', () => {
         searchFields: { deliverability: { in: ['deliverable', null] } },
       });
       expect(result).toEqual({
-        AND: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
+        OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }],
       });
     });
 
@@ -420,13 +392,9 @@ describe('searchToPrismaWhere', () => {
           searchFields: { contacts: { some: { label: { in: ['a', null] } } } },
         }),
       ).toEqual({
-        AND: [
-          {
-            contacts: {
-              some: { OR: [{ label: { in: ['a'] } }, { label: null }] },
-            },
-          },
-        ],
+        contacts: {
+          some: { OR: [{ label: { in: ['a'] } }, { label: null }] },
+        },
       });
     });
 
@@ -493,9 +461,7 @@ describe('searchToPrismaWhere', () => {
         },
         searchFields: { tokens: { some: { name: 'tok-prod' } } },
       });
-      expect(result).toEqual({
-        AND: [{ tokens: { some: { name: { contains: 'tok-prod' } } } }],
-      });
+      expect(result).toEqual({ tokens: { some: { name: { contains: 'tok-prod' } } } });
     });
 
     it('threads through `every` with kind-aware coercion on the nested field', () => {
@@ -506,9 +472,7 @@ describe('searchToPrismaWhere', () => {
         },
         searchFields: { tokens: { every: { isActive: 'true' } } },
       });
-      expect(result).toEqual({
-        AND: [{ tokens: { every: { isActive: { equals: true } } } }],
-      });
+      expect(result).toEqual({ tokens: { every: { isActive: { equals: true } } } });
     });
 
     it.each([
@@ -610,9 +574,7 @@ describe('searchToPrismaWhere', () => {
         searchFields: { name: 'aron' },
         orNullFields: ['name'],
       });
-      expect(result).toEqual({
-        AND: [{ OR: [{ name: { contains: 'aron' } }, { name: null }] }],
-      });
+      expect(result).toEqual({ OR: [{ name: { contains: 'aron' } }, { name: null }] });
     });
   });
 
@@ -665,7 +627,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['deletedAt'] } },
         searchFields: { deletedAt: { not: null } },
       });
-      expect(result).toEqual({ AND: [{ deletedAt: { not: null } }] });
+      expect(result).toEqual({ deletedAt: { not: null } });
     });
   });
 
@@ -711,15 +673,11 @@ describe('searchToPrismaWhere', () => {
         searchFields: { tokens: { some: { AND: { 0: { name: 'tok-a' }, 1: { name: 'tok-b' } } } } },
       });
       expect(result).toEqual({
-        AND: [
-          {
-            tokens: {
-              some: {
-                AND: [{ name: { contains: 'tok-a' } }, { name: { contains: 'tok-b' } }],
-              },
-            },
+        tokens: {
+          some: {
+            AND: [{ name: { contains: 'tok-a' } }, { name: { contains: 'tok-b' } }],
           },
-        ],
+        },
       });
     });
 
@@ -728,7 +686,7 @@ describe('searchToPrismaWhere', () => {
         filterLens: { parent: lensFor('User'), root: { picks: ['name'] } },
         searchFields: { AND: { 0: { AND: { 0: { name: 'aron' } } } } },
       });
-      expect(result).toEqual({ AND: [{ name: { contains: 'aron' } }] });
+      expect(result).toEqual({ name: { contains: 'aron' } });
     });
 
     it.each([
@@ -772,11 +730,7 @@ describe('searchToPrismaWhere', () => {
       // Flattened, these two would land side by side in the outer AND and the query would
       // demand BOTH — an intersection where the caller asked for a union.
       expect(result).toEqual({
-        AND: [
-          {
-            OR: [{ name: { contains: 'aron' } }, { email: { contains: 'phil@x.com' } }],
-          },
-        ],
+        OR: [{ name: { contains: 'aron' } }, { email: { contains: 'phil@x.com' } }],
       });
     });
 
@@ -786,15 +740,11 @@ describe('searchToPrismaWhere', () => {
         searchFields: { OR: { 0: { name: 'aron', email: 'aron@x.com' }, 1: { name: 'phil' } } },
       });
       expect(result).toEqual({
-        AND: [
+        OR: [
           {
-            OR: [
-              {
-                AND: [{ name: { contains: 'aron' } }, { email: { contains: 'aron@x.com' } }],
-              },
-              { name: { contains: 'phil' } },
-            ],
+            AND: [{ name: { contains: 'aron' } }, { email: { contains: 'aron@x.com' } }],
           },
+          { name: { contains: 'phil' } },
         ],
       });
     });
@@ -827,15 +777,11 @@ describe('searchToPrismaWhere', () => {
         },
       });
       expect(result).toEqual({
-        AND: [
+        OR: [
           {
-            OR: [
-              {
-                AND: [{ name: { contains: 'aron' } }, { email: { contains: 'aron@x.com' } }],
-              },
-              { name: { contains: 'phil' } },
-            ],
+            AND: [{ name: { contains: 'aron' } }, { email: { contains: 'aron@x.com' } }],
           },
+          { name: { contains: 'phil' } },
         ],
       });
     });
@@ -848,11 +794,7 @@ describe('searchToPrismaWhere', () => {
       // The inner OR is the null-split; the outer one is the arm. Pushed raw the arm would
       // emit `in: ['deliverable', null]`, which Prisma rejects for a typed array.
       expect(result).toEqual({
-        AND: [
-          {
-            OR: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
-          },
-        ],
+        OR: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
       });
     });
 
@@ -871,15 +813,11 @@ describe('searchToPrismaWhere', () => {
         searchFields: { tokens: { some: { OR: { 0: { name: 'tok-a' }, 1: { name: 'tok-b' } } } } },
       });
       expect(result).toEqual({
-        AND: [
-          {
-            tokens: {
-              some: {
-                OR: [{ name: { contains: 'tok-a' } }, { name: { contains: 'tok-b' } }],
-              },
-            },
+        tokens: {
+          some: {
+            OR: [{ name: { contains: 'tok-a' } }, { name: { contains: 'tok-b' } }],
           },
-        ],
+        },
       });
     });
 
@@ -889,7 +827,7 @@ describe('searchToPrismaWhere', () => {
         searchFields: { AND: { 0: { deliverability: { in: ['deliverable', null] } } } },
       });
       expect(result).toEqual({
-        AND: [{ OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }] }],
+        OR: [{ deliverability: { in: ['deliverable'] } }, { deliverability: null }],
       });
     });
 
@@ -899,9 +837,7 @@ describe('searchToPrismaWhere', () => {
         searchFields: { AND: { 0: { name: 'aron' } } },
         orNullFields: ['name'],
       });
-      expect(result).toEqual({
-        AND: [{ OR: [{ name: { contains: 'aron' } }, { name: null }] }],
-      });
+      expect(result).toEqual({ OR: [{ name: { contains: 'aron' } }, { name: null }] });
     });
   });
 
@@ -948,9 +884,7 @@ describe('searchToPrismaWhere', () => {
         searchFields: { name: { fuzzy: 'Alxander' } },
       });
       expect(fingerprintRawWhereLeaves(rootResult)).toEqual(
-        fingerprintRawWhereLeaves({
-          AND: [{ name: fuzzyFieldFilter('User', 'name', 'Alxander') }],
-        }),
+        fingerprintRawWhereLeaves({ name: fuzzyFieldFilter('User', 'name', 'Alxander') }),
       );
 
       const relationResult = searchToPrismaWhere({
@@ -961,20 +895,16 @@ describe('searchToPrismaWhere', () => {
       });
       expect(fingerprintRawWhereLeaves(relationResult)).toEqual(
         fingerprintRawWhereLeaves({
-          AND: [
-            {
-              contacts: {
-                some: {
-                  AND: [
-                    {
-                      valueKey: fuzzyFieldFilter('Contact', 'valueKey', 'phil@example.com'),
-                    },
-                    { valueKey: { not: 'blocked' } },
-                  ],
+          contacts: {
+            some: {
+              AND: [
+                {
+                  valueKey: fuzzyFieldFilter('Contact', 'valueKey', 'phil@example.com'),
                 },
-              },
+                { valueKey: { not: 'blocked' } },
+              ],
             },
-          ],
+          },
         }),
       );
 
@@ -1004,20 +934,16 @@ describe('searchToPrismaWhere', () => {
       });
       expect(fingerprintRawWhereLeaves(orAndOrNull)).toEqual(
         fingerprintRawWhereLeaves({
-          AND: [
+          OR: [
             {
-              OR: [
+              AND: [
                 {
-                  AND: [
-                    {
-                      OR: [{ name: fuzzyFieldFilter('User', 'name', 'Alxander') }, { name: null }],
-                    },
-                    { OR: [{ name: { not: 'Admin' } }, { name: null }] },
-                  ],
+                  OR: [{ name: fuzzyFieldFilter('User', 'name', 'Alxander') }, { name: null }],
                 },
-                { email: { contains: 'phil' } },
+                { OR: [{ name: { not: 'Admin' } }, { name: null }] },
               ],
             },
+            { email: { contains: 'phil' } },
           ],
         }),
       );
@@ -1132,9 +1058,7 @@ describe('searchToPrismaWhere', () => {
         },
         searchFields: { label: { not: { $field: 'valueKey' } } },
       });
-      expect(result).toEqual({
-        AND: [{ label: { not: { equals: db.contact.fields.valueKey } } }],
-      });
+      expect(result).toEqual({ label: { not: { equals: db.contact.fields.valueKey } } });
     });
 
     it('resolves field references inside nested to-one, to-many, and combinator hops', () => {
@@ -1181,9 +1105,7 @@ describe('searchToPrismaWhere', () => {
         },
         searchFields: { sourceModel: { equals: { $field: 'targetModel' } } },
       });
-      expect(result).toEqual({
-        AND: [{ sourceModel: { equals: db.inquiry.fields.targetModel } }],
-      });
+      expect(result).toEqual({ sourceModel: { equals: db.inquiry.fields.targetModel } });
     });
 
     it('names both enum types when rejecting mismatched enum field references', () => {
@@ -1363,9 +1285,7 @@ describe('searchToPrismaWhere', () => {
           allowAnyField: true,
           searchFields: { label: { equals: { $field: 'valueKey' } } },
         }),
-      ).toEqual({
-        AND: [{ label: { equals: db.contact.fields.valueKey } }],
-      });
+      ).toEqual({ label: { equals: db.contact.fields.valueKey } });
 
       expect(() =>
         searchToPrismaWhere({
