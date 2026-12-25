@@ -4,8 +4,6 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
-
-import type { ApiErrorBody } from '@template/shared/errors';
 import {
   Button,
   Card,
@@ -20,16 +18,10 @@ import { FormErrorAlert } from '@template/ui/components/primitives/FormErrorAler
 import { assertNewPasswordsMatch } from '@template/ui/lib/auth/assertNewPasswordsMatch';
 import { changePassword } from '@template/ui/lib/auth/changePassword';
 import { describeError } from '@template/ui/lib/describeError';
-import { formatFieldErrors } from '@template/ui/lib/formatFieldErrors';
 import { useAppStore } from '@template/ui/store';
 import { type FormEvent, useState } from 'react';
 
 type Status = { kind: 'idle' } | { kind: 'error'; message: string } | { kind: 'changed' };
-
-const errorMessage = (error: unknown): string => {
-  const fieldErrors = (error as Partial<ApiErrorBody> | null)?.fieldErrors;
-  return fieldErrors ? formatFieldErrors(fieldErrors) : describeError(error).message;
-};
 
 export const ChangePasswordCard = () => {
   const spoofUserEmail = useAppStore((state) => state.auth.spoofUserEmail);
@@ -54,7 +46,7 @@ export const ChangePasswordCard = () => {
       setConfirmPassword('');
       setStatus({ kind: 'changed' });
     } catch (error) {
-      setStatus({ kind: 'error', message: errorMessage(error) });
+      setStatus({ kind: 'error', message: describeError(error).message });
     } finally {
       setIsSubmitting(false);
     }
