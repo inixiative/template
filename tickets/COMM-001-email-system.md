@@ -64,7 +64,7 @@ For **custom** (no fixed template/payload) emails: the author gets a base lens
 over `{ sender, recipient, data }` for their role — same lens, role-differentiated
 narrowing.
 
-**Authoring backend (2026-12-15, cleaned backport from Zealot's email builder).**
+**Authoring backend (2026-12-15, tenant and platform routes).**
 Tenant and platform authoring routes per owner (organization, space, me, admin: list with inherited
 rows tagged by tier, create, preview with located preflight findings including dependent component
 breakage, `GET .../lens`, public `GET /v1/emailTemplate/info`, and `GET`/`PATCH`/`DELETE /emailTemplate/{id}`);

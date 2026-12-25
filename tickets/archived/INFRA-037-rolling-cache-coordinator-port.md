@@ -1,12 +1,12 @@
-# INFRA-037 — Port rolling caches, staged jobs on every constructor, and the binary collision policy from Zealot
+# INFRA-037 — Rolling caches, staged jobs on every constructor, and the binary collision policy
 
-**Status:** ✅ Done — ported from Zealot #2786 (ZLT-5492) at `3e52ece0a9`, 2026-10-15, on main · **Line:** INFRA · **Related:** INFRA-035, INFRA-031, OTEL-002, Zealot ZLT-5432 (#2807)
+**Status:** ✅ Done — 2026-10-15, on main · **Line:** INFRA · **Related:** INFRA-035, INFRA-031, OTEL-002
 
 ## Problem
 
 The template had `fetchThroughCache()` for read-through caching but nothing kept a cache warm on a timer, so each
-app that needs "refresh X every N minutes" would add its own cron row and scheduler. Zealot folded those
-into one system in #2786, and in the same PR settled the job primitives it is built on: staged jobs on
+app that needs "refresh X every N minutes" would add its own cron row and scheduler. This folds those
+into one system, and settles the job primitives it is built on: staged jobs on
 every constructor, a binary collision policy, and superseding children that honour their parent.
 
 ## What landed
@@ -49,7 +49,7 @@ CI: `rolling-caches-imported-by-worker-barrel`. No supervisor, no pending hash, 
 these primitives (eviction via `evictSupersededFlow`/`readUnfinishedChildren`, `isStaged`). Its
 non-eviction parts (dedup in `enqueueOrSpill`, the cron run carrying the row's attempts/backoff, the
 shared trigger path, `traceJob` wait signals, `holdLaneWhileParked`, `jobFlowCheck`) are here in the
-3e52ece0a9 shape; #191 was closed unmerged.
+shape described above; #191 was closed unmerged.
 
 **Verification.** Unit tests for all of the above, plus `apps/api/scripts/jobFlowCheck.ts`, which runs
 flows, singleton deduplication, parent tombstones and cron hand-off against real Redis and a real worker.
@@ -62,11 +62,10 @@ Jobs), [REDIS.md](../../docs/claude/REDIS.md#rolling-caches).
 - **The leaf-stuck platform alert rule and its runbook.** The template has no platform alert rules; the
   `rollingCache.leafStuck` app event is recorded as an `AppEvent` row and is the hook. Listed as a
   candidate first rule on OTEL-002.
-- **Zealot-specific sinks:** the Salesforce/package 207 retry in `sendWebhook`, Zealot's platform alert
-  sync lock, and the `FanUserEnrichment` index.
+- **App-specific sinks:** a vendor's 207 retry in `sendWebhook` and a platform alert sync lock.
 
 ## Not a registry
 
-Each kind of coordinated work gets its own coordinator built from the shared primitives. Zealot's
-integration sync channels (ZLT-5432) get a separate coordinator rather than registering into this one.
+Each kind of coordinated work gets its own coordinator built from the shared primitives.
+Integration sync channels, for example, get a separate coordinator rather than registering into this one.
 Extract a shared walk only if a third coordinator turns up with the same shape.

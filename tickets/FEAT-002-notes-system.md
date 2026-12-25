@@ -23,7 +23,6 @@ Falsely-polymorphic notes: a `Note` row carries a `subjectModel` discriminator p
 
 ## Reference
 
-- Zealot: ZLT-5190 (generalizing the existing `Note` from ZLT-3129)
 - Source: `~/Carde.io/organized-play-api` (notes module)
 
 ## Related Tickets

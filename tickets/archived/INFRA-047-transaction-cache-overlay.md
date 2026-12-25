@@ -1,6 +1,6 @@
 # INFRA-047 — fetchThroughCache() inside a transaction: a per-transaction overlay, published at commit
 
-**Status:** ✅ Done — template #224, 2026-10-30 · **Line:** INFRA · **Related:** INFRA-046, Zealot ZLT-6069
+**Status:** ✅ Done — template #224, 2026-10-30 · **Line:** INFRA · **Related:** INFRA-046
 
 ## Problem
 
@@ -10,7 +10,7 @@ clear that would have removed it: a `transactionAll` batch that promoted a viewe
 the viewer's token holding `own`. A hit ignored the transaction's own writes, so a member demoted in one
 round of a `transactionAll` batch kept the role in the next.
 
-## Design (Aron with Alexandre, 2026-10-27 to 2026-10-30)
+## Design (Aron, 2026-10-27 to 2026-10-30)
 
 - Each outermost transaction holds a cache overlay. Reads check the overlay, then the shared cache; a
   miss computes on the transaction's client and stays in the overlay. A rollback drops it.
@@ -24,7 +24,7 @@ round of a `transactionAll` batch kept the role in the next.
   current, so any other clear wins.
 - Marked keys run before the transaction releases its held locks, and a failure throws after the
   `db.onCommit` batches. Keys it only read run after the locks drop, and a failure counts
-  `cache.publish.failed` without throwing (Alexandre's review, 2026-11-04).
+  `cache.publish.failed` without throwing (review, 2026-11-04).
 - Only the cache function sets a value; model writes only mark and clear.
 - Long-lived values no write hook clears are read directly and refreshed asynchronously, never computed
   in a request's transaction.

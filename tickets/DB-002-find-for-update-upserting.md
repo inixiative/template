@@ -6,8 +6,6 @@
 **Created**: 2026-09-24
 **Updated**: 2026-09-24
 
-> Zealot ports the same design as ZLT-5042. Naming is shared across both repos.
-
 ---
 
 ## Problem
@@ -77,7 +75,7 @@ Each patch is a per-call-site answer to a primitive's gap.
   `jobs/outbox/accumulator.ts`) where the upsert is covering a create race rather than expressing
   an idempotent write.
 
-## Zealot-ahead items ported
+## Also landed
 
 - `db.txn(fn, { maxWait })` passes through to Prisma's interactive transaction beside `timeout`
   (nested calls reuse the outer transaction and ignore both). Test: `transactions.test.ts`.
@@ -88,5 +86,4 @@ Each patch is a per-call-site answer to a primitive's gap.
 
 ## Related
 
-- Zealot ZLT-5042
 - DB-001 (transaction identity in mutationLifeCycle)

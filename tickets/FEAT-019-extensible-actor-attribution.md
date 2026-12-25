@@ -15,7 +15,7 @@ The actor primitive (ALS actor context → `AuditLog` actor block → app-event 
 Real cases that don't fit today:
 
 - **On-behalf-of for integration tokens.** A token-authenticated call from an external system (e.g. Salesforce writeback) carries no human identity, but the external system knows which human acted. Today that identity is either dropped or hand-threaded per call site.
-- **Domain-role attribution.** Downstream consumers (Zealot's reference decline/cancel emails) need actor facets like "which side of the transaction acted" (advocate vs prospect) and a display email — so bespoke parallel actor shapes grow per domain (`ReferenceTransitionActorType`) and collapsing them into the shared actor is lossy.
+- **Domain-role attribution.** Downstream consumers (e.g. decline/cancel emails) need actor facets like "which side of the transaction acted" (requester vs responder) and a display email — so bespoke parallel actor shapes grow per domain and collapsing them into the shared actor is lossy.
 - **Anything else non-principal**: external request ids, device context, delegated-automation identity.
 
 Each of these currently forces either a new `AuditLog` column or a bespoke `{ actor, email }` side-channel. The fix is one extension point on the actor itself.
@@ -41,7 +41,7 @@ One generic header, not per-purpose headers, so external callers can attach arbi
 
 - **Attribution only, never authorization.** Nothing may make an allow/deny decision from `actorMeta`. It is display/audit/debug data, unverified where it comes from headers (record it as claimed, mark the source).
 - Additive and optional — absence means nothing; no consumer may require it.
-- Namespaced keys (`onBehalfOf.email`, `domain.referenceRole`, …) so domains don't collide.
+- Namespaced keys (`onBehalfOf.email`, `domain.role`, …) so domains don't collide.
 
 ## Tasks
 
@@ -66,4 +66,4 @@ One generic header, not per-purpose headers, so external callers can attach arbi
 
 ## Comments
 
-_Spawned from Zealot ZLT-3316 discussion (2026-07-09): SFDC writeback drives reference status transitions through a brand-token-authenticated endpoint, mislabelling the actor and losing the human who clicked in Salesforce; collapsing Zealot's bespoke `ReferenceTransitionActorType` into the shared `AuditActor` is lossy without a place for reference role + email. Aron's ruling: this is a general actor-primitive extension, design it in the template first, then port._
+_Origin (2026-07-09): when a Salesforce writeback drives status transitions through a token-authenticated endpoint, the actor is mislabelled and the human who clicked in Salesforce is lost; collapsing a bespoke per-domain actor type into the shared `AuditActor` is lossy without a place for domain role + email. Aron's ruling: this is a general actor-primitive extension, design it in the template first._

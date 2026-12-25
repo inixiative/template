@@ -41,7 +41,7 @@ An outside-agent test of Kingdom prod (GPT-6-Astra and GPT-6.1-Sol, each in its 
 
 ## Design (agreed with Aron, 2026-10-15)
 
-Tenancy comes from `CustomerRelationship`. Zealot's brand-based filter (`eligibleWebhookSubscriptionsWhere` in Zealot's `hooks/webhooks/hook.ts`) is not the model: Zealot tenancy is one owner per record, while a CustomerRelationship is a relationship between two parties, either of which may listen. Only its per-target deduplication carries over.
+Tenancy comes from `CustomerRelationship`. A filter on a single tenant column is not the model: that fits tenancy with one owner per record, while a CustomerRelationship is a relationship between two parties, either of which may listen. Deliveries are still deduplicated per target.
 
 - **A webhook event is about one CustomerRelationship.** `resourceId` is the CustomerRelationship id, so `IntegrationRecord` and poisoning stay per relationship.
 - **Triggers.** A CustomerRelationship row is created, updated or deleted; or a party (User, Organization, Space) changes, which fans out to every live CustomerRelationship that party stands on, through the axes declared in `webhookRelatedModels`. One event per (subscription, CustomerRelationship) per mutation.

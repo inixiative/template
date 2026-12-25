@@ -12,7 +12,7 @@
 
 The composition engine registers *every* nested block: `processLevel` extracts each `{{#component:slug}}…{{/component:slug}}` into the `RefMap`, and `resolveVariants` forks a wrapper into a `slug--N` row on any inline divergence. There is no way to author a **structural wrapper** (`card` / `layout` / `button-shell`) whose job is to surround caller-provided content, and inline edits contaminate shared component rows.
 
-The design below (converged with Zealot `ZLT-3271`/`ZLT-3272`, 2026-07-03) replaces the extract/dedup/variant save path with a **cascade-diff decomposer over hydrated payloads**, and adds a **2-directive** slot/component grammar. It supersedes the earlier `{{#fill}}` / `{{#define}}` proposals — both collapse out.
+The design below (settled 2026-07-03) replaces the extract/dedup/variant save path with a **cascade-diff decomposer over hydrated payloads**, and adds a **2-directive** slot/component grammar. It supersedes the earlier `{{#fill}}` / `{{#define}}` proposals — both collapse out.
 
 ## Directives (2 + a modifier)
 
@@ -99,23 +99,19 @@ Editing a component at a **parent tenancy** is not reachable from template editi
 ## Related
 
 - COMM-001 (email system), COMM-006 (versioning — depth-aware block matching must be reused, not re-forked).
-- Zealot `ZLT-3271` (port target — `@zealot/email`), `ZLT-3272` (builder + lens layer that consumes this).
 
-## Bring-back from Zealot #1698 / #1653 (2026-07-13)
+## Save and read capabilities still to build (2026-07-13)
 
-Template is **ahead** on the decomposer itself (PR #74 built `decompose.ts` + the declarative bindings registry). These two are engine capabilities template's save/read path still lacks — they sit *on top of* decompose, not a re-port of it.
+Template is **ahead** on the decomposer itself (PR #74 built `decompose.ts` + the declarative bindings registry). These two are engine capabilities template's save/read path still lacks — they sit *on top of* decompose and do not redo it.
 
-### `saveScopedRow` — `onConflict: 'reject' | 'upsert'` + derive `componentSlugs` at save (from #1653)
+### `saveScopedRow` — `onConflict: 'reject' | 'upsert'` + derive `componentSlugs` at save
 
-Template's `saveComponents.ts` is **upsert-only** (`findFirst` → update-or-create) and **trusts `input.componentSlugs`** rather than deriving them. Port from Zealot `#1653`:
+Template's `saveComponents.ts` is **upsert-only** (`findFirst` → update-or-create) and **trusts `input.componentSlugs`** rather than deriving them. Add:
 
 - `onConflict: 'reject'` — a plain insert that lets the DB reject a live-slug collision (→ 409) and **revives a soft-deleted slug**, distinct from the default `'upsert'`.
 - **Derive `componentSlugs` from the fragment at save** so nested `{{#component:slug}}` refs persist / expand / cycle-check on the direct component-save path (not only via the template decompose path).
 
-### Cascade-tier read decoration (from #1698, ZLT-3288)
+### Cascade-tier read decoration
 
-A read-side layer over the hydrated transitive closure: a breadth-first frontier walk that, per referenced slug, classifies the cascade tier as **row provenance** — `inherited` / `shadowed` / `forked` / `dangling` — by *existence per tier* (deliberately **not** a byte compare), using one tenant-tier + one default-tier query per depth (**no N+1**), returning both tiers' stored bodies for revert-preview. The tier vocabulary + bulk walk are generic; only the owner keys differ (Zealot brand/default → template org/space). Depends on nothing new — decorates the existing cascade.
+A read-side layer over the hydrated transitive closure: a breadth-first frontier walk that, per referenced slug, classifies the cascade tier as **row provenance** — `inherited` / `shadowed` / `forked` / `dangling` — by *existence per tier* (deliberately **not** a byte compare), using one tenant-tier + one default-tier query per depth (**no N+1**), returning both tiers' stored bodies for revert-preview. The tier vocabulary + bulk walk are generic; only the owner keys (org/space/default) are specific. Depends on nothing new — decorates the existing cascade.
 
-## Origin
-
-Surfaced from the Zealot MJML authoring work (ZLT-3139, `userevidence/Zealot-Monorepo#1574`). Filed upstream so template and Zealot don't drift. Design converged in Zealot `ZLT-3271`/`ZLT-3272` on 2026-07-03 and synced back here.

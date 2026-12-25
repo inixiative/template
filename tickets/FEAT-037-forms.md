@@ -1,7 +1,7 @@
 # FEAT-037: Forms — Tenant-Published Entry Doors over Typed Attributes & Inquiries
 
 **Status**: ⏸️ Blocked (by `FEAT-020` rebased on `ATTRIBUTE_MODELS`)
-**Priority**: Medium (standard multi-tenant SaaS intake primitive; Zealot proved the 4-table shape)
+**Priority**: Medium (standard multi-tenant SaaS intake primitive)
 **Blocked by**: [FEAT-020: Custom Fields (EAV)](./FEAT-020-custom-fields-eav.md) *(rebase on `ATTRIBUTE_MODELS` first)*
 **Related**: `Inquiry` (five-transition lifecycle + per-type app events), [FEAT-021: Segments](./FEAT-021-segments.md), [FEAT-023: Typed Inquiry Actions](./FEAT-023-typed-inquiry-actions.md), [FEAT-026: Settings Primitive](./FEAT-026-settings-primitive.md), [FEAT-028: Inquiry Lifecycle as Transitions](./FEAT-028-inquiry-lifecycle-as-transitions.md), [INFRA-030: Reference Registry](./INFRA-030-reference-registry.md)
 **Created**: 2026-12-15
@@ -29,7 +29,7 @@ Building Forms before tenant-defined custom field definitions + typed value rows
 
 ---
 
-## Data model (adapted from Zealot `#3956`–`#4076`)
+## Data model
 
 ```
 Form (owner, inquiryType, slug, introCopy, successCopy)
@@ -54,10 +54,9 @@ Form (owner, inquiryType, slug, introCopy, successCopy)
 
 ---
 
-## Lessons from Zealot to bake in from day one
+## Lessons to bake in from day one
 
-1. **Exclusivity must match where held answers live.** In Zealot Phase 1 (`#3981`, `#4070`, `#4076`), per-form uniqueness `(person, brand, form)` collided with brand-scoped held answers `(brand, person, map)`: approving Form A moved Form B's answers and hidden `presetValue`s, denied answers stayed held and carried into Form B, and approving A left B open in the queue. Default Phase 1 to **one open request per `(user, owner)`** (and align the denial cooldown with it); defer multi-branch exclusive form groups (`ZLT-7118`) and per-form held answers to an owner-level setting when a real multi-program tenant needs them.
-2. **Per-form resolution behavior belongs in `json-rules` on `Form`.** Auto-approve, auto-deny, conditional questions, and form-specific notices (`ZLT-7119`, `ZLT-7120`) attach as rule trees on `Form` evaluated during `send` / `resolve`, never as bespoke boolean flags on `InquiryService`.
+1. **Exclusivity must match where held answers live.** Per-form uniqueness `(user, owner, form)` collides with owner-scoped held answers `(owner, user, map)`: approving Form A moves Form B's answers and hidden `presetValue`s, denied answers stay held and carry into Form B, and approving A leaves B open in the queue. Default Phase 1 to **one open request per `(user, owner)`** (and align the denial cooldown with it); defer multi-branch exclusive form groups and per-form held answers to an owner-level setting when a real multi-program tenant needs them.
+2. **Per-form resolution behavior belongs in `json-rules` on `Form`.** Auto-approve, auto-deny, conditional questions, and form-specific notices attach as rule trees on `Form` evaluated during `send` / `resolve`, never as bespoke boolean flags on `InquiryService`.
 3. **One received queue via `filterLens` + `sourceValues`.** Organization/Space review queues read the standard received-inquiries endpoint filtered by `form` and `status` through a lens — never a separate submissions approval table or duplicate queue API.
 4. **Submission validation shares the attribute/enrichment writer's contract.** Choice answers are validated against the question's vocabulary/options (`422` on invalid pick); multi-select accepts an array of picks so options containing commas never split ambiguously.
-5. **Re-check Zealot before starting.** By the time `FEAT-020` lands in `template`, Zealot's Phase 1/2 Forms rollout (`P-ZLT-958`: `ZLT-7115`–`ZLT-7123`, `ZLT-7178`, `ZLT-7180`, `ZLT-7186`) will be live — review its settled schema and exclusivity rules before porting.

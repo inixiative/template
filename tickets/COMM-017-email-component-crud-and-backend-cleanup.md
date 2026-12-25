@@ -16,7 +16,7 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
 
 ## Scope (this follow-up PR)
 
-1. **Direct `EmailComponent` CRUD routes (port of Zealot `ZLT-3284` to `template`'s polymorphic owner model):**
+1. **Direct `EmailComponent` CRUD routes (on `template`'s polymorphic owner model):**
    - `GET /api/v1/{me,organization/{id},space/{id}}/emailComponents` (`submodelPermission: 'read'`, owner cascade library returning scalar rows with `ownerModel` and FKs)
    - `POST /api/v1/{me,organization/{id},space/{id}}/emailComponents` (`submodelPermission: 'create'`, 409 on not-deleted duplicate; revives tombstoned natural key in place)
    - `GET / PATCH / DELETE /api/v1/emailComponent/{id}` (`permission: 'read'` / `'manage'`, `DELETE` returns `204`)
@@ -32,14 +32,14 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
    - Keep `DELETE /api/v1/emailTemplate/{id}` and `DELETE /api/v1/emailComponent/{id}` returning `204 No Content`.
    - Expose pre-delete impact reads (`GET /api/v1/emailComponent/{id}/deleteImpact` and `GET /api/v1/emailTemplate/{id}/deleteImpact`, plus admin equivalents if needed) so UI confirm dialogs can inspect impact *before* deleting:
      - For components: count affected templates across the inverse owner cascade (`fallbackTemplateCount` vs `degradedTemplateCount`, checking that any fallback actually composes cleanly rather than hiding missing children or dropping unconditional unsubscribe).
-     - For templates: count downstream tenant overrides via the owner cascade (`overrideTemplateCount`), never a hand-written owner filter (Zealot `ZLT-5920` / #4028).
-5. **Dry-run save validator (`validateEmailTemplateSave`, `ZLT-7349` / Zealot #3960):**
+     - For templates: count downstream tenant overrides via the owner cascade (`overrideTemplateCount`), never a hand-written owner filter.
+5. **Dry-run save validator (`validateEmailTemplateSave`):**
    - Split `saveEmailTemplate` / `saveComponents` into a no-write validation half and a write half so save, preview, tests, and any future AI author run the exact same checks without writing to Postgres.
 
 ## Explicitly out of scope (separate follow-ups)
 
-- **Delete local `walkConditionTree` (`packages/email/src/rules/walkConditionTree.ts`):** `@inixiative/json-rules` already owns `src/traverse.ts` (`visitCondition` / `mapCondition`, `VERBS.md` forbids descent elsewhere); Zealot's `foldConditionTree` is Zealot-only. Export `visitCondition` from `@inixiative/json-rules`, publish through the release train, then delete `walkConditionTree.ts` in its own small PR.
-- **Dropped-email alerting (`ZLT-7682` / Zealot #4150):** Zealot's commit is New Relic / `platformAlertRules` seeds; `template`'s `deliverEmailMessage.ts` already records `suppressed` / `undeliverable` / `failed` with `reasonCode`. Handle as a separate observability call.
+- **Delete local `walkConditionTree` (`packages/email/src/rules/walkConditionTree.ts`):** `@inixiative/json-rules` already owns `src/traverse.ts` (`visitCondition` / `mapCondition`, `VERBS.md` forbids descent elsewhere). Export `visitCondition` from `@inixiative/json-rules`, publish through the release train, then delete `walkConditionTree.ts` in its own small PR.
+- **Dropped-email alerting:** alert rules live in each app's monitoring provider; `template`'s `deliverEmailMessage.ts` already records `suppressed` / `undeliverable` / `failed` with `reasonCode`. Handle as a separate observability call.
 - **AI email authoring:** tracked in [COMM-019](./COMM-019-ai-email-authoring.md) (`template` stays zero-LLM for now).
 - **Scheduled-send digest fill rules:** tracked in [COMM-018](./COMM-018-scheduled-send-digest-fill-rules.md).
 
@@ -49,4 +49,3 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
 - [COMM-018](./COMM-018-scheduled-send-digest-fill-rules.md) (scheduled-send digest flow — stub)
 - [COMM-019](./COMM-019-ai-email-authoring.md) (AI email authoring — deferred stub)
 - PR #363 (merged headless `EmailTemplate` backend), closed Draft PR #377 (`feat/email-builder-ui` quarry)
-- Zealot references: `ZLT-3284`, `ZLT-7349` (#3960), `ZLT-5920` (#4028)
