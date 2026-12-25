@@ -15,6 +15,7 @@ import type {
 import {
   ActionButtonsSkeleton,
   Button,
+  Confirmation,
   Page,
   Skeleton,
   SkeletonText,
@@ -93,6 +94,14 @@ export const WebhooksPage = () => {
             size="sm"
             aria-label={`Delete ${item.url}`}
             onClick={() => deleteMutation.mutate({ path: { id: item.id } })}
+            confirmation={
+              <Confirmation
+                title="Delete this webhook?"
+                description={`${item.url} stops receiving events.`}
+                confirmLabel="Delete webhook"
+                variant="destructive"
+              />
+            }
           >
             <Icon icon="lucide:trash-2" className="h-4 w-4 text-destructive" />
           </Button>

@@ -20,6 +20,7 @@ import {
 import {
   ActionButtonsSkeleton,
   Button,
+  Confirmation,
   Page,
   Skeleton,
   SkeletonText,
@@ -67,6 +68,9 @@ export const OrganizationsPage = () => {
         operation: 'delete',
       }),
     ],
+    mutationOptions: {
+      onSuccess: () => refreshMe(),
+    },
   });
 
   const createMutation = useOptimisticMutation({
@@ -126,10 +130,16 @@ export const OrganizationsPage = () => {
                 variant="ghost"
                 size="sm"
                 aria-label={`Delete ${org.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  deleteMutation.mutate({ path: { id: org.id } });
-                }}
+                onClick={() => deleteMutation.mutate({ path: { id: org.id } })}
+                confirmation={
+                  <Confirmation
+                    title={`Delete ${org.name}?`}
+                    description="Everyone in it loses access, and its spaces and projects are deleted with it."
+                    confirmLabel="Delete organization"
+                    variant="destructive"
+                    phrase={org.name}
+                  />
+                }
                 show={canActOnRecordIfPresent(
                   permissions,
                   'organization',

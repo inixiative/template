@@ -4,8 +4,10 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { type ConfirmableClick, useConfirmedClick } from '@template/ui/hooks/useConfirmedClick';
 import { cn } from '@template/ui/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { omit } from 'es-toolkit';
 import * as React from 'react';
 
 const buttonVariants = cva(
@@ -34,15 +36,16 @@ const buttonVariants = cva(
   },
 );
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  show?: boolean | (() => boolean);
-  disabledText?: string;
-}
+export type ButtonProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> &
+  VariantProps<typeof buttonVariants> &
+  ConfirmableClick & {
+    show?: boolean | (() => boolean);
+    disabledText?: string;
+  };
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, show = true, disabledText, disabled, children, ...props }, ref) => {
+    const handleClick = useConfirmedClick(props);
     const shouldShow = typeof show === 'function' ? show() : show;
     if (!shouldShow) return null;
 
@@ -54,7 +57,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         disabled={isDisabled}
-        {...props}
+        {...omit(props, ['confirmation', 'onClick'])}
+        onClick={handleClick}
       >
         {displayText}
       </button>
