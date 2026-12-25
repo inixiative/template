@@ -164,6 +164,16 @@ describe('CustomerRelationshipSelect', () => {
     expect(trigger().textContent).toBe('Shop · Globex');
   });
 
+  it('says to log in again when the sign-in has ended', async () => {
+    answerList = () =>
+      jsonResponse<object>({ message: 'Authentication required', guidance: 'reauthenticate' }, 401);
+    renderSelect({ party: 'customer', value: '', onChange: () => {} });
+    await openPopover();
+    await waitFor(() =>
+      screen.getByText('Could not load customers. Your sign-in has ended. Please log in again.'),
+    );
+  });
+
   it('says the list could not be loaded instead of saying nobody was found', async () => {
     answerList = () => jsonResponse<object>({ message: 'Server unavailable' }, 500);
     renderSelect({ party: 'customer', value: '', onChange: () => {} });

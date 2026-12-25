@@ -258,26 +258,32 @@ Ariakit menu: `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` (`ali
 
 `Select` takes `options`, `value`, `onChange(value)`. `placeholder` shows a disabled first option while nothing is chosen.
 
-`SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API and pass the results back as `options`. The selected label stays visible after the results change. From the first keystroke until the results arrive the popover shows `loadingText` instead of options, because Enter picks the first option and must never pick one from the previous search.
+`SearchableSelect` is a `Select` with a search box in its popover (Ariakit select + combobox). Same `options` / `value` / `onChange` contract as `Select`. Without `onSearch` it filters the given options by label in memory. With `onSearch` it skips local filtering and calls `onSearch(query)` debounced, so the caller can query the API, in a hook ([Loading states](#loading-states)), and pass the results back as `options`. The selected label stays visible after the results change. From the first keystroke until the results arrive the popover shows `loadingText` instead of options, because Enter picks the first option and must never pick one from the previous search.
 
 `statusText` is one line under the options, or in place of `emptyText` when there are none: how many more match than are shown, or why the list could not be loaded.
 
 An option may carry an `icon` (text, such as an emoji, drawn before the label) and a `group`; options are listed under their group's heading, in the order the groups first appear. With `multiple`, `value` is an array and `onChange` receives the array.
 
 ```typescript
-const [search, setSearch] = useState('');
-const { data, isFetching } = useQuery({
-  queryKey: adminContactReadManyQueryKey({ query: { search } }),
-  queryFn: apiQuery(adminContactReadMany),
-});
+export const useContactOptions = () => {
+  const [search, setSearch] = useState('');
+  const { data, isFetching } = useQuery({
+    queryKey: adminContactReadManyQueryKey({ query: { search } }),
+    queryFn: apiQuery(adminContactReadMany),
+  });
+  const contacts = data?.data ?? [];
+  return {
+    options: contacts.map(({ id, valueKey }) => ({ value: id, label: valueKey ?? id })),
+    onSearch: setSearch,
+    isLoading: isFetching,
+  };
+};
 
 <SearchableSelect
+  {...useContactOptions()}
   aria-label="Recipient"
-  options={(data?.data ?? []).map((contact) => ({ value: contact.id, label: contact.valueKey ?? contact.id }))}
   value={contactId}
   onChange={setContactId}
-  onSearch={setSearch}
-  isLoading={isFetching}
   placeholder="Choose a person"
 />
 ```

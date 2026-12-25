@@ -15,6 +15,7 @@ import type { SearchableSelectValueProps } from '@template/ui/components/primiti
 import { apiBatchQuery, usePrefetchBatchQueries } from '@template/ui/lib/batch';
 import { customerRelationshipContextQueries } from '@template/ui/lib/customerRelationshipContextQueries';
 import { describeError } from '@template/ui/lib/describeError';
+import { describeGuidance } from '@template/ui/lib/describeGuidance';
 import { isRefusedRead } from '@template/ui/lib/isRefusedRead';
 import { useAppStore } from '@template/ui/store';
 import { compact, difference, sortBy } from 'es-toolkit';
@@ -58,7 +59,10 @@ export const useCustomerRelationshipOptions = (
   });
 
   const statusText = () => {
-    if (list.error) return `Could not load ${party}s. ${describeError(list.error).message}`;
+    if (list.error) {
+      const { message } = describeError(list.error);
+      return `Could not load ${party}s. ${describeGuidance(list.error)?.message ?? message}`;
+    }
     const total = list.data?.pagination.total ?? 0;
     if (total > listedRows.length)
       return `Showing ${listedOptions.length} of ${total}. Search to find others.`;

@@ -4,7 +4,7 @@
  * @partOf infrastructure:prisma
  * @uses none
  */
-import type { FieldEntry } from '@inixiative/field-map';
+import type { FieldMapEntry } from '@inixiative/json-rules';
 import { dialect } from '@template/db/lens';
 import { escapeLikePattern } from '#/lib/prisma/searchToPrismaWhere/escapeLikePattern';
 import type { PrismaOperators } from '#/lib/prisma/searchToPrismaWhere/types';
@@ -12,7 +12,7 @@ import type { PrismaOperators } from '#/lib/prisma/searchToPrismaWhere/types';
 // Prisma has no universal substring op: String → contains, String[] → has,
 // Json → string_contains; anything else is not text-searchable → undefined.
 export const searchWordToPrismaOperators = (
-  field: FieldEntry,
+  field: FieldMapEntry,
   word: string,
 ): PrismaOperators | undefined => {
   if (field.kind !== 'scalar') return undefined;

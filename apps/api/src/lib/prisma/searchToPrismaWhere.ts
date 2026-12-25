@@ -44,7 +44,6 @@ export const searchToPrismaWhere = ({
       search,
       filterLens,
       searchablePaths: context.searchablePaths,
-      model,
     }),
     ...bracketQueryToPrismaWheres(searchFields, model, context),
   ];
