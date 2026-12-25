@@ -2,81 +2,50 @@
  * @atlas
  * @kind service
  * @partOf feature:billing
- * @uses infrastructure:prisma, infrastructure:billing, mutex, primitive:errors
+ * @uses infrastructure:prisma, infrastructure:billing, primitive:errors
  */
 import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
-import type { BillingAccountSharing } from '@template/db/generated/client/enums';
+import { normalizeEmail } from '@template/shared/utils/normalizeEmail';
 import { billingClientForProvider } from '#/lib/billing';
 import { makeError } from '#/lib/errors';
-import { withOwnerLock } from '#/lib/locks/withOwnerLock';
-import { ownerLockKeyForBillingAccount } from '#/modules/billingAccount/services/billingGovernance';
-import { ownerWhereForBillingAccount } from '#/modules/billingAccount/services/createBillingAccount';
+import { billingOwnerWhere } from '#/modules/billingAccount/lib/billingOwnerWhere';
+import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOwnerLock';
+import type { CreateBillingAccountInput } from '#/modules/billingAccount/services/createBillingAccount';
 
-export type UpdateBillingAccountInput = {
-  account: BillingAccount;
-  name?: string;
-  billingEmail?: string;
-  isDefault?: boolean;
-  sharing?: BillingAccountSharing;
-};
-
-const assertCanUpdateDefault = (current: BillingAccount, isDefault?: boolean) => {
-  if (isDefault === false && current.isDefault) {
-    throw makeError({
-      status: 422,
-      message: 'Cannot unset the default billing account directly; promote another account first',
-    });
-  }
-};
-
-export const updateBillingAccountRecord = async (
-  input: UpdateBillingAccountInput,
-): Promise<BillingAccount> => {
-  const { account } = input;
-  const normalizedEmail = input.billingEmail?.trim().toLowerCase();
-
-  const lockKey = ownerLockKeyForBillingAccount(account);
-  const ownerWhere = ownerWhereForBillingAccount(account);
-
-  return withOwnerLock(lockKey, 'billing', async () => {
-    const preRead = await db.billingAccount.findFirstOrThrow({
-      where: { id: account.id },
-    });
-    assertCanUpdateDefault(preRead, input.isDefault);
-
-    if (preRead.externalCustomerId && (input.name !== undefined || normalizedEmail !== undefined)) {
-      const client = billingClientForProvider(preRead.provider);
-      await client.updateCustomer({
-        accountId: preRead.id,
-        externalCustomerId: preRead.externalCustomerId,
-        name: input.name,
-        billingEmail: normalizedEmail,
+export const updateBillingAccount = (
+  billingAccount: BillingAccount,
+  { billingEmail, ...input }: Partial<CreateBillingAccountInput>,
+): Promise<BillingAccount> =>
+  withBillingOwnerLock(billingAccount, async () => {
+    const current = await db.billingAccount.findUniqueOrThrow({ where: { id: billingAccount.id } });
+    if (current.isDefault && input.isDefault === false)
+      throw makeError({
+        status: 422,
+        message: 'Cannot unset the default billing account directly; promote another account first',
       });
-    }
+
+    const customer = {
+      name: input.name,
+      billingEmail: billingEmail === undefined ? undefined : normalizeEmail(billingEmail),
+    };
+    const { externalCustomerId } = current;
+    const customerChanges = customer.name !== undefined || customer.billingEmail !== undefined;
+    if (externalCustomerId && customerChanges)
+      await billingClientForProvider(current.provider).updateCustomer({
+        externalCustomerId,
+        ...customer,
+      });
 
     return db.txn(async () => {
-      const current = await db.billingAccount.findFirstOrThrow({
-        where: { id: account.id },
-      });
-      assertCanUpdateDefault(current, input.isDefault);
-
-      if (input.isDefault === true && !current.isDefault) {
+      if (input.isDefault)
         await db.billingAccount.updateManyAndReturn({
-          where: { ...ownerWhere, isDefault: true, id: { not: current.id } },
+          where: { ...billingOwnerWhere(current), isDefault: true, id: { not: current.id } },
           data: { isDefault: false },
         });
-      }
-
       return db.billingAccount.update({
         where: { id: current.id },
-        data: {
-          ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(normalizedEmail !== undefined ? { billingEmail: normalizedEmail } : {}),
-          ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
-          ...(input.sharing !== undefined ? { sharing: input.sharing } : {}),
-        },
+        data: { ...input, ...customer },
       });
     });
   });
-};

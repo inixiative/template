@@ -9,7 +9,7 @@ model BillingResource {
   billingAccountId String         @db.VarChar(36)
   billingAccount   BillingAccount @relation(fields: [billingAccountId], references: [id], onDelete: Cascade)
 
-  resourceModel                BillingResourceTargetModel
+  resourceModel                BillingResourceResourceModel
   resourceOrganizationId       String?              @db.VarChar(36)
   resourceSpaceId              String?              @db.VarChar(36)
   resourceUserId               String?              @db.VarChar(36)
@@ -41,7 +41,7 @@ model BillingResource {
   @@index([resourceProjectIntegrationId])
 }
 
-enum BillingResourceTargetModel {
+enum BillingResourceResourceModel {
   OrganizationUser
   Space
   SpaceUser

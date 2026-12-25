@@ -6,7 +6,6 @@
  */
 import { createRoute, polymorphicBodyRefinement } from '#/lib/routeTemplates';
 import {
-  BILLING_RESOURCE_IMMUTABLE_FIELDS,
   billingResourceCreateBodySchema,
   billingResourceReadResponseSchema,
 } from '#/modules/billingResource/schemas/billingResourceSchemas';
@@ -19,5 +18,4 @@ export const billingResourceCreateRoute = createRoute({
   bodySchema: billingResourceCreateBodySchema,
   bodyRefinement: polymorphicBodyRefinement('BillingResource', 'resourceModel'),
   responseSchema: billingResourceReadResponseSchema,
-  sanitizeKeys: BILLING_RESOURCE_IMMUTABLE_FIELDS,
 });

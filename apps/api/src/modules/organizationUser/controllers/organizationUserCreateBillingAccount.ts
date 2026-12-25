@@ -7,22 +7,22 @@
 import { BillingAccountOwnerModel } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { toBillingAccountResponse } from '#/modules/billingAccount/schemas/billingAccountSchemas';
-import { createBillingAccountRecord } from '#/modules/billingAccount/services/createBillingAccount';
+import { createBillingAccount } from '#/modules/billingAccount/services/createBillingAccount';
 import { organizationUserCreateBillingAccountRoute } from '#/modules/organizationUser/routes/organizationUserCreateBillingAccount';
 
 export const organizationUserCreateBillingAccountController = makeController(
   organizationUserCreateBillingAccountRoute,
   async (c, respond) => {
-    const member = contextResource<'organizationUser'>(c);
-    const account = await createBillingAccountRecord({
-      owner: {
+    const { organizationId, userId } = contextResource<'organizationUser'>(c);
+    const billingAccount = await createBillingAccount(
+      {
         ownerModel: BillingAccountOwnerModel.OrganizationUser,
-        organizationId: member.organizationId,
-        userId: member.userId,
+        userId,
+        organizationId,
+        spaceId: null,
       },
-      ...c.req.valid('json'),
-    });
-    return respond.created(toBillingAccountResponse(account));
+      c.req.valid('json'),
+    );
+    return respond.created(billingAccount);
   },
 );

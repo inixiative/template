@@ -269,7 +269,6 @@ const awaitingClassification = [
   'AuditLog.subjectTwoFactorId belongs to TwoFactor',
   'AuditLog.subjectPasskeyId belongs to Passkey',
   'AuditLog.subjectBillingAccountId belongs to BillingAccount',
-  'BillingWebhookEvent.billingAccountId belongs to BillingAccount',
   'AuditLog.subjectBillingResourceId belongs to BillingResource',
   'CommunicationLog.recipientContactId belongs to Contact',
 ];

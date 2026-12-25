@@ -6,7 +6,6 @@
  */
 import { createRoute } from '#/lib/routeTemplates';
 import {
-  BILLING_ACCOUNT_IMMUTABLE_FIELDS,
   billingAccountCreateBodySchema,
   billingAccountReadResponseSchema,
 } from '#/modules/billingAccount/schemas/billingAccountSchemas';
@@ -20,6 +19,5 @@ export const meCreateBillingAccountRoute = createRoute({
   submodelPermission: 'create',
   bodySchema: billingAccountCreateBodySchema,
   responseSchema: billingAccountReadResponseSchema,
-  sanitizeKeys: BILLING_ACCOUNT_IMMUTABLE_FIELDS,
   tags: [OpenApiTags.me, OpenApiTags.billingAccount],
 });

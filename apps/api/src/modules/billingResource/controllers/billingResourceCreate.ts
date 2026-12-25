@@ -5,12 +5,12 @@
  */
 import { makeController } from '#/lib/utils/makeController';
 import { billingResourceCreateRoute } from '#/modules/billingResource/routes/billingResourceCreate';
-import { createBillingResourceRecord } from '#/modules/billingResource/services/createBillingResource';
+import { createBillingResource } from '#/modules/billingResource/services/createBillingResource';
 
 export const billingResourceCreateController = makeController(
   billingResourceCreateRoute,
   async (c, respond) => {
-    const resource = await createBillingResourceRecord(c, c.req.valid('json'));
-    return respond.created(resource);
+    const billingResource = await createBillingResource(c.get('permix'), c.req.valid('json'));
+    return respond.created(billingResource);
   },
 );

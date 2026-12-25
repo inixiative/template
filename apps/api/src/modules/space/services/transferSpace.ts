@@ -46,14 +46,7 @@ export const transferSpace = async ({
           { resourceProject: { spaceId } },
           { resourceProjectIntegration: { project: { spaceId } } },
         ],
-        AND: [
-          {
-            OR: [
-              { billingAccount: { spaceId: null } },
-              { billingAccount: { spaceId: { not: spaceId } } },
-            ],
-          },
-        ],
+        billingAccount: { OR: [{ spaceId: null }, { spaceId: { not: spaceId } }] },
       },
       data: { deletedAt: transferredAt },
     });

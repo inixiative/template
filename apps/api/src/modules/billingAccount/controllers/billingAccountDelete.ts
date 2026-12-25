@@ -6,13 +6,12 @@
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { billingAccountDeleteRoute } from '#/modules/billingAccount/routes/billingAccountDelete';
-import { deleteBillingAccountRecord } from '#/modules/billingAccount/services/deleteBillingAccount';
+import { deleteBillingAccount } from '#/modules/billingAccount/services/deleteBillingAccount';
 
 export const billingAccountDeleteController = makeController(
   billingAccountDeleteRoute,
   async (c, respond) => {
-    const account = contextResource<'billingAccount'>(c);
-    await deleteBillingAccountRecord(account);
+    await deleteBillingAccount(contextResource<'billingAccount'>(c));
     return respond.noContent();
   },
 );

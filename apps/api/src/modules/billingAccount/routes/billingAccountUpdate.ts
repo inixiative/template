@@ -6,7 +6,6 @@
  */
 import { updateRoute } from '#/lib/routeTemplates';
 import {
-  BILLING_ACCOUNT_IMMUTABLE_FIELDS,
   billingAccountReadResponseSchema,
   billingAccountUpdateBodySchema,
 } from '#/modules/billingAccount/schemas/billingAccountSchemas';
@@ -16,6 +15,5 @@ export const billingAccountUpdateRoute = updateRoute({
   model: Modules.billingAccount,
   permission: 'manage',
   bodySchema: billingAccountUpdateBodySchema,
-  sanitizeKeys: BILLING_ACCOUNT_IMMUTABLE_FIELDS,
   responseSchema: billingAccountReadResponseSchema,
 });

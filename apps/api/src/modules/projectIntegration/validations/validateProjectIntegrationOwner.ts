@@ -5,10 +5,8 @@
  * @uses infrastructure:prisma, primitive:errors
  */
 import type { ProjectIntegration } from '@template/db/generated/client/client';
-import {
-  type OwnerScopeBoundary,
-  projectIntegrationOwnerViolation,
-} from '@template/shared/integrations/projectIntegrationOwner';
+import { projectIntegrationOwnerViolation } from '@template/shared/integrations/projectIntegrationOwner';
+import type { OwnerScopeBoundary } from '@template/shared/utils/ownerContainmentViolation';
 import { uniqMap } from '@template/shared/utils/uniqMap';
 import { extractRelationId, type RelationConnectInput } from '#/hooks/shared/extractRelationId';
 import { fetchRowsById } from '#/hooks/shared/hookRows';

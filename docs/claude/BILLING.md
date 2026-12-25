@@ -1,34 +1,81 @@
 # Billing (`FIN-001`)
 
-Pure fiat billing infrastructure: payment accounts, provider sync, granular resource-to-account bindings, governance settings, and metered usage ingestion. **No feature gating lives here** — feature flags (`FEAT-003`) target billing state separately via `Segment`s.
+<!-- toc:start -->
 
-## Architecture
+## Contents
 
-### Adapter Layer (`apps/api/src/lib/billing/`)
+- [Provider adapter (`apps/api/src/lib/billing/`)](#provider-adapter-appsapisrclibbilling)
+  - [State is fetched, never read from a webhook](#state-is-fetched-never-read-from-a-webhook)
+- [Data models (`packages/db/prisma/schema/`)](#data-models-packagesdbprismaschema)
+- [Which account pays](#which-account-pays)
+- [Settings](#settings)
+- [Who sees and uses an account](#who-sees-and-uses-an-account)
+- [UI (`packages/ui/src/components/billing/`)](#ui-packagesuisrccomponentsbilling)
 
-- `types.ts` defines the provider-agnostic `BillingClient` interface (`ensureCustomer`, `updateCustomer`, `createSetupSession`, `createPortalSession`, `cancelAccount`, `fetchAccountState`, `ingestUsageEvents`, `parseWebhook`) and camelCase status/event types.
-- `billingClients.ts` registers provider clients in `billingRegistry` (`makeAdapterRegistry<BillingClient>()`) so existing accounts and inbound webhooks dispatch by `account.provider`, while `defaultBillingClient` (`resolveAdapterForEnvironment`) selects the default provider for newly created accounts.
-- `client/polar.ts` is the first concrete adapter (Polar.sh Merchant of Record):
-  - Creates Polar `type: 'team'` customers with `owner: { email, name, external_id: '<accountId>:owner' }` so multiple `BillingAccount`s can share the same `billingEmail` with zero duplicate-email collisions.
-  - Uses `$0` metered pay-as-you-go checkout (`is_payment_setup_required: true`) for one-time card capture and `POST /v1/customer-sessions/` with `external_customer_id` + `external_member_id` for zero-login Customer Portal links.
-  - Verifies inbound webhooks with Standard Webhooks HMAC-SHA256 (`webhook-id`, `webhook-timestamp`, `webhook-signature`), refetches authoritative `/v1/subscriptions/?customer_id=...` state when `customer.state_changed` has empty `active_subscriptions` or a `subscription.*` event targets a non-primary subscription, and preserves cached `paymentMethod*` fields when omitted.
-  - Updates Polar customer name and team owner member email on `updateCustomer`.
-  - Ingests usage events via `POST /v1/events/ingest` with `external_id` idempotency keys.
+<!-- toc:end -->
 
-### Data Models (`packages/db/prisma/schema/`)
+Fiat billing: who holds a payment account, which account pays for what, the provider's current state, and metered usage. **No feature gating lives here.** Feature flags (`FEAT-003`) will target billing state through `Segment`s.
 
-- **`BillingAccount`** (`billingAccount.prisma`): owned by all 5 primary owners (`User | OrganizationUser | Organization | Space | SpaceUser`). Any number of accounts per owner, with at most one live `isDefault: true` (partial unique per owner arm). First account auto-defaults; cannot unset or delete the default while other accounts exist, **can** delete the very last account (soft-deleted + async provider cancellation via `cancelBillingAccount` job + `billingAccount.statusChanged` event). Registered in `SKIP_REVIVE`.
-- **`BillingResource`** (`billingResource.prisma`): binds a `BillingAccount` to a granular target (`Space | OrganizationUser | SpaceUser | Project | ProjectIntegration`, all target columns/relations prefixed `resource*`). Enforces strict containment (`billingAccount.owner` equals or contains target) in `apps/api/src/hooks/billingResourceOwner/hook.ts`. Registered in `ParentEdgeRegistry` pointing at `BillingAccount` for `AuditLog` tenancy.
-- **`BillingWebhookEvent`** (`billingWebhookEvent.prisma`): append-only (`APPEND_ONLY_MODELS`) inbound idempotency log keyed by `(provider, externalEventId)` with retry-safe claim/reclaim (`processed`/`ignored` → `200`, `failed` or stale `pending` → reclaim, fresh `pending` → `503`).
+## Provider adapter (`apps/api/src/lib/billing/`)
 
-### Governance, Sharing & Resolution
+- `types.ts` defines `BillingClient`, the contract every provider meets: `ensureCustomer`, `updateCustomer`, `createSetupSession`, `createPortalSession`, `cancelBillingAccount`, `fetchBillingAccountState`, `ingestUsageEvents`, `parseWebhook`.
+- `billingClients.ts` registers clients in `billingRegistry`. An existing account always uses the client of its own `provider`, which never changes. `defaultBillingClient` picks the provider of a new account.
+- `client/polar.ts` is the first client (Polar, a merchant of record). Outside production it talks to Polar's sandbox.
+  - A customer is a Polar **team** whose owner member holds the billing email. Polar allows one individual customer per email, so a team is what lets two accounts share one.
+  - Setup is a checkout of the pay-as-you-go product (`POLAR_PAY_AS_YOU_GO_PRODUCT_ID`), which captures a card. The portal opens through a customer session, without a Polar login.
+  - Cancelling revokes the subscription first, then deletes the customer. Deleting the customer alone would drop usage that has not been billed yet.
+  - Webhook signatures are checked with `standardwebhooks`.
 
-- **Settings (the `billing` branch of the setting trees in `packages/shared/src/settings/trees.ts`, all default `false`):**
-  - `billing.allowSpaceBilling` (`Organization`)
-  - `billing.allowOrgUserBilling` (`Organization`)
-  - `billing.allowSpaceUserBilling` (`Space`, `OrganizationUser`) — `SpaceUser` billing also requires at least one org-level delegation flag (`billing.allowSpaceBilling` or `billing.allowOrgUserBilling`) so an Organization with both off strictly enforces org-only billing.
-  - `billing.shareAccountsWithMembers` (`Organization`, `Space`)
-- **Account sharing & privacy (`BillingAccount.sharing`: `inherit | off | on`):** Organization and Space accounts are hidden from regular members by default (`isShared` synced by `apps/api/src/hooks/billingAccountLifecycle/hook.ts` from `sharing` + owner's `billing.shareAccountsWithMembers`). Private accounts (`isShared: false`) can still be shared selectively via standard `Entitlement`s (`operate`). Member-owned accounts (`User`, `OrganizationUser`, `SpaceUser`) are strictly private to the owning user (org/space owners cannot read or delete them; member removal cascades tombstones via `softDeleteCascade`).
-- **Fixed resolution walk (`apps/api/src/modules/billingResource/services/resolveBillingAccount.ts`):**
-  `ProjectIntegration → Project → SpaceUser → OrganizationUser → Space → Organization` (or `User`). Explicit `BillingResource` overrides are returned even when `pastDue`/`expired` (no silent fallback to the org card).
-- **PII redaction:** `GET /api/v1/billingResource/resolve` checks `read` on the target (returning uniform `403` when absent or unauthorized) and separately checks `read` on the resolved `BillingAccount` and `BillingResource`; callers without `billingAccount:read` receive only `{ resolved, status, source, boundAt, billingResourceId, billingAccount: null }`.
+### State is fetched, never read from a webhook
+
+A webhook only names the customer whose state may have changed. `syncBillingAccount` then fetches that customer's current state and stores it, inside the owner's lock. A webhook that arrives twice, late or out of order therefore ends at the same state, so there is no table of handled webhooks. `POST /api/v1/billingAccount/:id/sync` does the same fetch on request.
+
+## Data models (`packages/db/prisma/schema/`)
+
+- **`BillingAccount`** is owned by a `User`, `OrganizationUser`, `Organization`, `Space` or `SpaceUser`. An owner may hold any number, and exactly one is the default while any exist:
+  - The first account becomes the default. Making another one the default moves it.
+  - The default cannot be unset directly, nor deleted while other accounts exist. The last account can be deleted.
+  - Deleting an account sets it `canceled`, emits `billingAccount.statusChanged` and cancels it at the provider through the `cancelBillingAccount` job. A deleted account is never revived (`SKIP_REVIVE`).
+- **`BillingResource`** assigns an account to a `Space`, `OrganizationUser`, `SpaceUser`, `Project` or `ProjectIntegration`. The account's owner must be the resource's owner or contain it. A resource has at most one, so assigning another account replaces it.
+
+## Which account pays
+
+`resolveBillingAccount` starts at the record and walks outwards. At each step an assigned account (`BillingResource`) wins over the owner's default account.
+
+| Record | Steps |
+|---|---|
+| `ProjectIntegration` | itself → its `Project` → the project's owner |
+| `Project` | itself → its owner |
+| `SpaceUser` | itself → `OrganizationUser` → `Space` → `Organization` |
+| `OrganizationUser`, `Space` | itself → `Organization` |
+| `User`, `Organization` | itself |
+
+An account that is `pastDue` or `expired` is still the answer. Moving on to the next step would silently charge someone else's card.
+
+`GET /api/v1/billingAccount/resolve?resourceModel=&resourceId=` returns the answer to anyone who can `read` the record, and a uniform `403` when the record is missing or unreadable. A caller who cannot read the account gets its `status`, `source` and `resolvedFromModel`, with `billingAccount: null`.
+
+## Settings
+
+All are in the `billing` branch of the setting trees and off by default.
+
+| Setting | On | Effect |
+|---|---|---|
+| `allowSpaceBilling` | `Organization` | its spaces may hold accounts |
+| `allowOrganizationUserBilling` | `Organization` | its members may hold accounts |
+| `allowSpaceUserBilling` | `Space` and `OrganizationUser` | a space member may hold accounts, when both are on and the organization allows either of the two above |
+| `shareAccountsWithMembers` | `Organization`, `Space` | its accounts are shared with members unless an account says otherwise |
+
+When an owner is not allowed, its accounts are skipped in the walk above. The `reconcileBillingGovernance` job also deletes the `BillingResource` rows that point at them.
+
+## Who sees and uses an account
+
+- `Organization` and `Space` accounts are visible to whoever manages the owner. Members can use one when it is shared: its own `sharing` (`on` or `off`), or the owner's setting when that is `inherit`. `isShared` stores the result, so permission checks and list queries read one column. An `Entitlement` can share a single private account.
+- `User`, `OrganizationUser` and `SpaceUser` accounts belong to that person alone. Organization and space owners cannot read or delete them. Removing the member deletes them.
+- Redacting a user clears `name` and `billingEmail` on every account they own, deleted ones included. Polar still holds both. Its customer deletion accepts `anonymize=true`, which `FIN-001` tracks.
+
+## UI (`packages/ui/src/components/billing/`)
+
+- `BillingAccountsSection` lists, adds and manages the accounts of the current tenant, or of the signed-in member within it.
+- `ResourceBillingAccountSelector` shows which account pays for one resource and assigns another.
+
+No page mounts either yet.

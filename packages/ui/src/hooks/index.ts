@@ -64,6 +64,7 @@ export {
   type OrganizationContactsStream,
   useOrganizationContactsStream,
 } from './useOrganizationContactsStream';
+export { type OwnerBillingAccount, useOwnerBillingAccounts } from './useOwnerBillingAccounts';
 export {
   type OwnerIntegrationFamily,
   useOwnerIntegrationFamilies,

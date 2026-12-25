@@ -11,7 +11,7 @@ export const allowSpaceBilling = {
   description: 'Allow spaces in this organization to create and use their own billing accounts.',
 } as const;
 
-export const allowOrgUserBilling = {
+export const allowOrganizationUserBilling = {
   valueType: 'boolean',
   defaultValue: false,
   label: 'Allow Member Billing',

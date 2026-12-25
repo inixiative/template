@@ -12,10 +12,8 @@ import {
   artifactPlacementResourcePermission,
   artifactResourcePermission,
 } from '@template/permissions/rebac/artifactResourcePermission';
-import {
-  billingAccountResourcePermission,
-  billingResourceResourcePermission,
-} from '@template/permissions/rebac/billingPermissions';
+import { billingAccountResourcePermission } from '@template/permissions/rebac/billingAccountResourcePermission';
+import { billingResourceResourcePermission } from '@template/permissions/rebac/billingResourceResourcePermission';
 import { inquiryResourcePermission } from '@template/permissions/rebac/inquiryResourcePermission';
 import {
   actorIsAuthenticated,

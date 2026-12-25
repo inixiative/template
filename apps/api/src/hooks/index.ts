@@ -1,7 +1,9 @@
 import { registerAttributeValidationHook } from '@template/db';
 import { registerArtifactTreeHook } from '#/hooks/artifactTree/hook';
 import { registerAuditLogHook } from '#/hooks/auditLog/hook';
-import { registerBillingAccountLifecycleHook } from '#/hooks/billingAccountLifecycle/hook';
+import { registerBillingAccountCancellationHook } from '#/hooks/billingAccountCancellation/hook';
+import { registerBillingAccountSharingHook } from '#/hooks/billingAccountSharing/hook';
+import { registerBillingGovernanceHook } from '#/hooks/billingGovernance/hook';
 import { registerBillingResourceOwnerHook } from '#/hooks/billingResourceOwner/hook';
 import { registerClearCacheHook } from '#/hooks/cache/hook';
 import { registerContactRulesHook } from '#/hooks/contactRules/hook';
@@ -46,7 +48,9 @@ export const registerHooks = () => {
   registerAttributeValidationHook();
   registerFileVersionNumberHook();
   registerAuditLogHook();
-  registerBillingAccountLifecycleHook();
+  registerBillingAccountCancellationHook();
+  registerBillingAccountSharingHook();
+  registerBillingGovernanceHook();
   registerBillingResourceOwnerHook();
   registerEmailVersioningHook();
   registerEmailTemplateSlugReservationHook();

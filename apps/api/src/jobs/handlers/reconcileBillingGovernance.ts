@@ -7,7 +7,7 @@
 import { db } from '@template/db';
 import { BillingAccountOwnerModel } from '@template/db/generated/client/enums';
 import type { JobHandler } from '#/jobs/types';
-import { isBillingOwnerAllowed } from '#/modules/billingAccount/services/billingGovernance';
+import { isBillingOwnerAllowed } from '#/modules/billingAccount/services/isBillingOwnerAllowed';
 
 export type ReconcileBillingGovernancePayload = {
   organizationId: string;

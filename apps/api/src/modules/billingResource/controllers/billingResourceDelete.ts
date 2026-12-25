@@ -11,9 +11,9 @@ export const billingResourceDeleteController = makeController(
   billingResourceDeleteRoute,
   async (c, respond) => {
     const db = c.get('db');
-    const resource = contextResource<'billingResource'>(c);
+    const { id } = contextResource<'billingResource'>(c);
     await db.billingResource.update({
-      where: { id: resource.id },
+      where: { id },
       data: { deletedAt: new Date() },
     });
     return respond.noContent();

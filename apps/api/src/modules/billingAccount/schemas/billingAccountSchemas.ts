@@ -6,86 +6,54 @@
  */
 import { z } from '@hono/zod-openapi';
 import { BillingAccountScalarSchema } from '@template/db';
-import type { BillingAccount } from '@template/db/generated/client/client';
-import { BillingAccountSharing, BillingProvider } from '@template/db/generated/client/enums';
-import { omit } from 'es-toolkit';
-
-export const BILLING_ACCOUNT_IMMUTABLE_FIELDS = [
-  'id',
-  'createdAt',
-  'updatedAt',
-  'deletedAt',
-  'ownerModel',
-  'userId',
-  'organizationId',
-  'spaceId',
-  'isShared',
-  'status',
-  'provider',
-  'externalCustomerId',
-  'externalSubscriptionId',
-  'currentPeriodStart',
-  'currentPeriodEnd',
-  'cancelAtPeriodEnd',
-  'paymentMethodType',
-  'paymentMethodBrand',
-  'paymentMethodLast4',
-  'paymentMethodExpMonth',
-  'paymentMethodExpYear',
-  'lastSyncedAt',
-] as const;
+import { BillingAccountSharing, BillingAccountStatus } from '@template/db/generated/client/enums';
+import { uuidV7Schema } from '@template/shared/utils';
+import { BILLABLE_MODELS } from '#/modules/billingAccount/lib/billableModels';
 
 export const billingAccountReadResponseSchema = BillingAccountScalarSchema.omit({
   externalCustomerId: true,
   externalSubscriptionId: true,
-});
-
-export const toBillingAccountResponse = (account: BillingAccount) =>
-  omit(account, ['externalCustomerId', 'externalSubscriptionId']);
+}).strip();
 
 export const billingAccountCreateBodySchema = z.object({
   name: z.string().trim().min(1).max(120),
   billingEmail: z.email().max(320),
   isDefault: z.boolean().optional(),
   sharing: z.enum(BillingAccountSharing).optional(),
-  provider: z.enum(BillingProvider).optional(),
 });
 
-export const billingAccountUpdateBodySchema = z.object({
-  name: z.string().trim().min(1).max(120).optional(),
-  billingEmail: z.email().max(320).optional(),
-  isDefault: z.boolean().optional(),
-  sharing: z.enum(BillingAccountSharing).optional(),
-});
+export const billingAccountUpdateBodySchema = billingAccountCreateBodySchema.partial();
 
 const httpUrlSchema = z.url({ protocol: /^https?$/ });
 
-export const billingAccountSetupSessionBodySchema = z.object({
+export const billingAccountCreateSetupSessionBodySchema = z.object({
   successUrl: httpUrlSchema,
   returnUrl: httpUrlSchema,
-  mode: z.enum(['payAsYouGo', 'subscription']).default('payAsYouGo'),
-  planKey: z.string().min(1).max(120).optional(),
 });
 
-export const billingAccountSetupSessionResponseSchema = z.object({
+export const billingAccountCreateSetupSessionResponseSchema = z.object({
   url: z.url(),
   externalSessionId: z.string(),
   expiresAt: z.date().nullable(),
 });
 
-export const billingAccountPortalSessionBodySchema = z.object({
+export const billingAccountCreatePortalSessionBodySchema = z.object({
   returnUrl: httpUrlSchema,
 });
 
-export const billingAccountPortalSessionResponseSchema = z.object({
+export const billingAccountCreatePortalSessionResponseSchema = z.object({
   url: z.url(),
 });
 
-export const billingAccountInfoResponseSchema = z.object({
-  defaultProvider: z.enum(BillingProvider),
-  capabilities: z.object({
-    requiresUniqueEmail: z.boolean(),
-    supportsPreAuthPortal: z.boolean(),
-    supportsMeteredUsage: z.boolean(),
-  }),
+export const billingAccountResolveQuerySchema = z.object({
+  resourceModel: z.enum(BILLABLE_MODELS),
+  resourceId: uuidV7Schema,
+});
+
+export const billingAccountResolveResponseSchema = z.object({
+  status: z.enum(BillingAccountStatus).nullable(),
+  source: z.enum(['billingResource', 'ownerDefault']).nullable(),
+  resolvedFromModel: z.enum(BILLABLE_MODELS).nullable(),
+  billingResourceId: uuidV7Schema.nullable(),
+  billingAccount: billingAccountReadResponseSchema.nullable(),
 });

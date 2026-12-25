@@ -2,50 +2,37 @@
  * @atlas
  * @kind service
  * @partOf feature:billing
- * @uses infrastructure:prisma, mutex, primitive:errors
+ * @uses infrastructure:prisma, primitive:errors
  */
 import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
-import { BillingAccountStatus } from '@template/db/generated/client/enums';
 import { makeError } from '#/lib/errors';
-import { withOwnerLock } from '#/lib/locks/withOwnerLock';
-import { ownerLockKeyForBillingAccount } from '#/modules/billingAccount/services/billingGovernance';
-import { ownerWhereForBillingAccount } from '#/modules/billingAccount/services/createBillingAccount';
+import { billingOwnerWhere } from '#/modules/billingAccount/lib/billingOwnerWhere';
+import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOwnerLock';
 
-export const deleteBillingAccountRecord = async (account: BillingAccount): Promise<void> => {
-  const lockKey = ownerLockKeyForBillingAccount(account);
-  const ownerWhere = ownerWhereForBillingAccount(account);
-
-  await withOwnerLock(lockKey, 'billing', () =>
+export const deleteBillingAccount = (billingAccount: BillingAccount): Promise<BillingAccount> =>
+  withBillingOwnerLock(billingAccount, () =>
     db.txn(async () => {
       const [current] = await db.findForUpdate<BillingAccount>('BillingAccount', {
-        id: account.id,
+        id: billingAccount.id,
       });
-      if (!current || current.deletedAt !== null) {
-        throw makeError({ status: 404, message: 'Billing account not found' });
-      }
+      if (!current) throw makeError({ status: 404, message: 'Billing account not found' });
 
-      if (current.isDefault) {
-        const siblingCount = await db.billingAccount.count({
-          where: { ...ownerWhere, id: { not: current.id } },
+      const sibling =
+        current.isDefault &&
+        (await db.billingAccount.findFirst({
+          where: { ...billingOwnerWhere(current), id: { not: current.id } },
+        }));
+      if (sibling)
+        throw makeError({
+          status: 422,
+          message:
+            'Cannot delete the default billing account while other accounts exist; promote another default first',
         });
-        if (siblingCount > 0) {
-          throw makeError({
-            status: 422,
-            message:
-              'Cannot delete the default billing account while other accounts exist; promote another default first',
-          });
-        }
-      }
 
-      await db.billingAccount.update({
+      return db.billingAccount.update({
         where: { id: current.id },
-        data: {
-          deletedAt: new Date(),
-          isDefault: false,
-          status: BillingAccountStatus.canceled,
-        },
+        data: { deletedAt: new Date() },
       });
     }),
   );
-};

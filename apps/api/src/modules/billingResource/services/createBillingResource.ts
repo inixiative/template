@@ -2,92 +2,39 @@
  * @atlas
  * @kind service
  * @partOf feature:billing
- * @uses infrastructure:prisma, primitive:authz, mutex, primitive:errors
+ * @uses infrastructure:prisma, primitive:authz, primitive:errors
  */
-import { db, type HydratedRecord, hydrate } from '@template/db';
+import { db, polymorphicKeyColumns } from '@template/db';
 import type { BillingAccount, BillingResource } from '@template/db/generated/client/client';
-import type { BillingResourceTargetModel } from '@template/db/generated/client/enums';
-import { polymorphicAxis } from '@template/db/registries/falsePolymorphism';
-import { check } from '@template/permissions/rebac';
-import type { Context } from 'hono';
+import type { Permix } from '@template/permissions/client';
+import { pick } from 'es-toolkit';
 import { makeError } from '#/lib/errors';
-import { withOwnerLock } from '#/lib/locks/withOwnerLock';
-import type { AppEnv } from '#/types/appEnv';
+import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
+import type { BillingResourceCreateInput } from '#/modules/billingResource/schemas/billingResourceSchemas';
 
-export type CreateBillingResourceInput = {
-  billingAccountId: string;
-  resourceModel: BillingResourceTargetModel;
-  resourceOrganizationId?: string;
-  resourceSpaceId?: string;
-  resourceUserId?: string;
-  resourceProjectId?: string;
-  resourceProjectIntegrationId?: string;
-  replaceExisting?: boolean;
-};
+/** Assigns a billing account to a resource, in place of the one it has. */
+export const createBillingResource = (
+  permix: Permix,
+  { billingAccountId, resourceModel, ...input }: BillingResourceCreateInput,
+): Promise<BillingResource> =>
+  db.txn(async () => {
+    const [billingAccount] = await db.findForUpdate<BillingAccount>('BillingAccount', {
+      id: billingAccountId,
+    });
+    if (!billingAccount) throw makeError({ status: 404, message: 'Billing account not found' });
 
-const targetWhereFromInput = (input: CreateBillingResourceInput): Record<string, string> => {
-  const fkColumns =
-    polymorphicAxis('BillingResource', 'resourceModel').fkMap[input.resourceModel] ?? [];
-  const where: Record<string, string> = { resourceModel: input.resourceModel };
-  for (const column of fkColumns) {
-    const value = (input as Record<string, unknown>)[column];
-    if (typeof value !== 'string' || !value) {
-      throw makeError({
-        status: 422,
-        message: `${input.resourceModel} target requires ${column}`,
+    const columns = polymorphicKeyColumns('BillingResource', 'resourceModel', resourceModel);
+    const resource = { resourceModel, ...pick(input, columns as (keyof typeof input)[]) };
+    const [current] = await db.findForUpdate<BillingResource>('BillingResource', resource, {
+      upserting: true,
+    });
+    if (current) {
+      await validateRecordPermission(permix, 'billingResource', current, 'delete');
+      await db.billingResource.update({
+        where: { id: current.id },
+        data: { deletedAt: new Date() },
       });
     }
-    where[column] = value;
-  }
-  return where;
-};
 
-export const createBillingResourceRecord = async (
-  c: Context<AppEnv>,
-  input: CreateBillingResourceInput,
-): Promise<BillingResource> => {
-  const targetWhere = targetWhereFromInput(input);
-  const permix = c.get('permix');
-  const lockId = Object.values(targetWhere).join(':');
-  return withOwnerLock({ ownerModel: 'BillingResource', ownerId: lockId }, 'billing', () =>
-    db.txn(async () => {
-      const [account] = await db.findForUpdate<BillingAccount>('BillingAccount', {
-        id: input.billingAccountId,
-      });
-      if (!account || account.deletedAt !== null) {
-        throw makeError({ status: 404, message: 'Billing account not found' });
-      }
-
-      if (input.replaceExisting !== false) {
-        const existing = await db.billingResource.findFirst({
-          where: { ...targetWhere },
-        });
-        if (existing) {
-          const hydratedExisting = await hydrate(
-            'billingResource',
-            existing as unknown as HydratedRecord,
-          );
-          if (!check(permix, 'billingResource', hydratedExisting, 'delete')) {
-            throw makeError({ status: 403, message: 'Access denied' });
-          }
-          await db.billingResource.update({
-            where: { id: existing.id },
-            data: { deletedAt: new Date() },
-          });
-        }
-      }
-
-      return db.billingResource.create({
-        data: {
-          billingAccountId: input.billingAccountId,
-          resourceModel: input.resourceModel,
-          resourceOrganizationId: targetWhere.resourceOrganizationId ?? null,
-          resourceSpaceId: targetWhere.resourceSpaceId ?? null,
-          resourceUserId: targetWhere.resourceUserId ?? null,
-          resourceProjectId: targetWhere.resourceProjectId ?? null,
-          resourceProjectIntegrationId: targetWhere.resourceProjectIntegrationId ?? null,
-        },
-      });
-    }),
-  );
-};
+    return db.billingResource.create({ data: { billingAccountId, ...resource } });
+  });

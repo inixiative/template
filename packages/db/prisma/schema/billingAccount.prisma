@@ -39,8 +39,7 @@ model BillingAccount {
   lastSyncedAt          DateTime?
 
   billingResources   BillingResource[]
-  webhookEvents      BillingWebhookEvent[]
-  auditLogsAsSubject AuditLog[]            @relation("AuditLogSubjectBillingAccount")
+  auditLogsAsSubject AuditLog[]        @relation("AuditLogSubjectBillingAccount")
 
   // ==========================================================================
   // TEMPLATE ABOVE — Add app-specific fields, relations, indexes below

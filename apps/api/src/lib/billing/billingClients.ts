@@ -18,7 +18,7 @@ const polarClient = createPolarBillingClient({
     : process.env.POLAR_API_KEY,
   webhookSecret: process.env.POLAR_WEBHOOK_SECRET,
   sandbox: isSandbox,
-  payAsYouGoProductId: process.env.POLAR_PAYG_PRODUCT_ID,
+  payAsYouGoProductId: process.env.POLAR_PAY_AS_YOU_GO_PRODUCT_ID,
 });
 
 export const billingRegistry = makeAdapterRegistry<BillingClient>();

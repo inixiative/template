@@ -176,7 +176,6 @@ describe('OpenAPI security', () => {
         .sort(),
     ).toEqual([
       'authProviderReadMany',
-      'billingAccountInfo',
       'contactInfo',
       'emailTemplateInfo',
       'inquiryInfo',

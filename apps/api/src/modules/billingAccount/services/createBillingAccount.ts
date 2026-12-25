@@ -2,85 +2,53 @@
  * @atlas
  * @kind service
  * @partOf feature:billing
- * @uses infrastructure:prisma, infrastructure:billing, mutex, primitive:errors
+ * @uses infrastructure:prisma, infrastructure:billing
  */
 import { db } from '@template/db';
 import type { BillingAccount } from '@template/db/generated/client/client';
-import {
-  type BillingAccountOwnerModel,
-  BillingAccountSharing,
-  type BillingProvider,
-} from '@template/db/generated/client/enums';
-import { polymorphicAxis } from '@template/db/registries/falsePolymorphism';
+import type { BillingAccountSharing } from '@template/db/generated/client/enums';
+import { normalizeEmail } from '@template/shared/utils/normalizeEmail';
 import { defaultBillingClient } from '#/lib/billing';
-import { withOwnerLock } from '#/lib/locks/withOwnerLock';
 import {
-  assertBillingOwnerAllowed,
-  type BillingOwnerRef,
-  ownerLockKeyForBillingAccount,
-} from '#/modules/billingAccount/services/billingGovernance';
+  type BillingOwner,
+  billingOwnerWhere,
+} from '#/modules/billingAccount/lib/billingOwnerWhere';
+import { withBillingOwnerLock } from '#/modules/billingAccount/lib/withBillingOwnerLock';
+import { validateBillingOwnerAllowed } from '#/modules/billingAccount/validations/validateBillingOwnerAllowed';
 
 export type CreateBillingAccountInput = {
-  owner: BillingOwnerRef;
   name: string;
   billingEmail: string;
   isDefault?: boolean;
   sharing?: BillingAccountSharing;
-  provider?: BillingProvider;
 };
 
-export const ownerWhereForBillingAccount = (
-  owner: BillingOwnerRef,
-): {
-  ownerModel: BillingAccountOwnerModel;
-  userId?: string;
-  organizationId?: string;
-  spaceId?: string;
-} => {
-  const fkColumns = polymorphicAxis('BillingAccount', 'ownerModel').fkMap[owner.ownerModel] ?? [];
-  const where: Record<string, string> = { ownerModel: owner.ownerModel };
-  for (const column of fkColumns) {
-    const value = (owner as Record<string, unknown>)[column];
-    if (typeof value === 'string' && value) where[column] = value;
-  }
-  return where as {
-    ownerModel: BillingAccountOwnerModel;
-    userId?: string;
-    organizationId?: string;
-    spaceId?: string;
-  };
-};
-
-export const createBillingAccountRecord = async (
+export const createBillingAccount = async (
+  owner: BillingOwner,
   input: CreateBillingAccountInput,
 ): Promise<BillingAccount> => {
-  await assertBillingOwnerAllowed(input.owner);
+  await validateBillingOwnerAllowed(owner);
+  const ownerWhere = billingOwnerWhere(owner);
 
-  const lockKey = ownerLockKeyForBillingAccount(input.owner);
-  const ownerWhere = ownerWhereForBillingAccount(input.owner);
-
-  return withOwnerLock(lockKey, 'billing', () =>
+  return withBillingOwnerLock(owner, () =>
     db.txn(async () => {
-      const existingCount = await db.billingAccount.count({
-        where: { ...ownerWhere },
+      const currentDefault = await db.billingAccount.findFirst({
+        where: { ...ownerWhere, isDefault: true },
       });
-      const shouldBeDefault = existingCount === 0 || input.isDefault === true;
-
-      if (shouldBeDefault && existingCount > 0) {
-        await db.billingAccount.updateManyAndReturn({
-          where: { ...ownerWhere, isDefault: true },
+      const isDefault = !currentDefault || input.isDefault === true;
+      if (currentDefault && isDefault)
+        await db.billingAccount.update({
+          where: { id: currentDefault.id },
           data: { isDefault: false },
         });
-      }
 
       return db.billingAccount.create({
         data: {
+          ...input,
           ...ownerWhere,
-          name: input.name,
-          billingEmail: input.billingEmail.trim().toLowerCase(),
-          isDefault: shouldBeDefault,
-          sharing: input.sharing ?? BillingAccountSharing.inherit,
-          provider: input.provider ?? defaultBillingClient.provider,
+          billingEmail: normalizeEmail(input.billingEmail),
+          isDefault,
+          provider: defaultBillingClient.provider,
         },
       });
     }),

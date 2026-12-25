@@ -6,7 +6,6 @@
  */
 import { createRoute } from '#/lib/routeTemplates';
 import {
-  BILLING_ACCOUNT_IMMUTABLE_FIELDS,
   billingAccountCreateBodySchema,
   billingAccountReadResponseSchema,
 } from '#/modules/billingAccount/schemas/billingAccountSchemas';
@@ -18,5 +17,4 @@ export const spaceUserCreateBillingAccountRoute = createRoute({
   submodelPermission: 'create',
   bodySchema: billingAccountCreateBodySchema,
   responseSchema: billingAccountReadResponseSchema,
-  sanitizeKeys: BILLING_ACCOUNT_IMMUTABLE_FIELDS,
 });

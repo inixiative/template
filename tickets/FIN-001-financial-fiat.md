@@ -3,26 +3,29 @@
 **Status**: 🚧 In Progress ([PR #329](https://github.com/inixiative/template/pull/329))
 **Priority**: High
 **Created**: 2026-02-06
-**Updated**: 2026-12-24
+**Updated**: 2026-12-25
 
 ---
 
 ## Overview
 
-Pure fiat billing foundation in `template` (backported to `kingdom`): payment accounts, provider-agnostic adapter (`BillingClient`, Polar.sh first), granular resource-to-account bindings (`BillingResource`), governance & sharing `Setting`s, retry-safe inbound webhooks, and metered usage ingestion.
+Fiat billing in `template`: payment accounts, a provider adapter (Polar first), assigning an account to a resource, the settings that decide who may hold accounts, and metered usage. How it works: [docs/claude/BILLING.md](../docs/claude/BILLING.md).
 
-**Explicitly out of scope:** feature gating (waits for `FEAT-003` feature flags targeting billing state via segments), custom card forms, custom invoice PDFs, and delegated multi-seller Connect billing.
+**Out of scope:** feature gating (waits for `FEAT-003`), custom card forms, custom invoice PDFs, and billing on behalf of other sellers.
 
-## Settled Design Decisions
+## Decisions
 
-- **Generic adapter (`apps/api/src/lib/billing/`):** `BillingClient` behind `makeAdapterRegistry` (dispatch existing accounts/webhooks by `account.provider`) + `resolveAdapterForEnvironment` (pick default provider for new accounts).
-- **Polar.sh first adapter (`client/polar.ts`):** Merchant of Record, verified live against `sandbox-api.polar.sh`:
-  - Uses Polar `type: 'team'` customers (`owner: { email, name, external_id: '<accountId>:owner' }`), allowing multiple `BillingAccount`s to share one `billingEmail` without duplicate-email errors.
-  - Uses `$0` metered-only product checkout (`is_payment_setup_required: true`) for one-time card capture and `POST /v1/customer-sessions/` (`external_customer_id` + `external_member_id`) for zero-login Customer Portal access.
-  - Uses Standard Webhooks HMAC-SHA256 verification and `POST /v1/events/ingest` with `external_id` idempotency.
-- **5-owner `BillingAccount`:** Owned by `User | OrganizationUser | Organization | Space | SpaceUser`, N accounts per owner, exactly one `isDefault: true` while ≥ 1 live account exists. Deleting the very last account is allowed (soft-deleted + async `cancelBillingAccount` job + `billingAccount.statusChanged` event). All enums are camelCase (`incomplete | active | pastDue | expired | canceled`; `inherit | off | on`).
-- **Unified `BillingResource`:** Binds a `BillingAccount` to `Space | OrganizationUser | SpaceUser | Project | ProjectIntegration` (`resource*`-prefixed columns) with strict owner containment (no cross-org or `User → Organization` bindings).
-- **Visibility & sharing:** Accounts are private by default (`sharing: inherit | off | on` + owner `billing.shareAccountsWithMembers` setting synced into `isShared` for ReBAC/Prisma/UI). Private accounts can still be granted selectively via `Entitlement` (`operate`).
-- **Fixed resolution walk:** `ProjectIntegration → Project → SpaceUser → OrganizationUser → Space → Organization` (and `User` path), gated by 4 governance `Setting` edges (`billing.allowSpaceBilling`, `billing.allowOrgUserBilling`, `billing.allowSpaceUserBilling` on `Space` + `OrganizationUser`).
+- **The provider sits behind an adapter.** Accounts keep the provider they were created with, so a second provider can be added without moving existing customers.
+- **Polar first.** It is the merchant of record, so it handles sales tax and invoices. Its hosted checkout and portal cover card entry.
+- **All five owner models can hold accounts.** Personal, member, space and organization cards are all real cases, and one card per owner is too few.
+- **The owner always has a default account while it has any.** Otherwise a resource could have accounts above it and still nobody to charge.
+- **A resource that has an account assigned never falls back to another one**, even when that account is past due. Falling back would charge a card its owner did not choose.
+- **Accounts are private until shared.** Seeing a card and being able to charge it are both sensitive.
+- **Webhooks trigger a fetch and carry no state.** Fetching the current state makes duplicate, late and out-of-order webhooks harmless, so nothing has to record which ones were handled.
 
-See [docs/claude/BILLING.md](../docs/claude/BILLING.md) for the live implementation reference.
+## Remaining
+
+- [ ] Mount `BillingAccountsSection` and `ResourceBillingAccountSelector` on pages.
+- [ ] Run setup, portal, webhook, usage and cancellation against Polar's sandbox with a real product. The adapter was checked against Polar's source and with canned replies, not end to end.
+- [ ] Erase a redacted person at Polar. Redaction clears our copy of the name and email; Polar keeps its own. Its `DELETE /v1/customers/{id}` accepts `anonymize=true`.
+- [ ] Send usage. `ingestUsageEvents` exists and nothing calls it yet.

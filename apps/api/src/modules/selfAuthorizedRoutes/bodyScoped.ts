@@ -13,9 +13,9 @@ export const bodyScopedRoutes = {
   artifactCreateArtifactPlacement:
     '`createArtifactPlacement` checks `create` at the container or owner the body names.',
 
-  // billingResource
-  billingResourceResolve:
-    'The controller checks `read` on the target the query names, which is any of seven models.',
+  // billingAccount
+  billingAccountResolve:
+    'The controller checks `read` on the record the query names, which is any of seven models.',
 
   // integration
   integrationUpdateManySettings:

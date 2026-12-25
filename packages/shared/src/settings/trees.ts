@@ -5,7 +5,7 @@
  * @uses none
  */
 import {
-  allowOrgUserBilling,
+  allowOrganizationUserBilling,
   allowSpaceBilling,
   allowSpaceUserBilling,
   shareAccountsWithMembers,
@@ -26,7 +26,7 @@ export const SETTING_TREES = {
     billing: {
       __label: 'Billing',
       allowSpaceBilling,
-      allowOrgUserBilling,
+      allowOrganizationUserBilling,
       shareAccountsWithMembers,
     },
   },

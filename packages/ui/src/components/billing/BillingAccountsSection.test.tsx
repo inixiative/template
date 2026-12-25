@@ -1,214 +1,238 @@
 /**
  * @atlas
  * @kind test
- * @partOf feature:billing
- * @uses primitive:ui
+ * @partOf feature:billing, primitive:ui
+ * @uses primitive:sdk, primitive:testFactories
  */
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  BillingAccountOwnerModel,
-  BillingAccountSharing,
-  BillingAccountStatus,
-  BillingProvider,
-} from '@template/db/generated/client/enums';
-import { buildBillingAccount, buildOrganization, buildProject } from '@template/db/test';
-import * as sdk from '@template/sdk';
-import { BillingAccountsSection, BillingResourceSelector } from '@template/ui/components/billing';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, spyOn, test } from 'bun:test';
+import type {
+  BillingAccountCreatePortalSessionResponse,
+  BillingAccountCreateSetupSessionResponse,
+  BillingAccountUpdateData,
+  BillingAccountUpdateResponse,
+  OrganizationReadManyBillingAccountsResponse,
+  OrganizationUserCreateBillingAccountResponse,
+} from '@template/sdk';
+import { BillingAccountsSection } from '@template/ui/components/billing';
+import type { OwnerBillingAccount } from '@template/ui/hooks/useOwnerBillingAccounts';
+import { useAppStore } from '@template/ui/store';
+import type { AuthenticatedContext } from '@template/ui/store/types/tenant';
+import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { buildBillingAccountRecord } from '@template/ui/test/buildBillingAccountRecord';
+import { jsonResponse } from '@template/ui/test/jsonResponse';
+import { paginatedBody } from '@template/ui/test/paginatedBody';
+import { withPage } from '@template/ui/test/withPage';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
-const serializeAccount = async (overrides: Parameters<typeof buildBillingAccount>[0]) => {
-  const { entity } = await buildBillingAccount(overrides);
-  const serialized = JSON.parse(JSON.stringify(entity));
-  const { externalCustomerId: _ec, externalSubscriptionId: _es, ...publicFields } = serialized;
-  return publicFields as sdk.BillingAccountReadResponse['data'];
+const returnUrl = 'https://app.example.com/billing';
+
+const Section = ({ ownedByMyMembership = false }: { ownedByMyMembership?: boolean }) => {
+  const context = useAppStore((state) => state.tenant.context) as AuthenticatedContext;
+  return (
+    <BillingAccountsSection
+      context={context}
+      ownership={{ ownedByMyMembership }}
+      returnUrl={returnUrl}
+    />
+  );
 };
 
-describe('BillingAccountsSection & BillingResourceSelector', () => {
-  const spies: Array<{ mockRestore: () => void }> = [];
+const makeListHandler = (rows: OwnerBillingAccount[]) => () =>
+  jsonResponse<OrganizationReadManyBillingAccountsResponse>(
+    paginatedBody(rows, { pageSize: 1000 }),
+  );
 
-  afterEach(() => {
-    while (spies.length) spies.pop()?.mockRestore();
-    cleanup();
-  });
+const rowOf = async (name: string) => {
+  const row = (await screen.findByText(name)).closest('li');
+  if (!row) throw new Error(`${name} has no row`);
+  return within(row);
+};
 
-  it('renders organization accounts with default/shared badges and wires set-default, sharing, and delete', async () => {
-    const { entity: org } = await buildOrganization();
-    const defaultAccount = await serializeAccount({
-      ownerModel: BillingAccountOwnerModel.Organization,
-      organizationId: org.id,
-      name: 'Primary Corp Card',
-      billingEmail: 'ap@acme.com',
-      provider: BillingProvider.polar,
-      status: BillingAccountStatus.active,
+test('an organization owner changes the default, sharing and deletes an account', async () => {
+  const actor = await buildActorInOrganization();
+  const { organizationId } = actor;
+  const owner = { ownerModel: 'Organization', organizationId } as const;
+  const rows = [
+    await buildBillingAccountRecord({
+      ...owner,
+      name: 'Company card',
+      billingEmail: 'billing@acme.test',
+      status: 'active',
       isDefault: true,
-      sharing: BillingAccountSharing.on,
+      sharing: 'on',
       isShared: true,
       paymentMethodBrand: 'visa',
       paymentMethodLast4: '4242',
-    });
-    const backupAccount = await serializeAccount({
-      ownerModel: BillingAccountOwnerModel.Organization,
-      organizationId: org.id,
-      name: 'Backup Card',
-      billingEmail: 'finance@acme.com',
-      provider: BillingProvider.polar,
-      status: BillingAccountStatus.incomplete,
+    }),
+    await buildBillingAccountRecord({
+      ...owner,
+      name: 'Backup card',
+      status: 'active',
       isDefault: false,
-      sharing: BillingAccountSharing.inherit,
+      sharing: 'inherit',
       isShared: false,
-    });
+    }),
+  ];
+  const [, backup] = rows;
+  const updates: BillingAccountUpdateData['body'][] = [];
 
-    spies.push(
-      spyOn(sdk, 'organizationReadManyBillingAccounts').mockResolvedValue({
-        data: { data: [defaultAccount, backupAccount] },
-      } as never),
-    );
-    const updateSpy = spyOn(sdk, 'billingAccountUpdate').mockResolvedValue({
-      data: { data: backupAccount },
-    } as never);
-    spies.push(updateSpy);
-    const deleteSpy = spyOn(sdk, 'billingAccountDelete').mockResolvedValue({
-      data: undefined,
-    } as never);
-    spies.push(deleteSpy);
+  await withPage(
+    <Section />,
+    {
+      actor,
+      path: `/billing?org=${organizationId}`,
+      routes: {
+        [`GET /api/v1/organization/${organizationId}/billingAccounts`]: makeListHandler(rows),
+        [`PATCH /api/v1/billingAccount/${backup.id}`]: async (request) => {
+          const body = (await request.json()) as BillingAccountUpdateData['body'];
+          updates.push(body);
+          Object.assign(backup, body);
+          return jsonResponse<BillingAccountUpdateResponse>({ data: backup });
+        },
+        [`DELETE /api/v1/billingAccount/${backup.id}`]: () => {
+          rows.pop();
+          return new Response(null, { status: 204 });
+        },
+      },
+    },
+    async () => {
+      const company = await rowOf('Company card');
+      company.getByText('Default');
+      company.getByText('Shared');
+      company.getByText('billing@acme.test · visa •••• 4242');
+      expect(company.queryByRole('button', { name: 'Make default' })).toBeNull();
 
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <BillingAccountsSection
-          scope={{ ownerModel: 'Organization', id: org.id }}
-          returnUrl="https://app.example.com/billing"
-          canManage
-        />
-      </QueryClientProvider>,
-    );
+      const backupRow = await rowOf('Backup card');
+      fireEvent.change(backupRow.getByLabelText('Sharing for Backup card'), {
+        target: { value: 'on' },
+      });
+      await waitFor(() => expect(updates).toEqual([{ sharing: 'on' }]));
 
-    await waitFor(() => {
-      expect(screen.getByText('Primary Corp Card')).toBeTruthy();
-    });
+      const makeDefault = backupRow.getByRole('button', { name: 'Make default' });
+      await waitFor(() => expect(makeDefault.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(makeDefault);
+      await waitFor(() => expect(updates).toEqual([{ sharing: 'on' }, { isDefault: true }]));
 
-    expect(screen.getByText('Backup Card')).toBeTruthy();
-    expect(screen.getByText('Default')).toBeTruthy();
-    expect(screen.getByText('Shared')).toBeTruthy();
-    expect(screen.getByText(/visa •••• 4242/)).toBeTruthy();
+      const remove = backupRow.getByRole('button', { name: 'Delete Backup card' });
+      await waitFor(() => expect(remove.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(remove);
+      await waitFor(() => expect(screen.queryByText('Backup card')).toBeNull());
+    },
+  );
+});
 
-    fireEvent.click(screen.getByRole('button', { name: 'Set Default' }));
-    await waitFor(() => {
-      expect(updateSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          path: { id: backupAccount.id },
-          body: { isDefault: true },
-        }),
-      );
-    });
-
-    const sharingSelect = screen.getByLabelText('Sharing for Backup Card') as HTMLSelectElement;
-    fireEvent.change(sharingSelect, { target: { value: 'on' } });
-    await waitFor(() => {
-      expect(updateSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          path: { id: backupAccount.id },
-          body: { sharing: 'on' },
-        }),
-      );
-    });
-
-    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
-    const targetDelete = deleteButtons[1];
-    if (!targetDelete) throw new Error('expected Delete button for backup account');
-    fireEvent.click(targetDelete);
-    await waitFor(() => {
-      expect(deleteSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ path: { id: backupAccount.id } }),
-      );
-    });
+test.each([
+  { status: 'incomplete', button: 'Add payment method', session: 'createSetupSession' },
+  { status: 'canceled', button: 'Add payment method', session: 'createSetupSession' },
+  { status: 'pastDue', button: 'Manage billing', session: 'createPortalSession' },
+] as const)('an account that is $status opens $session', async ({ status, button, session }) => {
+  const actor = await buildActorInOrganization();
+  const { organizationId } = actor;
+  const account = await buildBillingAccountRecord({
+    ownerModel: 'Organization',
+    organizationId,
+    status,
   });
-
-  it('resolves project billing, supports removing direct overrides, and submits explicit account assignment', async () => {
-    const { entity: org } = await buildOrganization();
-    const { entity: project } = await buildProject({
-      ownerModel: 'Organization',
-      organizationId: org.id,
-    });
-    const account = await serializeAccount({
-      ownerModel: BillingAccountOwnerModel.Organization,
-      organizationId: org.id,
-      name: 'R&D Card',
-      status: BillingAccountStatus.active,
-      isDefault: false,
-      sharing: BillingAccountSharing.on,
-      isShared: true,
-    });
-
-    spies.push(
-      spyOn(sdk, 'billingResourceResolve').mockResolvedValue({
-        data: {
-          data: {
-            resolved: true,
-            status: 'active',
-            source: 'binding',
-            boundAt: 'Project',
-            billingResourceId: '01950000-0000-7000-8000-000000000099',
-            billingAccount: null,
+  const url = `https://billing.example.com/${session}`;
+  const endpoint = `POST /api/v1/billingAccount/${account.id}`;
+  const assign = spyOn(window.location, 'assign').mockImplementation(() => {});
+  try {
+    await withPage(
+      <Section />,
+      {
+        actor,
+        path: `/billing?org=${organizationId}`,
+        routes: {
+          [`GET /api/v1/organization/${organizationId}/billingAccounts`]: makeListHandler([
+            account,
+          ]),
+          [`${endpoint}/createSetupSession`]: async (request) => {
+            expect(await request.json()).toEqual({ successUrl: returnUrl, returnUrl });
+            return jsonResponse<BillingAccountCreateSetupSessionResponse>({
+              data: { url, externalSessionId: 'checkout', expiresAt: null },
+            });
+          },
+          [`${endpoint}/createPortalSession`]: async (request) => {
+            expect(await request.json()).toEqual({ returnUrl });
+            return jsonResponse<BillingAccountCreatePortalSessionResponse>({ data: { url } });
           },
         },
-      } as never),
+      },
+      async () => {
+        fireEvent.click(await screen.findByRole('button', { name: button }));
+        await waitFor(() => expect(assign).toHaveBeenCalledWith(url));
+      },
     );
-    const createSpy = spyOn(sdk, 'billingResourceCreate').mockResolvedValue({
-      data: { data: {} },
-    } as never);
-    spies.push(createSpy);
-    const deleteSpy = spyOn(sdk, 'billingResourceDelete').mockResolvedValue({
-      data: undefined,
-    } as never);
-    spies.push(deleteSpy);
+  } finally {
+    assign.mockRestore();
+  }
+});
 
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <BillingResourceSelector
-          target={{ resourceModel: 'Project', id: project.id, resourceProjectId: project.id }}
-          availableAccounts={[{ id: account.id, name: account.name, status: account.status }]}
-          canManage
-        />
-      </QueryClientProvider>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('Billed via explicit override (Project)')).toBeTruthy();
-    });
-    expect(screen.getByText('Private billing account')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Override' }));
-    await waitFor(() => {
-      expect(deleteSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          path: { id: '01950000-0000-7000-8000-000000000099' },
-        }),
-      );
-    });
-
-    fireEvent.change(screen.getByLabelText('Select billing account'), {
-      target: { value: account.id },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Assign Account' }));
-
-    await waitFor(() => {
-      expect(createSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          body: expect.objectContaining({
-            billingAccountId: account.id,
-            resourceModel: 'Project',
-            resourceProjectId: project.id,
-            replaceExisting: true,
-          }),
-        }),
-      );
-    });
+test('a viewer reads the shared accounts of an organization without controls', async () => {
+  const actor = await buildActorInOrganization('viewer');
+  const { organizationId } = actor;
+  const account = await buildBillingAccountRecord({
+    ownerModel: 'Organization',
+    organizationId,
+    name: 'Company card',
+    isShared: true,
   });
+  await withPage(
+    <Section />,
+    {
+      actor,
+      path: `/billing?org=${organizationId}`,
+      routes: {
+        [`GET /api/v1/organization/${organizationId}/billingAccounts`]: makeListHandler([account]),
+      },
+    },
+    async () => {
+      await screen.findByText('Company card');
+      expect(screen.queryAllByRole('button')).toHaveLength(0);
+      expect(screen.queryByRole('combobox')).toBeNull();
+    },
+  );
+});
+
+test('a viewer adds an account of their own within the organization', async () => {
+  const actor = await buildActorInOrganization('viewer');
+  const { organizationId } = actor;
+  const [membership] = actor.me.organizationUsers;
+  const rows: OwnerBillingAccount[] = [];
+  const endpoint = `/api/v1/organizationUser/${membership.id}/billingAccounts`;
+  await withPage(
+    <Section ownedByMyMembership />,
+    {
+      actor,
+      path: `/billing?org=${organizationId}`,
+      routes: {
+        [`GET ${endpoint}`]: makeListHandler(rows),
+        [`POST ${endpoint}`]: async (request) => {
+          const body = { name: 'My card', billingEmail: 'me@acme.test' };
+          expect(await request.json()).toEqual(body);
+          rows.push(
+            await buildBillingAccountRecord({
+              ...body,
+              ownerModel: 'OrganizationUser',
+              organizationId,
+              userId: actor.me.id,
+            }),
+          );
+          return jsonResponse<OrganizationUserCreateBillingAccountResponse>({ data: rows[0] }, 201);
+        },
+      },
+    },
+    async () => {
+      await screen.findByText('No billing accounts yet.');
+      const add = screen.getByRole('button', { name: 'Add account' });
+      fireEvent.change(screen.getByLabelText('Account name'), { target: { value: ' My card ' } });
+      expect(add.hasAttribute('disabled')).toBe(true);
+      fireEvent.change(screen.getByLabelText('Billing email'), {
+        target: { value: 'me@acme.test' },
+      });
+      fireEvent.click(add);
+      const row = await rowOf('My card');
+      expect(row.queryByRole('combobox')).toBeNull();
+    },
+  );
 });

@@ -96,7 +96,7 @@ const baseEnvSchema = z
     POLAR_API_KEY: z.string().optional(),
     POLAR_SANDBOX_API_KEY: z.string().optional(),
     POLAR_WEBHOOK_SECRET: z.string().optional(),
-    POLAR_PAYG_PRODUCT_ID: z.string().optional(),
+    POLAR_PAY_AS_YOU_GO_PRODUCT_ID: z.string().optional(),
 
     // Stripe (optional integration)
     STRIPE_SECRET_KEY: z.string().optional(),
