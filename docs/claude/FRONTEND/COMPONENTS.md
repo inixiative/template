@@ -39,9 +39,11 @@ packages/ui/src/components/
 ├── auth/              # Login/SignUp/ForgotPassword/ResetPassword forms, AuthPageShell, AuthCard, NewPasswordFields, AuthNoticeCard
 ├── flows/             # FlowBanner (see FLOWS.md)
 ├── inquiries/         # InquirySourceControls, InquiryTargetControls
-├── layout/            # AppShell, Sidebar, TenantContextSelector, Header, Breadcrumbs, Modal, drawers
+├── integrations/      # IntegrationOwnerSection and its cards, rows and connect flow
+├── layout/            # AppShell, Sidebar, TenantContextSelector, TenantOwnerTabs, Header, Breadcrumbs, Modal, drawers
 ├── organizations/     # CreateOrganizationModal
 ├── primitives/        # Base UI (Button, Input, Card, Table, Select, FormErrorAlert, …)
+├── projects/          # Project cards, CreateProjectModal, ProjectIntegrationsSection, IntegrationProjectsSetup
 ├── settings/          # Settings modals and cards
 ├── users/             # InviteUserModal
 └── utility/           # Skeleton, ErrorBoundary, NotFound, Unauthorized, Toaster, SecretRevealModal, …
@@ -50,6 +52,8 @@ packages/ui/src/components/
 **Rule:** Put components where they're used, not by technical type.
 - ✅ `packages/ui/src/components/settings/CreateTokenModal.tsx`
 - ❌ `components/modals/CreateTokenModal.tsx`
+
+**Size:** a page or component file stays under 300 lines, and Biome fails the check above that. `IntegrationsPage` shows the split: the page holds the title and tabs, `IntegrationOwnerSection` one owner's integrations, and under it `ConnectedIntegrations`, `AvailableIntegrations` and `ConnectIntegration` each hold one thing the reader sees.
 
 Whole pages live in `packages/ui/src/pages/` and are mounted by thin app routes (`component: TokensPage`).
 
@@ -327,7 +331,7 @@ export const ProfilePage = () => {
 - `AppearanceCard` - The light / dark / system picker
 - `CreateTokenModal` - Token creation modal (API tokens are managed by `TokensPage`, which shows a new key once in `SecretRevealModal`)
 - `CreateWebhookModal` - Webhook subscription creation (managed by `WebhooksPage`)
-- `CreateIntegrationModal` - Connect flow for one provider, or a custom integration when `provider` is `null`; it is mounted only while its section is open. Integrations are managed by `IntegrationsPage`: per owner section, a card of connected providers, each with the integrations it holds, and a card of available ones with a search field. Both list the providers in `packages/ui/src/lib/integrationProviders.ts` plus a Custom one (provider `null`). The provider catalog is known before the list loads, so the page draws its real provider names at once and only their status and buttons are a skeleton until it does. Integrations are grouped from one list request per owner (`ownerIntegrationsQueryOptions`, 1000 a page, every page loaded), never one request per provider: a fork's longer catalog would exceed the API rate limit; a provider's status comes from whether the owner holds an integration of it. The personal page shows your own account's integrations. An organization or space page shows only that tenant's: two tabs (`Tabs` primitive) when you are a member — the tenant's own and Yours in the tenant (your membership, `ownedByMyMembership`) — or just the tenant's own otherwise; never your personal ones (R-2026-11-29-01). Each connect opens through `useSectionOpen`, so `#connect-<provider>` (the page's own owner) and `#member-connect-<provider>` (which also selects the Yours tab) link straight to it (custom: `#add-custom`, `#member-add-custom`); a link opens nothing when that owner can't connect the provider. A fork passes `connectFlows` for its own connect UIs and `providerFitsOwner(provider, ownerModel)` to offer a provider only to the owners it fits; a finished connect flow rechecks the active flow with `invalidateUnfinishedActiveFlow` (`lib/flows/`), the same helper the `MutationCache` uses
+- `CreateIntegrationModal` - Connect flow for one provider, or a custom integration when `provider` is `null`; it is mounted only while its section is open. Integrations are managed by `IntegrationsPage`: per owner section, a card of connected providers, each with the integrations it holds, and a card of available ones with a search field. Both list the providers in `packages/ui/src/lib/integrationProviders.ts` plus a Custom one (provider `null`). The provider catalog is known before the list loads, so the page draws its real provider names at once and only their status and buttons are a skeleton until it does. Integrations are grouped from one list request per owner (`ownerIntegrationsQueryOptions`, 1000 a page, every page loaded), never one request per provider: a fork's longer catalog would exceed the API rate limit; a provider's status comes from whether the owner holds an integration of it. The personal page shows your own account's integrations. An organization or space page shows only that tenant's: two tabs (`TenantOwnerTabs`, which `ProjectsPage` uses too) when you are a member — the tenant's own and Yours in the tenant (your membership, `ownedByMyMembership`) — or just the tenant's own otherwise; never your personal ones (R-2026-11-29-01). Each connect opens through `useSectionOpen`, so `#connect-<provider>` (the page's own owner) and `#member-connect-<provider>` (which also selects the Yours tab) link straight to it (custom: `#add-custom`, `#member-add-custom`); a link opens nothing when that owner can't connect the provider. A fork passes `connectFlows` for its own connect UIs and `providerFitsOwner(provider, ownerModel)` to offer a provider only to the owners it fits; a finished connect flow rechecks the active flow with `invalidateUnfinishedActiveFlow` (`lib/flows/`), the same helper the `MutationCache` uses
 - `AuthProviderModal` - Auth provider configuration modal (managed by `OrganizationAuthProvidersPage`)
 - `SettingsLayout` - tabbed settings container; exported, not mounted by any app route
 

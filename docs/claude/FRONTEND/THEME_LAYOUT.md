@@ -219,7 +219,7 @@ cd packages/ui && bun test
 
 ## Key Files
 
-- `packages/ui/src/components/layout/` — AppShell, AppIdentity, TenantContextSelector, Sidebar, UserMenu, Header, Breadcrumbs, Page, Modal, ResponsiveDrawer, DetailPanel, MasterDetailLayout, FullscreenLayout
+- `packages/ui/src/components/layout/` — AppShell, AppIdentity, TenantContextSelector, TenantOwnerTabs, Sidebar, UserMenu, Header, Breadcrumbs, Page, Modal, ResponsiveDrawer, DetailPanel, MasterDetailLayout, FullscreenLayout
 - `packages/shared/styles/theme.css`
 - `packages/ui/src/hooks/{useThemePersistence,useApplyThemeClassToDocument,useApplySpaceThemeCssVariables}.ts`
 - `packages/ui/src/types/{SpaceTheme,AppTheme}.ts`

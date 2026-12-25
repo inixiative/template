@@ -7,6 +7,7 @@
 import { expect, test } from 'bun:test';
 import { buildProjectIntegration } from '@template/db/test';
 import type {
+  MeReadManyIntegrationsResponse,
   MeReadManyProjectsResponse,
   OrganizationCreateProjectResponse,
   OrganizationReadManyIntegrationsResponse,
@@ -454,6 +455,55 @@ test('a rejected personal project edit shows an inline error and keeps the value
       rename('Bad Name');
       expect((await screen.findByRole('alert')).textContent).toBeTruthy();
       expect(screen.getByDisplayValue('Bad Name')).toBeDefined();
+    },
+  );
+});
+
+test('a refused connect or disconnect says why in its own card, and the row stays', async () => {
+  const actor = await buildActor();
+  const owner = { ownerModel: 'User', userId: actor.me.id } as const;
+  const row = await buildProjectRecord('My Personal', owner);
+  const github = await buildIntegrationSummaryRecord({ name: 'GitHub Mine', ...owner });
+  const linear = await buildIntegrationSummaryRecord({ name: 'Linear Mine', ...owner });
+  const { entity } = await buildProjectIntegration({ projectId: row.id, integrationId: github.id });
+  const endpoint = `/api/v1/project/${row.id}`;
+  const refuse = (message: string) => () => Response.json({ message }, { status: 409 });
+  await withPage(
+    <ProjectDetailPage projectId={row.id} view="integrations" />,
+    {
+      actor,
+      path: `/projects/${row.id}/integrations`,
+      routes: {
+        [`GET ${endpoint}`]: () => jsonResponse<ProjectReadResponse>({ data: row }),
+        [`GET ${endpoint}/projectIntegrations`]: () =>
+          jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
+            paginatedBody([entity.__serialize()], { pageSize: 100 }),
+          ),
+        'GET /api/v1/me/integrations': () =>
+          jsonResponse<MeReadManyIntegrationsResponse>(
+            paginatedBody([github, linear], { pageSize: 100 }),
+          ),
+        ...settings(`/api/v1/projectIntegration/${entity.id}`),
+        [`POST ${endpoint}/projectIntegrations`]: refuse('Linear is already linked'),
+        [`DELETE /api/v1/projectIntegration/${entity.id}`]: refuse('GitHub is in use'),
+      },
+    },
+    async () => {
+      await screen.findByRole('button', { name: 'Connect Linear Mine' });
+      click('Connect Linear Mine');
+      const connectError = await screen.findByText('Linear is already linked');
+      expect(
+        connectError.compareDocumentPosition(screen.getByText('Connect integration')) &
+          Node.DOCUMENT_POSITION_PRECEDING,
+      ).toBeTruthy();
+      click('Disconnect GitHub Mine');
+      const disconnectError = await screen.findByText('GitHub is in use');
+      expect(
+        disconnectError.compareDocumentPosition(screen.getByText('Connect integration')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(button('Connect Linear Mine')).toBeTruthy();
+      expect(button('Disconnect GitHub Mine')).toBeTruthy();
     },
   );
 });
