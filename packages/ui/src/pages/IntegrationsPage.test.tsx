@@ -216,7 +216,10 @@ describe('IntegrationsPage', () => {
 
       await waitFor(() => expect(batchRequests).toHaveLength(1));
       expect(batchRequests[0]).toEqual([
-        { method: 'GET', path: `/api/v1/integration/${slack.id}/projectIntegrations?pageSize=100` },
+        {
+          method: 'GET',
+          path: `/api/v1/integration/${slack.id}/projectIntegrations?pageSize=1000`,
+        },
       ]);
 
       fireEvent.click(github.getByRole('button', { name: 'Show 102' }));

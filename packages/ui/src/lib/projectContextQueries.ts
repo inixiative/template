@@ -146,6 +146,8 @@ export const projectContextQueries = makeContextQueries<MyMembershipOwnership>()
   },
 });
 
+const everyRow = { query: { pageSize: 1000 } };
+
 export type ProjectCreateBody = MeCreateProjectData['body'];
 
 export const projectReadQueryOptions = (projectId: string) => ({
@@ -163,13 +165,13 @@ export const projectUpdateMutationFn = apiMutation(
 export const projectReadManyProjectIntegrationsQueryOptions = (projectId: string) => ({
   queryKey: projectReadManyProjectIntegrationsQueryKey({
     path: { id: projectId },
-    query: { pageSize: 100 },
+    ...everyRow,
   }),
   queryFn: apiQuery((opts: Parameters<typeof projectReadManyProjectIntegrations>[0]) =>
     projectReadManyProjectIntegrations({
       ...opts,
       path: { id: projectId },
-      query: { pageSize: 100 },
+      ...everyRow,
       throwOnError: true,
     }),
   ),
@@ -188,13 +190,13 @@ export const projectIntegrationDeleteMutationFn = apiMutation(
 export const integrationReadManyIntegrationResourcesQueryOptions = (integrationId: string) => ({
   queryKey: integrationReadManyIntegrationResourcesQueryKey({
     path: { id: integrationId },
-    query: { pageSize: 100 },
+    ...everyRow,
   }),
   queryFn: apiQuery((opts: Parameters<typeof integrationReadManyIntegrationResources>[0]) =>
     integrationReadManyIntegrationResources({
       ...opts,
       path: { id: integrationId },
-      query: { pageSize: 100 },
+      ...everyRow,
       throwOnError: true,
     }),
   ),
@@ -203,7 +205,7 @@ export const integrationReadManyIntegrationResourcesQueryOptions = (integrationI
 export const integrationReadManyProjectIntegrationsQueryOptions = (integrationId: string) =>
   apiBatchQuery(integrationReadManyProjectIntegrations<true>, {
     path: { id: integrationId },
-    query: { pageSize: 100 },
+    ...everyRow,
   });
 
 export const integrationCreateManyProjectIntegrationsMutationFn = apiMutation(
@@ -281,7 +283,7 @@ export const connectableIntegrationScopesForProject = (
   auth: IntegrationScopeAuth,
 ): ConnectableIntegrationScope[] => {
   const scopes: ConnectableIntegrationScope[] = [];
-  const query = { pageSize: 100 };
+  const { query } = everyRow;
   const isOwnMemberProject = Boolean(project.userId && auth.user?.id === project.userId);
   const orgName = project.organizationId
     ? (auth.organizations?.[project.organizationId]?.name ?? 'Organization')
