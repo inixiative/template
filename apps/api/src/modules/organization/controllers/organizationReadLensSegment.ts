@@ -6,11 +6,11 @@
  */
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { organizationLensSegmentRoute } from '#/modules/organization/routes/organizationLensSegment';
+import { organizationReadLensSegmentRoute } from '#/modules/organization/routes/organizationReadLensSegment';
 import { fetchSegmentLens } from '#/modules/segment/services/fetchSegmentLens';
 
-export const organizationLensSegmentController = makeController(
-  organizationLensSegmentRoute,
+export const organizationReadLensSegmentController = makeController(
+  organizationReadLensSegmentRoute,
   async (c, respond) =>
     respond.ok(await fetchSegmentLens('Organization', contextResource<'organization'>(c).id)),
 );

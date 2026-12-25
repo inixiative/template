@@ -5,20 +5,20 @@
  * @uses primitive:sdk
  */
 import {
-  meLensSegment,
-  meLensSegmentQueryKey,
+  meReadLensSegment,
+  meReadLensSegmentQueryKey,
   meReadManySegmentMemberships,
   meReadManySegmentMembershipsQueryKey,
   meReadManySegments,
   meReadManySegmentsQueryKey,
-  organizationLensSegment,
-  organizationLensSegmentQueryKey,
+  organizationReadLensSegment,
+  organizationReadLensSegmentQueryKey,
   organizationReadManySegmentMemberships,
   organizationReadManySegmentMembershipsQueryKey,
   organizationReadManySegments,
   organizationReadManySegmentsQueryKey,
-  spaceLensSegment,
-  spaceLensSegmentQueryKey,
+  spaceReadLensSegment,
+  spaceReadLensSegmentQueryKey,
   spaceReadManySegmentMemberships,
   spaceReadManySegmentMembershipsQueryKey,
   spaceReadManySegments,
@@ -42,8 +42,8 @@ export const segmentContextQueries = makeContextQueries()({
       ),
     }),
     lens: query({
-      queryKey: meLensSegmentQueryKey(),
-      queryFn: apiQuery((opts: Parameters<typeof meLensSegment>[0]) => meLensSegment(opts)),
+      queryKey: meReadLensSegmentQueryKey(),
+      queryFn: apiQuery((opts: Parameters<typeof meReadLensSegment>[0]) => meReadLensSegment(opts)),
     }),
   }),
   organization: ({ organization }) => ({
@@ -60,9 +60,9 @@ export const segmentContextQueries = makeContextQueries()({
       ),
     }),
     lens: query({
-      queryKey: organizationLensSegmentQueryKey({ path: { id: organization.id } }),
-      queryFn: apiQuery((opts: Parameters<typeof organizationLensSegment>[0]) =>
-        organizationLensSegment({ ...opts, path: { id: organization.id } }),
+      queryKey: organizationReadLensSegmentQueryKey({ path: { id: organization.id } }),
+      queryFn: apiQuery((opts: Parameters<typeof organizationReadLensSegment>[0]) =>
+        organizationReadLensSegment({ ...opts, path: { id: organization.id } }),
       ),
     }),
   }),
@@ -80,9 +80,9 @@ export const segmentContextQueries = makeContextQueries()({
       ),
     }),
     lens: query({
-      queryKey: spaceLensSegmentQueryKey({ path: { id: space.id } }),
-      queryFn: apiQuery((opts: Parameters<typeof spaceLensSegment>[0]) =>
-        spaceLensSegment({ ...opts, path: { id: space.id } }),
+      queryKey: spaceReadLensSegmentQueryKey({ path: { id: space.id } }),
+      queryFn: apiQuery((opts: Parameters<typeof spaceReadLensSegment>[0]) =>
+        spaceReadLensSegment({ ...opts, path: { id: space.id } }),
       ),
     }),
   }),

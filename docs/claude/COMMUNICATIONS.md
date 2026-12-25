@@ -439,7 +439,7 @@ in the save path; R-2026-12-01-01).
 | `GET /{organization,space}/{id}/emailTemplates`, `GET /me/emailTemplates` | The owner's rows and every row it inherits down the cascade (`ownerCascadeWhere`), hydrated in the reading owner's scope |
 | `POST …/emailTemplates` | Create at the owner (409 if a live row holds the slug) |
 | `POST …/emailTemplates/preview` | Render an unsaved draft with sample data and run preflight on that render: html, subject, inbox `previewText`, and each finding located on the draft (`ranges`, or a `target` of `subject` / `previewText` / `email`). `POST /admin/emailTemplate/preview` is the same at any owner (validated via `polymorphicBodyRefinement`). |
-| `GET …/emailTemplate/lens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/lens` accepts any polymorphic owner. |
+| `GET …/emailTemplate/readLens?slug={slug}&locale={locale}` | The authoring lens (`{ source, sourceValues, decoration }`) for a slug at this owner. `GET /admin/emailTemplate/readLens` accepts any polymorphic owner. |
 | `GET /admin/emailTemplate` | Superadmin: lists email templates across all owners (filterable via `searchFields`, e.g. `searchFields[ownerModel][equals]=default`) |
 | `POST /admin/emailTemplate` | Superadmin: create at any polymorphic owner (`ownerModel` + owner FKs validated via `polymorphicBodyRefinement`, default `'default'`), through the same save path |
 | `GET /emailTemplate/{id}` (`read`) | Read a single row with `mjml` hydrated in its owner scope (includes `default` rows for authenticated users) |

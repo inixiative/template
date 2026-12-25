@@ -72,7 +72,7 @@ Paths below are relative to `/api/v1`:
 | Read, update, delete a segment | `/segment/:id` |
 | List members | `/segment/:id/segmentMembers` |
 | List owned segments or memberships | `/me`, `/user/:id`, `/organization/:id`, `/space/:id`, each with `/segments` or `/segmentMemberships` |
-| Read the authoring lens for an owner's segments | `/me/segment/lens`, `/organization/:id/segment/lens`, `/space/:id/segment/lens` |
+| Read the authoring lens for an owner's segments | `/me/segment/readLens`, `/organization/:id/segment/readLens`, `/space/:id/segment/readLens` |
 | Create a segment | `/me/segments`, `/organization/:id/segments`, `/space/:id/segments` |
 | Estimate rule reach without saving | `POST /me/segments/estimateReach`, `/organization/:id/segments/estimateReach`, `/space/:id/segments/estimateReach` |
 
@@ -82,7 +82,7 @@ take the id of a row the owner may name), built with `projectLens` (`lensFields`
 `@template/shared/rules`). `conditions` is tagged `rule`: its grammar is `@inixiative/json-rules` and
 is not restated. Its `guide` says what each key means.
 
-The owner's `segment/lens` is the authoring lens a rule editor takes: `{ source, sourceValues, decoration }`,
+The owner's `segment/readLens` is the authoring lens a rule editor takes: `{ source, sourceValues, decoration }`,
 as the email template lens route sends it. `source` is what a rule may read, `sourceValues` names the owner's
 own and the platform's tags and the owner's own segments, and `decoration` (`segmentRuleDecoration`) is what
 the picker offers and calls each thing:

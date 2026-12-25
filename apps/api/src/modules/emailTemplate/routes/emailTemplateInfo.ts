@@ -15,5 +15,5 @@ export const emailTemplateInfoRoute = readRoute({
   skipId: true,
   responseSchema: emailTemplateInfoResponseSchema,
   description:
-    'Static email template grammar, communication kinds, owner tiers, registered slugs, system tokens, default recipient fields, and preflight codes. For a per-slug narrowed lens and owner-scoped `sourceValues`, call the authenticated `GET` lens route for your scope (`meLensEmailTemplate`, `organizationLensEmailTemplate`, `spaceLensEmailTemplate`, or `adminEmailTemplateLens`). Public endpoint.',
+    'Static email template grammar, communication kinds, owner tiers, registered slugs, system tokens, default recipient fields, and preflight codes. For a per-slug narrowed lens and owner-scoped `sourceValues`, call the authenticated `GET` lens route for your scope (`meReadLensEmailTemplate`, `organizationReadLensEmailTemplate`, `spaceReadLensEmailTemplate`, or `adminEmailTemplateReadLens`). Public endpoint.',
 });

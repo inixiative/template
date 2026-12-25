@@ -84,7 +84,7 @@ describe('GET /api/v1/emailTemplate/info', () => {
   });
 });
 
-describe('GET /api/admin/emailTemplate/lens', () => {
+describe('GET /api/admin/emailTemplate/readLens', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let db: ReturnType<typeof createTestApp>['db'];
   let superadmin: User;
@@ -115,7 +115,7 @@ describe('GET /api/admin/emailTemplate/lens', () => {
     });
 
     const { data } = await parseSuccessBody<LensPayload>(
-      await fetch(get('/api/admin/emailTemplate/lens?slug=welcome')),
+      await fetch(get('/api/admin/emailTemplate/readLens?slug=welcome')),
     );
 
     expect(data.source.model).toBe('Email');
@@ -137,7 +137,7 @@ describe('GET /api/admin/emailTemplate/lens', () => {
     });
 
     const { data } = await parseSuccessBody<LensPayload>(
-      await fetch(get('/api/admin/emailTemplate/lens?slug=inquiry-invite-organization-user')),
+      await fetch(get('/api/admin/emailTemplate/readLens?slug=inquiry-invite-organization-user')),
     );
 
     expect(data.source.maps[data.source.mapName]?.models.Email?.fields.data).toMatchObject({
@@ -150,7 +150,7 @@ describe('GET /api/admin/emailTemplate/lens', () => {
 
   it('falls back to the engine default lens when no default-tier row declares one', async () => {
     const { data } = await parseSuccessBody<LensPayload>(
-      await fetch(get('/api/admin/emailTemplate/lens?slug=inquiry-invite-organization-user')),
+      await fetch(get('/api/admin/emailTemplate/readLens?slug=inquiry-invite-organization-user')),
     );
 
     expect(fieldsOf(data, 'Email')).toEqual(['data', 'recipient', 'sender', 'system']);
@@ -169,7 +169,7 @@ describe('GET /api/admin/emailTemplate/lens', () => {
 
   it('serves a recipient plus an unknown data bag for a slug the registry does not know', async () => {
     const { data } = await parseSuccessBody<LensPayload>(
-      await fetch(get('/api/admin/emailTemplate/lens?slug=adhoc')),
+      await fetch(get('/api/admin/emailTemplate/readLens?slug=adhoc')),
     );
 
     expect(fieldsOf(data, 'Email')).toEqual(['data', 'recipient', 'system']);
@@ -190,13 +190,13 @@ describe('GET /api/admin/emailTemplate/lens', () => {
 
   it('rejects mismatched polymorphic owner keys with 422', async () => {
     const response = await fetch(
-      get('/api/admin/emailTemplate/lens?slug=adhoc&ownerModel=Organization'),
+      get('/api/admin/emailTemplate/readLens?slug=adhoc&ownerModel=Organization'),
     );
     expect(response.status).toBe(422);
   });
 });
 
-describe('GET /api/admin/emailTemplate/lens — the picker offers what the owner can see', () => {
+describe('GET /api/admin/emailTemplate/readLens — the picker offers what the owner can see', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let db: ReturnType<typeof createTestApp>['db'];
 
@@ -249,7 +249,7 @@ describe('GET /api/admin/emailTemplate/lens — the picker offers what the owner
     const { data } = await parseSuccessBody<LensPayload>(
       await fetch(
         get(
-          `/api/admin/emailTemplate/lens?slug=picker-probe&ownerModel=Organization&organizationId=${mine.id}`,
+          `/api/admin/emailTemplate/readLens?slug=picker-probe&ownerModel=Organization&organizationId=${mine.id}`,
         ),
       ),
     );
@@ -281,7 +281,7 @@ describe('GET /api/admin/emailTemplate/lens — the picker offers what the owner
     const { data } = await parseSuccessBody<LensPayload>(
       await fetch(
         get(
-          `/api/admin/emailTemplate/lens?slug=picker-probe&ownerModel=Space&organizationId=${mine.id}&spaceId=${space.id}`,
+          `/api/admin/emailTemplate/readLens?slug=picker-probe&ownerModel=Space&organizationId=${mine.id}&spaceId=${space.id}`,
         ),
       ),
     );
@@ -308,7 +308,7 @@ describe('GET /api/admin/emailTemplate/lens — the picker offers what the owner
     await createSegment({ ownerModel: 'Organization' }, { organization: org });
 
     const { data } = await parseSuccessBody<LensPayload>(
-      await fetch(get('/api/admin/emailTemplate/lens?slug=picker-probe')),
+      await fetch(get('/api/admin/emailTemplate/readLens?slug=picker-probe')),
     );
 
     const tags = optionsOf(data, 'Tag');

@@ -8,12 +8,12 @@ import { lensResponseSchema } from '#/lib/jsonSchema/lensResponseSchema';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 
-export const organizationLensSegmentRoute = readRoute({
-  model: Modules.organization,
+export const spaceReadLensSegmentRoute = readRoute({
+  model: Modules.space,
   submodel: Modules.segment,
   submodelPermission: 'create',
-  action: 'lens',
+  action: 'readLens',
   responseSchema: lensResponseSchema,
   description:
-    "The authoring lens for a segment of this organization: the fields a rule may read, the tags and segments it may name, and the picker's presets and labels.",
+    "The authoring lens for a segment of this space: the fields a rule may read, the tags and segments it may name, and the picker's presets and labels.",
 });

@@ -95,7 +95,7 @@ describe('segment lens', () => {
   const lensAt = async (path: string): Promise<SegmentLensSurface> =>
     (
       await parseSuccessBody<SegmentLensSurface>(
-        await ownerFetch(get(`/api/v1${path}/segment/lens`)),
+        await ownerFetch(get(`/api/v1${path}/segment/readLens`)),
       )
     ).data;
 
@@ -140,9 +140,9 @@ describe('segment lens', () => {
 
   it('is read by whoever may create a segment there', async () => {
     for (const path of [`/space/${space.id}`, `/organization/${organization.id}`, '/me'])
-      expect((await ownerFetch(get(`/api/v1${path}/segment/lens`))).status).toBe(200);
+      expect((await ownerFetch(get(`/api/v1${path}/segment/readLens`))).status).toBe(200);
     for (const path of [`/space/${space.id}`, `/organization/${organization.id}`])
-      expect((await outsiderFetch(get(`/api/v1${path}/segment/lens`))).status).toBe(403);
+      expect((await outsiderFetch(get(`/api/v1${path}/segment/readLens`))).status).toBe(403);
   });
 
   it('every facet it sends is one the lens admits, and the source carries no clamp', async () => {

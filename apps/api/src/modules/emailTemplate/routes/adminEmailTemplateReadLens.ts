@@ -6,15 +6,15 @@
  */
 import { lensResponseSchema } from '#/lib/jsonSchema/lensResponseSchema';
 import { polymorphicBodyRefinement, readRoute } from '#/lib/routeTemplates';
-import { adminEmailTemplateLensQuerySchema } from '#/modules/emailTemplate/schemas/emailTemplateLens.schema';
+import { adminEmailTemplateReadLensQuerySchema } from '#/modules/emailTemplate/schemas/emailTemplateReadLens.schema';
 import { Modules } from '#/modules/modules';
 
-export const adminEmailTemplateLensRoute = readRoute({
+export const adminEmailTemplateReadLensRoute = readRoute({
   model: Modules.emailTemplate,
-  action: 'lens',
+  action: 'readLens',
   admin: true,
   skipId: true,
-  query: adminEmailTemplateLensQuerySchema,
+  query: adminEmailTemplateReadLensQuerySchema,
   queryRefinement: polymorphicBodyRefinement('EmailTemplate', 'ownerModel'),
   responseSchema: lensResponseSchema,
   description:

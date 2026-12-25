@@ -8,10 +8,10 @@
 import { fetchEmailTemplateLens } from '@template/email/registry';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
-import { organizationLensEmailTemplateRoute } from '#/modules/organization/routes/organizationLensEmailTemplate';
+import { organizationReadLensEmailTemplateRoute } from '#/modules/organization/routes/organizationReadLensEmailTemplate';
 
-export const organizationLensEmailTemplateController = makeController(
-  organizationLensEmailTemplateRoute,
+export const organizationReadLensEmailTemplateController = makeController(
+  organizationReadLensEmailTemplateRoute,
   async (c, respond) => {
     const { slug, locale } = c.req.valid('query');
     const data = await fetchEmailTemplateLens(slug, {

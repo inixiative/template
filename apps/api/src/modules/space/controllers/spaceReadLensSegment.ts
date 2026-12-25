@@ -7,9 +7,9 @@
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { fetchSegmentLens } from '#/modules/segment/services/fetchSegmentLens';
-import { spaceLensSegmentRoute } from '#/modules/space/routes/spaceLensSegment';
+import { spaceReadLensSegmentRoute } from '#/modules/space/routes/spaceReadLensSegment';
 
-export const spaceLensSegmentController = makeController(
-  spaceLensSegmentRoute,
+export const spaceReadLensSegmentController = makeController(
+  spaceReadLensSegmentRoute,
   async (c, respond) => respond.ok(await fetchSegmentLens('Space', contextResource<'space'>(c).id)),
 );

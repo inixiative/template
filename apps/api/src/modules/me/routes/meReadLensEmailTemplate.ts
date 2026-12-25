@@ -6,16 +6,16 @@
  */
 import { lensResponseSchema } from '#/lib/jsonSchema/lensResponseSchema';
 import { readRoute } from '#/lib/routeTemplates';
-import { emailTemplateLensQuerySchema } from '#/modules/emailTemplate/schemas/emailTemplateLens.schema';
+import { emailTemplateReadLensQuerySchema } from '#/modules/emailTemplate/schemas/emailTemplateReadLens.schema';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 
-export const meLensEmailTemplateRoute = readRoute({
+export const meReadLensEmailTemplateRoute = readRoute({
   model: Modules.me,
   submodel: Modules.emailTemplate,
   submodelPermission: 'create',
-  action: 'lens',
-  query: emailTemplateLensQuerySchema,
+  action: 'readLens',
+  query: emailTemplateReadLensQuerySchema,
   responseSchema: lensResponseSchema,
   description:
     'The authoring lens for an email of the signed-in user: narrowed projection, owner-scoped sourceValues, and facet decoration.',
