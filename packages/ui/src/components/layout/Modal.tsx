@@ -81,7 +81,7 @@ export const Modal = ({
       backdrop={<div className="bg-black/50" />}
       className={cn(
         'fixed z-50 flex flex-col overflow-hidden bg-background shadow-lg outline-none',
-        sizeClasses[size],
+        placement === 'center' && sizeClasses[size],
         placementClasses[placement],
         className,
       )}
