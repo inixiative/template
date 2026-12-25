@@ -24,6 +24,7 @@ import { useSyncTenantContextWithUrlAndAuthorizeRoute } from '@template/ui/hooks
 import { createAppQueryClient } from '@template/ui/lib/createAppQueryClient';
 import { toast } from '@template/ui/lib/toast';
 import { useAppStore } from '@template/ui/store';
+import { clickModalBackdrop } from '@template/ui/test/clickModalBackdrop';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const ORG = '01a12b8e-1111-7000-8000-000000000001';
@@ -264,7 +265,7 @@ describe('flow client', () => {
     expect(modalClosedCount).toBe(1);
     expect(router.state.location.pathname).toBe('/users/members');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
+    clickModalBackdrop();
     expect(modalClosedCount).toBe(2);
     expect(router.state.location.pathname).toBe('/users/members');
   });

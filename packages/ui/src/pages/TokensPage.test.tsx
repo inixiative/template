@@ -18,6 +18,7 @@ import { TokensPage } from '@template/ui/pages/TokensPage';
 import { baseRecordFields } from '@template/ui/test/baseRecordFields';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
+import { clickModalBackdrop } from '@template/ui/test/clickModalBackdrop';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
 import { withPage } from '@template/ui/test/withPage';
@@ -114,12 +115,7 @@ test('creating a token reveals the key once and lists its expiry without ever ca
       await screen.findByText('This will never be shown again.');
       expect((screen.getByLabelText('API token') as HTMLInputElement).value).toBe(KEY);
       expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
-      const dialog = screen.getByRole('dialog');
-      const backdrop = screen
-        .getAllByRole('button', { name: 'Close modal' })
-        .find((button) => !dialog.contains(button));
-      if (!backdrop) throw new Error('Missing reveal dialog backdrop');
-      fireEvent.click(backdrop);
+      clickModalBackdrop();
       expect(screen.getByText('This will never be shown again.')).toBeTruthy();
       const expiresAt = Date.parse(created[0]?.expiresAt ?? '');
       const week = 7 * 86_400_000;
