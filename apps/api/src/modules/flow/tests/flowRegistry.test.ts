@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import type { FlowKey } from '@template/db/generated/client/enums';
 import {
@@ -45,16 +46,13 @@ const callerFor: Record<
 };
 
 describe('flow registry', () => {
-  let db: Harness['db'] | undefined;
-
   afterEach(async () => {
-    if (db) await cleanupTouchedTables(db);
+    await cleanupTouchedTables(db);
   });
 
   for (const definition of Object.values(flowRegistry)) {
     it(`${definition.key}: every step reads a real route that answers 200`, async () => {
       const { app, bindings } = await callerFor[definition.key]();
-      db = app.db;
       const response = await app.fetch(
         post('/api/v1/me/flows', { flowKey: definition.key, bindings }),
       );
@@ -69,7 +67,6 @@ describe('flow registry', () => {
 
     it(`${definition.key}: bindings never carry the caller`, async () => {
       const { app, userId, bindings } = await callerFor[definition.key]();
-      db = app.db;
       const response = await app.fetch(
         post('/api/v1/me/flows', {
           flowKey: definition.key,

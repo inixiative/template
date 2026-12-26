@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -21,7 +22,6 @@ import { get, parseSuccessBody, post } from '#tests/utils/request';
 
 describe('space/webhookSubscriptions', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let orgUser: OrganizationUser;
@@ -53,7 +53,6 @@ describe('space/webhookSubscriptions', () => {
       mount: [(app) => app.route('/api/v1/space', spaceRouter)],
     });
     fetch = harness.fetch;
-    testDb = harness.db;
   });
 
   beforeEach(() => {
@@ -72,7 +71,7 @@ describe('space/webhookSubscriptions', () => {
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   describe('POST /space/:id/webhookSubscriptions', () => {

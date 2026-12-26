@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -20,7 +21,6 @@ import { createTestApp } from '#tests/createTestApp';
 import { del, post } from '#tests/utils/request';
 
 describe('SpaceUser Token Permissions', () => {
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let space: Space;
 
@@ -70,8 +70,6 @@ describe('SpaceUser Token Permissions', () => {
     memberUser = c3.user;
     const { entity: su3 } = await createSpaceUser({ role: 'member' }, { ...c3, space });
     memberSpaceUser = su3;
-
-    db = createTestApp().db;
   });
 
   afterEach(async () => {

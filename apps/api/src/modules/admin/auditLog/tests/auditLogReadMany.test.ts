@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
+import { db } from '@template/db';
 import type {
   Organization,
   OrganizationUser,
@@ -30,7 +31,6 @@ const organizationReadEntitlement = (organizationId: string) => ({
 
 describe('GET /api/admin/auditLog: a record and its children in one stream', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let organization: Organization;
   let member: OrganizationUser;
   let token: Token;
@@ -51,7 +51,6 @@ describe('GET /api/admin/auditLog: a record and its children in one stream', () 
       mount: [(app) => app.route('/api/admin', adminRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

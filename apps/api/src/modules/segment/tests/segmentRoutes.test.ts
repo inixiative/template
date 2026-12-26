@@ -43,7 +43,6 @@ type SegmentMemberWithCustomer = z.infer<typeof segmentMemberWithCustomerSchema>
 describe('segment routes', () => {
   let ownerFetch: ReturnType<typeof createTestApp>['fetch'];
   let customerFetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let owner: User;
   let orgUser: OrganizationUser;
   let org: Organization;
@@ -96,12 +95,11 @@ describe('segment routes', () => {
       mount,
     });
     ownerFetch = ownerHarness.fetch;
-    testDb = ownerHarness.db;
     customerFetch = createTestApp({ mockUser: customer, mount }).fetch;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   const createAcmeSegment = async (): Promise<Segment> => {

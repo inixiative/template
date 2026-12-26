@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import type { Organization, User } from '@template/db/generated/client/client';
+import { db } from '@template/db';
+import type { Organization } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
   InquiryStatus,
@@ -21,20 +22,13 @@ import { post } from '#tests/utils/request';
 const mount: MountFn[] = [(app) => app.route('/api/v1/inquiry', inquiryRouter)];
 
 describe('POST /api/v1/inquiry/:id/resolve', () => {
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
-  let targetUser: User;
 
   beforeEach(async () => {
     const { entity: sourceUser } = await createUser();
     const { entity: o } = await createOrganization();
     org = o;
     await createOrganizationUser({ role: 'admin' }, { user: sourceUser, organization: org });
-
-    const { entity: tu } = await createUser();
-    targetUser = tu;
-
-    db = createTestApp({ mockUser: targetUser, mount }).db;
   });
 
   afterEach(async () => {

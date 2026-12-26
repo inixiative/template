@@ -107,7 +107,6 @@ const mountRoutes: MountFn = (app) => {
 describe('resourceContextMiddleware', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
   let adminFetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let org: Organization;
   let deletedOrg: Organization;
@@ -130,7 +129,6 @@ describe('resourceContextMiddleware', () => {
       mount: [mountRoutes],
     });
     fetch = harness.fetch;
-    db = harness.db;
 
     const adminHarness = createTestApp({
       mockUser: superadmin,

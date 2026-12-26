@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import type { RouteForbid } from '#/lib/routeTemplates/types';
 import { makeForbidMiddleware } from '#/middleware/auth/forbidAuthMiddleware';
+import { registerBatch, unregisterBatch } from '#/modules/batch/services/batchRegistry';
 import { createTestApp } from '#tests/createTestApp';
 
 const makeTestApp = (
   forbid: RouteForbid,
   setup: (c: { set: (key: string, value: unknown) => void }) => void,
+  { asBatch = false }: { asBatch?: boolean } = {},
 ) =>
   createTestApp({
     mount: [
@@ -14,9 +16,14 @@ const makeTestApp = (
           c.set('user', null);
           c.set('token', null);
           c.set('spoofedBy', null);
-          c.set('txn', undefined);
           setup(c as unknown as { set: (key: string, value: unknown) => void });
-          await next();
+          const batchId = asBatch ? c.req.header('x-batch-id') : undefined;
+          if (batchId) registerBatch(batchId, c);
+          try {
+            await next();
+          } finally {
+            if (batchId) unregisterBatch(batchId);
+          }
         });
         app.post('/test', makeForbidMiddleware(forbid), (c) => c.json({ ok: true }));
       },
@@ -71,24 +78,32 @@ describe('makeForbidMiddleware', () => {
     expect(res.status).toBe(403);
   });
 
-  it('rejects registered batch sub-requests when forbid.batch is true', async () => {
-    const { app } = await makeTestApp({ batch: true }, (c) => {
-      c.set('txn', {});
-    });
+  it('rejects registered batch sub-requests when forbid.batch is true, and ignores spoofed headers', async () => {
+    const { app } = makeTestApp({ batch: true }, () => {}, { asBatch: true });
     const res = await app.request('/test', {
       method: 'POST',
       headers: { 'x-batch-id': 'batch_1' },
     });
     expect(res.status).toBe(400);
+
+    const { app: unregisteredApp } = makeTestApp({ batch: true }, () => {});
+    const spoofed = await unregisteredApp.request('/test', {
+      method: 'POST',
+      headers: { 'x-batch-id': 'batch_spoofed' },
+    });
+    expect(spoofed.status).toBe(200);
   });
 
   it('accumulates all violated forbid rules into one response', async () => {
-    const { app } = await makeTestApp({ tokens: true, spoof: true, batch: true }, (c) => {
-      c.set('user', { id: 'usr_target' });
-      c.set('spoofedBy', { id: 'usr_admin', platformRole: 'superadmin' });
-      c.set('authCredentialKind', 'token');
-      c.set('txn', {});
-    });
+    const { app } = makeTestApp(
+      { tokens: true, spoof: true, batch: true },
+      (c) => {
+        c.set('user', { id: 'usr_target' });
+        c.set('spoofedBy', { id: 'usr_admin', platformRole: 'superadmin' });
+        c.set('authCredentialKind', 'token');
+      },
+      { asBatch: true },
+    );
     const res = await app.request('/test', {
       method: 'POST',
       headers: { 'x-batch-id': 'batch_1' },

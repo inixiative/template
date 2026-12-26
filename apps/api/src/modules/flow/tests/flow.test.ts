@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { db } from '@template/db';
 import type { Organization, OrganizationUser, User } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -66,7 +67,7 @@ describe('flows', () => {
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(harness.db);
+    await cleanupTouchedTables(db);
   });
 
   const ownedOrganization = async () => {
@@ -110,7 +111,7 @@ describe('flows', () => {
     const response = await startIn(harness, { organizationId: foreign.id });
 
     expect(response.status).toBe(404);
-    expect(await harness.db.flow.count({ where: { userId: owner.id } })).toBe(0);
+    expect(await db.flow.count({ where: { userId: owner.id } })).toBe(0);
   });
 
   it('hands steps the flow owner as the caller, and refuses a userId in the bindings', async () => {
@@ -145,7 +146,7 @@ describe('flows', () => {
     expect(flow.steps[0]?.readPath).toStartWith(
       `/api/v1/organization/${organization.id}/inquiries/sent?`,
     );
-    expect(await harness.db.flow.findUnique({ where: { id: flow.id } })).not.toBeNull();
+    expect(await db.flow.findUnique({ where: { id: flow.id } })).not.toBeNull();
   });
 
   it('completes the invite step at create when any invite was already sent', async () => {
@@ -174,7 +175,7 @@ describe('flows', () => {
     expect(advanced.currentStep).toBe(2);
     expect(advanced.stepStates).toEqual(['done', 'done', 'pending']);
 
-    await harness.db.token.update({ where: { id: ciToken.id }, data: { deletedAt: new Date() } });
+    await db.token.update({ where: { id: ciToken.id }, data: { deletedAt: new Date() } });
     const back = await fetchFlowThroughApp(app, flow.id);
     expect(back.currentStep).toBe(1);
     expect(back.stepStates).toEqual(['done', 'pending', 'pending']);
@@ -199,7 +200,7 @@ describe('flows', () => {
     expect(response.status).toBe(201);
     expect(flow.currentStep).toBe(3);
     expect(flow.stepStates).toEqual(['done', 'done', 'done']);
-    expect(await harness.db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
+    expect(await db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
   });
 
   it('returns the finished flow once, then deletes it', async () => {
@@ -213,7 +214,7 @@ describe('flows', () => {
 
     expect(finished.currentStep).toBe(3);
     expect(finished.stepStates).toEqual(['done', 'done', 'done']);
-    expect(await harness.db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
+    expect(await db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
     expect((await app.fetch(get(`/api/v1/flow/${flow.id}`))).status).toBe(404);
   });
 
@@ -224,7 +225,7 @@ describe('flows', () => {
     const response = await harnessFor(owner, []).fetch(get(`/api/v1/flow/${flow.id}`));
 
     expect(response.status).toBe(404);
-    expect(await harness.db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
+    expect(await db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
     expect((await app.fetch(get(`/api/v1/flow/${flow.id}`))).status).toBe(404);
   });
 
@@ -237,7 +238,7 @@ describe('flows', () => {
     try {
       const response = await app.fetch(get(`/api/v1/flow/${flow.id}`));
       expect(response.status).toBe(500);
-      expect(await harness.db.flow.findUnique({ where: { id: flow.id } })).not.toBeNull();
+      expect(await db.flow.findUnique({ where: { id: flow.id } })).not.toBeNull();
     } finally {
       spy.mockRestore();
     }
@@ -284,13 +285,13 @@ describe('flows', () => {
 
     expect((await harness.fetch(get(`/api/v1/flow/${othersFlow.id}`))).status).toBe(403);
     expect((await harness.fetch(del(`/api/v1/flow/${othersFlow.id}`))).status).toBe(403);
-    expect(await harness.db.flow.findUnique({ where: { id: othersFlow.id } })).not.toBeNull();
+    expect(await db.flow.findUnique({ where: { id: othersFlow.id } })).not.toBeNull();
   });
 
   it('deletes a flow', async () => {
     const { entity: flow } = await createFlowRow({}, { user: owner });
 
     expect((await harness.fetch(del(`/api/v1/flow/${flow.id}`))).status).toBe(204);
-    expect(await harness.db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
+    expect(await db.flow.findUnique({ where: { id: flow.id } })).toBeNull();
   });
 });

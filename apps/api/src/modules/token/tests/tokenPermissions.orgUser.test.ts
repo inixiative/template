@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Organization, OrganizationUser, User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -11,7 +12,6 @@ import { createTestApp } from '#tests/createTestApp';
 import { del } from '#tests/utils/request';
 
 describe('OrganizationUser Token Permissions', () => {
-  let db: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
 
   // Users with different roles
@@ -42,8 +42,6 @@ describe('OrganizationUser Token Permissions', () => {
 
     memberOrgUser = (await createOrganizationUser({ role: 'member' }, { organization: org }))
       .entity;
-
-    db = createTestApp().db;
   });
 
   afterEach(async () => {

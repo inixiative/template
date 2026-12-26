@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import { InquiryResourceModel } from '@template/db/generated/client/enums';
 import {
   cleanupTouchedTables,
@@ -17,7 +18,7 @@ import {
 import { createTestApp } from '#tests/createTestApp';
 import { parseSuccessBody, post } from '#tests/utils/request';
 
-const { fetch, db } = createTestApp({
+const { fetch } = createTestApp({
   mount: [
     (app) =>
       app.post(
