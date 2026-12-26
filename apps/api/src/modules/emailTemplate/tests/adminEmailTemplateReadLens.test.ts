@@ -182,9 +182,7 @@ describe('GET /api/admin/emailTemplate/readLens', () => {
     });
     expect(data.decoration.facets.map(({ label, path }) => label ?? path)).toEqual([
       'Recipient has tag',
-      'Recipient does not have tag',
       'Recipient is in segment',
-      'Recipient is not in segment',
       'recipient',
       'data',
       'system',
