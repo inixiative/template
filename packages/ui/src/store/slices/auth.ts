@@ -5,6 +5,7 @@
  * @uses none
  */
 import type { QueryClient } from '@tanstack/react-query';
+import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
 import { isSessionRefusedError } from '@template/ui/lib/auth/isSessionRefusedError';
 import { requestPasswordReset } from '@template/ui/lib/auth/requestPasswordReset';
@@ -27,7 +28,7 @@ const clearAuthenticatedQueries = (queryClient: QueryClient | null): void => {
 
 export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, get) => {
   const client = createAuthClient({
-    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    baseURL: apiBaseUrl(),
     plugins: [oneTimeTokenClient()],
     fetchOptions: { customFetchImpl: (input, init) => fetch(input, init) },
   });

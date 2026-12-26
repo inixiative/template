@@ -4,8 +4,10 @@
  * @partOf feature:auth
  * @uses infrastructure:prisma, infrastructure:redis, primitive:appEvents
  */
-import { dbAcceptingCreateManyAndUpdateMany, redisClient, redisNamespace } from '@template/db';
+import { db, dbAcceptingCreateManyAndUpdateMany, redisClient, redisNamespace } from '@template/db';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { passwordLength } from '@template/shared/auth/passwordLength';
+import { appUrls } from '@template/shared/utils/appUrls';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emitAppEvent } from '#/appEvents/emit';
@@ -16,7 +18,6 @@ import { incrementSecondaryStorageKey } from '#/lib/auth/queries/incrementSecond
 import { sendAccountSetupLink } from '#/lib/auth/sendAccountSetupLink';
 import { clientIpHeader } from '#/lib/clientAddress';
 import { allowedCorsOrigins } from '#/middleware/corsMiddleware';
-import { markUserEmailVerified } from '#/modules/user/services/markUserEmailVerified';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
 
 const trustedClientIpHeader = clientIpHeader();
@@ -27,7 +28,7 @@ export const auth = betterAuth({
   }),
 
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: process.env.API_URL,
+  baseURL: appUrls.origins.api,
 
   emailAndPassword: {
     enabled: true,
@@ -49,7 +50,11 @@ export const auth = betterAuth({
     },
     onPasswordReset: async ({ user }) => {
       await rotateUserJwts(user.id);
-      if (!user.emailVerified) await markUserEmailVerified(user.id);
+      if (user.emailVerified) return;
+      await db.txn(async () => {
+        await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+        await emitAppEvent('user.emailVerified', { userId: user.id });
+      });
     },
   },
 
@@ -157,7 +162,7 @@ export const auth = betterAuth({
   trustedOrigins: allowedCorsOrigins(),
 
   // Failures before the flow's own errorCallbackURL is known (e.g. state_mismatch) land on web login, not the API.
-  onAPIError: process.env.WEB_URL ? { errorURL: `${process.env.WEB_URL}/login` } : undefined,
+  onAPIError: appUrls.origins.web ? { errorURL: appUrls.web(AUTH_PATHS.login) } : undefined,
 
   secondaryStorage: {
     get: async (key) => {

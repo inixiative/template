@@ -5,6 +5,7 @@
  * @uses none
  */
 import { redirect } from '@tanstack/react-router';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { isAppPath } from '@template/shared/utils/isAppPath';
 import { currentLocation, currentPath } from '@template/ui/lib/currentLocation';
 import {
@@ -14,18 +15,18 @@ import {
 } from '@template/ui/lib/searchParams';
 import type { AppStore } from '@template/ui/store/types';
 
-export const TWO_FACTOR_PATH = '/twoFactor';
-export const FORGOT_PASSWORD_PATH = '/forgotPassword';
-export const RESET_PASSWORD_PATH = '/resetPassword';
+export const TWO_FACTOR_PATH = AUTH_PATHS.twoFactor;
+export const FORGOT_PASSWORD_PATH = AUTH_PATHS.forgotPassword;
+export const RESET_PASSWORD_PATH = AUTH_PATHS.resetPassword;
 export const FROM_VERIFICATION_LINK = 'verificationLink';
 export const PRESERVED_REDIRECT_PARAMS = ['org', 'space', 'spoof', 'flow'] as const;
 
 const NON_RETURN_AUTH_PATHS = [
-  '/login',
-  '/signup',
+  AUTH_PATHS.login,
+  AUTH_PATHS.signUp,
   FORGOT_PASSWORD_PATH,
   RESET_PASSWORD_PATH,
-  '/auth/callback',
+  AUTH_PATHS.authCallback,
   TWO_FACTOR_PATH,
 ] as const;
 

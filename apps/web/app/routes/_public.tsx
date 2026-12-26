@@ -4,13 +4,14 @@
  * @uses primitive:ui
  */
 import { createFileRoute, Link, Outlet } from '@tanstack/react-router';
+import { appUrls } from '@template/shared/utils/appUrls';
 import { ErrorBoundary, RouteError } from '@template/ui/components';
 import { useAppStore } from '@template/ui/store';
 
 const PublicLayout = () => {
   const appName = useAppStore((state) => state.ui.appName);
   const projectName = useAppStore((state) => state.ui.projectName);
-  const adminUrl = import.meta.env.VITE_ADMIN_URL as string | undefined;
+  const adminUrl = appUrls.origins.admin;
 
   return (
     <div className="h-screen bg-background flex flex-col">

@@ -8,6 +8,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import { maskLogValue } from '@template/shared/logger/maskLogValue';
 import { browserTelemetrySchema } from '@template/shared/telemetry/browserSchema';
 import { signalExportOptions, telemetryConfigFromEnv } from '@template/shared/telemetry/config';
+import { appUrls } from '@template/shared/utils/appUrls';
 import { bodyLimit } from 'hono/body-limit';
 import { rateLimit } from '#/middleware/rateLimit/rateLimit';
 import { globalRateLimitKey, ipRateLimitKey } from '#/middleware/rateLimit/rateLimitKeys';
@@ -27,12 +28,7 @@ browserTelemetryRouter.post('/', async (c) => {
   const config = telemetryConfigFromEnv('api');
   if (!config) return c.body(null, 404);
   const origin = c.req.header('origin');
-  const allowedOrigins = [
-    process.env.WEB_URL,
-    process.env.ADMIN_URL,
-    process.env.SUPERADMIN_URL,
-  ].flatMap((value) => {
-    if (!value) return [];
+  const allowedOrigins = appUrls.frontendOrigins().flatMap((value) => {
     try {
       const url = new URL(value);
       return ['http:', 'https:'].includes(url.protocol) ? [url.origin] : [];

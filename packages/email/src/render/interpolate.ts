@@ -12,6 +12,7 @@ import {
 } from '@template/email/render/evaluateTemplate';
 import type { SystemTokenName } from '@template/email/render/systemTokens';
 import { type EmailLens, narrowVariables } from '@template/email/rules/emailLens';
+import { appUrls } from '@template/shared/utils/appUrls';
 import { escape as escapeHtml, upperFirst } from 'es-toolkit';
 
 export type Variables = Partial<Record<ScopeRoot, Record<string, unknown>>>;
@@ -39,14 +40,14 @@ const SYSTEM_TOKEN_RESOLVERS: Record<SystemTokenName, (now: Date, locale?: strin
   },
   year: (now) => String(now.getUTCFullYear()),
   platformName,
-  webUrl: () => process.env.WEB_URL ?? '',
+  webUrl: () => appUrls.origins.web ?? '',
 };
 
 const reservedSystemValues = (now: Date): Record<SystemTokenName, unknown> => ({
   now,
   year: now.getUTCFullYear(),
   platformName: platformName(),
-  webUrl: process.env.WEB_URL ?? '',
+  webUrl: appUrls.origins.web ?? '',
 });
 
 const isSystemTokenName = (name: string): name is SystemTokenName =>

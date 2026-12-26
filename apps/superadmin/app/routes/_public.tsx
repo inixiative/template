@@ -5,6 +5,7 @@
  * @uses primitive:ui
  */
 import { createFileRoute, Link, Outlet } from '@tanstack/react-router';
+import { appUrls } from '@template/shared/utils/appUrls';
 import { ErrorBoundary, RouteError } from '@template/ui/components';
 import { useAppStore } from '@template/ui/store';
 
@@ -15,8 +16,8 @@ const PublicLayout = () => {
   // enabled. Disabled-feature apps don't deploy a URL so the env var stays
   // empty; conditional rendering keeps the nav clean for single-app projects
   // (e.g. tribe = superadmin only).
-  const webUrl = import.meta.env.VITE_WEB_URL as string | undefined;
-  const adminUrl = import.meta.env.VITE_ADMIN_URL as string | undefined;
+  const webUrl = appUrls.origins.web;
+  const adminUrl = appUrls.origins.admin;
 
   return (
     <div className="h-screen bg-background flex flex-col">

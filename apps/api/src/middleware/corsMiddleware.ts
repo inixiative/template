@@ -3,6 +3,7 @@
  * @kind middleware
  * @uses infrastructure:env, primitive:errors
  */
+import { appUrls } from '@template/shared/utils/appUrls';
 import { uniq } from 'es-toolkit';
 import { cors } from 'hono/cors';
 import type { Env } from '#/config/env';
@@ -65,13 +66,10 @@ const configuredOriginPatterns = (): string[] =>
   });
 
 export const allowedCorsOrigins = (): string[] => {
-  const envUrls = [process.env.WEB_URL, process.env.ADMIN_URL, process.env.SUPERADMIN_URL].flatMap(
-    (value) => {
-      if (!value) return [];
-      const exact = exactOriginOf(value);
-      return exact ? [exact] : [];
-    },
-  );
+  const envUrls = appUrls.frontendOrigins().flatMap((value) => {
+    const exact = exactOriginOf(value);
+    return exact ? [exact] : [];
+  });
   return uniq([
     ...(allowedOrigins[process.env.ENVIRONMENT] ?? []),
     ...envUrls,
