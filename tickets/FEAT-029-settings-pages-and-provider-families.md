@@ -5,7 +5,7 @@
 **Priority**: Medium
 **Created**: 2026-11-25
 **Updated**: 2026-11-25
-**Related**: [FEAT-026](./FEAT-026-settings-primitive.md), [FIN-001](./FIN-001-financial-fiat.md), `docs/claude/SETTINGS.md` (setting trees, R-2026-11-25-04), template #338
+**Related**: [FEAT-026](./archived/FEAT-026-settings-primitive.md), [FIN-001](./FIN-001-financial-fiat.md), `docs/claude/SETTINGS.md` (setting trees, R-2026-11-25-04), template #338
 
 ---
 

@@ -1,11 +1,11 @@
 # FEAT-026: Settings Primitive (Lightweight False-Polymorphic Configuration)
 
-**Status**: 🆕 Not Started
+**Status**: Done. Settings, typed attributes and the settings UI shipped in [`cf29092b5`](https://github.com/inixiative/template/commit/cf29092b58ddc43141bb4c2424b926e13d615508).
 **Assignee**: Unassigned
 **Priority**: Medium
 **Created**: 2026-11-21
-**Updated**: 2026-11-21
-**Related**: [FEAT-020](./FEAT-020-custom-fields-eav.md) (custom fields EAV and when-to-EAV boundary), [FEAT-003](./FEAT-003-feature-flags.md) (typed value columns), `TRACKING.md` (Member settings, parked 2026-11-14)
+**Updated**: 2026-12-26
+**Related**: [FEAT-020](../FEAT-020-custom-fields-eav.md) (custom fields EAV and when-to-EAV boundary), [FEAT-003](../FEAT-003-feature-flags.md) (typed value columns), `TRACKING.md` (Member settings, parked 2026-11-14)
 
 > **Definitions superseded 2026-11-25 (R-2026-11-25-04, template #338):** `SETTING_CATEGORIES` / `SETTING_DEFINITIONS` became one setting tree per resource model (`SETTING_TREES`); see `docs/claude/SETTINGS.md` § Setting trees. Storage, routes and the attributes layer below stand.
 >
@@ -156,7 +156,7 @@ Carde.io carried a `SettingKey` database table because tenant games needed to de
 
 ---
 
-## Open decisions for Aron before coding
+## Original design questions
 
 1. **Value storage (DECIDED, `R-2026-11-21-11`):** Typed columns (`valueBoolean | valueText | valueNumber | valueJson`), matching `FEAT-003` and following `FEAT-020`'s typed-column discipline so `json-rules` lenses and database queries filter directly without JSON casting. **Multi-select representation (DECIDED, `R-2026-11-21-14`):** Stored as a deduplicated `string[]` in `valueJson` (`jsonb`) with a Postgres `GIN` index (`@@index([valueJson], type: Gin)`) and `array_contains` query support, preserving 1-row-per-`(resource, key)` atomicity and single-row `AuditLog` diffs (no multi-table join).
 2. **Overlap with Kingdom's `Integration.configuration` (`packages/db/prisma/schema/integration.prisma:37`):** Keep `Integration.configuration` for provider connection parameters (omitting `Integration` from `SettingResourceModel` for now), or migrate integration settings onto `Setting`?

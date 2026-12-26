@@ -8,7 +8,7 @@
 
 ## Overview
 
-When someone's access may have changed, every API instance re-authorizes the affected open subscriptions right away and rejects the ones that fail. The 45-second periodic re-authorization stays as the backstop. See [When access changes](../docs/claude/WEBSOCKETS.md#when-access-changes).
+When someone's access may have changed, every API instance re-authorizes the affected open subscriptions right away and rejects the ones that fail. The 45-second periodic re-authorization stays as the backstop. See [When access changes](../../docs/claude/WEBSOCKETS.md#when-access-changes).
 
 ## Definition of Done
 

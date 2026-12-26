@@ -1,10 +1,10 @@
 # INFRA-022: Outbox drain — per-worker loop + poison-row quarantine
 
-**Status**: 👀 Review
+**Status**: Done. Workers drain the outbox independently and can quarantine repeatedly failing rows. [Merged code](https://github.com/inixiative/template/commit/b9dbc590b8d984857eb094f923040e36495cdb2a)
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-06-24
-**Updated**: 2026-06-24
+**Updated**: 2026-12-26
 
 > Follow-up to INFRA-021 (jobs overflow buffer). Moves the drain off the shared-queue cron onto a
 > per-worker in-process loop so it can't be starved by the fan-out it meters, and adds poison-row
@@ -52,8 +52,8 @@ The overflow-buffer drain shipped (INFRA-021) as a `makeSingletonJob` repeatable
 ## Resources
 
 - Builds on: INFRA-021 (jobs overflow buffer)
-- Concurrency primitives: [`docs/claude/CONCURRENCY.md`](../docs/claude/CONCURRENCY.md) (`makeLock`)
-- Jobs system: [`docs/claude/JOBS.md`](../docs/claude/JOBS.md)
+- Concurrency primitives: [`docs/claude/CONCURRENCY.md`](../../docs/claude/CONCURRENCY.md) (`makeLock`)
+- Jobs system: [`docs/claude/JOBS.md`](../../docs/claude/JOBS.md)
 
 ---
 

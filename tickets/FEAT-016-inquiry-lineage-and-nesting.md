@@ -4,7 +4,7 @@
 **Assignee**: TBD
 **Priority**: Medium
 **Created**: 2026-03-04
-**Updated**: 2026-03-04
+**Updated**: 2026-12-26
 
 ---
 
@@ -95,29 +95,13 @@ model Inquiry {
 
 ---
 
-## Auto-Approval Handler Setting
+## Automatic resolution
 
-Some inquiry types don't need manual review — they should approve immediately on create.
+[Sending an inquiry](../apps/api/src/modules/inquiry/services/sendInquiry.ts) already calls the type’s optional `autoResolve(c, inquiry)` hook after the inquiry becomes `sent`. The hook can leave it for review, approve, deny, request changes or cancel. The [send tests](../apps/api/src/modules/inquiry/tests/routes/inquirySend.test.ts) exercise the hook. No registered type currently implements it.
 
-**Superseded in part (2026-12-17):** the function form shipped as `autoResolve?(c, inquiry)` on `InquiryService`, called by `sendInquiry` and able to approve, deny, request changes or cancel (`docs/claude/INQUIRIES.md`). What stays open below is the declarative `Condition` form.
+**Open option.** A type could evaluate an `@inixiative/json-rules` condition against the facts it exposes. For example, an organization could allow automatic approval for a request the sender already has permission to resolve. Check the existing `resolve` permission for that case. Leave unmatched requests for review. Decide who can configure the policy and which facts it may read before enabling it.
 
-**Proposed**: `autoApprove` on `InquiryService` is either a **function** or a **JSON condition object**:
-
-```ts
-// Option A: function — full flexibility, handler decides at runtime
-autoApprove?: (inquiry: Partial<Inquiry>, content: TContent) => boolean | Promise<boolean>
-
-// Option B: JSON rules/condition — declarative, inspectable, potentially user-configurable
-autoApprove?: Condition  // e.g. { field: 'sourceModel', op: 'eq', value: 'User' }
-```
-
-Function is simpler to implement; JSON rules open the door to admin-configurable auto-approval policies without deploys (ties into FEAT-003 feature flags or a future rules engine).
-
-When `autoApprove` evaluates to true, the create controller:
-1. Creates the inquiry as normal (audit trail preserved)
-2. Immediately calls `resolveInquiry(c, inquiry, 'approved', {})` in the same request
-
-**Open**: Should auto-approved inquiries skip the `send` permission check?
+The decision and the [action taken on approval](./FEAT-023-typed-inquiry-actions.md) are separate. The usual send checks, response validation and resolution handlers still apply.
 
 ---
 

@@ -1,7 +1,7 @@
 # FEAT-031: Artifact Webhooks
 
-> **Status:** Open (split from `tickets/FEAT-009-file-management.md` during PR #72 review)
-> **Depends on:** `tickets/FEAT-009-file-management.md`, `tickets/AUTH-006-webhook-tenant-isolation.md`
+> **Status:** Open (split from `tickets/archived/FEAT-009-file-management.md` during PR #72 review)
+> **Depends on:** `tickets/archived/FEAT-009-file-management.md`, `tickets/AUTH-006-webhook-tenant-isolation.md`
 
 ## Scope
 

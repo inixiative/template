@@ -1,10 +1,10 @@
 # FEAT-003: Feature Flags — typed values selected by ordered segment rules over a provider's customers
 
-**Status**: 🆕 Not Started (design settled 2026-09-17)
+**Status**: Deferred. [#115](https://github.com/inixiative/template/pull/115) tracks the design. Existing segments work independently of flag evaluation.
 **Assignee**: TBD
-**Priority**: High
+**Priority**: Deferred
 **Created**: 2026-02-06
-**Updated**: 2026-09-17
+**Updated**: 2026-12-26
 
 > A flag is a slug owned by a provider that resolves to a typed value for each of that provider's customers. Variants are the flag's rules, one row each, evaluated in position order; every rule is "the subject is a member of this segment", and nothing else. Audiences are FEAT-021 segments — shared ones the owner named, or ones defined inline and owned by the variant — and membership is the only thing ever materialized. v1 ships **platform flags** (bare slug, owned by the platform) and **custom flags** (`custom:` slug, owned by any provider); a flag resolves only against its own row. What the platform turning something on means for the providers and customers below it — the delegation chain — is undefined today and is FEAT-022, not this ticket. The February stub and the TODO.md "Feature Flag Design Concept" it pointed at are superseded by this ticket; that concept was never a complete spec.
 

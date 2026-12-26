@@ -1,12 +1,12 @@
 # COMM-017: EmailComponent direct CRUD, hydrated reads, pre-delete impact, and dry-run save
 
-**Status**: 🚧 In progress (immediate follow-up PR to [#363](https://github.com/inixiative/template/pull/363))
+**Status**: Done. Component editing API, hydrated reads, delete impact and dry-run validation shipped in [`95df0ec56`](https://github.com/inixiative/template/commit/95df0ec56e8b6020c283af67eecd0df6b6e7a6cc).
 **Assignee**: TBD
 **Priority**: High (completes the headless email backend before the frontend canvas UI lands)
 **Created**: 2026-12-21
-**Updated**: 2026-12-21
+**Updated**: 2026-12-26
 
-## Problem
+## Problem before #400
 
 PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens routes, and wired ReBAC rules plus `tenantPermissionRulesLens` for `db:EmailComponent`, but left four backend gaps to close before the frontend email canvas lands:
 1. `EmailComponent` rows are only writable indirectly via inline `{{#component:slug}}...{{/component:slug}}` blocks inside an `EmailTemplate` save — no direct component CRUD routes exist.
@@ -40,12 +40,12 @@ PR #363 landed the headless `EmailTemplate` authoring API, preflight, and lens r
 
 - **Delete local `walkConditionTree` (`packages/email/src/rules/walkConditionTree.ts`):** `@inixiative/json-rules` already owns `src/traverse.ts` (`visitCondition` / `mapCondition`, `VERBS.md` forbids descent elsewhere). Export `visitCondition` from `@inixiative/json-rules`, publish through the release train, then delete `walkConditionTree.ts` in its own small PR.
 - **Dropped-email alerting:** `template`'s `deliverEmailMessage.ts` already records `suppressed` / `undeliverable` / `failed` with `reasonCode`. Handle the alert as a separate observability call.
-- **AI email authoring:** tracked in [COMM-019](./COMM-019-ai-email-authoring.md) (`template` stays zero-LLM for now).
-- **Scheduled-send digest fill rules:** tracked in [COMM-018](./COMM-018-scheduled-send-digest-fill-rules.md).
+- **AI email authoring:** tracked in [COMM-019](../COMM-019-ai-email-authoring.md) (`template` stays zero-LLM for now).
+- **Scheduled-send digest fill rules:** tracked in [COMM-018](../COMM-018-scheduled-send-digest-fill-rules.md).
 
 ## Related
 
-- [COMM-001](./COMM-001-email-system.md) (email system & authoring engine)
-- [COMM-018](./COMM-018-scheduled-send-digest-fill-rules.md) (scheduled-send digest flow — stub)
-- [COMM-019](./COMM-019-ai-email-authoring.md) (AI email authoring — deferred stub)
+- [COMM-001](../COMM-001-email-system.md) (email system & authoring engine)
+- [COMM-018](../COMM-018-scheduled-send-digest-fill-rules.md) (scheduled-send digest flow — stub)
+- [COMM-019](../COMM-019-ai-email-authoring.md) (AI email authoring — deferred stub)
 - PR #363 (merged headless `EmailTemplate` backend), closed Draft PR #377 (`feat/email-builder-ui` quarry)

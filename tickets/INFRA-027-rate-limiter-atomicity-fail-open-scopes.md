@@ -1,6 +1,6 @@
 # INFRA-027: Rate limiter — atomic fixed window, fail-open, hierarchical scopes
 
-**Status**: 🔄 In Progress (branch `INFRA-027-rate-limiter`)
+**Status**: Core rate limiting shipped in [#108](https://github.com/inixiative/template/pull/108). Subscription limits, failure alerts and the remaining scope decisions are open.
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-07-03

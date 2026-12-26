@@ -1,10 +1,10 @@
 # INFRA-032: Webhook poisoned records — one rejected record no longer kills its subscription
 
-**Status**: 👀 Review
+**Status**: Done. A rejected record can be skipped independently. The follow-ups cover recovery and classification. [Merged code](https://github.com/inixiative/template/commit/4fcfbc2de1f7b2d9a67a61a3bccfb9f11ae31825)
 **Assignee**: Aron
 **Priority**: High
 **Created**: 2026-09-25
-**Updated**: 2026-09-25
+**Updated**: 2026-12-26
 
 ---
 
