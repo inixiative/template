@@ -66,11 +66,9 @@ type AuthMethod =
   | { type: 'saml'; provider: string; email?: string };
 
 signIn(method: AuthMethod): Promise<SignInResult>
-signUp(method: AuthMethod): Promise<SignUpResult>
+signUp(method: AuthMethod): Promise<SignInResult>
 
-type SignInResult = { status: 'authenticated' } | { status: 'redirecting' };
-
-type SignUpResult =
+type SignInResult =
   | { status: 'authenticated' }
   | { status: 'verification-pending'; email: string }
   | { status: 'redirecting' };
@@ -80,7 +78,7 @@ type SignUpResult =
 - **Profile security & 15-minute re-verification:** `UserProfilePage` mounts `TwoFactorSecurityCard` below `ChangePasswordCard` for passkeys (`@simplewebauthn/browser`), TOTP setup/rotation, and backup code regeneration. When a sensitive mutation returns `403 TWO_FACTOR_REVERIFY_REQUIRED`, `showApiErrorToast` (and `TwoFactorSecurityCard`'s inline error banner) offers a **Verify 2FA** action button (same pattern as `reauthenticate`'s Login button) that navigates to `/twoFactor` and returns once verified — keeping `apiMutation` and `createAppQueryClient` completely free of two-factor retry/intercept machinery.
 
 - `signIn` / `signUp` live in `packages/ui/src/lib/auth/{signIn,signUp}.ts`; the store wraps them (`auth.signIn`, `auth.signUp`).
-- `signUp` with email requires `name`. The API requires email verification, so a new account usually returns `verification-pending` and stays logged out.
+- `signUp` with email requires `name`. The API requires email verification, so a new account usually returns `verification-pending` and stays logged out. `signIn` returns the same for an address that is not verified yet.
 - `saml` throws `SAML authentication not yet implemented` (see [AUTH-003](../../../tickets/AUTH-003-saml-sso.md)).
 - OAuth defaults: `callbackURL` = `${origin}/auth/callback`, `errorCallbackURL` = `${origin}/login`.
 
@@ -99,6 +97,7 @@ Pages are thin; the forms own their state and read the store directly (no prop d
 | `packages/ui/src/pages/TwoFactorPage.tsx` | `/twoFactor`: enrollment and verification (see Two-factor above) |
 | `packages/ui/src/pages/AuthCallbackPage.tsx` | OAuth callback (`/auth/callback` in all three apps), inside `AuthPageShell` while it exchanges the one-time token |
 | `packages/ui/src/components/auth/LoginForm.tsx` | the sign-up link shows only when `onSignUpClick` is set |
+| `packages/ui/src/components/auth/EmailVerificationCard.tsx` | the card `LoginForm` ("Verify your email") and `SignUpForm` ("Check your email") show on `verification-pending`, with a button that asks for a new link |
 | `packages/ui/src/components/auth/SignUpForm.tsx` | email and provider sign-up |
 | `packages/ui/src/components/auth/ForgotPasswordForm.tsx` | calls `auth.requestPasswordReset` and always shows the same "check your email" notice, so the page never says whether an account exists |
 | `packages/ui/src/components/auth/ResetPasswordForm.tsx` | calls `auth.resetPassword` (`{ status: 'passwordReset' | 'linkInvalid' }`); a missing token or `INVALID_TOKEN` shows the invalid-link notice with a way to request a new one |
@@ -121,9 +120,9 @@ export const Route = createFileRoute('/_public/login')({
 - Sign-in errors go through `describeError` and show inline and as a toast; provider-load errors show inline only.
 - A provider-load failure shows "Unable to load authentication providers. You can still log in with email and password." and keeps the email form.
 - `LoginForm` reads `?error=` (set by the callback page on failure) into its initial error.
-- On success: `navigateKeepingSearchParams(search.redirectTo || '/dashboard', 'context')`.
+- On success: `redirectAfterLogin(useAppStore.getState, search.redirectTo)`.
 - OAuth click stores `redirectTo` in `localStorage.authRedirectTo` before leaving the page.
-- On `verification-pending`, `SignUpForm` offers login and a manual verification request. Duplicate signup can return the same response without sending a message. Both signup and resend set the verification callback to this app’s login page with a safe internal `redirectTo` path. Query parameters and fragments from the original destination stay out of the email.
+- On `verification-pending`, both forms show `EmailVerificationCard`, which offers login and a manual verification request. Duplicate signup can return the same response without sending a message. Both signup and resend set the verification callback to this app’s login page with a safe internal `redirectTo` path and `from=verificationLink`, so `LoginForm` can say that the address is verified, or that the link no longer works. Query parameters and fragments from the original destination stay out of the email.
 
 Also exported from `@template/ui/components/auth` but not used by the forms: `AuthDivider`, `SocialAuthButton`. `requestPasswordReset` passes the reset page URL (the current origin + `RESET_PASSWORD_PATH`, BetterAuth's `redirectTo`), so BetterAuth's emailed link returns to the app that asked ([AUTH.md](../AUTH.md)). `SignInCredentials` / `SignUpCredentials` live in `packages/ui/src/types/auth.ts`.
 
@@ -172,10 +171,9 @@ export const Route = createFileRoute('/_authenticated')({
 
 | Guard | Behavior |
 |-------|----------|
-| `redirectToLoginUnlessAuthenticated` | `auth.initialize()`; if not authenticated, redirect to `/login?redirectTo=<path+search+hash>` and carry `org`, `space`, `spoof` as login params |
-| `redirectAuthenticatedUserAwayFromPublicPage` | `auth.initialize()`; if authenticated, redirect to `?redirectTo` or `/dashboard` |
-
-Initialization errors are swallowed; the redirect handles the unauthenticated case.
+| `redirectToLoginUnlessAuthenticated` | `auth.initialize()`; if not authenticated, redirect to `/login?redirectTo=<path+search+hash>` carrying `org`, `space`, `spoof`, `flow`; if `twoFactorAction` is set (and not on `/twoFactor`), redirect to `/twoFactor` with the same params |
+| `redirectUnlessTwoFactorRequired` | `auth.initialize()`; if not authenticated, redirect to `/login`; if neither `twoFactorAction` nor `mode=reverify`, redirect to `?redirectTo` or `/dashboard` |
+| `redirectAuthenticatedUserAwayFromPublicPage` | `auth.initialize()` (swallowing initialization errors); if authenticated, redirect to `/twoFactor` when `twoFactorAction` is set, otherwise to `?redirectTo` or `/dashboard` |
 
 ---
 
@@ -185,12 +183,12 @@ Initialization errors are swallowed; the redirect handles the unauthenticated ca
 
 | Member | Behavior |
 |--------|----------|
-| `initialize()` | Once per load: if a token exists, `fetchAndHydrateMe` + websocket auth. A failed hydrate logs out and rethrows. Sets `isInitialized` |
+| `initialize()` | Once per load: if a token exists, `fetchAndHydrateMe` + websocket auth. On a session-refused error (`isSessionRefusedError`), logs out and sets `isInitialized`; other errors rethrow without logging out or setting `isInitialized` |
 | `signIn(method)` | Calls `lib/auth/signIn`; for non-OAuth methods hydrates `/me` and authenticates the websocket |
 | `signUp(method)` | Calls `lib/auth/signUp`; hydrates on `authenticated`, clears local auth on `verification-pending`; returns the result |
 | `sendVerificationEmail(email)` | Requests a link through Better Auth. Verified and unknown addresses return success without sending. |
 | `refreshMe()` | Re-hydrate `/me` |
-| `changePassword({ currentPassword, newPassword })` | Calls `lib/auth/changePassword` (`POST /api/v1/me/changePassword` through `makeAuthenticatedApiFetch`, with the current JWT as bearer), stores the new JWT the response carries (`storeJwtHandoff`) and re-authenticates the websocket with it; while spoofing it stores nothing and the superadmin's JWT stays. Every older JWT, including other tabs' and devices', is a 401 from then on ([AUTH.md → Change password](../AUTH.md#change-password)). Throws the API's error on a wrong current password; the stored JWT stays |
+| `applyUpgradedJwt(jwt, clearTwoFactorAction?)` | Stores a new JWT via `storeJwtHandoff`, clears `twoFactorAction` when `clearTwoFactorAction` is true (default), and syncs websocket auth (used by `ChangePasswordCard` after `lib/auth/changePassword` when not spoofing, and by `TwoFactorPage` after verification) |
 | `setSpoof(email \| null)` | Sets `spoofUserEmail`, re-hydrates `/me` (sent as `x-spoof-user-email`), spoofs/unspoofs the websocket |
 | `logout()` | Signs out of this browser: clears the JWT, user, permissions, websocket identity and tenant (→ public) and navigates to `/login`. No server call: the API keeps no session to end. Ending every JWT on every device is `POST /api/v1/me/rotateJwts` ([AUTH.md → Revocation and sign-out](../AUTH.md#revocation-and-sign-out)) |
 | `setStrategy(strategy)` | `{ type: 'login' }` or `{ type: 'embed', parentOrigin? }`; sets `isEmbedded` |
@@ -224,7 +222,7 @@ navigateKeepingSearchParams(to, 'all');      // keep every current search param
 navigateToLogin(currentAppStore, carryRedirectTo?);
 navigateToSignUp(currentAppStore, carryRedirectTo?);
 navigateToForgotPassword(currentAppStore, carryRedirectTo?);
-redirectPreservingContext(beforeLoadCtx, to);  // throw a redirect keeping org/space/spoof
+redirectPreservingContext(beforeLoadCtx, to);  // throw a redirect keeping org/space/spoof/flow
 ```
 
 `navigateToLogin` / `navigateToSignUp` / `navigateToForgotPassword` either carry `redirectTo` from one auth page to the next (`carryRedirectTo`; org, space, spoof and flow come along through the `'context'` policy, and a page's own params such as the reset link's `token` or `error` never do, so a used token never lands in another URL) or set `?redirectTo=<current path>`. Login ↔ signup links pass `carryRedirectTo: true`, so `redirectTo` survives the switch:
@@ -259,7 +257,7 @@ VITE_API_URL=http://localhost:<api port>   # locally: the registry api port, wri
 
 ## Testing
 
-- `packages/ui/src/store/slices/auth.test.tsx` — auth slice.
+- `packages/ui/src/store/slices/auth.test.tsx` — auth slice, `LoginForm`, and `SignUpForm`.
 - `packages/ui/src/components/auth/{ForgotPasswordForm,ResetPasswordForm}.test.tsx` — the request notice, the mismatch refusal, the invalid-link notice. There are no LoginForm/LoginPage tests.
 
 ```bash

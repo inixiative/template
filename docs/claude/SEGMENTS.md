@@ -41,8 +41,8 @@ change; a dynamic segment also reacts to customer changes.
   and one membership diff per segment for the whole page. It is a plain job, not superseding: two runs
   over the same customer read not-deleted rows, so the second only repeats work. Enqueue it through
   `enqueueSegmentReconcileForCustomers` (`apps/api/src/modules/segment/lib/enqueueSegmentReconcileForCustomers.ts`),
-  which drops duplicates and sends every customer it is given in one job: an event that carries many
-  rows (`tag.deleted`) makes one job, not one per row.
+  which drops duplicates and chunks customers into jobs of up to 2,000: an event that carries many
+  rows (`tag.deleted`) batches them rather than queuing one job per row.
 - `reconcileEveryHealthyDynamicSegment`, seeded for 04:00 UTC, queues healthy dynamic segments in dependency order.
   It is the backstop for writes that do not emit business events.
 
@@ -126,7 +126,7 @@ The web sidebar nests two pages under **Segments**, in personal, organization an
 - **Memberships** — `/segments/memberships`: segments the current customer belongs to.
 
 `/segments` redirects to Owned while preserving organization, space and spoof context.
-`SegmentsPage` receives `view: 'owned' | 'memberships'`; only the selected query is enabled.
+`SegmentsPage` receives `view: 'owned' | 'memberships'`.
 The pages are read-only. Conditions are still authored through the API; a segment rule editor
 has not shipped.
 

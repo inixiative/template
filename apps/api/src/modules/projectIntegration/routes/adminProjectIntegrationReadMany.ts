@@ -5,8 +5,9 @@
  * @uses primitive:routeTemplates
  */
 import { ProjectIntegrationScalarSchema } from '@template/db';
-import { lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
+import { labelledIntegration } from '#/modules/integration/schemas/integrationSchemas';
 import { Modules } from '#/modules/modules';
 
 export const adminProjectIntegrationReadManyRoute = readRoute({
@@ -15,6 +16,14 @@ export const adminProjectIntegrationReadManyRoute = readRoute({
   paginate: true,
   skipId: true,
   admin: true,
-  filterLens: { parent: lensFor('ProjectIntegration') },
+  filterLens: {
+    parent: lensFor('ProjectIntegration'),
+    root: {
+      relations: {
+        project: labelledId(),
+        integration: labelledIntegration,
+      },
+    },
+  },
   responseSchema: ProjectIntegrationScalarSchema,
 });

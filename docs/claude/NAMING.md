@@ -79,7 +79,7 @@ business logic is `services`; `handlers` are jobs and frontend event handlers. Z
 
 | Word | Means | Registry or function |
 |------|-------|----------------------|
-| sensitive | The value never leaves the system | `SENSITIVE_FIELDS` (passwords, key hashes, every encrypted column) |
+| sensitive | The value never leaves the system | `SENSITIVE_FIELDS` (passwords, key hashes, the text of a sent email, every encrypted column) |
 | mask | Hide a value but keep that it changed (audit, logs) | `maskSensitiveFields`, `MASKED_VALUE` |
 | omit | Drop a field from what goes out | `omitRegisteredFields`, `omitSensitiveFieldsFromLens` |
 | redact | Erase a person, and nothing else | `redactUser`, `meRedact` |
@@ -119,7 +119,7 @@ polymorphic slots and back-relations are under [Polymorphic Sides](#polymorphic-
 
 The verb rules are in [Terminology](#terminology).
 
-**Simple search** is `?search=phil smith`: each word, in every searchable field of the row and its to-one relations. **Advanced search** is `?searchFields[name][contains]=phil`: this operator, on this field. Never "global", "combined", "free-text", "broad" or "specific". See [DATABASE.md § searchToPrismaWhere](DATABASE.md#searchtoprismawhere).
+**Simple search** is `?search=phil smith`: each word, in every text field the lens shows on the row and its to-one relations. **Advanced search** is `?searchFields[name][contains]=phil`: this operator, on this field. Never "global", "combined", "free-text", "broad" or "specific". See [DATABASE.md § searchToPrismaWhere](DATABASE.md#searchtoprismawhere).
 
 ### Variables
 

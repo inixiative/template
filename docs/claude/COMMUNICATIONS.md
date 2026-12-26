@@ -405,7 +405,7 @@ and its organization; a User owner sees neither; platform rows leave these two m
 The picker uses those same source queries.
 
 **Rendering enforces the projection too.** `interpolate` calls `narrowVariables` before any
-token or rule reads a slot. `prune` applies both picks and each visit's `where`: hidden list
+token or rule reads a slot. `projectRows` applies both picks and each visit's `where`: hidden list
 elements are dropped, hidden to-one relations become null, and a hidden root becomes null.
 An unfiltered loop cannot expose a foreign tag through a token while the corresponding rule
 would refuse it. Token/path traversal delegates to json-rules' `walkLensPath`.
@@ -747,6 +747,8 @@ for the claim to reopen.
 `CommunicationLog` persists `evaluatedMjml`, `variables` and `renderIssues` alongside delivery metadata
 and audit references. Variables currently include the hydrated recipient, not just its delivery fields.
 The retention/projection boundary for that snapshot remains a design question in FEAT-021.
+`evaluatedMjml` and `variables` are in `SENSITIVE_FIELDS`, because an email can carry a sign-in or reset link:
+events and logs mask them, and a tenant's list filters cannot reach them.
 Recompose the recorded template/component versions through their audit references (see
 [Template Versioning & Recompose](#template-versioning--recompose)).
 Idempotency keys are event-anchored, hash-last: planner `{event}:{template}:{hash(data)}`; deliver adds
@@ -765,8 +767,8 @@ declared on the template's code registry entry (`packages/email/src/registry/ema
   mail still goes out. It must render clean or the send fails. A send whose own scope is already
   platform (`default` or `admin`) has nowhere to fall back to and fails.
 - **`onIssue: 'fail'`** — opt-in for a template that would rather wait and be fixed: any body
-  issue throws `EmailRenderError('render_failed')` → the CommunicationLog is marked `failed` →
-  BullMQ retries → DLQ.
+  issue throws `EmailRenderError('render_failed')` → the CommunicationLog is marked `failed`
+  (`reasonCode: render_failed`) and the job returns without retrying.
 - **`onIssue: 'degrade'`** — the send proceeds with the failing blocks and tokens rendered
   empty; the issues are stored on `CommunicationLog.renderIssues` and logged.
 - **`substitute: '<slug>'`** — a different template rendered instead of the platform fallback,
@@ -799,11 +801,11 @@ lives in the audit log**:
   *after* the audit hook so the changed row's snapshot exists when the walk runs.
 - **Send pins the version**: `deliverEmail` records the template's current snapshot id on
   `CommunicationLog.emailTemplateAuditLogId`.
-- **Recompose** (`recomposeCommunication`, `apps/api/src/lib/email/recompose.ts`): resolves
-  `CommunicationLog.emailTemplateAuditLogId` then `recomposeSnapshot` walks `componentVersions`
-  recursively, splicing each pinned child snapshot back into its `{{#component:slug}}` block, to rebuild
-  the as-sent composition. Version fidelity (template + components as they were), `{{variable.*}}`
-  placeholders intact — not the per-recipient interpolated bytes.
+- **Recompose** (`recomposeCommunication`, `apps/api/src/lib/email/recompose.ts`): returns
+  `CommunicationLog.evaluatedMjml` when present (the send-time interpolated MJML). When
+  `evaluatedMjml` is null, it falls back to `recomposeSnapshot(CommunicationLog.emailTemplateAuditLogId)`,
+  which walks `componentVersions` recursively and expands each pinned child snapshot into its
+  `{{#component:slug}}` block for a save-time reconstruction with `{{variable.*}}` placeholders intact.
 - **Seeds**: the `packages/db` seed can't import `registerHooks`, so the canonical seed runs through
   `apps/api/scripts/seed.ts`, which registers all hooks first — seeded system templates get their
   initial snapshots. Email seed files are `savedByApp`: the api seed persists them through
@@ -829,9 +831,9 @@ edges are persisted so that "who references X" is an index and a stale rule is n
   `PolymorphismRegistry.RuleReference`; the referenced-side hook registers on it.
 - **A rule-tracked lens has one spelling per reference: the row's `id`, never an FK column.**
   `omitForeignKeys(lens)` (`packages/db/src/lens/omitForeignKeys.ts`, the same shape as `omitSensitiveFieldsFromLens`) omits every FK
-  column `prismaMap` knows from every model, wherever it appears; each rule-tracked lens wraps
+  column of every model (`foreignKeyColumns`, dual polymorphism ids included), wherever it appears; each rule-tracked lens wraps
   itself in it and declares its own id sources. Each model-rooted lens of the email lens
-  (`emailLens`, `packages/email/src/rules/emailLens.ts`) wraps in `omitForeignKeys` and declares
+  (`emailLens`, `packages/email/src/rules/emailLens.ts`) wraps in `omitSensitiveFieldsAndForeignKeys` and declares
   `sources: { id: { label: 'name' } }` (or `sources: { id: true }` for a model without a
   `name`) as a `mapDefaults` entry for each of `RULE_REFERENCEABLE_MODELS`, so the id answers on
   every path to the model. The default

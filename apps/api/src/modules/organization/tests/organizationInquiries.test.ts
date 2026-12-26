@@ -13,8 +13,11 @@ import {
 import {
   cleanupTouchedTables,
   createInquiry,
+  createIntegration,
+  createIntegrationFamily,
   createOrganization,
   createOrganizationUser,
+  createProject,
   createUser,
 } from '@template/db/test';
 import { inquiryServices } from '#/modules/inquiry/services';
@@ -87,6 +90,71 @@ describe('GET /api/v1/organization/:id/inquiries/sent', () => {
     expect(response.status).toBe(200);
     expect(data.some((i) => i.id === mine.id)).toBe(true);
     expect(data.every((i) => i.sourceOrganizationId === org.id)).toBe(true);
+  });
+
+  it('finds an inquiry by its target integration, integration family or project', async () => {
+    const owner = { ownerModel: 'Organization', organizationId: org.id } as const;
+    const { entity: integrationFamily } = await createIntegrationFamily({
+      ...owner,
+      key: 'google',
+      name: 'Quarterly reporting',
+    });
+    const { entity: integration } = await createIntegration({
+      ...owner,
+      integrationFamilyId: integrationFamily.id,
+      name: 'Shared drive',
+    });
+    const { entity: project } = await createProject({ ...owner, name: 'Lighthouse' });
+    const request = {
+      type: InquiryType.changeEntitlements,
+      status: InquiryStatus.sent,
+      sourceModel: InquiryResourceModel.Organization,
+      sourceOrganizationId: org.id,
+    };
+    const { entity: aboutIntegration } = await createInquiry({
+      ...request,
+      targetModel: InquiryResourceModel.Integration,
+      targetIntegrationId: integration.id,
+    });
+    const { entity: aboutProject } = await createInquiry({
+      ...request,
+      targetModel: InquiryResourceModel.Project,
+      targetProjectId: project.id,
+    });
+    const idsFor = async (query: string) => {
+      const response = await fetch(get(`/api/v1/organization/${org.id}/inquiries/sent?${query}`));
+      expect(response.status).toBe(200);
+      return (await parseSuccessBody<Inquiry[]>(response)).data.map(({ id }) => id);
+    };
+
+    for (const query of [
+      `searchFields[targetIntegration][id][equals]=${integration.id}`,
+      `searchFields[targetIntegration][integrationFamily][id][equals]=${integrationFamily.id}`,
+    ])
+      expect(await idsFor(query)).toEqual([aboutIntegration.id]);
+    expect(await idsFor(`searchFields[targetProject][id][equals]=${project.id}`)).toEqual([
+      aboutProject.id,
+    ]);
+    expect(await idsFor('search=lighthouse')).toEqual([]);
+  });
+
+  it('finds an inquiry by the name of its target user', async () => {
+    const { entity: target } = await createUser({ name: 'Ada Lighthouse' });
+    const { entity: invitation } = await createInquiry({
+      type: InquiryType.inviteOrganizationUser,
+      status: InquiryStatus.sent,
+      sourceModel: InquiryResourceModel.Organization,
+      sourceOrganizationId: org.id,
+      targetModel: InquiryResourceModel.User,
+      targetUserId: target.id,
+      content: { organizationId: org.id, role: 'member' },
+    });
+
+    const response = await fetch(
+      get(`/api/v1/organization/${org.id}/inquiries/sent?search=lighthouse+ada`),
+    );
+    const { data } = await parseSuccessBody<Inquiry[]>(response);
+    expect(data.map(({ id }) => id)).toEqual([invitation.id]);
   });
 
   it('returns 403 for non-owner', async () => {

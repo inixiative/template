@@ -8,6 +8,7 @@ import type {
 import {
   cleanupTouchedTables,
   createIntegration,
+  createIntegrationFamily,
   createOrganizationUser,
   createSpace,
   nextFactorySequenceNumber,
@@ -121,5 +122,34 @@ describe('GET /api/v1/organization/:id/integrations', () => {
 
     expect(response.status).toBe(200);
     expect(data.map((integration) => integration.name)).toEqual([names[2]]);
+  });
+
+  it('searches the integration and its family by name, never by an id', async () => {
+    const { entity: integrationFamily } = await createIntegrationFamily({
+      key: 'google',
+      name: 'Quarterly reporting',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+    });
+    const { entity: integration } = await createIntegration({
+      name: 'Drive',
+      provider: 'drive',
+      ownerModel: 'Organization',
+      organizationId: org.id,
+      integrationFamilyId: integrationFamily.id,
+    });
+    const integrationIds = async (query: string) => {
+      const response = await fetch(get(`/api/v1/organization/${org.id}/integrations?${query}`));
+      expect(response.status).toBe(200);
+      const { data } = await parseSuccessBody<{ id: string }[]>(response);
+      return data.map(({ id }) => id);
+    };
+
+    expect(await integrationIds('search=quarterly')).toEqual([integration.id]);
+    expect(
+      await integrationIds(`searchFields[integrationFamily][id][equals]=${integrationFamily.id}`),
+    ).toEqual([integration.id]);
+    for (const id of [org.id, integrationFamily.id, integration.id])
+      expect(await integrationIds(`search=${id}`)).toEqual([]);
   });
 });

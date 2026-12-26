@@ -1,6 +1,7 @@
-import { includeTargetEntitlements, type Prisma } from '@template/db';
+import type { Prisma } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
+import { includeIntegrationResponse } from '#/modules/integration/queries/integrationIncludes';
 import { integrationUpdateRoute } from '#/modules/integration/routes/integrationUpdate';
 import { validateIntegrationConfiguration } from '#/modules/integration/validations/validateIntegrationConfiguration';
 import { validateIntegrationRole } from '#/modules/integration/validations/validateIntegrationRole';
@@ -28,7 +29,7 @@ export const integrationUpdateController = makeController(
     });
     const updated = await db.integration.findUniqueOrThrow({
       where: { id: integration.id },
-      include: includeTargetEntitlements('Integration'),
+      include: includeIntegrationResponse,
     });
 
     return respond.ok(updated);

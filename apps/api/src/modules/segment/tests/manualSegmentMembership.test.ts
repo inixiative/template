@@ -323,6 +323,9 @@ describe('segment memberships set by hand (Aron, 2026-12-24)', () => {
     };
     expect(await listed('')).toEqual([]);
     expect(await listed('/excluded')).toEqual([matching.id, notMatching.id].sort());
+    expect(await listed(`/excluded?search=${encodeURIComponent(acme.email)}`)).toEqual([
+      matching.id,
+    ]);
 
     await db.customerRelationship.update({
       where: { id: notMatching.id },

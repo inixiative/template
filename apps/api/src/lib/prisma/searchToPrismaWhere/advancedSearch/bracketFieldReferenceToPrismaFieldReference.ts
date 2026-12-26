@@ -5,72 +5,41 @@
  * @uses primitive:shared
  */
 import type { FieldEntry } from '@inixiative/field-map';
-import { fieldOf, hasColumn, own } from '@inixiative/field-map';
+import { hasColumn, own } from '@inixiative/field-map';
 import { db, type ModelName } from '@template/db';
-import { prismaMap } from '@template/db/generated/prismaMap';
 import type { BracketFieldReference } from '@template/shared/bracketQuery';
 import { makeError } from '#/lib/errors';
+import { validateSearchableField } from '#/lib/prisma/searchToPrismaWhere/advancedSearch/validateSearchableField';
 import type { BracketQueryContext, QueriedField } from '#/lib/prisma/searchToPrismaWhere/types';
 
 const fieldTypeLabelWithEnum = (field: FieldEntry): string =>
   field.kind === 'enum' ? `enum ${field.type}` : field.type;
 
-const fieldNameOnSameModel = (model: ModelName, targetPath: string): string | undefined => {
-  const segments = targetPath.split('.');
-  if (segments.length === 1) return targetPath;
-  if (segments.length !== 2) return undefined;
-  const [relationName, targetRelationField] = segments as [string, string];
-  const relation = fieldOf(prismaMap, model, relationName);
-  if (
-    relation?.kind === 'object' &&
-    !relation.isList &&
-    relation.fromFields?.length === 1 &&
-    relation.toFields?.length === 1 &&
-    relation.toFields[0] === targetRelationField
-  ) {
-    return relation.fromFields[0];
-  }
-  return undefined;
-};
-
-const crossModelError = (targetPath: string, model: ModelName) =>
-  makeError({
-    status: 400,
-    message: `Field reference '${targetPath}' crosses out of ${model}. Field references only support fields on the same model.`,
-  });
-
 export const bracketFieldReferenceToPrismaFieldReference = (
   fieldReference: BracketFieldReference,
   operator: string,
   { model, field, path, relationPath }: QueriedField,
-  { searchablePaths, allowAnyField }: BracketQueryContext,
+  context: BracketQueryContext,
 ): unknown => {
-  const targetPath = fieldReference.$field;
-  const targetFieldName = fieldNameOnSameModel(model, targetPath);
-  if (!targetFieldName) throw crossModelError(targetPath, model);
-
-  // why: check searchability before prismaMap lookup so hidden/non-existent 1-segment fields and
-  // unexposed 2-segment forward FKs do not leak schema names or bypass relation clamps.
-  const targetSearchPath = relationPath ? `${relationPath}.${targetFieldName}` : targetFieldName;
-  if (!allowAnyField && !searchablePaths.includes(targetSearchPath)) {
-    if (targetPath.includes('.')) throw crossModelError(targetPath, model);
+  const targetFieldName = fieldReference.$field;
+  if (targetFieldName.includes('.')) {
     throw makeError({
       status: 400,
-      message: `Field '${targetSearchPath}' is not searchable. Allowed fields: ${searchablePaths.join(', ')}`,
+      message: `Field reference '${targetFieldName}' crosses out of ${model}. Field references only support fields on the same model.`,
     });
   }
 
-  const targetField = fieldOf(prismaMap, model, targetFieldName);
-  if (!targetField || !hasColumn(targetField)) {
+  const targetField = validateSearchableField(model, relationPath, targetFieldName, context);
+  if (!hasColumn(targetField)) {
     throw makeError({
       status: 400,
-      message: `Field reference '${targetPath}' is not a scalar or enum field on ${model}.`,
+      message: `Field reference '${targetFieldName}' is not a scalar or enum field on ${model}.`,
     });
   }
   if (field.kind !== targetField.kind || field.type !== targetField.type || targetField.isList) {
     throw makeError({
       status: 400,
-      message: `Field reference '${targetPath}' (${fieldTypeLabelWithEnum(targetField)}) does not match '${path}' (${fieldTypeLabelWithEnum(field)}).`,
+      message: `Field reference '${targetFieldName}' (${fieldTypeLabelWithEnum(targetField)}) does not match '${path}' (${fieldTypeLabelWithEnum(field)}).`,
     });
   }
 

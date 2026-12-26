@@ -110,8 +110,8 @@ export const artifactPlacementListFilterLens: LensNarrowing = {
   parent: lensFor('ArtifactPlacement'),
   root: {
     relations: {
-      artifact: { omits: ['deletedAt'] },
-      containerArtifact: { omits: ['deletedAt'] },
+      artifact: { omits: ['deletedAt'], sources: { id: { label: 'name' } } },
+      containerArtifact: { omits: ['deletedAt'], sources: { id: { label: 'name' } } },
     },
   },
 };

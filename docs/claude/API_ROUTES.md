@@ -500,14 +500,16 @@ If you need relation data, pass `include` in the options first. In many cases th
 
 List endpoints support search via query parameters. Define a `filterLens` on the route and search schemas are auto-injected for the SDK / OpenAPI surface.
 
-**Simple search** — every word looked for across the lens's searchable fields by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. Non-text fields are skipped.
+**Simple search** — every word looked for across the text fields the lens shows, by kind: String → `contains`, String[] → `has` (Postgres only), Json → `string_contains`. A lens with no text to search matches no row.
 ```
 GET /api/v1/organizations?search=acme
 ```
 
-The lens is the only place that says what a list can search. Simple search looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row: on a table of about 130,000 rows that took over 30 seconds a search. `searchFields` still reaches them.
+The lens is the only place that says what a list can search, and simple search reads what a person sees: it skips every `id`, and skips a value whose `sources` entry has a `label`, because the label is a field of its own. Showing a family by name is what makes `?search=google` find its integrations. A source with no label (`sources: { type: true }`) is searched by its value.
 
-To keep ids out of simple search, leave them out of the lens's `picks`. That also takes them out of `searchFields` and `orderBy`.
+Simple search looks at the row and at the to-one relations in the lens. It skips to-many relations, because each one becomes a `some` subquery with a leading-wildcard `contains` that runs once per row: on a table of about 130,000 rows that took over 30 seconds a search. `searchFields` still reaches them, and still takes an `id`, as `orderBy` does.
+
+Every related name in the lens is joined again for each word, and Postgres spends time choosing the order of the joins even on a small table: with 14 related names on the inquiry lists, a three-word search took over 2 seconds to plan, and with 6 it took 0.15. Where a lens has many relations, let people search the few they would type and only pick the rest: `{ ...labelledId(), picks: ['id'] }` keeps the label for the picker and leaves it out of both `search` and `searchFields`.
 
 **Advanced search** — bracket notation per field:
 ```
@@ -569,7 +571,7 @@ GET /api/v1/orgs?searchFields[deletedAt][equals][:]=null   # is-null
 GET /api/v1/users?searchFields[emailVerified][:]=true
 ```
 
-**Same-model field references via the `[@]` marker** — compares two fields on the same model using Prisma's native `prisma.<model>.fields.<field>` (and `{ not: { equals: fields.<field> } }` for `not`, following Prisma's SQL 3-valued NULL semantics). Supported on `equals`, `not`, `lt`, `lte`, `gt`, `gte` (explicit operator required; no `mode: 'insensitive'`, `in`/`notIn`, pattern operators, lists, or `Json`). Works inside nested relation hops (the referenced field is relative to the hop's model) and unwraps 1-hop single-column forward FKs (`organization.id` → `organizationId`) when the resolved FK field is searchable in the lens; cross-model paths return 400.
+**Same-model field references via the `[@]` marker** — compares two fields on the same model using Prisma's native `prisma.<model>.fields.<field>` (and `{ not: { equals: fields.<field> } }` for `not`, following Prisma's SQL 3-valued NULL semantics). Supported on `equals`, `not`, `lt`, `lte`, `gt`, `gte` (explicit operator required; no `mode: 'insensitive'`, `in`/`notIn`, pattern operators, lists, or `Json`). Works inside nested relation hops (the referenced field is relative to the hop's model); a dotted path crosses to another model and returns 400.
 ```
 GET /api/v1/contacts?searchFields[updatedAt][gt][@]=createdAt
 GET /api/v1/users?searchFields[tokens][some][expiresAt][gt][@]=createdAt
@@ -610,6 +612,23 @@ root: {
 }
 ```
 
+**A related row is filtered by its `id` and named by its label, never by the foreign key.** Only a superadmin can filter a list by a foreign key, and nobody can search or sort by one: `omitSensitiveFieldsAndForeignKeys` hides them from all three and from the SDK's `searchFields` types. The response still carries them.
+
+The relation costs a join and is worth it. It leaves out a related row that was deleted, where the foreign key still matches it, and it gives the picker names to show. Turn the relation on and declare how a person picks the row: `labelledId()` labels it by `name`, and `labelledId('email')` by another column:
+```typescript
+import { lensFor, labelledId } from '@template/db/lens';
+
+filterLens: {
+  parent: lensFor('Integration'),
+  root: { relations: { integrationFamily: labelledId() } },  // { picks: ['id', 'name'], sources: { id: { label: 'name' } } }
+}
+// GET /api/v1/me/integrations?searchFields[integrationFamily][id][equals]=…
+```
+
+`validateRouteFilterLens` refuses to boot a route whose lens picks a foreign key, or shows a related row's `id` with no `sources` entry. A model with no `name` passes its label column, `labelledId('email')`; one that nothing names declares `sources: { id: true }`.
+
+Everything the lens shows can be guessed through the filter, a letter at a time, by whoever may read the list. Show a related column only where that reader may know it.
+
 **Server-enforced filtering — `root.where`:**
 
 Filters go in `root.where`. A per-request value is a `bind` token in it (see below). The where goes through `toPrisma` and AND-merges into the final Prisma where.
@@ -618,7 +637,7 @@ Filters go in `root.where`. A per-request value is a `bind` token in it (see bel
 filterLens: {
   parent: lensFor('Inquiry'),
   root: {
-    picks: inquiryPicks,
+    picks: ['type', 'status'],
     enumOmits: { InquiryStatus: ['draft', 'canceled'] },  // SDK type surface
     where: {
       all: [
@@ -640,7 +659,7 @@ A lens is static: nothing narrows it per request. A ctx-aware condition (tenant 
 const inquiryReceivedNarrowing: LensNarrowing = {
   parent: lensFor('Inquiry'),
   root: {
-    picks: inquiryPicks,
+    picks: ['type', 'status'],
     where: { field: 'targetOrganizationId', operator: 'equals', bind: 'organizationId' },
   },
 };
@@ -665,7 +684,7 @@ readRoute({
 });
 ```
 
-No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema; one that does not exist is a 400.
+No `picks` / `omits` / `where` — the lens just anchors the model so `paginate()` knows what kind it's filtering. With `allowAnyField: true` (superadmin), a request may filter any field in the schema, foreign keys included; one that does not exist is a 400.
 
 ### Controller — `paginate()` integration
 
@@ -846,7 +865,7 @@ readRoute({
   responseSchema: inquiryResponseSchema,
   filterLens: {
     parent: lensFor('Inquiry'),
-    root: { picks: inquiryPicks },
+    root: { picks: ['type', 'status'] },
   },
 });
 

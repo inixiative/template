@@ -10,12 +10,12 @@ import { escapeLikePattern } from '#/lib/prisma/searchToPrismaWhere/escapeLikePa
 import type { PrismaOperators } from '#/lib/prisma/searchToPrismaWhere/types';
 
 // Prisma has no universal substring op: String → contains, String[] → has,
-// Json → string_contains; anything else is not text-searchable → undefined.
+// Json → string_contains; anything else, an id included, is not text-searchable → undefined.
 export const searchWordToPrismaOperators = (
   field: FieldMapEntry,
   word: string,
 ): PrismaOperators | undefined => {
-  if (field.kind !== 'scalar') return undefined;
+  if (field.kind !== 'scalar' || field.isId) return undefined;
   if (field.type === 'String') {
     if (field.isList) return dialect.supportsScalarListSearch ? { has: word } : undefined;
     const contains = escapeLikePattern(word);

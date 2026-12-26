@@ -127,6 +127,23 @@ describe('segment routes', () => {
     expect(data[0]!.customerRelationship.customerUser).toBeTruthy();
   });
 
+  it('members are searched by the customer, memberships by the segment', async () => {
+    const segment = await createAcmeSegment();
+    const segmentIds = async (fetch: typeof ownerFetch, path: string, search: string) => {
+      const response = await fetch(get(`${path}?search=${encodeURIComponent(search)}`));
+      expect(response.status).toBe(200);
+      const { data } = await parseSuccessBody<{ segmentId: string }[]>(response);
+      return data.map(({ segmentId }) => segmentId);
+    };
+    const members = `/api/v1/segment/${segment.id}/segmentMembers`;
+    const memberships = '/api/v1/me/segmentMemberships';
+
+    expect(await segmentIds(ownerFetch, members, customer.email)).toEqual([segment.id]);
+    expect(await segmentIds(ownerFetch, members, 'nobodyhasthisname')).toEqual([]);
+    expect(await segmentIds(customerFetch, memberships, segment.name)).toEqual([segment.id]);
+    expect(await segmentIds(customerFetch, memberships, segment.id)).toEqual([]);
+  });
+
   it('the space lists the segments it owns', async () => {
     const segment = await createAcmeSegment();
     const response = await ownerFetch(get(`/api/v1/space/${space.id}/segments`));
