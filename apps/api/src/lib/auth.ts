@@ -13,9 +13,8 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emitAppEvent } from '#/appEvents/emit';
 import { authPlugins } from '#/lib/auth/authPlugins';
 import { deletePasswordOfUnverifiedUser } from '#/lib/auth/deletePasswordOfUnverifiedUser';
-import { fetchUserHasLogin } from '#/lib/auth/queries/fetchUserHasLogin';
+import { fetchUserHasAccount } from '#/lib/auth/queries/fetchUserHasAccount';
 import { incrementSecondaryStorageKey } from '#/lib/auth/queries/incrementSecondaryStorageKey';
-import { sendPasswordResetLink } from '#/lib/auth/sendPasswordResetLink';
 import { clientIpHeader } from '#/lib/clientAddress';
 import { allowedCorsOrigins } from '#/middleware/corsMiddleware';
 import { rotateUserJwts } from '#/modules/user/services/rotateUserJwts';
@@ -39,7 +38,10 @@ export const auth = betterAuth({
     // why: after the first sign-up, only the inbox owner may choose the password until the email is verified.
     onExistingUserSignUp: async ({ user }) => {
       await deletePasswordOfUnverifiedUser(user.id);
-      if (!(await fetchUserHasLogin(user.id))) await sendPasswordResetLink(user.email);
+      if (await fetchUserHasAccount(user.id)) return;
+      await auth.api.requestPasswordReset({
+        body: { email: user.email, redirectTo: appUrls.primaryFrontend(AUTH_PATHS.resetPassword) },
+      });
     },
     sendResetPassword: async ({ user, url }) => {
       await emitAppEvent('user.passwordResetRequested', {
@@ -163,7 +165,7 @@ export const auth = betterAuth({
 
   // Failures before the flow's own errorCallbackURL is known (e.g. state_mismatch) land on login, not the API.
   onAPIError:
-    appUrls.frontendBaseUrls().length > 0
+    appUrls.frontendOrigins().length > 0
       ? { errorURL: appUrls.primaryFrontend(AUTH_PATHS.login) }
       : undefined,
 

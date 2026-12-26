@@ -14,7 +14,6 @@ export type EmailAuthMethod = {
 export type OAuthAuthMethod = {
   type: 'oauth';
   provider: string;
-  callbackURL?: string;
 };
 
 export type SamlAuthMethod = {

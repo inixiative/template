@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 
-const APP_ORIGIN = 'https://app.invalid';
+export const APP_ORIGIN = 'https://app.invalid';
 
 export const isAppPath = (value: string): boolean => {
   if (!value.startsWith('/')) return false;

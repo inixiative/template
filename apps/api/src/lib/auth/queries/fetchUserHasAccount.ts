@@ -6,5 +6,5 @@
  */
 import { db } from '@template/db';
 
-export const fetchUserHasLogin = async (userId: string): Promise<boolean> =>
+export const fetchUserHasAccount = async (userId: string): Promise<boolean> =>
   (await db.account.count({ where: { userId } })) > 0;

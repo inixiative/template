@@ -83,13 +83,13 @@ const createAccountSetupTemplate = () =>
     mjml: '<mjml><mj-body><mj-section><mj-column><mj-text><a href="{{data.passwordResetUrl}}">Choose a password</a></mj-text></mj-column></mj-section></mj-body></mjml>',
   });
 
-const lastPasswordLink = () => {
+const lastPasswordResetLink = () => {
   const data = passwordResetRequestedHandler.mock.lastCall![0]
     .data as UserPasswordResetRequestedPayload;
   return new URL(data.passwordResetUrl);
 };
 
-const lastPasswordToken = () => lastPasswordLink().pathname.split('/').at(-1)!;
+const lastPasswordResetToken = () => lastPasswordResetLink().pathname.split('/').at(-1)!;
 
 const signInStatus = async (email: string, password: string) =>
   (await auth.api.signInEmail({ body: { email, password }, asResponse: true })).status;
@@ -234,7 +234,7 @@ test('resetting replaces the password of an account that already has one', async
 
   await auth.api.requestPasswordReset({ body: { email } });
   const newPassword = 'synthetic-replacement-password';
-  await auth.api.resetPassword({ body: { token: lastPasswordToken(), newPassword } });
+  await auth.api.resetPassword({ body: { token: lastPasswordResetToken(), newPassword } });
 
   expect(await signInStatus(email, newPassword)).toBe(200);
   expect(await signInStatus(email, oldPassword)).toBe(401);
@@ -268,13 +268,13 @@ test('an invited person who signs up gets a link to choose a password, and it lo
   ]);
   expect(await db.account.count({ where: { userId: user.id } })).toBe(0);
   expect(await signInStatus(email, typedPassword)).toBe(401);
-  expect(lastPasswordLink().searchParams.get('callbackURL')).toBe(
+  expect(lastPasswordResetLink().searchParams.get('callbackURL')).toBe(
     new URL('/resetPassword', process.env.WEB_URL).href,
   );
 
   const chosenPassword = 'synthetic-chosen-from-the-inbox';
   await auth.api.resetPassword({
-    body: { token: lastPasswordToken(), newPassword: chosenPassword },
+    body: { token: lastPasswordResetToken(), newPassword: chosenPassword },
   });
 
   expect(await signInStatus(email, chosenPassword)).toBe(200);
@@ -304,7 +304,7 @@ test.each([
   expect(await signInStatus(email, typedPassword)).toBe(401);
 });
 
-test('signing up again before verifying sends the account setup link, and only its password works', async () => {
+test('signing up again before verifying sends a password reset link in the account-setup email, and only its password works', async () => {
   await createVerificationTemplate();
   await createAccountSetupTemplate();
   await createPasswordResetTemplate();
@@ -314,7 +314,7 @@ test('signing up again before verifying sends the account setup link, and only i
   const signUp = (password: string) =>
     auth.api.signUpEmail({ body: { name: 'Signed Up Twice', email, password } });
   for (const password of typedPasswords) await signUp(password);
-  const setupToken = lastPasswordToken();
+  const passwordResetToken = lastPasswordResetToken();
 
   const { verificationUrl } = verificationRequestedHandler.mock.lastCall![0]
     .data as UserVerificationRequestedPayload;
@@ -331,7 +331,9 @@ test('signing up again before verifying sends the account setup link, and only i
   ]);
 
   const chosenPassword = 'synthetic-chosen-from-the-inbox';
-  await auth.api.resetPassword({ body: { token: setupToken, newPassword: chosenPassword } });
+  await auth.api.resetPassword({
+    body: { token: passwordResetToken, newPassword: chosenPassword },
+  });
 
   expect(await signInStatus(email, chosenPassword)).toBe(200);
   for (const password of typedPasswords) expect(await signInStatus(email, password)).toBe(401);
@@ -375,7 +377,7 @@ test('a reset link proves the inbox, so an unverified account is verified by it 
 
   for (const newPassword of ['synthetic-second-password', 'synthetic-third-password']) {
     await auth.api.requestPasswordReset({ body: { email } });
-    await auth.api.resetPassword({ body: { token: lastPasswordToken(), newPassword } });
+    await auth.api.resetPassword({ body: { token: lastPasswordResetToken(), newPassword } });
     expect(await signInStatus(email, newPassword)).toBe(200);
   }
 

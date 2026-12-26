@@ -40,10 +40,6 @@ describe('appUrls', () => {
       },
       () => {
         expect(appUrls.baseUrls.web).toBeUndefined();
-        expect(appUrls.frontendBaseUrls()).toEqual([
-          'https://admin.example.test/dashboard/',
-          'file:///admin',
-        ]);
         expect(appUrls.frontendOrigins()).toEqual(['https://admin.example.test']);
         expect(appUrls.primaryFrontend('/resetPassword')).toBe(
           'https://admin.example.test/dashboard/resetPassword',

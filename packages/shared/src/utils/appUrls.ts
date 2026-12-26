@@ -5,7 +5,7 @@
  * @uses none
  */
 import { exactHttpOrigin } from '@template/shared/utils/exactHttpOrigin';
-import { isAppPath } from '@template/shared/utils/isAppPath';
+import { APP_ORIGIN, isAppPath } from '@template/shared/utils/isAppPath';
 import { compact } from 'es-toolkit';
 
 type AppUrlParams = Record<string, string>;
@@ -23,8 +23,8 @@ const configuredBaseUrl = (
   serverKey: 'API_URL' | 'WEB_URL' | 'ADMIN_URL' | 'SUPERADMIN_URL',
   viteBuildValue: () => string | undefined,
 ): string | undefined => {
-  const proc = currentProcess();
-  if (proc?.versions?.bun) return proc.env?.[serverKey] || undefined;
+  const runtimeProcess = currentProcess();
+  if (runtimeProcess?.versions?.bun) return runtimeProcess.env?.[serverKey] || undefined;
   return viteBuildValue() || undefined;
 };
 
@@ -40,7 +40,7 @@ const buildAppUrl = (
   }
   if (!path && Object.keys(params).length === 0) return baseUrl;
   const base = new URL(baseUrl);
-  const parsedPath = path ? new URL(path, 'https://app.invalid') : undefined;
+  const parsedPath = path ? new URL(path, APP_ORIGIN) : undefined;
   const pathname = parsedPath
     ? `${base.pathname.replace(/\/$/, '')}${parsedPath.pathname}`
     : base.pathname;
@@ -72,7 +72,6 @@ const frontendBaseUrls = (): string[] =>
 
 export const appUrls = {
   baseUrls,
-  frontendBaseUrls,
   frontendOrigins: (): string[] => compact(frontendBaseUrls().map(exactHttpOrigin)),
   primaryFrontend: (path?: string, params?: AppUrlParams): string =>
     buildAppUrl(frontendBaseUrls()[0], 'Frontend', path, params),
