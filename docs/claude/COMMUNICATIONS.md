@@ -750,7 +750,9 @@ for the claim to reopen.
 and audit references. Variables currently include the hydrated recipient, not just its delivery fields.
 The retention/projection boundary for that snapshot remains a design question in FEAT-021.
 `evaluatedMjml` and `variables` are in `SENSITIVE_FIELDS`, because an email can carry a sign-in or reset link:
-events and logs mask them, and a tenant's list filters cannot reach them.
+events and logs mask them, and a tenant's list filters cannot reach them. Superadmins read who each email was
+addressed to, its status and why it failed at `/api/admin/communicationLog` (the superadmin app's Email log), which never
+returns those two.
 Recompose the recorded template/component versions through their audit references (see
 [Template Versioning & Recompose](#template-versioning--recompose)).
 Idempotency keys are event-anchored, hash-last: planner `{event}:{template}:{hash(data)}`; deliver adds
