@@ -1,6 +1,6 @@
 /**
  * @atlas
- * @kind component
+ * @kind component, componentSection
  * @partOf feature:project, primitive:ui
  * @uses primitive:sdk, primitive:authz
  */
@@ -22,13 +22,10 @@ import {
   type RenderProjectIntegrationResources,
 } from '@template/ui/components/projects/ProjectIntegrationDetails';
 import { Skeleton } from '@template/ui/components/utility/Skeleton';
-import { useLoadedIntegrations } from '@template/ui/hooks/useLoadedIntegrations';
 import { describeError } from '@template/ui/lib/describeError';
 import { hydrateSettingTargetForPermissions } from '@template/ui/lib/hydrateRecordForPermissions';
 import { invalidateProjectIntegrationLists } from '@template/ui/lib/invalidateProjectIntegrationLists';
 import {
-  type ConnectableIntegrationScope,
-  type IntegrationSummaryRecord,
   type ProjectIntegrationRecord,
   type ProjectRecord,
   projectIntegrationDeleteMutationFn,
@@ -39,7 +36,6 @@ import { useState } from 'react';
 
 type ConnectedProjectIntegrationsCardProps = {
   project: ProjectRecord;
-  scopes: ConnectableIntegrationScope[];
   renderProjectIntegrationResources?: RenderProjectIntegrationResources;
 };
 
@@ -53,7 +49,6 @@ const skeletonItem = (
 
 export const ConnectedProjectIntegrationsCard = ({
   project,
-  scopes,
   renderProjectIntegrationResources,
 }: ConnectedProjectIntegrationsCardProps) => {
   const queryClient = useQueryClient();
@@ -61,7 +56,6 @@ export const ConnectedProjectIntegrationsCard = ({
   const tenantContext = useAppStore((state) => state.tenant.context);
   const permissions = useAppStore((state) => state.permissions);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const { integrationsById, hasLoadedAll } = useLoadedIntegrations(scopes);
 
   const disconnectMutation = useMutation({
     mutationFn: ({ id }: ProjectIntegrationRecord) =>
@@ -72,15 +66,12 @@ export const ConnectedProjectIntegrationsCard = ({
     },
   });
 
-  const canDisconnect = (
-    projectIntegration: ProjectIntegrationRecord,
-    integration?: IntegrationSummaryRecord,
-  ) =>
+  const canDisconnect = (projectIntegration: ProjectIntegrationRecord) =>
     permissions.check(
       'projectIntegration',
       hydrateSettingTargetForPermissions(
         'ProjectIntegration',
-        { ...projectIntegration, project, ...(integration ? { integration } : {}) },
+        { ...projectIntegration, project },
         auth,
         tenantContext,
       ),
@@ -88,28 +79,25 @@ export const ConnectedProjectIntegrationsCard = ({
     );
 
   const renderProjectIntegration = (projectIntegration: ProjectIntegrationRecord) => {
-    const { id, integrationId } = projectIntegration;
-    const integration = integrationsById[integrationId];
-    const unlistedName = hasLoadedAll ? integrationId : undefined;
-    const displayName = integration?.name ?? unlistedName;
+    const { id, integration } = projectIntegration;
     const isExpanded = expandedId === id;
     return (
       <ListRow
         key={id}
         testId={`connected-project-integration-${id}`}
-        name={displayName ?? <SkeletonText width="10rem" />}
+        name={integration.name}
         badges={
           <IntegrationBadges
-            provider={integration?.provider}
-            ownerModel={integration?.ownerModel}
+            provider={integration.provider}
+            ownerModel={integration.ownerModel}
             projectOwnerModel={project.ownerModel}
           />
         }
         actions={
           <ProjectIntegrationActions
-            displayName={displayName}
+            displayName={integration.name}
             isExpanded={isExpanded}
-            canDisconnect={canDisconnect(projectIntegration, integration)}
+            canDisconnect={canDisconnect(projectIntegration)}
             isDisconnecting={disconnectMutation.isPending && disconnectMutation.variables.id === id}
             onToggleDetails={() => setExpandedId(isExpanded ? null : id)}
             onDisconnect={() => disconnectMutation.mutate(projectIntegration)}
@@ -120,8 +108,6 @@ export const ConnectedProjectIntegrationsCard = ({
             <ProjectIntegrationDetails
               project={project}
               projectIntegration={projectIntegration}
-              integration={integration}
-              displayName={displayName}
               renderResources={renderProjectIntegrationResources}
             />
           ) : null

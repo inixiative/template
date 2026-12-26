@@ -18,7 +18,6 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
 
   const requestId = batchContext?.baseContext.get('requestId') ?? Bun.randomUUIDv7();
 
-  c.set('db', db);
   c.set('txn', batchContext ? db : undefined);
   c.set('requestId', requestId);
   c.set('permix', createPermissions());

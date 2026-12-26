@@ -54,7 +54,7 @@ corsMiddleware
   - Handles CORS headers and preflight
     ↓
 prepareRequestMiddleware
-  - Sets db, requestId, permix (fresh instance)
+  - Sets requestId, permix (fresh instance)
   - Initializes all context vars to null
   - Wraps request in db.scope(requestId)
     ↓
@@ -96,7 +96,6 @@ Defined in `apps/api/src/types/appEnv.ts`:
 ```typescript
 type AppVars = {
   app: OpenAPIHono<AppEnv>;
-  db: Db;
   txn: Prisma.TransactionClient | undefined;
   user: User | null;
   organizationUsers: OrganizationUserWithEntitlements[] | null;
@@ -122,7 +121,6 @@ type AppEnv = { Variables: AppVars };
 
 | Variable | Type | Description |
 |----------|------|-------------|
-| `db` | `Db` | Prisma client for database access |
 | `txn` | `TransactionClient \| undefined` | Active transaction client (if in txn) |
 | `app` | `OpenAPIHono<AppEnv>` | App instance (for internal routing in batch API) |
 | `user` | `User \| null` | Authenticated user (user JWT or token) |
@@ -151,7 +149,6 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
 
   const requestId = batchContext?.baseContext.get('requestId') ?? Bun.randomUUIDv7();
 
-  c.set('db', db);
   c.set('txn', batchContext ? db : undefined);
   c.set('requestId', requestId);
   c.set('permix', createPermissions());
@@ -276,7 +273,6 @@ const organizations = c.get('organizations');  // Organization[] | null
 const spaceUsers = c.get('spaceUsers');        // SpaceUserWithEntitlements[] | null
 const spaces = c.get('spaces');                // Space[] | null
 const requestId = c.get('requestId');          // string
-const db = c.get('db');                        // Db
 const filterLens = c.get('filterLens');        // LensNarrowing | null
 ```
 

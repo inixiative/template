@@ -4,6 +4,7 @@
  * @partOf feature:users
  * @uses primitive:routeTemplates, feature:customer
  */
+import { db } from '@template/db';
 import { actingUser } from '#/lib/context/actingUser';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
@@ -13,7 +14,6 @@ import { meReadManyProvidersRoute } from '#/modules/me/routes/meReadManyProvider
 export const meReadManyProvidersController = makeController(
   meReadManyProvidersRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const user = actingUser(c)!;
 
     const { data, pagination } = await paginate(c, db.customerRelationship, {

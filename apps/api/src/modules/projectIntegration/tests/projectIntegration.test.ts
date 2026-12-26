@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type {
   Integration,
+  IntegrationFamily,
   Organization,
   OrganizationUser,
   Project,
@@ -20,6 +21,7 @@ import {
   cleanupTouchedTables,
   createInquiry,
   createIntegration,
+  createIntegrationFamily,
   createOrganization,
   createOrganizationUser,
   createProject,
@@ -30,6 +32,7 @@ import {
 } from '@template/db/test';
 import { INTEGRATION_ONE_PER } from '@template/shared/integrations/integrationOnePer';
 import { inquiryRouter } from '#/modules/inquiry';
+import { integrationRouter } from '#/modules/integration';
 import { organizationRouter } from '#/modules/organization';
 import { projectRouter } from '#/modules/project';
 import {
@@ -52,6 +55,7 @@ const appFor = (
     mount: [
       (app) => app.route('/api/v1/project', projectRouter),
       (app) => app.route('/api/v1/organization', organizationRouter),
+      (app) => app.route('/api/v1/integration', integrationRouter),
       (app) => app.route('/api/v1/projectIntegration', projectIntegrationRouter),
       (app) => app.route('/api/v1/inquiry', inquiryRouter),
       (app) => app.route('/api/admin/projectIntegration', adminProjectIntegrationRouter),
@@ -163,6 +167,80 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       AuditAction.update,
     ]);
     expect(logs[0]?.contextOrganizationId).toBe(organization.id);
+  });
+
+  it('returns the integration and its family on every read of a link, without its configuration, to a reader who cannot read the integration', async () => {
+    const ownedByOwner = {
+      ownerModel: 'OrganizationUser',
+      organizationId: organization.id,
+      userId: owner.id,
+    } as const;
+    const { entity: project } = await createProject({ ...ownedByOwner, readAccess: 'tenant' });
+    const { entity: integrationFamily } = await createIntegrationFamily({
+      ...ownedByOwner,
+      name: 'Google',
+    });
+    const { entity: drive } = await createIntegration({
+      ...ownedByOwner,
+      name: 'Drive',
+      integrationFamilyId: integrationFamily.id,
+      configuration: { url: 'https://drive.example.com' },
+    });
+    const { entity: calendar } = await createIntegration({ ...ownedByOwner, name: 'Calendar' });
+    await createProjectIntegration({}, { project, integration: calendar });
+    const linksPath = `/api/v1/project/${project.id}/projectIntegrations`;
+
+    type LinkWithIntegration = ProjectIntegration & {
+      integration: Integration & { integrationFamily: IntegrationFamily | null };
+    };
+    const expectDriveWithItsFamily = ({ integration }: LinkWithIntegration) => {
+      expect(integration).toMatchObject({
+        id: drive.id,
+        name: 'Drive',
+        integrationFamily: { id: integrationFamily.id, name: 'Google' },
+      });
+      expect(integration).not.toHaveProperty('configuration');
+    };
+
+    const linked = await parseSuccessBody<LinkWithIntegration>(
+      await ownerApp.fetch(post(linksPath, { integrationId: drive.id })),
+    );
+    expectDriveWithItsFamily(linked.data);
+
+    const { entity: member, context } = await createOrganizationUser(
+      { role: Role.member },
+      { organization },
+    );
+    const memberApp = appFor(context.user, [member]);
+    expect((await memberApp.fetch(get(`/api/v1/integration/${drive.id}`))).status).toBe(403);
+
+    const listed = await parseSuccessBody<LinkWithIntegration[]>(
+      await memberApp.fetch(get(linksPath)),
+    );
+    expect(listed.data.map(({ integration }) => integration.name).sort()).toEqual([
+      'Calendar',
+      'Drive',
+    ]);
+
+    const byFamilyName = await parseSuccessBody<LinkWithIntegration[]>(
+      await memberApp.fetch(get(`${linksPath}?search=google`)),
+    );
+    expect(byFamilyName.data).toHaveLength(1);
+    expectDriveWithItsFamily(byFamilyName.data[0]!);
+
+    const read = await parseSuccessBody<LinkWithIntegration>(
+      await memberApp.fetch(get(`/api/v1/projectIntegration/${linked.data.id}`)),
+    );
+    expectDriveWithItsFamily(read.data);
+
+    const superadminApp = appFor(owner, [ownerMember], [], { superadmin: true });
+    const adminListed = await parseSuccessBody<LinkWithIntegration[]>(
+      await superadminApp.fetch(
+        get(`/api/admin/projectIntegration?searchFields[integration][id]=${drive.id}`),
+      ),
+    );
+    expect(adminListed.data).toHaveLength(1);
+    expectDriveWithItsFamily(adminListed.data[0]!);
   });
 
   it('enforces tenant-boundary DB hook: blocks cross-org, personal/org mixing, cross-user, and upward/sideways space leaks while allowing org integration on space project', async () => {

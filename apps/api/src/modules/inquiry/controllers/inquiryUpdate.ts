@@ -4,7 +4,7 @@
  * @partOf feature:inquiry
  * @uses primitive:routeTemplates, primitive:authz, infrastructure:prisma
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { InquiryStatus } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { validateRecordPermission } from '#/lib/permissions/validateRecordPermission';
@@ -17,7 +17,6 @@ import { sendInquiry } from '#/modules/inquiry/services/sendInquiry';
 import { validateInquiryIsEditable } from '#/modules/inquiry/validations/validateInquiryStatus';
 
 export const inquiryUpdateController = makeController(inquiryUpdateRoute, async (c, respond) => {
-  const db = c.get('db');
   const permix = c.get('permix');
   const inquiry = contextResource<'inquiry'>(c);
   const { content, status, expectedUpdatedAt } = c.req.valid('json');

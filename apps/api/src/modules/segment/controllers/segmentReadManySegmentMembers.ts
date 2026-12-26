@@ -4,6 +4,7 @@
  * @partOf feature:segment
  * @uses primitive:routeTemplates
  */
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
@@ -13,7 +14,6 @@ import { segmentReadManySegmentMembersRoute } from '#/modules/segment/routes/seg
 export const segmentReadManySegmentMembersController = makeController(
   segmentReadManySegmentMembersRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const segment = contextResource<'segment'>(c);
 
     const { data, pagination } = await paginate(c, db.segmentMember, {

@@ -5,7 +5,6 @@
  * @uses primitive:sdk
  */
 import { expect, test } from 'bun:test';
-import { buildProjectIntegration } from '@template/db/test';
 import type {
   MeReadManyIntegrationsResponse,
   OrganizationReadManyUsersResponse,
@@ -23,6 +22,7 @@ import { batchExecuteResponse } from '@template/ui/test/batchExecuteResponse';
 import { buildActor } from '@template/ui/test/buildActor';
 import { buildActorInOrganization } from '@template/ui/test/buildActorInOrganization';
 import { buildIntegrationSummaryRecord } from '@template/ui/test/buildIntegrationSummaryRecord';
+import { buildProjectIntegrationRecord } from '@template/ui/test/buildProjectIntegrationRecord';
 import { buildProjectRecord } from '@template/ui/test/buildProjectRecord';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { paginatedBody } from '@template/ui/test/paginatedBody';
@@ -216,21 +216,20 @@ test("a project's integrations: one owner's list may fail, but none is offered b
   );
 });
 
-test('a failed owner list leaves its integrations unnamed, and retrying it keeps the names already loaded', async () => {
+test("a project names the integrations connected to it when their owner's list fails or is not yours to read", async () => {
   const actor = await buildActorInOrganization('owner');
+  const colleague = await buildActor();
   const { organizationId } = actor;
-  const [{ id: organizationUserId }] = actor.me.organizationUsers;
-  const project = await buildProjectRecord('Rocket', {
+  const theirs = {
     ownerModel: 'OrganizationUser',
     organizationId,
-    userId: actor.me.id,
-  });
+    userId: colleague.me.id,
+  } as const;
+  const project = await buildProjectRecord('Rocket', theirs);
   const drive = await buildIntegrationSummaryRecord({
     name: 'Drive',
     provider: 'drive',
-    ownerModel: 'OrganizationUser',
-    organizationId,
-    userId: actor.me.id,
+    ...theirs,
   });
   const slack = await buildIntegrationSummaryRecord({
     name: 'Slack',
@@ -238,11 +237,10 @@ test('a failed owner list leaves its integrations unnamed, and retrying it keeps
     ownerModel: 'Organization',
     organizationId,
   });
-  const linkTo = async (integrationId: string) =>
-    (await buildProjectIntegration({ projectId: project.id, integrationId })).entity.__serialize();
-  const links = [await linkTo(drive.id), await linkTo(slack.id)];
-  const { promise: retryHeld, resolve: releaseRetry } = Promise.withResolvers<void>();
-  let organizationReads = 0;
+  const connected = [
+    await buildProjectIntegrationRecord(project, drive),
+    await buildProjectIntegrationRecord(project, slack),
+  ];
   await withPage(
     <ProjectDetailPage projectId={project.id} view="integrations" />,
     {
@@ -254,31 +252,17 @@ test('a failed owner list leaves its integrations unnamed, and retrying it keeps
           jsonResponse<ProjectReadResponse>({ data: project }),
         [`GET /api/v1/project/${project.id}/projectIntegrations`]: () =>
           jsonResponse<ProjectReadManyProjectIntegrationsResponse>(
-            paginatedBody(links, { pageSize: 100 }),
+            paginatedBody(connected, { pageSize: 100 }),
           ),
-        [`GET /api/v1/organizationUser/${organizationUserId}/integrations`]: () =>
-          jsonResponse<MeReadManyIntegrationsResponse>(paginatedBody([drive], { pageSize: 100 })),
-        [`GET /api/v1/organization/${organizationId}/integrations`]: async () => {
-          organizationReads++;
-          if (organizationReads === 1) return serverDown();
-          await retryHeld;
-          return jsonResponse<MeReadManyIntegrationsResponse>(
-            paginatedBody([slack], { pageSize: 100 }),
-          );
-        },
+        [`GET /api/v1/organization/${organizationId}/integrations`]: serverDown,
       },
     },
     async () => {
-      const retry = await screen.findByRole('button', { name: 'Try again' });
-      await screen.findByRole('button', { name: 'Disconnect Drive' });
-      expect(screen.getAllByTestId(/^connected-project-integration-/)).toHaveLength(2);
-      expect(screen.queryByText(slack.id)).toBeNull();
-
-      fireEvent.click(retry);
-      await waitFor(() => expect(organizationReads).toBe(2));
-      screen.getByRole('button', { name: 'Disconnect Drive' });
-      releaseRetry();
-      await screen.findByText('Slack', { selector: 'span' });
+      await within(await screen.findByTestId('connectable-scope-Organization')).findByRole('alert');
+      screen.getByRole('button', { name: 'Configure Drive' });
+      screen.getByRole('button', { name: 'Configure Slack' });
+      expect(screen.queryByRole('button', { name: 'Disconnect Drive' })).toBeNull();
+      screen.getByRole('button', { name: 'Disconnect Slack' });
     },
   );
 });

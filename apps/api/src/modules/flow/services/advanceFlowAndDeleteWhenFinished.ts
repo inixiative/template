@@ -4,7 +4,9 @@
  * @partOf primitive:flows
  * @uses infrastructure:prisma, primitive:batch, primitive:errors
  */
+
 import { check } from '@inixiative/json-rules';
+import { db } from '@template/db';
 import type { Flow } from '@template/db/generated/client/client';
 import { FlowStepState } from '@template/shared/flows';
 import { log } from '@template/shared/logger';
@@ -25,7 +27,6 @@ const isTerminalFlowStepError = (error: unknown): boolean => {
 };
 
 export const advanceFlowAndDeleteWhenFinished = async (c: Context<AppEnv>, flow: Flow) => {
-  const db = c.get('db');
   const steps = flow.steps as FlowStep[];
   const stepStates: FlowStepState[] = steps.map(() => FlowStepState.pending);
   let currentStep = 0;
