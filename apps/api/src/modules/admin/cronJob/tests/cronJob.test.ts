@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, spyOn } from 'bun:test';
+import { db } from '@template/db';
 import type { CronJob, User } from '@template/db/generated/client/client';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import {
@@ -18,7 +19,6 @@ useRealJobsQueue();
 
 describe('admin/cronJob', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let superadmin: User;
 
   beforeEach(async () => {
@@ -30,7 +30,6 @@ describe('admin/cronJob', () => {
       mount: [(app) => app.route('/api/admin/cronJob', adminCronJobRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

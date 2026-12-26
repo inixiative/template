@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   EmailTemplate,
   Organization,
@@ -46,7 +47,6 @@ const mount: MountFn[] = [
 describe('email template routes at an owner', () => {
   let adminFetch: ReturnType<typeof createTestApp>['fetch'];
   let outsiderFetch: ReturnType<typeof createTestApp>['fetch'];
-  let testDb: ReturnType<typeof createTestApp>['db'];
   let org: Organization;
   let orgUser: OrganizationUser;
   let admin: User;
@@ -58,12 +58,11 @@ describe('email template routes at an owner', () => {
     org = context.organization;
     const harness = createTestApp({ mockUser: admin, mockOrganizationUsers: [orgUser], mount });
     adminFetch = harness.fetch;
-    testDb = harness.db;
     outsiderFetch = createTestApp({ mockUser: (await createUser()).entity, mount }).fetch;
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   const orgPath = (rest = '') => `/api/v1/organization/${org.id}/emailTemplates${rest}`;
@@ -213,7 +212,7 @@ describe('email template routes at an owner', () => {
       }),
     );
     expect(updated.status).toBe(200);
-    const component = await testDb.emailComponent.findFirst({
+    const component = await db.emailComponent.findFirst({
       where: { slug: bannerSlug, organizationId: org.id },
     });
     expect(component?.mjml).toBe('<mj-text>B</mj-text>');
@@ -246,7 +245,7 @@ describe('email template routes at an owner', () => {
       { ownerModel: 'Organization' },
       { organization: org },
     );
-    const entitlement = await testDb.entitlement.create({
+    const entitlement = await db.entitlement.create({
       data: {
         resource: 'EmailTemplate',
         sourceModel: 'EmailTemplate',
@@ -292,7 +291,7 @@ describe('email template routes at an owner', () => {
     ).toBe(403);
 
     const existingSlug = slug();
-    await testDb.emailComponent.create({
+    await db.emailComponent.create({
       data: {
         slug: existingSlug,
         locale: 'en',
@@ -333,7 +332,7 @@ describe('email template routes at an owner', () => {
     const rowPath = `/api/v1/emailTemplate/${memberRow.id}`;
     const fetchAs = (user: User, organizationUser: OrganizationUser) =>
       createTestApp({ mockUser: user, mockOrganizationUsers: [organizationUser], mount }).fetch;
-    const viewerUser = await testDb.user.findUniqueOrThrow({ where: { id: viewer.userId } });
+    const viewerUser = await db.user.findUniqueOrThrow({ where: { id: viewer.userId } });
 
     expect((await adminFetch(get(rowPath))).status).toBe(403);
     expect((await adminFetch(patch(rowPath, { name: 'Read it' }))).status).toBe(403);
@@ -429,7 +428,7 @@ describe('email template routes at an owner', () => {
     });
     expect((await outsiderFetch(get(orgPath()))).status).toBe(403);
 
-    await testDb.organization.update({
+    await db.organization.update({
       where: { id: org.id },
       data: { tenantPermissionRules: { 'db:EmailTemplate': { read: true } } },
     });

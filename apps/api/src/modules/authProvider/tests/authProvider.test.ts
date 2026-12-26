@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { z } from '@hono/zod-openapi';
+import { db } from '@template/db';
 import type { Organization, OrganizationUser, User } from '@template/db/generated/client/client';
 import { AuthProviderType, PlatformRole } from '@template/db/generated/client/enums';
 import { type DecryptFieldInput, decryptField } from '@template/db/lib/encryption/fieldEncryption';
@@ -29,7 +30,6 @@ describe('AuthProvider Endpoints', () => {
   let superadminFetch: ReturnType<typeof createTestApp>['fetch'];
   let userFetch: ReturnType<typeof createTestApp>['fetch'];
   let publicFetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let superadmin: User;
   let user: User;
   let org: Organization;
@@ -53,7 +53,6 @@ describe('AuthProvider Endpoints', () => {
       ],
     });
     superadminFetch = superadminHarness.fetch;
-    db = superadminHarness.db;
 
     const userHarness = createTestApp({
       mockUser: user,

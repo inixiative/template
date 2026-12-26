@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { LensFieldMap } from '@inixiative/json-rules';
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import { PlatformRole } from '@template/db/generated/client/enums';
 import {
@@ -86,7 +87,6 @@ describe('GET /api/v1/emailTemplate/info', () => {
 
 describe('GET /api/admin/emailTemplate/lens', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let superadmin: User;
 
   beforeEach(async () => {
@@ -96,7 +96,6 @@ describe('GET /api/admin/emailTemplate/lens', () => {
       mount: [(app) => app.route('/api/admin/emailTemplate', adminEmailTemplateRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {
@@ -194,7 +193,6 @@ describe('GET /api/admin/emailTemplate/lens', () => {
 
 describe('GET /api/admin/emailTemplate/lens — the picker offers what the owner can see', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
 
   beforeEach(async () => {
     const superadmin = (await createUser({ platformRole: PlatformRole.superadmin })).entity;
@@ -203,7 +201,6 @@ describe('GET /api/admin/emailTemplate/lens — the picker offers what the owner
       mount: [(app) => app.route('/api/admin/emailTemplate', adminEmailTemplateRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

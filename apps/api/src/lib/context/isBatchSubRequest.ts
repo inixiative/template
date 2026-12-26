@@ -2,10 +2,14 @@
  * @atlas
  * @kind utils
  * @partOf primitive:requestContext
- * @uses none
+ * @uses primitive:batch
  */
 import type { Context } from 'hono';
+import { batchContextById } from '#/modules/batch/services/batchRegistry';
 import type { AppEnv } from '#/types/appEnv';
 
-// why: x-batch-id alone is spoofable; txn is set by prepareRequestMiddleware only for registered batches
-export const isBatchSubRequest = (c: Context<AppEnv>): boolean => c.get('txn') !== undefined;
+// why: x-batch-id alone is spoofable; only ids currently in batchRegistry belong to a real batch
+export const isBatchSubRequest = (c: Context<AppEnv>): boolean => {
+  const batchId = c.req.header('x-batch-id');
+  return Boolean(batchId && batchContextById(batchId));
+};

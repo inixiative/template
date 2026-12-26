@@ -96,7 +96,6 @@ Defined in `apps/api/src/types/appEnv.ts`:
 ```typescript
 type AppVars = {
   app: OpenAPIHono<AppEnv>;
-  txn: Prisma.TransactionClient | undefined;
   user: User | null;
   organizationUsers: OrganizationUserWithEntitlements[] | null;
   organizations: Organization[] | null;
@@ -121,7 +120,6 @@ type AppEnv = { Variables: AppVars };
 
 | Variable | Type | Description |
 |----------|------|-------------|
-| `txn` | `TransactionClient \| undefined` | Active transaction client (if in txn) |
 | `app` | `OpenAPIHono<AppEnv>` | App instance (for internal routing in batch API) |
 | `user` | `User \| null` | Authenticated user (user JWT or token) |
 | `organizationUsers` | `OrganizationUserWithEntitlements[] \| null` | User's org members |
@@ -149,7 +147,6 @@ export const prepareRequestMiddleware = async (c: Context<AppEnv>, next: Next) =
 
   const requestId = batchContext?.baseContext.get('requestId') ?? Bun.randomUUIDv7();
 
-  c.set('txn', batchContext ? db : undefined);
   c.set('requestId', requestId);
   c.set('permix', createPermissions());
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Operator } from '@inixiative/json-rules';
+import { db } from '@template/db';
 import { lensFor } from '@template/db/lens';
 import {
   cleanupTouchedTables,
@@ -60,7 +61,6 @@ const plainMjml = (body: string) =>
   `<mjml><mj-body><mj-section><mj-column><mj-text>${body}</mj-text></mj-column></mj-section></mj-body></mjml>`;
 
 describe('planEmailDeliveries handler', () => {
-  let testDb: ReturnType<typeof createTestApp>['db'];
   const sent: SendEmailOptions[] = [];
   const added: string[] = [];
 
@@ -70,7 +70,6 @@ describe('planEmailDeliveries handler', () => {
   };
 
   beforeEach(() => {
-    testDb = createTestApp({}).db;
     const recorder: EmailClient = {
       send: async (options) => {
         sent.push(options);
@@ -83,7 +82,7 @@ describe('planEmailDeliveries handler', () => {
 
   afterEach(async () => {
     emailRegistry.unregister(ADAPTER);
-    await cleanupTouchedTables(testDb);
+    await cleanupTouchedTables(db);
   });
 
   afterEach(() => {
@@ -92,7 +91,7 @@ describe('planEmailDeliveries handler', () => {
     sent.length = 0;
   });
 
-  const ctx = () => ({ db: testDb, log: () => {} }) as never;
+  const ctx = () => ({ db: db, log: () => {} }) as never;
 
   it('fans out one email per resolved recipient', async () => {
     const { entity: alice } = await createUser({ name: 'Alice' });
@@ -207,7 +206,7 @@ describe('planEmailDeliveries handler', () => {
     expect(sent[0].html).toContain(`[${own.id}]`);
     expect(sent[0].html).toContain('ONLY');
     expect(sent[0].html).not.toContain(other.id);
-    const [entry] = await testDb.communicationLog.findMany({
+    const [entry] = await db.communicationLog.findMany({
       where: { recipientUserId: member.id },
     });
     expect(JSON.stringify(entry?.variables)).toContain(own.id);
@@ -254,7 +253,7 @@ describe('planEmailDeliveries handler', () => {
       data: { userId: u.id },
     });
 
-    const rows = await testDb.communicationLog.findMany({ where: { recipientUserId: u.id } });
+    const rows = await db.communicationLog.findMany({ where: { recipientUserId: u.id } });
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe('sent');
     expect(rows[0].channel).toBe('email');
@@ -279,7 +278,7 @@ describe('planEmailDeliveries handler', () => {
     await planEmailDeliveries(ctx(), payload);
     await planEmailDeliveries(ctx(), payload);
 
-    const rows = await testDb.communicationLog.findMany({ where: { recipientUserId: u.id } });
+    const rows = await db.communicationLog.findMany({ where: { recipientUserId: u.id } });
     expect(rows).toHaveLength(1);
     expect(sent.filter((s) => s.to === u.email)).toHaveLength(1);
   });
@@ -305,7 +304,7 @@ describe('planEmailDeliveries handler', () => {
       data: { userId: u.id },
     });
 
-    const rows = await testDb.communicationLog.findMany({ where: { recipientUserId: u.id } });
+    const rows = await db.communicationLog.findMany({ where: { recipientUserId: u.id } });
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe('suppressed');
     expect(sent.filter((s) => s.to === u.email)).toHaveLength(0);
@@ -340,10 +339,10 @@ describe('planEmailDeliveries handler', () => {
 
   it('marks undeliverable and skips the send for a known-bad address', async () => {
     const { entity: u } = await createUser({ name: 'BadAddr' });
-    const contact = await testDb.contact.findFirstOrThrow({
+    const contact = await db.contact.findFirstOrThrow({
       where: { userId: u.id, type: 'email' },
     });
-    await testDb.contact.update({
+    await db.contact.update({
       where: { id: contact.id },
       data: { deliverability: 'undeliverable', deliverabilityCheckedAt: new Date() },
     });
@@ -366,7 +365,7 @@ describe('planEmailDeliveries handler', () => {
       data: { userId: u.id },
     });
 
-    const rows = await testDb.communicationLog.findMany({ where: { recipientUserId: u.id } });
+    const rows = await db.communicationLog.findMany({ where: { recipientUserId: u.id } });
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe('undeliverable');
     expect(sent.filter((s) => s.to === u.email)).toHaveLength(0);

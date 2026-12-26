@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import {
   CommunicationLogSenderModel,
   CommunicationReasonCode,
@@ -36,7 +37,7 @@ describe('GET /api/admin/communicationLog', () => {
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(harness.db);
+    await cleanupTouchedTables(db);
   });
 
   it('says which email failed, for whom and why, without its text', async () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import crypto from 'node:crypto';
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import {
   cleanupTouchedTables,
@@ -12,7 +13,6 @@ import {
 } from '@template/db/test';
 import { setEnvOverride } from '@template/shared/utils';
 import { sendWebhook } from '#/jobs/handlers/sendWebhook';
-import { createTestApp } from '#tests/createTestApp';
 import { makeTestWorker } from '#tests/makeTestWorker';
 import { resolveEveryHostnameTo } from '#tests/utils/resolveEveryHostnameTo';
 
@@ -28,7 +28,6 @@ const receivedWebhooks: Array<{ url: string; body: unknown; headers: Record<stri
 const eventTimestamp = new Date().toISOString();
 
 describe('sendWebhook handler', () => {
-  let db: ReturnType<typeof createTestApp>['db'];
   let user: User;
   let testCounter = 0;
 
@@ -40,9 +39,6 @@ describe('sendWebhook handler', () => {
   beforeEach(async () => {
     const { entity } = await createUser();
     user = entity;
-
-    const harness = createTestApp({ mockUser: user });
-    db = harness.db;
   });
 
   beforeEach(() => {

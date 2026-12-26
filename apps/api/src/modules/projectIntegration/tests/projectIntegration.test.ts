@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Integration,
   IntegrationFamily,
@@ -94,7 +95,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
   });
 
   afterEach(async () => {
-    await cleanupTouchedTables(ownerApp.db);
+    await cleanupTouchedTables(db);
   });
 
   it('creates, lists, reads, admin-lists, links twice to the same row, soft-deletes, revives on re-link, and audits ProjectIntegration with parent tenancy', async () => {
@@ -154,7 +155,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
     });
 
     // AuditLog recorded create & delete with contextOrganizationId resolved through ProjectIntegration -> Project
-    const logs = await ownerApp.db.auditLog.findMany({
+    const logs = await db.auditLog.findMany({
       where: {
         subjectModel: AuditSubjectModel.ProjectIntegration,
         subjectProjectIntegrationId: link.id,
@@ -392,13 +393,13 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
 
     // Updating projectId or integrationId on an existing ProjectIntegration is refused with 422
     await expect(
-      ownerApp.db.projectIntegration.update({
+      db.projectIntegration.update({
         where: { id: allowed.id },
         data: { projectId: orgProject.id },
       }),
     ).rejects.toMatchObject({ status: 422 });
     await expect(
-      ownerApp.db.projectIntegration.update({
+      db.projectIntegration.update({
         where: { id: allowed.id },
         data: { integrationId: spaceAIntegration.id },
       }),
@@ -409,7 +410,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       ownerModel: 'Organization',
       organizationId: organization.id,
     });
-    const bulkCreated = await ownerApp.db.projectIntegration.createManyAndReturn({
+    const bulkCreated = await db.projectIntegration.createManyAndReturn({
       data: [
         { projectId: orgProject.id, integrationId: orgIntegration.id },
         { projectId: orgProject.id, integrationId: secondOrgIntegration.id },
@@ -418,7 +419,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
     expect(bulkCreated).toHaveLength(2);
 
     await expect(
-      ownerApp.db.projectIntegration.createManyAndReturn({
+      db.projectIntegration.createManyAndReturn({
         data: [
           { projectId: spaceAProject.id, integrationId: secondOrgIntegration.id },
           { projectId: spaceAProject.id, integrationId: otherOrgIntegration.id },
@@ -513,17 +514,17 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
     expect(resolveRes.status).toBe(200);
 
     // Org A integration link is tombstoned; Space integration link survives in Org B!
-    const notDeletedOrgLink = await ownerApp.db.projectIntegration.findFirst({
+    const notDeletedOrgLink = await db.projectIntegration.findFirst({
       where: { id: orgLink.id },
     });
     expect(notDeletedOrgLink).toBeNull();
 
-    const tombstonedOrgLink = await ownerApp.db.withDeleted(() =>
-      ownerApp.db.projectIntegration.findUnique({ where: { id: orgLink.id } }),
+    const tombstonedOrgLink = await db.withDeleted(() =>
+      db.projectIntegration.findUnique({ where: { id: orgLink.id } }),
     );
     expect(tombstonedOrgLink?.deletedAt).toBeInstanceOf(Date);
 
-    const survivingSpaceLink = await ownerApp.db.projectIntegration.findFirst({
+    const survivingSpaceLink = await db.projectIntegration.findFirst({
       where: { id: spaceLink.id },
     });
     expect(survivingSpaceLink).not.toBeNull();
@@ -590,7 +591,7 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       );
 
       // Tombstone the integration (cascades all three project links)
-      await ownerApp.db.integration.update({
+      await db.integration.update({
         where: { id: orgLinear.id },
         data: { deletedAt: new Date() },
       });
@@ -617,12 +618,12 @@ describe('ProjectIntegration CRUD, tenant boundary hook, ReBAC, AuditLog, and sp
       const { data: revived } = await parseSuccessBody<Integration>(reviveRes);
       expect(revived.id).toBe(orgLinear.id);
 
-      const liveFreeLink = await ownerApp.db.projectIntegration.findFirst({
+      const liveFreeLink = await db.projectIntegration.findFirst({
         where: { id: freeLink.id },
       });
       expect(liveFreeLink).not.toBeNull();
 
-      const liveTakenLinks = await ownerApp.db.projectIntegration.findMany({
+      const liveTakenLinks = await db.projectIntegration.findMany({
         where: { id: { in: [takenLink.id, secondTakenLink.id] } },
       });
       expect(liveTakenLinks).toEqual([]);

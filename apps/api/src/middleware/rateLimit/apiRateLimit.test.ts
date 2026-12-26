@@ -4,6 +4,7 @@ import { cleanupTouchedTables, createUser } from '@template/db/test';
 import { apiRateLimit, BATCH_SUBREQUESTS_PER_COST_UNIT } from '#/middleware/rateLimit/apiRateLimit';
 import { rateLimitMax } from '#/middleware/rateLimit/limits';
 import { batchRouter } from '#/modules/batch';
+import { registerBatch, unregisterBatch } from '#/modules/batch/services/batchRegistry';
 import { meRouter } from '#/modules/me';
 import { createTestApp, type MountFn } from '#tests/createTestApp';
 import { parseSuccessBody, post } from '#tests/utils/request';
@@ -13,8 +14,13 @@ const mount =
   (app) => {
     if (asBatchSubRequest) {
       app.use('/rl', async (c, next) => {
-        c.set('txn', db);
-        await next();
+        const batchId = c.req.header('x-batch-id');
+        if (batchId) registerBatch(batchId, c);
+        try {
+          await next();
+        } finally {
+          if (batchId) unregisterBatch(batchId);
+        }
       });
     }
     app.get('/rl', apiRateLimit, (c) => c.text('ok'));
@@ -141,7 +147,7 @@ describe('apiRateLimit', () => {
 
   it('a resolved batch sub-request is not counted', async () => {
     const { fetch } = createTestApp({ mount: [mount(true)] });
-    const statuses = await overTheLimit(fetch);
+    const statuses = await overTheLimit(fetch, { 'x-batch-id': 'registered-batch' });
     expect(statuses.every((status) => status === 200)).toBe(true);
   });
 });

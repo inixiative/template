@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import { cleanupTouchedTables, createUser } from '@template/db/test';
 import { ContactRegistry } from '@template/shared/contact';
@@ -18,7 +19,6 @@ type ContactTypeInfo = {
 describe('GET /api/v1/contact/info', () => {
   let user: User;
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
 
   beforeEach(async () => {
     user = (await createUser()).entity;
@@ -30,7 +30,6 @@ describe('GET /api/v1/contact/info', () => {
       ],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

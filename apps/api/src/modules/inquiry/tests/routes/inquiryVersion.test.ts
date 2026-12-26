@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { Inquiry, Organization, User } from '@template/db/generated/client/client';
 import {
   InquiryResourceModel,
@@ -19,7 +20,6 @@ import { del, parseSuccessBody, patch, post } from '#tests/utils/request';
 const mount: MountFn[] = [(app) => app.route('/api/v1/inquiry', inquiryRouter)];
 
 describe('acting on an inquiry carries the version the actor saw', () => {
-  let db: ReturnType<typeof createTestApp>['db'];
   let organization: Organization;
   let owner: User;
   let ownerFetch: ReturnType<typeof createTestApp>['fetch'];
@@ -48,7 +48,6 @@ describe('acting on an inquiry carries the version the actor saw', () => {
     );
     const harness = createTestApp({ mockUser: owner, mockOrganizationUsers: [membership], mount });
     ownerFetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

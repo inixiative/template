@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import { ContactOwnerModel, ContactType, PlatformRole } from '@template/db/generated/client/enums';
 import {
@@ -14,7 +15,6 @@ import { post } from '#tests/utils/request';
 
 describe('POST /api/admin/user/:id/redact', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let superadmin: User;
 
   beforeEach(async () => {
@@ -26,7 +26,6 @@ describe('POST /api/admin/user/:id/redact', () => {
       mount: [(app) => app.route('/api/admin', adminRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {

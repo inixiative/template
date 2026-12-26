@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { db } from '@template/db';
 import type {
   Integration,
   Organization,
@@ -26,7 +27,6 @@ import { parseSuccessBody, post } from '#tests/utils/request';
 
 describe('POST /api/v1/space/:id/integrations', () => {
   let fetch: ReturnType<typeof createTestApp>['fetch'];
-  let db: ReturnType<typeof createTestApp>['db'];
   let admin: User;
   let org: Organization;
   let adminOu: OrganizationUser;
@@ -55,7 +55,6 @@ describe('POST /api/v1/space/:id/integrations', () => {
       mount: [(app) => app.route('/api/v1/space', spaceRouter)],
     });
     fetch = harness.fetch;
-    db = harness.db;
   });
 
   afterEach(async () => {
