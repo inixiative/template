@@ -7,6 +7,7 @@
 import { andWhere } from '@inixiative/json-rules';
 import {
   accessorOfResource,
+  db,
   type ModelName,
   PERMISSION_RULES_MODELS,
   Prisma,
@@ -20,8 +21,6 @@ import {
 } from '@template/permissions/rebac';
 import { LogScope, log } from '@template/shared/logger';
 import { isPlainObject } from 'es-toolkit';
-import type { Context } from 'hono';
-import type { AppEnv } from '#/types/appEnv';
 
 const RESOURCES_WITH_PERMISSION_RULES = PERMISSION_RULES_MODELS.map(resourceOfModel);
 
@@ -37,26 +36,22 @@ const hasDelegationCycleToRoot = (
       relationDelegationResources(schemaMap, resource).has(rootResource),
   );
 
-export const fetchDistinctRowRuleShapes = async (
-  c: Context<AppEnv>,
-  {
-    rootResource,
-    rootModelName,
-    delegatedResources,
-    rootWhere,
-  }: {
-    rootResource: string;
-    rootModelName: ModelName;
-    delegatedResources: ReadonlySet<string>;
-    rootWhere?: Record<string, unknown>;
-  },
-): Promise<Record<string, readonly Record<string, ActionRule>[]> | undefined> => {
+export const fetchDistinctRowRuleShapes = async ({
+  rootResource,
+  rootModelName,
+  delegatedResources,
+  rootWhere,
+}: {
+  rootResource: string;
+  rootModelName: ModelName;
+  delegatedResources: ReadonlySet<string>;
+  rootWhere?: Record<string, unknown>;
+}): Promise<Record<string, readonly Record<string, ActionRule>[]> | undefined> => {
   const resources = RESOURCES_WITH_PERMISSION_RULES.filter((resource) =>
     delegatedResources.has(resource),
   );
   if (resources.length === 0) return undefined;
 
-  const db = c.get('db');
   const rootHasDelegationCycle = rootWhere
     ? hasDelegationCycleToRoot(rootModelName, rootResource, delegatedResources)
     : false;

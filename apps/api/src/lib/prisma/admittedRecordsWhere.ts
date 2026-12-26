@@ -5,7 +5,7 @@
  * @uses primitive:authz
  */
 import { andWhere, executePrismaPlan, toPrisma } from '@inixiative/json-rules';
-import { type AccessorName, resourceOfModel, toModelName } from '@template/db';
+import { type AccessorName, db, resourceOfModel, toModelName } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
 import {
   type ActionRule,
@@ -55,8 +55,8 @@ export const fetchAdmittedRecordsWhere = async (
   if (!permix.isSuperadmin()) {
     const delegatedResources = relationDelegationResources(schemaMap, rootResource, actionOrRule);
     const [tenants, fetchedRowRuleShapes] = await Promise.all([
-      fetchTenantPermissionRulesRows(c, delegatedResources),
-      fetchDistinctRowRuleShapes(c, {
+      fetchTenantPermissionRulesRows(delegatedResources),
+      fetchDistinctRowRuleShapes({
         rootResource,
         rootModelName,
         delegatedResources,
@@ -89,10 +89,7 @@ export const fetchAdmittedRecordsWhere = async (
   });
 
   const plan = toPrisma(condition, { map: prismaMap, model: rootModelName });
-  const reflectedWhere = await executePrismaPlan(
-    plan,
-    c.get('db') as unknown as Record<string, object>,
-  );
+  const reflectedWhere = await executePrismaPlan(plan, db as unknown as Record<string, object>);
   return rootWhere ? andWhere([rootWhere, reflectedWhere]) : reflectedWhere;
 };
 

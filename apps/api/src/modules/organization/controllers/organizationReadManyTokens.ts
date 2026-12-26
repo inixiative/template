@@ -5,6 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import {
+  db,
   type IncludeTargetEntitlements,
   includeTargetEntitlements,
   type Prisma,
@@ -17,7 +18,6 @@ import { organizationReadManyTokensRoute } from '#/modules/organization/routes/o
 export const organizationReadManyTokensController = makeController(
   organizationReadManyTokensRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate<
       typeof db.token,
       Prisma.TokenGetPayload<{ include: IncludeTargetEntitlements; omit: { keyHash: true } }>

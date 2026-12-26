@@ -5,6 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import {
+  db,
   type IncludeTargetEntitlements,
   includeTargetEntitlements,
   type Prisma,
@@ -21,7 +22,6 @@ type UserWithOrgUsers = Prisma.UserGetPayload<{
 export const organizationReadManyUsersController = makeController(
   organizationReadManyUsersRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const org = contextResource<'organization'>(c);
 
     const { data: users, pagination } = await paginate<typeof db.user, UserWithOrgUsers>(

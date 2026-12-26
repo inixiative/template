@@ -14,7 +14,7 @@ export const adminUserRedactController = makeController(
   async (c, respond) => {
     const user = contextResource<'user'>(c);
 
-    await redactUser(c, user.id);
+    await redactUser(user.id);
 
     return respond.noContent();
   },
