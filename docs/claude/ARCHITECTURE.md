@@ -68,7 +68,7 @@
 ```
 Request
   │
-  ├─► prepareRequestMiddleware     # Initialize context (db, requestId, permix)
+  ├─► prepareRequestMiddleware     # Initialize context (requestId, permix)
   ├─► jwtAuthMiddleware  # User JWT
   ├─► tokenAuthMiddleware # API token auth
   ├─► spoofMiddleware    # Superadmin impersonation
