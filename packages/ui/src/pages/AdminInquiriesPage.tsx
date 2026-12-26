@@ -4,6 +4,7 @@
  * @partOf primitive:ui
  * @uses primitive:sdk
  */
+
 import {
   type AdminInquiryReadManyResponses,
   adminInquiryReadMany,
@@ -20,6 +21,7 @@ import {
 } from '@template/ui/components/inquiries';
 import { usePaginatedData } from '@template/ui/hooks';
 import { apiQuery } from '@template/ui/lib/apiQuery';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { inquiryPartyDisplayName } from '@template/ui/lib/inquiries/inquiryPartyDisplayName';
 import { inquiryQuery } from '@template/ui/lib/inquiries/inquiryQuery';
 import { inquiryTypeComponentsFor } from '@template/ui/lib/inquiries/inquiryTypeComponentsFor';
@@ -142,15 +144,13 @@ export const AdminInquiriesPage = ({ view, filters }: AdminInquiriesPageProps) =
                 {
                   key: 'sentAt',
                   label: 'Sent',
-                  render: (inq: Inquiry) =>
-                    inq.sentAt ? new Date(inq.sentAt).toLocaleDateString() : '—',
+                  render: (inq: Inquiry) => (inq.sentAt ? formatLocalDate(inq.sentAt) : '—'),
                   skeleton: <SkeletonText width="5.5rem" />,
                 },
                 {
                   key: 'expiresAt',
                   label: 'Expires',
-                  render: (inq: Inquiry) =>
-                    inq.expiresAt ? new Date(inq.expiresAt).toLocaleDateString() : '—',
+                  render: (inq: Inquiry) => (inq.expiresAt ? formatLocalDate(inq.expiresAt) : '—'),
                   skeleton: <SkeletonText width="5.5rem" />,
                 },
               ]}
@@ -265,8 +265,8 @@ const adminAllInquiryCellsFor = (inquiry: Inquiry): AdminAllInquiryCells => {
     ) : (
       inquiryPartyDisplayName(inquiry, 'target')
     ),
-    sentAt: inquiry.sentAt ? new Date(inquiry.sentAt).toLocaleDateString() : '—',
-    expiresAt: inquiry.expiresAt ? new Date(inquiry.expiresAt).toLocaleDateString() : '—',
+    sentAt: inquiry.sentAt ? formatLocalDate(inquiry.sentAt) : '—',
+    expiresAt: inquiry.expiresAt ? formatLocalDate(inquiry.expiresAt) : '—',
     sourceControls: <InquirySourceControls inquiry={inquiryItem} />,
     targetControls: <InquiryTargetControls inquiry={inquiryItem} />,
   };
