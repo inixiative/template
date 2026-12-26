@@ -11,7 +11,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 // biome-ignore lint/style/noDefaultExport: Playwright loads the default configuration export.
 export default defineConfig({
-  testDir: './browser',
+  testDir: './tests/browser',
   testMatch: '**/*.story.pw.ts',
   outputDir: '../../tmp/playwright/stories',
   use: { baseURL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },

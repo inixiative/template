@@ -104,7 +104,8 @@
   },
   "resolutions": {
     "effect": "3.22.6",
-    "js-yaml": "4.3.3"
+    "js-yaml": "4.3.3",
+    "vite": "^8.4.4"
   },
   "dependencies": {
     "@inixiative/api-client": "^0.3.0",
