@@ -1,0 +1,4 @@
+{
+  "extends": "../../../apps/api/tsconfig.json",
+  "include": ["*.ts", "../../../packages/db/src/types/**/*"]
+}

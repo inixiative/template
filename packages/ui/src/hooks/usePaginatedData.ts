@@ -108,9 +108,10 @@ export const usePaginatedData = <TListPage extends ListPage>(
     setPageSizeRaw(defaultPageSize);
   };
 
-  const [request] = queryKey as readonly [ListRequest];
+  const [request, ...scope] = queryKey as readonly [ListRequest, ...unknown[]];
   const pageQueryKey: QueryKey = [
     { ...request, query: { ...request.query, ...dataFilters.filterQuery, page, pageSize } },
+    ...scope,
   ];
   const query = queryOptions<TListPage, Error, TListPage, QueryKey>({
     queryKey: pageQueryKey,

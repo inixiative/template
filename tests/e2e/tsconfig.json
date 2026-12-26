@@ -1,0 +1,10 @@
+{
+  "extends": "@inixiative/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "paths": {
+      "@playwright/test": ["../../packages/ui/node_modules/@playwright/test"]
+    }
+  },
+  "include": ["*.ts"]
+}

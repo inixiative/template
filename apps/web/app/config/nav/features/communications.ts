@@ -14,6 +14,7 @@ export const communicationsItem: NavItem = {
   access: (permissions, context) =>
     permissions.check(...permissionCheckTargetForTenantContext(context), 'read'),
   items: [
+    { label: 'Email templates', path: '/emailTemplates' },
     {
       label: 'Inquiries',
       path: '/inquiries',

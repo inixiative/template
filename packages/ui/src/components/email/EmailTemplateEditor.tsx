@@ -12,17 +12,19 @@ import { Input } from '@template/ui/components/primitives/Input';
 import { Label } from '@template/ui/components/primitives/Label';
 import {
   type EmailTemplateEditorProps,
+  type EmailTemplateFields,
   useEmailTemplateEditor,
 } from '@template/ui/hooks/email/useEmailTemplateEditor';
 import { useLocalization } from '@template/ui/hooks/useLocalization';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 
 type Props = EmailTemplateEditorProps & {
-  source: RuleBuilderSource;
-  decoration: Decoration;
+  source: RuleBuilderSource | undefined;
+  decoration: Decoration | undefined;
+  preview?: (value: EmailTemplateFields) => ReactNode;
 };
 
-const EmailFields = ({ source, decoration, ...props }: Props) => {
+const EmailFields = ({ source, decoration, preview, ...props }: Props) => {
   const draft = useEmailTemplateEditor(props);
   const copy = useLocalization(emailTemplateEditor);
   const subjectId = useId();
@@ -30,16 +32,17 @@ const EmailFields = ({ source, decoration, ...props }: Props) => {
   const body = useRef<HTMLTextAreaElement>(null);
   const selection = useRef<{ start: number; end: number; text: string } | null>(null);
   const [needsSelection, setNeedsSelection] = useState(false);
-  const caret = useRef<number | null>(null);
+  const caret = useRef<{ position: number; scrollTop: number } | null>(null);
   const { subject, mjml } = draft.value;
 
   useLayoutEffect(() => {
-    const position = caret.current;
+    const insertion = caret.current;
     caret.current = null;
     selection.current = null;
-    if (position === null || !body.current || body.current.value !== mjml) return;
+    if (!insertion || !body.current || body.current.value !== mjml) return;
+    body.current.setSelectionRange(insertion.position, insertion.position);
     body.current.focus();
-    body.current.setSelectionRange(position, position);
+    body.current.scrollTop = insertion.scrollTop;
   }, [mjml]);
 
   const insertAtSelection = (snippet: string) => {
@@ -58,84 +61,89 @@ const EmailFields = ({ source, decoration, ...props }: Props) => {
       input.setSelectionRange(position, position);
       return;
     }
-    caret.current = position;
+    caret.current = { position, scrollTop: input.scrollTop };
     draft.change({ mjml: next });
   };
 
   return (
-    <section className="min-w-0 space-y-5 p-5 sm:p-6" aria-label={props.template.name}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold tracking-tight">{props.template.name}</h2>
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={!draft.dirty || draft.pending}
-            onClick={draft.clear}
-          >
-            {copy.clear}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            aria-label={copy.save}
-            disabled={!draft.dirty || draft.pending}
-            onClick={draft.submit}
-          >
-            {draft.pending ? copy.saving : copy.save}
-          </Button>
+    <>
+      <section className="min-w-0 space-y-5 p-5 sm:p-6" aria-label={props.template.name}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold tracking-tight">{props.template.name}</h2>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!draft.dirty || draft.pending}
+              onClick={draft.clear}
+            >
+              {copy.clear}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              aria-label={copy.save}
+              disabled={!source || !draft.dirty || draft.pending}
+              onClick={draft.submit}
+            >
+              {draft.pending ? copy.saving : copy.save}
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={subjectId}>{copy.subject}</Label>
-        <Input
-          id={subjectId}
-          value={subject}
-          onChange={(event) => draft.change({ subject: event.currentTarget.value })}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={bodyId}>{copy.body}</Label>
-        <textarea
-          ref={body}
-          id={bodyId}
-          rows={12}
-          spellCheck={false}
-          aria-describedby={`${bodyId}-help`}
-          className="block w-full rounded-md border border-input bg-background px-4 py-3 font-mono text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          value={mjml}
-          onBlur={({ currentTarget }) => {
-            setNeedsSelection(false);
-            selection.current = {
-              start: currentTarget.selectionStart,
-              end: currentTarget.selectionEnd,
-              text: currentTarget.value,
-            };
-          }}
-          onChange={(event) => draft.change({ mjml: event.currentTarget.value })}
-        />
-        <div className="flex flex-wrap items-center gap-3">
-          <EmailVariablePicker
-            source={source}
-            decoration={decoration}
-            onInsert={insertAtSelection}
+        <div className="space-y-2">
+          <Label htmlFor={subjectId}>{copy.subject}</Label>
+          <Input
+            id={subjectId}
+            value={subject}
+            onChange={(event) => draft.change({ subject: event.currentTarget.value })}
           />
-          <p
-            id={`${bodyId}-help`}
-            role="status"
-            className={needsSelection ? 'text-sm font-medium' : 'text-sm text-muted-foreground'}
-          >
-            {needsSelection ? copy.missingSelection : copy.selection}
-          </p>
         </div>
-      </div>
-      {draft.failed && (
-        <p role="alert" className="text-sm text-destructive">
-          {copy.failed}
-        </p>
-      )}
-    </section>
+        <div className="space-y-2">
+          <Label htmlFor={bodyId}>{copy.body}</Label>
+          <textarea
+            ref={body}
+            id={bodyId}
+            rows={12}
+            spellCheck={false}
+            aria-describedby={`${bodyId}-help`}
+            className="block w-full rounded-md border border-input bg-background px-4 py-3 font-mono text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            value={mjml}
+            onBlur={({ currentTarget }) => {
+              setNeedsSelection(false);
+              selection.current = {
+                start: currentTarget.selectionStart,
+                end: currentTarget.selectionEnd,
+                text: currentTarget.value,
+              };
+            }}
+            onChange={(event) => draft.change({ mjml: event.currentTarget.value })}
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            {source && decoration && (
+              <EmailVariablePicker
+                source={source}
+                decoration={decoration}
+                onInsert={insertAtSelection}
+              />
+            )}
+            <p
+              id={`${bodyId}-help`}
+              role="status"
+              className={needsSelection ? 'text-sm font-medium' : 'text-sm text-muted-foreground'}
+            >
+              {needsSelection ? copy.missingSelection : copy.selection}
+            </p>
+          </div>
+        </div>
+        {draft.failed && (
+          <p role="alert" className="text-sm text-destructive">
+            {copy.failed}
+          </p>
+        )}
+      </section>
+      {preview?.(draft.value)}
+    </>
   );
 };
 
