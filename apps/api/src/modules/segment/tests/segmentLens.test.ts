@@ -169,7 +169,7 @@ describe('segment lens', () => {
     expect(unnamed).toEqual([]);
     expect(
       describeFieldPath(root, 'customerUser.email', segmentRuleDecoration.labels)?.labels,
-    ).toEqual(['Person', 'Email']);
+    ).toEqual(['User', 'Email']);
     expect(segmentRuleDecoration.labels?.models?.CustomerRelationship).toEqual({
       label: 'Customer',
     });
@@ -231,10 +231,10 @@ describe('segment lens', () => {
     }
 
     expect(found).toEqual({
-      'Person has tag': ['vip'],
-      'Person does not have tag': ['lapsed'],
-      'Person was emailed in': ['vip'],
-      'Person was not emailed in': ['lapsed'],
+      'User has tag': ['vip'],
+      'User does not have tag': ['lapsed'],
+      'User was emailed in': ['vip'],
+      'User was not emailed in': ['lapsed'],
       'Customer is in segment': ['vip'],
       'Customer is not in segment': ['company', 'lapsed'],
     });

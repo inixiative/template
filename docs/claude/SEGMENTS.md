@@ -124,16 +124,16 @@ as the email template lens route sends it. `source` is what a rule may read, `so
 own and the platform's tags and the owner's own segments, and `decoration` (`segmentRuleDecoration`) is what
 the picker offers and calls each thing:
 
-- **Presets**, a whole condition with one value left to pick: "Person has tag", "Person was emailed in",
-  "Customer is in segment" and the opposite of each. An organization or a space has no person, so "none" holds
-  for it too; the negative person presets also require that the customer is a person. "Emailed" counts every
+- **Presets**, a whole condition with one value left to pick: "User has tag", "User was emailed in",
+  "Customer is in segment" and the opposite of each. An organization or a space has no user, so "none" holds
+  for it too; the negative user presets also require that the customer is a user. "Emailed" counts every
   email the lens shows: the owner's own and the platform's.
-- **Branches** to the person, organization or space behind the customer, which the picker does not offer by itself.
+- **Branches** to the user, organization or space behind the customer, which the picker does not offer by itself.
 - **Labels** for every model, field and list, written by hand in `labels.models` (`Model`, or `Model.field`). A
-  branch has no label of its own; it takes its model's ("Person" is what `User` is called). The names the email rule
-  editor uses too are in `SHARED_MODEL_LABELS` (`@template/shared/rules`). `labels.paths` is for one exact place, as
-  the email editor's `sender` and `recipient`, which may both be a `User`. A field added to the lens shows its
-  schema name until it is named.
+  branch has no label of its own; it takes its model's. The names the email rule editor uses too are in
+  `SHARED_MODEL_LABELS` (`@template/shared/rules`). `labels.paths` is for one exact place, as the email editor's
+  `sender` and `recipient`, which may both be a `User`. A field added to the lens shows its schema name until it is
+  named.
 
 A decoration never changes what a rule may read or means.
 

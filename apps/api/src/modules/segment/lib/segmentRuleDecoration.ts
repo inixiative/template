@@ -9,13 +9,13 @@ import { SHARED_MODEL_LABELS } from '@template/shared/rules';
 
 type Quantifier = 'any' | 'none';
 
-const personTagged = (arrayOperator: Quantifier): FacetCondition => ({
+const userTagged = (arrayOperator: Quantifier): FacetCondition => ({
   field: 'customerUser.tagAttachments',
   arrayOperator,
   condition: { field: 'tag.id', operator: 'equals', variable: {} },
 });
 
-const personEmailed = (arrayOperator: Quantifier): FacetCondition => ({
+const userEmailed = (arrayOperator: Quantifier): FacetCondition => ({
   field: 'customerUser.communicationsReceived',
   arrayOperator,
   condition: {
@@ -33,18 +33,18 @@ const inSegment = (arrayOperator: Quantifier): FacetCondition => ({
   condition: { field: 'segment.id', operator: 'equals', variable: {} },
 });
 
-// why: "none" also holds for an organization or a space, which has no person at all
-const personOnly = (condition: FacetCondition): FacetCondition => ({
+// why: "none" also holds for an organization or a space, which has no user at all
+const usersOnly = (condition: FacetCondition): FacetCondition => ({
   all: [{ field: 'customerModel', operator: 'equals', value: 'User' }, condition],
 });
 
 /** What the segment editor offers and calls each thing. It changes no rule: `segmentRuleLens` decides what one may read. */
 export const segmentRuleDecoration: Decoration = {
   facets: [
-    { label: 'Person has tag', condition: personTagged('any') },
-    { label: 'Person does not have tag', condition: personOnly(personTagged('none')) },
-    { label: 'Person was emailed in', condition: personEmailed('any') },
-    { label: 'Person was not emailed in', condition: personOnly(personEmailed('none')) },
+    { label: 'User has tag', condition: userTagged('any') },
+    { label: 'User does not have tag', condition: usersOnly(userTagged('none')) },
+    { label: 'User was emailed in', condition: userEmailed('any') },
+    { label: 'User was not emailed in', condition: usersOnly(userEmailed('none')) },
     { label: 'Customer is in segment', condition: inSegment('any') },
     { label: 'Customer is not in segment', condition: inSegment('none') },
     { path: 'customerUser' },
@@ -70,14 +70,11 @@ export const segmentRuleDecoration: Decoration = {
       'Contact.verifiedAt': { label: 'Verified on' },
       'CustomerRelationship.acceptedKinds': { label: 'Accepts these messages' },
       'CustomerRelationship.createdAt': { label: 'Customer since' },
-      'CustomerRelationship.customerModel': {
-        label: 'Kind of customer',
-        values: { User: { label: 'Person' } },
-      },
+      'CustomerRelationship.customerModel': { label: 'Kind of customer' },
       'CustomerRelationship.updatedAt': { label: 'Last changed' },
       'Organization.createdAt': { label: 'Created on' },
       'Space.createdAt': { label: 'Created on' },
-      User: { label: 'Person' },
+      User: { label: 'User' },
       'User.createdAt': { label: 'Added on' },
       'User.emailVerified': { label: 'Email is verified' },
       'User.lastLoginAt': { label: 'Last login' },
