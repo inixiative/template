@@ -27,7 +27,7 @@ export const spaceReadManyInquiriesSentController = makeController(
         ]),
       },
       orNullFields: ['expiresAt'],
-      orderBy: { createdAt: 'desc' },
+      defaultOrderBy: { createdAt: 'desc' },
       include: includeInquiryResponse,
     });
     return respond.ok(data, { pagination });

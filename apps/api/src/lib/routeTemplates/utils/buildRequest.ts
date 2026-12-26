@@ -139,7 +139,7 @@ export const buildRequest = <const T extends ResolvedRouteArgs>(
     );
 
   if (filterLens) {
-    const orderBy = buildOrderBySchema(filterLens);
+    const orderBy = buildOrderBySchema(filterLens, { cursor: paginate === 'cursor' });
     if (orderBy) querySchema = querySchema.merge(z.object({ orderBy }));
   }
 

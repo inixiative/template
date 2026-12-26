@@ -80,4 +80,23 @@ describe('orderablePaths', () => {
       expect(paths).toContain('status');
     });
   });
+
+  describe('cursor mode', () => {
+    it('keeps only required root scalar/enum fields and excludes nested or nullable fields', () => {
+      // Inquiry.expiresAt is nullable; sourceUser.name is nested; type/status/createdAt are required root fields.
+      const paths = orderablePaths(
+        {
+          parent: inquiryLens,
+          root: {
+            picks: ['type', 'status', 'createdAt', 'expiresAt'],
+            relations: { sourceUser: { picks: ['name', 'email'] } },
+          },
+        },
+        { cursor: true },
+      );
+      expect(paths.sort()).toEqual(['createdAt', 'status', 'type']);
+      expect(paths).not.toContain('expiresAt');
+      expect(paths).not.toContain('sourceUser.name');
+    });
+  });
 });

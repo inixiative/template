@@ -183,3 +183,86 @@ describe('paginate — fuzzy search', () => {
     ).rejects.toThrow('Pagination cursor does not match the requested filter');
   });
 });
+
+describe('cursorPaginate — client orderBy and defaultOrderBy', () => {
+  const userLens: LensNarrowing = {
+    parent: lensFor('User'),
+    root: { picks: ['email', 'name', 'createdAt'] },
+  };
+  type UserRow = { id: string; email: string; createdAt: Date };
+  const sampleRows: UserRow[] = [
+    { id: 'u-1', email: 'a@example.test', createdAt: new Date('2026-01-01T00:00:00Z') },
+    { id: 'u-2', email: 'b@example.test', createdAt: new Date('2026-01-02T00:00:00Z') },
+    { id: 'u-3', email: 'c@example.test', createdAt: new Date('2026-01-03T00:00:00Z') },
+  ];
+
+  it('honours client orderBy, appends primary key tiebreaker, and rejects cursors from a different sort', async () => {
+    const captured: Captured = {};
+    const first = await cursorPaginate<AnyDelegate, UserRow>(
+      cursorContext(userLens, { pageSize: 2, orderBy: ['email:desc'] }),
+      {
+        findMany: async (args: Record<string, unknown>) => {
+          captured.findManyArgs = args;
+          return [...sampleRows].reverse();
+        },
+        count: async () => sampleRows.length,
+      } as unknown as AnyDelegate,
+    );
+
+    expect(captured.findManyArgs?.orderBy).toEqual([{ email: 'desc' }, { id: 'asc' }]);
+    expect(first.pagination.hasMore).toBe(true);
+    expect(first.pagination.nextCursor).toBeTruthy();
+
+    await expect(
+      cursorPaginate<AnyDelegate, UserRow>(
+        cursorContext(userLens, {
+          pageSize: 2,
+          cursor: first.pagination.nextCursor,
+          orderBy: ['email:asc'],
+        }),
+        capturingDelegate({}),
+      ),
+    ).rejects.toThrow('Pagination cursor does not match the requested sort order');
+  });
+
+  it('uses defaultOrderBy when client sends no orderBy, and lets client orderBy replace it', async () => {
+    const capturedDefault: Captured = {};
+    await cursorPaginate<AnyDelegate, UserRow>(
+      cursorContext(userLens, { pageSize: 2 }),
+      capturingDelegate(capturedDefault),
+      { defaultOrderBy: { createdAt: 'desc' } },
+    );
+    expect(capturedDefault.findManyArgs?.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+
+    const capturedClient: Captured = {};
+    await cursorPaginate<AnyDelegate, UserRow>(
+      cursorContext(userLens, { pageSize: 2, orderBy: ['email:asc'] }),
+      capturingDelegate(capturedClient),
+      { defaultOrderBy: { createdAt: 'desc' } },
+    );
+    expect(capturedClient.findManyArgs?.orderBy).toEqual([{ email: 'asc' }, { id: 'asc' }]);
+  });
+
+  it('rejects nullable, nested, or lens-hidden client orderBy fields with 400', async () => {
+    await expect(
+      cursorPaginate(
+        cursorContext(userLens, { pageSize: 2, orderBy: ['name:asc'] }),
+        capturingDelegate({}),
+      ),
+    ).rejects.toThrow('Cannot cursor-sort by "name"');
+
+    await expect(
+      cursorPaginate(
+        cursorContext(userLens, { pageSize: 2, orderBy: ['accounts.accountId:asc'] }),
+        capturingDelegate({}),
+      ),
+    ).rejects.toThrow('Cannot cursor-sort by "accounts.accountId"');
+
+    await expect(
+      cursorPaginate(
+        cursorContext(userLens, { pageSize: 2, orderBy: ['platformRole:asc'] }),
+        capturingDelegate({}),
+      ),
+    ).rejects.toThrow('Field "platformRole" is not sortable on this endpoint');
+  });
+});

@@ -4,7 +4,7 @@ export { labelledId } from '@template/db/lens/labelledId';
 export { lensFor } from '@template/db/lens/lensFor';
 export { omitForeignKeys } from '@template/db/lens/omitForeignKeys';
 export { omitSensitiveFieldsAndForeignKeys } from '@template/db/lens/omitSensitiveFieldsAndForeignKeys';
-export { orderablePaths } from '@template/db/lens/orderablePaths';
+export { type OrderablePathsOptions, orderablePaths } from '@template/db/lens/orderablePaths';
 export {
   platformOrPointsAtBoundRow,
   pointsAtBoundRowAndIsNotDeleted,

@@ -9,9 +9,19 @@ import { searchablePaths } from '@template/db/lens/searchablePaths';
 
 const NON_ORDERABLE_TYPES = new Set(['Json', 'Bytes']);
 
-export const orderablePaths = (filterLens: LensNarrowing): string[] =>
+export type OrderablePathsOptions = {
+  cursor?: boolean;
+};
+
+export const orderablePaths = (
+  filterLens: LensNarrowing,
+  { cursor = false }: OrderablePathsOptions = {},
+): string[] =>
   searchablePaths(filterLens).filter((path) => {
     const { hops } = walkLensPath(filterLens, path);
     const field = hops.at(-1)?.entry;
-    return field && !NON_ORDERABLE_TYPES.has(field.type) && !toManyHop(hops.slice(0, -1));
+    if (!field || NON_ORDERABLE_TYPES.has(field.type) || toManyHop(hops.slice(0, -1))) return false;
+    // why: cursor keyset seeks read lastRow[key] on the root model and reject null / array bounds
+    if (cursor && (hops.length !== 1 || !field.isRequired || field.isList)) return false;
+    return true;
   });

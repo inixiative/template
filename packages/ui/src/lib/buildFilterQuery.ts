@@ -17,6 +17,7 @@ import {
   serializeBracketQuery,
 } from '@template/shared/bracketQuery';
 import { castArray } from '@template/shared/utils/castArray';
+import { formatOrderByItems, type OrderByItem } from '@template/shared/utils/orderBy';
 import { isEmptyObject } from 'es-toolkit';
 
 // Values carry their real type end to end: serializeBracketQuery marks null/boolean with `[:]`,
@@ -125,7 +126,7 @@ export const buildFilterQuery = (
   search: string,
   searchableFields: string[],
   filters: FilterMap,
-  orderBy: Array<{ field: string; direction: 'asc' | 'desc' }>,
+  orderBy: readonly OrderByItem[],
 ): Record<string, unknown> => {
   const query: Record<string, unknown> = {};
 
@@ -148,7 +149,7 @@ export const buildFilterQuery = (
   }
 
   if (orderBy.length > 0) {
-    query.orderBy = orderBy.map(({ field, direction }) => `${field}:${direction}`);
+    query.orderBy = formatOrderByItems(orderBy);
   }
 
   return query;

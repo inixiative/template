@@ -5,10 +5,10 @@
  * @uses infrastructure:prisma
  */
 import { isBindableOwnerModel, type Prisma, wherePolymorphicSideIsOneOf } from '@template/db';
+import type { Context } from 'hono';
 import { contextResource } from '#/lib/context/contextResource';
-import type { ValidatedContext } from '#/lib/context/validatedRequestData';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
-import { defaultOrderBy } from '#/modules/artifact/queries/ownerArtifactsQuery';
+import type { AppEnv } from '#/types/appEnv';
 
 const sharedThroughCustomerRelationship = (
   ownerModel: string,
@@ -31,9 +31,7 @@ const sharedThroughCustomerRelationship = (
   ];
 };
 
-export const ownerArtifactPermissionsQuery = (
-  c: ValidatedContext<'query', { orderBy?: string[] }>,
-) => {
+export const ownerArtifactPermissionsQuery = (c: Context<AppEnv>) => {
   const owner = contextResource<'user' | 'organization' | 'space'>(c);
   const sharedDirectly = submodelOwnerWhere(c);
   return {
@@ -49,6 +47,6 @@ export const ownerArtifactPermissionsQuery = (
       ],
     } satisfies Prisma.ArtifactPermissionWhereInput,
     include: { artifact: true },
-    orderBy: defaultOrderBy(c, { createdAt: 'desc' as const }),
+    defaultOrderBy: { createdAt: 'desc' as const },
   };
 };

@@ -21,7 +21,7 @@ export const auditLogReadManyController = makeController(
         ? { where: auditHistoryWhere({ model: historyModel, id: historyId }) }
         : {}),
       include: includeAuditLogResponse,
-      orderBy: { createdAt: 'desc' },
+      defaultOrderBy: { createdAt: 'desc' },
     });
 
     return respond.ok(data, { pagination });

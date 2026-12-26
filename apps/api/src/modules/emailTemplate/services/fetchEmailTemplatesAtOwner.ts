@@ -14,7 +14,7 @@ import type { AppEnv } from '#/types/appEnv';
 export const fetchEmailTemplatesAtOwner = async (c: Context<AppEnv>, owner: EmailOwnerRef) => {
   const { data, pagination } = await paginate(c, db.emailTemplate, {
     where: ownerCascadeWhere('EmailTemplate', owner),
-    orderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
+    defaultOrderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
   });
   const hydrated = await hydrateEmailRows(data, owner);
   return { data: hydrated, pagination };

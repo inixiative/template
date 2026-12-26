@@ -14,7 +14,7 @@ export const adminEmailComponentReadManyController = makeController(
   adminEmailComponentReadManyRoute,
   async (c, respond) => {
     const { data, pagination } = await paginate(c, db.emailComponent, {
-      orderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
+      defaultOrderBy: [{ slug: 'asc' }, { updatedAt: 'desc' }],
     });
     const hydrated = await hydrateEmailRows(data);
     return respond.ok(hydrated, { pagination });

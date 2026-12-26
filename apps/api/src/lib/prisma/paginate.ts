@@ -9,12 +9,16 @@ import {
   andWhere,
   bindLens,
   getLensRoot,
+  type LensNarrowing,
   listLensBindings,
   type RuleValue,
 } from '@inixiative/json-rules';
 import { type AnyDelegate, type Args, fingerprintRawWhereLeaves, type Result } from '@template/db';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import { orderablePaths } from '@template/db/lens';
 import { stableHash } from '@template/shared/utils';
+import { parseOrderByString } from '@template/shared/utils/orderBy';
+import { uniqBy } from 'es-toolkit';
 import { isSuperadmin } from '#/lib/context/isSuperadmin';
 import { searchFieldsFromContext } from '#/lib/context/searchFieldsFromContext';
 import { type ValidatedContext, validatedQuery } from '#/lib/context/validatedRequestData';
@@ -74,6 +78,7 @@ type PaginateOptions<
   bindings?: Record<string, RuleValue>;
   where?: FindManyWhere<T>;
   orderBy?: FindManyOrderBy<T>;
+  defaultOrderBy?: FindManyOrderBy<T>;
   include?: Include;
   omit?: OmitOpt;
   select?: Select;
@@ -131,6 +136,7 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
   const { search } = query;
   const {
     orderBy: callerOrderByOption,
+    defaultOrderBy: defaultOrderByOption,
     orNullFields,
     bindings,
     ...findManyOptions
@@ -175,7 +181,15 @@ const composeScopedFindMany = async <T extends AnyDelegate>(
   );
   const where = composed as FindManyWhere<T>;
 
-  return { where, model, findManyOptions, callerOrderByOption };
+  return {
+    where,
+    model,
+    filterLens,
+    superadmin,
+    findManyOptions,
+    callerOrderByOption,
+    defaultOrderByOption,
+  };
 };
 
 export const paginate = async <
@@ -191,13 +205,12 @@ export const paginate = async <
   options?: PaginateOptions<T, Include, Select, OmitOpt>,
 ): Promise<PaginatedResult<PaginateResultItem<T, TItem, Include, Select, OmitOpt>>> => {
   const { page = 1, pageSize = 20, orderBy: rawOrderBy } = validatedQuery(c);
-  const { where, findManyOptions, callerOrderByOption } = await composeScopedFindMany(
-    c,
-    options as PaginateOptions<T> | undefined,
-  );
+  const { where, findManyOptions, callerOrderByOption, defaultOrderByOption } =
+    await composeScopedFindMany(c, options as PaginateOptions<T> | undefined);
 
   const orderBy = buildOrderBy({
     callerOrderBy: callerOrderByOption,
+    defaultOrderBy: defaultOrderByOption,
     clientOrderBy: rawOrderBy,
   });
 
@@ -272,6 +285,47 @@ type CursorPaginatedResult<T> = {
   pagination: { pageSize: number; hasMore: boolean; nextCursor: string | null };
 };
 
+const NON_CURSOR_ORDERABLE_TYPES = new Set(['Json', 'Bytes']);
+
+const parseCursorClientOrderBy = (
+  model: string,
+  filterLens: LensNarrowing,
+  superadmin: boolean,
+  rawOrderBy?: string[],
+): SortKey[] => {
+  if (!rawOrderBy?.length) return [];
+  const allowed = superadmin ? undefined : new Set(orderablePaths(filterLens, { cursor: true }));
+  const chain: SortKey[] = [];
+  for (const raw of rawOrderBy) {
+    const parsed = parseOrderByString(raw);
+    if (!parsed) {
+      throw makeError({ status: 400, message: `Invalid orderBy entry: "${raw}"` });
+    }
+    const { field: key, direction } = parsed;
+    const field = !key.includes('.') ? fieldAtPath(prismaMap, model, key) : undefined;
+    if (
+      !field ||
+      field.kind === 'object' ||
+      !field.isRequired ||
+      field.isList ||
+      NON_CURSOR_ORDERABLE_TYPES.has(field.type)
+    ) {
+      throw makeError({
+        status: 400,
+        message: `Cannot cursor-sort by "${key}": cursor pagination requires a required root scalar column`,
+      });
+    }
+    if (allowed && !allowed.has(key)) {
+      throw makeError({
+        status: 400,
+        message: `Field "${key}" is not sortable on this endpoint`,
+      });
+    }
+    chain.push([key, direction]);
+  }
+  return chain;
+};
+
 // Keyset pagination: seeks to the last-seen position via an index range scan rather than reading
 // and discarding `skip` rows, so it is O(pageSize) at any depth and stable under concurrent
 // writes. No count() is issued — `hasMore` comes from fetching one row past the page.
@@ -290,12 +344,29 @@ export const cursorPaginate = async <
   delegate: T,
   options?: PaginateOptions<T, Include, Select, OmitOpt>,
 ): Promise<CursorPaginatedResult<PaginateResultItem<T, TItem, Include, Select, OmitOpt>>> => {
-  const { pageSize = DEFAULT_CURSOR_PAGE_SIZE, cursor } = validatedQuery(c);
-  const { where, model, findManyOptions, callerOrderByOption } = await composeScopedFindMany(
+  const { pageSize = DEFAULT_CURSOR_PAGE_SIZE, cursor, orderBy: rawOrderBy } = validatedQuery(c);
+  const {
+    where,
+    model,
+    filterLens,
+    superadmin,
+    findManyOptions,
+    callerOrderByOption,
+    defaultOrderByOption,
+  } = await composeScopedFindMany(
     c as unknown as ValidatedContext<'query', PaginationQuery>,
     options as PaginateOptions<T> | undefined,
   );
-  const chain = withTotalOrder(model, normalizeChain(callerOrderByOption));
+  const clientChain = parseCursorClientOrderBy(model, filterLens, superadmin, rawOrderBy);
+  const combinedChain = uniqBy(
+    [
+      ...normalizeChain(callerOrderByOption),
+      ...clientChain,
+      ...(clientChain.length === 0 ? normalizeChain(defaultOrderByOption) : []),
+    ],
+    ([key]) => key,
+  );
+  const chain = withTotalOrder(model, combinedChain);
   // The token binds to the composed filter — lens narrowing, search, not-deleted scope and the caller's
   // where all included — so "same query?" is answered by the system that owns the query, not by
   // the request params.

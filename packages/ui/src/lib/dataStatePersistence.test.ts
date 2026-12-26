@@ -27,18 +27,17 @@ describe('listPageStateFromUrl — page/pageSize hardening', () => {
   });
 });
 
-describe('parseOrderByStrings — direction fallback', () => {
-  it('keeps explicit asc and desc', () => {
-    expect(parseOrderByStrings(['name:desc', 'organizationUser.role:asc'])).toEqual([
+describe('parseOrderByStrings — wire validation', () => {
+  it('keeps explicit asc and desc and normalizes case', () => {
+    expect(parseOrderByStrings(['name:desc', 'organizationUser.role:ASC'])).toEqual([
       { field: 'name', direction: 'desc' },
       { field: 'organizationUser.role', direction: 'asc' },
     ]);
   });
 
-  it('falls back to asc for a missing or arbitrary direction', () => {
-    expect(parseOrderByStrings(['name', 'age:sideways'])).toEqual([
-      { field: 'name', direction: 'asc' },
-      { field: 'age', direction: 'asc' },
+  it('drops malformed entries with missing or invalid directions', () => {
+    expect(parseOrderByStrings(['name', 'age:sideways', 'createdAt:desc'])).toEqual([
+      { field: 'createdAt', direction: 'desc' },
     ]);
   });
 });

@@ -6,9 +6,10 @@
  */
 import { fieldAtPath } from '@inixiative/field-map';
 import { prismaMap } from '@template/db/generated/prismaMap';
+import type { SortDirection } from '@template/shared/utils/orderBy';
 import { makeError } from '#/lib/errors';
 
-export type SortDirection = 'asc' | 'desc';
+export type { SortDirection };
 export type SortKey = readonly [string, SortDirection];
 
 const CURSOR_VERSION = 2;

@@ -4,7 +4,10 @@
  * @partOf primitive:ui
  * @uses none
  */
+import { parseOrderByStrings } from '@template/shared/utils/orderBy';
 import { isEmptyObject } from 'es-toolkit';
+
+export { parseOrderByStrings };
 
 export type ListPageState = {
   page?: number;
@@ -110,13 +113,4 @@ export function writeToHistoryStateAndUrl(key: string | undefined, state: ListPa
   } catch {
     // sandboxed iframe or SecurityError
   }
-}
-
-export function parseOrderByStrings(
-  strings: string[],
-): Array<{ field: string; direction: 'asc' | 'desc' }> {
-  return strings.map((s) => {
-    const [field, direction] = s.split(':');
-    return { field, direction: direction === 'desc' ? 'desc' : 'asc' };
-  });
 }

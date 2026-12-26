@@ -6,14 +6,15 @@
  */
 import { type QueryKey, queryOptions } from '@tanstack/react-query';
 import type { PaginateResponse } from '@template/sdk';
+import { formatOrderByItems, parseOrderByStrings } from '@template/shared/utils/orderBy';
 import type { PaginationProps } from '@template/ui/components/primitives/Pagination';
+import type { TableSortProps } from '@template/ui/components/primitives/Table';
 import { useDebouncedCallback } from '@template/ui/hooks/useDebounce';
 import { useListSearchFilterAndOrderState } from '@template/ui/hooks/useListSearchFilterAndOrderState';
 import { useLoadedData } from '@template/ui/hooks/useLoadedData';
 import { useScrollState } from '@template/ui/hooks/useScrollState';
 import {
   initialListPageState,
-  parseOrderByStrings,
   writeToHistoryState,
   writeToHistoryStateAndUrl,
 } from '@template/ui/lib/dataStatePersistence';
@@ -79,7 +80,7 @@ export const usePaginatedData = <TListPage extends ListPage>(
       page,
       pageSize,
       search: dataFilters.search,
-      orderBy: dataFilters.orderBy.map(({ field, direction }) => `${field}:${direction}`),
+      orderBy: formatOrderByItems(dataFilters.orderBy),
     }),
     [page, pageSize, dataFilters.search, dataFilters.orderBy],
   );
@@ -138,6 +139,11 @@ export const usePaginatedData = <TListPage extends ListPage>(
         }
       : undefined;
 
+  const sort: TableSortProps = useMemo(
+    () => ({ orderBy: dataFilters.orderBy, onToggle: dataFilters.toggleOrderBy }),
+    [dataFilters.orderBy, dataFilters.toggleOrderBy],
+  );
+
   const layoutProps = useMemo(() => ({ sectionId, scrollRef }), [sectionId]);
 
   return {
@@ -149,6 +155,7 @@ export const usePaginatedData = <TListPage extends ListPage>(
     reset,
     query,
     pagination,
+    sort,
     layoutProps,
     sectionId,
     scrollRef,

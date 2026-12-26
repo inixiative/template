@@ -9,9 +9,7 @@ import type { Prisma } from '@template/db';
 import { ArtifactKind } from '@template/db/generated/client/enums';
 import type { Context } from 'hono';
 import { searchFieldsFromContext } from '#/lib/context/searchFieldsFromContext';
-import type { ValidatedContext } from '#/lib/context/validatedRequestData';
 import { fetchAdmittedRecordsWhere } from '#/lib/prisma/admittedRecordsWhere';
-import { defaultOrderBy } from '#/modules/artifact/queries/ownerArtifactsQuery';
 import {
   contextArtifactOwner,
   type OwnerRef,
@@ -43,10 +41,8 @@ const ownerArtifactPlacementsWhere = async (
   ]) as Prisma.ArtifactPlacementWhereInput;
 };
 
-export const ownerArtifactPlacementsQuery = async (
-  c: ValidatedContext<'query', { orderBy?: string[] }>,
-) => ({
+export const ownerArtifactPlacementsQuery = async (c: Context<AppEnv>) => ({
   where: await ownerArtifactPlacementsWhere(c, contextArtifactOwner(c)),
   include: { artifact: true, containerArtifact: true },
-  orderBy: defaultOrderBy(c, { createdAt: 'desc' as const }),
+  defaultOrderBy: { createdAt: 'desc' as const },
 });
