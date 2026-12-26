@@ -4,7 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:integrations
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { paginate } from '#/lib/prisma/paginate';
 import { submodelOwnerWhere } from '#/lib/prisma/submodelOwnerWhere';
 import { makeController } from '#/lib/utils/makeController';
@@ -14,7 +14,6 @@ import { spaceReadManyIntegrationsRoute } from '#/modules/space/routes/spaceRead
 export const spaceReadManyIntegrationsController = makeController(
   spaceReadManyIntegrationsRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate<
       typeof db.integration,
       Prisma.IntegrationGetPayload<{ include: typeof includeIntegrationResponse }>

@@ -5,6 +5,7 @@
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:tenancy
  */
 import {
+  db,
   type IncludeTargetEntitlements,
   includeTargetEntitlements,
   type Prisma,
@@ -22,7 +23,6 @@ export const meReadManyOrganizationsController = makeController(
   meReadManyOrganizationsRoute,
   async (c, respond) => {
     const user = actingUser(c)!;
-    const db = c.get('db');
 
     const { data: orgs, pagination } = await paginate<typeof db.organization, OrgWithUsers>(
       c,

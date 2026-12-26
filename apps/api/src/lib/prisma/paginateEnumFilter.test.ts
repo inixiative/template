@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { z } from '@hono/zod-openapi';
+import { db } from '@template/db';
 import type { Inquiry, User } from '@template/db/generated/client/client';
 import { InquiryResourceModel, InquiryStatus } from '@template/db/generated/client/enums';
 import { lensFor } from '@template/db/lens';
@@ -46,7 +47,7 @@ describe('paginate — enum values in searchFields honour the filter lens', () =
     sent = inquiry;
 
     const controller = makeController(route, async (c, respond) => {
-      const { data, pagination } = await paginate(c, c.get('db').inquiry, {
+      const { data, pagination } = await paginate(c, db.inquiry, {
         where: { sourceUserId: source.id },
       });
       return respond.ok(

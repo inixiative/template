@@ -13,7 +13,7 @@ import { redactUser } from '#/modules/user/services/redactUser';
 export const meRedactController = makeController(meRedactRoute, async (c, respond) => {
   const user = actingUser(c)!;
 
-  await redactUser(c, user.id);
+  await redactUser(user.id);
 
   return respond.noContent();
 });

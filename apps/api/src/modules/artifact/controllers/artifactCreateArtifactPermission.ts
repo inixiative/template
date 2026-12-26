@@ -4,7 +4,7 @@
  * @partOf feature:files
  * @uses primitive:routeTemplates, primitive:authz
  */
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { artifactCreateArtifactPermissionRoute } from '#/modules/artifact/routes/artifactCreateArtifactPermission';
@@ -15,7 +15,6 @@ import { validateNotRootArtifact } from '#/modules/artifact/validations/validate
 export const artifactCreateArtifactPermissionController = makeController(
   artifactCreateArtifactPermissionRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const artifact = contextResource<'artifact'>(c);
     validateNotRootArtifact(artifact, 'Permissions cannot be granted directly on a root container');
     const body = c.req.valid('json');

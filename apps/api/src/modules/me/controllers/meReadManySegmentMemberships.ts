@@ -5,6 +5,7 @@
  * @uses primitive:routeTemplates, feature:segment
  */
 
+import { db } from '@template/db';
 import { actingUser } from '#/lib/context/actingUser';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
@@ -14,7 +15,6 @@ import { includeSegmentForCustomer } from '#/modules/segment/queries/segmentIncl
 export const meReadManySegmentMembershipsController = makeController(
   meReadManySegmentMembershipsRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const user = actingUser(c)!;
 
     const { data, pagination } = await paginate(c, db.segmentMember, {

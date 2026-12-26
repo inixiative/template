@@ -4,6 +4,7 @@
  * @partOf feature:auth, superadmin
  * @uses none
  */
+import { db } from '@template/db';
 import { paginate } from '#/lib/prisma/paginate';
 import { makeController } from '#/lib/utils/makeController';
 import { adminAuthProviderReadManyRoute } from '#/modules/authProvider/routes/adminAuthProviderReadMany';
@@ -11,7 +12,6 @@ import { adminAuthProviderReadManyRoute } from '#/modules/authProvider/routes/ad
 export const adminAuthProviderReadManyController = makeController(
   adminAuthProviderReadManyRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { organizationId } = c.req.valid('query');
 
     const { data, pagination } = await paginate(c, db.authProvider, {

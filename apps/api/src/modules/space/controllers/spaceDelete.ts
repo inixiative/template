@@ -4,13 +4,13 @@
  * @partOf feature:tenancy
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { emitAppEvent } from '#/appEvents/emit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { spaceDeleteRoute } from '#/modules/space/routes/spaceDelete';
 
 export const spaceDeleteController = makeController(spaceDeleteRoute, async (c, respond) => {
-  const db = c.get('db');
   const space = contextResource<'space'>(c);
 
   const deleted = await db.space.update({

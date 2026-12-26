@@ -4,7 +4,7 @@
  * @partOf feature:users
  * @uses primitive:routeTemplates, infrastructure:prisma
  */
-import { Prisma } from '@template/db';
+import { db, Prisma } from '@template/db';
 import { emitAppEvent } from '#/appEvents/emit';
 import { actingUser } from '#/lib/context/actingUser';
 import { makeController } from '#/lib/utils/makeController';
@@ -13,7 +13,6 @@ import { meSetTenantPermissionRulesRoute } from '#/modules/me/routes/meSetTenant
 export const meSetTenantPermissionRulesController = makeController(
   meSetTenantPermissionRulesRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { id } = actingUser(c)!;
     const { tenantPermissionRules } = c.req.valid('json');
 

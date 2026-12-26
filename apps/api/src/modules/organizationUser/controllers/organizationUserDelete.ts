@@ -4,6 +4,7 @@
  * @partOf feature:tenancy
  * @uses primitive:authz, primitive:routeTemplates, infrastructure:prisma
  */
+import { db } from '@template/db';
 import { Role } from '@template/db/generated/client/enums';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
@@ -13,7 +14,6 @@ import { organizationUserDeleteRoute } from '#/modules/organizationUser/routes/o
 export const organizationUserDeleteController = makeController(
   organizationUserDeleteRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const orgUser = contextResource<'organizationUser'>(c);
 
     if (orgUser.role === Role.owner) await validateNotLastOwner(orgUser.organizationId);

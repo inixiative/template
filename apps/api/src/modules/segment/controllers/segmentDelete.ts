@@ -5,13 +5,13 @@
  * @uses primitive:routeTemplates
  */
 
+import { db } from '@template/db';
 import { emitAppEvent } from '#/appEvents/emit';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { segmentDeleteRoute } from '#/modules/segment/routes/segmentDelete';
 
 export const segmentDeleteController = makeController(segmentDeleteRoute, async (c, respond) => {
-  const db = c.get('db');
   const segment = contextResource<'segment'>(c);
   const members = await db.segmentMember.findMany({ where: { segmentId: segment.id } });
   const deleted = await db.segment.update({
