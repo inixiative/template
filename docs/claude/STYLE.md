@@ -155,7 +155,7 @@ const Status = { active: 'active', inactive: 'inactive' } as const;
 type User = z.infer<typeof UserSchema>;
 
 // From Prisma
-import type { User } from '@template/db';
+import type { User } from '@template/db/generated/client/client';
 ```
 
 ---
