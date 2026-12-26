@@ -49,12 +49,12 @@ const MODEL_LABELS = {
   'EmailSystem.unsubscribeUrl': { label: 'Unsubscribe link' },
   'EmailSystem.webUrl': { label: 'Website address' },
   'EmailSystem.year': { label: 'Current year' },
+  OrganizationUser: { label: 'Organizations' },
   'OrganizationUser.role': { label: 'Role' },
   'Segment.name': { label: 'Segment name' },
+  SpaceUser: { label: 'Spaces' },
   'SpaceUser.role': { label: 'Role' },
   'User.customerRelationshipsAsCustomer': { label: 'Customer of' },
-  'User.organizationUsers': { label: 'Organizations' },
-  'User.spaceUsers': { label: 'Spaces' },
 };
 
 /** What the email rule editor offers and calls each thing: the presets and branches this template's lens admits. */

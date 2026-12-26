@@ -2,6 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { type Condition, check } from '@inixiative/json-rules';
 import { resolve, validateDecoration } from '@inixiative/rules-builder';
 import { lensFor } from '@template/db/lens';
+import { emailLensFor } from '@template/email/registry/emailLensFor';
+import { emailTemplateRegistry } from '@template/email/registry/emailTemplateRegistry';
+import type { EmailOwnerRef } from '@template/email/render/owner';
 import {
   type EmailLensInput,
   emailLens,
@@ -66,8 +69,22 @@ describe('emailRuleDecoration', () => {
   });
 
   it('every name it sends is a field of the default email lens', () => {
-    const source = emailSurface(emailLens({ sender: lensFor('Organization') }));
+    const source = emailSurface(emailLens());
     expect(validateDecoration(resolve(source), emailRuleDecoration(source))).toEqual([]);
+  });
+
+  it.each(Object.keys(emailTemplateRegistry))('fits the lens of %s, whoever owns it', (slug) => {
+    const owners: EmailOwnerRef[] = [
+      { ownerModel: 'default' },
+      { ownerModel: 'User', userId: 'user' },
+      { ownerModel: 'Organization', organizationId: 'organization' },
+      { ownerModel: 'Space', organizationId: 'organization', spaceId: 'space' },
+    ];
+    const violations = owners.flatMap((owner) => {
+      const source = emailSurface(emailLensFor(slug, owner));
+      return validateDecoration(resolve(source), emailRuleDecoration(source));
+    });
+    expect(violations).toEqual([]);
   });
 
   it('a filled preset is a rule the lens admits, and it means what its name says', () => {

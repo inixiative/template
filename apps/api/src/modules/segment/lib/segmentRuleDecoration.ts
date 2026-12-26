@@ -75,6 +75,7 @@ export const segmentRuleDecoration: Decoration = {
         values: { User: { label: 'Person' } },
       },
       'CustomerRelationship.updatedAt': { label: 'Last changed' },
+      'Organization.createdAt': { label: 'Created on' },
       'Space.createdAt': { label: 'Created on' },
       'User.createdAt': { label: 'Added on' },
       'User.emailVerified': { label: 'Email is verified' },

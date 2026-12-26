@@ -5,11 +5,10 @@
  * @uses none
  */
 
-/** What both rule editors call the models and fields they both show. Names only one of them shows are in its own decoration. */
+/** The names both rule editors use. Each editor's other names are in its own decoration. */
 export const SHARED_FIELD_LABELS = {
   CustomerRelationship: { label: 'Customer' },
   Organization: { label: 'Organization' },
-  'Organization.createdAt': { label: 'Created on' },
   'Organization.name': { label: 'Name' },
   Segment: { label: 'Segment' },
   SegmentMember: { label: 'Segments' },
