@@ -5,6 +5,8 @@
  * @uses none
  */
 import type { QueryClient } from '@tanstack/react-query';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
+import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { fetchAndHydrateMe } from '@template/ui/lib/auth/fetchAndHydrateMe';
 import { isSessionRefusedError } from '@template/ui/lib/auth/isSessionRefusedError';
 import { requestPasswordReset } from '@template/ui/lib/auth/requestPasswordReset';
@@ -13,10 +15,8 @@ import { signIn as signInFn } from '@template/ui/lib/auth/signIn';
 import { signInWithOneTimeToken } from '@template/ui/lib/auth/signInWithOneTimeToken';
 import { signUp as signUpFn } from '@template/ui/lib/auth/signUp';
 import { storeJwtHandoff } from '@template/ui/lib/auth/storeJwtHandoff';
-import { throwBetterAuthError } from '@template/ui/lib/auth/throwBetterAuthError';
 import { clearToken, fetchStoredTokenAndClearIfExpired } from '@template/ui/lib/auth/token';
 import type { AuthMethod } from '@template/ui/lib/auth/types';
-import { emailVerificationCallbackURL } from '@template/ui/lib/routeRedirect';
 import type { AppStore } from '@template/ui/store/types';
 import type { AuthSlice } from '@template/ui/store/types/auth';
 import { createAuthClient } from 'better-auth/client';
@@ -29,7 +29,7 @@ const clearAuthenticatedQueries = (queryClient: QueryClient | null): void => {
 
 export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, get) => {
   const client = createAuthClient({
-    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    baseURL: apiBaseUrl(),
     plugins: [oneTimeTokenClient()],
     fetchOptions: { customFetchImpl: (input, init) => fetch(input, init) },
   });
@@ -125,14 +125,6 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
         syncWsAuth();
       },
 
-      sendVerificationEmail: async (email) => {
-        const { error } = await client.sendVerificationEmail({
-          email,
-          callbackURL: emailVerificationCallbackURL(),
-        });
-        if (error) throwBetterAuthError(error);
-      },
-
       requestPasswordReset: (email: string) => requestPasswordReset(client, email),
 
       resetPassword: (input) => resetPassword(client, input),
@@ -179,7 +171,7 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set, 
 
       logout: async () => {
         clearLocalAuth();
-        get().navigation.navigate?.({ to: '/login' });
+        get().navigation.navigate?.({ to: AUTH_PATHS.login });
       },
     },
   };

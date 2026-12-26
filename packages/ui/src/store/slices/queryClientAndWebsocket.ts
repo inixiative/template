@@ -5,6 +5,7 @@
  * @uses primitive:shared
  */
 import { channelKey, WS_CHANNELS } from '@template/shared/ws';
+import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { createApiWebsocket } from '@template/ui/lib/ws/createApiWebsocket';
 import { dataStreamOfQueryKey } from '@template/ui/lib/ws/dataStreamQueryKey';
 import type { AppStore } from '@template/ui/store/types';
@@ -19,7 +20,7 @@ export const createQueryClientAndWebsocketSlice: StateCreator<
 > = (set, get) => {
   // API websocket — derive ws(s):// from the http(s) API url. Connect happens on app load via
   // useApiWebsocket; identity sends are driven by the auth slice.
-  const wsUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/^http/, 'ws');
+  const wsUrl = apiBaseUrl().replace(/^http/, 'ws');
 
   // The channel a query subscribes to, or null if it isn't a registered live query.
   const liveChannel = (queryKey: readonly unknown[]): string | null => {

@@ -5,6 +5,7 @@
  * @uses none
  */
 import { redirect } from '@tanstack/react-router';
+import { AUTH_PATHS } from '@template/shared/auth/authPaths';
 import { isAppPath } from '@template/shared/utils/isAppPath';
 import { currentLocation, currentPath } from '@template/ui/lib/currentLocation';
 import {
@@ -14,20 +15,10 @@ import {
 } from '@template/ui/lib/searchParams';
 import type { AppStore } from '@template/ui/store/types';
 
-export const TWO_FACTOR_PATH = '/twoFactor';
-export const FORGOT_PASSWORD_PATH = '/forgotPassword';
-export const RESET_PASSWORD_PATH = '/resetPassword';
 export const FROM_VERIFICATION_LINK = 'verificationLink';
 export const PRESERVED_REDIRECT_PARAMS = ['org', 'space', 'spoof', 'flow'] as const;
 
-const NON_RETURN_AUTH_PATHS = [
-  '/login',
-  '/signup',
-  FORGOT_PASSWORD_PATH,
-  RESET_PASSWORD_PATH,
-  '/auth/callback',
-  TWO_FACTOR_PATH,
-] as const;
+const NON_RETURN_AUTH_PATHS = Object.values(AUTH_PATHS);
 
 const withCurrentFlow = (to: string): string => {
   const flow = searchParamValue(currentLocation().search, 'flow');
@@ -72,7 +63,7 @@ export const emailVerificationCallbackURL = (): string => {
     ).pathname;
   }
   return new URL(
-    buildPathWithSearch('/login', { ...search, from: FROM_VERIFICATION_LINK }),
+    buildPathWithSearch(AUTH_PATHS.login, { ...search, from: FROM_VERIFICATION_LINK }),
     window.location.origin,
   ).href;
 };
@@ -83,7 +74,7 @@ export const redirectPreservingContext = (context: BeforeLoadContext, to: string
 };
 
 const navigateToAuth = (
-  path: '/login' | '/signup' | typeof FORGOT_PASSWORD_PATH,
+  path: typeof AUTH_PATHS.login | typeof AUTH_PATHS.signUp | typeof AUTH_PATHS.forgotPassword,
   currentAppStore: () => AppStore,
   carryRedirectTo?: boolean,
 ) => {
@@ -98,22 +89,22 @@ const navigateToAuth = (
 };
 
 export const navigateToLogin = (currentAppStore: () => AppStore, carryRedirectTo?: boolean) =>
-  navigateToAuth('/login', currentAppStore, carryRedirectTo);
+  navigateToAuth(AUTH_PATHS.login, currentAppStore, carryRedirectTo);
 
 export const navigateToSignUp = (currentAppStore: () => AppStore, carryRedirectTo?: boolean) =>
-  navigateToAuth('/signup', currentAppStore, carryRedirectTo);
+  navigateToAuth(AUTH_PATHS.signUp, currentAppStore, carryRedirectTo);
 
 export const navigateToForgotPassword = (
   currentAppStore: () => AppStore,
   carryRedirectTo?: boolean,
-) => navigateToAuth(FORGOT_PASSWORD_PATH, currentAppStore, carryRedirectTo);
+) => navigateToAuth(AUTH_PATHS.forgotPassword, currentAppStore, carryRedirectTo);
 
 export const navigateToTwoFactorReverify = (currentAppStore: () => AppStore): void => {
-  if (currentLocation().pathname === TWO_FACTOR_PATH) return;
+  if (currentLocation().pathname === AUTH_PATHS.twoFactor) return;
   const redirectTo = currentPath();
   const params = new URLSearchParams({ mode: 'reverify', redirectTo });
   currentAppStore().navigation.navigateKeepingSearchParams(
-    `${TWO_FACTOR_PATH}?${params.toString()}`,
+    `${AUTH_PATHS.twoFactor}?${params.toString()}`,
     'context',
   );
 };
@@ -131,7 +122,7 @@ export const redirectAfterLogin = (
     case 'verify': {
       const params = new URLSearchParams({ redirectTo: target });
       store.navigation.navigateKeepingSearchParams(
-        withCurrentFlow(`${TWO_FACTOR_PATH}?${params.toString()}`),
+        withCurrentFlow(`${AUTH_PATHS.twoFactor}?${params.toString()}`),
         preserveParams,
       );
       return;

@@ -7,6 +7,7 @@
 import { expect, test } from 'bun:test';
 import { organizationUserDelete } from '@template/sdk';
 import { Toaster } from '@template/ui/components/utility/Toaster';
+import { apiBaseUrl } from '@template/ui/lib/apiBaseUrl';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { toast } from '@template/ui/lib/toast';
 import { useAppStore } from '@template/ui/store';
@@ -92,7 +93,7 @@ test('a second scenario names the one still open', async () => {
 
 test('a failed assertion is reported first when a request also never settles', async () => {
   const actor = await buildActorInOrganization();
-  const endpoint = new URL('/hanging', import.meta.env.VITE_API_URL || 'http://localhost:8000');
+  const endpoint = new URL('/hanging', apiBaseUrl());
   const failure = await withPage(
     <p>Hanging</p>,
     { actor, path: '/', routes: { 'GET /hanging': () => new Promise<Response>(() => {}) } },
@@ -118,7 +119,7 @@ test('a page that crashes while rendering fails even if nothing looks for it', a
 
 test('a delayed handler failure still fails the scenario after query cancellation', async () => {
   const actor = await buildActorInOrganization();
-  const endpoint = new URL('/delayed', import.meta.env.VITE_API_URL || 'http://localhost:8000');
+  const endpoint = new URL('/delayed', apiBaseUrl());
   await expect(
     withPage(
       <p>Delayed</p>,
