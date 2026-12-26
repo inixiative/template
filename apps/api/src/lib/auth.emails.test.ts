@@ -287,9 +287,9 @@ test('an invited person who signs up gets a link to choose a password, and it lo
 });
 
 test.each([
-  { login: 'a password', providerId: 'credential' },
-  { login: 'Google', providerId: 'google' },
-])('signing up again with a verified email that has $login changes nothing and sends nothing', async ({
+  { account: 'a password', providerId: 'credential' },
+  { account: 'a Google', providerId: 'google' },
+])('signing up again with a verified email that has $account Account changes nothing and sends nothing', async ({
   providerId,
 }) => {
   const email = `taken-${Bun.randomUUIDv7()}@example.com`;

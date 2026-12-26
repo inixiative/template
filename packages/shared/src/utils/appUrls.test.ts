@@ -29,17 +29,18 @@ describe('appUrls', () => {
     );
   });
 
-  it('normalizes frontendOrigins and never falls back to VITE_* on the server', async () => {
+  it('normalizes frontendOrigins, skips non-HTTP base URLs, and never falls back to VITE_* on the server', async () => {
     await withEnv(
       {
-        WEB_URL: undefined,
+        WEB_URL: 'file:///web',
         ADMIN_URL: 'https://admin.example.test/dashboard/',
-        SUPERADMIN_URL: 'file:///admin',
+        SUPERADMIN_URL: 'not-a-url',
         VITE_WEB_URL: 'https://vite-web.example.test',
         VITE_ADMIN_URL: 'https://vite-admin.example.test',
       },
       () => {
         expect(appUrls.baseUrls.web).toBeUndefined();
+        expect(appUrls.baseUrls.superadmin).toBeUndefined();
         expect(appUrls.frontendOrigins()).toEqual(['https://admin.example.test']);
         expect(appUrls.primaryFrontend('/resetPassword')).toBe(
           'https://admin.example.test/dashboard/resetPassword',

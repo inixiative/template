@@ -24,8 +24,8 @@ const configuredBaseUrl = (
   viteBuildValue: () => string | undefined,
 ): string | undefined => {
   const runtimeProcess = currentProcess();
-  if (runtimeProcess?.versions?.bun) return runtimeProcess.env?.[serverKey] || undefined;
-  return viteBuildValue() || undefined;
+  const value = runtimeProcess?.versions?.bun ? runtimeProcess.env?.[serverKey] : viteBuildValue();
+  return value && exactHttpOrigin(value) ? value : undefined;
 };
 
 const buildAppUrl = (
