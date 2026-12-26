@@ -54,9 +54,10 @@ React apps on TanStack Router, one shared Zustand store, and ReBAC checks on the
 
 ## State Management
 
-**One shared store, composed once and reused by all apps.** Web, admin, and superadmin all import the same `useAppStore` from `@template/ui/store` — there is no per-app store. The store composes **6 slices**. Superadmin differs not by dropping a slice but by being user-context-first: it never forces tenant behavior.
+**One shared store, composed once and reused by all apps.** Web, admin, and superadmin all import the same `useAppStore` from `@template/ui/store` — there is no per-app store. The store composes **7 slices**. Superadmin differs not by dropping a slice but by being user-context-first: it never forces tenant behavior.
 
 - **auth** - User, organizations, spaces, spoof, sign-in / sign-up / logout
+- **editors** - Per-model in-memory drafts and undo/redo history keyed by `editorKey({ ownerId, id, side? })`
 - **tenant** - Current context (`public` / `user` / `organization` / `space`) and page records
 - **permissions** - Permix instance and `check(model, record, action)`
 - **navigation** - Router `navigate`, nav config, current route match, `navigateKeepingSearchParams`, active flow

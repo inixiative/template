@@ -34,6 +34,7 @@ import { createAppQueryClient } from '@template/ui/lib/createAppQueryClient';
 import { MASTER_DATA_QUERIES } from '@template/ui/lib/masterData';
 import type { ApiWebsocket } from '@template/ui/lib/ws/createApiWebsocket';
 import { useAppStore } from '@template/ui/store';
+import { EDITOR_DRAFT } from '@template/ui/store/editors/editorKey';
 import { createTestStore } from '@template/ui/test';
 import { jsonResponse } from '@template/ui/test/jsonResponse';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
@@ -464,6 +465,13 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
     client.setQueryData(masterKey, { catalog: true });
     client.getQueryCache().build(client, { queryKey: publicMetaKey, meta: { public: true } });
     client.setQueryData(publicMetaKey, { banner: 'ok' });
+    store
+      .getState()
+      .editors.emailTemplate.update(
+        { ownerId: 'org-1', id: EDITOR_DRAFT },
+        { subject: 'Draft' },
+        { baseline: { slug: 'welcome', name: 'Welcome', subject: '', mjml: '' } },
+      );
   };
 
   seedCache();
@@ -472,6 +480,7 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
   expect(client.getQueryData(ownerScopedAuthProviderKey)).toBeUndefined();
   expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
   expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
+  expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
 
   const { entity } = await buildUser({ email: 'target@example.test', emailVerified: true });
   const targetUser = entity.__serialize();
@@ -487,4 +496,5 @@ test('logout and setSpoof clear authenticated queries while keeping master data 
   expect(client.getQueryData(ownerScopedAuthProviderKey)).toBeUndefined();
   expect(client.getQueryData(masterKey)).toEqual({ catalog: true });
   expect(client.getQueryData(publicMetaKey)).toEqual({ banner: 'ok' });
+  expect(Object.keys(store.getState().editors.emailTemplate.records)).toHaveLength(0);
 });
