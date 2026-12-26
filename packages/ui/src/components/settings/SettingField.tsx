@@ -6,21 +6,22 @@
  */
 import {
   type AttributeListItem,
-  AttributeValidationError,
   canonicalList,
   isAttributeList,
   parseAttributeDate,
-  validateAttributeValue,
 } from '@template/shared/attributes';
 import type { AssembledSettingItem } from '@template/shared/settings';
 import {
   Badge,
   Button,
+  Checkbox,
   Input,
   Label,
   SearchableSelect,
   Select,
 } from '@template/ui/components/primitives';
+import { formatDateTimeLocal } from '@template/ui/lib/formatDateTimeLocal';
+import { settingConstraintError } from '@template/ui/lib/settingConstraintError';
 import { cn } from '@template/ui/lib/utils';
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -38,26 +39,8 @@ export type SettingFieldProps = {
   disabledText?: string;
 };
 
-const formatDateTimeLocal = (value: unknown): string => {
-  const parsed = parseAttributeDate(value);
-  if (!parsed) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
-};
-
 const formatNumberText = (value: unknown): string =>
   typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
-
-const constraintError = (item: AssembledSettingItem, value: unknown): string | null => {
-  if (value === null || value === undefined) return null;
-  try {
-    validateAttributeValue(item.valueType, value, item);
-    return null;
-  } catch (error) {
-    if (!(error instanceof AttributeValidationError)) throw error;
-    return error.issues.map((issue) => issue.message).join('; ');
-  }
-};
 
 export const SettingField = ({
   item,
@@ -92,23 +75,35 @@ export const SettingField = ({
     onValidityChangeRef.current?.(true);
   }, [item.valueType, value, resetVersion]);
 
-  const valueError = constraintError(item, value);
+  const valueError = settingConstraintError(item, value);
   useEffect(() => {
     onValidityChangeRef.current?.(!valueError);
   }, [valueError]);
+
+  const error = numberError ?? valueError;
+  const reason = disabled && disabledText;
+  const control = {
+    id: inputId,
+    'aria-invalid': Boolean(error),
+    'aria-describedby': [
+      `${inputId}-help`,
+      error && `${inputId}-error`,
+      reason && `${inputId}-disabled`,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
 
   const renderControl = () => {
     switch (item.valueType) {
       case 'boolean':
         return (
           <div className="flex items-center gap-2 pt-1">
-            <input
-              id={inputId}
-              type="checkbox"
+            <Checkbox
+              {...control}
               checked={Boolean(value)}
               disabled={disabled}
               onChange={(event) => onChange(event.target.checked)}
-              className="h-4 w-4 rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-50"
             />
             <span className="text-sm text-muted-foreground">{value ? 'Enabled' : 'Disabled'}</span>
           </div>
@@ -124,7 +119,7 @@ export const SettingField = ({
         if (options.length > SEARCHABLE_SELECT_THRESHOLD) {
           return (
             <SearchableSelect
-              id={inputId}
+              {...control}
               aria-label={item.label}
               options={options}
               value={currentValue}
@@ -138,7 +133,7 @@ export const SettingField = ({
         if (options.length > 0) {
           return (
             <Select
-              id={inputId}
+              {...control}
               aria-label={item.label}
               options={options}
               value={currentValue}
@@ -149,7 +144,7 @@ export const SettingField = ({
         }
         return (
           <Input
-            id={inputId}
+            {...control}
             type="text"
             value={currentValue}
             disabled={disabled}
@@ -160,44 +155,37 @@ export const SettingField = ({
 
       case 'number':
         return (
-          <div className="space-y-1">
-            <Input
-              id={inputId}
-              type="number"
-              value={numberText}
-              disabled={disabled}
-              onChange={(event) => {
-                const raw = event.target.value;
-                setNumberText(raw);
-                if (raw.trim() === '') {
-                  setNumberError('Enter a valid number');
-                  onValidityChange?.(false);
-                  return;
-                }
-                const parsed = Number(raw);
-                if (Number.isFinite(parsed)) {
-                  lastEmittedNumberRef.current = parsed;
-                  setNumberError(null);
-                  onValidityChange?.(true);
-                  onChange(parsed);
-                } else {
-                  setNumberError('Enter a valid number');
-                  onValidityChange?.(false);
-                }
-              }}
-            />
-            {numberError ? (
-              <p role="alert" className="text-xs text-destructive">
-                {numberError}
-              </p>
-            ) : null}
-          </div>
+          <Input
+            {...control}
+            type="number"
+            value={numberText}
+            disabled={disabled}
+            onChange={(event) => {
+              const raw = event.target.value;
+              setNumberText(raw);
+              if (raw.trim() === '') {
+                setNumberError('Enter a valid number');
+                onValidityChange?.(false);
+                return;
+              }
+              const parsed = Number(raw);
+              if (Number.isFinite(parsed)) {
+                lastEmittedNumberRef.current = parsed;
+                setNumberError(null);
+                onValidityChange?.(true);
+                onChange(parsed);
+              } else {
+                setNumberError('Enter a valid number');
+                onValidityChange?.(false);
+              }
+            }}
+          />
         );
 
       case 'date':
         return (
           <Input
-            id={inputId}
+            {...control}
             type="datetime-local"
             value={formatDateTimeLocal(value)}
             disabled={disabled}
@@ -223,29 +211,30 @@ export const SettingField = ({
         };
 
         return (
-          <fieldset className="flex flex-wrap gap-2 border-0 p-0 pt-1" aria-label={item.label}>
+          <fieldset
+            {...control}
+            className="flex flex-wrap gap-2 border-0 p-0 pt-1"
+            aria-label={item.label}
+          >
             {item.options?.map(({ value: option, label }) => {
               const isSelected = selected.includes(option);
               return (
-                <label
+                <Checkbox
                   key={String(option)}
-                  className={cn(
-                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                  labelClassName={cn(
+                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full border focus-within:ring-2 focus-within:ring-ring px-3 py-1 text-xs font-medium transition-colors',
                     isSelected
                       ? 'border-primary bg-primary/10 text-primary'
                       : 'border-input bg-background text-muted-foreground',
                     disabled && 'cursor-not-allowed opacity-50',
                   )}
+                  checked={isSelected}
+                  disabled={disabled}
+                  onChange={() => toggle(option)}
+                  className="sr-only"
                 >
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    disabled={disabled}
-                    onChange={() => toggle(option)}
-                    className="sr-only"
-                  />
                   {label}
-                </label>
+                </Checkbox>
               );
             })}
           </fieldset>
@@ -266,7 +255,9 @@ export const SettingField = ({
               </Badge>
             ) : null}
           </div>
-          <p className="text-xs text-muted-foreground">{item.description}</p>
+          <p id={`${inputId}-help`} className="text-xs text-muted-foreground">
+            {item.description}
+          </p>
         </div>
         {item.settingId !== null && !disabled && onReset ? (
           <Button
@@ -282,13 +273,15 @@ export const SettingField = ({
         ) : null}
       </div>
       {renderControl()}
-      {valueError ? (
-        <p role="alert" className="text-xs text-destructive">
-          {valueError}
+      {error ? (
+        <p id={`${inputId}-error`} role="alert" className="text-xs text-destructive">
+          {error}
         </p>
       ) : null}
-      {disabled && disabledText ? (
-        <p className="text-xs text-muted-foreground">{disabledText}</p>
+      {reason ? (
+        <p id={`${inputId}-disabled`} className="text-xs text-muted-foreground">
+          {reason}
+        </p>
       ) : null}
     </div>
   );

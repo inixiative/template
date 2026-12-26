@@ -36,7 +36,7 @@ import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
 import { useAppStore } from '@template/ui/store';
 import { countBy } from 'es-toolkit';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 type Organization = NonNullable<MeReadManyOrganizationsResponse>['data'][number];
 
@@ -94,6 +94,11 @@ export const OrganizationsPage = () => {
     },
   });
 
+  const openOrganization = useCallback(
+    (org: Organization) => navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof'),
+    [navigateKeepingSearchParams],
+  );
+
   const columns = useMemo(
     () => [
       {
@@ -101,7 +106,19 @@ export const OrganizationsPage = () => {
         label: 'Organization',
         sortKey: 'name',
         skeleton: <SkeletonText width="10rem" />,
-        render: (org: Organization) => <span className="font-medium">{org.name}</span>,
+        render: (org: Organization) => (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-auto whitespace-normal p-0 text-left font-medium"
+            onClick={(event) => {
+              event.stopPropagation();
+              openOrganization(org);
+            }}
+          >
+            {org.name}
+          </Button>
+        ),
       },
       {
         key: 'role',
@@ -159,7 +176,7 @@ export const OrganizationsPage = () => {
         },
       },
     ],
-    [permissions, deleteMutation.mutate, spaceCountByOrg],
+    [permissions, deleteMutation.mutate, spaceCountByOrg, openOrganization],
   );
 
   const handleCreate = (name: string, slug: string) => {
@@ -189,9 +206,7 @@ export const OrganizationsPage = () => {
               keyExtractor={(org) => org.id}
               pagination={paginatedOrganizations.pagination}
               sort={paginatedOrganizations.sort}
-              onRowClick={(org: Organization) =>
-                navigateKeepingSearchParams(`/dashboard?org=${org.id}`, 'spoof')
-              }
+              onRowClick={openOrganization}
               emptyMessage="You don't belong to any organizations yet"
               empty={{
                 icon: 'lucide:building-2',
