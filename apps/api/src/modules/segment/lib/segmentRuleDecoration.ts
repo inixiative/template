@@ -5,7 +5,7 @@
  * @uses primitive:shared
  */
 import type { Decoration, FacetCondition } from '@inixiative/rules-builder';
-import { SHARED_MODEL_LABELS } from '@template/shared/rules';
+import { SHARED_FIELD_LABELS, SHARED_MODEL_LABELS } from '@template/shared/rules';
 
 type Quantifier = 'any' | 'none';
 
@@ -38,6 +38,38 @@ const usersOnly = (condition: FacetCondition): FacetCondition => ({
   all: [{ field: 'customerModel', operator: 'equals', value: 'User' }, condition],
 });
 
+const MODEL_LABELS = {
+  ...SHARED_MODEL_LABELS,
+  CommunicationLog: { label: 'Messages' },
+  Contact: { label: 'Contact details' },
+  User: { label: 'User' },
+};
+
+const FIELD_LABELS = {
+  ...SHARED_FIELD_LABELS,
+  'CommunicationLog.channel': { label: 'Channel' },
+  'CommunicationLog.createdAt': { label: 'Created on' },
+  'CommunicationLog.kind': { label: 'Kind of message' },
+  'CommunicationLog.sentAt': { label: 'Sent on' },
+  'CommunicationLog.status': { label: 'Delivery status' },
+  'Contact.acceptedKinds': { label: 'Accepts these messages' },
+  'Contact.createdAt': { label: 'Added on' },
+  'Contact.deliverability': { label: 'Deliverability' },
+  'Contact.subtype': { label: 'Subtype' },
+  'Contact.type': { label: 'Type' },
+  'Contact.valueKey': { label: 'Address, number or username' },
+  'Contact.verifiedAt': { label: 'Verified on' },
+  'CustomerRelationship.acceptedKinds': { label: 'Accepts these messages' },
+  'CustomerRelationship.createdAt': { label: 'Customer since' },
+  'CustomerRelationship.customerModel': { label: 'Kind of customer' },
+  'CustomerRelationship.updatedAt': { label: 'Last changed' },
+  'Organization.createdAt': { label: 'Created on' },
+  'Space.createdAt': { label: 'Created on' },
+  'User.createdAt': { label: 'Added on' },
+  'User.emailVerified': { label: 'Email is verified' },
+  'User.lastLoginAt': { label: 'Last login' },
+};
+
 /** What the segment editor offers and calls each thing. It changes no rule: `segmentRuleLens` decides what one may read. */
 export const segmentRuleDecoration: Decoration = {
   facets: [
@@ -51,33 +83,5 @@ export const segmentRuleDecoration: Decoration = {
     { path: 'customerOrganization' },
     { path: 'customerSpace' },
   ],
-  labels: {
-    models: {
-      ...SHARED_MODEL_LABELS,
-      CommunicationLog: { label: 'Messages' },
-      'CommunicationLog.channel': { label: 'Channel' },
-      'CommunicationLog.createdAt': { label: 'Created on' },
-      'CommunicationLog.kind': { label: 'Kind of message' },
-      'CommunicationLog.sentAt': { label: 'Sent on' },
-      'CommunicationLog.status': { label: 'Delivery status' },
-      Contact: { label: 'Contact details' },
-      'Contact.acceptedKinds': { label: 'Accepts these messages' },
-      'Contact.createdAt': { label: 'Added on' },
-      'Contact.deliverability': { label: 'Deliverability' },
-      'Contact.subtype': { label: 'Subtype' },
-      'Contact.type': { label: 'Type' },
-      'Contact.valueKey': { label: 'Address, number or username' },
-      'Contact.verifiedAt': { label: 'Verified on' },
-      'CustomerRelationship.acceptedKinds': { label: 'Accepts these messages' },
-      'CustomerRelationship.createdAt': { label: 'Customer since' },
-      'CustomerRelationship.customerModel': { label: 'Kind of customer' },
-      'CustomerRelationship.updatedAt': { label: 'Last changed' },
-      'Organization.createdAt': { label: 'Created on' },
-      'Space.createdAt': { label: 'Created on' },
-      User: { label: 'User' },
-      'User.createdAt': { label: 'Added on' },
-      'User.emailVerified': { label: 'Email is verified' },
-      'User.lastLoginAt': { label: 'Last login' },
-    },
-  },
+  labels: { models: { ...MODEL_LABELS, ...FIELD_LABELS } },
 };

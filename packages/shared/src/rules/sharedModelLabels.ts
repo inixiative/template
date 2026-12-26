@@ -5,18 +5,13 @@
  * @uses none
  */
 
-/** The names both rule editors use. Each editor's other names are in its own decoration. */
+/** What both rule editors call a whole model. */
 export const SHARED_MODEL_LABELS = {
   CustomerRelationship: { label: 'Customer' },
   Organization: { label: 'Organization' },
-  'Organization.name': { label: 'Name' },
   Segment: { label: 'Segment' },
   SegmentMember: { label: 'Segments' },
   Space: { label: 'Space' },
-  'Space.name': { label: 'Name' },
   Tag: { label: 'Tag' },
-  'Tag.name': { label: 'Name' },
   TagAttachment: { label: 'Tags' },
-  'User.email': { label: 'Email' },
-  'User.name': { label: 'Name' },
 };

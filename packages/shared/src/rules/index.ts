@@ -13,4 +13,5 @@ export {
   ruleIssues,
   ruleVocabularyIssues,
 } from './ruleHealth';
+export { SHARED_FIELD_LABELS } from './sharedFieldLabels';
 export { SHARED_MODEL_LABELS } from './sharedModelLabels';

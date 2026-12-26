@@ -13,7 +13,7 @@ import {
 } from '@inixiative/rules-builder';
 import { SCOPE_ROOTS, type ScopeRoot } from '@template/email/render/conditionParser';
 import type { EmailSurface } from '@template/email/rules/emailLens';
-import { SHARED_MODEL_LABELS } from '@template/shared/rules';
+import { SHARED_FIELD_LABELS, SHARED_MODEL_LABELS } from '@template/shared/rules';
 import { pickBy } from 'es-toolkit';
 
 type Quantifier = 'any' | 'none';
@@ -44,20 +44,24 @@ const FACETS: Facet[] = [
 
 const MODEL_LABELS = {
   ...SHARED_MODEL_LABELS,
+  OrganizationUser: { label: 'Organizations' },
+  SpaceUser: { label: 'Spaces' },
+};
+
+const FIELD_LABELS = {
+  ...SHARED_FIELD_LABELS,
   'EmailSystem.now': { label: 'Today’s date' },
   'EmailSystem.platformName': { label: 'Platform name' },
   'EmailSystem.unsubscribeUrl': { label: 'Unsubscribe link' },
   'EmailSystem.webUrl': { label: 'Website address' },
   'EmailSystem.year': { label: 'Current year' },
-  OrganizationUser: { label: 'Organizations' },
   'OrganizationUser.role': { label: 'Role' },
   'Segment.name': { label: 'Name' },
-  SpaceUser: { label: 'Spaces' },
   'SpaceUser.role': { label: 'Role' },
   'User.customerRelationshipsAsCustomer': { label: 'Customer of' },
 };
 
-const SLOT_LABELS: Record<ScopeRoot, { label: string }> = {
+const PATH_LABELS: Record<ScopeRoot, { label: string }> = {
   sender: { label: 'Sender' },
   recipient: { label: 'Recipient' },
   data: { label: 'Data' },
@@ -71,8 +75,8 @@ export const emailRuleDecoration = (source: EmailSurface): Decoration => {
   return {
     facets,
     labels: {
-      models: MODEL_LABELS,
-      paths: pickBy(SLOT_LABELS, (_, root) => facets.some(({ path }) => path === root)),
+      models: { ...MODEL_LABELS, ...FIELD_LABELS },
+      paths: pickBy(PATH_LABELS, (_, root) => facets.some(({ path }) => path === root)),
     },
   };
 };

@@ -129,11 +129,11 @@ the picker offers and calls each thing:
   for it too; the negative user presets also require that the customer is a user. "Emailed" counts every
   email the lens shows: the owner's own and the platform's.
 - **Branches** to the user, organization or space behind the customer, which the picker does not offer by itself.
-- **Labels** for every model, field and list, written by hand in `labels.models` (`Model`, or `Model.field`). A
-  branch has no label of its own; it takes its model's. The names the email rule editor uses too are in
-  `SHARED_MODEL_LABELS` (`@template/shared/rules`). `labels.paths` is for one exact place, as the email editor's
-  `sender` and `recipient`, which may both be a `User`. A field added to the lens shows its schema name until it is
-  named.
+- **Labels**, written by hand in two lists: one for whole models (`User`) and one for their fields (`User.email`).
+  Both go in the library's `labels.models`. A branch has no label of its own; it takes its model's. What the email
+  rule editor uses too is in `SHARED_MODEL_LABELS` and `SHARED_FIELD_LABELS` (`@template/shared/rules`).
+  `labels.paths` is for one exact place, as the email editor's `sender` and `recipient`, which may both be a `User`.
+  A field added to the lens shows its schema name until it is named.
 
 A decoration never changes what a rule may read or means.
 
