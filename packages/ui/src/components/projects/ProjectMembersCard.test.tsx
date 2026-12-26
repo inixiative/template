@@ -27,6 +27,7 @@ const buildProjectEntitlement = async (
   projectId: string,
   { userId, organizationId }: Pick<Member['organizationUser'], 'userId' | 'organizationId'>,
   action: 'read' | 'operate' | 'manage' = 'operate',
+  overrides: Record<string, unknown> = {},
 ) => {
   const { entity } = await buildEntitlement({
     resource: 'Project',
@@ -37,6 +38,7 @@ const buildProjectEntitlement = async (
     targetModel: 'OrganizationUser',
     targetUserId: userId,
     targetOrganizationId: organizationId,
+    ...overrides,
   });
   return entity.__serialize() as Member['organizationUser']['targetEntitlements'][number];
 };
@@ -125,10 +127,13 @@ test('an admin adds a member to one project and removes them, leaving their othe
   });
 });
 
-test('a read-only grant on the project is left alone when adding and removing operate access', async () => {
+test('read-only and conditional grants on the project are left alone when adding and removing operate access', async () => {
   const { dana, elsewhere, project, withProjectSettings, writes } = await setup('owner');
   const readOnly = await buildProjectEntitlement(project.id, dana.organizationUser, 'read');
-  dana.organizationUser.targetEntitlements = [elsewhere, readOnly];
+  const conditional = await buildProjectEntitlement(project.id, dana.organizationUser, 'operate', {
+    where: { field: 'name', operator: 'equals', value: 'Atlas' },
+  });
+  dana.organizationUser.targetEntitlements = [elsewhere, readOnly, conditional];
   await withProjectSettings(async () => {
     await screen.findByText('No members added yet.');
     fireEvent.click(screen.getByLabelText('Add a member'));
@@ -140,7 +145,7 @@ test('a read-only grant on the project is left alone when adding and removing op
     fireEvent.click(remove);
     await screen.findByText('No members added yet.');
     await waitFor(() => expect(writes[1]).toBe(1));
-    expect(dana.organizationUser.targetEntitlements).toEqual([elsewhere, readOnly]);
+    expect(dana.organizationUser.targetEntitlements).toEqual([elsewhere, readOnly, conditional]);
   });
 });
 

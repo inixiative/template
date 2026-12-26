@@ -54,11 +54,13 @@ export const ProjectMembersCard = ({ projectId, organizationId }: ProjectMembers
   const projectEntitlementIdsOf = ({ organizationUser }: Member) =>
     organizationUser.targetEntitlements
       .filter(
-        ({ sourceProjectId, resource, actions }) =>
+        ({ sourceProjectId, resource, actions, where, lens }) =>
           sourceProjectId === projectId &&
           resource === 'Project' &&
           actions.length === 1 &&
-          actions[0] === 'operate',
+          actions[0] === 'operate' &&
+          where == null &&
+          lens == null,
       )
       .map(({ id }) => id);
 
