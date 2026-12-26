@@ -28,12 +28,14 @@ import {
 import { CreateOrganizationModal } from '@template/ui/components/organizations/CreateOrganizationModal';
 import {
   createOptimisticListTarget,
+  OPTIMISTIC_LIST_ITEM_ID,
   useOptimisticMutation,
   usePaginatedData,
 } from '@template/ui/hooks';
 import { apiMutation } from '@template/ui/lib/apiMutation';
 import { apiQuery } from '@template/ui/lib/apiQuery';
 import { canActOnRecordIfPresent } from '@template/ui/lib/canActOnRecordIfPresent';
+import { formatLocalDate } from '@template/ui/lib/formatLocalDate';
 import { useAppStore } from '@template/ui/store';
 import { countBy } from 'es-toolkit';
 import { useMemo, useState } from 'react';
@@ -122,7 +124,8 @@ export const OrganizationsPage = () => {
         label: 'Joined',
         sortKey: 'createdAt',
         skeleton: <SkeletonText width="5.5rem" />,
-        render: (org: Organization) => new Date(org.createdAt).toLocaleDateString(),
+        render: (org: Organization) =>
+          org.id === OPTIMISTIC_LIST_ITEM_ID ? 'Saving…' : formatLocalDate(org.createdAt),
       },
       {
         key: 'actions',
