@@ -65,7 +65,7 @@ describe('emailRuleDecoration', () => {
     expect(unnamed).toEqual([]);
   });
 
-  it('names nothing the lens does not show', () => {
+  it('every name it sends is a field of the default email lens', () => {
     const source = emailSurface(emailLens({ sender: lensFor('Organization') }));
     expect(validateDecoration(resolve(source), emailRuleDecoration(source))).toEqual([]);
   });

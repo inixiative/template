@@ -9,6 +9,7 @@
 export const SHARED_FIELD_LABELS = {
   CustomerRelationship: { label: 'Customer' },
   Organization: { label: 'Organization' },
+  'Organization.createdAt': { label: 'Created on' },
   'Organization.name': { label: 'Name' },
   Segment: { label: 'Segment' },
   SegmentMember: { label: 'Segments' },
