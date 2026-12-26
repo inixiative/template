@@ -188,10 +188,10 @@ One line: **root where = who's in the list; relation where = what you see when y
 Use `makeController()` with responders:
 
 ```typescript
+import { db } from '@template/db';
 import { makeController } from '#/lib/utils/makeController';
 
 export const userReadController = makeController(userReadRoute, async (c, respond) => {
-  const db = c.get('db');
   const { id } = c.req.valid('param');
 
   const user = await db.user.findUnique({ where: { id } });
@@ -200,6 +200,8 @@ export const userReadController = makeController(userReadRoute, async (c, respon
   return respond.ok(user);
 });
 ```
+
+`db` is always imported, never read from the request: it is one client for the whole process, and it finds the open transaction by itself.
 
 ### Respond Types
 
@@ -316,6 +318,7 @@ export const organizationCreateAuthProviderController = makeController(
 
 ```typescript
 // organization/controllers/organizationReadAuthProvider.ts
+import { db } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { configuredPlatformProviders } from '#/lib/auth/platformProviders';
 import { check, schemaMap } from '@template/permissions/rebac';
@@ -323,7 +326,6 @@ import { check, schemaMap } from '@template/permissions/rebac';
 export const organizationReadAuthProviderController = makeController(
   organizationReadAuthProviderRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const organization = contextResource(c);
     const user = c.get('user');
     const permix = c.get('permix');
@@ -690,7 +692,6 @@ No `picks` / `omits` / `where` — the lens just anchors the model so `paginate(
 
 ```typescript
 export const organizationReadManyController = makeController(route, async (c, respond) => {
-  const db = c.get('db');
   const { data, pagination } = await paginate(c, db.organization);
   return respond.ok(data, { pagination });
 });

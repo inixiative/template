@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { z } from '@hono/zod-openapi';
+import { db } from '@template/db';
 import type { User } from '@template/db/generated/client/client';
 import { lensFor } from '@template/db/lens';
 import { createToken, createUser } from '@template/db/test';
@@ -33,7 +34,7 @@ describe('paginate — fuzzy search on a list route', () => {
     ({ entity: alexander } = await createUser({ name: 'Alexander Hamilton' }));
     ({ entity: brigitte } = await createUser({ name: 'Brigitte Macron' }));
     const controller = makeController(route, async (c, respond) => {
-      const { data, pagination } = await paginate(c, c.get('db').user, {
+      const { data, pagination } = await paginate(c, db.user, {
         where: { id: { in: [alexander.id, brigitte.id] } },
       });
       return respond.ok(

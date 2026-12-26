@@ -5,6 +5,7 @@
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:tenancy
  */
 import {
+  db,
   type IncludeTargetEntitlements,
   includeTargetEntitlements,
   type Prisma,
@@ -29,7 +30,6 @@ export const meReadManySpacesController = makeController(
   meReadManySpacesRoute,
   async (c, respond) => {
     const user = actingUser(c)!;
-    const db = c.get('db');
 
     const { data: spaces, pagination } = await paginate<typeof db.space, SpaceWithUsers>(
       c,

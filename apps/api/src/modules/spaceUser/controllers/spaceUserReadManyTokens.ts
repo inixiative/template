@@ -5,6 +5,7 @@
  * @uses primitive:routeTemplates, infrastructure:prisma, feature:auth
  */
 import {
+  db,
   type IncludeTargetEntitlements,
   includeTargetEntitlements,
   type Prisma,
@@ -17,7 +18,6 @@ import { spaceUserReadManyTokensRoute } from '#/modules/spaceUser/routes/spaceUs
 export const spaceUserReadManyTokensController = makeController(
   spaceUserReadManyTokensRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const { data, pagination } = await paginate<
       typeof db.token,
       Prisma.TokenGetPayload<{ include: IncludeTargetEntitlements; omit: { keyHash: true } }>

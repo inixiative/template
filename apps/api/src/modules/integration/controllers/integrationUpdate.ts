@@ -1,4 +1,4 @@
-import type { Prisma } from '@template/db';
+import { db, type Prisma } from '@template/db';
 import { contextResource } from '#/lib/context/contextResource';
 import { makeController } from '#/lib/utils/makeController';
 import { includeIntegrationResponse } from '#/modules/integration/queries/integrationIncludes';
@@ -11,7 +11,6 @@ const permissionFields = ['role', 'full'];
 export const integrationUpdateController = makeController(
   integrationUpdateRoute,
   async (c, respond) => {
-    const db = c.get('db');
     const integration = contextResource<'integration'>(c);
     const body = c.req.valid('json');
 
