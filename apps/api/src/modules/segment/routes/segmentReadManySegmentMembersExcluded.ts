@@ -7,6 +7,7 @@
 import { ManualSegmentMembership } from '@template/db/generated/client/enums';
 import { lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
+import { customerListFilterLens } from '#/modules/customerRelationship/schemas/customerRelationshipSchemas';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
 import { segmentMemberWithCustomerSchema } from '#/modules/segment/schemas/segmentSchemas';
@@ -20,6 +21,7 @@ export const segmentReadManySegmentMembersExcludedRoute = readRoute({
   filterLens: {
     parent: lensFor('SegmentMember'),
     root: {
+      relations: { customerRelationship: customerListFilterLens.root },
       where: {
         field: 'manualMembership',
         operator: 'equals',

@@ -22,6 +22,12 @@ describe('searchWordToPrismaOperators', () => {
     });
   });
 
+  it('an id → undefined (skipped)', () => {
+    expect(
+      searchWordToPrismaOperators({ ...scalarField('String'), isId: true }, 'foo'),
+    ).toBeUndefined();
+  });
+
   it('non-text scalars and relations → undefined (skipped)', () => {
     expect(searchWordToPrismaOperators(scalarField('Int'), 'foo')).toBeUndefined();
     expect(searchWordToPrismaOperators(scalarField('DateTime'), 'foo')).toBeUndefined();

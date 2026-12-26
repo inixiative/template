@@ -5,7 +5,7 @@
  * @uses primitive:routeTemplates
  */
 import { UserScalarSchema } from '@template/db';
-import { lensFor } from '@template/db/lens';
+import { labelledId, lensFor } from '@template/db/lens';
 import { readRoute } from '#/lib/routeTemplates';
 import { Modules } from '#/modules/modules';
 import { OpenApiTags } from '#/modules/openApiTags';
@@ -20,7 +20,10 @@ export const spaceReadManySpaceUsersRoute = readRoute({
   submodel: Modules.spaceUser,
   many: true,
   paginate: true,
-  filterLens: { parent: lensFor('SpaceUser') },
+  filterLens: {
+    parent: lensFor('SpaceUser'),
+    root: { relations: { user: { ...labelledId(), picks: ['id', 'name', 'email'] } } },
+  },
   responseSchema,
   permission: 'read',
   tags: [OpenApiTags.spaceUser, OpenApiTags.user],
