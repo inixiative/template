@@ -231,7 +231,7 @@ Every action lives on the model it acts on; a dotted action is named after its m
 ```typescript
 // packages/permissions/src/client.ts
 export const OrganizationAction = { ...StandardAction, create: 'create', delete: 'delete' };
-export const UserAction = { ...StandardAction, redactUser: 'user.redact', rotateUserJwts: 'user.rotateJwts', changePassword: 'user.changePassword' };
+export const UserAction = { ...StandardAction, redactUser: 'user.redact', rotateUserJwts: 'user.rotateJwts', changePassword: 'user.changePassword', manageTwoFactor: 'user.manageTwoFactor' };
 export const TokenAction = { create: 'create', delete: 'delete', manage: 'manage' };
 ```
 
@@ -415,7 +415,7 @@ An entitlement on a token is its own row, anchored at the resource: one an admin
 Setting `full` is the action `delegateFull` on the delegate's owner. `validateFullGrant` (`apps/api/src/lib/permissions/validateFullGrant.ts`) is one check:
 
 ```typescript
-check(writer, schemaMap, model, delegate, {
+check(writer, model, delegate, {
   rel: toAccessor(delegate.ownerModel as string),
   action: 'delegateFull',
 });
@@ -516,7 +516,7 @@ A token on M1 acts as M1 only if it holds `operate` on M1:
 
 Acting as M1 is the entitlement, not the role: the viewer-role token given `operate` on M1 manages I1, the owner-role token without it does nothing on I1 (`integrationsUnderOrganization.test.ts`, "a token on your member row acts as you only if it holds operate on the row"). Neither reaches SM1's things or another member's.
 
-A token owned by U1 caps U1's permissions at its role, U1's own entry included. At `member` or above it keeps `operate` on U1, and every one of U1's member rows walks `operate` to U1, so it acts as each of U1's members. A `viewer` User token holds `read` on U1 and acts as none.
+A token owned by U1 caps U1's permissions at its role, U1's own entry included. At `admin` or above it keeps `manage` on U1, and every one of U1's member rows walks `operate` to `manage` on U1, so it acts as each of U1's members. A `member` or `viewer` User token holds at most `operate` on U1 and acts as none.
 
 ### Worked Example: I1
 
@@ -550,7 +550,7 @@ An integration has a nullable `role`, `full` and `entitlements`, held over its o
 
 ### An Integration's Role
 
-`validateIntegrationRole` (`apps/api/src/modules/integration/validations/validateIntegrationRole.ts`) checks the body on a hydrated pseudo integration: `validateFullGrant` when it is `full`, else `integrationRoleWrite`: `manage` on the integration, and the role being set held at its owner (`roleHeldAtOwner`: `owner` needs `own` there, `admin` `manage`, `member` `operate`, `viewer` or none `read`). On I1 the owner is M1, so U1 sets any role M1's actions allow U1: `member` through `operate` on M1, `admin` or `owner` only when U1 also administers O1.
+`validateIntegrationRole` (`apps/api/src/modules/integration/validations/validateIntegrationRole.ts`) checks the body on a hydrated pseudo integration: `validateFullGrant` when it is `full`, else `integrationRoleWrite`: `delegateFull` on the integration's owner, or `manage` on the integration with the role being set held at its owner (`roleHeldAtOwner`: `owner` needs `own` there, `admin` `manage`, `member` `operate`, `viewer` or none `read`). On I1 the owner is M1, so U1 as a person holds `delegateFull` on M1 and can set any role; a token operating M1 falls through to `roleHeldAtOwner` (`member` through `operate` on M1, `admin` or `owner` only when it also holds `manage` or `own` on M1).
 
 Create runs it once; `PATCH /integration/:id` with `role` or `full` runs it on the row as it is and as it will be. Setting `role` to null is allowed; an integration left with no role and no entitlements holds nothing.
 
@@ -817,7 +817,7 @@ For each standard action the helper asks the same action of `user`, `organizatio
 
 `ownerActions()` reads the `user`, `organization` and `space` relations, so it can't tell a member's row from its tenant's: an OrganizationUser-owned row carries `organizationId` too, and `manage` on the organization would reach it. A model owned by any of the five owner kinds (User, OrganizationUser, Organization, Space, SpaceUser) keys its rules on `ownerModel` ([Integrations](#integrations)): an organization's admin manages its organization's rows but can't reach a member's own; the organization's owner can read and delete a member's row, not change it; only the member manages it.
 
-`db:Project` layers `readAccess` (`ReadAccess`: `public | tenant | private`, default `private`) and `operateAccess` (`OperateAccess`: `tenant | private`, default `private`) on top of `omit(integrationAdministering, 'delegateFull')`. See [Record Access](#record-access) below.
+`db:Project` layers `readAccess` (`ReadAccess`: `public | tenant | private`, default `private`) and `operateAccess` (`OperateAccess`: `tenant | private`, default `private`) on top of `omit(integrationAdministering, ['delegateFull'])`. See [Record Access](#record-access) below.
 
 ---
 
